@@ -1,5 +1,6 @@
 import pytest
 from sentry_protos.snuba.v1.endpoint_time_series_pb2 import Expression
+from sentry_protos.snuba.v1.request_common_pb2 import TraceItemType
 from sentry_protos.snuba.v1.trace_item_attribute_pb2 import (
     ExtrapolationMode as ProtoExtrapolationMode,
 )
@@ -20,7 +21,7 @@ from sentry.snuba.entity_subscription import (
     get_entity_subscription,
 )
 from sentry.snuba.metrics.naming_layer.mri import SessionMRI
-from sentry.snuba.models import ExtrapolationMode, SnubaQuery
+from sentry.snuba.models import ExtrapolationMode, SnubaQuery, SnubaQueryEventType
 from sentry.testutils.cases import TestCase
 from sentry.testutils.skips import requires_snuba
 
@@ -405,6 +406,28 @@ class EntitySubscriptionTestCase(TestCase):
         assert (
             rpc_timeseries_request.expressions[0].aggregation.extrapolation_mode
             == ProtoExtrapolationMode.EXTRAPOLATION_MODE_SAMPLE_WEIGHTED
+        )
+
+    def test_get_entity_subscription_for_enrichment_attributes(self) -> None:
+        entity_subscription = get_entity_subscription(
+            query_type=SnubaQuery.Type.PERFORMANCE,
+            dataset=Dataset.EventsAnalyticsPlatform,
+            aggregate="count_unique(gen_ai.conversation.id)",
+            time_window=3600,
+            extra_fields={
+                "org_id": self.organization.id,
+                "event_types": [SnubaQueryEventType.EventType.TRACE_ITEM_ENRICHMENT],
+            },
+        )
+        assert isinstance(entity_subscription, PerformanceSpansEAPRpcEntitySubscription)
+
+        rpc_timeseries_request = entity_subscription.build_rpc_request(
+            "tags[sentry.enrichment.user_frustration,number]:>=0.8", [self.project.id], None
+        )
+
+        assert (
+            rpc_timeseries_request.meta.trace_item_type
+            == TraceItemType.TRACE_ITEM_TYPE_ENRICHMENT_ATTRIBUTES
         )
 
     def test_get_entity_subscription_for_eap_with_extrapolation_mode(self) -> None:

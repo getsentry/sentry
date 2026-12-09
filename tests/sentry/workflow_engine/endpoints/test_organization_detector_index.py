@@ -716,6 +716,25 @@ class OrganizationDetectorIndexGetTest(OrganizationDetectorIndexBaseTest):
         assert detector_a.name not in returned_names
         assert detector_b.name not in returned_names
 
+    def test_query_by_classifier(self) -> None:
+        detector = self.create_detector(
+            project=self.project,
+            type=MetricIssue.slug,
+            config={"detection_type": "static", "classifier_id": 1},
+        )
+        self.create_detector(
+            project=self.project,
+            type=MetricIssue.slug,
+            config={"detection_type": "static", "classifier_id": 2},
+        )
+        self.create_detector(project=self.project, type=MetricIssue.slug)
+
+        response = self.get_success_response(
+            self.organization.slug,
+            qs_params={"project": self.project.id, "query": "classifier:1"},
+        )
+        assert [d["id"] for d in response.data] == [str(detector.id)]
+
     def test_query_by_workflow_invalid_value(self) -> None:
         self.get_error_response(
             self.organization.slug,

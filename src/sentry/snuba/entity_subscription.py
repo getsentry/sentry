@@ -29,6 +29,7 @@ from sentry.search.events.types import ParamsType, QueryBuilderConfig, SnubaPara
 from sentry.sentry_metrics.use_case_id_registry import UseCaseID
 from sentry.sentry_metrics.utils import resolve, resolve_tag_key, resolve_tag_values
 from sentry.snuba.dataset import Dataset, EntityKey
+from sentry.snuba.enrichment_attributes_rpc import EnrichmentAttributes
 from sentry.snuba.metrics.extraction import MetricSpecType
 from sentry.snuba.metrics.naming_layer.mri import SessionMRI
 from sentry.snuba.models import ExtrapolationMode, SnubaQuery, SnubaQueryEventType
@@ -309,6 +310,11 @@ class PerformanceSpansEAPRpcEntitySubscription(BaseEntitySubscription):
             dataset_module = OurLogs
         elif is_trace_metric:
             dataset_module = TraceMetrics
+        elif (
+            self.event_types
+            and self.event_types[0] == SnubaQueryEventType.EventType.TRACE_ITEM_ENRICHMENT
+        ):
+            dataset_module = EnrichmentAttributes
         else:
             dataset_module = Spans
         now = datetime.now(tz=timezone.utc)

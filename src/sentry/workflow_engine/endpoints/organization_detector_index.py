@@ -11,7 +11,7 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from sentry import audit_log, quotas
+from sentry import quotas
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
@@ -41,8 +41,6 @@ from sentry.apidocs.parameters import (
 from sentry.apidocs.response_types import DetailResponse
 from sentry.apidocs.utils import inline_sentry_response_serializer
 from sentry.auth.principal import RequestPrincipal
-from sentry.constants import ObjectStatus
-from sentry.deletions.models.scheduleddeletion import CellScheduledDeletion
 from sentry.exceptions import InvalidSearchQuery
 from sentry.incidents.metric_detector_quota import (
     can_enable_metric_detectors,
@@ -57,10 +55,10 @@ from sentry.models.team import Team
 from sentry.monitors.models import get_cron_monitor
 from sentry.users.models.user import User
 from sentry.users.services.user import RpcUser
-from sentry.utils.audit import create_audit_entry
 from sentry.workflow_engine.endpoints.serializers.detector_serializer import (
     DetectorSerializerResponse,
 )
+from sentry.workflow_engine.endpoints.utils.deletion import schedule_detector_deletion
 from sentry.workflow_engine.endpoints.utils.filters import (
     apply_filter,
     exclude_disallowed_metric_detectors,
@@ -85,7 +83,7 @@ from sentry.workflow_engine.types import DetectorAPIOperation, DetectorType
 detector_search_config = SearchConfig.create_from(
     default_config,
     text_operator_keys={"name", "type", "workflow"},
-    allowed_keys={"name", "type", "assignee", "workflow"},
+    allowed_keys={"name", "type", "assignee", "workflow", "classifier"},
     allow_boolean=False,
     free_text_key="query",
 )
@@ -295,6 +293,14 @@ class OrganizationDetectorIndexEndpoint(OrganizationEndpoint):
                             queryset = queryset.filter(
                                 detectorworkflow__workflow_id__in=workflow_ids
                             ).distinct()
+                    case SearchFilter(key=SearchKey("classifier"), operator=("=" | "IN")):
+                        values = (
+                            filter.value.value
+                            if isinstance(filter.value.value, list)
+                            else [filter.value.value]
+                        )
+                        classifier_ids = to_valid_int_id_list("classifier", values)
+                        queryset = queryset.filter(config__classifier_id__in=classifier_ids)
                     case SearchFilter(key=SearchKey("query"), operator="="):
                         # 'query' is our free text key; all free text gets returned here
                         # as '=', and we search any relevant fields for it.
@@ -624,15 +630,6 @@ class OrganizationDetectorIndexEndpoint(OrganizationEndpoint):
             raise PermissionDenied
 
         for detector in queryset:
-            with transaction.atomic(router.db_for_write(Detector)):
-                CellScheduledDeletion.schedule(detector, days=0, actor=request.user)
-                create_audit_entry(
-                    request=request,
-                    organization=organization,
-                    target_object=detector.id,
-                    event=audit_log.get_event_id("DETECTOR_REMOVE"),
-                    data=detector.get_audit_log_data(),
-                )
-                detector.update(status=ObjectStatus.PENDING_DELETION)
+            schedule_detector_deletion(request, organization, detector)
 
         return Response(status=status.HTTP_204_NO_CONTENT)

@@ -108,6 +108,8 @@ def get_query_telemetry(snuba_query: SnubaQuery) -> str:
             return "logs"
         if SnubaQueryEventType.EventType.TRACE_ITEM_METRIC in event_types:
             return _TRACE_METRIC_TELEMETRY
+        if SnubaQueryEventType.EventType.TRACE_ITEM_ENRICHMENT in event_types:
+            return "classifier results"
         return "spans"
     return _DATASET_TELEMETRY.get(dataset, "events")
 

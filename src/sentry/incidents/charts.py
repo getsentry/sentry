@@ -273,6 +273,12 @@ def build_metric_alert_chart(
         ):
             query_params["dataset"] = "tracemetrics"
         elif (
+            query_type == SnubaQuery.Type.PERFORMANCE
+            and dataset == Dataset.EventsAnalyticsPlatform
+            and snuba_query.event_types == [SnubaQueryEventType.EventType.TRACE_ITEM_ENRICHMENT]
+        ):
+            query_params["dataset"] = "enrichment_attributes"
+        elif (
             query_type == SnubaQuery.Type.PERFORMANCE and dataset == Dataset.EventsAnalyticsPlatform
         ):
             query_params["dataset"] = "spans"

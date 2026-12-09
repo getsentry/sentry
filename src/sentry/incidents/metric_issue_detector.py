@@ -242,6 +242,14 @@ class MetricIssueDetectorValidator(BaseDetectorTypeValidator):
             ):
                 aggregate = data_source.get("aggregate")
                 validate_trace_metrics_aggregate(aggregate)
+            elif (
+                SnubaQueryEventType.EventType.TRACE_ITEM_ENRICHMENT in event_types
+                and self.instance is None
+                and "classifier_id" not in attrs.get("config", {})
+            ):
+                raise serializers.ValidationError(
+                    {"config": ["`classifierId` is required for classifier results."]}
+                )
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         attrs = super().validate(attrs)
@@ -522,6 +530,9 @@ class MetricIssueDetectorValidator(BaseDetectorTypeValidator):
 
         if "config" in validated_data:
             self._clean_config(validated_data["config"])
+            # A monitor on classifier results always belongs to the classifier it was created for.
+            if "classifier_id" in instance.config:
+                validated_data["config"]["classifier_id"] = instance.config["classifier_id"]
 
         # Handle anomaly detection changes first in case we need to exit before saving so that the instance values do not get updated
         seer_updated = self.update_anomaly_detection(instance, validated_data)

@@ -2219,3 +2219,53 @@ class TestMetricAlertsUpdateDetectorValidator(TestMetricAlertsDetectorValidator)
         detector.refresh_from_db()
         # Only the valid key is kept
         assert detector.config == {"detection_type": AlertRuleDetectionType.STATIC.value}
+
+
+@with_feature("organizations:classifiers-ui")
+class TestMetricAlertsClassifierValidator(TestMetricAlertsDetectorValidator):
+    def setUp(self) -> None:
+        super().setUp()
+        self.classifier = self.create_telemetry_classifier(project=self.project)
+        self.classifier_data: dict[str, Any] = {
+            **self.valid_data,
+            "dataSources": [
+                {
+                    "queryType": SnubaQuery.Type.PERFORMANCE.value,
+                    "dataset": Dataset.EventsAnalyticsPlatform.value,
+                    "query": "tags[sentry.enrichment.result,number]:>=0.8",
+                    "aggregate": "count_unique(user)",
+                    "timeWindow": 3600,
+                    "environment": None,
+                    "eventTypes": ["trace_item_enrichment"],
+                }
+            ],
+            "config": {"detectionType": "static", "classifierId": self.classifier.id},
+        }
+
+    def _validate(self, data: dict[str, Any], instance: Detector | None = None) -> Any:
+        return MetricIssueDetectorValidator(
+            data=data, context=self.context, instance=instance, partial=instance is not None
+        )
+
+    def test_create_links_classifier(self) -> None:
+        validator = self._validate(self.classifier_data)
+        assert validator.is_valid(), validator.errors
+        assert validator.save().config["classifier_id"] == self.classifier.id
+
+    def test_create_requires_classifier(self) -> None:
+        validator = self._validate({**self.classifier_data, "config": {"detectionType": "static"}})
+        assert not validator.is_valid()
+        assert validator.errors == {
+            "config": ["`classifierId` is required for classifier results."]
+        }
+
+    def test_update_keeps_classifier(self) -> None:
+        validator = self._validate(self.classifier_data)
+        assert validator.is_valid(), validator.errors
+        detector = validator.save()
+
+        update = self._validate(
+            {**self.classifier_data, "config": {"detectionType": "static"}}, instance=detector
+        )
+        assert update.is_valid(), update.errors
+        assert update.save().config["classifier_id"] == self.classifier.id

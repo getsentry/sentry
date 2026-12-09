@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from django.db import router, transaction
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.request import Request
@@ -34,6 +35,10 @@ from sentry.telemetry_classifiers.serializers import (
     TelemetryClassifierSerializer,
     TelemetryClassifierUpdateRequestSerializer,
 )
+from sentry.workflow_engine.endpoints.utils.deletion import schedule_detector_deletion
+from sentry.workflow_engine.endpoints.validators.utils import can_delete_detectors
+from sentry.workflow_engine.models import Detector
+from sentry.workflow_engine.types import DetectorType
 
 CLASSIFIER_ID_PARAM = OpenApiParameter(
     name="classifier_id",
@@ -153,10 +158,21 @@ class OrganizationTelemetryClassifierDetailsEndpoint(OrganizationEndpoint):
         self, request: Request, organization: Organization, classifier: TelemetryClassifier
     ) -> Response:
         """
-        Delete a telemetry classifier on a project the caller can access.
+        Delete a telemetry classifier on a project the caller can access, and its monitors.
         """
         if not request.access.has_project_scope(classifier.project, "project:read"):
             raise PermissionDenied
 
-        classifier.delete()
+        monitors = Detector.objects.filter(
+            project_id=classifier.project_id,
+            type=DetectorType.METRIC_ISSUE,
+            config__classifier_id=classifier.id,
+        )
+        if not can_delete_detectors(monitors, request):
+            raise PermissionDenied
+
+        with transaction.atomic(router.db_for_write(Detector)):
+            for monitor in monitors:
+                schedule_detector_deletion(request, organization, monitor)
+            classifier.delete()
         return self.respond(status=204)
