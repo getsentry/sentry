@@ -8,7 +8,7 @@ import type {OAuthOrganization, OAuthServiceAccount} from './types';
 // A service account has no identity to share, so it can't serve these scopes.
 const IDENTITY_SCOPES = new Set(['openid', 'profile', 'email']);
 
-export interface ServiceAccountOption extends OAuthServiceAccount {
+interface ServiceAccountOption extends OAuthServiceAccount {
   /** Requested scopes the account lacks. It can't be authorized while any are missing. */
   missingScopes: string[];
 }
