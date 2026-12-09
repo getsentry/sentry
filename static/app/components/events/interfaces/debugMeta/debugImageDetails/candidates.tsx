@@ -95,21 +95,23 @@ function filterCandidatesBySearch(candidates: ImageCandidates, searchTerm: strin
   );
 }
 
+function getCheckedOptions(
+  filterSelections: Array<SelectOption<string>>,
+  category: keyof typeof filterOptionCategories
+) {
+  return new Set(
+    filterSelections
+      .filter(option => option.value.split('-')[0] === category)
+      .map(option => option.value.split('-')[1])
+  );
+}
+
 function filterCandidatesBySelections(
   candidates: ImageCandidates,
   filterSelections: Array<SelectOption<string>>
 ) {
-  const checkedStatusOptions = new Set(
-    filterSelections
-      .filter(option => option.value.split('-')[0] === 'status')
-      .map(option => option.value.split('-')[1])
-  );
-
-  const checkedSourceOptions = new Set(
-    filterSelections
-      .filter(option => option.value.split('-')[0] === 'source')
-      .map(option => option.value.split('-')[1])
-  );
+  const checkedStatusOptions = getCheckedOptions(filterSelections, 'status');
+  const checkedSourceOptions = getCheckedOptions(filterSelections, 'source');
 
   if (filterSelections.length === 0) {
     return candidates;
