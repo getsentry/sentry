@@ -12,11 +12,18 @@ import {t} from 'sentry/locale';
 import type {Series, SeriesDataUnit} from 'sentry/types/echarts';
 import type {GroupOpenPeriod} from 'sentry/types/group';
 import {DetectorPriorityLevel} from 'sentry/types/workflowEngine/dataConditions';
+import type {AlertRuleThresholdType} from 'sentry/views/alerts/rules/metric/types';
 import {
   ALERT_CHART_MIN_MAX_BUFFER,
   alertAxisFormatter,
   shouldScaleAlertChart,
 } from 'sentry/views/alerts/utils';
+import {
+  createAnomalyThresholdSeries,
+  filterAnomalyThresholdSeries,
+  getAnomalyThresholdType,
+  type AnomalyThresholdDataPoint,
+} from 'sentry/views/detectors/utils/anomalyThresholdSeries';
 import {convertOpenPeriodsToIncidentPeriods} from 'sentry/views/detectors/utils/convertOpenPeriodsToIncidentPeriods';
 import {
   createIncidentMarkerSeries,
@@ -34,6 +41,7 @@ import type {MetricDetectorChartData} from './metricDetectorChartOptions';
 const OPEN_PERIOD_MARKER_Y_AXIS_INDEX = 1;
 
 interface HigherResolutionMetricDetectorChartData extends MetricDetectorChartData {
+  anomalyThresholds?: AnomalyThresholdDataPoint[];
   comparisonTimeseriesData?: Series[];
 }
 
@@ -96,6 +104,35 @@ function createOpenPeriodMarkerOptions({
   };
 }
 
+interface AnomalyBoundSeriesParams {
+  anomalyThresholds: AnomalyThresholdDataPoint[];
+  intervalSeconds: number;
+  series: Series[];
+  theme: Theme;
+  thresholdType: AlertRuleThresholdType | undefined;
+}
+
+function createAnomalyBoundSeries({
+  anomalyThresholds,
+  intervalSeconds,
+  series,
+  thresholdType,
+  theme,
+}: AnomalyBoundSeriesParams): LineSeriesOption[] {
+  const anomalyThresholdsAtBucketEnd = anomalyThresholds.map(point => ({
+    ...point,
+    timestamp: point.timestamp + intervalSeconds,
+  }));
+
+  const anomalyThresholdSeries = createAnomalyThresholdSeries({
+    anomalyThresholds: anomalyThresholdsAtBucketEnd,
+    series,
+    theme,
+  });
+
+  return filterAnomalyThresholdSeries({anomalyThresholdSeries, thresholdType});
+}
+
 function getTimestampMs(point: SeriesDataUnit | undefined): number | undefined {
   return point === undefined ? undefined : new Date(point.name).getTime();
 }
@@ -106,6 +143,7 @@ export function getHigherResolutionMetricDetectorChartOption(
     detector,
     openPeriods = [],
     comparisonTimeseriesData = [],
+    anomalyThresholds = [],
   }: HigherResolutionMetricDetectorChartData,
   theme: Theme
 ): HigherResolutionMetricDetectorChartOption {
@@ -190,6 +228,14 @@ export function getHigherResolutionMetricDetectorChartOption(
     comparisonSeries,
   });
 
+  const anomalyBoundSeries = createAnomalyBoundSeries({
+    anomalyThresholds,
+    intervalSeconds: snubaQuery.timeWindow,
+    series: timeseriesDataAtBucketEnd,
+    thresholdType: getAnomalyThresholdType(detector),
+    theme,
+  });
+
   const maxThresholdValue = thresholdSeries.maxValue ?? 0;
 
   const yAxis: YAXisComponentOption = {
@@ -209,6 +255,7 @@ export function getHigherResolutionMetricDetectorChartOption(
     series,
     additionalSeries: [
       ...thresholdSeries.additionalSeries,
+      ...anomalyBoundSeries,
       ...openPeriodMarkerOptions.additionalSeries,
     ],
     yAxis,
