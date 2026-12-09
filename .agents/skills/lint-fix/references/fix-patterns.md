@@ -256,6 +256,25 @@ Leave `screen:` keys that already have a suppression alone. When the behavior yo
 display={{zero: 'none', 'screen:md': 'flex'}}
 ```
 
+### @sentry/scraps/no-legacy-colors
+
+**What the rule flags**: Any read of the legacy palette, `theme.colors`, on `theme`, `p.theme`, `props.theme`, `useTheme()`, `ThemeFixture()`, or a variable whose name ends in `Theme`. Files in `static/packages/scraps/src/theme/` are exempt.
+
+**Fix**: Replace the palette step with the token for the element's role. These steps have a token with the same value in light and dark mode, so the swap doesn't change rendering. The roles are `accent` (blue), `danger` (red), `warning` (yellow), `success` (green), and `promotion` (pink).
+
+| Before                                     | After                                                                 |
+| ------------------------------------------ | --------------------------------------------------------------------- |
+| `colors.surface500` / `400` / `300`        | `tokens.background.primary` / `secondary` / `tertiary`                |
+| `colors.gray500`                           | `tokens.content.secondary`                                            |
+| `colors.blue500`, `red500`, `pink500`      | `tokens.content.accent`, `content.danger`, `content.promotion`        |
+| `colors.gray400`                           | `tokens.graphics.neutral.vibrant`                                     |
+| `colors.blue400`, `red400`, ...            | `tokens.graphics.accent.vibrant`, `graphics.danger.vibrant`, ...      |
+| `colors.gray100`, `red100`, ... (not blue) | `tokens.background.transparent.neutral.muted`, `...danger.muted`, ... |
+| `colors.gray600` / `gray700`               | `tokens.interactive.link.neutral.hover` / `active`                    |
+| `colors.blue600` / `blue700`               | `tokens.interactive.link.accent.hover` / `active`                     |
+
+Other steps, such as `gray800`, `surface200`, `surface100`, and the `200` and `300` steps, have no token with the same values. Pick the token for what the element is (text, graphic, border, background) and check the result in light and dark mode. Leave a use suppressed when no token fits, such as a chart series palette.
+
 ### @sentry/prefer-fake-timers
 
 **What the rule flags**, in a test body that has not turned on fake timers:

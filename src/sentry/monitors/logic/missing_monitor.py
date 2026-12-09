@@ -39,4 +39,8 @@ def is_monitor_marked_missing(project_id: int, slug: str) -> bool:
 
 
 def clear_monitor_missing(project_id: int, slug: str) -> None:
-    cache.delete(_missing_monitor_key(project_id, slug))
+    key = _missing_monitor_key(project_id, slug)
+    cache.delete(key)
+    # The delete can be lost, so stop reading the marker here too.
+    with _marked_here_lock:
+        _marked_here.pop(key, None)

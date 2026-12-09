@@ -17,7 +17,8 @@ import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
 import {Panel} from 'sentry/components/panels/panel';
 import {PanelBody} from 'sentry/components/panels/panelBody';
 import {QueryCount} from 'sentry/components/queryCount';
-import {DEFAULT_RELATIVE_PERIODS, DEFAULT_STATS_PERIOD} from 'sentry/constants';
+import {getDefaultRelativePeriodLabel} from 'sentry/components/timeRangeSelector/utils';
+import {DEFAULT_STATS_PERIOD} from 'sentry/constants';
 import {t, tct} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import {trackAnalytics} from 'sentry/utils/analytics';
@@ -142,9 +143,7 @@ export function ProjectIssues({organization, location, projectId, query = ''}: P
   function renderEmptyMessage() {
     const selectedTimePeriod = start
       ? null
-      : DEFAULT_RELATIVE_PERIODS[
-          (statsPeriod || DEFAULT_STATS_PERIOD) as keyof typeof DEFAULT_RELATIVE_PERIODS
-        ];
+      : getDefaultRelativePeriodLabel(statsPeriod || DEFAULT_STATS_PERIOD);
     const displayedPeriod = selectedTimePeriod
       ? selectedTimePeriod.toLowerCase()
       : t('given timeframe');

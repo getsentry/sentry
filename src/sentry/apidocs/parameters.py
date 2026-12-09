@@ -1,3 +1,4 @@
+from django.utils.functional import lazy
 from drf_spectacular.plumbing import build_array_type, build_basic_type
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter
@@ -5,7 +6,7 @@ from drf_spectacular.utils import OpenApiParameter
 from sentry import constants
 from sentry.api.helpers.projects import PROJECT_ID_OR_SLUG_SCHEMA
 from sentry.snuba.sessions import STATS_PERIODS
-from sentry.workflow_engine.types import WorkflowType
+from sentry.workflow_engine.endpoints.utils.workflow_filters import get_queryable_workflow_types
 
 # NOTE: Please add new params by path vs query, then in alphabetical order
 
@@ -433,6 +434,37 @@ The six session-based values only work with `flatten=1`, and return a 400 withou
     )
 
 
+class DeployParams:
+    START = OpenApiParameter(
+        name="start",
+        location="query",
+        required=False,
+        type=OpenApiTypes.DATETIME,
+        description="Only return deploys that finished at or after this time, expected in ISO-8601 format. For example, `2001-12-14T12:34:56Z`. Must be sent together with `end`, and be earlier than it.",
+    )
+    END = OpenApiParameter(
+        name="end",
+        location="query",
+        required=False,
+        type=OpenApiTypes.DATETIME,
+        description="Only return deploys that finished before this time, expected in ISO-8601 format. For example, `2001-12-15T12:34:56Z`. Must be sent together with `start`, and be later than it.",
+    )
+    STATS_PERIOD = OpenApiParameter(
+        name="statsPeriod",
+        location="query",
+        required=False,
+        type=str,
+        description="""Only return deploys that finished in this period of time up to now. Overrides `start` and `end`. A number followed by one of:
+- `d` for days
+- `h` for hours
+- `m` for minutes
+- `s` for seconds
+- `w` for weeks
+
+For example, `24h` returns deploys that finished in the last 24 hours. Defaults to `90d` when neither `statsPeriod` nor `start` and `end` are sent.""",
+    )
+
+
 class IssueParams:
     KEY = OpenApiParameter(
         name="key",
@@ -741,6 +773,11 @@ Prefix with `-` to sort in descending order.
     )
 
 
+# The WorkflowSettingsRegistry is initially empty and populated after this module is imported
+# We must call `get_queryable_workflow_types` lazily or its return value will be empty
+get_queryable_workflow_types_lazily = lazy(get_queryable_workflow_types, list)
+
+
 class WorkflowParams:
     WORKFLOW_ID = OpenApiParameter(
         name="workflow_id",
@@ -765,7 +802,7 @@ class WorkflowParams:
         required=False,
         type=str,
         many=True,
-        enum=[WorkflowType.ALERT.value],
+        enum=get_queryable_workflow_types_lazily(),
         description="The type of workflow you'd like to query. If not specified, all types are returned.",
     )
 
@@ -929,7 +966,7 @@ Example: `query=(transaction:foo AND release:abc) OR (transaction:[bar,baz] AND 
 Example: `query=(transaction:foo AND release:abc) OR (transaction:[bar,baz] AND release:def)`
 
 With the `logs` dataset, a string attribute can also be matched against a regular expression written as `key://pattern//`, and excluded with `!key://pattern//`.
-Patterns use [RE2 syntax](https://github.com/google/re2/wiki/Syntax), match anywhere in the value unless anchored with `^` or `$`, are case sensitive unless they start with `(?i)`, and are limited to 64 characters. A query can contain up to 16 regular expressions.
+Patterns use [RE2 syntax](https://github.com/google/re2/wiki/Syntax), match anywhere in the value unless anchored with `^` or `$`, are case sensitive unless they start with `(?i)`, and are limited to 256 characters. A query can contain up to 16 regular expressions.
 To search for a literal value that starts with `//`, quote it: `key:"//value"`.
 See [regular expressions](/concepts/search/#regular-expressions-logs-only) for more details.
 
@@ -1086,7 +1123,8 @@ number returned may be less than the actual values sent to Sentry""",
         location="query",
         required=False,
         type=str,
-        description="Whether to throw an error when aggregates are passed in the query or groupBy",
+        deprecated=True,
+        description="The API ignores this parameter.",
         enum=["0", "1"],
     )
     EXCLUDE_OTHER = OpenApiParameter(

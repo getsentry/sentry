@@ -13,6 +13,7 @@
     "@sentry/require-fake-timer-cleanup": {"count": 1}
   },
   "components/dataConsentModal.tsx": {
+    "@sentry/scraps/no-legacy-colors": {"count": 1},
     "@sentry/scraps/prefer-container-responsive-props": {"count": 1},
     "@sentry/scraps/prefer-primitives": {"count": 4}
   },
@@ -40,6 +41,9 @@
   },
   "components/gsBanner.tsx": {"@sentry/scraps/prefer-primitives": {"count": 1}},
   "components/labelWithPowerIcon.tsx": {"@sentry/scraps/no-dom-coupling": {"count": 1}},
+  "components/memberInviteModalCustomization.tsx": {
+    "@sentry/scraps/no-legacy-colors": {"count": 2}
+  },
   "components/navBillingStatus.tsx": {"@sentry/scraps/prefer-primitives": {"count": 3}},
   "components/productTrial/productTrialAlert.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 1},
@@ -58,6 +62,7 @@
   },
   "components/trialEndingModal.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 2},
+    "@sentry/scraps/no-legacy-colors": {"count": 2},
     "@sentry/scraps/prefer-primitives": {"count": 5}
   },
   "components/trialStartedSidebarItem.tsx": {
@@ -78,6 +83,7 @@
     "@sentry/require-fake-timer-cleanup": {"count": 1}
   },
   "components/upsellModal/featureList.tsx": {
+    "@sentry/scraps/no-legacy-colors": {"count": 2},
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
   "components/upsellModal/footer.tsx": {
@@ -93,7 +99,10 @@
     "@sentry/scraps/prefer-primitives": {"count": 2}
   },
   "overrides/disabledMemberView.tsx": {"@sentry/scraps/prefer-primitives": {"count": 1}},
-  "overrides/integrationFeatures.tsx": {"@sentry/scraps/prefer-primitives": {"count": 1}},
+  "overrides/integrationFeatures.tsx": {
+    "@sentry/scraps/no-legacy-colors": {"count": 3},
+    "@sentry/scraps/prefer-primitives": {"count": 1}
+  },
   "overrides/orgStatsBanner.tsx": {"@sentry/scraps/prefer-primitives": {"count": 1}},
   "overrides/orgStatsProfilingBanner.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 3}
@@ -109,12 +118,15 @@
   },
   "views/amCheckout/components/cartDiff.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 2},
+    "@sentry/scraps/no-legacy-colors": {"count": 4},
     "@sentry/scraps/prefer-primitives": {"count": 3}
   },
   "views/amCheckout/components/checkoutSuccess.tsx": {
-    "@sentry/scraps/no-dom-coupling": {"count": 1}
+    "@sentry/scraps/no-dom-coupling": {"count": 1},
+    "@sentry/scraps/no-legacy-colors": {"count": 4}
   },
   "views/amCheckout/components/unitTypeItem.tsx": {
+    "@sentry/scraps/no-legacy-colors": {"count": 1},
     "@sentry/scraps/prefer-primitives": {"count": 3}
   },
   "views/amCheckout/components/volumeSliders.tsx": {
@@ -125,11 +137,9 @@
     "@sentry/scraps/no-dom-coupling": {"count": 1},
     "@sentry/scraps/prefer-primitives": {"count": 2}
   },
-  "views/amCheckout/steps/productSelect.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 1}
-  },
   "views/invoiceDetails/index.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 7},
+    "@sentry/scraps/no-legacy-colors": {"count": 2},
     "@sentry/scraps/no-manual-table": {"count": 12},
     "@sentry/scraps/prefer-primitives": {"count": 3}
   },
@@ -163,6 +173,12 @@
     "@sentry/scraps/no-dom-coupling": {"count": 2},
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
+  "views/spikeProtection/spikeProtectionUsageChart.spec.tsx": {
+    "@sentry/scraps/no-legacy-colors": {"count": 6}
+  },
+  "views/spikeProtection/spikeProtectionUsageChart.tsx": {
+    "@sentry/scraps/no-legacy-colors": {"count": 6}
+  },
   "views/subscriptionPage/pendingChanges.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 1}
   },
@@ -171,12 +187,16 @@
     "@sentry/scraps/no-manual-table": {"count": 5},
     "@sentry/scraps/prefer-primitives": {"count": 3}
   },
+  "views/subscriptionPage/reservedUsageChart.tsx": {
+    "@sentry/scraps/no-legacy-colors": {"count": 1}
+  },
   "views/subscriptionPage/styles.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 7},
     "@sentry/scraps/no-manual-table": {"count": 1},
     "@sentry/scraps/prefer-container-responsive-props": {"count": 2}
   },
   "views/subscriptionPage/subscriptionUpsellBanner.tsx": {
+    "@sentry/scraps/no-legacy-colors": {"count": 1},
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
   "views/subscriptionPage/trialAlert.tsx": {
@@ -188,6 +208,9 @@
   "views/subscriptionPage/usageHistory.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 3},
     "@sentry/scraps/no-manual-table": {"count": 14}
+  },
+  "views/subscriptionPage/usageLog.tsx": {
+    "@sentry/scraps/no-legacy-colors": {"count": 2}
   },
   "views/subscriptionPage/usageOverview/components/productTrialRibbon.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 1}
@@ -202,6 +225,7 @@
   },
   "views/subscriptionPage/usageTotalsTable.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 3},
+    "@sentry/scraps/no-legacy-colors": {"count": 1},
     "@sentry/scraps/no-manual-table": {"count": 5},
     "@sentry/scraps/prefer-primitives": {"count": 1}
   }

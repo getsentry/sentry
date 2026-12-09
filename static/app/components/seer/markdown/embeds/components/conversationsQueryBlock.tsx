@@ -162,6 +162,7 @@ const COLUMNS: Array<QueryEmbedColumn<ConversationApiRow>> = [
   })),
 ];
 
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
 export default function ConversationsQueryBlock({data}: {data: ConversationsQueryData}) {
   const organization = useOrganization();
   const selection = toPageFilters(data);

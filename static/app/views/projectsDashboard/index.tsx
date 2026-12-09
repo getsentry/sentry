@@ -2,7 +2,7 @@ import {Fragment, useEffect, useMemo, useState} from 'react';
 import LazyLoad, {forceCheck} from 'react-lazyload';
 import {IconAdd} from '@sentry/icons/add';
 import {IconUser} from '@sentry/icons/user';
-import {withProfiler} from '@sentry/react';
+import * as Sentry from '@sentry/react';
 import {useDebouncedValue} from '@tanstack/react-pacer';
 import uniqBy from 'lodash/uniqBy';
 import {createMultiParser, useQueryState} from 'nuqs';
@@ -280,15 +280,15 @@ function Dashboard() {
   );
 }
 
-function OrganizationDashboard() {
+export default function OrganizationDashboard() {
   const organization = useOrganization();
   return (
-    <Stack flex={1}>
-      <NoProjectMessage organization={organization}>
-        <Dashboard />
-      </NoProjectMessage>
-    </Stack>
+    <Sentry.Profiler name="OrganizationDashboard" updateProps={{}}>
+      <Stack flex={1}>
+        <NoProjectMessage organization={organization}>
+          <Dashboard />
+        </NoProjectMessage>
+      </Stack>
+    </Sentry.Profiler>
   );
 }
-
-export default withProfiler(OrganizationDashboard);

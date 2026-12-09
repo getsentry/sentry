@@ -40,3 +40,12 @@ def test_cleared_marker_is_forgotten(django_cache: BaseCache) -> None:
     # A marker another process sets later stays unread here.
     django_cache.set(missing_monitor._missing_monitor_key(1, "my-monitor"), True)
     assert not is_monitor_marked_missing(1, "my-monitor")
+
+
+def test_clear_forgets_marker_that_survives(django_cache: BaseCache) -> None:
+    mark_monitor_missing(1, "my-monitor")
+    clear_monitor_missing(1, "my-monitor")
+
+    # The delete was lost, so the marker is still in the cache.
+    django_cache.set(missing_monitor._missing_monitor_key(1, "my-monitor"), True)
+    assert not is_monitor_marked_missing(1, "my-monitor")

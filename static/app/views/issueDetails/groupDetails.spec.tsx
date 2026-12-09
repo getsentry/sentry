@@ -62,12 +62,7 @@ describe('groupDetails', () => {
   ) => {
     // Add project id to the url to skip over the _allp redirect
     setWindowLocation(`http://localhost/?project=${group.project.id}`);
-    return render(
-      <GroupDetails>
-        <MockComponent />
-      </GroupDetails>,
-      {organization, initialRouterConfig: routerConfig}
-    );
+    return render(<GroupDetails />, {organization, initialRouterConfig: routerConfig});
   };
 
   beforeEach(() => {
@@ -370,6 +365,7 @@ describe('groupDetails', () => {
           ...initialRouterConfig.location,
           query: {
             project: group.project.id,
+            extra: ['z', '', 'a b'],
             seerDrawer: 'true',
             seerDrawerAction: 'retry_code_changes',
           },
@@ -385,6 +381,7 @@ describe('groupDetails', () => {
     });
     expect(router.location.query).toEqual({
       project: group.project.id,
+      extra: ['z', '', 'a b'],
       seerDrawerAction: 'retry_code_changes',
     });
     expect(router.historyAction).toBe('REPLACE');
@@ -644,9 +641,7 @@ describe('groupDetails', () => {
     setWindowLocation(`http://localhost/?project=${group.project.id}`);
     render(
       <DocumentTitleManager>
-        <GroupDetails>
-          <MockComponent />
-        </GroupDetails>
+        <GroupDetails />
       </DocumentTitleManager>,
       {organization: defaultInit.organization, initialRouterConfig}
     );

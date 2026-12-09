@@ -10,6 +10,7 @@ from sentry.anomaly_detection.contracts import (
     SeriesKey,
     Service,
     Signal,
+    as_minute,
 )
 from sentry.anomaly_detection.correlation.footprint import CallEdge, ServiceSlice, TraceFootprint
 from sentry.anomaly_detection.inputs import trace_lookup
@@ -58,7 +59,7 @@ class TestAnomalyDetectionTraceLookup(TestCase, SnubaTestCase, SpanTestCase):
         return self.create_span(extra, project=project, start_ts=when, duration=100)
 
     def test_error_footprint_samples_traced_errors_within_lookup_projects(self) -> None:
-        onset = before_now(minutes=20).replace(second=0, microsecond=0)
+        onset = as_minute(before_now(minutes=20).replace(second=0, microsecond=0))
         when = onset + timedelta(seconds=15)
         trace, unrelated = uuid4().hex, uuid4().hex
         backend = self.create_project(organization=self.organization)

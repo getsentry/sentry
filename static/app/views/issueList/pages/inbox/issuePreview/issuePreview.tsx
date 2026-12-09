@@ -1,4 +1,5 @@
 import {useEffect, useRef} from 'react';
+import {useNavigate} from 'react-router';
 import styled from '@emotion/styled';
 import {IconOpen} from '@sentry/icons/open';
 import {skipToken, useQuery} from '@tanstack/react-query';
@@ -27,7 +28,6 @@ import {stripAnsi} from 'sentry/utils/ansiEscapeCodes';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getAnalyticsDataForGroup, getMessage, getTitle} from 'sentry/utils/events';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useNewIssuePriorityAndAssigneeUI} from 'sentry/utils/useNewIssuePriorityAndAssigneeUI';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
@@ -62,6 +62,15 @@ import {IssuePreviewTimeline} from './issuePreviewTimeline';
 
 interface IssuePreviewProps {
   groupId: string;
+}
+
+const ISSUE_REFERRER = 'inbox';
+
+function makeInboxIssueLocation(orgSlug: string, groupId: string) {
+  return {
+    pathname: normalizeUrl(`/organizations/${orgSlug}/issues/${groupId}/`),
+    search: `?referrer=${ISSUE_REFERRER}`,
+  };
 }
 
 function useMarkPreviewedGroupSeen(group: Group | undefined) {
@@ -115,10 +124,7 @@ export function IssuePreview({groupId}: IssuePreviewProps) {
   });
   const {projects} = useProjects();
   const project = projects.find(p => p.id === group?.project.id) ?? group?.project;
-  const issueDetailsUrl = normalizeUrl(
-    `/organizations/${organization.slug}/issues/${groupId}/`
-  );
-  const issueDetailsLocation = {pathname: issueDetailsUrl, query: {referrer: 'inbox'}};
+  const issueDetailsLocation = makeInboxIssueLocation(organization.slug, groupId);
 
   useMarkPreviewedGroupSeen(group);
   useTrackPreviewedGroup(group);
@@ -202,17 +208,14 @@ function IssuePreviewContent() {
   });
   const shouldUseNewUI = useNewIssuePriorityAndAssigneeUI();
 
-  const issueDetailsUrl = normalizeUrl(
-    `/organizations/${organization.slug}/issues/${group.id}/`
-  );
-  const issueDetailsLocation = {pathname: issueDetailsUrl, query: {referrer: 'inbox'}};
+  const issueDetailsLocation = makeInboxIssueLocation(organization.slug, group.id);
   function openSeer(action?: string) {
     navigate(
       makeSeerLocation({
         organization,
         groupId: group.id,
         action,
-        query: issueDetailsLocation.query,
+        query: {referrer: ISSUE_REFERRER},
       })
     );
   }
@@ -318,7 +321,7 @@ function IssuePreviewContent() {
             />
           )}
           {summary && <IssuePreviewSummary summary={summary} />}
-          {event && hasEventStackTrace(event, group, organization) && (
+          {event && hasEventStackTrace(event, group) && (
             <Container key={event.id}>
               <ErrorBoundary mini>
                 <EventStackTrace

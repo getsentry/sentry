@@ -1,6 +1,7 @@
 import {noCoreImport} from './noCoreImport.ts';
 import {noDomCoupling} from './noDomCoupling.ts';
 import {noDoubleDollarInterpolation} from './noDoubleDollarInterpolation.ts';
+import {noLegacyColors} from './noLegacyColors.ts';
 import {noManualTable} from './noManualTable.ts';
 import {noRestrictedModuleMocks} from './noRestrictedModuleMocks.ts';
 import {noTokenImport} from './noTokenImport.ts';
@@ -17,6 +18,7 @@ export const rules = {
   'no-core-import': noCoreImport,
   'no-dom-coupling': noDomCoupling,
   'no-double-dollar-interpolation': noDoubleDollarInterpolation,
+  'no-legacy-colors': noLegacyColors,
   'no-manual-table': noManualTable,
   'no-restricted-module-mocks': noRestrictedModuleMocks,
   'no-token-import': noTokenImport,

@@ -28,7 +28,7 @@ dependencies = [
   "cryptography>=50.0.0",
   "cssselect>=1.0.3",
   "datadog>=0.49.1",
-  "django>=5.2.19",
+  "django>=5.2.20",
   "django-crispy-forms>=1.14.0",
   "django-csp>=3.8",
   "django-pg-zero-downtime-migrations>=0.18",
@@ -107,7 +107,7 @@ dependencies = [
   "sentry-redis-tools>=0.5.0",
   "sentry-viewercontext>=0.2.0",
   "sentry-relay>=0.10.3",
-  "sentry-scm>=4.2.0",
+  "sentry-scm>=4.3.0",
   "sentry-sdk[http2]>=3.1.0b3",
   "sentry-usage-accountant>=0.0.10",
   "simplejson>=3.17.6",
@@ -255,6 +255,7 @@ select = [
   "I", # isort
   "T20", # flake8-print (replaces S002)
   "UP", # pyupgrade
+  "INP001", # implicit namespace package (directory missing __init__.py)
 ]
 ignore = [
   "E203", # whitespace before ':' (black compatibility)
@@ -294,11 +295,14 @@ ignore = [
 
 [tool.ruff.lint.per-file-ignores]
 # Allow print statements in specific files (matches S002 ignores)
-".github/*" = ["T20"]
-"devenv/*.py" = ["T20"]
+".github/*" = ["T20", "INP001"]
+"devenv/*.py" = ["T20", "INP001"]
 "src/sentry/build/*" = ["T20"]
 "tools/*" = ["T20"]
 "**/migrations/*" = ["I"]
+# Standalone scripts, not importable packages.
+"self-hosted/*" = ["INP001"]
+"src/sentry/replays/_case_studies/*" = ["INP001"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["sentry"]
@@ -395,7 +399,6 @@ module = [
   "google.auth.*",
   "google.cloud.*",
   "google.resumable_media.common.*",
-  "google.rpc.status_pb2.*",
   "google.type.*",
   "onelogin.saml2.auth.*",
   "onelogin.saml2.constants.*",

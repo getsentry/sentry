@@ -38,9 +38,14 @@ register(
     default=0,
     flags=FLAG_ALLOW_EMPTY | FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
 )
+# A lookup renews a debug file, release file or artifact bundle only once it is older than this
+# many days. Artifact bundles are documented to stay for 90 days after their last use, so they
+# are deleted, and expire in Objectstore, 90 days plus this threshold after `date_added` (see
+# `artifact_bundle_retention`). The `cleanup` command never uses a shorter cutoff for them.
+# Raising the threshold keeps bundles longer; lowering it renews them more often.
 register(
     "system.debug-files-renewal-age-threshold-days",
-    default=30,
+    default=7,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 register("system.secret-key", flags=FLAG_CREDENTIAL | FLAG_NOSTORE)
@@ -358,9 +363,17 @@ register(
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 
-# Maximum background completion checks per operation table per tick. Zero pauses dispatch.
+# Maximum completion checks and outstanding source refreshes dispatched per operation table per tick.
 register(
     "issues.merge-completion.poll-batch-size",
+    default=0,
+    type=Int,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+
+# Maximum stalled operations to inspect per operation table per maintenance tick.
+register(
+    "issues.merge-recovery.batch-size",
     default=0,
     type=Int,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
@@ -532,6 +545,13 @@ register(
     "replay.consumer.enable_new_query_caching_system",
     type=Bool,
     default=False,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+# Page size of the Snuba query that the bulk replay deletion task runs per activation.
+register(
+    "replay.bulk-delete.batch-size",
+    type=NonNegativeInt,
+    default=100,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 # Trace sampling rates for replay summary endpoint.
@@ -732,6 +752,52 @@ register(
     flags=FLAG_MODIFIABLE_RATE | FLAG_AUTOMATOR_MODIFIABLE,
 )
 
+# The bot scopes requested when installing slack apps.
+# The required/optional scopes should match the app configuration so re-installation banners are
+# accurate to new requirements, and not just noise after passing an optional scope.
+register(
+    "slack.oauth-required-scopes",
+    type=Sequence,
+    default=[
+        "channels:read",
+        "groups:read",
+        "users:read",
+        "chat:write",
+        "links:read",
+        "links:write",
+        "team:read",
+        "im:read",
+        "im:history",
+        "chat:write.public",
+        "chat:write.customize",
+        "commands",
+        "app_mentions:read",
+    ],
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+register(
+    "slack.oauth-optional-scopes",
+    type=Sequence,
+    default=["channels:history", "groups:history"],
+    flags=FLAG_ALLOW_EMPTY | FLAG_AUTOMATOR_MODIFIABLE,
+)
+register(
+    "slack-staging.additional-oauth-required-scopes",
+    type=Sequence,
+    default=[
+        "assistant:write",
+        "reactions:read",
+        "reactions:write",
+    ],
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+register(
+    "slack-staging.additional-oauth-optional-scopes",
+    type=Sequence,
+    default=[],
+    flags=FLAG_ALLOW_EMPTY | FLAG_AUTOMATOR_MODIFIABLE,
+)
+
 # Issue Summary Auto-trigger rate (max number of autofix runs auto-triggered per project per hour)
 register(
     "seer.max_num_autofix_autotriggered_per_hour",
@@ -742,6 +808,22 @@ register(
 register(
     "seer.max_num_scanner_autotriggered_per_ten_seconds",
     default=15,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+# The models Seer chat offers, as {alias, label, efforts, default_effort}. A model goes here
+# only after Seer accepts its alias. sentry-options-automator sets the list, and without one
+# nobody picks the chat model. src/sentry/seer/agent/model_selection.py reads and checks it.
+register(
+    "seer.chat.models",
+    type=Sequence,
+    default=[],
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+# The {model, reasoning_effort} that Seer chats start on until the user picks one.
+register(
+    "seer.chat.default-selection",
+    type=Dict,
+    default={},
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 
@@ -843,6 +925,19 @@ register(
     default=[],
     flags=FLAG_ALLOW_EMPTY | FLAG_AUTOMATOR_MODIFIABLE,
 )
+# Jira integrations that still have a Connect secret but take inbound issue changes from
+# Forge events instead of the Connect issue-updated webhook, which is ignored for them so
+# a change isn't applied twice while both feeds run. Forge-only integrations always do.
+# Only takes effect once an integration is keyed by its cloud ID, since Forge events can't
+# find it before then; listing and rekeying can happen in either order. Only list sites
+# whose installed Forge app sends issue-updated events, or a listed, rekeyed site gets no
+# inbound sync at all.
+register(
+    "jira.forge.issue-events-integration-ids",
+    type=Sequence,
+    default=[],
+    flags=FLAG_ALLOW_EMPTY | FLAG_AUTOMATOR_MODIFIABLE,
+)
 
 # MsTeams Integration
 register(
@@ -894,6 +989,13 @@ register(
 register(
     "snuba.search.max-pre-snuba-candidates",
     default=5000,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+# Statement timeout (ms) for the issue search pre-Snuba candidate query. On timeout, search
+# proceeds as if there were too many candidates. 0 disables the timeout.
+register(
+    "snuba.search.candidate-query-timeout-ms",
+    default=0,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 register("snuba.search.chunk-growth-rate", default=1.5, flags=FLAG_AUTOMATOR_MODIFIABLE)
@@ -1171,6 +1273,24 @@ register(
 # Killswitch for bounding Bigtable (nodestore) operations while saving events.
 register(
     "store.save-event.bigtable-operation-timeout.disabled",
+    type=Bool,
+    default=False,
+    flags=FLAG_MODIFIABLE_BOOL | FLAG_AUTOMATOR_MODIFIABLE,
+)
+
+# Share of error events (by event id) whose failed nodestore write, from a transient
+# Bigtable error, is finished later in `retry_persist_error_event` instead of dropped.
+# 0 turns retries off.
+register(
+    "store.save-event-error.persist-retry.rollout",
+    type=Float,
+    default=0.0,
+    flags=FLAG_MODIFIABLE_RATE | FLAG_AUTOMATOR_MODIFIABLE,
+)
+# Killswitch for `retry_persist_error_event`: queued retries drop their event instead
+# of retrying the write. The rollout above only stops new retries from being queued.
+register(
+    "store.save-event-error.persist-retry.disabled",
     type=Bool,
     default=False,
     flags=FLAG_MODIFIABLE_BOOL | FLAG_AUTOMATOR_MODIFIABLE,
@@ -1540,11 +1660,20 @@ register(
     default=2000,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
-# The ratio of ASSIGNED / resolution activities that we sample for evaluation.
+# Unused: ASSIGNED / resolution activities no longer dispatch runs. Remove once
+# sentry-options-automator no longer sets it.
 register(
     "seer.smart_assignment.eval_sample_rate",
     type=Float,
     default=0.10,
+    flags=FLAG_MODIFIABLE_RATE | FLAG_AUTOMATOR_MODIFIABLE,
+)
+# Share of smart assignment runs that use Seer's Code Mode tools instead of the classic tools.
+# Each run is sampled at dispatch and records its mode, so accuracy can be compared by mode.
+register(
+    "seer.smart_assignment.code_mode_sample_rate",
+    type=Float,
+    default=0.0,
     flags=FLAG_MODIFIABLE_RATE | FLAG_AUTOMATOR_MODIFIABLE,
 )
 # Impact assessments equal to or above this score will trigger smart assignment
@@ -2862,6 +2991,14 @@ register(
     default=[],
     flags=FLAG_ALLOW_EMPTY | FLAG_AUTOMATOR_MODIFIABLE,
 )
+# Outbox contexts opened at this depth or deeper are counted, tagged with their depth and
+# the calling endpoint or task. The outermost context is depth 1; 0 reports nothing.
+register(
+    "hybridcloud.outbox.context_depth_metric.min_depth",
+    type=Int,
+    default=0,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
 # Replicate Organization writes to control asynchronously, except where control needs
 # the change right away.
 register(
@@ -3131,6 +3268,58 @@ register(
 # Enables statistical detectors for a project
 register(
     "statistical_detectors.enable",
+    default=False,
+    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
+# Anomaly detection rollout limits (sentry.anomaly_detection.schedule)
+# Whether this cell scans for anomaly detectors to schedule and cleans up their state.
+register(
+    "anomaly_detection.schedule.enabled",
+    type=Bool,
+    default=False,
+    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
+register(
+    "anomaly_detection.max_organizations_per_tick",
+    type=Int,
+    default=20,
+    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
+register(
+    "anomaly_detection.max_projects_per_organization",
+    type=Int,
+    default=10,
+    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
+register(
+    "anomaly_detection.max_catchup_minutes",
+    type=Int,
+    default=15,
+    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
+# Checkpoints further behind than this restart cold instead of replaying the gap.
+register(
+    "anomaly_detection.max_resume_lag_minutes",
+    type=Int,
+    default=60,
+    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
+# Optional evaluator stages. Off until their precision is proven in production.
+register(
+    "anomaly_detection.rate_shifts.enabled",
+    type=Bool,
+    default=False,
+    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
+register(
+    "anomaly_detection.novelty_admission.enabled",
+    type=Bool,
+    default=False,
+    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
+register(
+    "anomaly_detection.shared_dependencies.enabled",
+    type=Bool,
     default=False,
     flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
 )
@@ -4495,13 +4684,6 @@ register(
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 
-register(
-    "autofix.pr-iteration.check-suite-local-prefilter.enabled",
-    type=Bool,
-    default=False,
-    flags=FLAG_MODIFIABLE_BOOL | FLAG_AUTOMATOR_MODIFIABLE,
-)
-
 # Kill switch for the PR comment that says PR iteration stopped for Seer credits.
 register(
     "autofix.pr-iteration.out-of-credits-comment.enabled",
@@ -4773,6 +4955,24 @@ register(
     "ingestion-delay.measurement-cache-seconds",
     type=Int,
     default=30,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+
+# Skip the ingestion delay lookup for events-timeseries requests whose window ended long ago,
+# since ingestion has caught up for those windows and the lookup only adds Snuba load.
+register(
+    "ingestion-delay.skip-for-past-windows",
+    type=Bool,
+    default=True,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+
+# How long a series stays in the incremental events-timeseries cache, in seconds. Every
+# write renews it, so a chart that keeps refreshing stays cached.
+register(
+    "explore.incremental-timeseries.cache-ttl-seconds",
+    type=Int,
+    default=4 * 60 * 60,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 

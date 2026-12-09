@@ -21,7 +21,7 @@ import {Button} from '@sentry/scraps/button';
 import {Confirm} from '@sentry/scraps/confirm';
 import type {MenuItemProps} from '@sentry/scraps/dropdownMenu';
 import {DropdownMenu} from '@sentry/scraps/dropdownMenu';
-import {Flex, Stack} from '@sentry/scraps/layout';
+import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {ExternalLink, Link} from '@sentry/scraps/link';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import type {CursorHandler} from '@sentry/scraps/pagination';
@@ -84,6 +84,7 @@ import type {MetricAlertType} from 'sentry/views/alerts/wizard/options';
 import {useGlobalAlerts, type AddAlert} from 'sentry/views/app/globalAlerts';
 import {DashboardWidgetSource} from 'sentry/views/dashboards/types';
 import {hasDatasetSelector} from 'sentry/views/dashboards/utils';
+import {ExploreFilterSection} from 'sentry/views/explore/components/styles';
 import {SavedQueryType} from 'sentry/views/explore/hooks/useGetSavedQueries';
 import {useStarQuery} from 'sentry/views/explore/hooks/useStarQuery';
 import {TraceItemDataset} from 'sentry/views/explore/types';
@@ -171,10 +172,8 @@ type State = {
   showTags: boolean;
   tips: string[];
   totalValues: null | number;
-  homepageQuery?: SavedQuery;
   savedQuery?: SavedQuery;
   savedQueryDataset?: SavedQueryDatasets;
-  showForcedDatasetAlert?: boolean;
   showQueryIncompatibleWithDataset?: boolean;
   showUnparameterizedBanner?: boolean;
   splitDecision?: SavedQueryDatasets;
@@ -232,14 +231,12 @@ class ResultsContent extends Component<Props, State> {
       undefined
     ),
     error: '',
-    homepageQuery: undefined,
     errorCode: 200,
     totalValues: null,
     showTags: readShowTagsState(),
     needConfirmation: false,
     confirmedQuery: false,
     tips: [],
-    showForcedDatasetAlert: true,
     showQueryIncompatibleWithDataset: false,
   };
 
@@ -691,8 +688,9 @@ class ResultsContent extends Component<Props, State> {
 
               {!hasDatasetSelectorFeature && <SampleDataAlert query={query} />}
 
-              <DiscoverPageFilters
+              <DiscoverQueryControls
                 eventView={eventView}
+                handleSearch={this.handleSearch}
                 organization={organization}
                 location={location}
                 savedQuery={savedQuery}
@@ -700,11 +698,6 @@ class ResultsContent extends Component<Props, State> {
                 isHomepage={isHomepage}
                 setSavedQuery={setSavedQuery}
                 errorCode={errorCode}
-              />
-              <SearchBar
-                organization={organization}
-                eventView={eventView}
-                handleSearch={this.handleSearch}
               />
               {!transactionsUnsupported && (
                 <ResultsChartContainer
@@ -984,24 +977,17 @@ function SearchBar({
   }
 
   return (
-    <Flex
-      direction={{zero: 'column', xl: 'row'}}
-      justify="between"
-      gap="md"
-      marginBottom="xl"
-    >
-      <ResultsSearchQueryBuilder
-        projectIds={eventView.project}
-        query={eventView.query}
-        fields={fields}
-        onSearch={handleSearch}
-        customMeasurements={undefined}
-        dataset={eventView.dataset}
-        enableAISearch
-        includeTransactions
-        recentSearches={savedSearchType}
-      />
-    </Flex>
+    <ResultsSearchQueryBuilder
+      projectIds={eventView.project}
+      query={eventView.query}
+      fields={fields}
+      onSearch={handleSearch}
+      customMeasurements={undefined}
+      dataset={eventView.dataset}
+      enableAISearch
+      includeTransactions
+      recentSearches={savedSearchType}
+    />
   );
 }
 
@@ -1385,8 +1371,9 @@ function SaveQueryButton({
   );
 }
 
-function DiscoverPageFilters({
+function DiscoverQueryControls({
   eventView,
+  handleSearch,
   organization,
   location,
   savedQuery,
@@ -1397,6 +1384,7 @@ function DiscoverPageFilters({
 }: {
   errorCode: number;
   eventView: EventView;
+  handleSearch: (query: string) => void;
   location: Location;
   organization: Organization;
   savedQuery: SavedQuery | undefined;
@@ -1409,18 +1397,35 @@ function DiscoverPageFilters({
   const datePageFilterProps = useDatePageFilterProps(maxPickableDays);
 
   return (
-    <Flex
-      direction={{zero: 'column', xl: 'row'}}
-      justify="between"
-      gap="md"
+    <ExploreFilterSection
+      areas={{
+        zero: '"filters" "search" "actions"',
+        sm: '"filters filters" "search actions"',
+        xl: '"filters search actions"',
+      }}
+      columns={{
+        zero: 'minmax(0, 1fr)',
+        sm: 'minmax(0, 1fr) auto',
+        xl: 'auto minmax(0, 1fr) auto',
+      }}
+      align="center"
       marginBottom="xl"
     >
-      <PageFilterBar condensed>
-        <ProjectPageFilter />
-        <EnvironmentPageFilter />
-        <DatePageFilter {...datePageFilterProps} />
-      </PageFilterBar>
-      <Flex gap="md" align="center">
+      <Container area="filters" minWidth={0} justifySelf={{zero: 'stretch', sm: 'start'}}>
+        <PageFilterBar>
+          <ProjectPageFilter />
+          <EnvironmentPageFilter />
+          <DatePageFilter {...datePageFilterProps} />
+        </PageFilterBar>
+      </Container>
+      <Container area="search" minWidth={0}>
+        <SearchBar
+          organization={organization}
+          eventView={eventView}
+          handleSearch={handleSearch}
+        />
+      </Container>
+      <Flex area="actions" gap="md" align="center" justifySelf="end">
         <DiscoverContextMenu
           organization={organization}
           eventView={eventView}
@@ -1440,7 +1445,7 @@ function DiscoverPageFilters({
           isHomepage={isHomepage}
         />
       </Flex>
-    </Flex>
+    </ExploreFilterSection>
   );
 }
 

@@ -123,7 +123,6 @@ jest.mock('@tanstack/react-pacer', () => ({
   useDebouncedCallback: <TFn>(fn: TFn) => fn,
   useDebouncedValue: <T>(value: T) => [value, {state: {isPending: false}}] as const,
 }));
-jest.mock('sentry/utils/recreateRoute');
 jest.mock('sentry/api');
 jest
   .spyOn(performanceForSentry, 'VisuallyCompleteWithData')
@@ -200,7 +199,6 @@ jest.mock('@sentry/react', function sentryReact() {
     getClient: jest.spyOn(SentryReact, 'getClient'),
     getCurrentScope: jest.spyOn(SentryReact, 'getCurrentScope'),
     withScope: jest.spyOn(SentryReact, 'withScope'),
-    withProfiler: SentryReact.withProfiler,
     metrics: {
       count: jest.fn(),
       increment: jest.fn(),
