@@ -7,10 +7,11 @@ from sentry.issues.models.issuemergeoperation import (
     IssueUnmergeOperation,
     OperationStatus,
 )
-from sentry.models.group import Group
+from sentry.models.group import Group, GroupStatus
 from sentry.models.grouphash import GroupHash
 from sentry.models.grouptombstone import GroupTombstone
 from sentry.tasks.maintain_issue_merge_and_unmerge_operations import poll_issue_merge_operation
+from sentry.tasks.refresh_unmerge_source import refresh_unmerge_source_group_records
 from sentry.tasks.run_unmerge_operation import run_unmerge_operation
 from sentry.testutils.cases import APITestCase, SnubaTestCase
 from sentry.testutils.helpers.datetime import before_now
@@ -163,6 +164,78 @@ class MergeConflictChecksTest(APITestCase, SnubaTestCase):
                 IssueUnmergeOperation.objects.get(id=response.data["operation"]["id"]).status
                 == OperationStatus.QUEUED
             )
+
+    def test_delete_source_during_refresh(self) -> None:
+        destination = self.create_group()
+        operation = self.create_issue_unmerge_operation(
+            self.source.id,
+            [self.hashes[0]],
+            destination_group_id=destination.id,
+            status=OperationStatus.REFRESHING_SOURCE,
+        )
+        self.source.update(times_seen=9)
+
+        def delete_while_reading_snuba(**kwargs: object) -> dict[str, list[object]]:
+            assert self.client.delete(f"{self.issues}{self.source.id}/").status_code == 202
+            return {"data": []}
+
+        with (
+            self.feature(FLAGS),
+            patch(
+                "sentry.tasks.refresh_unmerge_source.raw_query",
+                side_effect=delete_while_reading_snuba,
+            ) as query,
+        ):
+            assert self.client.delete(f"{self.issues}{destination.id}/").status_code == 409
+            refresh_unmerge_source_group_records(self.project.id, operation.id)
+            query.assert_called_once()
+        self.source.refresh_from_db()
+        operation.refresh_from_db()
+        assert self.source.status == GroupStatus.PENDING_DELETION
+        assert self.source.times_seen == 9
+        assert operation.status == OperationStatus.COMPLETE
+        assert operation.worker_token is None
+        assert operation.lease_expires_at is None
+
+    def test_delete_with_another_unmerge_still_waiting_preserves_refresh(self) -> None:
+        refreshing = self.create_issue_unmerge_operation(
+            self.source.id,
+            [self.hashes[0]],
+            destination_group_id=self.create_group().id,
+            status=OperationStatus.REFRESHING_SOURCE,
+        )
+        self.create_issue_unmerge_operation(
+            self.source.id,
+            [self.hashes[1]],
+            destination_group_id=self.create_group().id,
+            status=OperationStatus.WAITING_FOR_SNUBA,
+        )
+        with self.feature(FLAGS):
+            assert self.client.delete(f"{self.issues}{self.source.id}/").status_code == 409
+        self.source.refresh_from_db()
+        refreshing.refresh_from_db()
+        assert self.source.status == GroupStatus.UNRESOLVED
+        assert refreshing.status == OperationStatus.REFRESHING_SOURCE
+
+    def test_bulk_delete_across_projects_accepts_source_refresh(self) -> None:
+        project = self.create_project(organization=self.organization, teams=[self.team])
+        other = self.create_group(project=project)
+        refreshing = self.create_issue_unmerge_operation(
+            self.source.id,
+            [self.hashes[0]],
+            destination_group_id=self.create_group().id,
+            status=OperationStatus.REFRESHING_SOURCE,
+        )
+        with self.feature(FLAGS):
+            response = self.client.delete(
+                f"{self.issues}?project={self.project.id}&project={project.id}&id={self.source.id}&id={other.id}"
+            )
+        assert response.status_code == 204, response.data
+        other.refresh_from_db()
+        self.source.refresh_from_db()
+        refreshing.refresh_from_db()
+        assert self.source.status == other.status == GroupStatus.PENDING_DELETION
+        assert refreshing.status == OperationStatus.COMPLETE
 
     def test_pending_hashes_paginate_once_with_and_without_event(self) -> None:
         event = self.store_event(data={"message": "has event"}, project_id=self.project.id)

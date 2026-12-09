@@ -4,6 +4,7 @@ from typing import Literal, TypedDict
 
 from django.db import router, transaction
 from django.db.models import Q
+from django.db.models.functions import Now
 
 from sentry import features
 from sentry.api.exceptions import ConflictError
@@ -12,6 +13,7 @@ from sentry.issues.models.issuemergeoperation import (
     UNFINISHED_STATUSES,
     IssueMergeOperation,
     IssueUnmergeOperation,
+    OperationStatus,
 )
 from sentry.models.group import Group, GroupStatus
 from sentry.models.grouphash import GroupHash
@@ -54,12 +56,19 @@ def lock_groups_for_move(project_id: int, group_ids: Collection[int]) -> None:
         raise ConflictError("An issue is no longer available to move.")
 
 
+def source_refreshes_superseded_by_deletion(group_ids: Sequence[int]) -> Q:
+    return Q(source_group_id__in=group_ids, status=OperationStatus.REFRESHING_SOURCE) & ~Q(
+        destination_group_id__in=group_ids
+    )
+
+
 def check_move_conflicts(
     project_id: int,
     group_ids: Sequence[int],
     *,
     merge_destination: int | None = None,
     unmerge_source: int | None = None,
+    deleting: bool = False,
 ) -> None:
     """A survivor can receive multiple merges. A source can have multiple disjoint unmerges."""
     merges = IssueMergeOperation.objects.filter(
@@ -68,6 +77,8 @@ def check_move_conflicts(
     unmerges = IssueUnmergeOperation.objects.filter(
         project_id=project_id, status__in=UNFINISHED_STATUSES
     )
+    if deleting:
+        unmerges = unmerges.exclude(source_refreshes_superseded_by_deletion(group_ids))
     if (
         merges.filter(
             Q(source_group_ids__overlap=list(group_ids))
@@ -94,11 +105,25 @@ def protect_merge(project: Project, sources: list[int], destination: int) -> Ite
 
 
 @contextmanager
-def protect_destructive_action(project: Project, group_ids: Sequence[int]) -> Iterator[None]:
+def protect_destructive_action(
+    project: Project, group_ids: Sequence[int], *, deleting: bool = False
+) -> Iterator[None]:
     if not group_ids or not merge_conflict_checks_enabled(project):
         yield
         return
     with transaction.atomic(using=router.db_for_write(Group)):
+        if deleting:
+            # Snuba has moved these events. Deleting the source supersedes its refresh.
+            # Take the operation lock before the group lock, as the refresh worker does.
+            IssueUnmergeOperation.objects.filter(
+                source_refreshes_superseded_by_deletion(group_ids), project_id=project.id
+            ).update(
+                status=OperationStatus.COMPLETE,
+                worker_token=None,
+                lease_expires_at=None,
+                retries_without_progress=0,
+                date_updated=Now(),
+            )
         list(
             Group.objects.select_for_update()
             .filter(project_id=project.id, id__in=group_ids)

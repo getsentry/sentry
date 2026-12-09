@@ -83,7 +83,7 @@ def delete_group_list(
         },
     )
 
-    with protect_destructive_action(project, group_ids):
+    with protect_destructive_action(project, group_ids, deleting=delete_type == "delete"):
         Group.objects.filter(id__in=group_ids).exclude(
             status__in=[GroupStatus.PENDING_DELETION, GroupStatus.DELETION_IN_PROGRESS]
         ).update(status=GroupStatus.PENDING_DELETION, substatus=None)
@@ -213,7 +213,9 @@ def schedule_tasks_to_delete_groups(
     if len(groups_by_project_id) > 1:
         for project in projects:
             if groups_by_project_id.get(project.id) and merge_conflict_checks_enabled(project):
-                check_move_conflicts(project.id, [g.id for g in groups_by_project_id[project.id]])
+                check_move_conflicts(
+                    project.id, [g.id for g in groups_by_project_id[project.id]], deleting=True
+                )
 
     for project in sorted(projects, key=lambda p: p.id):
         delete_group_list(
