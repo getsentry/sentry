@@ -21,7 +21,7 @@ import {appendExcludeTagValuesCondition} from 'sentry/utils/queryString';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
-const serializeQuery = createSerializer({query: parseAsString});
+const serializeQuery = createSerializer({cursor: parseAsString, query: parseAsString});
 
 const MAX_SEGMENTS = 4;
 const TOOLTIP_DELAY = 800;
@@ -58,7 +58,7 @@ export function TagFacetsDistributionMeter({
   );
   const excludeTopSegmentsUrl: LocationDescriptor = {
     pathname: location.pathname,
-    search: serializeQuery(location.search, {query}),
+    search: serializeQuery(location.search, {cursor: null, query}),
     hash: location.hash,
   };
 

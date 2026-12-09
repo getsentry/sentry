@@ -8,13 +8,14 @@ from typing import Any
 
 import sentry_sdk
 from django.db import connections
+from django.utils import timezone
 from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework.exceptions import ParseError
 from rest_framework.request import Request
 from rest_framework.response import Response
 from sentry_sdk import traces
 
-from sentry import features, quotas
+from sentry import features, options, quotas
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases import NoProjects, OrganizationEventsEndpointBase
@@ -145,6 +146,15 @@ def record_dashboard_timeseries_result_size(
 
 
 INGESTION_DELAY_TIMEOUT = 1.0  # p99 returns in less than 1 second
+# Windows that ended longer ago than this have finished ingesting, so the lookup is skipped.
+INGESTION_DELAY_MAX_WINDOW_AGE = timedelta(hours=24)
+
+
+def _window_needs_ingestion_delay(snuba_params: SnubaParams) -> bool:
+    if not options.get("ingestion-delay.skip-for-past-windows"):
+        return True
+    end = snuba_params.end_date
+    return end >= timezone.now() - INGESTION_DELAY_MAX_WINDOW_AGE
 
 
 def _get_ingestion_delay_status_in_thread(
@@ -353,6 +363,7 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
                     if include_measured_ingestion_delay_metadata
                     and isinstance(dataset, type)
                     and issubclass(dataset, RPCBase)
+                    and _window_needs_ingestion_delay(snuba_params)
                     else None
                 )
                 # Memoized so the cache write and the response share one wait and one answer,
@@ -562,7 +573,6 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
                 include_other=include_other,
                 query_source=query_source,
                 transform_alias_to_input_format=True,
-                fallback_to_transactions=True,
             )
 
     def get_single_series(
@@ -580,7 +590,6 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
         wait_for_ingestion_delay: Callable[[], IngestionDelayStatus | None] | None,
         referrer: str,
         query_source: QuerySource,
-        allow_metric_aggregates: bool,
         dataset_label: str,
         loaded_cache: TimeseriesCache,
         search_resolver: SearchResolver | None,
@@ -614,10 +623,7 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
                 referrer=referrer,
                 zerofill_results=True,
                 comparison_delta=comparison_delta,
-                allow_metric_aggregates=allow_metric_aggregates,
-                has_metrics=True,
                 query_source=query_source,
-                fallback_to_transactions=True,
                 transform_alias_to_input_format=True,
             )
 
@@ -636,7 +642,6 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
         transformations: Mapping[int, Sequence[Transformation]] | None = None,
         wait_for_ingestion_delay: Callable[[], IngestionDelayStatus | None] | None = None,
     ) -> SnubaTSResult | dict[str, SnubaTSResult]:
-        allow_metric_aggregates = request.GET.get("preventMetricAggregates") != "1"
         include_other = request.GET.get("excludeOther") != "1"
         referrer = request.GET.get("referrer")
         sentry_sdk.set_attribute("query.raw_referrer", referrer or "")
@@ -755,7 +760,6 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
                 wait_for_ingestion_delay=wait_for_ingestion_delay,
                 referrer=referrer,
                 query_source=query_source,
-                allow_metric_aggregates=allow_metric_aggregates,
                 dataset_label=dataset_label,
                 loaded_cache=loaded_cache,
                 search_resolver=search_resolver,

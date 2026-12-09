@@ -292,7 +292,7 @@ export function DashboardTable({
   }
 
   const renderBodyCell = (
-    column: GridColumnOrder<string>,
+    column: GridColumnOrder<ResponseKeys>,
     dataRow: DashboardListItem
   ) => {
     if (column.key === ResponseKeys.FAVORITE) {
@@ -377,7 +377,6 @@ export function DashboardTable({
       return <Text ellipsis>{dataRow.description}</Text>;
     }
 
-    // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
     return <span>{dataRow[column.key]}</span>;
   };
 

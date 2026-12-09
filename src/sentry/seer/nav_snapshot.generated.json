@@ -190,19 +190,7 @@
     },
     {
       "crumbs": "Settings → Account → General",
-      "path": "/settings/account/details/",
-      "when": {
-        "flag": "settings-v3"
-      }
-    },
-    {
-      "crumbs": "Settings → Account → Account Details",
-      "path": "/settings/account/details/",
-      "when": {
-        "not": {
-          "flag": "settings-v3"
-        }
-      }
+      "path": "/settings/account/details/"
     },
     {
       "crumbs": "Settings → Account → Appearance",
@@ -241,19 +229,7 @@
     },
     {
       "crumbs": "Settings → Organization → General",
-      "path": "/settings/",
-      "when": {
-        "flag": "settings-v3"
-      }
-    },
-    {
-      "crumbs": "Settings → Organization → General Settings",
-      "path": "/settings/",
-      "when": {
-        "not": {
-          "flag": "settings-v3"
-        }
-      }
+      "path": "/settings/"
     },
     {
       "crumbs": "Settings → Organization → Stats & Usage",
@@ -336,11 +312,6 @@
                   }
                 },
                 {
-                  "not": {
-                    "flag": "code-review-beta"
-                  }
-                },
-                {
                   "flag": "seer-user-billing-launch"
                 }
               ]
@@ -368,11 +339,6 @@
                 }
               },
               {
-                "not": {
-                  "flag": "code-review-beta"
-                }
-              },
-              {
                 "flag": "seer-user-billing-launch"
               }
             ]
@@ -384,14 +350,7 @@
       "crumbs": "Settings → Seer → Code Review",
       "path": "/settings/seer/repos/",
       "when": {
-        "any": [
-          {
-            "flag": "seat-based-seer-enabled"
-          },
-          {
-            "flag": "code-review-beta"
-          }
-        ]
+        "flag": "seat-based-seer-enabled"
       }
     },
     {
@@ -412,11 +371,6 @@
                   {
                     "not": {
                       "flag": "seer-added"
-                    }
-                  },
-                  {
-                    "not": {
-                      "flag": "code-review-beta"
                     }
                   },
                   {
@@ -448,11 +402,6 @@
               {
                 "not": {
                   "flag": "seer-added"
-                }
-              },
-              {
-                "not": {
-                  "flag": "code-review-beta"
                 }
               },
               {
@@ -493,19 +442,7 @@
     },
     {
       "crumbs": "Settings → Organization → Projects → <project> → Project → General",
-      "path": "/settings/projects/{project_slug}/",
-      "when": {
-        "flag": "settings-v3"
-      }
-    },
-    {
-      "crumbs": "Settings → Organization → Projects → <project> → Project → General Settings",
-      "path": "/settings/projects/{project_slug}/",
-      "when": {
-        "not": {
-          "flag": "settings-v3"
-        }
-      }
+      "path": "/settings/projects/{project_slug}/"
     },
     {
       "crumbs": "Settings → Organization → Projects → <project> → Project → Project Teams",

@@ -48,32 +48,35 @@ export async function openEmailVerification({
   onClose,
   ...args
 }: EmailVerificationModalOptions = {}) {
-  const {default: Modal} =
+  const {EmailVerificationModal: Modal} =
     await import('sentry/components/modals/emailVerificationModal');
 
   openModal(deps => <Modal {...deps} {...args} />, {onClose});
 }
 
 interface OpenDiffModalOptions extends Omit<
-  React.ComponentProps<typeof import('sentry/components/modals/diffModal').default>,
+  React.ComponentProps<typeof import('sentry/components/modals/diffModal').DiffModal>,
   ModalRenderPropKeys
 > {
   project: Project;
 }
 
 export async function openDiffModal(options: OpenDiffModalOptions) {
-  const {default: Modal, modalCss} = await import('sentry/components/modals/diffModal');
+  const {DiffModal: Modal, modalCss} = await import('sentry/components/modals/diffModal');
 
   openModal(deps => <Modal {...deps} {...options} />, {modalCss});
 }
 
 type CreateTeamModalOptions = Omit<
-  React.ComponentProps<typeof import('sentry/components/modals/createTeamModal').default>,
+  React.ComponentProps<
+    typeof import('sentry/components/modals/createTeamModal').CreateTeamModal
+  >,
   ModalRenderPropKeys
 >;
 
 export async function openCreateTeamModal(options: CreateTeamModalOptions) {
-  const {default: Modal} = await import('sentry/components/modals/createTeamModal');
+  const {CreateTeamModal: Modal} =
+    await import('sentry/components/modals/createTeamModal');
 
   openModal(deps => <Modal {...deps} {...options} />);
 }
@@ -104,7 +107,7 @@ type CreateOwnershipRuleModalOptions = {
 export async function openIssueOwnershipRuleModal(
   options: CreateOwnershipRuleModalOptions
 ) {
-  const {default: Modal, modalCss} =
+  const {IssueOwnershipRuleModal: Modal, modalCss} =
     await import('sentry/components/modals/issueOwnershipRuleModal');
 
   openModal(deps => <Modal {...deps} {...options} />, {
@@ -121,7 +124,7 @@ export type EditOwnershipRulesModalOptions = {
 };
 
 export async function openEditOwnershipRules(options: EditOwnershipRulesModalOptions) {
-  const {default: Modal, modalCss} =
+  const {EditOwnershipRulesModal: Modal, modalCss} =
     await import('sentry/components/modals/editOwnershipRulesModal');
 
   openModal(deps => <Modal {...deps} {...options} />, {
@@ -160,7 +163,8 @@ export async function toggleCommandPalette(
 type RecoveryModalOptions = {authenticatorName: string};
 
 export async function openRecoveryOptions(options: RecoveryModalOptions) {
-  const {default: Modal} = await import('sentry/components/modals/recoveryOptionsModal');
+  const {RecoveryOptionsModal: Modal} =
+    await import('sentry/components/modals/recoveryOptionsModal');
 
   openModal(deps => <Modal {...deps} {...options} />);
 }
@@ -172,7 +176,7 @@ export type TeamAccessRequestModalOptions = {
 };
 
 export async function openTeamAccessRequestModal(options: TeamAccessRequestModalOptions) {
-  const {default: Modal} =
+  const {CreateTeamAccessRequestModal: Modal} =
     await import('sentry/components/modals/teamAccessRequestModal');
 
   openModal(deps => <Modal {...deps} {...options} />);
@@ -190,7 +194,7 @@ export async function openDebugFileSourceModal({
   onClose,
   ...restOptions
 }: DebugFileSourceModalOptions) {
-  const {default: Modal, modalCss} =
+  const {DebugFileCustomRepository: Modal, modalCss} =
     await import('sentry/components/modals/debugFileCustomRepository');
 
   openModal(deps => <Modal {...deps} {...restOptions} />, {modalCss, onClose});
@@ -200,7 +204,7 @@ export async function openInviteMembersModal({
   onClose,
   ...args
 }: InviteMembersModalOptions = {}) {
-  const {default: Modal, modalCss} =
+  const {InviteMembersModal: Modal, modalCss} =
     await import('sentry/components/modals/inviteMembersModal');
 
   openModal(deps => <Modal {...deps} {...args} />, {modalCss, onClose});
@@ -227,7 +231,7 @@ export async function openInviteMissingMembersModal({
 }
 
 export async function openAddToDashboardModal(options: AddToDashboardModalProps) {
-  const {default: Modal, modalCss} =
+  const {AddToDashboardModal: Modal, modalCss} =
     await import('sentry/components/modals/widgetBuilder/addToDashboardModal');
 
   openModal(deps => <Modal {...deps} {...options} />, {
@@ -239,7 +243,7 @@ export async function openAddToDashboardModal(options: AddToDashboardModalProps)
 export async function openImportDashboardFromFileModal(
   options: ImportDashboardFromFileModalProps
 ) {
-  const {default: Modal, modalCss} =
+  const {ImportDashboardFromFileModal: Modal, modalCss} =
     await import('sentry/components/modals/importDashboardFromFileModal');
 
   openModal(deps => <Modal {...deps} {...options} />, {
@@ -256,7 +260,8 @@ export async function openReprocessEventModal(options: ReprocessEventModalOption
 }
 
 export async function demoSignupModal() {
-  const {default: Modal, modalCss} = await import('sentry/components/modals/demoSignUp');
+  const {DemoSignUpModal: Modal, modalCss} =
+    await import('sentry/components/modals/demoSignUp');
 
   openModal(deps => <Modal {...deps} />, {modalCss});
 }
@@ -273,7 +278,7 @@ export async function demoEndModal(options: DemoEndModalOptions) {
 export async function openDashboardWidgetQuerySelectorModal(
   options: DashboardWidgetQuerySelectorModalOptions
 ) {
-  const {default: Modal, modalCss} =
+  const {DashboardWidgetQuerySelectorModal: Modal, modalCss} =
     await import('sentry/components/modals/dashboardWidgetQuerySelectorModal');
 
   openModal(deps => <Modal {...deps} {...options} />, {
@@ -287,7 +292,7 @@ export async function openWidgetViewerModal({
   ...options
 }: DataWidgetViewerModalOptions & {onClose?: () => void}) {
   if (options.widget.displayType === DisplayType.TEXT) {
-    const {default: Modal, modalCss} =
+    const {TextWidgetViewerModal: Modal, modalCss} =
       await import('sentry/components/modals/textWidgetViewerModal');
     openModal(deps => <Modal {...deps} {...options} />, {
       closeEvents: 'none',
@@ -296,7 +301,7 @@ export async function openWidgetViewerModal({
       onClose,
     });
   } else {
-    const {default: Modal, modalCss} =
+    const {DataWidgetViewerModal: Modal, modalCss} =
       await import('sentry/components/modals/dataWidgetViewerModal');
     openModal(deps => <Modal {...deps} {...options} />, {
       closeEvents: 'none',
@@ -308,7 +313,7 @@ export async function openWidgetViewerModal({
 }
 
 export async function openCreateNewIntegrationModal() {
-  const {default: Modal} =
+  const {CreateNewIntegrationModal: Modal} =
     await import('sentry/components/modals/createNewIntegrationModal');
 
   openModal(deps => <Modal {...deps} />);
@@ -317,7 +322,7 @@ export async function openCreateNewIntegrationModal() {
 export async function openCreateReleaseIntegration(
   options: CreateReleaseIntegrationModalOptions
 ) {
-  const {default: Modal} =
+  const {CreateReleaseIntegrationModal: Modal} =
     await import('sentry/components/modals/createReleaseIntegrationModal');
 
   openModal(deps => <Modal {...deps} {...options} />);
@@ -328,7 +333,7 @@ type NavigateToExternalLinkModalOptions = {linkText: string};
 export async function openNavigateToExternalLinkModal(
   options: NavigateToExternalLinkModalOptions
 ) {
-  const {default: Modal} =
+  const {NavigateToExternalLinkModal: Modal} =
     await import('sentry/components/modals/navigateToExternalLinkModal');
 
   openModal(deps => <Modal {...deps} {...options} />);
@@ -364,7 +369,7 @@ export async function openAddTempestCredentialsModal(options: {
 }
 
 export async function openSaveQueryModal(options: SaveQueryModalProps) {
-  const {default: Modal} =
+  const {SaveQueryModal: Modal} =
     await import('sentry/components/modals/explore/saveQueryModal');
 
   openModal(deps => <Modal {...deps} {...options} />);

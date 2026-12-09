@@ -8,7 +8,7 @@ import {apiOptions} from 'sentry/utils/api/apiOptions';
 import type {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
-import {DATASET_SCOPES, type TimeseriesAnnotation} from './timeseriesAnnotation';
+import {DATASET_SCOPES, type AnnotationListRow} from './timeseriesAnnotation';
 
 const MAX_PAGES = 10;
 
@@ -28,7 +28,7 @@ export function useTimeseriesAnnotations({
   const datasetScope = DATASET_SCOPES[dataset];
 
   const result = useInfiniteQuery(
-    apiOptions.asInfinite<TimeseriesAnnotation[]>()(
+    apiOptions.asInfinite<AnnotationListRow[]>()(
       '/organizations/$organizationIdOrSlug/timeseries-annotations/',
       {
         path: enabled ? {organizationIdOrSlug: organization.slug} : skipToken,
