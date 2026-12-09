@@ -462,6 +462,12 @@ function getVariableDefaults(
   return undefined;
 }
 
+// NUL can't appear in a path, module specifier or export name, so joined keys
+// can't collide.
+function joinCacheKey(...parts: string[]): string {
+  return parts.join('\0');
+}
+
 // Bare specifiers only depend on tsconfig `paths`, package.json files and
 // node_modules folders, so they resolve the same from every directory below the
 // nearest one that has either.
@@ -487,7 +493,7 @@ function resolveModule(
       ? directory
       : getPackageScope(directory);
   return resolver.resolvedModules.getOrInsertComputed(
-    `${scope}\0${moduleSpecifier}`,
+    joinCacheKey(scope, moduleSpecifier),
     () =>
       resolver.moduleResolver.resolveModuleName(moduleSpecifier, directory).resolvedModule
         ?.resolvedFileName
@@ -568,7 +574,7 @@ function resolveExportedDefaults(
   seen: Set<string>
 ): FunctionDefaults | undefined {
   const resolvedFileName = path.resolve(fileName);
-  const cacheKey = `${resolvedFileName}\0${exportName}`;
+  const cacheKey = joinCacheKey(resolvedFileName, exportName);
   if (resolver.defaultsByExport.has(cacheKey)) {
     return resolver.defaultsByExport.get(cacheKey) ?? undefined;
   }
