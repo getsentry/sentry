@@ -13,9 +13,9 @@ from arroyo.processing.strategies.batching import ValuesBatch
 from arroyo.types import BrokerValue, Message, Partition, Topic, Value
 from django.test import override_settings
 
-from sentry.dependency_health import collect
-from sentry.dependency_health.classify import SkipReason
-from sentry.dependency_health.collect import (
+from sentry.outage_detector import collect
+from sentry.outage_detector.classify import SkipReason
+from sentry.outage_detector.collect import (
     MAX_PENDING_KEYS,
     BatchCounts,
     CollectConfig,
@@ -27,17 +27,17 @@ from sentry.dependency_health.collect import (
 from sentry.spans.buffer import SpansBuffer
 from sentry.spans.buffer_types import Span
 from sentry.spans.consumers.process import factory
-from sentry.spans.consumers.process.factory import DEPENDENCY_HEALTH_SPAN_DECODER
+from sentry.spans.consumers.process.factory import OUTAGE_DETECTOR_SPAN_DECODER
 from sentry.testutils.helpers.options import override_options
 from sentry.utils import redis
 from tests.sentry.spans.test_buffer import DEFAULT_OPTIONS
 
 CONFIG = CollectConfig(window_seconds=30, rollout=1.0, flush_interval_seconds=1.0)
 COLLECT_OPTIONS = {
-    "dependency_health.collect": True,
-    "dependency_health.collect.rollout": 1.0,
-    "dependency_health.collect.flush_interval_seconds": 1.0,
-    "dependency_health.window_seconds": 30,
+    "outage_detector.collect": True,
+    "outage_detector.collect.rollout": 1.0,
+    "outage_detector.collect.flush_interval_seconds": 1.0,
+    "outage_detector.window_seconds": 30,
 }
 END = 1700000000.0
 NOW = END + 1
@@ -89,9 +89,9 @@ def test_collect_config() -> None:
     with override_options(
         {
             **COLLECT_OPTIONS,
-            "dependency_health.collect.rollout": 0.25,
-            "dependency_health.window_seconds": 10,
-            "dependency_health.collect.flush_interval_seconds": 2.0,
+            "outage_detector.collect.rollout": 0.25,
+            "outage_detector.window_seconds": 10,
+            "outage_detector.collect.flush_interval_seconds": 2.0,
         }
     ):
         assert collect_config() == CollectConfig(
@@ -221,7 +221,7 @@ def test_flush_logs_dropped_calls(caplog: pytest.LogCaptureFixture) -> None:
     flusher.add(BatchCounts(dropped=4), CONFIG)
     with caplog.at_level("ERROR", logger=collect.logger.name):
         assert flusher.flush()
-    (record,) = [r for r in caplog.records if r.message == "dependency_health.collect.dropped"]
+    (record,) = [r for r in caplog.records if r.message == "outage_detector.collect.dropped"]
     assert getattr(record, "dropped") == 4
 
 
@@ -250,7 +250,7 @@ def test_flush_writes_counts_with_ttl(cluster: str) -> None:
         )
     )
     try:
-        with override_settings(SENTRY_DEPENDENCY_HEALTH_REDIS_CLUSTER=cluster):
+        with override_settings(SENTRY_OUTAGE_DETECTOR_REDIS_CLUSTER=cluster):
             assert flusher.flush()
             assert client.hgetall(STRIPE_KEY) == {"1:12:ok:1": "2", "2:13:5xx:10": "1"}
             assert client.hgetall(openai_key) == {"1:12:ok:1": "1"}
@@ -287,7 +287,7 @@ def test_every_flush_pushes_the_ttl_out() -> None:
 
 def test_failed_flush_drops_counts() -> None:
     flusher = _flusher_with(BatchCounts(fields=Counter({(STRIPE_KEY, "1:12:ok:1"): 1})))
-    with override_settings(SENTRY_DEPENDENCY_HEALTH_REDIS_CLUSTER="missing"):
+    with override_settings(SENTRY_OUTAGE_DETECTOR_REDIS_CLUSTER="missing"):
         assert not flusher.flush()
 
     flusher.add(BatchCounts(fields=Counter({(STRIPE_KEY, "1:12:ok:2"): 1})), CONFIG)
@@ -368,7 +368,7 @@ class CountingFlusher(CountFlusher):
 
 def test_flush_thread_backs_off_after_a_failed_flush() -> None:
     flusher = CountingFlusher()
-    with override_settings(SENTRY_DEPENDENCY_HEALTH_REDIS_CLUSTER="missing"):
+    with override_settings(SENTRY_OUTAGE_DETECTOR_REDIS_CLUSTER="missing"):
         flusher.add(
             BatchCounts(fields=Counter({(STRIPE_KEY, "1:12:ok:1"): 1})),
             replace(CONFIG, flush_interval_seconds=0.1),
@@ -419,7 +419,7 @@ def test_flush_thread_writes_and_stops() -> None:
 
 def test_count_spans_keeps_counting_after_an_error() -> None:
     flusher = CountFlusher(background=False)
-    spans = [DEPENDENCY_HEALTH_SPAN_DECODER.decode(orjson.dumps(_span())) for _ in range(3)]
+    spans = [OUTAGE_DETECTOR_SPAN_DECODER.decode(orjson.dumps(_span())) for _ in range(3)]
     with mock.patch.object(
         collect, "count_span", side_effect=[None, ValueError("boom"), None]
     ) as counted:
@@ -473,15 +473,17 @@ def test_process_batch_counts_calls(collect_on: bool) -> None:
         _span(end=end),
         _span({"http.response.status_code": 503}, end=end),
         _span({"sentry.op": "db"}, end=end),
-        **{"dependency_health.collect": collect_on},
+        **{"outage_detector.collect": collect_on},
     )
     assert len(buffer.spans) == 3
 
     bucket = int(end) // 30 * 30
     client = redis.redis_clusters.get("default")
-    stored = client.hgetall(f"dep-health:30:backend:stripe:{bucket}")
+    stored = client.hgetall(f"outage-detector:30:backend:stripe:{bucket}")
     assert stored == ({"1:12:ok:1": "1", "1:12:5xx:1": "1"} if collect_on else {})
-    assert client.get(f"dep-health:30:backend:_volume:{bucket}") == ("2" if collect_on else None)
+    assert client.get(f"outage-detector:30:backend:_volume:{bucket}") == (
+        "2" if collect_on else None
+    )
 
 
 @pytest.mark.parametrize("collect_on", [True, False])
@@ -489,7 +491,7 @@ def test_process_batch_decodes_as_master_when_collect_is_off(collect_on: bool) -
     # The master decoder ignores our attributes, so a bad type only drops the span when collect
     # is on.
     buffer, _ = _run_batch(
-        _span({"url.full": 1}, end=_recent_end()), **{"dependency_health.collect": collect_on}
+        _span({"url.full": 1}, end=_recent_end()), **{"outage_detector.collect": collect_on}
     )
     assert len(buffer.spans) == (0 if collect_on else 1)
 
@@ -499,7 +501,10 @@ def test_process_batch_skips_killswitched_spans() -> None:
     buffer, _ = _run_batch(_span(end=end), **{"spans.drop-in-buffer": [{"org_id": "1"}]})
     assert buffer.spans == []
     bucket = int(end) // 30 * 30
-    assert redis.redis_clusters.get("default").exists(f"dep-health:30:backend:stripe:{bucket}") == 0
+    assert (
+        redis.redis_clusters.get("default").exists(f"outage-detector:30:backend:stripe:{bucket}")
+        == 0
+    )
 
 
 def test_process_batch_keeps_spans_when_counting_fails() -> None:
@@ -509,7 +514,7 @@ def test_process_batch_keeps_spans_when_counting_fails() -> None:
 
 
 def test_process_batch_keeps_spans_when_redis_is_missing() -> None:
-    with override_settings(SENTRY_DEPENDENCY_HEALTH_REDIS_CLUSTER="missing"):
+    with override_settings(SENTRY_OUTAGE_DETECTOR_REDIS_CLUSTER="missing"):
         buffer, flushed = _run_batch(_span(end=_recent_end()))
     assert len(buffer.spans) == 1
     assert not flushed

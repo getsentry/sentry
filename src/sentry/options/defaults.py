@@ -3936,7 +3936,7 @@ register(
 )
 # How often each process writes its counts to Redis, in seconds.
 register(
-    "dependency_health.collect.flush_interval_seconds",
+    "outage_detector.collect.flush_interval_seconds",
     type=Float,
     default=1.0,
     flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,

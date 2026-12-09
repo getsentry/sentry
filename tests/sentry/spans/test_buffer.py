@@ -53,7 +53,7 @@ DEFAULT_OPTIONS = {
     "spans.buffer.evalsha-cumulative-logger-enabled": True,
     "spans.buffer.debug-traces": [],
     "spans.process-segments.schema-validation": 1.0,
-    "dependency_health.collect": False,
+    "outage_detector.collect": False,
 }
 
 

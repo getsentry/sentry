@@ -15,7 +15,7 @@ from arroyo.processing.strategies.run_task import RunTask
 from arroyo.types import BrokerValue, Commit, FilteredPayload, Message, Partition
 
 from sentry import killswitches
-from sentry.dependency_health.collect import (
+from sentry.outage_detector.collect import (
     CollectConfig,
     collect_config,
     count_flusher,
@@ -151,7 +151,7 @@ class ProcessSpansStrategyFactory(ProcessingStrategyFactory[KafkaPayload]):
 
         # Our entire insertion process into redis is perfectly idempotent. It
         # makes no sense to spend time inserting into redis during rebalancing
-        # when we can just parse and batch again. Dependency-health counts
+        # when we can just parse and batch again. Outage detector counts
         # aren't idempotent, so spans we parse again get counted twice.
         return SetJoinTimeout(0.0, add_timestamp)
 
@@ -167,7 +167,7 @@ def process_batch(
     collect = collect_config()
     with metrics.timer(
         "spans.buffer.process_batch",
-        tags={"dependency_health": "true" if collect is not None else "false"},
+        tags={"outage_detector": "true" if collect is not None else "false"},
     ):
         return _process_batch(buffer, values, collect)
 
@@ -181,8 +181,8 @@ def _process_batch(
     min_timestamp = None
     decode_time = 0.0
     spans = []
-    counted: list[DependencyHealthSpanEvent] = []
-    decoder = _PROCESS_SPAN_DECODER if collect is None else DEPENDENCY_HEALTH_SPAN_DECODER
+    counted: list[OutageDetectorSpanEvent] = []
+    decoder = _PROCESS_SPAN_DECODER if collect is None else OUTAGE_DETECTOR_SPAN_DECODER
 
     for value in values.payload:
         assert isinstance(value, BrokerValue)
@@ -212,7 +212,7 @@ def _process_batch(
             ):
                 continue
 
-            if isinstance(span_event, DependencyHealthSpanEvent) and is_http_client(span_event):
+            if isinstance(span_event, OutageDetectorSpanEvent) and is_http_client(span_event):
                 counted.append(span_event)
 
             span = Span(
@@ -258,11 +258,11 @@ def _process_batch(
     buffer.process_spans(spans, now=min_timestamp)
 
     if collect is not None:
-        with metrics.timer("spans.buffer.process_batch.dependency_health"):
+        with metrics.timer("spans.buffer.process_batch.outage_detector"):
             try:
                 count_spans(count_flusher, collect, counted, now=time.time())
             except Exception:
-                logger.exception("dependency_health.collect.count_error")
+                logger.exception("outage_detector.collect.count_error")
 
     return min_timestamp
 
@@ -358,4 +358,4 @@ class OutageDetectorSpanEvent(ProcessSpanEvent, gc=False):
     attributes: OutageDetectorSpanAttributes | None = None
 
 
-DEPENDENCY_HEALTH_SPAN_DECODER = msgspec.json.Decoder(type=DependencyHealthSpanEvent)
+OUTAGE_DETECTOR_SPAN_DECODER = msgspec.json.Decoder(type=OutageDetectorSpanEvent)

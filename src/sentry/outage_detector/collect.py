@@ -62,8 +62,8 @@ def collect_config() -> CollectConfig | None:
         return None
     return CollectConfig(
         window_seconds=window_seconds,
-        rollout=options.get("dependency_health.collect.rollout"),
-        flush_interval_seconds=options.get("dependency_health.collect.flush_interval_seconds"),
+        rollout=options.get("outage_detector.collect.rollout"),
+        flush_interval_seconds=options.get("outage_detector.collect.flush_interval_seconds"),
     )
 
 
@@ -149,7 +149,7 @@ class CountFlusher:
                 and (self._thread is None or not self._thread.is_alive())
             ):
                 if self._thread is not None:
-                    metrics.incr("dependency_health.collect.flush_thread_restarted")
+                    metrics.incr("outage_detector.collect.flush_thread_restarted")
                 self._start_thread()
 
     def _reset(self) -> None:
@@ -160,9 +160,7 @@ class CountFlusher:
         self._pending = BatchCounts()
 
     def _start_thread(self) -> None:
-        self._thread = threading.Thread(
-            target=self._run, name="dependency-health-flush", daemon=True
-        )
+        self._thread = threading.Thread(target=self._run, name="outage-detector-flush", daemon=True)
         self._thread.start()
 
     def stop(self) -> None:
@@ -181,7 +179,7 @@ class CountFlusher:
             try:
                 ok = self.flush()
             except Exception:
-                logger.exception("dependency_health.collect.flush_thread_error")
+                logger.exception("outage_detector.collect.flush_thread_error")
                 ok = False
             if not ok and stop.wait(FLUSH_BACKOFF_SECONDS):
                 return
@@ -194,34 +192,34 @@ class CountFlusher:
 
             for reason, count in counts.skipped.items():
                 metrics.incr(
-                    "dependency_health.collect.skipped", amount=count, tags={"reason": reason}
+                    "outage_detector.collect.skipped", amount=count, tags={"reason": reason}
                 )
             if counts.late:
-                metrics.incr("dependency_health.collect.late", amount=counts.late)
+                metrics.incr("outage_detector.collect.late", amount=counts.late)
             if counts.dropped:
-                metrics.incr("dependency_health.collect.dropped", amount=counts.dropped)
+                metrics.incr("outage_detector.collect.dropped", amount=counts.dropped)
                 if time.monotonic() >= self._next_drop_log_at:
                     self._next_drop_log_at = time.monotonic() + ERROR_LOG_EVERY_SECONDS
                     logger.error(
-                        "dependency_health.collect.dropped", extra={"dropped": counts.dropped}
+                        "outage_detector.collect.dropped", extra={"dropped": counts.dropped}
                     )
             if not counts.fields and not counts.volume:
                 return True
 
             try:
-                with metrics.timer("dependency_health.collect.flush"):
+                with metrics.timer("outage_detector.collect.flush"):
                     write_counts(
-                        settings.SENTRY_DEPENDENCY_HEALTH_REDIS_CLUSTER,
+                        settings.SENTRY_OUTAGE_DETECTOR_REDIS_CLUSTER,
                         counts.fields,
                         counts.volume,
                     )
             except Exception:
-                metrics.incr("dependency_health.collect.flush_error")
+                metrics.incr("outage_detector.collect.flush_error")
                 if time.monotonic() >= self._next_error_log_at:
                     self._next_error_log_at = time.monotonic() + ERROR_LOG_EVERY_SECONDS
-                    logger.exception("dependency_health.collect.flush_error")
+                    logger.exception("outage_detector.collect.flush_error")
                 return False
-            metrics.incr("dependency_health.collect.flushed_fields", amount=len(counts.fields))
+            metrics.incr("outage_detector.collect.flushed_fields", amount=len(counts.fields))
             return True
 
 
@@ -235,7 +233,7 @@ _next_error_log_at = 0.0
 def count_spans(
     flusher: CountFlusher,
     config: CollectConfig,
-    spans: Iterable[DependencyHealthSpanEvent],
+    spans: Iterable[OutageDetectorSpanEvent],
     now: float,
 ) -> None:
     global _next_error_log_at
@@ -251,7 +249,7 @@ def count_spans(
                 logger.exception("outage_detector.collect.count_error")
             errors += 1
     if errors:
-        metrics.incr("dependency_health.collect.count_error", amount=errors)
+        metrics.incr("outage_detector.collect.count_error", amount=errors)
     flusher.add(counts, config)
 
 
