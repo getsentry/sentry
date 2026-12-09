@@ -1,5 +1,4 @@
 from collections.abc import Sequence
-from datetime import datetime
 from urllib.parse import urlencode
 
 from sentry.models.eventattachment import EventAttachment
@@ -17,7 +16,6 @@ class GroupEventAttachmentsTest(APITestCase):
         event_id: str | None = None,
         file_name: str = "hello.png",
         group_id: int | None = None,
-        date_added: datetime | None = None,
     ) -> EventAttachment:
         if type is None:
             type = "event.attachment"
@@ -29,7 +27,6 @@ class GroupEventAttachmentsTest(APITestCase):
             type=type,
             name=file_name,
             blob_path=":File contents here",
-            **({"date_added": date_added} if date_added else {}),
         )
 
         return self.attachment
@@ -66,9 +63,12 @@ class GroupEventAttachmentsTest(APITestCase):
     def test_paginates_with_total_hits(self) -> None:
         self.login_as(user=self.user)
 
-        newest = self.create_attachment(file_name="newest.png", date_added=before_now(minutes=1))
-        middle = self.create_attachment(file_name="middle.png", date_added=before_now(minutes=2))
-        oldest = self.create_attachment(file_name="oldest.png", date_added=before_now(minutes=3))
+        newest = self.create_attachment(file_name="newest.png")
+        newest.update(date_added=before_now(minutes=1))
+        middle = self.create_attachment(file_name="middle.png")
+        middle.update(date_added=before_now(minutes=2))
+        oldest = self.create_attachment(file_name="oldest.png")
+        oldest.update(date_added=before_now(minutes=3))
 
         with self.feature("organizations:event-attachments"):
             response = self.client.get(self.path(), {"per_page": 2})
