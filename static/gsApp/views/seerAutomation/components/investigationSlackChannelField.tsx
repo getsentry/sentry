@@ -16,7 +16,13 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 
 const schema = z.object({channelId: z.string()});
 
-export function InvestigationSlackChannelField() {
+interface Props {
+  channelField: 'seerInvestigationSlackChannelId' | 'seerBreachedMetricsSlackChannelId';
+  hintText: string;
+  label: string;
+}
+
+export function InvestigationSlackChannelField({channelField, hintText, label}: Props) {
   const organization = useOrganization();
   const canWrite = useCanWriteSettings();
 
@@ -27,7 +33,7 @@ export function InvestigationSlackChannelField() {
         url: getApiUrl('/organizations/$organizationIdOrSlug/', {
           path: {organizationIdOrSlug: organization.slug},
         }),
-        data: {seerInvestigationSlackChannelId: channelId.trim() || null},
+        data: {[channelField]: channelId.trim() || null},
       }),
     onSuccess: updateOrganization,
   });
@@ -36,23 +42,21 @@ export function InvestigationSlackChannelField() {
     <AutoSaveForm
       name="channelId"
       schema={schema}
-      initialValue={organization.seerInvestigationSlackChannelId ?? ''}
+      initialValue={organization[channelField] ?? ''}
       mutationOptions={saveChannel}
     >
       {field => (
         <field.Layout.Row
           label={
             <Flex align="center" gap="sm">
-              <Text>{t('Investigation Alerts Channel')}</Text>
+              <Text>{label}</Text>
               <FeatureBadge type="alpha" />
             </Flex>
           }
-          hintText={t(
-            'The ID of the Slack channel Seer posts in when an investigation needs your attention.'
-          )}
+          hintText={hintText}
         >
           <field.Input
-            aria-label={t('Slack channel ID')}
+            aria-label={label}
             placeholder={t('Channel ID, like C0123456789')}
             value={field.state.value}
             onChange={field.handleChange}

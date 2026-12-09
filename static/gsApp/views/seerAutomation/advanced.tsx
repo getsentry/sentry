@@ -1,3 +1,4 @@
+import {Fragment} from 'react';
 import {mutationOptions} from '@tanstack/react-query';
 import {z} from 'zod';
 
@@ -107,7 +108,22 @@ export default function SeerAutomationAdvancedSettings() {
             </AutoSaveForm>
           )}
           {organization.features.includes('investigations-first-class-slack') ? (
-            <InvestigationSlackChannelField />
+            <Fragment>
+              <InvestigationSlackChannelField
+                channelField="seerInvestigationSlackChannelId"
+                label={t('Anomaly Investigation Alerts Channel')}
+                hintText={t(
+                  'The ID of the Slack channel Seer posts in when an investigation of an anomaly needs your attention.'
+                )}
+              />
+              <InvestigationSlackChannelField
+                channelField="seerBreachedMetricsSlackChannelId"
+                label={t('Breached Metric Investigation Alerts Channel')}
+                hintText={t(
+                  'The ID of the Slack channel Seer posts in when an investigation of a breached metric needs your attention.'
+                )}
+              />
+            </Fragment>
           ) : null}
         </FieldGroup>
       </Stack>
