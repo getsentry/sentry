@@ -56,13 +56,19 @@ export function BottomSheetPanel({
     >
       <Flex
         aria-hidden="true"
+        data-test-id="bottom-sheet-handle"
         flexShrink={0}
+        align="center"
         justify="center"
-        padding="md"
+        minHeight="44px"
         onPointerDown={onHandlePointerDown}
         css={css`
           cursor: grab;
           touch-action: none;
+
+          &:active {
+            cursor: grabbing;
+          }
         `}
       >
         <Container width="32px" height="4px" radius="full" background="tertiary" />
@@ -184,7 +190,12 @@ function SheetContent({children, id, scrollContent, state, ...label}: SheetConte
         dragListener={false}
         dragConstraints={{top: 0, bottom: 0}}
         dragElastic={{top: 0, bottom: 1}}
-        onHandlePointerDown={event => dragControls.start(event)}
+        onHandlePointerDown={event => {
+          // Keep the browser from moving focus during the drag. The focus scope
+          // could otherwise move it to the first input and open the keyboard.
+          event.preventDefault();
+          dragControls.start(event);
+        }}
         onDragEnd={(_event, {offset, velocity}) => {
           const sheetHeight = ref.current?.offsetHeight ?? 0;
           if (offset.y > sheetHeight / 4 || velocity.y > 500) {

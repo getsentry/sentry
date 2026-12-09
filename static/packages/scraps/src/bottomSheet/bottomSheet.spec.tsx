@@ -99,6 +99,25 @@ function Example({
 }
 
 describe('BottomSheet', () => {
+  it('keeps focus on the sheet when grabbing the handle above an input', async () => {
+    render(
+      <Example>
+        <input aria-label="Search options" />
+      </Example>,
+      {wrapper: Wrapper}
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'Open details'}));
+    const sheet = screen.getByRole('dialog', {name: 'Details'});
+    const user = userEvent.setup();
+    await user.pointer({
+      keys: '[MouseLeft>]',
+      target: within(sheet).getByTestId('bottom-sheet-handle'),
+    });
+    expect(sheet).toHaveFocus();
+    await user.pointer('[/MouseLeft]');
+  });
+
   it('requires exactly one of aria-label or aria-labelledby', () => {
     type Base = {
       children: ReactNode;

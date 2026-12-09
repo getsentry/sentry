@@ -97,6 +97,7 @@ export function SelectMenu<TValue, TOption extends SelectValue<TValue>>({
   const {t} = useTranslation();
   const menuRef = useRef<HTMLDivElement>(null);
   const [lockedMenuWidth, setLockedMenuWidth] = useState<number>();
+  const [sheetContentHeight, setSheetContentHeight] = useState<number>();
   const shouldLockMenuWidth =
     !inSheet && virtualized && menuStyle.width === 'max-content';
   useVirtualMenuWidth({
@@ -204,7 +205,13 @@ export function SelectMenu<TValue, TOption extends SelectValue<TValue>>({
     const searchLabel = t('Search options');
     return (
       <PanelProvider>
-        <Stack minHeight="0" ref={menuRef}>
+        <Stack
+          height={
+            sheetContentHeight === undefined ? undefined : `${sheetContentHeight}px`
+          }
+          minHeight="0"
+          ref={menuRef}
+        >
           {searchProps && (
             <Container flexShrink={0} padding="md" paddingTop="0">
               <Input
@@ -213,6 +220,13 @@ export function SelectMenu<TValue, TOption extends SelectValue<TValue>>({
                 autoComplete="off"
                 aria-label={searchLabel}
                 placeholder={searchLabel}
+                onFocus={() => {
+                  // Keep the search field in place as results shrink. The sheet can
+                  // still shrink to fit the visible viewport when the keyboard opens.
+                  if (sheetContentHeight === undefined && menuRef.current) {
+                    setSheetContentHeight(menuRef.current.offsetHeight);
+                  }
+                }}
                 css={css`
                   font-size: 16px;
                 `}
