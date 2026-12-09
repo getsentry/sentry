@@ -88,6 +88,24 @@ describe('makeMetricDetectorCharts', () => {
     });
   });
 
+  it('shades threshold bands in the higher resolution chart and not in the standard chart', () => {
+    const standardChart = findChart(ChartType.SLACK_METRIC_DETECTOR_EVENTS);
+
+    const higherResolutionChart = findChart(
+      ChartType.SLACK_METRIC_DETECTOR_HIGHER_RESOLUTION_EVENTS
+    );
+
+    const thresholdBand = expect.objectContaining({markArea: expect.anything()});
+
+    expect(higherResolutionChart.getOption(eventsChartData).series).toEqual(
+      expect.arrayContaining([thresholdBand])
+    );
+
+    expect(standardChart.getOption(eventsChartData).series).not.toEqual(
+      expect.arrayContaining([thresholdBand])
+    );
+  });
+
   it('draws the crash free rate at the start of each bucket in the standard chart', () => {
     const standardChart = findChart(ChartType.SLACK_METRIC_DETECTOR_SESSIONS);
 
