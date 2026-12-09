@@ -16,9 +16,6 @@ const harness = path.join(import.meta.dirname, 'vitest');
 
 export default defineConfig({
   root,
-  // Prebundled packages import packages like react by bare name, which only
-  // resolve from inside the project's node_modules.
-  cacheDir: path.join(root, 'node_modules/.vite'),
   plugins: [
     jestModuleNameMapper(root),
     pegjs(code => pegjsTransform.process(code)),
@@ -72,8 +69,6 @@ export default defineConfig({
         path.relative(root, testPath) + extension
       ),
     deps: {
-      // Already the default, but vitest#12149's lazyImports turns it off.
-      interopDefault: true,
       optimizer: {
         client: {
           enabled: true,

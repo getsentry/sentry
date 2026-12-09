@@ -29,16 +29,34 @@ function actual(namespace: Namespace) {
   return isCommonJs ? value : writable(namespace);
 }
 
+function toExports(result: unknown): Namespace {
+  if (!isObjectLike(result)) {
+    return {default: result};
+  }
+  if (result.__esModule) {
+    return result;
+  }
+  // Copy descriptors, not values: factories often return getters for variables
+  // that are only initialized after the factory runs.
+  const exports: Namespace = Object.defineProperties(
+    {},
+    Object.fromEntries(
+      Object.entries(Object.getOwnPropertyDescriptors(result)).filter(
+        ([, descriptor]) => descriptor.enumerable
+      )
+    )
+  );
+  if (!Object.hasOwn(exports, 'default')) {
+    exports.default = 'default' in result ? result.default : result;
+  }
+  return exports;
+}
+
 // Jest reads missing exports as undefined, but Vitest throws unless `in` finds them.
 function factory(result: unknown) {
-  const exports: Namespace =
-    isObjectLike(result) && result.__esModule
-      ? result
-      : {
-          ...(isObjectLike(result) ? Object.fromEntries(Object.entries(result)) : {}),
-          default: isObjectLike(result) && 'default' in result ? result.default : result,
-        };
-  return new Proxy(exports, {has: (target, key) => key !== 'then' || key in target});
+  return new Proxy(toExports(result), {
+    has: (target, key) => key !== 'then' || key in target,
+  });
 }
 
 export const __jestCompat = {actual, factory};

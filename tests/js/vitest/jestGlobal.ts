@@ -1,4 +1,4 @@
-import type {Mock, VitestUtils} from 'vitest';
+import {afterAll, type Mock, type VitestUtils} from 'vitest';
 
 type Procedure = (...args: any[]) => any;
 
@@ -92,9 +92,72 @@ function timerOptions({
   };
 }
 
+interface ReplacedProperty {
+  replaceValue: (value: unknown) => ReplacedProperty;
+  restore: () => void;
+}
+
+function findDescriptor(object: Record<PropertyKey, unknown>, key: PropertyKey) {
+  let current: unknown = object;
+  while (current !== null && current !== undefined) {
+    const descriptor = Object.getOwnPropertyDescriptor(current, key);
+    if (descriptor) {
+      return descriptor;
+    }
+    current = Object.getPrototypeOf(current);
+  }
+  return null;
+}
+
 export function createJestGlobal(api: VitestUtils): VitestUtils {
   const spies = new Set<{isInstalled: () => boolean; spy: Mock}>();
+  const replaced = new Map<
+    Record<PropertyKey, unknown>,
+    Map<PropertyKey, ReplacedProperty>
+  >();
   let isResettingAll = false;
+
+  function replaceProperty(
+    object: Record<PropertyKey, unknown>,
+    key: PropertyKey,
+    value: unknown
+  ): ReplacedProperty {
+    const existing = replaced.get(object)?.get(key);
+    if (existing) {
+      return existing.replaceValue(value);
+    }
+    const descriptor = findDescriptor(object, key);
+    if (!descriptor?.configurable) {
+      throw new Error(`Cannot replace ${String(key)}: it is missing or not configurable`);
+    }
+    if (descriptor.get || descriptor.set || typeof descriptor.value === 'function') {
+      throw new Error(`Cannot replace ${String(key)}: use jest.spyOn instead`);
+    }
+    const isOwn = Object.hasOwn(object, key);
+    const property: ReplacedProperty = {
+      replaceValue(next) {
+        object[key] = next;
+        return property;
+      },
+      restore() {
+        if (isOwn) {
+          object[key] = descriptor.value;
+        } else {
+          delete object[key];
+        }
+        replaced.get(object)?.delete(key);
+      },
+    };
+    replaced.set(object, (replaced.get(object) ?? new Map()).set(key, property));
+    return property.replaceValue(value);
+  }
+
+  const restoreReplaced = () =>
+    [...replaced.values()].forEach(properties =>
+      [...properties.values()].forEach(property => property.restore())
+    );
+  // Files in a worker share `process`, which specs replace properties on.
+  afterAll(restoreReplaced);
 
   // A reset spy returns undefined in Jest, but calls the real function in Vitest.
   const silence = (spy: Mock) => spy.mockImplementation(constructible(undefined));
@@ -130,7 +193,12 @@ export function createJestGlobal(api: VitestUtils): VitestUtils {
     return spy;
   }
 
-  const overrides: Partial<Record<keyof VitestUtils, unknown>> = {
+  const overrides: Partial<
+    Record<
+      keyof VitestUtils | 'isolateModules' | 'replaceProperty' | 'setTimeout',
+      unknown
+    >
+  > = {
     // Set the implementation afterwards so a reset clears it, as in Jest.
     fn(implementation?: Procedure) {
       const mock = patchMock(api.fn());
@@ -139,6 +207,21 @@ export function createJestGlobal(api: VitestUtils): VitestUtils {
         : mock.mockImplementation(implementation);
     },
     spyOn,
+    replaceProperty,
+    restoreAllMocks() {
+      api.restoreAllMocks();
+      restoreReplaced();
+      return Reflect.get(globalThis, 'jest');
+    },
+    setTimeout(timeout: number) {
+      api.setConfig({testTimeout: timeout, hookTimeout: timeout});
+      return Reflect.get(globalThis, 'jest');
+    },
+    isolateModules() {
+      throw new Error(
+        'jest.isolateModules needs synchronous module loading, which Vitest only has from vitest#12149'
+      );
+    },
     useFakeTimers(options?: JestTimerOptions) {
       api.useFakeTimers(timerOptions(options));
       return Reflect.get(globalThis, 'jest');

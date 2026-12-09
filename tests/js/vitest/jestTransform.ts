@@ -20,20 +20,57 @@ function isNode(value: unknown): value is ESTree.Node {
   );
 }
 
-function walk(node: ESTree.Node, visit: (node: ESTree.Node) => boolean) {
-  if (!visit(node)) {
+function walk(
+  node: ESTree.Node,
+  visit: (node: ESTree.Node, ancestors: ESTree.Node[]) => boolean,
+  ancestors: ESTree.Node[] = []
+) {
+  if (!visit(node, ancestors)) {
     return;
   }
+  const path = [...ancestors, node];
   for (const [key, value] of Object.entries(node)) {
     if (key === 'parent') {
       continue;
     }
     for (const child of Array.isArray(value) ? value : [value]) {
       if (isNode(child)) {
-        walk(child, visit);
+        walk(child, visit, path);
       }
     }
   }
+}
+
+type FunctionNode = ESTree.ArrowFunctionExpression | ESTree.Function;
+
+const isFunction = (node: ESTree.Node): node is FunctionNode =>
+  node.type === 'ArrowFunctionExpression' ||
+  node.type === 'FunctionExpression' ||
+  node.type === 'FunctionDeclaration';
+
+const TEST_FUNCTIONS = new Set([
+  'it',
+  'test',
+  'beforeEach',
+  'afterEach',
+  'beforeAll',
+  'afterAll',
+]);
+
+function enclosingTestCallback(ancestors: ESTree.Node[]) {
+  const index = ancestors.findLastIndex(isFunction);
+  const callback = ancestors[index];
+  const call = ancestors[index - 1];
+  if (!callback || !isFunction(callback) || call?.type !== 'CallExpression') {
+    return null;
+  }
+  const callee =
+    call.callee.type === 'MemberExpression' ? call.callee.object : call.callee;
+  return callee.type === 'Identifier' &&
+    TEST_FUNCTIONS.has(callee.name) &&
+    call.arguments.some(argument => argument === callback)
+    ? callback
+    : null;
 }
 
 function jestMethod(node: ESTree.Node): string | null {
@@ -115,14 +152,38 @@ export function transformJest(code: string, id: string, runtime: string) {
 
   const importRuntime = `const {__jestCompat} = await import(${JSON.stringify(runtime)});`;
 
-  walk(program, node => {
+  // After these, a require() must run when it's called. Inside a test or hook,
+  // making the callback async lets it import in place.
+  const usesModuleRegistry = /\bjest\.(doMock|resetModules)\b/.test(code);
+  const madeAsync = new Set<FunctionNode>();
+  const importInPlace = (node: ESTree.CallExpression, callback: FunctionNode) => {
+    const kind = loadKind(node);
+    const specifier = literal(node.arguments[0]);
+    if (specifier === null) {
+      throw new Error(`jestTransform: non-literal ${kind} in ${id}`);
+    }
+    const load = kind === 'import' ? 'import' : 'vi.importActual';
+    s.overwrite(
+      node.start,
+      node.end,
+      `(await import(${JSON.stringify(runtime)})).__jestCompat.actual(await ${load}(${JSON.stringify(specifier)}))`
+    );
+    if (!callback.async && !madeAsync.has(callback)) {
+      madeAsync.add(callback);
+      s.appendLeft(callback.start, 'async ');
+    }
+  };
+
+  walk(program, (node, ancestors) => {
     const method = jestMethod(node);
     if (method !== null && MOCK_METHODS.has(method) && node.type === 'CallExpression') {
-      s.overwrite(
-        node.callee.start,
-        node.callee.end,
-        `vi.${method === 'dontMock' ? 'unmock' : method}`
-      );
+      // Vitest hoists vi.unmock() to the top of the file, wherever it is.
+      const isTopLevel = ancestors.length === 2;
+      const vitestMethod =
+        method === 'dontMock' || (method === 'unmock' && !isTopLevel)
+          ? 'doUnmock'
+          : method;
+      s.overwrite(node.callee.start, node.callee.end, `vi.${vitestMethod}`);
       const factory = node.arguments[1];
       if (!factory) {
         return false;
@@ -146,8 +207,13 @@ export function transformJest(code: string, id: string, runtime: string) {
       }
       return false;
     }
-    if (loadKind(node) !== null) {
-      replaceLoads(node, topLevelLoads);
+    if (loadKind(node) !== null && node.type === 'CallExpression') {
+      const callback = usesModuleRegistry ? enclosingTestCallback(ancestors) : null;
+      if (callback) {
+        importInPlace(node, callback);
+      } else {
+        replaceLoads(node, topLevelLoads);
+      }
       return false;
     }
     return true;

@@ -89,7 +89,7 @@ function buildRows(title: string, table: unknown[]) {
     }));
   }
   return table.map((value, index) => {
-    const args: unknown[] = Array.isArray(value) ? value : [value];
+    const args: unknown[] = isTable && Array.isArray(value) ? value : [value];
     return {args, title: formatTitle(title, args, index)};
   });
 }

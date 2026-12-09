@@ -20,7 +20,7 @@
     "test-debug": "NODE_OPTIONS=\"$NODE_OPTIONS --inspect-brk\" sentry-test --runInBand",
     "test-precommit": "sentry-test --bail --findRelatedTests -u",
     "test-staged": "sentry-test --findRelatedTests $(git diff --name-only --cached)",
-    "test:vitest": "vitest --config tests/js/vitest.config.ts",
+    "test:vitest": "tests/js/node_modules/.bin/vitest --config tests/js/vitest.config.ts",
     "lint": "pnpm run lint:deps && pnpm run lint:format && pnpm run lint:js && pnpm run lint:css",
     "lint:deps": "sherif --ignore-rule root-package-dependencies",
     "lint:js": "node scripts/lint.ts js",
