@@ -4,7 +4,6 @@ import logging
 from collections.abc import Mapping
 from typing import Any
 
-from sentry import options
 from sentry.identity.slack.provider import SlackStagingIdentityProvider
 from sentry.integrations.base import (
     IntegrationData,
@@ -21,11 +20,6 @@ class SlackStagingIntegrationProvider(SlackIntegrationProvider):
     name = "Slack (Staging)"
     requires_feature_flag = True
     setup_url_path = "/extensions/slack-staging/setup/"
-
-    def _get_oauth_scopes(self) -> frozenset[str]:
-        return super()._get_oauth_scopes() | frozenset(
-            options.get("slack-staging.extra-oauth-scopes")
-        )
 
     def _make_identity_provider(self) -> SlackStagingIdentityProvider:
         return SlackStagingIdentityProvider(

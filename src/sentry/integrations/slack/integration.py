@@ -10,7 +10,6 @@ from slack_sdk import WebClient
 from slack_sdk.errors import SlackApiError
 from slack_sdk.web import SlackResponse
 
-from sentry import options
 from sentry.identity.slack.provider import SlackIdentityProvider
 from sentry.integrations.base import (
     FeatureDescription,
@@ -25,6 +24,7 @@ from sentry.integrations.models.integration import Integration
 from sentry.integrations.pipeline import IntegrationPipeline
 from sentry.integrations.slack import workspace
 from sentry.integrations.slack.metrics import translate_slack_api_error
+from sentry.integrations.slack.scopes import get_optional_slack_scopes, get_required_slack_scopes
 from sentry.integrations.slack.sdk_client import SlackSdkClient
 from sentry.integrations.slack.tasks.link_slack_user_identities import link_slack_user_identities
 from sentry.integrations.slack.utils.constants import SlackScope
@@ -349,7 +349,9 @@ class SlackIntegrationProvider(IntegrationProvider):
         outdated installation of the Slack App without the new scope.
         See https://api.slack.com/authentication/quickstart
         """
-        return frozenset(options.get("slack.oauth-scopes"))
+        return get_required_slack_scopes(provider_key=self.key) | get_optional_slack_scopes(
+            provider_key=self.key
+        )
 
     setup_url_path = "/extensions/slack/setup/"
 
@@ -394,11 +396,11 @@ class SlackIntegrationProvider(IntegrationProvider):
 
         # Use actual granted scopes from Slack's OAuth response
         granted_scopes_str = data.get("scope")  # "channels:read,links:write,..."
-        # If we did not get scopes from data, be conservative and use only the old permissions without extensions
+        # Without Slack's list, assume only the required scopes: optional ones may have been declined.
         scopes = (
             granted_scopes_str.split(",")
             if granted_scopes_str
-            else options.get("slack.oauth-scopes")
+            else get_required_slack_scopes(provider_key=self.key)
         )
         team_data = self._get_team_info(access_token)
 

@@ -743,35 +743,53 @@ register(
     default=0.3,
     flags=FLAG_MODIFIABLE_RATE | FLAG_AUTOMATOR_MODIFIABLE,
 )
-# Bot scopes requested when installing the Slack app. Existing installs keep
-# the scopes they were granted; code must check them with has_scope().
+# Bot scopes requested when installing the Slack apps. Installs request required and
+# optional scopes together; which ones a user may decline is set in the Slack app's
+# settings, so the optional lists must match them. Existing installs keep the scopes
+# they were granted; code must check them with has_scope().
+_SLACK_REQUIRED_BOT_SCOPES = [
+    "channels:read",
+    "groups:read",
+    "users:read",
+    "chat:write",
+    "links:read",
+    "links:write",
+    "team:read",
+    "im:read",
+    "im:history",
+    "chat:write.public",
+    "chat:write.customize",
+    "commands",
+    "app_mentions:read",
+]
+_SLACK_OPTIONAL_BOT_SCOPES = ["channels:history", "groups:history"]
 register(
-    "slack.oauth-scopes",
+    "slack.oauth-required-scopes",
+    type=Sequence,
+    default=_SLACK_REQUIRED_BOT_SCOPES,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+register(
+    "slack.oauth-optional-scopes",
+    type=Sequence,
+    default=_SLACK_OPTIONAL_BOT_SCOPES,
+    flags=FLAG_ALLOW_EMPTY | FLAG_AUTOMATOR_MODIFIABLE,
+)
+register(
+    "slack-staging.oauth-required-scopes",
     type=Sequence,
     default=[
-        "channels:read",
-        "channels:history",
-        "groups:read",
-        "groups:history",
-        "users:read",
-        "chat:write",
-        "links:read",
-        "links:write",
-        "team:read",
-        "im:read",
-        "im:history",
-        "chat:write.public",
-        "chat:write.customize",
-        "commands",
-        "app_mentions:read",
+        *_SLACK_REQUIRED_BOT_SCOPES,
+        "assistant:write",
+        "reactions:read",
+        "reactions:write",
     ],
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
-# Extra bot scopes the Slack (Staging) app requests on top of slack.oauth-scopes.
 register(
-    "slack-staging.extra-oauth-scopes",
+    "slack-staging.oauth-optional-scopes",
     type=Sequence,
-    default=["assistant:write", "reactions:read", "reactions:write"],
+    default=_SLACK_OPTIONAL_BOT_SCOPES,
     flags=FLAG_ALLOW_EMPTY | FLAG_AUTOMATOR_MODIFIABLE,
 )
 

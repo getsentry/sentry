@@ -653,20 +653,46 @@ class SlackApiPipelineTest(APITestCase):
         parsed = urlparse(oauth_url)
         params = parse_qs(parsed.query)
         requested_scopes = set(params["scope"][0].split(" "))
-        assert requested_scopes == set(options.get("slack.oauth-scopes"))
+        assert requested_scopes == set(options.get("slack.oauth-required-scopes")) | set(
+            options.get("slack.oauth-optional-scopes")
+        )
 
     @override_options(
         {
-            "slack.oauth-scopes": ["chat:write"],
-            "slack-staging.extra-oauth-scopes": ["assistant:write"],
+            "slack.oauth-required-scopes": ["chat:write"],
+            "slack.oauth-optional-scopes": ["channels:history"],
+            "slack-staging.oauth-required-scopes": ["assistant:write"],
+            "slack-staging.oauth-optional-scopes": [],
         }
     )
     def test_oauth_scopes_come_from_options(self) -> None:
-        assert SlackIntegrationProvider()._get_oauth_scopes() == {"chat:write"}
-        assert SlackStagingIntegrationProvider()._get_oauth_scopes() == {
+        assert SlackIntegrationProvider()._get_oauth_scopes() == {
             "chat:write",
-            "assistant:write",
+            "channels:history",
         }
+        assert SlackStagingIntegrationProvider()._get_oauth_scopes() == {"assistant:write"}
+
+    @override_options(
+        {
+            "slack.oauth-required-scopes": ["commands", "chat:write"],
+            "slack.oauth-optional-scopes": ["channels:history"],
+        }
+    )
+    def test_build_integration_without_granted_scopes_assumes_required_only(self) -> None:
+        state = {
+            "oauth_data": {
+                "ok": True,
+                "access_token": "xoxb-test-token",
+                "team": {"name": "Test Team", "id": "T1234"},
+                "authed_user": {"id": "U1234"},
+            }
+        }
+        team_info = {"domain": "test-team", "icon": {"image_132": "https://example.com/icon.png"}}
+
+        with patch.object(SlackIntegrationProvider, "_get_team_info", return_value=team_info):
+            data = SlackIntegrationProvider().build_integration(state)
+
+        assert data["metadata"]["scopes"] == ["chat:write", "commands"]
 
     @responses.activate
     def test_oauth_step_missing_code(self) -> None:
