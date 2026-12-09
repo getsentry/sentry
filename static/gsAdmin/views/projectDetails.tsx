@@ -167,10 +167,7 @@ export function ProjectDetails() {
               />
             ),
           },
-          {
-            noPanel: true,
-            content: <ManualPausesTable orgId={orgId} projectId={data.id} />,
-          },
+          {noPanel: true, content: <ManualPausesTable orgId={orgId} project={data} />},
           {noPanel: true, content: eventUsers},
           {
             noPanel: true,
