@@ -128,12 +128,6 @@ describe('Discover > ChartFooter', () => {
           onIntervalChange={() => {}}
           topEvents="5"
           eventView={queryEventView}
-          droppedDataLayer={{
-            layers: [
-              {value: 'dropped-data', label: 'Dropped Errors', selected: hasFilterNote},
-            ],
-            onChange: () => {},
-          }}
           droppedDataFilterNote={
             hasFilterNote ? {dataset: DiscoverDatasets.ERRORS} : undefined
           }

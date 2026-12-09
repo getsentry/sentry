@@ -22,7 +22,6 @@ import {removeBodyTheme} from 'sentry/utils/removeBodyTheme';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
 import {getSettingsScopeTitle} from 'sentry/views/settings/settingsScope';
-import {useSettingsV3} from 'sentry/views/settings/useSettingsV3';
 
 // The avatar endpoint ("/users/me/avatar/") returns a User-like type without `options` and other properties that are present in User
 export type ChangeAvatarUser = Omit<
@@ -90,19 +89,17 @@ const userOptions = apiOptions.as<User>()('/users/$userId/', {
   staleTime: 0,
 });
 
-function AccountDetails() {
-  const settingsV3 = useSettingsV3();
+export default function AccountDetails() {
   const organization = useOrganization({allowNull: true});
   // The theme field moves to the Appearance page when theme variants are on
   const hasThemeVariants = organization?.features.includes('theme-variants') ?? false;
-  const title = settingsV3 ? t('General') : t('Account Details');
   const queryClient = useQueryClient();
   const {data: user, isPending, isError, refetch} = useQuery(userOptions);
 
   if (isPending) {
     return (
       <Fragment>
-        <SettingsPageHeader title={title} />
+        <SettingsPageHeader title={t('General')} />
         <LoadingIndicator />
       </Fragment>
     );
@@ -173,10 +170,8 @@ function AccountDetails() {
 
   return (
     <Fragment>
-      <SentryDocumentTitle
-        title={settingsV3 ? getSettingsScopeTitle('account') : t('Account Details')}
-      />
-      <SettingsPageHeader title={title} />
+      <SentryDocumentTitle title={getSettingsScopeTitle('account')} />
+      <SettingsPageHeader title={t('General')} />
       <FormSearch route="/settings/account/details/">
         <FieldGroup title={t('Account Details')}>
           <AutoSaveForm
@@ -298,7 +293,6 @@ function AccountDetails() {
                   value={field.value}
                   onChange={field.handleChange}
                   options={timezoneOptions}
-                  virtualized
                 />
               </field.Layout.Row>
             )}
@@ -368,5 +362,3 @@ function AccountDetails() {
     </Fragment>
   );
 }
-
-export default AccountDetails;

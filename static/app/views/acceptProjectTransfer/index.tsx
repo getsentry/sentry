@@ -20,8 +20,8 @@ import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {testableWindowLocation} from 'sentry/utils/testableWindowLocation';
+import {parseAsSingleScalar} from 'sentry/utils/url/parseAsSingleScalar';
 import {useLocation} from 'sentry/utils/useLocation';
-import {parseAsSingleScalar} from 'sentry/views/explore/queryParams/parsers';
 
 type TransferDetails = {organizations: Organization[]; project: Project};
 
@@ -129,7 +129,7 @@ function AcceptProjectTransferForm({
   );
 }
 
-function AcceptProjectTransfer() {
+export default function AcceptProjectTransfer() {
   const location = useLocation();
   const [transferData] = useQueryState('data', parseAsSingleScalar);
 
@@ -200,5 +200,3 @@ function AcceptProjectTransfer() {
     </NarrowLayout>
   );
 }
-
-export default AcceptProjectTransfer;

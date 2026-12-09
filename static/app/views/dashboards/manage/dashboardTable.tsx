@@ -8,6 +8,7 @@ import {IconStar} from '@sentry/icons/star';
 import {useMutation} from '@tanstack/react-query';
 import type {Location} from 'history';
 import cloneDeep from 'lodash/cloneDeep';
+import {useQueryState} from 'nuqs';
 
 import {UserAvatar} from '@sentry/scraps/avatar';
 import {Button} from '@sentry/scraps/button';
@@ -35,7 +36,8 @@ import type {Organization} from 'sentry/types/organization';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {defined} from 'sentry/utils/defined';
 import {fetchMutation} from 'sentry/utils/queryClient';
-import {decodeScalar} from 'sentry/utils/queryString';
+import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
+import {applyQueryParamsUpdates} from 'sentry/utils/url/queryParamsFromLocation';
 import {useUser} from 'sentry/utils/useUser';
 import {useUserTeams} from 'sentry/utils/useUserTeams';
 import {DashboardCreateLimitWrapper} from 'sentry/views/dashboards/createLimitWrapper';
@@ -50,6 +52,8 @@ import type {
 } from 'sentry/views/dashboards/types';
 import {PREBUILT_DASHBOARD_LABEL} from 'sentry/views/dashboards/types';
 import {checkUserHasEditAccess} from 'sentry/views/dashboards/utils/checkUserHasEditAccess';
+
+const dashboardTableParsers = {sort: parseAsScalar};
 
 import {DEFAULT_SORT} from './settings';
 
@@ -220,6 +224,7 @@ export function DashboardTable({
   isLoading,
   isOnlyPrebuilt,
 }: Props) {
+  const [sort] = useQueryState('sort', parseAsScalar);
   const {mutate: updateEditAccess} = useMutation({
     mutationFn: (dashboard: DashboardListItem) =>
       fetchMutation({
@@ -271,7 +276,7 @@ export function DashboardTable({
     }
 
     const sortKey = SortKeys[column.key as keyof typeof SortKeys];
-    const urlSort = decodeScalar(location.query.sort, DEFAULT_SORT);
+    const urlSort = sort ?? DEFAULT_SORT;
     const currentDirection =
       urlSort === sortKey.asc ? 'asc' : urlSort === sortKey.desc ? 'desc' : undefined;
     const isCurrentSort = currentDirection !== undefined;
@@ -280,18 +285,14 @@ export function DashboardTable({
       align: 'left',
       direction:
         !isCurrentSort || column.key === 'createdBy' ? undefined : currentDirection,
-      to: {
-        ...location,
-        query: {
-          ...location.query,
-          sort: isCurrentSort && currentDirection === 'asc' ? sortKey.desc : sortKey.asc,
-        },
-      },
+      to: applyQueryParamsUpdates(dashboardTableParsers, location, {
+        sort: isCurrentSort && currentDirection === 'asc' ? sortKey.desc : sortKey.asc,
+      }),
     };
   }
 
   const renderBodyCell = (
-    column: GridColumnOrder<string>,
+    column: GridColumnOrder<ResponseKeys>,
     dataRow: DashboardListItem
   ) => {
     if (column.key === ResponseKeys.FAVORITE) {
@@ -376,7 +377,6 @@ export function DashboardTable({
       return <Text ellipsis>{dataRow.description}</Text>;
     }
 
-    // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
     return <span>{dataRow[column.key]}</span>;
   };
 

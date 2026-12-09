@@ -18,14 +18,13 @@ import {InfoTip} from '@sentry/scraps/info';
 import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {useModal} from '@sentry/scraps/modal';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Heading, Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {EmptyMessage} from 'sentry/components/emptyMessage';
 import {IdBadge} from 'sentry/components/idBadge';
 import {LoadingError} from 'sentry/components/loadingError';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t} from 'sentry/locale';
 import type {OrganizationIntegration} from 'sentry/types/integrations';
 import type {Organization} from 'sentry/types/organization';
@@ -197,14 +196,14 @@ export function VercelIntegrationForm({
           'Link each Vercel project to the Sentry project it reports to. Sentry adds the environment variables your app needs to send errors and upload source maps. Redeploy in Vercel to apply them.'
         )}
       </Text>
-      <SimpleTable
+      <Table
         columns={COLUMNS}
         header={
-          <SimpleTable.HeaderRow>
-            <SimpleTable.HeaderCell>{t('Vercel project')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell />
-            <SimpleTable.HeaderCell>{t('Sentry project')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell align="right">
+          <Table.HeaderRow>
+            <Table.HeaderCell>{t('Vercel project')}</Table.HeaderCell>
+            <Table.HeaderCell />
+            <Table.HeaderCell>{t('Sentry project')}</Table.HeaderCell>
+            <Table.HeaderCell align="right">
               <Button
                 size="xs"
                 icon={<IconAdd />}
@@ -213,12 +212,12 @@ export function VercelIntegrationForm({
               >
                 {t('Link Project')}
               </Button>
-            </SimpleTable.HeaderCell>
-          </SimpleTable.HeaderRow>
+            </Table.HeaderCell>
+          </Table.HeaderRow>
         }
       >
         {mappings.length === 0 ? (
-          <SimpleTable.Empty>
+          <Table.Empty>
             <EmptyMessage
               icon={<IconVercel />}
               title={t('No linked projects')}
@@ -234,15 +233,15 @@ export function VercelIntegrationForm({
             >
               {t('Link a Vercel project to set up its Sentry environment variables.')}
             </EmptyMessage>
-          </SimpleTable.Empty>
+          </Table.Empty>
         ) : (
           mappings.map(([sentryProjectId, vercelProjectId]) => {
             const vercelProject = vercelProjectsById.get(vercelProjectId);
             const sentryProject = sentryProjectsById.get(sentryProjectId);
 
             return (
-              <SimpleTable.Row key={vercelProjectId}>
-                <SimpleTable.RowCell gap="md">
+              <Table.Row key={vercelProjectId}>
+                <Table.RowCell gap="md">
                   {vercelProject ? (
                     <Fragment>
                       <IconVercel />
@@ -268,11 +267,11 @@ export function VercelIntegrationForm({
                       )}
                     />
                   )}
-                </SimpleTable.RowCell>
-                <SimpleTable.RowCell>
+                </Table.RowCell>
+                <Table.RowCell>
                   <IconArrow size="xs" direction="right" />
-                </SimpleTable.RowCell>
-                <SimpleTable.RowCell>
+                </Table.RowCell>
+                <Table.RowCell>
                   {sentryProject ? (
                     <IdBadge
                       project={sentryProject}
@@ -283,8 +282,8 @@ export function VercelIntegrationForm({
                   ) : (
                     <NotFound title={t('This Sentry project was deleted.')} />
                   )}
-                </SimpleTable.RowCell>
-                <SimpleTable.RowCell justify="end">
+                </Table.RowCell>
+                <Table.RowCell justify="end">
                   <Confirm
                     onConfirm={() => handleUnlink(vercelProjectId)}
                     header={
@@ -324,12 +323,12 @@ export function VercelIntegrationForm({
                       tooltipProps={{title: t('Unlink')}}
                     />
                   </Confirm>
-                </SimpleTable.RowCell>
-              </SimpleTable.Row>
+                </Table.RowCell>
+              </Table.Row>
             );
           })
         )}
-      </SimpleTable>
+      </Table>
       <CompleteOnVercelButton
         hasLinkedProjects={mappings.length > 0}
         isSaving={mutation.isPending}

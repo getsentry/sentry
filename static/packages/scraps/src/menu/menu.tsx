@@ -23,6 +23,8 @@ import type {TooltipProps} from '@sentry/scraps/tooltip';
 import {Tooltip} from '@sentry/scraps/tooltip';
 import {useTranslation} from '@sentry/scraps/translation/useTranslation';
 
+import {ThemeScopePortalContents} from '../theme/themeScope';
+
 /** Caps a requested menu height by the space available to its overlay. */
 export function calculateMenuMinHeight(
   first: string | number | undefined,
@@ -749,38 +751,40 @@ function DetailsOverlay({
   }
 
   return createPortal(
-    <StyledPositionWrapper
-      data-reference-hidden={middlewareData.hide?.referenceHidden}
-      ref={setFloating}
-      zIndex={theme.zIndex.tooltip}
-      style={floatingStyles}
-    >
-      <FocusScope>
-        <StyledOverlay
-          id={id}
-          ref={mergeRefs<HTMLDivElement>(ref, onContentElement)}
-          role={isInteractive ? 'dialog' : 'tooltip'}
-          aria-labelledby={
-            isInteractive
-              ? (itemElement.getAttribute('aria-labelledby') ?? labelId)
-              : undefined
-          }
-          placement="right-start"
-          size={size}
-          data-menu-item-details
-          onKeyDown={onKeyDown}
-          onPointerEnter={onPointerEnter}
-          onPointerLeave={onPointerLeave}
-        >
-          {children}
-          {isInteractive && !hasFocusWithin ? (
-            <VisuallyHidden>
-              {t('Press Right Arrow to interact with details.')}
-            </VisuallyHidden>
-          ) : null}
-        </StyledOverlay>
-      </FocusScope>
-    </StyledPositionWrapper>,
+    <ThemeScopePortalContents>
+      <StyledPositionWrapper
+        data-reference-hidden={middlewareData.hide?.referenceHidden}
+        ref={setFloating}
+        zIndex={theme.zIndex.tooltip}
+        style={floatingStyles}
+      >
+        <FocusScope>
+          <StyledOverlay
+            id={id}
+            ref={mergeRefs<HTMLDivElement>(ref, onContentElement)}
+            role={isInteractive ? 'dialog' : 'tooltip'}
+            aria-labelledby={
+              isInteractive
+                ? (itemElement.getAttribute('aria-labelledby') ?? labelId)
+                : undefined
+            }
+            placement="right-start"
+            size={size}
+            data-menu-item-details
+            onKeyDown={onKeyDown}
+            onPointerEnter={onPointerEnter}
+            onPointerLeave={onPointerLeave}
+          >
+            {children}
+            {isInteractive && !hasFocusWithin ? (
+              <VisuallyHidden>
+                {t('Press Right Arrow to interact with details.')}
+              </VisuallyHidden>
+            ) : null}
+          </StyledOverlay>
+        </FocusScope>
+      </StyledPositionWrapper>
+    </ThemeScopePortalContents>,
     // Not inside the scrolling menu: https://bugs.webkit.org/show_bug.cgi?id=160953
     itemElement.closest('[data-overlay-root]') ?? document.body
   );

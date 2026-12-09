@@ -17,10 +17,10 @@ import {
 } from '@sentry/scraps/form';
 import {InfoTip} from '@sentry/scraps/info';
 import {Flex, Stack} from '@sentry/scraps/layout';
+import {Table} from '@sentry/scraps/table';
 import {Heading, Text} from '@sentry/scraps/text';
 
 import {RepoProviderIcon} from 'sentry/components/repositories/repoProviderIcon';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t, tct, tn} from 'sentry/locale';
 import type {AvatarProject} from 'sentry/types/project';
 import {getIntegrationDisplayName} from 'sentry/utils/integrationUtil';
@@ -111,8 +111,8 @@ export function AutofixRepositoriesItem({
 
   return (
     <Fragment>
-      <SimpleTable.Row style={isExpanded ? {borderBottom: 'none'} : undefined}>
-        <SimpleTable.RowCell
+      <Table.Row style={isExpanded ? {borderBottom: 'none'} : undefined}>
+        <Table.RowCell
           align="center"
           gap="sm"
           height="100%"
@@ -130,17 +130,17 @@ export function AutofixRepositoriesItem({
               {[repository.owner, repository.name].filter(Boolean).join('/')}
             </Text>
           </RowButton>
-        </SimpleTable.RowCell>
+        </Table.RowCell>
 
-        <SimpleTable.RowCell gap="lg" align="center" justify="end">
+        <Table.RowCell gap="lg" align="center" justify="end">
           <Flex align="center" gap="sm">
             <RepoProviderIcon provider={repository.provider} size="sm" />
             <Text size="sm">{providerDisplayName}</Text>
           </Flex>
-        </SimpleTable.RowCell>
+        </Table.RowCell>
 
         {!isTokenBilledSeerEnabled(organization) && (
-          <SimpleTable.RowCell>
+          <Table.RowCell>
             <Confirm
               disabled={!canWrite}
               onConfirm={() => onRemoveRepo({repoId: repository.repositoryId})}
@@ -175,12 +175,12 @@ export function AutofixRepositoriesItem({
                 variant="transparent"
               />
             </Confirm>
-          </SimpleTable.RowCell>
+          </Table.RowCell>
         )}
-      </SimpleTable.Row>
+      </Table.Row>
 
       {isExpanded && (
-        <SimpleTable.FullWidthRow>
+        <Table.FullWidthRow>
           <Stack
             gap="lg"
             justify="between"
@@ -350,7 +350,7 @@ export function AutofixRepositoriesItem({
               </AutoSaveForm>
             )}
           </Stack>
-        </SimpleTable.FullWidthRow>
+        </Table.FullWidthRow>
       )}
     </Fragment>
   );

@@ -58,7 +58,7 @@ function AddGiftBudgetModal({
         data: {
           freeReservedBudget: {
             id: value.selectedBudgetId,
-            freeBudget: value.giftAmount * 100,
+            freeBudget: Math.round(value.giftAmount * 100),
             categories: Object.keys(selectedBudget?.categories ?? []),
           },
           ticketUrl: value.ticketUrl || null,

@@ -9,10 +9,11 @@ A day's value covers that day and the day before, so a run that warms up or catc
 across midnight reads one value. For each series with positive history it holds:
 
 - a scale: the median of the series' positive hourly values over the SHAPE_DAYS before
-  the day. It is also the shape of an hour without enough history.
+  the day.
 - one byte per covered hour: round(16 * log2(shape / scale)) + 128. That spans 1/256x to
   256x the scale in 4.4% steps, inside detection's 10% sigma floor. 0 means the hour has
-  no shape: fewer than three earlier values, or a median of zero.
+  no shape: fewer than three earlier values, or a rate whose median is zero. A count's
+  zero median is a quiet hour, stored at the smallest factor, 1.
 
 It also holds each service's median hourly distinct error users over the USER_DAYS
 before each covered day, which scales new failure thresholds.
@@ -30,8 +31,8 @@ from typing import TYPE_CHECKING, NamedTuple
 
 import msgspec
 
-from sentry.anomaly_detection.contracts import Metric, SeriesKey, Service, Signal
-from sentry.anomaly_detection.evaluation.series import Series, build
+from sentry.anomaly_detection.contracts import Hour, Metric, SeriesKey, Service, Signal, as_hour
+from sentry.anomaly_detection.evaluation.series import HourSeries, build, is_rate
 from sentry.anomaly_detection.inputs.measurements import collect
 from sentry.anomaly_detection.inputs.query import project_map
 from sentry.anomaly_detection.state import client, org_key
@@ -50,26 +51,32 @@ USER_DAYS = 15  # Hourly history behind a day's new failure thresholds.
 # Hourly history a build collects: the day before needs its own full history.
 LOOKBACK = DAY + timedelta(days=max(SHAPE_DAYS, USER_DAYS))
 SHAPE_TTL = timedelta(days=2)
+# Collecting every project's history can take minutes, and a build that misses its deadline
+# keeps nothing, so the next attempt starts over.
+BUILD_DEADLINE = timedelta(minutes=15)
 _COVERED_HOURS = 48
 _MIN_VALUES = 3
 _STEPS_PER_DOUBLING = 16
 _CENTER = 128
 _NO_SHAPE = 0
+_UNSHAPED = bytes([_NO_SHAPE])
+_MIN_FACTOR = 1
+_MAX_FACTOR = 255
 
 
-def day_of(t: datetime) -> datetime:
+def day_of(t: datetime) -> Hour:
     """Midnight UTC of the day containing t."""
-    return t.astimezone(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+    return as_hour(t.astimezone(UTC).replace(hour=0, minute=0, second=0, microsecond=0))
 
 
 class SeriesShape(NamedTuple):
     """One series' hourly shapes over two days. A tuple, so checkpoints store it compactly."""
 
-    first_hour: datetime  # Midnight UTC of the day before the build's day.
+    first_hour: Hour  # Midnight UTC of the day before the build's day.
     scale: float
     factors: bytes  # One per hour from first_hour; see the module docstring.
 
-    def at(self, hour: datetime) -> float | None:
+    def at(self, hour: Hour) -> float | None:
         """The shape of the hour starting at `hour`, or None without one."""
         index, offset = divmod(hour - self.first_hour, HOUR)
         if offset or not 0 <= index < len(self.factors):
@@ -77,7 +84,25 @@ class SeriesShape(NamedTuple):
         factor = self.factors[index]
         if factor == _NO_SHAPE:
             return None
-        return self.scale * 2 ** ((factor - _CENTER) / _STEPS_PER_DOUBLING)
+        return self.scale * _relative(factor)
+
+    def carried(self, t: datetime) -> float | None:
+        """The shape of t's hour relative to the scale, or a neighbour's when it has none.
+
+        An hour without a shape takes the nearest earlier covered hour's, so a level keeps
+        its recent units; before the first shaped hour it takes that hour's. None if no
+        covered hour has a shape.
+        """
+        index = (t - self.first_hour) // HOUR
+        if earlier := self.factors[: max(index + 1, 0)].rstrip(_UNSHAPED):
+            return _relative(earlier[-1])
+        if later := self.factors.lstrip(_UNSHAPED):
+            return _relative(later[0])
+        return None
+
+
+def _relative(factor: int) -> float:
+    return 2 ** ((factor - _CENTER) / _STEPS_PER_DOUBLING)
 
 
 @dataclass(frozen=True)
@@ -101,12 +126,12 @@ _decoder = msgspec.msgpack.Decoder(Stored)
 
 
 def compute(
-    series: Mapping[SeriesKey, Series], day: datetime, projects: Iterable[int]
+    series: Mapping[SeriesKey, HourSeries], day: datetime, projects: Iterable[int]
 ) -> DailyShapes:
     """Shape every series in hourly `series` for `day` and the day before."""
     if day != day_of(day):
         raise ValueError("Shapes are built for a UTC midnight")
-    first_hour = day - DAY
+    first_hour = as_hour(day - DAY)
     hours = [first_hour + index * HOUR for index in range(_COVERED_HOURS)]
     shapes: dict[SeriesKey, SeriesShape] = {}
     for key, values in series.items():
@@ -119,7 +144,8 @@ def compute(
         if not positive:
             continue
         scale = median(positive)
-        factors = bytes(_factor(_hour_shape(values, hour), scale) for hour in hours)
+        rate = is_rate(key)
+        factors = bytes(_factor(_hour_shape(values, hour), scale, rate) for hour in hours)
         shapes[key] = SeriesShape(first_hour, scale, factors)
 
     users: dict[datetime, dict[Service, float]] = {first_hour: {}, day: {}}
@@ -142,7 +168,7 @@ def compute(
     return DailyShapes(day, frozenset(projects), shapes, users)
 
 
-def _hour_shape(values: Series, hour: datetime) -> float | None:
+def _hour_shape(values: HourSeries, hour: Hour) -> float | None:
     """The median of the same hour on earlier days, preferring the same day type."""
     observed = [
         (earlier, value)
@@ -154,15 +180,18 @@ def _hour_shape(values: Series, hour: datetime) -> float | None:
     selected = same_type if len(same_type) >= _MIN_VALUES else [value for _, value in observed]
     if len(selected) < _MIN_VALUES:
         return None
-    shape = median(selected)
-    return shape if shape > 0 else None
+    return median(selected)
 
 
-def _factor(shape: float | None, scale: float) -> int:
+def _factor(shape: float | None, scale: float, rate: bool) -> int:
     if shape is None:
         return _NO_SHAPE
+    if shape == 0:
+        # A rate's zero median is an hour without failures, which the baseline's pooled level
+        # handles; a near-zero shape would scale the level by up to 256x.
+        return _NO_SHAPE if rate else _MIN_FACTOR
     step = round(_STEPS_PER_DOUBLING * math.log2(shape / scale)) + _CENTER
-    return min(255, max(1, step))
+    return min(_MAX_FACTOR, max(_MIN_FACTOR, step))
 
 
 def _key(organization_id: int, day: datetime) -> str:
@@ -198,7 +227,7 @@ def load(organization_id: int, day: datetime) -> DailyShapes | None:
     except (zlib.error, msgspec.DecodeError):
         metrics.incr("anomaly_detection.shapes.unreadable")
         return None
-    first_hour = day - DAY
+    first_hour = as_hour(day - DAY)
     users: dict[datetime, dict[Service, float]] = {first_hour: {}, day: {}}
     for service, before, current in stored.users:
         for covered, value in ((first_hour, before), (day, current)):
@@ -227,10 +256,10 @@ def build_shapes(
     # Validates the day before any query and holds the merged shapes.
     shapes = compute({}, day, by_id)
     # The lock is released when the build ends, failed or not; its duration only bounds
-    # a worker that dies mid-build, and outlasts the build task's 240s deadline.
+    # a worker that dies mid-build, and outlasts the build task's deadline.
     lock = locks.get(
         f"anomaly-detection:shape-build:{organization.id}:{day.date().isoformat()}",
-        duration=300,
+        duration=int((BUILD_DEADLINE + timedelta(minutes=1)).total_seconds()),
         name="anomaly_detection_shape_build",
     )
     try:

@@ -7,12 +7,13 @@ from rest_framework import serializers
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from sentry import features
+from sentry import analytics, features
+from sentry.analytics.events.seer_scm_connect_events import SeerScmConnectRequestedEvent
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases.organization_request_change import OrganizationRequestChangeEndpoint
-from sentry.auth.principal import is_acting_user
+from sentry.auth.principal import acting_user_id, is_acting_user
 from sentry.integrations.manager import default_manager as integrations
 from sentry.notifications.notifications.organization_request.integration_request import (
     CATEGORY_PROVIDER_TYPE,
@@ -21,6 +22,8 @@ from sentry.notifications.notifications.organization_request.integration_request
     IntegrationRequestNotification,
 )
 from sentry.notifications.utils.tasks import async_send_notification
+from sentry.seer.agent.tools import get_repo_account_installation_url
+from sentry.seer.seer_setup import get_supported_scm_providers
 from sentry.sentry_apps.services.app import app_service
 
 if TYPE_CHECKING:
@@ -52,6 +55,20 @@ def get_provider_name(provider_type: str, provider_slug: str) -> str | _StrPromi
         if sentry_app:
             return sentry_app.name
     return None
+
+
+REPO_NOT_IN_SENTRY = "repo_not_in_sentry"
+
+
+def get_repo_access_url(organization: Organization, repo_name: str) -> str:
+    installation_url = get_repo_account_installation_url(
+        organization.id, repo_name, get_supported_scm_providers(organization)
+    )
+    return installation_url or str(
+        organization.absolute_url(
+            f"/settings/{organization.slug}/repos/", query="referrer=request_email"
+        )
+    )
 
 
 class OrganizationIntegrationRequestSerializer(serializers.Serializer[dict[str, str | None]]):
@@ -88,6 +105,25 @@ class OrganizationIntegrationRequestSerializer(serializers.Serializer[dict[str, 
             "category."
         ),
     )
+    failureReason = serializers.ChoiceField(
+        choices=[REPO_NOT_IN_SENTRY],
+        required=False,
+        allow_null=True,
+        help_text=(
+            "When a Seer chat's source control popup sends the request, why Seer couldn't open "
+            "repoName. With repo_not_in_sentry, source control is connected, so the email asks "
+            "for access to the repo instead of an integration."
+        ),
+    )
+    seerInputId = serializers.CharField(
+        required=False,
+        allow_null=True,
+        allow_blank=True,
+        help_text=(
+            "When a Seer chat's source control popup sends the request, the popup's id, for "
+            "analytics."
+        ),
+    )
 
 
 @cell_silo_endpoint
@@ -118,6 +154,8 @@ class OrganizationIntegrationRequestEndpoint(OrganizationRequestChangeEndpoint):
         provider_slug = serializer.validated_data.get("providerSlug")
         message_option = serializer.validated_data.get("message") or ""
         repo_name = serializer.validated_data.get("repoName")
+        seer_input_id = serializer.validated_data.get("seerInputId")
+        failure_reason = serializer.validated_data.get("failureReason")
 
         provider_name = None
         if provider_slug is not None or provider_type is not None:
@@ -128,14 +166,19 @@ class OrganizationIntegrationRequestEndpoint(OrganizationRequestChangeEndpoint):
                 return Response({"detail": f"Provider {provider_slug} not found"}, status=400)
 
         if (
-            repo_name is None
-            or provider_type != CATEGORY_PROVIDER_TYPE
+            provider_type != CATEGORY_PROVIDER_TYPE
             or provider_slug != SCM_CATEGORY
             or not features.has(
                 "organizations:ask-seer-scm-connect-prompt", organization, actor=request.user
             )
         ):
             repo_name = None
+        elif not isinstance(repo_name, str):
+            repo_name = ""
+
+        repo_access_url = None
+        if repo_name and failure_reason == REPO_NOT_IN_SENTRY:
+            repo_access_url = get_repo_access_url(organization, repo_name)
 
         async_send_notification(
             IntegrationRequestNotification,
@@ -145,7 +188,17 @@ class OrganizationIntegrationRequestEndpoint(OrganizationRequestChangeEndpoint):
             provider_slug,
             provider_name,
             message_option,
-            **({"repo_name": repo_name} if repo_name else {}),
+            **({"repo_name": repo_name} if repo_name is not None else {}),
+            **({"repo_access_url": repo_access_url} if repo_access_url is not None else {}),
         )
+
+        if seer_input_id:
+            analytics.record(
+                SeerScmConnectRequestedEvent(
+                    organization_id=organization.id,
+                    user_id=acting_user_id(requester),
+                    input_id=seer_input_id,
+                )
+            )
 
         return Response(status=201)

@@ -8,7 +8,7 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {CreateProject} from './createProject';
 import {ScmCreateProject} from './scmCreateProject';
 
-function NewProject() {
+export default function NewProject() {
   const organization = useOrganization();
   const hasScmProjectCreation = organization.features.includes(
     'onboarding-scm-project-creation'
@@ -41,5 +41,3 @@ const Container = styled('div')`
 const Content = styled('div')`
   margin-top: ${p => p.theme.space['2xl']};
 `;
-
-export default NewProject;

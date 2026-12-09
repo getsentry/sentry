@@ -14,6 +14,7 @@ import type {CreateValidationErrorFn} from '@sentry/scraps/form';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {ExternalLink, Link} from '@sentry/scraps/link';
 import {useModal} from '@sentry/scraps/modal';
+import {Table} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 import {Tooltip} from '@sentry/scraps/tooltip';
@@ -27,7 +28,6 @@ import {AvatarChooser} from 'sentry/components/avatarChooser';
 import {ConfirmDelete} from 'sentry/components/confirmDelete';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {InputCopyButton, TextCopyInput} from 'sentry/components/textCopyInput';
 import {
   ALLOWED_SCOPES,
@@ -919,17 +919,15 @@ function SentryAppEditForm({
   const renderTokens = () => {
     if (!hasTokenAccess()) {
       return (
-        <SimpleTable.Empty>
-          {t('You do not have access to view these tokens.')}
-        </SimpleTable.Empty>
+        <Table.Empty>{t('You do not have access to view these tokens.')}</Table.Empty>
       );
     }
 
     if (tokens.length < 1 && newTokens.length < 1) {
       return (
-        <SimpleTable.Empty>
+        <Table.Empty>
           {t("You haven't created any authentication tokens yet.")}
-        </SimpleTable.Empty>
+        </Table.Empty>
       );
     }
 
@@ -1084,15 +1082,15 @@ function SentryAppEditForm({
 
       <Stack gap="xl">
         {isInternal && (
-          <SimpleTable
+          <Table
             scrollable
             columns={API_TOKEN_COLUMNS}
             header={
-              <SimpleTable.HeaderRow>
-                <SimpleTable.HeaderCell>{t('Token')}</SimpleTable.HeaderCell>
-                <SimpleTable.HeaderCell>{t('Created On')}</SimpleTable.HeaderCell>
-                <SimpleTable.HeaderCell>{t('Scopes')}</SimpleTable.HeaderCell>
-                <SimpleTable.HeaderCell align="right">
+              <Table.HeaderRow>
+                <Table.HeaderCell>{t('Token')}</Table.HeaderCell>
+                <Table.HeaderCell>{t('Created On')}</Table.HeaderCell>
+                <Table.HeaderCell>{t('Scopes')}</Table.HeaderCell>
+                <Table.HeaderCell align="right">
                   <Tooltip
                     disabled={hasTokenAccess()}
                     title={t(
@@ -1109,12 +1107,12 @@ function SentryAppEditForm({
                       {t('New Token')}
                     </Button>
                   </Tooltip>
-                </SimpleTable.HeaderCell>
-              </SimpleTable.HeaderRow>
+                </Table.HeaderCell>
+              </Table.HeaderRow>
             }
           >
             {renderTokens()}
-          </SimpleTable>
+          </Table>
         )}
 
         <form.FieldGroup title={t('Credentials')}>

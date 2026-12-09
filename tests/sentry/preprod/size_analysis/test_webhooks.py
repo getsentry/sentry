@@ -11,6 +11,7 @@ from sentry.preprod.models import (
     PreprodArtifactSizeMetrics,
 )
 from sentry.preprod.size_analysis.webhooks import (
+    build_status_changed_payload,
     build_webhook_payload,
     send_size_analysis_webhook,
 )
@@ -723,3 +724,44 @@ class SendSizeAnalysisWebhookTest(TestCase):
         send_size_analysis_webhook(artifact=artifact, organization_id=self.organization.id)
 
         mock_broadcast.delay.assert_called_once()
+
+
+class BuildStatusChangedPayloadTest(TestCase):
+    def test_payload_shape(self) -> None:
+        commit_comparison = self.create_commit_comparison(
+            organization=self.organization,
+            head_sha="a" * 40,
+            head_ref="feature/x",
+            head_repo_name="acme/my-app",
+            pr_number=123,
+        )
+        artifact = self.create_preprod_artifact(
+            project=self.project,
+            commit_comparison=commit_comparison,
+            app_name="My App",
+            build_version="1.2.3",
+            build_number=42,
+        )
+
+        payload = build_status_changed_payload(artifact, "size")
+
+        assert set(payload) == {
+            "buildId",
+            "featureType",
+            "organizationSlug",
+            "projectSlug",
+            "platform",
+            "appInfo",
+            "gitInfo",
+        }
+        assert payload["buildId"] == str(artifact.id)
+        assert payload["featureType"] == "size"
+        assert payload["organizationSlug"] == self.organization.slug
+        assert payload["projectSlug"] == self.project.slug
+        assert payload["platform"] == "ANDROID"
+        assert payload["appInfo"]["appId"] == "com.example.app"
+        assert payload["appInfo"]["name"] == "My App"
+        assert payload["appInfo"]["artifactType"] == "APK"
+        assert payload["gitInfo"] is not None
+        assert payload["gitInfo"]["headSha"] == "a" * 40
+        assert payload["gitInfo"]["prNumber"] == 123

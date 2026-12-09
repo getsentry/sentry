@@ -134,7 +134,7 @@ describe('CheckboxGroupField types', () => {
         </form.Field>
       );
     }
-    void TypeTest;
+    expect(TypeTest).toBeDefined();
   });
 
   it('infers the schema item union for auto-save fields', () => {
@@ -170,7 +170,7 @@ describe('CheckboxGroupField types', () => {
         </AutoSaveForm>
       );
     }
-    void TypeTest;
+    expect(TypeTest).toBeDefined();
   });
 
   it('rejects invalid item values even with a wider onChange', () => {
@@ -195,7 +195,7 @@ describe('CheckboxGroupField types', () => {
         </form.Field>
       );
     }
-    void TypeTest;
+    expect(TypeTest).toBeDefined();
   });
 
   it('rejects an onChange callback that only accepts part of the item union', () => {
@@ -216,7 +216,7 @@ describe('CheckboxGroupField types', () => {
         </form.Field>
       );
     }
-    void TypeTest;
+    expect(TypeTest).toBeDefined();
   });
 
   it('supports an explicit item type with an empty array', () => {
@@ -239,7 +239,7 @@ describe('CheckboxGroupField types', () => {
         </form.Field>
       );
     }
-    void TypeTest;
+    expect(TypeTest).toBeDefined();
   });
 
   it('supports fields with unrestricted string array values', () => {
@@ -267,7 +267,7 @@ describe('CheckboxGroupField types', () => {
         </form.Field>
       );
     }
-    void TypeTest;
+    expect(TypeTest).toBeDefined();
   });
 });
 

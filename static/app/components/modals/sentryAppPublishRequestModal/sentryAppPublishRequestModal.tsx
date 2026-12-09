@@ -7,7 +7,7 @@ import {defaultFormValidators, ScrapsForm, useScrapsForm} from '@sentry/scraps/f
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Text} from '@sentry/scraps/text';
+import {Heading, Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {t, tct} from 'sentry/locale';
@@ -131,7 +131,9 @@ export function SentryAppPublishRequestModal({
   return (
     <ScrapsForm form={form}>
       <Header>
-        <h1>{t('Publish Request Questionnaire')}</h1>
+        <Heading as="h1" size="xl">
+          {t('Publish Request Questionnaire')}
+        </Heading>
       </Header>
       <Body>
         <Stack gap="xl">

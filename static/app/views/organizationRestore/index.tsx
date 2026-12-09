@@ -20,7 +20,7 @@ import {testableWindowLocation} from 'sentry/utils/testableWindowLocation';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {useParams} from 'sentry/utils/useParams';
 
-function OrganizationRestore() {
+export default function OrganizationRestore() {
   const params = useParams<{orgId: string}>();
   return (
     <SentryDocumentTitle title={t('Restore Organization')}>
@@ -144,5 +144,3 @@ function RestoreForm({organization, orgSlug}: RestoreFormProps) {
     </Stack>
   );
 }
-
-export default OrganizationRestore;

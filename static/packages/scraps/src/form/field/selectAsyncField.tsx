@@ -77,7 +77,7 @@ type SelectAsyncLooseField = <
   TValue,
   TOption extends SelectValue<TValue> = SelectValue<TValue>,
 >(
-  props: Omit<SelectAsyncFieldProps<TData, TValue, TOption>, 'field'>
+  props: DistributedOmit<SelectAsyncFieldProps<TData, TValue, TOption>, 'field'>
 ) => React.ReactNode;
 export const SelectAsyncLooseField = fieldComponent.loose(
   SelectAsyncField,

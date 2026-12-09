@@ -29,7 +29,7 @@ export interface ImportDashboardFromFileModalProps {
 }
 
 // Internal feature - no specs written.
-function ImportDashboardFromFileModal({
+export function ImportDashboardFromFileModal({
   Header,
   Body,
   Footer,
@@ -131,8 +131,6 @@ function ImportDashboardFromFileModal({
     </Fragment>
   );
 }
-
-export default ImportDashboardFromFileModal;
 
 export const modalCss = css`
   max-width: 700px;

@@ -38,6 +38,7 @@ from sentry.notifications.platform.templates.seer import (
     SeerAutofixUpdate,
     SeerInvestigationConclusion,
     SeerInvestigationError,
+    SeerInvestigationNextSteps,
     SeerInvestigationStarted,
     SeerInvestigationStatus,
 )
@@ -120,6 +121,7 @@ AUTOFIX_CONFIG: dict[AutofixStoppingPoint, AutofixStageConfig] = {
         NotificationSource.SEER_INVESTIGATION_ERROR,
         NotificationSource.SEER_INVESTIGATION_STATUS,
         NotificationSource.SEER_INVESTIGATION_CONCLUSION,
+        NotificationSource.SEER_INVESTIGATION_NEXT_STEPS,
     ],
 )
 class SeerSlackRenderer(NotificationRenderer[SlackRenderable]):
@@ -164,14 +166,18 @@ class SeerSlackRenderer(NotificationRenderer[SlackRenderable]):
             return cls._render_investigation_status(data, link_decorator)
         elif isinstance(data, SeerInvestigationConclusion):
             return cls._render_investigation_conclusion(data, link_decorator)
+        elif isinstance(data, SeerInvestigationNextSteps):
+            return cls._render_investigation_next_steps(data)
         else:
             raise ValueError(f"SeerSlackRenderer does not support {data.__class__.__name__}")
 
     @classmethod
-    def _render_section(cls, text: str) -> SectionBlock:
+    def _render_section(cls, text: str, expand: bool | None = None) -> SectionBlock:
         # Slack rejects blocks >3000 characters, truncate anything exceeding that
         return SectionBlock(
-            text=MarkdownTextObject(text=truncatechars(text, SectionBlock.text_max_length))
+            text=MarkdownTextObject(text=truncatechars(text, SectionBlock.text_max_length)),
+            # Without expand, Slack hides long text behind "Show more"
+            expand=expand,
         )
 
     @classmethod
@@ -464,7 +470,7 @@ class SeerSlackRenderer(NotificationRenderer[SlackRenderable]):
                 f"*Suggested next step:* {escape_slack_text(data.next_step['title'])}\n"
                 f"{escape_slack_text(data.next_step['rationale'])}"
             )
-            blocks.append(cls._render_section(next_step))
+            blocks.append(cls._render_section(next_step, expand=True))
         blocks.append(DividerBlock())
         blocks.append(
             ActionsBlock(
@@ -479,6 +485,22 @@ class SeerSlackRenderer(NotificationRenderer[SlackRenderable]):
             )
         )
         return SlackRenderable(blocks=blocks, text="Seer finished the investigation")
+
+    @classmethod
+    def _render_investigation_next_steps(cls, data: SeerInvestigationNextSteps) -> SlackRenderable:
+        from sentry.integrations.slack.utils.escape import escape_slack_text
+
+        text = "Here's what you should do next:"
+        blocks: list[Block] = [cls._render_section(text)]
+        for index, step in enumerate(data.next_steps, start=1):
+            blocks.append(
+                cls._render_section(
+                    f"*{index}. {escape_slack_text(step['title'])}*\n"
+                    f"{escape_slack_text(step['rationale'])}",
+                    expand=True,
+                )
+            )
+        return SlackRenderable(blocks=blocks, text=text)
 
     @classmethod
     def _render_agent_response(
@@ -533,7 +555,7 @@ class SeerSlackRenderer(NotificationRenderer[SlackRenderable]):
                     f"Updating {pr_text}..." if pr.pr_number else f"Creating a PR in {repo_text}..."
                 )
             case "error" if pr.pr_creation_error_code == OUT_OF_CREDITS:
-                return f"Couldn't push to {pr_text}: your organization does not have enough Seer credits"
+                return f"Couldn't push to {pr_text}: your organization does not have enough Seer credit"
             case "error":
                 return f"Latest push failed for {pr_text}"
             case "completed":

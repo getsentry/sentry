@@ -4,7 +4,7 @@ import {ProjectFixture} from 'sentry-fixture/project';
 
 import {render} from 'sentry-test/reactTestingLibrary';
 
-import DiffModal from './diffModal';
+import {DiffModal} from './diffModal';
 
 describe('DiffModal', () => {
   it('renders', () => {

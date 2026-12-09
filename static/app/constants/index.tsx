@@ -146,6 +146,16 @@ export const USER_PREFERENCE_SENTRY_APP_PERMISSION: PermissionObj = {
   },
 };
 
+export const SEER_SENTRY_APP_PERMISSION: PermissionObj = {
+  resource: 'Seer',
+  help: 'Seer-generated work, such as running Autofix analysis',
+  choices: {
+    'no-access': {label: 'No Access', scopes: []},
+    read: {label: 'Read', scopes: ['seer:read']},
+    write: {label: 'Read & Write', scopes: ['seer:read', 'seer:write']},
+  },
+};
+
 export const CONTINUOUS_INTEGRATION_SENTRY_APP_PERMISSION: SpecialPermissionObj = {
   fieldName: 'ContinuousIntegration--permission',
   label: 'Continuous Integration (CI)',
@@ -462,8 +472,6 @@ export const DEFAULT_DEBOUNCE_DURATION = 300;
 
 // sentry.io project ID for seer-agents.
 export const SEER_AGENTS_PROJECT_ID = 6178942;
-
-export const SLOW_TOOLTIP_DELAY = 1000;
 
 export const MAX_PICKABLE_DAYS = 90;
 

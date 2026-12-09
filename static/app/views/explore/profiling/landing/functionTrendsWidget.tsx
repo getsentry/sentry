@@ -1,21 +1,22 @@
 import type {ReactNode} from 'react';
 import {Fragment, useCallback, useEffect, useMemo, useState} from 'react';
 import type {Theme} from '@emotion/react';
-import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconArrow} from '@sentry/icons/arrow';
 import {IconChevron} from '@sentry/icons/chevron';
 import {IconWarning} from '@sentry/icons/warning';
 import partition from 'lodash/partition';
+import {parseAsString, useQueryState} from 'nuqs';
 
 import {Button} from '@sentry/scraps/button';
 import {Stack, Container} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 import type {CursorHandler} from '@sentry/scraps/pagination';
 import {Pagination} from '@sentry/scraps/pagination';
+import {useResolvedTheme} from '@sentry/scraps/theme';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
-import ChartZoom from 'sentry/components/charts/chartZoom';
+import {ChartZoom} from 'sentry/components/charts/chartZoom';
 import {LineChart} from 'sentry/components/charts/lineChart';
 import {Count} from 'sentry/components/count';
 import {EmptyStateWarning} from 'sentry/components/emptyStateWarning';
@@ -32,9 +33,6 @@ import {getPaginationProps} from 'sentry/utils/pagination';
 import type {FunctionTrend, TrendType} from 'sentry/utils/profiling/hooks/types';
 import {useProfileFunctionTrends} from 'sentry/utils/profiling/hooks/useProfileFunctionTrends';
 import {generateProfileRouteFromProfileReference} from 'sentry/utils/profiling/routes';
-import {decodeScalar} from 'sentry/utils/queryString';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import type {DataState} from 'sentry/views/explore/profiling/useLandingAnalytics';
@@ -71,8 +69,6 @@ export function FunctionTrendsWidget({
   userQuery,
   onDataState,
 }: FunctionTrendsWidgetProps) {
-  const location = useLocation();
-  const navigate = useNavigate();
   const organization = useOrganization();
 
   const analyticsSource =
@@ -84,17 +80,13 @@ export function FunctionTrendsWidget({
 
   const [expandedIndex, setExpandedIndex] = useState(0);
 
-  const fnTrendCursor = useMemo(
-    () => decodeScalar(location.query[cursorName]),
-    [cursorName, location.query]
-  );
+  const [fnTrendCursor, setFnTrendCursor] = useQueryState(cursorName, parseAsString);
 
   const handleCursor = useCallback(
     (cursor: string | undefined) => {
-      const {pathname, query} = location;
-      navigate({pathname, query: {...query, [cursorName]: cursor}});
+      setFnTrendCursor(cursor ?? null, {history: 'push'});
     },
-    [cursorName, location, navigate]
+    [setFnTrendCursor]
   );
 
   const paginationAnalyticsEvent = useCallback(
@@ -113,7 +105,7 @@ export function FunctionTrendsWidget({
     trendType,
     query: userQuery,
     limit: MAX_FUNCTIONS,
-    cursor: fnTrendCursor,
+    cursor: fnTrendCursor || undefined,
   });
 
   useEffect(() => {
@@ -378,16 +370,12 @@ interface FunctionTrendsChartProps {
 
 function FunctionTrendsChart({func, trendFunction}: FunctionTrendsChartProps) {
   const {selection} = usePageFilters();
-  const theme = useTheme();
+  const theme = useResolvedTheme();
 
   const series: Series[] = useMemo(() => {
     const trendSeries = {
       data: func.stats.data.map(([timestamp, data]) => {
-        return {
-          name: timestamp * 1e3,
-          // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-          value: data[0].count / 1e6,
-        };
+        return {name: timestamp * 1e3, value: data[0].count / 1e6};
       }),
       seriesName: trendFunction,
       color: getTrendLineColor(func.change, theme),

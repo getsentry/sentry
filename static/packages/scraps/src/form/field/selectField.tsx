@@ -1,4 +1,5 @@
 import {Fragment, useRef, type ReactNode} from 'react';
+import type {DistributedOmit} from 'type-fest';
 
 import {useAutoSaveContext} from '@sentry/scraps/form/autoSaveContext';
 import {fieldComponent, type FieldWithValue} from '@sentry/scraps/form/formHelpers';
@@ -13,7 +14,7 @@ import type {
 import {BaseFieldImpl, type BaseFieldProps} from './baseField';
 
 // Base props shared by all select variants
-type BaseSelectFieldProps<TValue, TOption extends SelectValue<TValue>> = Omit<
+type BaseSelectFieldProps<TValue, TOption extends SelectValue<TValue>> = DistributedOmit<
   BaseSelectProps<TValue, TOption, SelectValue<TValue | string>>,
   'onBlur' | 'disabled' | 'ref' | 'inputRef' | 'id' | 'options'
 > &

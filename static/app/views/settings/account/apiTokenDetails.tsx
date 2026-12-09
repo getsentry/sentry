@@ -134,7 +134,7 @@ function ApiTokenDetailsForm({token}: {token: InternalAppApiToken}) {
   );
 }
 
-function ApiTokenDetails() {
+export default function ApiTokenDetails() {
   const {tokenId} = useParams<{tokenId: string}>();
 
   const {
@@ -174,5 +174,3 @@ function ApiTokenDetails() {
     </div>
   );
 }
-
-export default ApiTokenDetails;

@@ -549,6 +549,49 @@ class TestServiceAccountTokenAuthentication(TestCase):
             self.request(path=f"/api/0/organizations/{other_org.slug}/")
         )
 
+    def date_last_used(self) -> datetime | None:
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            self.token.refresh_from_db()
+        return self.token.date_last_used
+
+    def test_records_last_use_in_cell(self) -> None:
+        with (
+            assume_test_silo_mode(SiloMode.CELL),
+            freeze_time("2026-01-01 12:00:00"),
+            outbox_runner(),
+        ):
+            assert self.auth.authenticate(self.request()) is not None
+
+        assert self.date_last_used() == datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
+
+    def test_records_last_use_in_control(self) -> None:
+        with (
+            assume_test_silo_mode(SiloMode.CONTROL, can_be_monolith=False),
+            freeze_time("2026-01-01 12:00:00"),
+        ):
+            assert self.auth.authenticate(self.request()) is not None
+
+        assert self.date_last_used() == datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
+
+    def test_records_last_use_at_most_once_a_minute(self) -> None:
+        start = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
+        for offset in (0, 30):
+            with freeze_time(start + timedelta(seconds=offset)), outbox_runner():
+                self.auth.authenticate(self.request())
+        assert self.date_last_used() == start
+
+        with mock.patch("sentry.service_accounts.outbox.cache.get", return_value=None):
+            with freeze_time(start + timedelta(minutes=2)), outbox_runner():
+                self.auth.authenticate(self.request())
+        assert self.date_last_used() == start + timedelta(minutes=2)
+
+    def test_failed_authentication_records_no_use(self) -> None:
+        self.update_in_control(self.token, date_deactivated=datetime.now(UTC))
+        with outbox_runner():
+            self.assert_fails_in_both_silos(self.request())
+
+        assert self.date_last_used() is None
+
 
 @control_silo_test
 class TestTokenAuthentication(TestCase):

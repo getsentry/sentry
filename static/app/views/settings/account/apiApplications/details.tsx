@@ -54,7 +54,7 @@ const schema = z.object({
   allowedOrigins: z.string(),
 });
 
-function ApiApplicationsDetails() {
+export default function ApiApplicationsDetails() {
   const {openModal} = useModal();
 
   const api = useApi();
@@ -355,5 +355,3 @@ const ClientSecret = styled('div')`
   align-items: center;
   margin-right: 0;
 `;
-
-export default ApiApplicationsDetails;

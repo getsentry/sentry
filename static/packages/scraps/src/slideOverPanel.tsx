@@ -42,6 +42,7 @@ export type SlideOverPanelProps = {
   panelWidth?: string;
   position?: 'right' | 'bottom' | 'left';
   ref?: React.Ref<HTMLDivElement>;
+  tabIndex?: number;
   /** Override placement to clear banners above the panel. */
   topOffset?: string;
 };
@@ -56,6 +57,7 @@ export function SlideOverPanel({
   position,
   panelWidth,
   ref,
+  tabIndex,
   topOffset,
 }: SlideOverPanelProps) {
   const theme = useTheme();
@@ -101,6 +103,7 @@ export function SlideOverPanel({
     <BoundaryContextProvider value={id}>
       <_SlideOverPanel
         ref={ref}
+        tabIndex={tabIndex}
         id={id}
         mode={mode}
         top={contentTop}
