@@ -85,7 +85,7 @@ export function createAnomalyThresholdSeries({
     }
   });
 
-  const lineColor = theme.colors.red400;
+  const lineColor = theme.tokens.graphics.danger.vibrant;
 
   // Threshold series are silent so their areas don't block hovering the open
   // periods drawn beneath them
