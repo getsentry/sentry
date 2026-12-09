@@ -661,8 +661,8 @@ class SlackApiPipelineTest(APITestCase):
         {
             "slack.oauth-required-scopes": ["chat:write"],
             "slack.oauth-optional-scopes": ["channels:history"],
-            "slack-staging.oauth-required-scopes": ["assistant:write"],
-            "slack-staging.oauth-optional-scopes": [],
+            "slack-staging.additional-oauth-required-scopes": ["assistant:write"],
+            "slack-staging.additional-oauth-optional-scopes": ["reactions:read"],
         }
     )
     def test_oauth_scopes_come_from_options(self) -> None:
@@ -670,7 +670,12 @@ class SlackApiPipelineTest(APITestCase):
             "chat:write",
             "channels:history",
         }
-        assert SlackStagingIntegrationProvider()._get_oauth_scopes() == {"assistant:write"}
+        assert SlackStagingIntegrationProvider()._get_oauth_scopes() == {
+            "chat:write",
+            "channels:history",
+            "assistant:write",
+            "reactions:read",
+        }
 
     @override_options(
         {

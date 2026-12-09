@@ -743,43 +743,40 @@ register(
     default=0.3,
     flags=FLAG_MODIFIABLE_RATE | FLAG_AUTOMATOR_MODIFIABLE,
 )
-# Bot scopes requested when installing the Slack apps. Installs request required and
-# optional scopes together; which ones a user may decline is set in the Slack app's
-# settings, so the optional lists must match them. Existing installs keep the scopes
-# they were granted; code must check them with has_scope().
-_SLACK_REQUIRED_BOT_SCOPES = [
-    "channels:read",
-    "groups:read",
-    "users:read",
-    "chat:write",
-    "links:read",
-    "links:write",
-    "team:read",
-    "im:read",
-    "im:history",
-    "chat:write.public",
-    "chat:write.customize",
-    "commands",
-    "app_mentions:read",
-]
-_SLACK_OPTIONAL_BOT_SCOPES = ["channels:history", "groups:history"]
+
+# The bot scopes requested when installing slack apps.
+# The required/optional scopes should match the app configuration so re-installation banners are
+# accurate to new requirements, and not just noise after passing an optional scope.
 register(
     "slack.oauth-required-scopes",
     type=Sequence,
-    default=_SLACK_REQUIRED_BOT_SCOPES,
+    default=[
+        "channels:read",
+        "groups:read",
+        "users:read",
+        "chat:write",
+        "links:read",
+        "links:write",
+        "team:read",
+        "im:read",
+        "im:history",
+        "chat:write.public",
+        "chat:write.customize",
+        "commands",
+        "app_mentions:read",
+    ],
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 register(
     "slack.oauth-optional-scopes",
     type=Sequence,
-    default=_SLACK_OPTIONAL_BOT_SCOPES,
+    default=["channels:history", "groups:history"],
     flags=FLAG_ALLOW_EMPTY | FLAG_AUTOMATOR_MODIFIABLE,
 )
 register(
-    "slack-staging.oauth-required-scopes",
+    "slack-staging.additional-oauth-required-scopes",
     type=Sequence,
     default=[
-        *_SLACK_REQUIRED_BOT_SCOPES,
         "assistant:write",
         "reactions:read",
         "reactions:write",
@@ -787,9 +784,9 @@ register(
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 register(
-    "slack-staging.oauth-optional-scopes",
+    "slack-staging.additional-oauth-optional-scopes",
     type=Sequence,
-    default=_SLACK_OPTIONAL_BOT_SCOPES,
+    default=[],
     flags=FLAG_ALLOW_EMPTY | FLAG_AUTOMATOR_MODIFIABLE,
 )
 
