@@ -353,7 +353,6 @@ def create_run(
                         target, new_source_notebook = get_or_create_anomaly_notebook(
                             organization=organization,
                             anomaly=anomaly,
-                            workflow_input=checkpoint["input"],
                             request_id=run.request_id,
                             creator=creator,
                         )

@@ -348,6 +348,18 @@ class WorkflowStorageTest(APITestCase):
             "detectorId": detector.id,
             "occurrenceId": notebook.source_key,
         }
+        assert notebook.source["snapshot"] == {
+            "type": "anomaly",
+            "detector_id": detector.id,
+            "project_ids": [self.project.id],
+            "environment": "production",
+            "evidence": {
+                "signal": "errors",
+                "change_type": "spike",
+                "metric": "count",
+                "dimension_value": None,
+            },
+        }
         assert notebook.created_by_id == self.user.id
         assert notebook.title == "Investigating errors spike (production)"
         assert list(notebook.projects.all()) == [self.project]

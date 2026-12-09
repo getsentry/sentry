@@ -107,7 +107,6 @@ def get_or_create_anomaly_notebook(
     *,
     organization: Organization,
     anomaly: WorkflowAnomaly,
-    workflow_input: dict[str, Any],
     request_id: UUID,
     creator: ActorId,
 ) -> tuple[Notebook, bool]:
@@ -134,7 +133,8 @@ def get_or_create_anomaly_notebook(
             source={
                 "type": NotebookSourceType.DETECTOR,
                 "ref": {"detectorId": anomaly.detector_id, "occurrenceId": source_key},
-                "snapshot": workflow_input,
+                # Only the parsed fields: Seer's input can carry other projects' changes.
+                "snapshot": anomaly.dict(),
             },
             source_revision=revision,
             project_ids=anomaly.project_ids,
