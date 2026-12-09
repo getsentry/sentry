@@ -16,6 +16,7 @@ interface ReplayClipPreviewProps extends Omit<
   overlayContent?: React.ReactNode;
 }
 
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
 export default function ReplayClipPreview({
   analyticsContext,
   clipOffsets,

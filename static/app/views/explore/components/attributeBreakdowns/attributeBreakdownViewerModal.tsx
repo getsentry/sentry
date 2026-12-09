@@ -242,6 +242,7 @@ function PopulationIndicatorComponent({
   );
 }
 
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
 export default function AttributeBreakdownViewerModal(props: Props) {
   const {Header, Body, mode, query, caseInsensitive} = props;
   const {selection} = usePageFilters();

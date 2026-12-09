@@ -112,14 +112,19 @@ export function EmptyState({
 
 function EmptyStateBody({children, overflow}: {children: ReactNode; overflow?: 'clip'}) {
   return (
-    <Stack
-      flex="1"
-      align="center"
-      justify="center"
-      padding={{zero: 'xl', '2xs': '3xl'}}
-      style={{overflow}}
-    >
-      {children}
+    // Scrolls on its own, from the top, when the panel is too short for it. The transcript's
+    // scroller sticks to its bottom, which would crop the artwork whenever an alert above the
+    // composer takes some of the panel's height.
+    <Stack flex="1" minHeight="0" overflowY="auto" overscrollBehavior="contain">
+      <Stack
+        flex="1"
+        align="center"
+        justify="center"
+        padding={{zero: 'xl', '2xs': '3xl'}}
+        style={{overflow}}
+      >
+        {children}
+      </Stack>
     </Stack>
   );
 }

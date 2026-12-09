@@ -1,11 +1,13 @@
 import type {Organization} from 'sentry/types/organization';
 import {defined} from 'sentry/utils/defined';
+import {DiscoverDatasets} from 'sentry/utils/discover/types';
+
+import type {AnnotationItem} from './types';
 
 export type TimeseriesAnnotationType =
   | 'inbound_filter_change'
   | 'infrastructure_change'
   | 'sdk_update'
-  | 'sentry_outage'
   | 'custom'
   | 'feature_flag_change';
 
@@ -36,6 +38,15 @@ type TimeseriesAnnotationScope =
   | 'errors'
   | 'occurrences';
 
+export const DATASET_SCOPES: Partial<
+  Record<DiscoverDatasets, TimeseriesAnnotationScope>
+> = {
+  [DiscoverDatasets.SPANS]: 'spans',
+  [DiscoverDatasets.OURLOGS]: 'logs',
+  [DiscoverDatasets.TRACEMETRICS]: 'tracemetrics',
+  [DiscoverDatasets.ERRORS]: 'errors',
+};
+
 type TimeseriesAnnotationSeverity = 'low' | 'medium' | 'high';
 
 /**
@@ -60,9 +71,10 @@ export interface TimeseriesAnnotation {
   severity: TimeseriesAnnotationSeverity;
   startTimestamp: string;
   tags: Record<string, unknown> | null;
+  title: string;
 }
 
-export function timeseriesAnnotationEnd({
+function timeseriesAnnotationEnd({
   intervalType,
   endTimestamp,
 }: TimeseriesAnnotation): number | 'ongoing' | undefined {
@@ -70,4 +82,63 @@ export function timeseriesAnnotationEnd({
     return new Date(endTimestamp).getTime();
   }
   return intervalType === 'range' ? 'ongoing' : undefined;
+}
+
+/**
+ * A release in the annotations list. Releases aren't stored annotations, so
+ * the list leaves out the fields they don't have.
+ */
+interface ReleaseAnnotation extends Pick<
+  TimeseriesAnnotation,
+  | 'dateAdded'
+  | 'description'
+  | 'endTimestamp'
+  | 'id'
+  | 'intervalType'
+  | 'organizationId'
+  | 'pinned'
+  | 'startTimestamp'
+  | 'title'
+> {
+  annotationType: 'releases';
+}
+
+/**
+ * A row of `/organizations/{org}/timeseries-annotations/`, which lists releases
+ * alongside the stored annotations.
+ */
+export type AnnotationListRow = TimeseriesAnnotation | ReleaseAnnotation;
+
+export function timeseriesAnnotationToItem(
+  annotation: AnnotationListRow
+): AnnotationItem {
+  const {id, startTimestamp, title, description} = annotation;
+  const text = title ? {title, description} : {title: description};
+  const start = new Date(startTimestamp).getTime();
+
+  switch (annotation.annotationType) {
+    case 'releases':
+      return {id: `release:${id}`, kind: 'release', category: 'release', start, ...text};
+    case 'feature_flag_change':
+      return {
+        id: `flag:${id}`,
+        kind: 'flag',
+        category: annotation.annotationType,
+        start,
+        ...text,
+        pinned: annotation.pinned,
+      };
+    default:
+      return {
+        id: `timeseriesAnnotation:${id}`,
+        kind: 'timeseriesAnnotation',
+        category: annotation.annotationType,
+        start,
+        end: timeseriesAnnotationEnd(annotation),
+        ...text,
+        environmentId: annotation.environmentId,
+        pinned: annotation.pinned,
+        severity: annotation.severity,
+      };
+  }
 }

@@ -56,7 +56,9 @@ class DiscoverHomepageQueryTest(DiscoverSavedQueryBase):
             is_homepage=True,
         )
         service_account = self.create_service_account(
-            organization=self.org, project_ids=self.project_ids
+            organization=self.org,
+            scope_list=["saved_query:read", "saved_query:write"],
+            project_ids=self.project_ids,
         )
         viewer_context = encode_viewer_context(
             ViewerContext(

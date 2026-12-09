@@ -4,10 +4,9 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import datetime
 from typing import override
 
-from sentry.anomaly_detection.contracts import AnomalyKey
+from sentry.anomaly_detection.contracts import AnomalyKey, Minute
 from sentry.anomaly_detection.evaluation.organization import AnomalyDecision
 from sentry.utils import metrics
 from sentry.workflow_engine.handlers.detector.base import (
@@ -48,7 +47,7 @@ class MinuteDecisions:
     evaluator lost (a cold start, a replay that saw different data) can't stay open.
     """
 
-    minute: datetime  # UTC, like the evaluator.
+    minute: Minute  # UTC, like the evaluator.
     decisions: Mapping[AnomalyKey, AnomalyDecision]
     open_anomalies: frozenset[AnomalyKey] | None = None
 

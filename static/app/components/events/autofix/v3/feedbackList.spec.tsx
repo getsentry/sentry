@@ -183,7 +183,7 @@ describe('FeedbackList', () => {
     await userEvent.hover(screen.getByRole('img', {name: 'Feedback failed'}));
     expect(
       await screen.findByText(
-        "This feedback couldn't finish because your organization does not have enough credits"
+        "This feedback couldn't finish because your organization does not have enough credit"
       )
     ).toBeInTheDocument();
   });
@@ -212,7 +212,7 @@ describe('FeedbackList', () => {
     await userEvent.hover(screen.getByRole('img', {name: 'Feedback failed'}));
     expect(
       await screen.findByText(
-        "This feedback couldn't finish because your organization does not have enough credits"
+        "This feedback couldn't finish because your organization does not have enough credit"
       )
     ).toBeInTheDocument();
   });
@@ -277,9 +277,9 @@ describe('FeedbackList', () => {
     render(<IterationFeedback state={state} />);
 
     expect(screen.getByText('Queued')).toBeInTheDocument();
-    await userEvent.hover(screen.getByRole('img', {name: 'Waiting for credits'}));
+    await userEvent.hover(screen.getByRole('img', {name: 'Waiting for credit'}));
     expect(
-      await screen.findByText('This feedback is waiting for available credits')
+      await screen.findByText('This feedback is waiting for available credit')
     ).toBeInTheDocument();
   });
 
@@ -294,7 +294,7 @@ describe('FeedbackList', () => {
     render(<IterationFeedback state={state} />);
 
     expect(screen.queryByTestId('feedback-processed')).not.toBeInTheDocument();
-    expect(screen.getByRole('img', {name: 'Waiting for credits'})).toBeInTheDocument();
+    expect(screen.getByRole('img', {name: 'Waiting for credit'})).toBeInTheDocument();
   });
 
   it('shows a branch-moved retry as waiting when out of credits', () => {
@@ -316,7 +316,7 @@ describe('FeedbackList', () => {
     render(<IterationFeedback state={state} />);
 
     expect(screen.queryByRole('img', {name: 'Feedback failed'})).not.toBeInTheDocument();
-    expect(screen.getByRole('img', {name: 'Waiting for credits'})).toBeInTheDocument();
+    expect(screen.getByRole('img', {name: 'Waiting for credit'})).toBeInTheDocument();
   });
 
   it('shows queued feedback as paused when iteration is paused', async () => {
