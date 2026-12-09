@@ -276,6 +276,7 @@ export const controlsiloUrlPatterns: RegExp[] = [
   new RegExp('^extensions/bitbucket/descriptor/$'),
   new RegExp('^extensions/bitbucket/installed/$'),
   new RegExp('^extensions/bitbucket/uninstalled/$'),
+  new RegExp('^extensions/bitbucket/forge/installation/$'),
   new RegExp('^extensions/bitbucket/search/[^/]+/[^/]+/$'),
   new RegExp('^extensions/vercel/configure/$'),
   new RegExp('^extensions/vercel/delete/$'),
