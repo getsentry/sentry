@@ -27,10 +27,12 @@ from sentry.incidents.typings.metric_detector import AlertContext, OpenPeriodCon
 from sentry.incidents.utils.types import DATA_SOURCE_SNUBA_QUERY_SUBSCRIPTION
 from sentry.integrations.models.integration import Integration
 from sentry.integrations.services.integration import RpcIntegration
+from sentry.integrations.slack.utils.escape import escape_slack_text
 from sentry.integrations.slack.work_objects.base import (
     SlackWorkObjectLinkType,
     build_entity,
     image_field,
+    markdown_field,
     slack_users,
     text_field,
     users_field,
@@ -326,10 +328,16 @@ def get_investigation_chart(notebook: Notebook, size: ChartSize = CHART_SIZE) ->
         return None
 
 
-def get_breached_metric_query(monitor: Mapping[str, Any]) -> str | None:
+def _code(value: Any) -> str:
+    # A backtick would close the code span early.
+    return f"`{escape_slack_text(str(value)).replace('`', "'")}`"
+
+
+def get_breached_metric_query(monitor: Mapping[str, Any], organization: Organization) -> str | None:
     """
-    What the chart measures, from the breach snapshot, e.g.
-    "count() > 100 where is:unresolved in production".
+    What the chart measures, from the breach snapshot, as markdown, e.g.
+    "`count() > 100` where `is:unresolved` in `production`", then a link to the monitor's
+    live chart.
     """
     # shortcut: anomaly detection monitors have no threshold, so only the aggregate shows.
     thresholds = [
@@ -348,11 +356,16 @@ def get_breached_metric_query(monitor: Mapping[str, Any]) -> str | None:
     if not measure:
         return None
     query, environment = monitor.get("query"), monitor.get("environment")
+    detector_id = str(monitor.get("id") or "")
+    monitor_url = organization.absolute_url(
+        f"/organizations/{organization.slug}/monitors/{detector_id}/"
+    )
     return "".join(
         [
-            str(measure),
-            f" where {query}" if query else "",
-            f" in {environment}" if environment else "",
+            _code(measure),
+            f" where {_code(query)}" if query else "",
+            f" in {_code(environment)}" if environment else "",
+            f" ([View in Sentry]({monitor_url}))" if detector_id.isdigit() else "",
         ]
     )
 
@@ -487,10 +500,12 @@ def build_investigation_details(
                 value=next_step.rationale if next_step else None,
             ),
             *hypothesis_fields,
-            text_field(
+            markdown_field(
                 key="metric_query",
                 label="Metric Query",
-                value=get_breached_metric_query(monitor) if chart_url else None,
+                value=get_breached_metric_query(monitor, notebook.organization)
+                if chart_url
+                else None,
             ),
             image_field(key="chart", label="Metric Chart", image_url=chart_url),
             text_field(

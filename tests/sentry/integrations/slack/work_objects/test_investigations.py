@@ -631,12 +631,14 @@ class BuildInvestigationDetailsTest(TestCase):
         custom = {field["key"]: field for field in payload["custom_fields"]}
         assert custom["source"]["value"] == "Breached Metrics"
         # Slack hides image labels, so the query sits above the chart to describe it.
+        detector_id = self.notebook.source["snapshot"]["monitor"]["id"]
         assert custom["metric_query"] == {
             "key": "metric_query",
             "label": "Metric Query",
             "type": "string",
-            "long": True,
-            "value": "count() > 100 where is:unresolved in production",
+            "format": "markdown",
+            "value": "`count() &gt; 100` where `is:unresolved` in `production` ([View in Sentry]("
+            f"{self.organization.absolute_url(f'/organizations/{self.organization.slug}/monitors/{detector_id}/')}))",
         }
         assert (custom["chart"]["label"], custom["chart"]["image_url"]) == (
             "Metric Chart",
@@ -662,13 +664,14 @@ class BuildInvestigationDetailsTest(TestCase):
         assert not mock_chart.called
 
     def test_breached_metric_query(self) -> None:
-        assert get_breached_metric_query({}) is None
-        assert get_breached_metric_query({"aggregate": "p95(span.duration)"}) == (
-            "p95(span.duration)"
+        org = self.organization
+        assert get_breached_metric_query({}, org) is None
+        assert get_breached_metric_query({"aggregate": "p95(span.duration)"}, org) == (
+            "`p95(span.duration)`"
         )
         assert (
-            get_breached_metric_query({"aggregate": "count()", "environment": "development"})
-            == "count() in development"
+            get_breached_metric_query({"aggregate": "count()", "environment": "development"}, org)
+            == "`count()` in `development`"
         )
         # The highest priority threshold is the one that breached.
         assert (
@@ -680,9 +683,17 @@ class BuildInvestigationDetailsTest(TestCase):
                         {"type": "gte", "comparison": 80, "result": 75},
                         {"type": "lt", "comparison": 80, "result": 0},
                     ],
-                }
+                },
+                org,
             )
-            == "count() ≥ 80"
+            == "`count() ≥ 80`"
+        )
+        # Monitor config can't close the code span or mention anyone.
+        assert get_breached_metric_query(
+            {"id": "7", "aggregate": "count()", "query": "message:`<!channel>` & more"}, org
+        ) == (
+            "`count()` where `message:'&lt;!channel&gt;' &amp; more` "
+            f"([View in Sentry]({org.absolute_url(f'/organizations/{org.slug}/monitors/7/')}))"
         )
 
 

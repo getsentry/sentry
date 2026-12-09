@@ -277,11 +277,16 @@ def text_field(
     )
 
 
-def users_field(*, key: str, label: str, users: str | None) -> EntityCustomField | None:
-    if not users:
+def markdown_field(*, key: str, label: str, value: str | None) -> EntityCustomField | None:
+    # Callers must escape anything user-supplied, so it can't mention people or channels.
+    if not value:
         return None
+    return LabelledCustomField(key=key, label=label, type="string", format="markdown", value=value)
+
+
+def users_field(*, key: str, label: str, users: str | None) -> EntityCustomField | None:
     # Markdown so the mentions render; slack_users escapes the names.
-    return LabelledCustomField(key=key, label=label, type="string", format="markdown", value=users)
+    return markdown_field(key=key, label=label, value=users)
 
 
 def image_field(*, key: str, label: str, image_url: str | None) -> EntityCustomField | None:
