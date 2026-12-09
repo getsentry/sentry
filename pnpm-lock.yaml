@@ -566,11 +566,11 @@ importers:
         specifier: 0.10.14
         version: 0.10.14(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(csstype@3.2.3)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(solid-js@1.9.16)
       '@tanstack/react-form':
-        specifier: 2.0.0-alpha.2
-        version: 2.0.0-alpha.2(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+        specifier: 2.0.0-alpha.3
+        version: 2.0.0-alpha.3(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       '@tanstack/react-form-devtools':
-        specifier: 1.0.0-alpha.2
-        version: 1.0.0-alpha.2(@types/react@19.3.0)(csstype@3.2.3)(react@19.3.0)(solid-js@1.9.16)
+        specifier: 1.0.0-alpha.3
+        version: 1.0.0-alpha.3(@types/react@19.3.0)(csstype@3.2.3)(react@19.3.0)(solid-js@1.9.16)
       '@tanstack/react-hotkeys-devtools':
         specifier: 0.12.0
         version: 0.12.0(@tanstack/hotkeys@0.19.0)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(csstype@3.2.3)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(solid-js@1.9.16)
@@ -1297,8 +1297,8 @@ importers:
         specifier: 0.2.39
         version: 0.2.39(@swc/core@1.16.22(@swc/helpers@0.5.24))
       '@tanstack/react-form':
-        specifier: 2.0.0-alpha.2
-        version: 2.0.0-alpha.2(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+        specifier: 2.0.0-alpha.3
+        version: 2.0.0-alpha.3(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       '@tanstack/react-query':
         specifier: 5.101.4
         version: 5.101.4(react@19.3.0)
@@ -4546,12 +4546,12 @@ packages:
       typescript:
         optional: true
 
-  '@tanstack/form-core@2.0.0-alpha.2':
-    resolution: {integrity: sha512-u/2s1rJ1pSdFgU/oKz2zt/Wdb3XQK9LY1IIL2pLMu0AVYK5f8Ue5UwaCjcUxEAI8g6XJpbmEuy2wLIwHZbZnwA==}
+  '@tanstack/form-core@2.0.0-alpha.3':
+    resolution: {integrity: sha512-TbwZhIJpK7MWxzA40JuPtTOEJ32d1NPd2ksk8mlGzzx24tN+tGI2v+xOssJvlu3CFvj4BluV1x6unaqd4VWiPQ==}
     engines: {node: '>=18'}
 
-  '@tanstack/form-devtools@1.0.0-alpha.2':
-    resolution: {integrity: sha512-ZiIb4ABIkp0fhtOKGT41SB/vChnNVMrVKVISYHv2irOMrpizvxdy7KKrPlTmM5vgf/+wGZTwMKEJ4itW3fj87Q==}
+  '@tanstack/form-devtools@1.0.0-alpha.3':
+    resolution: {integrity: sha512-W8ai8NA4xmsLF3jEmzV4dfxBR1HVDIzn2i2V43qq7UYs69nvt2hiCgTC6cXdDMGFWd43cPT3DLl3pzfIQ4ak0g==}
     engines: {node: '>=18'}
     peerDependencies:
       solid-js: '>=1.9.5'
@@ -4601,14 +4601,14 @@ packages:
       react: '>=16.8'
       react-dom: '>=16.8'
 
-  '@tanstack/react-form-devtools@1.0.0-alpha.2':
-    resolution: {integrity: sha512-9vO9sJN+xdjpYQOxo3TUwFNrjt5uT5OrKcpfAZVYJbgmFXBdDBvDz8hpbgSrCSNoIUbwXv0nYYAjqagK7FUFGQ==}
+  '@tanstack/react-form-devtools@1.0.0-alpha.3':
+    resolution: {integrity: sha512-ERoSrdcwnOzDVknHJKnOBCLnrr2tqGKwrTTRNX0JzJ2Ua+PBjAiriYF/AItV0J2BqEhJOxXiygc8GUnYa6BTKQ==}
     engines: {node: '>=18'}
     peerDependencies:
       react: ^17.0.0 || ^18.0.0 || ^19.0.0
 
-  '@tanstack/react-form@2.0.0-alpha.2':
-    resolution: {integrity: sha512-rIm6kRhpK9Fbb5p3xiwKKofOKHXAK3K28NeR4sM5T0h8CU0TpCLMz27SAHY2xjvG2iSgx8n4mLVEyTxw7iHJdw==}
+  '@tanstack/react-form@2.0.0-alpha.3':
+    resolution: {integrity: sha512-n3ocTax6Dlb26j6/WVRmDmRS1Hllgr83XscB5XjO109ZnWNRQ/jZyad8IctFZp2CdyqoUwqpO5niFvHevgSp3A==}
     engines: {node: '>=18'}
     peerDependencies:
       react: ^18.0.0 || ^19.0.0
@@ -6640,8 +6640,8 @@ packages:
     resolution: {integrity: sha512-sQtrEfA+ez/3G0cCZecF70oqpCRttCexYUG4mUrtWL49ULUzUyxokt5kyqwtKzj1270RaKih+hcP3qLcumccow==}
     engines: {node: '>=10'}
 
-  fuzzysort@3.1.0:
-    resolution: {integrity: sha512-sR9BNCjBg6LNgwvxlBd0sBABvQitkLzoVY9MYYROQVX/FvfJ4Mai9LsGhDgd8qYdds0bY77VzYd5iuB+v5rwQQ==}
+  fuzzysort@4.0.2:
+    resolution: {integrity: sha512-3c7yD6rK1EXIsqpcu1ZVzXJugODWNMzvUij6yTiziaAHrpNS8kzFOI9mJLE8pmG4K9JOaVgzQRgklfOEk8f4Tg==}
 
   gensync@1.0.0-beta.2:
     resolution: {integrity: sha512-3hN7NaskYvMDLQY55gnW3NQ+mesEAepTqlg+VEbj7zzqEMBVNhzcGYYeqFo/TlYz6eQiFcp1HcsCZO+nGgS8zg==}
@@ -12474,12 +12474,12 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@tanstack/form-core@2.0.0-alpha.2':
+  '@tanstack/form-core@2.0.0-alpha.3':
     dependencies:
       '@tanstack/pacer-lite': 0.2.2
       '@tanstack/store': 0.11.2
 
-  '@tanstack/form-devtools@1.0.0-alpha.2(@types/react@19.3.0)(csstype@3.2.3)(react@19.3.0)(solid-js@1.9.16)':
+  '@tanstack/form-devtools@1.0.0-alpha.3(@types/react@19.3.0)(csstype@3.2.3)(react@19.3.0)(solid-js@1.9.16)':
     dependencies:
       '@ark-ui/solid': 5.40.0(solid-js@1.9.16)
       '@fontsource-variable/inter': 5.3.0
@@ -12487,11 +12487,11 @@ snapshots:
       '@tanstack/devtools-event-client': 0.4.3
       '@tanstack/devtools-ui': 0.5.2(csstype@3.2.3)(solid-js@1.9.16)
       '@tanstack/devtools-utils': 0.5.1(@types/react@19.3.0)(react@19.3.0)(solid-js@1.9.16)
-      '@tanstack/form-core': 2.0.0-alpha.2
+      '@tanstack/form-core': 2.0.0-alpha.3
       '@tanstack/pacer-lite': 0.2.2
       class-variance-authority: 0.7.1
       clsx: 2.1.1
-      fuzzysort: 3.1.0
+      fuzzysort: 4.0.2
       lucide-solid: 1.74.0(solid-js@1.9.16)
       solid-js: 1.9.16
       tailwind-merge: 3.7.0
@@ -12580,11 +12580,11 @@ snapshots:
       - solid-js
       - utf-8-validate
 
-  '@tanstack/react-form-devtools@1.0.0-alpha.2(@types/react@19.3.0)(csstype@3.2.3)(react@19.3.0)(solid-js@1.9.16)':
+  '@tanstack/react-form-devtools@1.0.0-alpha.3(@types/react@19.3.0)(csstype@3.2.3)(react@19.3.0)(solid-js@1.9.16)':
     dependencies:
       '@tanstack/devtools': 0.12.5(csstype@3.2.3)(solid-js@1.9.16)
       '@tanstack/devtools-utils': 0.5.1(@types/react@19.3.0)(react@19.3.0)(solid-js@1.9.16)
-      '@tanstack/form-devtools': 1.0.0-alpha.2(@types/react@19.3.0)(csstype@3.2.3)(react@19.3.0)(solid-js@1.9.16)
+      '@tanstack/form-devtools': 1.0.0-alpha.3(@types/react@19.3.0)(csstype@3.2.3)(react@19.3.0)(solid-js@1.9.16)
       react: 19.3.0
     transitivePeerDependencies:
       - '@angular/core'
@@ -12596,9 +12596,9 @@ snapshots:
       - utf-8-validate
       - vue
 
-  '@tanstack/react-form@2.0.0-alpha.2(react-dom@19.3.0(react@19.3.0))(react@19.3.0)':
+  '@tanstack/react-form@2.0.0-alpha.3(react-dom@19.3.0(react@19.3.0))(react@19.3.0)':
     dependencies:
-      '@tanstack/form-core': 2.0.0-alpha.2
+      '@tanstack/form-core': 2.0.0-alpha.3
       '@tanstack/react-store': 0.11.2(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       react: 19.3.0
     transitivePeerDependencies:
@@ -15095,7 +15095,7 @@ snapshots:
 
   fuse.js@7.5.0: {}
 
-  fuzzysort@3.1.0: {}
+  fuzzysort@4.0.2: {}
 
   gensync@1.0.0-beta.2: {}
 
