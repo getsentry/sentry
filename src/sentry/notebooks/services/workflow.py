@@ -35,6 +35,7 @@ from sentry.notebooks.services.notebooks import (
     NotebookWriterConflict,
     _validate_project_ids,
     create_manual_notebook,
+    expand_notebook_projects,
     has_default_notebook_title,
     latest_workflow_binding,
     require_workflow_writer,
@@ -109,7 +110,11 @@ def open_workflow_notebook(
         ):
             binding.update(preserve_title=False)
         evidence = _validate_project_ids(organization.id, project_ids)
-        validate_evidence_scope(list(notebook.projects.values_list("id", flat=True)), evidence)
+        if not created:
+            notebook_project_ids = expand_notebook_projects(notebook, evidence)
+        else:
+            notebook_project_ids = set(notebook.projects.values_list("id", flat=True))
+        validate_evidence_scope(sorted(notebook_project_ids), evidence)
         if notebook.workflow_evidence_scope != WorkflowEvidenceScope.ORGANIZATION:
             scope = WorkflowEvidenceScope.ORGANIZATION
             if evidence:

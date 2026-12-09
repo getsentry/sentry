@@ -123,6 +123,28 @@ def validate_evidence_scope(project_ids: list[int], evidence_ids: list[int] | No
         )
 
 
+def expand_notebook_projects(notebook: Notebook, evidence_project_ids: Iterable[int]) -> set[int]:
+    """Expand the notebook's projects to include the evidence projects"""
+    evidence_project_ids = set(
+        _validate_project_ids(notebook.organization_id, evidence_project_ids)
+    )
+    notebook_project_ids = set(notebook.projects.values_list("id", flat=True))
+    if (
+        notebook_project_ids
+        and evidence_project_ids
+        and not notebook_project_ids.issuperset(evidence_project_ids)
+    ):
+        NotebookProject.objects.bulk_create(
+            [
+                NotebookProject(notebook=notebook, project_id=pid)
+                for pid in sorted(evidence_project_ids - notebook_project_ids)
+            ]
+        )
+        notebook_project_ids.update(evidence_project_ids)
+        bump_notebook_version(notebook)
+    return notebook_project_ids
+
+
 def latest_workflow_binding(notebook: Notebook) -> NotebookWorkflowRun | None:
     """Read the current binding after acquiring the notebook lock."""
     return (
