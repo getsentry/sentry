@@ -319,6 +319,7 @@ interface CachedSourceFile {
 // `new API()` spawns the tsrs process, and oxlint loads every rule in the
 // plugin, so wait until an import actually needs resolving.
 let api: API | undefined;
+let debugErrorReported = false;
 const configPathByDirectory = new Map<string, string | null>();
 const resolverByConfig = new Map<string, SyntacticResolver | null>();
 const packageScopeByDirectory = new Map<string, string>();
@@ -842,18 +843,33 @@ export const noRedundantDefaultArgument = defineRule({
         return;
       }
 
-      if (syntacticResolver === undefined) {
-        syntacticResolver = getSyntacticResolver(currentFileName) ?? null;
+      // DEBUG: temporary, prints the first lookup error in CI. Remove before merge.
+      let defaults: FunctionDefaults | undefined;
+      try {
+        if (syntacticResolver === undefined) {
+          syntacticResolver = getSyntacticResolver(currentFileName) ?? null;
+        }
+        defaults = syntacticResolver
+          ? resolveModuleExport(
+              syntacticResolver,
+              currentFileName,
+              imported.moduleSpecifier,
+              imported.exportName,
+              new Set()
+            )
+          : undefined;
+      } catch (error) {
+        if (!debugErrorReported) {
+          debugErrorReported = true;
+          process.stderr.write(
+            `\n[no-redundant-default-argument debug] ${currentFileName} importing ${imported.moduleSpecifier}\n` +
+              `node ${process.version} ${process.platform}-${process.arch} execPath=${process.execPath}\n` +
+              `getOrInsertComputed=${typeof Map.prototype.getOrInsertComputed} api=${api === undefined ? 'unset' : 'set'} cwd=${process.cwd()}\n` +
+              `${error instanceof Error ? `${error.stack}\ncause: ${String(error.cause)}` : String(error)}\n\n`
+          );
+        }
+        throw error;
       }
-      const defaults = syntacticResolver
-        ? resolveModuleExport(
-            syntacticResolver,
-            currentFileName,
-            imported.moduleSpecifier,
-            imported.exportName,
-            new Set()
-          )
-        : undefined;
       importedDefaultsByVariable.set(variable, defaults ?? null);
       return defaults;
     }
