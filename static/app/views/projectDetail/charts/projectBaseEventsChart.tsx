@@ -8,6 +8,7 @@ import type {EventsChartProps} from 'sentry/components/charts/eventsChart';
 import {EventsChart} from 'sentry/components/charts/eventsChart';
 import {HeaderTitleLegend} from 'sentry/components/charts/styles';
 import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
+import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {t} from 'sentry/locale';
 import type {PageFilters, PageFilterDatetime} from 'sentry/types/core';
 import {axisLabelFormatter} from 'sentry/utils/discover/charts';
@@ -20,7 +21,6 @@ type Props = Omit<
   keyof Omit<PageFilters, 'datetime'> | keyof PageFilterDatetime
 > & {
   onTotalValuesChange: (value: number | null) => void;
-  selection: PageFilters;
   title: string;
   yAxis: string;
   help?: string;
@@ -29,7 +29,6 @@ type Props = Omit<
 export function ProjectBaseEventsChart({
   location,
   organization,
-  selection,
   api,
   yAxis,
   query,
@@ -40,7 +39,9 @@ export function ProjectBaseEventsChart({
   dataset = DiscoverDatasets.SPANS,
   ...eventsChartProps
 }: Props) {
-  const {projects, environments, datetime} = selection;
+  const {
+    selection: {projects, environments, datetime},
+  } = usePageFilters();
   const {start, end, period, utc} = datetime;
 
   const {data, isError} = useQuery(
