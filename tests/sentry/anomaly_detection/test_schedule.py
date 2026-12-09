@@ -138,11 +138,14 @@ class TestAnomalySchedule(TestCase):
         with (
             self.options(SCHEDULING),
             patch.object(features, "has", side_effect=allowed),
-            patch.object(schedule.run_anomaly_detection, "delay") as enqueue,
+            patch.object(schedule.run_anomaly_detection, "apply_async") as enqueue,
         ):
             schedule.schedule_anomaly_detectors()
 
-        enqueue.assert_called_once_with(self.organization.id, END.isoformat())
+        enqueue.assert_called_once_with(
+            args=(self.organization.id, END.isoformat()),
+            headers={"sentry-propagate-traces": False},
+        )
 
     @freeze_time(NOW)
     def test_fanout_rotates_when_capped(self) -> None:
@@ -153,13 +156,15 @@ class TestAnomalySchedule(TestCase):
         with (
             self.feature(FEATURES),
             self.options({**SCHEDULING, "anomaly_detection.max_organizations_per_tick": 2}),
-            patch.object(schedule.run_anomaly_detection, "delay") as enqueue,
+            patch.object(schedule.run_anomaly_detection, "apply_async") as enqueue,
         ):
             schedule.schedule_anomaly_detectors()
-            assert [entry.args[0] for entry in enqueue.call_args_list] == ids[:2]
+            assert [entry.kwargs["args"][0] for entry in enqueue.call_args_list] == ids[:2]
             enqueue.reset_mock()
             schedule.schedule_anomaly_detectors()
-            assert [entry.args[0] for entry in enqueue.call_args_list] == ids[2:] + ids[:1]
+            assert [entry.kwargs["args"][0] for entry in enqueue.call_args_list] == (
+                ids[2:] + ids[:1]
+            )
 
     @freeze_time(NOW)
     def test_scheduler_and_cleanup_skip_their_scans_until_enabled(self) -> None:
@@ -168,7 +173,7 @@ class TestAnomalySchedule(TestCase):
             self.feature(FEATURES),
             patch.object(schedule, "_enabled_detectors") as detectors,
             patch.object(schedule, "_bulk_delete") as delete,
-            patch.object(schedule.run_anomaly_detection, "delay") as enqueue,
+            patch.object(schedule.run_anomaly_detection, "apply_async") as enqueue,
         ):
             schedule.schedule_anomaly_detectors()
             schedule.cleanup_anomaly_detection_state()
