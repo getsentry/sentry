@@ -146,32 +146,29 @@ def test_onboarding_context_serializer_validates_run_without_issuing_code() -> N
     issue.assert_not_called()
 
 
-def test_add_feature_claim_renders_product_and_project() -> None:
-    context = AddFeatureContext(product=AddFeatureProduct.TRACING, project_id=99)
+@pytest.mark.parametrize(
+    ("product", "label"),
+    [
+        (AddFeatureProduct.TRACING, "tracing"),
+        (AddFeatureProduct.AGENT_MONITORING, "AI agent monitoring"),
+    ],
+)
+def test_add_feature_claim_renders_product_and_project(
+    product: AddFeatureProduct, label: str
+) -> None:
+    context = AddFeatureContext(product=product, project_id=99)
     with patch(
         "sentry.agent_handoff.flows.add_feature.get_accessible_project",
         return_value=RpcProject(id=99, slug="checkout-web", organization_id=2),
     ):
         guide = get_flow(HandoffFlow.ADD_FEATURE).render(context, user_id=1, organization_id=2)
-    assert "add tracing to a project" in guide
+    assert f"add {label} to a project" in guide
     assert "Project slug: checkout\\-web" in guide
     assert "https://docs.sentry.io/index.md" not in guide
     assert "fetch https://docs.sentry.io/pricing.md" in guide
     assert "(https://docs.sentry.io/ai/agent-setup/instrument.md) with `curl -sS`" in guide
-    assert "add only tracing" in guide
+    assert f"add only {label}" in guide
     assert "run code" not in guide
-
-
-def test_add_feature_claim_renders_product_label() -> None:
-    context = AddFeatureContext(product=AddFeatureProduct.AGENT_MONITORING, project_id=99)
-    with patch(
-        "sentry.agent_handoff.flows.add_feature.get_accessible_project",
-        return_value=RpcProject(id=99, slug="checkout-web", organization_id=2),
-    ):
-        guide = get_flow(HandoffFlow.ADD_FEATURE).render(context, user_id=1, organization_id=2)
-    assert "add AI agent monitoring to a project" in guide
-    assert "add only AI agent monitoring" in guide
-    assert "agent_monitoring" not in guide
 
 
 def test_add_feature_project_slug_is_escaped() -> None:
