@@ -13,6 +13,8 @@ interface TokenReference {
 
 /** A CSS value written as text: a declaration in a styled template, or a string in object styles. */
 interface StaticValue {
+  /** Where the value is written: a styled or `css` template, or a JavaScript string. */
+  kind: NonNullable<StyledCallInfo>['kind'] | 'object';
   node: ESTree.Node;
   /** Source offset of the first character of `value`. */
   start: number;
@@ -99,6 +101,7 @@ export function createStyleVisitors(
         break;
       case 'TemplateLiteral':
         checkStatic?.(property, {
+          kind: 'object',
           node,
           start: node.range[0] + 1,
           value: context.sourceCode.getText(node).slice(1, -1),
@@ -116,6 +119,7 @@ export function createStyleVisitors(
       case 'Literal':
         if (checkStatic && typeof node.value === 'string') {
           checkStatic(property, {
+            kind: 'object',
             node,
             start: node.range[0] + 1,
             value: context.sourceCode.getText(node).slice(1, -1),
@@ -172,6 +176,7 @@ export function createStyleVisitors(
         }
         if (checkStatic && declaration.written) {
           checkStatic(declaration.name, {
+            kind: styled.kind,
             node: node.quasi,
             start: node.quasi.range[0] + declaration.written.start,
             value: declaration.written.text,
