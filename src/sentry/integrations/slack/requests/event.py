@@ -4,6 +4,8 @@ import logging
 from collections.abc import Mapping
 from typing import Any, NamedTuple
 
+from slack_sdk.errors import SlackApiError
+
 from sentry.constants import ObjectStatus
 from sentry.identity.services.identity import RpcIdentity
 from sentry.identity.services.identity.service import identity_service
@@ -15,9 +17,11 @@ from sentry.integrations.slack.requests.base import (
     SlackDMRequest,
     SlackRequestError,
 )
+from sentry.integrations.slack.sdk_client import SlackSdkClient
 from sentry.integrations.slack.unfurl.handlers import match_link
 from sentry.integrations.slack.unfurl.types import LinkType
 from sentry.integrations.slack.utils.constants import SlackScope
+from sentry.integrations.slack.work_objects.base import SlackWorkObjectLinkType, parse_external_ref
 from sentry.integrations.slack.workspace import get_thread_history
 from sentry.integrations.types import IntegrationProviderSlug
 from sentry.models.organization import OrganizationStatus
@@ -166,6 +170,41 @@ def _resolve_organization_from_thread(
     )
 
 
+def _investigation_announcement_organization(
+    *, integration: RpcIntegration, channel_id: str, thread_ts: str
+) -> int | None:
+    messages = get_thread_history(
+        integration_id=integration.id,
+        channel_id=channel_id,
+        thread_ts=thread_ts,
+        scopes=integration.metadata.get("scopes"),
+        limit=1,
+        include_all_metadata=True,
+    )
+    if not messages:
+        return None
+    parent = messages[0]
+    bot_id = parent.get("bot_id")
+    if parent.get("ts") != thread_ts or not bot_id:
+        return None
+
+    metadata = parent.get("metadata")
+    entities = metadata.get("entities") if isinstance(metadata, dict) else None
+    for entity in entities if isinstance(entities, list) else ():
+        if not isinstance(entity, dict) or entity.get("app_unfurl_url"):
+            continue
+        reference = parse_external_ref(entity.get("external_ref"))
+        if reference and reference["link_type"] == SlackWorkObjectLinkType.INVESTIGATION:
+            try:
+                bot = SlackSdkClient(integration_id=integration.id).auth_test()
+            except (SlackApiError, ValueError):
+                return None
+            if bot.get("bot_id") == bot_id:
+                return reference["organization_id"]
+            return None
+    return None
+
+
 @all_silo_function
 def resolve_seer_organization(
     *,
@@ -236,6 +275,20 @@ def resolve_seer_organization(
         for organization_id in organization_ids
         if organization_id in member_organization_ids
     ]
+    if (
+        len(organization_ids) > 1
+        and event_type == "app_mention"
+        and integration.provider == IntegrationProviderSlug.SLACK_STAGING
+        and channel_id
+        and thread_ts
+    ):
+        announcement_org_id = _investigation_announcement_organization(
+            integration=integration, channel_id=channel_id, thread_ts=thread_ts
+        )
+        if announcement_org_id is not None:
+            candidate_organization_ids = [
+                org_id for org_id in candidate_organization_ids if org_id == announcement_org_id
+            ]
     logging_ctx["candidate_organization_ids"] = candidate_organization_ids
 
     available_organizations = _resolve_available_organizations(

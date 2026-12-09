@@ -13,6 +13,7 @@ from sentry_protos.billing.v1.services.seer_feature_billing.v1.endpoint_check_se
     CheckSeerCreditsResponse,
 )
 
+from sentry.api.exceptions import ResourceDoesNotExist
 from sentry.integrations.messaging.metrics import SeerSlackHaltReason
 from sentry.notifications.platform.templates.seer import (
     AGENT_DAILY_LIMIT_MESSAGE,
@@ -340,14 +341,43 @@ class ProcessMentionForSlackTest(TestCase):
         self._run_task(thread_ts="1234567890.000001")
 
         mock_investigation_context.assert_called_once_with(
-            organization_id=self.organization.id,
+            organization=self.organization,
             integration_id=123,
             channel_id="C1234567890",
             thread_ts="1234567890.000001",
+            user=mock_resolve_user.return_value,
+            is_app_mention=True,
         )
         on_page_context = mock_operator.trigger_agent.call_args[1]["on_page_context"]
         assert on_page_context == (
             "This Slack thread is about Seer investigation 7\n\n<@U0BOT>: Checkout is slow"
+        )
+
+    @patch(
+        "sentry.seer.entrypoints.slack.tasks.build_investigation_thread_context",
+        side_effect=ResourceDoesNotExist,
+    )
+    @patch("sentry.seer.entrypoints.slack.tasks.SeerAgentOperator")
+    @patch("sentry.seer.entrypoints.slack.tasks.SlackAgentEntrypoint")
+    @patch("sentry.seer.entrypoints.slack.tasks._resolve_user")
+    def test_inaccessible_announcement_replies_privately(
+        self,
+        mock_resolve_user: MagicMock,
+        mock_agent_cls: MagicMock,
+        mock_operator_cls: MagicMock,
+        mock_investigation_context: MagicMock,
+    ) -> None:
+        mock_resolve_user.return_value = MagicMock(id=self.user.id)
+        mock_agent_cls.return_value.install.get_thread_history.return_value = []
+
+        self._run_task()
+
+        mock_operator_cls.return_value.trigger_agent.assert_not_called()
+        mock_agent_cls.return_value.install.send_threaded_ephemeral_message.assert_called_once_with(
+            channel_id=TASK_KWARGS["channel_id"],
+            slack_user_id=TASK_KWARGS["slack_user_id"],
+            thread_ts=TASK_KWARGS["thread_ts"],
+            renderable={"text": "This investigation is unavailable.", "blocks": []},
         )
 
     @patch("sentry.seer.entrypoints.slack.tasks.SeerAgentOperator")

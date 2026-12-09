@@ -1,6 +1,11 @@
 from collections.abc import Mapping
 from typing import Any
 
+import pytest
+
+from sentry.api.exceptions import ResourceDoesNotExist
+from sentry.models.organization import Organization
+from sentry.notebooks.models.notebook import WorkflowEvidenceScope
 from sentry.notifications.models.notificationthread import NotificationThread
 from sentry.seer.entrypoints.slack.investigation import (
     announce_investigation,
@@ -9,6 +14,7 @@ from sentry.seer.entrypoints.slack.investigation import (
 )
 from sentry.shared_integrations.exceptions import IntegrationError
 from sentry.testutils.cases import TestCase
+from sentry.users.services.user.service import user_service
 from tests.sentry.integrations.slack.utils.test_mock_slack_response import mock_slack_response
 
 ANNOUNCEMENT_TS = "1712345678.111111"
@@ -187,17 +193,33 @@ class UpdateInvestigationWorkObjectTest(AnnouncementTestBase):
 
 
 class BuildInvestigationThreadContextTest(AnnouncementTestBase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.organization.flags.allow_joinleave = True
+        self.organization.save()
+        self.enterContext(self.feature("organizations:investigations"))
+
     def context(
-        self, *, organization_id: int | None = None, thread_ts: str = ANNOUNCEMENT_TS
+        self, *, organization: Organization | None = None, thread_ts: str = ANNOUNCEMENT_TS
     ) -> str | None:
+        user = user_service.get_user(self.user.id)
+        assert user is not None
         return build_investigation_thread_context(
-            organization_id=organization_id or self.organization.id,
+            organization=organization or self.organization,
             integration_id=self.integration.id,
             channel_id=CHANNEL_ID,
             thread_ts=thread_ts,
+            user=user,
+            is_app_mention=True,
         )
 
-    def test_alert_thread_describes_its_investigation(self) -> None:
+    def test_running_investigation_uses_lightweight_context(self) -> None:
+        self.investigation.update(
+            workflow_evidence_scope=WorkflowEvidenceScope.ORGANIZATION,
+            summary_description="Longer saved description.",
+        )
+        workflow = self.create_workflow_run(self.organization, self.user, status="running")
+        self.create_notebook_workflow_run(self.investigation, workflow)
         self.announce()
 
         context = self.context()
@@ -206,13 +228,24 @@ class BuildInvestigationThreadContextTest(AnnouncementTestBase):
         assert f'Seer investigation {self.investigation.id}, "Checkout is slow"' in context
         assert self.investigation.get_absolute_url() in context
         assert "Summary: A slow query blocked checkout" in context
+        assert "Longer saved description." not in context
 
-    def test_other_threads_have_no_context(self) -> None:
-        self.announce()
-
-        assert self.context(thread_ts="1712345678.999999") is None
+    def test_thread_without_a_recorded_announcement_has_no_investigation_context(self) -> None:
+        assert self.context() is None
 
     def test_investigation_of_another_organization_is_not_described(self) -> None:
         self.announce()
+        other_org = self.create_organization(owner=self.user)
+        other_org.flags.allow_joinleave = True
+        other_org.save()
 
-        assert self.context(organization_id=self.create_organization().id) is None
+        with pytest.raises(ResourceDoesNotExist):
+            self.context(organization=other_org)
+
+    def test_revoked_investigation_access_refuses_context(self) -> None:
+        self.announce()
+        self.organization.flags.allow_joinleave = False
+        self.organization.save()
+
+        with pytest.raises(ResourceDoesNotExist):
+            self.context()

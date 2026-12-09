@@ -15,6 +15,7 @@ from sentry.analytics.events.seer_scm_connect_events import (
     SeerScmConnectResolvedEvent,
     SeerScmConnectShownEvent,
 )
+from sentry.notebooks.models.notebook import WorkflowEvidenceScope
 from sentry.seer.agent.client_models import (
     MemoryBlock,
     Message,
@@ -33,6 +34,9 @@ from sentry.seer.agent.model_selection import (
 from sentry.seer.autofix.feature.models import SINGLE_RUN_FEATURE_ID
 from sentry.seer.autofix.prompt_redaction import AUTOFIX_PROMPT_PLACEHOLDER
 from sentry.seer.endpoints.organization_seer_agent_chat import SeerAgentChatSerializer
+from sentry.seer.entrypoints.slack.analytics import SlackSeerAgentConversation
+from sentry.seer.entrypoints.slack.investigation import announce_investigation
+from sentry.seer.entrypoints.slack.tasks import process_mention_for_slack
 from sentry.seer.models import SeerApiError
 from sentry.seer.models.run import SeerAgentRun, SeerRun, SeerRunMirrorStatus, SeerRunType
 from sentry.service_accounts.models import ServiceAccountToken
@@ -52,6 +56,7 @@ from sentry.testutils.outbox import outbox_runner
 from sentry.testutils.silo import assume_test_silo_mode
 from sentry.utils import json
 from sentry.utils.security.orgauthtoken_token import generate_token, hash_token
+from tests.sentry.integrations.slack.utils.test_mock_slack_response import mock_slack_response
 
 DENIAL_REASON_CASES = [
     (CheckSeerCreditsResponse.DENIAL_REASON_NOT_ENOUGH_CREDITS, "not_enough_credits"),
@@ -707,6 +712,176 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
             "> Which step should I rethink?"
         )
 
+    @with_feature(["organizations:seer-explorer-chat-prompts", "organizations:investigations"])
+    @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
+    def test_completed_investigation_uses_saved_context_in_open_chat(
+        self, mock_client_class: MagicMock
+    ) -> None:
+        notebook = self.create_notebook(
+            organization=self.organization,
+            summary="Saved headline",
+            summary_description="Saved detailed findings.",
+            workflow_evidence_scope=WorkflowEvidenceScope.ORGANIZATION,
+        )
+        workflow = self.create_workflow_run(self.organization, self.user, status="succeeded")
+        self.create_notebook_workflow_run(notebook, workflow)
+        conversation = self.create_seer_run(
+            organization=self.organization, seer_run_state_id=789, user_id=self.user.id
+        )
+        stale_node = {
+            "nodeType": "investigation",
+            "data": {"id": str(notebook.id), "summary": "Stale browser headline"},
+        }
+
+        response = self.client.post(
+            f"{self.url}{conversation.seer_run_state_id}/",
+            {
+                "query": "What did we find?",
+                "investigation_id": str(notebook.id),
+                "on_page_context": json.dumps(
+                    {"nodes": [stale_node, {"nodeType": "dashboard", "data": {"title": "Web"}}]}
+                ),
+                "chat_prompt": "What would you like to know?",
+                "chat_prompt_context": json.dumps(stale_node),
+            },
+            format="json",
+        )
+
+        assert response.status_code == 200
+        kwargs = mock_client_class.return_value.continue_run.call_args.kwargs
+        context = kwargs["on_page_context"]
+        assert "Saved headline" in context
+        assert "Saved detailed findings." in context
+        assert "Stale browser headline" not in context
+        assert '# Dashboard\n- **title**: "Web"' in context
+        assert "> What would you like to know?" in context
+        assert context.count("# Investigation") == 1
+        assert kwargs["prompt_metadata"] == {
+            "chat_prompt": "What would you like to know?",
+            "chat_prompt_investigation_id": str(notebook.id),
+        }
+
+    @with_feature(["organizations:seer-explorer-chat-prompts", "organizations:investigations"])
+    @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
+    def test_post_rejects_investigation_from_another_organization(
+        self, mock_client_class: MagicMock
+    ) -> None:
+        notebook = self.create_notebook(
+            organization=self.create_organization(), summary_description="Another org's report"
+        )
+
+        response = self.client.post(
+            self.url,
+            {
+                "query": "What did we find?",
+                "investigation_id": str(notebook.id),
+                "chat_prompt": "What would you like to know?",
+            },
+            format="json",
+        )
+
+        assert response.status_code == 404
+        mock_client_class.assert_not_called()
+
+    @with_feature(
+        [
+            "organizations:seer-explorer-chat-prompts",
+            "organizations:investigations",
+            "organizations:investigations-first-class-slack",
+        ]
+    )
+    @patch(
+        "sentry.integrations.slack.integration.SlackIntegration.get_thread_history",
+        return_value=[{"user": "U_SENDER", "text": "A Slack-only reply"}],
+    )
+    @patch("sentry.seer.entrypoints.slack.tasks.SeerAgentOperator")
+    @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
+    def test_web_and_slack_send_the_same_investigation_context_after_recheck(
+        self, mock_client_class: MagicMock, mock_operator: MagicMock, mock_thread_history: MagicMock
+    ) -> None:
+        notebook = self.create_notebook(
+            organization=self.organization,
+            title="Checkout latency",
+            summary="The initial regression",
+            summary_description="The first run found a slow query.",
+            workflow_evidence_scope=WorkflowEvidenceScope.ORGANIZATION,
+        )
+        first_run = self.create_workflow_run(self.organization, self.user, status="succeeded")
+        self.create_notebook_workflow_run(notebook, first_run)
+        self.create_notebook_block(notebook, content="Checkout latency by release")
+        integration = self.create_integration(
+            organization=self.organization,
+            external_id="T_WORKSPACE",
+            provider="slack_staging",
+            metadata={"access_token": "xoxb-test"},
+        )
+        self.create_identity(
+            user=self.user,
+            identity_provider=self.create_identity_provider(integration=integration),
+            external_id="U_SENDER",
+        )
+        channel_id, thread_ts = "C_CHANNEL", "1712345678.111111"
+        with mock_slack_response("chat_postMessage", body={"ok": True, "ts": thread_ts}):
+            announce_investigation(
+                investigation=notebook,
+                headline=notebook.title,
+                summary=notebook.summary,
+                workflow_run_id=str(first_run.uuid),
+                integration_id=integration.id,
+                channel_id=channel_id,
+            )
+
+        mock_client = mock_client_class.return_value
+        mock_client.start_run.return_value = MagicMock(seer_run_state_id=1, uuid=uuid.uuid4())
+        slack_agent = mock_operator.return_value
+        slack_agent.trigger_agent.return_value = None
+        prompt = "What should I check first?"
+
+        def assert_shared_context(run_id: uuid.UUID, description: str) -> None:
+            response = self.client.post(
+                self.url,
+                {
+                    "query": prompt,
+                    "investigation_id": str(notebook.id),
+                    "chat_prompt": "What would you like to know about this investigation?",
+                },
+                format="json",
+            )
+            assert response.status_code == 200
+            web_context = mock_client.start_run.call_args.kwargs["on_page_context"]
+
+            process_mention_for_slack(
+                organization_id=self.organization.id,
+                integration_id=integration.id,
+                channel_id=channel_id,
+                thread_ts=thread_ts,
+                ts="1712345680.111111",
+                text=f"<@U_BOT> {prompt}",
+                slack_user_id="U_SENDER",
+                bot_user_id="U_BOT",
+                conversation_type=SlackSeerAgentConversation.APP_MENTION,
+            )
+            slack_context = slack_agent.trigger_agent.call_args.kwargs["on_page_context"]
+            saved_context, slack_history = slack_context.split("\n\n", 1)
+            assert web_context.endswith(saved_context)
+            assert "> What would you like to know about this investigation?" in web_context
+            assert slack_history == "<@U_SENDER>: A Slack-only reply"
+            assert description in saved_context
+            assert "Checkout latency by release" in saved_context
+            assert f'- **runId**: "{run_id}"' in saved_context
+
+        assert_shared_context(first_run.uuid, "The first run found a slow query.")
+
+        recheck = self.create_workflow_run(self.organization, self.user, status="succeeded")
+        self.create_notebook_workflow_run(notebook, recheck)
+        notebook.update(
+            summary="The recheck found another bottleneck",
+            summary_description="The recheck found an upstream timeout.",
+            version=notebook.version + 1,
+        )
+
+        assert_shared_context(recheck.uuid, "The recheck found an upstream timeout.")
+
     @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
     def test_post_rejects_oversized_sent_at(self, mock_client_class: MagicMock) -> None:
         """Unparsed passthrough values are bounded at the edge."""
@@ -825,6 +1000,27 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
         assert args[2] == "make a code fix"
         assert kwargs["can_publish"] is True
         mock_client_class.return_value.continue_run.assert_not_called()
+
+    @with_feature(["organizations:seer-explorer-chat-prompts", "organizations:investigations"])
+    @patch("sentry.seer.endpoints.organization_seer_agent_chat.continue_single_run")
+    def test_investigation_prompt_does_not_enter_an_autofix_run(
+        self, mock_continue: MagicMock
+    ) -> None:
+        run = self._single_run(user_id=self.user.id)
+        notebook = self.create_notebook(organization=self.organization)
+
+        response = self.client.post(
+            f"{self.url}{run.seer_run_state_id}/",
+            {
+                "query": "Explain the investigation findings",
+                "investigation_id": str(notebook.id),
+                "chat_prompt": "What would you like to know?",
+            },
+            format="json",
+        )
+
+        assert response.status_code == 409
+        mock_continue.assert_not_called()
 
     @patch("sentry.seer.endpoints.utils.sentry_sdk.metrics.count")
     @patch("sentry.seer.endpoints.organization_seer_agent_chat.continue_single_run")
