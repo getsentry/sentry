@@ -128,6 +128,60 @@ class WorkflowStorageTest(APITestCase):
             != NotebookSourceType.METRIC_OPEN_PERIOD
         )
 
+    def test_detector_highlight_is_saved_before_the_writer_starts(self) -> None:
+        self.assert_detector_highlight_saved()
+
+    def test_highlight_is_attached_to_the_draft_for_the_same_occurrence(self) -> None:
+        occurrence_id = UUID(self.payload["run"]["request_id"]).hex
+        source = {"ref": {"occurrenceId": occurrence_id}}
+        draft = self.create_notebook(
+            organization=self.organization,
+            source_type=NotebookSourceType.DETECTOR,
+            source_key=occurrence_id,
+            source_revision=1,
+            source=source,
+        )
+        self.payload["destination"]["notebookId"] = str(draft.id)
+        self.assert_detector_highlight_saved()
+        draft.refresh_from_db()
+        assert draft.source["ref"] == source["ref"]
+        assert "highlightQuery" in draft.source
+
+    def assert_detector_highlight_saved(self) -> None:
+        self.payload["definition"]["name"] = "anomaly_verification_then_full"
+        self.payload["destination"]["projectIds"] = [self.project.id]
+        self.checkpoint["input"] = {
+            "type": "anomaly",
+            "project_ids": [self.project.id],
+            "environment": "",
+            "query_windows": {
+                "baseline": {"start": "2026-01-01T09:01:00Z", "end": "2026-01-01T10:01:00Z"},
+                "incident": {"start": "2026-01-01T10:01:00Z", "end": "2026-01-01T10:06:00Z"},
+            },
+            "evidence": {
+                "signal": "endpoints",
+                "metric": "failure_rate",
+                "change_type": "spike",
+            },
+            "firing_series": {
+                "dataset": "spans",
+                "aggregate": "failure_rate()",
+                "query": "is_transaction:true",
+                "group_by": "transaction",
+                "dimension_value": "GET /orders/*",
+            },
+        }
+        for _ in range(2):
+            response = self.client.post(self.url, self.payload, format="json", **self.system)
+            assert response.status_code == 200, response.data
+        notebook = NotebookWorkflowRun.objects.get(run_id=self.run_id).notebook
+        query = notebook.source["highlightQuery"]
+        assert query["projectId"] == str(self.project.id)
+        assert (query["start"], query["end"]) == ("2026-01-01T09:01:00Z", "2026-01-01T10:06:00Z")
+        assert query["snubaQuery"]["query"] == (
+            r'is_transaction:true AND transaction:"GET /orders/\*" AND (!has:environment OR environment:"")'
+        )
+
     def test_successful_run_completes_automation_execution(self) -> None:
         automation_run, execution = self.start_scheduled_investigation()
 
