@@ -1,3 +1,7 @@
+## 3.20.0
+
+- No documented changes.
+
 ## 3.19.0
 
 - No documented changes.
