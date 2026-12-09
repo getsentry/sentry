@@ -11,6 +11,7 @@ import {
 } from 'sentry/components/charts/annotations/kinds';
 import type {
   AnnotationCategory,
+  AnnotationCount,
   AnnotationItem,
 } from 'sentry/components/charts/annotations/types';
 import {useBarsPerAnnotationBucket} from 'sentry/components/charts/bands/annotationBucketSize';
@@ -25,7 +26,6 @@ import type {Plottable} from 'sentry/views/dashboards/widgets/timeSeriesWidget/p
 import {TimeSeriesWidgetVisualization} from 'sentry/views/dashboards/widgets/timeSeriesWidget/timeSeriesWidgetVisualization';
 
 import type {AnnotationCategoryColors} from './annotationCategoryColors';
-import {ANNOTATION_LIST_PARSERS} from './useAnnotationListRows';
 
 const STACK_NAME = 'annotations';
 const FOCUS_AREA_NAME = 'focus';
@@ -46,8 +46,10 @@ function bucketedRange(interval: number, timeRange: TimeRange): TimeRange {
 }
 
 /**
- * The focus stays in the URL when the page time range changes, so clip it to
- * the chart's buckets. Any part past them would widen the X axis.
+ * Widens the focus to whole bars, since one from the main chart's band can be
+ * narrower than a bar here. The focus also stays in the URL when the page time
+ * range changes, so clip it to the chart's buckets. Any part past them would
+ * widen the X axis.
  */
 export function clipFocus(
   focus: TimeRange,
@@ -55,8 +57,8 @@ export function clipFocus(
   timeRange: TimeRange
 ): TimeRange | null {
   const bounds = bucketedRange(interval, timeRange);
-  const start = Math.max(focus.start, bounds.start);
-  const end = Math.min(focus.end, bounds.end);
+  const start = Math.max(Math.floor(focus.start / interval) * interval, bounds.start);
+  const end = Math.min(Math.ceil(focus.end / interval) * interval, bounds.end);
   return start < end ? {start, end} : null;
 }
 
@@ -74,11 +76,11 @@ export function getAnnotationBucket(
 }
 
 export function annotationsToSeries(
-  items: readonly AnnotationItem[],
+  counts: readonly AnnotationCount[],
   interval: number,
   timeRange: TimeRange
 ): Partial<Record<AnnotationCategory, TimeSeries>> {
-  if (items.length === 0 || interval <= 0) {
+  if (counts.length === 0 || interval <= 0) {
     return {};
   }
 
@@ -86,13 +88,13 @@ export function annotationsToSeries(
   const firstTimestamp = bounds.start;
   const lastTimestamp = bounds.end - interval;
   const countByCategoryAndTimestamp = new Map<AnnotationCategory, Map<number, number>>();
-  for (const item of items) {
-    const timestamp = getAnnotationBucket(item.start, interval, timeRange);
+  for (const {category, count, start} of counts) {
+    const timestamp = getAnnotationBucket(start, interval, timeRange);
 
     const countByTimestamp =
-      countByCategoryAndTimestamp.get(item.category) ?? new Map<number, number>();
-    countByTimestamp.set(timestamp, (countByTimestamp.get(timestamp) ?? 0) + 1);
-    countByCategoryAndTimestamp.set(item.category, countByTimestamp);
+      countByCategoryAndTimestamp.get(category) ?? new Map<number, number>();
+    countByTimestamp.set(timestamp, (countByTimestamp.get(timestamp) ?? 0) + count);
+    countByCategoryAndTimestamp.set(category, countByTimestamp);
   }
 
   // Bars only stack when every series has a value at the same timestamps, and
@@ -124,19 +126,21 @@ export function annotationsToSeries(
 
 interface AnnotationsChartProps {
   colors: AnnotationCategoryColors;
+  counts: readonly AnnotationCount[];
   interval: string;
-  items: readonly AnnotationItem[];
+  pinned: AnnotationItem[];
   timeRange: TimeRange;
 }
 
 export function AnnotationsChart({
-  items,
+  counts,
+  pinned,
   colors,
   interval,
   timeRange,
 }: AnnotationsChartProps) {
   const [{contextStart, contextEnd}, setFocusQuery] = useQueryStates(
-    {...ANNOTATION_FOCUS_PARSERS, contextPage: ANNOTATION_LIST_PARSERS.contextPage},
+    ANNOTATION_FOCUS_PARSERS,
     {history: 'replace'}
   );
   const {start: rangeStart, end: rangeEnd} = timeRange;
@@ -149,16 +153,16 @@ export function AnnotationsChart({
     useBarsPerAnnotationBucket(containerRef, (bounds.end - bounds.start) / intervalMs);
   const focusBucket = useCallback(
     ({start, end}: TimeRange) =>
-      void setFocusQuery({contextStart: start, contextEnd: end, contextPage: null}),
+      void setFocusQuery({contextStart: start, contextEnd: end}),
     [setFocusQuery]
   );
   const [hoveredChip, setHoveredChip] = useState<number | null>(null);
 
   const plottables = useMemo((): Plottable[] => {
     const range = {start: rangeStart, end: rangeEnd};
-    const series = annotationsToSeries(items, chipDuration, range);
+    const series = annotationsToSeries(counts, chipDuration, range);
 
-    const bars = annotationCategoriesIn(items).map(
+    const bars = annotationCategoriesIn(counts).map(
       category =>
         new Bars(series[category]!, {
           stack: STACK_NAME,
@@ -213,7 +217,7 @@ export function AnnotationsChart({
     }
     return [...bars, ...areas];
   }, [
-    items,
+    counts,
     colors,
     chipDuration,
     focusBucket,
@@ -223,7 +227,6 @@ export function AnnotationsChart({
     rangeStart,
     rangeEnd,
   ]);
-  const pinnedItems = useMemo(() => items.filter(item => item.pinned), [items]);
 
   return (
     <Stack gap="md">
@@ -231,7 +234,7 @@ export function AnnotationsChart({
         {plottables.length > 0 ? (
           <TimeSeriesWidgetVisualization
             plottables={plottables}
-            pinnedAnnotations={pinnedItems}
+            pinnedAnnotations={pinned}
             onAnnotationClick={focusBucket}
             showLegend="never"
             disableZoom

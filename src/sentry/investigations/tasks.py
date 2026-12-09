@@ -1,15 +1,22 @@
 import logging
 from uuid import UUID
 
-from django.db import router, transaction
+from django.db import OperationalError, router, transaction
 from django.utils import timezone
+from taskbroker_client.retry import Retry
 
 from sentry import features
 from sentry.constants import ObjectStatus
+from sentry.hybridcloud.rpc.service import RpcRemoteException
+from sentry.inbox.notebook import NOTEBOOK_PARTICIPANT_ADDED, NotebookParticipantAddedData
+from sentry.inbox.types import SYSTEM_ACTOR
 from sentry.integrations.services.integration.service import integration_service
 from sentry.integrations.types import IntegrationProviderSlug
 from sentry.investigations.models import WorkflowNodeRun, WorkflowRun, WorkflowRunEvent
-from sentry.notebooks.models import Notebook, NotebookWorkflowRun
+from sentry.investigations.services.workflow_report import get_participants
+from sentry.investigations.types import PARTICIPANTS_NODE
+from sentry.notebooks.models import Notebook, NotebookStatus, NotebookWorkflowRun
+from sentry.notifications.platform.inbox import create_inbox_items
 from sentry.notifications.platform.templates.seer import SeerInvestigationNextStep
 from sentry.seer.entrypoints.slack.investigation import (
     announce_investigation,
@@ -19,6 +26,7 @@ from sentry.seer.entrypoints.slack.investigation import (
 )
 from sentry.tasks.base import instrumented_task
 from sentry.taskworker.namespaces import seer_tasks
+from sentry.users.services.user.service import user_service
 
 logger = logging.getLogger(__name__)
 
@@ -26,6 +34,8 @@ REPORT_READY_NODE = "notebook/metadata"
 NEXT_STEPS_NODE = "notebook/next_steps"
 JUDGE_NODE = "judge"
 BROAD_SCAN_NODE = "broad_scan"
+# Anomaly verification's last step. Its final_verdict is the verdict after the skeptic's attack.
+SKEPTIC_NODE = "verdict_skeptic"
 HYPOTHESIS_KEY_PREFIX = "hypothesis-"
 
 
@@ -53,6 +63,19 @@ def _has_supported_primary_hypothesis(run_id: int) -> bool:
         uuid=judgment_id,
         checkpoint__state__output_schema="HypothesisJudgmentArtifact",
         checkpoint__state__output__verdict="supported",
+    ).exists()
+
+
+def _is_verified_noise(run_id: int) -> bool:
+    """
+    Whether anomaly verification called the anomaly noise and the skeptic didn't break that call.
+    The investigation still runs to the end, but it isn't announced.
+    """
+    return WorkflowNodeRun.objects.filter(
+        run_id=run_id,
+        checkpoint__node_id=SKEPTIC_NODE,
+        checkpoint__status="succeeded",
+        checkpoint__state__output__final_verdict="noise",
     ).exists()
 
 
@@ -135,13 +158,47 @@ def handle_workflow_run_events(run_id: int) -> None:
             handled_at=timezone.now()
         )
     succeeded = _get_succeeded_nodes(events)
-    if (JUDGE_NODE in succeeded and _get_judged_alert(run_id)) or (
-        REPORT_READY_NODE in succeeded and _has_supported_primary_hypothesis(run_id)
-    ):
+    if (
+        (JUDGE_NODE in succeeded and _get_judged_alert(run_id))
+        or (REPORT_READY_NODE in succeeded and _has_supported_primary_hypothesis(run_id))
+    ) and not _is_verified_noise(run_id):
         announce_workflow_report.delay(run_id)
     if NEXT_STEPS_NODE in succeeded:
         reply_with_workflow_next_steps.delay(run_id)
+    if PARTICIPANTS_NODE in succeeded:
+        record_participant_inbox_items.delay(run_id)
     update_workflow_work_objects.delay(run_id=run_id)
+
+
+@instrumented_task(
+    name="sentry.investigations.tasks.record_participant_inbox_items",
+    namespace=seer_tasks,
+    retry=Retry(times=3, on=(RpcRemoteException, OperationalError), delay=60),
+)
+def record_participant_inbox_items(run_id: int) -> None:
+    run = WorkflowRun.objects.get_or_none(id=run_id)
+    if run is None:
+        return
+    binding = NotebookWorkflowRun.objects.select_related("notebook__organization").get_or_none(
+        organization_id=run.organization_id,
+        run_id=run.uuid,
+        notebook__status=NotebookStatus.ACTIVE,
+    )
+    if binding is None:
+        return
+    emails = [
+        email for person in get_participants(run) if (email := person.get("email", "").strip())
+    ]
+    if not emails:
+        return
+    users = user_service.get_many_by_email(organization_id=run.organization_id, emails=emails)
+    create_inbox_items(
+        event_type=NOTEBOOK_PARTICIPANT_ADDED,
+        subject=binding.notebook,
+        data=NotebookParticipantAddedData(investigation_run_uuid=str(run.uuid)),
+        user_ids=[user.id for user in users],
+        actor=SYSTEM_ACTOR,
+    )
 
 
 @instrumented_task(

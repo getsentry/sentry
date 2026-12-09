@@ -35,7 +35,7 @@ export const OP_LABELS = {
   [TermOperator.DOES_NOT_MATCH]: 'does not match regex',
 };
 
-export const DATE_OP_LABELS = {
+export const DATE_OP_LABELS: Partial<Record<TermOperator, string>> = {
   [TermOperator.GREATER_THAN]: 'is after',
   [TermOperator.GREATER_THAN_EQUAL]: 'is on or after',
   [TermOperator.LESS_THAN]: 'is before',

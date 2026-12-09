@@ -15,7 +15,6 @@ import {LinksCard} from 'getsentry/views/subscriptionPage/headerCards/linksCard'
 import {NextBillCard} from 'getsentry/views/subscriptionPage/headerCards/nextBillCard';
 import {PaygCard} from 'getsentry/views/subscriptionPage/headerCards/paygCard';
 import {SeerWalletCard} from 'getsentry/views/subscriptionPage/headerCards/seerWalletCard';
-import {SeerAutomationAlert} from 'getsentry/views/subscriptionPage/seerAutomationAlert';
 
 interface HeaderCardsProps {
   organization: Organization;
@@ -80,7 +79,6 @@ export function HeaderCards({organization, subscription}: HeaderCardsProps) {
 
   return (
     <ErrorBoundary mini>
-      <SeerAutomationAlert organization={organization} />
       <Grid
         columns={{
           zero: '1fr',

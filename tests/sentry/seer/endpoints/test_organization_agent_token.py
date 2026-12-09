@@ -1904,6 +1904,7 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
             "OrganizationProfilingChunksEndpoint": "organizations:continuous-profiling",
             "OrganizationProfilingFlamegraphEndpoint": "organizations:profiling",
             "OrganizationStarredServiceSpansEndpoint": "organizations:insights-modules-use-eap",
+            "OrganizationTimeseriesAnnotationEndpoint": "organizations:timeseries-annotations",
             "OrganizationTraceItemAttributesEndpoint": "organizations:visibility-explore-view",
             "OrganizationTraceItemMetricsEndpoint": "organizations:visibility-explore-view",
             "ProjectProfilingProfileEndpoint": "organizations:profiling",

@@ -914,7 +914,7 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
 
                 assert response.status_code == 402
                 assert response.data == {
-                    "detail": "Your organization does not have enough credits left for you to message Seer.",
+                    "detail": "Your organization does not have enough credit left for you to message Seer.",
                     "code": "seer_out_of_credits",
                     "denialReason": expected,
                 }
@@ -1443,7 +1443,7 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
 
                 assert response.status_code == 402
                 assert response.data == {
-                    "detail": "Your organization does not have enough credits left for you to message Seer.",
+                    "detail": "Your organization does not have enough credit left for you to message Seer.",
                     "code": "seer_out_of_credits",
                     "denialReason": expected,
                 }
@@ -1486,7 +1486,7 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
 
         assert response.status_code == 402
         assert response.data == {
-            "detail": "Your organization does not have enough credits left for you to message Seer.",
+            "detail": "Your organization does not have enough credit left for you to message Seer.",
             "code": "seer_out_of_credits",
             "denialReason": None,
         }

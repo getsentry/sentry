@@ -10,8 +10,8 @@ import type {Organization} from 'sentry/types/organization';
 import {displayPlanName} from 'getsentry/utils/billing';
 
 import {DiscoverBackground} from './illustrations/discoverBackground';
-import PageUpsellOverlay from './pageUpsellOverlay';
-import PlanFeature from './planFeature';
+import {PageUpsellOverlay} from './pageUpsellOverlay';
+import {PlanFeature} from './planFeature';
 
 type Props = React.PropsWithChildren<{features: string[]; organization: Organization}>;
 
@@ -19,7 +19,8 @@ const TextWrapper = styled('div')`
   width: 550px;
 `;
 
-function DisabledDiscover2Page({
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
+export default function DisabledDiscover2Page({
   organization,
   children: _children,
   features,
@@ -104,5 +105,3 @@ const FeatureList = styled(List)`
   display: grid;
   grid-template-columns: 1fr 1fr;
 `;
-
-export default DisabledDiscover2Page;

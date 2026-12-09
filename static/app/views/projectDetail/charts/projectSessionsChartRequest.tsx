@@ -342,4 +342,5 @@ class ProjectSessionsChartRequest extends Component<
   }
 }
 
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing wrapped default export.
 export default withTheme(ProjectSessionsChartRequest);

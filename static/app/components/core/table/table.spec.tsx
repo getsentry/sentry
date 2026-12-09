@@ -4,23 +4,23 @@ import type {LocationDescriptor} from 'history';
 
 import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
-import {TableCore} from '@sentry/scraps/table';
+import {Table} from '@sentry/scraps/table';
 
 it('accepts existing app sort destinations', () => {
   expectTypeOf<LocationDescriptor>().toExtend<
-    NonNullable<ComponentProps<typeof TableCore.HeadCell>['to']>
+    NonNullable<ComponentProps<typeof Table.HeaderCell>['to']>
   >();
 });
 
 it('navigates through the app router when a sort link is clicked', async () => {
   const {router} = render(
-    <TableCore columns={[{key: 'duration'}]}>
-      <TableCore.Head>
-        <TableCore.Row>
-          <TableCore.HeadCell to="/sorted/">Duration</TableCore.HeadCell>
-        </TableCore.Row>
-      </TableCore.Head>
-    </TableCore>,
+    <Table
+      header={
+        <Table.HeaderRow>
+          <Table.HeaderCell to="/sorted/">Duration</Table.HeaderCell>
+        </Table.HeaderRow>
+      }
+    />,
     {initialRouterConfig: {location: {pathname: '/before/'}}}
   );
 
