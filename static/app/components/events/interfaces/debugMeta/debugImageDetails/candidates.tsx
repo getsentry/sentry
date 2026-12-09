@@ -1,8 +1,5 @@
 import {useState} from 'react';
 import styled from '@emotion/styled';
-import {useDebouncedValue} from '@tanstack/react-pacer';
-import isEqual from 'lodash/isEqual';
-import pick from 'lodash/pick';
 
 import {Button} from '@sentry/scraps/button';
 import type {SelectOption, SelectSection} from '@sentry/scraps/compactSelect';
@@ -18,7 +15,6 @@ import type {Image} from 'sentry/types/debugImage';
 import {CandidateDownloadStatus, ImageStatus} from 'sentry/types/debugImage';
 import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
-import {defined} from 'sentry/utils/defined';
 
 import {Status} from './candidate/status';
 import {Candidate} from './candidate';
@@ -77,12 +73,10 @@ function getFilterOptions(candidates: ImageCandidates) {
 }
 
 function getDefaultFilterSelections(
-  candidates: ImageCandidates,
+  filterOptions: Array<SelectSection<string>>,
   imageStatus: ImageStatus | undefined
 ) {
-  return (
-    getFilterOptions(candidates).find(section => section.key === 'status')?.options ?? []
-  ).filter(
+  return (filterOptions.find(section => section.key === 'status')?.options ?? []).filter(
     opt =>
       opt.value !== `status-${CandidateDownloadStatus.NOT_FOUND}` ||
       imageStatus === ImageStatus.MISSING
@@ -94,32 +88,10 @@ function filterCandidatesBySearch(candidates: ImageCandidates, searchTerm: strin
     return candidates;
   }
 
-  // Slightly hacky, but it works
-  // the string is being `stringify`d here in order to match exactly the same `stringify`d string of the loop
-  const searchFor = JSON.stringify(searchTerm)
-    // it replaces double backslash generate by JSON.stringify with single backslash
-    .replace(/((^")|("$))/g, '')
-    .toLocaleLowerCase();
+  const searchFor = searchTerm.toLocaleLowerCase();
 
-  return candidates.filter(obj =>
-    Object.keys(pick(obj, ['source_name', 'location'])).some(key => {
-      const info = obj[key as keyof typeof obj];
-
-      if (key === 'location' && typeof Number(info) === 'number') {
-        return false;
-      }
-
-      // eslint-disable-next-line @typescript-eslint/no-base-to-string
-      if (!defined(info) || !String(info).trim()) {
-        return false;
-      }
-
-      return JSON.stringify(info)
-        .replace(/((^")|("$))/g, '')
-        .toLocaleLowerCase()
-        .trim()
-        .includes(searchFor);
-    })
+  return candidates.filter(candidate =>
+    candidate.source_name?.toLocaleLowerCase().includes(searchFor)
   );
 }
 
@@ -173,26 +145,19 @@ export function Candidates({
   imageStatus,
 }: Props) {
   const [searchTerm, setSearchTerm] = useState('');
-  const [debouncedSearchTerm] = useDebouncedValue(searchTerm, {wait: 300});
-  const [filterSelections, setFilterSelections] = useState(() =>
-    getDefaultFilterSelections(candidates, imageStatus)
-  );
-
-  const [previousCandidates, setPreviousCandidates] = useState(candidates);
-  if (!isEqual(previousCandidates, candidates)) {
-    setPreviousCandidates(candidates);
-    setFilterSelections(getDefaultFilterSelections(candidates, imageStatus));
-  }
+  const [chosenFilterSelections, setChosenFilterSelections] =
+    useState<Array<SelectOption<string>>>();
 
   const filterOptions = getFilterOptions(candidates);
-
-  // Clearing the search applies right away, typing is debounced.
-  const filteredCandidatesBySearch = filterCandidatesBySearch(
-    candidates,
-    searchTerm ? debouncedSearchTerm : ''
+  const filterValues = new Set(
+    filterOptions.flatMap(section => section.options.map(option => option.value))
   );
+  const filterSelections = chosenFilterSelections
+    ? chosenFilterSelections.filter(selection => filterValues.has(selection.value))
+    : getDefaultFilterSelections(filterOptions, imageStatus);
+
   const filteredCandidatesByFilter = filterCandidatesBySelections(
-    filteredCandidatesBySearch,
+    filterCandidatesBySearch(candidates, searchTerm),
     filterSelections
   );
 
@@ -216,7 +181,7 @@ export function Candidates({
       return {
         emptyMessage: t('Sorry, no debug files match your search query'),
         emptyAction: hasActiveFilter ? (
-          <Button onClick={() => setFilterSelections([])} variant="primary">
+          <Button onClick={() => setChosenFilterSelections([])} variant="primary">
             {t('Reset filter')}
           </Button>
         ) : (
@@ -274,7 +239,7 @@ export function Candidates({
             placeholder={t('Search debug file candidates')}
             filterOptions={filterOptions}
             filterSelections={filterSelections}
-            onFilterChange={setFilterSelections}
+            onFilterChange={setChosenFilterSelections}
           />
         )}
       </Flex>

@@ -29,6 +29,22 @@ describe('Candidates', () => {
     expect(screen.queryByText('Microsoft')).not.toBeInTheDocument();
   });
 
+  it('shows not found candidates when the image is missing', () => {
+    render(
+      <Candidates
+        candidates={candidates}
+        organization={organization}
+        projSlug="project-slug"
+        imageStatus={ImageStatus.MISSING}
+        hasReprocessWarning={false}
+        isLoading={false}
+        onDelete={jest.fn()}
+      />
+    );
+
+    expect(screen.getByText('Microsoft')).toBeInTheDocument();
+  });
+
   it('shows only matching candidates when searching', async () => {
     render(
       <Candidates
@@ -68,7 +84,7 @@ describe('Candidates', () => {
       screen.getByPlaceholderText('Search debug file candidates'),
       'nothing matches this'
     );
-    await userEvent.click(await screen.findByRole('button', {name: 'Reset filter'}));
+    await userEvent.click(screen.getByRole('button', {name: 'Reset filter'}));
     await userEvent.click(screen.getByRole('button', {name: 'Clear search bar'}));
 
     expect(screen.getByText('Microsoft')).toBeInTheDocument();
@@ -106,5 +122,70 @@ describe('Candidates', () => {
 
     expect(screen.getByText('Belgium')).toBeInTheDocument();
     expect(screen.queryByText('America')).not.toBeInTheDocument();
+  });
+
+  it('keeps the chosen filters when the candidates change', async () => {
+    const {rerender} = render(
+      <Candidates
+        candidates={candidates}
+        organization={organization}
+        projSlug="project-slug"
+        imageStatus={ImageStatus.FOUND}
+        hasReprocessWarning={false}
+        isLoading={false}
+        onDelete={jest.fn()}
+      />
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: '3 Active Filters'}));
+    await userEvent.click(screen.getByRole('option', {name: 'Belgium'}));
+    await userEvent.keyboard('{Escape}');
+    rerender(
+      <Candidates
+        candidates={candidates.filter(candidate => candidate.source_name !== 'Austria')}
+        organization={organization}
+        projSlug="project-slug"
+        imageStatus={ImageStatus.FOUND}
+        hasReprocessWarning={false}
+        isLoading={false}
+        onDelete={jest.fn()}
+      />
+    );
+
+    expect(screen.getByText('Belgium')).toBeInTheDocument();
+    expect(screen.queryByText('Sentry')).not.toBeInTheDocument();
+  });
+
+  it('drops a chosen filter when no candidate has its value anymore', async () => {
+    const {rerender} = render(
+      <Candidates
+        candidates={candidates}
+        organization={organization}
+        projSlug="project-slug"
+        imageStatus={ImageStatus.FOUND}
+        hasReprocessWarning={false}
+        isLoading={false}
+        onDelete={jest.fn()}
+      />
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: '3 Active Filters'}));
+    await userEvent.click(screen.getByRole('option', {name: 'Austria'}));
+    await userEvent.keyboard('{Escape}');
+    rerender(
+      <Candidates
+        candidates={candidates.filter(candidate => candidate.source_name !== 'Austria')}
+        organization={organization}
+        projSlug="project-slug"
+        imageStatus={ImageStatus.FOUND}
+        hasReprocessWarning={false}
+        isLoading={false}
+        onDelete={jest.fn()}
+      />
+    );
+
+    expect(screen.getByRole('button', {name: '3 Active Filters'})).toBeInTheDocument();
+    expect(screen.getByText('Belgium')).toBeInTheDocument();
+    expect(screen.queryByText('Microsoft')).not.toBeInTheDocument();
   });
 });
