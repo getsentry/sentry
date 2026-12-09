@@ -33,6 +33,7 @@ describe('VercelConfirmInstallStep', () => {
   const stepData = {
     accountId: 'team_123',
     accountName: 'My Team',
+    accountSlug: 'my-team',
     accountType: 'team' as const,
     organization: 'My Org',
   };
@@ -44,7 +45,7 @@ describe('VercelConfirmInstallStep', () => {
     );
 
     expect(screen.getByText('My Team')).toBeInTheDocument();
-    expect(screen.getByText(/Vercel team to the/)).toBeInTheDocument();
+    expect(screen.getByText(/\(my-team\) Vercel team to the/)).toBeInTheDocument();
     expect(screen.getByText('My Org')).toBeInTheDocument();
     expect(advance).not.toHaveBeenCalled();
 
@@ -58,13 +59,18 @@ describe('VercelConfirmInstallStep', () => {
     render(
       <VercelConfirmInstallStep
         {...makeStepProps({
-          stepData: {...stepData, accountName: 'Jane', accountType: 'user' as const},
+          stepData: {
+            ...stepData,
+            accountName: 'Jane',
+            accountSlug: 'jane',
+            accountType: 'user' as const,
+          },
           stepIndex: 1,
         })}
       />
     );
 
     expect(screen.getByText('Jane')).toBeInTheDocument();
-    expect(screen.getByText(/Vercel account to the/)).toBeInTheDocument();
+    expect(screen.getByText(/\(jane\) Vercel account to the/)).toBeInTheDocument();
   });
 });

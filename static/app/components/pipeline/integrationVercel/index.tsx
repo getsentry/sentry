@@ -1,4 +1,4 @@
-import {useEffect, useRef} from 'react';
+import {Fragment, useEffect, useRef} from 'react';
 
 import {Button} from '@sentry/scraps/button';
 import {Stack} from '@sentry/scraps/layout';
@@ -35,6 +35,7 @@ function VercelOAuthStep({
 interface VercelConfirmStepData {
   accountId: string;
   accountName: string;
+  accountSlug: string;
   accountType: 'team' | 'user';
   organization: string;
 }
@@ -51,10 +52,14 @@ function VercelConfirmInstallStep({
     return null;
   }
 
+  // Names aren't unique, so show the slug from the account's Vercel URL too.
   const account = (
-    <Text as="span" bold>
-      {stepData.accountName}
-    </Text>
+    <Fragment>
+      <Text as="span" bold>
+        {stepData.accountName}
+      </Text>{' '}
+      ({stepData.accountSlug})
+    </Fragment>
   );
   const organization = (
     <Text as="span" bold>
@@ -97,6 +102,8 @@ export const vercelIntegrationPipeline = {
   actionTitle: t('Installing Vercel Integration'),
   getCompletionData: pipelineComplete<IntegrationWithConfig>,
   completionView: null,
+  // The marketplace code is single-use, so a restart can only fail.
+  restartable: false,
   steps: [
     {
       stepId: 'oauth_login',

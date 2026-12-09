@@ -80,6 +80,7 @@ function mockVercelInstall(organization: Organization) {
       data: {
         accountId: 'team_123',
         accountName: 'My Team',
+        accountSlug: 'my-team',
         accountType: 'team',
         organization: organization.name,
       },
@@ -167,6 +168,29 @@ describe('IntegrationOrganizationLink', () => {
     expect(screen.getByRole('button', {name: 'Install Vercel'})).toBeEnabled();
     expect(getProviderMock).toHaveBeenCalled();
     expect(getOrgMock).toHaveBeenCalled();
+  });
+
+  it('sends members without access to Vercel instead of sharing the link', async () => {
+    setupConfigStore(org2);
+    MockApiClient.addMockResponse({
+      url: `/organizations/${org2.slug}/config/integrations/`,
+      match: [MockApiClient.matchQuery({provider_key: 'vercel'})],
+      body: {providers: [VercelProviderFixture()]},
+    });
+    MockApiClient.addMockResponse({
+      url: `/organizations/${org2.slug}/`,
+      match: [MockApiClient.matchQuery({include_feature_flags: 1})],
+      body: {...org2, access: []},
+    });
+
+    render(<IntegrationOrganizationLink />, {initialRouterConfig});
+    await selectEvent.select(await screen.findByRole('combobox'), /Organization 2/);
+
+    expect(
+      await screen.findByText(/install Sentry from the Vercel Marketplace/)
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/visit this page/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Install Vercel'})).toBeDisabled();
   });
 
   it('forwards the next param to the integration settings page after install', async () => {
