@@ -1,0 +1,79 @@
+# Forge Remote staging app for building and testing the Bitbucket Forge integration.
+# It's a separate app from the Sentry for Bitbucket Connect app: Bitbucket has no
+# in-place Connect-to-Forge adoption. From this folder, run `npm install` for the settings
+# page, then `forge deploy` and `forge install` it on a test workspace.
+app:
+  id: ari:cloud:ecosystem::app/524c7e05-651b-4e86-82f3-b6709e89c447
+  runtime:
+    name: nodejs24.x
+remotes:
+  # Point baseUrl at a tunnel to your devserver to test locally, without committing it.
+  - key: sentry
+    baseUrl: https://sentry.io
+modules:
+  trigger:
+    - key: installation
+      endpoint: installation-endpoint
+      events:
+        - avi:forge:installed:app
+        - avi:forge:upgraded:app
+  preUninstall:
+    # Lets Sentry drop the workspace's token and disable its integration. Forge doesn't
+    # promise to call it for every uninstall.
+    - key: pre-uninstall
+      endpoint: installation-endpoint
+  bitbucket:workspaceSettingsMenuPage:
+    # Where a workspace admin gets the link that connects the workspace to a Sentry org.
+    - key: sentry-settings
+      title: Sentry
+      resource: settings-page
+      render: native
+      resolver:
+        endpoint: configure-link-endpoint
+  scheduledTrigger:
+    # Forge has no token endpoint: we only get an app token when Forge calls us, and it
+    # lasts 2 to 4 hours. An hourly call brings a new one before the stored one expires,
+    # so background work that isn't triggered by an event can still call Bitbucket.
+    - key: token-refresh
+      endpoint: installation-endpoint
+      interval: hour
+  endpoint:
+    - key: installation-endpoint
+      remote: sentry
+      route:
+        path: /extensions/bitbucket/forge/installation/
+      auth:
+        appSystemToken:
+          enabled: true
+    # The settings page names the path when it calls this.
+    - key: configure-link-endpoint
+      remote: sentry
+      auth:
+        appUserToken:
+          enabled: true
+resources:
+  - key: settings-page
+    path: src/frontend/settings.jsx
+permissions:
+  scopes:
+    - read:app-system-token
+    # Checking that whoever opens the settings page administers the workspace.
+    - read:app-user-token
+    # Forge scopes don't imply each other, and adding one later makes every workspace
+    # admin approve an upgrade.
+    # Repositories, commits, diffs, source files and push events; also commit build
+    # statuses and Code Insights reports, which Bitbucket gates on read access.
+    - read:repository:bitbucket
+    # Creating branches and committing files, for pull requests Sentry opens.
+    - write:repository:bitbucket
+    # Workspace metadata and members, and the client-key lookup that maps Forge installs
+    # to Connect ones.
+    - read:workspace:bitbucket
+    # Commit author and member profiles.
+    - read:user:bitbucket
+    # Reading pull requests and commenting on them.
+    - read:pullrequest:bitbucket
+    # Opening and updating pull requests.
+    - write:pullrequest:bitbucket
+    # Pipeline runs and step logs.
+    - read:pipeline:bitbucket
