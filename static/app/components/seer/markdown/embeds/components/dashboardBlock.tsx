@@ -110,7 +110,6 @@ function DashboardWidgetPreview({
         <WidgetCard
           disableFullscreen
           disableTableActions
-          disableZoom
           dashboardFilters={dashboard.filters}
           selection={selection}
           showContextMenu={false}
@@ -192,6 +191,7 @@ function DashboardPreview({
   );
 }
 
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
 export default function DashboardBlock({id, title}: EmbedOutput<'dashboard'>) {
   const organization = useOrganization();
   const href = normalizeUrl(`/organizations/${organization.slug}/dashboard/${id}/`);

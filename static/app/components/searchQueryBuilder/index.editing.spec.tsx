@@ -691,7 +691,7 @@ describe('SearchQueryBuilder', () => {
       expect(screen.queryByRole('row', {name: '('})).not.toBeInTheDocument();
     });
 
-    it('removes enclosing parens when the only selected filter inside them is deleted', async () => {
+    it('removes both parens when backspacing the closing paren after a filter', async () => {
       const mockOnChange = jest.fn();
       render(
         <SearchQueryBuilder
@@ -701,23 +701,49 @@ describe('SearchQueryBuilder', () => {
         />
       );
 
-      await userEvent.click(
-        screen.getAllByRole('combobox', {name: 'Add a search term'}).at(-2)!
-      );
-      await userEvent.keyboard('{Shift>}{ArrowLeft}{/Shift}');
-      await waitFor(() => {
-        expect(screen.getByRole('row', {name: 'custom_tag_name:123'})).toHaveAttribute(
-          'aria-selected',
-          'true'
-        );
-      });
-      await userEvent.keyboard('{backspace}');
+      await userEvent.click(getLastInput());
+      await userEvent.keyboard('{backspace}{backspace}');
 
-      expect(mockOnChange).toHaveBeenCalledWith(
-        'browser.name:firefox',
+      expect(mockOnChange).toHaveBeenLastCalledWith(
+        'browser.name:firefox custom_tag_name:123',
         expect.anything()
       );
+      expect(getLastInput()).toHaveFocus();
     });
+
+    it.each([
+      ['Backspace', '{backspace}'],
+      ['Space', ' '],
+    ])(
+      'removes enclosing parens when pressing %s over the only selected filter inside them',
+      async (_keyName, key) => {
+        const mockOnChange = jest.fn();
+        render(
+          <SearchQueryBuilder
+            {...defaultProps}
+            onChange={mockOnChange}
+            initialQuery="browser.name:firefox (custom_tag_name:123)"
+          />
+        );
+
+        await userEvent.click(
+          screen.getAllByRole('combobox', {name: 'Add a search term'}).at(-2)!
+        );
+        await userEvent.keyboard('{Shift>}{ArrowLeft}{/Shift}');
+        await waitFor(() => {
+          expect(screen.getByRole('row', {name: 'custom_tag_name:123'})).toHaveAttribute(
+            'aria-selected',
+            'true'
+          );
+        });
+        await userEvent.keyboard(key);
+
+        expect(mockOnChange).toHaveBeenCalledWith(
+          'browser.name:firefox',
+          expect.anything()
+        );
+      }
+    );
 
     it('can remove logic ops with the keyboard', async () => {
       render(<SearchQueryBuilder {...defaultProps} initialQuery="and" />);

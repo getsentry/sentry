@@ -1,9 +1,6 @@
 import {parseAsArrayOf, parseAsInteger, parseAsStringLiteral, useQueryStates} from 'nuqs';
 
-import {
-  ANNOTATION_CATEGORIES,
-  annotationCategoriesIn,
-} from 'sentry/components/charts/annotations/kinds';
+import {ANNOTATION_CATEGORIES} from 'sentry/components/charts/annotations/kinds';
 import type {
   AnnotationCategory,
   AnnotationItem,
@@ -52,7 +49,12 @@ export function useAnnotationListRows(
     !contextTypes || contextTypes.includes(item.category);
   const listedItems = isSelected ? items.filter(isSelected) : items;
 
-  const categoryCounts = annotationCategoriesIn(listedItems).map(category => ({
+  // Keep filtered types listed when none are in range, so the menu shows the filter.
+  const categoryCounts = CATEGORY_ORDER.filter(
+    category =>
+      contextTypes?.includes(category) ||
+      listedItems.some(item => item.category === category)
+  ).map(category => ({
     category,
     count: listedItems.filter(item => item.category === category).length,
   }));

@@ -374,6 +374,8 @@ tests/sentry/api/endpoints/test_organization_attribute_mappings.py          @get
 
 /src/sentry/issue_detection/                                             @getsentry/issue-detection-backend
 /tests/sentry/issue_detection/                                           @getsentry/issue-detection-backend
+/src/sentry/anomaly_detection/                                           @getsentry/issue-detection-backend
+/tests/sentry/anomaly_detection/                                         @getsentry/issue-detection-backend
 
 /static/app/components/events/eventStatisticalDetector/                     @getsentry/data-browsing @getsentry/profiling
 
@@ -671,6 +673,11 @@ tests/sentry/api/endpoints/test_organization_attribute_mappings.py          @get
 /src/sentry/auth/deprecated_scope_translation.py            @getsentry/owners-api @getsentry/security @getsentry/foundations @getsentry/owners-auth
 /tests/sentry/auth/test_deprecated_scope_translation.py     @getsentry/owners-api @getsentry/security @getsentry/foundations @getsentry/owners-auth
 /static/app/views/settings/account/granularPermissionSelection.tsx  @getsentry/owners-api
+
+# Service accounts
+/src/sentry/service_accounts/                               @getsentry/owners-api
+/tests/sentry/service_accounts/                             @getsentry/owners-api
+/static/app/views/settings/organizationServiceAccounts/     @getsentry/owners-api
 ## End of APIs
 
 

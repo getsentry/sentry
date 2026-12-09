@@ -240,7 +240,11 @@ describe('GlobalModal', () => {
     );
 
     await userEvent.click(screen.getByRole('button', {name: 'Option One'}));
-    expect(screen.getByRole('option', {name: 'Option One'})).toBeInTheDocument();
+    // CompactSelect moves focus into the list on the next animation frame. An
+    // Escape pressed before that lands on the trigger and closes the modal.
+    await waitFor(() =>
+      expect(screen.getByRole('option', {name: 'Option One'})).toHaveFocus()
+    );
 
     // Press ESC — should close the dropdown, NOT the modal
     await userEvent.keyboard('{Escape}');

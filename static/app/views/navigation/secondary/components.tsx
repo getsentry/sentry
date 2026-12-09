@@ -75,7 +75,6 @@ import {isPrimaryNavigationLinkActive} from 'sentry/views/navigation/primary/com
 import {usePrimaryNavigation} from 'sentry/views/navigation/primaryNavigationContext';
 import {useSecondaryNavigation} from 'sentry/views/navigation/secondaryNavigationContext';
 import {useSettingsNavigation} from 'sentry/views/navigation/useSettingsNavigation';
-import {useSettingsV3} from 'sentry/views/settings/useSettingsV3';
 
 import {
   isPreviewNavigationClick,
@@ -88,7 +87,7 @@ import {useSecondaryNavigationToggle} from './useSecondaryNavigationToggle';
 
 const MotionContainer = motion.create(Container);
 const LEADING_SLOT_SIZE = '24px';
-/** With settings-v3, the padding from the panel edge to the link backgrounds, shared by the header and body. */
+/** The padding from the panel edge to the link backgrounds, shared by the header and body. */
 const PANEL_PADDING_X = 'xs';
 /** The padding from a link's background to its content, shared by link rows and the header title. */
 const ITEM_PADDING_X = 'md';
@@ -314,7 +313,7 @@ interface SecondaryNavigationItemProps extends Omit<LinkProps, 'ref' | 'to'> {
    */
   end?: boolean;
   isActive?: boolean;
-  /** Content centered in a reserved 24px by 24px slot, including when empty, when settings-v3 is enabled. */
+  /** Content centered in a reserved 24px by 24px slot, including when empty. */
   leadingItems?: ReactNode;
   trailingItems?: ReactNode;
 }
@@ -325,7 +324,6 @@ interface SecondaryNavigationHeaderProps {
 
 function SecondaryNavigationHeader(props: SecondaryNavigationHeaderProps) {
   const {layout} = usePrimaryNavigation();
-  const settingsV3 = useSettingsV3();
   const isMobile = layout === 'mobile';
   const preview = useSecondaryNavigationPreview();
 
@@ -339,7 +337,7 @@ function SecondaryNavigationHeader(props: SecondaryNavigationHeaderProps) {
       align="center"
       borderBottomColor="primary"
       height={`${PRIMARY_HEADER_HEIGHT}px`}
-      padding={isMobile ? 'md lg' : settingsV3 ? `0 ${PANEL_PADDING_X}` : '0 sm'}
+      padding={isMobile ? 'md lg' : `0 ${PANEL_PADDING_X}`}
     >
       {props.children}
       <SecondaryNavigationToggle />
@@ -348,20 +346,13 @@ function SecondaryNavigationHeader(props: SecondaryNavigationHeaderProps) {
 }
 
 function SecondaryNavigationHeaderTitle({children}: {children: ReactNode}) {
-  const {layout} = usePrimaryNavigation();
-  const settingsV3 = useSettingsV3();
-
-  // Without settings-v3, mobile links have no body padding, so the title drops
-  // its own to stay aligned with them.
-  const paddingX = settingsV3 ? ITEM_PADDING_X : layout === 'mobile' ? undefined : 'lg';
-
   return (
     <Flex
       align="center"
       height="32px"
       minWidth="0"
-      paddingLeft={paddingX}
-      paddingRight={paddingX}
+      paddingLeft={ITEM_PADDING_X}
+      paddingRight={ITEM_PADDING_X}
     >
       <Text size="md" bold ellipsis>
         {children}
@@ -406,8 +397,6 @@ type SecondaryNavigationBodyProps =
   | {tabs: ReadonlyArray<SecondaryNavigationTab | false>; children?: never};
 
 function SecondaryNavigationBody(props: SecondaryNavigationBodyProps) {
-  const {layout} = usePrimaryNavigation();
-  const settingsV3 = useSettingsV3();
   const preview = useSecondaryNavigationPreview();
   const tabs = props.tabs?.filter(tab => tab !== false);
 
@@ -423,13 +412,7 @@ function SecondaryNavigationBody(props: SecondaryNavigationBodyProps) {
     <Container
       overflow="auto"
       overscrollBehavior="contain"
-      padding={
-        settingsV3
-          ? `md ${PANEL_PADDING_X}`
-          : layout === 'mobile'
-            ? '0 0 md 0'
-            : undefined
-      }
+      padding={`md ${PANEL_PADDING_X}`}
     >
       {tabs
         ? tabs.map(({id, content}, index) => (
@@ -466,90 +449,57 @@ function SecondaryNavigationRow(props: ComponentProps<typeof Grid>) {
 }
 
 function SectionTitle(props: SectionTitleProps) {
-  const settingsV3 = useSettingsV3();
   // The leading slot and padding match `SecondaryNavigation.Link`, so the
   // chevron and title line up with the leading slot and label of each link.
-  if (settingsV3) {
-    const content = (
-      <Fragment>
-        <SecondaryNavigationLeadingSlot>
-          {props.canCollapse ? (
-            <IconChevron direction={props.isCollapsed ? 'right' : 'down'} size="md" />
-          ) : null}
-        </SecondaryNavigationLeadingSlot>
-        <Container minWidth="0" width="100%">
-          <Text as="div" bold ellipsis align="left" density="fixed">
-            {props.children}
-          </Text>
-        </Container>
-      </Fragment>
-    );
+  const content = (
+    <Fragment>
+      <SecondaryNavigationLeadingSlot>
+        {props.canCollapse ? (
+          <IconChevron
+            direction={props.isCollapsed ? 'right' : 'down'}
+            size="md"
+            aria-hidden="true"
+          />
+        ) : null}
+      </SecondaryNavigationLeadingSlot>
+      <Container minWidth="0" width="100%">
+        <Text as="div" bold ellipsis align="left" density="fixed">
+          {props.children}
+        </Text>
+      </Container>
+    </Fragment>
+  );
 
-    if (!props.canCollapse) {
-      return (
-        <SecondaryNavigationRow width="100%" padding="0 xs 0 md" radius="0">
-          {content}
-        </SecondaryNavigationRow>
-      );
-    }
-
+  if (!props.canCollapse) {
     return (
-      <Flex width="100%" padding="0" height="32px" justify="start">
-        {flexProps => (
-          <Button
-            {...flexProps}
-            size="sm"
-            variant="transparent"
-            aria-expanded={!props.isCollapsed}
-            onClick={() => props.setIsCollapsed(!props.isCollapsed)}
-          >
-            <SecondaryNavigationRow
-              width="100%"
-              flex="1"
-              minWidth="0"
-              justifyItems="start"
-              radius="0"
-            >
-              {content}
-            </SecondaryNavigationRow>
-          </Button>
-        )}
-      </Flex>
-    );
-  }
-
-  if (props.canCollapse) {
-    return (
-      <Grid columns="1fr auto" align="center" width="100%" padding="sm lg">
-        {p => (
-          <Button
-            {...p}
-            size="sm"
-            variant="transparent"
-            onClick={() => props.setIsCollapsed(!props.isCollapsed)}
-          >
-            <Text bold ellipsis align="left">
-              {props.children}
-            </Text>
-            <Flex align="center" flexShrink={0} aria-hidden="true">
-              <IconChevron
-                direction={props.isCollapsed ? 'down' : 'up'}
-                size="xs"
-                variant="muted"
-              />
-            </Flex>
-          </Button>
-        )}
-      </Grid>
+      <SecondaryNavigationRow width="100%" padding="0 xs 0 md" radius="0">
+        {content}
+      </SecondaryNavigationRow>
     );
   }
 
   return (
-    <Grid columns="1fr auto" align="center" width="100%" padding="sm lg">
-      <Text bold ellipsis align="left">
-        {props.children}
-      </Text>
-    </Grid>
+    <Flex width="100%" padding="0" height="32px" justify="start">
+      {flexProps => (
+        <Button
+          {...flexProps}
+          size="sm"
+          variant="transparent"
+          aria-expanded={!props.isCollapsed}
+          onClick={() => props.setIsCollapsed(!props.isCollapsed)}
+        >
+          <SecondaryNavigationRow
+            width="100%"
+            flex="1"
+            minWidth="0"
+            justifyItems="start"
+            radius="0"
+          >
+            {content}
+          </SecondaryNavigationRow>
+        </Button>
+      )}
+    </Flex>
   );
 }
 
@@ -563,7 +513,6 @@ interface SecondaryNavigationSectionProps {
 }
 
 function SecondaryNavigationSection(props: SecondaryNavigationSectionProps) {
-  const settingsV3 = useSettingsV3();
   const {layout} = usePrimaryNavigation();
   const [isCollapsedState, setIsCollapsedState] = useLocalStorageState(
     `secondary-nav-section-${props.id}-collapsed`,
@@ -574,7 +523,7 @@ function SecondaryNavigationSection(props: SecondaryNavigationSectionProps) {
   const isCollapsed = canCollapse ? isCollapsedState : false;
 
   return (
-    <Container padding={settingsV3 ? '0' : 'md sm'} data-nav-section>
+    <Container data-nav-section>
       {props.title && !isPreview ? (
         <SectionTitle
           canCollapse={canCollapse}
@@ -604,7 +553,6 @@ function SecondaryNavigationLink({
   onClick,
   ...linkProps
 }: SecondaryNavigationItemProps) {
-  const settingsV3 = useSettingsV3();
   const organization = useOrganization({allowNull: true});
   const location = useLocation();
   const activeToList = Array.isArray(activeTo) ? activeTo : [activeTo];
@@ -654,18 +602,6 @@ function SecondaryNavigationLink({
     },
   };
 
-  if (!settingsV3) {
-    return (
-      <LegacySidebarNavigationLink {...sharedLinkProps}>
-        {leadingItems}
-        <Text ellipsis variant="inherit">
-          {children}
-        </Text>
-        {trailingItems}
-      </LegacySidebarNavigationLink>
-    );
-  }
-
   return (
     <SecondaryNavigationRow>
       {gridProps => (
@@ -708,7 +644,6 @@ function SecondaryNavigationLeadingSlot(props: SecondaryNavigationLeadingSlotPro
 }
 
 function SecondaryNavigationSeparator() {
-  const settingsV3 = useSettingsV3();
   const isPreview = useSecondaryNavigationPreview() !== null;
 
   // Preview sections have no titles to indent under, so the separator spans the
@@ -721,20 +656,12 @@ function SecondaryNavigationSeparator() {
     );
   }
 
-  if (settingsV3) {
-    return (
-      <SecondaryNavigationRow height="auto" padding="md" radius="0">
-        <Container column="2" minWidth="0">
-          <Separator orientation="horizontal" borderColor="secondary" />
-        </Container>
-      </SecondaryNavigationRow>
-    );
-  }
-
   return (
-    <Container padding="0 xl">
-      <Separator orientation="horizontal" borderColor="secondary" />
-    </Container>
+    <SecondaryNavigationRow height="auto" padding="md" radius="0">
+      <Container column="2" minWidth="0">
+        <Separator orientation="horizontal" borderColor="secondary" />
+      </Container>
+    </SecondaryNavigationRow>
   );
 }
 
@@ -771,7 +698,6 @@ interface CollapsibleProps {
 }
 
 function Collapsible(props: CollapsibleProps) {
-  const settingsV3 = useSettingsV3();
   if (props.disabled) {
     return props.children;
   }
@@ -791,9 +717,8 @@ function Collapsible(props: CollapsibleProps) {
               // Let focus rings and other content extend beyond the expanded section.
               // Animating `overflow` too gives it a motion value, which transitionEnd
               // needs in order to update the DOM after a collapse and reopen.
-              ...(settingsV3
-                ? {overflow: 'hidden', transitionEnd: {overflow: 'visible'}}
-                : {}),
+              overflow: 'hidden',
+              transitionEnd: {overflow: 'visible'},
             },
           }}
           initial="collapsed"
@@ -1010,7 +935,6 @@ function SecondaryNavigationReorderableLink({
   trailingItems,
   onNavigate,
 }: SecondaryNavigationReorderableLinkProps) {
-  const settingsV3 = useSettingsV3();
   const organization = useOrganization();
   const location = useLocation();
   const activeToList = Array.isArray(activeTo) ? activeTo : [activeTo];
@@ -1060,21 +984,6 @@ function SecondaryNavigationReorderableLink({
     onClick: handleClick,
   };
 
-  if (!settingsV3) {
-    return (
-      <Fragment>
-        <LegacyStyledReorderableLink {...sharedProps} layout="sidebar">
-          <Flex justify="center" align="center" data-reorderable-handle-slot>
-            {icon}
-          </Flex>
-          {children}
-          {trailingItems}
-        </LegacyStyledReorderableLink>
-        <GrabHandle />
-      </Fragment>
-    );
-  }
-
   const content = (
     <Fragment>
       <Flex
@@ -1111,76 +1020,35 @@ function SecondaryNavigationReorderableLink({
 }
 
 function GrabHandle() {
-  const settingsV3 = useSettingsV3();
   const {attributes, isDragging, listeners, setActivatorNodeRef} =
     useReorderableItemContext();
 
-  if (settingsV3) {
-    return (
-      <Flex
-        align="center"
-        padding={`0 ${ITEM_PADDING_X}`}
-        position="absolute"
-        inset="0"
-        pointerEvents="none"
-      >
-        <SecondaryNavigationLeadingSlot>
-          <Flex width="18px" height="18px" justify="center" align="center">
-            {flexProps => (
-              <GrabHandleAnimation
-                {...mergeProps(flexProps, listeners, attributes)}
-                aria-label={t('Drag to reorder')}
-                data-drag-icon
-                ref={setActivatorNodeRef}
-                style={{cursor: isDragging ? 'grabbing' : 'grab'}}
-              >
-                <IconGrabbable variant="muted" aria-hidden="true" />
-              </GrabHandleAnimation>
-            )}
-          </Flex>
-        </SecondaryNavigationLeadingSlot>
-      </Flex>
-    );
-  }
-
   return (
     <Flex
-      radius="xs"
-      width="18px"
-      height="18px"
-      justify="center"
       align="center"
+      padding={`0 ${ITEM_PADDING_X}`}
       position="absolute"
-      top="50%"
+      inset="0"
+      pointerEvents="none"
     >
-      {p => (
-        <LegacyGrabHandleAnimation
-          {...mergeProps(p, listeners, attributes)}
-          aria-label={t('Drag to reorder')}
-          data-drag-icon
-          ref={setActivatorNodeRef}
-          style={{cursor: isDragging ? 'grabbing' : 'grab'}}
-        >
-          <IconGrabbable variant="muted" aria-hidden="true" />
-        </LegacyGrabHandleAnimation>
-      )}
+      <SecondaryNavigationLeadingSlot>
+        <Flex width="18px" height="18px" justify="center" align="center">
+          {flexProps => (
+            <GrabHandleAnimation
+              {...mergeProps(flexProps, listeners, attributes)}
+              aria-label={t('Drag to reorder')}
+              data-drag-icon
+              ref={setActivatorNodeRef}
+              style={{cursor: isDragging ? 'grabbing' : 'grab'}}
+            >
+              <IconGrabbable variant="muted" aria-hidden="true" />
+            </GrabHandleAnimation>
+          )}
+        </Flex>
+      </SecondaryNavigationLeadingSlot>
     </Flex>
   );
 }
-
-const LegacyGrabHandleAnimation = styled('div')`
-  pointer-events: none;
-  opacity: 0;
-  z-index: 1;
-  /* Overlay the project icon, which sits at the link's left padding. */
-  left: ${p => p.theme.space.lg};
-  transition: opacity ${p => p.theme.motion.smooth.moderate};
-  transform: translateY(-50%);
-
-  &:focus-visible {
-    ${p => p.theme.focusRing()}
-  }
-`;
 
 const GrabHandleAnimation = styled('div')`
   pointer-events: none;
@@ -1290,55 +1158,6 @@ const StyledReorderableLink = styled(Link, {
   }
 `;
 
-const LegacyStyledReorderableLink = styled(Link, {
-  shouldForwardProp: prop => prop !== 'layout',
-})<{layout: 'mobile' | 'sidebar'}>`
-  display: flex;
-  gap: ${p => p.theme.space.sm};
-  justify-content: center;
-  align-items: center;
-  position: relative;
-  color: ${p => p.theme.tokens.interactive.link.neutral.rest};
-  /* We need to cap the height at sm size as some items like the reorderable link with icons
-   * will otherwise cause the links to be taller, visually standing out when they are laid out in a list */
-  height: ${p => p.theme.form.sm.height};
-  padding: ${p => `${p.theme.space.md} ${p.theme.space.lg}`};
-  border-radius: ${p => p.theme.radius.md};
-  border: 1px solid transparent;
-  cursor: pointer;
-  user-select: none;
-
-  &:focus-visible {
-    ${p => p.theme.focusRing()}
-  }
-
-  &:hover {
-    color: ${p => p.theme.tokens.interactive.link.neutral.hover};
-    background-color: ${p =>
-      p.theme.tokens.interactive.transparent.neutral.background.hover};
-    border-color: ${p => p.theme.tokens.border.transparent.neutral.muted};
-  }
-
-  &:active {
-    color: ${p => p.theme.tokens.content.primary};
-    border: 1px solid ${p => p.theme.tokens.interactive.transparent.accent.border};
-    background-color: ${p =>
-      p.theme.tokens.interactive.transparent.accent.background.active};
-  }
-
-  &[aria-current='page'] {
-    background-color: ${p =>
-      p.theme.tokens.interactive.transparent.accent.selected.background.rest};
-    border-color: ${p => p.theme.tokens.border.transparent.accent.muted};
-    color: ${p => p.theme.tokens.content.primary};
-
-    &:hover {
-      background-color: ${p =>
-        p.theme.tokens.interactive.transparent.accent.selected.background.hover};
-    }
-  }
-`;
-
 const SidebarNavigationLink = styled(Link)`
   color: ${p => p.theme.tokens.interactive.link.neutral.rest};
   border: 0;
@@ -1382,47 +1201,6 @@ const SidebarNavigationLink = styled(Link)`
 
     &:hover {
       background-color: ${p => p.theme.tokens.interactive.transparent.accent.selected.background.hover};
-    }
-  }
-`;
-
-const LegacySidebarNavigationLink = styled(Link)`
-  display: flex;
-  gap: ${p => p.theme.space.sm};
-  justify-content: center;
-  align-items: center;
-  position: relative;
-  color: ${p => p.theme.tokens.interactive.link.neutral.rest};
-  /* We need to cap the height at sm size as some items like the reorderable link with icons
-   * will otherwise cause the links to be taller, visually standing out when they are laid out in a list */
-  height: ${p => p.theme.form.sm.height};
-  padding: ${p => `${p.theme.space.md} ${p.theme.space.lg}`};
-  border-radius: ${p => p.theme.radius.md};
-  border: 1px solid transparent;
-
-  &:hover {
-    color: ${p => p.theme.tokens.interactive.link.neutral.hover};
-    background-color: ${p =>
-      p.theme.tokens.interactive.transparent.neutral.background.hover};
-    border-color: ${p => p.theme.tokens.border.transparent.neutral.muted};
-  }
-
-  &:active {
-    color: ${p => p.theme.tokens.content.primary};
-    border: 1px solid ${p => p.theme.tokens.interactive.transparent.accent.border};
-    background-color: ${p =>
-      p.theme.tokens.interactive.transparent.accent.background.active};
-  }
-
-  &[aria-current='page'] {
-    background-color: ${p =>
-      p.theme.tokens.interactive.transparent.accent.selected.background.rest};
-    border-color: ${p => p.theme.tokens.border.transparent.accent.muted};
-    color: ${p => p.theme.tokens.content.primary};
-
-    &:hover {
-      background-color: ${p =>
-        p.theme.tokens.interactive.transparent.accent.selected.background.hover};
     }
   }
 `;

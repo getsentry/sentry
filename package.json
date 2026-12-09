@@ -99,6 +99,7 @@
     "@sentry/decision-model-linter": "0.2.0",
     "@tanstack/eslint-plugin-query": "5.101.4",
     "@types/gettext-parser": "8.0.0",
+    "@types/grecaptcha": "^3.0.9",
     "@types/node": "26.6.4",
     "eslint": "10.8.0",
     "eslint-import-resolver-typescript": "4.4.5",
