@@ -1,46 +1,17 @@
-import {Fragment} from 'react';
-
 import {Link} from '@sentry/scraps/link';
 
 import {Placeholder} from 'sentry/components/placeholder';
 import {t} from 'sentry/locale';
-import type {Event} from 'sentry/types/event';
-import type {Group} from 'sentry/types/group';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 import type {GroupIntegrationIssueResult} from './hooks/types';
-import {useGroupExternalIssues} from './hooks/useGroupExternalIssues';
-import {InlineIssueTrackerActions} from './issueTrackerActions';
 import {LinkedIssueRows} from './linkedIssueRows';
-
-interface ExternalIssueListProps {
-  event: Event;
-  group: Group;
-}
-
-interface ExternalIssueListContentProps extends GroupIntegrationIssueResult {
-  showInlineIssueTrackerActions?: boolean;
-}
-
-export function ExternalIssueList({group, event}: ExternalIssueListProps) {
-  const externalIssueData = useGroupExternalIssues({group, event});
-
-  return (
-    <ExternalIssueListContent
-      integrations={externalIssueData.integrations}
-      isLoading={externalIssueData.isLoading}
-      linkedIssues={externalIssueData.linkedIssues}
-      showInlineIssueTrackerActions
-    />
-  );
-}
 
 export function ExternalIssueListContent({
   integrations,
   isLoading,
   linkedIssues,
-  showInlineIssueTrackerActions,
-}: ExternalIssueListContentProps) {
+}: GroupIntegrationIssueResult) {
   const organization = useOrganization();
 
   if (isLoading) {
@@ -56,15 +27,5 @@ export function ExternalIssueListContent({
     );
   }
 
-  const showIssueTrackerActions =
-    Boolean(showInlineIssueTrackerActions) && integrations.length > 0;
-
-  return (
-    <Fragment>
-      {linkedIssues.length > 0 && <LinkedIssueRows linkedIssues={linkedIssues} />}
-      {showIssueTrackerActions && (
-        <InlineIssueTrackerActions integrations={integrations} />
-      )}
-    </Fragment>
-  );
+  return linkedIssues.length > 0 ? <LinkedIssueRows linkedIssues={linkedIssues} /> : null;
 }
