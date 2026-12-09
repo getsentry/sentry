@@ -1,4 +1,4 @@
-import {Fragment, useState, type ReactNode} from 'react';
+import {Fragment, useMemo, useState, type ReactNode} from 'react';
 import {parseAsStringLiteral, useQueryStates} from 'nuqs';
 
 import {Badge} from '@sentry/scraps/badge';
@@ -8,8 +8,16 @@ import {SegmentedControl} from '@sentry/scraps/segmentedControl';
 import {Tabs} from '@sentry/scraps/tabs';
 import {Text} from '@sentry/scraps/text';
 
-import type {AnnotationKind} from 'sentry/components/charts/annotations/types';
+import {
+  annotationKindOf,
+  totalAnnotationCount,
+} from 'sentry/components/charts/annotations/kinds';
+import type {
+  AnnotationCategory,
+  AnnotationKind,
+} from 'sentry/components/charts/annotations/types';
 import {useAnnotationItems} from 'sentry/components/charts/annotations/useAnnotationItems';
+import {useAnnotationStats} from 'sentry/components/charts/annotations/useAnnotationStats';
 import {DroppedDataPanel} from 'sentry/components/droppedData/drawer/droppedDataPanel';
 import {
   droppedAndFilteredLabel,
@@ -38,6 +46,8 @@ const CHART_CONTEXT_TABS = ['dropped-data', 'annotations'] as const;
 
 type ChartContextTab = (typeof CHART_CONTEXT_TABS)[number];
 
+const NO_ANNOTATION_KINDS: readonly AnnotationKind[] = [];
+
 export interface ChartContextDrawerTarget {
   focus?: TimeRange;
   tab?: ChartContextTab;
@@ -59,7 +69,7 @@ export function ChartContextDrawer({
   interval,
   projects,
   source,
-  annotationKinds = [],
+  annotationKinds = NO_ANNOTATION_KINDS,
   onAskSeer,
   showAnnotationTabs = false,
 }: ChartContextDrawerProps) {
@@ -81,6 +91,15 @@ export function ChartContextDrawer({
     enabled: showAnnotationTabs,
   });
   const annotationItems = annotationKinds.flatMap(kind => itemsByKind[kind] ?? []);
+  const stats = useAnnotationStats({dataset, interval, enabled: showAnnotationTabs});
+  const {annotationCounts, pinnedAnnotations} = useMemo(() => {
+    const isShown = ({category}: {category: AnnotationCategory}) =>
+      annotationKinds.includes(annotationKindOf(category));
+    return {
+      annotationCounts: stats?.counts.filter(isShown) ?? [],
+      pinnedAnnotations: stats?.pinned.filter(isShown) ?? [],
+    };
+  }, [stats, annotationKinds]);
 
   const scopeControl =
     tab === 'dropped-data' ? (
@@ -134,10 +153,12 @@ export function ChartContextDrawer({
     {
       key: 'annotations',
       label: t('Annotations'),
-      badge: annotationItems.length,
+      badge: totalAnnotationCount(annotationCounts),
       panel: (
         <AnnotationsPanel
           items={annotationItems}
+          counts={annotationCounts}
+          pinned={pinnedAnnotations}
           dataset={dataset}
           interval={interval}
           source={source}

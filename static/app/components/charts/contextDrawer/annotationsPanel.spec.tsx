@@ -38,6 +38,14 @@ function change(id: string, start = 0, pinned = false): AnnotationItem {
   return {id, kind: 'timeseriesAnnotation', category: 'custom', start, title: id, pinned};
 }
 
+function annotations(items: AnnotationItem[]) {
+  return {
+    items,
+    counts: items.map(({category, start}) => ({category, start, count: 1})),
+    pinned: items.filter(item => item.pinned),
+  };
+}
+
 function setSixHourRange() {
   PageFiltersStore.onInitializeUrlState(
     PageFiltersFixture({
@@ -70,7 +78,7 @@ describe('AnnotationsPanel', () => {
         dataset={DiscoverDatasets.SPANS}
         interval="1h"
         source="explore"
-        items={[
+        {...annotations([
           release,
           {
             id: 'flag:1',
@@ -81,7 +89,7 @@ describe('AnnotationsPanel', () => {
             description: 'Roll out to 10% of users',
           },
           {...change('Delayed ingestion'), description: 'Delayed ingestion'},
-        ]}
+        ])}
       />,
       {organization}
     );
@@ -97,13 +105,29 @@ describe('AnnotationsPanel', () => {
     expect(screen.getByText('Delayed ingestion')).toBeInTheDocument();
   });
 
+  it('counts annotations from the stats, not the listed rows', () => {
+    render(
+      <AnnotationsPanel
+        dataset={DiscoverDatasets.SPANS}
+        interval="1h"
+        source="explore"
+        items={[release]}
+        counts={[{category: 'release', start: 0, count: 5}]}
+        pinned={[]}
+      />,
+      {organization}
+    );
+
+    expect(screen.getByRole('heading', {name: '5 annotations'})).toBeInTheDocument();
+  });
+
   it('marks pinned annotations with a pin', () => {
     render(
       <AnnotationsPanel
         dataset={DiscoverDatasets.SPANS}
         interval="1h"
         source="explore"
-        items={[change('pinned', 0, true), change('unpinned')]}
+        {...annotations([change('pinned', 0, true), change('unpinned')])}
       />
     );
 
@@ -126,7 +150,7 @@ describe('AnnotationsPanel', () => {
         dataset={DiscoverDatasets.SPANS}
         interval="1h"
         source="explore"
-        items={items}
+        {...annotations(items)}
       />
     );
 
@@ -159,7 +183,7 @@ describe('AnnotationsPanel', () => {
         dataset={DiscoverDatasets.SPANS}
         interval="1h"
         source="explore"
-        items={[release, change('deploy'), change('rollback')]}
+        {...annotations([release, change('deploy'), change('rollback')])}
       />
     );
 
@@ -181,11 +205,11 @@ describe('AnnotationsPanel', () => {
         dataset={DiscoverDatasets.SPANS}
         interval="1h"
         source="explore"
-        items={[
+        {...annotations([
           release,
           change('deploy'),
           {...change('outage'), category: 'infrastructure_change'},
-        ]}
+        ])}
       />,
       {initialRouterConfig: {location: {pathname: '/', query: {contextTypes: 'release'}}}}
     );
@@ -203,7 +227,7 @@ describe('AnnotationsPanel', () => {
         dataset={DiscoverDatasets.SPANS}
         interval="1h"
         source="explore"
-        items={[release]}
+        {...annotations([release])}
       />,
       {initialRouterConfig: {location: {pathname: '/', query: {contextTypes: 'custom'}}}}
     );
@@ -222,13 +246,13 @@ describe('AnnotationsPanel', () => {
         dataset={DiscoverDatasets.SPANS}
         interval="1h"
         source="explore"
-        items={[
+        {...annotations([
           change('deploy', Date.parse('2026-01-01T02:10:00Z')),
           {
             ...change('outage', Date.parse('2026-01-01T04:00:00Z')),
             category: 'infrastructure_change',
           },
-        ]}
+        ])}
       />,
       {
         initialRouterConfig: {
@@ -254,10 +278,10 @@ describe('AnnotationsPanel', () => {
         dataset={DiscoverDatasets.SPANS}
         interval="1h"
         source="explore"
-        items={[
+        {...annotations([
           change('inside', Date.parse('2026-01-01T02:10:00Z')),
           change('outside', Date.parse('2026-01-01T04:00:00Z')),
-        ]}
+        ])}
       />,
       {initialRouterConfig: {location: selectedStretch}}
     );
@@ -281,14 +305,14 @@ describe('AnnotationsPanel', () => {
         dataset={DiscoverDatasets.SPANS}
         interval="1h"
         source="explore"
-        items={[
+        {...annotations([
           change('deploy', Date.parse('2026-01-01T02:10:00Z')),
           change('rollback', Date.parse('2026-01-01T02:20:00Z')),
           {
             ...change('outage', Date.parse('2026-01-01T04:00:00Z')),
             category: 'infrastructure_change',
           },
-        ]}
+        ])}
       />,
       {initialRouterConfig: {location: selectedStretch}}
     );
@@ -309,7 +333,10 @@ describe('AnnotationsPanel', () => {
         dataset={DiscoverDatasets.SPANS}
         interval="1h"
         source="explore"
-        items={[change('outage', Date.now() - 60 * 60 * 1000, true), change('deploy')]}
+        {...annotations([
+          change('outage', Date.now() - 60 * 60 * 1000, true),
+          change('deploy'),
+        ])}
       />
     );
 
@@ -325,10 +352,10 @@ describe('AnnotationsPanel', () => {
         dataset={DiscoverDatasets.SPANS}
         interval="1h"
         source="explore"
-        items={[
+        {...annotations([
           {...change('flag'), category: 'feature_flag_change'},
           {...change('filter'), category: 'inbound_filter_change'},
-        ]}
+        ])}
       />
     );
 
@@ -351,7 +378,7 @@ describe('AnnotationsPanel', () => {
         dataset={DiscoverDatasets.SPANS}
         interval="1h"
         source="explore"
-        items={[
+        {...annotations([
           change('deploy', 2),
           {
             id: 'release:frontend@1.2.0',
@@ -360,7 +387,7 @@ describe('AnnotationsPanel', () => {
             start: 1,
             title: 'frontend@1.2.0',
           },
-        ]}
+        ])}
       />
     );
 
@@ -393,10 +420,10 @@ describe('AnnotationsPanel', () => {
         dataset={DiscoverDatasets.SPANS}
         interval="1h"
         source="explore"
-        items={[
+        {...annotations([
           change('inside', Date.parse('2026-01-01T02:30:00Z')),
           change('outside', Date.parse('2026-01-01T04:00:00Z')),
-        ]}
+        ])}
       />
     );
 
@@ -487,7 +514,7 @@ describe('AnnotationsPanel', () => {
         dataset={DiscoverDatasets.SPANS}
         interval="1h"
         source="explore"
-        items={[]}
+        {...annotations([])}
       />
     );
 
