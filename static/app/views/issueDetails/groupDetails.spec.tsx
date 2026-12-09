@@ -62,12 +62,7 @@ describe('groupDetails', () => {
   ) => {
     // Add project id to the url to skip over the _allp redirect
     setWindowLocation(`http://localhost/?project=${group.project.id}`);
-    return render(
-      <GroupDetails>
-        <MockComponent />
-      </GroupDetails>,
-      {organization, initialRouterConfig: routerConfig}
-    );
+    return render(<GroupDetails />, {organization, initialRouterConfig: routerConfig});
   };
 
   beforeEach(() => {
@@ -644,9 +639,7 @@ describe('groupDetails', () => {
     setWindowLocation(`http://localhost/?project=${group.project.id}`);
     render(
       <DocumentTitleManager>
-        <GroupDetails>
-          <MockComponent />
-        </GroupDetails>
+        <GroupDetails />
       </DocumentTitleManager>,
       {organization: defaultInit.organization, initialRouterConfig}
     );
