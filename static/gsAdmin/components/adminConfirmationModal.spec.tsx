@@ -220,6 +220,71 @@ describe('Admin confirmation modal', () => {
     expect(screen.getByRole('button', {name: 'Confirm'})).toBeDisabled();
   });
 
+  it('keeps confirm button disabled on URL error when content enables it', async () => {
+    render(
+      <AdminConfirmationModal
+        onConfirm={mockOnConfirm}
+        onCancel={mockOnCancel}
+        renderModalSpecificContent={({disableConfirmButton}) => (
+          <button onClick={() => disableConfirmButton(false)}>enable</button>
+        )}
+      >
+        <button>Open Modal</button>
+      </AdminConfirmationModal>
+    );
+
+    await userEvent.click(screen.getByRole('button'));
+    renderGlobalModal();
+
+    await setTicketURL('1invalid');
+    await userEvent.click(screen.getByRole('button', {name: 'enable'}));
+
+    expect(screen.getByRole('button', {name: 'Confirm'})).toBeDisabled();
+  });
+
+  it('keeps confirm button disabled on valid URL when content disables it', async () => {
+    render(
+      <AdminConfirmationModal
+        onConfirm={mockOnConfirm}
+        onCancel={mockOnCancel}
+        renderModalSpecificContent={({disableConfirmButton}) => (
+          <button onClick={() => disableConfirmButton(true)}>disable</button>
+        )}
+      >
+        <button>Open Modal</button>
+      </AdminConfirmationModal>
+    );
+
+    await userEvent.click(screen.getByRole('button'));
+    renderGlobalModal();
+
+    await userEvent.click(screen.getByRole('button', {name: 'disable'}));
+    await setTicketURL('http://www.goodwebsite.com');
+    await userEvent.click(screen.getByRole('textbox', {name: 'Notes'}));
+
+    expect(screen.getByRole('button', {name: 'Confirm'})).toBeDisabled();
+  });
+
+  it('keeps confirm button disabled on valid URL when opened disabled', async () => {
+    render(
+      <AdminConfirmationModal
+        onConfirm={mockOnConfirm}
+        onCancel={mockOnCancel}
+        disableConfirmButton
+      >
+        <button>Open Modal</button>
+      </AdminConfirmationModal>
+    );
+
+    await userEvent.click(screen.getByRole('button'));
+    renderGlobalModal();
+
+    await setTicketURL('http://www.goodwebsite.com');
+    await userEvent.click(screen.getByRole('textbox', {name: 'Notes'}));
+
+    expect(screen.getByRole('button', {name: 'Confirm'})).toBeDisabled();
+  });
+
   it('enables confirm button on valid URL input', async () => {
     render(
       <AdminConfirmationModal onConfirm={mockOnConfirm} onCancel={mockOnCancel}>

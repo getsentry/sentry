@@ -1,4 +1,12 @@
-import {Fragment, isValidElement, useCallback, useEffect, useRef, useState} from 'react';
+import {
+  Fragment,
+  isValidElement,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import {z} from 'zod';
 
 import type {ConfirmMessageRenderProps, OpenConfirmOptions} from '@sentry/scraps/confirm';
@@ -120,6 +128,7 @@ export function AdminConfirmationModal({
             showAuditFields,
             showTicketURL,
           }}
+          initiallyDisabled={props.disableConfirmButton}
           {...renderProps}
         />
       )}
@@ -155,6 +164,7 @@ export const openAdminConfirmModal = ({
           showAuditFields,
           showTicketURL,
         }}
+        initiallyDisabled={opts.disableConfirmButton}
         {...renderProps}
       />
     ),
@@ -169,7 +179,7 @@ type ConfirmMessageProps = ConfirmMessageRenderProps &
     | 'showAuditFields'
     | 'showTicketURL'
     | 'onConfirm'
-  >;
+  > & {initiallyDisabled?: boolean};
 
 function AdminConfirmMessage({
   renderModalSpecificContent,
@@ -181,8 +191,15 @@ function AdminConfirmMessage({
   disableConfirmButton,
   setConfirmCallback,
   onConfirm,
+  initiallyDisabled = false,
 }: ConfirmMessageProps) {
   const [invalidTicketURL, setInvalidTicketURL] = useState(false);
+  const [contentDisabled, setContentDisabled] = useState(initiallyDisabled);
+
+  // Layout effect so a click that blurs an invalid Ticket URL finds Confirm already disabled.
+  useLayoutEffect(() => {
+    disableConfirmButton(contentDisabled || invalidTicketURL);
+  }, [disableConfirmButton, contentDisabled, invalidTicketURL]);
 
   // These values are only read when the user confirms, so they are kept in
   // refs to ensure the registered confirm handler always sees the latest
@@ -228,7 +245,7 @@ function AdminConfirmMessage({
       renderModalSpecificContent({
         confirm,
         close,
-        disableConfirmButton,
+        disableConfirmButton: setContentDisabled,
         // XXX(epurkhiser): This can bit a bit confusing. Since this component
         // is already augmenting the Confirm component, we're actually
         // accepting a different confirmCallback, which accepts the audit
@@ -262,7 +279,6 @@ function AdminConfirmMessage({
               onBlur={(_: any, e: any) => {
                 const isInvalid = !e.target.checkValidity() && e.target.value !== '';
                 setInvalidTicketURL(isInvalid);
-                disableConfirmButton(isInvalid);
               }}
             />
           )}
