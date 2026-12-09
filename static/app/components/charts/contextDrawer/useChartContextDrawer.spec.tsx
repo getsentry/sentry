@@ -17,7 +17,10 @@ import {Button} from '@sentry/scraps/button';
 import {GlobalDrawer} from '@sentry/scraps/drawer';
 import {PictureInPictureProvider} from '@sentry/scraps/pictureInPicture';
 
-import type {TimeseriesAnnotation} from 'sentry/components/charts/annotations/timeseriesAnnotation';
+import type {
+  AnnotationListRow,
+  TimeseriesAnnotation,
+} from 'sentry/components/charts/annotations/timeseriesAnnotation';
 import type {AnnotationKind} from 'sentry/components/charts/annotations/types';
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {trackAnalytics} from 'sentry/utils/analytics';
@@ -761,17 +764,6 @@ describe('useChartContextDrawer', () => {
     beforeEach(() => {
       mockDroppedData(10, '14d');
       MockApiClient.addMockResponse({
-        url: `/organizations/${organization.slug}/releases/stats/`,
-        body: [
-          {date: '2026-11-03T12:00:00Z', version: 'ui@1.0.0'},
-          {date: '2026-11-04T12:00:00Z', version: 'ui@1.1.0'},
-        ],
-      });
-      MockApiClient.addMockResponse({
-        url: `/organizations/${organization.slug}/releases/`,
-        body: [],
-      });
-      MockApiClient.addMockResponse({
         url: `/organizations/${organization.slug}/timeseries-annotations/`,
         body: [
           {
@@ -786,6 +778,7 @@ describe('useChartContextDrawer', () => {
             scope: 'global',
             severity: 'low',
             pinned: false,
+            title: 'new-checkout updated',
             description: "Feature flag 'new-checkout' updated via LaunchDarkly",
             tags: {flag: 'new-checkout', action: 'updated'},
             createdBy: null,
@@ -793,6 +786,18 @@ describe('useChartContextDrawer', () => {
             dateAdded: '2026-11-03T13:00:00Z',
             dateUpdated: '2026-11-03T13:00:00Z',
           } satisfies TimeseriesAnnotation,
+          ...['ui@1.0.0', 'ui@1.1.0'].map((version, index): AnnotationListRow => ({
+            id: String(900 + index),
+            organizationId: '1',
+            annotationType: 'releases',
+            startTimestamp: `2026-11-0${index + 3}T12:00:00Z`,
+            endTimestamp: null,
+            intervalType: 'point',
+            pinned: false,
+            title: version,
+            description: `Release '${version}' created`,
+            dateAdded: `2026-11-0${index + 3}T12:00:00Z`,
+          })),
         ],
       });
     });
@@ -896,7 +901,7 @@ describe('useChartContextDrawer', () => {
         }
       );
 
-      expect(await screen.findByText('new-checkout')).toBeInTheDocument();
+      expect(await screen.findByText('new-checkout updated')).toBeInTheDocument();
 
       rerender(
         <DroppedDataTrigger
@@ -907,7 +912,7 @@ describe('useChartContextDrawer', () => {
       );
 
       await waitFor(() =>
-        expect(screen.queryByText('new-checkout')).not.toBeInTheDocument()
+        expect(screen.queryByText('new-checkout updated')).not.toBeInTheDocument()
       );
       expect(screen.getByRole('heading', {name: '2 annotations'})).toBeInTheDocument();
       expect(

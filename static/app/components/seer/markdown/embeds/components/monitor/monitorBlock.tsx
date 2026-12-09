@@ -107,6 +107,7 @@ function MonitorBlockContent({
   }
 }
 
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
 export default function MonitorBlock({id, name}: EmbedOutput<'monitor'>) {
   const organization = useOrganization();
   const href = makeMonitorDetailsPathname(organization.slug, id);

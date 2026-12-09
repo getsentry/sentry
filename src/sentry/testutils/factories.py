@@ -83,6 +83,7 @@ from sentry.integrations.models.integration_feature import (
     IntegrationFeature,
     IntegrationTypes,
 )
+from sentry.integrations.models.jira_connect_client_key import JiraConnectClientKey
 from sentry.integrations.models.organization_integration import OrganizationIntegration
 from sentry.integrations.models.repository_project_path_config import RepositoryProjectPathConfig
 from sentry.integrations.services.integration import RpcIntegration
@@ -1041,6 +1042,7 @@ class Factories:
         conditions: list[dict[str, object]] | None = None,
         legacy_filter: str | None = None,
         notes: str | None = None,
+        updated_by_id: int | None = None,
     ) -> CustomInboundFilter:
         if conditions is None:
             conditions = [{"type": "release", "value": ["1.*"]}]
@@ -1053,6 +1055,7 @@ class Factories:
             conditions=conditions,
             legacy_filter=legacy_filter,
             notes=notes,
+            updated_by_id=updated_by_id,
         )
 
     @staticmethod
@@ -2497,6 +2500,13 @@ class Factories:
         organization_integration.update(**(oi_params or {}))
 
         return integration
+
+    @staticmethod
+    @assume_test_silo_mode(SiloMode.CONTROL)
+    def create_jira_connect_client_key(
+        integration: Integration, client_key: str
+    ) -> JiraConnectClientKey:
+        return JiraConnectClientKey.objects.create(integration=integration, client_key=client_key)
 
     @staticmethod
     @assume_test_silo_mode(SiloMode.CONTROL)

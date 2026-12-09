@@ -18,6 +18,7 @@ import {useLocation} from 'sentry/utils/useLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useParams} from 'sentry/utils/useParams';
 import {AuthCritter} from 'sentry/views/authV2/authCritter';
+import {getSignupPreviewCaptcha} from 'sentry/views/authV2/authRegister/getSignupPreviewCaptcha';
 import {useAuthPageLoading} from 'sentry/views/authV2/useAuthPageLoading';
 
 import {AccountAuthentication} from './components/accountAuthentication';
@@ -55,6 +56,9 @@ export default function AuthLogin() {
 
   const nextUri = authConfig && 'nextUri' in authConfig ? authConfig.nextUri : undefined;
   const loginConfig = authConfig && !('nextUri' in authConfig) ? authConfig : undefined;
+  const canRegister =
+    loginConfig?.canRegister ||
+    getSignupPreviewCaptcha(loginConfig?.signupCaptcha) !== null;
   const singleOrganizationSlug = loginConfig?.singleOrganizationSlug;
   const isSingleOrganization = useSingleOrganizationLogin({
     organizationSlug: orgSlug,
@@ -282,7 +286,7 @@ export default function AuthLogin() {
                     {organizationAuthenticationContext}
                   </AccountAuthentication.Context>
                 </AccountAuthentication>
-                {loginConfig?.canRegister && (
+                {canRegister && (
                   <Text as="div" align="center" size="sm">
                     {tct('New to Sentry? [register:Create an account]', {
                       register: <Link to="/auth/register/" />,

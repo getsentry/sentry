@@ -135,7 +135,7 @@ describe('CanvasScheduler', () => {
     const drawBeforeFn = jest.fn().mockImplementationOnce(() => {});
     const drawAfterFn = jest.fn();
 
-    const handlerFns = handlers.map(key => [key, jest.fn()]);
+    const handlerFns = handlers.map(key => [key, jest.fn()] as const);
 
     const scheduler = new CanvasScheduler();
 
@@ -143,7 +143,6 @@ describe('CanvasScheduler', () => {
     scheduler.registerAfterFrameCallback(drawAfterFn);
 
     for (const [key, handler] of handlerFns) {
-      // @ts-expect-error register all handlers
       scheduler.on(key, handler);
     }
     scheduler.dispose();

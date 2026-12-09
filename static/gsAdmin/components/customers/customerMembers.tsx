@@ -6,14 +6,14 @@ import {Tag} from '@sentry/scraps/badge';
 import {LinkButton} from '@sentry/scraps/button';
 import {Flex} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
+import {Table} from '@sentry/scraps/table';
 
 import {ResultGrid} from 'sentry/components/resultGrid';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 
 type Props = {orgId: string};
 
 const getRow = (row: any) => [
-  <SimpleTable.RowCell key="name">
+  <Table.RowCell key="name">
     <Flex align="center" gap="md">
       <UserAvatar user={row} size={18} />
       <LinkButton
@@ -31,19 +31,19 @@ const getRow = (row: any) => [
       )}
       {row.pending && <Tag variant="warning">Invite Pending</Tag>}
     </Flex>
-  </SimpleTable.RowCell>,
-  <SimpleTable.RowCell key="role" justify="center">
+  </Table.RowCell>,
+  <Table.RowCell key="role" justify="center">
     {row.roleName}
-  </SimpleTable.RowCell>,
-  <SimpleTable.RowCell key="lastLogin" justify="end">
+  </Table.RowCell>,
+  <Table.RowCell key="lastLogin" justify="end">
     {row.user ? moment(row.user.lastLogin).fromNow() : null}
-  </SimpleTable.RowCell>,
-  <SimpleTable.RowCell key="lastActive" justify="end">
+  </Table.RowCell>,
+  <Table.RowCell key="lastActive" justify="end">
     {row.user?.lastActive ? moment(row.user.lastActive).fromNow() : null}
-  </SimpleTable.RowCell>,
-  <SimpleTable.RowCell key="created" justify="end">
+  </Table.RowCell>,
+  <Table.RowCell key="created" justify="end">
     {moment(row.dateCreated).fromNow()}
-  </SimpleTable.RowCell>,
+  </Table.RowCell>,
 ];
 
 export function CustomerMembers({orgId}: Props) {
