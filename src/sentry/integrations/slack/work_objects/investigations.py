@@ -28,13 +28,8 @@ from sentry.integrations.slack.work_objects.base import (
     text_field,
     users_field,
 )
-from sentry.investigations.models import WorkflowNodeRun, WorkflowRun
-from sentry.investigations.services.workflow_report import notebook_report
-from sentry.investigations.types import (
-    PARTICIPANTS_NODE,
-    InvestigationParticipant,
-    parse_participants_artifact,
-)
+from sentry.investigations.models import WorkflowRun
+from sentry.investigations.services.workflow_report import get_participants, notebook_report
 from sentry.models.groupopenperiod import GroupOpenPeriod
 from sentry.models.organization import Organization
 from sentry.notebooks.access import has_notebooks_access
@@ -104,17 +99,6 @@ def _latest_workflow(notebook: Notebook) -> tuple[NotebookWorkflowRun | None, Wo
         organization_id=notebook.organization_id, uuid=binding.run_id
     )
     return binding, run
-
-
-def get_participants(run: WorkflowRun | None) -> list[InvestigationParticipant]:
-    """The people Seer found to tag for the run, strongest match first."""
-    if run is None:
-        return []
-    outputs = WorkflowNodeRun.objects.filter(
-        run_id=run.id, checkpoint__node_id=PARTICIPANTS_NODE, checkpoint__status="succeeded"
-    ).values_list("checkpoint__state__output", flat=True)[:1]
-    artifact = parse_participants_artifact(next(iter(outputs), None))
-    return artifact["participants"] if artifact else []
 
 
 def get_status(*, notebook: Notebook, run: WorkflowRun | None) -> str:
@@ -368,7 +352,9 @@ def build_investigation_details(
         fields=IncidentEntityFields(
             status=EntityStringField(value=status, tag_color=STATUS_COLORS[status]),
             date_created=EntityTimestampField(value=int(notebook.date_added.timestamp())),
-            description=EntityStringField(value=description) if description else None,
+            description=EntityStringField(value=description, format="markdown")
+            if description
+            else None,
         ),
         custom_fields=[
             text_field(

@@ -6,11 +6,11 @@ from django.test import override_settings
 from django.urls import reverse
 
 from sentry.integrations.linear.client import LINEAR_TOKEN_URL
-from sentry.integrations.supabase.client import SUPABASE
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.silo import cell_silo_test
 from sentry.viewer_context import Actor, ActorType, ViewerContext, encode_viewer_context
+from tests.sentry.integrations.seer_context.test_base import CLIENT_SECRET, SPECS
 
 VIEWER_CONTEXT_SECRET = "test-seer-api-shared-secret-thirty-two-bytes!"
 TEST_FERNET_KEY = Fernet.generate_key().decode("utf-8")
@@ -244,8 +244,7 @@ class TestOrganizationSeerMonitoringIdentityToken(SeerMonitoringProviderEndpoint
     SEER_GHE_ENCRYPT_KEY=TEST_FERNET_KEY,
     LINEAR_CLIENT_ID="sentry-app-id",
     LINEAR_CLIENT_SECRET="sentry-app-secret",
-    SUPABASE_FOR_SEER_CLIENT_ID="sentry-app-id",
-    SUPABASE_FOR_SEER_CLIENT_SECRET="sentry-app-secret",
+    **{key: value for spec in SPECS for key, value in spec.settings.items()},
 )
 @with_feature(FEATURES)
 @cell_silo_test
@@ -291,74 +290,73 @@ class TestOrganizationSeerMonitoringIntegrationToken(SeerMonitoringProviderEndpo
         )
         assert "new-refresh-token" not in response.content.decode()
 
-    @responses.activate
-    def test_service_account_refreshes_supabase_organization_grant(self) -> None:
-        supabase = self.create_integration(
-            organization=self.organization,
-            provider="supabase",
-            external_id="org-slug",
-            metadata={"refresh_token": "supabase-refresh-token"},
-        )
-        responses.add(
-            responses.POST,
-            SUPABASE.token_url,
-            status=201,
-            json={
-                "access_token": "supabase-access-token",
-                "refresh_token": "rotated-refresh-token",
-                "token_type": "Bearer",
-                "expires_in": 3600,
-            },
-        )
+    def test_service_account_refreshes_seer_context_organization_grant(self) -> None:
+        viewer_context = self._service_account_header(["seer:write"])
+        for spec in SPECS:
+            with self.subTest(spec=str(spec)), responses.RequestsMock() as rsps:
+                integration = self.create_integration(
+                    organization=self.organization,
+                    provider=spec.key,
+                    external_id=spec.external_id,
+                    metadata={"refresh_token": f"{spec.key}-refresh-token"},
+                )
+                rsps.add(
+                    responses.POST,
+                    spec.app.token_url,
+                    status=spec.token_status,
+                    json=spec.token_response(refresh_token="rotated-refresh-token"),
+                )
 
-        response = self.client.post(
-            self._url(supabase.id),
-            HTTP_X_VIEWER_CONTEXT=self._service_account_header(["seer:write"]),
-        )
+                response = self.client.post(
+                    self._url(integration.id), HTTP_X_VIEWER_CONTEXT=viewer_context
+                )
 
-        assert response.status_code == 200, response.content
-        assert _decrypt(response.data["encrypted_auth_headers"]["Authorization"]) == (
-            "Bearer supabase-access-token"
-        )
-        assert response.data["expires"] is not None
-        assert "rotated-refresh-token" not in response.content.decode()
-        assert "sentry-app-secret" not in response.content.decode()
+                assert response.status_code == 200, response.content
+                assert _decrypt(response.data["encrypted_auth_headers"]["Authorization"]) == (
+                    f"Bearer {spec.key}-access-token"
+                )
+                assert response.data["expires"] is not None
+                assert "rotated-refresh-token" not in response.content.decode()
+                assert CLIENT_SECRET not in response.content.decode()
 
-    @responses.activate
-    def test_cannot_refresh_another_organizations_supabase_grant(self) -> None:
-        supabase = self.create_integration(
-            organization=self.create_organization(owner=self.user),
-            provider="supabase",
-            external_id="other-org-slug",
-            metadata={"refresh_token": "other-refresh-token"},
-        )
+    def test_cannot_refresh_another_organizations_seer_context_grant(self) -> None:
+        other_organization = self.create_organization(owner=self.user)
+        for spec in SPECS:
+            with self.subTest(spec=str(spec)), responses.RequestsMock() as rsps:
+                integration = self.create_integration(
+                    organization=other_organization,
+                    provider=spec.key,
+                    external_id=f"other-{spec.external_id}",
+                    metadata={"refresh_token": "other-refresh-token"},
+                )
 
-        response = self.client.post(
-            self._url(supabase.id),
-            HTTP_X_VIEWER_CONTEXT=self._user_header(self.member.id),
-        )
+                response = self.client.post(
+                    self._url(integration.id),
+                    HTTP_X_VIEWER_CONTEXT=self._user_header(self.member.id),
+                )
 
-        assert response.status_code == 404
-        assert response.data == {"detail": "integration_not_found"}
-        assert len(responses.calls) == 0
+                assert response.status_code == 404
+                assert response.data == {"detail": "integration_not_found"}
+                assert len(rsps.calls) == 0
 
-    @responses.activate
-    def test_supabase_provider_failure_returns_bad_gateway(self) -> None:
-        supabase = self.create_integration(
-            organization=self.organization,
-            provider="supabase",
-            external_id="org-slug",
-            metadata={"refresh_token": "supabase-refresh-token"},
-        )
-        responses.add(responses.POST, SUPABASE.token_url, status=503)
+    def test_seer_context_provider_failure_returns_bad_gateway(self) -> None:
+        viewer_context = self._service_account_header(["seer:write"])
+        for spec in SPECS:
+            with self.subTest(spec=str(spec)), responses.RequestsMock() as rsps:
+                integration = self.create_integration(
+                    organization=self.organization,
+                    provider=spec.key,
+                    external_id=spec.external_id,
+                    metadata={"refresh_token": f"{spec.key}-refresh-token"},
+                )
+                rsps.add(responses.POST, spec.app.token_url, status=503)
 
-        response = self.client.post(
-            self._url(supabase.id),
-            HTTP_X_VIEWER_CONTEXT=self._service_account_header(["seer:write"]),
-        )
+                response = self.client.post(
+                    self._url(integration.id), HTTP_X_VIEWER_CONTEXT=viewer_context
+                )
 
-        assert response.status_code == 502
-        assert response.data == {"detail": "refresh_failed"}
+                assert response.status_code == 502
+                assert response.data == {"detail": "refresh_failed"}
 
     @responses.activate
     def test_cannot_refresh_another_organizations_integration(self) -> None:

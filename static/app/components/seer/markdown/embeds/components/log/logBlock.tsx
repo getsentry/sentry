@@ -195,6 +195,7 @@ function LogBlockContent({
   }
 }
 
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
 export default function LogBlock(props: LogData) {
   const {id, traceId, timestamp, attribute} = props;
   const organization = useOrganization();

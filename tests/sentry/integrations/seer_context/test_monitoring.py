@@ -10,7 +10,11 @@ from sentry.constants import ObjectStatus
 from sentry.seer.agent.monitoring_providers import get_monitoring_provider_connections
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers import with_feature
-from tests.sentry.integrations.seer_context.test_base import SUPABASE_SPEC, ProviderSpec
+from tests.sentry.integrations.seer_context.test_base import (
+    PLANETSCALE_SPEC,
+    SUPABASE_SPEC,
+    ProviderSpec,
+)
 
 TEST_FERNET_KEY = Fernet.generate_key().decode("utf-8")
 
@@ -136,3 +140,10 @@ class MonitoringConnectionCases(TestCase):
 class SupabaseMonitoringConnectionTest(MonitoringConnectionCases):
     __test__ = True
     spec = SUPABASE_SPEC
+
+
+@override_settings(SEER_GHE_ENCRYPT_KEY=TEST_FERNET_KEY, **PLANETSCALE_SPEC.settings)
+@with_feature(["organizations:seer-infra-telemetry", "organizations:integrations-planetscale"])
+class PlanetScaleMonitoringConnectionTest(MonitoringConnectionCases):
+    __test__ = True
+    spec = PLANETSCALE_SPEC
