@@ -376,7 +376,7 @@ class SizeAnalysisResponseDict(_SizeAnalysisBaseResponseDict):
     status: Annotated[
         SizeStatusName | None,
         ApiDescription(
-            "This build's size rule result, using the project's current rules and the commit's default base (baseArtifactId doesn't change it). Null when status checks are off, or the build has no size results, was skipped, or had no quota"
+            "This build's size rule result, using the project's current rules and the commit's default base (baseArtifactId doesn't change it). Null when status checks are off, or the build has no size results, was skipped, or had no quota, unless the build was approved, which makes it success"
         ),
     ]
 

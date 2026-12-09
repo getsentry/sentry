@@ -1,7 +1,5 @@
-import styled from '@emotion/styled';
-
 import {Input} from '@sentry/scraps/input';
-import {Flex} from '@sentry/scraps/layout';
+import {Flex, Stack} from '@sentry/scraps/layout';
 import {Select} from '@sentry/scraps/select';
 
 import {RadioGroup} from 'sentry/components/forms/controls/radioGroup';
@@ -186,7 +184,7 @@ export function IssueAlertOptions({
   ];
 
   return (
-    <Content>
+    <Stack gap="3xl" paddingTop="xl" paddingBottom="3xl">
       <RadioGroup
         choices={issueAlertOptionsChoices.map(([choiceValue, node]) => [
           choiceValue.toString(),
@@ -211,14 +209,6 @@ export function IssueAlertOptions({
       {notificationProps && alertSetting !== RuleAction.CREATE_ALERT_LATER && (
         <IssueAlertNotificationOptions {...notificationProps} />
       )}
-    </Content>
+    </Stack>
   );
 }
-
-const Content = styled('div')`
-  padding-top: ${p => p.theme.space.xl};
-  padding-bottom: ${p => p.theme.space['3xl']};
-  display: flex;
-  flex-direction: column;
-  gap: ${p => p.theme.space['3xl']};
-`;

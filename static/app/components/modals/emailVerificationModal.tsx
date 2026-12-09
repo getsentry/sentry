@@ -9,7 +9,7 @@ import {TextBlock} from 'sentry/views/settings/components/text/textBlock';
 
 type Props = Pick<ModalRenderProps, 'Body' | 'Header'> & {actionMessage?: string};
 
-function EmailVerificationModal({
+export function EmailVerificationModal({
   Header,
   Body,
   actionMessage = 'taking this action',
@@ -36,5 +36,3 @@ function EmailVerificationModal({
     </Fragment>
   );
 }
-
-export default EmailVerificationModal;

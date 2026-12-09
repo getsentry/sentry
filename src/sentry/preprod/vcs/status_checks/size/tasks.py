@@ -14,11 +14,13 @@ from sentry.integrations.source_code_management.status_check import (
 from sentry.models.commitcomparison import CommitComparison
 from sentry.models.project import Project
 from sentry.preprod.analytics import PreprodStatusCheckTriggeredRulePostedEvent
+from sentry.preprod.approvals import approval_matches, size_approval_result
 from sentry.preprod.models import (
     PreprodArtifact,
     PreprodArtifactSizeMetrics,
     PreprodComparisonApproval,
 )
+from sentry.preprod.size_analysis.webhooks import send_status_changed_webhook
 from sentry.preprod.url_utils import get_preprod_artifact_url
 from sentry.preprod.vcs.status_checks.size.rules import (
     PREPROD_ARTIFACT_SEARCH_CONFIG,
@@ -154,7 +156,9 @@ def evaluate_size_and_format_messages(
             approval_status=PreprodComparisonApproval.ApprovalStatus.APPROVED,
         )
         for approval in approval_qs:
-            approvals_map[approval.preprod_artifact_id] = approval
+            result = size_approval_result(size_metrics_map.get(approval.preprod_artifact_id, []))
+            if approval_matches(approval, result):
+                approvals_map[approval.preprod_artifact_id] = approval
 
     # Filter out artifacts not in the size analysis pipeline (e.g., snapshot-only artifacts).
     # Symmetric with snapshots/tasks.py which filters to snapshot-only artifacts.
@@ -295,6 +299,8 @@ def create_preprod_status_check_task(
             },
         )
         return
+
+    send_status_changed_webhook(preprod_artifact, feature_type="size")
 
     # Get all artifacts for this commit across all projects in the organization
     all_artifacts = list(preprod_artifact.get_sibling_artifacts_for_commit())

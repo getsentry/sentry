@@ -93,7 +93,7 @@ type Props = {
  *
  * @deprecated use useChartZoom instead
  */
-class ChartZoom extends Component<Props> {
+class ChartZoomInner extends Component<Props> {
   constructor(props: Props) {
     super(props);
 
@@ -361,14 +361,14 @@ class ChartZoom extends Component<Props> {
 /**
  * @deprecated use useChartZoom instead
  */
-function ChartZoomWithHooks(
+export function ChartZoom(
   props: Omit<Props, 'navigate' | 'location' | 'pageDate' | 'setPageDate'>
 ) {
   const navigate = useNavigate();
   const location = useLocation();
   const [pageDate, setPageDate] = useQueryStates(pageDateParsers, {history: 'push'});
   return (
-    <ChartZoom
+    <ChartZoomInner
       {...props}
       navigate={navigate}
       location={location}
@@ -377,6 +377,3 @@ function ChartZoomWithHooks(
     />
   );
 }
-
-// eslint-disable-next-line @sentry/no-default-exports
-export default ChartZoomWithHooks;

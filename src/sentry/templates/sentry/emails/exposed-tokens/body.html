@@ -1,0 +1,32 @@
+{% extends "sentry/emails/base.html" %}
+
+{% load i18n %}
+{% load sentry_helpers %}
+
+{% block main %}
+    {% security_contact as security_email %}
+    {% with count=tokens|length %}
+    <h3>{% if organization_name %}Exposed auth {{ count|pluralize:"token,tokens" }} revoked{% else %}Exposed personal auth {{ count|pluralize:"token,tokens" }} revoked{% endif %}</h3>
+    <p>{% if organization_name %}Sentry revoked {{ count|pluralize:"an auth token,auth tokens" }} for your organization <strong>{{ organization_name }}</strong>{% else %}Sentry revoked {{ count|pluralize:"a personal auth token,personal auth tokens" }} on your account{% endif %} because {{ count|pluralize:"it was,they were" }} publicly exposed. {{ count|pluralize:"It no longer works,They no longer work" }}, so anything still using {{ count|pluralize:"it,them" }}, such as a CI pipeline, fails until you replace {{ count|pluralize:"it,them" }}.</p>
+    <h4>Revoked {{ count|pluralize:"token,tokens" }}{% if count > 1 %} ({{ count }}){% endif %}</h4>
+    {% for token in tokens %}
+    <p style="margin-bottom: 4px"><strong>{{ token.type }}{% if token.name %} &ldquo;{{ token.name }}&rdquo;{% endif %}</strong>{% if token.last_characters %}, ending in <code>{{ token.last_characters }}</code>{% endif %}</p>
+    <pre style="font-size: 12px; white-space: pre-wrap; word-break: break-all">{% if token.created_at %}Created:   {{ token.created_at|date:"M j, Y" }}{% if token.created_by %} by {{ token.created_by }}{% endif %}
+{% endif %}{% if token.last_used_at %}Last used: {{ token.last_used_at|date:"M j, Y, H:i e" }}{% if token.last_used_project %} (project {{ token.last_used_project }}){% endif %}
+{% endif %}{% if token.scopes %}Scopes:    {{ token.scopes }}
+{% endif %}Revoked:   {{ token.revoked_at|date:"M j, Y, H:i e" }}
+SHA-256:   {{ token.sha256 }}</pre>
+    {% endfor %}
+    <h4>What to do next</h4>
+    <ol>
+        <li><p><strong>Check for unauthorized use.</strong> Revoking a token stops further use, but it doesn't tell us whether anyone used it before then. {% if audit_log_url %}Look for activity you don't recognize in your organization's <a href="{{ audit_log_url }}">audit log</a> (Settings &gt; Audit Log).{% else %}Look for activity you don't recognize in the organizations you belong to, or ask an owner to check the audit log.{% endif %}</p></li>
+        <li><p><strong>Remove the exposed {{ count|pluralize:"token,tokens" }}</strong> from wherever {{ count|pluralize:"it was,they were" }} published, such as a repository and its history, or build logs. Check whether other secrets stored in the same place were exposed too.</p></li>
+        <li><p><strong>If something still needs a token, create a replacement</strong> with only the scopes it needs, store it as a secret, and update the job or integration that used the old one.{% if organization_name %} If you aren't sure where a token was used, ask its creator.{% endif %}
+        {% for link in manage_links %}<br>Settings &gt; <a href="{{ link.url }}">{{ link.label }}</a>{% endfor %}</p></li>
+    </ol>
+    <p>To check whether a token you still have stored is one of these, compare its SHA-256 hash with the ones above.</p>
+    {% if security_email %}<p>Questions? Contact <a href="mailto:{{ security_email }}">{{ security_email }}</a>. Never include a token in your message.</p>{% endif %}
+    <p>Read more about <a href="https://docs.sentry.io/account/auth-tokens/">Sentry auth tokens</a>.</p>
+    <p style="color: #80708f; font-size: 12px">You're receiving this because {% if organization_name %}you're an owner of the {{ organization_name }} organization on Sentry{% else %}{{ count|pluralize:"this token belongs,these tokens belong" }} to your Sentry account{% endif %}.</p>
+    {% endwith %}
+{% endblock %}

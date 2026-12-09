@@ -20,6 +20,7 @@ type InstallWizardProps = {onConfigured: () => void};
 
 export type InstallWizardOptions = Record<string, {field: Field; value?: unknown}>;
 
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
 export default function InstallWizard({onConfigured}: InstallWizardProps) {
   const {
     data: options,
@@ -76,7 +77,7 @@ export default function InstallWizard({onConfigured}: InstallWizardProps) {
   };
 
   const getInitialData = () => {
-    const data = {};
+    const data: Record<string, unknown> = {};
     Object.keys(options).forEach(optionName => {
       const option = options[optionName]!;
       if (option.field.disabled) {
@@ -96,7 +97,6 @@ export default function InstallWizard({onConfigured}: InstallWizardProps) {
         !option.field.isSet &&
         displayValue !== undefined
       ) {
-        // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
         data[optionName] = displayValue;
       }
     });

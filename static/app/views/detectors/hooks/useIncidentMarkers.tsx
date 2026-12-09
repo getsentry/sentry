@@ -270,7 +270,7 @@ function createIncidentMarkerSeries({
       return {
         xAxis: data.start,
         lineStyle,
-        emphasis: {lineStyle: {...lineStyle, width: 2, opacity: 1}},
+        emphasis: {lineStyle: {...lineStyle, width: 2, opacity: 1}, label: {show: false}},
         label: {show: false},
         tooltip: {
           trigger: 'item',

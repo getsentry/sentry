@@ -1,5 +1,6 @@
 from typing import assert_type
 from unittest.mock import patch
+from uuid import uuid4
 
 import orjson
 import pytest
@@ -16,6 +17,7 @@ from sentry.inbox.event_data import (
     NotebookMentionedDataResponse,
 )
 from sentry.inbox.issue import (
+    ISSUE_PR_READY_FOR_REVIEW,
     IssueAssignedData,
     IssueMentionedData,
     IssuePRReadyForReviewData,
@@ -30,7 +32,7 @@ from sentry.inbox.notebook import (
 from sentry.inbox.registry import inbox_item_event_type_registry, inbox_item_type_registry
 from sentry.inbox.response_types import InboxItemEventResponse
 from sentry.inbox.serializers import InboxItemEventSerializer, InboxItemSerializer
-from sentry.inbox.types import SYSTEM_ACTOR
+from sentry.inbox.types import SYSTEM_ACTOR, InboxActor
 from sentry.models.activity import ActivityIntegration
 from sentry.models.group import Group
 from sentry.models.organization import Organization
@@ -137,7 +139,9 @@ class InboxItemSerializerTest(TestCase):
         ]
         for item in items:
             self.create_inbox_item_event(
-                inbox_item=item, type="notebook.participant_added", data={}
+                inbox_item=item,
+                type="notebook.participant_added",
+                data={"investigation_run_uuid": str(uuid4())},
             )
 
         with self.assertNumQueries(3):
@@ -200,7 +204,7 @@ class InboxItemSerializerTest(TestCase):
                 "project": {"id": str(self.project.id), "slug": self.project.slug},
             },
         }
-        assert results[0]["subtitle"] == "Mentioned you in a comment"
+        assert results[0]["subtitle"] == "Mentioned you"
         assert results[0]["eventCount"] == 2
         assert results[0]["unreadEventCount"] == 1
         assert results[0]["eventTypes"] == ["issue.user_assigned", "issue.user_mentioned"]
@@ -252,37 +256,56 @@ class InboxItemSerializerTest(TestCase):
 
 class TestNotebookEvents:
     @pytest.mark.parametrize(
-        "event_type,data,expected_data",
+        "event_type,data,has_actor,expected_data,expected_summary",
         [
             (
                 "notebook.completed",
                 NotebookCompletedData(seer_run_id=123, generation=1),
+                False,
                 {"seerRunId": "123", "generation": 1},
+                "Seer completed the investigation",
             ),
             (
                 "notebook.user_mentioned",
                 NotebookMentionedData(comment_id=123),
+                True,
                 {"commentId": "123", "blockId": None},
+                "Example User mentioned you",
             ),
             (
                 "notebook.user_mentioned",
                 NotebookMentionedData(comment_id=123, block_id=456),
+                False,
                 {"commentId": "123", "blockId": "456"},
+                "Mentioned you",
             ),
             (
                 "notebook.team_mentioned",
                 NotebookMentionedData(comment_id=123),
+                False,
                 {"commentId": "123", "blockId": None},
+                "Mentioned your team",
             ),
             (
                 "notebook.team_mentioned",
                 NotebookMentionedData(comment_id=123, block_id=456),
+                True,
                 {"commentId": "123", "blockId": "456"},
+                "Example User mentioned your team",
             ),
             (
                 "notebook.participant_added",
-                NotebookParticipantAddedData(),
+                NotebookParticipantAddedData(investigation_run_uuid=str(uuid4())),
+                True,
                 {},
+                "Example User added you to the investigation",
+            ),
+            (
+                "notebook.participant_added",
+                NotebookParticipantAddedData(investigation_run_uuid=str(uuid4())),
+                False,
+                {},
+                "Added you to the investigation",
             ),
         ],
     )
@@ -296,15 +319,22 @@ class TestNotebookEvents:
         default_user: User,
         event_type: str,
         data: InboxEventData,
+        has_actor: bool,
         expected_data: dict[str, str | int | None],
+        expected_summary: str,
     ) -> None:
         notebook = Factories.create_notebook(organization=default_organization, title="Notebook")
         event_type_definition = inbox_item_event_type_registry.get(event_type)
         assert event_type_definition.item_type is NOTEBOOK
         assert event_type_definition.data_class is type(data)
 
+        actor = (
+            InboxActor.user(Factories.create_user(name="Example User").id)
+            if has_actor
+            else SYSTEM_ACTOR
+        )
         event_type_definition.record(
-            subject=notebook, data=data, recipient_user_ids=[default_user.id], actor=SYSTEM_ACTOR
+            subject=notebook, data=data, recipient_user_ids=[default_user.id], actor=actor
         )
 
         item = InboxItem.objects.get()
@@ -315,7 +345,7 @@ class TestNotebookEvents:
         assert item.subject_type == "notebook"
         assert item.subject_id == str(notebook.id)
         assert result["type"] == event_type
-        assert result["summary"] == event_type_definition.get_summary(data=data, actor_name=None)
+        assert result["summary"] == expected_summary
         assert dict(result["data"]) == expected_data
         expected_url = default_organization.absolute_url(
             f"/organizations/{default_organization.slug}/inbox/notebook/{notebook.id}/"
@@ -345,7 +375,7 @@ class InboxItemEventSerializerTest(TestCase):
 
             result = serialize(event, self.user, InboxItemEventSerializer())
 
-            assert result["summary"] == "Mentioned you in a comment"
+            assert result["summary"] == "Mentioned you"
             assert dict(result["data"]) == {"commentId": "123"}
 
     def test_assignment_summary_names_the_acting_user(self) -> None:
@@ -534,6 +564,41 @@ def test_assignment_summary(
 
 
 @pytest.mark.parametrize(
+    "event_type,expected_summary",
+    [
+        ("issue.user_mentioned", "Example User mentioned you"),
+        ("issue.team_mentioned", "Example User mentioned your team"),
+    ],
+)
+def test_issue_mention_summary(event_type: str, expected_summary: str) -> None:
+    event = inbox_item_event_type_registry.get(event_type)
+    assert (
+        event.get_summary(data=IssueMentionedData(comment_id=123), actor_name="Example User")
+        == expected_summary
+    )
+
+
+@pytest.mark.parametrize(
+    "pr_urls,expected_summary",
+    [
+        ([], "Pull request ready for review"),
+        (["https://example.com/review"], "Pull request ready for review"),
+        (["https://github.com/example/repo/pull/123"], "example/repo#123 ready for review"),
+        (
+            [
+                "https://github.com/example/repo/pull/123",
+                "https://github.com/example/repo/pull/456",
+            ],
+            "2 pull requests ready for review",
+        ),
+    ],
+)
+def test_pr_ready_for_review_summary(pr_urls: list[str], expected_summary: str) -> None:
+    data = IssuePRReadyForReviewData(activity_id=1, pr_urls=pr_urls, seer_run_id=2)
+    assert ISSUE_PR_READY_FOR_REVIEW.get_summary(data=data, actor_name=None) == expected_summary
+
+
+@pytest.mark.parametrize(
     "event_type,data,expected_data",
     [
         (
@@ -578,7 +643,7 @@ def test_assignment_summary(
         ),
         (
             "notebook.participant_added",
-            {"activity_id": 123},
+            {"investigation_run_uuid": str(uuid4())},
             {},
         ),
     ],
@@ -591,7 +656,7 @@ def test_assignment_summary(
         "completed-investigation",
         "default-block-id",
         "block-comment",
-        "empty-payload",
+        "participant-run",
     ],
 )
 @django_db_all

@@ -1,11 +1,12 @@
 import logging
 import math
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, fields
 from datetime import datetime, timedelta, timezone
-from typing import Any, cast
+from typing import Any, TypedDict, cast
 
 import sentry_sdk
+from django.utils import timezone as django_timezone
 from rest_framework.request import Request
 from sentry_sdk import traces
 
@@ -31,10 +32,16 @@ from sentry.utils.snuba import SnubaTSResult
 # Dashboard line/area/bar widgets use this prefix.
 DASHBOARD_TIMESERIES_REFERRER_PREFIX = "api.dashboards.widget."
 
+# Bump when the stored value's shape changes, so old values are never read.
+CACHE_VERSION = 2
+# Snuba's error message for a routing hint it can't decode.
+REJECTED_ROUTING_HINT_MESSAGE = "invalid routing_hint"
 INCREMENTAL_CACHE_TTL = int(timedelta(hours=24).total_seconds())
 # We can only store 50mb in cache, a timestamp & 1 aggregate is about 52 bytes, so the actual max is closer to one
 # million, doing 500k so we have room to grow
 MAX_CACHE_LENGTH = 500_000
+# An absolute window that ends within this many buckets of now is cached like a statsPeriod
+RECENT_END_BUCKETS = 2
 # Only datasets with a measured ingestion delay
 CACHEABLE_DATASETS = {Spans, OurLogs, TraceMetrics}
 
@@ -59,36 +66,36 @@ def has_additional_query(additional_queries: AdditionalQueries) -> bool:
     )
 
 
+def ends_near_now(snuba_params: SnubaParams, rollup: int) -> bool:
+    """Absolute windows ending near now slide like a statsPeriod"""
+    if snuba_params.end is None:
+        return False
+    return snuba_params.end_date.timestamp() >= django_timezone.now().timestamp() - max(
+        RECENT_END_BUCKETS * rollup, INGESTION_DELAY
+    )
+
+
 def cache_candidate(
     request: Request,
     dataset: Any,
     comparison_delta: timedelta | None,
     additional_queries: AdditionalQueries,
+    snuba_params: SnubaParams,
+    rollup: int,
 ) -> bool:
     """Check if this query is a good candidate for caching"""
     if (
         dataset not in CACHEABLE_DATASETS
-        or not request.GET.get("statsPeriod")
         or comparison_delta is not None
         or has_additional_query(additional_queries)
     ):
         return False
-    return True
-
-
-def add_cache_time_filter(query: str, filter_start: datetime) -> str:
-    """AND the cache window onto the whole query.
-
-    This is so the request meta still has the full time window so snuba requests the same tier as before, but we still
-    only need to scan a few buckets
-    """
-    condition = (
-        f"timestamp:>={filter_start.astimezone(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')}"
-    )
-    stripped = query.strip()
-    if not stripped:
-        return condition
-    return f"({stripped}) {condition}"
+    if request.GET.get("statsPeriod"):
+        return True
+    if ends_near_now(snuba_params, rollup):
+        sentry_sdk.set_attribute("query.cache.ends_near_now", "true")
+        return True
+    return False
 
 
 def complete_through_cache_key(cache_key: str) -> str:
@@ -117,6 +124,7 @@ def merge_from_for_cached_series(
         return None
 
     if complete_through is not None and rollup > 0:
+        sentry_sdk.set_attribute("query.cache.cutoff", "measured")
         for ts in cached_timestamps:
             if ts + rollup >= complete_through:
                 return ts
@@ -128,6 +136,7 @@ def merge_from_for_cached_series(
         refresh_count = max(3, math.ceil(INGESTION_DELAY / rollup) + 1)
     if len(cached_timestamps) <= refresh_count:
         return None
+    sentry_sdk.set_attribute("query.cache.cutoff", "fallback")
     return cached_timestamps[-refresh_count]
 
 
@@ -165,7 +174,15 @@ def create_cache_key(request: Request, snuba_params: SnubaParams, rollup: int) -
         },
         sort_keys=True,
     )
-    return f"incremental_timeseries:{md5_text(identity).hexdigest()}"
+    return f"incremental_timeseries:v{CACHE_VERSION}:{md5_text(identity).hexdigest()}"
+
+
+class StoredSeries(TypedDict):
+    """The value stored under a series' cache key."""
+
+    rows: list[dict[str, Any]]
+    # The routing hint of the query that first wrote the series.
+    routing_hint: str | None
 
 
 @dataclass
@@ -174,6 +191,8 @@ class SeriesCache:
     cached: list[dict[str, Any]] | None
     cached_timestamps: list[int] | None
     merge_from: int | None
+    # The routing hint of the query that first wrote the series.
+    routing_hint: str | None = None
 
 
 @traces.trace
@@ -181,28 +200,31 @@ def inspect_cached_series(
     cache_key: str, snuba_params: SnubaParams, rollup: int
 ) -> tuple[SeriesCache, datetime | None]:
     """Load a series. The datetime is set only when the stored range can be narrowed."""
-    cached = default_cache.get(cache_key)
+    cached = cast(StoredSeries | None, default_cache.get(cache_key))
     if not cached:
         return SeriesCache(cache_key, None, None, None), None
     record_cache_read_size(cached)
-    cached_rows = cast(Sequence[Mapping[str, Any]], cached)
-    cached_timestamps = sorted(int(row["time"]) for row in cached_rows)
-    stored = [dict(row) for row in cached_rows]
+    cached_timestamps = sorted(int(row["time"]) for row in cached["rows"])
+    stored = [dict(row) for row in cached["rows"]]
+    state = SeriesCache(cache_key, stored, cached_timestamps, None, cached["routing_hint"])
     # Haven't queried this start before, so don't narrow the scan.
     if not cached_timestamps or cached_timestamps[0] > snuba_params.start_date.timestamp():
-        return SeriesCache(cache_key, stored, cached_timestamps, None), None
+        return state, None
     # Narrow the scan based on ingestion delay
-    merge_from = merge_from_for_cached_series(
+    state.merge_from = merge_from_for_cached_series(
         cached_timestamps,
         rollup,
         cache_key,
     )
-    if merge_from is None:
-        return SeriesCache(cache_key, stored, cached_timestamps, None), None
-    return (
-        SeriesCache(cache_key, stored, cached_timestamps, merge_from),
-        datetime.fromtimestamp(merge_from, tz=timezone.utc),
-    )
+    # A window starting after the refresh point can't re-read the buckets it would drop, so replace the series
+    if rollup > 0 and (cached_timestamps[0] if state.merge_from is None else state.merge_from) < (
+        math.floor(snuba_params.start_date.timestamp() / rollup) * rollup
+    ):
+        sentry_sdk.set_attribute("query.cache.invalid_reason", "starts_after_refresh")
+        return SeriesCache(cache_key, None, None, None), None
+    if state.merge_from is None:
+        return state, None
+    return state, datetime.fromtimestamp(state.merge_from, tz=timezone.utc)
 
 
 @dataclass
@@ -213,8 +235,20 @@ class TimeseriesCache:
     cached_timestamps: list[int] | None = None
     filter_start: datetime | None = None
     merge_from: int | None = None
+    # Sent with the query so it reads the same tier as the stored series.
+    routing_hint: str | None = None
     # Set on the Other series of a top events query.
     is_other: bool = False
+
+
+def drop_cached_series(loaded: TimeseriesCache) -> TimeseriesCache:
+    """Rebuild the series from a full query instead of merging into the stored one."""
+    sentry_sdk.set_attribute("query.cache.hit", "false")
+    sentry_sdk.set_attribute("query.cache.invalid_reason", "rejected_routing_hint")
+    sentry_sdk.set_attribute("query.cache.truncated", "None")
+    return TimeseriesCache(
+        candidate=loaded.candidate, cache_key=loaded.cache_key, is_other=loaded.is_other
+    )
 
 
 def update_result_with_cache(
@@ -244,8 +278,8 @@ def update_result_with_cache(
             row["confidence"] = {key: value for key, value in confidence.items() if key != "time"}
     fresh_by_time: dict[int, dict[str, Any]] = {}
     for row in result.data["data"]:
-        # The RPC still returns the full metadata window. Buckets before the
-        # cache filter are zerofilled and must not replace stored counts.
+        # Top events fill a group with no data across the whole window. Those buckets
+        # are zeros and must not replace stored counts.
         if merge_from is not None and row["time"] < merge_from:
             continue
         fresh_by_time[int(row["time"])] = row
@@ -296,13 +330,20 @@ def update_result_with_cache(
         processed.sample_count = sample_count
         processed.sampling_rate = sampling_rate
         processed.confidence = confidence
-    default_cache.set(cache_key, cached, timeout=INCREMENTAL_CACHE_TTL)
-    record_cache_write_size(cached, merged=bool(loaded.cached))
+    # Keep the hint the series was first read with for as long as it is stored, since
+    # every refresh merges into rows from that tier.
+    stored: StoredSeries = {
+        "rows": cached,
+        # Snuba sends an empty string when there is no hint.
+        "routing_hint": loaded.routing_hint or result.data.get("routing_hint") or None,
+    }
+    default_cache.set(cache_key, stored, timeout=INCREMENTAL_CACHE_TTL)
+    record_cache_write_size(stored, merged=bool(loaded.cached))
     result.data["data"] = final_result
     result.data["is_cached"] = bool(loaded.cached) and loaded.merge_from is not None
 
 
-def record_cache_read_size(cached: Any) -> None:
+def record_cache_read_size(cached: StoredSeries) -> None:
     """Record the JSON size of the series read from the cache."""
     try:
         sentry_sdk.metrics.distribution(
@@ -314,7 +355,7 @@ def record_cache_read_size(cached: Any) -> None:
         logger.exception("events.timeseries.cache.read_bytes")
 
 
-def record_cache_write_size(cached: list[dict[str, Any]], merged: bool) -> None:
+def record_cache_write_size(cached: StoredSeries, merged: bool) -> None:
     """Record the JSON size of the series written to the cache."""
     try:
         sentry_sdk.metrics.distribution(
@@ -357,9 +398,16 @@ def store_complete_through(
         update_complete_through_cache(cache, complete_through)
 
 
+def record_refresh_buckets(filter_start: datetime, snuba_params: SnubaParams, rollup: int) -> None:
+    sentry_sdk.set_attribute(
+        "query.cache.refresh_buckets",
+        math.ceil((snuba_params.end_date - filter_start).total_seconds() / rollup),
+    )
+
+
 def read_timeseries_cache(
     *,
-    enabled: bool,
+    disabled_reason: str | None,
     request: Request,
     dataset: Any,
     rollup: int,
@@ -370,7 +418,11 @@ def read_timeseries_cache(
 ) -> TimeseriesCache:
     """Load a cached series when this query is allowed to use one."""
     loaded = TimeseriesCache()
-    if not enabled:
+    sentry_sdk.set_attribute("query.cache.version", CACHE_VERSION)
+    sentry_sdk.set_attribute("query.cache.top_events", "true" if top_events > 0 else "false")
+    if disabled_reason is not None:
+        sentry_sdk.set_attribute("query.cache.hit", "false")
+        sentry_sdk.set_attribute("query.cache.invalid_reason", disabled_reason)
         return loaded
 
     with traces.start_span("get_cache"):
@@ -379,6 +431,8 @@ def read_timeseries_cache(
             dataset,
             comparison_delta,
             additional_queries,
+            snuba_params,
+            rollup,
         ):
             sentry_sdk.set_attribute("query.cache.invalid_reason", "non_candidate")
             sentry_sdk.set_attribute("query.cache.hit", "false")
@@ -396,6 +450,19 @@ def read_timeseries_cache(
         loaded.cached = state.cached
         loaded.cached_timestamps = state.cached_timestamps
         loaded.merge_from = state.merge_from if loaded.filter_start is not None else None
+        if (
+            loaded.cached_timestamps
+            and loaded.cached_timestamps[0] <= snuba_params.start_date.timestamp()
+            and state.routing_hint is not None
+        ):
+            # Even a full query keeps stored buckets outside this window, so read their tier.
+            # A window starting earlier replaces them all, so Snuba picks a tier for it.
+            loaded.routing_hint = state.routing_hint
+        elif loaded.filter_start is not None:
+            # Without the stored tier a shorter window could read a different one.
+            loaded.filter_start = None
+            loaded.merge_from = None
+            sentry_sdk.set_attribute("query.cache.invalid_reason", "missing_routing_hint")
         if loaded.cached is None:
             sentry_sdk.set_attribute("query.cache.hit", "false")
         elif (
@@ -406,10 +473,9 @@ def read_timeseries_cache(
             sentry_sdk.set_attribute("query.cache.invalid_reason", "missing_start")
             sentry_sdk.set_attribute("query.cache.truncated", "None")
         elif loaded.filter_start is not None:
-            # Re-read the tail through a query filter. Leave the metadata
-            # range alone so Snuba keeps the same storage tier.
             sentry_sdk.set_attribute("query.cache.hit", "true")
             sentry_sdk.set_attribute("query.cache.truncated", "by_cache")
+            record_refresh_buckets(loaded.filter_start, snuba_params, rollup)
         else:
             sentry_sdk.set_attribute("query.cache.hit", "false")
             sentry_sdk.set_attribute("query.cache.truncated", "None")
@@ -508,6 +574,7 @@ def read_top_events_cache(
         series_cache.merge_from = int(filter_start.timestamp())
     sentry_sdk.set_attribute("query.cache.hit", "true")
     sentry_sdk.set_attribute("query.cache.truncated", "by_cache")
+    record_refresh_buckets(filter_start, snuba_params, rollup)
     return series_caches, filter_start
 
 

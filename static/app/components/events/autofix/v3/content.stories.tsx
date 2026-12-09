@@ -440,7 +440,7 @@ function makeStoppedSingleRun(withRootCause: boolean): ExplorerAutofixState {
 export default Storybook.story('SeerDrawerContent', story => {
   story('Single run: stopped early after the root cause', () => (
     <DrawerStory
-      description="A single run wrote a root cause, then stopped before changing code. Why it stopped sits in its own notice below the root cause card, with the next step right under the reason. Click the notice for the full reason."
+      description="A single run wrote a root cause, then stopped before changing code. A “Seer stopped here” card below the root cause card shows the next step and why Seer stopped."
       runState={makeStoppedSingleRun(true)}
       hasEnoughCredits
     />
@@ -504,7 +504,7 @@ export default Storybook.story('SeerDrawerContent', story => {
 
   story('Out of credits: PR iteration stopped partway', () => (
     <DrawerStory
-      description="Seer ran out of credits partway through an iteration. The iteration fails with the card's stop line, and Add context & retry and the feedback form are disabled."
+      description="Seer ran out of credits partway through an iteration. The iteration fails with the card's stop line, and Continue and the feedback form are disabled."
       runState={makeRun(STOPPED_PR_ITERATION_BLOCKS, STOPPED_RUN)}
     />
   ));
@@ -614,7 +614,7 @@ export default Storybook.story('SeerDrawerContent', story => {
 
   story('With credits: PR iteration stopped partway', () => (
     <DrawerStory
-      description="The stopped iteration after a top-up. Add context & retry and the feedback form are enabled. Either sends new feedback; neither resends the stopped feedback."
+      description="The stopped iteration after a top-up. Continue and the feedback form are enabled. Seer still has the stopped feedback, so either can tell it to continue."
       runState={makeRun(STOPPED_PR_ITERATION_BLOCKS, STOPPED_RUN)}
       hasEnoughCredits
     />

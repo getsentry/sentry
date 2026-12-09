@@ -49,7 +49,6 @@ export type InvestigationListItem = {
   title: string;
   version: number;
   orchestration?: InvestigationOrchestrationSummary | null;
-  titleGeneration?: {status: 'pending' | 'running' | 'completed' | 'failed' | null};
   trigger?: InvestigationTrigger | null;
   workflowStatus?: WorkflowReport['status'];
 };
@@ -184,6 +183,7 @@ export type WorkflowReport = {
   elapsedSeconds?: number | null;
   error?: string | null;
   nextStepStatus?: string | null;
+  participants?: Array<{name: string; email?: string}>;
   pendingInputs?: Array<{inputId: string; nodeId: string; questions: string[]}>;
   phase?: InvestigationOrchestrationPhase;
   primaryHypothesisId?: string | null;
@@ -213,11 +213,6 @@ export type InvestigationDetail = InvestigationListItem & {
   };
   workflowLaunch?: {detail: string; status: 'starting' | 'unconfirmed' | 'failed'};
   workflowReport?: WorkflowReport;
-};
-
-export type InvestigationTitleGeneration = {
-  preview: string | null;
-  status: 'pending' | 'running' | 'completed' | 'failed' | null;
 };
 
 export type MetricOpenPeriodInvestigationSource = {
@@ -316,7 +311,7 @@ export type InvestigationUpdateDetectorAction = {
 
 export type InvestigationConnectTelemetryAction = {
   kind: 'connect_telemetry';
-  provider: 'datadog' | 'gcp';
+  provider: 'datadog' | 'gcp' | 'grafana';
 };
 
 export type InvestigationAction =

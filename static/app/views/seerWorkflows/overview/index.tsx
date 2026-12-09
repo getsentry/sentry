@@ -11,7 +11,6 @@ import {IconChevron} from '@sentry/icons/chevron';
 import {useQuery} from '@tanstack/react-query';
 import {parseAsString, useQueryStates} from 'nuqs';
 
-import {Alert} from '@sentry/scraps/alert';
 import {FeatureBadge, Badge} from '@sentry/scraps/badge';
 import {Button, LinkButton} from '@sentry/scraps/button';
 import {CompactSelect} from '@sentry/scraps/compactSelect';
@@ -23,7 +22,6 @@ import {Tabs} from '@sentry/scraps/tabs';
 import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
-import {Feature} from 'sentry/components/acl/feature';
 import {LoadingError} from 'sentry/components/loadingError';
 import {OverrideOrDefault} from 'sentry/components/overrideOrDefault';
 import {PageFiltersContainer} from 'sentry/components/pageFilters/container';
@@ -144,37 +142,31 @@ export default function AutofixOverview() {
   const organization = useOrganization();
 
   return (
-    <Feature
-      organization={organization}
-      features="seer-night-shift-ui"
-      renderDisabled={() => <NoAccess />}
+    <PageFiltersContainer
+      defaultSelection={{datetime: {period: '7d', start: null, end: null, utc: null}}}
     >
-      <PageFiltersContainer
-        defaultSelection={{datetime: {period: '7d', start: null, end: null, utc: null}}}
-      >
-        <SentryDocumentTitle title={t('Autofix Overview')} orgSlug={organization.slug}>
-          <TopBar.Slot
-            name="breadcrumbs"
-            title={{
-              type: 'page-title',
-              label: t('Autofix Overview'),
-              trailingActions: {type: 'badge', element: <FeatureBadge type="new" />},
-            }}
-          />
-          {orgNeedsSeerTrial(organization) ? (
-            <Stack gap="lg" padding="lg xl">
-              <SeerTrialCTA />
-            </Stack>
-          ) : (
-            <AutofixOverviewContent organization={organization} />
-          )}
-        </SentryDocumentTitle>
-      </PageFiltersContainer>
-    </Feature>
+      <SentryDocumentTitle title={t('Autofix Overview')} orgSlug={organization.slug}>
+        <TopBar.Slot
+          name="breadcrumbs"
+          title={{
+            type: 'page-title',
+            label: t('Autofix Overview'),
+            trailingActions: {type: 'badge', element: <FeatureBadge type="new" />},
+          }}
+        />
+        {orgNeedsSeerTrial(organization) ? (
+          <Stack gap="lg" padding="lg xl">
+            <SeerTrialCTA />
+          </Stack>
+        ) : (
+          <AutofixOverviewContent organization={organization} />
+        )}
+      </SentryDocumentTitle>
+    </PageFiltersContainer>
   );
 }
 
-// Owns every request so a feature-disabled org mounts no query at all.
+// Owns every request so an org that needs a Seer trial mounts no query at all.
 function AutofixOverviewContent({organization}: {organization: Organization}) {
   const {selection, isReady: pageFiltersReady} = usePageFilters();
   const {initiallyLoaded: projectsLoaded} = useProjects();
@@ -474,6 +466,7 @@ function AutofixOverviewContent({organization}: {organization: Organization}) {
             <Fragment>
               <Flex justify="between" align="center" gap="md">
                 <Tabs
+                  aria-label={t('Autofix runs')}
                   value={view}
                   onChange={next => {
                     trackFilterChanged('view_tab', next);
@@ -616,18 +609,6 @@ function OverviewSectionList({
           </StatusGroup>
         );
       })}
-    </Stack>
-  );
-}
-
-function NoAccess() {
-  return (
-    <Stack flex={1} padding="2xl 3xl">
-      <Alert.Container>
-        <Alert variant="warning" showIcon={false}>
-          {t("You don't have access to this feature")}
-        </Alert>
-      </Alert.Container>
     </Stack>
   );
 }

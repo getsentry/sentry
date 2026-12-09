@@ -3,6 +3,8 @@ import {OrganizationFixture} from 'sentry-fixture/organization';
 import {ProjectFixture} from 'sentry-fixture/project';
 
 import {
+  act,
+  cleanup,
   fireEvent,
   render,
   screen,
@@ -11,6 +13,7 @@ import {
 } from 'sentry-test/reactTestingLibrary';
 
 import {OnboardingContextProvider} from 'sentry/components/onboarding/onboardingContext';
+import type {PlatformKey} from 'sentry/types/platform';
 import {sessionStorageWrapper} from 'sentry/utils/sessionStorage';
 
 import {FirstEventFooter} from './firstEventFooter';
@@ -69,6 +72,94 @@ describe('FirstEventFooter', () => {
       'href',
       `/organizations/${organization.slug}/issues/?project=${project.id}&referrer=onboarding-first-event-footer`
     );
+  });
+
+  describe('while waiting for the first event', () => {
+    beforeEach(() => {
+      jest.useFakeTimers();
+    });
+
+    afterEach(() => {
+      try {
+        cleanup();
+        jest.runOnlyPendingTimers();
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    async function hoverTroubleshootingTip(platform: PlatformKey) {
+      const user = userEvent.setup({advanceTimers: jest.advanceTimersByTime});
+      const project = ProjectFixture({firstEvent: null, platform});
+
+      render(
+        <FirstEventFooter
+          organization={organization}
+          project={project}
+          onClickSetupLater={jest.fn()}
+        />,
+        {organization}
+      );
+
+      expect(screen.getByText('Waiting for error')).toBeInTheDocument();
+      expect(
+        screen.queryByRole('img', {name: 'More information'})
+      ).not.toBeInTheDocument();
+
+      act(() => jest.advanceTimersByTime(2 * 60 * 1000));
+
+      expect(screen.getByText('Still waiting for error')).toBeInTheDocument();
+      await user.hover(screen.getByRole('img', {name: 'More information'}));
+      act(() => jest.advanceTimersByTime(1000));
+    }
+
+    it('offers browser troubleshooting help for browser SDKs', async () => {
+      await hoverTroubleshootingTip('javascript-react');
+
+      expect(screen.getByText(/Ad blockers and privacy extensions/)).toBeInTheDocument();
+    });
+
+    it('offers general troubleshooting help for server SDKs', async () => {
+      await hoverTroubleshootingTip('python');
+
+      expect(
+        screen.getByText(/initialized with the DSN shown above/)
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/Ad blockers/)).not.toBeInTheDocument();
+    });
+
+    it('drops the troubleshooting help once the first event arrives', () => {
+      const project = ProjectFixture({firstEvent: null});
+      MockApiClient.addMockResponse({
+        url: `/projects/${organization.slug}/${project.slug}/issues/`,
+        body: [],
+      });
+
+      const {rerender} = render(
+        <FirstEventFooter
+          organization={organization}
+          project={project}
+          onClickSetupLater={jest.fn()}
+        />,
+        {organization}
+      );
+
+      act(() => jest.advanceTimersByTime(2 * 60 * 1000));
+      expect(screen.getByRole('img', {name: 'More information'})).toBeInTheDocument();
+
+      rerender(
+        <FirstEventFooter
+          organization={organization}
+          project={{...project, firstEvent: '2026-04-21T00:00:00Z'}}
+          onClickSetupLater={jest.fn()}
+        />
+      );
+
+      expect(screen.getByText('Error Received')).toBeInTheDocument();
+      expect(
+        screen.queryByRole('img', {name: 'More information'})
+      ).not.toBeInTheDocument();
+    });
   });
 
   describe('onboarding session', () => {
