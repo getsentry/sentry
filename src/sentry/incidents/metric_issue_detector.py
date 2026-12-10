@@ -35,6 +35,7 @@ from sentry.snuba.models import (
 )
 from sentry.snuba.snuba_query_validator import SnubaQueryValidator
 from sentry.snuba.subscriptions import update_snuba_query
+from sentry.telemetry_classifiers.models import TelemetryClassifier
 from sentry.workflow_engine.endpoints.validators.base import (
     BaseDataConditionGroupValidator,
     BaseDetectorTypeValidator,
@@ -286,6 +287,16 @@ class MetricIssueDetectorValidator(BaseDetectorTypeValidator):
                     ]
                 }
             )
+
+        if "classifier_id" in config:
+            # Compared in Python because `config` is raw JSON, so the value can be of any type.
+            classifier_ids = TelemetryClassifier.objects.filter(
+                project_id=self.context["project"].id
+            ).values_list("id", flat=True)
+            if config["classifier_id"] not in list(classifier_ids):
+                raise serializers.ValidationError(
+                    {"config": ["`classifierId` must be a classifier in the monitor's project."]}
+                )
 
     def _clean_config(self, config: dict[str, Any]) -> None:
         """

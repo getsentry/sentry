@@ -2243,6 +2243,24 @@ class TestMetricAlertsClassifierValidator(TestMetricAlertsDetectorValidator):
             "config": ["`classifierId` is required for classifier results."]
         }
 
+    def test_rejects_classifier_outside_project(self) -> None:
+        same_org = self.create_telemetry_classifier(project=self.create_project())
+        other_org = self.create_telemetry_classifier(
+            project=self.create_project(organization=self.create_organization())
+        )
+        unlinked = self.create_detector(project=self.project, type=MetricIssue.slug)
+
+        for classifier_id in (same_org.id, other_org.id, 2**70, str(self.classifier.id), None):
+            config = {"detectionType": "static", "classifierId": classifier_id}
+            for instance in (None, unlinked):
+                validator = self._validate(
+                    {**self.classifier_data, "config": config}, instance=instance
+                )
+                assert not validator.is_valid()
+                assert validator.errors == {
+                    "config": ["`classifierId` must be a classifier in the monitor's project."]
+                }
+
     def test_create_rejects_non_object_config(self) -> None:
         validator = self._validate({**self.classifier_data, "config": 5})
         assert not validator.is_valid()
