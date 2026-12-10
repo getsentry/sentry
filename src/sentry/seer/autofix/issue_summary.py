@@ -4,7 +4,7 @@ import logging
 from datetime import timedelta
 from typing import Any, NotRequired, TypedDict
 
-import orjson
+import meteorjson as orjson
 import sentry_sdk
 from django.conf import settings
 from django.contrib.auth.models import AnonymousUser

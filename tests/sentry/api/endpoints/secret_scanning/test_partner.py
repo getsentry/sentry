@@ -2,7 +2,7 @@ import hashlib
 import logging
 from unittest.mock import patch
 
-import orjson
+import meteorjson as orjson
 import pytest
 import responses
 import sentry_sdk

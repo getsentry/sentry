@@ -7,7 +7,7 @@ from collections.abc import Mapping
 from datetime import timezone
 from typing import Any, cast
 
-import orjson
+import meteorjson as orjson
 from dateutil.parser import parse as parse_date
 from django.db import IntegrityError, router, transaction
 from django.http import Http404, HttpRequest, HttpResponse

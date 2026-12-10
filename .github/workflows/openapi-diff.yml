@@ -16,6 +16,9 @@ env:
   DIFF_ARTIFACT: openapi-diff
   RPC_SCHEMA: .artifacts/rpc_method_schema.json
   BASELINE_DIR: .artifacts/openapi-baseline
+  # S039 rows, from api-breaking to api-breaking-comment
+  SCHEMA_DIFF_ARTIFACT: schema-diff-findings
+  SCHEMA_DIFF_FINDINGS: .artifacts/schema-diff-findings.json
 
 permissions: {}
 
@@ -129,3 +132,96 @@ jobs:
       # working with callers built from the merge-base.
       - name: Check RPC schema for breaking changes
         run: .github/workflows/scripts/openapi-diff.sh rpc-breaking "$BASELINE_DIR/rpc_method_schema.json" "$RPC_SCHEMA"
+
+  # Lists the response fields this PR removes without deprecating them first
+  # (API rule S039), for the job below to comment. It only reads, so it runs the PR's
+  # code without a write token.
+  api-breaking:
+    name: Public API removed response fields
+    needs: build
+    if: needs.build.outputs.api_docs == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      outcome: ${{ steps.schema-diff.outcome }}
+    steps:
+      - uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 # v4.1.7
+        with:
+          sparse-checkout: tools
+          persist-credentials: false
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version-file: '.python-version'
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: ${{ env.DIFF_ARTIFACT }}
+
+      # Report-only so a failure shows in the comment instead of blocking the PR
+      - name: Diff the public spec for removed response fields
+        id: schema-diff
+        continue-on-error: true
+        run: python -m tools.api_guidelines.schema_diff "$BASELINE_DIR/openapi-derefed.json" tests/apidocs/openapi-derefed.json "$SCHEMA_DIFF_FINDINGS" --kind-file "$BASELINE_DIR/kind"
+
+      - name: Upload the removed response fields
+        if: steps.schema-diff.outcome == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ${{ env.SCHEMA_DIFF_ARTIFACT }}
+          path: ${{ env.SCHEMA_DIFF_FINDINGS }}
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
+
+  # Writes the schema-diff section of the API findings comment. It runs after
+  # every build, not just the ones that diffed: a PR whose backend changes were
+  # reverted has no spec change, so its section goes back to clean, and a
+  # failed build shows as failed instead of leaving the last result up. A run
+  # cancelled by a newer push writes nothing, since the newer run will
+  api-breaking-comment:
+    name: Comment removed response fields (report-only)
+    needs: [build, api-breaking]
+    if: ${{ !cancelled() && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write # used to comment the removed response fields
+    steps:
+      - uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 # v4.1.7
+        with:
+          sparse-checkout: .github/workflows/scripts
+          persist-credentials: false
+
+      # skipped when nothing was diffed and the missing file reads as no findings.
+      # The result too, since a failed upload still leaves the diff's outcome success
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        if: needs.api-breaking.result == 'success' && needs.api-breaking.outputs.outcome == 'success'
+        with:
+          name: ${{ env.SCHEMA_DIFF_ARTIFACT }}
+          path: .artifacts
+
+      - name: Comment removed response fields
+        # report-only, so a GitHub API error doesn't turn the check red
+        continue-on-error: true
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          # a build that fails before its paths filter runs leaves `api_docs`
+          # empty, which would otherwise read as nothing to diff
+          CHECK_FAILED: ${{ needs.build.result == 'failure' || needs.api-breaking.result == 'failure' || needs.api-breaking.outputs.outcome == 'failure' }}
+        with:
+          script: |
+            const {syncNewApiFindingsComment} = await import(
+              `${process.env.GITHUB_WORKSPACE}/.github/workflows/scripts/new-api-findings-comment.ts`
+            );
+            await syncNewApiFindingsComment({
+              github,
+              context,
+              core,
+              tool: 'schema-diff',
+              findingsPath: process.env.SCHEMA_DIFF_FINDINGS,
+              checkFailed: process.env.CHECK_FAILED === 'true',
+            });
