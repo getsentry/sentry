@@ -8,6 +8,7 @@ from typing import Any, cast
 from urllib.parse import parse_qs, urlsplit
 
 from requests import PreparedRequest
+from requests.auth import AuthBase
 from scm import actions as scm_actions
 from scm.errors import SCMCodedError
 from scm.types import FileExistsProtocol, GetFileContentProtocol
@@ -58,9 +59,43 @@ class BitbucketAPIPath:
     source = "/2.0/repositories/{repo}/src/{sha}/{path}"
 
 
+class BitbucketConnectAuth(AuthBase):
+    """Signs a request with a JWT from the Connect installation's shared secret."""
+
+    def __init__(self, shared_secret: str, client_key: str) -> None:
+        self.shared_secret = shared_secret
+        self.client_key = client_key
+
+    @classmethod
+    def for_integration(cls, integration: RpcIntegration | Integration) -> BitbucketConnectAuth:
+        # Connect integrations are keyed by the installation's clientKey.
+        return cls(integration.metadata["shared_secret"], integration.external_id)
+
+    def __call__(self, request: PreparedRequest) -> PreparedRequest:
+        assert request.url is not None
+        assert request.method is not None
+        url = urlsplit(request.url)
+        jwt_payload = {
+            "iss": get_bitbucket_key(),
+            "iat": datetime.datetime.now(datetime.timezone.utc),
+            "exp": datetime.datetime.now(datetime.timezone.utc)
+            + datetime.timedelta(seconds=5 * 60),
+            "qsh": get_query_hash(
+                uri=url.path,
+                method=request.method.upper(),
+                query_params=dict(parse_qs(url.query)),
+            ),
+            "sub": self.client_key,
+        }
+        encoded_jwt = jwt.encode(jwt_payload, self.shared_secret)
+        request.headers["Authorization"] = f"JWT {encoded_jwt}"
+        return request
+
+
 class BitbucketApiClient(ApiClient, RepositoryClient):
     """
-    The API Client for the Bitbucket Integration
+    The API Client for the Bitbucket Integration. `auth` signs each request: a Connect JWT
+    or a Forge token.
 
     NOTE: repo is the fully qualified slug containing 'username/repo_slug'
     """
@@ -72,13 +107,18 @@ class BitbucketApiClient(ApiClient, RepositoryClient):
     page_size = 100
     page_number_limit = 200
 
-    def __init__(self, integration: RpcIntegration | Integration) -> None:
-        self.shared_secret = integration.metadata["shared_secret"]
-        # subject is probably the clientKey
-        self.subject = integration.external_id
-
+    def __init__(
+        self,
+        auth: AuthBase,
+        *,
+        base_url: str | None = None,
+        integration_id: int | None = None,
+    ) -> None:
+        self.auth = auth
+        if base_url is not None:
+            self.base_url = base_url
         super().__init__(
-            integration_id=integration.id,
+            integration_id=integration_id,
             verify_ssl=True,
             logging_context=None,
         )
@@ -89,24 +129,7 @@ class BitbucketApiClient(ApiClient, RepositoryClient):
         return super().request(*args, **kwargs)
 
     def finalize_request(self, prepared_request: PreparedRequest) -> PreparedRequest:
-        assert prepared_request.url is not None
-        assert prepared_request.method is not None
-        path = prepared_request.url[len(self.base_url) :]
-        url_params = dict(parse_qs(urlsplit(path).query))
-        path = path.split("?")[0]
-        jwt_payload = {
-            "iss": get_bitbucket_key(),
-            "iat": datetime.datetime.now(datetime.timezone.utc),
-            "exp": datetime.datetime.now(datetime.timezone.utc)
-            + datetime.timedelta(seconds=5 * 60),
-            "qsh": get_query_hash(
-                uri=path, method=prepared_request.method.upper(), query_params=url_params
-            ),
-            "sub": self.subject,
-        }
-        encoded_jwt = jwt.encode(jwt_payload, self.shared_secret)
-        prepared_request.headers["Authorization"] = f"JWT {encoded_jwt}"
-        return prepared_request
+        return self.auth(prepared_request)
 
     def get_issue(self, repo: str, issue_id: str) -> MappingApiResponse:
         response: MappingApiResponse = self.get_mapping(
