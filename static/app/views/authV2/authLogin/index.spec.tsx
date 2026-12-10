@@ -20,10 +20,26 @@ import {trackAnalytics} from 'sentry/utils/analytics';
 import {testableWindowLocation} from 'sentry/utils/testableWindowLocation';
 import {AuthPageLoadingProvider} from 'sentry/views/authV2/useAuthPageLoading';
 
+import type {AuthOrganization} from './hooks/useAuthOrganization';
 import AuthLogin from './index';
 import type {AuthenticatedResult} from './types';
 
 jest.mock('sentry/utils/analytics');
+
+const NOT_A_MEMBER_WARNING =
+  'Your account (demo@example.com) is not a member of the Acme organization. Ask an organization admin to invite you, or sign in with a different account.';
+
+const passwordOrganization: AuthOrganization = {
+  authenticated: true,
+  memberAuthenticated: false,
+  canRegister: false,
+  joinRequestUrl: '/join-request/acme/',
+  loginMethod: 'password',
+  ssoRequired: false,
+  organization: {avatarUrl: null, name: 'Acme', slug: 'acme'},
+  provider: null,
+  warnings: [NOT_A_MEMBER_WARNING],
+};
 
 describe('AuthLogin', () => {
   beforeAll(() => {
@@ -1049,5 +1065,121 @@ describe('AuthLogin', () => {
     expect(
       screen.queryByRole('textbox', {name: 'One-time password'})
     ).not.toBeInTheDocument();
+  });
+
+  describe('for an authenticated user who is not a member of the organization', () => {
+    beforeEach(() => {
+      // The session is authenticated, so the global config only holds a next URI.
+      MockApiClient.addMockResponse({
+        url: '/auth/config/',
+        body: {nextUri: '/organizations/'},
+      });
+    });
+
+    afterAll(() => {
+      Reflect.deleteProperty(document, 'elementFromPoint');
+    });
+
+    describe('reported problem: organization without SSO', () => {
+      beforeEach(() => {
+        MockApiClient.addMockResponse({
+          url: '/auth/organizations/acme/config/',
+          body: passwordOrganization,
+        });
+      });
+
+      it('offers the email and password form', async () => {
+        render(<AuthLogin />, {
+          initialRouterConfig: {
+            location: {pathname: '/auth/login/acme/'},
+            route: '/auth/login/:orgSlug/',
+          },
+        });
+
+        expect(await screen.findByText('Acme')).toBeInTheDocument();
+        expect(screen.getByRole('textbox', {name: 'Email'})).toBeInTheDocument();
+        expect(screen.getByLabelText('Password')).toBeInTheDocument();
+      });
+
+      it('does not offer a Single Sign-On button for an organization without a provider', async () => {
+        render(<AuthLogin />, {
+          initialRouterConfig: {
+            location: {pathname: '/auth/login/acme/'},
+            route: '/auth/login/:orgSlug/',
+          },
+        });
+
+        expect(await screen.findByText('Acme')).toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: 'SSO'})).not.toBeInTheDocument();
+      });
+
+      it('does not redirect away', async () => {
+        render(<AuthLogin />, {
+          initialRouterConfig: {
+            location: {pathname: '/auth/login/acme/'},
+            route: '/auth/login/:orgSlug/',
+          },
+        });
+
+        expect(await screen.findByText('Acme')).toBeInTheDocument();
+        expect(testableWindowLocation.assign).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('control: same organization for a visitor without a session', () => {
+      it('shows the email and password form', async () => {
+        MockApiClient.addMockResponse({
+          url: '/auth/config/',
+          body: {
+            canRegister: true,
+            githubLoginLink: '',
+            googleLoginLink: '',
+            hasNewsletter: false,
+            pendingMfa: null,
+            serverHostname: 'sentry.example.com',
+            vstsLoginLink: '',
+          },
+        });
+        MockApiClient.addMockResponse({
+          url: '/auth/organizations/acme/config/',
+          body: {...passwordOrganization, authenticated: false, warnings: []},
+        });
+
+        render(<AuthLogin />, {
+          initialRouterConfig: {
+            location: {pathname: '/auth/login/acme/'},
+            route: '/auth/login/:orgSlug/',
+          },
+        });
+
+        expect(await screen.findByRole('textbox', {name: 'Email'})).toBeInTheDocument();
+        expect(screen.getByLabelText('Password')).toBeInTheDocument();
+      });
+    });
+
+    describe('control: organization that requires SSO', () => {
+      it('keeps the SSO card in focus without the email form', async () => {
+        MockApiClient.addMockResponse({
+          url: '/auth/organizations/acme/config/',
+          body: {
+            ...passwordOrganization,
+            loginMethod: 'sso',
+            ssoRequired: true,
+            provider: {key: 'saml2', name: 'SAML'},
+          } satisfies AuthOrganization,
+        });
+
+        render(<AuthLogin />, {
+          initialRouterConfig: {
+            location: {pathname: '/auth/login/acme/'},
+            route: '/auth/login/:orgSlug/',
+          },
+        });
+
+        expect(await screen.findByRole('button', {name: 'SSO'})).toBeEnabled();
+        expect(screen.queryByRole('textbox', {name: 'Email'})).not.toBeInTheDocument();
+        await waitFor(() => expect(testableWindowLocation.assign).not.toHaveBeenCalled());
+      });
+    });
   });
 });

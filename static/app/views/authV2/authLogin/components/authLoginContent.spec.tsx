@@ -366,6 +366,35 @@ describe('AuthLoginContent', () => {
     });
   });
 
+  describe('organization without a Single Sign-On provider', () => {
+    it('offers no SSO button, since it can never be used', () => {
+      render(
+        <AuthLoginContent
+          {...defaultProps}
+          accountAuthConfig={undefined}
+          authOrganization={authOrganization}
+          showEmailAuth={false}
+        />
+      );
+
+      expect(screen.getByText('Acme')).toBeInTheDocument();
+      expect(screen.queryByRole('button', {name: 'SSO'})).not.toBeInTheDocument();
+    });
+
+    it('control: offers an enabled SSO button when the organization has a provider', () => {
+      render(
+        <AuthLoginContent
+          {...defaultProps}
+          accountAuthConfig={undefined}
+          authOrganization={ssoOrganization}
+          showEmailAuth={false}
+        />
+      );
+
+      expect(screen.getByRole('button', {name: 'SSO'})).toBeEnabled();
+    });
+  });
+
   describe('hasInitialAuthConfigError', () => {
     it('replaces the login form with a retry', async () => {
       render(<AuthLoginContent {...defaultProps} hasInitialAuthConfigError />);
