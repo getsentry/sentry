@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Annotated, Any, TypedDict
+from typing import Annotated, Any, TypedDict, TypeGuard
 
 from rest_framework import serializers
 
@@ -41,6 +41,8 @@ class SeerModel:
     label: str
     efforts: tuple[str, ...]
     default_effort: str
+    # Retired aliases this model took over. Selections stored with one of them run on it.
+    replaces: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -48,19 +50,24 @@ class SeerModels:
     """The models Seer chat offers, from the seer.chat.models option."""
 
     models: tuple[SeerModel, ...]
+    successors: Mapping[str, SeerModel]
 
     def get(self, alias: object) -> SeerModel | None:
         return next((model for model in self.models if model.alias == alias), None)
 
     def resolve(self, selection: object) -> ModelSelection | None:
-        """What a stored selection runs on now. The effort stays when its model still accepts
-        it, else it's the model's default effort.
+        """What a stored selection runs on now: its model while chat offers it, else the model
+        that replaced its alias. The effort stays when that model accepts it, else it's the
+        model's default effort.
 
-        None when chat doesn't offer the model.
+        None when chat neither offers nor replaced the model.
         """
         if not isinstance(selection, Mapping):
             return None
-        model = self.get(selection.get("model"))
+        alias = selection.get("model")
+        model = self.get(alias)
+        if model is None and isinstance(alias, str):
+            model = self.successors.get(alias)
         if model is None:
             return None
         effort = selection.get("reasoning_effort")
@@ -68,6 +75,21 @@ class SeerModels:
             "model": model.alias,
             "reasoning_effort": effort if effort in model.efforts else model.default_effort,
         }
+
+    def replacement(self, selection: object) -> ModelSelection | None:
+        """What a stored selection runs on from now when chat retired its model or effort, else
+        None."""
+        current = self.resolve(selection)
+        return current if current != selection else None
+
+
+def _is_str_list(value: object) -> TypeGuard[Sequence[str]]:
+    # A string is a sequence of its characters, so it doesn't count.
+    return (
+        isinstance(value, Sequence)
+        and not isinstance(value, str)
+        and all(isinstance(item, str) for item in value)
+    )
 
 
 def _parse_seer_model(entry: object) -> SeerModel | None:
@@ -77,19 +99,21 @@ def _parse_seer_model(entry: object) -> SeerModel | None:
     label = entry.get("label")
     efforts = entry.get("efforts")
     default_effort = entry.get("default_effort")
-    if (
-        not isinstance(alias, str)
-        or not isinstance(label, str)
-        or not isinstance(efforts, Sequence)
-        or isinstance(efforts, str)
-        or not efforts
-        or any(effort not in REASONING_EFFORTS for effort in efforts)
-        or not isinstance(default_effort, str)
-        or default_effort not in efforts
-    ):
+    # The automator's YAML reads `replaces:` with nothing under it as None.
+    replaces = entry.get("replaces") or []
+    if not isinstance(alias, str) or not isinstance(label, str) or not _is_str_list(replaces):
+        return None
+    if not _is_str_list(efforts) or not set(efforts) <= set(REASONING_EFFORTS):
+        return None
+    # This also rejects an entry without efforts.
+    if not isinstance(default_effort, str) or default_effort not in efforts:
         return None
     return SeerModel(
-        alias=alias, label=label, efforts=tuple(efforts), default_effort=default_effort
+        alias=alias,
+        label=label,
+        efforts=tuple(efforts),
+        default_effort=default_effort,
+        replaces=tuple(replaces),
     )
 
 
@@ -105,7 +129,18 @@ def _parse_seer_models(entries: object) -> SeerModels:
             )
             continue
         models[model.alias] = model
-    return SeerModels(models=tuple(models.values()))
+    successors: dict[str, SeerModel] = {}
+    for model in models.values():
+        for retired in model.replaces:
+            # An offered model stays itself, so nothing replaces it.
+            if retired in models:
+                continue
+            if successors.setdefault(retired, model) is not model:
+                logger.error(
+                    "seer.chat_models.duplicate_successor",
+                    extra={"alias": retired, "option": CHAT_MODELS_OPTION},
+                )
+    return SeerModels(models=tuple(models.values()), successors=successors)
 
 
 def _resolve_default_selection(seer_models: SeerModels, stored: object) -> ModelSelection | None:
@@ -162,8 +197,8 @@ def get_seer_models() -> SeerModels:
 def get_default_chat_model_selection() -> ModelSelection | None:
     """What chats and Slack conversations run on until the organization sets its own default.
 
-    The first offered model at its default effort when the option is unset or names no model
-    chat offers, and None when chat offers no models.
+    The first offered model at its default effort when the option is unset or names a model
+    chat neither offers nor replaced, and None when chat offers no models.
     """
     selection = _get_parsed_chat_model_options().default_selection
     # A copy, so a caller can't change the cached selection.
@@ -234,7 +269,7 @@ def get_org_set_chat_model_selection(organization: Organization) -> ModelSelecti
     """The default the organization set for its chats and Slack conversations, as it runs now.
 
     None when the organization follows get_default_chat_model_selection: it never set one,
-    cleared it, or set a model chat doesn't offer.
+    cleared it, or set a model chat neither offers nor replaced.
     """
     return get_seer_models().resolve(
         organization.get_option(ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION)
@@ -245,7 +280,7 @@ def get_org_default_chat_model_selection(organization: Organization) -> ModelSel
     """The model and effort the organization runs chats and Slack conversations on by default.
 
     The default from get_default_chat_model_selection when the organization hasn't set one, or
-    when chat doesn't offer its model. None when chat offers no models.
+    when chat neither offers nor replaced its model. None when chat offers no models.
     """
     return get_org_set_chat_model_selection(organization) or get_default_chat_model_selection()
 
@@ -261,9 +296,10 @@ def _get_stored_last_picks(organization_id: int, user_id: int) -> list[RpcUserOp
 
 
 def get_last_chat_model_selection(organization_id: int, user_id: int) -> ModelSelection | None:
-    """The model and effort the user last picked in the organization.
+    """The model and effort the user last picked in the organization, moved to the model that
+    replaced it if chat retired it.
 
-    None when there is no last pick, or when chat no longer offers its model.
+    None when there is no last pick, or when chat neither offers nor replaced its model.
     """
     stored = _get_stored_last_picks(organization_id, user_id)
     if not stored:

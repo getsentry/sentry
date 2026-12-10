@@ -47,6 +47,7 @@ from sentry.testutils.helpers.options import override_options
 from sentry.testutils.helpers.seer_chat_models import (
     CHAT_MODEL_OPTIONS,
     DEFAULT_CHAT_MODEL_SELECTION,
+    OPUS_6_REPLACES_OPUS_5_5,
     PICK_MODEL_FEATURES,
 )
 from sentry.testutils.outbox import outbox_runner
@@ -286,12 +287,42 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
         assert response.status_code == 200
         assert response.data["is_chat"] is False
 
+    def _get_run_on_retired_model(
+        self, mock_client_class: MagicMock, source: str, effort: str
+    ) -> dict[str, Any]:
+        run = self.create_seer_run(organization=self.organization, seer_run_state_id=123)
+        self.create_seer_agent_run(run=run, source=source)
+        mock_client_class.return_value.get_run.return_value = SeerRunState.parse_obj(
+            {
+                "run_id": 123,
+                "blocks": [],
+                "status": "completed",
+                "updated_at": "2024-01-01T00:00:00Z",
+                "model_selection": {"model": "opus-5.5", "reasoning_effort": effort},
+            }
+        )
+        with override_options(OPUS_6_REPLACES_OPUS_5_5):
+            response = self.client.get(f"{self.url}123/")
+        assert response.status_code == 200
+        return response.data
+
+    # Token billing alone: a chat on a retired model moves to its successor even without the
+    # rollout flag.
+    @with_feature("organizations:token-billed-seer-enabled")
     @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
-    def test_get_omits_model_fields_without_token_billing(
+    def test_get_shows_chat_on_retired_model_on_its_successor(
         self, mock_client_class: MagicMock
     ) -> None:
+        data = self._get_run_on_retired_model(mock_client_class, source="", effort="max")
+
+        assert data["session"]["model_selection"] == {"model": "opus-6", "reasoning_effort": "high"}
+        assert data["model_selection_replaced"] is True
+
+    @with_feature("organizations:token-billed-seer-enabled")
+    @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
+    def test_get_keeps_chat_model_chat_offers(self, mock_client_class: MagicMock) -> None:
         run = self.create_seer_run(organization=self.organization, seer_run_state_id=123)
-        self.create_seer_agent_run(run=run, source="")
+        self.create_seer_agent_run(run=run, source="slack_thread")
         mock_client_class.return_value.get_run.return_value = SeerRunState.parse_obj(
             {
                 "run_id": 123,
@@ -305,9 +336,33 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
         response = self.client.get(f"{self.url}123/")
 
         assert response.status_code == 200
-        assert "is_chat" not in response.data
-        assert "model_selection" not in response.data["session"]
-        assert response.data["session"]["status"] == "completed"
+        assert response.data["session"]["model_selection"] == {
+            "model": "opus-5.5",
+            "reasoning_effort": "high",
+        }
+        assert response.data["model_selection_replaced"] is False
+
+    @with_feature("organizations:token-billed-seer-enabled")
+    @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
+    def test_get_keeps_model_of_run_that_is_not_a_chat(self, mock_client_class: MagicMock) -> None:
+        data = self._get_run_on_retired_model(mock_client_class, source="night_shift", effort="max")
+
+        assert data["session"]["model_selection"] == {
+            "model": "opus-5.5",
+            "reasoning_effort": "max",
+        }
+        assert data["model_selection_replaced"] is False
+
+    @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
+    def test_get_omits_model_fields_without_token_billing(
+        self, mock_client_class: MagicMock
+    ) -> None:
+        data = self._get_run_on_retired_model(mock_client_class, source="", effort="high")
+
+        assert "is_chat" not in data
+        assert "model_selection_replaced" not in data
+        assert "model_selection" not in data["session"]
+        assert data["session"]["status"] == "completed"
 
     @with_feature("organizations:token-billed-seer-enabled")
     @override_options({"seer.chat.models": [], "seer.chat.default-selection": {}})
