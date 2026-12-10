@@ -2,10 +2,12 @@ import type {FilterKeySection} from 'sentry/components/searchQueryBuilder/types'
 import {t} from 'sentry/locale';
 import type {AggregationOutputType} from 'sentry/utils/discover/fields';
 import {FieldKind, FieldValueType, type FieldDefinition} from 'sentry/utils/fields';
-import {SpanFields, SpanFunction} from 'sentry/views/insights/types';
 
-export const STARFISH_AGGREGATION_FIELDS: Partial<
-  Record<SpanFunction, FieldDefinition & {defaultOutputType: AggregationOutputType}>
+import {SpanFields, SpanFunction} from './types';
+
+export const STARFISH_AGGREGATION_FIELDS: Record<
+  string,
+  FieldDefinition & {defaultOutputType: AggregationOutputType}
 > = {
   [SpanFunction.EPM]: {
     desc: t('Events per second'),
@@ -73,7 +75,9 @@ export const STARFISH_AGGREGATION_FIELDS: Partial<
     kind: FieldKind.FUNCTION,
     valueType: FieldValueType.NUMBER,
   },
-};
+} satisfies Partial<
+  Record<SpanFunction, FieldDefinition & {defaultOutputType: AggregationOutputType}>
+>;
 
 const RELEASE_FILTERS: FilterKeySection = {
   value: 'release_filters',

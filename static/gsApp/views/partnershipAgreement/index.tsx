@@ -4,8 +4,8 @@ import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 import {Heading, Text} from '@sentry/scraps/text';
+import {toast} from '@sentry/scraps/toast';
 
-import {addErrorMessage} from 'sentry/actionCreators/indicator';
 import {NarrowLayout} from 'sentry/components/narrowLayout';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {t, tct} from 'sentry/locale';
@@ -14,6 +14,7 @@ import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {getRequestErrorUserMessage} from 'sentry/utils/requestError/getRequestErrorUserMessage';
 
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
 export default function PartnershipAgreement({
   partnerDisplayName,
   agreements,
@@ -30,7 +31,7 @@ export default function PartnershipAgreement({
       }),
     onSuccess: onSubmitSuccess,
     onError: error => {
-      addErrorMessage(
+      toast.error(
         getRequestErrorUserMessage(
           error,
           t('Unable to accept the partnership agreement.')
@@ -74,7 +75,12 @@ export default function PartnershipAgreement({
           </Text>
         </Stack>
         <form.AppForm form={form}>
-          <Flex justify="end" borderTop="secondary" paddingTop="xl" paddingBottom="xl">
+          <Flex
+            justify="end"
+            borderTopColor="secondary"
+            paddingTop="xl"
+            paddingBottom="xl"
+          >
             <form.SubmitButton>{t('Continue')}</form.SubmitButton>
           </Flex>
         </form.AppForm>

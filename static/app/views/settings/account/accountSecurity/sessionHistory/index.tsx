@@ -1,15 +1,14 @@
 import styled from '@emotion/styled';
+import {useQuery} from '@tanstack/react-query';
 
-import type {TableColumnConfig} from '@sentry/scraps/table';
-import {TabList, Tabs} from '@sentry/scraps/tabs';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
+import {LinkTabs} from '@sentry/scraps/tabs';
 
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t} from 'sentry/locale';
 import type {InternetProtocol} from 'sentry/types/user';
-import {getApiUrl} from 'sentry/utils/api/getApiUrl';
+import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {isDemoModeActive} from 'sentry/utils/demoMode';
-import {useApiQuery} from 'sentry/utils/queryClient';
 import {useLocation} from 'sentry/utils/useLocation';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
 
@@ -30,13 +29,13 @@ export default function SessionHistory() {
     isLoading,
     isError,
     refetch,
-  } = useApiQuery<IpListType>(
-    [getApiUrl('/users/$userId/ips/', {path: {userId: 'me'}})],
-    {
+  } = useQuery({
+    ...apiOptions.as<IpListType>()('/users/$userId/ips/', {
+      path: {userId: 'me'},
       staleTime: 0,
-      enabled: !isDemoModeActive(),
-    }
-  );
+    }),
+    enabled: !isDemoModeActive(),
+  });
 
   const maybeTab = location.pathname.split('/').at(-2);
   const activeTab =
@@ -51,41 +50,43 @@ export default function SessionHistory() {
     <SentryDocumentTitle title={t('Session History')}>
       <SettingsPageHeader title={t('Security')} />
       <TabsContainer>
-        <Tabs value={activeTab}>
-          <TabList>
-            <TabList.Item key="settings" to={routePrefix}>
-              {t('Settings')}
-            </TabList.Item>
-            <TabList.Item key="sessionHistory" to={`${routePrefix}session-history/`}>
-              {t('Session History')}
-            </TabList.Item>
-          </TabList>
-        </Tabs>
+        <LinkTabs aria-label={t('Account security')} value={activeTab}>
+          {({TabList}) => (
+            <TabList>
+              <TabList.Item key="settings" to={routePrefix}>
+                {t('Settings')}
+              </TabList.Item>
+              <TabList.Item key="sessionHistory" to={`${routePrefix}session-history/`}>
+                {t('Session History')}
+              </TabList.Item>
+            </TabList>
+          )}
+        </LinkTabs>
       </TabsContainer>
 
-      <SimpleTable
+      <Table
         aria-label={t('Session History')}
         columns={COLUMNS}
         flexibleLastColumn={false}
         scrollable
         header={
-          <SimpleTable.HeaderRow>
-            <SimpleTable.HeaderCell>{t('Sessions')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>{t('First Seen')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>{t('Last Seen')}</SimpleTable.HeaderCell>
-          </SimpleTable.HeaderRow>
+          <Table.HeaderRow>
+            <Table.HeaderCell>{t('Sessions')}</Table.HeaderCell>
+            <Table.HeaderCell>{t('First Seen')}</Table.HeaderCell>
+            <Table.HeaderCell>{t('Last Seen')}</Table.HeaderCell>
+          </Table.HeaderRow>
         }
       >
         {isError ? (
-          <SimpleTable.Error onRetry={refetch} />
+          <Table.Error onRetry={refetch} />
         ) : isLoading ? (
-          <SimpleTable.Loading />
+          <Table.Loading />
         ) : ipList?.length ? (
           ipList.map(({id, ...ipObj}) => <SessionRow key={id} {...ipObj} />)
         ) : (
-          <SimpleTable.Empty>{t('No sessions found')}</SimpleTable.Empty>
+          <Table.Empty>{t('No sessions found')}</Table.Empty>
         )}
-      </SimpleTable>
+      </Table>
     </SentryDocumentTitle>
   );
 }

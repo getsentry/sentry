@@ -6,7 +6,7 @@ import {Flex} from '@sentry/scraps/layout';
 import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 
-import UpgradeOrTrialButton from 'getsentry/components/upgradeOrTrialButton';
+import {UpgradeOrTrialButton} from 'getsentry/components/upgradeOrTrialButton';
 import type {Subscription} from 'getsentry/types';
 import {getFriendlyPlanName, isTrial} from 'getsentry/utils/billing';
 import {trackGetsentryAnalytics} from 'getsentry/utils/trackGetsentryAnalytics';
@@ -85,7 +85,7 @@ const SidebarFooter = styled('div')`
   }
   h2 {
     font-size: ${p => p.theme.font.size.lg};
-    font-weight: normal;
+    font-weight: ${p => p.theme.font.weight.sans.regular};
     margin-bottom: 0.5rem;
   }
 `;

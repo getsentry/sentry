@@ -6,11 +6,11 @@ import {Tag} from '@sentry/scraps/badge';
 import {Button} from '@sentry/scraps/button';
 import {Input} from '@sentry/scraps/input';
 import {Grid, type GridProps} from '@sentry/scraps/layout';
+import {Table} from '@sentry/scraps/table';
+import {toast} from '@sentry/scraps/toast';
 
-import {addErrorMessage} from 'sentry/actionCreators/indicator';
 import type {LineChartSeries} from 'sentry/components/charts/lineChart';
 import {LineChart} from 'sentry/components/charts/lineChart';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import type {Group} from 'sentry/types/group';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {useApi} from 'sentry/utils/useApi';
@@ -34,7 +34,7 @@ function IssueOwnerDebbuging() {
   const handleSubmit = async (event: any) => {
     event.preventDefault();
     if (!projectSlug || !stacktracePath) {
-      addErrorMessage(
+      toast.error(
         'Requires the organization slug, the project slug and the stacktrace path.'
       );
       return;
@@ -45,15 +45,11 @@ function IssueOwnerDebbuging() {
         getApiUrl('/organizations/$organizationIdOrSlug/debugging/issue-owners/', {
           path: {organizationIdOrSlug: organizationSlug},
         }),
-        {
-          method: 'GET',
-          query: {projectSlug, stacktracePath},
-          includeAllArgs: true,
-        }
+        {method: 'GET', query: {projectSlug, stacktracePath}, includeAllArgs: true}
       );
       setRuleMatches(data);
     } catch {
-      addErrorMessage('Failed to fetch matching Issue Owner rules.');
+      toast.error('Failed to fetch matching Issue Owner rules.');
     }
   };
 
@@ -98,27 +94,27 @@ function IssueOwnerDebbuging() {
           </Button>
         </SearchContainer>
       </form>
-      <SimpleTable
+      <Table
         header={
-          <SimpleTable.HeaderRow>
-            <SimpleTable.HeaderCell>Type</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>Rule</SimpleTable.HeaderCell>
-          </SimpleTable.HeaderRow>
+          <Table.HeaderRow>
+            <Table.HeaderCell>Type</Table.HeaderCell>
+            <Table.HeaderCell>Rule</Table.HeaderCell>
+          </Table.HeaderRow>
         }
       >
         {ruleMatches.length === 0 && (
-          <SimpleTable.Empty>There are no items to display</SimpleTable.Empty>
+          <Table.Empty>There are no items to display</Table.Empty>
         )}
         {ruleMatches.map(({source, rule}, index) => (
-          <SimpleTable.Row key={rule}>
-            <SimpleTable.RowCell>{source}</SimpleTable.RowCell>
-            <SimpleTable.RowCell gap="md">
+          <Table.Row key={rule}>
+            <Table.RowCell>{source}</Table.RowCell>
+            <Table.RowCell gap="md">
               <span>{rule}</span>
               {!index && <StyledTag variant="success">Assigned Rule</StyledTag>}
-            </SimpleTable.RowCell>
-          </SimpleTable.Row>
+            </Table.RowCell>
+          </Table.Row>
         ))}
-      </SimpleTable>
+      </Table>
     </Fragment>
   );
 }
@@ -173,7 +169,7 @@ function IssueEscalatingDebugging() {
   const handleSubmit = async (event: any) => {
     event.preventDefault();
     if (!groupId) {
-      addErrorMessage('Requires the group id.');
+      toast.error('Requires the group id.');
       return;
     }
 
@@ -182,10 +178,7 @@ function IssueEscalatingDebugging() {
       getApiUrl('/organizations/$organizationIdOrSlug/issues/$issueId/', {
         path: {organizationIdOrSlug: organizationSlug, issueId: groupId},
       }),
-      {
-        method: 'GET',
-        query: {expand},
-      }
+      {method: 'GET', query: {expand}}
     );
 
     const forecast = data.forecast;
@@ -251,9 +244,7 @@ function IssueEscalatingDebugging() {
         series={hourlySeries}
         grid={{left: theme.space['3xl'], right: theme.space['3xl']}}
         showTimeInTooltip
-        xAxis={{
-          show: hourlySeries.length > 0,
-        }}
+        xAxis={{show: hourlySeries.length > 0}}
         legend={{
           show: true,
           orient: 'horizontal',

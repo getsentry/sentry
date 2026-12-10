@@ -3,7 +3,7 @@ from collections import defaultdict
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import replace
 from datetime import datetime, timedelta
-from typing import Any, TypedDict
+from typing import Annotated, Any, TypedDict
 
 from django.utils import timezone
 from drf_spectacular.utils import OpenApiParameter, extend_schema
@@ -18,8 +18,10 @@ from sentry.ai_monitoring.conversation_aggregates import (
 )
 from sentry.ai_monitoring.conversation_titles import fetch_conversation_title
 from sentry.ai_monitoring.utils import (
+    MAX_RETENTION_DAYS,
     ConversationProject,
     get_conversation_url,
+    get_time_range_error,
     serialize_conversation_project,
 )
 from sentry.api.api_owners import ApiOwner
@@ -34,19 +36,23 @@ from sentry.apidocs.constants import (
     RESPONSE_NOT_FOUND,
     RESPONSE_UNAUTHORIZED,
 )
+from sentry.apidocs.descriptions import ApiDescription
 from sentry.apidocs.examples.ai_conversation_examples import AIConversationExamples
+from sentry.apidocs.formats import Url, absolute_url
 from sentry.apidocs.parameters import CursorQueryParam, GlobalParams, OrganizationParams
 from sentry.apidocs.response_types import DetailResponse
 from sentry.apidocs.utils import inline_sentry_response_serializer
 from sentry.models.organization import Organization
+from sentry.search.eap.constants import META_ATTRIBUTE_PREFIX
 from sentry.search.eap.occurrences.query_utils import build_escaped_term_filter
+from sentry.search.eap.spans.attributes import SPAN_ATTRIBUTE_DEFINITIONS, SPAN_VIRTUAL_CONTEXTS
 from sentry.search.eap.types import FieldsACL, SearchResolverConfig
 from sentry.search.events.types import SnubaParams
 from sentry.snuba.referrer import Referrer
 from sentry.snuba.rpc_dataset_common import TableQuery
 from sentry.snuba.spans_rpc import Spans
 from sentry.snuba.trace import SpanIssueMeta, get_issues_by_span_for_traces
-from sentry.utils import metrics
+from sentry.utils import json, metrics
 from sentry.utils.dates import parse_stats_period
 
 logger = logging.getLogger(__name__)
@@ -54,7 +60,6 @@ logger = logging.getLogger(__name__)
 type SpanRow = dict[str, Any]
 type SpanKey = tuple[str, str]
 
-MAX_RETENTION_DAYS = 30
 MAX_PARENT_REPAIR_DEPTH = 5
 MAX_MODEL_USAGE_ROWS = 100
 
@@ -93,8 +98,6 @@ PARENT_SPAN_ATTRIBUTES = [
     "span_id",
     "trace",
     "parent_span",
-    "span.op",
-    "span.name",
     "gen_ai.operation.type",
     "gen_ai.conversation.id",
 ]
@@ -131,6 +134,7 @@ AI_CONVERSATION_ATTRIBUTES = [
     "gen_ai.tool.name",
     "gen_ai.tool.call.arguments",
     "gen_ai.tool.call.result",
+    "gen_ai.tool.call.result.size",
     "anthropic.tool_result.content",
     "gen_ai.embeddings.input",
     "gen_ai.usage.cache_creation.input_tokens",
@@ -145,8 +149,6 @@ AI_CONVERSATION_ATTRIBUTES = [
     "gen_ai.request.model",
     "gen_ai.response.model",
     "gen_ai.agent.name",
-    # Distinguishes ingest sources; the transcript uses it to recognize Anthropic
-    # OTel conversations, whose messages live only on the invoke_agent span.
     "origin",
     "user.id",
     "user.email",
@@ -155,32 +157,97 @@ AI_CONVERSATION_ATTRIBUTES = [
 ]
 
 
+def _get_meta_columns() -> dict[str, str]:
+    """
+    Returns the columns to select for the PII scrubbing meta of the attributes the
+    endpoint returns, mapped to those attributes.
+
+    When Relay scrubs an attribute, it records what it changed in a separate
+    attribute, the meta. For `user.email`, stored as `sentry.user.email`, that's
+    `sentry._meta.fields.attributes.sentry.user.email`, so this maps
+    `tags[sentry._meta.fields.attributes.sentry.user.email,string]` to `user.email`.
+    """
+    columns = {}
+    for attribute in AI_CONVERSATION_ATTRIBUTES:
+        # Virtual columns, like `project`, are derived at query time, so Relay never
+        # scrubs them and they have no meta. Selecting one would only add an empty
+        # column to every query.
+        if attribute in SPAN_VIRTUAL_CONTEXTS:
+            continue
+        # Look up the public name, like `user.email`, to get its stored name and type.
+        definition = SPAN_ATTRIBUTE_DEFINITIONS.get(attribute)
+        # Only strings can hold replacement texts, so skip numbers and booleans.
+        if definition is not None and definition.search_type != "string":
+            continue
+        # Undefined attributes are stored as strings under their own name.
+        internal_name = definition.internal_name if definition else attribute
+        # The resolver only knows the public names in `SPAN_ATTRIBUTE_DEFINITIONS`, and
+        # meta attributes have none. `tags[<name>,<type>]` selects any attribute by its
+        # stored name instead. EAP stores attributes separately per value type, so
+        # the type tells it where to read: meta is a JSON string. The `tags` syntax is a
+        # leftover from querying event tags; it isn't specific to tags.
+        # The column is the key, as result rows come back keyed by the selected column.
+        columns[f"tags[{META_ATTRIBUTE_PREFIX}.{internal_name},string]"] = attribute
+    return columns
+
+
+META_COLUMNS = _get_meta_columns()
+
+
+def _build_conversation_query(conversation_id: str) -> str:
+    conversation_filter = build_escaped_term_filter("gen_ai.conversation.id", [conversation_id])
+    return f"{conversation_filter} has:gen_ai.operation.type"
+
+
+def _move_meta_columns(spans: Sequence[SpanRow]) -> None:
+    for span in spans:
+        meta: dict[str, Any] = {}
+        for column, attribute in META_COLUMNS.items():
+            value = span.pop(column, None)
+            if not value:
+                continue
+            # Relay stores the meta as a JSON string; key it by the public name.
+            try:
+                meta[attribute] = json.loads(value)
+            except json.JSONDecodeError:
+                continue
+        span["meta"] = meta
+
+
 class AIConversationModelUsage(TypedDict):
-    model: str | None
-    llmCalls: int
-    inputTokens: int
-    outputTokens: int
-    totalTokens: int
-    cacheReadTokens: int
-    cacheWriteTokens: int
-    reasoningTokens: int
-    inputCost: float
-    outputCost: float
-    cacheReadCost: float
-    cacheWriteCost: float
-    reasoningCost: float
-    totalCost: float
+    model: Annotated[str | None, ApiDescription("Name of the model")]
+    llmCalls: Annotated[int, ApiDescription("Number of LLM calls to the model")]
+    inputTokens: Annotated[
+        int, ApiDescription("Number of input tokens, including cache-read and cache-write tokens")
+    ]
+    outputTokens: Annotated[int, ApiDescription("Number of output tokens")]
+    totalTokens: Annotated[int, ApiDescription("Total number of tokens")]
+    cacheReadTokens: Annotated[int, ApiDescription("Number of input tokens read from the cache")]
+    cacheWriteTokens: Annotated[int, ApiDescription("Number of input tokens written to the cache")]
+    reasoningTokens: Annotated[int, ApiDescription("Number of reasoning tokens")]
+    inputCost: Annotated[
+        float, ApiDescription("Cost of input tokens, including cache-read and cache-write costs")
+    ]
+    outputCost: Annotated[float, ApiDescription("Cost of output tokens, including reasoning cost")]
+    cacheReadCost: Annotated[float, ApiDescription("Cost of cache-read tokens")]
+    cacheWriteCost: Annotated[float, ApiDescription("Cost of cache-write tokens")]
+    reasoningCost: Annotated[float, ApiDescription("Cost of reasoning tokens")]
+    totalCost: Annotated[float, ApiDescription("Total cost")]
 
 
 class AIConversationStats(AIConversationAggregates):
-    cacheReadTokens: int
-    cacheWriteTokens: int
-    errorToolNames: list[str]
-    reasoningTokens: int
-    cacheReadCost: float
-    cacheWriteCost: float
-    reasoningCost: float
-    usageByModel: list[AIConversationModelUsage]
+    cacheReadTokens: Annotated[int, ApiDescription("Number of input tokens read from the cache")]
+    cacheWriteTokens: Annotated[int, ApiDescription("Number of input tokens written to the cache")]
+    errorToolNames: Annotated[
+        list[str], ApiDescription("Names of the tools used by spans with errors")
+    ]
+    reasoningTokens: Annotated[int, ApiDescription("Number of reasoning tokens")]
+    cacheReadCost: Annotated[float, ApiDescription("Cost of cache-read tokens")]
+    cacheWriteCost: Annotated[float, ApiDescription("Cost of cache-write tokens")]
+    reasoningCost: Annotated[float, ApiDescription("Cost of reasoning tokens")]
+    usageByModel: Annotated[
+        list[AIConversationModelUsage], ApiDescription("Token usage and cost per model")
+    ]
 
 
 class AIConversationQueryResult(TypedDict):
@@ -192,12 +259,22 @@ class AIConversationQueryResult(TypedDict):
 class AIConversationDetailsResponse(TypedDict):
     """Span page plus conversation-level metadata."""
 
-    conversationId: str
-    title: str | None
-    projects: list[ConversationProject]
-    webUrl: str
-    spans: list[dict[str, Any]]
-    stats: AIConversationStats | None
+    conversationId: Annotated[str, ApiDescription("ID of the conversation")]
+    title: Annotated[
+        str | None, ApiDescription("Stored title of the conversation. Null when it has none yet")
+    ]
+    projects: Annotated[
+        list[ConversationProject], ApiDescription("Projects the conversation's spans belong to")
+    ]
+    webUrl: Annotated[Url, ApiDescription("URL of the conversation in Sentry")]
+    spans: Annotated[
+        list[dict[str, Any]],
+        ApiDescription("Spans recorded for the conversation, in start-time order"),
+    ]
+    stats: Annotated[
+        AIConversationStats | None,
+        ApiDescription("Aggregate stats for the conversation. Only returned on the first page"),
+    ]
 
 
 def _parse_grouped_stats(rows: Sequence[Mapping[str, Any]]) -> AIConversationStats:
@@ -292,7 +369,7 @@ def _parse_grouped_stats(rows: Sequence[Mapping[str, Any]]) -> AIConversationSta
 @cell_silo_endpoint
 class OrganizationAIConversationDetailsEndpoint(OrganizationEventsEndpointBase):
     publish_status = {"GET": ApiPublishStatus.PUBLIC_EXPERIMENTAL}
-    owner = ApiOwner.TELEMETRY_EXPERIENCE
+    owner = ApiOwner.AGENT_TRACING
 
     @extend_schema(
         operation_id="retrieveOrganizationAIConversation",
@@ -325,13 +402,15 @@ class OrganizationAIConversationDetailsEndpoint(OrganizationEventsEndpointBase):
         """Return spans recorded for one AI conversation in start-time order.
 
         Message, tool, and response attributes contain their recorded string values.
-        `stats.errors` counts spans whose status is not `ok`, `cancelled`, or `unknown`.
+        `stats.errors` counts AI spans whose status is not `ok`, `cancelled`, or `unknown`.
         `stats.errorToolNames` lists tools used by those spans.
         `stats.inputTokens` includes cache-read and cache-write tokens. In `stats.usageByModel`,
         `inputCost` includes cache-read and cache-write costs, and `outputCost` includes
         reasoning cost. These cost breakdowns are not added to `totalCost`.
         Stats are returned on the first page only. Without an explicit range, Sentry widens
-        the search across available retention. A missing conversation returns an empty `spans` list.
+        the search to the last 30 days. Ranges that reach further back, including a
+        `statsPeriod` longer than 30 days, return a 400. A missing conversation returns an
+        empty `spans` list.
         """
         try:
             snuba_params = self.get_snuba_params(request, organization)
@@ -339,20 +418,9 @@ class OrganizationAIConversationDetailsEndpoint(OrganizationEventsEndpointBase):
             return Response(status=404)
 
         now = timezone.now()
-        max_retention_cutoff = now - timedelta(days=MAX_RETENTION_DAYS)
+        if time_range_error := get_time_range_error(request, snuba_params, now):
+            return Response(DetailResponse(detail=time_range_error), status=400)
         has_explicit_range = request.GET.get("start") or request.GET.get("end")
-
-        if has_explicit_range:
-            if snuba_params.start and snuba_params.start < max_retention_cutoff:
-                error = DetailResponse(
-                    detail=f"start time cannot be older than {MAX_RETENTION_DAYS} days"
-                )
-                return Response(error, status=400)
-            if snuba_params.end and snuba_params.end < max_retention_cutoff:
-                error = DetailResponse(
-                    detail=f"end time cannot be older than {MAX_RETENTION_DAYS} days"
-                )
-                return Response(error, status=400)
 
         with handle_query_errors():
             if has_explicit_range:
@@ -380,12 +448,14 @@ class OrganizationAIConversationDetailsEndpoint(OrganizationEventsEndpointBase):
                     None,
                 )
                 projects_by_id = {project.id: project for project in resolved_params.projects}
-                project = projects_by_id.get(project_id)
+                project = projects_by_id.get(project_id) if project_id is not None else None
                 return {
                     "conversationId": conversation_id,
                     "title": self._resolve_title(conversation_id, spans, organization),
                     "projects": [serialize_conversation_project(project)] if project else [],
-                    "webUrl": get_conversation_url(organization, conversation_id, project_id),
+                    "webUrl": absolute_url(
+                        get_conversation_url(organization, conversation_id, project_id)
+                    ),
                     "spans": spans,
                     "stats": query_result["stats"],
                 }
@@ -524,12 +594,7 @@ class OrganizationAIConversationDetailsEndpoint(OrganizationEventsEndpointBase):
                 span["occurrences"] = bucket["occurrences"]
 
     def _is_gen_ai_span(self, span: Mapping[str, Any]) -> bool:
-        if span.get("gen_ai.operation.type"):
-            return True
-        return any(
-            isinstance(value := span.get(field), str) and value.startswith("gen_ai.")
-            for field in ("span.op", "span.name")
-        )
+        return bool(span.get("gen_ai.operation.type"))
 
     def _span_key(self, span: Mapping[str, Any], id_field: str = "span_id") -> SpanKey | None:
         trace_id = span.get("trace")
@@ -658,7 +723,7 @@ class OrganizationAIConversationDetailsEndpoint(OrganizationEventsEndpointBase):
         offset: int,
         limit: int,
     ) -> AIConversationQueryResult:
-        query_string = build_escaped_term_filter("gen_ai.conversation.id", [conversation_id])
+        query_string = _build_conversation_query(conversation_id)
         resolver = Spans.get_resolver(
             snuba_params,
             SearchResolverConfig(
@@ -671,8 +736,8 @@ class OrganizationAIConversationDetailsEndpoint(OrganizationEventsEndpointBase):
             TableQuery(
                 name="spans",
                 query_string=query_string,
-                selected_columns=AI_CONVERSATION_ATTRIBUTES,
-                orderby=["precise.start_ts"],
+                selected_columns=[*AI_CONVERSATION_ATTRIBUTES, *META_COLUMNS],
+                orderby=["precise.start_ts", "span_id"],
                 offset=offset,
                 limit=limit,
                 referrer=Referrer.API_AI_CONVERSATION_DETAILS.value,
@@ -706,13 +771,15 @@ class OrganizationAIConversationDetailsEndpoint(OrganizationEventsEndpointBase):
         stats: AIConversationStats | None = None
         if aggregate_result is not None:
             stats = _parse_grouped_stats(aggregate_result.get("data", []))
-        return {"data": results["spans"].get("data", []), "stats": stats}
+        spans = results["spans"].get("data", [])
+        _move_meta_columns(spans)
+        return {"data": spans, "stats": stats}
 
     @traces.trace
     def _conversation_exists(self, snuba_params: SnubaParams, conversation_id: str) -> bool:
         result = Spans.run_table_query(
             params=snuba_params,
-            query_string=build_escaped_term_filter("gen_ai.conversation.id", [conversation_id]),
+            query_string=_build_conversation_query(conversation_id),
             selected_columns=["span_id"],
             orderby=[],
             offset=0,

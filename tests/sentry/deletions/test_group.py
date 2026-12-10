@@ -6,6 +6,8 @@ from typing import Any
 from unittest import mock
 from uuid import uuid4
 
+import pytest
+from django.db import router, transaction
 from snuba_sdk import Column, Condition, DeleteQuery, Entity, Function, Op, Query, Request
 
 from sentry import deletions, nodestore
@@ -28,6 +30,9 @@ from sentry.models.grouphistory import GroupHistory, GroupHistoryStatus
 from sentry.models.groupmeta import GroupMeta
 from sentry.models.groupredirect import GroupRedirect
 from sentry.models.userreport import UserReport
+from sentry.notifications.models.inboxitem import InboxItem
+from sentry.notifications.models.inboxitemevent import InboxItemEvent
+from sentry.seer.supergroups.deletion import batch_seer_embedding_deletions
 from sentry.services.eventstore.models import Event
 from sentry.snuba.dataset import Dataset, EntityKey
 from sentry.snuba.referrer import Referrer
@@ -35,7 +40,45 @@ from sentry.testutils.cases import SnubaTestCase, TestCase
 from sentry.testutils.helpers.datetime import before_now
 from sentry.types.activity import ActivityType
 from sentry.utils.snuba import bulk_snuba_queries
+from sentry.viewer_context import (
+    Actor,
+    ActorType,
+    ViewerContext,
+    get_viewer_context,
+    viewer_context_scope,
+)
 from tests.sentry.issues.test_utils import OccurrenceTestMixin
+
+
+class DeleteGroupInboxTest(TestCase):
+    def test_deletes_only_matching_issue_items(self) -> None:
+        self.project.update_option("sentry:similarity_backfill_completed", 1)
+        groups = [self.create_group(project=self.project) for _ in range(2)]
+        items = [self.create_inbox_item(subject_id=str(group.id)) for group in groups]
+        for item in items:
+            self.create_inbox_item_event(item)
+        other_subject = self.create_inbox_item(
+            subject_type="notebook", subject_id=str(groups[0].id)
+        )
+        other_org = self.create_inbox_item(
+            organization=self.create_organization(), subject_id=str(groups[0].id)
+        )
+        survivor_events = [
+            self.create_inbox_item_event(item) for item in [other_subject, other_org]
+        ]
+
+        with mock.patch.dict(os.environ, {"_SENTRY_CLEANUP": "1"}), self.tasks():
+            deletions.exec_sync_many(groups)
+
+        assert not Group.objects.filter(id__in=[group.id for group in groups]).exists()
+        assert not InboxItem.objects.filter(id__in=[item.id for item in items]).exists()
+        assert not InboxItemEvent.objects.filter(
+            inbox_item_id__in=[item.id for item in items]
+        ).exists()
+        assert (
+            InboxItemEvent.objects.filter(id__in=[event.id for event in survivor_events]).count()
+            == 2
+        )
 
 
 class DeleteGroupTest(TestCase, SnubaTestCase):
@@ -53,6 +96,7 @@ class DeleteGroupTest(TestCase, SnubaTestCase):
             data=self._generate_data(fingerprint="group1"),
             project_id=self.project.id,
         )
+        assert event.group is not None
         UserReport.objects.create(
             group_id=event.group.id, project_id=event.project_id, name="With group id"
         )
@@ -137,7 +181,8 @@ class DeleteGroupTest(TestCase, SnubaTestCase):
             )
 
         assert not Group.objects.filter(id=event.group.id).exists()
-        assert not Group.objects.filter(id=other_event.group_id).exists()
+        assert other_event.group is not None
+        assert not Group.objects.filter(id=other_event.group.id).exists()
         assert not nodestore.backend.get(self._get_node_id(event))
         assert not nodestore.backend.get(self._get_node_id(other_event))
 
@@ -150,7 +195,9 @@ class DeleteGroupTest(TestCase, SnubaTestCase):
             project_id=self.project.id,
         )
         other_group = other_event.group
+        assert other_group is not None
         group = self.event.group
+        assert group is not None
         history_one = self.create_group_history(group=group, status=GroupHistoryStatus.ONGOING)
         history_two = self.create_group_history(
             group=group,
@@ -182,6 +229,7 @@ class DeleteGroupTest(TestCase, SnubaTestCase):
         os.environ["_SENTRY_CLEANUP"] = "1"
         try:
             group = self.event.group
+            assert group is not None
 
             with self.tasks():
                 delete_groups_for_project(
@@ -215,27 +263,28 @@ class DeleteGroupTest(TestCase, SnubaTestCase):
             data=self._generate_data(fingerprint="group3"),
             project_id=self.project.id,
         )
+        assert other_event.group is not None
 
         hashes = [
             grouphash.hash
             for grouphash in GroupHash.objects.filter(
-                project_id=self.project.id, group_id__in=[event.group.id, other_event.group_id]
+                project_id=self.project.id, group_id__in=[event.group.id, other_event.group.id]
             )
         ]
 
         with self.tasks():
             delete_groups_for_project(
-                object_ids=[event.group.id, other_event.group_id],
+                object_ids=[event.group.id, other_event.group.id],
                 transaction_id=uuid4().hex,
                 project_id=self.project.id,
             )
 
         assert not Group.objects.filter(id=event.group.id).exists()
-        assert not Group.objects.filter(id=other_event.group_id).exists()
+        assert not Group.objects.filter(id=other_event.group.id).exists()
         assert not nodestore.backend.get(self._get_node_id(event))
         assert not nodestore.backend.get(self._get_node_id(other_event))
 
-        assert Group.objects.filter(id=keep_event.group_id).exists()
+        assert Group.objects.filter(id=keep_event.group.id).exists()
         assert nodestore.backend.get(self._get_node_id(keep_event))
 
         assert mock_delete_seer_grouping_records_by_hash_apply_async.call_args[1] == {
@@ -260,11 +309,14 @@ class DeleteGroupTest(TestCase, SnubaTestCase):
             data={"timestamp": before_now(minutes=1).isoformat(), "fingerprint": ["invalid-group"]},
             project_id=self.project.id,
         ).group
+        assert error_group is not None
+        assert invalid_group is not None
         keep_event = self.store_event(
             data={"timestamp": before_now(minutes=1).isoformat(), "fingerprint": ["keep-group"]},
             project_id=self.project.id,
         )
         keep_group = keep_event.group
+        assert keep_group is not None
 
         Group.objects.filter(id=invalid_group.id).update(type=10000000)
 
@@ -306,6 +358,7 @@ class DeleteGroupTest(TestCase, SnubaTestCase):
             },
             project_id=self.project.id,
         )
+        assert event_a.group_id is not None
         grouphash_a = GroupHash.objects.get(group_id=event_a.group_id)
         assert grouphash_a.metadata is not None
         assert grouphash_a.metadata.seer_matched_grouphash is None
@@ -360,6 +413,7 @@ class DeleteGroupTest(TestCase, SnubaTestCase):
         num_additional_grouphashes = 5
         # Create events with group hashes
         event_a = self.store_event(data={"fingerprint": ["a"]}, project_id=self.project.id)
+        assert event_a.group_id is not None
         grouphash_a = GroupHash.objects.get(group_id=event_a.group_id)
 
         # Create multiple events with different group hashes that reference grouphash_a
@@ -424,6 +478,7 @@ class DeleteGroupTest(TestCase, SnubaTestCase):
 
         assert GroupHash.objects.filter(project=self.project).count() == 2
 
+        assert event_1.group is not None
         delete_project_group_hashes(
             project_id=self.project.id,
             group_ids_filter=[event_1.group.id],
@@ -463,6 +518,160 @@ class DeleteGroupTest(TestCase, SnubaTestCase):
         assert not GroupHash.objects.filter(id=orphan_2.id).exists()
         assert not GroupHashMetadata.objects.filter(id=metadata_id).exists()
         assert GroupHash.objects.filter(project=self.project).count() == 0
+
+
+class SeerEmbeddingDeletionTest(TestCase):
+    @mock.patch("sentry.seer.supergroups.deletion.delete_seer_supergroup_embeddings.delay")
+    def test_bulk_deletion_batches_embedding_cleanup(
+        self, mock_delete_embeddings: mock.Mock
+    ) -> None:
+        groups = [self.create_group() for _ in range(2)]
+        group_ids = [group.id for group in groups]
+
+        with (
+            self.feature("organizations:supergroups-embedding-deletion"),
+            mock.patch.dict(os.environ, {"_SENTRY_CLEANUP": "1"}),
+            self.tasks(),
+            self.capture_on_commit_callbacks(execute=True),
+        ):
+            deletions.exec_sync_many(groups)
+
+        assert not Group.objects.filter(id__in=group_ids).exists()
+        mock_delete_embeddings.assert_called_once_with(
+            self.organization.id, self.project.id, group_ids
+        )
+
+    @mock.patch("sentry.seer.supergroups.deletion.delete_seer_supergroup_embeddings.delay")
+    def test_defers_embedding_cleanup_until_commit(self, mock_delete_embeddings: mock.Mock) -> None:
+        group = self.create_group()
+        group_id = group.id
+        origin_context = ViewerContext(actor=Actor(type=ActorType.USER, actor_id=1))
+
+        def assert_viewer_context(*_args: object) -> None:
+            assert get_viewer_context() == origin_context
+
+        mock_delete_embeddings.side_effect = assert_viewer_context
+
+        with (
+            self.feature("organizations:supergroups-embedding-deletion"),
+            self.capture_on_commit_callbacks(execute=True),
+        ):
+            with transaction.atomic(using=router.db_for_write(Group)):
+                with viewer_context_scope(origin_context):
+                    group.delete()
+                mock_delete_embeddings.assert_not_called()
+
+        assert not Group.objects.filter(id=group_id).exists()
+        mock_delete_embeddings.assert_called_once_with(
+            self.organization.id, self.project.id, [group_id]
+        )
+
+    @mock.patch("sentry.seer.supergroups.deletion.delete_seer_supergroup_embeddings.delay")
+    def test_batch_excludes_rolled_back_deletions(self, mock_delete_embeddings: mock.Mock) -> None:
+        deleted_group = self.create_group()
+        retained_group = self.create_group()
+        deleted_id, retained_id = deleted_group.id, retained_group.id
+
+        with (
+            self.feature("organizations:supergroups-embedding-deletion"),
+            batch_seer_embedding_deletions(self.project),
+            self.capture_on_commit_callbacks(execute=True, using=router.db_for_write(Group)),
+        ):
+            deleted_group.delete()
+            with pytest.raises(RuntimeError, match="abort"):
+                with transaction.atomic(using=router.db_for_write(Group)):
+                    retained_group.delete()
+                    raise RuntimeError("abort")
+
+        assert not Group.objects.filter(id=deleted_id).exists()
+        assert Group.objects.filter(id=retained_id).exists()
+        mock_delete_embeddings.assert_called_once_with(
+            self.organization.id, self.project.id, [deleted_id]
+        )
+
+    @mock.patch("sentry.seer.supergroups.deletion.delete_seer_supergroup_embeddings.delay")
+    def test_commit_after_batch_closes_uses_individual_tasks(
+        self, mock_delete_embeddings: mock.Mock
+    ) -> None:
+        groups = [self.create_group() for _ in range(2)]
+        group_ids = [group.id for group in groups]
+
+        with (
+            self.feature("organizations:supergroups-embedding-deletion"),
+            self.capture_on_commit_callbacks(execute=True, using=router.db_for_write(Group)),
+        ):
+            with transaction.atomic(using=router.db_for_write(Group)):
+                with batch_seer_embedding_deletions(self.project):
+                    Group.objects.filter(id__in=group_ids).delete()
+                mock_delete_embeddings.assert_not_called()
+
+        assert not Group.objects.filter(id__in=group_ids).exists()
+        assert mock_delete_embeddings.call_count == 2
+        mock_delete_embeddings.assert_has_calls(
+            [
+                mock.call(self.organization.id, self.project.id, [group_id])
+                for group_id in group_ids
+            ],
+            any_order=True,
+        )
+
+    @mock.patch("sentry.seer.supergroups.deletion.delete_seer_supergroup_embeddings.delay")
+    def test_batch_flushes_committed_deletions_on_error(
+        self, mock_delete_embeddings: mock.Mock
+    ) -> None:
+        group = self.create_group()
+        group_id = group.id
+
+        with self.feature("organizations:supergroups-embedding-deletion"):
+            with pytest.raises(RuntimeError, match="abort"):
+                with (
+                    batch_seer_embedding_deletions(self.project),
+                    self.capture_on_commit_callbacks(
+                        execute=True, using=router.db_for_write(Group)
+                    ),
+                ):
+                    group.delete()
+                    raise RuntimeError("abort")
+
+        assert not Group.objects.filter(id=group_id).exists()
+        mock_delete_embeddings.assert_called_once_with(
+            self.organization.id, self.project.id, [group_id]
+        )
+
+    @mock.patch("sentry.seer.supergroups.deletion.delete_seer_supergroup_embeddings.delay")
+    def test_other_projects_are_not_added_to_the_batch(
+        self, mock_delete_embeddings: mock.Mock
+    ) -> None:
+        other_project = self.create_project(organization=self.create_organization())
+        group = self.create_group(project=other_project)
+        group_id = group.id
+
+        with (
+            self.feature("organizations:supergroups-embedding-deletion"),
+            batch_seer_embedding_deletions(self.project),
+            self.capture_on_commit_callbacks(execute=True, using=router.db_for_write(Group)),
+        ):
+            group.delete()
+
+        mock_delete_embeddings.assert_called_once_with(
+            other_project.organization_id, other_project.id, [group_id]
+        )
+
+    @mock.patch("sentry.seer.supergroups.deletion.delete_seer_supergroup_embeddings.delay")
+    def test_project_cascade_captures_scope_before_commit(
+        self, mock_delete_embeddings: mock.Mock
+    ) -> None:
+        group = self.create_group()
+        group_id, project_id, organization_id = group.id, self.project.id, self.organization.id
+
+        with (
+            self.feature("organizations:supergroups-embedding-deletion"),
+            self.capture_on_commit_callbacks(execute=True, using=router.db_for_write(Group)),
+        ):
+            self.project.delete()
+
+        assert not Group.objects.filter(id=group_id).exists()
+        mock_delete_embeddings.assert_called_once_with(organization_id, project_id, [group_id])
 
 
 class DeleteIssuePlatformTest(TestCase, SnubaTestCase, OccurrenceTestMixin):
@@ -513,7 +722,7 @@ class DeleteIssuePlatformTest(TestCase, SnubaTestCase, OccurrenceTestMixin):
         return results[0] if results else None
 
     @property
-    def tenant_ids(self) -> dict[str, str]:
+    def tenant_ids(self) -> dict[str, str | int]:
         return {"referrer": self.referrer, "organization_id": self.organization.id}
 
     @mock.patch("sentry.deletions.tasks.nodestore.bulk_snuba_queries")
@@ -532,6 +741,7 @@ class DeleteIssuePlatformTest(TestCase, SnubaTestCase, OccurrenceTestMixin):
         # Assertions after creation
         assert occurrence_event.id != event.event_id
         assert event.group_id != issue_platform_group.id
+        assert event.group is not None
         assert event.group.issue_category == GroupCategory.ERROR
         assert issue_platform_group.issue_category == GroupCategory.FEEDBACK
         assert issue_platform_group.type == FeedbackGroup.type_id
@@ -559,7 +769,7 @@ class DeleteIssuePlatformTest(TestCase, SnubaTestCase, OccurrenceTestMixin):
             )
 
         # The original error event and group still exist
-        assert Group.objects.filter(id=event.group_id).exists()
+        assert Group.objects.filter(id=event.group.id).exists()
         assert nodestore.backend.get(event_node_id)
         assert self.select_error_events(self.project.id) == expected_error
 

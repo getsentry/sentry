@@ -26,6 +26,7 @@ from sentry.apidocs.parameters import (
 )
 from sentry.apidocs.utils import inline_sentry_response_serializer
 from sentry.models.organization import Organization
+from sentry.replays.endpoints.organization_replay_endpoint import OrganizationReplayPermission
 from sentry.replays.permissions import has_replay_permission
 
 ReplayEventsMetaEvent = TypedDict(
@@ -78,6 +79,7 @@ class OrganizationReplayEventsMetaEndpoint(OrganizationEventsEndpointBase):
     publish_status = {
         "GET": ApiPublishStatus.PRIVATE,
     }
+    permission_classes = (OrganizationReplayPermission,)
 
     def get_field_list(
         self, organization: Organization, request: Request, param_name: str = "field"
@@ -144,7 +146,7 @@ class OrganizationReplayEventsMetaEndpoint(OrganizationEventsEndpointBase):
 
         dataset = self.get_dataset(request, organization)
 
-        def data_fn(offset, limit):
+        def data_fn(offset: int, limit: int) -> dict[str, Any]:
             query_details = {
                 "selected_columns": self.get_field_list(organization, request),
                 "query": request.GET.get("query"),
@@ -157,7 +159,6 @@ class OrganizationReplayEventsMetaEndpoint(OrganizationEventsEndpointBase):
                 "auto_fields": True,
                 "auto_aggregations": True,
                 "use_aggregate_conditions": True,
-                "allow_metric_aggregates": False,
                 "transform_alias_to_input_format": True,
             }
 

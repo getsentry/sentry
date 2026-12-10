@@ -1,25 +1,29 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import IntEnum, StrEnum
+from types import MappingProxyType
 from typing import (
     TYPE_CHECKING,
     Any,
     ClassVar,
     Generic,
-    Sequence,
+    Protocol,
     TypeAlias,
     TypedDict,
     TypeVar,
+    final,
 )
+from uuid import UUID
 
 from django.db.models import Q
 
 from sentry.types.group import PriorityLevel
 
 if TYPE_CHECKING:
+    from sentry.anomaly_detection.evaluation.organization import AnomalyDecision
     from sentry.deletions.base import ModelRelation
     from sentry.eventstream.base import GroupState
     from sentry.issues.issue_occurrence import IssueOccurrence
@@ -64,6 +68,33 @@ class DetectorException(Exception):
     pass
 
 
+class DetectorType(StrEnum):
+    """Detector implementation identities. Values are persisted and used by the API."""
+
+    ERROR = "error"
+    ISSUE_STREAM = "issue_stream"
+    METRIC_ISSUE = "metric_issue"
+    MONITOR_CHECK_IN_FAILURE = "monitor_check_in_failure"
+    UPTIME_DOMAIN_FAILURE = "uptime_domain_failure"
+    PREPROD_SIZE_ANALYSIS = "preprod_size_analysis"
+    SOURCEMAP_CONFIGURATION = "sourcemap_configuration"
+    PERFORMANCE_SLOW_DB_QUERY = "performance_slow_db_query"
+    PERFORMANCE_LARGE_HTTP_PAYLOAD = "performance_large_http_payload"
+    QUERY_INJECTION_VULNERABILITY = "query_injection_vulnerability"
+    ANOMALY_DETECTION = "anomaly_detection"
+
+
+class WorkflowType(StrEnum):
+    # A user-configured alert
+    ALERT = "alert"
+
+    # A workflow to support inbox notifications
+    INBOX = "inbox"
+
+    # A Seer automation's workflow, managed through the Seer automations API instead of Alerts
+    SEER_INVESTIGATION = "seer_investigation"
+
+
 class DetectorPriorityLevel(IntEnum):
     OK = 0
     LOW = PriorityLevel.LOW
@@ -93,7 +124,15 @@ class ConditionError:
     msg: str
 
 
-type DetectorResult = IssueOccurrence | StatusChangeMessage | None
+@dataclass(frozen=True, kw_only=True)
+class DetectorInvestigation:
+    """A detector finding keyed by the trigger's occurrence UUID."""
+
+    id: str
+    decision: AnomalyDecision
+
+
+type DetectorResult = IssueOccurrence | StatusChangeMessage | DetectorInvestigation | None
 
 
 class _WorkflowEventLocalCache(TypedDict, total=False):
@@ -101,14 +140,25 @@ class _WorkflowEventLocalCache(TypedDict, total=False):
     activity_environment: Environment | None
 
 
+class OrganizationWorkflowEvent(Protocol):
+    """Source identity for organization events, independent of issue/project models."""
+
+    @property
+    def organization_id(self) -> int: ...
+
+    @property
+    def event_id(self) -> UUID: ...
+
+
 @dataclass(frozen=True)
 class WorkflowEventData:
-    event: GroupEvent | Activity
-    group: Group
+    event: GroupEvent | Activity | OrganizationWorkflowEvent
+    group: Group | None = None
     group_state: GroupState | None = None
     # True when an issue transitions to the ESCALATING substatus for any reason.
     has_escalated: bool | None = None
     workflow_env: Environment | None = None
+    organization: Organization | None = field(default=None, kw_only=True)
 
     # The cache field is used to deduplicate repeated work within the context
     # of a single event. This field violates the "frozen" requirement of the
@@ -117,6 +167,60 @@ class WorkflowEventData:
     _cache: _WorkflowEventLocalCache = field(
         default_factory=lambda: _WorkflowEventLocalCache(), repr=False, compare=False, hash=False
     )
+
+    def get_organization(self) -> Organization:
+        from sentry.models.activity import Activity
+        from sentry.services.eventstore.models import GroupEvent
+
+        if isinstance(self.event, (GroupEvent, Activity)):
+            source_organization_id = self.event.project.organization_id
+            organization = self.organization or self.event.project.organization
+        else:
+            if self.organization is None:
+                raise ValueError(
+                    "Organization workflow events require explicit organization context"
+                )
+            source_organization_id = self.event.organization_id
+            organization = self.organization
+        if source_organization_id != organization.id:
+            raise ValueError("Workflow event and organization must belong to the same organization")
+        if self.group is not None and self.group.project_id != self.project_id:
+            if self.group.project.organization_id != organization.id:
+                raise ValueError("Workflow group and event must belong to the same organization")
+        return organization
+
+    @property
+    def event_id(self) -> str:
+        from sentry.models.activity import Activity
+        from sentry.services.eventstore.models import GroupEvent
+
+        if isinstance(self.event, GroupEvent):
+            return self.event.event_id
+        if isinstance(self.event, Activity):
+            return str(self.event.id)
+        return self.event.event_id.hex
+
+    @property
+    def project_id(self) -> int | None:
+        from sentry.models.activity import Activity
+        from sentry.services.eventstore.models import GroupEvent
+
+        if isinstance(self.event, (GroupEvent, Activity)):
+            return self.event.project_id
+        return None
+
+    @property
+    def group_id(self) -> int | None:
+        return self.group.id if self.group is not None else None
+
+    def require_group(self) -> Group:
+        if self.group is None:
+            from sentry.workflow_engine.processors.evaluations import (
+                DataConditionEvaluationException,
+            )
+
+            raise DataConditionEvaluationException("This operation requires an issue group")
+        return self.group
 
 
 @dataclass(frozen=True)
@@ -140,6 +244,8 @@ class ConfigTransformer(ABC):
     A ConfigTransformer is used to transform the config between API and internal representations.
     """
 
+    api_schema: dict[str, Any]
+
     @abstractmethod
     def from_api(self, config: dict[str, Any]) -> dict[str, Any]:
         raise NotImplementedError
@@ -149,9 +255,17 @@ class ConfigTransformer(ABC):
         raise NotImplementedError
 
 
+class UnsupportedActionEvent(ValueError):
+    """The action handler cannot execute with the supplied event context."""
+
+
 class ActionHandler:
     config_schema: ClassVar[dict[str, Any]]
     data_schema: ClassVar[dict[str, Any]]
+    required_features: ClassVar[tuple[FeatureGate, ...]] = ()
+    # Subclasses adding checks should extend their parent's validator tuples.
+    event_validators: ClassVar[tuple[Callable[[WorkflowEventData], None], ...]] = ()
+    invocation_validators: ClassVar[tuple[Callable[[ActionInvocation], None], ...]] = ()
 
     class Group(StrEnum):
         NOTIFICATION = "notification"
@@ -159,6 +273,26 @@ class ActionHandler:
         OTHER = "other"
 
     group: ClassVar[Group]
+
+    @classmethod
+    def get_dedup_key(cls, action: Action) -> str:
+        key_parts = [action.type]
+        if action.integration_id:
+            key_parts.append(str(action.integration_id))
+
+        if action.config:
+            config = action.config.copy()
+            config.pop("target_display", None)
+            key_parts.append(str(config))
+
+        if action.data:
+            data = action.data.copy()
+            if "dynamic_form_fields" in data:
+                data = data["dynamic_form_fields"]
+
+            key_parts.append(str(data))
+
+        return ":".join(key_parts)
 
     @classmethod
     def get_config_transformer(cls) -> ConfigTransformer | None:
@@ -172,6 +306,20 @@ class ActionHandler:
         )
 
         return convert_dict_key_case(data, snake_to_camel_case)
+
+    @final
+    @classmethod
+    def validate_event_data(cls, event_data: WorkflowEventData) -> None:
+        """Raise UnsupportedActionEvent for missing context, before dispatch or execution."""
+        for validate in cls.event_validators:
+            validate(event_data)
+
+    @final
+    @classmethod
+    def validate_invocation(cls, invocation: ActionInvocation) -> None:
+        """Validate context available only after detector resolution, before execution."""
+        for validate in cls.invocation_validators:
+            validate(invocation)
 
     @staticmethod
     def execute(invocation: ActionInvocation) -> None:
@@ -244,6 +392,8 @@ class DataConditionHandler(Generic[T]):
     comparison_json_schema: ClassVar[dict[str, Any]]
     condition_result_schema: ClassVar[dict[str, Any]] = {}
     label_template = ""
+    # Internal conditions can be provisioned by code, but not configured through APIs.
+    is_internal: ClassVar[bool] = False
 
     @staticmethod
     def evaluate_value(value: T, comparison: Any) -> DataConditionResult:
@@ -272,11 +422,14 @@ class DataConditionHandler(Generic[T]):
 
 class WorkflowTriggerDataConditionHandler(DataConditionHandler[WorkflowEventData]):
     group = DataConditionHandler.Group.WORKFLOW_TRIGGER
+    # DataCondition.get_condition_result() only evaluates booleans for workflow conditions.
+    condition_result_schema = {"type": "boolean"}
     preview_behavior: ClassVar[WorkflowTriggerPreviewBehavior | UnsupportedPreviewBehavior]
 
 
 class ActionFilterDataConditionHandler(DataConditionHandler[T]):
     group = DataConditionHandler.Group.ACTION_FILTER
+    condition_result_schema = {"type": "boolean"}
     preview_behavior: ClassVar[ActionFilterPreviewBehavior | UnsupportedPreviewBehavior]
 
 
@@ -301,11 +454,64 @@ class SnubaQueryDataSourceType(TypedDict, total=False):
     event_types: list[SnubaQueryEventType.EventType]
 
 
-class DetectorSettings:
+class WorkflowEngineAPIOperation(StrEnum):
+    LIST = "list"
+    DISCOVER = "discover"
+    GET = "GET"
+    POST = "POST"
+    PUT = "PUT"
+    DELETE = "DELETE"
+
+
+@dataclass(frozen=True)
+class FeatureGate:
+    name: str
+
+
+APIGate: TypeAlias = bool | FeatureGate
+
+
+ALL_API_OPERATIONS_AVAILABLE: Mapping[WorkflowEngineAPIOperation, APIGate] = MappingProxyType(
+    {operation: True for operation in WorkflowEngineAPIOperation}
+)
+
+NO_API_OPERATIONS_AVAILABLE: Mapping[WorkflowEngineAPIOperation, APIGate] = MappingProxyType(
+    {operation: False for operation in WorkflowEngineAPIOperation}
+)
+
+
+class BaseWorkflowEngineSettings:
+    DEFAULT_API_AVAILABILITY: ClassVar[Mapping[WorkflowEngineAPIOperation, APIGate]] = (
+        ALL_API_OPERATIONS_AVAILABLE
+    )
+
+    api_availability: ClassVar[Mapping[WorkflowEngineAPIOperation, APIGate]] = (
+        DEFAULT_API_AVAILABILITY
+    )
+
+
+class DetectorSettings(BaseWorkflowEngineSettings):
     handler: ClassVar[type[BaseDetectorHandler[Any, Any]] | None] = None
     validator: ClassVar[type[BaseDetectorTypeValidator] | None] = None
-    config_schema: ClassVar[dict[str, Any]] = {}
+    # None preserves legacy detectors whose configuration is validated outside this model.
+    config_schema: ClassVar[dict[str, Any] | None] = {}
     filter: ClassVar[Q | None] = None
+
+
+DEFAULT_WORKFLOW_TYPE_LIMIT = 100
+
+
+class NoWorkflowCreationLimit:
+    pass
+
+
+WorkflowCreationLimit: TypeAlias = int | NoWorkflowCreationLimit
+
+
+class WorkflowSettings(BaseWorkflowEngineSettings):
+    @classmethod
+    def get_creation_limit(cls, organization: Organization) -> WorkflowCreationLimit:
+        return DEFAULT_WORKFLOW_TYPE_LIMIT
 
 
 WorkflowActivityHandler: TypeAlias = Callable[["Group", "Activity", DetectorId | None], None]

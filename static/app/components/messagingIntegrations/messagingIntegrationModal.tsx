@@ -1,12 +1,14 @@
 import {Fragment} from 'react';
 
 import {Stack} from '@sentry/scraps/layout';
+import type {ModalRenderProps} from '@sentry/scraps/modal';
+import {Heading} from '@sentry/scraps/text';
 
-import type {ModalRenderProps} from 'sentry/actionCreators/modal';
-import {AddIntegrationRow} from 'sentry/components/messagingIntegrations/addIntegrationRow';
-import type {MessagingIntegrationAnalyticsView} from 'sentry/components/messagingIntegrations/setupMessagingIntegrationButton';
 import type {IntegrationProvider} from 'sentry/types/integrations';
 import {IntegrationContext} from 'sentry/views/settings/organizationIntegrations/integrationContext';
+
+import {AddIntegrationRow} from './addIntegrationRow';
+import type {MessagingIntegrationAnalyticsView} from './setupMessagingIntegrationButton';
 
 type Props = ModalRenderProps & {
   analyticsView: MessagingIntegrationAnalyticsView;
@@ -33,7 +35,9 @@ export function MessagingIntegrationModal({
   return (
     <Fragment>
       <Header closeButton>
-        <h1>{headerContent}</h1>
+        <Heading as="h1" size="xl">
+          {headerContent}
+        </Heading>
       </Header>
       <Body>
         <p>{bodyContent}</p>

@@ -5,24 +5,25 @@ import {IconEllipsis} from '@sentry/icons/ellipsis';
 import {IconGroup} from '@sentry/icons/group';
 import {IconInput} from '@sentry/icons/input';
 import {IconStar} from '@sentry/icons/star';
+import {useMutation} from '@tanstack/react-query';
 import type {Location} from 'history';
 import cloneDeep from 'lodash/cloneDeep';
+import {useQueryState} from 'nuqs';
 
 import {UserAvatar} from '@sentry/scraps/avatar';
 import {Button} from '@sentry/scraps/button';
+import {openConfirmModal} from '@sentry/scraps/confirm';
 import {DropdownMenu, type MenuItemProps} from '@sentry/scraps/dropdownMenu';
 import {Flex} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {COL_WIDTH_UNDEFINED} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
+import {toast} from '@sentry/scraps/toast';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
-import {updateDashboardPermissions} from 'sentry/actionCreators/dashboards';
-import {addSuccessMessage} from 'sentry/actionCreators/indicator';
-import type {Client} from 'sentry/api';
+import {showDashboardPermissionsError} from 'sentry/actionCreators/dashboards';
 import {ActivityAvatar} from 'sentry/components/activity/item/avatar';
-import {openConfirmModal} from 'sentry/components/confirm';
 import {EmptyStateWarning} from 'sentry/components/emptyStateWarning';
 import {
   DataGrid,
@@ -32,11 +33,13 @@ import {
 import {TimeSince} from 'sentry/components/timeSince';
 import {t, tct} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
+import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {defined} from 'sentry/utils/defined';
-import {decodeScalar} from 'sentry/utils/queryString';
+import {fetchMutation} from 'sentry/utils/queryClient';
+import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
+import {applyQueryParamsUpdates} from 'sentry/utils/url/queryParamsFromLocation';
 import {useUser} from 'sentry/utils/useUser';
 import {useUserTeams} from 'sentry/utils/useUserTeams';
-import {withApi} from 'sentry/utils/withApi';
 import {DashboardCreateLimitWrapper} from 'sentry/views/dashboards/createLimitWrapper';
 import {useOpenEditAccessModal} from 'sentry/views/dashboards/editAccessModal';
 import {useDeleteDashboard} from 'sentry/views/dashboards/hooks/useDeleteDashboard';
@@ -44,15 +47,17 @@ import {useDuplicateDashboard} from 'sentry/views/dashboards/hooks/useDuplicateD
 import {useToggleDashboardFavorite} from 'sentry/views/dashboards/hooks/useToggleDashboardFavorite';
 import {useOpenRenameDashboardModal} from 'sentry/views/dashboards/renameDashboardModal';
 import type {
-  DashboardDetails,
   DashboardListItem,
   DashboardPermissions,
 } from 'sentry/views/dashboards/types';
 import {PREBUILT_DASHBOARD_LABEL} from 'sentry/views/dashboards/types';
 import {checkUserHasEditAccess} from 'sentry/views/dashboards/utils/checkUserHasEditAccess';
 
+const dashboardTableParsers = {sort: parseAsScalar};
+
+import {DEFAULT_SORT} from './settings';
+
 type Props = {
-  api: Client;
   dashboards: DashboardListItem[] | undefined;
   isOnlyPrebuilt: boolean;
   location: Location;
@@ -77,10 +82,7 @@ const SortKeys = {
   createdBy: {asc: 'mydashboards', desc: 'mydashboards'},
 };
 
-type FavoriteButtonProps = {
-  dashboard: DashboardListItem;
-  isFavorited: boolean;
-};
+type FavoriteButtonProps = {dashboard: DashboardListItem; isFavorited: boolean};
 
 function FavoriteButton({isFavorited, dashboard}: FavoriteButtonProps) {
   const toggleFavorite = useToggleDashboardFavorite();
@@ -214,8 +216,7 @@ function DashboardRowActions({
   );
 }
 
-function DashboardTable({
-  api,
+export function DashboardTable({
   organization,
   location,
   dashboards,
@@ -223,66 +224,51 @@ function DashboardTable({
   isLoading,
   isOnlyPrebuilt,
 }: Props) {
-  const handleDuplicateDashboard = useDuplicateDashboard({
-    onSuccess: onDashboardsChange,
+  const [sort] = useQueryState('sort', parseAsScalar);
+  const {mutate: updateEditAccess} = useMutation({
+    mutationFn: (dashboard: DashboardListItem) =>
+      fetchMutation({
+        url: getApiUrl('/organizations/$organizationIdOrSlug/dashboards/$dashboardId/', {
+          path: {organizationIdOrSlug: organization.slug, dashboardId: dashboard.id},
+        }),
+        method: 'PUT',
+        data: {permissions: dashboard.permissions},
+      }),
+    onSuccess: () => {
+      onDashboardsChange();
+      toast.success(t('Dashboard Edit Access updated.'));
+    },
+    onError: showDashboardPermissionsError,
   });
-  const handleDeleteDashboard = useDeleteDashboard({
-    onSuccess: onDashboardsChange,
-  });
+  const handleDuplicateDashboard = useDuplicateDashboard({onSuccess: onDashboardsChange});
+  const handleDeleteDashboard = useDeleteDashboard({onSuccess: onDashboardsChange});
   const handleChangeEditAccess =
     (dashboard: DashboardListItem) => (newDashboardPermissions: DashboardPermissions) => {
       const dashboardCopy = cloneDeep(dashboard);
       dashboardCopy.permissions = newDashboardPermissions;
 
-      updateDashboardPermissions(api, organization.slug, dashboardCopy).then(
-        (newDashboard: DashboardDetails) => {
-          onDashboardsChange();
-          addSuccessMessage(t('Dashboard Edit Access updated.'));
-          return newDashboard;
-        }
-      );
+      updateEditAccess(dashboardCopy);
     };
-  const hasUserLastVisited = organization.features.includes(
-    'dashboards-user-last-visited'
-  );
-
-  // TODO: When `dashboards-user-last-visited` is fully rolled out, delete the
-  // flag-off `columnOrder` branch below, the `createdBy` SortKeys entry and its
-  // special case in `getColumnSort`, and the `mydashboards` default/fallback.
-  const columnOrder: Array<GridColumnOrder<ResponseKeys>> = hasUserLastVisited
-    ? [
-        {key: ResponseKeys.NAME, name: t('Name'), width: COL_WIDTH_UNDEFINED},
-        ...(isOnlyPrebuilt
-          ? [
-              {
-                key: ResponseKeys.DESCRIPTION,
-                name: t('Description'),
-                width: COL_WIDTH_UNDEFINED,
-              },
-            ]
-          : []),
-        {key: ResponseKeys.WIDGETS, name: t('Widgets'), width: COL_WIDTH_UNDEFINED},
-        ...(isOnlyPrebuilt
-          ? []
-          : [{key: ResponseKeys.OWNER, name: t('Owner'), width: COL_WIDTH_UNDEFINED}]),
-        ...(isOnlyPrebuilt
-          ? []
-          : [
-              {key: ResponseKeys.CREATED, name: t('Created'), width: COL_WIDTH_UNDEFINED},
-            ]),
-        {
-          key: ResponseKeys.LAST_VISITED,
-          name: t('Last Visited'),
-          width: COL_WIDTH_UNDEFINED,
-        },
-      ]
-    : [
-        // Legacy layout; delete this when hasUserLastVisited is cleaned up
-        {key: ResponseKeys.NAME, name: t('Name'), width: COL_WIDTH_UNDEFINED},
-        {key: ResponseKeys.WIDGETS, name: t('Widgets'), width: COL_WIDTH_UNDEFINED},
-        {key: ResponseKeys.OWNER, name: t('Owner'), width: COL_WIDTH_UNDEFINED},
-        {key: ResponseKeys.CREATED, name: t('Created'), width: COL_WIDTH_UNDEFINED},
-      ];
+  const columnOrder: Array<GridColumnOrder<ResponseKeys>> = [
+    {key: ResponseKeys.NAME, name: t('Name'), width: COL_WIDTH_UNDEFINED},
+    ...(isOnlyPrebuilt
+      ? [
+          {
+            key: ResponseKeys.DESCRIPTION,
+            name: t('Description'),
+            width: COL_WIDTH_UNDEFINED,
+          },
+        ]
+      : []),
+    {key: ResponseKeys.WIDGETS, name: t('Widgets'), width: COL_WIDTH_UNDEFINED},
+    ...(isOnlyPrebuilt
+      ? []
+      : [
+          {key: ResponseKeys.OWNER, name: t('Owner'), width: COL_WIDTH_UNDEFINED},
+          {key: ResponseKeys.CREATED, name: t('Created'), width: COL_WIDTH_UNDEFINED},
+        ]),
+    {key: ResponseKeys.LAST_VISITED, name: t('Last Visited'), width: COL_WIDTH_UNDEFINED},
+  ];
 
   function getColumnSort(column: GridColumnOrder<string>): GridColumnSort | undefined {
     if (!(column.key in SortKeys)) {
@@ -290,10 +276,7 @@ function DashboardTable({
     }
 
     const sortKey = SortKeys[column.key as keyof typeof SortKeys];
-    const urlSort = decodeScalar(
-      location.query.sort,
-      hasUserLastVisited ? 'recentlyViewed' : 'mydashboards'
-    );
+    const urlSort = sort ?? DEFAULT_SORT;
     const currentDirection =
       urlSort === sortKey.asc ? 'asc' : urlSort === sortKey.desc ? 'desc' : undefined;
     const isCurrentSort = currentDirection !== undefined;
@@ -302,18 +285,14 @@ function DashboardTable({
       align: 'left',
       direction:
         !isCurrentSort || column.key === 'createdBy' ? undefined : currentDirection,
-      to: {
-        ...location,
-        query: {
-          ...location.query,
-          sort: isCurrentSort && currentDirection === 'asc' ? sortKey.desc : sortKey.asc,
-        },
-      },
+      to: applyQueryParamsUpdates(dashboardTableParsers, location, {
+        sort: isCurrentSort && currentDirection === 'asc' ? sortKey.desc : sortKey.asc,
+      }),
     };
   }
 
   const renderBodyCell = (
-    column: GridColumnOrder<string>,
+    column: GridColumnOrder<ResponseKeys>,
     dataRow: DashboardListItem
   ) => {
     if (column.key === ResponseKeys.FAVORITE) {
@@ -354,8 +333,6 @@ function DashboardTable({
       );
     }
 
-    // TODO: only last visited will show renderActions. Delete ternary below
-    // when hasUserLastVisited is cleaned up.
     if (column.key === ResponseKeys.CREATED) {
       return (
         <Flex justify="between" align="center" gap="3xl">
@@ -368,21 +345,11 @@ function DashboardTable({
               <DateStatus />
             )}
           </DateSelected>
-          {hasUserLastVisited ? undefined : (
-            <DashboardRowActions
-              dashboard={dataRow}
-              onChangeEditAccess={handleChangeEditAccess(dataRow)}
-              onDelete={handleDeleteDashboard}
-              onDuplicate={handleDuplicateDashboard}
-              onRename={onDashboardsChange}
-              organization={organization}
-            />
-          )}
         </Flex>
       );
     }
 
-    if (column.key === ResponseKeys.LAST_VISITED && hasUserLastVisited) {
+    if (column.key === ResponseKeys.LAST_VISITED) {
       return (
         <Flex justify="between" align="center" gap="3xl">
           <DateSelected>
@@ -406,11 +373,10 @@ function DashboardTable({
       );
     }
 
-    if (column.key === ResponseKeys.DESCRIPTION && hasUserLastVisited) {
+    if (column.key === ResponseKeys.DESCRIPTION) {
       return <Text ellipsis>{dataRow.description}</Text>;
     }
 
-    // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
     return <span>{dataRow[column.key]}</span>;
   };
 
@@ -423,10 +389,7 @@ function DashboardTable({
         getColumnSort,
         // favorite column
         renderPrependColumns: (isHeader: boolean, dataRow?: any) => {
-          const favoriteColumn = {
-            key: ResponseKeys.FAVORITE,
-            name: t('Favorite'),
-          };
+          const favoriteColumn = {key: ResponseKeys.FAVORITE, name: t('Favorite')};
 
           if (isHeader) {
             return [
@@ -454,8 +417,6 @@ function DashboardTable({
     />
   );
 }
-
-export default withApi(DashboardTable);
 
 const DateSelected = styled('div')`
   font-size: ${p => p.theme.font.size.md};

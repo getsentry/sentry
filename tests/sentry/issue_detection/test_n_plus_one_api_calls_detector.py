@@ -14,8 +14,8 @@ from sentry.issue_detection.performance_detection import (
     run_detector_on_data,
 )
 from sentry.issue_detection.performance_problem import PerformanceProblem
-from sentry.issue_detection.types import Span
 from sentry.issues.grouptype import PerformanceNPlusOneAPICallsGroupType
+from sentry.spans.grouping.strategy.base import Span
 from sentry.testutils.cases import TestCase
 from sentry.testutils.issue_detection.event_generators import create_event, create_span, get_event
 
@@ -227,6 +227,10 @@ class NPlusOneAPICallsDetectorTest(TestCase):
 
         assert problem.desc == "https://[Filtered]/dogs/*"
         assert problem.evidence_data["common_url"] == "https://[Filtered]/dogs/*"
+
+    def test_does_not_detect_problem_with_fully_scrubbed_urls(self) -> None:
+        event = self.create_event(lambda i: "GET [Filtered]")
+        assert self.find_problems(event) == []
 
     def test_treats_bracketed_path_values_as_parameters(self) -> None:
         parameterized_url_event = self.create_event(lambda i: "GET /dogs/[number]")
@@ -527,6 +531,7 @@ def test_allows_eligible_spans(key: str, good_value: Any) -> None:
         ("description", "GET /_next/data/dogs/are/great"),
         ("description", "GET /__nextjs_original-stack-frame?dogs_are_great"),
         ("description", "GET https://app.launchdarkly.com/sdk/dogs/are/great"),
+        ("description", "GET [Filtered]"),
         ("data", {"url": "http://dogs.are.great/best_dog.js"}),
         ("data", {"url": "http://dogs.are.great/best_dog.css"}),
         ("data", {"url": "http://dogs.are.great/best_dog.svg"}),
@@ -538,6 +543,7 @@ def test_allows_eligible_spans(key: str, good_value: Any) -> None:
         ("data", {"url": "/_next/data/dogs/are/great"}),
         ("data", {"url": "/__nextjs_original-stack-frame?dogs_are_great"}),
         ("data", {"url": "https://app.launchdarkly.com/sdk/dogs/are/great"}),
+        ("data", {"url": "[Filtered]"}),
         ("data", {"http.request.prefetch": True}),
     ],
 )

@@ -1,22 +1,17 @@
 import {useEffect, useMemo, useRef} from 'react';
 import cloneDeep from 'lodash/cloneDeep';
-import trimStart from 'lodash/trimStart';
 
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
-import type {ResponseMeta} from 'sentry/types/api';
 import type {PageFilters} from 'sentry/types/core';
-import type {Series} from 'sentry/types/echarts';
 import type {Confidence} from 'sentry/types/organization';
 import type {TableDataWithTitle} from 'sentry/utils/discover/discoverQuery';
-import {
-  isAggregateField,
-  type AggregationOutputType,
-  type DataUnit,
-} from 'sentry/utils/discover/fields';
+import {isAggregateField} from 'sentry/utils/discover/fields';
 import {TOP_N} from 'sentry/utils/discover/types';
 import type {IngestionMeta} from 'sentry/utils/timeSeries/useFetchEventsTimeSeries';
 import {useOrganization} from 'sentry/utils/useOrganization';
+import {useIsWidgetInViewport} from 'sentry/views/dashboards/contexts/widgetViewportContext';
 import type {DatasetConfig} from 'sentry/views/dashboards/datasetConfig/base';
+import {useDashboardSamplingMode} from 'sentry/views/dashboards/hooks/useDashboardQueryPriority';
 import type {DashboardFilters, Widget} from 'sentry/views/dashboards/types';
 import {DEFAULT_TABLE_LIMIT, DisplayType} from 'sentry/views/dashboards/types';
 import {
@@ -27,6 +22,8 @@ import type {WidgetTimeSeries} from 'sentry/views/dashboards/utils/transformTime
 import {withGlobalFilterFallback} from 'sentry/views/dashboards/utils/withGlobalFilterFallback';
 import type {HeatMapSeries} from 'sentry/views/dashboards/widgets/common/types';
 import type {SamplingMode} from 'sentry/views/explore/hooks/useProgressiveQuery';
+
+import {createBreakdownTotalWidget, getBreakdownTotalValue} from './breakdownTotal';
 
 export function getReferrer(displayType: DisplayType) {
   let referrer = '';
@@ -43,6 +40,11 @@ export function getReferrer(displayType: DisplayType) {
 }
 
 export type OnDataFetchedProps = {
+  /**
+   * Ungrouped period total of a breakdown legend widget. `undefined` when the
+   * widget has no single total or it hasn't loaded yet.
+   */
+  breakdownTotal?: number | null;
   confidence?: Confidence;
   dataScanned?: 'full' | 'partial';
   heatmapResults?: HeatMapSeries;
@@ -51,11 +53,8 @@ export type OnDataFetchedProps = {
   pageLinks?: string;
   sampleCount?: number;
   tableResults?: TableDataWithTitle[];
-  // TODO: Narrow to WidgetTimeSeries[] once every widget query hook returns it
-  timeseriesResults?: Array<Series | WidgetTimeSeries>;
-  timeseriesResultsTypes?: Record<string, AggregationOutputType>;
-  timeseriesResultsUnits?: Record<string, DataUnit>;
-  totalIssuesCount?: string;
+  timeseriesResults?: WidgetTimeSeries[];
+  totalCount?: string;
 };
 
 export type GenericWidgetQueriesResult = {
@@ -71,10 +70,7 @@ export type GenericWidgetQueriesResult = {
   sampleCount?: number;
   tableResults?: TableDataWithTitle[];
   timeseriesInterval?: string;
-  // TODO: Narrow to WidgetTimeSeries[] once every widget query hook returns it
-  timeseriesResults?: Array<Series | WidgetTimeSeries>;
-  timeseriesResultsTypes?: Record<string, AggregationOutputType>;
-  timeseriesResultsUnits?: Record<string, DataUnit>;
+  timeseriesResults?: WidgetTimeSeries[];
   totalCount?: string;
 };
 
@@ -83,7 +79,8 @@ export type GenericWidgetQueriesResult = {
  */
 export type HookWidgetQueryResult = GenericWidgetQueriesResult & {
   /**
-   * Raw API response data, used for callbacks in genericWidgetQueries.tsx
+   * Raw API responses. Keeps its reference until a response changes, which
+   * genericWidgetQueries.tsx uses to call onDataFetched once per new response.
    */
   rawData: any[];
 };
@@ -91,11 +88,6 @@ export type HookWidgetQueryResult = GenericWidgetQueriesResult & {
 type UseGenericWidgetQueriesProps<SeriesResponse, TableResponse> = {
   config: DatasetConfig<SeriesResponse, TableResponse>;
   widget: Widget;
-  afterFetchSeriesData?: (result: SeriesResponse) => void;
-  afterFetchTableData?: (
-    result: TableResponse,
-    response?: ResponseMeta
-  ) => void | {totalIssuesCount?: string};
   cursor?: string;
   dashboardFilters?: DashboardFilters;
   limit?: number;
@@ -104,9 +96,7 @@ type UseGenericWidgetQueriesProps<SeriesResponse, TableResponse> = {
   onDataFetched?: ({
     tableResults,
     timeseriesResults,
-    totalIssuesCount,
     pageLinks,
-    timeseriesResultsTypes,
   }: OnDataFetchedProps) => void;
   samplingMode?: SamplingMode;
   // Optional selection override - if not provided, usePageFilters hook will be used
@@ -136,7 +126,7 @@ function createBreakdownTableWidgetFromTimeSeriesWidget(widget: Widget): Widget 
     if (query.orderby) {
       // TODO: table requests uses `eventViewFromWidget`, which does not automatically add orderby's to the fields to prevent the error
       // `orderby must also be in the selected columns or groupby`
-      const orderbyField = trimStart(query.orderby, '-');
+      const orderbyField = query.orderby.replace(/^-+/, '');
       if (isAggregateField(orderbyField) && !aggregates.includes(orderbyField)) {
         aggregates.push(orderbyField);
       }
@@ -144,12 +134,7 @@ function createBreakdownTableWidgetFromTimeSeriesWidget(widget: Widget): Widget 
         columns.push(orderbyField);
       }
     }
-    return {
-      ...query,
-      fields: [...columns, ...aggregates],
-      aggregates,
-      columns,
-    };
+    return {...query, fields: [...columns, ...aggregates], aggregates, columns};
   });
 
   return {
@@ -166,8 +151,6 @@ export function useGenericWidgetQueries<SeriesResponse, TableResponse>(
   const {
     config,
     widget,
-    afterFetchSeriesData,
-    afterFetchTableData,
     cursor,
     dashboardFilters,
     limit,
@@ -183,6 +166,9 @@ export function useGenericWidgetQueries<SeriesResponse, TableResponse>(
 
   const organization = useOrganization();
   const hookPageFilters = usePageFilters();
+  const dashboardSamplingMode = useDashboardSamplingMode(samplingMode);
+  const isInViewport = useIsWidgetInViewport();
+  const canFetch = !propsLoading && isInViewport;
 
   // Use override selection if provided (for modal zoom), otherwise use hook
   const selection = propsSelection ?? hookPageFilters.selection;
@@ -190,10 +176,10 @@ export function useGenericWidgetQueries<SeriesResponse, TableResponse>(
   const isHeatmap = widget.displayType === DisplayType.HEATMAP;
   const isTimeSeriesData = usesTimeSeriesData(widget.displayType);
 
-  const enableSeriesHook = isTimeSeriesData && !propsLoading;
+  const enableSeriesHook = isTimeSeriesData && canFetch;
   // Heat maps aren't time-series but fetch via the heat map hook, not the table
   // hook — so exclude them here to avoid firing a redundant table query.
-  const enableTableHook = !isTimeSeriesData && !isHeatmap && !propsLoading;
+  const enableTableHook = !isTimeSeriesData && !isHeatmap && canFetch;
   const needsBreakdownTable = isTimeSeriesData && widget.legendType === 'breakdown';
 
   const tableWidget = useMemo(
@@ -204,6 +190,11 @@ export function useGenericWidgetQueries<SeriesResponse, TableResponse>(
     [needsBreakdownTable, widget]
   );
 
+  const breakdownTotalWidget = useMemo(
+    () => (needsBreakdownTable ? createBreakdownTotalWidget(widget) : null),
+    [needsBreakdownTable, widget]
+  );
+
   // oxlint-disable-next-line react/hooks -- Optional per-dataset query hook; the config prop must not change for a mounted card.
   const hookSeriesResults = config.useSeriesQuery?.({
     widget,
@@ -211,8 +202,8 @@ export function useGenericWidgetQueries<SeriesResponse, TableResponse>(
     pageFilters: selection,
     dashboardFilters,
     skipDashboardFilterParens,
-    samplingMode,
-    enabled: isTimeSeriesData && !propsLoading,
+    samplingMode: dashboardSamplingMode,
+    enabled: enableSeriesHook,
     limit,
     cursor,
     widgetInterval,
@@ -225,12 +216,32 @@ export function useGenericWidgetQueries<SeriesResponse, TableResponse>(
     pageFilters: selection,
     dashboardFilters,
     skipDashboardFilterParens,
-    samplingMode,
+    samplingMode: dashboardSamplingMode,
     enabled: enableTableHook || (enableSeriesHook && needsBreakdownTable),
     limit: limit ?? DEFAULT_TABLE_LIMIT,
     cursor,
     widgetInterval,
   });
+
+  // oxlint-disable-next-line react/hooks -- Optional per-dataset query hook; the config prop must not change for a mounted card.
+  const hookBreakdownTotalResults = config.useTableQuery?.({
+    widget: breakdownTotalWidget ?? tableWidget,
+    organization,
+    pageFilters: selection,
+    dashboardFilters,
+    skipDashboardFilterParens,
+    samplingMode: dashboardSamplingMode,
+    enabled: enableSeriesHook && breakdownTotalWidget !== null,
+    limit: 1,
+    widgetInterval,
+  });
+
+  const breakdownTotal = breakdownTotalWidget
+    ? getBreakdownTotalValue(
+        breakdownTotalWidget,
+        hookBreakdownTotalResults?.tableResults
+      )
+    : undefined;
 
   // oxlint-disable-next-line react/hooks -- Optional per-dataset query hook; the config prop must not change for a mounted card.
   const hookHeatmapResults = config.useHeatmapQuery?.({
@@ -239,7 +250,8 @@ export function useGenericWidgetQueries<SeriesResponse, TableResponse>(
     pageFilters: selection,
     dashboardFilters,
     skipDashboardFilterParens,
-    enabled: isHeatmap && !propsLoading,
+    enabled: isHeatmap && canFetch,
+    samplingMode: dashboardSamplingMode,
     widgetInterval,
     yBuckets,
   });
@@ -252,6 +264,7 @@ export function useGenericWidgetQueries<SeriesResponse, TableResponse>(
 
   // Track previous raw data to detect when new data arrives
   const prevRawDataRef = useRef<any[] | undefined>(undefined);
+  const prevBreakdownTotalRef = useRef<number | null | undefined>(undefined);
   // Track previous loading state to detect when fetching starts
   const prevLoadingRef = useRef(false);
 
@@ -267,67 +280,47 @@ export function useGenericWidgetQueries<SeriesResponse, TableResponse>(
     prevLoadingRef.current = isLoadingNow;
   }, [hookResults?.loading, onDataFetchStart]);
 
-  // Watch for when hook data changes and call callbacks
+  // Call onDataFetched when the hook returns new data
   useEffect(() => {
     if (!hookResults?.rawData) {
       return;
     }
 
-    // Only process if this is new data (not initial mount)
-    if (hookResults.rawData === prevRawDataRef.current) {
+    // Only process if this is new data (not initial mount). The breakdown total
+    // loads separately, so its arrival also re-reports the time series data.
+    if (
+      hookResults.rawData === prevRawDataRef.current &&
+      breakdownTotal === prevBreakdownTotalRef.current
+    ) {
       return;
     }
 
     prevRawDataRef.current = hookResults.rawData;
+    prevBreakdownTotalRef.current = breakdownTotal;
 
-    // Call afterFetch callbacks with raw data
     if (isHeatmap) {
-      // Heat maps have no afterFetch transforms; just surface the result.
-      onDataFetched?.({
-        heatmapResults: (hookResults as any).heatmapResults,
-      });
+      onDataFetched?.({heatmapResults: (hookResults as any).heatmapResults});
     } else if (isTimeSeriesData) {
-      hookResults.rawData.forEach((data: any) => {
-        afterFetchSeriesData?.(data as SeriesResponse);
-      });
-
       // Call onDataFetched with transformed results
       onDataFetched?.({
         timeseriesResults: (hookResults as any).timeseriesResults,
-        timeseriesResultsTypes: (hookResults as any).timeseriesResultsTypes,
-        timeseriesResultsUnits: (hookResults as any).timeseriesResultsUnits,
+        confidence: hookResults.confidence,
+        dataScanned: hookResults.dataScanned,
+        isSampled: hookResults.isSampled,
+        sampleCount: hookResults.sampleCount,
+        breakdownTotal,
       });
     } else {
-      // Collect any results from afterFetchTableData callbacks
-      let mergedCallbackData = {};
-      hookResults.rawData.forEach((data: any) => {
-        const result = afterFetchTableData?.(data as TableResponse);
-        if (result) {
-          mergedCallbackData = {...mergedCallbackData, ...result};
-        }
-      });
-
-      // Always call onDataFetched, merging any callback results
       onDataFetched?.({
         tableResults: (hookResults as any).tableResults,
         pageLinks: (hookResults as any).pageLinks,
-        ...mergedCallbackData,
+        totalCount: hookResults.totalCount,
       });
     }
-  }, [
-    hookResults,
-    isHeatmap,
-    isTimeSeriesData,
-    afterFetchSeriesData,
-    afterFetchTableData,
-    onDataFetched,
-  ]);
+  }, [breakdownTotal, hookResults, isHeatmap, isTimeSeriesData, onDataFetched]);
 
   // Return hook results, with a fallback for the loading state
-  const baseResults = hookResults ?? {
-    loading: true,
-    rawData: [],
-  };
+  const baseResults = hookResults ?? {loading: true, rawData: []};
 
   if (!needsBreakdownTable) {
     return baseResults;

@@ -10,8 +10,9 @@ import {
   MODULE_DOC_LINK,
   MODULE_TITLE,
 } from 'sentry/views/insights/mobile/screens/settings';
-import {MobileHeader} from 'sentry/views/insights/pages/mobile/mobilePageHeader';
 import {ModuleName} from 'sentry/views/insights/types';
+
+import {MobileHeader} from './mobilePageHeader';
 
 function MobileVitalsHeader() {
   const {isProjectCrossPlatform} = useCrossPlatformProject();
@@ -34,7 +35,7 @@ function MobileVitalsHeader() {
   );
 }
 
-function MobileLayout() {
+export default function MobileLayout() {
   const handle = useMatches().at(-1)?.handle as {module?: ModuleName} | undefined;
 
   return (
@@ -50,5 +51,3 @@ function MobileLayout() {
     </Fragment>
   );
 }
-
-export default MobileLayout;

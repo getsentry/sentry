@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from typing import Any
 from unittest import mock
 
 from django.conf import settings
@@ -163,6 +164,23 @@ class CustomerDomainMiddlewareTest(TestCase):
         assert response["Location"] == "/organizations/sentry/issues/"
 
     @with_feature("system:multi-region")
+    def test_service_accounts_settings_routes(self) -> None:
+        self.create_organization(name="test")
+
+        for path in (
+            "/settings/service-accounts/",
+            "/settings/service-accounts/new/",
+            "/settings/service-accounts/42/",
+            "/settings/service-accounts/42/edit/",
+        ):
+            request = RequestFactory().get(path)
+            request.subdomain = "test"
+            request.session = _session({"activeorg": "test"})
+            response = CustomerDomainMiddleware(lambda request: mock.sentinel.response)(request)
+
+            assert response == mock.sentinel.response, path
+
+    @with_feature("system:multi-region")
     def test_billing_route(self) -> None:
         non_staff_user = self.create_user(is_staff=False)
         self.login_as(user=non_staff_user)
@@ -183,7 +201,7 @@ class CustomerDomainMiddlewareTest(TestCase):
 class OrganizationTestEndpoint(Endpoint):
     permission_classes = (AllowAny,)
 
-    def get(self, request, organization_id_or_slug):
+    def get(self, request: HttpRequest, organization_id_or_slug: str) -> Response:
         return Response(
             {
                 "organization_id_or_slug": organization_id_or_slug,
@@ -192,7 +210,7 @@ class OrganizationTestEndpoint(Endpoint):
             }
         )
 
-    def post(self, request, organization_id_or_slug):
+    def post(self, request: HttpRequest, organization_id_or_slug: str) -> Response:
         request.session["activeorg"] = organization_id_or_slug
         return Response(
             {
@@ -206,7 +224,7 @@ class OrganizationTestEndpoint(Endpoint):
 class OrganizationIdOrSlugTestEndpoint(Endpoint):
     permission_classes = (AllowAny,)
 
-    def get(self, request, organization_id_or_slug):
+    def get(self, request: HttpRequest, organization_id_or_slug: str) -> Response:
         return Response(
             {
                 "organization_id_or_slug": organization_id_or_slug,
@@ -235,7 +253,7 @@ urlpatterns = [
 ]
 
 
-def provision_middleware():
+def provision_middleware() -> Any:
     middleware = list(settings.MIDDLEWARE)
     if "sentry.middleware.customer_domain.CustomerDomainMiddleware" not in middleware:
         index = middleware.index("sentry.middleware.auth.AuthenticationMiddleware")

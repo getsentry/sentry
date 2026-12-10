@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import dataclasses
+import functools
 import logging
 import time
 from collections.abc import Mapping, Sequence
@@ -12,6 +13,7 @@ import sentry_sdk
 from cronsim import CronSim
 from django.conf import settings
 from django.db import router, transaction
+from django.db.models import Q
 from django.utils import timezone
 from django.utils.translation import ngettext
 from taskbroker_client.scheduler.config import crontab
@@ -28,17 +30,20 @@ from sentry.models.options.organization_option import OrganizationOption
 from sentry.models.organization import Organization, OrganizationStatus
 from sentry.models.project import Project
 from sentry.seer.agent.client import SeerAgentClient
-from sentry.seer.agent.client_utils import AgentRunOptions
 from sentry.seer.agentic_triage.models import AgenticTriagePayload, TriageCandidate, TriageTweaks
 from sentry.seer.autofix.constants import (
     AutofixAutomationTuningSettings,
 )
+from sentry.seer.autofix.open_prs import get_open_prs
 from sentry.seer.autofix.utils import (
+    AGENTIC_TRIAGE_COHORT_OPTION,
+    AgenticTriageCohort,
     AutofixStoppingPoint,
     bulk_read_preferences_from_sentry_db,
+    get_agentic_triage_cohort,
     is_free_cohort_org,
     is_seer_autotriggered_autofix_rate_limited,
-    is_seer_seat_based_tier_enabled,
+    is_seer_seat_or_token_billed_enabled,
 )
 from sentry.seer.models import SeerPermissionError
 from sentry.seer.models.agentic_triage import SeerAgenticTriageRunErrorType
@@ -87,6 +92,13 @@ PER_ORG_FEATURE_NAMES = [
     "organizations:seat-based-seer-enabled",
 ]
 
+# Token billing makes the Seer quota check pass for every pay-as-you-go org, so
+# scheduled runs stay with the orgs that already had them before the switch.
+TOKEN_BILLING_CUTOFF = datetime(2026, 12, 8, tzinfo=UTC)
+TOKEN_BILLING_PRIOR_RUN_WINDOW = timedelta(days=30)
+
+COHORT_GATING_FEATURE = "organizations:seer-agentic-triage-cohort-gating"
+
 
 class SeerAgenticTriageRunOptions(TypedDict):
     """Fully-resolved options for an agentic triage run. Persisted directly onto
@@ -95,6 +107,7 @@ class SeerAgenticTriageRunOptions(TypedDict):
     source: WorkflowRunSource
     max_candidates: int
     dry_run: bool
+    single_run: bool
     intelligence_level: IntelligenceLevel
     reasoning_effort: ReasoningEffort
     extra_triage_instructions: str
@@ -107,6 +120,7 @@ class SeerAgenticTriageRunOptionsPartial(TypedDict, total=False):
     source: WorkflowRunSource
     max_candidates: int
     dry_run: bool
+    single_run: bool
     intelligence_level: IntelligenceLevel
     reasoning_effort: ReasoningEffort
     extra_triage_instructions: str
@@ -181,8 +195,8 @@ def schedule_agentic_triage(
     try:
         free_cohort_org_ids = set(
             OrganizationOption.objects.filter(
-                key="agentic-triage-free-cohort",
-                value=True,
+                Q(key="agentic-triage-free-cohort", value=True)
+                | Q(key=AGENTIC_TRIAGE_COHORT_OPTION, value=AgenticTriageCohort.FREE.value)
             ).values_list("organization_id", flat=True)
         )
         seer_org_ids |= free_cohort_org_ids
@@ -268,7 +282,7 @@ def _prepare_scheduled_run(
     run, created = SeerWorkflowRun.objects.get_or_create(
         organization=organization,
         workflow_config=workflow_config,
-        schedule_id=schedule_id,
+        trigger_key=schedule_id,
         defaults={"extras": extras},
     )
     if created:
@@ -293,12 +307,9 @@ def _dispatch_agentic_triage_run(
     run: SeerWorkflowRun,
     *,
     resolved_options: SeerAgenticTriageRunOptions,
-    project_ids: list[int] | None,
     execute_in_task: bool,
 ) -> None:
     task_kwargs: dict[str, Any] = {"options": dict(resolved_options)}
-    if project_ids is not None:
-        task_kwargs["project_ids"] = project_ids
 
     if execute_in_task:
         run_agentic_triage_execution.apply_async(args=[run.id], kwargs=task_kwargs)
@@ -316,24 +327,21 @@ def run_agentic_triage_for_org(
     organization_id: int,
     *,
     options: SeerAgenticTriageRunOptionsPartial | None = None,
-    project_ids: list[int] | None = None,
-    triggering_user_id: int | None = None,
     execute_in_task: bool = False,
     schedule_id: str | None = None,
     **kwargs: Any,
 ) -> int | None:
     """Run agentic triage for one organization. `options` is a partial dict —
     any missing fields are filled in by build_run_options. Cron dispatches
-    with no options (all defaults); manual triggers (project settings "Run
-    Now", admin endpoint) pass `{"source": "manual", ...}` and may scope the
-    run to specific projects.
+    with no options (all defaults); the admin trigger passes
+    `{"source": "manual", ...}`.
 
     When execute_in_task is True, the heavy execution phase (eligibility,
     triage, autofix) is dispatched to a separate task so the caller doesn't
     block on it. The run record, if created, is created synchronously."""
-    organization = Organization.objects.filter(
+    organization = Organization.objects.get_or_none(
         id=organization_id, status=OrganizationStatus.ACTIVE
-    ).first()
+    )
     if organization is None:
         return None
 
@@ -345,17 +353,46 @@ def run_agentic_triage_for_org(
         {"organization_id": organization.id, "organization_slug": organization.slug}
     )
 
-    # Free-cohort orgs receive Agentic triage without a subscription.
-    has_seer_quota = is_free_cohort_org(organization) or quotas.backend.check_seer_quota(
-        org_id=organization.id,
-        data_category=DataCategory.SEER_AUTOFIX,
+    @functools.cache
+    def has_autofix_quota() -> bool:
+        return quotas.backend.check_seer_quota(
+            org_id=organization.id,
+            data_category=DataCategory.SEER_AUTOFIX,
+        )
+
+    is_scheduled = schedule_id is not None
+    cohort_gating = features.has(COHORT_GATING_FEATURE, organization)
+    cohort = get_agentic_triage_cohort(organization) if cohort_gating or is_scheduled else None
+    scheduled_token_billed = is_scheduled and features.has(
+        "organizations:token-billed-seer-enabled", organization
     )
-    if not has_seer_quota and schedule_id is not None:
+
+    if cohort_gating:
+        # After the move to token billing, only orgs in a pre-migration cohort keep
+        # scheduled runs; the quota check passes for every token-billed org.
+        passes_quota_check = cohort is not None or has_autofix_quota()
+        scheduled_run_allowed = not scheduled_token_billed or cohort is not None
+    else:
+        # Free-cohort orgs receive Agentic triage without a subscription.
+        passes_quota_check = is_free_cohort_org(organization) or has_autofix_quota()
+        scheduled_run_allowed = (
+            not scheduled_token_billed or _had_scheduled_run_before_token_billing(organization)
+        )
+        if is_scheduled:
+            _record_cohort_gating_shadow(
+                organization,
+                cohort=cohort,
+                admitted=passes_quota_check and scheduled_run_allowed,
+                admitted_by_cohort=cohort is not None
+                or (not scheduled_token_billed and has_autofix_quota()),
+            )
+
+    if not passes_quota_check and is_scheduled:
         existing_run = SeerWorkflowRun.objects.filter(
             organization=organization,
             workflow_config__strategy=SeerWorkflowStrategy.AGENTIC_TRIAGE,
-            schedule_id=schedule_id,
-        ).first()
+            trigger_key=schedule_id,
+        ).first()  # noqa: S035
         # Without quota, only completed runs or runs with persisted executions can continue.
         if existing_run is None or (
             existing_run.date_completed is None and not existing_run.executions.exists()
@@ -363,13 +400,18 @@ def run_agentic_triage_for_org(
             logger.info("night_shift.no_seer_quota", extra={"organization_id": organization.id})
             return None
 
-    # Manual project runs scope to a single project, whose tweaks feed the run
-    # options; cron and org-wide manual runs have no single project.
-    single_project_id = project_ids[0] if project_ids and len(project_ids) == 1 else None
+    if not scheduled_run_allowed:
+        logger.info(
+            "night_shift.token_billed_without_cohort"
+            if cohort_gating
+            else "night_shift.token_billed_without_prior_runs",
+            extra={"organization_id": organization.id},
+        )
+        return None
+
     resolved_options = build_run_options(
         organization_id=organization.id,
         manual_overrides=options,
-        project_id=single_project_id,
     )
     workflow_config = SeerWorkflowConfig.get_or_create_for_strategy(
         organization_id=organization.id,
@@ -377,10 +419,6 @@ def run_agentic_triage_for_org(
     )
 
     extras: dict[str, object] = {"options": dict(resolved_options)}
-    if project_ids is not None:
-        extras["target_project_ids"] = project_ids
-    if triggering_user_id is not None:
-        extras["triggering_user_id"] = triggering_user_id
 
     # Unscheduled attempts keep a run row so a quota failure is visible to the caller.
     if schedule_id is None:
@@ -389,7 +427,7 @@ def run_agentic_triage_for_org(
             workflow_config=workflow_config,
             extras=extras,
         )
-        if not has_seer_quota:
+        if not passes_quota_check:
             logger.info("night_shift.no_seer_quota", extra={"organization_id": organization.id})
             _record_run_error(
                 run,
@@ -410,10 +448,46 @@ def run_agentic_triage_for_org(
     _dispatch_agentic_triage_run(
         run,
         resolved_options=resolved_options,
-        project_ids=project_ids,
         execute_in_task=execute_in_task,
     )
     return run.id
+
+
+def _had_scheduled_run_before_token_billing(organization: Organization) -> bool:
+    return SeerWorkflowRun.objects.filter(
+        organization=organization,
+        workflow_config__strategy=SeerWorkflowStrategy.AGENTIC_TRIAGE,
+        trigger_key__isnull=False,
+        date_added__gte=TOKEN_BILLING_CUTOFF - TOKEN_BILLING_PRIOR_RUN_WINDOW,
+        date_added__lt=TOKEN_BILLING_CUTOFF,
+    ).exists()
+
+
+def _record_cohort_gating_shadow(
+    organization: Organization,
+    *,
+    cohort: AgenticTriageCohort | None,
+    admitted: bool,
+    admitted_by_cohort: bool,
+) -> None:
+    sentry_sdk.metrics.count(
+        "night_shift.cohort_gating.shadow",
+        1,
+        attributes={
+            "admitted": admitted,
+            "admitted_by_cohort": admitted_by_cohort,
+            "cohort": cohort.value if cohort is not None else "none",
+        },
+    )
+    if admitted != admitted_by_cohort:
+        logger.info(
+            "night_shift.cohort_gating.shadow_mismatch",
+            extra={
+                "organization_id": organization.id,
+                "admitted": admitted,
+                "admitted_by_cohort": admitted_by_cohort,
+            },
+        )
 
 
 def _is_agentic_triage_enabled(organization: Organization) -> bool:
@@ -432,13 +506,12 @@ def run_agentic_triage_execution(
     run_id: int,
     *,
     options: SeerAgenticTriageRunOptionsPartial | None = None,
-    project_ids: list[int] | None = None,
     **kwargs: Any,
 ) -> None:
     """Heavy phase of an agentic triage run: eligibility, triage, and optional
     autofix dispatch. Single code path used by both sync invocation (from
     run_agentic_triage_for_org) and async dispatch (apply_async)."""
-    run = SeerWorkflowRun.objects.select_related("organization").filter(id=run_id).first()
+    run = SeerWorkflowRun.objects.select_related("organization").filter(id=run_id).get_or_none()
     if run is None:
         logger.info("night_shift.missing_run", extra={"night_shift_run_id": run_id})
         return None
@@ -454,8 +527,6 @@ def run_agentic_triage_execution(
         "organization_slug": organization.slug,
         "night_shift_run_id": run.id,
     }
-    if project_ids is not None:
-        log_extra["project_ids"] = project_ids
     sentry_sdk.set_tags(
         {"organization_id": organization.id, "organization_slug": organization.slug}
     )
@@ -479,9 +550,7 @@ def run_agentic_triage_execution(
         return None
 
     try:
-        eligible = _get_eligible_projects(
-            organization, resolved_options["source"], project_ids=project_ids
-        )
+        eligible = _get_eligible_projects(organization, resolved_options["source"])
     except Exception:
         _fail_run(
             run,
@@ -543,6 +612,7 @@ def _run_option_defaults(data: Mapping[str, Any]) -> SeerAgenticTriageRunOptions
         source=data.get("source", "cron"),
         max_candidates=default_max_candidates() if max_candidates is None else max_candidates,
         dry_run=data.get("dry_run", False),
+        single_run=data.get("single_run", False),
         intelligence_level=data.get("intelligence_level", DEFAULT_INTELLIGENCE_LEVEL),
         reasoning_effort=data.get("reasoning_effort", DEFAULT_REASONING_EFFORT),
         extra_triage_instructions=data.get(
@@ -562,7 +632,7 @@ _TWEAK_RUN_OPTION_FIELDS = (
 
 
 def _tweaks_to_partial(tweaks: AgenticTriageTweaks) -> dict[str, Any]:
-    """Project an AgenticTriageTweaks (org- or project-scoped) onto a run-options
+    """Project an org's AgenticTriageTweaks onto a run-options
     partial, contributing only the fields that were *explicitly* set on it.
 
     AgenticTriageTweaks fills every unset field with a default, so reading
@@ -577,29 +647,22 @@ def build_run_options(
     *,
     organization_id: int,
     manual_overrides: Mapping[str, Any] | None = None,
-    project_id: int | None = None,
 ) -> SeerAgenticTriageRunOptions:
     """Resolve a fully-populated set of run options, layering by precedence
     (highest wins):
 
         manual overrides (`manual_overrides`)
-        > project tweaks (the project's `sentry:seer_nightshift_tweaks` option,
-          applied when `project_id` is given — used by manual project runs)
         > per-org overrides (the `seer.night_shift.org_tweaks` option, keyed by
           `organization_id`)
         > global defaults
 
-    Cron runs pass only `organization_id` (no project, no manual overrides);
-    manual project runs additionally pass `project_id` + at least
-    `source="manual"`. Unknown keys are ignored."""
+    Cron runs pass only `organization_id`; the admin trigger also passes
+    manual overrides with at least `source="manual"`. Unknown keys are
+    ignored."""
     layered: dict[str, Any] = {}
     org_tweaks = get_agentic_triage_org_tweaks(organization_id)
     if org_tweaks is not None:
         layered.update(_tweaks_to_partial(org_tweaks))
-    if project_id is not None:
-        project = Project.objects.filter(id=project_id, organization_id=organization_id).first()
-        if project is not None:
-            layered.update(_tweaks_to_partial(get_agentic_triage_tweaks(project)))
     layered.update(manual_overrides or {})
     return _run_option_defaults(layered)
 
@@ -633,19 +696,41 @@ def _get_eligible_orgs_from_batch(
         if not eligible:
             return []
 
-    if options.get("seer.night_shift.enable_for_legacy_orgs"):
+    gating_result = features.batch_has_for_organizations(COHORT_GATING_FEATURE, eligible) or {}
+    cohort_gated = {
+        org.id for org in eligible if gating_result.get(f"organization:{org.id}", False)
+    }
+    legacy_orgs_enabled = options.get("seer.night_shift.enable_for_legacy_orgs")
+    if legacy_orgs_enabled and not cohort_gated:
         return eligible
 
-    # seat-based-seer-enabled: required for paid path, bypassed by free cohort
     paid_eligible: list[Organization] = []
     free_cohort_eligible: list[Organization] = []
     for org in eligible:
-        if all(features.has(f, org) for f in PER_ORG_FEATURE_NAMES):
+        if org.id in cohort_gated:
+            if _is_eligible_with_cohort_gating(org, legacy_orgs_enabled=legacy_orgs_enabled):
+                paid_eligible.append(org)
+            continue
+        if legacy_orgs_enabled:
+            paid_eligible.append(org)
+            continue
+        has_seat_based_seer = all(features.has(f, org) for f in PER_ORG_FEATURE_NAMES)
+        if has_seat_based_seer or features.has("organizations:token-billed-seer-enabled", org):
             paid_eligible.append(org)
         elif is_free_cohort_org(org):
             free_cohort_eligible.append(org)
 
     return paid_eligible + free_cohort_eligible
+
+
+def _is_eligible_with_cohort_gating(
+    organization: Organization, *, legacy_orgs_enabled: bool
+) -> bool:
+    if get_agentic_triage_cohort(organization) is not None:
+        return True
+    if features.has("organizations:token-billed-seer-enabled", organization):
+        return False
+    return legacy_orgs_enabled or all(features.has(f, organization) for f in PER_ORG_FEATURE_NAMES)
 
 
 def _update_run_extras(
@@ -701,25 +786,21 @@ class EligibleProject:
     tweaks: AgenticTriageTweaks
     stopping_point: AutofixStoppingPoint
     connected_repos: list[str]
-    # None for seat-based orgs, regardless of the project's own setting.
+    # None for seat-based and token-billed orgs, regardless of the project's own setting.
     automation_tuning: AutofixAutomationTuningSettings | None
 
 
 def _get_eligible_projects(
     organization: Organization,
     source: WorkflowRunSource,
-    project_ids: list[int] | None = None,
 ) -> list[EligibleProject]:
     """Return active projects that have automation enabled and connected repos,
     each paired with its parsed agentic triage tweaks.
 
-    When project_ids is provided, the org's projects are restricted to that set.
     Manual triggers bypass the tweaks.enabled gate — the user explicitly asked
     for this run. Scheduler runs respect it, and are additionally restricted to
     the org's allowed_project_slugs when that override is set."""
     project_qs = Project.objects.filter(organization=organization, status=ObjectStatus.ACTIVE)
-    if project_ids is not None:
-        project_qs = project_qs.filter(id__in=project_ids)
     if source == "cron":
         org_tweaks = get_agentic_triage_org_tweaks(organization.id)
         if org_tweaks is not None and org_tweaks.allowed_project_slugs is not None:
@@ -728,9 +809,11 @@ def _get_eligible_projects(
     if not project_map:
         return []
 
-    preferences = bulk_read_preferences_from_sentry_db(organization.id, list(project_map))
+    preferences = bulk_read_preferences_from_sentry_db(
+        organization.id, list(project_map), limit_repos=True
+    )
 
-    is_legacy_org = not is_seer_seat_based_tier_enabled(organization)
+    is_legacy_org = not is_seer_seat_or_token_billed_enabled(organization)
 
     eligible: list[EligibleProject] = []
     for pid, project in project_map.items():
@@ -751,7 +834,7 @@ def _get_eligible_projects(
             reasons.append("tweaks_disabled")
         if is_legacy_org and is_seer_autotriggered_autofix_rate_limited(project):
             reasons.append("autofix_rate_limited")
-        if stopping_point != AutofixStoppingPoint.OPEN_PR:
+        if stopping_point != AutofixStoppingPoint.OPEN_PR or not get_open_prs(project.get_option):
             # Agentic triage's only output is a PR, so a project that stops
             # short of open_pr can never produce a usable result.
             reasons.append("not_pr_producing")
@@ -820,7 +903,6 @@ def _build_shard_plans(
                     group_id=candidate.group.id,
                     title=candidate.group.title,
                     culprit=candidate.group.culprit,
-                    fixability=candidate.fixability,
                     times_seen=candidate.group.times_seen,
                     first_seen=candidate.group.first_seen.isoformat(),
                     priority=priority_label(candidate.group.priority),
@@ -884,19 +966,12 @@ def _dispatch_pending_shards(
         return ShardDispatchStatus.NO_SEER_ACCESS
 
     using = router.db_for_write(SeerWorkflowRunExecution)
-    agent_run_options: AgentRunOptions = {
-        "enable_code_mode_tools": (
-            "only"
-            if features.has("organizations:seer-night-shift-code-mode", organization)
-            else "off"
-        )
-    }
     planned_shards = list(run.executions.order_by("id"))
     dispatched = 0
     for shard_index, planned_shard in enumerate(planned_shards):
         with transaction.atomic(using=using):
             shard = SeerWorkflowRunExecution.objects.select_for_update().get(id=planned_shard.id)
-            if shard.seer_run_id is not None:
+            if shard.seer_run_id:
                 dispatched += 1
                 continue
 
@@ -915,11 +990,7 @@ def _dispatch_pending_shards(
 
             def _link_shard(created: SeerRun) -> None:
                 shard.seer_run = created
-                shard.extras = {
-                    **shard.extras,
-                    "enable_code_mode_tools": agent_run_options["enable_code_mode_tools"],
-                }
-                shard.save(update_fields=["seer_run", "extras"])
+                shard.save(update_fields=["seer_run"])
 
             try:
                 client.start_feature_run(
@@ -929,7 +1000,6 @@ def _dispatch_pending_shards(
                     flush=False,
                     on_run_created=_link_shard,
                     referrer="night_shift",
-                    agent_run_options=agent_run_options,
                 )
             except Exception:
                 logger.exception(

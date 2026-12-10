@@ -1,44 +1,9 @@
-import type {Theme} from '@emotion/react';
 import {SvgIcon} from '@sentry/icons/svgIcon';
 import type {Location} from 'history';
 
 import {UserAvatar} from '@sentry/scraps/avatar';
 
 import {DeviceName} from 'sentry/components/deviceName';
-import {
-  ContextIcon,
-  getLogoImage,
-  type ContextIconProps,
-} from 'sentry/components/events/contexts/contextIcon';
-import {getAccessibilityContextData} from 'sentry/components/events/contexts/knownContext/accessibility';
-import {getAppContextData} from 'sentry/components/events/contexts/knownContext/app';
-import {getARTContextData} from 'sentry/components/events/contexts/knownContext/art';
-import {getBrowserContextData} from 'sentry/components/events/contexts/knownContext/browser';
-import {getCloudResourceContextData} from 'sentry/components/events/contexts/knownContext/cloudResource';
-import {getCultureContextData} from 'sentry/components/events/contexts/knownContext/culture';
-import {getDartContextData} from 'sentry/components/events/contexts/knownContext/dartContext';
-import {getDeviceContextData} from 'sentry/components/events/contexts/knownContext/device';
-import {getFlutterContextData} from 'sentry/components/events/contexts/knownContext/flutterContext';
-import {getGPUContextData} from 'sentry/components/events/contexts/knownContext/gpu';
-import {getGPUCrashContextData} from 'sentry/components/events/contexts/knownContext/gpuCrash';
-import {getMemoryInfoContext} from 'sentry/components/events/contexts/knownContext/memoryInfo';
-import {getMissingInstrumentationContextData} from 'sentry/components/events/contexts/knownContext/missingInstrumentation';
-import {getOperatingSystemContextData} from 'sentry/components/events/contexts/knownContext/os';
-import {getProfileContextData} from 'sentry/components/events/contexts/knownContext/profile';
-import {getReactNativeContextData} from 'sentry/components/events/contexts/knownContext/reactNativeContext';
-import {getReplayContextData} from 'sentry/components/events/contexts/knownContext/replay';
-import {getRuntimeContextData} from 'sentry/components/events/contexts/knownContext/runtime';
-import {getStateContextData} from 'sentry/components/events/contexts/knownContext/state';
-import {getThreadPoolInfoContext} from 'sentry/components/events/contexts/knownContext/threadPoolInfo';
-import {getTraceContextData} from 'sentry/components/events/contexts/knownContext/trace';
-import {getUserContextData} from 'sentry/components/events/contexts/knownContext/user';
-import {getWERContextData} from 'sentry/components/events/contexts/knownContext/wer';
-import {
-  getPlatformContextData,
-  getPlatformContextIcon,
-  getPlatformContextTitle,
-  PLATFORM_CONTEXT_KEYS,
-} from 'sentry/components/events/contexts/platformContext/utils';
 import {userContextToActor} from 'sentry/components/events/interfaces/utils';
 import {t} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
@@ -47,6 +12,38 @@ import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import {defined} from 'sentry/utils/defined';
 
+import {getAccessibilityContextData} from './knownContext/accessibility';
+import {getAndroidNavigationContextData} from './knownContext/androidNavigation';
+import {getAppContextData} from './knownContext/app';
+import {getARTContextData} from './knownContext/art';
+import {getBrowserContextData} from './knownContext/browser';
+import {getCloudResourceContextData} from './knownContext/cloudResource';
+import {getCultureContextData} from './knownContext/culture';
+import {getDartContextData} from './knownContext/dartContext';
+import {getDeviceContextData} from './knownContext/device';
+import {getFlutterContextData} from './knownContext/flutterContext';
+import {getGPUContextData} from './knownContext/gpu';
+import {getGPUCrashContextData} from './knownContext/gpuCrash';
+import {getMemoryInfoContext} from './knownContext/memoryInfo';
+import {getMissingInstrumentationContextData} from './knownContext/missingInstrumentation';
+import {getNonFatalAnrContextData} from './knownContext/nonFatalAnr';
+import {getOperatingSystemContextData} from './knownContext/os';
+import {getProfileContextData} from './knownContext/profile';
+import {getReactNativeContextData} from './knownContext/reactNativeContext';
+import {getReplayContextData} from './knownContext/replay';
+import {getRuntimeContextData} from './knownContext/runtime';
+import {getStateContextData} from './knownContext/state';
+import {getThreadPoolInfoContext} from './knownContext/threadPoolInfo';
+import {getTraceContextData} from './knownContext/trace';
+import {getUserContextData} from './knownContext/user';
+import {getWERContextData} from './knownContext/wer';
+import {
+  getPlatformContextData,
+  getPlatformContextIcon,
+  getPlatformContextTitle,
+  PLATFORM_CONTEXT_KEYS,
+} from './platformContext/utils';
+import {ContextIcon, getLogoImage, type ContextIconProps} from './contextIcon';
 import {getContextKeys, getContextMeta} from './dataUtils';
 
 /**
@@ -107,7 +104,7 @@ export function generateIconName(
 type KnownDataDetails = Omit<KeyValueListDataItem, 'key'> | undefined;
 
 // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters
-export function getKnownData<Data, DataType>({
+export function getKnownData<Data extends Record<string, unknown>, DataType>({
   data,
   knownDataTypes,
   onGetKnownDataDetails,
@@ -120,11 +117,8 @@ export function getKnownData<Data, DataType>({
 }): KeyValueListData {
   const filteredTypes = knownDataTypes.filter(knownDataType => {
     if (
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
       typeof data[knownDataType] !== 'number' &&
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
       typeof data[knownDataType] !== 'boolean' &&
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
       !data[knownDataType]
     ) {
       return !!meta?.[knownDataType];
@@ -143,11 +137,7 @@ export function getKnownData<Data, DataType>({
         return null;
       }
 
-      return {
-        key: type,
-        ...knownDataDetails,
-        value: knownDataDetails.value,
-      };
+      return {key: type, ...knownDataDetails, value: knownDataDetails.value};
     })
     .filter(defined);
 }
@@ -250,6 +240,10 @@ export function getContextTitle({
       return t('Flutter');
     case 'dart_context':
       return t('Dart');
+    case 'android_navigation':
+      return t('Navigation');
+    case 'non_fatal_anr':
+      return t('Non-Fatal ANR');
     default:
       return contextType;
   }
@@ -262,7 +256,6 @@ export function getContextIcon({
   contextIconProps = {},
 }: {
   alias: string;
-  theme: Theme;
   type: string;
   contextIconProps?: Partial<ContextIconProps>;
   value?: Record<string, any>;
@@ -393,6 +386,10 @@ export function getFormattedContextData({
       return getFlutterContextData({data: contextValue, meta});
     case 'dart_context':
       return getDartContextData({data: contextValue, meta});
+    case 'android_navigation':
+      return getAndroidNavigationContextData({data: contextValue, meta});
+    case 'non_fatal_anr':
+      return getNonFatalAnrContextData({data: contextValue, meta});
     default:
       return getContextKeys({data: contextValue}).map(ctxKey => ({
         key: ctxKey,
@@ -441,14 +438,10 @@ export function getContextSummary({
 }: {
   type: string;
   value?: Record<string, any>;
-}): {
-  subtitle: React.ReactNode;
-  title: React.ReactNode;
-  subtitleType?: string;
-} {
+}): {subtitle: React.ReactNode; title: React.ReactNode; subtitleType?: string} {
   let title: React.ReactNode = null;
   let subtitle: React.ReactNode = null;
-  let subtitleType: string | undefined = undefined;
+  let subtitleType: string | undefined;
   switch (type) {
     case 'device':
       title = (
@@ -503,10 +496,7 @@ export function getContextSummary({
         subtitleType = t('Username');
       }
       if (title === subtitle) {
-        return {
-          title,
-          subtitle: null,
-        };
+        return {title, subtitle: null};
       }
       break;
     case 'runtime':
@@ -524,11 +514,7 @@ export function getContextSummary({
       }
       break;
   }
-  return {
-    title,
-    subtitle,
-    subtitleType,
-  };
+  return {title, subtitle, subtitleType};
 }
 
 export const CONTEXT_DOCS_LINK =

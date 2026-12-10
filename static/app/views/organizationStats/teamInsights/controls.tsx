@@ -6,6 +6,7 @@ import moment from 'moment-timezone';
 
 import {Container, Grid} from '@sentry/scraps/layout';
 import {Select} from '@sentry/scraps/select';
+import {Text} from '@sentry/scraps/text';
 
 import {TeamSelector} from 'sentry/components/teamSelector';
 import {
@@ -61,6 +62,7 @@ export function TeamStatsControls({
   currentEnvironment,
   showEnvironment,
 }: Props) {
+  const theme = useTheme();
   const location = useLocation();
   const navigate = useNavigate();
   const {projects} = useProjects({
@@ -68,7 +70,6 @@ export function TeamStatsControls({
   });
   const organization = useOrganization();
   const isSuperuser = isActiveSuperuser();
-  const theme = useTheme();
 
   const query = location?.query ?? {};
   const localStorageKey = `teamInsightsSelectedTeamId:${organization.slug}`;
@@ -119,13 +120,7 @@ export function TeamStatsControls({
   }): LocationDescriptorObject {
     const nextQueryParams = pick(nextState, PAGE_QUERY_PARAMS);
 
-    const nextLocation = {
-      ...location,
-      query: {
-        ...query,
-        ...nextQueryParams,
-      },
-    };
+    const nextLocation = {...location, query: {...query, ...nextQueryParams}};
 
     navigate(nextLocation);
 
@@ -152,57 +147,28 @@ export function TeamStatsControls({
     >
       <TeamSelector
         name="select-team"
-        inFieldLabel={t('Team: ')}
-        value={currentTeam?.slug}
-        onChange={(choice: any) => handleChangeTeam(choice.actor.id)}
-        teamFilter={
-          isSuperuser || isOrgOwner ? undefined : (filterTeam: any) => filterTeam.isMember
+        leadingItems={
+          <Text bold wrap="nowrap">
+            {t('Team:')}
+          </Text>
         }
-        styles={{
-          singleValue(provided: any) {
-            const custom = {
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              fontSize: theme.font.size.md,
-              ':before': {
-                ...provided[':before'],
-                color: theme.tokens.content.primary,
-                marginRight: theme.space.lg,
-                marginLeft: theme.space.xs,
-              },
-            };
-            return {...provided, ...custom};
-          },
-          input: (provided: any) => ({
-            ...provided,
-            display: 'grid',
-            gridTemplateColumns: 'max-content 1fr',
-            alignItems: 'center',
-            gridGap: theme.space.md,
-            ':before': {
-              backgroundColor: theme.tokens.background.secondary,
-              height: 24,
-              width: 38,
-              borderRadius: 3,
-              content: '""',
-              display: 'block',
-            },
-          }),
-        }}
+        styles={{singleValue: base => ({...base, paddingInlineStart: theme.space.xs})}}
+        value={currentTeam?.slug ?? null}
+        onChange={choice => handleChangeTeam(choice.actor.id)}
+        teamFilter={
+          isSuperuser || isOrgOwner ? undefined : filterTeam => filterTeam.isMember
+        }
       />
       {showEnvironment && (
         <Select
-          options={[
-            {
-              value: '',
-              label: t('All'),
-            },
-            ...environmentOptions,
-          ]}
+          options={[{value: '', label: t('All')}, ...environmentOptions]}
           value={currentEnvironment ?? ''}
           onChange={handleEnvironmentChange}
-          inFieldLabel={t('Environment:')}
+          leadingItems={
+            <Text bold wrap="nowrap">
+              {t('Environment:')}
+            </Text>
+          }
         />
       )}
       <Container width={{zero: '100%', xl: 'max-content'}}>
@@ -213,10 +179,7 @@ export function TeamStatsControls({
           utc={utc ?? null}
           onChange={handleUpdateDatetime}
           showAbsolute={false}
-          relativeOptions={props => ({
-            ...relativeOptions,
-            ...props.arbitraryOptions,
-          })}
+          relativeOptions={props => ({...relativeOptions, ...props.arbitraryOptions})}
           trigger={triggerProps => (
             <FullWidthTimeRangeSelectTrigger {...triggerProps} prefix={t('Date Range')}>
               {period

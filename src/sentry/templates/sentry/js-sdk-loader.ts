@@ -89,15 +89,11 @@ declare const __LOADER__QUEUEABLE_APIS__: any;
 
   function onError() {
     // Use keys as "data type" to save some characters"
-    enqueue({
-      e: [].slice.call(arguments),
-    });
+    enqueue({e: [].slice.call(arguments)});
   }
 
   function onUnhandledRejection(p) {
-    enqueue({
-      p,
-    });
+    enqueue({p});
   }
 
   function onSentryCDNScriptLoaded() {
@@ -134,6 +130,22 @@ declare const __LOADER__QUEUEABLE_APIS__: any;
     }
   }
 
+  /**
+   * Returns the CDN bundle URL as a `TrustedScriptURL` where Trusted Types are supported.
+   */
+  function getTrustedSdkBundleUrl(): string {
+    try {
+      return _window
+        .trustedTypes!.createPolicy('sentry-loader', {
+          createScriptURL: () => _sdkBundleUrl,
+        })
+        .createScriptURL('') as string;
+    } catch {
+      // Trusted Types are not supported, or the page's CSP does not allow this policy
+      return _sdkBundleUrl;
+    }
+  }
+
   let injectedCDNScriptTag = false;
 
   /**
@@ -153,7 +165,7 @@ declare const __LOADER__QUEUEABLE_APIS__: any;
     // https://www.html5rocks.com/en/tutorials/speed/script-loading/
     const firstScriptTagInDom = _document.scripts[0];
     const cdnScriptTag = _document.createElement('script') as HTMLScriptElement;
-    cdnScriptTag.src = _sdkBundleUrl;
+    cdnScriptTag.src = getTrustedSdkBundleUrl();
     cdnScriptTag.crossOrigin = 'anonymous';
 
     // Once our SDK is loaded
@@ -264,28 +276,38 @@ declare const __LOADER__QUEUEABLE_APIS__: any;
 
       // Now, we _know_ that the SDK is initialized, and can continue with the rest of the queue
 
-      // Because we installed the SDK, at this point we can assume that the global handlers have been patched
-      // which can take care of browser differences (eg. missing exception argument in onerror)
+      // SDKs that listen for `error` and `unhandledrejection` events expose functions to replay buffered events.
+      // Older SDKs patch the global handlers instead, so at this point we can assume that they have been patched.
       const sentryPatchedErrorHandler = _window.onerror;
       const sentryPatchedUnhandledRejectionHandler = _window.onunhandledrejection;
 
       for (let i = 0; i < queue.length; i++) {
         const item = queue[i];
 
-        if (queueIsFunction(item)) {
-          // We already called all init before, so just skip this
-          if (item.f === 'init') {
-            continue;
-          }
+        // We already called all init before, so just skip this
+        if (queueIsFunction(item) && item.f === 'init') {
+          continue;
+        }
 
-          SDK[item.f].apply(SDK, item.a);
-        } else if (queueIsError(item) && sentryPatchedErrorHandler) {
-          sentryPatchedErrorHandler.apply(_window, item.e);
-        } else if (
-          queueIsPromiseRejection(item) &&
-          sentryPatchedUnhandledRejectionHandler
-        ) {
-          sentryPatchedUnhandledRejectionHandler.apply(_window, [item.p]);
+        // One failing item must not stop the rest of the queue from being replayed
+        try {
+          if (queueIsFunction(item)) {
+            SDK[item.f].apply(SDK, item.a);
+          } else if (queueIsError(item)) {
+            if (SDK.triggerGlobalErrorHandlers) {
+              SDK.triggerGlobalErrorHandlers(item.e[0]);
+            } else if (sentryPatchedErrorHandler) {
+              sentryPatchedErrorHandler.apply(_window, item.e);
+            }
+          } else if (queueIsPromiseRejection(item)) {
+            if (SDK.triggerGlobalUnhandledRejectionHandlers) {
+              SDK.triggerGlobalUnhandledRejectionHandlers(item.p);
+            } else if (sentryPatchedUnhandledRejectionHandler) {
+              sentryPatchedUnhandledRejectionHandler.apply(_window, [item.p]);
+            }
+          }
+        } catch (o_O) {
+          console.error(o_O);
         }
       }
     } catch (o_O) {
@@ -334,6 +356,12 @@ declare const __LOADER__QUEUEABLE_APIS__: any;
       Sentry?: any;
       __SENTRY__?: any;
       sentryOnLoad?: () => void;
+      trustedTypes?: {
+        createPolicy: (
+          name: string,
+          rules: {createScriptURL: () => string}
+        ) => {createScriptURL: (input: string) => unknown};
+      };
     },
   document,
   'error' as const,

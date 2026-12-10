@@ -11,10 +11,12 @@ import {
 } from 'sentry-test/reactTestingLibrary';
 import {selectEvent} from 'sentry-test/selectEvent';
 
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
+import {Table} from '@sentry/scraps/table';
+
 import {TeamStore} from 'sentry/stores/teamStore';
 import type {OrgRole} from 'sentry/types/organization';
-import {InviteRequestRow} from 'sentry/views/settings/organizationMembers/inviteRequestRow';
+
+import {InviteRequestRow} from './inviteRequestRow';
 
 const roles: OrgRole[] = [
   {
@@ -41,12 +43,12 @@ const roles: OrgRole[] = [
 ];
 
 describe('InviteRequestRow', () => {
-  const orgWithoutAdminAccess = OrganizationFixture({
-    access: [],
+  beforeEach(() => {
+    TeamStore.reset();
   });
-  const orgWithAdminAccess = OrganizationFixture({
-    access: ['member:admin'],
-  });
+
+  const orgWithoutAdminAccess = OrganizationFixture({access: []});
+  const orgWithAdminAccess = OrganizationFixture({access: ['member:admin']});
   const inviteRequestBusy: Record<string, boolean> = {};
 
   const inviteRequest = MemberFixture({
@@ -75,7 +77,7 @@ describe('InviteRequestRow', () => {
         onUpdate={() => {}}
         allRoles={roles}
       />,
-      {additionalWrapper: SimpleTable}
+      {additionalWrapper: Table}
     );
 
     expect(screen.getByText(inviteRequest.email)).toBeInTheDocument();
@@ -95,7 +97,7 @@ describe('InviteRequestRow', () => {
         onUpdate={() => {}}
         allRoles={roles}
       />,
-      {additionalWrapper: SimpleTable}
+      {additionalWrapper: Table}
     );
 
     expect(screen.getByText(joinRequest.email)).toBeInTheDocument();
@@ -117,7 +119,7 @@ describe('InviteRequestRow', () => {
         onUpdate={() => {}}
         allRoles={roles}
       />,
-      {additionalWrapper: SimpleTable}
+      {additionalWrapper: Table}
     );
 
     await userEvent.click(screen.getByRole('button', {name: 'Approve'}));
@@ -143,7 +145,7 @@ describe('InviteRequestRow', () => {
         onUpdate={() => {}}
         allRoles={roles}
       />,
-      {additionalWrapper: SimpleTable}
+      {additionalWrapper: Table}
     );
 
     await userEvent.click(screen.getByRole('button', {name: 'Deny'}));
@@ -163,7 +165,7 @@ describe('InviteRequestRow', () => {
         onUpdate={() => {}}
         allRoles={roles}
       />,
-      {additionalWrapper: SimpleTable}
+      {additionalWrapper: Table}
     );
 
     expect(screen.getByRole('button', {name: 'Approve'})).toHaveAttribute(
@@ -206,23 +208,21 @@ describe('InviteRequestRow', () => {
         onUpdate={mockUpdate}
         allRoles={roles}
       />,
-      {additionalWrapper: SimpleTable}
+      {additionalWrapper: Table}
     );
 
     // Select role from first select input
-    await selectEvent.select(screen.getAllByRole('textbox')[0]!, 'Member', {
+    await selectEvent.select(screen.getAllByRole('combobox')[0]!, 'Member', {
       container: document.body,
     });
     expect(mockUpdate).toHaveBeenCalledWith({role: 'member'});
 
     // Select teams from first select input
     expect(await screen.findByText('#myteam')).toBeInTheDocument();
-    await selectEvent.select(screen.getAllByRole('textbox')[1]!, ['#one'], {
+    await selectEvent.select(screen.getAllByRole('combobox')[1]!, ['#one'], {
       container: document.body,
     });
     expect(mockUpdate).toHaveBeenCalledWith({teams: ['myteam', 'one']});
-
-    TeamStore.reset();
   });
 
   it('cannot be approved when invitee role is not allowed', () => {
@@ -246,7 +246,7 @@ describe('InviteRequestRow', () => {
         onUpdate={mockUpdate}
         allRoles={roles}
       />,
-      {additionalWrapper: SimpleTable}
+      {additionalWrapper: Table}
     );
 
     expect(screen.getByRole('button', {name: 'Approve'})).toHaveAttribute(

@@ -13,12 +13,12 @@ import {getOrganizationAge} from 'sentry/utils/getOrganizationAge';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {openDataConsentModal} from 'getsentry/actionCreators/modal';
-import {withSubscription} from 'getsentry/components/withSubscription';
-import type {Subscription} from 'getsentry/types';
+import {useSubscription} from 'getsentry/hooks/useSubscription';
 import {trackGetsentryAnalytics} from 'getsentry/utils/trackGetsentryAnalytics';
 
-function DataConsentPriorityLearnMore({subscription}: {subscription?: Subscription}) {
+export function DataConsentPriorityLearnMore() {
   const organization = useOrganization();
+  const subscription = useSubscription();
   const hasBillingAccess = organization.access.includes('org:billing');
   const {isLoading, isError, isPromptDismissed, dismissPrompt} = usePrompt({
     feature: 'data_consent_priority',
@@ -80,8 +80,6 @@ function DataConsentPriorityLearnMore({subscription}: {subscription?: Subscripti
   );
 }
 
-export default withSubscription(DataConsentPriorityLearnMore);
-
 const LearnMoreWrapper = styled('div')`
   position: relative;
   max-width: 230px;
@@ -127,5 +125,5 @@ const BannerStar3 = styled('img')`
   transform: rotate(60deg) scale(0.85);
 `;
 const LearnMoreButton = styled(Button)`
-  margin-top: 2px;
+  margin-top: ${p => p.theme.space['2xs']};
 `;

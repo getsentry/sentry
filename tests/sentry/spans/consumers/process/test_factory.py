@@ -1,5 +1,5 @@
+import meteorjson as orjson
 import msgspec
-import orjson
 import pytest
 
 from sentry.spans.consumers.process.factory import decode_process_span_event

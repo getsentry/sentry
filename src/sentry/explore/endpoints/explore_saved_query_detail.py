@@ -1,3 +1,5 @@
+from typing import cast
+
 from django.db.models import F
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema
@@ -8,7 +10,7 @@ from rest_framework.response import Response
 from sentry import features
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
-from sentry.api.base import cell_silo_endpoint
+from sentry.api.base import READ_ONLY_METHODS, cell_silo_endpoint
 from sentry.api.bases import NoProjects, OrganizationEndpoint
 from sentry.api.exceptions import ResourceDoesNotExist
 from sentry.api.serializers import serialize
@@ -26,6 +28,7 @@ from sentry.apidocs.constants import (
 from sentry.apidocs.examples.explore_saved_query_examples import ExploreExamples
 from sentry.apidocs.parameters import ExploreSavedQueryParams, GlobalParams
 from sentry.apidocs.response_types import ValidationErrorResponse, as_validation_errors
+from sentry.auth.principal import acting_user_id
 from sentry.explore.endpoints.bases import ExploreSavedQueryPermission
 from sentry.explore.endpoints.serializers import ExploreSavedQuerySerializer
 from sentry.explore.models import ExploreSavedQuery, ExploreSavedQueryLastVisited
@@ -36,13 +39,20 @@ class ExploreSavedQueryBase(OrganizationEndpoint):
     owner = ApiOwner.EXPLORE
     permission_classes = (ExploreSavedQueryPermission,)
 
-    def convert_args(self, request: Request, organization_id_or_slug, id, *args, **kwargs):
+    def convert_args(
+        self,
+        request: Request,
+        organization_id_or_slug: str,
+        id: str,
+        *args: object,
+        **kwargs: object,
+    ) -> tuple[tuple[object, ...], dict[str, object]]:
         args, kwargs = super().convert_args(request, organization_id_or_slug, *args, **kwargs)
 
         try:
             kwargs["query"] = ExploreSavedQuery.objects.get(
                 id=to_valid_int_id("id", id, raise_404=True),
-                organization=kwargs["organization"],
+                organization=cast(Organization, kwargs["organization"]),
             )
         except ExploreSavedQuery.DoesNotExist:
             raise ResourceDoesNotExist
@@ -59,7 +69,7 @@ class ExploreSavedQueryDetailEndpoint(ExploreSavedQueryBase):
         "PUT": ApiPublishStatus.EXPERIMENTAL,
     }
 
-    def has_feature(self, organization, request):
+    def has_feature(self, organization: Organization, request: Request) -> bool:
         return features.has(
             "organizations:visibility-explore-view", organization, actor=request.user
         )
@@ -118,7 +128,7 @@ class ExploreSavedQueryDetailEndpoint(ExploreSavedQueryBase):
         self.check_object_permissions(request, query)
 
         if query.prebuilt_id is not None:
-            return self.respond(status=400, message="Cannot modify prebuilt queries")
+            raise ParseError(detail="Cannot modify prebuilt queries")
 
         try:
             params = self.get_filter_params(
@@ -142,6 +152,9 @@ class ExploreSavedQueryDetailEndpoint(ExploreSavedQueryBase):
             query=data["query"],
             dataset=data["dataset"],
             changed_reason=None,
+            query_priority=(
+                data["query_priority"] if "query_priority" in data else query.query_priority
+            ),
         )
 
         query.set_projects(data["project_ids"])
@@ -153,6 +166,7 @@ class ExploreSavedQueryDetailEndpoint(ExploreSavedQueryBase):
         parameters=[GlobalParams.ORG_ID_OR_SLUG, ExploreSavedQueryParams.EXPLORE_SAVED_QUERY_ID],
         responses={
             204: RESPONSE_NO_CONTENT,
+            400: RESPONSE_BAD_REQUEST,
             403: RESPONSE_FORBIDDEN,
             404: RESPONSE_NOT_FOUND,
         },
@@ -169,27 +183,50 @@ class ExploreSavedQueryDetailEndpoint(ExploreSavedQueryBase):
         self.check_object_permissions(request, query)
 
         if query.prebuilt_id is not None:
-            return self.respond(status=400, message="Cannot delete prebuilt queries")
+            raise ParseError(detail="Cannot delete prebuilt queries")
 
         query.delete()
 
         return Response(status=204)
 
 
+class ExploreSavedQueryVisitPermission(ExploreSavedQueryPermission):
+    # Anyone who can read a saved query can record a visit to it. A visit only updates
+    # metadata (visit count and last visited times), not the query itself. Only the UI
+    # records visits, so the endpoint accepts saved_query:read alone; every role grants it.
+    scope_map = {"POST": ["saved_query:read"]}
+
+
+@extend_schema(tags=["Explore"])
 @cell_silo_endpoint
 class ExploreSavedQueryVisitEndpoint(ExploreSavedQueryBase):
     publish_status = {
         "POST": ApiPublishStatus.PRIVATE,
     }
+    permission_classes = (ExploreSavedQueryVisitPermission,)
+    read_only_methods = READ_ONLY_METHODS | {"POST"}
 
-    def has_feature(self, organization, request):
+    def has_feature(self, organization: Organization, request: Request) -> bool:
         return features.has(
             "organizations:visibility-explore-view", organization, actor=request.user
         )
 
-    def post(self, request: Request, organization, query) -> Response:
+    @extend_schema(
+        operation_id="Record a Visit to an Organization's Explore Saved Query",
+        parameters=[GlobalParams.ORG_ID_OR_SLUG, ExploreSavedQueryParams.EXPLORE_SAVED_QUERY_ID],
+        request=None,
+        responses={
+            204: RESPONSE_NO_CONTENT,
+            403: RESPONSE_FORBIDDEN,
+            404: RESPONSE_NOT_FOUND,
+        },
+    )
+    def post(
+        self, request: Request, organization: Organization, query: ExploreSavedQuery
+    ) -> Response[None]:
         """
-        Update last_visited and increment visits counter
+        Record that the requesting user visited a saved query. Increments the query's
+        visit count and updates its last visited time.
         """
         if not self.has_feature(organization, request):
             return self.respond(status=404)
@@ -200,11 +237,13 @@ class ExploreSavedQueryVisitEndpoint(ExploreSavedQueryBase):
         query.last_visited = timezone.now()
         query.save(update_fields=["visits", "last_visited"])
 
-        ExploreSavedQueryLastVisited.objects.update_or_create(
-            organization=organization,
-            user_id=request.user.id,
-            explore_saved_query=query,
-            defaults={"last_visited": timezone.now()},
-        )
+        user_id = acting_user_id(request.user)
+        if user_id is not None:
+            ExploreSavedQueryLastVisited.objects.update_or_create(
+                organization=organization,
+                user_id=user_id,
+                explore_saved_query=query,
+                defaults={"last_visited": timezone.now()},
+            )
 
         return Response(status=204)

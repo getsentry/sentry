@@ -9,12 +9,11 @@ import {Alert, type AlertProps} from '@sentry/scraps/alert';
 import {Tag} from '@sentry/scraps/badge';
 import {Button, LinkButton} from '@sentry/scraps/button';
 import {Flex, Grid} from '@sentry/scraps/layout';
+import type {ModalRenderProps} from '@sentry/scraps/modal';
+import {openModal} from '@sentry/scraps/modal';
 import {useInvertedTheme} from '@sentry/scraps/theme';
 
-import type {ModalRenderProps} from 'sentry/actionCreators/modal';
-import {openModal} from 'sentry/actionCreators/modal';
 import {batchedPromptsCheck, promptsUpdate} from 'sentry/actionCreators/prompts';
-import type {Client} from 'sentry/api';
 import {t, tct} from 'sentry/locale';
 import {ConfigStore} from 'sentry/stores/configStore';
 import {GuideStore} from 'sentry/stores/guideStore';
@@ -25,16 +24,17 @@ import {showIntercom} from 'sentry/utils/intercom';
 import {promptIsDismissed} from 'sentry/utils/promptIsDismissed';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
+import {useApi} from 'sentry/utils/useApi';
+import {useLocation} from 'sentry/utils/useLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';
-import {withApi} from 'sentry/utils/withApi';
 
 import {openTrialEndingModal} from 'getsentry/actionCreators/modal';
 import type {EventType} from 'getsentry/components/addEventsCTA';
 import {ProductTrialAlert} from 'getsentry/components/productTrial/productTrialAlert';
 import {getProductForPath} from 'getsentry/components/productTrial/productTrialPaths';
 import {makeLinkToOwnersAndBillingMembers} from 'getsentry/components/profiling/alerts';
-import {withSubscription} from 'getsentry/components/withSubscription';
 import {BILLED_DATA_CATEGORY_INFO} from 'getsentry/constants';
+import {useSubscription} from 'getsentry/hooks/useSubscription';
 import {type BilledDataCategoryInfo, type Subscription} from 'getsentry/types';
 import {
   getProductTrial,
@@ -228,13 +228,24 @@ function NoticeModal({
   );
 }
 
-type Props = {
-  api: Client;
-  organization: Organization;
-  subscription: Subscription;
-};
+type Props = {organization: Organization};
 
-function GSBanner({api, organization, subscription}: Props) {
+export function GSBanner({organization}: Props) {
+  const subscription = useSubscription({organization});
+
+  if (!subscription) {
+    return null;
+  }
+
+  return <GSBannerContent organization={organization} subscription={subscription} />;
+}
+
+function GSBannerContent({
+  organization,
+  subscription,
+}: Props & {subscription: Subscription}) {
+  const api = useApi();
+  const location = useLocation();
   // assume dismissed until we've checked the backend
   const [deactivatedMemberDismissed, setDeactivatedMemberDismissed] = useState(true);
   const [productTrialDismissed, setProductTrialDismissed] = useState<
@@ -255,7 +266,7 @@ function GSBanner({api, organization, subscription}: Props) {
       await checkPrompts();
     }
     run();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, []);
 
   async function initializePendo() {
@@ -273,11 +284,9 @@ function GSBanner({api, organization, subscription}: Props) {
       // if there is a current guide active, delay Pendo until it's done
       // if no current active guide, can just start Pendo
       // TODO: should delay Pendo if there is any popup at all that's blocking and not just guides
-      const guideIsActive = !!GuideStore.state.currentGuide;
+      const guideIsActive = !!GuideStore.getState().currentGuide;
       window.pendo.initialize({
-        guides: {
-          delay: guideIsActive,
-        },
+        guides: {delay: guideIsActive},
         visitor: {
           id: `${organization.id}.${user.id}`, // need uniqueness per org per user
           userId: user.id,
@@ -345,9 +354,7 @@ function GSBanner({api, organization, subscription}: Props) {
       return;
     }
 
-    const modalAnalytics = {
-      [ModalType.PAST_DUE]: 'past_due_modal.seen',
-    } as const;
+    const modalAnalytics = {[ModalType.PAST_DUE]: 'past_due_modal.seen'} as const;
 
     const eventKey = modalAnalytics[whichModal];
     const billingPermissions = hasBillingPerms;
@@ -410,9 +417,7 @@ function GSBanner({api, organization, subscription}: Props) {
           // product trial alerts
           ...category_product_trial_prompts,
         ],
-        {
-          organization,
-        }
+        {organization}
       );
 
       // not billing related prompt checks
@@ -462,7 +467,7 @@ function GSBanner({api, organization, subscription}: Props) {
   }
 
   function renderProductTrialAlerts() {
-    const productPath = getProductForPath(subscription, window.location.pathname);
+    const productPath = getProductForPath(subscription, location.pathname);
     if (!productPath) {
       return null;
     }
@@ -496,10 +501,6 @@ function GSBanner({api, organization, subscription}: Props) {
         ) : null;
       })
       .filter(Boolean);
-  }
-
-  if (!subscription) {
-    return null;
   }
 
   /**
@@ -625,9 +626,7 @@ function GSBanner({api, organization, subscription}: Props) {
                       }),
                 middleSentence:
                   membersDeactivatedFromLimit === 1
-                    ? tct('[wrappedNumber] member has been deactivated.', {
-                        wrappedNumber,
-                      })
+                    ? tct('[wrappedNumber] member has been deactivated.', {wrappedNumber})
                     : tct('[wrappedNumber] members have been deactivated.', {
                         wrappedNumber,
                       }),
@@ -641,8 +640,6 @@ function GSBanner({api, organization, subscription}: Props) {
 
   return productTrialAlerts ?? null;
 }
-
-export default withApi(withSubscription(GSBanner, {noLoader: true}));
 
 function InvertedAlert(props: Omit<AlertProps, 'system' | 'variant'>) {
   const invertedTheme = useInvertedTheme();

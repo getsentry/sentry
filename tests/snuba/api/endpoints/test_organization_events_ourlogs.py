@@ -1,10 +1,11 @@
 import math
 from datetime import datetime, timedelta, timezone
-from unittest.mock import ANY, patch
+from unittest.mock import ANY, MagicMock, patch
 from uuid import uuid4
 
 import pytest
 from django.test import override_settings
+from rest_framework.response import Response
 from sentry_protos.snuba.v1.trace_item_pb2 import AnyValue, ArrayValue
 
 from sentry.conf.types.sentry_config import SentryMode
@@ -328,6 +329,200 @@ class OrganizationEventsOurLogsEndpointTest(OrganizationEventsEndpointTestBase, 
 
         assert response.status_code == 400, response.content
         assert "Invalid regex" in response.data["detail"]
+
+    def _store_cross_attribute_logs(self) -> None:
+        self.store_eap_items(
+            [
+                self.create_ourlog(
+                    {"body": "request failed"},
+                    attributes={"error.kind": "timeout"},
+                    timestamp=self.ten_mins_ago,
+                ),
+                self.create_ourlog(
+                    {"body": "request retried"},
+                    attributes={"error.kind": "refused"},
+                    timestamp=self.nine_mins_ago,
+                ),
+                self.create_ourlog(
+                    {"body": "cache:timeout"},
+                    timestamp=self.eleven_mins_ago,
+                ),
+            ]
+        )
+
+    def _request_cross_attribute_logs(
+        self, query: str, enabled: bool = True, **extra: str
+    ) -> Response:
+        return self.do_request(
+            {
+                "field": ["log.body"],
+                "query": query,
+                "orderby": "log.body",
+                "project": self.project.id,
+                "dataset": self.dataset,
+                **extra,
+            },
+            features={"organizations:ourlogs-cross-attribute-searches": enabled},
+        )
+
+    def test_cross_attribute_filter(self) -> None:
+        self._store_cross_attribute_logs()
+
+        response = self._request_cross_attribute_logs("*:timeout")
+
+        assert response.status_code == 200, response.content
+        assert [log["log.body"] for log in response.data["data"]] == ["request failed"]
+
+    def test_cross_attribute_filter_negated(self) -> None:
+        self._store_cross_attribute_logs()
+
+        response = self._request_cross_attribute_logs("!*:timeout")
+
+        assert response.status_code == 200, response.content
+        assert [log["log.body"] for log in response.data["data"]] == [
+            "cache:timeout",
+            "request retried",
+        ]
+
+    def test_cross_attribute_filter_with_an_operator_sign(self) -> None:
+        self.store_eap_items(
+            [
+                self.create_ourlog(
+                    {"body": "slow request"},
+                    attributes={"latency": ">5s"},
+                    timestamp=self.ten_mins_ago,
+                ),
+                self.create_ourlog(
+                    {"body": "fast request"},
+                    attributes={"latency": "5s"},
+                    timestamp=self.nine_mins_ago,
+                ),
+            ]
+        )
+
+        response = self._request_cross_attribute_logs("*:>5s")
+
+        assert response.status_code == 200, response.content
+        assert [log["log.body"] for log in response.data["data"]] == ["slow request"]
+
+    def test_cross_attribute_filter_list(self) -> None:
+        self._store_cross_attribute_logs()
+
+        response = self._request_cross_attribute_logs("*:[timeout, refused]")
+
+        assert response.status_code == 200, response.content
+        assert [log["log.body"] for log in response.data["data"]] == [
+            "request failed",
+            "request retried",
+        ]
+
+    def test_cross_attribute_filter_negated_list(self) -> None:
+        self._store_cross_attribute_logs()
+
+        response = self._request_cross_attribute_logs("!*:[timeout, refused]")
+
+        assert response.status_code == 200, response.content
+        assert [log["log.body"] for log in response.data["data"]] == ["cache:timeout"]
+
+    def test_cross_attribute_filter_wildcard(self) -> None:
+        self._store_cross_attribute_logs()
+
+        response = self._request_cross_attribute_logs("*:*timeout*")
+
+        assert response.status_code == 200, response.content
+        assert [log["log.body"] for log in response.data["data"]] == [
+            "cache:timeout",
+            "request failed",
+        ]
+
+    def test_cross_attribute_filter_wildcard_list(self) -> None:
+        self._store_cross_attribute_logs()
+
+        response = self._request_cross_attribute_logs("!*:[*failed*, *refused*]")
+
+        assert response.status_code == 200, response.content
+        assert [log["log.body"] for log in response.data["data"]] == ["cache:timeout"]
+
+    def test_cross_attribute_filter_regex(self) -> None:
+        self._store_cross_attribute_logs()
+
+        response = self._request_cross_attribute_logs("*://^re(fused|quest f)//")
+
+        assert response.status_code == 200, response.content
+        assert [log["log.body"] for log in response.data["data"]] == [
+            "request failed",
+            "request retried",
+        ]
+
+    def test_cross_attribute_filter_regex_negated(self) -> None:
+        self._store_cross_attribute_logs()
+
+        response = self._request_cross_attribute_logs("!*://^re(fused|quest f)//")
+
+        assert response.status_code == 200, response.content
+        assert [log["log.body"] for log in response.data["data"]] == ["cache:timeout"]
+
+    def test_cross_attribute_filter_case_insensitive(self) -> None:
+        self._store_cross_attribute_logs()
+
+        response = self._request_cross_attribute_logs(
+            "*:TIMEOUT OR *://^[A-Z]EFUSED$//", caseInsensitive="1"
+        )
+
+        assert response.status_code == 200, response.content
+        assert [log["log.body"] for log in response.data["data"]] == [
+            "request failed",
+            "request retried",
+        ]
+
+    def test_cross_attribute_filter_case_sensitive(self) -> None:
+        self._store_cross_attribute_logs()
+
+        response = self._request_cross_attribute_logs("*:TIMEOUT")
+
+        assert response.status_code == 200, response.content
+        assert [log["log.body"] for log in response.data["data"]] == []
+
+    def test_cross_attribute_filter_matches_the_body(self) -> None:
+        self._store_cross_attribute_logs()
+
+        response = self._request_cross_attribute_logs("*:*retried*")
+
+        assert response.status_code == 200, response.content
+        assert [log["log.body"] for log in response.data["data"]] == ["request retried"]
+
+    def test_cross_attribute_filter_combined_with_an_attribute_filter(self) -> None:
+        self.store_eap_items(
+            [
+                self.create_ourlog(
+                    {"body": "error timeout", "severity_text": "error"},
+                    timestamp=self.ten_mins_ago,
+                ),
+                self.create_ourlog(
+                    {"body": "info timeout", "severity_text": "info"},
+                    timestamp=self.nine_mins_ago,
+                ),
+                self.create_ourlog(
+                    {"body": "error refused", "severity_text": "error"},
+                    timestamp=self.eleven_mins_ago,
+                ),
+            ]
+        )
+
+        response = self._request_cross_attribute_logs(
+            "*:*timeout* severity:error OR (!*:*timeout* !severity:error)"
+        )
+
+        assert response.status_code == 200, response.content
+        assert [log["log.body"] for log in response.data["data"]] == ["error timeout"]
+
+    def test_cross_attribute_filter_is_free_text_when_the_feature_is_disabled(self) -> None:
+        self._store_cross_attribute_logs()
+
+        response = self._request_cross_attribute_logs("*:timeout", enabled=False)
+
+        assert response.status_code == 200, response.content
+        assert [log["log.body"] for log in response.data["data"]] == ["cache:timeout"]
 
     def test_pagination(self) -> None:
         logs = [
@@ -837,7 +1032,7 @@ class OrganizationEventsOurLogsEndpointTest(OrganizationEventsEndpointTestBase, 
         assert data[0]["message.parameter.username"] == "bob"
         assert data[1]["message.parameter.username"] == "alice"
 
-    def test_high_accuracy_flex_time_filter_trace(self):
+    def test_high_accuracy_flex_time_filter_trace(self) -> None:
         trace_id = "1" * 32
         logs = [
             self.create_ourlog(
@@ -865,7 +1060,7 @@ class OrganizationEventsOurLogsEndpointTest(OrganizationEventsEndpointTestBase, 
         assert links["previous"]["results"] == "false"
         assert links["next"]["results"] == "false"
 
-    def test_high_accuracy_flex_time_without_orderby(self):
+    def test_high_accuracy_flex_time_without_orderby(self) -> None:
         response = self.do_request(
             {
                 "field": ["count()"],
@@ -881,7 +1076,21 @@ class OrganizationEventsOurLogsEndpointTest(OrganizationEventsEndpointTestBase, 
             response.data["detail"]
         )
 
-    def test_high_accuracy_flex_time_ascending_orderby(self):
+    def test_high_accuracy_flex_time_rejects_aggregates(self) -> None:
+        response = self.do_request(
+            {
+                "field": ["timestamp", "count()"],
+                "query": "",
+                "orderby": "-timestamp",
+                "project": self.project.id,
+                "dataset": self.dataset,
+                "sampling": "HIGHEST_ACCURACY_FLEX_TIME",
+            },
+        )
+        assert response.status_code == 400, response.content
+        assert "aggregates are not supported with flextime sampling" in str(response.data["detail"])
+
+    def test_high_accuracy_flex_time_ascending_orderby(self) -> None:
         response = self.do_request(
             {
                 "field": ["timestamp", "message", "id"],
@@ -897,7 +1106,7 @@ class OrganizationEventsOurLogsEndpointTest(OrganizationEventsEndpointTestBase, 
             response.data["detail"]
         )
 
-    def test_high_accuracy_flex_time_order_by_timestamp(self):
+    def test_high_accuracy_flex_time_order_by_timestamp(self) -> None:
         logs = [
             self.create_ourlog(
                 {"body": "foo"},
@@ -930,7 +1139,7 @@ class OrganizationEventsOurLogsEndpointTest(OrganizationEventsEndpointTestBase, 
 
         assert [row["message"] for row in response.data["data"]] == ["foo", "bar", "qux"]
 
-    def test_high_accuracy_flex_time_empty_page_no_next(self):
+    def test_high_accuracy_flex_time_empty_page_no_next(self) -> None:
         response = self.do_request(
             {
                 "field": ["timestamp", "message"],
@@ -953,7 +1162,7 @@ class OrganizationEventsOurLogsEndpointTest(OrganizationEventsEndpointTestBase, 
         assert links["previous"]["results"] == "false"
         assert links["next"]["results"] == "false"
 
-    def test_high_accuracy_flex_time_partial_page_no_next(self):
+    def test_high_accuracy_flex_time_partial_page_no_next(self) -> None:
         logs = [
             self.create_ourlog(
                 {"body": "log"},
@@ -983,7 +1192,7 @@ class OrganizationEventsOurLogsEndpointTest(OrganizationEventsEndpointTestBase, 
         assert links["previous"]["results"] == "false"
         assert links["next"]["results"] == "false"
 
-    def test_high_accuracy_flex_time_full_page_no_next(self):
+    def test_high_accuracy_flex_time_full_page_no_next(self) -> None:
         n = 5
         logs = [
             self.create_ourlog(
@@ -1019,7 +1228,7 @@ class OrganizationEventsOurLogsEndpointTest(OrganizationEventsEndpointTestBase, 
         assert links["previous"]["results"] == "false"
         assert links["next"]["results"] == "false"
 
-    def test_high_accuracy_flex_time_full_page_with_next(self):
+    def test_high_accuracy_flex_time_full_page_with_next(self) -> None:
         n = 8
         logs = [
             self.create_ourlog(
@@ -1071,7 +1280,7 @@ class OrganizationEventsOurLogsEndpointTest(OrganizationEventsEndpointTestBase, 
         assert links["previous"]["results"] == "false"
         assert links["next"]["results"] == "false"
 
-    def test_high_accuracy_flex_time_partial_page_with_next(self):
+    def test_high_accuracy_flex_time_partial_page_with_next(self) -> None:
         hour_1 = before_now(hours=4).replace(minute=0, second=0, microsecond=0)
         hour_2 = before_now(hours=3).replace(minute=0, second=0, microsecond=0)
         hour_3 = before_now(hours=2).replace(minute=0, second=0, microsecond=0)
@@ -1152,7 +1361,7 @@ class OrganizationEventsOurLogsEndpointTest(OrganizationEventsEndpointTestBase, 
         assert links["previous"]["results"] == "false"
         assert links["next"]["results"] == "true"
 
-    def test_high_accuracy_flex_time_empty_page_with_next(self):
+    def test_high_accuracy_flex_time_empty_page_with_next(self) -> None:
         hour_1 = before_now(hours=4).replace(minute=0, second=0, microsecond=0)
         hour_2 = before_now(hours=3).replace(minute=0, second=0, microsecond=0)
         hour_3 = before_now(hours=2).replace(minute=0, second=0, microsecond=0)
@@ -1228,7 +1437,7 @@ class OrganizationEventsOurLogsEndpointTest(OrganizationEventsEndpointTestBase, 
         assert links["previous"]["results"] == "false"
         assert links["next"]["results"] == "true"
 
-    def test_bytes_scanned(self):
+    def test_bytes_scanned(self) -> None:
         self.store_eap_items([self.create_ourlog({"body": "log"}, timestamp=self.ten_mins_ago)])
 
         request = {
@@ -1242,7 +1451,7 @@ class OrganizationEventsOurLogsEndpointTest(OrganizationEventsEndpointTestBase, 
         assert response.status_code == 200
         assert response.data["meta"]["bytesScanned"] > 0
 
-    def test_count_message(self):
+    def test_count_message(self) -> None:
         self.store_eap_items([self.create_ourlog({"body": "log"}, timestamp=self.ten_mins_ago)])
         request = {
             "field": ["count(message)"],
@@ -1255,7 +1464,7 @@ class OrganizationEventsOurLogsEndpointTest(OrganizationEventsEndpointTestBase, 
         assert response.status_code == 200
         assert response.data["data"] == [{"count(message)": 1}]
 
-    def test_count_if_message(self):
+    def test_count_if_message(self) -> None:
         self.store_eap_items(
             [
                 self.create_ourlog({"body": "log"}, timestamp=self.ten_mins_ago),
@@ -1273,7 +1482,7 @@ class OrganizationEventsOurLogsEndpointTest(OrganizationEventsEndpointTestBase, 
         assert response.status_code == 200
         assert response.data["data"] == [{"count_if(`message:log`, message)": 1}]
 
-    def test_p50_if_message(self):
+    def test_p50_if_message(self) -> None:
         self.store_eap_items(
             [
                 self.create_ourlog(
@@ -1299,7 +1508,7 @@ class OrganizationEventsOurLogsEndpointTest(OrganizationEventsEndpointTestBase, 
         assert response.status_code == 200
         assert response.data["data"] == [{"p50_if(`message:log`,payload_size)": 1234567}]
 
-    def test_any_function(self):
+    def test_any_function(self) -> None:
         log = self.create_ourlog(
             {"body": "log"},
             attributes={"sentry.payload_size_bytes": 1234567},
@@ -1402,7 +1611,7 @@ class OrganizationEventsOurLogsEndpointTest(OrganizationEventsEndpointTestBase, 
         assert response.data["data"] == [{"release": "test@1.2.4"}]
 
     @override_settings(SENTRY_MODE=SentryMode.SAAS)
-    def test_no_project_sent_logs(self):
+    def test_no_project_sent_logs(self) -> None:
         project1 = self.create_project()
         project2 = self.create_project()
 
@@ -1420,7 +1629,7 @@ class OrganizationEventsOurLogsEndpointTest(OrganizationEventsEndpointTestBase, 
 
     @override_settings(SENTRY_MODE=SentryMode.SAAS)
     @patch("sentry.utils.snuba_rpc.table_rpc", wraps=table_rpc)
-    def test_sent_logs_project_optimization(self, mock_table_rpc):
+    def test_sent_logs_project_optimization(self, mock_table_rpc: MagicMock) -> None:
         project1 = self.create_project()
         project2 = self.create_project()
 

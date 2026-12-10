@@ -1,4 +1,4 @@
-import {useRef, useState} from 'react';
+import {Fragment, useRef, useState} from 'react';
 import styled from '@emotion/styled';
 
 import {ExternalLink} from '@sentry/scraps/link';
@@ -6,9 +6,11 @@ import {Text} from '@sentry/scraps/text';
 
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t, tct} from 'sentry/locale';
+import {RequestError} from 'sentry/utils/requestError/requestError';
 import {useFeedbackForm} from 'sentry/utils/useFeedbackForm';
-import type {TraceQueryResult} from 'sentry/views/performance/traceDetails/traceApi/useTrace';
-import {useTraceQueryParams} from 'sentry/views/performance/traceDetails/useTraceQueryParams';
+
+import type {TraceQueryResult} from './traceApi/useTrace';
+import {useTraceQueryParams} from './useTraceQueryParams';
 
 const TEN_MINUTES_IN_MS = 10 * 60 * 1000;
 
@@ -35,15 +37,30 @@ function TraceError({trace}: TraceWaterfallStateProps) {
   return (
     <LoadingContainer animate error>
       <ErrorTitle>{t('Woof, we failed to load your trace')}</ErrorTitle>
-      <div>{getTraceErrorMessage(trace.error?.status)}</div>
+      <div>{getTraceErrorMessage(trace.error)}</div>
     </LoadingContainer>
+  );
+}
+
+function isOutsideRetentionError(error: unknown) {
+  return (
+    error instanceof RequestError &&
+    error.status === 400 &&
+    typeof error.responseJSON?.detail === 'string' &&
+    error.responseJSON.detail.includes('outside of retention')
   );
 }
 
 const helpComponents = {feedbackLink: <FeedbackLink />};
 
-function getTraceErrorMessage(status: number | undefined) {
-  switch (status) {
+function getTraceErrorMessage(error: Error | null) {
+  if (isOutsideRetentionError(error)) {
+    return t(
+      "This trace is near or past the end of your organization's data retention period, so we can't load it."
+    );
+  }
+
+  switch (error instanceof RequestError ? error.status : undefined) {
     case 400:
     case 500:
       return tct(
@@ -69,7 +86,15 @@ function getTraceErrorMessage(status: number | undefined) {
   }
 }
 
-function TraceEmpty() {
+interface TraceEmptyProps {
+  /**
+   * Explain why traces opened from Logs or Application Metrics can be missing spans.
+   * Only the full trace page needs this.
+   */
+  showCrossEventHelp?: boolean;
+}
+
+function TraceEmpty({showCrossEventHelp = false}: TraceEmptyProps) {
   const traceQueryParams = useTraceQueryParams();
   const timestamp = traceQueryParams.timestamp;
   // Frozen at mount so the message doesn't flip while the user is looking at it.
@@ -81,7 +106,7 @@ function TraceEmpty() {
   const message =
     timestamp && timestamp * 1000 >= now - TEN_MINUTES_IN_MS ? (
       t("We're still processing this trace. Please try refreshing after a minute")
-    ) : (
+    ) : showCrossEventHelp ? (
       <div>
         <Text as="p">
           {t(
@@ -94,12 +119,18 @@ function TraceEmpty() {
             'Find similar traces in Explore using [crossEventQueryingLink: Cross Event Querying].',
             {
               crossEventQueryingLink: (
-                <ExternalLink href="https://docs.sentry.io/product/explore/trace-explorer/#cross-event-querying-beta" />
+                <ExternalLink href="https://docs.sentry.io/product/trace-explorer/#cross-event-querying" />
               ),
             }
           )}
         </Text>
       </div>
+    ) : (
+      <Fragment>
+        {t("We couldn't find any spans for this trace.")}
+        <br />
+        {t('It may not have been sampled.')}
+      </Fragment>
     );
 
   return (

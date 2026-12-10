@@ -3,18 +3,17 @@ import {RepositoryFixture} from 'sentry-fixture/repository';
 
 import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
-import {SeerRepoTableHeader} from 'sentry/components/seer/repoTable/seerRepoTableHeader';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
+import {Table} from '@sentry/scraps/table';
+
 import type {RepositoryWithSettings} from 'sentry/types/integrations';
 import {ListItemCheckboxProvider} from 'sentry/utils/list/useListItemCheckboxState';
+
+import {SeerRepoTableHeader} from './seerRepoTableHeader';
 
 describe('SeerRepoTableHeader', () => {
   const repository: RepositoryWithSettings = {
     ...RepositoryFixture({id: '1'}),
-    settings: {
-      enabledCodeReview: true,
-      codeReviewTriggers: ['on_ready_for_review'],
-    },
+    settings: {enabledCodeReview: true, codeReviewTriggers: ['on_ready_for_review']},
   };
 
   it.each([
@@ -29,7 +28,7 @@ describe('SeerRepoTableHeader', () => {
           knownIds={[repository.id]}
           endpointOptions={undefined}
         >
-          <SimpleTable customSections>
+          <Table customSections>
             <SeerRepoTableHeader
               isFetchingNextPage={false}
               isPending={false}
@@ -38,7 +37,7 @@ describe('SeerRepoTableHeader', () => {
               repositories={[repository]}
               sort={{field: 'name', kind: 'asc'}}
             />
-          </SimpleTable>
+          </Table>
         </ListItemCheckboxProvider>,
         {organization: OrganizationFixture({access: ['org:write']})}
       );

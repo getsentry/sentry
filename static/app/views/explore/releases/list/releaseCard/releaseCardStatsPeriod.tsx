@@ -1,34 +1,40 @@
 import styled from '@emotion/styled';
 import type {Location} from 'history';
+import {useQueryState} from 'nuqs';
 
 import {Link} from '@sentry/scraps/link';
 
+import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {t} from 'sentry/locale';
-import type {PageFilters} from 'sentry/types/core';
 import {HealthStatsPeriodOption} from 'sentry/types/release';
-import {withPageFilters} from 'sentry/utils/withPageFilters';
+import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
+import {applyQueryParamsUpdates} from 'sentry/utils/url/queryParamsFromLocation';
 
-type Props = {
-  location: Location;
-  selection: PageFilters;
+const healthStatsPeriodParsers = {
+  healthStatsPeriod: parseAsScalar.withDefault(HealthStatsPeriodOption.AUTO),
 };
 
-function ReleaseCardStatsPeriod({location, selection}: Props) {
-  const activePeriod = location.query.healthStatsPeriod || HealthStatsPeriodOption.AUTO;
-  const {pathname, query} = location;
+type Props = {location: Location};
+
+export function ReleaseCardStatsPeriod({location}: Props) {
+  const {selection} = usePageFilters();
+  const [activePeriod] = useQueryState(
+    'healthStatsPeriod',
+    healthStatsPeriodParsers.healthStatsPeriod
+  );
+  const getPeriodTarget = (healthStatsPeriod: HealthStatsPeriodOption) => ({
+    pathname: location.pathname,
+    query: applyQueryParamsUpdates(healthStatsPeriodParsers, location, {
+      healthStatsPeriod,
+    }).query,
+  });
 
   return (
     <Wrapper>
       {/* don't show duplicate 24h options */}
       {selection.datetime.period !== HealthStatsPeriodOption.TWENTY_FOUR_HOURS && (
         <Period
-          to={{
-            pathname,
-            query: {
-              ...query,
-              healthStatsPeriod: HealthStatsPeriodOption.TWENTY_FOUR_HOURS,
-            },
-          }}
+          to={getPeriodTarget(HealthStatsPeriodOption.TWENTY_FOUR_HOURS)}
           selected={activePeriod === HealthStatsPeriodOption.TWENTY_FOUR_HOURS}
         >
           {t('24h')}
@@ -36,10 +42,7 @@ function ReleaseCardStatsPeriod({location, selection}: Props) {
       )}
 
       <Period
-        to={{
-          pathname,
-          query: {...query, healthStatsPeriod: HealthStatsPeriodOption.AUTO},
-        }}
+        to={getPeriodTarget(HealthStatsPeriodOption.AUTO)}
         selected={activePeriod === HealthStatsPeriodOption.AUTO}
       >
         {selection.datetime.start ? t('Custom') : (selection.datetime.period ?? t('14d'))}
@@ -68,5 +71,3 @@ const Period = styled(Link)<{selected: boolean}>`
       p.selected ? p.theme.tokens.content.primary : p.theme.tokens.content.secondary};
   }
 `;
-
-export default withPageFilters(ReleaseCardStatsPeriod);

@@ -1,19 +1,19 @@
 import styled from '@emotion/styled';
+import {useQuery} from '@tanstack/react-query';
 
 import {Alert} from '@sentry/scraps/alert';
 
 import {tct, tn} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
-import {getApiUrl} from 'sentry/utils/api/getApiUrl';
+import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getDaysSinceDate} from 'sentry/utils/getDaysSinceDate';
-import {useApiQuery} from 'sentry/utils/queryClient';
 
 import {
   CronsBannerOnDemandCTA,
   CronsBannerUpgradeCTA,
 } from 'getsentry/components/crons/cronsBannerUpgradeCTA';
-import {withSubscription} from 'getsentry/components/withSubscription';
 import {useBillingConfig} from 'getsentry/hooks/useBillingConfig';
+import {useSubscription} from 'getsentry/hooks/useSubscription';
 import type {
   BillingConfig,
   MonitorCountResponse,
@@ -24,7 +24,6 @@ import {displayBudgetName, getTrialDaysLeft, isTrial} from 'getsentry/utils/bill
 
 interface Props {
   organization: Organization;
-  subscription: Subscription;
 }
 
 interface CronsPricingInfo {
@@ -36,35 +35,36 @@ function getCronsPricingInfo(config?: BillingConfig): CronsPricingInfo {
   const bucket = config?.planList.find(plan => plan.id === 'am2_business')?.planCategories
     .monitorSeats?.[0];
 
-  return {
-    onDemandPrice: bucket?.onDemandPrice,
-    reserved: bucket?.events,
-  };
+  return {onDemandPrice: bucket?.onDemandPrice, reserved: bucket?.events};
 }
 
-/** @internal exported for tests only */
-export function CronsBillingBanner({organization, subscription}: Props) {
+export function CronsBillingBanner({organization}: Props) {
+  const subscription = useSubscription({organization});
   const hasBillingAccess = organization.access.includes('org:billing');
-  const trialDaysLeft = getTrialDaysLeft(subscription);
-  const daysSinceTrial = getDaysSinceDate(subscription.lastTrialEnd ?? '');
 
   const {data: billingConfig} = useBillingConfig({organization});
   const {onDemandPrice, reserved} = getCronsPricingInfo(billingConfig);
 
-  const {data, isPending} = useApiQuery<MonitorCountResponse>(
-    [
-      getApiUrl('/organizations/$organizationIdOrSlug/monitor-count/', {
-        path: {organizationIdOrSlug: organization.slug},
-      }),
-    ],
-    {
-      staleTime: 0,
-    }
+  const {data, isPending} = useQuery(
+    apiOptions.as<MonitorCountResponse>()(
+      '/organizations/$organizationIdOrSlug/monitor-count/',
+      {path: {organizationIdOrSlug: organization.slug}, staleTime: 0}
+    )
   );
 
-  if (!data || isPending || !subscription.canSelfServe || !onDemandPrice || !reserved) {
+  if (
+    !subscription ||
+    !data ||
+    isPending ||
+    !subscription.canSelfServe ||
+    !onDemandPrice ||
+    !reserved
+  ) {
     return null;
   }
+
+  const trialDaysLeft = getTrialDaysLeft(subscription);
+  const daysSinceTrial = getDaysSinceDate(subscription.lastTrialEnd ?? '');
 
   // Show alert for when we have disabled all monitors due to insufficient PAYG
   if (
@@ -210,10 +210,6 @@ function InsufficentOnDemandMonitorsDisabledBanner({
     </Alert.Container>
   );
 }
-
-export default withSubscription(CronsBillingBanner, {
-  noLoader: true,
-});
 
 const NoBorderRadiusAlert = styled(Alert)`
   border-radius: 0;

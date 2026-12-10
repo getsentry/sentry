@@ -3,6 +3,7 @@ import pickBy from 'lodash/pickBy';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import type {TagCollection} from 'sentry/types/group';
 import type {Organization} from 'sentry/types/organization';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import type {CustomMeasurementCollection} from 'sentry/utils/customMeasurements/customMeasurements';
 import {defined} from 'sentry/utils/defined';
 import type {EventsTableData} from 'sentry/utils/discover/discoverQuery';
@@ -16,24 +17,12 @@ import {
 import type {EventsTimeSeriesResponse} from 'sentry/utils/timeSeries/useFetchEventsTimeSeries';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {WIDGET_BUILDER_ATTRIBUTE_STALE_TIME} from 'sentry/views/dashboards/constants';
-import {
-  type DatasetConfig,
-  type SearchBarData,
-  type SearchBarDataProviderProps,
-  type WidgetBuilderSearchBarProps,
-} from 'sentry/views/dashboards/datasetConfig/base';
-import {
-  getTableSortOptions,
-  getTimeseriesSortOptions,
-} from 'sentry/views/dashboards/datasetConfig/events';
-import {formatTraceMetricsFunction} from 'sentry/views/dashboards/datasetConfig/formatTraceMetricsFunction';
-import {combineBaseFieldsWithTags} from 'sentry/views/dashboards/datasetConfig/utils/combineBaseFieldsWithEapTags';
-import {traceMetricsResponseTransforms} from 'sentry/views/dashboards/datasetConfig/utils/traceMetricsResponseTransforms';
 import {DisplayType, type WidgetQuery} from 'sentry/views/dashboards/types';
 import {useWidgetBuilderContext} from 'sentry/views/dashboards/widgetBuilder/contexts/useWidgetBuilderContext';
 import {
   extractTraceMetricFromColumn,
   getTraceMetricDisplayFields,
+  resolveStoredTraceMetric,
 } from 'sentry/views/dashboards/widgetBuilder/utils/buildTraceMetricAggregate';
 import {hasMultipleMetricsSelected} from 'sentry/views/dashboards/widgetBuilder/utils/hasMultipleMetricsSelected';
 import {
@@ -49,8 +38,23 @@ import {
 } from 'sentry/views/explore/components/traceItemSearchQueryBuilder';
 import {useTraceMetricItemAttributes} from 'sentry/views/explore/hooks/useTraceItemAttributes';
 import {HiddenTraceMetricSearchFields} from 'sentry/views/explore/metrics/constants';
+import {TraceMetricKnownFieldKey} from 'sentry/views/explore/metrics/types';
 import {createTraceMetricFilter} from 'sentry/views/explore/metrics/utils';
-import {TraceItemDataset} from 'sentry/views/explore/types';
+
+import {combineBaseFieldsWithTags} from './utils/combineBaseFieldsWithEapTags';
+import {traceMetricsResponseTransforms} from './utils/traceMetricsResponseTransforms';
+import {
+  type DatasetConfig,
+  type SearchBarData,
+  type SearchBarDataProviderProps,
+  type WidgetBuilderSearchBarProps,
+} from './base';
+import {
+  getTableSortOptions,
+  getTimeseriesSortOptions,
+  renderTraceAsLinkable,
+} from './events';
+import {formatTraceMetricsFunction} from './formatTraceMetricsFunction';
 
 // This is a placeholder that currently signals that no metric is selected
 // When the metrics are loaded up, the first metric is selected and this will be filled out
@@ -99,28 +103,19 @@ function TraceMetricsSearchBar({
     );
   const {attributes: numberAttributes, secondaryAliases: numberSecondaryAliases} =
     useTraceMetricItemAttributes(
-      {
-        query: attributeQuery,
-        enabled: defined(traceMetrics[0]),
-      },
+      {query: attributeQuery, enabled: defined(traceMetrics[0])},
       'number',
       HiddenTraceMetricSearchFields
     );
   const {attributes: booleanAttributes, secondaryAliases: booleanSecondaryAliases} =
     useTraceMetricItemAttributes(
-      {
-        query: attributeQuery,
-        enabled: defined(traceMetrics[0]),
-      },
+      {query: attributeQuery, enabled: defined(traceMetrics[0])},
       'boolean',
       HiddenTraceMetricSearchFields
     );
   const {attributes: arrayAttributes, secondaryAliases: arraySecondaryAliases} =
     useTraceMetricItemAttributes(
-      {
-        query: attributeQuery,
-        enabled: defined(traceMetrics[0]) && supportsArrays,
-      },
+      {query: attributeQuery, enabled: defined(traceMetrics[0]) && supportsArrays},
       'array',
       HiddenTraceMetricSearchFields
     );
@@ -219,12 +214,13 @@ function useTraceMetricsSearchScope() {
     widgetBuilderState.fields
   );
   const traceMetrics =
-    displayFields?.map(extractTraceMetricFromColumn).filter(defined) ?? [];
+    displayFields
+      ?.map(extractTraceMetricFromColumn)
+      .filter(defined)
+      .map(resolveStoredTraceMetric) ?? [];
   const hasMultipleMetrics = hasMultipleMetricsSelected(traceMetrics);
-  const attributeQuery =
-    !hasMultipleMetrics && traceMetrics[0]
-      ? createTraceMetricFilter(traceMetrics[0])
-      : undefined;
+  const traceMetricFilter = createTraceMetricFilter(traceMetrics[0]);
+  const attributeQuery = hasMultipleMetrics ? undefined : traceMetricFilter;
 
   return {attributeQuery, hasMultipleMetrics, traceMetrics};
 }
@@ -312,16 +308,10 @@ export const TraceMetricsConfig: DatasetConfig<
   getTableSortOptions: (organization, widgetQuery) =>
     getTableSortOptions(organization, widgetQuery).map(({value, label}) => {
       if (isEquationAlias(value)) {
-        return {
-          label: `ƒ${getEquationAliasIndex(value) + 1}`,
-          value,
-        };
+        return {label: `ƒ${getEquationAliasIndex(value) + 1}`, value};
       }
 
-      return {
-        label,
-        value,
-      };
+      return {label, value};
     }),
   getGroupByFieldOptions,
   supportedDisplayTypes: [
@@ -338,6 +328,9 @@ export const TraceMetricsConfig: DatasetConfig<
   useHeatmapQuery: useTraceMetricsHeatmapQuery,
   ...traceMetricsResponseTransforms,
   getCustomFieldRenderer: (field, meta, widget, _organization, dashboardFilters) => {
+    if (field === TraceMetricKnownFieldKey.TRACE) {
+      return renderTraceAsLinkable(widget);
+    }
     return getFieldRenderer(field, meta, false, widget, dashboardFilters);
   },
   getFieldHeaderMap: widgetQuery => {

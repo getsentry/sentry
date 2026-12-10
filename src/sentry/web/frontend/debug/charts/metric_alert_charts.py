@@ -7,6 +7,8 @@ from sentry.seer.anomaly_detection.types import AnomalyType
 from sentry.web.frontend.base import internal_cell_silo_view
 from sentry.web.frontend.debug.mail import MailPreview
 
+HIGHER_RESOLUTION_SLACK_CHART_WIDTH = 600
+
 incident = {
     "id": "5903779",
     "identifier": "4445",
@@ -183,7 +185,7 @@ detector = {
         ],
         "actions": [],
     },
-    "config": {"detectionType": "static", "comparisonDelta": None},
+    "config": {"detectionType": "static"},
     "enabled": True,
     "alertRuleId": None,
     "ruleId": None,
@@ -236,7 +238,6 @@ metric_alert = {
         "resolveThreshold": 3,
         "timeWindow": 1440,
         "resolution": 1,
-        "thresholdPeriod": 1,
         "triggers": [
             {
                 "id": "1",
@@ -489,7 +490,6 @@ crash_free_metric_alert = {
         "resolveThreshold": None,
         "timeWindow": 60,
         "resolution": 1,
-        "thresholdPeriod": 1,
         "triggers": [
             {
                 "id": "1",
@@ -514,7 +514,7 @@ crash_free_metric_alert = {
 @internal_cell_silo_view
 class DebugMetricAlertChartRendererView(View):
     def get(self, request: HttpRequest) -> HttpResponse:
-        ret = []
+        ret: list[dict[str, str | int]] = []
         ret.append(
             {
                 "chart": charts.generate_chart(ChartType.SLACK_METRIC_ALERT_EVENTS, metric_alert),
@@ -527,6 +527,15 @@ class DebugMetricAlertChartRendererView(View):
                     ChartType.SLACK_METRIC_DETECTOR_EVENTS, open_periods
                 ),
                 "title": "Slack open period events",
+            }
+        )
+        ret.append(
+            {
+                "chart": charts.generate_chart(
+                    ChartType.SLACK_METRIC_DETECTOR_HIGHER_RESOLUTION_EVENTS, open_periods
+                ),
+                "title": "Slack open period events, higher resolution",
+                "width": HIGHER_RESOLUTION_SLACK_CHART_WIDTH,
             }
         )
         ret.append(

@@ -3,10 +3,9 @@ import {Fragment} from 'react';
 import type {Organization} from 'sentry/types/organization';
 import {descopeFeatureName} from 'sentry/utils';
 
-import {withSubscription} from 'getsentry/components/withSubscription';
-import {UNLIMITED_RESERVED} from 'getsentry/constants';
 import {useBillingConfig} from 'getsentry/hooks/useBillingConfig';
-import type {Plan, Subscription} from 'getsentry/types';
+import {useSubscription} from 'getsentry/hooks/useSubscription';
+import type {Plan} from 'getsentry/types';
 import {
   isBizPlanFamily,
   isDeveloperPlan,
@@ -44,7 +43,6 @@ const UPSELL_MINIMUM_PLAN_TYPE: Record<string, PlanType> = {
   'integrations-scm-multi-org': 'business',
   'integrations-ticket-rules': 'business',
   'issue-views': 'team',
-  'performance-view': 'team',
   'rate-limits': 'business',
   'spend-allocations': 'enterprise',
   'sso-basic': 'team',
@@ -97,17 +95,17 @@ type Props = {
   children: (opts: RenderProps) => React.ReactNode;
   features: string[];
   organization: Organization;
-  subscription: Subscription;
 };
 
 /**
  * Plan feature determines which plan a user must be on in order to access a
  * particular set of features.
  */
-function PlanFeature({subscription, features, organization, children}: Props) {
+export function PlanFeature({features, organization, children}: Props) {
+  const subscription = useSubscription({organization});
   const {data: billingConfig} = useBillingConfig({organization});
 
-  if (!billingConfig) {
+  if (!subscription || !billingConfig) {
     return null;
   }
 
@@ -156,15 +154,7 @@ function PlanFeature({subscription, features, organization, children}: Props) {
   }
 
   // Locate the first plan that offers these features
-  let requiredPlan = plans.find(plan => planSatisfies(plan, features));
-
-  if (!requiredPlan && features.some(f => descopeFeatureName(f) === 'dashboards-edit')) {
-    // XXX(isabella): This is a temporary fix to allow upsells using dashboards-edit
-    // to work as expected before the feature was migrated to flagpole (to represent unlimited dashboards)
-    requiredPlan = plans.find(plan => plan.dashboardLimit === UNLIMITED_RESERVED);
-  }
+  const requiredPlan = plans.find(plan => planSatisfies(plan, features));
 
   return <Fragment>{children({plan: requiredPlan ?? null})}</Fragment>;
 }
-
-export default withSubscription(PlanFeature, {noLoader: true});

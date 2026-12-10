@@ -1,10 +1,11 @@
 import {Fragment} from 'react';
 import {Outlet, useMatches} from 'react-router';
 
-import {AgentsPageHeader} from 'sentry/views/insights/pages/agents/agentsPageHeader';
 import {ModuleName} from 'sentry/views/insights/types';
 
-function AgentsLayout() {
+import {AgentsPageHeader} from './agentsPageHeader';
+
+export default function AgentsLayout() {
   const handle = useMatches().at(-1)?.handle as {module?: ModuleName} | undefined;
 
   return (
@@ -14,5 +15,3 @@ function AgentsLayout() {
     </Fragment>
   );
 }
-
-export default AgentsLayout;

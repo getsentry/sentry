@@ -5,11 +5,12 @@ import {renderHookWithProviders, waitFor} from 'sentry-test/reactTestingLibrary'
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {Mode} from 'sentry/views/explore/contexts/pageParamsContext/mode';
 import {SAMPLING_MODE} from 'sentry/views/explore/hooks/useProgressiveQuery';
-import {MockMetricQueryParamsContext} from 'sentry/views/explore/metrics/hooks/testUtils';
-import {useMetricAggregatesTable} from 'sentry/views/explore/metrics/hooks/useMetricAggregatesTable';
 import type {GroupBy} from 'sentry/views/explore/queryParams/groupBy';
 import {ReadableQueryParams} from 'sentry/views/explore/queryParams/readableQueryParams';
 import {VisualizeFunction} from 'sentry/views/explore/queryParams/visualize';
+
+import {MockMetricQueryParamsContext} from './testUtils';
+import {useMetricAggregatesTable} from './useMetricAggregatesTable';
 
 describe('useMetricAggregatesTable', () => {
   beforeEach(() => {
@@ -17,20 +18,10 @@ describe('useMetricAggregatesTable', () => {
     jest.clearAllMocks();
   });
 
-  afterEach(() => {
-    PageFiltersStore.reset();
-  });
-
   it('triggers the high accuracy request when there is no data and a partial scan', async () => {
     const mockNormalRequestUrl = MockApiClient.addMockResponse({
       url: '/organizations/org-slug/events/',
-      body: {
-        data: [],
-        meta: {
-          dataScanned: 'partial',
-          fields: {},
-        },
-      },
+      body: {data: [], meta: {dataScanned: 'partial', fields: {}}},
       method: 'GET',
       match: [
         function (_url: string, options: Record<string, any>) {
@@ -49,10 +40,7 @@ describe('useMetricAggregatesTable', () => {
     });
     renderHookWithProviders(useMetricAggregatesTable, {
       initialProps: {
-        traceMetric: {
-          name: 'test metric',
-          type: 'counter',
-        },
+        traceMetric: {name: 'test metric', type: 'counter'},
         limit: 100,
         enabled: true,
       },
@@ -63,9 +51,7 @@ describe('useMetricAggregatesTable', () => {
     expect(mockNormalRequestUrl).toHaveBeenCalledWith(
       '/organizations/org-slug/events/',
       expect.objectContaining({
-        query: expect.objectContaining({
-          sampling: SAMPLING_MODE.NORMAL,
-        }),
+        query: expect.objectContaining({sampling: SAMPLING_MODE.NORMAL}),
       })
     );
 
@@ -75,9 +61,7 @@ describe('useMetricAggregatesTable', () => {
     expect(mockHighAccuracyRequest).toHaveBeenCalledWith(
       '/organizations/org-slug/events/',
       expect.objectContaining({
-        query: expect.objectContaining({
-          sampling: SAMPLING_MODE.HIGH_ACCURACY,
-        }),
+        query: expect.objectContaining({sampling: SAMPLING_MODE.HIGH_ACCURACY}),
       })
     );
   });
@@ -101,10 +85,7 @@ describe('useMetricAggregatesTable', () => {
 
     const mockRequest = MockApiClient.addMockResponse({
       url: '/organizations/org-slug/events/',
-      body: {
-        data: [{id: '1'}],
-        meta: {fields: {}},
-      },
+      body: {data: [{id: '1'}], meta: {fields: {}}},
       method: 'GET',
     });
 
@@ -137,8 +118,9 @@ describe('useMetricAggregatesTable', () => {
             'avg(value,test-metric,none)',
             'sum(value,test-metric,none)',
             'count(value,test-metric,none)',
-            // The count aggregate includes metric details: count(metric.name,<name>,<type>,none)
-            expect.stringMatching(/^count\(metric\.name,test-metric,counter,none\)$/),
+            expect.stringMatching(
+              /^count_unique\(metric\.name,test-metric,counter,none\)$/
+            ),
           ]),
         }),
       })
@@ -165,10 +147,7 @@ describe('useMetricAggregatesTable', () => {
 
     const mockRequest = MockApiClient.addMockResponse({
       url: '/organizations/org-slug/events/',
-      body: {
-        data: [{id: '1'}],
-        meta: {fields: {}},
-      },
+      body: {data: [{id: '1'}], meta: {fields: {}}},
       method: 'GET',
     });
 
@@ -192,7 +171,7 @@ describe('useMetricAggregatesTable', () => {
       expect(mockRequest).toHaveBeenCalled();
     });
 
-    // Verify groupBys come first, then visualize yAxes, plus the count aggregate
+    // Verify groupBys come first, then visualize yAxes, plus the has-data aggregate
     expect(mockRequest).toHaveBeenCalledWith(
       '/organizations/org-slug/events/',
       expect.objectContaining({
@@ -202,9 +181,8 @@ describe('useMetricAggregatesTable', () => {
             'service',
             'avg(value,test-metric,none)',
             'p95(value,test-metric,none)',
-            // The count aggregate includes metric details: count(metric.name,<name>,<type>,none)
             expect.stringMatching(
-              /^count\(metric\.name,test-metric,distribution,none\)$/
+              /^count_unique\(metric\.name,test-metric,distribution,none\)$/
             ),
           ]),
         }),

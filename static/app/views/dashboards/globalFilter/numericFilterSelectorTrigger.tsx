@@ -3,8 +3,9 @@ import styled from '@emotion/styled';
 import {TermOperator} from 'sentry/components/searchSyntax/parser';
 import {TextOverflow} from 'sentry/components/textOverflow';
 import {prettifyTagKey} from 'sentry/utils/fields';
-import {getOperatorLabel} from 'sentry/views/dashboards/globalFilter/operatorLabels';
 import type {GlobalFilter} from 'sentry/views/dashboards/types';
+
+import {getOperatorLabel} from './operatorLabels';
 
 type NumericFilterSelectorTriggerProps = {
   globalFilter: GlobalFilter;
@@ -62,9 +63,9 @@ const ButtonLabelWrapper = styled('span')`
   align-items: center;
   display: inline-grid;
   grid-template-columns: 1fr auto;
-  line-height: 1;
+  line-height: ${p => p.theme.font.lineHeight.compressed};
 `;
 
 const FilterValueWrapper = styled('span')`
-  font-weight: normal;
+  font-weight: ${p => p.theme.font.weight.sans.regular};
 `;

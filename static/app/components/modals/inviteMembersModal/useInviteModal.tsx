@@ -1,17 +1,23 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {useMutation, useQuery} from '@tanstack/react-query';
 
-import type {
-  InviteRow,
-  InviteStatus,
-  NormalizedInvite,
-} from 'sentry/components/modals/inviteMembersModal/types';
 import {t} from 'sentry/locale';
 import type {Member, Organization} from 'sentry/types/organization';
 import {trackAnalytics} from 'sentry/utils/analytics';
+import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {uniqueId} from 'sentry/utils/guid';
-import {useApiQuery} from 'sentry/utils/queryClient';
-import {useApi} from 'sentry/utils/useApi';
+import {fetchMutation} from 'sentry/utils/queryClient';
+
+import type {InviteRow, InviteStatus, NormalizedInvite} from './types';
+
+interface InviteModalState {
+  complete: boolean;
+  error: string | undefined;
+  inviteStatus: InviteStatus;
+  pendingInvites: InviteRow[];
+  sendingInvites: boolean;
+}
 
 interface Props {
   organization: Organization;
@@ -20,11 +26,7 @@ interface Props {
 }
 
 function defaultInvite(): InviteRow {
-  return {
-    emails: new Set<string>(),
-    teams: new Set<string>(),
-    role: 'member',
-  };
+  return {emails: new Set<string>(), teams: new Set<string>(), role: 'member'};
 }
 
 function canInvite(organization: Organization) {
@@ -54,7 +56,6 @@ function useLogInviteModalOpened({
 }
 
 export function useInviteModal({organization, initialData, source}: Props) {
-  const api = useApi();
   const willInvite = canInvite(organization);
 
   /**
@@ -64,24 +65,17 @@ export function useInviteModal({organization, initialData, source}: Props) {
   // oxlint-disable-next-line react/refs
   useLogInviteModalOpened({organization, sessionId: sessionId.current, source});
 
-  const memberResult = useApiQuery<Member>(
-    [
-      getApiUrl('/organizations/$organizationIdOrSlug/members/$memberId/', {
-        path: {organizationIdOrSlug: organization.slug, memberId: 'me'},
-      }),
-    ],
-    {
+  const memberResult = useQuery(
+    apiOptions.as<Member>()('/organizations/$organizationIdOrSlug/members/$memberId/', {
+      path: {organizationIdOrSlug: organization.slug, memberId: 'me'},
       staleTime: 0,
-    }
+    })
   );
 
-  const [state, setState] = useState(() => {
+  const [state, setState] = useState<InviteModalState>(() => {
     return {
       pendingInvites: initialData
-        ? initialData.map(initial => ({
-            ...defaultInvite(),
-            ...initial,
-          }))
+        ? initialData.map(initial => ({...defaultInvite(), ...initial}))
         : [defaultInvite()],
       inviteStatus: {},
       complete: false,
@@ -114,28 +108,32 @@ export function useInviteModal({organization, initialData, source}: Props) {
     });
   }, [organization]);
 
+  const {mutateAsync: createInvite} = useMutation({
+    mutationFn: (data: {email: string; role: string; teams: string[]}) =>
+      fetchMutation({
+        url: willInvite
+          ? getApiUrl('/organizations/$organizationIdOrSlug/members/', {
+              path: {organizationIdOrSlug: organization.slug},
+            })
+          : getApiUrl('/organizations/$organizationIdOrSlug/invite-requests/', {
+              path: {organizationIdOrSlug: organization.slug},
+            }),
+        method: 'POST',
+        data,
+      }),
+  });
+
   const sendInvite = useCallback(
     async (invite: NormalizedInvite) => {
-      const data = {
-        email: invite.email,
-        teams: [...invite.teams],
-        role: invite.role,
-      };
+      const data = {email: invite.email, teams: [...invite.teams], role: invite.role};
 
       setState(prev => ({
         ...prev,
-        inviteStatus: {
-          ...prev.inviteStatus,
-          [invite.email]: {sent: false},
-        },
+        inviteStatus: {...prev.inviteStatus, [invite.email]: {sent: false}},
       }));
 
-      const endpoint = willInvite
-        ? `/organizations/${organization.slug}/members/`
-        : `/organizations/${organization.slug}/invite-requests/`;
-
       try {
-        await api.requestPromise(endpoint, {method: 'POST', data});
+        await createInvite(data);
       } catch (err: any) {
         const errorResponse = err.responseJSON;
 
@@ -168,30 +166,24 @@ export function useInviteModal({organization, initialData, source}: Props) {
         inviteStatus: {...prev.inviteStatus, [invite.email]: {sent: true}},
       }));
     },
-    [api, organization, willInvite]
+    [createInvite]
   );
 
   const removeSentInvites = useCallback(() => {
     setState(prev => {
       const emails = prev.pendingInvites[0]!.emails;
       const filteredEmails = Array.from(emails).filter(
-        // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
         email => !prev.inviteStatus[email]?.sent
       );
       return {
         ...prev,
-        pendingInvites: [
-          {
-            ...prev.pendingInvites[0]!,
-            emails: new Set(filteredEmails),
-          },
-        ],
+        pendingInvites: [{...prev.pendingInvites[0]!, emails: new Set(filteredEmails)}],
       };
     });
   }, []);
 
   useEffect(() => {
-    const statuses = Object.values<InviteStatus>(state.inviteStatus);
+    const statuses = Object.values(state.inviteStatus);
     const sentCount = statuses.filter(i => i.sent).length;
     const errorCount = statuses.filter(i => i.error).length;
     // Don't track if no invites have been sent or invites are still sending
@@ -200,10 +192,7 @@ export function useInviteModal({organization, initialData, source}: Props) {
     }
     trackAnalytics(
       willInvite ? 'invite_modal.invites_sent' : 'invite_modal.requests_sent',
-      {
-        organization,
-        modal_session: sessionId.current,
-      }
+      {organization, modal_session: sessionId.current}
     );
   }, [organization, state.inviteStatus, state.sendingInvites, willInvite]);
 
@@ -213,13 +202,6 @@ export function useInviteModal({organization, initialData, source}: Props) {
     removeSentInvites();
     setState(prev => ({...prev, sendingInvites: false, complete: true}));
   }, [invites, sendInvite, removeSentInvites]);
-
-  const addInviteRow = useCallback(() => {
-    setState(prev => ({
-      ...prev,
-      pendingInvites: [...prev.pendingInvites, defaultInvite()],
-    }));
-  }, []);
 
   const setEmails = useCallback((emails: string[], index: number) => {
     setState(prev => {
@@ -254,19 +236,9 @@ export function useInviteModal({organization, initialData, source}: Props) {
     });
   }, []);
 
-  const removeInviteRow = useCallback((index: number) => {
-    setState(prev => {
-      const pendingInvites = [...prev.pendingInvites];
-      pendingInvites.splice(index, 1);
-      return {...prev, pendingInvites};
-    });
-  }, []);
-
   return {
-    addInviteRow,
     invites,
     memberResult,
-    removeInviteRow,
     reset,
     sendInvites,
     // oxlint-disable-next-line react/refs

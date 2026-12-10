@@ -7,10 +7,7 @@ import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
-type RenderingSystemProps = {
-  platform?: string;
-  system?: string;
-};
+type RenderingSystemProps = {platform?: string; system?: string};
 
 function RenderingSystem({platform, system}: RenderingSystemProps) {
   const organization = useOrganization();
@@ -44,6 +41,6 @@ const Container = styled('div')`
   z-index: 1;
 
   img {
-    border-radius: 4px 0 0 4px;
+    border-radius: ${p => p.theme.radius.xs} 0 0 ${p => p.theme.radius.xs};
   }
 `;

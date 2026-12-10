@@ -18,9 +18,10 @@ import type {
 } from 'sentry/views/dashboards/widgets/common/types';
 import type {SamplingMode} from 'sentry/views/explore/hooks/useProgressiveQuery';
 import {FALLBACK_SERIES_NAME} from 'sentry/views/explore/settings';
-import {getSeriesEventView} from 'sentry/views/insights/common/queries/getSeriesEventView';
-import {isEventViewEndInFuture} from 'sentry/views/insights/common/queries/useSpansQuery';
 import type {SpanFields, SpanFunctions} from 'sentry/views/insights/types';
+
+import {getSeriesEventView} from './getSeriesEventView';
+import {isEventViewEndInFuture} from './useSpansQuery';
 
 type SeriesMap = Record<string, TimeSeries[]>;
 
@@ -35,8 +36,10 @@ interface Options<Fields> {
   orderby?: string | string[];
   samplingMode?: SamplingMode;
   search?: AnyMutableSearch;
+  skipCache?: boolean;
   spanQuery?: string[];
   topEvents?: number;
+  transformations?: ReadonlyArray<readonly string[]>;
   yAxis?: Fields;
 }
 
@@ -60,7 +63,9 @@ export const useSortedTimeSeries = <
     caseInsensitive,
     logQuery,
     metricQuery,
+    skipCache,
     spanQuery,
+    transformations,
   } = options;
 
   const pageFilters = usePageFilters();
@@ -105,6 +110,7 @@ export const useSortedTimeSeries = <
     dataset ?? DiscoverDatasets.SPANS,
     {
       yAxis: yAxis as unknown as any,
+      transformations,
       query: search,
       topEvents,
       groupBy,
@@ -116,26 +122,30 @@ export const useSortedTimeSeries = <
       spanQuery,
       interval,
       sampling: samplingMode,
+      skipCache,
       extrapolate: !disableAggregateExtrapolation,
-      queryOptions: {
-        enabled: enabled && pageFilters.isReady,
-        staleTime,
-      },
+      queryOptions: {enabled: enabled && pageFilters.isReady, staleTime},
     },
     referrer
   );
 
   const data = useMemo(() => {
-    return (
-      result.data ? Object.groupBy(result.data.timeSeries, ts => ts.yAxis) : {}
-    ) as SeriesMap;
-  }, [result.data]);
+    if (!result.data) {
+      return {};
+    }
 
-  return {
-    ...result,
-    data,
-    meta: result.data?.meta,
-  };
+    // Each response group repeats the requested axes in order, without an axis index.
+    const series = transformations
+      ? result.data.timeSeries.map((timeSeries, index) => ({
+          ...timeSeries,
+          requestedTransformations: transformations[index % yAxis.length] ?? [],
+        }))
+      : result.data.timeSeries;
+
+    return Object.groupBy(series, ts => ts.yAxis) as SeriesMap;
+  }, [result.data, transformations, yAxis]);
+
+  return {...result, data, meta: result.data?.meta};
 };
 
 export type SortedTimeSeries = ReturnType<typeof useSortedTimeSeries>;

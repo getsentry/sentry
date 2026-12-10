@@ -1,27 +1,14 @@
 from __future__ import annotations
 
 import bisect
-from datetime import datetime, timedelta
+from datetime import timedelta
 from re import Match
-from typing import Any
-from uuid import UUID
 
-import sentry_sdk
 from django.db import router, transaction
-from django.utils import timezone as django_timezone
 
-from sentry import analytics
 from sentry.constants import ObjectStatus
 from sentry.db.models.manager.base_query_set import BaseQuerySet
 from sentry.discover.arithmetic import is_equation, parse_arithmetic, strip_equation
-from sentry.incidents.events import IncidentCreatedEvent, IncidentStatusUpdatedEvent
-from sentry.incidents.models.alert_rule import AlertRule
-from sentry.incidents.models.incident import (
-    Incident,
-    IncidentStatus,
-    IncidentStatusMethod,
-    IncidentType,
-)
 from sentry.models.organization import Organization
 from sentry.search.events.constants import (
     METRICS_LAYER_UNSUPPORTED_TRANSACTION_METRICS_FUNCTIONS,
@@ -35,94 +22,8 @@ from sentry.snuba.subscriptions import (
     bulk_disable_snuba_subscriptions,
     bulk_enable_snuba_subscriptions,
 )
-from sentry.users.services.user import RpcUser
 from sentry.utils.snuba import is_measurement
 from sentry.workflow_engine.models.detector import Detector
-
-
-def create_incident(
-    organization: Organization,
-    incident_type: IncidentType,
-    title: str,
-    date_started: datetime,
-    date_detected: datetime | None = None,
-    detection_uuid: UUID | None = None,  # TODO: Probably remove detection_uuid?
-    user: RpcUser | None = None,
-    alert_rule: AlertRule | None = None,
-    subscription: QuerySubscription | None = None,
-) -> Incident:
-    if date_detected is None:
-        date_detected = date_started
-
-    with transaction.atomic(router.db_for_write(Incident)):
-        incident = Incident.objects.create(
-            organization=organization,
-            detection_uuid=detection_uuid,
-            status=IncidentStatus.OPEN.value,
-            type=incident_type.value,
-            title=title,
-            date_started=date_started,
-            date_detected=date_detected,
-            alert_rule=alert_rule,
-            subscription=subscription,
-        )
-        try:
-            analytics.record(
-                IncidentCreatedEvent(
-                    incident_id=incident.id,
-                    organization_id=incident.organization_id,
-                    incident_type=incident_type.value,
-                )
-            )
-        except Exception as e:
-            sentry_sdk.capture_exception(e)
-
-    return incident
-
-
-def update_incident_status(
-    incident: Incident,
-    status: IncidentStatus,
-    status_method: IncidentStatusMethod = IncidentStatusMethod.RULE_TRIGGERED,
-    date_closed: datetime | None = None,
-) -> Incident:
-    """
-    Updates the status of an Incident and records the status change in analytics.
-    Closing sets the date closed; reopening clears it.
-    """
-    if incident.status == status.value:
-        # If the status isn't actually changing just no-op.
-        return incident
-    with transaction.atomic(router.db_for_write(Incident)):
-        prev_status = incident.status
-        kwargs: dict[str, Any] = {
-            "status": status.value,
-            "status_method": status_method.value,
-        }
-        if status == IncidentStatus.CLOSED:
-            kwargs["date_closed"] = date_closed if date_closed else django_timezone.now()
-        elif status == IncidentStatus.OPEN:
-            # If we're moving back out of closed status then unset the closed
-            # date
-            kwargs["date_closed"] = None
-
-        incident.update(**kwargs)
-
-        try:
-            analytics.record(
-                IncidentStatusUpdatedEvent(
-                    incident_id=incident.id,
-                    organization_id=incident.organization_id,
-                    incident_type=incident.type,
-                    prev_status=prev_status,
-                    status=incident.status,
-                )
-            )
-        except Exception as e:
-            sentry_sdk.capture_exception(e)
-
-        return incident
-
 
 # Default values for `SnubaQuery.resolution`, in minutes.
 DEFAULT_ALERT_RULE_RESOLUTION = 1
@@ -181,24 +82,26 @@ def enable_disable_subscriptions(
         bulk_disable_snuba_subscriptions(query_subscriptions)
 
 
-def update_detector_status(detector: Detector, enabled: bool) -> None:
+def update_detector_status(detector: Detector, allowed: bool) -> None:
     """
-    Updates the status of a detector and the associated query subscriptions.
+    Sets whether the organization's plan allows this metric detector, and pauses or
+    resumes its query subscriptions to match.
 
-    This is used to toggle whether a metric Detector is allowed for the owning
-    organization, and manages the associated subscription state.
-
-    This is separate from Detector.enabled, which is for snoozing.
+    A metric detector has two on/off fields: `Detector.status`, which this function
+    sets from the plan, and `Detector.enabled`, which the user sets. Its query
+    subscriptions should run only when both are on. Disallowing a detector always
+    pauses them; allowing it resumes them only if the detector is also enabled.
     """
     with transaction.atomic(router.db_for_write(Detector)):
-        target_status = ObjectStatus.ACTIVE if enabled else ObjectStatus.DISABLED
-        detector.update(status=target_status)
+        detector.update(status=ObjectStatus.ACTIVE if allowed else ObjectStatus.DISABLED)
+        if allowed and not detector.enabled:
+            return
 
         query_subscriptions = QuerySubscription.objects.filter(
             id__in=[data_source.source_id for data_source in detector.data_sources.all()]
         )
         if query_subscriptions:
-            enable_disable_subscriptions(query_subscriptions, enabled)
+            enable_disable_subscriptions(query_subscriptions, allowed)
         # TODO: Determine whether there was work to be done, and return the result
         # as a boolean.
 
@@ -206,6 +109,7 @@ def update_detector_status(detector: Detector, enabled: bool) -> None:
 def update_detector(detector: Detector, enabled: bool) -> None:
     """
     Temporary alias for update_detector_status to ease cross-repo changes.
+    `enabled` here means allowed by the plan, not `Detector.enabled`
     """
     update_detector_status(detector, enabled)
 
@@ -255,6 +159,8 @@ EAP_FUNCTIONS = [
     "eps",
     "apdex",
     "user_misery",
+    "performance_score",
+    "opportunity_score",
 ]
 
 
@@ -286,7 +192,8 @@ def get_column_from_aggregate(
 
     function = resolve_field(aggregate)
     if function.aggregate is not None:
-        return function.aggregate[1]
+        metric = function.aggregate[1]
+        return metric
 
     return None
 

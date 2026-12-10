@@ -12,7 +12,7 @@ import click
 
 # We have to use the default JSON interface to enable pretty-printing on export. When loading JSON,
 # we still use the one from `sentry.utils`, imported as `json` below.
-import orjson  # noqa: S003
+import meteorjson as orjson  # noqa: S003
 
 from sentry.backup.comparators import get_default_comparators
 from sentry.backup.crypto import (
@@ -395,7 +395,7 @@ def compare(
     # the way.
     def load_data(
         side: Side, src: IO[bytes], decrypt_with: IO[bytes], decrypt_with_gcp_kms: IO[bytes]
-    ) -> dict[str, Any]:
+    ) -> list[Any]:
         decryptor = get_decryptor_from_flags(decrypt_with, decrypt_with_gcp_kms)
 
         # Decrypt the tarball, if the user has indicated that this is one by using either of the

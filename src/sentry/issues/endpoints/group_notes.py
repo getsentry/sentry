@@ -1,69 +1,95 @@
-import logging
-from datetime import timedelta
+from typing import Annotated
 
-from django.utils import timezone
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.request import Request
 from rest_framework.response import Response
 
+from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
-from sentry.api.base import cell_silo_endpoint
+from sentry.api.base import DEFAULT_DURATION_BUDGET, cell_silo_endpoint
 from sentry.api.helpers.deprecation import deprecated
 from sentry.api.paginator import DateTimePaginator
-from sentry.api.serializers import serialize
 from sentry.api.serializers.models.activity import (
-    ActivitySerializerResponse,
     GroupNoteSerializerResponse,
     serialize_group_notes,
 )
+from sentry.api.serializers.models.activity_response_schemas import group_note_schema
 from sentry.api.serializers.rest_framework.group_notes import NoteSerializer
+from sentry.apidocs.constants import (
+    RESPONSE_BAD_REQUEST,
+    RESPONSE_FORBIDDEN,
+    RESPONSE_NOT_FOUND,
+    RESPONSE_UNAUTHORIZED,
+)
+from sentry.apidocs.descriptions import ApiSchema
+from sentry.apidocs.examples.issue_examples import IssueExamples
+from sentry.apidocs.parameters import CursorQueryParam, GlobalParams, IssueParams
+from sentry.apidocs.response_types import (
+    DetailResponse,
+    ValidationErrorResponse,
+    as_validation_errors,
+)
 from sentry.apidocs.utils import inline_sentry_response_serializer
+from sentry.auth.principal import acting_user
 from sentry.constants import CELL_API_DEPRECATION_DATE
-from sentry.issues.action_log import action_context_scope
 from sentry.issues.action_log.read_metrics import (
-    ActivityReadFallbackReason,
     ActivityReadResult,
     activity_read_endpoint,
     record_activity_read,
 )
 from sentry.issues.action_log.request import resolve_action_source
-from sentry.issues.action_log.types import GroupActionActor
-from sentry.issues.derived.gate import should_serve_action_log_activity
+from sentry.issues.comments import create_comment
 from sentry.issues.endpoints.bases.group import GroupEndpoint
-from sentry.issues.models.groupactionlogentry import GroupActionLogEntry
 from sentry.models.activity import Activity
 from sentry.models.group import Group
-from sentry.models.groupsubscription import GroupSubscription
-from sentry.notifications.types import GroupSubscriptionReason
-from sentry.signals import comment_created
+from sentry.service_accounts.auth import is_service_account_auth
 from sentry.types.activity import ActivityType
-from sentry.utils.action_log.activity_translator import activity_action_idempotency_key
 
-logger = logging.getLogger(__name__)
+# The note item of the activity feed schema, which pins `data` down.
+GroupNoteResponse = Annotated[GroupNoteSerializerResponse, ApiSchema(group_note_schema)]
 
 
+@extend_schema(tags=["Events"])
 @cell_silo_endpoint
 class GroupNotesEndpoint(GroupEndpoint):
+    owner = ApiOwner.ISSUES
+    max_acceptable_duration = DEFAULT_DURATION_BUDGET
+
     publish_status = {
-        "GET": ApiPublishStatus.PRIVATE,
-        "POST": ApiPublishStatus.PRIVATE,
+        "GET": ApiPublishStatus.PUBLIC,
+        "POST": ApiPublishStatus.PUBLIC,
     }
+    # A resent comment is refused with a 400 ("You have already posted that comment.").
+    idempotent_methods = frozenset()
 
     @extend_schema(
+        operation_id="listOrganizationIssueNotes",
+        summary="List an Issue's Comments",
+        parameters=[
+            GlobalParams.ORG_ID_OR_SLUG,
+            IssueParams.ISSUES_OR_GROUPS,
+            IssueParams.ISSUE_ID,
+            CursorQueryParam,
+        ],
         responses={
-            200: inline_sentry_response_serializer(
-                "ListGroupNotes", list[GroupNoteSerializerResponse]
-            )
+            200: inline_sentry_response_serializer("ListGroupNotes", list[GroupNoteResponse]),
+            401: RESPONSE_UNAUTHORIZED,
+            403: RESPONSE_FORBIDDEN,
+            404: RESPONSE_NOT_FOUND,
         },
+        examples=IssueExamples.LIST_ISSUE_NOTES,
     )
     @deprecated(
         CELL_API_DEPRECATION_DATE,
         suggested_api="sentry-api-0-organization-group-group-notes",
         url_names=["sentry-api-0-group-notes"],
     )
-    def get(self, request: Request, group: Group) -> Response:
+    def get(self, request: Request, group: Group) -> Response[list[GroupNoteResponse]]:
+        """
+        List the comments on an issue, newest first.
+        """
         notes = Activity.objects.filter(group=group, type=ActivityType.NOTE.value)
 
         response = self.paginate(
@@ -77,18 +103,40 @@ class GroupNotesEndpoint(GroupEndpoint):
         return response
 
     @extend_schema(
+        operation_id="createOrganizationIssueNote",
+        summary="Add a Comment to an Issue",
+        parameters=[
+            GlobalParams.ORG_ID_OR_SLUG,
+            IssueParams.ISSUES_OR_GROUPS,
+            IssueParams.ISSUE_ID,
+        ],
         request=NoteSerializer,
         responses={
-            201: inline_sentry_response_serializer("CreateGroupNote", ActivitySerializerResponse)
+            201: inline_sentry_response_serializer("CreateGroupNote", GroupNoteResponse),
+            400: RESPONSE_BAD_REQUEST,
+            401: RESPONSE_UNAUTHORIZED,
+            403: RESPONSE_FORBIDDEN,
+            404: RESPONSE_NOT_FOUND,
         },
+        examples=IssueExamples.CREATE_ISSUE_NOTE,
     )
     @deprecated(
         CELL_API_DEPRECATION_DATE,
         suggested_api="sentry-api-0-organization-group-group-notes",
         url_names=["sentry-api-0-group-notes"],
     )
-    def post(self, request: Request, group: Group) -> Response:
-        if not request.user.is_authenticated:
+    def post(
+        self, request: Request, group: Group
+    ) -> Response[GroupNoteResponse] | Response[ValidationErrorResponse] | Response[DetailResponse]:
+        """
+        Add a comment to an issue's activity. Posting a comment you already posted on the
+        issue returns a 400.
+        """
+        user = acting_user(request.user)
+        service_account_id = None
+        if is_service_account_auth(request.auth):
+            service_account_id = request.auth.entity_id
+        if user is None and service_account_id is None:
             raise PermissionDenied(detail="Key doesn't have permission to create Note")
 
         serializer = NoteSerializer(
@@ -101,67 +149,24 @@ class GroupNotesEndpoint(GroupEndpoint):
         )
 
         if not serializer.is_valid():
-            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+            return Response(as_validation_errors(serializer), status=status.HTTP_400_BAD_REQUEST)
 
         data = dict(serializer.validated_data)
         if "mentions" in data:
             data["mentions"] = [m.dict() for m in data["mentions"]]
 
-        if Activity.objects.filter(
+        activity = create_comment(
             group=group,
-            type=ActivityType.NOTE.value,
-            user_id=request.user.id,
+            user=user,
             data=data,
-            datetime__gte=timezone.now() - timedelta(hours=1),
-        ).exists():
+            source=resolve_action_source(request),
+            service_account_id=service_account_id,
+        )
+        if activity is None:
             return Response(
                 {"detail": "You have already posted that comment."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        GroupSubscription.objects.subscribe(
-            group=group, subscriber=request.user, reason=GroupSubscriptionReason.comment
-        )
-
-        with action_context_scope(
-            source=resolve_action_source(request),
-            actor=GroupActionActor.user(request.user.id),
-        ):
-            activity = Activity.objects.create_group_activity(
-                group=group, type=ActivityType.NOTE, user_id=request.user.id, data=data
-            )
-
-            self.create_external_comment(request, group, activity)
-
-        webhook_data = {
-            "comment_id": activity.id,
-            "timestamp": activity.datetime,
-            "comment": activity.data.get("text"),
-            "project_slug": activity.project.slug,
-        }
-
-        comment_created.send_robust(
-            project=group.project,
-            user=request.user,
-            group=group,
-            data=webhook_data,
-            sender="post",
-        )
-
-        endpoint = activity_read_endpoint(request)
-        if should_serve_action_log_activity(group.project, request.user, endpoint=endpoint):
-            entry = GroupActionLogEntry.objects.filter(
-                group_id=group.id,
-                idempotency_key=activity_action_idempotency_key(activity),
-            ).first()
-            if entry:
-                record_activity_read(endpoint, ActivityReadResult.GAL)
-                return Response(serialize(entry, request.user), status=201)
-            record_activity_read(
-                endpoint,
-                ActivityReadResult.FELL_BACK,
-                ActivityReadFallbackReason.EMPTY_LOG,
-            )
-            logger.info("group_notes.groupactionlogentry.not_found", extra={"group_id": group.id})
-
-        return Response(serialize(activity, request.user), status=201)
+        record_activity_read(activity_read_endpoint(request), ActivityReadResult.ACTIVITY)
+        return Response(serialize_group_notes(group, [activity], request.user)[0], status=201)

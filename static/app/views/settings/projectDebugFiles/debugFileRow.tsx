@@ -5,16 +5,16 @@ import {IconDownload} from '@sentry/icons/download';
 
 import {Tag} from '@sentry/scraps/badge';
 import {Button, LinkButton} from '@sentry/scraps/button';
+import {Confirm} from '@sentry/scraps/confirm';
 import {Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
+import {Table} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {Access} from 'sentry/components/acl/access';
 import {useRole} from 'sentry/components/acl/useRole';
-import {Confirm} from 'sentry/components/confirm';
 import {FileSize} from 'sentry/components/fileSize';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {TimeSince} from 'sentry/components/timeSince';
 import {t, tct} from 'sentry/locale';
 import type {DebugFile} from 'sentry/types/debugFiles';
@@ -48,8 +48,8 @@ export function DebugFileRow({
   const {features} = data || {};
 
   return (
-    <SimpleTable.Row>
-      <SimpleTable.RowCell align="start">
+    <Table.Row>
+      <Table.RowCell align="start">
         <Stack align="stretch" width="100%">
           <div>
             <DebugId>{debugId || uuid}</DebugId>
@@ -76,8 +76,8 @@ export function DebugFileRow({
             </Flex>
           </Text>
         </Stack>
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell align="start">
+      </Table.RowCell>
+      <Table.RowCell align="start">
         <Stack align="start">
           <Name>
             {symbolType === 'proguard' && objectName === 'proguard-mapping'
@@ -111,8 +111,8 @@ export function DebugFileRow({
             )}
           </Text>
         </Stack>
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell justify="end" align="start" marginTop="md">
+      </Table.RowCell>
+      <Table.RowCell justify="end" align="start" marginTop="md">
         <Grid flow="column" align="center" gap="xs">
           <Tooltip
             disabled={hasRole}
@@ -159,8 +159,8 @@ export function DebugFileRow({
             )}
           </Access>
         </Grid>
-      </SimpleTable.RowCell>
-    </SimpleTable.Row>
+      </Table.RowCell>
+    </Table.Row>
   );
 }
 

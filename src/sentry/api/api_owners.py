@@ -7,6 +7,7 @@ class ApiOwner(Enum):
     Value should map to team's github group
     """
 
+    AGENT_TRACING = "agent-tracing"
     ALERTS_MONITORS = "alerts-monitors"
     BILLING = "revenue"
     CODING_WORKFLOWS = "agent-interfaces-sentry-backend"
@@ -29,6 +30,7 @@ class ApiOwner(Enum):
     MESSAGING_INTEGRATIONS = "messaging-integrations"
     ML_AI = "machine-learning-ai"
     NOTIFICATIONS = "notifications"
+    OWNERS_API = "owners-api"
     OWNERS_INGEST = "ingest"
     OWNERS_SNUBA = "owners-snuba"
     PROFILING = "profiling"

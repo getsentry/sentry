@@ -1,14 +1,12 @@
 import {Fragment, isValidElement} from 'react';
 import styled from '@emotion/styled';
 
-import {AnnotatedValue} from 'sentry/components/structuredEventData/annotatedValue';
-import {CollapsibleValue} from 'sentry/components/structuredEventData/collapsibleValue';
-import {LinkHint} from 'sentry/components/structuredEventData/linkHint';
-import {
-  looksLikeStrippedValue,
-  naturalCaseInsensitiveSort,
-} from 'sentry/components/structuredEventData/utils';
 import {containsCRLF} from 'sentry/utils/string/containsCRLF';
+
+import {AnnotatedValue} from './annotatedValue';
+import {CollapsibleValue} from './collapsibleValue';
+import {LinkHint} from './linkHint';
+import {looksLikeStrippedValue, naturalCaseInsensitiveSort} from './utils';
 
 type Config = {
   isBoolean?: (value: unknown) => boolean;
@@ -278,8 +276,8 @@ const ValueString = styled('span')`
 const ValueMultiLineString = styled('pre')`
   display: block;
   overflow: auto;
-  border-radius: 4px;
-  padding: 2px 4px;
+  border-radius: ${p => p.theme.radius.xs};
+  padding: ${p => p.theme.space['2xs']} ${p => p.theme.space.xs};
   background-color: transparent;
   color: ${p => p.theme.tokens.content.primary};
 `;

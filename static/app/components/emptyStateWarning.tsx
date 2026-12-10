@@ -2,7 +2,7 @@ import styled from '@emotion/styled';
 import {IconSearch} from '@sentry/icons/search';
 import type {IconVariant} from '@sentry/icons/svgIcon';
 
-import {EmptyMessage} from 'sentry/components/emptyMessage';
+import {EmptyMessage} from './emptyMessage';
 
 /**
  * @deprecated Use `EmptyState` from `@sentry/scraps/emptyState` instead.
@@ -49,7 +49,7 @@ export const EmptyStreamWrapper = styled('div')`
   padding: ${p => p.theme.space['3xl']} ${p => p.theme.space.xl};
 
   p {
-    line-height: 1.2;
+    line-height: ${p => p.theme.font.lineHeight.default};
     margin: 0 auto 20px;
     &:last-child {
       margin-bottom: 0;

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import contextlib
+import os
+from collections.abc import Iterator
 from typing import Any, cast
 from unittest.mock import MagicMock, patch
 
@@ -9,12 +11,15 @@ import sentry_sdk.scope
 from django.conf import settings
 from django.db import OperationalError
 from django.http import HttpRequest
+from django.test import override_settings
 from rest_framework.request import Request
 from sentry_sdk import Scope
 from sentry_sdk.types import Log
 
+from sentry.db.postgres import savepoint_overflow
 from sentry.models.organization import Organization
 from sentry.testutils.cases import TestCase
+from sentry.testutils.pytest.fixtures import django_db_all
 from sentry.utils import sdk
 from sentry.utils.sdk import (
     bind_ambiguous_org_context,
@@ -28,7 +33,7 @@ from sentry.utils.sdk import (
 
 
 @contextlib.contextmanager
-def patch_isolation_scope():
+def patch_isolation_scope() -> Iterator[Scope]:
     """
     Generates and yields new Scope object, and patches sentry.utils.sdk.Scope.get_isolation_scope to return the same
     scope within the context manager.
@@ -62,6 +67,33 @@ def test_ai_conversation_routes_are_fully_sampled(path: str) -> None:
 
 
 @pytest.mark.parametrize(
+    ("user_agent", "parent_sampled", "expected"),
+    [
+        ("sentry-cli/0.50.0 (linux-x64) node/24.22.3", True, 0.25),
+        ("sentry-cli/2.58.6 webpack-plugin/5.3.0", True, 0.25),
+        ("sentry-cli/2.58.6 webpack-plugin/5.3.0", False, False),
+        ("Mozilla/5.0", True, True),
+    ],
+)
+def test_cli_traces_are_downsampled(
+    user_agent: str, parent_sampled: bool, expected: float | bool
+) -> None:
+    with override_settings(SENTRY_CLI_APM_SAMPLING=0.25):
+        assert (
+            sdk.traces_sampler(
+                {
+                    "wsgi_environ": {
+                        "PATH_INFO": "/api/0/organizations/org-slug/chunk-upload/",
+                        "HTTP_USER_AGENT": user_agent,
+                    },
+                    "parent_sampled": parent_sampled,
+                }
+            )
+            == expected
+        )
+
+
+@pytest.mark.parametrize(
     "attributes",
     [
         {"sentry.message.template": "New partitions assigned: %r"},
@@ -78,6 +110,72 @@ def test_before_send_log_keeps_other_messages() -> None:
     log = cast(Log, {"attributes": {"sentry.message.template": "Request processed"}})
     with patch("sentry.utils.sdk.in_random_rollout", return_value=True):
         assert sdk.before_send_log(log, {}) is log
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        (None, {}),
+        ("", {}),
+        (
+            "k8s.pod.name=web-abc,k8s.namespace.name=default,cloud.provider=gcp",
+            {"k8s.pod.name": "web-abc", "k8s.namespace.name": "default", "cloud.provider": "gcp"},
+        ),
+        (" k8s.node.name = node-1 , ", {"k8s.node.name": "node-1"}),
+        ("k8s.cluster.name=a%2Cb%3Dc", {"k8s.cluster.name": "a,b=c"}),
+        ("novalue,=nokey,empty=,k8s.job.name=job", {"k8s.job.name": "job"}),
+    ],
+)
+def test_parse_otel_resource_attributes(raw: str | None, expected: dict[str, str]) -> None:
+    assert sdk._parse_otel_resource_attributes(raw) == expected
+
+
+def test_set_resource_attributes_on_global_scope() -> None:
+    global_scope = Scope(ty=sentry_sdk.scope.ScopeType.GLOBAL)
+    with (
+        patch.dict(
+            os.environ,
+            {"OTEL_RESOURCE_ATTRIBUTES": "k8s.pod.name=web-abc,cloud.account.id=project"},
+        ),
+        patch("sentry_sdk.scope._global_scope", global_scope),
+    ):
+        sdk._set_resource_attributes()
+
+    assert global_scope._attributes == {"k8s.pod.name": "web-abc", "cloud.account.id": "project"}
+
+
+def test_set_resource_attributes_unset_is_noop() -> None:
+    global_scope = Scope(ty=sentry_sdk.scope.ScopeType.GLOBAL)
+    with (
+        patch.dict(os.environ, {"OTEL_RESOURCE_ATTRIBUTES": ""}),
+        patch("sentry_sdk.scope._global_scope", global_scope),
+    ):
+        sdk._set_resource_attributes()
+
+    assert global_scope._attributes == {}
+
+
+@django_db_all
+@override_settings(SENTRY_SDK_CONFIG={"backend_dsn": "https://public@o1.ingest.example.com/1"})
+@patch.object(savepoint_overflow, "_overflow_scope", None)
+def test_overflow_client_is_built_before_the_main_client() -> None:
+    scopes_at_main_init: list[Scope | None] = []
+
+    def record_overflow_scope(**sdk_options: Any) -> None:
+        scopes_at_main_init.append(savepoint_overflow._overflow_scope)
+
+    with patch("sentry_sdk.init", side_effect=record_overflow_scope):
+        with override_settings(SENTRY_SAVEPOINT_OVERFLOW_DSN="not-a-dsn"):
+            sdk.configure_sdk()
+        with override_settings(
+            SENTRY_SAVEPOINT_OVERFLOW_DSN="https://public@o1.ingest.example.com/2"
+        ):
+            sdk.configure_sdk()
+
+    [scope_with_bad_dsn, scope_with_good_dsn] = scopes_at_main_init
+    assert scope_with_bad_dsn is None
+    assert scope_with_good_dsn is not None
+    assert scope_with_good_dsn.client.dsn == "https://public@o1.ingest.example.com/2"
 
 
 class SDKUtilsTest(TestCase):
@@ -198,7 +296,7 @@ class CheckTagForScopeBleedTest(TestCase):
 
     def test_overwriting_list_with_non_member_single_org_counts_as_mismatch(
         self, mock_logger_warning: MagicMock
-    ):
+    ) -> None:
         orgs = [self.create_organization() for _ in range(3)]
 
         with patch_isolation_scope() as mock_scope:
@@ -308,7 +406,7 @@ class CaptureExceptionWithScopeCheckTest(TestCase):
         self,
         mock_check_transaction: MagicMock,
         mock_sdk_capture_exception: MagicMock,
-    ):
+    ) -> None:
         capture_exception_with_scope_check(Exception())
 
         assert mock_check_transaction.call_count == 0
@@ -389,7 +487,7 @@ class CaptureExceptionWithScopeCheckTest(TestCase):
 
     def test_doesnt_overwrite_incoming_scope_bleed_context(
         self, mock_sdk_capture_exception: MagicMock
-    ):
+    ) -> None:
         existing_scope_bleed_data = {
             "previous_org.slug_tag": "good_dogs",
             "new_org.slug_tag": "squirrel_chasers",
@@ -562,7 +660,7 @@ class BindAmbiguousOrgContextTest(TestCase):
 class SDKLoggerTest(TestCase):
     def test_flatten_dict(self) -> None:
         class Dog:
-            def __init__(self, name: str):
+            def __init__(self, name: str) -> None:
                 self.name = name
 
             def __str__(self) -> str:
@@ -816,3 +914,22 @@ def test_before_send_error_level() -> None:
     event_with_before_send = sdk.before_send(event, hint)  # type: ignore[arg-type]
     assert event_with_before_send
     assert event_with_before_send["level"] == "warning"
+
+
+def test_before_send_adds_tags_when_event_has_none() -> None:
+    event = sdk.before_send({"level": "error"}, {})
+    assert event
+    assert event["tags"] == {
+        "silo_mode": str(settings.SILO_MODE),
+        "sentry_region": settings.SENTRY_LOCAL_CELL,
+    }
+
+
+def test_before_send_preserves_existing_tags() -> None:
+    event = sdk.before_send({"level": "error", "tags": {"foo": "bar"}}, {})
+    assert event
+    assert event["tags"] == {
+        "foo": "bar",
+        "silo_mode": str(settings.SILO_MODE),
+        "sentry_region": settings.SENTRY_LOCAL_CELL,
+    }

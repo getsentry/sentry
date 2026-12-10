@@ -2,7 +2,7 @@ import logging
 import threading
 import time
 import uuid
-from collections.abc import Generator, MutableSequence
+from collections.abc import Generator, MutableSequence, Sequence
 from datetime import datetime, timedelta
 from typing import Any, cast
 from unittest import mock
@@ -154,6 +154,18 @@ def test_future_tracking_producer_waits_for_synchronous_send(
 
 
 class SnubaEventStreamTest(TestCase, SnubaTestCase, OccurrenceTestMixin):
+    def test_end_merge_uses_saved_cutoff(self) -> None:
+        state = {"project_id": self.project.id, "transaction_id": "merge-id"}
+        cutoff = timezone.now() - timedelta(hours=1)
+        with patch.object(self.kafka_eventstream, "_send") as send:
+            assert self.kafka_eventstream.end_merge(state, cutoff=cutoff) == cutoff
+        send.assert_called_once_with(
+            self.project.id,
+            "end_merge",
+            extra_data=({**state, "datetime": json.datetime_to_str(cutoff)},),
+            asynchronous=False,
+        )
+
     @pytest.fixture(autouse=True)
     def patch_get_producer(self) -> Generator[None]:
         self.kafka_eventstream = KafkaEventStream()
@@ -295,7 +307,10 @@ class SnubaEventStreamTest(TestCase, SnubaTestCase, OccurrenceTestMixin):
             end=now + timedelta(days=1),
             selected_columns=["event_id"],
             groupby=None,
-            filter_keys={"project_id": [self.project.id], "event_id": [event.event_id]},
+            filter_keys=cast(
+                "dict[str, Sequence[int]]",
+                {"project_id": [self.project.id], "event_id": [event.event_id]},
+            ),
             tenant_ids={"organization_id": 1, "referrer": "r"},
         )
         assert len(result["data"]) == 1
@@ -328,7 +343,10 @@ class SnubaEventStreamTest(TestCase, SnubaTestCase, OccurrenceTestMixin):
             end=now + timedelta(days=1),
             selected_columns=["event_id", "group_ids"],
             groupby=None,
-            filter_keys={"project_id": [self.project.id], "event_id": [event.event_id]},
+            filter_keys=cast(
+                "dict[str, Sequence[int]]",
+                {"project_id": [self.project.id], "event_id": [event.event_id]},
+            ),
             tenant_ids={"organization_id": 1, "referrer": "r"},
         )
         assert len(result["data"]) == 1

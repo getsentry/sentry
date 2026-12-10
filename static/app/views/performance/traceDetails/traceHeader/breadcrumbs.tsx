@@ -1,13 +1,16 @@
 import type {Location} from 'history';
 import omit from 'lodash/omit';
+import {parseAsString} from 'nuqs';
 
 import type {LinkProps} from '@sentry/scraps/link';
 
 import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
+import {makeFeedbackPathname} from 'sentry/utils/url/feedbackPathnames';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
+import {parseAsSingleScalar} from 'sentry/utils/url/parseAsSingleScalar';
+import {loadQueryParamsFromLocation} from 'sentry/utils/url/queryParamsFromLocation';
 import {makeDiscoverPathname} from 'sentry/views/discover/pathnames';
-import {makeFeedbackPathname} from 'sentry/views/feedback/pathnames';
 import type {
   RoutableModuleNames,
   URLBuilder,
@@ -19,11 +22,11 @@ import {
 import {DOMAIN_VIEW_TITLES} from 'sentry/views/insights/pages/types';
 import type {DomainView} from 'sentry/views/insights/pages/useFilters';
 import {ModuleName} from 'sentry/views/insights/types';
-import {TraceViewSources} from 'sentry/views/performance/traceDetails/traceHeader/traceViewSources';
 import {getTransactionSummaryBaseUrl} from 'sentry/views/performance/transactionSummary/pathnames';
-import {Tab} from 'sentry/views/performance/transactionSummary/tabs';
 import {getPerformanceBaseUrl} from 'sentry/views/performance/utils';
 import {makeTracesPathname} from 'sentry/views/traces/pathnames';
+
+import {TraceViewSources} from './traceViewSources';
 
 // Ideally every new entry to ModuleName, would require a new source to be added here so we don't miss any.
 const TRACE_SOURCE_TO_INSIGHTS_MODULE: Partial<Record<TraceViewSources, ModuleName>> = {
@@ -56,12 +59,26 @@ export const TRACE_SOURCE_TO_NON_INSIGHT_ROUTES: Partial<
 };
 
 /**
- * A parent crumb of the trace view. Labels are plain strings so the same list
- * can feed the legacy `Breadcrumbs` and the typed `BreadcrumbList`.
+ * A parent crumb of the trace view, mapped to `BreadcrumbList` items.
  */
 export interface TraceParentCrumb {
   label: string;
   to?: LinkProps['to'];
+}
+
+const breadcrumbParsers = {
+  dashboardId: parseAsString,
+  groupId: parseAsString,
+  source: parseAsSingleScalar,
+  widgetId: parseAsString,
+};
+
+function getInsightsModuleName(source: string | null) {
+  return source
+    ? (TRACE_SOURCE_TO_INSIGHTS_MODULE[
+        source as keyof typeof TRACE_SOURCE_TO_INSIGHTS_MODULE
+      ] as RoutableModuleNames | undefined)
+    : undefined;
 }
 
 function getBreadCrumbTarget(pathname: string, query: Location['query']) {
@@ -92,38 +109,24 @@ function getPerformanceBreadCrumbs(
     });
   } else {
     if (!organization.features.includes('insights-to-dashboards-ui-rollout')) {
-      crumbs.push({
-        label: DOMAIN_VIEW_BASE_TITLE,
-      });
+      crumbs.push({label: DOMAIN_VIEW_BASE_TITLE});
     }
   }
 
-  switch (location.query.tab) {
-    case Tab.EVENTS:
-      crumbs.push({
-        label: t('Transaction Summary'),
-        to: getBreadCrumbTarget(
-          normalizeUrl(`/organizations/${organization.slug}/${transactionSummaryUrl}`),
-          location.query
-        ),
-      });
-      break;
-    default:
-      crumbs.push({
-        label: t('Transaction Summary'),
-        to: getBreadCrumbTarget(
-          normalizeUrl(`/organizations/${organization.slug}/${transactionSummaryUrl}`),
-          location.query
-        ),
-      });
-      break;
-  }
+  crumbs.push({
+    label: t('Transaction Summary'),
+    to: getBreadCrumbTarget(
+      normalizeUrl(`/organizations/${organization.slug}/${transactionSummaryUrl}`),
+      location.query
+    ),
+  });
 
   return crumbs;
 }
 
 function getIssuesBreadCrumbs(organization: Organization, location: Location) {
   const crumbs: TraceParentCrumb[] = [];
+  const {groupId} = loadQueryParamsFromLocation(breadcrumbParsers, location);
 
   crumbs.push({
     label: t('Issues'),
@@ -133,13 +136,11 @@ function getIssuesBreadCrumbs(organization: Organization, location: Location) {
     ),
   });
 
-  if (location.query.groupId) {
+  if (groupId) {
     crumbs.push({
       label: t('Issue Details'),
       to: getBreadCrumbTarget(
-        normalizeUrl(
-          `/organizations/${organization.slug}/issues/${location.query.groupId}/`
-        ),
+        normalizeUrl(`/organizations/${organization.slug}/issues/${groupId}/`),
         location.query
       ),
     });
@@ -150,6 +151,10 @@ function getIssuesBreadCrumbs(organization: Organization, location: Location) {
 
 function getDashboardsBreadCrumbs(organization: Organization, location: Location) {
   const crumbs: TraceParentCrumb[] = [];
+  const {dashboardId, widgetId} = loadQueryParamsFromLocation(
+    breadcrumbParsers,
+    location
+  );
 
   crumbs.push({
     label: t('Dashboards'),
@@ -159,23 +164,21 @@ function getDashboardsBreadCrumbs(organization: Organization, location: Location
     ),
   });
 
-  if (location.query.dashboardId) {
+  if (dashboardId) {
     crumbs.push({
       label: t('Widgets Legend'),
       to: getBreadCrumbTarget(
-        normalizeUrl(
-          `/organizations/${organization.slug}/dashboard/${location.query.dashboardId}/`
-        ),
+        normalizeUrl(`/organizations/${organization.slug}/dashboard/${dashboardId}/`),
         location.query
       ),
     });
 
-    if (location.query.widgetId) {
+    if (widgetId) {
       crumbs.push({
         label: t('Widget'),
         to: getBreadCrumbTarget(
           normalizeUrl(
-            `/organizations/${organization.slug}/dashboard/${location.query.dashboardId}/widget/${location.query.widgetId}/`
+            `/organizations/${organization.slug}/dashboard/${dashboardId}/widget/${widgetId}/`
           ),
           location.query
         ),
@@ -193,6 +196,7 @@ function getInsightsModuleBreadcrumbs(
   view?: DomainView
 ) {
   const crumbs: TraceParentCrumb[] = [];
+  const {groupId, source} = loadQueryParamsFromLocation(breadcrumbParsers, location);
 
   if (view && DOMAIN_VIEW_TITLES[view]) {
     crumbs.push({
@@ -206,24 +210,11 @@ function getInsightsModuleBreadcrumbs(
     });
   } else {
     if (!organization.features.includes('insights-to-dashboards-ui-rollout')) {
-      crumbs.push({
-        label: DOMAIN_VIEW_BASE_TITLE,
-      });
+      crumbs.push({label: DOMAIN_VIEW_BASE_TITLE});
     }
   }
 
-  let moduleName: RoutableModuleNames | undefined;
-
-  if (
-    typeof location.query.source === 'string' &&
-    TRACE_SOURCE_TO_INSIGHTS_MODULE[
-      location.query.source as keyof typeof TRACE_SOURCE_TO_INSIGHTS_MODULE
-    ]
-  ) {
-    moduleName = TRACE_SOURCE_TO_INSIGHTS_MODULE[
-      location.query.source as keyof typeof TRACE_SOURCE_TO_INSIGHTS_MODULE
-    ] as RoutableModuleNames;
-  }
+  const moduleName = getInsightsModuleName(source);
 
   switch (moduleName) {
     case ModuleName.HTTP:
@@ -238,37 +229,33 @@ function getInsightsModuleBreadcrumbs(
       });
       break;
     case ModuleName.DB:
-      if (location.query.groupId) {
+      if (groupId) {
         crumbs.push({
           label: t('Query Summary'),
           to: getBreadCrumbTarget(
             normalizeUrl(
-              `/organizations/${organization.slug}/${moduleURLBuilder(moduleName, view)}/spans/span/${location.query.groupId}`
+              `/organizations/${organization.slug}/${moduleURLBuilder(moduleName, view)}/spans/span/${groupId}`
             ),
             location.query
           ),
         });
       } else {
-        crumbs.push({
-          label: t('Query Summary'),
-        });
+        crumbs.push({label: t('Query Summary')});
       }
       break;
     case ModuleName.RESOURCE:
-      if (location.query.groupId) {
+      if (groupId) {
         crumbs.push({
           label: t('Asset Summary'),
           to: getBreadCrumbTarget(
             normalizeUrl(
-              `/organizations/${organization.slug}/${moduleURLBuilder(moduleName)}/spans/span/${location.query.groupId}`
+              `/organizations/${organization.slug}/${moduleURLBuilder(moduleName)}/spans/span/${groupId}`
             ),
             location.query
           ),
         });
       } else {
-        crumbs.push({
-          label: t('Asset Summary'),
-        });
+        crumbs.push({label: t('Asset Summary')});
       }
       break;
     case ModuleName.APP_START:
@@ -340,16 +327,13 @@ function getKnownSourceParentCrumbs({
   moduleURLBuilder,
   view,
 }: TraceParentCrumbsOptions): TraceParentCrumb[] | undefined {
-  if (
-    typeof location.query.source === 'string' &&
-    TRACE_SOURCE_TO_INSIGHTS_MODULE[
-      location.query.source as keyof typeof TRACE_SOURCE_TO_INSIGHTS_MODULE
-    ]
-  ) {
+  const {source} = loadQueryParamsFromLocation(breadcrumbParsers, location);
+
+  if (getInsightsModuleName(source)) {
     return getInsightsModuleBreadcrumbs(location, organization, moduleURLBuilder, view);
   }
 
-  switch (location.query.source) {
+  switch (source) {
     case TraceViewSources.TRACES:
       return [
         {
@@ -383,7 +367,7 @@ function getKnownSourceParentCrumbs({
     case TraceViewSources.FEEDBACK_DETAILS:
       return [
         {
-          label: t('User Feedback'),
+          label: t('Feedback'),
           to: getBreadCrumbTarget(
             makeFeedbackPathname({path: '/', organization}),
             location.query

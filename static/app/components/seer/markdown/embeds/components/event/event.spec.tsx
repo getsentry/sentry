@@ -95,7 +95,7 @@ describe('Seer event embed', () => {
     expect(screen.getByTestId('tree-key-level')).toHaveTextContent('level');
     expect(screen.getByRole('link', {name: 'All tags for this issue'})).toHaveAttribute(
       'href',
-      `/organizations/org-slug/issues/${ISSUE_ID}/distributions/`
+      `/organizations/org-slug/issues/${ISSUE_ID}/?drawer=distributions`
     );
   });
 
@@ -155,11 +155,7 @@ describe('Seer event embed', () => {
         {key: 'server_name', value: '[Filtered]'},
       ],
       // Served positionally: this annotates `tags[1]`, not a key called '1'.
-      _meta: {
-        tags: {
-          1: {value: {'': {len: 7, rem: [['project:0', 's', 0, 10]]}}},
-        },
-      },
+      _meta: {tags: {1: {value: {'': {len: 7, rem: [['project:0', 's', 0, 10]]}}}}},
     });
 
     renderEventEmbed({view: 'tags'});
@@ -193,7 +189,7 @@ describe('Seer event embed', () => {
     expect(await screen.findByText('Firefox')).toBeInTheDocument();
     expect(screen.getByRole('link', {name: 'All browser values'})).toHaveAttribute(
       'href',
-      `/organizations/org-slug/issues/${ISSUE_ID}/distributions/browser/`
+      `/organizations/org-slug/issues/${ISSUE_ID}/?drawer=distributions&tagKey=browser`
     );
   });
 
@@ -218,7 +214,7 @@ describe('Seer event embed', () => {
     // the issue's distributions page.
     expect(screen.getByRole('link', {name: 'All tags for this issue'})).toHaveAttribute(
       'href',
-      `/organizations/org-slug/issues/${ISSUE_ID}/distributions/`
+      `/organizations/org-slug/issues/${ISSUE_ID}/?drawer=distributions`
     );
   });
 

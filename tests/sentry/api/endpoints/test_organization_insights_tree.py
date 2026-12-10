@@ -1,5 +1,12 @@
+from unittest.mock import patch
+
 import pytest
+from django.http import HttpResponse
+from django.http.response import HttpResponseBase
 from django.urls import reverse
+from rest_framework.request import Request
+from rest_framework.response import Response
+from rest_framework.test import APIRequestFactory
 
 from sentry.api.endpoints.organization_insights_tree import OrganizationInsightsTreeEndpoint
 from sentry.testutils.cases import SnubaTestCase, SpanTestCase, TestCase
@@ -98,11 +105,11 @@ class OrganizationInsightsTreeEndpointTest(
             self.url,
             data={
                 "statsPeriod": "14d",
-                "noPagination": True,
+                "noPagination": "true",
                 "query": "span.op:function.nextjs",
                 "mode": "aggregate",
                 "field": ["span.description", "avg(span.duration)", "count(span.duration)"],
-                "project": self.project.id,
+                "project": str(self.project.id),
                 "dataset": "spans",
             },
         )
@@ -167,28 +174,49 @@ class OrganizationInsightsTreeEndpointTest(
         assert "INSERT value INTO table" not in span_descriptions
 
 
+class OrganizationInsightsTreeResponseTest(TestCase):
+    def test_http_response(self) -> None:
+        self._assert_pass_through(HttpResponse(status=410))
+
+    def test_brownout_response(self) -> None:
+        self._assert_pass_through(Response({"message": "This API no longer exists."}, status=410))
+
+    def test_error_response(self) -> None:
+        self._assert_pass_through(Response({"detail": "Invalid query"}, status=400))
+
+    def _assert_pass_through(self, response: HttpResponseBase) -> None:
+        request = Request(APIRequestFactory().get("/", {"noPagination": "true"}))
+        with patch(
+            "sentry.api.endpoints.organization_events.OrganizationEventsEndpoint.get",
+            return_value=response,
+        ):
+            result = OrganizationInsightsTreeEndpoint().get(request, self.organization)
+
+        assert result is response
+
+
 class DescriptionParsingTest(TestCase):
     """Verifies that old (<10.32.0) and new (>=10.32.0) SDK formats produce identical parsed output."""
 
     _endpoint = OrganizationInsightsTreeEndpoint()
 
-    def _parse(self, desc):
+    def _parse(self, desc: str) -> tuple[object, object]:
         response = type("R", (), {"data": {"data": [{"span.description": desc}]}})()
         self._endpoint._separate_span_description_info(response)
         row = response.data["data"][0]
         return row["function.nextjs.component_type"], row["function.nextjs.path"]
 
-    def test_page_simple_route(self):
+    def test_page_simple_route(self) -> None:
         assert self._parse("Page Server Component (/dashboard)") == self._parse(
             'resolve page server component "/dashboard"'
         )
 
-    def test_page_nested_route(self):
+    def test_page_nested_route(self) -> None:
         assert self._parse("Page Server Component (/nested/route)") == self._parse(
             'resolve page server component "/nested/route"'
         )
 
-    def test_layout_simple_route(self):
+    def test_layout_simple_route(self) -> None:
         assert self._parse("Layout Server Component (/settings)") == self._parse(
             'resolve layout server component "/settings"'
         )

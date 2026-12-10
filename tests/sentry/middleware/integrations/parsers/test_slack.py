@@ -4,7 +4,7 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 from urllib.parse import urlencode
 
-import orjson
+import meteorjson as orjson
 import pytest
 import responses
 from django.core.cache import cache
@@ -15,6 +15,7 @@ from django.urls import reverse
 from rest_framework import status
 
 from sentry.hybridcloud.models.outbox import outbox_context
+from sentry.hybridcloud.models.webhookpayload import WebhookPayload
 from sentry.hybridcloud.services.organization_mapping.service import organization_mapping_service
 from sentry.integrations.middleware.hybrid_cloud.parser import create_async_request_payload
 from sentry.integrations.models.organization_integration import OrganizationIntegration
@@ -55,7 +56,9 @@ class SlackRequestParserTest(TestCase):
     def get_response(self, request: HttpRequest) -> HttpResponse:
         return HttpResponse(status=200, content="passthrough")
 
-    def _make_parser_with_seer_event(self, event_type: str = "app_mention", event_id: str = "E1"):
+    def _make_parser_with_seer_event(
+        self, event_type: str = "app_mention", event_id: str = "E1"
+    ) -> SlackRequestParser:
         data = {
             "type": "event_callback",
             "team_id": self.integration.external_id,
@@ -280,7 +283,9 @@ class SlackRequestParserTest(TestCase):
         mock_slack_task.apply_async.assert_not_called()
 
     @patch("sentry.middleware.integrations.parsers.slack.convert_to_async_slack_response")
-    def test_skips_async_response_if_org_integration_missing(self, mock_slack_task):
+    def test_skips_async_response_if_org_integration_missing(
+        self, mock_slack_task: MagicMock
+    ) -> None:
         response_url = "https://hooks.slack.com/commands/TXXXXXXX1/1234567890123/something"
         data = {
             "payload": json.dumps(
@@ -490,7 +495,7 @@ class SlackRequestParserTest(TestCase):
 
     def _make_link_identity_action_data(
         self, slack_user_id: str = "U1234567890", response_url: str = ""
-    ) -> dict:
+    ) -> dict[str, Any]:
         return {
             "payload": json.dumps(
                 {
@@ -520,7 +525,7 @@ class SlackRequestParserTest(TestCase):
         mock_slack_task.apply_async.assert_not_called()
 
     @patch("sentry.middleware.integrations.parsers.slack.route_slack_seer_event.apply_async")
-    def test_seer_event_acks_200_and_enqueues_routing_task(self, mock_apply):
+    def test_seer_event_acks_200_and_enqueues_routing_task(self, mock_apply: MagicMock) -> None:
         parser = self._make_parser_with_seer_event(event_type="app_mention")
         response = parser.get_response()
 
@@ -539,7 +544,7 @@ class SlackRequestParserTest(TestCase):
         assert kwargs["payload"]["path"].startswith("/extensions/slack/event")
 
     @patch("sentry.middleware.integrations.parsers.slack.route_slack_seer_event.apply_async")
-    def test_seer_event_dedupes_by_event_id(self, mock_apply):
+    def test_seer_event_dedupes_by_event_id(self, mock_apply: MagicMock) -> None:
         event_id = "EvDEDUP1"
 
         first = self._make_parser_with_seer_event(
@@ -556,7 +561,7 @@ class SlackRequestParserTest(TestCase):
         mock_apply.assert_called_once()
 
     @patch("sentry.middleware.integrations.parsers.slack.route_slack_seer_event.apply_async")
-    def test_seer_event_releases_claim_on_schedule_failure(self, mock_apply):
+    def test_seer_event_releases_claim_on_schedule_failure(self, mock_apply: MagicMock) -> None:
         # Claim must not stick if apply_async fails — otherwise Slack retries
         # ACK as duplicates and Seer never runs for the TTL window.
         event_id = "EvSCHEDFAIL"
@@ -577,7 +582,7 @@ class SlackRequestParserTest(TestCase):
         assert mock_apply.call_count == 2
 
     @patch("sentry.middleware.integrations.parsers.slack.route_slack_seer_event.apply_async")
-    def test_seer_event_different_event_ids_are_not_deduped(self, mock_apply):
+    def test_seer_event_different_event_ids_are_not_deduped(self, mock_apply: MagicMock) -> None:
         self._make_parser_with_seer_event(event_type="app_mention", event_id="EvA").get_response()
         self._make_parser_with_seer_event(event_type="app_mention", event_id="EvB").get_response()
 
@@ -602,7 +607,7 @@ class SlackRequestParserTest(TestCase):
 
     @responses.activate
     @patch("sentry.middleware.integrations.parsers.slack.route_slack_seer_event.apply_async")
-    def test_non_seer_event_not_routed_through_task(self, mock_apply):
+    def test_non_seer_event_not_routed_through_task(self, mock_apply: MagicMock) -> None:
         responses.add(
             responses.POST,
             "http://us.testserver/extensions/slack/event/",
@@ -743,3 +748,108 @@ class SlackRequestParserTest(TestCase):
         ((elapsed, tags),) = self._response_time_calls(mock_timing)
         assert elapsed == 1.0
         assert tags["status_code"] == "error"
+
+
+@control_silo_test(cells=create_test_cells("us", "eu"))
+class SlackRequestParserWorkObjectRoutingTest(TestCase):
+    factory = RequestFactory()
+
+    def setUp(self) -> None:
+        self.organization = self.create_organization(slug="us-org", cell="us")
+        self.integration = self.create_integration(
+            organization=self.organization, external_id="TXXXXXXX1", provider="slack"
+        )
+        self.eu_organization = self.create_organization(slug="eu-org", cell="eu")
+        self.integration.add_organization(self.eu_organization)
+        patcher = patch(
+            "sentry.integrations.slack.requests.base.SlackRequest._check_signing_secret",
+            return_value=True,
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        for cell in ["us", "eu"]:
+            responses.add(
+                responses.POST,
+                f"http://{cell}.testserver/extensions/slack/event/",
+                status=status.HTTP_200_OK,
+                body=cell.encode(),
+            )
+
+    def get_response(self, request: HttpRequest) -> HttpResponse:
+        return HttpResponse(status=200, content="passthrough")
+
+    def _get_cell_response(self, event: dict[str, Any]) -> bytes:
+        data = {
+            "type": "event_callback",
+            "team_id": self.integration.external_id,
+            "event_id": "E1",
+            "event": event,
+        }
+        request = self.factory.post(
+            reverse("sentry-integration-slack-event"),
+            data=orjson.dumps(data),
+            content_type="application/json",
+        )
+        response = SlackRequestParser(request, self.get_response).get_response()
+        assert isinstance(response, HttpResponse)
+        return response.content
+
+    def _share(self, *urls: str) -> bytes:
+        # The first cell's synchronous response; extra cells are checked with `_queued_cells`.
+        with patch("sentry.integrations.middleware.hybrid_cloud.parser.maybe_trigger_drain"):
+            return self._get_cell_response(
+                {
+                    "type": "link_shared",
+                    "channel": "C1",
+                    "message_ts": "123.456",
+                    "links": [{"url": url} for url in urls],
+                }
+            )
+
+    def _queued_cells(self) -> list[str | None]:
+        payloads = WebhookPayload.objects.all()
+        for payload in payloads:
+            assert payload.mailbox_name == f"slack:{payload.cell_name}:{self.integration.id}"
+        return [payload.cell_name for payload in payloads]
+
+    @responses.activate
+    def test_link_shared_queues_work_objects_for_other_cell(self) -> None:
+        content = self._share(
+            "https://example.com/some/other/link",
+            "https://us-org.sentry.io/seer/investigations/1/",
+        )
+        # "eu" sorts first, so it handles the event as before; "us" gets a Work Objects copy.
+        assert content == b"eu"
+        assert self._queued_cells() == ["us"]
+
+    @responses.activate
+    def test_link_shared_work_object_in_first_cell(self) -> None:
+        content = self._share("https://eu-org.sentry.io/seer/investigations/1/")
+        assert content == b"eu"
+        assert_no_webhook_payloads()
+
+    @responses.activate
+    def test_link_shared_without_work_object(self) -> None:
+        content = self._share("https://sentry.io/organizations/us-org/issues/1/")
+        assert content == b"eu"
+        assert_no_webhook_payloads()
+
+    @responses.activate
+    def test_link_shared_ignores_uninstalled_org(self) -> None:
+        self.create_organization(slug="other-org", cell="us")
+        content = self._share("https://other-org.sentry.io/seer/investigations/1/")
+        assert content == b"eu"
+        assert_no_webhook_payloads()
+
+    @responses.activate
+    def test_entity_details_requested_routes_to_work_object_cell(self) -> None:
+        for organization, cell in [(self.organization, b"us"), (self.eu_organization, b"eu")]:
+            content = self._get_cell_response(
+                {
+                    "type": "entity_details_requested",
+                    "user": "U1",
+                    "trigger_id": "T1",
+                    "external_ref": {"id": f"{organization.id}:1", "type": "investigation"},
+                }
+            )
+            assert content == cell

@@ -5,6 +5,48 @@ import {
 } from './schemas';
 
 describe('seerEmbedsToJsonSchemas', () => {
+  it.each(['spansQuery', 'logsQuery', 'metricsQuery'] as const)(
+    'preserves ordered transformations and intervals for %s',
+    name => {
+      const input = {
+        name: 'request.duration',
+        type: 'distribution',
+        mode: 'aggregate',
+        yAxes: ['count()', 'count()'],
+        transformations: [[], ['fill(locf)', 'smooth(sma,3)']],
+        interval: '5m',
+      };
+      expect(SEER_EMBED_SCHEMAS[name].schema.parse(input)).toMatchObject({
+        yAxes: ['count()', 'count()'],
+        transformations: [[], ['fill(locf)', 'smooth(sma,3)']],
+        interval: '5m',
+      });
+    }
+  );
+
+  it('rejects transformations without an axis and invalid bucket intervals', () => {
+    expect(
+      SEER_EMBED_SCHEMAS.spansQuery.schema.safeParse({
+        yAxes: ['count()'],
+        transformations: [[], ['fill(zero)']],
+      }).success
+    ).toBe(false);
+    expect(SEER_EMBED_SCHEMAS.spansQuery.schema.safeParse({interval: '0m'}).success).toBe(
+      false
+    );
+    expect(
+      SEER_EMBED_SCHEMAS.spansQuery.schema.parse({
+        transformations: [['fill(zero)']],
+        interval: '1h',
+      })
+    ).toEqual({
+      query: '',
+      mode: 'samples',
+      transformations: [['fill(zero)']],
+      interval: '1h',
+    });
+  });
+
   it('accepts inputs that the renderer fills with defaults or strips', () => {
     expect(
       SEER_EMBED_SCHEMAS.timestamp.schema.parse({
@@ -45,9 +87,7 @@ describe('seerEmbedsToJsonSchemas', () => {
                   properties: {
                     data: {
                       items: {
-                        properties: {
-                          x: {type: 'string', pattern: expect.any(String)},
-                        },
+                        properties: {x: {type: 'string', pattern: expect.any(String)}},
                       },
                     },
                   },
@@ -60,6 +100,29 @@ describe('seerEmbedsToJsonSchemas', () => {
     });
   });
 
+  it('requires one of the issue ids from the agent', () => {
+    const issue = seerEmbedsToJsonSchemas().find(widget => widget.name === 'issue');
+
+    expect(issue?.body.required).toBeUndefined();
+    expect(issue?.body.additionalProperties).toBeUndefined();
+    expect(issue?.body.anyOf).toEqual([{required: ['id']}, {required: ['shortId']}]);
+  });
+
+  it('offers the autofix embeds to every Seer plan', () => {
+    const autofixWidgets = seerEmbedsToJsonSchemas().filter(widget =>
+      ['autofix', 'autofixRef'].includes(widget.name)
+    );
+
+    expect(autofixWidgets).toHaveLength(2);
+    for (const widget of autofixWidgets) {
+      expect(widget.featureFlag).toEqual([
+        'organizations:seat-based-seer-enabled',
+        'organizations:seer-added',
+        'organizations:token-billed-seer-enabled',
+      ]);
+    }
+  });
+
   it('documents the replay timestamp offset requirement in the agent contract', () => {
     const replay = seerEmbedsToJsonSchemas().find(widget => widget.name === 'replay');
 
@@ -67,9 +130,7 @@ describe('seerEmbedsToJsonSchemas', () => {
       description: expect.stringContaining('timezone offset'),
       body: {
         properties: {
-          eventTimestamp: {
-            description: expect.stringContaining('timezone offset'),
-          },
+          eventTimestamp: {description: expect.stringContaining('timezone offset')},
         },
       },
     });
@@ -133,6 +194,63 @@ describe('SEER_EMBED_SCHEMAS charts', () => {
   );
 });
 
+describe('SEER_EMBED_SCHEMAS chart gaps and provenance', () => {
+  it('accepts null values and transformation provenance', () => {
+    expect(
+      SEER_EMBED_SCHEMAS.chart.schema.parse({
+        title: 'Events',
+        series: [
+          {
+            label: 'Count',
+            data: [
+              {x: '2025-07-15T14:30:00Z', y: null},
+              {x: '2025-07-15T14:31:00Z', y: 2, filled: true},
+              {x: '2025-07-15T14:32:00Z', y: 3, smoothed: true},
+            ],
+          },
+        ],
+      }).series[0]!.data
+    ).toEqual([
+      {x: '2025-07-15T14:30:00Z', y: null},
+      {x: '2025-07-15T14:31:00Z', y: 2, filled: true},
+      {x: '2025-07-15T14:32:00Z', y: 3, smoothed: true},
+    ]);
+  });
+
+  it.each([{y: undefined}, {y: 1, filled: 'yes'}, {y: 1, smoothed: 1}])(
+    'rejects malformed point %o',
+    point => {
+      expect(
+        SEER_EMBED_SCHEMAS.chart.schema.safeParse({
+          title: 'Events',
+          series: [{label: 'Count', data: [{x: '2025-07-15T14:30:00Z', ...point}]}],
+        }).success
+      ).toBe(false);
+    }
+  );
+
+  it('exports gaps and provenance to the agent contract', () => {
+    const chart = seerEmbedsToJsonSchemas().find(widget => widget.name === 'chart');
+    const series = chart?.body.properties as {
+      series: {items: {anyOf: Array<{properties: {data: {items: unknown}}}>}};
+    };
+
+    for (const variant of series.series.items.anyOf) {
+      expect(variant.properties.data.items).toEqual(
+        expect.objectContaining({
+          properties: {
+            x: expect.anything(),
+            y: expect.objectContaining({type: ['number', 'null']}),
+            filled: expect.objectContaining({type: 'boolean'}),
+            smoothed: expect.objectContaining({type: 'boolean'}),
+          },
+          required: ['x', 'y'],
+        })
+      );
+    }
+  });
+});
+
 describe('SEER_EMBED_SCHEMAS page filters', () => {
   it('accepts numeric project IDs for spansQuery', () => {
     const parsed = SEER_EMBED_SCHEMAS.spansQuery.schema.safeParse({
@@ -183,13 +301,7 @@ describe('SEER_EMBED_SCHEMAS page filters', () => {
     );
 
     expect(spansQuery?.body).toMatchObject({
-      properties: {
-        projects: {
-          items: {
-            anyOf: [{type: 'string'}, {type: 'number'}],
-          },
-        },
-      },
+      properties: {projects: {items: {type: ['string', 'number']}}},
     });
   });
 });

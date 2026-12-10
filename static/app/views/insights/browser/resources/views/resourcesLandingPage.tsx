@@ -1,7 +1,5 @@
-import {PlatformizedAssetsOverview} from 'sentry/views/insights/browser/resources/views/platformizedOverview';
+import {PlatformizedAssetsOverview} from './platformizedOverview';
 
-function PageWithProviders() {
+export default function PageWithProviders() {
   return <PlatformizedAssetsOverview />;
 }
-
-export default PageWithProviders;

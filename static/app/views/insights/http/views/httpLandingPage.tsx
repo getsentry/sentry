@@ -1,7 +1,5 @@
-import {PlatformizedHttpOverview} from 'sentry/views/insights/http/views/platformizedOverview';
+import {PlatformizedHttpOverview} from './platformizedOverview';
 
-function PageWithProviders() {
+export default function PageWithProviders() {
   return <PlatformizedHttpOverview />;
 }
-
-export default PageWithProviders;

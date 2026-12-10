@@ -8,6 +8,7 @@ import {
   useState,
   type Dispatch,
 } from 'react';
+import {useObjectRef} from '@react-aria/utils';
 import * as Sentry from '@sentry/react';
 import {useQuery, type QueryKey} from '@tanstack/react-query';
 
@@ -16,20 +17,6 @@ import type {
   GetTagValues,
   SearchQueryBuilderProps,
 } from 'sentry/components/searchQueryBuilder';
-import type {CaseInsensitive} from 'sentry/components/searchQueryBuilder/hooks';
-import {useFilterKeyRegistry} from 'sentry/components/searchQueryBuilder/hooks/useFilterKeyRegistry';
-import {useHandleSearch} from 'sentry/components/searchQueryBuilder/hooks/useHandleSearch';
-import {
-  useQueryBuilderState,
-  type QueryBuilderActions,
-} from 'sentry/components/searchQueryBuilder/hooks/useQueryBuilderState';
-import {useRegexPatternValidator} from 'sentry/components/searchQueryBuilder/hooks/useRegexPatternValidator';
-import type {
-  FieldDefinitionGetter,
-  FilterKeySection,
-  FocusOverride,
-} from 'sentry/components/searchQueryBuilder/types';
-import {parseQueryBuilderValue} from 'sentry/components/searchQueryBuilder/utils';
 import {InvalidReason, type ParseResult} from 'sentry/components/searchSyntax/parser';
 import type {SavedSearchType, TagCollection} from 'sentry/types/group';
 import {defined} from 'sentry/utils/defined';
@@ -40,11 +27,23 @@ import {useDimensions} from 'sentry/utils/useDimensions';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {usePrevious} from 'sentry/utils/usePrevious';
 
+import {useFilterKeyRegistry} from './hooks/useFilterKeyRegistry';
+import {useHandleSearch} from './hooks/useHandleSearch';
+import {
+  useQueryBuilderState,
+  type QueryBuilderActions,
+} from './hooks/useQueryBuilderState';
+import {useRegexPatternValidator} from './hooks/useRegexPatternValidator';
+import type {CaseInsensitive} from './hooks';
+import type {FieldDefinitionGetter, FilterKeySection, FocusOverride} from './types';
+import {parseQueryBuilderValue} from './utils';
+
 export const DEFAULT_FILTER_KEY_MENU_WIDTH = 460;
 
 interface SearchQueryBuilderStateContextData {
   clearSearchQuery: (options?: {reopenDropdown?: boolean}) => void;
   committedQuery: string;
+  committedQueryFromInitialQuery: boolean;
   dispatch: Dispatch<QueryBuilderActions>;
   focusOverride: FocusOverride | null;
   handleSearch: (query: string) => void;
@@ -54,6 +53,7 @@ interface SearchQueryBuilderStateContextData {
 }
 
 interface SearchQueryBuilderConfigContextData {
+  allowCrossAttribute: boolean;
   allowRegexOperators: boolean;
   caseInsensitive: CaseInsensitive | undefined;
   disabled: boolean;
@@ -75,6 +75,7 @@ interface SearchQueryBuilderConfigContextData {
    */
   invalidFilterKeyMessage: string | undefined;
   invalidFilterKeys: string[];
+  keepOperatorOnValueSelect: boolean;
   matchKeySuggestions: Array<{key: string; valuePattern: RegExp}> | undefined;
   namespace: string | undefined;
   onCaseInsensitiveClick: ((value: CaseInsensitive) => void) | undefined;
@@ -87,6 +88,7 @@ interface SearchQueryBuilderConfigContextData {
 
 interface SearchQueryBuilderLayoutContextData {
   actionBarRef: React.RefObject<HTMLDivElement | null>;
+  actionBarWidth: number;
   currentInputValueRef: React.RefObject<string>;
   disableFullWidthFilterKeyMenu: boolean;
   filterKeyMenuWidth: number;
@@ -94,6 +96,7 @@ interface SearchQueryBuilderLayoutContextData {
   panelRef: React.RefObject<HTMLDivElement | null>;
   portalTarget: HTMLElement | null | undefined;
   setMenuContainer: (element: HTMLDivElement | null) => void;
+  showAllFilterValues: boolean;
   size: 'small' | 'normal';
   wrapperRef: React.RefObject<HTMLDivElement | null>;
 }
@@ -178,6 +181,7 @@ const SearchQueryBuilderProviderContext = createContext(false);
 
 export function SearchQueryBuilderProvider({
   children,
+  allowCrossAttribute,
   allowRegexOperators,
   disabled = false,
   disallowLogicalOperators,
@@ -211,12 +215,17 @@ export function SearchQueryBuilderProvider({
   caseInsensitive,
   onCaseInsensitiveClick,
   invalidFilterKeys,
+  keepOperatorOnValueSelect,
   disableFullWidthFilterKeyMenu = false,
+  showAllFilterValues = false,
   asyncFilterKeyRegistryQueryKey,
 }: SearchQueryBuilderProps & {children: React.ReactNode}) {
-  const wrapperRef = useRef<HTMLDivElement>(null);
+  // Attaching an element to either ref also measures it
+  const {ref: measureWrapperRef, width: searchBarWidth} = useDimensions();
+  const wrapperRef = useObjectRef<HTMLDivElement>(measureWrapperRef);
+  const {ref: measureActionBarRef, width: actionBarWidth} = useDimensions();
+  const actionBarRef = useObjectRef<HTMLDivElement>(measureActionBarRef);
   const panelRef = useRef<HTMLDivElement>(null);
-  const actionBarRef = useRef<HTMLDivElement>(null);
   const [menuContainer, setMenuContainer] = useState<HTMLDivElement | null>(null);
 
   const [autoSubmitFromCurrentQuery, setAutoSubmitFromCurrentQuery] = useState(false);
@@ -294,6 +303,7 @@ export function SearchQueryBuilderProvider({
   const parseQuery = useCallback(
     (query: string) =>
       parseQueryBuilderValue(query, getFieldDefinitionWithTagMetadata, {
+        allowCrossAttribute,
         allowRegexOperators,
         validateRegexPattern,
         getFilterTokenWarning,
@@ -308,6 +318,7 @@ export function SearchQueryBuilderProvider({
         filterKeyAliases,
       }),
     [
+      allowCrossAttribute,
       allowRegexOperators,
       disallowFreeText,
       disallowLogicalOperators,
@@ -382,18 +393,18 @@ export function SearchQueryBuilderProvider({
       setDisplayAskSeerFeedback(false);
       setReopenDropdownOnQueryClear(reopenDropdown);
       dispatch({type: 'CLEAR'});
-      handleSearch('');
+      // A changed committed query already searches via useOnChange
+      if (state.committedQuery === '') {
+        handleSearch('');
+      }
     },
-    [dispatch, handleSearch]
+    [dispatch, handleSearch, state.committedQuery]
   );
 
   const consumeReopenDropdownOnQueryClear = useCallback(() => {
     setReopenDropdownOnQueryClear(false);
   }, []);
 
-  const {width: searchBarWidth} = useDimensions({
-    elementRef: wrapperRef,
-  });
   const size =
     searchBarWidth && searchBarWidth < 600 ? ('small' as const) : ('normal' as const);
 
@@ -401,6 +412,7 @@ export function SearchQueryBuilderProvider({
     return {
       clearSearchQuery,
       committedQuery: state.committedQuery,
+      committedQueryFromInitialQuery: state.committedQueryFromInitialQuery,
       dispatch,
       focusOverride: state.focusOverride,
       handleSearch,
@@ -415,12 +427,14 @@ export function SearchQueryBuilderProvider({
     parseQuery,
     parsedQuery,
     state.committedQuery,
+    state.committedQueryFromInitialQuery,
     state.focusOverride,
     state.query,
   ]);
 
   const configValue = useMemo((): SearchQueryBuilderConfigContextData => {
     return {
+      allowCrossAttribute: Boolean(allowCrossAttribute),
       allowRegexOperators: Boolean(allowRegexOperators),
       caseInsensitive,
       disabled,
@@ -438,6 +452,7 @@ export function SearchQueryBuilderProvider({
       getTagValues,
       invalidFilterKeyMessage,
       invalidFilterKeys: stableInvalidFilterKeys,
+      keepOperatorOnValueSelect: Boolean(keepOperatorOnValueSelect),
       matchKeySuggestions,
       namespace,
       onCaseInsensitiveClick,
@@ -448,6 +463,7 @@ export function SearchQueryBuilderProvider({
       searchSource,
     };
   }, [
+    allowCrossAttribute,
     allowRegexOperators,
     caseInsensitive,
     disabled,
@@ -463,6 +479,7 @@ export function SearchQueryBuilderProvider({
     getTagValues,
     invalidFilterKeyMessage,
     stableInvalidFilterKeys,
+    keepOperatorOnValueSelect,
     matchKeySuggestions,
     namespace,
     onCaseInsensitiveClick,
@@ -479,6 +496,7 @@ export function SearchQueryBuilderProvider({
   const layoutValue = useMemo((): SearchQueryBuilderLayoutContextData => {
     return {
       actionBarRef,
+      actionBarWidth,
       currentInputValueRef,
       disableFullWidthFilterKeyMenu:
         menuPresentation === 'panel' || disableFullWidthFilterKeyMenu,
@@ -487,11 +505,13 @@ export function SearchQueryBuilderProvider({
       panelRef,
       portalTarget: menuPresentation === 'panel' ? menuContainer : portalTarget,
       setMenuContainer,
+      showAllFilterValues,
       size,
       wrapperRef,
     };
   }, [
     actionBarRef,
+    actionBarWidth,
     currentInputValueRef,
     disableFullWidthFilterKeyMenu,
     filterKeyMenuWidth,
@@ -499,6 +519,7 @@ export function SearchQueryBuilderProvider({
     menuContainer,
     panelRef,
     portalTarget,
+    showAllFilterValues,
     size,
     wrapperRef,
   ]);
@@ -533,10 +554,7 @@ export function SearchQueryBuilderProvider({
   ]);
 
   const interactionValue = useMemo((): SearchQueryBuilderInteractionContextData => {
-    return {
-      consumeReopenDropdownOnQueryClear,
-      reopenDropdownOnQueryClear,
-    };
+    return {consumeReopenDropdownOnQueryClear, reopenDropdownOnQueryClear};
   }, [consumeReopenDropdownOnQueryClear, reopenDropdownOnQueryClear]);
 
   return (

@@ -4,7 +4,7 @@ import logging
 from collections.abc import Mapping
 from typing import Any
 
-import orjson
+import meteorjson as orjson
 import sentry_sdk
 from django.http.response import HttpResponseBase
 
@@ -32,7 +32,7 @@ class VstsRequestParser(BaseRequestParser):
         except Exception as e:
             sentry_sdk.capture_exception(e)
             return None
-        return Integration.objects.filter(external_id=external_id, provider=self.provider).first()
+        return Integration.objects.get_or_none(external_id=external_id, provider=self.provider)
 
     def get_response(self) -> HttpResponseBase:
         if self.view_class not in self.cell_view_classes:

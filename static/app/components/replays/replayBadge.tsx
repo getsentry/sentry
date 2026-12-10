@@ -1,21 +1,21 @@
 import styled from '@emotion/styled';
 import {IconCalendar} from '@sentry/icons/calendar';
 import {IconDelete} from '@sentry/icons/delete';
-import invariant from 'invariant';
 
 import {ProjectAvatar, UserAvatar} from '@sentry/scraps/avatar';
+import {DateTime} from '@sentry/scraps/dateTime';
 import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
-import {DateTime} from 'sentry/components/dateTime';
-import {LiveBadge, useLiveBadge} from 'sentry/components/replays/replayLiveIndicator';
 import {TimeSince} from 'sentry/components/timeSince';
 import {t} from 'sentry/locale';
+import type {ReplayListRecord} from 'sentry/types/replay';
 import * as events from 'sentry/utils/events';
 import {useReplayPrefs} from 'sentry/utils/replays/playback/providers/replayPreferencesContext';
 import {useProjectFromId} from 'sentry/utils/useProjectFromId';
-import type {ReplayListRecord} from 'sentry/views/explore/replays/types';
 import type {ReplayListRecordWithTx} from 'sentry/views/performance/transactionSummary/transactionReplays/useReplaysWithTxData';
+
+import {LiveBadge, useLiveBadge} from './replayLiveIndicator';
 
 interface Props {
   replay: ReplayListRecord | ReplayListRecordWithTx;
@@ -53,10 +53,11 @@ export function ReplayBadge({replay}: Props) {
     );
   }
 
-  invariant(
-    replay.started_at,
-    'For TypeScript: replay.started_at is implied because replay.is_archived is false'
-  );
+  if (!replay.started_at) {
+    throw new Error(
+      'For TypeScript: replay.started_at is implied because replay.is_archived is false'
+    );
+  }
 
   return (
     <Wrapper columns="24px minmax(0, 1fr)" gap="md" align="center" justify="center">
@@ -95,7 +96,7 @@ export function ReplayBadge({replay}: Props) {
             {events.getShortEventId(replay.id)}
           </Text>
           {/* z-index lifts the timestamp above the row's ::before click target
-             (from SimpleTable.rowLinkStyle) so the TimeSince tooltip can trigger */}
+             (from Table.rowLinkStyle) so the TimeSince tooltip can trigger */}
           <Flex
             gap="xs"
             align="center"
@@ -106,7 +107,7 @@ export function ReplayBadge({replay}: Props) {
             <IconCalendar variant="muted" size="xs" />
             <Text size="sm" variant="muted" wrap="normal">
               {timestampType === 'absolute' ? (
-                <DateTime year timeZone date={replay.started_at} />
+                <DateTime date={replay.started_at} year="always" showTimezone />
               ) : (
                 <TimeSince date={replay.started_at} />
               )}

@@ -9,19 +9,12 @@ import {IconClose} from '@sentry/icons/close';
 
 import {CompactSelect} from '@sentry/scraps/compactSelect';
 
-import InteractionStateLayer from 'sentry/components/interactionStateLayer';
+import {InteractionStateLayer} from 'sentry/components/interactionStateLayer';
 import {
   useSearchQueryBuilderConfig,
   useSearchQueryBuilderState,
 } from 'sentry/components/searchQueryBuilder/context';
 import {useQueryBuilderGridItem} from 'sentry/components/searchQueryBuilder/hooks/useQueryBuilderGridItem';
-import {
-  BaseGridCell,
-  FilterWrapper,
-} from 'sentry/components/searchQueryBuilder/tokens/components';
-import {UnstyledButton} from 'sentry/components/searchQueryBuilder/tokens/filter/unstyledButton';
-import {useFilterButtonProps} from 'sentry/components/searchQueryBuilder/tokens/filter/useFilterButtonProps';
-import {GridInvalidTokenTooltip} from 'sentry/components/searchQueryBuilder/tokens/invalidTokenTooltip';
 import type {
   ParseResultToken,
   Token,
@@ -29,6 +22,11 @@ import type {
 } from 'sentry/components/searchSyntax/parser';
 import {t} from 'sentry/locale';
 import {defined} from 'sentry/utils/defined';
+
+import {UnstyledButton} from './filter/unstyledButton';
+import {useFilterButtonProps} from './filter/useFilterButtonProps';
+import {BaseGridCell, FilterWrapper} from './components';
+import {GridInvalidTokenTooltip} from './invalidTokenTooltip';
 
 type SearchQueryBuilderBooleanProps = {
   item: Node<ParseResultToken>;
@@ -156,7 +154,7 @@ const OpButton = styled(UnstyledButton, {shouldForwardProp: isPropValid})`
   height: 100%;
   border-left: 1px solid transparent;
   border-right: 1px solid transparent;
-  border-radius: 3px 0 0 3px;
+  border-radius: ${p => p.theme.radius['2xs']} 0 0 ${p => p.theme.radius['2xs']};
 
   :focus {
     background-color: ${p => p.theme.colors.gray100};
@@ -167,7 +165,7 @@ const OpButton = styled(UnstyledButton, {shouldForwardProp: isPropValid})`
 
 const DeleteButton = styled(UnstyledButton)`
   padding: 0 ${p => p.theme.space.sm} 0 ${p => p.theme.space.xs};
-  border-radius: 0 3px 3px 0;
+  border-radius: 0 ${p => p.theme.radius['2xs']} ${p => p.theme.radius['2xs']} 0;
   color: ${p => p.theme.tokens.content.secondary};
   border-left: 1px solid transparent;
 

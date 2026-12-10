@@ -145,11 +145,7 @@ function useTimelineCursor<E extends HTMLElement>({
             animate="animate"
             exit="exit"
             transition={{duration: 0.1}}
-            variants={{
-              initial: {opacity: 0},
-              animate: {opacity: 1},
-              exit: {opacity: 0},
-            }}
+            variants={{initial: {opacity: 0}, animate: {opacity: 1}, exit: {opacity: 0}}}
             role="presentation"
           />
           {cursorLabel}
@@ -183,7 +179,7 @@ const CursorLabel = styled(Overlay)<{
   padding: ${p => p.theme.space.sm} ${p => p.theme.space.md};
   color: ${p => p.theme.tokens.content.primary};
   font-size: ${p => p.theme.font.size.sm};
-  line-height: 1.2;
+  line-height: ${p => p.theme.font.lineHeight.default};
   position: absolute;
   ${p =>
     p.anchor === 'top'

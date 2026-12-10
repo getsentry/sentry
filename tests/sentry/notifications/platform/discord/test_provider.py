@@ -20,6 +20,7 @@ from sentry.notifications.platform.discord.provider import (
 from sentry.notifications.platform.target import IntegrationNotificationTarget
 from sentry.notifications.platform.tracking import NotificationLinkDecorator
 from sentry.notifications.platform.types import (
+    MarkdownSection,
     NotificationProviderKey,
     NotificationRenderedAction,
     NotificationRenderedImage,
@@ -28,6 +29,7 @@ from sentry.notifications.platform.types import (
     ParagraphSection,
     PlainTextBlock,
 )
+from sentry.organizations.services.organization.serial import serialize_organization_summary
 from sentry.testutils.cases import TestCase
 from sentry.testutils.notifications.platform import MockNotification, MockNotificationTemplate
 
@@ -102,6 +104,15 @@ class DiscordRendererTest(TestCase):
 
         button = action_row["components"][0]
         assert_button_properties(button, "Visit Sentry", "https://www.sentry.io")
+
+    def test_markdown_section(self) -> None:
+        markdown = "**@Jane Doe** take a look"
+
+        description = DiscordRenderer.render_body_blocks(
+            [MarkdownSection(blocks=[PlainTextBlock(text=markdown)])]
+        )
+
+        assert description == f"\n{markdown}"
 
     def test_renderer_without_chart(self) -> None:
         rendered_template = NotificationRenderedTemplate(
@@ -211,7 +222,12 @@ class DiscordNotificationProviderTest(TestCase):
 
     def test_is_available(self) -> None:
         assert DiscordNotificationProvider.is_available() is False
-        assert DiscordNotificationProvider.is_available(organization=self.organization) is False
+        assert (
+            DiscordNotificationProvider.is_available(
+                organization=serialize_organization_summary(self.organization)
+            )
+            is False
+        )
 
 
 class DiscordNotificationProviderSendTest(TestCase):

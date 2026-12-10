@@ -1,11 +1,12 @@
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import TYPE_CHECKING, Literal, NotRequired, TypedDict
+from typing import TYPE_CHECKING, Annotated, Literal, NotRequired, TypedDict
 
 from sentry_protos.snuba.v1.request_common_pb2 import PageToken
 from sentry_protos.snuba.v1.trace_item_attribute_pb2 import ExtrapolationMode, Reliability
 from sentry_protos.snuba.v1.trace_item_filter_pb2 import TraceItemFilter
 
+from sentry.apidocs.descriptions import ApiDescription
 from sentry.search.events.types import EventsResponse
 
 if TYPE_CHECKING:
@@ -49,6 +50,8 @@ class SearchResolverConfig:
     # Temporary to rollout deprecation
     disable_deprecated_functions: bool = False
     api_attribute_visibility_include_internal_convention_attributes: bool = False
+    # Temporary to rollout OTLP histograms, only used by trace metrics
+    otlp_histograms: bool = False
 
     def extra_conditions(
         self,
@@ -79,6 +82,7 @@ class SupportedTraceItemType(str, Enum):
     PROCESSING_ERRORS = "processing_errors"
     OCCURRENCES = "occurrences"
     REPLAYS = "replays"
+    ENRICHMENT_ATTRIBUTES = "enrichment_attributes"
 
 
 class AttributeSourceType(str, Enum):
@@ -97,9 +101,25 @@ ScalarValueType = float | bool | str
 
 
 class TraceItemAttribute(TypedDict):
-    name: str
-    type: ScalarType | Literal["array"]
-    value: str | int | float | bool | list[str | int | float | bool] | None
+    name: Annotated[
+        str,
+        ApiDescription(
+            "The public name of the attribute, such as `severity`. A custom number or "
+            "boolean attribute is named `tags[<name>,number]` or `tags[<name>,boolean]`"
+        ),
+    ]
+    rawName: NotRequired[Annotated[str, ApiDescription("The name the attribute is stored under")]]
+    type: Annotated[
+        ScalarType | Literal["array"],
+        ApiDescription("The type of the attribute value: `str`, `int`, `float`, `bool` or `array`"),
+    ]
+    value: Annotated[
+        ScalarValueType | list[ScalarValueType],
+        ApiDescription(
+            "The attribute value. An `int` value is a string, so 64-bit integers keep "
+            "their precision. An `array` value is a list of values of one type"
+        ),
+    ]
 
 
 class EAPResponse(EventsResponse):
@@ -109,7 +129,7 @@ class EAPResponse(EventsResponse):
 
 @dataclass()
 class AdditionalQueries:
-    span: list[str] | None
-    log: list[str] | None
-    metric: list[str] | None
-    occurrences: list[str] | None
+    span: list[str] | None = None
+    log: list[str] | None = None
+    metric: list[str] | None = None
+    occurrences: list[str] | None = None

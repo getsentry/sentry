@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 from django.conf import settings
 from django.contrib.auth import REDIRECT_FIELD_NAME
+from django.core.files.base import File as DjangoFile
 from django.http import (
     HttpRequest,
     HttpResponse,
@@ -35,7 +36,7 @@ from sentry.middleware.placeholder import placeholder_get_response
 from sentry.models.avatars.base import AvatarBase
 from sentry.models.organization import Organization, OrganizationStatus
 from sentry.models.project import Project
-from sentry.organizations.absolute_url import generate_organization_url
+from sentry.organizations.absolute_url import generate_organization_url, organization_absolute_url
 from sentry.organizations.services.organization import (
     RpcOrganization,
     RpcOrganizationSummary,
@@ -129,7 +130,7 @@ class ViewSiloLimit(SiloLimit):
 
 class CellSiloView(ViewSiloLimit):
     def __init__(
-        self, cell_resolver: CellRequestResolver | None = None, *args, **kwargs: Any
+        self, cell_resolver: CellRequestResolver | None = None, *args: bool, **kwargs: Any
     ) -> None:
         super().__init__([SiloMode.CELL], *args, **kwargs)
         self.cell_resolver = cell_resolver
@@ -349,6 +350,11 @@ class OrganizationMixin:
             if is_using_customer_domain(request):
                 url_prefix = generate_organization_url(request.subdomain)
                 url = absolute_uri(url, url_prefix=url_prefix)
+            elif features.has("system:multi-region"):
+                # Go straight to the org's domain: the path-based URL would only redirect there again.
+                url = organization_absolute_url(
+                    has_customer_domain=True, slug=current_org_slug, path=url
+                )
         elif not features.has("organizations:create"):
             session = getattr(request, "session", None)
             if session and (org_slug := session.get("activeorg")):
@@ -880,7 +886,7 @@ class AvatarPhotoView(View):
         if size_s:
             try:
                 size = int(size_s)
-                photo_file = avatar.get_cached_photo(size)
+                photo_file: bytes | DjangoFile[bytes] | None = avatar.get_cached_photo(size)
             except ValueError:
                 return HttpResponseBadRequest()
         else:

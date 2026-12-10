@@ -1,20 +1,7 @@
-import styled from '@emotion/styled';
-
 import {getEscapedKey, HighlightText} from '@sentry/scraps/compactSelect';
+import {Text} from '@sentry/scraps/text';
 
 import {FormattedQuery} from 'sentry/components/searchQueryBuilder/formattedQuery';
-import {getKeyLabel} from 'sentry/components/searchQueryBuilder/tokens/filterKeyListBox/getKeyLabel';
-import {KeyDescription} from 'sentry/components/searchQueryBuilder/tokens/filterKeyListBox/keyDescription';
-import type {
-  ConvertHumanizedItem,
-  FilterValueItem,
-  KeyItem,
-  KeySectionItem,
-  LogicFilterItem,
-  RawSearchFilterIsValueItem,
-  RawSearchItem,
-  RecentQueryItem,
-} from 'sentry/components/searchQueryBuilder/tokens/filterKeyListBox/types';
 import type {
   FieldDefinitionGetter,
   FilterKeySection,
@@ -34,6 +21,19 @@ import {defined} from 'sentry/utils/defined';
 import {type FieldDefinition} from 'sentry/utils/fields';
 import {escapeFilterValue} from 'sentry/utils/tokenizeSearch';
 import {TypeBadge} from 'sentry/views/explore/components/typeBadge';
+
+import {getKeyLabel} from './getKeyLabel';
+import {KeyDescription} from './keyDescription';
+import type {
+  ConvertHumanizedItem,
+  FilterValueItem,
+  KeyItem,
+  KeySectionItem,
+  LogicFilterItem,
+  RawSearchFilterIsValueItem,
+  RawSearchItem,
+  RecentQueryItem,
+} from './types';
 
 export const ALL_CATEGORY_VALUE = '__all';
 export const RECENT_SEARCH_CATEGORY_VALUE = '__recent_searches';
@@ -126,7 +126,11 @@ export function createRawSearchItem(value: string): RawSearchItem {
     showDetailsInOverlay: true,
     details: null,
     type: 'raw-search',
-    trailingItems: () => <SearchItemLabel>{t('Raw Search')}</SearchItemLabel>,
+    trailingItems: () => (
+      <Text as="div" variant="muted" wrap="nowrap">
+        {t('Raw Search')}
+      </Text>
+    ),
   };
 }
 
@@ -140,7 +144,11 @@ export function createConvertHumanizedItem(esq: string): ConvertHumanizedItem {
     showDetailsInOverlay: true,
     details: null,
     type: 'convert-humanized',
-    trailingItems: () => <SearchItemLabel>{t('Convert')}</SearchItemLabel>,
+    trailingItems: () => (
+      <Text as="div" variant="muted" wrap="nowrap">
+        {t('Convert')}
+      </Text>
+    ),
   };
 }
 
@@ -270,8 +278,3 @@ export function createLogicFilterItem({
     trailingItems: () => <TypeBadge isLogicFilter />,
   };
 }
-
-const SearchItemLabel = styled('div')`
-  color: ${p => p.theme.tokens.content.secondary};
-  white-space: nowrap;
-`;

@@ -27,7 +27,7 @@ class TestCodeReviewPreflightService(TestCase):
                 provider="github",
                 external_id="github:123",
             )
-            self.integration = serialize_integration(integration)
+            self.rpc_integration = serialize_integration(integration)
         self.external_identifier = "user123"
 
     def _create_service(
@@ -37,7 +37,7 @@ class TestCodeReviewPreflightService(TestCase):
         return CodeReviewPreflightService(
             organization=self.organization,
             repo=self.repo,
-            integration=self.integration,
+            integration=self.rpc_integration,
             pr_author_external_id=(
                 external_identifier if external_identifier is not None else self.external_identifier
             ),
@@ -68,33 +68,6 @@ class TestCodeReviewPreflightService(TestCase):
     # Org feature enablement tests
     # -------------------------------------------------------------------------
 
-    @with_feature(["organizations:code-review-beta"])
-    def test_denied_when_beta_org_has_no_repo_settings(self) -> None:
-        service = self._create_service()
-        result = service.check()
-
-        assert result.allowed is False
-        assert result.denial_reason == PreflightDenialReason.REPO_CODE_REVIEW_DISABLED
-
-    @with_feature(["organizations:code-review-beta"])
-    def test_allowed_when_beta_org_has_repo_settings_enabled(self) -> None:
-        self.create_repository_settings(
-            repository=self.repo,
-            enabled_code_review=True,
-        )
-
-        self.create_organization_contributor(
-            organization=self.organization,
-            integration=self.integration,
-            external_identifier=self.external_identifier,
-        )
-
-        service = self._create_service()
-        result = service.check()
-
-        assert result.allowed is True
-        assert result.denial_reason is None
-
     def test_denied_when_org_has_no_seer_feature_flags(self) -> None:
         service = self._create_service()
         result = service.check()
@@ -123,7 +96,7 @@ class TestCodeReviewPreflightService(TestCase):
 
         self.create_organization_contributor(
             organization=self.organization,
-            integration=self.integration,
+            integration=self.rpc_integration,
             external_identifier=self.external_identifier,
         )
 
@@ -132,31 +105,6 @@ class TestCodeReviewPreflightService(TestCase):
 
         assert result.allowed is False
         assert result.denial_reason == PreflightDenialReason.ORG_NOT_ELIGIBLE_FOR_CODE_REVIEW
-
-    @with_feature(
-        [
-            "organizations:seer-added",
-            "organizations:code-review-beta",
-        ]
-    )
-    def test_allowed_when_seer_added_and_code_review_beta_org_has_repo_settings(self) -> None:
-        """Legacy seer-added plus beta remains eligible (beta is the code-review gate)."""
-        self.create_repository_settings(
-            repository=self.repo,
-            enabled_code_review=True,
-        )
-
-        self.create_organization_contributor(
-            organization=self.organization,
-            integration=self.integration,
-            external_identifier=self.external_identifier,
-        )
-
-        service = self._create_service()
-        result = service.check()
-
-        assert result.allowed is True
-        assert result.denial_reason is None
 
     # -------------------------------------------------------------------------
     # Seat-based org tests
@@ -196,7 +144,7 @@ class TestCodeReviewPreflightService(TestCase):
 
         self.create_organization_contributor(
             organization=self.organization,
-            integration=self.integration,
+            integration=self.rpc_integration,
             external_identifier=self.external_identifier,
         )
 
@@ -228,7 +176,7 @@ class TestCodeReviewPreflightService(TestCase):
 
         self.create_organization_contributor(
             organization=self.organization,
-            integration=self.integration,
+            integration=self.rpc_integration,
             external_identifier=self.external_identifier,
         )
 
@@ -240,40 +188,6 @@ class TestCodeReviewPreflightService(TestCase):
         assert result.settings.enabled is True
         assert CodeReviewTrigger.ON_NEW_COMMIT in result.settings.triggers
         assert CodeReviewTrigger.ON_READY_FOR_REVIEW in result.settings.triggers
-
-    @patch("sentry.quotas.backend.check_seer_quota")
-    @with_feature(
-        [
-            "organizations:code-review-beta",
-            "organizations:seat-based-seer-enabled",
-        ]
-    )
-    def test_uses_repo_settings_when_has_both_code_review_beta_and_seat_based_features(
-        self, mock_check_quota: MagicMock
-    ) -> None:
-        mock_check_quota.return_value = True
-
-        self.create_repository_settings(
-            repository=self.repo,
-            enabled_code_review=True,
-            code_review_triggers=[CodeReviewTrigger.ON_NEW_COMMIT.value],
-        )
-
-        self.create_organization_contributor(
-            organization=self.organization,
-            integration=self.integration,
-            external_identifier=self.external_identifier,
-        )
-
-        service = self._create_service()
-        result = service.check()
-
-        assert result.allowed is True
-        assert result.settings is not None
-        assert result.settings.enabled is True
-        # Should have the actual repo settings, not defaults
-        assert CodeReviewTrigger.ON_NEW_COMMIT in result.settings.triggers
-        assert CodeReviewTrigger.ON_READY_FOR_REVIEW not in result.settings.triggers
 
     # -------------------------------------------------------------------------
     # Billing tests
@@ -312,7 +226,7 @@ class TestCodeReviewPreflightService(TestCase):
         )
         self.create_organization_contributor(
             organization=self.organization,
-            integration=self.integration,
+            integration=self.rpc_integration,
             external_identifier=self.external_identifier,
         )
 
@@ -333,7 +247,7 @@ class TestCodeReviewPreflightService(TestCase):
         service = CodeReviewPreflightService(
             organization=self.organization,
             repo=self.repo,
-            integration=self.integration,
+            integration=self.rpc_integration,
             pr_author_external_id=None,
         )
         result = service.check()
@@ -366,7 +280,7 @@ class TestCodeReviewPreflightService(TestCase):
 
         self.create_organization_contributor(
             organization=self.organization,
-            integration=self.integration,
+            integration=self.rpc_integration,
             external_identifier=self.external_identifier,
         )
 
@@ -375,42 +289,6 @@ class TestCodeReviewPreflightService(TestCase):
 
         assert result.allowed is False
         assert result.denial_reason == PreflightDenialReason.BILLING_QUOTA_EXCEEDED
-
-    @patch("sentry.quotas.backend.check_seer_quota")
-    @with_feature(
-        [
-            "organizations:seat-based-seer-enabled",
-            "organizations:code-review-beta",
-        ]
-    )
-    def test_checks_seats_when_both_code_review_beta_and_seat_based_features_are_enabled(
-        self, mock_check_quota: MagicMock
-    ) -> None:
-        mock_check_quota.return_value = True
-
-        self.create_repository_settings(
-            repository=self.repo,
-            enabled_code_review=True,
-            code_review_triggers=[CodeReviewTrigger.ON_NEW_COMMIT.value],
-        )
-
-        self.create_organization_contributor(
-            organization=self.organization,
-            integration=self.integration,
-            external_identifier=self.external_identifier,
-        )
-
-        service = self._create_service()
-        result = service.check()
-
-        assert result.allowed is True
-        assert result.denial_reason is None
-        assert result.settings is not None
-        assert result.settings.enabled is True
-        assert CodeReviewTrigger.ON_NEW_COMMIT in result.settings.triggers
-        assert CodeReviewTrigger.ON_READY_FOR_REVIEW not in result.settings.triggers
-
-        mock_check_quota.assert_called_once()
 
     @patch("sentry.quotas.backend.check_seer_quota")
     @with_feature(["organizations:seat-based-seer-enabled"])
@@ -424,7 +302,7 @@ class TestCodeReviewPreflightService(TestCase):
 
         self.create_organization_contributor(
             organization=self.organization,
-            integration=self.integration,
+            integration=self.rpc_integration,
             external_identifier=self.external_identifier,
             alias="dependabot[bot]",
         )

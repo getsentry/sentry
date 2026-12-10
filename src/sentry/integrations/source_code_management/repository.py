@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from collections.abc import Mapping
-from typing import Any, Generic, Literal, NotRequired, TypedDict, TypeVar
+from typing import Any, Generic, NotRequired, TypedDict, TypeVar
 from urllib.parse import quote as urlquote
 from urllib.parse import unquote, urlparse, urlunparse
 
@@ -15,8 +15,12 @@ from sentry.integrations.services.repository import RpcRepository
 from sentry.integrations.source_code_management.metrics import (
     SCMIntegrationInteractionEvent,
     SCMIntegrationInteractionType,
+    get_current_scm_interaction_type,
+    normalize_scm_provider_key,
 )
-from sentry.integrations.types import IntegrationProviderSlug
+from sentry.integrations.types import HaltReason, IntegrationProviderSlug
+from sentry.integrations.utils.halt_reason import halt_if_integration_error
+from sentry.integrations.utils.metrics import EventLifecycle
 from sentry.models.repository import Repository
 from sentry.shared_integrations.exceptions import (
     ApiConnectionResetError,
@@ -29,23 +33,15 @@ from sentry.shared_integrations.exceptions import (
     ApiUnauthorized,
     IntegrationConfigurationError,
     IntegrationError,
+    ProxiedApiAuthorizationError,
+    ProxiedApiHostError,
     UnsupportedResponseType,
 )
+from sentry.silo.util import PROXY_BASE_PATH
 from sentry.users.models.identity import Identity
+from sentry.utils import metrics
 
-HaltReason = Literal[
-    "configuration_error",
-    "connection_reset",
-    "host_timeout",
-    "host_unreachable",
-    "identity_not_found",
-    "identity_not_valid",
-    "installation_suspended",
-    "rate_limited",
-    "too_many_redirects",
-    "unauthorized",
-    "unsupported_response",
-]
+CHECK_FILE_METRIC = "integrations.source_code_management.check_file"
 
 
 class RepositoryInfo(TypedDict):
@@ -119,6 +115,7 @@ class BaseRepositoryIntegration(ABC):
         ``parallel`` is a hint that pages after the first may be fetched
         concurrently. Providers that do not implement parallel pagination may
         accept and ignore this argument.
+
         """
         raise NotImplementedError
 
@@ -214,6 +211,15 @@ class RepositoryIntegration(
             return "identity_not_found"
 
         if isinstance(exc, ApiError):
+            # Failing to reach our own integration proxy says nothing about the integration.
+            # When the proxy can't reach the provider, the error names the provider instead.
+            # Retried 503s come from the proxy too: only the cell retries on a status.
+            if isinstance(exc, ApiRetryError) or (
+                exc.url and urlparse(exc.url).path.startswith(PROXY_BASE_PATH)
+            ):
+                return None
+            if isinstance(exc, ProxiedApiAuthorizationError):
+                return "authorization_failed"
             if self.is_rate_limited_error(exc):
                 return "rate_limited"
             if isinstance(exc, ApiUnauthorized):
@@ -228,7 +234,17 @@ class RepositoryIntegration(
                 return "unsupported_response"
             if isinstance(exc, ApiRateLimitedError):
                 return "rate_limited"
+            # Self-hosted instances that are down, or behind a proxy or
+            # Cloudflare (520-530) that can't reach them. A plain 500 is left
+            # to retry. The next scheduled sync tries again.
+            if exc.code is not None and 502 <= exc.code < 600:
+                return "host_unreachable"
             return None
+
+        # Self-hosted instances behind SSO or a captcha return an HTML login
+        # page instead of JSON, and the response parser raises ValueError.
+        if isinstance(exc, ValueError) and "not a valid response type" in str(exc).lower():
+            return "unsupported_response"
 
         if isinstance(exc, IntegrationConfigurationError):
             return "configuration_error"
@@ -243,6 +259,10 @@ class RepositoryIntegration(
 
         return None
 
+    def _halt_if_broken_integration(self, lifecycle: EventLifecycle, exc: Exception) -> bool:
+        """Halt the lifecycle if the error is one the integration's owner has to fix."""
+        return halt_if_integration_error(lifecycle, self, exc, not_found_halts=False)
+
     def record_event(self, event: SCMIntegrationInteractionType) -> SCMIntegrationInteractionEvent:
         return SCMIntegrationInteractionEvent(
             interaction_type=event,
@@ -251,7 +271,12 @@ class RepositoryIntegration(
             integration_id=self.org_integration.integration_id,
         )
 
-    def check_file(self, repo: Repository, filepath: str, branch: str | None = None) -> str | None:
+    def _check_file(
+        self,
+        repo: Repository,
+        filepath: str,
+        branch: str | None = None,
+    ) -> str | None:
         """
         Calls the client's `check_file` method to see if the file exists.
         Returns the link to the file if it exists, otherwise return `None`.
@@ -264,59 +289,75 @@ class RepositoryIntegration(
         filepath: file from the stacktrace (string)
         branch: commitsha or default_branch (string)
         """
-        with self.record_event(SCMIntegrationInteractionType.CHECK_FILE).capture() as lifecycle:
-            filepath = filepath.lstrip("/")
-            try:
-                client = self.get_client()
-            except IntegrationConfigurationError:
-                # This is likely due to access being revoked by the user, or
-                # some other misconfiguration on the integration's side.
+        filepath = filepath.lstrip("/")
+        try:
+            client = self.get_client()
+        except IntegrationConfigurationError:
+            # This is likely due to access being revoked by the user, or
+            # some other misconfiguration on the integration's side.
+            return None
+        except (Identity.DoesNotExist, IntegrationError):
+            sentry_sdk.capture_exception()
+            return None
+        try:
+            response = client.check_file(repo, filepath, branch)
+            if not response:
                 return None
-            except (Identity.DoesNotExist, IntegrationError):
-                sentry_sdk.capture_exception()
+        except IdentityNotValid:
+            return None
+        except (ApiRetryError, ProxiedApiHostError):
+            # Ignore unreachable self-hosted GitLab instances.
+            if (
+                self.integration_name == IntegrationProviderSlug.GITLAB.value
+                and client.base_url != GITLAB_CLOUD_BASE_URL
+            ):
                 return None
-            try:
-                response = client.check_file(repo, filepath, branch)
-                if not response:
-                    return None
-            except IdentityNotValid:
+            raise
+        except ApiUnauthorized:
+            return None
+        except (ApiForbiddenError, IntegrationConfigurationError):
+            # Re-raise since 403 errors need to be propagated to the user.
+            raise
+        except ApiError as e:
+            if e.code in (404, 400):
                 return None
-            except ApiRetryError as e:
-                # Ignore retry errors for GitLab
-                # TODO(ecosystem): Remove this once we have a better way to handle this
-                if (
-                    self.integration_name == IntegrationProviderSlug.GITLAB.value
-                    and client.base_url != GITLAB_CLOUD_BASE_URL
-                ):
-                    lifecycle.record_halt(e)
-                    return None
-                else:
-                    raise
-            except ApiUnauthorized as e:
-                lifecycle.record_halt(e)
+            # TODO(ecosystem): Remove this once we have a better way to handle this
+            # It involves decomposing this logic.
+            if (
+                e.json
+                and e.json.get("typeKey") == "AadUserStateException"
+                and self.integration_name == IntegrationProviderSlug.AZURE_DEVOPS.value
+            ):
                 return None
-            except (ApiForbiddenError, IntegrationConfigurationError) as e:
-                lifecycle.record_halt(e)
-                # Need to re-raise since 403 errors will be returned to user via get_link
-                raise
-            except ApiError as e:
-                if e.code in (404, 400):
-                    lifecycle.record_halt(e)
-                    return None
-                # TODO(ecosystem): Remove this once we have a better way to handle this
-                # It involves decomposing this logic
-                #  {"$id":"1","innerException":null,"message":"According to Microsoft Entra, your Identity xxx is currently Disabled within the following Microsoft Entra tenant: xxx. Please contact your Microsoft Entra administrator to resolve this.","typeName":"Microsoft.TeamFoundation.Framework.Server.AadUserStateException, Microsoft.TeamFoundation.Framework.Server","typeKey":"AadUserStateException","errorCode":0,"eventId":3000}"
-                elif (
-                    e.json
-                    and e.json.get("typeKey") == "AadUserStateException"
-                    and self.integration_name == IntegrationProviderSlug.AZURE_DEVOPS.value
-                ):
-                    lifecycle.record_halt(e)
-                    return None
-                else:
-                    raise
+            raise
 
-            return self.format_source_url(repo, filepath, branch)
+        return self.format_source_url(repo, filepath, branch)
+
+    def check_file(
+        self,
+        repo: Repository,
+        filepath: str,
+        branch: str | None = None,
+    ) -> str | None:
+        parent_interaction_type = get_current_scm_interaction_type() or "unattributed"
+        metric_tags = {
+            "integration_name": normalize_scm_provider_key(self.integration_name),
+            "parent_interaction_type": str(parent_interaction_type),
+        }
+        try:
+            source_url = self._check_file(repo, filepath, branch)
+        except Exception:
+            metrics.incr(CHECK_FILE_METRIC, tags={**metric_tags, "result": "error"})
+            raise
+
+        metrics.incr(
+            CHECK_FILE_METRIC,
+            tags={
+                **metric_tags,
+                "result": "file_found" if source_url is not None else "unavailable",
+            },
+        )
+        return source_url
 
     def encode_source_url(self, url: str) -> str:
         """Percent-encode a source URL's path, such as square brackets in a filepath."""
@@ -356,7 +397,11 @@ class RepositoryIntegration(
                 if version:
                     scope.set_tag("stacktrace_link.tried_version", True)
                     scope.set_attribute("stacktrace_link.tried_version", True)
-                    source_url = self.check_file(repo, filepath, version)
+                    source_url = self.check_file(
+                        repo,
+                        filepath,
+                        version,
+                    )
                     if source_url:
                         scope.set_tag("stacktrace_link.used_version", True)
                         scope.set_attribute("stacktrace_link.used_version", True)
@@ -364,11 +409,18 @@ class RepositoryIntegration(
 
                 scope.set_tag("stacktrace_link.used_version", False)
                 scope.set_attribute("stacktrace_link.used_version", False)
-                source_url = self.check_file(repo, filepath, default)
+                source_url = self.check_file(
+                    repo,
+                    filepath,
+                    default,
+                )
             except (ApiForbiddenError, IntegrationConfigurationError) as e:
-                # Similar to the `check_file` implementation, we need to re-raise
+                # Similar to the `_check_file` implementation, we need to re-raise
                 # for 403 errors as these need to be propagated to the user.
                 lifecycle.record_halt(e)
+                raise
+            except Exception as e:
+                self._halt_if_broken_integration(lifecycle, e)
                 raise
 
             return self.encode_source_url(source_url) if source_url else None
@@ -401,7 +453,15 @@ class RepositoryIntegration(
                 raise NotImplementedError("Implement self.codeowners_locations to use this method.")
 
             for filepath in self.codeowners_locations:
-                html_url = self.check_file(repo, filepath, ref)
+                try:
+                    html_url = self.check_file(
+                        repo,
+                        filepath,
+                        ref,
+                    )
+                except Exception as e:
+                    self._halt_if_broken_integration(lifecycle, e)
+                    raise
                 if html_url:
                     try:
                         contents = self.get_client().get_file(repo, filepath, ref, codeowners=True)

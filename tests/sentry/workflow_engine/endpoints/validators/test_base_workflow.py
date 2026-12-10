@@ -8,7 +8,9 @@ from rest_framework.exceptions import ErrorDetail
 from rest_framework.serializers import ValidationError
 
 from sentry.auth.access import SystemAccess
+from sentry.auth.services.auth import AuthenticatedToken
 from sentry.notifications.models.notificationaction import ActionTarget
+from sentry.service_accounts.auth import SERVICE_ACCOUNT_TOKEN_KIND
 from sentry.testutils.cases import TestCase
 from sentry.utils import json
 from sentry.workflow_engine.endpoints.serializers.workflow_serializer import (
@@ -31,6 +33,11 @@ from sentry.workflow_engine.models import (
     DataConditionGroupAction,
     Workflow,
     WorkflowDataConditionGroup,
+)
+from sentry.workflow_engine.types import NoWorkflowCreationLimit, WorkflowSettings, WorkflowType
+from tests.sentry.workflow_engine.endpoints.test_helpers import (
+    override_workflow_api_availability,
+    override_workflow_creation_limit,
 )
 from tests.sentry.workflow_engine.test_base import MockActionHandler, MockActionValidatorTranslator
 
@@ -412,6 +419,25 @@ class TestWorkflowValidatorCreate(TestCase):
         assert workflow.config == self.valid_data["config"]
         assert workflow.organization_id == self.organization.id
         assert workflow.created_by_id == self.user.id
+        assert workflow.created_by_service_account_id is None
+        assert workflow.created_by_org_auth_token_id is None
+
+    @mock.patch("sentry.workflow_engine.endpoints.validators.base.workflow.create_audit_entry")
+    def test_create__service_account(self, mock_audit: mock.MagicMock) -> None:
+        service_account = self.create_service_account(organization=self.organization)
+        auth = AuthenticatedToken(
+            kind=SERVICE_ACCOUNT_TOKEN_KIND,
+            entity_id=service_account.id,
+            organization_id=self.organization.id,
+        )
+        context = {**self.context, "request": self.make_request(auth=auth)}
+        validator = WorkflowValidator(data=self.valid_data, context=context)
+        assert validator.is_valid() is True
+        workflow = validator.create(validator.validated_data)
+
+        assert workflow.created_by_id is None
+        assert workflow.created_by_service_account_id == service_account.id
+        assert workflow.created_by_org_auth_token_id is None
 
     def test_create__without_config(self) -> None:
         del self.valid_data["config"]
@@ -546,11 +572,11 @@ class TestWorkflowValidatorCreate(TestCase):
 
     def test_create__validate_triggers_with_conditions(self) -> None:
         self.valid_data["triggers"] = {
-            "logicType": "any",
+            "logicType": "any-short",
             "conditions": [
                 {
-                    "type": Condition.EQUAL,
-                    "comparison": 1,
+                    "type": Condition.FIRST_SEEN_EVENT,
+                    "comparison": True,
                     "conditionResult": True,
                 }
             ],
@@ -566,7 +592,77 @@ class TestWorkflowValidatorCreate(TestCase):
 
         trigger_condition = trigger.conditions.first()
         assert trigger_condition is not None
-        assert trigger_condition.type == Condition.EQUAL
+        assert trigger_condition.type == Condition.FIRST_SEEN_EVENT
+
+    def test_invalid_data__operator_condition_in_triggers(self) -> None:
+        self.valid_data["triggers"] = {
+            "logicType": "any-short",
+            "conditions": [
+                {
+                    "type": Condition.GREATER,
+                    "comparison": 0,
+                    "conditionResult": 75,
+                }
+            ],
+        }
+
+        validator = WorkflowValidator(data=self.valid_data, context=self.context)
+        assert validator.is_valid() is False
+        assert "triggers" in validator.errors
+
+    def test_invalid_data__action_filter_condition_in_triggers(self) -> None:
+        self.valid_data["triggers"] = {
+            "logicType": "any-short",
+            "conditions": [
+                {
+                    "type": Condition.ISSUE_OCCURRENCES,
+                    "comparison": {"value": 10},
+                    "conditionResult": True,
+                }
+            ],
+        }
+
+        validator = WorkflowValidator(data=self.valid_data, context=self.context)
+        assert validator.is_valid() is False
+        assert "triggers" in validator.errors
+
+    def test_invalid_data__operator_condition_in_action_filters(self) -> None:
+        self.valid_data["actionFilters"] = [
+            {
+                "logicType": "any",
+                "conditions": [
+                    {
+                        "type": Condition.EQUAL,
+                        "comparison": 1,
+                        "conditionResult": True,
+                    }
+                ],
+                "actions": [],
+            }
+        ]
+
+        validator = WorkflowValidator(data=self.valid_data, context=self.context)
+        assert validator.is_valid() is False
+        assert "actionFilters" in validator.errors
+
+    def test_invalid_data__trigger_condition_in_action_filters(self) -> None:
+        self.valid_data["actionFilters"] = [
+            {
+                "logicType": "any",
+                "conditions": [
+                    {
+                        "type": Condition.FIRST_SEEN_EVENT,
+                        "comparison": True,
+                        "conditionResult": True,
+                    }
+                ],
+                "actions": [],
+            }
+        ]
+
+        validator = WorkflowValidator(data=self.valid_data, context=self.context)
+        assert validator.is_valid() is False
+        assert "actionFilters" in validator.errors
 
     @mock.patch(
         "sentry.workflow_engine.registry.action_handler_registry.get",
@@ -591,7 +687,7 @@ class TestWorkflowValidatorCreate(TestCase):
                 ],
                 "logicType": "any",
                 "conditions": [],
-                "organizationId": self.organization.id,
+                "organizationId": str(self.organization.id),
             }
         ]
 
@@ -627,7 +723,7 @@ class TestWorkflowValidatorCreate(TestCase):
                 ],
                 "logicType": "any",
                 "conditions": [],
-                "organizationId": self.organization.id,
+                "organizationId": str(self.organization.id),
             }
         ]
 
@@ -650,7 +746,7 @@ class TestWorkflowValidatorCreate(TestCase):
         assert action_group.action.type == Action.Type.SLACK
         assert action_group.condition_group.logic_type == "any"
 
-    def test_create__exceeds_workflow_limit(self) -> None:
+    def test_create_enforces_alert_limit_option(self) -> None:
         REGULAR_LIMIT = 2
         with self.options({"workflow_engine.max_workflows_per_org": REGULAR_LIMIT}):
             # Create first workflow - should succeed
@@ -674,13 +770,15 @@ class TestWorkflowValidatorCreate(TestCase):
                 validator.create(validator.validated_data)
             assert excinfo.value.detail == [
                 ErrorDetail(
-                    string=f"You may not exceed {REGULAR_LIMIT} workflows per organization.",
+                    string=f"You may not exceed {REGULAR_LIMIT} alert workflows per organization.",
                     code="invalid",
                 )
             ]
 
     @mock.patch("sentry.workflow_engine.endpoints.validators.base.workflow.log_alerting_quota_hit")
-    def test_create__exceeds_workflow_limit_calls_log(self, mock_log: mock.MagicMock) -> None:
+    def test_create_logs_when_workflow_creation_limit_is_hit(
+        self, mock_log: mock.MagicMock
+    ) -> None:
         with self.options({"workflow_engine.max_workflows_per_org": 0}):
             validator = WorkflowValidator(data=self.valid_data, context=self.context)
             validator.is_valid(raise_exception=True)
@@ -688,7 +786,7 @@ class TestWorkflowValidatorCreate(TestCase):
                 validator.create(validator.validated_data)
         mock_log.assert_called_once()
 
-    def test_create__exceeds_more_workflow_limit(self) -> None:
+    def test_create_enforces_higher_alert_limit_with_more_workflows_feature(self) -> None:
         REGULAR_LIMIT = 2
         MORE_LIMIT = 4
         with self.options(
@@ -714,7 +812,7 @@ class TestWorkflowValidatorCreate(TestCase):
                 validator.create(validator.validated_data)
             assert excinfo.value.detail == [
                 ErrorDetail(
-                    string=f"You may not exceed {REGULAR_LIMIT} workflows per organization.",
+                    string=f"You may not exceed {REGULAR_LIMIT} alert workflows per organization.",
                     code="invalid",
                 )
             ]
@@ -737,10 +835,80 @@ class TestWorkflowValidatorCreate(TestCase):
                     validator.create(validator.validated_data)
                 assert excinfo.value.detail == [
                     ErrorDetail(
-                        string=f"You may not exceed {MORE_LIMIT} workflows per organization.",
+                        string=f"You may not exceed {MORE_LIMIT} alert workflows per organization.",
                         code="invalid",
                     )
                 ]
+
+    def test_create_enforces_integer_creation_limit(self) -> None:
+        with override_workflow_creation_limit(WorkflowType.ALERT, 1):
+            validator = WorkflowValidator(data=self.valid_data, context=self.context)
+
+            validator.is_valid(raise_exception=True)
+
+            workflow = validator.create(validator.validated_data)
+
+            assert workflow.id is not None
+
+            validator = WorkflowValidator(data=self.valid_data, context=self.context)
+
+            validator.is_valid(raise_exception=True)
+
+            with pytest.raises(ValidationError) as excinfo:
+                validator.create(validator.validated_data)
+
+        assert excinfo.value.detail == [
+            ErrorDetail(
+                string="You may not exceed 1 alert workflows per organization.",
+                code="invalid",
+            )
+        ]
+
+    def test_create_succeeds_with_no_workflow_creation_limit(self) -> None:
+        self.create_workflow(organization=self.organization)
+
+        validator = WorkflowValidator(data=self.valid_data, context=self.context)
+
+        validator.is_valid(raise_exception=True)
+
+        with override_workflow_creation_limit(WorkflowType.ALERT, NoWorkflowCreationLimit()):
+            workflow = validator.create(validator.validated_data)
+
+        assert workflow.id is not None
+
+    def test_create_counts_only_workflows_of_the_created_type(self) -> None:
+        self.create_workflow(organization=self.organization, type=WorkflowType.INBOX)
+
+        inbox_data = {**self.valid_data, "type": WorkflowType.INBOX}
+
+        with (
+            override_workflow_api_availability(
+                WorkflowType.INBOX, WorkflowSettings.DEFAULT_API_AVAILABILITY
+            ),
+            override_workflow_creation_limit(WorkflowType.ALERT, 1),
+            override_workflow_creation_limit(WorkflowType.INBOX, 1),
+        ):
+            alert_validator = WorkflowValidator(data=self.valid_data, context=self.context)
+
+            alert_validator.is_valid(raise_exception=True)
+
+            alert_workflow = alert_validator.create(alert_validator.validated_data)
+
+            inbox_validator = WorkflowValidator(data=inbox_data, context=self.context)
+
+            inbox_validator.is_valid(raise_exception=True)
+
+            with pytest.raises(ValidationError) as excinfo:
+                inbox_validator.create(inbox_validator.validated_data)
+
+        assert alert_workflow.type == WorkflowType.ALERT
+
+        assert excinfo.value.detail == [
+            ErrorDetail(
+                string="You may not exceed 1 inbox workflows per organization.",
+                code="invalid",
+            )
+        ]
 
 
 @mock.patch(
@@ -776,7 +944,7 @@ class TestWorkflowValidatorUpdate(TestCase):
                 ],
                 "logicType": "any",
                 "conditions": [],
-                "organizationId": self.organization.id,
+                "organizationId": str(self.organization.id),
             }
         ]
 
@@ -788,11 +956,11 @@ class TestWorkflowValidatorUpdate(TestCase):
                 "frequency": 30,
             },
             "triggers": {
-                "logicType": "any",
+                "logicType": "any-short",
                 "conditions": [
                     {
-                        "type": Condition.EQUAL,
-                        "comparison": 1,
+                        "type": Condition.FIRST_SEEN_EVENT,
+                        "comparison": True,
                         "condition_result": True,
                     },
                 ],
@@ -828,6 +996,19 @@ class TestWorkflowValidatorUpdate(TestCase):
 
         assert workflow.id == self.workflow.id
         assert workflow.name == "Update Test"
+
+    def test_update_never_writes_type(self, mock_action_validator: mock.MagicMock) -> None:
+        validator = WorkflowValidator(data=self.valid_data, context=self.context)
+
+        assert validator.is_valid() is True
+
+        workflow = validator.update(
+            self.workflow, {**validator.validated_data, "type": WorkflowType.INBOX}
+        )
+
+        workflow.refresh_from_db()
+
+        assert workflow.type == WorkflowType.ALERT
 
     def test_update__remove_trigger_conditions(self, mock_action_validator: mock.MagicMock) -> None:
         assert self.workflow.when_condition_group
@@ -900,7 +1081,7 @@ class TestWorkflowValidatorUpdate(TestCase):
             {
                 "actions": [
                     {
-                        "type": Action.Type.SLACK,
+                        "type": "slack",
                         "config": {
                             "targetIdentifier": "bar",
                             "targetDisplay": "baz",
@@ -912,7 +1093,7 @@ class TestWorkflowValidatorUpdate(TestCase):
                 ],
                 "logicType": "all",
                 "conditions": [],
-                "organizationId": self.organization.id,
+                "organizationId": str(self.organization.id),
             }
         )
 
@@ -981,11 +1162,11 @@ class TestWorkflowValidatorUpdate(TestCase):
 
     def test_update__data_condition(self, mock_action_validator: mock.MagicMock) -> None:
         first_condition = self._get_first_trigger_condition(self.workflow)
-        assert first_condition.comparison == 1
+        assert first_condition.comparison is True
 
         assert self.valid_saved_data["triggers"] is not None
         updated_condition = self.valid_saved_data["triggers"]["conditions"][0]
-        updated_condition["comparison"] = 2
+        updated_condition["comparison"] = False
         self.valid_saved_data["triggers"]["conditions"][0] = updated_condition
 
         validator = WorkflowValidator(data=self.valid_saved_data, context=self.context)
@@ -1001,9 +1182,9 @@ class TestWorkflowValidatorUpdate(TestCase):
         assert self.workflow.when_condition_group
         assert self.workflow.when_condition_group.conditions.count() == 1
         dc = self.workflow.when_condition_group.conditions.create(
-            type=Condition.EQUAL,
-            comparison=2,
-            condition_result=False,
+            type=Condition.REGRESSION_EVENT,
+            comparison=True,
+            condition_result=True,
         )
         assert self.workflow.when_condition_group.conditions.count() == 2
         serializer = WorkflowSerializer()
@@ -1066,7 +1247,7 @@ class TestWorkflowValidatorUpdate(TestCase):
         self.valid_saved_data["actionFilters"][0]["actions"] = [
             {
                 "id": str(action.id),
-                "type": Action.Type.EMAIL,
+                "type": "email",
                 "config": {
                     "targetIdentifier": str(self.user.id),
                     "targetType": "user",

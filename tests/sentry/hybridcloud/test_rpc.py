@@ -2,8 +2,10 @@ from __future__ import annotations
 
 from typing import Any
 from unittest import mock
+from uuid import uuid4
 
 import pytest
+import requests
 import responses
 from django.conf import settings
 from django.db import router
@@ -11,10 +13,15 @@ from django.test import override_settings
 
 from sentry import options
 from sentry.auth.services.auth import AuthService
+from sentry.hybridcloud.rpc.circuit_breaker import RpcCircuitBreaker, RpcCircuitBreakerState
 from sentry.hybridcloud.rpc.service import (
     RpcAuthenticationSetupException,
+    RpcCircuitBreakerOpenException,
     RpcDisabledException,
+    RpcRemoteException,
     RpcResponseException,
+    _connections,
+    _get_connection,
     _RemoteSiloCall,
     dispatch_remote_call,
     dispatch_to_local_service,
@@ -36,6 +43,7 @@ from sentry.types.cell import Cell
 from sentry.users.services.user import RpcUser
 from sentry.users.services.user.serial import serialize_rpc_user
 from sentry.utils import json
+from sentry.utils.circuit_breaker2 import CircuitBreaker, CircuitBreakerState
 
 _CELLS = [Cell("north_america", 1, "http://na.sentry.io"), Cell("europe", 2, "http://eu.sentry.io")]
 
@@ -335,3 +343,406 @@ class DispatchRemoteCallTest(TestCase):
         timeout_override_setting = {"organization_service.some_other_method": 20}
         with override_options({"hybridcloud.rpc.method_retry_overrides": timeout_override_setting}):
             assert test_class.get_method_retry_count() == default_value
+
+
+class GetConnectionTest(TestCase):
+    US = "http://us.example"
+    DE = "http://de.example"
+
+    def setUp(self) -> None:
+        super().setUp()
+        _connections.lookup = {}
+
+    def tearDown(self) -> None:
+        _connections.lookup = {}
+        super().tearDown()
+
+    def _session(self, retry_count: int, destination: str) -> Any:
+        return _get_connection(retry_count, destination)[0]
+
+    @mock.patch("sentry.hybridcloud.rpc.service.time.monotonic")
+    def test_reuses_session_when_disabled(self, mock_monotonic: mock.MagicMock) -> None:
+        mock_monotonic.return_value = 1000.0
+        first = self._session(5, self.US)
+
+        mock_monotonic.return_value = 1_000_000.0
+        assert self._session(5, self.US) is first
+
+    @mock.patch("sentry.hybridcloud.rpc.service.time.monotonic")
+    def test_reports_idle_seconds(self, mock_monotonic: mock.MagicMock) -> None:
+        mock_monotonic.return_value = 1000.0
+        assert _get_connection(5, self.US)[1] is None
+
+        mock_monotonic.return_value = 1042.0
+        assert _get_connection(5, self.US)[1] == 42.0
+
+    @override_options({"hybridcloud.rpc.connection_max_idle_seconds": 300})
+    @mock.patch("sentry.hybridcloud.rpc.service.time.monotonic")
+    def test_reuses_session_within_idle_limit(self, mock_monotonic: mock.MagicMock) -> None:
+        mock_monotonic.return_value = 1000.0
+        first = self._session(5, self.US)
+
+        # Each use refreshes the idle clock, so steady traffic keeps the session.
+        mock_monotonic.return_value = 1250.0
+        assert self._session(5, self.US) is first
+        mock_monotonic.return_value = 1500.0
+        assert self._session(5, self.US) is first
+
+    @override_options({"hybridcloud.rpc.connection_max_idle_seconds": 300})
+    @mock.patch("sentry.hybridcloud.rpc.service.metrics.incr")
+    @mock.patch("sentry.hybridcloud.rpc.service.time.monotonic")
+    def test_replaces_idle_session(
+        self, mock_monotonic: mock.MagicMock, mock_incr: mock.MagicMock
+    ) -> None:
+        mock_monotonic.return_value = 1000.0
+        first = self._session(5, self.US)
+
+        mock_monotonic.return_value = 1301.0
+        with mock.patch.object(first, "close") as mock_close:
+            second, idle = _get_connection(5, self.US)
+
+        assert second is not first
+        assert idle == 301.0
+        mock_close.assert_called_once_with()
+        mock_incr.assert_called_once_with("hybrid_cloud.dispatch_rpc.idle_session_reset")
+        assert self._session(5, self.US) is second
+
+    @override_options({"hybridcloud.rpc.connection_max_idle_seconds": 300})
+    @mock.patch("sentry.hybridcloud.rpc.service.time.monotonic")
+    def test_idle_limit_is_per_retry_count(self, mock_monotonic: mock.MagicMock) -> None:
+        mock_monotonic.return_value = 1000.0
+        five = self._session(5, self.US)
+        two = self._session(2, self.US)
+        assert five is not two
+
+        # Only the retry-count-2 session stays in use.
+        mock_monotonic.return_value = 1200.0
+        assert self._session(2, self.US) is two
+        mock_monotonic.return_value = 1400.0
+        assert self._session(2, self.US) is two
+        assert self._session(5, self.US) is not five
+
+    @override_options({"hybridcloud.rpc.connection_max_idle_seconds": 300})
+    @mock.patch("sentry.hybridcloud.rpc.service.time.monotonic")
+    def test_idle_limit_is_per_destination(self, mock_monotonic: mock.MagicMock) -> None:
+        mock_monotonic.return_value = 1000.0
+        us = self._session(5, self.US)
+        de = self._session(5, self.DE)
+        assert us is not de
+
+        # Steady US traffic must not keep the idle DE session alive.
+        mock_monotonic.return_value = 1200.0
+        assert self._session(5, self.US) is us
+        mock_monotonic.return_value = 1400.0
+        assert self._session(5, self.US) is us
+        assert self._session(5, self.DE) is not de
+
+    @responses.activate
+    @mock.patch("sentry.hybridcloud.rpc.service.time.monotonic")
+    def test_fire_request_records_idle_and_retries_on_span(
+        self, mock_monotonic: mock.MagicMock
+    ) -> None:
+        call = _RemoteSiloCall(
+            service_name="organization",
+            method_name="get_organization_by_id",
+            cell=None,
+            serial_arguments={},
+        )
+        responses.add(responses.POST, call.address + call.path, body="{}")
+        span = mock.MagicMock()
+
+        mock_monotonic.return_value = 1000.0
+        call._fire_request({}, b"{}", span)
+        span.set_attribute.assert_has_calls(
+            [mock.call("rpc.retries", 0), mock.call("rpc.outcome", "success")]
+        )
+
+        span.reset_mock()
+        mock_monotonic.return_value = 1012.5
+        call._fire_request({}, b"{}", span)
+        span.set_attribute.assert_has_calls(
+            [
+                mock.call("rpc.session_idle_seconds", 12.5),
+                mock.call("rpc.retries", 0),
+                mock.call("rpc.outcome", "success"),
+            ]
+        )
+
+    @responses.activate
+    @mock.patch("sentry.hybridcloud.rpc.service.time.monotonic")
+    def test_fire_request_records_idle_and_outcome_on_failure(
+        self, mock_monotonic: mock.MagicMock
+    ) -> None:
+        call = _RemoteSiloCall(
+            service_name="organization",
+            method_name="get_organization_by_id",
+            cell=None,
+            serial_arguments={},
+        )
+        responses.add(responses.POST, call.address + call.path, body="{}")
+        responses.add(
+            responses.POST,
+            call.address + call.path,
+            body=requests.exceptions.ConnectionError("dropped"),
+        )
+        span = mock.MagicMock()
+
+        mock_monotonic.return_value = 1000.0
+        call._fire_request({}, b"{}", span)
+
+        span.reset_mock()
+        mock_monotonic.return_value = 1030.0
+        with pytest.raises(RpcRemoteException):
+            call._fire_request({}, b"{}", span)
+        span.set_attribute.assert_has_calls(
+            [
+                mock.call("rpc.session_idle_seconds", 30.0),
+                mock.call("rpc.outcome", "connectionerror"),
+            ]
+        )
+
+
+_BREAKER_CONFIG = {
+    "error_limit_window": 60,
+    "broken_state_duration": 30,
+    "threshold": 0.5,
+    "floor": 2,
+}
+
+
+@no_silo_test
+class RpcCircuitBreakerTest(TestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        # Unique cell names keep breaker state in redis from leaking between tests.
+        suffix = uuid4().hex[:8]
+        self.failing_cell = Cell(f"failing-{suffix}", 1, "http://failing.sentry.io")
+        self.healthy_cell = Cell(f"healthy-{suffix}", 2, "http://healthy.sentry.io")
+
+    def _add_response(self, cell: Cell, **kwargs: Any) -> None:
+        responses.add(
+            responses.POST,
+            f"{cell.address}/api/0/internal/rpc/user/get_first_superuser/",
+            content_type="json",
+            **kwargs,
+        )
+
+    def _call(self, cell: Cell) -> Any:
+        with override_settings(SILO_MODE=SiloMode.CONTROL):
+            return dispatch_remote_call(cell, "user", "get_first_superuser", {})
+
+    def _fail_calls(self, cell: Cell, count: int, status: int = 504) -> None:
+        self._add_response(cell, status=status, body=json.dumps({"detail": "unavailable"}))
+        for _ in range(count):
+            with pytest.raises(RpcRemoteException):
+                self._call(cell)
+
+    @responses.activate
+    @override_options(
+        {
+            "hybridcloud.rpc.circuit-breaker.enabled": True,
+            "hybridcloud.rpc.circuit-breaker.enforce": True,
+            "hybridcloud.rpc.circuit-breaker.config": _BREAKER_CONFIG,
+        }
+    )
+    def test_open_breaker_rejects_only_its_destination(self) -> None:
+        with override_cells([self.failing_cell, self.healthy_cell]):
+            self._fail_calls(self.failing_cell, 2)
+            sent_before = len(responses.calls)
+
+            with pytest.raises(RpcCircuitBreakerOpenException):
+                self._call(self.failing_cell)
+            assert len(responses.calls) == sent_before
+
+            serial = serialize_rpc_user(self.create_user())
+            self._add_response(
+                self.healthy_cell, body=json.dumps({"meta": {}, "value": serial.dict()})
+            )
+            assert self._call(self.healthy_cell) == serial
+
+    @responses.activate
+    @override_options(
+        {
+            "hybridcloud.rpc.circuit-breaker.enabled": True,
+            "hybridcloud.rpc.circuit-breaker.config": _BREAKER_CONFIG,
+        }
+    )
+    @mock.patch("sentry.hybridcloud.rpc.circuit_breaker.metrics.incr")
+    def test_log_only_mode_still_sends(self, mock_incr: mock.MagicMock) -> None:
+        with override_cells([self.failing_cell]):
+            self._fail_calls(self.failing_cell, 2)
+            sent_before = len(responses.calls)
+
+            with pytest.raises(RpcRemoteException) as excinfo:
+                self._call(self.failing_cell)
+
+            assert not isinstance(excinfo.value, RpcCircuitBreakerOpenException)
+            assert len(responses.calls) == sent_before + 1
+            mock_incr.assert_any_call(
+                "hybrid_cloud.dispatch_rpc.circuit_breaker.rejected", tags=mock.ANY
+            )
+
+    @responses.activate
+    @override_options(
+        {
+            "hybridcloud.rpc.circuit-breaker.enabled": True,
+            "hybridcloud.rpc.circuit-breaker.enforce": True,
+            "hybridcloud.rpc.circuit-breaker.config": _BREAKER_CONFIG,
+            "hybridcloud.rpc.circuit-breaker.slow-call-seconds": 0.0,
+        }
+    )
+    def test_slow_calls_count_as_failures(self) -> None:
+        with override_cells([self.failing_cell]):
+            serial = serialize_rpc_user(self.create_user())
+            self._add_response(
+                self.failing_cell, body=json.dumps({"meta": {}, "value": serial.dict()})
+            )
+            self._call(self.failing_cell)
+            self._call(self.failing_cell)
+
+            with pytest.raises(RpcCircuitBreakerOpenException):
+                self._call(self.failing_cell)
+
+    @responses.activate
+    @override_options(
+        {
+            "hybridcloud.rpc.circuit-breaker.enabled": True,
+            "hybridcloud.rpc.circuit-breaker.enforce": True,
+            "hybridcloud.rpc.circuit-breaker.config": _BREAKER_CONFIG,
+        }
+    )
+    def test_plain_500s_do_not_trip(self) -> None:
+        with override_cells([self.failing_cell]):
+            self._fail_calls(self.failing_cell, 5, status=500)
+
+            with pytest.raises(RpcRemoteException) as excinfo:
+                self._call(self.failing_cell)
+            assert not isinstance(excinfo.value, RpcCircuitBreakerOpenException)
+
+    @responses.activate
+    def test_force_open_rejects_listed_destination_only(self) -> None:
+        # Works as a manual switch even when the breaker itself is off.
+        with (
+            override_cells([self.failing_cell, self.healthy_cell]),
+            override_options(
+                {
+                    "hybridcloud.rpc.circuit-breaker.force-open-destinations": [
+                        self.failing_cell.name
+                    ]
+                }
+            ),
+        ):
+            self._add_response(self.failing_cell, body="")
+            with pytest.raises(RpcCircuitBreakerOpenException):
+                self._call(self.failing_cell)
+            assert len(responses.calls) == 0
+
+            serial = serialize_rpc_user(self.create_user())
+            self._add_response(
+                self.healthy_cell, body=json.dumps({"meta": {}, "value": serial.dict()})
+            )
+            assert self._call(self.healthy_cell) == serial
+
+    @responses.activate
+    @mock.patch("sentry.hybridcloud.rpc.circuit_breaker.traces.get_current_span")
+    def test_rejection_is_tagged_on_span(self, mock_get_span: mock.MagicMock) -> None:
+        with (
+            override_cells([self.failing_cell]),
+            override_options(
+                {
+                    "hybridcloud.rpc.circuit-breaker.force-open-destinations": [
+                        self.failing_cell.name
+                    ]
+                }
+            ),
+        ):
+            with pytest.raises(RpcCircuitBreakerOpenException):
+                self._call(self.failing_cell)
+
+        span = mock_get_span.return_value
+        span.set_attribute.assert_any_call("circuit_breaker.rejected", "forced")
+        span.set_attribute.assert_any_call("circuit_breaker.destination", self.failing_cell.name)
+
+    @responses.activate
+    @override_options(
+        {
+            "hybridcloud.rpc.circuit-breaker.enabled": True,
+            "hybridcloud.rpc.circuit-breaker.enforce": True,
+            "hybridcloud.rpc.circuit-breaker.config": _BREAKER_CONFIG,
+        }
+    )
+    @mock.patch("sentry.hybridcloud.rpc.circuit_breaker.metrics.incr")
+    def test_breaker_errors_are_counted_and_do_not_fail_the_call(
+        self, mock_incr: mock.MagicMock
+    ) -> None:
+        with (
+            override_cells([self.failing_cell]),
+            mock.patch.object(CircuitBreaker, "should_allow_request", side_effect=Exception),
+            mock.patch.object(CircuitBreaker, "record_success", side_effect=Exception),
+        ):
+            serial = serialize_rpc_user(self.create_user())
+            self._add_response(
+                self.failing_cell, body=json.dumps({"meta": {}, "value": serial.dict()})
+            )
+            assert self._call(self.failing_cell) == serial
+
+        error_kinds = [
+            call.kwargs["tags"]["kind"]
+            for call in mock_incr.call_args_list
+            if call.args[0] == "hybrid_cloud.dispatch_rpc.circuit_breaker.error"
+        ]
+        assert error_kinds == ["check", "record"]
+
+    @responses.activate
+    @override_options(
+        {
+            "hybridcloud.rpc.circuit-breaker.enabled": True,
+            "hybridcloud.rpc.circuit-breaker.config": ["not", "a", "dict"],
+        }
+    )
+    @mock.patch("sentry.hybridcloud.rpc.circuit_breaker.metrics.incr")
+    def test_invalid_config_does_not_fail_the_call(self, mock_incr: mock.MagicMock) -> None:
+        with override_cells([self.failing_cell]):
+            serial = serialize_rpc_user(self.create_user())
+            self._add_response(
+                self.failing_cell, body=json.dumps({"meta": {}, "value": serial.dict()})
+            )
+            assert self._call(self.failing_cell) == serial
+
+        error_kinds = [
+            call.kwargs["tags"]["kind"]
+            for call in mock_incr.call_args_list
+            if call.args[0] == "hybrid_cloud.dispatch_rpc.circuit_breaker.error"
+        ]
+        assert error_kinds == ["config"]
+
+    @responses.activate
+    @mock.patch("sentry.utils.circuit_breaker2.CircuitBreaker.__init__")
+    def test_disabled_by_default(self, mock_init: mock.MagicMock) -> None:
+        with override_cells([self.failing_cell]):
+            self._fail_calls(self.failing_cell, 3)
+        assert not mock_init.called
+
+    def test_state_disabled(self) -> None:
+        assert RpcCircuitBreaker(self.failing_cell.name, {}).state() is None
+
+    @override_options(
+        {
+            "hybridcloud.rpc.circuit-breaker.enabled": True,
+            "hybridcloud.rpc.circuit-breaker.config": _BREAKER_CONFIG,
+        }
+    )
+    def test_state(self) -> None:
+        breaker = RpcCircuitBreaker(self.failing_cell.name, {})
+        assert breaker.state() == RpcCircuitBreakerState(CircuitBreakerState.OK, None, 0, 0)
+
+        breaker.record_response(200, 0.1)
+        breaker.record_failure()
+        assert breaker.state() == RpcCircuitBreakerState(CircuitBreakerState.OK, None, 1, 2)
+
+        breaker.record_failure()
+        state = breaker.state()
+        assert state is not None
+        assert state.state == CircuitBreakerState.BROKEN
+        assert state.seconds_left is not None and 0 < state.seconds_left <= 30
+        assert (state.error_count, state.total_requests) == (None, None)

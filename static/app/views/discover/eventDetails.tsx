@@ -1,7 +1,8 @@
 import {useEffect} from 'react';
-import styled from '@emotion/styled';
+import {useQuery} from '@tanstack/react-query';
 
 import {Alert} from '@sentry/scraps/alert';
+import {Flex} from '@sentry/scraps/layout';
 
 import {NotFound} from 'sentry/components/errors/notFound';
 import {getEventTimestampInSeconds} from 'sentry/components/events/interfaces/utils';
@@ -10,8 +11,8 @@ import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
 import {t} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
-import {getApiUrl} from 'sentry/utils/api/getApiUrl';
-import {useApiQuery} from 'sentry/utils/queryClient';
+import {apiOptions} from 'sentry/utils/api/apiOptions';
+import {RequestError} from 'sentry/utils/requestError/requestError';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -31,20 +32,18 @@ export default function EventDetails() {
     data: event,
     isPending,
     error,
-  } = useApiQuery<Event>(
-    [
-      getApiUrl(
-        '/organizations/$organizationIdOrSlug/events/$projectIdOrSlug:$eventId/',
-        {
-          path: {
-            organizationIdOrSlug: organization.slug,
-            projectIdOrSlug: projectSlug!,
-            eventId: eventId!,
-          },
-        }
-      ),
-    ],
-    {staleTime: 2 * 60 * 1000} // 2 minutes in milliseonds
+  } = useQuery(
+    apiOptions.as<Event>()(
+      '/organizations/$organizationIdOrSlug/events/$projectIdOrSlug:$eventId/',
+      {
+        path: {
+          organizationIdOrSlug: organization.slug,
+          projectIdOrSlug: projectSlug!,
+          eventId: eventId!,
+        },
+        staleTime: 2 * 60 * 1000,
+      }
+    )
   );
 
   useEffect(() => {
@@ -77,8 +76,8 @@ export default function EventDetails() {
   }, [event, organization, datetimeSelection, location, navigate]);
 
   if (error) {
-    const notFound = error.status === 404;
-    const permissionDenied = error.status === 403;
+    const notFound = error instanceof RequestError && error.status === 404;
+    const permissionDenied = error instanceof RequestError && error.status === 403;
 
     if (notFound) {
       return <NotFound />;
@@ -102,9 +101,9 @@ export default function EventDetails() {
     (!isPending && event) // Prevents flash of loading error below once event is loaded successfully
   ) {
     return (
-      <LoadingWrapper>
+      <Flex justify="center" align="center" margin="auto" height="100%">
         <LoadingIndicator />
-      </LoadingWrapper>
+      </Flex>
     );
   }
 
@@ -112,11 +111,3 @@ export default function EventDetails() {
   // we haven't been able to re-route to the correct page
   return <LoadingError message={t('Failed to load the details for the event')} />;
 }
-
-const LoadingWrapper = styled('div')`
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  margin: auto;
-  height: 100%;
-`;

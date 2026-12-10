@@ -2,6 +2,7 @@ import {useCallback, useMemo, useRef} from 'react';
 
 import {Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
+import {TABLE_HEADER_ROW_HEIGHT, Table} from '@sentry/scraps/table';
 
 import {Placeholder} from 'sentry/components/placeholder';
 import {JumpButtons} from 'sentry/components/replays/jumpButtons';
@@ -14,10 +15,6 @@ import {GridTable} from 'sentry/components/replays/virtualizedGrid/gridTable';
 import {OverflowHidden} from 'sentry/components/replays/virtualizedGrid/overflowHidden';
 import {SplitPanel} from 'sentry/components/replays/virtualizedGrid/splitPanel';
 import {useDetailsSplit} from 'sentry/components/replays/virtualizedGrid/useDetailsSplit';
-import {
-  SIMPLE_TABLE_HEADER_ROW_HEIGHT,
-  SimpleTable,
-} from 'sentry/components/tables/simpleTable';
 import {t, tct} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {useCrumbHandlers} from 'sentry/utils/replays/hooks/useCrumbHandlers';
@@ -26,15 +23,6 @@ import {useCurrentHoverTime} from 'sentry/utils/replays/playback/providers/useCu
 import {getFrameMethod, getFrameStatus} from 'sentry/utils/replays/resourceFrame';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {FilterLoadingIndicator} from 'sentry/views/explore/replays/detail/filterLoadingIndicator';
-import {NetworkDetails} from 'sentry/views/explore/replays/detail/network/details';
-import {NetworkFilters} from 'sentry/views/explore/replays/detail/network/networkFilters';
-import {
-  NetworkHeaderCell,
-  TABLE_COLUMNS,
-} from 'sentry/views/explore/replays/detail/network/networkHeaderCell';
-import {NetworkTableCell} from 'sentry/views/explore/replays/detail/network/networkTableCell';
-import {useNetworkFilters} from 'sentry/views/explore/replays/detail/network/useNetworkFilters';
-import {useSortNetwork} from 'sentry/views/explore/replays/detail/network/useSortNetwork';
 import {NoRowRenderer} from 'sentry/views/explore/replays/detail/noRowRenderer';
 import {useVirtualizedGrid} from 'sentry/views/explore/replays/detail/useVirtualizedGrid';
 import {VirtualTable} from 'sentry/views/explore/replays/detail/virtualizedTableLayout';
@@ -42,6 +30,13 @@ import {
   getTimelineRowClassName,
   getVisibleRangeFromVirtualRows,
 } from 'sentry/views/explore/replays/detail/virtualizedTableUtils';
+
+import {NetworkDetails} from './details';
+import {NetworkFilters} from './networkFilters';
+import {NetworkHeaderCell, TABLE_COLUMNS} from './networkHeaderCell';
+import {NetworkTableCell} from './networkTableCell';
+import {useNetworkFilters} from './useNetworkFilters';
+import {useSortNetwork} from './useSortNetwork';
 
 const BODY_HEIGHT = 25;
 const RESIZEABLE_HANDLE_HEIGHT = 90;
@@ -163,8 +158,8 @@ export function NetworkList() {
                 ref={scrollContainerRef}
                 scrollable
               >
-                <SimpleTable.Head sticky>
-                  <SimpleTable.HeaderRow>
+                <Table.Head sticky>
+                  <Table.HeaderRow>
                     {TABLE_COLUMNS.map((_, columnIndex) => (
                       <NetworkHeaderCell
                         key={columnIndex}
@@ -173,11 +168,11 @@ export function NetworkList() {
                         sortConfig={sortConfig}
                       />
                     ))}
-                  </SimpleTable.HeaderRow>
-                </SimpleTable.Head>
+                  </Table.HeaderRow>
+                </Table.Head>
                 {items.length === 0 ? (
-                  <SimpleTable.Body>
-                    <SimpleTable.Empty>
+                  <Table.Body>
+                    <Table.Empty>
                       <NoRowRenderer
                         unfilteredItems={networkFrames}
                         clearSearchTerm={clearSearchTerm}
@@ -196,10 +191,10 @@ export function NetworkList() {
                             )
                           : t('No network requests recorded')}
                       </NoRowRenderer>
-                    </SimpleTable.Empty>
-                  </SimpleTable.Body>
+                    </Table.Empty>
+                  </Table.Body>
                 ) : (
-                  <SimpleTable.Body style={{paddingBottom, paddingTop}}>
+                  <Table.Body style={{paddingBottom, paddingTop}}>
                     {virtualRows.map(virtualRow => {
                       const network = items[virtualRow.index];
                       if (!network) {
@@ -248,14 +243,14 @@ export function NetworkList() {
                         </VirtualTable.BodyRow>
                       );
                     })}
-                  </SimpleTable.Body>
+                  </Table.Body>
                 )}
               </VirtualTable.Table>
               {sortConfig.by === 'startTimestamp' && items.length ? (
                 <JumpButtons
                   jump={showJumpUpButton ? 'up' : showJumpDownButton ? 'down' : undefined}
                   onClick={onClickToJump}
-                  tableHeaderHeight={SIMPLE_TABLE_HEADER_ROW_HEIGHT.compressed}
+                  tableHeaderHeight={TABLE_HEADER_ROW_HEIGHT.compressed}
                 />
               ) : null}
             </OverflowHidden>

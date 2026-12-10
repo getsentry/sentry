@@ -10,7 +10,6 @@ import {IconPlay} from '@sentry/icons/play';
 import {IconProject} from '@sentry/icons/project';
 import {IconReleases} from '@sentry/icons/releases';
 import {IconSeer} from '@sentry/icons/seer';
-import {IconSettings} from '@sentry/icons/settings';
 import {IconSiren} from '@sentry/icons/siren';
 import {IconStack} from '@sentry/icons/stack';
 import {IconTag} from '@sentry/icons/tag';
@@ -23,24 +22,20 @@ import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import {replaceRouterParams} from 'sentry/utils/replaceRouterParams';
-import {getNavigationConfiguration} from 'sentry/views/settings/project/navigationConfiguration';
+import {getSettingsScopeIcon} from 'sentry/views/settings/settingsScope';
 import type {NavigationGroupProps, NavigationItem} from 'sentry/views/settings/types';
 
+import {getNavigationConfiguration} from './navigationConfiguration';
+
 type ProjectSettingsCommandPaletteEntry = {
-  display: {
-    label: string;
-    icon?: ReactNode;
-  };
+  display: {label: string; icon?: ReactNode};
   keywords: string[];
   to: string;
 };
 
 type ProjectSettingsCommandPaletteGroup = {
   items: Array<{
-    display: {
-      label: string;
-      icon?: ReactNode;
-    };
+    display: {label: string; icon?: ReactNode};
     keywords: string[];
     to: string;
   }>;
@@ -55,7 +50,7 @@ type ProjectSettingsCommandPaletteSection = {
 };
 
 export const PROJECT_SETTINGS_ICONS: Record<string, ReactNode> = {
-  '': <IconSettings />,
+  '': getSettingsScopeIcon('project'),
   'alerts/': <IconSiren />,
   'debug-symbols/': <IconFile />,
   'environments/': <IconGlobe />,
@@ -135,10 +130,7 @@ export function getProjectSettingsCommandPaletteSections({
           .map(item => {
             const suffix = item.path.replace('/settings/:orgId/projects/:projectId/', '');
             return {
-              display: {
-                label: item.title,
-                icon: PROJECT_SETTINGS_ICONS[suffix],
-              },
+              display: {label: item.title, icon: PROJECT_SETTINGS_ICONS[suffix]},
               keywords: [
                 section.name,
                 'project settings',

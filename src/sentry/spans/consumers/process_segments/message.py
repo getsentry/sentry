@@ -46,7 +46,11 @@ from sentry.models.releaseprojectenvironment import ReleaseProjectEnvironment
 from sentry.receivers.features import record_generic_event_processed
 from sentry.receivers.onboarding import record_release_received
 from sentry.releases.auto_creation import should_auto_create_releases
-from sentry.signals import first_insight_span_received, first_transaction_received
+from sentry.signals import (
+    first_ai_conversation_received,
+    first_insight_span_received,
+    first_transaction_received,
+)
 from sentry.spans.consumers.process_segments.enrichment import TreeEnricher, compute_breakdowns
 from sentry.spans.consumers.process_segments.shim import build_shim_event_data, make_compatible
 from sentry.spans.consumers.process_segments.types import CompatibleSpan, attribute_value
@@ -57,7 +61,7 @@ from sentry.utils.last_seen import LAST_SEEN_INTERVAL_SECONDS
 from sentry.utils.local_cache import LRUCache, SizedKeyCache, ThreadSafeCache
 from sentry.utils.outcomes import Outcome, OutcomeAggregator
 from sentry.utils.projectflags import set_project_flag_and_signal
-from sentry.utils.safe import strict_trim
+from sentry.utils.safe import get_json_bytes, strict_trim
 from sentry.utils.strings import truncatechars
 
 logger = logging.getLogger(__name__)
@@ -74,6 +78,8 @@ MAX_SPAN_DATA_VALUE_LENGTH = 500
 MAX_EVIDENCE_VALUE_LENGTH = 500
 MAX_EVIDENCE_LIST_ITEMS = 100
 MAX_OCCURRENCE_TAGS_BYTES = 16_384
+MAX_OCCURRENCE_EXTRA_BYTES = 16_384
+MAX_OCCURRENCE_BREADCRUMBS_BYTES = 16_384
 
 # The `evidence_data` values we actually use for issue details and Seer - all others are dropped
 # when we produce the occurrence
@@ -132,7 +138,10 @@ def _process_segment(
         return []
 
     # Always attempt title generation, even when enrichment is skipped below.
-    spawn_conversation_title_generation(unprocessed_spans, project)
+    try:
+        spawn_conversation_title_generation(unprocessed_spans, project)
+    except Exception:
+        logger.exception("spans.process_segments.title_generation.error")
 
     if skip_enrichment:
         return [make_compatible(span) for span in unprocessed_spans]
@@ -327,7 +336,7 @@ def _create_models(
 
     with metrics.timer("spans.consumers.process_segments.create_models.record_release"):
         # Record the release for dynamic sampling
-        record_latest_release(project, release, environment)
+        record_latest_release(project, release, environment_name)
 
         # Record onboarding signals
         record_release_received(project, release.version)
@@ -546,6 +555,52 @@ def _trim_event_data_for_occurrence(event_data: dict[str, Any]) -> None:
                 extra={"initial_count": initial_tag_count, "final_count": final_tag_count},
             )
 
+    if "breadcrumbs" in event_data and event_data["breadcrumbs"].get("values"):
+        all_breadcrumbs = event_data["breadcrumbs"]["values"]
+        initial_breadcrumb_count = len(all_breadcrumbs)
+
+        trimmed_breadcrumbs = strict_trim(
+            event_data["breadcrumbs"], MAX_OCCURRENCE_BREADCRUMBS_BYTES
+        ).get("values", [])
+
+        if trimmed_breadcrumbs:
+            # If trimming has altered key fields in the last included breadcrumb, it can cause UI
+            # elements to break and/or the overall event data to fail schema validation. To avoid
+            # this, check for changes in those fields and remove the breadcrumb entirely if trimming
+            # has made it invalid.
+            last_breadcrumb_index = len(trimmed_breadcrumbs) - 1
+            last_breadcrumb = trimmed_breadcrumbs[last_breadcrumb_index]
+            last_breadcrumb_orig_value = all_breadcrumbs[last_breadcrumb_index]
+            for field in ["event_id", "level", "timestamp"]:
+                if last_breadcrumb.get(field) != last_breadcrumb_orig_value.get(field):
+                    trimmed_breadcrumbs.pop()
+                    break
+
+        event_data["breadcrumbs"]["values"] = trimmed_breadcrumbs
+
+        final_breadcrumb_count = len(trimmed_breadcrumbs)
+        if final_breadcrumb_count < initial_breadcrumb_count:
+            logger.info(
+                "issue_detection.shim.breadcrumbs_dropped",
+                extra={
+                    "initial_count": initial_breadcrumb_count,
+                    "final_count": final_breadcrumb_count,
+                },
+            )
+
+    if "extra" in event_data:
+        initial_extra_size = get_json_bytes(event_data["extra"])
+
+        event_data["extra"] = strict_trim(event_data["extra"], MAX_OCCURRENCE_EXTRA_BYTES)
+
+        # Unlike with tags and breadcrumbs above, `extra` is arbitrarily nested, so it doesn't make
+        # sense to use count as a before and after
+        if initial_extra_size > MAX_OCCURRENCE_EXTRA_BYTES:
+            logger.info(
+                "issue_detection.shim.extra_trimmed",
+                extra={"initial_size": initial_extra_size},
+            )
+
 
 def _get_evidence_data_for_occurrence(
     problem: PerformanceProblem, spans_by_id: dict[str, Any]
@@ -701,6 +756,8 @@ def _record_signals(
             first_insight_span_received,
             module=module,
         )
+    if any(attribute_value(span, ATTRIBUTE_NAMES.GEN_AI_CONVERSATION_ID) for span in spans):
+        set_project_flag_and_signal(project, "has_ai_conversations", first_ai_conversation_received)
 
 
 @metrics.wraps("spans.consumers.process_segments.record_outcomes")

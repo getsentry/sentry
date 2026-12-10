@@ -1,4 +1,4 @@
-import {Fragment, useMemo} from 'react';
+import {Fragment} from 'react';
 import {css} from '@emotion/react';
 import styled from '@emotion/styled';
 
@@ -9,47 +9,33 @@ import {ErrorBoundary} from 'sentry/components/errorBoundary';
 import * as Layout from 'sentry/components/layouts/thirds';
 import {t, tct} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
-import type {Group, TeamParticipant, UserParticipant} from 'sentry/types/group';
+import type {Group} from 'sentry/types/group';
 import type {Project} from 'sentry/types/project';
 import {DemoTourStep, SharedTourElement} from 'sentry/utils/demoMode/demoTours';
 import {getConfigForIssueType} from 'sentry/utils/issueTypeConfig';
 import {areAiFeaturesAllowed} from 'sentry/utils/seer/areAiFeaturesAllowed';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {useUser} from 'sentry/utils/useUser';
 import {ActivitySection} from 'sentry/views/issueDetails/activitySection';
 import {useIssueDetails} from 'sentry/views/issueDetails/context';
 import {
   IssueDetailsTour,
   IssueDetailsTourContext,
 } from 'sentry/views/issueDetails/issueDetailsTour';
-import {AutofixSection} from 'sentry/views/issueDetails/sidebar/autofixSection';
-import {DetectorSection} from 'sentry/views/issueDetails/sidebar/detectorSection';
-import {ExternalIssueSidebarList} from 'sentry/views/issueDetails/sidebar/externalIssueSidebarList';
-import {FirstLastSeenSection} from 'sentry/views/issueDetails/sidebar/firstLastSeenSection';
-import {MergedIssuesSidebarSection} from 'sentry/views/issueDetails/sidebar/mergedSidebarSection';
-import {PeopleSection} from 'sentry/views/issueDetails/sidebar/peopleSection';
-import {SimilarIssuesSidebarSection} from 'sentry/views/issueDetails/sidebar/similarIssuesSidebarSection';
+
+import {AutofixSection} from './autofixSection';
+import {DetectorSection} from './detectorSection';
+import {ExternalIssueSidebarSection} from './externalIssueSidebarSection';
+import {FirstLastSeenSection} from './firstLastSeenSection';
+import {MergedIssuesSidebarSection} from './mergedSidebarSection';
+import {PeopleSection} from './peopleSection';
+import {SimilarIssuesSidebarSection} from './similarIssuesSidebarSection';
 
 type Props = {group: Group; project: Project; event?: Event};
 
 export function IssueDetailsSidebar({group, event, project}: Props) {
-  const activeUser = useUser();
   const organization = useOrganization();
   const {isSidebarOpen} = useIssueDetails();
 
-  const {userParticipants, teamParticipants, viewers} = useMemo(() => {
-    return {
-      userParticipants: group.participants.filter(
-        (p): p is UserParticipant => p.type === 'user'
-      ),
-      teamParticipants: group.participants.filter(
-        (p): p is TeamParticipant => p.type === 'team'
-      ),
-      viewers: group.seenBy.filter(user => activeUser.id !== user.id),
-    };
-  }, [group, activeUser.id]);
-
-  const showPeopleSection = group.participants.length > 0 || viewers.length > 0;
   const issueTypeConfig = getConfigForIssueType(group, group.project);
   // Mirror groupDetailsLayout's container-query flip (`{zero, '4xl'}`) so sidebar
   // placement resolves against the same query container and flips at the same
@@ -57,8 +43,8 @@ export function IssueDetailsSidebar({group, event, project}: Props) {
   const isBottomSidebar =
     useResponsivePropValue({zero: 'bottom', '4xl': 'side'}) === 'bottom';
   const shouldDisplaySidebar = isSidebarOpen || isBottomSidebar;
-  // Check if Seer (AI features) will be shown - must match SeerSection's logic
-  // SeerSection shows "Seer" title when the issue type supports it AND AI features are allowed
+  // Check if Seer (AI features) will be shown - must match AutofixSection's logic
+  // AutofixSection renders when the issue type supports it AND AI features are allowed
   const hasSeerFeatures =
     areAiFeaturesAllowed(organization) &&
     (issueTypeConfig.issueSummary.enabled || issueTypeConfig.autofix);
@@ -91,7 +77,7 @@ export function IssueDetailsSidebar({group, event, project}: Props) {
       position={isBottomSidebar ? 'top' : 'left-start'}
     >
       {tourProps => (
-        <Side {...tourProps} isBottomSidebar={isBottomSidebar}>
+        <Side {...tourProps} background="primary" isBottomSidebar={isBottomSidebar}>
           <FirstLastSeenSection group={group} event={event} />
           <StyledBreak />
           {showSeerSection && (
@@ -100,18 +86,12 @@ export function IssueDetailsSidebar({group, event, project}: Props) {
             </ErrorBoundary>
           )}
           <ErrorBoundary mini>
-            <ExternalIssueSidebarList group={group} event={event} />
+            <ExternalIssueSidebarSection group={group} event={event} />
           </ErrorBoundary>
           <ErrorBoundary mini>
             <ActivitySection group={group} />
           </ErrorBoundary>
-          {showPeopleSection && (
-            <PeopleSection
-              userParticipants={userParticipants}
-              teamParticipants={teamParticipants}
-              viewers={viewers}
-            />
-          )}
+          <PeopleSection participants={group.participants} seenBy={group.seenBy} />
           {issueTypeConfig.similarIssues.enabled && (
             <Fragment>
               <SimilarIssuesSidebarSection />

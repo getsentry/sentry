@@ -1,5 +1,6 @@
 import {Fragment, useContext} from 'react';
 import {useQuery} from '@tanstack/react-query';
+import {parseAsString, useQueryStates} from 'nuqs';
 
 import {Pagination} from '@sentry/scraps/pagination';
 
@@ -15,6 +16,7 @@ import type {Repository} from 'sentry/types/integrations';
 import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import {selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
+import {getPaginationProps} from 'sentry/utils/pagination';
 import {routeTitleGen} from 'sentry/utils/routeTitle';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -43,10 +45,14 @@ interface FilesChangedProps {
 function FilesChangedList({organization, releaseRepos, projectSlug}: FilesChangedProps) {
   const location = useLocation();
   const params = useParams<{release: string}>();
+  const [{activeRepo, cursor}, setQueryParams] = useQueryStates({
+    activeRepo: parseAsString,
+    cursor: parseAsString,
+  });
   const activeReleaseRepo =
-    releaseRepos.find(repo => repo.name === location.query.activeRepo) ?? releaseRepos[0];
+    releaseRepos.find(repo => repo.name === activeRepo) ?? releaseRepos[0];
 
-  const query = getQuery({location});
+  const query = {...getQuery({location}), cursor: cursor ?? undefined};
   const {
     data,
     isPending: isLoadingFileList,
@@ -116,7 +122,12 @@ function FilesChangedList({organization, releaseRepos, projectSlug}: FilesChange
                   </Panel>
                 );
               })}
-              <Pagination pageLinks={fileListPageLinks} />
+              <Pagination
+                {...getPaginationProps(fileListPageLinks)}
+                onCursor={newCursor =>
+                  setQueryParams({cursor: newCursor ?? null}, {history: 'push'})
+                }
+              />
             </Fragment>
           ) : (
             <EmptyState>
@@ -134,7 +145,7 @@ function FilesChangedList({organization, releaseRepos, projectSlug}: FilesChange
   );
 }
 
-function FilesChanged() {
+export default function FilesChanged() {
   const organization = useOrganization();
   const params = useParams<{release: string}>();
   const releaseContext = useContext(ReleaseContext);
@@ -143,9 +154,7 @@ function FilesChanged() {
     isLoading: isLoadingRepositories,
     isError: isRepositoriesError,
     refetch: refetchRepositories,
-  } = useRepositories({
-    orgSlug: organization.slug,
-  });
+  } = useRepositories({orgSlug: organization.slug});
   const {
     data: releaseRepos,
     isLoading: isLoadingReleaseRepos,
@@ -155,9 +164,7 @@ function FilesChanged() {
     orgSlug: organization.slug,
     projectSlug: releaseContext.project.slug,
     release: params.release,
-    options: {
-      enabled: !!releaseContext.project.slug,
-    },
+    options: {enabled: !!releaseContext.project.slug},
   });
 
   if (isLoadingReleaseRepos || isLoadingRepositories) {
@@ -193,5 +200,3 @@ function FilesChanged() {
     />
   );
 }
-
-export default FilesChanged;

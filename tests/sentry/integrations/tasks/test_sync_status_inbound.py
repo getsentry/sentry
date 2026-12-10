@@ -3,16 +3,27 @@ from unittest import mock
 
 import pytest
 from django.utils import timezone as django_timezone
+from sentry_protos.taskbroker.v1.taskbroker_pb2 import RetryState, TaskActivation
+from taskbroker_client.state import clear_current_task, set_current_task
+from taskbroker_client.worker.workerchild import ProcessingDeadlineExceeded
 
 from sentry.constants import ObjectStatus
 from sentry.integrations.example import ExampleIntegration
 from sentry.integrations.mixins import ResolveSyncAction
-from sentry.integrations.models import Integration
 from sentry.integrations.models.organization_integration import OrganizationIntegration
+from sentry.integrations.project_management.metrics import (
+    InboundStatusSyncFailureReason,
+    InboundStatusSyncHaltReason,
+    ProjectManagementEvent,
+)
 from sentry.integrations.tasks.sync_status_inbound import (
+    SYNC_STATUS_INBOUND_RETRY_TIMES,
+    MissingProviderContext,
     get_resolutions_and_activity_data_for_groups,
     sync_status_inbound,
 )
+from sentry.integrations.types import EventLifecycleOutcome
+from sentry.integrations.utils.status_sync import INTEGRATION_PROVIDER_KEY
 from sentry.models.activity import Activity
 from sentry.models.group import Group, GroupStatus
 from sentry.models.grouplink import GroupLink
@@ -20,6 +31,7 @@ from sentry.models.groupresolution import GroupResolution
 from sentry.models.release import ReleaseStatus
 from sentry.signals import issue_unresolved
 from sentry.silo.base import SiloMode
+from sentry.tasks.auto_resolve_issues import auto_resolve_project_issues
 from sentry.testutils.cases import TestCase
 from sentry.testutils.factories import Factories
 from sentry.testutils.helpers.features import Feature, with_feature
@@ -35,6 +47,9 @@ fake_data = {
         "id": "some_status",
     }
 }
+
+# The payload as the producer enqueues it: provider data plus the provider context.
+queued_data = {**fake_data, INTEGRATION_PROVIDER_KEY: "example"}
 
 fake_activity_data = {
     "provider": "test",
@@ -117,7 +132,7 @@ def test_resolve_next_release_skips_archived_successor(
             integration_id=integration.id,
             organization_id=project.organization_id,
             issue_key=TEST_ISSUE_KEY,
-            data=fake_data,
+            data=queued_data,
         )
 
     default_group.refresh_from_db()
@@ -168,16 +183,18 @@ class TestSyncStatusInbound(TestCase):
             group=self.group, integration=self.integration, key=TEST_ISSUE_KEY
         )
 
-    def _assert_group_resolved(self, group_id: int):
+    def _assert_group_resolved(self, group_id: int) -> None:
         group = Group.objects.get(id=group_id)
         assert group.status == GroupStatus.RESOLVED
 
-    def _assert_group_unresolved(self, group_id: int):
+    def _assert_group_unresolved(self, group_id: int) -> None:
         group = Group.objects.get(id=group_id)
         assert group.status == GroupStatus.UNRESOLVED
         assert group.substatus == GroupSubStatus.ONGOING
 
-    def _assert_resolve_activity_created(self, additional_data=None):
+    def _assert_resolve_activity_created(
+        self, additional_data: dict[str, object] | None = None
+    ) -> None:
         activity = self.group.activity_set.filter(type=ActivityType.SET_RESOLVED.value).first()
         assert activity is not None
         assert activity.data["provider"] == "Example"
@@ -188,7 +205,7 @@ class TestSyncStatusInbound(TestCase):
             for key, value in additional_data.items():
                 assert activity.data.get(key) == value
 
-    def _assert_unresolve_activity_created(self):
+    def _assert_unresolve_activity_created(self) -> None:
         activity = self.group.activity_set.filter(type=ActivityType.SET_UNRESOLVED.value).first()
         assert activity is not None
         assert activity.data["provider"] == "Example"
@@ -196,8 +213,8 @@ class TestSyncStatusInbound(TestCase):
         assert activity.data["integration_id"] == self.integration.id
 
     def _assert_resolve_in_release_activity_created(
-        self, in_next_release=False, additional_data=None
-    ):
+        self, in_next_release: bool = False, additional_data: dict[str, object] | None = None
+    ) -> None:
         activity = self.group.activity_set.filter(
             type=ActivityType.SET_RESOLVED_IN_RELEASE.value
         ).first()
@@ -215,7 +232,7 @@ class TestSyncStatusInbound(TestCase):
             for key, value in additional_data.items():
                 assert activity.data.get(key) == value
 
-    def _assert_no_resolve_activity(self):
+    def _assert_no_resolve_activity(self) -> None:
         activity_count = self.group.activity_set.filter(
             type=ActivityType.SET_RESOLVED.value
         ).count()
@@ -229,7 +246,7 @@ class TestSyncStatusInbound(TestCase):
             integration_id=self.integration.id,
             organization_id=self.organization.id,
             issue_key=TEST_ISSUE_KEY,
-            data=fake_data,
+            data={**fake_data, INTEGRATION_PROVIDER_KEY: self.integration.provider},
         )
 
         self._assert_group_resolved(self.group.id)
@@ -237,7 +254,11 @@ class TestSyncStatusInbound(TestCase):
 
     @mock.patch.object(ExampleIntegration, "get_resolve_sync_action")
     def test_unresolve(self, mock_get_resolve_sync_action: mock.MagicMock) -> None:
-        self.group.update(status=GroupStatus.RESOLVED)
+        self.project.update_option("sentry:resolve_age", 1)
+        self.group.update(
+            status=GroupStatus.RESOLVED,
+            last_seen=django_timezone.now() - timedelta(days=1),
+        )
 
         mock_get_resolve_sync_action.return_value = ResolveSyncAction.UNRESOLVE
 
@@ -245,14 +266,22 @@ class TestSyncStatusInbound(TestCase):
             integration_id=self.integration.id,
             organization_id=self.organization.id,
             issue_key=TEST_ISSUE_KEY,
-            data=fake_data,
+            data=queued_data,
         )
 
         self._assert_group_unresolved(self.group.id)
         self._assert_unresolve_activity_created()
 
+        auto_resolve_project_issues(self.project.id)
+        self._assert_group_unresolved(self.group.id)
+
+    @mock.patch.object(ProjectManagementEvent, "record_outcome")
     @mock.patch.object(ExampleIntegration, "get_resolve_sync_action")
-    def test_noop(self, mock_get_resolve_sync_action: mock.MagicMock) -> None:
+    def test_noop(
+        self,
+        mock_get_resolve_sync_action: mock.MagicMock,
+        mock_record_outcome: mock.MagicMock,
+    ) -> None:
         original_status = self.group.status
         mock_get_resolve_sync_action.return_value = ResolveSyncAction.NOOP
 
@@ -260,20 +289,58 @@ class TestSyncStatusInbound(TestCase):
             integration_id=self.integration.id,
             organization_id=self.organization.id,
             issue_key=TEST_ISSUE_KEY,
-            data=fake_data,
+            data={**fake_data, INTEGRATION_PROVIDER_KEY: self.integration.provider},
         )
 
         self.group.refresh_from_db()
         assert self.group.status == original_status
+        mock_record_outcome.assert_called_once_with(
+            EventLifecycleOutcome.SUCCESS,
+            extra={
+                "integration_id": self.integration.id,
+                "organization_id": self.organization.id,
+                "issue_key": TEST_ISSUE_KEY,
+            },
+        )
 
-    def test_integration_not_found(self) -> None:
-        with pytest.raises(Integration.DoesNotExist):
+    @mock.patch.object(ProjectManagementEvent, "record_outcome")
+    @mock.patch.object(ExampleIntegration, "get_resolve_sync_action")
+    def test_payload_without_provider_context_is_rejected(
+        self,
+        mock_get_resolve_sync_action: mock.MagicMock,
+        mock_record_outcome: mock.MagicMock,
+    ) -> None:
+        with pytest.raises(MissingProviderContext, match="missing the integration provider"):
             sync_status_inbound(
-                integration_id=99999,
+                integration_id=self.integration.id,
                 organization_id=self.organization.id,
                 issue_key=TEST_ISSUE_KEY,
                 data=fake_data,
             )
+
+        mock_get_resolve_sync_action.assert_not_called()
+        mock_record_outcome.assert_not_called()
+
+    @mock.patch.object(ProjectManagementEvent, "record_outcome")
+    def test_integration_removed_after_queueing_records_halt(
+        self, mock_record_outcome: mock.MagicMock
+    ) -> None:
+        sync_status_inbound(
+            integration_id=99999,
+            organization_id=self.organization.id,
+            issue_key=TEST_ISSUE_KEY,
+            data={**fake_data, INTEGRATION_PROVIDER_KEY: "example"},
+        )
+
+        mock_record_outcome.assert_called_once_with(
+            EventLifecycleOutcome.HALTED,
+            outcome_reason=InboundStatusSyncHaltReason.INTEGRATION_MISSING,
+            extra={
+                "integration_id": 99999,
+                "organization_id": self.organization.id,
+                "issue_key": TEST_ISSUE_KEY,
+            },
+        )
 
     def test_integration_inactive(self) -> None:
         integration = self.create_integration(
@@ -287,7 +354,7 @@ class TestSyncStatusInbound(TestCase):
             integration_id=integration.id,
             organization_id=self.organization.id,
             issue_key=TEST_ISSUE_KEY,
-            data=fake_data,
+            data=queued_data,
         )
         self._assert_group_unresolved(self.group.id)
 
@@ -296,19 +363,29 @@ class TestSyncStatusInbound(TestCase):
             integration_id=self.integration.id,
             organization_id=99999,
             issue_key=TEST_ISSUE_KEY,
-            data=fake_data,
+            data=queued_data,
         )
         self.group.refresh_from_db()
         assert self.group.status == GroupStatus.UNRESOLVED
 
-    def test_no_affected_groups(self) -> None:
+    @mock.patch.object(ProjectManagementEvent, "record_outcome")
+    def test_no_affected_groups(self, mock_record_outcome: mock.MagicMock) -> None:
         sync_status_inbound(
             integration_id=self.integration.id,
             organization_id=self.organization.id,
             issue_key="NONEXISTENT-123",
-            data=fake_data,
+            data={**fake_data, INTEGRATION_PROVIDER_KEY: self.integration.provider},
         )
 
+        mock_record_outcome.assert_called_once_with(
+            EventLifecycleOutcome.HALTED,
+            outcome_reason=InboundStatusSyncHaltReason.NO_LINKED_GROUPS,
+            extra={
+                "integration_id": self.integration.id,
+                "organization_id": self.organization.id,
+                "issue_key": "NONEXISTENT-123",
+            },
+        )
         self._assert_group_unresolved(self.group.id)
 
     @mock.patch.object(ExampleIntegration, "get_resolve_sync_action")
@@ -323,7 +400,7 @@ class TestSyncStatusInbound(TestCase):
             integration_id=self.integration.id,
             organization_id=self.organization.id,
             issue_key=TEST_ISSUE_KEY,
-            data=fake_data,
+            data=queued_data,
         )
 
         self._assert_group_unresolved(self.group.id)
@@ -356,7 +433,7 @@ class TestSyncStatusInbound(TestCase):
             integration_id=self.integration.id,
             organization_id=self.organization.id,
             issue_key=TEST_ISSUE_KEY,
-            data=fake_data,
+            data=queued_data,
         )
 
         self._assert_group_resolved(self.group.id)
@@ -373,6 +450,46 @@ class TestSyncStatusInbound(TestCase):
         )
         assert activity is not None
         assert activity.ident == str(resolution.id)
+
+    @mock.patch.object(ExampleIntegration, "get_resolve_sync_action")
+    def test_resolve_next_release_ignores_skipped_groups_projects(
+        self, mock_get_resolve_sync_action: mock.MagicMock
+    ) -> None:
+        mock_get_resolve_sync_action.return_value = ResolveSyncAction.RESOLVE
+        self.create_release(project=self.project, version="1.0.0")
+
+        # Already resolved, so it's skipped, and its project has no release.
+        skipped_group = self.create_group(
+            project=self.create_project(organization=self.organization),
+            status=GroupStatus.RESOLVED,
+        )
+        GroupLink.objects.create(
+            group_id=skipped_group.id,
+            project_id=skipped_group.project_id,
+            linked_type=GroupLink.LinkedType.issue,
+            linked_id=self.external_issue.id,
+            relationship=GroupLink.Relationship.references,
+        )
+
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            OrganizationIntegration.objects.get(
+                organization_id=self.organization.id, integration_id=self.integration.id
+            ).update(
+                config={"sync_status_inbound": True, "resolution_strategy": "resolve_next_release"}
+            )
+
+        sync_status_inbound(
+            integration_id=self.integration.id,
+            organization_id=self.organization.id,
+            issue_key=TEST_ISSUE_KEY,
+            data=queued_data,
+        )
+
+        self._assert_group_resolved(self.group.id)
+        self._assert_resolve_in_release_activity_created(in_next_release=True)
+        resolution = GroupResolution.objects.get(group=self.group)
+        assert resolution.type == GroupResolution.Type.in_next_release
+        assert not GroupResolution.objects.filter(group=skipped_group).exists()
 
     @with_feature("organizations:release-resolution-finalized-order")
     @mock.patch(
@@ -437,7 +554,7 @@ class TestSyncStatusInbound(TestCase):
             integration_id=self.integration.id,
             organization_id=self.organization.id,
             issue_key=TEST_ISSUE_KEY,
-            data=fake_data,
+            data=queued_data,
         )
 
         self._assert_group_resolved(self.group.id)
@@ -479,7 +596,7 @@ class TestSyncStatusInbound(TestCase):
             integration_id=self.integration.id,
             organization_id=self.organization.id,
             issue_key=TEST_ISSUE_KEY,
-            data=fake_data,
+            data=queued_data,
         )
 
         self._assert_group_resolved(self.group.id)
@@ -502,7 +619,7 @@ class TestSyncStatusInbound(TestCase):
             integration_id=self.integration.id,
             organization_id=self.organization.id,
             issue_key=TEST_ISSUE_KEY,
-            data=fake_data,
+            data=queued_data,
         )
 
         self._assert_group_resolved(self.group.id)
@@ -525,24 +642,117 @@ class TestSyncStatusInbound(TestCase):
             integration_id=self.integration.id,
             organization_id=self.organization.id,
             issue_key=TEST_ISSUE_KEY,
-            data=fake_data,
+            data=queued_data,
         )
 
         self._assert_group_resolved(self.group.id)
         self._assert_group_resolved(group2.id)
 
+    @mock.patch.object(ProjectManagementEvent, "record_outcome")
     @mock.patch.object(ExampleIntegration, "get_resolve_sync_action")
-    def test_api_error(self, mock_get_resolve_sync_action: mock.MagicMock) -> None:
-        mock_get_resolve_sync_action.side_effect = Exception("API Error")
-
-        sync_status_inbound(
-            integration_id=self.integration.id,
-            organization_id=self.organization.id,
-            issue_key=TEST_ISSUE_KEY,
-            data=fake_data,
+    def test_api_error_records_failure_on_final_attempt(
+        self,
+        mock_get_resolve_sync_action: mock.MagicMock,
+        mock_record_outcome: mock.MagicMock,
+    ) -> None:
+        error = Exception("API Error")
+        mock_get_resolve_sync_action.side_effect = error
+        set_current_task(
+            TaskActivation(
+                retry_state=RetryState(
+                    attempts=SYNC_STATUS_INBOUND_RETRY_TIMES - 1,
+                    max_attempts=SYNC_STATUS_INBOUND_RETRY_TIMES + 1,
+                )
+            )
         )
+        self.addCleanup(clear_current_task)
 
+        with pytest.raises(Exception, match="API Error"):
+            sync_status_inbound(
+                integration_id=self.integration.id,
+                organization_id=self.organization.id,
+                issue_key=TEST_ISSUE_KEY,
+                data={**fake_data, INTEGRATION_PROVIDER_KEY: self.integration.provider},
+            )
+
+        mock_record_outcome.assert_called_once_with(
+            EventLifecycleOutcome.FAILURE,
+            outcome_reason=InboundStatusSyncFailureReason.ACTION_LOOKUP_FAILED,
+            extra={
+                "integration_id": self.integration.id,
+                "organization_id": self.organization.id,
+                "issue_key": TEST_ISSUE_KEY,
+                "exception_summary": repr(error),
+            },
+        )
         self._assert_group_unresolved(self.group.id)
+
+    @mock.patch.object(ProjectManagementEvent, "record_outcome")
+    @mock.patch.object(ExampleIntegration, "get_resolve_sync_action")
+    def test_api_error_does_not_record_terminal_outcome_before_final_attempt(
+        self,
+        mock_get_resolve_sync_action: mock.MagicMock,
+        mock_record_outcome: mock.MagicMock,
+    ) -> None:
+        mock_get_resolve_sync_action.side_effect = Exception("API Error")
+        set_current_task(
+            TaskActivation(
+                retry_state=RetryState(
+                    attempts=0,
+                    max_attempts=SYNC_STATUS_INBOUND_RETRY_TIMES,
+                )
+            )
+        )
+        self.addCleanup(clear_current_task)
+
+        with pytest.raises(Exception, match="API Error"):
+            sync_status_inbound(
+                integration_id=self.integration.id,
+                organization_id=self.organization.id,
+                issue_key=TEST_ISSUE_KEY,
+                data={**fake_data, INTEGRATION_PROVIDER_KEY: self.integration.provider},
+            )
+
+        mock_record_outcome.assert_not_called()
+        self._assert_group_unresolved(self.group.id)
+
+    @mock.patch.object(ProjectManagementEvent, "record_outcome")
+    @mock.patch.object(ExampleIntegration, "get_resolve_sync_action")
+    def test_processing_deadline_records_failure_on_final_attempt(
+        self,
+        mock_get_resolve_sync_action: mock.MagicMock,
+        mock_record_outcome: mock.MagicMock,
+    ) -> None:
+        error = ProcessingDeadlineExceeded("deadline exceeded")
+        mock_get_resolve_sync_action.side_effect = error
+        set_current_task(
+            TaskActivation(
+                retry_state=RetryState(
+                    attempts=SYNC_STATUS_INBOUND_RETRY_TIMES - 1,
+                    max_attempts=SYNC_STATUS_INBOUND_RETRY_TIMES + 1,
+                )
+            )
+        )
+        self.addCleanup(clear_current_task)
+
+        with pytest.raises(ProcessingDeadlineExceeded):
+            sync_status_inbound(
+                integration_id=self.integration.id,
+                organization_id=self.organization.id,
+                issue_key=TEST_ISSUE_KEY,
+                data={**fake_data, INTEGRATION_PROVIDER_KEY: self.integration.provider},
+            )
+
+        mock_record_outcome.assert_called_once_with(
+            EventLifecycleOutcome.FAILURE,
+            outcome_reason=InboundStatusSyncFailureReason.ACTION_LOOKUP_FAILED,
+            extra={
+                "integration_id": self.integration.id,
+                "organization_id": self.organization.id,
+                "issue_key": TEST_ISSUE_KEY,
+                "exception_summary": repr(error),
+            },
+        )
 
     @mock.patch.object(ExampleIntegration, "get_resolve_sync_action")
     def test_resolve_ignored_group(self, mock_get_resolve_sync_action: mock.MagicMock) -> None:
@@ -553,7 +763,7 @@ class TestSyncStatusInbound(TestCase):
             integration_id=self.integration.id,
             organization_id=self.organization.id,
             issue_key=TEST_ISSUE_KEY,
-            data=fake_data,
+            data=queued_data,
         )
 
         group = Group.objects.get(id=self.group.id)
@@ -571,7 +781,7 @@ class TestSyncStatusInbound(TestCase):
                 integration_id=self.integration.id,
                 organization_id=self.organization.id,
                 issue_key=TEST_ISSUE_KEY,
-                data=fake_data,
+                data=queued_data,
             )
 
         self._assert_group_unresolved(self.group.id)
@@ -583,7 +793,11 @@ class TestSyncStatusInbound(TestCase):
             integration_id=self.integration.id,
             organization_id=self.organization.id,
             issue_key=TEST_ISSUE_KEY,
-            data={**fake_data, "provider_event_time": provider_event_time},
+            data={
+                **fake_data,
+                "provider_event_time": provider_event_time,
+                INTEGRATION_PROVIDER_KEY: self.integration.provider,
+            },
         )
 
     @mock.patch.object(ExampleIntegration, "get_resolve_sync_action")
@@ -602,9 +816,12 @@ class TestSyncStatusInbound(TestCase):
         self._assert_group_unresolved(self.group.id)
         self._assert_no_resolve_activity()
 
+    @mock.patch.object(ProjectManagementEvent, "record_outcome")
     @mock.patch.object(ExampleIntegration, "get_resolve_sync_action")
     def test_replayed_event_does_not_reapply(
-        self, mock_get_resolve_sync_action: mock.MagicMock
+        self,
+        mock_get_resolve_sync_action: mock.MagicMock,
+        mock_record_outcome: mock.MagicMock,
     ) -> None:
         mock_get_resolve_sync_action.return_value = ResolveSyncAction.UNRESOLVE
         self._sync("2023-01-01T00:00:00Z")
@@ -615,6 +832,19 @@ class TestSyncStatusInbound(TestCase):
         self._sync("2023-01-01T00:00:00Z")
 
         self._assert_group_resolved(self.group.id)
+        log_context = {
+            "integration_id": self.integration.id,
+            "organization_id": self.organization.id,
+            "issue_key": TEST_ISSUE_KEY,
+        }
+        assert mock_record_outcome.call_args_list == [
+            mock.call(EventLifecycleOutcome.SUCCESS, extra=log_context),
+            mock.call(
+                EventLifecycleOutcome.HALTED,
+                outcome_reason=InboundStatusSyncHaltReason.STALE_EVENT,
+                extra=log_context,
+            ),
+        ]
 
     @mock.patch.object(ExampleIntegration, "get_resolve_sync_action")
     def test_newer_event_is_applied(self, mock_get_resolve_sync_action: mock.MagicMock) -> None:
@@ -659,7 +889,8 @@ class TestSyncStatusInbound(TestCase):
     ) -> None:
         # The event was never applied, so a redelivery of it has to be allowed through.
         mock_get_resolve_sync_action.side_effect = Exception("API Error")
-        self._sync("2023-01-01T00:00:00Z")
+        with pytest.raises(Exception, match="API Error"):
+            self._sync("2023-01-01T00:00:00Z")
 
         mock_get_resolve_sync_action.side_effect = None
         mock_get_resolve_sync_action.return_value = ResolveSyncAction.RESOLVE

@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 from unittest.mock import MagicMock, patch
 
-import orjson
+import meteorjson as orjson
 from django.conf import settings
 from django.core.cache import cache
 from django.db import OperationalError
@@ -283,8 +283,7 @@ class HandleWebhookForPrMetricsTest(TestCase):
         )
         cache.set(cache_key_for_issue_view(group.id, "mcp"), "cursor", ISSUE_VIEW_CACHE_KEY_TTL)
 
-        with self.feature("organizations:mcp-issue-view-attribution"):
-            self._call(user_id=999)
+        self._call(user_id=999)
 
         attr = PullRequestAttribution.objects.get(
             pull_request=self.pr,
@@ -303,8 +302,7 @@ class HandleWebhookForPrMetricsTest(TestCase):
             linked_id=self.pr.id,
         )
 
-        with self.feature("organizations:mcp-issue-view-attribution"):
-            self._call(user_id=999)
+        self._call(user_id=999)
 
         assert not PullRequestAttribution.objects.filter(
             pull_request=self.pr,
@@ -312,8 +310,7 @@ class HandleWebhookForPrMetricsTest(TestCase):
         ).exists()
 
     def test_mcp_attribution_not_recorded_without_group_link(self) -> None:
-        with self.feature("organizations:mcp-issue-view-attribution"):
-            self._call(user_id=999)
+        self._call(user_id=999)
 
         assert not PullRequestAttribution.objects.filter(
             pull_request=self.pr,
@@ -331,8 +328,7 @@ class HandleWebhookForPrMetricsTest(TestCase):
         )
         cache.set(cache_key_for_issue_view(group.id, "mcp"), "cursor", ISSUE_VIEW_CACHE_KEY_TTL)
 
-        with self.feature("organizations:mcp-issue-view-attribution"):
-            self._call(user_id=settings.SEER_AUTOFIX_GITHUB_APP_USER_ID)
+        self._call(user_id=settings.SEER_AUTOFIX_GITHUB_APP_USER_ID)
 
         assert PullRequestAttribution.objects.filter(
             pull_request=self.pr,
@@ -1905,6 +1901,7 @@ class HandleCheckEventsForPrMetricsTest(TestCase):
         e.g. a fork syncing from upstream) carry a different ``base.repo.id`` and
         must be skipped by the handler.
         """
+        assert self.repo.external_id is not None
         same = [
             {"number": n, "base": {"repo": {"id": int(self.repo.external_id)}}} for n in pr_numbers
         ]

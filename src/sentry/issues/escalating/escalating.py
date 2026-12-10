@@ -12,7 +12,6 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, TypedDict
 
 from django.db import router, transaction
-from django.db.models.signals import post_save
 from snuba_sdk import (
     Column,
     Condition,
@@ -27,15 +26,14 @@ from snuba_sdk import (
     Request,
 )
 
-from sentry import options
 from sentry.issues.escalating.escalating_group_forecast import EscalatingGroupForecast
 from sentry.issues.escalating.escalating_issues_alg import GroupCount
 from sentry.issues.grouptype import GroupCategory
+from sentry.issues.lifecycle import IssueStateChange, SnoozeDetails
 from sentry.issues.priority import PriorityChangeReason, auto_update_priority
 from sentry.models.activity import Activity
 from sentry.models.group import Group, GroupStatus
 from sentry.models.grouphistory import GroupHistoryStatus, record_group_history
-from sentry.models.groupinbox import GroupInboxReason, InboxReasonDetails, add_group_to_inbox
 from sentry.search.eap.occurrences.common_queries import count_occurrences
 from sentry.search.eap.occurrences.query_utils import (
     build_snuba_params_from_ids,
@@ -513,13 +511,13 @@ def _issue_category_entity(category: GroupCategory | None = None) -> EntityKey |
 
 def manage_issue_states(
     group: Group,
-    group_inbox_reason: GroupInboxReason,
+    state_change: IssueStateChange,
     event: GroupEvent | None = None,
-    snooze_details: InboxReasonDetails | None = None,
+    snooze_details: SnoozeDetails | None = None,
     activity_data: Mapping[str, Any] | None = None,
 ) -> None:
     """
-    Handles the downstream changes to the status/substatus of GroupInbox and Group for each GroupInboxReason
+    Apply escalation and ongoing lifecycle transitions.
 
     `activity_data`: Additional activity data, such as escalating forecast
     """
@@ -528,21 +526,13 @@ def manage_issue_states(
     data: dict[str, str | Mapping[str, Any]] | None = (
         {"event_id": event.event_id} if event else None
     )
-    if group_inbox_reason == GroupInboxReason.ESCALATING:
+    if state_change == IssueStateChange.ESCALATING:
         updated = Group.objects.filter(id=group.id, status=GroupStatus.IGNORED).update(
             status=GroupStatus.UNRESOLVED, substatus=GroupSubStatus.ESCALATING
         )
         if updated:
             group.status = GroupStatus.UNRESOLVED
             group.substatus = GroupSubStatus.ESCALATING
-            if not options.get("groups.enable-post-update-signal"):
-                post_save.send_robust(
-                    sender=Group,
-                    instance=group,
-                    created=False,
-                    update_fields=["status", "substatus"],
-                )
-            add_group_to_inbox(group, GroupInboxReason.ESCALATING, snooze_details)
             record_group_history(group, GroupHistoryStatus.ESCALATING)
             kick_off_status_syncs.apply_async(
                 kwargs={"project_id": group.project_id, "group_id": group.id}
@@ -567,7 +557,7 @@ def manage_issue_states(
             )
             auto_update_priority(group, PriorityChangeReason.ESCALATING)
 
-    elif group_inbox_reason == GroupInboxReason.ONGOING:
+    elif state_change == IssueStateChange.ONGOING:
         with transaction.atomic(router.db_for_write(Group)):
             updated = Group.objects.filter(
                 id=group.id, status__in=[GroupStatus.RESOLVED, GroupStatus.IGNORED]
@@ -575,14 +565,6 @@ def manage_issue_states(
             if updated:
                 group.status = GroupStatus.UNRESOLVED
                 group.substatus = GroupSubStatus.ONGOING
-                if not options.get("groups.enable-post-update-signal"):
-                    post_save.send_robust(
-                        sender=Group,
-                        instance=group,
-                        created=False,
-                        update_fields=["status", "substatus"],
-                    )
-                add_group_to_inbox(group, GroupInboxReason.ONGOING, snooze_details)
                 record_group_history(group, GroupHistoryStatus.ONGOING)
 
                 Activity.objects.create_group_activity(
@@ -592,30 +574,5 @@ def manage_issue_states(
                     send_notification=False,
                 )
 
-    elif group_inbox_reason == GroupInboxReason.UNIGNORED:
-        updated = Group.objects.filter(
-            id=group.id, status__in=[GroupStatus.RESOLVED, GroupStatus.IGNORED]
-        ).update(status=GroupStatus.UNRESOLVED, substatus=GroupSubStatus.ONGOING)
-        if updated:
-            group.status = GroupStatus.UNRESOLVED
-            group.substatus = GroupSubStatus.ONGOING
-            if not options.get("groups.enable-post-update-signal"):
-                post_save.send_robust(
-                    sender=Group,
-                    instance=group,
-                    created=False,
-                    update_fields=["status", "substatus"],
-                )
-            add_group_to_inbox(group, GroupInboxReason.UNIGNORED, snooze_details)
-            record_group_history(group, GroupHistoryStatus.UNIGNORED)
-            Activity.objects.create_group_activity(
-                group=group, type=ActivityType.SET_UNRESOLVED, data=data, send_notification=False
-            )
-            kick_off_status_syncs.apply_async(
-                kwargs={"project_id": group.project_id, "group_id": group.id}
-            )
-
     else:
-        raise NotImplementedError(
-            f"We don't support a change of state for {group_inbox_reason.name}"
-        )
+        raise NotImplementedError(f"We don't support a change of state for {state_change.name}")

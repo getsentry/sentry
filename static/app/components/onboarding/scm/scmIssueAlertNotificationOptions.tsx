@@ -12,13 +12,13 @@ import {
 } from 'sentry/components/messagingIntegrations/setupMessagingIntegrationButton';
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
-import {getIntegrationFeatureGate} from 'sentry/utils/integrationUtil';
-import {useOrganization} from 'sentry/utils/useOrganization';
-import {useIssueAlertNotificationOptions} from 'sentry/views/projectInstall/issueAlertNotificationOptions';
 import {
   type IssueAlertNotificationProps,
   MultipleCheckboxOptions,
-} from 'sentry/views/projectInstall/messagingIntegrationTypes';
+} from 'sentry/utils/integrations/messagingIntegrationTypes';
+import {getIntegrationFeatureGate} from 'sentry/utils/integrationUtil';
+import {useOrganization} from 'sentry/utils/useOrganization';
+import {useIssueAlertNotificationOptions} from 'sentry/views/projectInstall/issueAlertNotificationOptions';
 
 import type {ScmAnalyticsFlow} from './scmAnalyticsFlow';
 import {ScmCollapsibleReveal} from './scmCollapsibleReveal';
@@ -41,9 +41,7 @@ const ALERT_RULE_INTEGRATION_FEATURES = [
  * renders the messaging rule stacked (`ScmMessagingIntegrationAlertRule`)
  * instead of the classic inline card.
  */
-type Props = IssueAlertNotificationProps & {
-  analyticsFlow: ScmAnalyticsFlow;
-};
+type Props = IssueAlertNotificationProps & {analyticsFlow: ScmAnalyticsFlow};
 
 export function ScmIssueAlertNotificationOptions({analyticsFlow, ...props}: Props) {
   const {actions, setActions} = props;

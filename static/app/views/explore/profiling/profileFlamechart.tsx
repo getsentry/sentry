@@ -1,5 +1,4 @@
 import {useEffect, useMemo, useRef} from 'react';
-import type * as qs from 'query-string';
 
 import {Stack} from '@sentry/scraps/layout';
 
@@ -21,12 +20,13 @@ import {
 import {FlamegraphThemeProvider} from 'sentry/utils/profiling/flamegraph/flamegraphThemeProvider';
 import {useFlamegraphPreferences} from 'sentry/utils/profiling/flamegraph/hooks/useFlamegraphPreferences';
 import {useCurrentProjectFromRouteParam} from 'sentry/utils/profiling/hooks/useCurrentProjectFromRouteParam';
+import type * as qs from 'sentry/utils/url/qs';
 import {useLocalStorageState} from 'sentry/utils/useLocalStorageState';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
-import {ProfileGroupProvider} from 'sentry/views/explore/profiling/profileGroupProvider';
 
+import {ProfileGroupProvider} from './profileGroupProvider';
 import {useProfiles, useProfileTransaction} from './profilesProvider';
 
 function ProfileFlamegraph(): React.ReactElement {
@@ -97,7 +97,7 @@ export default function ProfileFlamegraphWrapper() {
       },
     };
     // We only want to decode this when our component mounts
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/memo-dependencies
   }, []);
 
   return (

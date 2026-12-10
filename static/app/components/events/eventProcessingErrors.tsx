@@ -6,8 +6,6 @@ import {InfoTip} from '@sentry/scraps/info';
 import {Flex} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 
-import type {ErrorMessage} from 'sentry/components/events/interfaces/crashContent/exception/actionableItems';
-import {useActionableItemsWithProguardErrors} from 'sentry/components/events/interfaces/crashContent/exception/useActionableItems';
 import {
   KeyValueTableCard,
   KeyValueTableCardGrid,
@@ -18,13 +16,12 @@ import type {Project} from 'sentry/types/project';
 import {SectionKey} from 'sentry/views/issueDetails/context';
 import {FoldSection} from 'sentry/views/issueDetails/foldSection';
 
-type Props = {
-  event: Event;
-  isShare: boolean;
-  project: Project;
-};
+import type {ErrorMessage} from './interfaces/crashContent/exception/actionableItems';
+import {useActionableItemsWithProguardErrors} from './interfaces/crashContent/exception/useActionableItems';
 
-const keyMapping = {
+type Props = {event: Event; isShare: boolean; project: Project};
+
+const keyMapping: Record<string, string> = {
   image_uuid: 'Debug ID',
   image_name: 'File Name',
   image_path: 'File Path',
@@ -105,12 +102,7 @@ function EventErrorDescription({error}: {error: ErrorMessage}) {
     }
 
     return Object.entries(data)
-      .map(([key, value]) => ({
-        key,
-        value,
-        // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-        subject: keyMapping[key] || startCase(key),
-      }))
+      .map(([key, value]) => ({key, value, subject: keyMapping[key] || startCase(key)}))
       .filter(d => {
         if (!d.value) {
           return true;

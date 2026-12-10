@@ -1,33 +1,34 @@
 import {Fragment, useState} from 'react';
-import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconAdd} from '@sentry/icons/add';
 import {IconDelete} from '@sentry/icons/delete';
 import {IconEdit} from '@sentry/icons/edit';
 import {IconSearch} from '@sentry/icons/search';
+import {IconShow} from '@sentry/icons/show';
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 import startCase from 'lodash/startCase';
 
+import {UserAvatar} from '@sentry/scraps/avatar';
 import {Tag} from '@sentry/scraps/badge';
 import {Button} from '@sentry/scraps/button';
+import {Confirm} from '@sentry/scraps/confirm';
 import {InfoText} from '@sentry/scraps/info';
 import {InputGroup} from '@sentry/scraps/input';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {Switch} from '@sentry/scraps/switch';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Heading, Text} from '@sentry/scraps/text';
+import {useResolvedTheme} from '@sentry/scraps/theme';
+import {toast} from '@sentry/scraps/toast';
 
-import {addErrorMessage, addSuccessMessage} from 'sentry/actionCreators/indicator';
 import {hasEveryAccess} from 'sentry/components/acl/access';
-import Feature from 'sentry/components/acl/feature';
+import {Feature} from 'sentry/components/acl/feature';
 import {FeatureDisabled} from 'sentry/components/acl/featureDisabled';
 import {markLine as createMarkLine} from 'sentry/components/charts/components/markLine';
 import {MiniBarChart} from 'sentry/components/charts/miniBarChart';
-import {Confirm} from 'sentry/components/confirm';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {Placeholder} from 'sentry/components/placeholder';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {TimeSince} from 'sentry/components/timeSince';
 import {DATA_CATEGORY_INFO} from 'sentry/constants';
 import {t, tn} from 'sentry/locale';
@@ -39,47 +40,156 @@ import {formatAbbreviatedNumber} from 'sentry/utils/formatters';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import type {UsageSeries} from 'sentry/views/organizationStats/types';
+
 import type {
   CustomInboundFilter,
   CustomInboundFilterCondition,
-} from 'sentry/views/settings/project/projectFilters/customFilterModal';
+  CustomInboundFilterEditor,
+} from './customFilterModal';
 import {
   customFiltersQueryOptions,
   getCondition,
+  getConditionOperator,
   getCustomFilterUrl,
   getDataTypeLabel,
   getErrorDetail,
+  NEGATED_OPERATORS,
   openCustomFilterModal,
-} from 'sentry/views/settings/project/projectFilters/customFilterModal';
+  OPERATOR_LABELS,
+} from './customFilterModal';
 
 // Values a condition shows in the table before the rest fold into a count.
 const MAX_VISIBLE_VALUES = 3;
+// Values the tooltip of that count lists before it points at the modal, which
+// shows them all. A tooltip cannot scroll, so a long list would cover the page.
+const MAX_TOOLTIP_VALUES = 10;
+const VALUE_TOOLTIP_WIDTH = 360;
 
+// A value laid out for a tooltip: left aligned, since a centered pattern that
+// wraps is hard to read. It fills the tooltip width so that a long pattern
+// without spaces breaks at the edge instead of running past it.
+function ValueText({value}: {value: string}) {
+  return (
+    <Text monospace size="sm" align="left" display="block">
+      {value}
+    </Text>
+  );
+}
+
+function ValueList({
+  values,
+  total,
+  canWrite,
+}: {
+  canWrite: boolean;
+  total: number;
+  values: string[];
+}) {
+  return (
+    <Stack gap="xs">
+      {values.map((value, index) => (
+        <ValueText key={index} value={value} />
+      ))}
+      {total > values.length && (
+        <Text size="sm" variant="muted" align="left">
+          {canWrite
+            ? t(
+                'Showing %s of %s. Edit the filter to see every value.',
+                values.length,
+                total
+              )
+            : t(
+                'Showing %s of %s. View the filter to see every value.',
+                values.length,
+                total
+              )}
+        </Text>
+      )}
+    </Stack>
+  );
+}
+
+// How much of a filter's notes the tooltip on its name shows before it points at
+// the modal, which shows them all. As with values, a tooltip cannot scroll.
+const MAX_TOOLTIP_NOTE_LINES = 10;
+const MAX_TOOLTIP_NOTE_LENGTH = 500;
+
+function truncateNote(note: string): {isTruncated: boolean; text: string} {
+  const lines = note.split('\n');
+  let text = lines.slice(0, MAX_TOOLTIP_NOTE_LINES).join('\n');
+  let isTruncated = lines.length > MAX_TOOLTIP_NOTE_LINES;
+  if (text.length > MAX_TOOLTIP_NOTE_LENGTH) {
+    text = text.slice(0, MAX_TOOLTIP_NOTE_LENGTH);
+    isTruncated = true;
+  }
+  return {isTruncated, text: isTruncated ? `${text.trimEnd()}…` : text};
+}
+
+function NoteTooltip({note, canWrite}: {canWrite: boolean; note: string}) {
+  const {text, isTruncated} = truncateNote(note);
+  return (
+    <Stack gap="xs">
+      <Text size="sm" align="left" wrap="pre-wrap">
+        {text}
+      </Text>
+      {isTruncated && (
+        <Text size="sm" variant="muted" align="left">
+          {canWrite
+            ? t('Edit the filter to read the full note.')
+            : t('View the filter to read the full note.')}
+        </Text>
+      )}
+    </Stack>
+  );
+}
+
+// A value shrinks to its cell and shows the whole pattern on hover when cut.
 function ValueTag({value}: {value: string}) {
   return (
     <Tag variant="muted">
-      <Text monospace size="sm">
+      <InfoText
+        mode="overflowOnly"
+        title={<ValueText value={value} />}
+        maxWidth={VALUE_TOOLTIP_WIDTH}
+        monospace
+        size="sm"
+      >
         {value}
-      </Text>
+      </InfoText>
     </Tag>
   );
 }
 
-// One condition of a filter: its property, then the values any of which matches.
-function ConditionSummary({condition}: {condition: CustomInboundFilterCondition}) {
+// One condition of a filter: its property, its operator unless the values speak
+// for themselves, then its values. A match reads "a or b"; a negated one reads
+// "a and b", as the search bar does, since the data must match none of them.
+function ConditionSummary({
+  condition,
+  canWrite,
+}: {
+  canWrite: boolean;
+  condition: CustomInboundFilterCondition;
+}) {
   const visible = condition.value.slice(0, MAX_VISIBLE_VALUES);
   const hidden = condition.value.slice(MAX_VISIBLE_VALUES);
+  const operator = getConditionOperator(condition);
+  const joiner = NEGATED_OPERATORS.has(operator) ? t('and') : t('or');
 
   return (
     <Flex wrap="wrap" gap="xs" align="center">
       <Text size="sm" variant="muted">
         {getCondition(condition.type).label}
       </Text>
+      {OPERATOR_LABELS[operator] && (
+        <Text size="sm" variant="muted">
+          {OPERATOR_LABELS[operator]}
+        </Text>
+      )}
       {visible.map((value, index) => (
         <Fragment key={index}>
           {index > 0 && (
             <Text size="xs" variant="muted">
-              {t('or')}
+              {joiner}
             </Text>
           )}
           <ValueTag value={value} />
@@ -88,19 +198,18 @@ function ConditionSummary({condition}: {condition: CustomInboundFilterCondition}
       {hidden.length > 0 && (
         <Fragment>
           <Text size="xs" variant="muted">
-            {t('or')}
+            {joiner}
           </Text>
           <Tag variant="muted">
             <InfoText
               size="sm"
+              maxWidth={VALUE_TOOLTIP_WIDTH}
               title={
-                <Stack align="start" gap="xs">
-                  {hidden.map((value, index) => (
-                    <Text key={index} monospace size="sm">
-                      {value}
-                    </Text>
-                  ))}
-                </Stack>
+                <ValueList
+                  values={hidden.slice(0, MAX_TOOLTIP_VALUES)}
+                  total={hidden.length}
+                  canWrite={canWrite}
+                />
               }
             >
               {tn('%s more', '%s more', hidden.length)}
@@ -155,14 +264,16 @@ const STATS_CATEGORIES = [
 // The backend builds the same string when it sends the filter to Relay.
 const OUTCOMES_REASON_PREFIX = 'custom-inbound-filter:';
 
+// A row that holds a legacy list reports under the id of that list instead.
+function getOutcomesReason(filter: CustomInboundFilter): string {
+  return filter.legacyFilter ?? `${OUTCOMES_REASON_PREFIX}${filter.id}`;
+}
+
 // What one filter dropped, per data category. A filter drops errors, logs, or trace
 // metrics, and each of those counts under its own category in ingest outcomes.
 type SeriesByCategory = Map<string, number[]>;
 
-type FilteredStats = {
-  intervals: string[];
-  seriesByReason: Map<string, SeriesByCategory>;
-};
+type FilteredStats = {intervals: string[]; seriesByReason: Map<string, SeriesByCategory>};
 
 // One request covers the whole table, so index the outcomes by the reason a row
 // reports under before the table reads them.
@@ -210,19 +321,19 @@ function FilteredVolumeCells({
   isPending: boolean;
   seriesByCategory: SeriesByCategory | undefined;
 }) {
-  const theme = useTheme();
+  const theme = useResolvedTheme();
 
   if (isPending) {
     return (
       <Fragment>
-        <SimpleTable.RowCell>
+        <Table.RowCell>
           <Placeholder height={`${CHART_HEIGHT}px`} width={`${CHART_WIDTH}px`} />
-        </SimpleTable.RowCell>
-        <SimpleTable.RowCell>
+        </Table.RowCell>
+        <Table.RowCell>
           <Flex height={`${CHART_HEIGHT}px`} align="center">
             <Placeholder height="16px" width="40px" />
           </Flex>
-        </SimpleTable.RowCell>
+        </Table.RowCell>
       </Fragment>
     );
   }
@@ -230,16 +341,16 @@ function FilteredVolumeCells({
   if (isError) {
     return (
       <Fragment>
-        <SimpleTable.RowCell>
+        <Table.RowCell>
           <Flex height={`${CHART_HEIGHT}px`} align="center">
             <Text variant="muted">{'—'}</Text>
           </Flex>
-        </SimpleTable.RowCell>
-        <SimpleTable.RowCell>
+        </Table.RowCell>
+        <Table.RowCell>
           <Flex height={`${CHART_HEIGHT}px`} align="center">
             <Text variant="muted">{'—'}</Text>
           </Flex>
-        </SimpleTable.RowCell>
+        </Table.RowCell>
       </Fragment>
     );
   }
@@ -288,16 +399,11 @@ function FilteredVolumeCells({
         markLine: index === 0 && peak > 0 ? markLine : undefined,
         data: intervals.map((name, i) => ({name, value: values[i] ?? 0})),
       }))
-    : [
-        {
-          seriesName: t('Filtered'),
-          data: intervals.map(name => ({name, value: 0})),
-        },
-      ];
+    : [{seriesName: t('Filtered'), data: intervals.map(name => ({name, value: 0}))}];
 
   return (
     <Fragment>
-      <SimpleTable.RowCell>
+      <Table.RowCell>
         <Container
           width={`${CHART_WIDTH}px`}
           height={`${CHART_HEIGHT}px`}
@@ -323,16 +429,27 @@ function FilteredVolumeCells({
             series={series}
           />
         </Container>
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell>
+      </Table.RowCell>
+      <Table.RowCell>
         <Flex height={`${CHART_HEIGHT}px`} align="center">
           <Text tabular variant={total === 0 ? 'muted' : 'primary'}>
             {formatAbbreviatedNumber(total)}
           </Text>
         </Flex>
-      </SimpleTable.RowCell>
+      </Table.RowCell>
     </Fragment>
   );
+}
+
+const CUSTOM_INBOUND_FILTER_EDITOR_SIZE = 16;
+
+// Who last saved a filter, shown before the time of that save.
+function EditorAvatar({editor}: {editor: CustomInboundFilterEditor | null}) {
+  if (editor === null) {
+    return <Container width={`${CUSTOM_INBOUND_FILTER_EDITOR_SIZE}px`} flexShrink={0} />;
+  }
+
+  return <UserAvatar user={editor} size={CUSTOM_INBOUND_FILTER_EDITOR_SIZE} hasTooltip />;
 }
 
 function matchesQuery(filter: CustomInboundFilter, query: string) {
@@ -342,6 +459,7 @@ function matchesQuery(filter: CustomInboundFilter, query: string) {
   }
   const haystack = [
     filter.name ?? '',
+    filter.notes ?? '',
     getDataTypeLabel(filter),
     ...filter.conditions.flatMap(condition => [
       getCondition(condition.type).label,
@@ -396,14 +514,22 @@ export function CustomFilters({project}: {project: Project}) {
   // Relay applies the filters only with the plan feature, and the API refuses
   // writes without it. The table still lists the filters, marked as not applied,
   // so an organization that left the plan sees what comes back on upgrade.
+  // Without either, a row opens read only, so its conditions can still be read.
   const hasPlanFeature = project.features.includes('custom-inbound-filters');
-  let writeDisabledReason: string | undefined;
+  const hasUpdatedByColumns = organization.features.includes(
+    'inbound-filters-updated-by'
+  );
+  const hasWriteAccess = hasEveryAccess(['project:write'], {organization, project});
+  let addDisabledReason: string | undefined;
+  let editDisabledReason: string | undefined;
   if (!hasPlanFeature) {
-    writeDisabledReason = t('Your plan does not include custom inbound filters.');
-  } else if (!hasEveryAccess(['project:write'], {organization, project})) {
-    writeDisabledReason = t('You need project write access to add filters.');
+    addDisabledReason = t('Your plan does not include custom inbound filters.');
+    editDisabledReason = addDisabledReason;
+  } else if (!hasWriteAccess) {
+    addDisabledReason = t('You need project write access to add filters.');
+    editDisabledReason = t('You need project write access to edit filters.');
   }
-  const canWrite = writeDisabledReason === undefined;
+  const canWrite = editDisabledReason === undefined;
   const queryOptions = customFiltersQueryOptions(organization, project);
   const {queryKey} = queryOptions;
 
@@ -441,7 +567,7 @@ export function CustomFilters({project}: {project: Project}) {
       }),
     onSuccess: () => invalidate(),
     onError: error => {
-      addErrorMessage(getErrorDetail(error, t('Unable to update filter')));
+      toast.error(getErrorDetail(error, t('Unable to update filter')));
     },
   });
 
@@ -452,11 +578,11 @@ export function CustomFilters({project}: {project: Project}) {
         url: getCustomFilterUrl(organization, project, id),
       }),
     onSuccess: () => {
-      addSuccessMessage(t('Filter deleted'));
+      toast.success(t('Filter deleted'));
       invalidate();
     },
     onError: error => {
-      addErrorMessage(getErrorDetail(error, t('Unable to delete filter')));
+      toast.error(getErrorDetail(error, t('Unable to delete filter')));
     },
   });
 
@@ -493,7 +619,7 @@ export function CustomFilters({project}: {project: Project}) {
           variant="primary"
           icon={<IconAdd />}
           disabled={!canWrite}
-          tooltipProps={canWrite ? undefined : {title: writeDisabledReason}}
+          tooltipProps={canWrite ? undefined : {title: addDisabledReason}}
           onClick={() => openCustomFilterModal({project})}
         >
           {t('Add Filter')}
@@ -506,52 +632,38 @@ export function CustomFilters({project}: {project: Project}) {
         <LoadingIndicator />
       ) : (
         <Container containerType="inline-size">
-          <CustomFiltersTable columns={CUSTOM_FILTER_COLUMNS} customSections scrollable>
-            <SimpleTable.Head sticky>
-              <SimpleTable.HeaderRow>
-                <SimpleTable.HeaderCell divider={false}>
-                  {t('Active')}
-                </SimpleTable.HeaderCell>
-                <SimpleTable.HeaderCell divider={false}>
-                  {t('Name')}
-                </SimpleTable.HeaderCell>
-                <SimpleTable.HeaderCell divider={false}>
-                  {t('Data Type')}
-                </SimpleTable.HeaderCell>
-                <SimpleTable.HeaderCell divider={false}>
-                  {t('Conditions')}
-                </SimpleTable.HeaderCell>
-                <SimpleTable.HeaderCell divider={false}>
-                  {t('Trend')}
-                </SimpleTable.HeaderCell>
-                <SimpleTable.HeaderCell divider={false}>
-                  {t('Filtered')}
-                </SimpleTable.HeaderCell>
-                <SimpleTable.HeaderCell divider={false}>
-                  {t('Created')}
-                </SimpleTable.HeaderCell>
-                <SimpleTable.HeaderCell divider={false}>
-                  {t('Edited')}
-                </SimpleTable.HeaderCell>
-                <SimpleTable.HeaderCell divider={false}>
-                  {t('Action')}
-                </SimpleTable.HeaderCell>
-              </SimpleTable.HeaderRow>
-            </SimpleTable.Head>
-            <SimpleTable.Body>
+          <CustomFiltersTable
+            columns={hasUpdatedByColumns ? UPDATED_BY_COLUMNS : CUSTOM_FILTER_COLUMNS}
+            customSections
+            scrollable
+          >
+            <Table.Head sticky>
+              <Table.HeaderRow>
+                <Table.HeaderCell divider={false}>{t('Active')}</Table.HeaderCell>
+                <Table.HeaderCell divider={false}>{t('Name')}</Table.HeaderCell>
+                <Table.HeaderCell divider={false}>{t('Data Type')}</Table.HeaderCell>
+                <Table.HeaderCell divider={false}>{t('Conditions')}</Table.HeaderCell>
+                <Table.HeaderCell divider={false}>{t('Trend')}</Table.HeaderCell>
+                <Table.HeaderCell divider={false}>{t('Filtered')}</Table.HeaderCell>
+                <Table.HeaderCell divider={false}>{t('Created')}</Table.HeaderCell>
+                <Table.HeaderCell divider={false}>{t('Edited')}</Table.HeaderCell>
+                <Table.HeaderCell divider={false}>{t('Action')}</Table.HeaderCell>
+              </Table.HeaderRow>
+            </Table.Head>
+            <Table.Body>
               {visibleFilters.length === 0 && (
-                <SimpleTable.Empty>
+                <Table.Empty>
                   {filters.length === 0
                     ? t('No custom inbound filters yet')
                     : t('No filters match your search')}
-                </SimpleTable.Empty>
+                </Table.Empty>
               )}
               {visibleFilters.map(filter => (
-                <SimpleTable.Row
+                <Table.Row
                   key={filter.id}
                   variant={filter.active && hasPlanFeature ? 'default' : 'faded'}
                 >
-                  <SimpleTable.RowCell>
+                  <Table.RowCell>
                     <Switch
                       aria-label={
                         filter.active ? t('Disable filter') : t('Enable filter')
@@ -560,48 +672,88 @@ export function CustomFilters({project}: {project: Project}) {
                       disabled={!canWrite}
                       onChange={() => handleToggleActive(filter)}
                     />
-                  </SimpleTable.RowCell>
-                  <SimpleTable.RowCell>
-                    <InfoText mode="overflowOnly" title={filter.name}>
-                      {filter.name}
-                    </InfoText>
-                  </SimpleTable.RowCell>
-                  <SimpleTable.RowCell>
+                  </Table.RowCell>
+                  <Table.RowCell>
+                    {filter.notes ? (
+                      <InfoText
+                        ellipsis
+                        maxWidth={VALUE_TOOLTIP_WIDTH}
+                        title={<NoteTooltip note={filter.notes} canWrite={canWrite} />}
+                      >
+                        {filter.name}
+                      </InfoText>
+                    ) : (
+                      <InfoText mode="overflowOnly" title={filter.name}>
+                        {filter.name}
+                      </InfoText>
+                    )}
+                  </Table.RowCell>
+                  <Table.RowCell>
                     <Text ellipsis variant="muted">
                       {getDataTypeLabel(filter)}
                     </Text>
-                  </SimpleTable.RowCell>
-                  <SimpleTable.RowCell>
-                    <Stack align="start" gap="xs">
+                  </Table.RowCell>
+                  <Table.RowCell>
+                    <Stack gap="xs" minWidth="0">
                       {filter.conditions.map((condition, index) => (
-                        <ConditionSummary key={index} condition={condition} />
+                        <Fragment key={index}>
+                          {index > 0 && (
+                            <Text size="xs" variant="muted">
+                              {t('and')}
+                            </Text>
+                          )}
+                          <ConditionSummary condition={condition} canWrite={canWrite} />
+                        </Fragment>
                       ))}
                     </Stack>
-                  </SimpleTable.RowCell>
+                  </Table.RowCell>
                   <FilteredVolumeCells
                     intervals={stats?.intervals ?? []}
                     seriesByCategory={stats?.seriesByReason.get(
-                      `${OUTCOMES_REASON_PREFIX}${filter.id}`
+                      getOutcomesReason(filter)
                     )}
                     isPending={isStatsPending}
                     isError={isStatsError}
                   />
-                  <SimpleTable.RowCell whiteSpace="nowrap">
-                    <TimeSince date={filter.dateCreated} unitStyle="extraShort" />
-                  </SimpleTable.RowCell>
-                  <SimpleTable.RowCell whiteSpace="nowrap">
-                    <TimeSince date={filter.dateUpdated} unitStyle="extraShort" />
-                  </SimpleTable.RowCell>
-                  <SimpleTable.RowCell>
+                  <Table.RowCell whiteSpace="nowrap">
+                    <TimeSince date={filter.dateCreated} unitStyle="short" />
+                  </Table.RowCell>
+                  <Table.RowCell whiteSpace="nowrap">
+                    {hasUpdatedByColumns ? (
+                      <Flex gap="sm" align="center">
+                        <EditorAvatar editor={filter.updatedBy} />
+                        <TimeSince date={filter.dateUpdated} unitStyle="short" />
+                      </Flex>
+                    ) : (
+                      <TimeSince date={filter.dateUpdated} unitStyle="short" />
+                    )}
+                  </Table.RowCell>
+                  <Table.RowCell>
                     <Flex gap="sm">
-                      <Button
-                        size="sm"
-                        variant="transparent"
-                        icon={<IconEdit />}
-                        aria-label={t('Edit filter')}
-                        disabled={!canWrite}
-                        onClick={() => openCustomFilterModal({project, filter})}
-                      />
+                      {canWrite ? (
+                        <Button
+                          size="sm"
+                          variant="transparent"
+                          icon={<IconEdit />}
+                          aria-label={t('Edit filter')}
+                          onClick={() => openCustomFilterModal({project, filter})}
+                        />
+                      ) : (
+                        <Button
+                          size="sm"
+                          variant="transparent"
+                          icon={<IconShow />}
+                          aria-label={t('View filter')}
+                          tooltipProps={{title: t('View filter')}}
+                          onClick={() =>
+                            openCustomFilterModal({
+                              project,
+                              filter,
+                              readOnlyReason: editDisabledReason,
+                            })
+                          }
+                        />
+                      )}
                       <Confirm
                         priority="danger"
                         disabled={!canWrite}
@@ -613,13 +765,16 @@ export function CustomFilters({project}: {project: Project}) {
                           variant="transparent"
                           icon={<IconDelete />}
                           aria-label={t('Delete filter')}
+                          tooltipProps={
+                            canWrite ? undefined : {title: editDisabledReason}
+                          }
                         />
                       </Confirm>
                     </Flex>
-                  </SimpleTable.RowCell>
-                </SimpleTable.Row>
+                  </Table.RowCell>
+                </Table.Row>
               ))}
-            </SimpleTable.Body>
+            </Table.Body>
           </CustomFiltersTable>
         </Container>
       )}
@@ -642,10 +797,14 @@ const CUSTOM_FILTER_COLUMNS: TableColumnConfig[] = [
   {key: 'action', width: '110px'},
 ];
 
+const UPDATED_BY_COLUMNS: TableColumnConfig[] = CUSTOM_FILTER_COLUMNS.map(column =>
+  column.key === 'edited' ? {...column, visible: {'2xl': true}, width: '110px'} : column
+);
+
 // A fixed height keeps the search box and the sections below the table in place
 // while a search shrinks or grows the list. The grid would otherwise stretch its
 // rows to fill the spare height.
-const CustomFiltersTable = styled(SimpleTable)`
+const CustomFiltersTable = styled(Table)`
   height: 480px;
   align-content: start;
 `;

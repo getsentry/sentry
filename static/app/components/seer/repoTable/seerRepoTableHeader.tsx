@@ -7,18 +7,11 @@ import {CompactSelect} from '@sentry/scraps/compactSelect';
 import {InfoTip} from '@sentry/scraps/info';
 import {Flex} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
+import {TABLE_HEADER_ROW_HEIGHT, Table} from '@sentry/scraps/table';
+import {toast} from '@sentry/scraps/toast';
 
-import {
-  addErrorMessage,
-  addLoadingMessage,
-  addSuccessMessage,
-} from 'sentry/actionCreators/indicator';
 import type {useBulkUpdateRepositorySettings} from 'sentry/components/repositories/useBulkUpdateRepositorySettings';
 import {getNextSort} from 'sentry/components/tables/getNextSort';
-import {
-  SIMPLE_TABLE_HEADER_ROW_HEIGHT,
-  SimpleTable,
-} from 'sentry/components/tables/simpleTable';
 import {t, tct, tn} from 'sentry/locale';
 import type {RepositoryWithSettings} from 'sentry/types/integrations';
 import type {CodeReviewTrigger} from 'sentry/types/seer';
@@ -122,7 +115,7 @@ export function SeerRepoTableHeader({
   const handleBulkCodeReview = async (enabledCodeReview: boolean) => {
     const repositoryIds = selectedIds === 'all' ? knownIds : selectedIds;
     setIsBulkUpdating(true);
-    addLoadingMessage(
+    toast.loading(
       tn(
         'Updating code review for %s repository…',
         'Updating code review for %s repositories…',
@@ -131,7 +124,7 @@ export function SeerRepoTableHeader({
     );
     try {
       await mutateRepositorySettings({enabledCodeReview, repositoryIds});
-      addSuccessMessage(
+      toast.success(
         tn(
           'Code review updated for %s repository',
           'Code review updated for %s repositories',
@@ -139,7 +132,7 @@ export function SeerRepoTableHeader({
         )
       );
     } catch {
-      addErrorMessage(
+      toast.error(
         tn(
           'Failed to update code review for %s repository',
           'Failed to update code review for %s repositories',
@@ -227,24 +220,24 @@ export function SeerRepoTableHeader({
     }
 
     setIsBulkUpdating(true);
-    addLoadingMessage(t('Updating triggers…'));
+    toast.loading(t('Updating triggers…'));
 
     const results = await Promise.allSettled(promises);
     const hasError = results.some(r => r.status === 'rejected');
     setIsBulkUpdating(false);
 
     if (hasError) {
-      addErrorMessage(t('Failed to update triggers'));
+      toast.error(t('Failed to update triggers'));
     } else {
-      addSuccessMessage(t('Triggers updated'));
+      toast.success(t('Triggers updated'));
     }
   };
 
   return (
     <Fragment>
-      <SimpleTable.Head sticky>
+      <Table.Head sticky>
         <ListItemSelectedState selected="none">
-          <SimpleTable.HeaderRow>
+          <Table.HeaderRow>
             <SelectAllHeadCell>
               <SelectAllCheckbox
                 disabled={isPending || isFetchingNextPage}
@@ -253,7 +246,7 @@ export function SeerRepoTableHeader({
               />
             </SelectAllHeadCell>
             {COLUMNS.map(({title, key, sortKey}) => (
-              <SimpleTable.HeaderCell
+              <Table.HeaderCell
                 key={key}
                 handleSortClick={
                   sortKey ? () => onSortClick(getNextSort(sortKey, sort)) : undefined
@@ -261,13 +254,13 @@ export function SeerRepoTableHeader({
                 sort={sort?.field === sortKey ? sort.kind : undefined}
               >
                 {title}
-              </SimpleTable.HeaderCell>
+              </Table.HeaderCell>
             ))}
-          </SimpleTable.HeaderRow>
+          </Table.HeaderRow>
         </ListItemSelectedState>
 
         <ListItemSelectedState selected="indeterminate-or-all">
-          <SimpleTable.HeaderRow>
+          <Table.HeaderRow>
             <SelectAllHeadCell>
               <SelectAllCheckbox
                 disabled={isPending || isFetchingNextPage}
@@ -346,13 +339,13 @@ export function SeerRepoTableHeader({
                 }}
               />
             </Flex>
-          </SimpleTable.HeaderRow>
+          </Table.HeaderRow>
         </ListItemSelectedState>
-      </SimpleTable.Head>
+      </Table.Head>
 
       <ListItemSelectedState selected="indeterminate">
         <SelectionBannerBody>
-          <SimpleTable.FullWidthRow>
+          <Table.FullWidthRow>
             <Alert variant="info" system>
               <Flex justify="start" width="100%" wrap="wrap" gap="md">
                 {tn(
@@ -372,13 +365,13 @@ export function SeerRepoTableHeader({
                 </a>
               </Flex>
             </Alert>
-          </SimpleTable.FullWidthRow>
+          </Table.FullWidthRow>
         </SelectionBannerBody>
       </ListItemSelectedState>
 
       <ListItemSelectedState selected="all">
         <SelectionBannerBody>
-          <SimpleTable.FullWidthRow>
+          <Table.FullWidthRow>
             <Alert variant="info" system>
               {/* oxlint-disable-next-line react/refs */}
               {queryString
@@ -395,7 +388,7 @@ export function SeerRepoTableHeader({
                       countSelected
                     )}
             </Alert>
-          </SimpleTable.FullWidthRow>
+          </Table.FullWidthRow>
         </SelectionBannerBody>
       </ListItemSelectedState>
     </Fragment>
@@ -436,8 +429,8 @@ function SelectAllCheckbox({
   );
 }
 
-const SelectionBannerBody = styled(SimpleTable.Body)`
+const SelectionBannerBody = styled(Table.Body)`
   position: sticky;
-  top: ${SIMPLE_TABLE_HEADER_ROW_HEIGHT.default}px;
+  top: ${TABLE_HEADER_ROW_HEIGHT.default}px;
   z-index: ${p => p.theme.zIndex.initial};
 `;

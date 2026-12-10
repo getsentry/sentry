@@ -1,7 +1,7 @@
 from hashlib import sha1
 from unittest.mock import MagicMock, patch
 
-import orjson
+import meteorjson as orjson
 from django.core.files.base import ContentFile
 from django.test import override_settings
 from django.urls import reverse
@@ -157,6 +157,33 @@ class ValidatePreprodArtifactSchemaTest(TestCase):
         result, error = validate_preprod_artifact_schema(body)
         assert error is not None
         assert "base_sha" in error
+        assert result == {}
+
+    def test_head_ref_valid_git_ref(self) -> None:
+        """Test git ref names, including nested and fully qualified ones, are accepted."""
+        for ref in ("main", "feature/xyz", "refs/heads/main", "pull/123/merge"):
+            body = orjson.dumps(
+                {"checksum": "a" * 40, "chunks": [], "head_ref": ref, "base_ref": ref}
+            )
+            result, error = validate_preprod_artifact_schema(body)
+            assert error is None, ref
+            assert result["head_ref"] == ref
+
+    def test_head_ref_invalid_git_ref(self) -> None:
+        """Test head_ref that isn't a valid git ref name returns error."""
+        for ref in ("feature xyz", "feature..xyz", "feature/", "feature.lock", "a~b"):
+            body = orjson.dumps({"checksum": "a" * 40, "chunks": [], "head_ref": ref})
+            result, error = validate_preprod_artifact_schema(body)
+            assert error is not None, ref
+            assert "head_ref" in error
+            assert result == {}
+
+    def test_base_ref_invalid_git_ref(self) -> None:
+        """Test base_ref that isn't a valid git ref name returns error."""
+        body = orjson.dumps({"checksum": "a" * 40, "chunks": [], "base_ref": "main:dev"})
+        result, error = validate_preprod_artifact_schema(body)
+        assert error is not None
+        assert "base_ref" in error
         assert result == {}
 
     def test_pr_number_invalid(self) -> None:
@@ -428,17 +455,33 @@ class ProjectPreprodArtifactAssembleTest(APITestCase):
         )
         assert response.status_code == 400, response.content
 
-    def test_assemble_json_schema_invalid_provider(self) -> None:
-        """Test that invalid provider is rejected."""
+    def test_assemble_json_schema_unknown_provider_accepted(self) -> None:
         response = self.client.post(
             self.url,
-            data={"checksum": "a" * 40, "chunks": [], "provider": "invalid"},
+            data={
+                "checksum": sha1(b"1").hexdigest(),
+                "chunks": [],
+                "head_sha": "e" * 40,
+                "head_repo_name": "owner/repo",
+                "provider": "gitea",
+            },
+            HTTP_AUTHORIZATION=f"Bearer {self.token.token}",
+        )
+        assert response.status_code == 200, response.content
+        assert response.data["state"] == ChunkFileState.NOT_FOUND
+
+    def test_assemble_json_schema_provider_too_long(self) -> None:
+        response = self.client.post(
+            self.url,
+            data={
+                "checksum": sha1(b"1").hexdigest(),
+                "chunks": [],
+                "provider": "a" * 65,
+            },
             HTTP_AUTHORIZATION=f"Bearer {self.token.token}",
         )
         assert response.status_code == 400, response.content
-        assert "Unsupported VCS provider 'invalid'" in response.data["error"]
-        assert "Supported providers are:" in response.data["error"]
-        assert "github" in response.data["error"]
+        assert "maximum length of 64 characters" in response.data["error"]
 
     def test_assemble_json_schema_missing_checksum(self) -> None:
         """Test that missing checksum field is rejected."""

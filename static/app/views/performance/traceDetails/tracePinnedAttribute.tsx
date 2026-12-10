@@ -11,6 +11,7 @@ import {IconCopy} from '@sentry/icons/copy';
 import {IconPin} from '@sentry/icons/pin';
 import {IconRefresh} from '@sentry/icons/refresh';
 import {skipToken, useInfiniteQuery} from '@tanstack/react-query';
+import {useQueryState} from 'nuqs';
 
 import {Button} from '@sentry/scraps/button';
 import {Flex} from '@sentry/scraps/layout';
@@ -25,9 +26,8 @@ import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {formatTraceDuration} from 'sentry/utils/duration/formatTraceDuration';
 import {formatDollars} from 'sentry/utils/formatters';
+import {parseAsSingleScalar} from 'sentry/utils/url/parseAsSingleScalar';
 import {useCopyToClipboard} from 'sentry/utils/useCopyToClipboard';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 import type {TraceTree} from './traceModels/traceTree';
@@ -41,9 +41,7 @@ import {
 
 const PINNED_ATTRIBUTE_PARAM = 'pinnedAttribute';
 
-type PinnedAttributeResponse = {
-  data: Array<{[key: string]: unknown; span_id: string}>;
-};
+type PinnedAttributeResponse = {data: Array<{[key: string]: unknown; span_id: string}>};
 
 type PinnedAttributeState = {
   attribute: string | null;
@@ -73,14 +71,12 @@ export function useTracePinnedAttribute({
   traceSlug: string;
   tree: TraceTree;
 }): PinnedAttributeState {
-  const location = useLocation();
-  const navigate = useNavigate();
   const organization = useOrganization();
-  const queryAttribute = location.query[PINNED_ATTRIBUTE_PARAM];
-  const attribute =
-    enabled && typeof queryAttribute === 'string' && queryAttribute.length > 0
-      ? queryAttribute
-      : null;
+  const [queryAttribute, setQueryAttribute] = useQueryState(
+    PINNED_ATTRIBUTE_PARAM,
+    parseAsSingleScalar
+  );
+  const attribute = enabled ? queryAttribute : null;
   const visibleAttribute = !isLoading && tree.type === 'trace' ? attribute : null;
   const setAttribute = useCallback(
     (next: string | null) => {
@@ -91,22 +87,17 @@ export function useTracePinnedAttribute({
         organization,
         action: next ? 'added' : 'removed',
       });
-      const query = {...location.query};
-      if (next) {
-        query[PINNED_ATTRIBUTE_PARAM] = next;
-      } else {
-        delete query[PINNED_ATTRIBUTE_PARAM];
-      }
-      navigate({...location, query}, {replace: true});
+      setQueryAttribute(next || null);
     },
-    [enabled, location, navigate, organization]
+    [enabled, organization, setQueryAttribute]
   );
 
   // Query the full loaded trace independently of the selected span or error.
   // Round the time range outward to whole seconds so the events query includes
   // spans at both trace boundaries, including zero-duration spans.
-  const start = Math.floor(tree.root.space[0] / 1000) * 1000;
-  const end = (Math.floor((tree.root.space[0] + tree.root.space[1]) / 1000) + 1) * 1000;
+  const [recordedStart, recordedDuration] = tree.recorded_space;
+  const start = Math.floor(recordedStart / 1000) * 1000;
+  const end = (Math.floor((recordedStart + recordedDuration) / 1000) + 1) * 1000;
   const query = useInfiniteQuery({
     ...apiOptions.asInfinite<PinnedAttributeResponse>()(
       '/organizations/$organizationIdOrSlug/events/',
@@ -187,7 +178,7 @@ export function TracePinnedAttributeHeader() {
       align="center"
       gap="xs"
       padding="xs md"
-      borderBottom="primary"
+      borderBottomColor="primary"
       overflow="hidden"
     >
       <Text bold ellipsis size="sm" title={pin.attribute}>

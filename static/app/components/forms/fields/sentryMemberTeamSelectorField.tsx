@@ -10,7 +10,7 @@ import type {SelectFieldProps} from './selectField';
 import {SelectField} from './selectField';
 
 // projects can be passed as a direct prop as well
-interface RenderFieldProps extends SelectFieldProps<any> {
+type RenderFieldProps = SelectFieldProps<any> & {
   avatarSize?: number;
   /**
    * Ensures the only selectable teams are members of the given project.
@@ -21,7 +21,7 @@ interface RenderFieldProps extends SelectFieldProps<any> {
    * of the project will be used.
    */
   valueIsSlug?: boolean;
-}
+};
 
 export function SentryMemberTeamSelectorField({
   avatarSize = 20,
@@ -52,7 +52,7 @@ export function SentryMemberTeamSelectorField({
     <SelectField
       placeholder={placeholder}
       allowClear
-      onInputChange={(value: any) => {
+      onInputChange={value => {
         onMemberSearch(value);
         onTeamSearch(value);
       }}

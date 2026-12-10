@@ -3,10 +3,13 @@ import {Heading, Text} from '@sentry/scraps/text';
 
 import {t} from 'sentry/locale';
 
+import {formatInvestigationSummary} from './sentence';
+
 type InvestigationSummaryCardProps = {
   summary: string | null;
   summaryDescription: string | null;
   className?: string;
+  id?: string;
 };
 
 /**
@@ -15,6 +18,7 @@ type InvestigationSummaryCardProps = {
  */
 export function InvestigationSummaryCard({
   className,
+  id,
   summary,
   summaryDescription,
 }: InvestigationSummaryCardProps) {
@@ -22,17 +26,12 @@ export function InvestigationSummaryCard({
     return null;
   }
 
-  // Seer writes the summary without a closing period and the description as
-  // separate lines.
-  const paragraph = [summary, ...summaryDescription.split('\n')]
-    .map(sentence => sentence.trim())
-    .filter(Boolean)
-    .map(sentence => (/[.!?]$/.test(sentence) ? sentence : `${sentence}.`))
-    .join(' ');
+  const paragraph = formatInvestigationSummary(summary, summaryDescription);
 
   return (
     <Stack
       as="section"
+      id={id}
       className={className}
       gap="lg"
       data-test-id="investigation-summary"

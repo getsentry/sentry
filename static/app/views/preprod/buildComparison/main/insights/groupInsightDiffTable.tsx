@@ -3,12 +3,12 @@ import {IconChevron} from '@sentry/icons/chevron';
 
 import {Tag} from '@sentry/scraps/badge';
 import {Button, ButtonBar} from '@sentry/scraps/button';
+import {CopyToClipboardButton} from '@sentry/scraps/clipboard';
 import {Flex, Stack} from '@sentry/scraps/layout';
+import {Table} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
-import {CopyToClipboardButton} from 'sentry/components/copyToClipboardButton';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {TextOverflow} from 'sentry/components/textOverflow';
 import {t} from 'sentry/locale';
 import {
@@ -36,10 +36,7 @@ interface GroupInsightItemDiffTableProps {
 export function GroupInsightItemDiffTable({
   groupDiffItems,
 }: GroupInsightItemDiffTableProps) {
-  const [sort, setSort] = useState<DiffTableSort>({
-    field: 'size_diff',
-    kind: 'desc',
-  });
+  const [sort, setSort] = useState<DiffTableSort>({field: 'size_diff', kind: 'desc'});
 
   const [currentPage, setCurrentPage] = useState(0);
 
@@ -167,28 +164,27 @@ export function GroupInsightItemDiffTable({
         header={<DiffTableHeader headers={tableHeaders} onSort={setSort} sort={sort} />}
       >
         {sortedDiffItems.length === 0 && (
-          <SimpleTable.Empty>
+          <Table.Empty>
             <Stack gap="lg" align="center" justify="center">
               <Text size="lg" variant="muted" bold>
                 {t('No results found')}
               </Text>
             </Stack>
-          </SimpleTable.Empty>
+          </Table.Empty>
         )}
         {currentDiffItems.map(groupDiffItem => {
-          // oxlint-disable-next-line react/todo
           rowIndex++;
           const groupDiffItemChange = getDiffChangeElements(groupDiffItem);
 
           return (
             <Fragment key={rowIndex}>
-              <SimpleTable.Row key={rowIndex}>
-                <SimpleTable.RowCell>
+              <Table.Row key={rowIndex}>
+                <Table.RowCell>
                   <Tag icon={groupDiffItemChange.icon} variant={groupDiffItemChange.type}>
                     {groupDiffItemChange.label}
                   </Tag>
-                </SimpleTable.RowCell>
-                <SimpleTable.RowCell justify="start" style={{minWidth: 0}}>
+                </Table.RowCell>
+                <Table.RowCell justify="start" style={{minWidth: 0}}>
                   <Tooltip
                     title={
                       groupDiffItem.path ? (
@@ -214,26 +210,25 @@ export function GroupInsightItemDiffTable({
                       <Text bold>{groupDiffItem.path ?? ''}</Text>
                     </TextOverflow>
                   </Tooltip>
-                </SimpleTable.RowCell>
+                </Table.RowCell>
                 <DiffTableChangeAmountCell changeType={groupDiffItem.type}>
                   {formattedSizeDiff(groupDiffItem.size_diff)}
                 </DiffTableChangeAmountCell>
-              </SimpleTable.Row>
+              </Table.Row>
               {groupDiffItem.diff_items?.map(diffItem => {
                 const diffItemChange = getDiffChangeElements(diffItem);
                 return (
-                  // oxlint-disable-next-line react/todo
-                  <SimpleTable.Row key={++rowIndex}>
-                    <SimpleTable.RowCell>
+                  <Table.Row key={++rowIndex}>
+                    <Table.RowCell>
                       <Tag icon={diffItemChange.icon} variant={diffItemChange.type}>
                         {diffItemChange.label}
                       </Tag>
-                    </SimpleTable.RowCell>
-                    <SimpleTable.RowCell justify="start" style={{minWidth: 0}}>
+                    </Table.RowCell>
+                    <Table.RowCell justify="start" style={{minWidth: 0}}>
                       <Text variant="muted">└ {diffItem.path ?? ''}</Text>
-                    </SimpleTable.RowCell>
-                    <SimpleTable.RowCell>{null}</SimpleTable.RowCell>
-                  </SimpleTable.Row>
+                    </Table.RowCell>
+                    <Table.RowCell>{null}</Table.RowCell>
+                  </Table.Row>
                 );
               })}
             </Fragment>

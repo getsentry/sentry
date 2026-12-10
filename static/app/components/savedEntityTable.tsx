@@ -9,20 +9,20 @@ import {Button} from '@sentry/scraps/button';
 import {DropdownMenu, type MenuItemProps} from '@sentry/scraps/dropdownMenu';
 import {Link} from '@sentry/scraps/link';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
-import {EmptyStateWarning} from 'sentry/components/emptyStateWarning';
-import {Placeholder} from 'sentry/components/placeholder';
-import {ProjectList} from 'sentry/components/projectList';
-import {ProvidedFormattedQuery} from 'sentry/components/searchQueryBuilder/formattedQuery';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
-import {getAbsoluteSummary} from 'sentry/components/timeRangeSelector/utils';
-import {TimeSince} from 'sentry/components/timeSince';
 import {t} from 'sentry/locale';
 import type {DateString} from 'sentry/types/core';
 import type {AvatarUser} from 'sentry/types/user';
 import {useProjects} from 'sentry/utils/useProjects';
+
+import {ProvidedFormattedQuery} from './searchQueryBuilder/formattedQuery';
+import {getAbsoluteSummary} from './timeRangeSelector/utils';
+import {EmptyStateWarning} from './emptyStateWarning';
+import {Placeholder} from './placeholder';
+import {ProjectList} from './projectList';
+import {TimeSince} from './timeSince';
 
 type SavedEntityTableProps = {
   children: ReactNode;
@@ -66,30 +66,31 @@ export function SavedEntityTable({
   'data-test-id': dataTestId,
 }: SavedEntityTableProps) {
   return (
-    <SimpleTable className={className} columns={columns} data-test-id={dataTestId}>
-      {header}
-      {isError && <SimpleTable.Error />}
+    <Table
+      className={className}
+      columns={columns}
+      data-test-id={dataTestId}
+      header={header}
+    >
+      {isError && <Table.Error />}
       {isLoading && <LoadingSkeleton pageSize={pageSize} />}
       {!isError && !isLoading && isEmpty && (
-        <SimpleTable.Empty>
+        <Table.Empty>
           <EmptyStateWarning small>{emptyMessage}</EmptyStateWarning>
-        </SimpleTable.Empty>
+        </Table.Empty>
       )}
       {children}
-    </SimpleTable>
+    </Table>
   );
 }
 
-SavedEntityTable.Header = SimpleTable.HeaderRow;
+SavedEntityTable.Header = Table.HeaderRow;
 
-SavedEntityTable.HeaderCell = SimpleTable.HeaderCell;
+SavedEntityTable.HeaderCell = Table.HeaderCell;
 
-SavedEntityTable.Row = styled(SimpleTable.Row, {
+SavedEntityTable.Row = styled(Table.Row, {
   shouldForwardProp: prop => prop !== 'isFirst' && prop !== 'disableHover',
-})<{
-  isFirst: boolean;
-  disableHover?: boolean;
-}>`
+})<{isFirst: boolean; disableHover?: boolean}>`
   height: 40px;
 
   &:last-child {
@@ -105,11 +106,9 @@ SavedEntityTable.Row = styled(SimpleTable.Row, {
     `}
 `;
 
-SavedEntityTable.Cell = styled(SimpleTable.RowCell, {
+SavedEntityTable.Cell = styled(Table.RowCell, {
   shouldForwardProp: prop => prop !== 'hasButton',
-})<{
-  hasButton?: boolean;
-}>`
+})<{hasButton?: boolean}>`
   height: 40px;
 
   /* Buttons already provide some padding */

@@ -5,21 +5,17 @@ import * as Sentry from '@sentry/react';
 import {Button} from '@sentry/scraps/button';
 import {Input} from '@sentry/scraps/input';
 import {Container, Flex} from '@sentry/scraps/layout';
+import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {Switch} from '@sentry/scraps/switch';
+import {toast} from '@sentry/scraps/toast';
 
-import {
-  addErrorMessage,
-  addLoadingMessage,
-  addSuccessMessage,
-} from 'sentry/actionCreators/indicator';
-import type {ModalRenderProps} from 'sentry/actionCreators/modal';
 import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {defined} from 'sentry/utils/defined';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useSetQueryParamsSavedQuery} from 'sentry/views/explore/queryParams/context';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 
 export type SaveQueryModalProps = {
   organization: Organization;
@@ -32,7 +28,7 @@ export type SaveQueryModalProps = {
 
 type Props = ModalRenderProps & SaveQueryModalProps;
 
-function SaveQueryModal({
+export function SaveQueryModal({
   Header,
   Body,
   Footer,
@@ -54,7 +50,7 @@ function SaveQueryModal({
   const onSave = async () => {
     try {
       setIsSaving(true);
-      addLoadingMessage(t('Saving query...'));
+      toast.loading(t('Saving query...'));
       const {id} = await saveQuery({
         name,
         starred: initialName === undefined ? starred : undefined,
@@ -63,7 +59,7 @@ function SaveQueryModal({
         setQueryParamsSavedQuery(id, name);
       }
       if (showMessage) {
-        addSuccessMessage(t('Query saved successfully'));
+        toast.success(t('Query saved successfully'));
       }
       if (defined(source)) {
         if (source === 'conversations') {
@@ -99,7 +95,7 @@ function SaveQueryModal({
       closeModal();
     } catch (error) {
       if (showMessage) {
-        addErrorMessage(t('Failed to save query'));
+        toast.error(t('Failed to save query'));
       }
       Sentry.captureException(error);
       // oxlint-disable-next-line react/todo
@@ -159,8 +155,6 @@ function SaveQueryModal({
     </Fragment>
   );
 }
-
-export default SaveQueryModal;
 
 const StarredWrapper = styled('div')`
   display: flex;

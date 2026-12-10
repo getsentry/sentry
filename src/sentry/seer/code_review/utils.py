@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from enum import Enum, StrEnum
 from typing import Any
 
-import orjson
+import meteorjson as orjson
 from django.conf import settings
 from urllib3.exceptions import HTTPError
 
@@ -392,6 +392,7 @@ def _base_repo_definition(
     is_private: bool | None,
 ) -> dict[str, Any]:
     repo_definition = {
+        "repository_id": repo.id,
         "provider": provider,
         "owner": owner,
         "name": name,

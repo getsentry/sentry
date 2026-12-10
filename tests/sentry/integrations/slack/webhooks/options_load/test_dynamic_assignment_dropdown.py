@@ -1,4 +1,6 @@
-import orjson
+from typing import Any
+
+import meteorjson as orjson
 
 from sentry.constants import ObjectStatus
 from sentry.integrations.models.organization_integration import OrganizationIntegration
@@ -29,7 +31,7 @@ class DynamicAssignmentDropdownTest(BaseEventTest):
                 ]
             },
         }
-        self.original_message: dict = {
+        self.original_message: dict[str, Any] = {
             "type": "message",
             "text": "[internal] IntegrationError",
             "blocks": [

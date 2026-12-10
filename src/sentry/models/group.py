@@ -4,7 +4,7 @@ import logging
 import re
 import uuid
 from collections import defaultdict, namedtuple
-from collections.abc import Collection, Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from datetime import datetime, timedelta
 from enum import Enum
 from functools import reduce
@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 from django.core.cache import cache
 from django.db import models
 from django.db.models import Q, QuerySet
+from django.db.models.base import ModelBase
 from django.db.models.signals import pre_save
 from django.dispatch import receiver
 from django.utils import timezone
@@ -23,7 +24,7 @@ from sentry_protos.snuba.v1.trace_item_attribute_pb2 import AttributeKey
 from sentry_protos.snuba.v1.trace_item_filter_pb2 import ExistsFilter, TraceItemFilter
 from snuba_sdk import Column, Condition, Entity, Function, Limit, Op, Query, Request
 
-from sentry import eventstore, eventtypes, options, tagstore
+from sentry import eventstore, eventtypes, tagstore
 from sentry.backup.scopes import RelocationScope
 from sentry.constants import (
     ALLOWED_FUTURE_DELTA,
@@ -43,13 +44,12 @@ from sentry.db.models import (
 from sentry.db.models.fields.jsonfield import LegacyTextJSONField
 from sentry.db.models.manager.base import BaseManager
 from sentry.db.models.manager.base_query_set import BaseQuerySet
-from sentry.issues.grouptype import GroupCategory, get_group_type_by_type_id
+from sentry.issues.grouptype import GroupCategory, GroupType, get_group_type_by_type_id
 from sentry.issues.priority import (
     PRIORITY_TO_GROUP_HISTORY_STATUS,
     PriorityChangeReason,
     get_priority_for_ongoing_group,
 )
-from sentry.models.commit import Commit
 from sentry.models.grouphistory import record_group_history, record_group_history_from_activity_type
 from sentry.models.organization import Organization
 from sentry.search.eap.occurrences.query_utils import build_event_id_in_filter
@@ -74,7 +74,9 @@ if TYPE_CHECKING:
     from sentry.integrations.models.integration import Integration
     from sentry.integrations.services.integration import RpcIntegration
     from sentry.models.environment import Environment
+    from sentry.models.project import Project
     from sentry.models.team import Team
+    from sentry.search.events.types import SnubaParams
     from sentry.users.services.user import RpcUser
 
 logger = logging.getLogger(__name__)
@@ -103,7 +105,7 @@ def parse_short_id(short_id_s: str) -> ShortId | None:
     return ShortId(slug, short_id)
 
 
-def looks_like_short_id(value):
+def looks_like_short_id(value: str | None) -> bool:
     return _short_id_re.match((value or "").strip()) is not None
 
 
@@ -183,6 +185,9 @@ def get_group_with_redirect(
 
 
 # TODO(dcramer): pull in enum library
+GroupTypeClass = type[GroupType]
+
+
 class GroupStatus:
     UNRESOLVED = 0
     RESOLVED = 1
@@ -263,6 +268,26 @@ class EventOrdering(Enum):
 
 def bulk_get_latest_event_ids(groups: Sequence[Group]) -> dict[int, tuple[int, str]]:
     """Return the project and latest event IDs for a collection of groups."""
+    return {
+        group_id: (project_id, row["event_id"])
+        for group_id, project_id, row in _latest_event_rows(groups)
+    }
+
+
+def bulk_get_latest_event_samples(groups: Sequence[Group]) -> dict[int, dict[str, str]]:
+    """Return the latest event ID and its UTC day for each group with events."""
+    event_day = Function(
+        "formatDateTime", [Function("max", [Column("timestamp")]), "%F", "UTC"], "event_day"
+    )
+    return {
+        group_id: {"event_id": row["event_id"].replace("-", ""), "event_day": row["event_day"]}
+        for group_id, _, row in _latest_event_rows(groups, [event_day])
+    }
+
+
+def _latest_event_rows(
+    groups: Sequence[Group], extra_columns: Sequence[Function] = ()
+) -> Iterator[tuple[int, int, Mapping[str, Any]]]:
     # Imported here because sentry.utils.snuba imports Group.
     from sentry.utils.snuba import bulk_snuba_queries
 
@@ -301,6 +326,7 @@ def bulk_get_latest_event_ids(groups: Sequence[Group]) -> dict[int, tuple[int, s
                         ],
                         "event_id",
                     ),
+                    *extra_columns,
                 ],
                 groupby=[Column("group_id")],
                 where=[
@@ -318,9 +344,8 @@ def bulk_get_latest_event_ids(groups: Sequence[Group]) -> dict[int, tuple[int, s
         request_contexts.append((request, project_ids_by_group))
 
     if not request_contexts:
-        return {}
+        return
 
-    latest_event_ids = {}
     results = bulk_snuba_queries(
         [request for request, _ in request_contexts],
         referrer=Referrer.GROUP_GET_LATEST_BULK.value,
@@ -328,9 +353,7 @@ def bulk_get_latest_event_ids(groups: Sequence[Group]) -> dict[int, tuple[int, s
     for (_request, project_ids_by_group), result in zip(request_contexts, results, strict=True):
         for row in result["data"]:
             group_id = int(row["group_id"])
-            latest_event_ids[group_id] = (project_ids_by_group[group_id], row["event_id"])
-
-    return latest_event_ids
+            yield group_id, project_ids_by_group[group_id], row
 
 
 def get_oldest_or_latest_event(
@@ -526,12 +549,14 @@ def _select_event_with_existing_replay(
 class GroupManager(BaseManager["Group"]):
     use_for_related_fields = True
 
-    def get_queryset(self):
-        return (
-            super()
-            .get_queryset()
-            .with_post_update_signal(options.get("groups.enable-post-update-signal"))
-        )
+    def post_delete(self, instance: Group, **kwargs: Any) -> None:
+        # Deletion tasks depend on Group, so import after model initialization.
+        from sentry.seer.supergroups.deletion import schedule_seer_embedding_deletion
+
+        schedule_seer_embedding_deletion(instance, using=kwargs["using"])
+
+    def get_queryset(self) -> BaseQuerySet[Group, Group]:
+        return super().get_queryset().with_post_update_signal(True)
 
     def by_qualified_short_id(
         self,
@@ -539,7 +564,7 @@ class GroupManager(BaseManager["Group"]):
         short_id: str,
         *,
         project_ids: Collection[int] | None,
-    ):
+    ) -> Group:
         return self.by_qualified_short_id_bulk(
             organization_id, [short_id], project_ids=project_ids
         )[0]
@@ -636,7 +661,7 @@ class GroupManager(BaseManager["Group"]):
                 raise Group.DoesNotExist()
         return groups
 
-    def from_event_id(self, project, event_id):
+    def from_event_id(self, project: Project, event_id: str) -> Group:
         """Resolves the 32 character event_id string into a Group for which it is found."""
         group_id = None
 
@@ -653,7 +678,12 @@ class GroupManager(BaseManager["Group"]):
 
         return self.get(id=group_id)
 
-    def filter_by_event_id(self, project_ids, event_id, tenant_ids=None):
+    def filter_by_event_id(
+        self,
+        project_ids: Sequence[int],
+        event_id: str,
+        tenant_ids: dict[str, int | str] | None = None,
+    ) -> QuerySet[Group]:
         events = eventstore.backend.get_events(
             filter=eventstore.Filter(
                 event_ids=[event_id],
@@ -696,7 +726,8 @@ class GroupManager(BaseManager["Group"]):
             external_issues = external_issues.filter(key=external_issue_key)
 
         group_link_subquery = GroupLink.objects.filter(
-            linked_id__in=external_issues.values_list("id", flat=True)
+            linked_type=GroupLink.LinkedType.issue,
+            linked_id__in=external_issues.values_list("id", flat=True),
         ).values_list("group_id", flat=True)
 
         return self.filter(
@@ -717,12 +748,8 @@ class GroupManager(BaseManager["Group"]):
         update_date: datetime | None = None,
     ) -> None:
         """For each groups, update status to `status` and create an Activity."""
-        from sentry.incidents.grouptype import MetricIssue
         from sentry.models.activity import Activity
         from sentry.models.groupopenperiod import update_group_open_period
-        from sentry.workflow_engine.models.incident_groupopenperiod import (
-            update_incident_based_on_open_period_status_change,
-        )
 
         modified_groups_list = []
         selected_groups = Group.objects.filter(id__in=[g.id for g in groups]).exclude(
@@ -799,19 +826,6 @@ class GroupManager(BaseManager["Group"]):
                     new_status=GroupStatus.UNRESOLVED,
                 )
 
-            should_update_incident = is_status_resolved or (
-                is_status_unresolved and should_reopen_open_period[group.id]
-            )
-            # TODO (aci cleanup): remove this once we've deprecated the incident model
-            if group.type == MetricIssue.type_id and should_update_incident:
-                if detector_id is None:
-                    logger.error(
-                        "Call to update metric issue status missing detector ID",
-                        extra={"group_id": group.id},
-                    )
-                    continue
-                update_incident_based_on_open_period_status_change(group, status)
-
     def from_share_id(self, share_id: str) -> Group:
         if not share_id or len(share_id) != 32:
             raise Group.DoesNotExist
@@ -820,7 +834,7 @@ class GroupManager(BaseManager["Group"]):
 
         return self.get(id__in=GroupShare.objects.filter(uuid=share_id).values_list("group_id")[:1])
 
-    def filter_to_team(self, team):
+    def filter_to_team(self, team: Team) -> QuerySet[Group]:
         from sentry.models.groupassignee import GroupAssignee
         from sentry.models.project import Project
 
@@ -864,20 +878,27 @@ class Group(Model):
     __relocation_scope__ = RelocationScope.Excluded
 
     project = FlexibleForeignKey("sentry.Project")
-    logger = models.CharField(max_length=64, blank=True, default=str(DEFAULT_LOGGER_NAME))
+    logger = models.CharField(
+        max_length=64,
+        blank=True,
+        default=str(DEFAULT_LOGGER_NAME),
+        db_default=str(DEFAULT_LOGGER_NAME),
+    )
     level = BoundedPositiveIntegerField(
         choices=[(key, str(val)) for key, val in sorted(LOG_LEVELS.items())],
         default=logging.ERROR,
+        db_default=logging.ERROR,
         blank=True,
     )
     message = models.TextField()
     culprit = models.CharField(
         max_length=MAX_CULPRIT_LENGTH, blank=True, null=True, db_column="view"
     )
-    num_comments = BoundedPositiveIntegerField(default=0, null=True)
+    num_comments = BoundedPositiveIntegerField(default=0, db_default=0, null=True)
     platform = models.CharField(max_length=64, null=True)
     status = BoundedPositiveIntegerField(
         default=GroupStatus.UNRESOLVED,
+        db_default=GroupStatus.UNRESOLVED,
         choices=(
             (GroupStatus.UNRESOLVED, _("Unresolved")),
             (GroupStatus.RESOLVED, _("Resolved")),
@@ -895,7 +916,7 @@ class Group(Model):
             (GroupSubStatus.FOREVER, _("Forever")),
         ),
     )
-    times_seen = BoundedPositiveIntegerField(default=1)
+    times_seen = BoundedPositiveIntegerField(default=1, db_default=1)
     last_seen = models.DateTimeField(default=timezone.now, db_index=True)
     first_seen = models.DateTimeField(default=timezone.now, db_index=True)
     first_release = FlexibleForeignKey("sentry.Release", null=True, on_delete=models.PROTECT)
@@ -945,7 +966,13 @@ class Group(Model):
     def __str__(self) -> str:
         return f"({self.times_seen}) {self.title}"
 
-    def save(self, *args, **kwargs):
+    def save(
+        self,
+        force_insert: bool | tuple[ModelBase, ...] = False,
+        force_update: bool = False,
+        using: str | None = None,
+        update_fields: Iterable[str] | None = None,
+    ) -> None:
         if not self.last_seen:
             self.last_seen = timezone.now()
         if not self.first_seen:
@@ -958,7 +985,12 @@ class Group(Model):
             self.message = truncatechars(self.message.splitlines()[0], 255)
         if self.times_seen is None:
             self.times_seen = 1
-        super().save(*args, **kwargs)
+        super().save(
+            force_insert=force_insert,
+            force_update=force_update,
+            using=using,
+            update_fields=update_fields,
+        )
 
     def get_absolute_url(
         self,
@@ -970,7 +1002,7 @@ class Group(Model):
         organization = self.organization
 
         if self.issue_category == GroupCategory.FEEDBACK:
-            path = f"/organizations/{organization.slug}/feedback/"
+            path = f"/organizations/{organization.slug}/issues/feedback/"
             params = {
                 **(params or {}),
                 "feedbackSlug": f"{self.project.slug}:{self.id}",
@@ -987,26 +1019,36 @@ class Group(Model):
                 query = urlencode(params)
             return organization.absolute_url(path, query=query)
 
-    def get_absolute_api_url(self):
+    def get_absolute_replays_url(self, params: Mapping[str, str] | None = None) -> str:
+        # The feedback page shows the feedback's replay inline and has no replays tab.
+        if self.issue_category == GroupCategory.FEEDBACK:
+            return self.get_absolute_url(params=params)
+        organization = self.organization
+        path = f"/organizations/{organization.slug}/issues/{self.id}/replays/"
+        query = urlencode(params) if params else None
+        return organization.absolute_url(path, query=query)
+
+    def get_absolute_api_url(self) -> str:
         path = f"/issues/{self.id}/"
         return self.organization.absolute_api_url(path=path)
 
     @property
-    def qualified_short_id(self):
+    def qualified_short_id(self) -> str | None:
         if self.short_id is not None:
             return f"{self.project.slug.upper()}-{base32_encode(self.short_id)}"
+        return None
 
-    def is_ignored(self):
+    def is_ignored(self) -> bool:
         return self.get_status() == GroupStatus.IGNORED
 
-    def is_unresolved(self):
+    def is_unresolved(self) -> bool:
         return self.get_status() == GroupStatus.UNRESOLVED
 
-    def is_resolved(self):
+    def is_resolved(self) -> bool:
         return self.get_status() == GroupStatus.RESOLVED
 
-    def has_replays(self):
-        def make_snuba_params_for_replay_count_query():
+    def has_replays(self) -> bool:
+        def make_snuba_params_for_replay_count_query() -> SnubaParams:
             return SnubaParams(
                 organization=self.project.organization,
                 projects=[self.project],
@@ -1017,7 +1059,7 @@ class Group(Model):
                 teams=[],
             )
 
-        def _cache_key(issue_id) -> str:
+        def _cache_key(issue_id: int) -> str:
             return f"group:has_replays:{issue_id}"
 
         from sentry.replays.usecases.replay_counts import get_replay_counts
@@ -1067,7 +1109,7 @@ class Group(Model):
 
         return has_replays
 
-    def get_status(self):
+    def get_status(self) -> int:
         # XXX(dcramer): GroupSerializer reimplements this logic
         from sentry.models.groupsnooze import GroupSnooze
 
@@ -1084,7 +1126,7 @@ class Group(Model):
 
         return status
 
-    def get_share_id(self):
+    def get_share_id(self) -> str | None:
         from sentry.models.groupshare import GroupShare
 
         try:
@@ -1141,18 +1183,6 @@ class Group(Model):
             end=end,
         )
 
-    def get_oldest_event_for_environments(
-        self, environments: Sequence[str] = ()
-    ) -> GroupEvent | None:
-        """
-        Legacy special case of `self.get_oldest_event` for environments and no date range.
-        Kept for compatability, but it's advised to use `self.get_oldest_event` directly.
-        """
-        conditions = (
-            [Condition(Column("environment"), Op.IN, environments)] if len(environments) > 0 else []
-        )
-        return self.get_oldest_event(conditions=conditions)
-
     def get_recommended_event(
         self,
         conditions: Sequence[Condition] | None = None,
@@ -1198,30 +1228,6 @@ class Group(Model):
             )
         return self.get_recommended_event(conditions=all_conditions)
 
-    def get_suspect_commit(self) -> Commit | None:
-        from sentry.models.groupowner import GroupOwner, GroupOwnerType
-
-        suspect_commit_owner = (
-            GroupOwner.objects.filter(
-                group_id=self.id,
-                project_id=self.project_id,
-                type=GroupOwnerType.SUSPECT_COMMIT.value,
-                context__isnull=False,
-            )
-            .order_by("-date_added")
-            .first()
-        )
-
-        if not suspect_commit_owner:
-            return None
-
-        commit_id = suspect_commit_owner.context.get("commitId")
-        if not commit_id:
-            return None
-
-        commit = Commit.objects.filter(id=commit_id)
-        return commit.first()
-
     def get_first_release(self, environment_names: list[str] | None = None) -> str | None:
         from sentry.models.release import Release
 
@@ -1245,7 +1251,7 @@ class Group(Model):
             use_cache=use_cache,
         )
 
-    def get_event_type(self):
+    def get_event_type(self) -> eventtypes.EventTypeStr:
         """
         Return the type of this issue.
 
@@ -1259,7 +1265,8 @@ class Group(Model):
 
         See ``sentry.eventtypes``.
         """
-        return self.data["metadata"]
+        metadata = self.data["metadata"]
+        return metadata
 
     @property
     def title(self) -> str:
@@ -1273,12 +1280,12 @@ class Group(Model):
         event_type_instance = eventtypes.get(event_type)()
         return event_type_instance.get_title(self.get_event_metadata())
 
-    def location(self):
+    def location(self) -> str | None:
         et = eventtypes.get(self.get_event_type())()
         return et.get_location(self.get_event_metadata())
 
     @property
-    def organization(self):
+    def organization(self) -> Organization:
         return self.project.organization
 
     @property
@@ -1286,18 +1293,19 @@ class Group(Model):
         """returns normalized SDK name"""
 
         try:
-            return self.get_event_metadata()["sdk"]["name_normalized"]
+            sdk_name = self.get_event_metadata()["sdk"]["name_normalized"]
         except KeyError:
             return None
+        return sdk_name
 
     def get_email_subject(self) -> str:
         return f"{self.qualified_short_id} - {self.title}"
 
     def count_users_seen(
         self,
-        referrer=Referrer.TAGSTORE_GET_GROUPS_USER_COUNTS.value,
+        referrer: str = Referrer.TAGSTORE_GET_GROUPS_USER_COUNTS.value,
         environment_ids: list[int] | None = None,
-    ):
+    ) -> int:
         return tagstore.backend.get_groups_user_counts(
             [self.project_id],
             [self.id],
@@ -1336,20 +1344,22 @@ class Group(Model):
         return getattr(self, "_times_seen_pending", 0)
 
     @times_seen_pending.setter
-    def times_seen_pending(self, times_seen: int):
+    def times_seen_pending(self, times_seen: int) -> None:
         self._times_seen_pending = times_seen
 
     @property
-    def issue_type(self):
+    def issue_type(self) -> GroupTypeClass:
         return get_group_type_by_type_id(self.type)
 
     @property
-    def issue_category(self):
+    def issue_category(self) -> GroupCategory:
         return GroupCategory(self.issue_type.category)
 
 
 @receiver(pre_save, sender=Group, dispatch_uid="pre_save_group_default_substatus", weak=False)
-def pre_save_group_default_substatus(instance, sender, *args, **kwargs):
+def pre_save_group_default_substatus(
+    instance: Group, sender: type[Group], *args: object, **kwargs: object
+) -> None:
     # TODO(snigdha): Replace the logging with a ValueError once we are confident that this is working as expected.
     if instance:
         if instance.status == GroupStatus.IGNORED:

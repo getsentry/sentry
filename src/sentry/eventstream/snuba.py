@@ -182,7 +182,7 @@ class SnubaProtocolEventStream(EventStream):
             extra_data=(
                 {
                     "group_id": event.group_id,
-                    "group_ids": [group.id for group in getattr(event, "groups", [])],
+                    "group_ids": getattr(event, "group_ids", []),
                     "group_first_seen": (
                         json.datetime_to_str(event.group.first_seen)
                         if event.group is not None
@@ -308,12 +308,8 @@ class SnubaProtocolEventStream(EventStream):
 
         return state
 
-    def end_merge(self, state: Mapping[str, Any]) -> None:
-        state_copy: MutableMapping[str, Any] = {**state}
-        state_copy["datetime"] = json.datetime_to_str(datetime.now(tz=timezone.utc))
-        self._send(
-            state_copy["project_id"], "end_merge", extra_data=(state_copy,), asynchronous=False
-        )
+    def end_merge(self, state: Mapping[str, Any], *, cutoff: datetime | None = None) -> datetime:
+        return self._end_move("end_merge", state, cutoff=cutoff)
 
     def start_unmerge(
         self, project_id: int, hashes: Collection[str], previous_group_id: int, new_group_id: int
@@ -334,12 +330,16 @@ class SnubaProtocolEventStream(EventStream):
 
         return state
 
-    def end_unmerge(self, state: Mapping[str, Any]) -> None:
-        state_copy: MutableMapping[str, Any] = {**state}
-        state_copy["datetime"] = json.datetime_to_str(datetime.now(tz=timezone.utc))
-        self._send(
-            state_copy["project_id"], "end_unmerge", extra_data=(state_copy,), asynchronous=False
-        )
+    def end_unmerge(self, state: Mapping[str, Any], *, cutoff: datetime | None = None) -> datetime:
+        return self._end_move("end_unmerge", state, cutoff=cutoff)
+
+    def _end_move(
+        self, message: str, state: Mapping[str, Any], *, cutoff: datetime | None = None
+    ) -> datetime:
+        cutoff = cutoff or datetime.now(tz=timezone.utc)
+        payload = {**state, "datetime": json.datetime_to_str(cutoff)}
+        self._send(state["project_id"], message, extra_data=(payload,), asynchronous=False)
+        return cutoff
 
     def start_delete_tag(self, project_id: int, tag: str) -> Mapping[str, Any]:
         if not tag:

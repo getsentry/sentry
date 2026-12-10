@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import time
 from dataclasses import dataclass
+from typing import Any
 
 from django.core.exceptions import ValidationError
 from slack_sdk.errors import SlackApiError
@@ -105,11 +106,40 @@ def validate_slack_entity_id(*, integration_id: int, input_name: str, input_id: 
         )
 
 
-def validate_user_id(*, input_name: str, input_user_id: str, integration_id: int) -> None:
-    """
-    Validates that a user-input name and ID correspond to the same valid slack user.
-    Functionally identical to validate_channel_id, but for users.
-    """
+def get_slack_entity_info(*, integration_id: int, input_id: str) -> dict[str, Any]:
+    if is_input_a_user_id(input_id):
+        return _get_user_info(integration_id=integration_id, input_user_id=input_id)
+    return _get_channel_info(integration_id=integration_id, input_channel_id=input_id)
+
+
+def get_slack_entity_name(info: dict[str, Any], *, input_name: str | None = None) -> str:
+    """Return the canonical name from users.info or conversations.info, verifying any input name."""
+    if "user" in info:
+        user = info["user"]
+        profile = user.get("profile", {})
+        names = (
+            user.get("name"),
+            profile.get("display_name"),
+            profile.get("display_name_normalized"),
+        )
+        user_name = next((name for name in names if isinstance(name, str) and name), None)
+        if not user_name:
+            raise ValidationError("Did not receive user name from API results")
+        if input_name is not None and strip_channel_name(input_name) not in names:
+            raise ValidationError("Slack username from ID does not match input username.")
+        return user_name
+
+    channel_name = info.get("channel", {}).get("name")
+    if not isinstance(channel_name, str) or not channel_name:
+        raise ValidationError("Did not receive channel name from API results")
+    if input_name is not None and strip_channel_name(input_name) != channel_name:
+        raise ValidationError("Slack channel name from ID does not match input channel name.")
+    return channel_name
+
+
+def _get_user_info(
+    *, integration_id: int, input_user_id: str, input_name: str | None = None
+) -> dict[str, Any]:
     client = SlackSdkClient(integration_id=integration_id)
     try:
         results = client.users_info(user=input_user_id).data
@@ -139,24 +169,24 @@ def validate_user_id(*, input_name: str, input_user_id: str, integration_id: int
     if not isinstance(results, dict):
         raise IntegrationError("Bad slack user list response.")
 
-    stripped_user_name = strip_channel_name(input_name)
-    possible_name_matches = [
-        results.get("user", {}).get("name"),
-        results.get("user", {}).get("profile", {}).get("display_name"),
-        results.get("user", {}).get("profile", {}).get("display_name_normalized"),
-    ]
-    if not any(possible_name_matches):
-        raise ValidationError("Did not receive user name from API results")
-    if stripped_user_name not in possible_name_matches:
-        raise ValidationError("Slack username from ID does not match input username.")
+    return results
 
 
-def validate_channel_id(name: str, integration_id: int, input_channel_id: str) -> None:
+def validate_user_id(*, input_name: str, input_user_id: str, integration_id: int) -> None:
     """
-    In the case that the user is creating an alert via the API and providing the channel ID and name
-    themselves, we want to make sure both values are correct.
+    Validates that a user-input name and ID correspond to the same valid slack user.
+    Functionally identical to validate_channel_id, but for users.
     """
+    results = _get_user_info(
+        integration_id=integration_id, input_user_id=input_user_id, input_name=input_name
+    )
 
+    get_slack_entity_name(results, input_name=input_name)
+
+
+def _get_channel_info(
+    *, integration_id: int, input_channel_id: str, name: str | None = None
+) -> dict[str, Any]:
     client = SlackSdkClient(integration_id=integration_id)
     try:
         results = client.conversations_info(channel=input_channel_id).data
@@ -190,12 +220,19 @@ def validate_channel_id(name: str, integration_id: int, input_channel_id: str) -
     if not isinstance(results, dict):
         raise IntegrationError("Bad slack channel list response.")
 
-    stripped_channel_name = strip_channel_name(name)
-    results_channel_name = results.get("channel", {}).get("name")
-    if not results_channel_name:
-        raise ValidationError("Did not receive channel name from API results")
-    if stripped_channel_name != results_channel_name:
-        raise ValidationError("Slack channel name from ID does not match input channel name.")
+    return results
+
+
+def validate_channel_id(name: str, integration_id: int, input_channel_id: str) -> None:
+    """
+    In the case that the user is creating an alert via the API and providing the channel ID and name
+    themselves, we want to make sure both values are correct.
+    """
+    results = _get_channel_info(
+        integration_id=integration_id, input_channel_id=input_channel_id, name=name
+    )
+
+    get_slack_entity_name(results, input_name=name)
 
 
 def get_channel_id_with_timeout(
@@ -310,6 +347,7 @@ def check_user_with_timeout(
             sample_rate=1.0,
             tags={"type": "users_list"},
         )
+        return SlackChannelIdData(prefix="", channel_id=None, timed_out=False)
 
     return SlackChannelIdData(prefix=_prefix, channel_id=_channel_id, timed_out=False)
 
@@ -363,7 +401,8 @@ def check_for_channel(
             sample_rate=1.0,
             tags={"type": "chat_deleteScheduledMessage"},
         )
-        return msg_response["channel"]
+        channel = msg_response["channel"]
+        return channel
     except SlackApiError as e:
         metrics.incr(
             SLACK_UTILS_CHANNEL_FAILURE_DATADOG_METRIC,

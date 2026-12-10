@@ -1,6 +1,4 @@
-import {isValidElement, memo, useCallback, useRef, useState} from 'react';
-import type {Theme} from '@emotion/react';
-import {withTheme} from '@emotion/react';
+import {isValidElement, memo, useMemo, useRef, useState} from 'react';
 import {IconWarning} from '@sentry/icons/warning';
 import type {
   EChartsOption,
@@ -11,29 +9,16 @@ import type {
 } from 'echarts';
 import type {Location, Query} from 'history';
 import isEqual from 'lodash/isEqual';
+import {parseAsString, useQueryState} from 'nuqs';
+
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import type {Client} from 'sentry/api';
-import type {AreaChartProps} from 'sentry/components/charts/areaChart';
-import {AreaChart} from 'sentry/components/charts/areaChart';
-import type {BarChartProps} from 'sentry/components/charts/barChart';
-import {BarChart} from 'sentry/components/charts/barChart';
-import type {ZoomRenderProps} from 'sentry/components/charts/chartZoom';
-import ChartZoom from 'sentry/components/charts/chartZoom';
-import {ErrorPanel} from 'sentry/components/charts/errorPanel';
-import type {LineChartProps} from 'sentry/components/charts/lineChart';
-import {LineChart} from 'sentry/components/charts/lineChart';
-import {useReleaseSeries} from 'sentry/components/charts/releaseSeries';
-import {TransitionChart} from 'sentry/components/charts/transitionChart';
-import {TransparentLoadingMask} from 'sentry/components/charts/transparentLoadingMask';
-import {getInterval, RELEASE_LINES_THRESHOLD} from 'sentry/components/charts/utils';
-import {
-  DROPPED_DATA_SERIES_ID,
-  useDroppedDataBand,
-} from 'sentry/components/droppedData/band/useDroppedDataBand';
+import {useDroppedDataBand} from 'sentry/components/droppedData/band/useDroppedDataBand';
 import type {DroppedDataProps} from 'sentry/components/droppedData/types';
 import {t} from 'sentry/locale';
 import type {DateString} from 'sentry/types/core';
-import type {EChartClickHandler, ReactEchartsRef, Series} from 'sentry/types/echarts';
+import type {ReactEchartsRef, Series} from 'sentry/types/echarts';
 import type {OrganizationSummary} from 'sentry/types/organization';
 import {defined} from 'sentry/utils/defined';
 import {
@@ -49,10 +34,31 @@ import {
   isEquation,
 } from 'sentry/utils/discover/fields';
 import type {DiscoverDatasets} from 'sentry/utils/discover/types';
-import {decodeList, decodeScalar} from 'sentry/utils/queryString';
+import {parsePeriodToHours} from 'sentry/utils/duration/parsePeriodToHours';
+import {decodeList} from 'sentry/utils/queryString';
 import {ellipsize} from 'sentry/utils/string/ellipsize';
 
+import type {AnnotationCount, AnnotationItem} from './annotations/types';
+import {barsPerBucketForCount} from './bands/annotationBucketSize';
+import {BAND_Y_AXIS, type BandBucket} from './bands/bandShapes';
+import {useBandTooltips} from './bands/bandTooltip';
+import {mergeChartBands} from './bands/mergeChartBands';
+import {useAnnotationBand} from './bands/useAnnotationBand';
+import {useAnnotationMarkers} from './markers/useAnnotationMarkers';
+import type {AreaChartProps} from './areaChart';
+import {AreaChart} from './areaChart';
+import type {BarChartProps} from './barChart';
+import {BarChart} from './barChart';
+import type {ZoomRenderProps} from './chartZoom';
+import {ChartZoom} from './chartZoom';
+import {ErrorPanel} from './errorPanel';
 import {EventsRequest} from './eventsRequest';
+import type {LineChartProps} from './lineChart';
+import {LineChart} from './lineChart';
+import {useReleaseSeries} from './releaseSeries';
+import {TransitionChart} from './transitionChart';
+import {TransparentLoadingMask} from './transparentLoadingMask';
+import {getInterval, RELEASE_LINES_THRESHOLD} from './utils';
 
 type ChartComponent =
   | React.ComponentType<BarChartProps>
@@ -65,11 +71,11 @@ type ChartProps = {
   previousSeriesNames: string[];
   reloading: boolean;
   stacked: boolean;
-  theme: Theme;
   timeseriesData: Series[];
   yAxis: string;
   zoomRenderProps: ZoomRenderProps;
   additionalSeries?: LineSeriesOption[];
+  annotationCounts?: AnnotationCount[];
   chartComponent?: ChartComponent;
   chartOptions?: Omit<EChartsOption, 'xAxis' | 'yAxis'> & {
     xAxis?: XAXisComponentOption;
@@ -88,6 +94,8 @@ type ChartProps = {
   interval?: string;
   legendOptions?: LegendComponentOption;
   minutesThresholdToDisplaySeconds?: number;
+  onAnnotationClick?: (range: BandBucket) => void;
+  pinnedAnnotations?: AnnotationItem[];
   previousSeriesTransformer?: (series?: Series | null) => Series | null | undefined;
   previousTimeseriesData?: Series[] | null;
   referrer?: string;
@@ -105,7 +113,6 @@ type ChartProps = {
 };
 
 function Chart({
-  theme,
   loading: _loading,
   reloading: _reloading,
   yAxis,
@@ -131,27 +138,41 @@ function Chart({
   forceChartType,
   disableableSeries = [],
   droppedData,
+  annotationCounts,
+  pinnedAnnotations,
+  onAnnotationClick,
+  interval,
   ...props
 }: ChartProps) {
+  const theme = useResolvedTheme();
   const [seriesSelection, setSeriesSelection] = useState<Record<string, boolean>>({});
   const chartRef = useRef<ReactEchartsRef>(null);
-  const {droppedDataSeries, droppedDataYAxis, droppedDataBandHeight} = useDroppedDataBand(
-    {
-      chartRef,
-      droppedData,
-      utc: zoomRenderProps.utc,
-      yAxisIndex: 1,
-    }
+
+  const hasAnnotations =
+    (annotationCounts?.length ?? 0) > 0 || (pinnedAnnotations?.length ?? 0) > 0;
+  const bandBuckets = useMemo(
+    () => (hasAnnotations ? getBandBuckets(timeseriesData, interval) : []),
+    [hasAnnotations, timeseriesData, interval]
   );
-  const onDroppedDataClick = droppedData?.onClick;
-  const handleClick = useCallback<EChartClickHandler>(
-    event => {
-      if (event.seriesId === DROPPED_DATA_SERIES_ID) {
-        onDroppedDataClick?.();
-      }
-    },
-    [onDroppedDataClick]
-  );
+  const annotationBand = useAnnotationBand({
+    buckets: bandBuckets,
+    barsPerBucket: barsPerBucketForCount(bandBuckets.length),
+    counts: annotationCounts,
+    onClick: onAnnotationClick,
+  });
+  const annotationMarkers = useAnnotationMarkers({
+    buckets: bandBuckets,
+    chartRef,
+    items: pinnedAnnotations,
+    onClick: onAnnotationClick,
+    utc: zoomRenderProps.utc,
+  });
+
+  const droppedDataBand = useDroppedDataBand({droppedData});
+  const bands = useBandTooltips([droppedDataBand, annotationBand], {
+    chartRef,
+    utc: zoomRenderProps.utc,
+  });
 
   function handleLegendSelectChanged(legendChange: any) {
     const {selected} = legendChange;
@@ -217,13 +238,7 @@ function Chart({
     : seriesSelection;
 
   const legend = showLegend
-    ? {
-        right: 16,
-        top: 12,
-        data,
-        selected,
-        ...legendOptions,
-      }
+    ? {right: 16, top: 12, data, selected, ...legendOptions}
     : undefined;
 
   let series = Array.isArray(releaseSeries)
@@ -264,24 +279,31 @@ function Chart({
     },
   };
 
+  const mainYAxis = chartOptionsProp?.yAxis ?? defaultYAxis;
+  const band = mergeChartBands(
+    {
+      grid: {left: '24px', right: '24px', top: '32px', bottom: 12},
+      xAxis: timeframeXAxis,
+      yAxes: annotationMarkers ? [mainYAxis, BAND_Y_AXIS] : [mainYAxis],
+      series: annotationMarkers
+        ? [...(additionalSeries ?? []), {...annotationMarkers.series, yAxisIndex: 1}]
+        : additionalSeries,
+      onClick: event => {
+        if (annotationMarkers && event.seriesId === annotationMarkers.series.id) {
+          annotationMarkers.onClick(event.dataIndex);
+        }
+      },
+    },
+    bands
+  );
+
   const chartOptions = {
     colors: chartColors,
-    grid: {
-      left: '24px',
-      right: '24px',
-      top: '32px',
-      bottom: `${12 + droppedDataBandHeight}px`,
-    },
-    seriesOptions: {
-      showSymbol: false,
-    },
+    grid: band.grid,
+    seriesOptions: {showSymbol: false},
     tooltip: {
       trigger: 'axis' as const,
       truncate: 80,
-      filter: droppedDataSeries
-        ? (_value: number, seriesParam: any) =>
-            seriesParam?.seriesId !== DROPPED_DATA_SERIES_ID
-        : undefined,
       valueFormatter: (value: number, label?: string) => {
         const aggregateName = label
           ?.replace(/^previous /, '')
@@ -296,14 +318,10 @@ function Chart({
         return tooltipFormatter(value);
       },
     },
-    xAxis: droppedDataBandHeight
-      ? {...timeframeXAxis, offset: droppedDataBandHeight, axisLine: {onZero: false}}
-      : timeframeXAxis,
+    xAxis: band.xAxis,
     yAxis: defaultYAxis,
     ...chartOptionsProp,
-    ...(droppedDataYAxis
-      ? {yAxes: [chartOptionsProp?.yAxis ?? defaultYAxis, droppedDataYAxis]}
-      : {}),
+    yAxes: band.yAxes.length > 1 ? band.yAxes : undefined,
     animation: typeof ChartComponent === typeof BarChart ? false : undefined,
   };
 
@@ -315,20 +333,16 @@ function Chart({
       ref={chartRef}
       legend={legend}
       onLegendSelectChanged={handleLegendSelectChanged}
-      onClick={droppedDataSeries ? handleClick : undefined}
+      onClick={band.onClick}
       series={series}
       previousPeriod={previousSeries ? previousSeries : undefined}
       height={height}
-      additionalSeries={
-        droppedDataSeries
-          ? [...(additionalSeries ?? []), droppedDataSeries]
-          : additionalSeries
-      }
+      additionalSeries={band.series}
     />
   );
 }
 
-const ThemedChart = memo(withTheme(Chart), (prevProps, nextProps) => {
+const MemoizedChart = memo(Chart, (prevProps, nextProps) => {
   if (nextProps.reloading || !nextProps.timeseriesData) {
     return true;
   }
@@ -338,7 +352,10 @@ const ThemedChart = memo(withTheme(Chart), (prevProps, nextProps) => {
     isEqual(prevProps.releaseSeries, nextProps.releaseSeries) &&
     isEqual(prevProps.previousTimeseriesData, nextProps.previousTimeseriesData) &&
     isEqual(prevProps.additionalSeries, nextProps.additionalSeries) &&
-    isEqual(prevProps.droppedData, nextProps.droppedData)
+    isEqual(prevProps.droppedData, nextProps.droppedData) &&
+    isEqual(prevProps.annotationCounts, nextProps.annotationCounts) &&
+    isEqual(prevProps.pinnedAnnotations, nextProps.pinnedAnnotations) &&
+    prevProps.onAnnotationClick === nextProps.onAnnotationClick
   ) {
     return true;
   }
@@ -460,6 +477,9 @@ export type EventsChartProps = {
   | 'minutesThresholdToDisplaySeconds'
   | 'disableableSeries'
   | 'droppedData'
+  | 'annotationCounts'
+  | 'pinnedAnnotations'
+  | 'onAnnotationClick'
   | 'legendOptions'
   | 'chartOptions'
   | 'chartComponent'
@@ -503,6 +523,9 @@ export function EventsChart(props: EventsChartProps) {
     releaseQueryExtra,
     disableableSeries,
     droppedData,
+    annotationCounts,
+    pinnedAnnotations,
+    onAnnotationClick,
     chartComponent,
     usePageZoom,
     height,
@@ -521,7 +544,7 @@ export function EventsChart(props: EventsChartProps) {
   // Include previous only on relative dates (defaults to relative if no start and end)
   const includePrevious = !disablePrevious && !start && !end;
 
-  const forceChartType = decodeScalar(location.query.forceChartType);
+  const [forceChartType] = useQueryState('forceChartType', parseAsString.withDefault(''));
   const yAxisArray = decodeList(yAxis);
   const yAxisSeriesNames = yAxisArray.map(name => {
     const yAxisLabel = name && isEquation(name) ? getEquation(name) : name;
@@ -605,7 +628,7 @@ export function EventsChart(props: EventsChartProps) {
 
               return (
                 <TransitionChart
-                  loading={loading}
+                  loading={loading || !!loadingAdditionalSeries}
                   reloading={reloading || !!reloadingAdditionalSeries}
                   height={height ? `${height}px` : undefined}
                 >
@@ -615,7 +638,7 @@ export function EventsChart(props: EventsChartProps) {
 
                   {isValidElement(chartHeader) && chartHeader}
 
-                  <ThemedChart
+                  <MemoizedChart
                     forceChartType={forceChartType}
                     zoomRenderProps={zoomRenderProps}
                     loading={loading || !!loadingAdditionalSeries}
@@ -638,6 +661,10 @@ export function EventsChart(props: EventsChartProps) {
                     chartOptions={chartOptions}
                     disableableSeries={disableableSeries}
                     droppedData={droppedData}
+                    annotationCounts={annotationCounts}
+                    pinnedAnnotations={pinnedAnnotations}
+                    onAnnotationClick={onAnnotationClick}
+                    interval={intervalVal}
                     chartComponent={chartComponent}
                     height={height}
                     timeframe={timeframe}
@@ -653,4 +680,17 @@ export function EventsChart(props: EventsChartProps) {
       }}
     </ChartZoom>
   );
+}
+
+function getBandBuckets(timeseriesData: Series[], interval?: string): BandBucket[] {
+  const intervalMs = interval ? parsePeriodToHours(interval) * 60 * 60 * 1000 : 0;
+  const [series] = timeseriesData;
+  if (!series || intervalMs <= 0) {
+    return [];
+  }
+
+  return series.data
+    .map(({name}) => Number(name))
+    .toSorted((a, b) => a - b)
+    .map(start => ({start, end: start + intervalMs}));
 }

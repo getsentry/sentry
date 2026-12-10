@@ -88,23 +88,44 @@ relationships and fields are:
 | Field or relationship      | Meaning                                                                                    |
 | -------------------------- | ------------------------------------------------------------------------------------------ |
 | `project`                  | Owning project for normal detectors; nullable for organization-wide issue-stream detectors |
-| `type`                     | Slug of an Issue Platform `GroupType`                                                      |
+| `type`                     | Stored `DetectorType` value selecting registered detector settings                         |
 | `workflow_condition_group` | Trigger conditions that map input to priority levels                                       |
 | `config`                   | Detector-type-specific settings validated against `DetectorSettings.config_schema`         |
 | `enabled`                  | User-controlled active/snoozed state                                                       |
 | `status`                   | Lifecycle state, including pending deletion and plan-level disabling                       |
 
-The detector type is registered outside this Django app, in two parts. A concrete
-[`GroupType`](../../issues/grouptype.py) defines the issue type. A
-[`DetectorSettings`](../types.py) subclass, registered in
-[`detector_settings_registry`](../registry.py) under the group type's slug, can define:
+[`DetectorType`](../types.py) defines the valid detector implementation identities. A
+[`DetectorSettings`](../types.py) subclass is registered in
+[`detector_settings_registry`](../registry.py) using an enum member and can define:
 
 - Runtime handler
 - API validator
 - Configuration JSON schema
 - Query filter for detector visibility
+- API operation availability
+- Type discovery visibility
 
-`GroupType.detector_settings` and `Detector.settings` read from the registry.
+`Detector.settings` reads directly from this registry. Its handler, schema, and query
+filters do not require a matching [`GroupType`](../../issues/grouptype.py). A group type
+classifies the output issue; handlers select it through `DetectorOccurrence.type`.
+
+The model field is a `CharField`, and database reads return strings. Settings lookup
+validates enum membership and registration; normal model saves call that lookup before
+validating configuration. Unknown stored types can still be loaded for inspection, but
+accessing their settings or saving them raises and logs an error for existing detectors.
+`config_schema=None` skips configuration validation for pipelines that
+validate their own configuration. It does not skip type validation.
+
+`api_availability[WorkflowEngineAPIOperation.DISCOVER]` controls type discovery and suggested
+validation choices. It defaults to `True`; set it to `False` for internal types or use
+a `FeatureGate` for a rollout. Discovery also requires a handler and `GET` availability;
+suggested choices require a validator. `DISCOVER` does not restrict access to detector
+rows or explicit creation requests. Row operations have their own availability gates.
+
+Default provisioning gets detector names from `DEFAULT_DETECTOR_NAMES`. API validation
+and discovery use detector settings; history lookup uses those settings and the
+associated issues. `Detector.group_type` and `GroupType.detector_settings` assume
+matching slugs; use the detector registry when implementing detector behavior.
 
 `Detector` does not enforce a database uniqueness constraint for project and type.
 Default detector creation uses short distributed locks and idempotent lookups instead.
@@ -165,12 +186,50 @@ This allows workflows to target a product-specific detector or the broader issue
 
 [`Workflow`](../models/workflow.py) is organization-scoped. Important fields are:
 
-| Field or relationship  | Meaning                                                 |
-| ---------------------- | ------------------------------------------------------- |
-| `when_condition_group` | Optional trigger group evaluated before action filters  |
-| `environment`          | `NULL` for all environments or one specific environment |
-| `config.frequency`     | Repeat suppression interval in minutes                  |
-| `enabled`              | Whether the workflow is eligible to run                 |
+| Field or relationship  | Meaning                                                                                   |
+| ---------------------- | ----------------------------------------------------------------------------------------- |
+| `type`                 | Stored `WorkflowType` value saying what the workflow is for; `alert` unless set otherwise |
+| `when_condition_group` | Optional trigger group evaluated before action filters                                    |
+| `environment`          | `NULL` for all environments or one specific environment                                   |
+| `config.frequency`     | Repeat suppression interval in minutes                                                    |
+| `enabled`              | Whether the workflow is eligible to run                                                   |
+
+#### Workflow types
+
+`Workflow.type` says what a
+workflow is for. [`WorkflowType`](../types.py) defines the valid types:
+
+Each member has a [`WorkflowSettings`](../types.py) subclass registered in
+[`workflow_settings_registry`](../registry.py). The registrations live in
+[`workflow_settings.py`](../workflow_settings.py) and use the enum member, and a test
+fails if a member has none. The settings define:
+
+- `api_availability`: which API operations are open for the type
+- `creation_limit`: how many workflows of the type one organization can create through
+  the API
+
+`api_availability` comes from `BaseWorkflowEngineSettings`, which `DetectorSettings` also
+extends, so the gates follow the rules in
+[Register detector settings](adding-detectors.md#register-detector-settings).
+
+The Workflow APIs read the gates through
+[`get_excluded_workflow_types`](../endpoints/utils/workflow_filters.py) and exclude closed
+types from their querysets, so a closed type looks the same as a workflow that does not
+exist:
+
+| Request                                                | Operation checked  | What a closed type does                                                                                         |
+| ------------------------------------------------------ | ------------------ | --------------------------------------------------------------------------------------------------------------- |
+| `GET /workflows/`                                      | `LIST`             | Left out of the results. Naming it in `?type=` returns 400.                                                     |
+| `POST /workflows/`                                     | `POST`             | Rejected with a 400 on the `type` field.                                                                        |
+| Bulk `PUT` and `DELETE /workflows/`                    | `PUT` or `DELETE`  | Skipped. An ID of that type is handled like an ID the caller cannot see.                                        |
+| `/workflows/{id}/`, plus its stats, history, and scope | The request method | Returns 404.                                                                                                    |
+| `workflowIds` on a detector                            | `LIST`             | Left out of the response. Connecting one returns 400, and an update leaves an existing connection where it was. |
+
+The gates only cover these APIs. They do not decide which workflows are evaluated, and
+code that reads or writes `Workflow` rows directly is not checked.
+
+`creation_limit` is an `int`, `NoWorkflowCreationLimit()`, or a function that takes the
+organization and returns either one. It defaults to 100.
 
 ### `WorkflowDataConditionGroup`
 
@@ -190,6 +249,13 @@ owning integration or notification package rather than in `workflow_engine`.
 
 An action can be reachable from more than one Workflow. The data model does not define
 action execution order.
+
+API serializers load this graph in bulk: `WorkflowSerializer.get_attrs()` prefetches
+environments and joins each `WorkflowDataConditionGroup` to its condition group;
+`DataConditionGroupSerializer.get_attrs()` joins each `DataConditionGroupAction` to
+its action. The latter also serves detector trigger groups. Per-object `serialize()`
+methods use the loaded attributes without database queries. Keep these joins within
+the cell silo; owner and integration references must not introduce cross-silo joins.
 
 ## Runtime State and History
 
@@ -222,6 +288,13 @@ The association is normally created during Issue Platform ingestion. Compatibili
 paths can backfill missing associations. Callers resolving a detector from an issue must
 handle deleted or missing detector records.
 
+Open-period history serialization groups activities by `group_open_period_id`, without
+loading each activity's parent. Serializer attributes remain keyed by the original
+`GroupOpenPeriod` instances from the page. Activities are ordered by creation time and
+clipped to 100 per period after fetching and serialization. With a start bound, the
+current query includes one globally latest pre-window activity across the page, not
+one per period; ID grouping does not change this selection policy.
+
 ### `WorkflowActionGroupStatus`
 
 [`WorkflowActionGroupStatus`](../models/workflow_action_group_status.py) records when a
@@ -231,7 +304,7 @@ external action completed.
 
 ### `WorkflowFireHistory`
 
-[`WorkflowFireHistory`](../models/workflow_fire_history.py) stores a Workflow, issue
+[`WorkflowFireHistory`](../models/workflow_fire_history.py) stores a Workflow, optional issue
 group, event ID, notification UUID, and optional detector. It has no action or delivery
 outcome field. Rows are created before inactive-action filtering and event-level
 deduplication, so they record pre-dispatch intent rather than a scheduled or successfully
@@ -256,6 +329,12 @@ source object, generic data source, source mapping, and workflows.
 Default detectors and workflows are created by [`defaults/`](../defaults) from project
 and organization signal receivers. These functions must remain idempotent.
 
+Workflows created through the public API go through
+[`WorkflowValidator`](../endpoints/validators/base/workflow.py). It accepts an optional
+`type` that defaults to `alert`, rejects a type that is closed for `POST`, and enforces
+that type's creation limit. Code that calls `Workflow.objects.create` directly skips both
+checks, which is how Seer automations create their `seer_investigation` workflow.
+
 ### Updates
 
 Updates to detectors, workflows, conditions, source mappings, or action mappings can
@@ -265,6 +344,9 @@ from uncommitted data.
 
 Bypassing validators or relationship models can skip schema validation, audit logging,
 or cache invalidation. Prefer the existing validator and service paths.
+
+The API does not change a workflow's type. `WorkflowValidator` rejects an update whose
+`type` differs from the stored one and never writes the field.
 
 ### Deletion
 

@@ -1,13 +1,14 @@
 import time
 from collections.abc import Sequence
 from typing import Any
+from urllib.parse import parse_qsl
 
 from django.utils.http import urlencode
 
-from sentry.incidents.models.alert_rule import AlertRuleTriggerAction
 from sentry.models.group import Group
 from sentry.models.organization import Organization
 from sentry.models.project import Project
+from sentry.notifications.models.notificationaction import ActionService
 from sentry.notifications.types import NotificationOrigin
 from sentry.types.rules import NotificationRuleDetails
 
@@ -42,7 +43,7 @@ def get_email_link_extra_params(
             urlencode(
                 {
                     "referrer": referrer,
-                    "alert_type": str(AlertRuleTriggerAction.Type.EMAIL.name).lower(),
+                    "alert_type": str(ActionService.EMAIL.name).lower(),
                     "alert_timestamp": alert_timestamp_str,
                     "alert_rule_id": rule_detail.id,
                     **dict(
@@ -98,7 +99,7 @@ def get_integration_link(
 
 
 def get_issue_replay_link(group: Group, sentry_query_params: str = "") -> str:
-    return str(group.get_absolute_url() + "replays/" + sentry_query_params)
+    return group.get_absolute_replays_url(params=dict(parse_qsl(sentry_query_params.lstrip("?"))))
 
 
 def get_rules(
@@ -107,29 +108,8 @@ def get_rules(
     project: Project,
     type_id: int | None = None,
 ) -> list[NotificationRuleDetails]:
-    legacy_rules = [rule for rule in rules if rule.legacy_rule_id is not None]
-    workflow_rules = [rule for rule in rules if rule.legacy_rule_id is None]
-
-    return get_workflow_links(workflow_rules, organization, project) + get_rules_with_legacy_ids(
-        legacy_rules, organization, project
-    )
-
-
-def get_rules_with_legacy_ids(
-    rules: Sequence[NotificationOrigin], organization: Organization, project: Project
-) -> list[NotificationRuleDetails]:
-    rules_with_legacy_ids = []
-    for rule in rules:
-        rule_id = rule.legacy_rule_id
-        assert rule_id is not None
-        rules_with_legacy_ids.append(
-            NotificationRuleDetails(
-                rule_id,
-                rule.label,
-                f"/organizations/{organization.slug}/issues/alerts/rules/{project.slug}/{rule_id}/details/",
-            )
-        )
-    return rules_with_legacy_ids
+    workflow_rules = [rule for rule in rules if rule.workflow_id is not None]
+    return get_workflow_links(workflow_rules, organization, project)
 
 
 def get_workflow_links(

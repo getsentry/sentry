@@ -30,6 +30,7 @@ from sentry.search.utils import DEVICE_CLASS, validate_event_id, validate_span_i
 from sentry.utils.validators import (
     is_empty_string,
     normalize_event_id_strict,
+    normalize_span_id,
 )
 
 logger = logging.getLogger(__name__)
@@ -46,12 +47,16 @@ SPAN_ATTRIBUTE_DEFINITIONS = {
             internal_name="sentry.item_id",
             search_type="string",
             validator=validate_span_id,
+            normalizer=normalize_span_id,
+            canonical_case=True,
+            wildcard_allowed=False,
         ),
         ResolvedAttribute(
             public_alias="parent_span",
             internal_name="sentry.parent_span_id",
             search_type="string",
             validator=[is_empty_string, validate_span_id],
+            wildcard_allowed=False,
         ),
         ResolvedAttribute(
             public_alias="span.name",
@@ -151,6 +156,8 @@ SPAN_ATTRIBUTE_DEFINITIONS = {
             search_type="string",
             validator=validate_event_id,
             normalizer=normalize_event_id_strict,
+            canonical_case=True,
+            wildcard_allowed=False,
             context=AttributeContext(
                 brief=(
                     "A trace represents the record of the entire operation you want to "
@@ -161,7 +168,7 @@ SPAN_ATTRIBUTE_DEFINITIONS = {
         ),
         ResolvedAttribute(
             public_alias="transaction",
-            internal_name="sentry.transaction",
+            internal_name=ATTRIBUTE_NAMES.SENTRY_SEGMENT_NAME,
             search_type="string",
         ),
         ResolvedAttribute(
@@ -245,6 +252,11 @@ SPAN_ATTRIBUTE_DEFINITIONS = {
             public_alias="gen_ai.operation.type",
             internal_name="gen_ai.operation.type",
             search_type="string",
+        ),
+        ResolvedAttribute(
+            public_alias="gen_ai.tool.call.result.size",
+            internal_name="gen_ai.tool.call.result.size",
+            search_type="byte",
         ),
         ResolvedAttribute(
             public_alias="gen_ai.usage.input_tokens",
@@ -340,6 +352,11 @@ SPAN_ATTRIBUTE_DEFINITIONS = {
             public_alias="cloudflare.durable_object.response.rows_written",
             internal_name="cloudflare.durable_object.response.rows_written",
             search_type="integer",
+        ),
+        ResolvedAttribute(
+            public_alias="faas.max_memory",
+            internal_name="faas.max_memory",
+            search_type="byte",
         ),
         ResolvedAttribute(
             public_alias="http.decoded_response_content_length",
@@ -562,6 +579,8 @@ SPAN_ATTRIBUTE_DEFINITIONS = {
             public_alias="span_id",
             internal_name="sentry.item_id",
             search_type="string",
+            validator=validate_span_id,
+            wildcard_allowed=False,
         ),
         simple_sentry_field(
             "trace.status",
@@ -730,13 +749,22 @@ def _update_attribute_definitions_with_deprecations(
                     secondary_alias=False,
                 )
         else:
-            attr_type = _normalize_convention_attribute_type(metadata.type.value)
-            if attr_type is None:
+            current_attr_type = _normalize_convention_attribute_type(metadata.type.value)
+
+            if current_attr_type is None:
                 continue
+
+            replacement_metadata = convention_attributes.get(replacement)
+            replacement_attr_type = (
+                _normalize_convention_attribute_type(replacement_metadata.type.value)
+                if replacement_metadata is not None
+                else None
+            ) or current_attr_type
+
             attribute_definitions[key] = ResolvedAttribute(
                 public_alias=key,
                 internal_name=key,
-                search_type=attr_type,
+                search_type=current_attr_type,
                 replacement=replacement,
                 deprecation_status=status,
             )
@@ -748,7 +776,7 @@ def _update_attribute_definitions_with_deprecations(
                 attribute_definitions[replacement] = ResolvedAttribute(
                     public_alias=replacement,
                     internal_name=replacement,
-                    search_type=attr_type,
+                    search_type=replacement_attr_type,
                 )
 
         span_attribute_definitions_by_internal_name[key] = attribute_definitions[
@@ -805,7 +833,7 @@ def is_starred_segment_context_constructor(
     value_map = {result.segment_name: "true" for result in starred_segment_results}
 
     return VirtualColumnContext(
-        from_column_name="sentry.transaction",
+        from_column_name=ATTRIBUTE_NAMES.SENTRY_SEGMENT_NAME,
         to_column_name="is_starred_transaction",
         value_map=value_map,
         default_value="false",  # We can directly make this a boolean when https://github.com/getsentry/eap-planning/issues/224 is fixed
@@ -828,7 +856,7 @@ SPANS_INTERNAL_TO_PUBLIC_ALIAS_MAPPINGS: dict[
         # to return the new aliases, remove these temp mappings.
         "sentry.description": "sentry.normalized_description",
         "sentry.span_id": "id",
-        ATTRIBUTE_NAMES.SENTRY_SEGMENT_NAME: "transaction",
+        "sentry.transaction": "transaction",
     },
     "boolean": {
         definition.internal_name: definition.public_alias
@@ -868,6 +896,54 @@ SPANS_REPLACEMENT_MAP: dict[str, str] = {
     if definition.replacement
 }
 
+# Convention attributes that hold ids, message bodies, tool payloads, or stack traces.
+# Nearly every value is unique, so their distributions show nothing useful and they take
+# rows and attribute slots away from the attributes that do.
+_HIGH_CARDINALITY_CONVENTION_ATTRIBUTES: tuple[str, ...] = (
+    ATTRIBUTE_NAMES.GEN_AI_CONVERSATION_ID,
+    ATTRIBUTE_NAMES.GEN_AI_RESPONSE_ID,
+    ATTRIBUTE_NAMES.GEN_AI_MEMORY_RECORD_ID,
+    ATTRIBUTE_NAMES.GEN_AI_INPUT_MESSAGES,
+    ATTRIBUTE_NAMES.GEN_AI_OUTPUT_MESSAGES,
+    ATTRIBUTE_NAMES.GEN_AI_SYSTEM_INSTRUCTIONS,
+    ATTRIBUTE_NAMES.GEN_AI_EMBEDDINGS_INPUT,
+    ATTRIBUTE_NAMES.GEN_AI_MEMORY_QUERY_TEXT,
+    ATTRIBUTE_NAMES.GEN_AI_MEMORY_RECORDS,
+    ATTRIBUTE_NAMES.GEN_AI_TOOL_CALL_ARGUMENTS,
+    ATTRIBUTE_NAMES.GEN_AI_TOOL_CALL_RESULT,
+    ATTRIBUTE_NAMES.GEN_AI_TOOL_DEFINITIONS,
+    ATTRIBUTE_NAMES.MCP_SESSION_ID,
+    ATTRIBUTE_NAMES.JSONRPC_REQUEST_ID,
+    ATTRIBUTE_NAMES.MCP_CANCELLED_REQUEST_ID,
+    ATTRIBUTE_NAMES.MCP_PROGRESS_TOKEN,
+    ATTRIBUTE_NAMES.MCP_LOGGING_MESSAGE,
+    ATTRIBUTE_NAMES.MCP_PROGRESS_MESSAGE,
+    ATTRIBUTE_NAMES.MCP_PROMPT_RESULT_MESSAGE_CONTENT,
+    ATTRIBUTE_NAMES.AWS_REQUEST_ID,
+    ATTRIBUTE_NAMES.AWS_EXTENDED_REQUEST_ID,
+    ATTRIBUTE_NAMES.AWS_S3_UPLOAD_ID,
+    ATTRIBUTE_NAMES.FAAS_INVOCATION_ID,
+    ATTRIBUTE_NAMES.GCP_FUNCTION_CONTEXT_EVENT_ID,
+    ATTRIBUTE_NAMES.GCP_FUNCTION_CONTEXT_ID,
+    ATTRIBUTE_NAMES.MESSAGING_MESSAGE_ID,
+    ATTRIBUTE_NAMES.MESSAGING_MESSAGE_CONVERSATION_ID,
+    ATTRIBUTE_NAMES.MESSAGING_BULLMQ_JOB_IDS,
+    ATTRIBUTE_NAMES.SESSION_ID,
+    ATTRIBUTE_NAMES.SENTRY_REPLAY_ID,
+    ATTRIBUTE_NAMES.SENTRY_PROFILER_ID,
+    ATTRIBUTE_NAMES.SENTRY_PAGELOAD_SPAN_ID,
+    ATTRIBUTE_NAMES.EXCEPTION_STACKTRACE,
+    ATTRIBUTE_NAMES.HTTP_REQUEST_BODY_DATA,
+    ATTRIBUTE_NAMES.GRPC_ERROR_DEBUG_INFO_STACK_ENTRIES,
+)
+
+# Every key a value can be stored under, so deprecated names are excluded too.
+SPANS_STATS_EXCLUDED_HIGH_CARDINALITY_ATTRIBUTES: set[str] = {
+    key
+    for attribute in _HIGH_CARDINALITY_CONVENTION_ATTRIBUTES
+    for key in ATTRIBUTE_METADATA[attribute].keys
+}
+
 # Attributes excluded from stats queries (e.g., attribute distributions)
 # These are typically system-level identifiers that don't provide useful distribution insights
 SPANS_STATS_EXCLUDED_ATTRIBUTES: set[str] = {
@@ -878,6 +954,7 @@ SPANS_STATS_EXCLUDED_ATTRIBUTES: set[str] = {
     "sentry.profile_id",
     "sentry.event_id",
     "sentry.group",
+    *SPANS_STATS_EXCLUDED_HIGH_CARDINALITY_ATTRIBUTES,
 }
 
 SPANS_STATS_EXCLUDED_ATTRIBUTES_PUBLIC_ALIAS: set[str] = {
@@ -888,6 +965,10 @@ SPANS_STATS_EXCLUDED_ATTRIBUTES_PUBLIC_ALIAS: set[str] = {
     "profile.id",
     "transaction.event_id",
     "span.group",
+    *(
+        SPANS_INTERNAL_TO_PUBLIC_ALIAS_MAPPINGS["string"].get(attribute, attribute)
+        for attribute in SPANS_STATS_EXCLUDED_HIGH_CARDINALITY_ATTRIBUTES
+    ),
 }
 
 
@@ -909,6 +990,7 @@ SPAN_VIRTUAL_CONTEXTS = {
         default_value="false",
         processor=lambda x: True if x == "true" else False,
         search_type="boolean",
+        externally_scoped=True,
     ),
     **project_virtual_contexts(),
 }

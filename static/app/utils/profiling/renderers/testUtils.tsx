@@ -5,12 +5,13 @@ import type {Flamegraph} from 'sentry/utils/profiling/flamegraph';
 import type {FlamegraphSearch} from 'sentry/utils/profiling/flamegraph/flamegraphStateProvider/reducers/flamegraphSearch';
 import type {FlamegraphTheme} from 'sentry/utils/profiling/flamegraph/flamegraphTheme';
 import type {FlamegraphFrame} from 'sentry/utils/profiling/flamegraphFrame';
-import type {FlamegraphRendererOptions} from 'sentry/utils/profiling/renderers/flamegraphRenderer';
+import {Rect} from 'sentry/utils/profiling/speedscope';
+
+import type {FlamegraphRendererOptions} from './flamegraphRenderer';
 import {
   DEFAULT_FLAMEGRAPH_RENDERER_OPTIONS,
   FlamegraphRenderer,
-} from 'sentry/utils/profiling/renderers/flamegraphRenderer';
-import {Rect} from 'sentry/utils/profiling/speedscope';
+} from './flamegraphRenderer';
 
 export class FlamegraphRendererDOM extends FlamegraphRenderer {
   ctx: CanvasRenderingContext2D | null = null;
@@ -25,8 +26,7 @@ export class FlamegraphRendererDOM extends FlamegraphRenderer {
     super(canvas, flamegraph, theme, options);
 
     // safe renderer initialization does not skip the renderer
-    // @ts-expect-error TS(2740): Type '{}' is missing the following properties from... Remove this comment to see the full error message
-    this.ctx = {};
+    this.ctx = canvas.getContext('2d');
 
     const newContainer = document.createElement('div');
     canvas.parentElement?.appendChild(newContainer);

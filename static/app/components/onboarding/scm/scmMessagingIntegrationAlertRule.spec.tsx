@@ -5,7 +5,7 @@ import {render, screen} from 'sentry-test/reactTestingLibrary';
 import {selectEvent} from 'sentry-test/selectEvent';
 
 import * as analytics from 'sentry/utils/analytics';
-import type {IssueAlertNotificationProps} from 'sentry/views/projectInstall/messagingIntegrationTypes';
+import type {IssueAlertNotificationProps} from 'sentry/utils/integrations/messagingIntegrationTypes';
 
 import {ScmMessagingIntegrationAlertRule} from './scmMessagingIntegrationAlertRule';
 
@@ -23,10 +23,7 @@ describe('ScmMessagingIntegrationAlertRule', () => {
     channel: {label: 'channel', value: 'channel'},
     integration: slackIntegrations[0],
     provider: 'slack',
-    providersToIntegrations: {
-      slack: slackIntegrations,
-      discord: discordIntegrations,
-    },
+    providersToIntegrations: {slack: slackIntegrations, discord: discordIntegrations},
     queryError: false,
     querySuccess: true,
     shouldRenderSetupButton: false,

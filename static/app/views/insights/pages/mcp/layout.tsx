@@ -1,10 +1,11 @@
 import {Fragment} from 'react';
 import {Outlet, useMatches} from 'react-router';
 
-import {MCPPageHeader} from 'sentry/views/insights/pages/mcp/mcpPageHeader';
 import {ModuleName} from 'sentry/views/insights/types';
 
-function MCPLayout() {
+import {MCPPageHeader} from './mcpPageHeader';
+
+export default function MCPLayout() {
   const handle = useMatches().at(-1)?.handle as {module?: ModuleName} | undefined;
 
   return (
@@ -14,5 +15,3 @@ function MCPLayout() {
     </Fragment>
   );
 }
-
-export default MCPLayout;

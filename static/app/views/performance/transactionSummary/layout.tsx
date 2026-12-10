@@ -5,10 +5,11 @@ import {t} from 'sentry/locale';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
-import {PageLayout} from 'sentry/views/performance/transactionSummary/pageLayout';
-import {Tab} from 'sentry/views/performance/transactionSummary/tabs';
 
-function TransactionSummaryLayout() {
+import {PageLayout} from './pageLayout';
+import {Tab} from './tabs';
+
+export default function TransactionSummaryLayout() {
   const location = useLocation();
   const organization = useOrganization();
   const {projects} = useProjects();
@@ -63,5 +64,3 @@ function makeGetDocumentTitle(tab: Tab) {
     return [t('Summary'), name].join(' \u2014 ');
   };
 }
-
-export default TransactionSummaryLayout;

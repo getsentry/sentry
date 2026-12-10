@@ -8,28 +8,28 @@ import {debounce, parseAsString, useQueryState} from 'nuqs';
 import {LinkButton} from '@sentry/scraps/button';
 import {InputGroup} from '@sentry/scraps/input';
 import {Grid, Stack} from '@sentry/scraps/layout';
-import {useTableElement, type TableColumnConfig} from '@sentry/scraps/table';
+import {Table, useTableElement, type TableColumnConfig} from '@sentry/scraps/table';
 
 import {
   isSeerSupportedProvider,
   useSeerSupportedProviderIds,
 } from 'sentry/components/events/autofix/utils';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
+import {repositoryWithSettingsApiOptions} from 'sentry/components/repositories/repositoryWithSettingsApiOptions';
 import {useBulkUpdateRepositorySettings} from 'sentry/components/repositories/useBulkUpdateRepositorySettings';
-import {getRepositoryWithSettingsQueryKey} from 'sentry/components/repositories/useRepositoryWithSettings';
-import {SeerRepoTableHeader} from 'sentry/components/seer/repoTable/seerRepoTableHeader';
-import {SeerRepoTableRow} from 'sentry/components/seer/repoTable/seerRepoTableRow';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {useVirtualRows} from 'sentry/components/tables/useVirtualRows';
 import {t, tct} from 'sentry/locale';
 import type {RepositoryWithSettings} from 'sentry/types/integrations';
 import {useFetchAllPages} from 'sentry/utils/api/apiFetch';
-import {safeParseQueryKey} from 'sentry/utils/api/apiQueryKey';
+import {parseQueryKey} from 'sentry/utils/api/apiQueryKey';
 import {getSeerOnboardingCheckQueryOptions} from 'sentry/utils/getSeerOnboardingCheckQueryOptions';
 import {ListItemCheckboxProvider} from 'sentry/utils/list/useListItemCheckboxState';
 import {organizationRepositoriesWithSettingsInfiniteOptions} from 'sentry/utils/repositories/repoQueryOptions';
 import {parseAsSort} from 'sentry/utils/url/parseAsSort';
 import {useOrganization} from 'sentry/utils/useOrganization';
+
+import {SeerRepoTableHeader} from './seerRepoTableHeader';
+import {SeerRepoTableRow} from './seerRepoTableRow';
 
 const COLUMNS: TableColumnConfig[] = [
   {key: 'select', width: 'max-content'},
@@ -154,7 +154,8 @@ export function SeerRepoTable() {
         });
         (mutations ?? []).forEach(mutation => {
           queryClient.invalidateQueries({
-            queryKey: getRepositoryWithSettingsQueryKey(organization, mutation.id),
+            queryKey: repositoryWithSettingsApiOptions(organization, mutation.id)
+              .queryKey,
           });
         });
       },
@@ -202,9 +203,9 @@ export function SeerRepoTable() {
       <ListItemCheckboxProvider
         hits={repositories?.length ?? 0}
         knownIds={knownIds}
-        endpointOptions={safeParseQueryKey(queryOptions.queryKey)?.options}
+        endpointOptions={parseQueryKey(queryOptions.queryKey).options}
       >
-        <SimpleTable
+        <Table
           aria-label={t('Repositories')}
           columns={COLUMNS}
           customSections
@@ -220,30 +221,30 @@ export function SeerRepoTable() {
             sort={sort}
           />
           {isPending ? (
-            <SimpleTable.Body>
-              <SimpleTable.Loading />
-            </SimpleTable.Body>
+            <Table.Body>
+              <Table.Loading />
+            </Table.Body>
           ) : isError ? (
-            <SimpleTable.Body>
-              <SimpleTable.Error />
-            </SimpleTable.Body>
+            <Table.Body>
+              <Table.Error />
+            </Table.Body>
           ) : repositories.length === 0 ? (
-            <SimpleTable.Body>
-              <SimpleTable.Empty>
+            <Table.Body>
+              <Table.Empty>
                 {searchTerm
                   ? tct('No repositories found matching [searchTerm]', {
                       searchTerm: <code>{searchTerm}</code>,
                     })
                   : t('No repositories found')}
-              </SimpleTable.Empty>
-            </SimpleTable.Body>
+              </Table.Empty>
+            </Table.Body>
           ) : (
             <VirtualizedRepoTableBody
               mutateRepositorySettings={mutateRepositorySettings}
               repositories={repositories}
             />
           )}
-        </SimpleTable>
+        </Table>
       </ListItemCheckboxProvider>
     </Fragment>
   );
@@ -271,7 +272,7 @@ function VirtualizedRepoTableBody({
   });
 
   return (
-    <SimpleTable.Body style={{paddingBottom, paddingTop}}>
+    <Table.Body style={{paddingBottom, paddingTop}}>
       {virtualItems.map(virtualItem => {
         const repository = repositories[virtualItem.index];
         if (!repository) {
@@ -287,6 +288,6 @@ function VirtualizedRepoTableBody({
           />
         );
       })}
-    </SimpleTable.Body>
+    </Table.Body>
   );
 }

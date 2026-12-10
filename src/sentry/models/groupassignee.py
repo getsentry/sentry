@@ -15,8 +15,10 @@ from sentry.db.models.fields.hybrid_cloud_foreign_key import HybridCloudForeignK
 from sentry.db.models.manager.base import BaseManager
 from sentry.integrations.services.assignment_source import AssignmentSource
 from sentry.issues.derived.features import FIRST_ASSIGNMENT_ACTION_ID
+from sentry.issues.derived.framework import DerivedDataError
 from sentry.issues.derived.processing import PIPELINE
 from sentry.issues.derived.replay import FeatureHistoryLimitExceeded, replay_feature_from_log
+from sentry.issues.derived.reporting import report_derived_data_error
 from sentry.issues.derived.store import GroupDerivedDataStore
 from sentry.issues.models.groupderiveddata import GroupDerivedData
 from sentry.models.grouphistory import GroupHistoryStatus, record_group_history
@@ -27,6 +29,7 @@ from sentry.signals import issue_assigned, issue_unassigned
 from sentry.types.activity import ActivityType
 from sentry.types.actor import Actor, ActorType
 from sentry.utils import metrics
+from sentry.utils.safe import safe_execute
 
 if TYPE_CHECKING:
     from sentry.models.group import Group
@@ -98,18 +101,18 @@ class GroupAssigneeManager(BaseManager["GroupAssignee"]):
             return
 
         if previous_assignee.team:
-            team_members = list(previous_assignee.team.member_set.values_list("user_id", flat=True))
-            if (
-                new_assignee is not None
-                and new_assignee.type == "user"
-                and new_assignee.id in team_members
-            ):
-                team_members.remove(new_assignee.id)
+            unassigned_user_ids = self._get_member_user_ids(previous_assignee.team)
+            if new_assignee is not None and new_assignee.type == "user":
+                unassigned_user_ids.discard(new_assignee.id)
+            elif new_assignee is not None and new_assignee.type == "team":
+                # Members of both teams are still assigned through the new team.
+                new_team = Team.objects.get(id=new_assignee.id)
+                unassigned_user_ids -= self._get_member_user_ids(new_team)
 
             GroupSubscription.objects.filter(
                 group=group,
                 project=group.project,
-                user_id__in=team_members,
+                user_id__in=unassigned_user_ids,
                 reason=GroupSubscriptionReason.assigned,
             ).delete()
             logger.info(
@@ -135,6 +138,13 @@ class GroupAssigneeManager(BaseManager["GroupAssignee"]):
                 extra={"group_id": group.id, "user_id": previous_assignee.user_id},
             )
 
+    def _get_member_user_ids(self, team: Team) -> set[int]:
+        return {
+            user_id
+            for user_id in team.member_set.values_list("user_id", flat=True)
+            if user_id is not None
+        }
+
     def assign(
         self,
         group: Group,
@@ -145,6 +155,7 @@ class GroupAssigneeManager(BaseManager["GroupAssignee"]):
         force_autoassign: bool = False,
         assignment_source: AssignmentSource | None = None,
     ) -> GroupAssignmentState:
+        from sentry.inbox.issue_activity import issue_activity_inbox_calls
         from sentry.integrations.utils.sync import sync_group_assignee_outbound
         from sentry.models.activity import Activity
         from sentry.models.groupsubscription import GroupSubscription
@@ -159,17 +170,27 @@ class GroupAssigneeManager(BaseManager["GroupAssignee"]):
             "organizations:issue-summary-on-first-assignment", group.project.organization
         ):
             derived = GroupDerivedData.objects.get_or_none(group_id=group.id)
-            if derived is None or derived.pipeline_hash != PIPELINE.pipeline_hash:
-                try:
+            try:
+                if derived is None or derived.pipeline_hash != PIPELINE.pipeline_hash:
                     is_first_assignment = (
                         replay_feature_from_log(group.id, PIPELINE, FIRST_ASSIGNMENT_ACTION_ID)
                         is None
                     )
-                except FeatureHistoryLimitExceeded:
-                    is_first_assignment = False
-            else:
-                state = GroupDerivedDataStore.load(PIPELINE, derived)
-                is_first_assignment = state[FIRST_ASSIGNMENT_ACTION_ID] is None
+                else:
+                    state = GroupDerivedDataStore.load(PIPELINE, derived)
+                    is_first_assignment = state[FIRST_ASSIGNMENT_ACTION_ID] is None
+            except FeatureHistoryLimitExceeded:
+                is_first_assignment = False
+            except DerivedDataError as error:
+                report_derived_data_error(
+                    error,
+                    derived=derived,
+                    group_id=group.id,
+                    operation="assign",
+                    pipeline_hash=PIPELINE.pipeline_hash,
+                )
+                # An optional summary must not prevent assignment or be sent twice.
+                is_first_assignment = False
 
         GroupSubscription.objects.subscribe_actor(
             group=group, actor=assigned_to, reason=GroupSubscriptionReason.assigned
@@ -212,12 +233,14 @@ class GroupAssigneeManager(BaseManager["GroupAssignee"]):
             )
             data = self.get_assigned_to_data(assigned_to, assignee_type, extra)
 
-            Activity.objects.create_group_activity(
+            activity = Activity.objects.create_group_activity(
                 group,
                 ActivityType.ASSIGNED,
                 user=acting_user,
                 data=data,
             )
+            for call in issue_activity_inbox_calls(activity, group):
+                safe_execute(call.func, *call.args, **call.keywords)
             record_group_history(group, GroupHistoryStatus.ASSIGNED, actor=acting_user)
 
             GroupOwner.invalidate_assignee_exists_cache(group.id)

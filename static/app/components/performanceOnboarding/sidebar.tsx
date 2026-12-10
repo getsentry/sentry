@@ -1,5 +1,8 @@
 import {Fragment, useEffect, useMemo, useRef, useState} from 'react';
 import styled from '@emotion/styled';
+import {useQueryState} from 'nuqs';
+import {useStore} from 'zustand';
+import {useShallow} from 'zustand/react/shallow';
 
 import HighlightTopRightPattern from 'sentry-images/pattern/highlight-top-right.svg';
 
@@ -28,34 +31,21 @@ import {ConfigStore} from 'sentry/stores/configStore';
 import {
   OnboardingDrawerKey,
   OnboardingDrawerStore,
+  useIsOnboardingDrawerOpen,
 } from 'sentry/stores/onboardingDrawerStore';
-import {useLegacyStore} from 'sentry/stores/useLegacyStore';
 import {pulsingIndicatorStyles} from 'sentry/styles/pulsingIndicator';
 import type {Project} from 'sentry/types/project';
+import {pageFilterParsers} from 'sentry/utils/url/pageFilterParsers';
 import {useApi} from 'sentry/utils/useApi';
 import {useEventWaiter} from 'sentry/utils/useEventWaiter';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 
 import {filterProjects} from './utils';
 
-function decodeProjectIds(projectIds: unknown): string[] | null {
-  if (Array.isArray(projectIds)) {
-    return projectIds;
-  }
-
-  if (typeof projectIds === 'string') {
-    return [projectIds];
-  }
-
-  return null;
-}
-
 export function usePerformanceOnboardingDrawer() {
   const organization = useOrganization();
-  const currentPanel = useLegacyStore(OnboardingDrawerStore);
-  const isActive = currentPanel === OnboardingDrawerKey.PERFORMANCE_ONBOARDING;
+  const isActive = useIsOnboardingDrawerOpen(OnboardingDrawerKey.PERFORMANCE_ONBOARDING);
   const hasProjectAccess = organization.access.includes('project:read');
   const initialPathname = useRef<string | null>(null);
 
@@ -86,20 +76,20 @@ function DrawerContent() {
 }
 
 function SidebarContent() {
-  const location = useLocation<{project: string[] | null}>();
+  const [projectIds] = useQueryState('project', pageFilterParsers.project);
   const {projects, initiallyLoaded: projectsLoaded} = useProjects();
 
   const [currentProject, setCurrentProject] = useState<Project | undefined>(undefined);
 
-  const {selection} = useLegacyStore(PageFiltersStore);
+  const selectedProjectIds = useStore(
+    PageFiltersStore,
+    state => state.selection.projects
+  );
 
   const {projectsWithoutFirstTransactionEvent, projectsForOnboarding} =
     filterProjects(projects);
 
-  const priorityProjectIds = useMemo(() => {
-    const decodedProjectIds = decodeProjectIds(location.query.project);
-    return decodedProjectIds === null ? null : new Set(decodedProjectIds);
-  }, [location.query.project]);
+  const priorityProjectIds = useMemo(() => new Set(projectIds), [projectIds]);
 
   useEffect(() => {
     if (
@@ -111,9 +101,8 @@ function SidebarContent() {
     }
 
     // Establish current project
-    if (priorityProjectIds) {
-      const projectMap: Record<string, Project> = projects.reduce((acc, project) => {
-        // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
+    if (priorityProjectIds.size > 0) {
+      const projectMap = projects.reduce<Record<string, Project>>((acc, project) => {
         acc[project.id] = project;
         return acc;
       }, {});
@@ -155,7 +144,7 @@ function SidebarContent() {
     setCurrentProject(projectsWithoutFirstTransactionEvent[0]);
   }, [
     // oxlint-disable-next-line react/exhaustive-effect-dependencies
-    selection.projects,
+    selectedProjectIds,
     projects,
     projectsForOnboarding,
     projectsWithoutFirstTransactionEvent,
@@ -193,7 +182,7 @@ function SidebarContent() {
         },
       };
 
-      if (priorityProjectIds?.has(String(project.id))) {
+      if (priorityProjectIds.has(String(project.id))) {
         acc.unshift(itemProps);
       } else {
         acc.push(itemProps);
@@ -232,7 +221,10 @@ function SidebarContent() {
 function OnboardingContent({currentProject}: {currentProject: Project}) {
   const api = useApi();
   const organization = useOrganization();
-  const {isSelfHosted, urlPrefix} = useLegacyStore(ConfigStore);
+  const {isSelfHosted, urlPrefix} = useStore(
+    ConfigStore,
+    useShallow(state => ({isSelfHosted: state.isSelfHosted, urlPrefix: state.urlPrefix}))
+  );
   const firstIssue = useEventWaiter({
     eventType: 'transaction',
     organization,
@@ -317,10 +309,7 @@ function OnboardingContent({currentProject}: {currentProject: Project}) {
     isPerformanceSelected: true,
     isProfilingSelected: false,
     isReplaySelected: false,
-    sourcePackageRegistries: {
-      isLoading: isLoadingRegistry,
-      data: registryData,
-    },
+    sourcePackageRegistries: {isLoading: isLoadingRegistry, data: registryData},
     platformOptions: [ProductSolution.PERFORMANCE_MONITORING],
     feedbackOptions: {},
     urlPrefix,
@@ -400,7 +389,7 @@ const Heading = styled('div')`
   font-size: ${p => p.theme.font.size.xs};
   text-transform: uppercase;
   font-weight: ${p => p.theme.font.weight.sans.medium};
-  line-height: 1;
+  line-height: ${p => p.theme.font.lineHeight.compressed};
   margin-top: ${p => p.theme.space['2xl']};
 `;
 

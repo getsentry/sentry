@@ -2,7 +2,7 @@ from functools import cached_property
 from unittest.mock import MagicMock, patch
 from urllib.parse import parse_qs, urlparse
 
-import orjson
+import meteorjson as orjson
 from django.core import mail
 
 from sentry import audit_log
@@ -201,13 +201,13 @@ class OrganizationJoinRequestTest(APITestCase, SlackActivityNotificationTest, Hy
             {
                 "type": "button",
                 "text": {"type": "plain_text", "text": "Approve"},
-                "action_id": "approve_request",
+                "action_id": f"approve_request::{self.organization.id}",
                 "value": "approve_member",
             },
             {
                 "type": "button",
                 "text": {"type": "plain_text", "text": "Reject"},
-                "action_id": "reject_request",
+                "action_id": f"reject_request::{self.organization.id}",
                 "value": "reject_member",
             },
             {

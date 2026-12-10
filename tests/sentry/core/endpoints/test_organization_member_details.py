@@ -1,5 +1,6 @@
 from unittest.mock import MagicMock, patch
 
+import meteorjson as orjson
 from django.core import mail
 from django.db.models import F
 from django.test import override_settings
@@ -8,6 +9,12 @@ from django.urls import reverse
 from sentry import audit_log
 from sentry.auth.authenticators.recovery_code import RecoveryCodeInterface
 from sentry.auth.authenticators.totp import TotpInterface
+from sentry.core.endpoints.organization_member_details import (
+    ERR_INSUFFICIENT_SCOPE,
+    OrganizationMemberDetailsEndpoint,
+)
+from sentry.hybridcloud.models.outbox import CellOutbox
+from sentry.hybridcloud.outbox.category import OutboxCategory, OutboxScope
 from sentry.models.authprovider import AuthProvider
 from sentry.models.organization import Organization
 from sentry.models.organizationmember import InviteStatus, OrganizationMember
@@ -18,11 +25,13 @@ from sentry.testutils.asserts import assert_org_audit_log_exists
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers import with_feature
 from sentry.testutils.helpers.options import override_options
+from sentry.testutils.helpers.roles import granular_roles_granting
 from sentry.testutils.hybrid_cloud import HybridCloudTestMixin
 from sentry.testutils.outbox import outbox_runner
 from sentry.testutils.silo import assume_test_silo_mode
 from sentry.users.models.authenticator import Authenticator
 from sentry.users.models.user_option import UserOption
+from sentry.viewer_context import Actor, ActorType, ViewerContext, encode_viewer_context
 from tests.sentry.core.endpoints.test_organization_member_index import (
     mock_organization_roles_get_factory,
 )
@@ -35,8 +44,35 @@ class OrganizationMemberTestBase(APITestCase):
         super().setUp()
         self.login_as(self.user)
 
+    def _service_account_context(self) -> str:
+        service_account = self.create_service_account(
+            organization=self.organization, scope_list=["member:admin", "org:read"]
+        )
+        return encode_viewer_context(
+            ViewerContext(
+                actor=Actor(type=ActorType.SERVICE_ACCOUNT, actor_id=service_account.id),
+                organization_id=self.organization.id,
+            ),
+            key="service-account-secret",
+        )
+
 
 class GetOrganizationMemberTest(OrganizationMemberTestBase):
+    @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
+    @with_feature("organizations:service-accounts")
+    def test_service_account_cannot_read_member(self) -> None:
+        member = self.create_member(
+            organization=self.organization, user=self.create_user(), role="member"
+        )
+
+        response = self.client.get(
+            reverse(self.endpoint, args=[self.organization.slug, member.id]),
+            HTTP_X_VIEWER_CONTEXT=self._service_account_context(),
+        )
+
+        assert response.status_code == 403, response.content
+        assert response.data["detail"]["code"] == "user-required"
+
     def test_me(self) -> None:
         response = self.get_success_response(self.organization.slug, "me")
 
@@ -167,6 +203,149 @@ class GetOrganizationMemberTest(OrganizationMemberTestBase):
 
 class UpdateOrganizationMemberTest(OrganizationMemberTestBase, HybridCloudTestMixin):
     method = "put"
+
+    @with_feature("organizations:team-roles")
+    def test_role_change_reads_updated_team_assignments(self) -> None:
+        member = self.create_member(
+            organization=self.organization,
+            user=self.create_user(),
+            role="member",
+            teams=[self.team],
+        )
+        team = self.create_team(organization=self.organization)
+        change_role = OrganizationMemberDetailsEndpoint._change_org_role
+
+        def check_team_assignments(member: OrganizationMember, role: str) -> None:
+            assert member.role == "member"
+            assert list(
+                OrganizationMemberTeam.objects.filter(organizationmember=member).values_list(
+                    "team_id", "role"
+                )
+            ) == [(team.id, "admin")]
+            change_role(member, role)
+
+        with patch.object(
+            OrganizationMemberDetailsEndpoint,
+            "_change_org_role",
+            side_effect=check_team_assignments,
+        ) as update_role:
+            self.get_success_response(
+                self.organization.slug,
+                member.id,
+                orgRole="manager",
+                teamRoles=[{"teamSlug": team.slug, "role": "admin"}],
+            )
+
+        update_role.assert_called_once_with(member, "manager")
+        member.refresh_from_db()
+        assert member.role == "manager"
+
+    def test_nonobject_request_body(self) -> None:
+        for body in [None, [], ["member"], "member", 1, True]:
+            response = self.client.generic(
+                "PUT",
+                reverse(self.endpoint, args=[self.organization.slug, self.curr_member.id]),
+                orjson.dumps(body),
+                content_type="application/json",
+            )
+            assert response.status_code == 400, response.data
+            assert "non_field_errors" in response.data
+
+    @patch(
+        "sentry.core.endpoints.organization_member_details.OrganizationMemberDetailsEndpoint.create_audit_entry"
+    )
+    def test_rejected_self_role_change_preserves_teams(self, create_audit: MagicMock) -> None:
+        member = OrganizationMember.objects.get(
+            organization=self.organization, user_id=self.user.id
+        )
+        self.create_team(organization=self.organization, members=[self.user])
+        replacement_team = self.create_team(organization=self.organization)
+        assignments = OrganizationMemberTeam.objects.filter(organizationmember=member)
+        original_assignments = list(assignments.values_list("team_id", "role"))
+
+        team_changes: list[dict[str, object]] = [
+            {"teamRoles": []},
+            {"teamRoles": [{"teamSlug": replacement_team.slug, "role": None}]},
+            {"teams": []},
+            {"teams": [replacement_team.slug]},
+        ]
+        for changes in team_changes:
+            response = self.get_error_response(
+                self.organization.slug,
+                member.id,
+                orgRole="manager",
+                **changes,
+                status_code=400,
+            )
+            assert response.data["detail"] == "You cannot make changes to your own role."
+            assert list(assignments.values_list("team_id", "role")) == original_assignments
+            create_audit.assert_not_called()
+
+    def test_invalid_team_roles(self) -> None:
+        member = self.create_member(
+            organization=self.organization,
+            user=self.create_user(),
+            role="member",
+            teams=[self.team],
+        )
+
+        invalid_team_roles: list[object] = [
+            None,
+            {},
+            "team-slug",
+            [None],
+            [True],
+            ["team-slug"],
+            [[]],
+            [{}],
+            [{"role": "admin"}],
+            [{"teamSlug": "team-slug"}],
+            [{"teamSlug": {}, "role": None}],
+            [{"teamSlug": [], "role": None}],
+            [{"teamSlug": "team-slug", "role": {}}],
+            [{"teamSlug": "team-slug", "role": []}],
+        ]
+        for team_roles in invalid_team_roles:
+            response = self.get_error_response(
+                self.organization.slug,
+                member.id,
+                orgRole="manager",
+                teamRoles=team_roles,
+                status_code=400,
+            )
+
+            assert "teamRoles" in response.data
+        member.refresh_from_db()
+        assert member.role == "member"
+        assert list(member.teams.all()) == [self.team]
+
+    def test_empty_team_roles_clears_teams(self) -> None:
+        member = self.create_member(
+            organization=self.organization,
+            user=self.create_user(),
+            role="member",
+            teams=[self.team],
+        )
+
+        self.get_success_response(self.organization.slug, member.id, teamRoles=[])
+        assert list(member.teams.all()) == []
+
+    def test_omitted_team_roles_preserves_assignments(self) -> None:
+        member = self.create_member(
+            organization=self.organization,
+            user=self.create_user(),
+            role="member",
+            teams=[self.team],
+        )
+        OrganizationMemberTeam.objects.filter(organizationmember=member).update(role="admin")
+
+        self.get_success_response(self.organization.slug, member.id, orgRole="member")
+
+        assert list(
+            OrganizationMemberTeam.objects.filter(organizationmember=member).values_list(
+                "team_id", "role"
+            )
+        ) == [(self.team.id, "admin")]
 
     def setUp(self) -> None:
         super().setUp()
@@ -326,7 +505,9 @@ class UpdateOrganizationMemberTest(OrganizationMemberTestBase, HybridCloudTestMi
             }
         ]
         with outbox_runner():
-            self.get_success_response(self.organization.slug, member_om.id, reinvite=1)
+            self.get_success_response(
+                self.organization.slug, member_om.id, reinvite=1, referrer={"ignored": True}
+            )
 
         assert_org_audit_log_exists(
             organization=self.organization,
@@ -709,12 +890,16 @@ class UpdateOrganizationMemberTest(OrganizationMemberTestBase, HybridCloudTestMi
             organization=self.organization, user=member, role="member", teams=[]
         )
 
-        self.get_error_response(self.organization.slug, member_om.id, role="admin", status_code=400)
+        team = self.create_team(organization=self.organization, members=[member])
+        self.get_error_response(
+            self.organization.slug, member_om.id, role="admin", teamRoles=[], status_code=400
+        )
 
         member_om = OrganizationMember.objects.get(
             organization=self.organization, user_id=member.id
         )
         assert member_om.role == "member"
+        assert member_om.teams.filter(id=team.id).exists()
 
     @patch("sentry.models.OrganizationMember.send_sso_link_email")
     def test_cannot_reinvite_normal_member(self, mock_send_sso_link_email: MagicMock) -> None:
@@ -733,10 +918,14 @@ class UpdateOrganizationMemberTest(OrganizationMemberTestBase, HybridCloudTestMi
         self.create_member(organization=self.organization, user=manager, role="manager", teams=[])
         self.login_as(manager)
 
-        self.get_error_response(self.organization.slug, owner_om.id, role="member", status_code=403)
+        team = self.create_team(organization=self.organization, members=[owner])
+        self.get_error_response(
+            self.organization.slug, owner_om.id, role="member", teamRoles=[], status_code=403
+        )
 
         owner_om = OrganizationMember.objects.get(organization=self.organization, user_id=owner.id)
         assert owner_om.role == "owner"
+        assert owner_om.teams.filter(id=team.id).exists()
 
     def test_with_internal_integration(self) -> None:
         member = self.create_user("baz@example.com")
@@ -836,8 +1025,8 @@ class UpdateOrganizationMemberTest(OrganizationMemberTestBase, HybridCloudTestMi
         wraps=mock_organization_roles_get_factory(organization_roles.get),
     )
     def test_can_demote_team_member_to_role_where_team_roles_disabled_with_team_removed(
-        self, mock_get
-    ):
+        self, mock_get: MagicMock
+    ) -> None:
         team = self.create_team(organization=self.organization, name="Team Foo")
 
         self.manager = self.create_user()
@@ -933,8 +1122,49 @@ class UpdateOrganizationMemberTest(OrganizationMemberTestBase, HybridCloudTestMi
         assert response.data["detail"] == "The requested resource does not exist"
 
 
+class UpdateOrganizationMemberAsyncReplicationTest(OrganizationMemberTestBase):
+    method = "put"
+
+    def _set_role(self, member: OrganizationMember, role: str) -> bool:
+        """Changes the role and returns whether the member's outbox row is still pending."""
+        with self.captureOnCommitCallbacks(execute=True):
+            self.get_success_response(self.organization.slug, member.id, orgRole=role)
+        return CellOutbox.objects.filter(
+            shard_scope=OutboxScope.ORGANIZATION_SCOPE,
+            shard_identifier=self.organization.id,
+            category=OutboxCategory.ORGANIZATION_MEMBER_UPDATE,
+            object_identifier=member.id,
+        ).exists()
+
+    @override_options({"hybridcloud.outbox.organization_member_async_replication.enabled": True})
+    def test_only_owner_role_changes_drain(self) -> None:
+        member = self.create_member(
+            organization=self.organization, user=self.create_user(), role="member"
+        )
+
+        assert self._set_role(member, "manager")
+        assert not self._set_role(member, "owner")
+        assert not self._set_role(member, "manager")
+
+
 class DeleteOrganizationMemberTest(OrganizationMemberTestBase):
     method = "delete"
+
+    @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
+    @with_feature("organizations:service-accounts")
+    def test_service_account_cannot_remove_member(self) -> None:
+        member = self.create_member(
+            organization=self.organization, user=self.create_user(), role="member"
+        )
+
+        response = self.client.delete(
+            reverse(self.endpoint, args=[self.organization.slug, member.id]),
+            HTTP_X_VIEWER_CONTEXT=self._service_account_context(),
+        )
+
+        assert response.status_code == 403, response.content
+        assert response.data["detail"]["code"] == "user-required"
+        assert OrganizationMember.objects.filter(id=member.id).exists()
 
     def setUp(self) -> None:
         super().setUp()
@@ -1284,7 +1514,7 @@ class ResetOrganizationMember2faTest(APITestCase):
             self.interface_id = totp.authenticator.id
             assert Authenticator.objects.filter(user=self.member).exists()
 
-    def assert_can_get_authenticators(self):
+    def assert_can_get_authenticators(self) -> None:
         path = reverse(
             "sentry-api-0-organization-member-details", args=[self.org.slug, self.member_om.id]
         )
@@ -1296,7 +1526,7 @@ class ResetOrganizationMember2faTest(APITestCase):
         assert data["user"]["has2fa"] is True
         assert data["user"]["canReset2fa"] is True
 
-    def assert_cannot_get_authenticators(self):
+    def assert_cannot_get_authenticators(self) -> None:
         path = reverse(
             "sentry-api-0-organization-member-details", args=[self.org.slug, self.member_om.id]
         )
@@ -1308,7 +1538,7 @@ class ResetOrganizationMember2faTest(APITestCase):
         assert "canReset2fa" not in data["user"]
 
     @assume_test_silo_mode(SiloMode.CONTROL)
-    def assert_can_remove_authenticators(self):
+    def assert_can_remove_authenticators(self) -> None:
         path = reverse(
             "sentry-api-0-user-authenticator-details", args=[self.member.id, self.interface_id]
         )
@@ -1317,7 +1547,7 @@ class ResetOrganizationMember2faTest(APITestCase):
         assert not Authenticator.objects.filter(user=self.member).exists()
 
     @assume_test_silo_mode(SiloMode.CONTROL)
-    def assert_cannot_remove_authenticators(self):
+    def assert_cannot_remove_authenticators(self) -> None:
         path = reverse(
             "sentry-api-0-user-authenticator-details", args=[self.member.id, self.interface_id]
         )
@@ -1399,7 +1629,7 @@ class ResetOrganizationMember2faTest(APITestCase):
             TotpInterface().enroll(self.owner)
 
         self.org.update(flags=F("flags").bitor(Organization.flags.require_2fa))
-        assert self.org.flags.require_2fa.is_set is True
+        assert self.org.flags.require_2fa
 
         self.assert_cannot_remove_authenticators()
 
@@ -1424,3 +1654,190 @@ class ResetOrganizationMember2faTest(APITestCase):
         )
         resp = self.client.put(path)
         assert resp.status_code == 403
+
+
+# What a member:admin token holds after translation.
+MEMBER_ADMIN_MEMBERSHIP_SCOPES = [
+    "membership:read",
+    "membership:invite",
+    "membership:write",
+    "membership:admin",
+]
+
+
+class OrganizationMemberDetailsMembershipScopeTest(OrganizationMemberTestBase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.other = self.create_member(
+            organization=self.organization, user=self.create_user(), role="member"
+        )
+
+    def _use_token(self, scope_list: list[str]) -> None:
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            self.client.logout()
+            token = self.create_user_auth_token(user=self.user, scope_list=scope_list)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token.token}")
+
+    @with_feature("organizations:granular-permission-scopes")
+    @granular_roles_granting("membership:read")
+    def test_membership_read_can_get_member(self) -> None:
+        self._use_token(["membership:read"])
+        response = self.get_success_response(self.organization.slug, self.other.id)
+        assert response.data["id"] == str(self.other.id)
+
+    @with_feature("organizations:granular-permission-scopes")
+    @granular_roles_granting("membership:read")
+    def test_membership_read_cannot_update_or_remove_member(self) -> None:
+        self._use_token(["membership:read"])
+        self.get_error_response(
+            self.organization.slug, self.other.id, method="put", role="admin", status_code=403
+        )
+        # DELETE accepts member:read, and so membership:read, so members can remove
+        # themselves. Removing someone else needs member:invite or member:admin.
+        response = self.get_error_response(
+            self.organization.slug, self.other.id, method="delete", status_code=400
+        )
+        assert response.data["detail"] == ERR_INSUFFICIENT_SCOPE
+        assert OrganizationMember.objects.filter(id=self.other.id).exists()
+
+    @with_feature("organizations:granular-permission-scopes")
+    @granular_roles_granting("membership:invite")
+    def test_membership_invite_can_only_reinvite_like_member_invite(self) -> None:
+        member_user = self.create_user()
+        self.create_member(organization=self.organization, user=member_user, role="member")
+        own_invite = self.create_member(
+            organization=self.organization,
+            email="own-invite@example.com",
+            role="member",
+            inviter_id=member_user.id,
+        )
+        team = self.create_team(organization=self.organization)
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            self.client.logout()
+            token = self.create_user_auth_token(user=member_user, scope_list=["membership:invite"])
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token.token}")
+
+        self.get_error_response(
+            self.organization.slug, own_invite.id, method="put", teams=[team.slug], status_code=403
+        )
+        assert not own_invite.teams.exists()
+
+    @with_feature("organizations:granular-permission-scopes")
+    @granular_roles_granting(*MEMBER_ADMIN_MEMBERSHIP_SCOPES)
+    def test_membership_admin_can_change_member_role(self) -> None:
+        # Updating a member needs membership:write; changing roles also needs membership:admin.
+        self._use_token(MEMBER_ADMIN_MEMBERSHIP_SCOPES)
+        self.get_success_response(
+            self.organization.slug, self.other.id, method="put", orgRole="manager"
+        )
+        self.other.refresh_from_db()
+        assert self.other.role == "manager"
+
+    @with_feature("organizations:granular-permission-scopes")
+    @granular_roles_granting(*MEMBER_ADMIN_MEMBERSHIP_SCOPES)
+    def test_membership_admin_can_remove_member(self) -> None:
+        # DELETE accepts membership:read so members can leave; removing others needs
+        # membership:admin.
+        self._use_token(MEMBER_ADMIN_MEMBERSHIP_SCOPES)
+        self.get_success_response(
+            self.organization.slug, self.other.id, method="delete", status_code=204
+        )
+        assert not OrganizationMember.objects.filter(id=self.other.id).exists()
+
+
+class OrganizationMemberRoleCleanupTest(OrganizationMemberTestBase):
+    method = "put"
+
+    @with_feature("organizations:team-roles")
+    def test_team_admin_does_not_return_after_promotion_and_demotion(self) -> None:
+        member = self.create_member(
+            organization=self.organization,
+            user=self.create_user(),
+            role="member",
+            teams=[self.team],
+        )
+        membership = OrganizationMemberTeam.objects.get(organizationmember=member, team=self.team)
+        membership.update(role="admin")
+
+        assert membership.get_team_role().id == "admin"
+
+        # Promotion makes the explicit team role redundant.
+        self.get_success_response(self.organization.slug, member.id, orgRole="manager")
+
+        member.refresh_from_db()
+        membership.refresh_from_db()
+        assert member.role == "manager"
+        assert membership.get_team_role().id == "admin"
+
+        # Demotion must not restore the old Team Admin role.
+        self.get_success_response(self.organization.slug, member.id, orgRole="member")
+
+        member.refresh_from_db()
+        membership.refresh_from_db()
+        assert member.role == "member"
+        assert membership.get_team_role().id == "contributor"
+        assert membership.role is None
+
+    @with_feature("organizations:team-roles")
+    def test_role_change_only_clears_redundant_assignments(self) -> None:
+        member = self.create_member(
+            organization=self.organization,
+            user=self.create_user(),
+            role="member",
+            teams=[self.team],
+        )
+        contributor = OrganizationMemberTeam.objects.get(organizationmember=member, team=self.team)
+        contributor.update(role="contributor")
+        inherited = self.create_team_membership(
+            member=member, team=self.create_team(organization=self.organization)
+        )
+        other = self.create_team_membership(team=self.team, user=self.create_user(), role="admin")
+
+        self.get_success_response(self.organization.slug, member.id, orgRole="manager")
+
+        contributor.refresh_from_db()
+        inherited.refresh_from_db()
+        other.refresh_from_db()
+        assert contributor.role is None
+        assert inherited.role is None
+        assert other.role == "admin"
+
+    @with_feature("organizations:team-roles")
+    def test_demotion_preserves_higher_team_role(self) -> None:
+        member = self.create_member(
+            organization=self.organization,
+            user=self.create_user(),
+            role="manager",
+            teams=[self.team],
+        )
+        membership = OrganizationMemberTeam.objects.get(organizationmember=member, team=self.team)
+        membership.update(role="admin")
+
+        self.get_success_response(self.organization.slug, member.id, orgRole="member")
+
+        membership.refresh_from_db()
+        assert membership.role == "admin"
+        assert membership.get_team_role().id == "admin"
+
+    @with_feature("organizations:team-roles")
+    def test_combined_update_clears_new_redundant_team_role(self) -> None:
+        member = self.create_member(
+            organization=self.organization,
+            user=self.create_user(),
+            role="member",
+            teams=[self.team],
+        )
+        team = self.create_team(organization=self.organization)
+
+        self.get_success_response(
+            self.organization.slug,
+            member.id,
+            orgRole="manager",
+            teamRoles=[{"teamSlug": team.slug, "role": "admin"}],
+        )
+
+        assert list(
+            OrganizationMemberTeam.objects.filter(organizationmember=member).values_list(
+                "team_id", "role"
+            )
+        ) == [(team.id, None)]

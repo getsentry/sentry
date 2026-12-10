@@ -1,0 +1,181 @@
+---
+title: Table
+description: A table with shared column tracks, header and row styles, status rows, sorting, and column resizing.
+category: display
+source: '@sentry/scraps/table'
+resources:
+  js: https://github.com/getsentry/sentry/blob/master/static/packages/scraps/src/table/table.tsx
+---
+
+import * as Storybook from 'sentry/stories';
+
+import {
+  AlignmentDemo,
+  ClickableRowDemo,
+  DensityDemo,
+  OverviewDemo,
+  ResizableDemo,
+  ResponsiveDemo,
+  SortableDemo,
+  StatusDemo,
+} from 'sentry/components/core/table/__stories__/components';
+
+export const documentation = import('!!type-loader!@sentry/scraps/table');
+
+`Table` composes a semantic `<table>` out of rows and cells that share one set of column tracks.
+To configure a table from a list of columns and renderers instead, use `DataGrid`.
+
+## Basic Usage
+
+Pass `columns` to set the column tracks, the header row as `header`, and the rows as `children`.
+Cells are matched to columns by position.
+
+<Storybook.Demo>
+  <OverviewDemo />
+</Storybook.Demo>
+
+```jsx
+<Table
+  columns={[
+    {key: 'name', width: '1fr'},
+    {key: 'monitors', width: '1fr'},
+  ]}
+  header={
+    <Table.HeaderRow>
+      <Table.HeaderCell>Name</Table.HeaderCell>
+      <Table.HeaderCell>Monitors</Table.HeaderCell>
+    </Table.HeaderRow>
+  }
+>
+  {data.map(row => (
+    <Table.Row key={row.name}>
+      <Table.RowCell>{row.name}</Table.RowCell>
+      <Table.RowCell>{row.monitors}</Table.RowCell>
+    </Table.Row>
+  ))}
+</Table>
+```
+
+## Custom Sections
+
+By default, `Table` renders `header` in a `<thead>` and `children` in a single `<tbody>`.
+To render the sections yourself, such as for a sticky header or several bodies, set `customSections` and use `Table.Head` and `Table.Body`.
+A sticky header only sticks when the table itself scrolls, so also set `scrollable` and limit the table's height.
+
+> [!WARNING]
+> Without `customSections`, `Table.Head` and `Table.Body` end up inside another `<tbody>`, which is invalid HTML that still typechecks.
+
+```jsx
+<Table columns={columns} customSections maxHeight="400px" scrollable>
+  <Table.Head sticky>
+    <Table.HeaderRow>...</Table.HeaderRow>
+  </Table.Head>
+  <Table.Body>...</Table.Body>
+</Table>
+```
+
+## Status Rows
+
+Use `Table.Empty` for empty states, `Table.Loading` while a request is in flight, and `Table.Error` when one fails.
+Pass `onRetry` to `Table.Error` to offer a retry.
+
+<Storybook.Demo>
+  <StatusDemo />
+</Storybook.Demo>
+
+## Clickable Rows
+
+To make a whole row clickable, style the link in one of its cells with `Table.rowLinkStyle`.
+
+<Storybook.Demo>
+  <ClickableRowDemo />
+</Storybook.Demo>
+
+```jsx
+const RowLink = styled(Link)`
+  ${Table.rowLinkStyle}
+`;
+```
+
+## Alignment
+
+`Table.RowCell` is a [`Flex`](/scraps/core/flex/) and accepts its layout props.
+Pair `justify` on row cells with `align` on header cells instead of wrapping cells in `styled`.
+
+<Storybook.Demo>
+  <AlignmentDemo />
+</Storybook.Demo>
+
+## Sorting
+
+Pass `sort` to show the current direction, and either `handleSortClick` or `to` to make a header interactive.
+
+<Storybook.Demo>
+  <SortableDemo />
+</Storybook.Demo>
+
+## Custom Header Cells
+
+`Table.HeaderCell` truncates its content to one line.
+For anything else, such as controls, wrapped text, or a timeline, use `Table.CustomHeaderCell`.
+It has no padding or text styles, and can be styled to span columns.
+
+```jsx
+const TimelineHeaderCell = styled(Table.CustomHeaderCell)`
+  grid-column: 2 / -1;
+  padding: 0 ${p => p.theme.space.xl};
+`;
+
+<Table.HeaderRow>
+  <Table.HeaderCell>Name</Table.HeaderCell>
+  <TimelineHeaderCell>
+    <TimelineLabels />
+  </TimelineHeaderCell>
+</Table.HeaderRow>;
+```
+
+## Density
+
+`compressed` tables use small text, a shorter header, and tight cell padding, which suits long, scannable lists.
+`comfortable` tables give cells more padding.
+Only `default` tables have lines between rows.
+
+<Storybook.Demo>
+  <DensityDemo />
+</Storybook.Demo>
+
+## Column Widths
+
+Set a column's `width` to a number of pixels or to any CSS track value.
+Numbers below `minimumColumnWidth` use that minimum instead, and a numeric last column can still grow unless `flexibleLastColumn` is `false`.
+Omit it to size the column with `minmax(minimumColumnWidth, auto)`.
+
+Columns can't be resized unless they set `resizable: true`, and each resizable column's header cell needs its `columnIndex`.
+Drag the right edge of a header cell to resize the column, or double click it to size the column automatically.
+Each handle can also be focused and moved with the left and right arrow keys.
+
+<Storybook.Demo>
+  <ResizableDemo />
+</Storybook.Demo>
+
+Widths are uncontrolled by default, and the component tracks them per column key.
+Pass `onColumnResize` to control them instead, which is how `DataGrid` persists widths to the URL.
+
+## Responsive Columns
+
+`width` and `visible` both accept responsive values keyed by container breakpoint.
+A responsive `visible` starts out hidden, so `{'3xl': true}` means hidden until `3xl`.
+
+A hidden column loses its track, and the cells in its position are hidden with it.
+Every column a row renders a cell for needs an entry, in the order the cells are rendered.
+
+<Storybook.Demo resizable>
+  <ResponsiveDemo />
+</Storybook.Demo>
+
+These values need a query container above the table. Product views get theirs from `ContentStack`.
+
+## Scrolling
+
+Set `scrollable` to scroll the table's overflow instead of clipping it, and `maxHeight` to cap its height.
+When a table has both a `<thead>` and a `<tbody>`, either prop fixes the header row to `TABLE_HEADER_ROW_HEIGHT` for its density, so taller header content doesn't fit.

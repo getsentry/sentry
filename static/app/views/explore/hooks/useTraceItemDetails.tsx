@@ -8,13 +8,13 @@ import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import type {RawCrumb} from 'sentry/types/breadcrumbs';
 import type {EventTransaction} from 'sentry/types/event';
 import type {Meta} from 'sentry/types/group';
+import type {TraceItemDataset} from 'sentry/types/traceItem';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {normalizeTimestampToSeconds} from 'sentry/utils/dates';
 import {defined} from 'sentry/utils/defined';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjectFromId} from 'sentry/utils/useProjectFromId';
 import {useProjects} from 'sentry/utils/useProjects';
-import type {TraceItemDataset} from 'sentry/views/explore/types';
 import {
   getRetryDelay,
   shouldRetryHandler,
@@ -56,11 +56,7 @@ interface UseTraceItemDetailsProps {
 
 export type TraceItemAttributeMeta = Pick<Meta, 'len' | 'rem'>;
 interface TraceItemDetailsMetaRecord {
-  meta: {
-    value: {
-      '': TraceItemAttributeMeta;
-    };
-  };
+  meta: {value: {'': TraceItemAttributeMeta}};
 }
 
 export type TraceItemDetailsMeta = Record<string, TraceItemDetailsMetaRecord>;
@@ -117,11 +113,33 @@ type TraceItemDetailsApiQuery = {
   utc?: string;
 };
 
-export type TraceItemResponseAttribute =
+export type TraceItemResponseAttribute = (
   | {name: string; type: 'str'; value: string}
   | {name: string; type: 'int'; value: number}
   | {name: string; type: 'float'; value: number}
-  | {name: string; type: 'bool'; value: boolean};
+  | {name: string; type: 'bool'; value: boolean}
+  | {name: string; type: 'array'; value: Array<string | number | boolean>}
+) & {rawName?: string};
+
+/**
+ * The scalar value an attribute flattens to for the string-keyed maps field
+ * renderers consume. Array attributes are JSON-encoded into this shape.
+ */
+export type TraceItemAttributeScalarValue = Exclude<
+  TraceItemResponseAttribute,
+  {type: 'array'}
+>['value'];
+
+/**
+ * Flattens an attribute to a scalar for the string-keyed maps field renderers
+ * consume. Arrays are JSON-encoded so the representation matches the attribute
+ * tree rather than a lossy comma-join.
+ */
+export function getScalarAttributeValue(
+  attribute: TraceItemResponseAttribute
+): TraceItemAttributeScalarValue {
+  return attribute.type === 'array' ? JSON.stringify(attribute.value) : attribute.value;
+}
 
 /**
  * Query hook fetching trace item details in EAP.

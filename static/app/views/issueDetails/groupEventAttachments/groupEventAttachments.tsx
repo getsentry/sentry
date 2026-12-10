@@ -11,12 +11,14 @@ import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t} from 'sentry/locale';
 import type {Group, IssueAttachment} from 'sentry/types/group';
 import type {Project} from 'sentry/types/project';
+import {getPaginationProps} from 'sentry/utils/pagination';
+import {parseLinkHeader} from 'sentry/utils/parseLinkHeader';
 import {useLocalStorageState} from 'sentry/utils/useLocalStorageState';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
+import {useIssueDetailsEventView} from 'sentry/views/issueDetails/hooks/issueDetailsEventsQuery';
 import {useEventQuery} from 'sentry/views/issueDetails/hooks/useEventQuery';
-import {useIssueDetailsEventView} from 'sentry/views/issueDetails/hooks/useIssueDetailsDiscoverQuery';
 
 import {
   EventAttachmentFilter,
@@ -25,12 +27,12 @@ import {
 import {GroupEventAttachmentsTable} from './groupEventAttachmentsTable';
 import {ScreenshotCard} from './screenshotCard';
 import {useDeleteGroupEventAttachment} from './useDeleteGroupEventAttachment';
-import {useGroupEventAttachments} from './useGroupEventAttachments';
+import {
+  GROUP_EVENT_ATTACHMENTS_PER_PAGE,
+  useGroupEventAttachments,
+} from './useGroupEventAttachments';
 
-type GroupEventAttachmentsProps = {
-  group: Group;
-  project: Project;
-};
+type GroupEventAttachmentsProps = {group: Group; project: Project};
 
 const DEFAULT_ATTACHMENTS_TAB = EventAttachmentFilter.ALL;
 
@@ -67,10 +69,12 @@ export function GroupEventAttachments({project, group}: GroupEventAttachmentsPro
     }
   }, [previouslyUsedAttachmentsTab, location, navigate]);
 
-  const {attachments, isPending, isError, pageLinks, refetch} = useGroupEventAttachments({
-    group,
-    activeAttachmentsTab,
-  });
+  const {attachments, isPending, isError, pageLinks, totalHits, refetch} =
+    useGroupEventAttachments({group, activeAttachmentsTab});
+  // Keep the buttons on a later page even when the total fits on one page (after a delete, or
+  // from an old link), so there's a way back to the first page.
+  const hasPreviousPage = parseLinkHeader(pageLinks).previous?.results === true;
+  const showPagination = totalHits > GROUP_EVENT_ATTACHMENTS_PER_PAGE || hasPreviousPage;
 
   const {mutate: deleteAttachment} = useDeleteGroupEventAttachment();
 
@@ -158,7 +162,7 @@ export function GroupEventAttachments({project, group}: GroupEventAttachmentsPro
       {activeAttachmentsTab === EventAttachmentFilter.SCREENSHOT
         ? screenshotGallery
         : attachmentsTable}
-      <NoMarginPagination pageLinks={pageLinks} />
+      {showPagination ? <NoMarginPagination {...getPaginationProps(pageLinks)} /> : null}
     </Stack>
   );
 }

@@ -29,6 +29,7 @@ import {
   type TraceItemSearchQueryBuilderProps,
 } from 'sentry/views/explore/components/traceItemSearchQueryBuilder';
 import {Mode} from 'sentry/views/explore/contexts/pageParamsContext/mode';
+import {useSearchAttributeKeyQuery} from 'sentry/views/explore/hooks/useSearchAttributeKeyQuery';
 import {useSpanItemAttributes} from 'sentry/views/explore/hooks/useTraceItemAttributes';
 import {
   useQueryParamsCrossEvents,
@@ -37,14 +38,16 @@ import {
   useQueryParamsQuery,
   useSetQueryParams,
 } from 'sentry/views/explore/queryParams/context';
-import {CrossEventQueryingDropdown} from 'sentry/views/explore/spans/crossEvents/crossEventQueryingDropdown';
-import {SpansTabCrossEventSearchBars} from 'sentry/views/explore/spans/crossEvents/crossEventSearchBars';
-import {useValidateSpansTab} from 'sentry/views/explore/spans/hooks/useValidateSpansTab';
-import {SamplesModeAggregateFilterWarning} from 'sentry/views/explore/spans/samplesModeAggregateFilterWarning';
-import {SPANS_BREAKDOWN_CURSOR_KEY} from 'sentry/views/explore/spans/spansQueryParams';
-import {SpansTabSeerComboBox} from 'sentry/views/explore/spans/spansTabSeerComboBox';
-import {ExploreSpansTour, ExploreSpansTourContext} from 'sentry/views/explore/spans/tour';
+import {ToolbarSaveAs} from 'sentry/views/explore/toolbar/toolbarSaveAs';
 import {findSuggestedColumns} from 'sentry/views/explore/utils';
+
+import {CrossEventQueryingDropdown} from './crossEvents/crossEventQueryingDropdown';
+import {SpansTabCrossEventSearchBars} from './crossEvents/crossEventSearchBars';
+import {useValidateSpansTab} from './hooks/useValidateSpansTab';
+import {SamplesModeAggregateFilterWarning} from './samplesModeAggregateFilterWarning';
+import {SPANS_BREAKDOWN_CURSOR_KEY} from './spansQueryParams';
+import {SpansTabSeerComboBox} from './spansTabSeerComboBox';
+import {ExploreSpansTour, ExploreSpansTourContext} from './tour';
 
 function SpansSearchBar({
   spanSearchQueryBuilderProps,
@@ -77,13 +80,19 @@ export function SpanTabSearchSection({datePageFilterProps}: SpanTabSearchSection
   const {attributes: numberAttributes} = useSpanItemAttributes({}, 'number');
   const {attributes: stringAttributes} = useSpanItemAttributes({}, 'string');
   const {attributes: booleanAttributes} = useSpanItemAttributes({}, 'boolean');
-  const {data: validatedSearchQueryData} = useValidateSpansTab();
+  const {data: validatedSearchQueryData, isPlaceholderData: validationIsPlaceholderData} =
+    useValidateSpansTab();
+  const attributeKeyQuery = useSearchAttributeKeyQuery(query, {
+    data: validatedSearchQueryData,
+    isPlaceholderData: validationIsPlaceholderData,
+  });
 
   const search = useMemo(() => new MutableSearch(query), [query]);
   const oldSearch = usePrevious(search);
 
   const searchQueryBuilderProps = useMemo(
     () => ({
+      attributeKeyQuery,
       initialQuery: query,
       onSearch: (newQuery: string) => {
         const newSearch = new MutableSearch(newQuery);
@@ -124,6 +133,7 @@ export function SpanTabSearchSection({datePageFilterProps}: SpanTabSearchSection
       validatedSearchQueryData,
     }),
     [
+      attributeKeyQuery,
       booleanAttributes,
       caseInsensitive,
       fields,
@@ -178,11 +188,7 @@ export function SpanTabSearchSection({datePageFilterProps}: SpanTabSearchSection
                     `,
                     '3xl': '"filters search actions"',
                   }}
-                  columns={{
-                    zero: '100%',
-                    xl: '1fr auto',
-                    '3xl': 'subgrid',
-                  }}
+                  columns={{zero: '100%', xl: '1fr auto', '3xl': 'subgrid'}}
                   gap="md"
                   width="100%"
                 >
@@ -208,9 +214,11 @@ export function SpanTabSearchSection({datePageFilterProps}: SpanTabSearchSection
                   <Flex
                     area="actions"
                     align="start"
-                    justifySelf={{zero: 'stretch', md: 'end'}}
+                    gap="md"
+                    justifySelf={{zero: 'stretch', sm: 'end'}}
                   >
                     <CrossEventQueryingDropdown />
+                    <ToolbarSaveAs />
                   </Flex>
                 </Grid>
                 {hasCrossEvents ? <SpansTabCrossEventSearchBars /> : null}

@@ -9,15 +9,17 @@ import {Container} from 'sentry/components/workflowEngine/ui/container';
 import {FormSection} from 'sentry/components/workflowEngine/ui/formSection';
 import {t} from 'sentry/locale';
 import type {MetricAlertType} from 'sentry/views/alerts/wizard/options';
+import {getDatasetConfig} from 'sentry/views/detectors/datasetConfig/getDatasetConfig';
+import {DetectorDataset} from 'sentry/views/detectors/datasetConfig/types';
+import {useWebVitalsDataset} from 'sentry/views/insights/browser/webVitals/utils/useWebVitalsDataset';
+
 import {
   METRIC_DETECTOR_FORM_FIELDS,
   useMetricDetectorFormField,
-} from 'sentry/views/detectors/components/forms/metric/metricFormFields';
-import {METRIC_TEMPLATE_OPTIONS} from 'sentry/views/detectors/components/forms/metric/metricTemplateOptions';
-import {sanitizeDetectorQuery} from 'sentry/views/detectors/components/forms/metric/sanitizeDetectorQuery';
-import {useDatasetChoices} from 'sentry/views/detectors/components/forms/metric/useDatasetChoices';
-import {getDatasetConfig} from 'sentry/views/detectors/datasetConfig/getDatasetConfig';
-import {DetectorDataset} from 'sentry/views/detectors/datasetConfig/types';
+} from './metricFormFields';
+import {getMetricTemplateOptions} from './metricTemplateOptions';
+import {sanitizeDetectorQuery} from './sanitizeDetectorQuery';
+import {useDatasetChoices} from './useDatasetChoices';
 
 const DATASET_LABELS: Record<DetectorDataset, string> = {
   [DetectorDataset.ERRORS]: t('Errors'),
@@ -36,6 +38,7 @@ const CUSTOM_TEMPLATE_VALUE = '__custom__' as const;
 export function TemplateSection({step}: {step?: number}) {
   const formContext = useContext(FormContext);
   const datasetChoices = useDatasetChoices();
+  const webVitalsDataset = useWebVitalsDataset();
   const allowedDatasets = useMemo(
     () => new Set(datasetChoices.map(choice => choice.value)),
     [datasetChoices]
@@ -49,11 +52,11 @@ export function TemplateSection({step}: {step?: number}) {
 
   // Filter templates to allowed datasets
   const templateMetaByKey = useMemo(() => {
-    const filtered = METRIC_TEMPLATE_OPTIONS.filter(opt =>
+    const filtered = getMetricTemplateOptions(webVitalsDataset).filter(opt =>
       allowedDatasets.has(opt.detectorDataset)
     );
     return Object.fromEntries(filtered.map(m => [m.key, m]));
-  }, [allowedDatasets]);
+  }, [allowedDatasets, webVitalsDataset]);
 
   // Build template options grouped by dataset into sections
   const templateOptions = useMemo(() => {
@@ -69,10 +72,7 @@ export function TemplateSection({step}: {step?: number}) {
       .map(([dataset, templates]) => ({
         key: dataset as DetectorDataset,
         label: DATASET_LABELS[dataset as DetectorDataset] ?? dataset,
-        options: templates.map(opt => ({
-          label: opt.label,
-          value: opt.key,
-        })),
+        options: templates.map(opt => ({label: opt.label, value: opt.key})),
       }));
   }, [templateMetaByKey]);
 
@@ -88,9 +88,9 @@ export function TemplateSection({step}: {step?: number}) {
         return false;
       }
 
-      // Metrics has a single template; the specific metric/operation is chosen
-      // via the dedicated metric picker, so match on dataset alone.
-      if (currentDataset === DetectorDataset.METRICS) {
+      // The specific metric/operation is chosen via the dedicated metric
+      // picker, so the generic metrics template matches on dataset alone.
+      if (meta.key === 'trace_item_metrics') {
         return true;
       }
 

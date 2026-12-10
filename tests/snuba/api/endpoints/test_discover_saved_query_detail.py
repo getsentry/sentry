@@ -1,4 +1,5 @@
 import pytest
+from django.test import override_settings
 from django.urls import NoReverseMatch, reverse
 
 from sentry.discover.models import (
@@ -8,8 +9,13 @@ from sentry.discover.models import (
     DiscoverSavedQueryTypes,
 )
 from sentry.explore.models import ExploreSavedQuery, ExploreSavedQueryDataset
+from sentry.silo.base import SiloMode
 from sentry.testutils.cases import APITestCase, SnubaTestCase
 from sentry.testutils.helpers.datetime import before_now
+from sentry.testutils.helpers.features import with_feature
+from sentry.testutils.helpers.options import override_options
+from sentry.testutils.silo import assume_test_silo_mode
+from sentry.viewer_context import Actor, ActorType, ViewerContext, encode_viewer_context
 
 
 class DiscoverSavedQueryDetailTest(APITestCase, SnubaTestCase):
@@ -41,7 +47,7 @@ class DiscoverSavedQueryDetailTest(APITestCase, SnubaTestCase):
 
         self.query_id_without_access = invalid.id
 
-    def setup_no_team_user(self):
+    def setup_no_team_user(self) -> None:
         # disable Open Membership
         self.org.flags.allow_joinleave = False
         self.org.save()
@@ -181,7 +187,7 @@ class DiscoverSavedQueryDetailTest(APITestCase, SnubaTestCase):
             {"yAxes": ["count(span.duration)"], "chartType": 2}
         ]
         assert set(response.data["exploreQuery"]["projects"]) == set(self.project_ids)
-        assert response.data["exploreQuery"]["range"] == "24h"
+        assert "range" not in response.data["exploreQuery"]
         assert response.data["exploreQuery"]["statsPeriod"] == "24h"
 
     def test_get_org_without_access(self) -> None:
@@ -271,7 +277,7 @@ class DiscoverSavedQueryDetailTest(APITestCase, SnubaTestCase):
                     "conditions": [],
                     "aggregations": [],
                     "orderby": "-time",
-                    "queryDataset": "transaction-like",
+                    "queryDataset": "error-events",
                 },
             )
 
@@ -281,7 +287,7 @@ class DiscoverSavedQueryDetailTest(APITestCase, SnubaTestCase):
         assert response.data["fields"] == []
         assert response.data["conditions"] == []
         assert response.data["limit"] == 20
-        assert response.data["queryDataset"] == "transaction-like"
+        assert response.data["queryDataset"] == "error-events"
 
     def test_put_dataset_with_discover_dataset_returns_validation_error(self) -> None:
         with self.feature(self.feature_name):
@@ -603,7 +609,7 @@ class OrganizationDiscoverQueryVisitTest(APITestCase, SnubaTestCase):
 
         self.query.set_projects(self.project_ids)
 
-    def url(self, query_id):
+    def url(self, query_id: int) -> str:
         return reverse(
             "sentry-api-0-discover-saved-query-visit",
             kwargs={"organization_id_or_slug": self.org.slug, "query_id": query_id},
@@ -623,6 +629,66 @@ class OrganizationDiscoverQueryVisitTest(APITestCase, SnubaTestCase):
         assert query.visits == 2
         assert query.last_visited is not None
         assert query.last_visited > last_visited
+
+    @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
+    @with_feature("organizations:service-accounts")
+    def test_visit_query_as_service_account(self) -> None:
+        service_account = self.create_service_account(
+            organization=self.org, scope_list=["saved_query:read"], project_ids=self.project_ids
+        )
+        viewer_context = encode_viewer_context(
+            ViewerContext(
+                actor=Actor(type=ActorType.SERVICE_ACCOUNT, actor_id=service_account.id),
+                organization_id=self.org.id,
+            ),
+            key="service-account-secret",
+        )
+
+        with self.feature("organizations:discover-query"):
+            response = self.client.post(
+                self.url(self.query.id), HTTP_X_VIEWER_CONTEXT=viewer_context
+            )
+
+        assert response.status_code == 204, response.content
+        assert DiscoverSavedQuery.objects.get(id=self.query.id).visits == 2
+        assert not DiscoverSavedQueryLastVisited.objects.filter(
+            discover_saved_query=self.query
+        ).exists()
+
+    def _use_token(self, scope_list: list[str]) -> None:
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            self.client.logout()
+            token = self.create_user_auth_token(user=self.user, scope_list=scope_list)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token.token}")
+
+    @with_feature("organizations:granular-permission-scopes")
+    def test_saved_query_read_can_record_visit(self) -> None:
+        self._use_token(["saved_query:read"])
+        with self.feature("organizations:discover-query"):
+            response = self.client.post(self.url(self.query.id))
+        assert response.status_code == 204, response.content
+        assert DiscoverSavedQuery.objects.get(id=self.query.id).visits == 2
+        assert DiscoverSavedQueryLastVisited.objects.filter(
+            user_id=self.user.id, discover_saved_query=self.query
+        ).exists()
+
+    @with_feature("organizations:granular-permission-scopes")
+    @override_options({"auth.deprecated-scope-translation.enabled": True})
+    def test_org_read_token_is_translated(self) -> None:
+        self._use_token(["org:read"])
+        with self.feature("organizations:discover-query"):
+            response = self.client.post(self.url(self.query.id))
+        assert response.status_code == 204, response.content
+        assert DiscoverSavedQuery.objects.get(id=self.query.id).visits == 2
+
+    @with_feature("organizations:granular-permission-scopes")
+    def test_saved_query_write_cannot_record_visit(self) -> None:
+        # Write does not imply read.
+        self._use_token(["saved_query:write", "user_preference:read", "user_preference:write"])
+        with self.feature("organizations:discover-query"):
+            response = self.client.post(self.url(self.query.id))
+        assert response.status_code == 403
+        assert DiscoverSavedQuery.objects.get(id=self.query.id).visits == 1
 
     def test_visit_query_no_access(self) -> None:
         last_visited = self.query.last_visited

@@ -1,15 +1,17 @@
+from __future__ import annotations
+
 from django.db.models import BigIntegerField, Exists, Model, OuterRef, Q, QuerySet
 from django.db.models.functions import Cast
 
 from sentry.api.event_search import SearchFilter
 from sentry.db.models.query import in_iexact
-from sentry.incidents.grouptype import MetricIssue
 from sentry.incidents.utils.subscription_limits import get_disallowed_metric_datasets
 from sentry.incidents.utils.types import DATA_SOURCE_SNUBA_QUERY_SUBSCRIPTION
 from sentry.models.organization import Organization
 from sentry.snuba.models import QuerySubscription
 from sentry.workflow_engine.models import Detector
 from sentry.workflow_engine.models.data_source_detector import DataSourceDetector
+from sentry.workflow_engine.types import DetectorType
 
 
 def exclude_disallowed_metric_detectors(
@@ -42,7 +44,7 @@ def exclude_disallowed_metric_detectors(
         )
     )
 
-    return queryset.exclude(Q(type=MetricIssue.slug) & Exists(disallowed_ds))
+    return queryset.exclude(Q(type=DetectorType.METRIC_ISSUE) & Exists(disallowed_ds))
 
 
 def apply_filter[T: Model](

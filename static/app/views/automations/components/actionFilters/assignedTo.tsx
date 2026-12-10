@@ -1,22 +1,20 @@
 import {Container} from '@sentry/scraps/layout';
 import type {SelectValue} from '@sentry/scraps/select';
 
-import SelectMembers from 'sentry/components/selectMembers';
+import {SelectMembers} from 'sentry/components/selectMembers';
 import {TeamSelector} from 'sentry/components/teamSelector';
-import {
-  AutomationBuilderSelect,
-  selectControlStyles,
-} from 'sentry/components/workflowEngine/form/automationBuilderSelect';
+import {AutomationBuilderSelect} from 'sentry/components/workflowEngine/form/automationBuilderSelect';
 import {useFormField} from 'sentry/components/workflowEngine/form/useFormField';
 import {t, tct} from 'sentry/locale';
 import type {DataCondition} from 'sentry/types/workflowEngine/dataConditions';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useTeamsById} from 'sentry/utils/useTeamsById';
 import {useUserFromId} from 'sentry/utils/useUserFromId';
-import {TargetType} from 'sentry/views/automations/components/actionFilters/constants';
 import {useAutomationBuilderErrorContext} from 'sentry/views/automations/components/automationBuilderErrorContext';
 import type {ValidateDataConditionProps} from 'sentry/views/automations/components/automationFormData';
 import {useDataConditionNodeContext} from 'sentry/views/automations/components/dataConditionNodeContext';
+
+import {TargetType} from './constants';
 
 const TARGET_TYPE_CHOICES = [
   {value: TargetType.UNASSIGNED, label: 'No One'},
@@ -99,7 +97,7 @@ function IdentifierField() {
             removeError(condition.id);
           }}
           useId
-          styles={selectControlStyles}
+          size="sm"
         />
       </Container>
     );
@@ -124,7 +122,7 @@ function IdentifierField() {
             });
             removeError(condition.id);
           }}
-          styles={selectControlStyles}
+          size="sm"
         />
       </Container>
     );

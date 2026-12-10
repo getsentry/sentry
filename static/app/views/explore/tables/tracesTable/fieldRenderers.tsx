@@ -17,6 +17,7 @@ import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {RowRectangle} from 'sentry/components/performance/waterfall/rowBar';
 import {pickBarColor} from 'sentry/components/performance/waterfall/utils';
 import {PerformanceDuration} from 'sentry/components/performanceDuration';
+import {useCaseInsensitivity} from 'sentry/components/searchQueryBuilder/hooks';
 import {TimeSince} from 'sentry/components/timeSince';
 import {t, tct, tn} from 'sentry/locale';
 import {defined} from 'sentry/utils/defined';
@@ -29,12 +30,12 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import type {TraceResult} from 'sentry/views/explore/hooks/useTraces';
 import {BREAKDOWN_SLICES} from 'sentry/views/explore/hooks/useTraces';
-import type {SpanResult} from 'sentry/views/explore/tables/tracesTable/types';
 import type {SpanFields, SpanResponse} from 'sentry/views/insights/types';
 import {TraceViewSources} from 'sentry/views/performance/traceDetails/traceHeader/traceViewSources';
 import {getTraceDetailsUrl} from 'sentry/views/performance/traceDetails/traceUrl';
 
 import type {Field} from './data';
+import type {SpanResult} from './types';
 import {
   getShortenedSdkName,
   getSimilarEventsUrl,
@@ -146,7 +147,7 @@ const ProjectList = styled('div')`
   align-items: center;
   flex-direction: row-reverse;
   justify-content: flex-end;
-  padding-right: 8px;
+  padding-right: ${p => p.theme.space.md};
 `;
 
 const AvatarStyle = css`
@@ -216,8 +217,8 @@ const WrappingText = styled('div')`
 const SpanDescriptionHighlight = styled(MultiHighlight)`
   font-weight: ${p => p.theme.font.weight.sans.medium};
   background-color: ${p => p.theme.colors.gray200};
-  margin-right: 2px;
-  margin-left: 2px;
+  margin-right: ${p => p.theme.space['2xs']};
+  margin-left: ${p => p.theme.space['2xs']};
 `;
 
 export const TraceBreakdownContainer = styled('div')<{hoveredIndex?: number}>`
@@ -443,6 +444,7 @@ export function SpanIdRenderer({
   const location = useLocation();
   const organization = useOrganization();
   const {selection} = usePageFilters();
+  const [caseInsensitive] = useCaseInsensitivity();
 
   const shortSpanId = getShortEventId(spanId);
 
@@ -470,6 +472,7 @@ export function SpanIdRenderer({
               similarSpans: (
                 <Link
                   to={getSimilarEventsUrl({
+                    caseInsensitive,
                     queryString: search.formatString(),
                     organization,
                     projectIds,
@@ -528,6 +531,7 @@ export function TraceIdRenderer({
 }: TraceIdRendererProps) {
   const organization = useOrganization();
   const {selection} = usePageFilters();
+  const [caseInsensitive] = useCaseInsensitivity();
 
   const shortId = getShortEventId(traceId);
 
@@ -557,6 +561,7 @@ export function TraceIdRenderer({
               similarTraces: (
                 <Link
                   to={getSimilarEventsUrl({
+                    caseInsensitive,
                     queryString: search.formatString(),
                     table: 'trace',
                     organization,
@@ -611,17 +616,13 @@ export function SpanTimeRenderer({
 }) {
   const date = new Date(timestamp);
   return (
-    <TimeSince
-      unitStyle="extraShort"
-      date={date}
-      tooltipShowSeconds={tooltipShowSeconds}
-    />
+    <TimeSince unitStyle="narrow" date={date} tooltipShowSeconds={tooltipShowSeconds} />
   );
 }
 
 type SpanStatus = SpanResponse[SpanFields.SPAN_STATUS];
 
-const STATUS_TO_TAG_TYPE: Record<SpanStatus, TagProps['variant']> = {
+const STATUS_TO_TAG_TYPE: Record<string, TagProps['variant']> = {
   ok: 'success',
   cancelled: 'warning',
   unknown: 'info',
@@ -640,10 +641,9 @@ const STATUS_TO_TAG_TYPE: Record<SpanStatus, TagProps['variant']> = {
   unavailable: 'danger',
   data_loss: 'danger',
   unauthenticated: 'warning',
-};
+} satisfies Record<SpanStatus, TagProps['variant']>;
 
 function statusToTagType(status: string) {
-  // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
   return STATUS_TO_TAG_TYPE[status];
 }
 

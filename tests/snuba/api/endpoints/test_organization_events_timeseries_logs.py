@@ -1,6 +1,8 @@
 from datetime import timedelta
+from typing import Any
 
 from django.urls import reverse
+from rest_framework.response import Response
 
 from sentry.testutils.helpers.datetime import before_now
 from tests.snuba.api.endpoints.test_organization_events import OrganizationEventsEndpointTestBase
@@ -29,7 +31,9 @@ class OrganizationEventsStatsOurlogsMetricsEndpointTest(OrganizationEventsEndpoi
             kwargs={"organization_id_or_slug": self.project.organization.slug},
         )
 
-    def _do_request(self, data, url=None, features=None):
+    def _do_request(
+        self, data: dict[str, Any], url: str | None = None, features: dict[str, bool] | None = None
+    ) -> Response:
         if features is None:
             features = {"organizations:ourlogs": True}
         features.update(self.features)
@@ -110,6 +114,11 @@ class OrganizationEventsStatsOurlogsMetricsEndpointTest(OrganizationEventsEndpoi
                     timestamp=self.start + timedelta(minutes=1),
                     attributes={"environment": {"string_value": "dev"}},
                 ),
+                self.create_ourlog(
+                    {"body": "foo"},
+                    timestamp=self.start + timedelta(minutes=1),
+                    attributes={"environment": {"string_value": "prod"}},
+                ),
             ]
         )
 
@@ -126,6 +135,7 @@ class OrganizationEventsStatsOurlogsMetricsEndpointTest(OrganizationEventsEndpoi
                 "dataset": "logs",
                 "excludeOther": 0,
                 "topEvents": 2,
+                "orderby": "-count()",
             }
         )
 
@@ -142,7 +152,7 @@ class OrganizationEventsStatsOurlogsMetricsEndpointTest(OrganizationEventsEndpoi
         assert len(timeseries["values"]) == 6
         assert timeseries["yAxis"] == "count()"
         assert timeseries["values"] == build_expected_timeseries(
-            self.start, 60_000, [0, 2, 0, 0, 0, 0], ignore_accuracy=True
+            self.start, 60_000, [0, 3, 0, 0, 0, 0], ignore_accuracy=True
         )
         assert timeseries["groupBy"] == [{"key": "environment", "value": "prod"}]
         assert timeseries["meta"] == {
@@ -194,4 +204,5 @@ class OrganizationEventsStatsOurlogsMetricsEndpointTest(OrganizationEventsEndpoi
             self.start,
             3_600_000,
             [0] * 7,
+            exceeds_query_range=[6],
         )

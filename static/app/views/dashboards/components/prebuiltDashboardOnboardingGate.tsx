@@ -4,13 +4,14 @@ import {getSelectedProjectList} from 'sentry/utils/project/useSelectedProjectsHa
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import type {PrebuiltDashboardId} from 'sentry/views/dashboards/utils/prebuiltConfigs';
-import {PREBUILT_DASHBOARDS} from 'sentry/views/dashboards/utils/prebuiltConfigs';
+import {getPrebuiltDashboardConfig} from 'sentry/views/dashboards/utils/prebuiltConfigs';
 import * as ModuleLayout from 'sentry/views/insights/common/components/moduleLayout';
 import {ModulesOnboardingPanel} from 'sentry/views/insights/common/components/modulesOnboarding';
 import {useHasFirstSpan} from 'sentry/views/insights/common/queries/useHasFirstSpan';
 import {useOnboardingProject} from 'sentry/views/insights/common/queries/useOnboardingProject';
 import {useHasAgentSpans} from 'sentry/views/insights/pages/agents/hooks/useHasAgentSpans';
 import {Onboarding as AgentOnboarding} from 'sentry/views/insights/pages/agents/onboarding';
+import {ElixirRuntimeMetricsOnboarding} from 'sentry/views/insights/pages/elixirRuntime/onboarding';
 import {Onboarding as MCPOnboarding} from 'sentry/views/insights/pages/mcp/onboarding';
 import {NodeRuntimeMetricsOnboarding} from 'sentry/views/insights/pages/nodeRuntime/onboarding';
 import {ModuleName} from 'sentry/views/insights/types';
@@ -37,7 +38,9 @@ export function PrebuiltDashboardOnboardingGate({
   const {projects} = useProjects();
   const pageFilters = usePageFilters();
 
-  const prebuiltDashboard = prebuiltId ? PREBUILT_DASHBOARDS[prebuiltId] : undefined;
+  const prebuiltDashboard = prebuiltId
+    ? getPrebuiltDashboardConfig(prebuiltId, organization)
+    : undefined;
   const onboarding = prebuiltDashboard?.onboarding;
 
   const moduleName =
@@ -106,6 +109,14 @@ export function PrebuiltDashboardOnboardingGate({
       return (
         <DashboardOnboarding title={prebuiltDashboard?.title}>
           <NodeRuntimeMetricsOnboarding />
+        </DashboardOnboarding>
+      );
+    }
+
+    if (onboarding.componentId === 'elixir-runtime-metrics') {
+      return (
+        <DashboardOnboarding title={prebuiltDashboard?.title}>
+          <ElixirRuntimeMetricsOnboarding />
         </DashboardOnboarding>
       );
     }

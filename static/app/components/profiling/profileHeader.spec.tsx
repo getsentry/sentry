@@ -4,9 +4,10 @@ import {ProjectFixture} from 'sentry-fixture/project';
 import type {RouterConfig} from 'sentry-test/reactTestingLibrary';
 import {render, screen, userEvent, within} from 'sentry-test/reactTestingLibrary';
 
-import {ProfileHeader} from 'sentry/components/profiling/profileHeader';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
 import {TopBar} from 'sentry/views/navigation/topBar';
+
+import {ProfileHeader} from './profileHeader';
 
 const PROFILE_ID = 'a1f7cc43c19e4343874ab3c8a683518f';
 const SHORT_PROFILE_ID = 'a1f7cc43';
@@ -21,6 +22,7 @@ const transactionSpan = {
 };
 
 interface RenderOptions {
+  organization?: ReturnType<typeof OrganizationFixture>;
   profileId?: string;
   query?: Record<string, string>;
   span?: typeof transactionSpan;
@@ -43,6 +45,7 @@ describe('ProfileHeader', () => {
 
   function renderHeader(options: RenderOptions = {}) {
     const {
+      organization: renderOrganization = organization,
       profileId = PROFILE_ID,
       query = {project: project.id, environment: 'prod', statsPeriod: '7d'},
       transactionName = TRANSACTION_NAME,
@@ -64,7 +67,7 @@ describe('ProfileHeader', () => {
           variant={variant}
         />
       </TopBar.Slot.Provider>,
-      {organization, initialRouterConfig}
+      {organization: renderOrganization, initialRouterConfig}
     );
   }
 
@@ -111,6 +114,18 @@ describe('ProfileHeader', () => {
     expect(
       screen.queryByRole('menuitemradio', {name: 'Open Trace'})
     ).not.toBeInTheDocument();
+  });
+
+  it('links View Logs to the logs for the transaction trace when logs are enabled', async () => {
+    renderHeader({organization: OrganizationFixture({features: ['ourlogs-enabled']})});
+
+    await userEvent.click(
+      within(screen.getByRole('banner')).getByRole('button', {name: 'Profile Actions'})
+    );
+
+    const viewLogs = screen.getByRole('menuitemradio', {name: 'View Logs'});
+    expect(viewLogs).toHaveAttribute('href', expect.stringContaining('/explore/logs/'));
+    expect(queryOf(viewLogs).get('logsQuery')).toBe(`trace:${transactionSpan.trace}`);
   });
 
   it('renders the project badge as a decorative graphic only', () => {

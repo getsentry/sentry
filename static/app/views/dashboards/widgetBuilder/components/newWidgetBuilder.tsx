@@ -1,4 +1,4 @@
-import {Fragment, useCallback, useEffect, useRef, useState} from 'react';
+import {Fragment, useCallback, useEffect, useState} from 'react';
 import {closestCorners, DndContext} from '@dnd-kit/core';
 import {css, Global, useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
@@ -6,23 +6,24 @@ import {AnimatePresence} from 'framer-motion';
 
 import {Backdrop} from '@sentry/scraps/backdrop';
 import {Container, Flex} from '@sentry/scraps/layout';
+import {useMedia} from '@sentry/scraps/useMedia';
 
 import {useDimensions} from 'sentry/utils/useDimensions';
-import {useMedia} from 'sentry/utils/useMedia';
 import {
   type DashboardDetails,
   type DashboardFilters,
   type Widget,
 } from 'sentry/views/dashboards/types';
-import {
-  DEFAULT_WIDGET_DRAG_POSITIONING,
-  snapPreviewToCorners,
-} from 'sentry/views/dashboards/widgetBuilder/components/common/draggableUtils';
-import {WidgetBuilderSlideout} from 'sentry/views/dashboards/widgetBuilder/components/widgetBuilderSlideout';
-import {WidgetPreviewContainer} from 'sentry/views/dashboards/widgetBuilder/components/widgetPreviewContainer';
 import {WidgetBuilderProvider} from 'sentry/views/dashboards/widgetBuilder/contexts/widgetBuilderContext';
 import type {OnDataFetchedParams} from 'sentry/views/dashboards/widgetCard';
 import {useTopOffset} from 'sentry/views/navigation/useTopOffset';
+
+import {
+  DEFAULT_WIDGET_DRAG_POSITIONING,
+  snapPreviewToCorners,
+} from './common/draggableUtils';
+import {WidgetBuilderSlideout} from './widgetBuilderSlideout';
+import {WidgetPreviewContainer} from './widgetPreviewContainer';
 
 export interface ThresholdMetaState {
   dataType?: string;
@@ -55,29 +56,32 @@ export function WidgetBuilderV2({
   const [isPreviewDraggable, setIsPreviewDraggable] = useState(false);
   const [thresholdMetaState, setThresholdMetaState] = useState<ThresholdMetaState>({});
 
+  // Preserve viewport sizing for the widget builder during the hook move.
+  // oxlint-disable-next-line @sentry/scraps/prefer-container-responsive-props
   const isSmallScreen = useMedia(`(max-width: ${theme.breakpoints.sm})`);
+  // oxlint-disable-next-line @sentry/scraps/prefer-container-responsive-props
   const isMediumScreen = useMedia(`(max-width: ${theme.breakpoints.md})`);
 
   const [translate, setTranslate] = useState(DEFAULT_WIDGET_DRAG_POSITIONING);
 
-  const navigationElementRef = useRef<HTMLDivElement>(null);
+  const {ref: measureNavigation, ...dimensions} = useDimensions();
+  // The navigation always has a size once it's on the page (a sidebar, or a
+  // top bar on mobile), so a measurement means it was found.
+  const hasNavigation = dimensions.width > 0 || dimensions.height > 0;
 
+  // The navigation lives outside this tree, so find it and measure it directly
   useEffect(() => {
-    if (navigationElementRef.current) {
+    const navigationElement = document.querySelector<HTMLDivElement>(
+      '[data-navigation-component="navigation-layout"]'
+    );
+    if (!navigationElement) {
       return;
     }
 
-    const navigationElement = document.querySelector(
-      '[data-navigation-component="navigation-layout"]'
-    );
-    if (navigationElement) {
-      navigationElementRef.current = navigationElement as HTMLDivElement;
-    }
-  }, []);
+    return measureNavigation(navigationElement);
+  }, [measureNavigation]);
 
   const {contentTop} = useTopOffset();
-
-  const dimensions = useDimensions({elementRef: navigationElementRef});
 
   const handleDragEnd = ({over}: any) => {
     setTranslate(snapPreviewToCorners(over));
@@ -104,11 +108,10 @@ export function WidgetBuilderV2({
       const field = keys[0]!;
       dataType = tableMeta[field];
       dataUnit = tableMeta.units?.[field];
-    } else if (results.timeseriesResultsTypes) {
-      const keys = Object.keys(results.timeseriesResultsTypes);
-      dataType = results.timeseriesResultsTypes[keys[0]!];
-      const rawUnit = results.timeseriesResultsUnits?.[keys[0]!];
-      dataUnit = rawUnit ?? undefined;
+    } else if (results.timeseriesResults?.length) {
+      const meta = results.timeseriesResults[0]?.timeSeries.meta;
+      dataType = meta?.valueType;
+      dataUnit = meta?.valueUnit ?? undefined;
     }
 
     setThresholdMetaState({dataType, dataUnit});
@@ -139,19 +142,10 @@ export function WidgetBuilderV2({
               data-test-id="widget-builder-container"
               left={{zero: '0', 'screen:md': 'auto'}}
               style={
-                // oxlint-disable-next-line react/refs
-                navigationElementRef.current
+                hasNavigation
                   ? isMediumScreen
-                    ? {
-                        left: 0,
-                        top: contentTop,
-                        willChange: 'top',
-                      }
-                    : {
-                        left: `${dimensions.width ?? 0}px`,
-                        top: contentTop,
-                        willChange: 'left',
-                      }
+                    ? {left: 0, top: contentTop, willChange: 'top'}
+                    : {left: `${dimensions.width}px`, top: contentTop, willChange: 'left'}
                   : undefined
               }
             >
@@ -181,7 +175,14 @@ export function WidgetBuilderV2({
                     onDragMove={handleDragMove}
                     collisionDetection={closestCorners}
                   >
-                    <Flex justify="center" align="center" width="100%" height="100%">
+                    <Flex
+                      justify="center"
+                      align="center"
+                      width="100%"
+                      minWidth="0"
+                      height="100%"
+                      padding="0 xl"
+                    >
                       <WidgetPreviewContainer
                         dashboardFilters={dashboardFilters}
                         dashboard={dashboard}

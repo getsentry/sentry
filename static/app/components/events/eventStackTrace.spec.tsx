@@ -4,12 +4,13 @@ import {FrameFixture} from 'sentry-fixture/frame';
 import {GroupFixture} from 'sentry-fixture/group';
 import {DetailedProjectFixture} from 'sentry-fixture/project';
 
-import {render, screen} from 'sentry-test/reactTestingLibrary';
+import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
-import {EventStackTrace} from 'sentry/components/events/eventStackTrace';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
 import {EntryType} from 'sentry/types/event';
 import type {StacktraceType} from 'sentry/types/stacktrace';
+
+import {EventStackTrace} from './eventStackTrace';
 
 describe('EventStackTrace', () => {
   const project = DetailedProjectFixture();
@@ -58,6 +59,10 @@ describe('EventStackTrace', () => {
   });
 
   beforeEach(() => {
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/sentry-app-components/',
+      body: [],
+    });
     localStorage.clear();
     ProjectsStore.loadInitialData([project]);
     MockApiClient.addMockResponse({
@@ -78,23 +83,33 @@ describe('EventStackTrace', () => {
     });
   });
 
-  it('keeps native standalone traces alongside the selected thread and its exception', async () => {
+  it.each(['native', 'python'])(
+    'shows the selected %s thread and its exception instead of the standalone trace',
+    async platform => {
+      const event = EventFixture({...eventWithThreads, platform});
+
+      render(<EventStackTrace event={event} group={group} projectSlug={project.slug} />);
+
+      expect(await screen.findByText('workerFunction')).toBeInTheDocument();
+      expect(screen.getAllByText('WorkerError')).toHaveLength(1);
+      expect(screen.queryByText('standaloneFunction')).not.toBeInTheDocument();
+    }
+  );
+
+  it('starts the thread section collapsed and allows expanding it', async () => {
     const event = EventFixture({...eventWithThreads, platform: 'native'});
 
-    render(<EventStackTrace event={event} group={group} projectSlug={project.slug} />);
+    render(
+      <EventStackTrace
+        event={event}
+        group={group}
+        projectSlug={project.slug}
+        initialCollapse
+      />
+    );
 
-    expect(await screen.findByText('workerFunction')).toBeInTheDocument();
-    expect(screen.getAllByText('WorkerError')).toHaveLength(1);
-    expect(screen.getByText('standaloneFunction')).toBeInTheDocument();
-  });
+    await userEvent.click(screen.getByRole('button', {name: 'View Stack Trace Section'}));
 
-  it('shows the selected thread and its exception instead of the non-native standalone trace', async () => {
-    const event = EventFixture({...eventWithThreads, platform: 'python'});
-
-    render(<EventStackTrace event={event} group={group} projectSlug={project.slug} />);
-
-    expect(await screen.findByText('workerFunction')).toBeInTheDocument();
-    expect(screen.getAllByText('WorkerError')).toHaveLength(1);
-    expect(screen.queryByText('standaloneFunction')).not.toBeInTheDocument();
+    expect(await screen.findByText('workerFunction')).toBeVisible();
   });
 });

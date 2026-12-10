@@ -8,6 +8,7 @@ import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {t} from 'sentry/locale';
+import type {ReplayRecord} from 'sentry/types/replay';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {usePollReplayRecord} from 'sentry/utils/replays/hooks/usePollReplayRecord';
 import {
@@ -18,7 +19,6 @@ import {useReplayProjectSlug} from 'sentry/utils/replays/hooks/useReplayProjectS
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useTimeout} from 'sentry/utils/useTimeout';
 import {useReplaySummaryContext} from 'sentry/views/explore/replays/detail/ai/replaySummaryContext';
-import type {ReplayRecord} from 'sentry/views/explore/replays/types';
 
 const LIVE_TOOLTIP_MESSAGE = t('This replay is in progress.');
 
@@ -138,9 +138,7 @@ export function useLiveBadge({startedAt, finishedAt}: UseLiveBadgeParams) {
     [startedAt, finishedAt]
   );
 
-  return {
-    isLive: useSyncExternalStore(subscribe, getSnapshot, getSnapshot),
-  };
+  return {isLive: useSyncExternalStore(subscribe, getSnapshot, getSnapshot)};
 }
 
 /**
@@ -209,8 +207,5 @@ export function useLiveRefresh({replay}: {replay: ReplayRecord | undefined}) {
   const prevSegments = replay?.count_segments ?? 0;
   const shouldShowRefreshButton = polledCountSegments > prevSegments;
 
-  return {
-    shouldShowRefreshButton,
-    doRefresh,
-  };
+  return {shouldShowRefreshButton, doRefresh};
 }

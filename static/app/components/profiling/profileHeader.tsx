@@ -1,11 +1,10 @@
-import {Fragment} from 'react';
 import {IconCopyId} from '@sentry/icons/copyId';
 import {IconEllipsis} from '@sentry/icons/ellipsis';
 import {IconOpen} from '@sentry/icons/open';
 import omit from 'lodash/omit';
+import moment from 'moment-timezone';
 
-import {FeedbackButton} from 'sentry/components/feedbackButton/feedbackButton';
-import ProjectBadge from 'sentry/components/idBadge/projectBadge';
+import {ProjectsBadge} from 'sentry/components/core/badge/projectsBadge';
 import {extractSelectionParameters} from 'sentry/components/pageFilters/parse';
 import {Placeholder} from 'sentry/components/placeholder';
 import {t} from 'sentry/locale';
@@ -17,6 +16,8 @@ import {useCopyToClipboard} from 'sentry/utils/useCopyToClipboard';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
+import {isLogsEnabled} from 'sentry/views/explore/logs/isLogsEnabled';
+import {getTraceLogsUrl} from 'sentry/views/explore/logs/utils';
 import type {SpanResponse} from 'sentry/views/insights/types';
 import {TopBar} from 'sentry/views/navigation/topBar';
 import {profilesRouteWithQuery} from 'sentry/views/performance/transactionSummary/transactionProfiles/utils';
@@ -52,7 +53,9 @@ export function ProfileHeader({
   const project = projects.find(p => p.slug === projectId);
 
   const projectGraphic = project ? (
-    <ProjectBadge disableLink project={project} avatarSize={16} hideName />
+    <ProjectsBadge
+      projectPlatforms={project.platform ? [project.platform] : ['default']}
+    />
   ) : (
     <Placeholder width="16px" height="16px" />
   );
@@ -104,56 +107,65 @@ export function ProfileHeader({
       })
     : null;
 
+  const logsTarget =
+    transactionSpan?.trace && isLogsEnabled(organization)
+      ? getTraceLogsUrl({
+          organization,
+          timestamp: moment.unix(transactionSpan['precise.finish_ts']),
+          traceId: transactionSpan.trace,
+        })
+      : null;
+
   const handleGoToTransaction = () => {
-    trackAnalytics('profiling_views.go_to_transaction', {
-      organization,
-    });
+    trackAnalytics('profiling_views.go_to_transaction', {organization});
   };
 
   return (
-    <Fragment>
-      <TopBar.Slot
-        name="breadcrumbs"
-        title={{
-          type: 'page-title',
-          label: getShortEventId(profileId),
-          labelTooltip: profileId,
-          leadingGraphic: projectGraphic,
-          trailingActions: {
-            type: 'menu',
-            triggerLabel: t('Profile Actions'),
-            triggerIcon: <IconEllipsis />,
-            items: [
-              {
-                key: 'copy-profile-id',
-                label: copyIdLabel,
-                leadingItems: <IconCopyId variant="muted" />,
-                onAction: () => copy(profileId),
-              },
-              ...(transactionTarget
-                ? [
-                    {
-                      key: 'open-trace',
-                      label: t('Open Trace'),
-                      leadingItems: <IconOpen variant="muted" />,
-                      to: transactionTarget,
-                      onAction: handleGoToTransaction,
-                    },
-                  ]
-                : []),
-            ],
-          },
-        }}
-        items={items}
-      />
-      <TopBar.Slot name="feedback">
-        <FeedbackButton
-          aria-label={t('Give Feedback')}
-          tooltipProps={{title: t('Give Feedback')}}
-        >
-          {null}
-        </FeedbackButton>
-      </TopBar.Slot>
-    </Fragment>
+    <TopBar.Slot
+      name="breadcrumbs"
+      title={{
+        type: 'page-title',
+        label: getShortEventId(profileId),
+        labelTooltip: profileId,
+        leadingGraphic: projectGraphic,
+        trailingActions: {
+          type: 'menu',
+          triggerLabel: t('Profile Actions'),
+          triggerIcon: <IconEllipsis />,
+          items: [
+            {
+              key: 'copy-profile-id',
+              label: copyIdLabel,
+              leadingItems: <IconCopyId variant="muted" />,
+              onAction: () => copy(profileId),
+            },
+            ...(transactionTarget
+              ? [
+                  {
+                    key: 'open-trace',
+                    label: t('Open Trace'),
+                    leadingItems: <IconOpen variant="muted" />,
+                    to: transactionTarget,
+                    onAction: handleGoToTransaction,
+                  },
+                ]
+              : []),
+            ...(logsTarget
+              ? [
+                  {
+                    key: 'view-logs',
+                    label: t('View Logs'),
+                    leadingItems: <IconOpen variant="muted" />,
+                    to: logsTarget,
+                    onAction: () =>
+                      trackAnalytics('profiling_views.view_logs', {organization}),
+                  },
+                ]
+              : []),
+          ],
+        },
+      }}
+      items={items}
+    />
   );
 }

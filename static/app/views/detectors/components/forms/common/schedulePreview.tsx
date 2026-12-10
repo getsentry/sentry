@@ -18,7 +18,7 @@ import type {
 } from 'sentry/components/checkInTimeline/types';
 import {LoadingError} from 'sentry/components/loadingError';
 import {t, tn} from 'sentry/locale';
-import type {RequestError} from 'sentry/utils/requestError/requestError';
+import {RequestError} from 'sentry/utils/requestError/requestError';
 import {SchedulePreviewStatus} from 'sentry/views/detectors/hooks/useMonitorsScheduleSampleBuckets';
 import {
   useMonitorsScheduleSamples,
@@ -120,7 +120,8 @@ export function SchedulePreview({statusToText, ...detectorFields}: SchedulePrevi
 
   if (errors.length > 0) {
     const badRequestError = errors.find(
-      (error): error is RequestError => error?.status === 400
+      (error): error is RequestError =>
+        error instanceof RequestError && error.status === 400
     );
 
     const message = badRequestError ? (
@@ -233,7 +234,7 @@ function ContentWrapper({
   timelineWidthTrackerRef,
 }: {
   children: React.ReactNode;
-  timelineWidthTrackerRef: React.RefObject<HTMLDivElement | null>;
+  timelineWidthTrackerRef: React.Ref<HTMLDivElement>;
 }) {
   const stickyContainerRef = useRef<HTMLDivElement>(null);
   const isIntersecting = useStickyBottomIntersection(stickyContainerRef);
@@ -244,7 +245,7 @@ function ContentWrapper({
       width="100%"
       height="138px"
       background="primary"
-      border="primary"
+      borderColor="primary"
       radius={isIntersecting ? 'md md 0 0' : 'md'}
       ref={stickyContainerRef}
     >
@@ -291,7 +292,7 @@ const OpenPeriodBar = styled('div')`
 
 const OpenPeriodLabel = styled('div')`
   font-size: ${p => p.theme.font.size.sm};
-  line-height: 1.4;
+  line-height: ${p => p.theme.font.lineHeight.comfortable};
   white-space: nowrap;
   text-overflow: ellipsis;
   overflow: hidden;

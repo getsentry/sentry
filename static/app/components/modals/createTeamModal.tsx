@@ -3,10 +3,10 @@ import {z} from 'zod';
 
 import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
 import {Stack} from '@sentry/scraps/layout';
-import {Text} from '@sentry/scraps/text';
+import type {ModalRenderProps} from '@sentry/scraps/modal';
+import {Heading, Text} from '@sentry/scraps/text';
+import {toast} from '@sentry/scraps/toast';
 
-import {addErrorMessage, addSuccessMessage} from 'sentry/actionCreators/indicator';
-import type {ModalRenderProps} from 'sentry/actionCreators/modal';
 import {t, tct} from 'sentry/locale';
 import {TeamStore} from 'sentry/stores/teamStore';
 import type {Organization, Team} from 'sentry/types/organization';
@@ -19,11 +19,9 @@ interface Props extends ModalRenderProps {
   onClose?: (team: Team) => void;
 }
 
-const schema = z.object({
-  slug: z.string().min(1, t('Field is required')),
-});
+const schema = z.object({slug: z.string().min(1, t('Field is required'))});
 
-function CreateTeamModal({
+export function CreateTeamModal({
   Body,
   Footer,
   Header,
@@ -42,7 +40,7 @@ function CreateTeamModal({
       }),
     onSuccess: team => {
       TeamStore.onCreateSuccess(team);
-      addSuccessMessage(
+      toast.success(
         tct('[team] has been added to the [organization] organization', {
           team: `#${team.slug}`,
           organization: organization.slug,
@@ -52,7 +50,7 @@ function CreateTeamModal({
       onClose?.(team);
     },
     onError: (_err, variables) => {
-      addErrorMessage(
+      toast.error(
         tct('Unable to create [team] in the [organization] organization', {
           team: `#${variables.slug}`,
           organization: organization.slug,
@@ -71,7 +69,9 @@ function CreateTeamModal({
   return (
     <form.AppForm form={form}>
       <Header closeButton>
-        <h5>{t('Create Team')}</h5>
+        <Heading as="h5" size="xl">
+          {t('Create Team')}
+        </Heading>
       </Header>
       <Body>
         <Stack gap="xl">
@@ -102,5 +102,3 @@ function CreateTeamModal({
     </form.AppForm>
   );
 }
-
-export default CreateTeamModal;

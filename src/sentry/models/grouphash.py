@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from django.core.cache import cache
-from django.db import models
+from django.db import models, router, transaction
 from django.db.models.signals import pre_delete, pre_save
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
@@ -37,7 +37,7 @@ if TYPE_CHECKING:
 # Django signals we can listen for (see end of file). We also don't have to override the model's
 # `update` method because our base model class already does that, with a method that calls the
 # queryset's `update`.
-class GroupHashQuerySet(BaseQuerySet):
+class GroupHashQuerySet(BaseQuerySet["GroupHash"]):
     def update(self, **kwargs: Any) -> int:
         if not options.get("grouping.use_ingest_grouphash_caching"):
             return super().update(**kwargs)
@@ -51,12 +51,16 @@ class GroupHashQuerySet(BaseQuerySet):
             )
         ]
 
-        try:
-            cache.delete_many(cache_keys)
-        except Exception:
-            # If we can't delete from the cache, likely we couldn't have put the grouphashes there
-            # in the first place. Regardless, we don't want this to block the `update` call.
-            pass
+        def invalidate_cache() -> None:
+            try:
+                cache.delete_many(cache_keys)
+            except Exception:
+                # Cache failures must not interrupt the caller after the database write.
+                pass
+
+        if cache_keys:
+            # Until commit, ingestion can still read and cache the old group on another connection.
+            transaction.on_commit(invalidate_cache, using=router.db_for_write(self.model))
 
         return len(cache_keys)
 

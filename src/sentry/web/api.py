@@ -1,5 +1,5 @@
 from django.conf import settings
-from django.http import HttpResponse
+from django.http import HttpRequest, HttpResponse
 from django.utils.cache import patch_cache_control
 from django.views.decorators.cache import cache_control
 from django.views.generic.base import View as BaseView
@@ -8,6 +8,7 @@ from rest_framework.request import Request
 from sentry.conf.types.sentry_config import SentryMode
 from sentry.utils import json
 from sentry.web.client_config import get_client_config
+from sentry.web.decorators import ai_machine_readable
 from sentry.web.frontend.base import all_silo_view, control_silo_view
 
 # Paths to pages should not be added here, otherwise crawlers will
@@ -74,7 +75,8 @@ class ClientConfigView(BaseView):
 
 @all_silo_view
 @cache_control(max_age=3600, public=True)
-def robots_txt(request):
+@ai_machine_readable
+def robots_txt(request: HttpRequest) -> HttpResponse:
     if settings.SENTRY_MODE == SentryMode.SAAS and not request.subdomain:
         return HttpResponse(ROBOTS_SENTRY_IO, content_type="text/plain")
 
@@ -83,7 +85,8 @@ def robots_txt(request):
 
 @all_silo_view
 @cache_control(max_age=3600, public=True)
-def security_txt(request):
+@ai_machine_readable
+def security_txt(request: HttpRequest) -> HttpResponse:
     if settings.SENTRY_MODE == SentryMode.SELF_HOSTED:
         return HttpResponse(status=404)
 
@@ -92,7 +95,8 @@ def security_txt(request):
 
 @control_silo_view
 @cache_control(max_age=3600, public=True)
-def mcp_json(request):
+@ai_machine_readable
+def mcp_json(request: HttpRequest) -> HttpResponse:
     if settings.SENTRY_MODE == SentryMode.SELF_HOSTED:
         return HttpResponse(status=404)
 
@@ -115,8 +119,13 @@ OAUTH_AUTHORIZATION_SERVER = {
     "issuer": "https://sentry.io",
     "authorization_endpoint": "https://sentry.io/oauth/authorize/",
     "token_endpoint": "https://sentry.io/oauth/token/",
+    "device_authorization_endpoint": "https://sentry.io/oauth/device/code/",
     "response_types_supported": ["code"],
-    "grant_types_supported": ["authorization_code", "refresh_token"],
+    "grant_types_supported": [
+        "authorization_code",
+        "refresh_token",
+        "urn:ietf:params:oauth:grant-type:device_code",
+    ],
     "code_challenge_methods_supported": ["S256"],
 }
 
@@ -144,7 +153,9 @@ MCP_SERVER_CARD = {
 AGENT_SKILLS_INDEX: dict[str, list[object]] = {"skills": []}
 
 
-def _saas_only_json_response(request, payload, content_type="application/json"):
+def _saas_only_json_response(
+    request: HttpRequest, payload: object, content_type: str = "application/json"
+) -> HttpResponse:
     if settings.SENTRY_MODE != SentryMode.SAAS or request.subdomain:
         response = HttpResponse(status=404)
         patch_cache_control(response, no_store=True)
@@ -156,12 +167,14 @@ def _saas_only_json_response(request, payload, content_type="application/json"):
 
 
 @control_silo_view
-def api_catalog(request):
+@ai_machine_readable
+def api_catalog(request: HttpRequest) -> HttpResponse:
     return _saas_only_json_response(request, API_CATALOG, "application/linkset+json")
 
 
 @control_silo_view
-def oauth_authorization_server(request):
+@ai_machine_readable
+def oauth_authorization_server(request: HttpRequest) -> HttpResponse:
     payload = {
         **OAUTH_AUTHORIZATION_SERVER,
         "scopes_supported": sorted(settings.SENTRY_SCOPES),
@@ -170,7 +183,8 @@ def oauth_authorization_server(request):
 
 
 @control_silo_view
-def oauth_protected_resource(request):
+@ai_machine_readable
+def oauth_protected_resource(request: HttpRequest) -> HttpResponse:
     payload = {
         **OAUTH_PROTECTED_RESOURCE,
         "scopes_supported": sorted(settings.SENTRY_SCOPES),
@@ -179,16 +193,18 @@ def oauth_protected_resource(request):
 
 
 @control_silo_view
-def mcp_server_card(request):
+@ai_machine_readable
+def mcp_server_card(request: HttpRequest) -> HttpResponse:
     return _saas_only_json_response(request, MCP_SERVER_CARD)
 
 
 @control_silo_view
-def agent_skills_index(request):
+@ai_machine_readable
+def agent_skills_index(request: HttpRequest) -> HttpResponse:
     return _saas_only_json_response(request, AGENT_SKILLS_INDEX)
 
 
 @all_silo_view
 @cache_control(max_age=3600, public=True)
-def not_found(request):
+def not_found(request: HttpRequest) -> HttpResponse:
     return HttpResponse(status=404)

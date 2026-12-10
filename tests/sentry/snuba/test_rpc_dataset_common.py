@@ -9,31 +9,39 @@ from sentry_conventions.attributes import ATTRIBUTE_NAMES
 from sentry_protos.snuba.v1.downsampled_storage_pb2 import DownsampledStorageConfig
 from sentry_protos.snuba.v1.endpoint_time_series_pb2 import (
     DataPoint,
-    Expression,
     TimeSeries,
-    TimeSeriesRequest,
+    TimeSeriesResponse,
 )
 from sentry_protos.snuba.v1.endpoint_trace_item_table_pb2 import (
     TraceItemColumnValues,
     TraceItemTableRequest,
     TraceItemTableResponse,
 )
-from sentry_protos.snuba.v1.request_common_pb2 import RequestMeta
+from sentry_protos.snuba.v1.request_common_pb2 import PageToken
 from sentry_protos.snuba.v1.trace_item_attribute_pb2 import AttributeKey, AttributeValue
-from sentry_protos.snuba.v1.trace_item_filter_pb2 import ComparisonFilter, TraceItemFilter
-
-from sentry.api.helpers.timeseries_transformations import (
-    FillTransformation,
-    SmaSmoothTransformation,
+from sentry_protos.snuba.v1.trace_item_filter_pb2 import (
+    AndFilter,
+    ComparisonFilter,
+    OrFilter,
+    TraceItemFilter,
 )
+
+from sentry.api.helpers.timeseries_transformations import SmaSmoothTransformation
 from sentry.exceptions import InvalidSearchQuery
 from sentry.search.eap.columns import ResolvedAttribute
+from sentry.search.eap.ourlogs.definitions import OURLOG_DEFINITIONS
 from sentry.search.eap.resolver import SearchResolver
 from sentry.search.eap.types import SearchResolverConfig, SupportedTraceItemType
-from sentry.search.events.types import SnubaParams
+from sentry.search.events.types import SAMPLING_MODES, SnubaParams
 from sentry.snuba.occurrences_rpc import Occurrences
 from sentry.snuba.ourlogs import OurLogs
-from sentry.snuba.rpc_dataset_common import LimitBy, RPCBase, TableQuery, TableRequest
+from sentry.snuba.rpc_dataset_common import (
+    LimitBy,
+    RPCBase,
+    TableQuery,
+    TableRequest,
+    record_table_result_size,
+)
 from sentry.snuba.spans_rpc import Spans
 from sentry.testutils.cases import TestCase
 from sentry.testutils.factories import Factories
@@ -41,215 +49,41 @@ from sentry.testutils.helpers.datetime import before_now, freeze_time
 from sentry.testutils.pytest.fixtures import django_db_all
 
 
-@pytest.fixture
-def timeseries_resolver() -> SearchResolver:
-    return Spans.get_resolver(SnubaParams(granularity_secs=60), SearchResolverConfig())
-
-
-@pytest.mark.parametrize(
-    "start,end,interval,expected",
-    [
-        (0, 3600, 60, 15),
-        (0, 7 * 86400, 3600, 60),
-        (0, 30 * 86400, 3600, 300),
-        (0, 14 * 86400, 900, 300),
-        (0, 151500, 300, 15),
-        (1, 151501, 300, 15),
-    ],
-)
-def test_transformation_query_finest_supported_granularity(
-    start, end, interval, expected, timeseries_resolver
-) -> None:
-    request = TimeSeriesRequest(
-        meta=RequestMeta(
-            start_timestamp=Timestamp(seconds=start), end_timestamp=Timestamp(seconds=end)
-        ),
-        granularity_secs=interval,
-        expressions=[Expression(label="count()"), Expression(label="avg(span.duration)")],
-        group_by=[AttributeKey(name="sentry.raw_description")],
-        filter=TraceItemFilter(
-            comparison_filter=ComparisonFilter(key=AttributeKey(name="example"))
-        ),
+def test_timeseries_smooths_requested_interval() -> None:
+    start = datetime(2024, 1, 1, tzinfo=timezone.utc)
+    timestamps = [int(start.timestamp()), int(start.timestamp()) + 60]
+    response = TimeSeriesResponse(
+        result_timeseries=[
+            TimeSeries(
+                label="avg(span.duration)",
+                buckets=[Timestamp(seconds=timestamp) for timestamp in timestamps],
+                data_points=[
+                    DataPoint(data=30, data_present=True),
+                    DataPoint(data=130, data_present=True),
+                ],
+            )
+        ]
     )
-    original = request.SerializeToString()
-
-    query = Spans.get_transformation_query(
-        request,
-        ["count()", "avg(span.duration)", "count()"],
-        {
-            0: [FillTransformation(mode="locf")],
-            1: [FillTransformation(mode="linear")],
-            2: [SmaSmoothTransformation(mode="sma", window_size=2)],
-        },
-        timeseries_resolver,
-    )
-
-    assert query is not None
-    assert query.granularity_secs == expected
-    assert [expression.label for expression in query.expressions] == ["count()"]
-    assert query.meta == request.meta
-    assert query.filter == request.filter
-    assert query.group_by == request.group_by
-    assert request.SerializeToString() == original
-
-
-@pytest.mark.parametrize(
-    "end,interval",
-    [(60, 15), (8 * 86400, 300), (14 * 86400, 300)],
-)
-def test_transformation_query_without_finer_interval(end, interval, timeseries_resolver) -> None:
-    request = TimeSeriesRequest(
-        meta=RequestMeta(end_timestamp=Timestamp(seconds=end)),
-        granularity_secs=interval,
-        expressions=[Expression(label="count()")],
-    )
-    transformations = {0: [SmaSmoothTransformation(mode="sma", window_size=2)]}
-
-    assert (
-        Spans.get_transformation_query(request, ["count()"], transformations, timeseries_resolver)
-        is None
-    )
-
-
-def test_transformation_query_rejects_oversized_range(timeseries_resolver) -> None:
-    request = TimeSeriesRequest(
-        meta=RequestMeta(end_timestamp=Timestamp(seconds=151515)),
-        granularity_secs=15,
-        expressions=[Expression(label="count()")],
-    )
-
-    with pytest.raises(InvalidSearchQuery, match="too many buckets"):
-        Spans.get_transformation_query(
-            request,
-            ["count()"],
-            {0: [SmaSmoothTransformation(mode="sma", window_size=2)]},
-            timeseries_resolver,
+    with mock.patch("sentry.utils.snuba_rpc.timeseries_rpc", return_value=[response]) as rpc:
+        result = Spans.run_timeseries_query(
+            params=SnubaParams(
+                start=start,
+                end=start + timedelta(minutes=2),
+                granularity_secs=60,
+                organization=mock.Mock(id=1),
+            ),
+            query_string="",
+            y_axes=["avg(span.duration)"],
+            referrer="test",
+            config=SearchResolverConfig(),
+            sampling_mode=None,
+            transformations={0: [SmaSmoothTransformation(mode="sma", window_size=2)]},
         )
 
-
-@pytest.mark.parametrize(
-    "transformations",
-    [
-        None,
-        {},
-        {0: [FillTransformation(mode="locf")]},
-        {0: [FillTransformation(mode="linear")]},
-        {0: [FillTransformation(mode="zero")]},
-    ],
-)
-def test_transformation_query_without_smoothing(transformations, timeseries_resolver) -> None:
-    request = TimeSeriesRequest(
-        meta=RequestMeta(end_timestamp=Timestamp(seconds=60)),
-        granularity_secs=60,
-        expressions=[Expression(label="count()")],
-    )
-
-    assert (
-        Spans.get_transformation_query(request, ["count()"], transformations, timeseries_resolver)
-        is None
-    )
-
-
-@pytest.mark.parametrize("axis,divisor", [("eps()", 15), ("epm()", 0.25), ("tpm()", 0.25)])
-def test_transformation_query_resolves_fine_rate_divisor(
-    axis, divisor, timeseries_resolver
-) -> None:
-    request = TimeSeriesRequest(
-        meta=RequestMeta(end_timestamp=Timestamp(seconds=120)),
-        granularity_secs=60,
-        expressions=[Expression(label=axis)],
-    )
-
-    query = Spans.get_transformation_query(
-        request,
-        [axis],
-        {0: [SmaSmoothTransformation(mode="sma", window_size=2)]},
-        timeseries_resolver,
-    )
-
-    assert query is not None
-    assert query.expressions[0].formula.right.literal.val_double == divisor
-    assert timeseries_resolver.params.granularity_secs == 60
-
-
-@pytest.mark.parametrize(
-    "timestamps,values,output_timestamps,interval,sum_values,expected",
-    [
-        ([0, 15, 30, 45], [0, 2, None, 8], [0, 30], 30, False, [1, 8]),
-        ([0, 15, 30, 45], [None, None, 0, None], [0, 30], 30, False, [None, 0]),
-        ([0, 15, 30, 45, 60], [2, 4, 6, 8, 100], [10, 40], 30, False, [5, 54]),
-        ([17, 77, 137, 197, 257, 317, 377], [1, 2, 3, 4, 5, 6, 8], [17, 317], 300, False, [3, 7]),
-        ([0, 15], [1, 3], [], 30, False, []),
-        ([0, 15, 30, 45], [0, 2, None, 8], [0, 30], 30, True, [2, 8]),
-        ([0, 15, 30, 45], [None, None, 0, None], [0, 30], 30, True, [None, 0]),
-        ([0, 15, 30, 45, 60], [2, 4, 6, 8, 100], [10, 40], 30, True, [10, 108]),
-    ],
-)
-def test_rebucket_timeseries(
-    timestamps, values, output_timestamps, interval, sum_values, expected
-) -> None:
-    assert (
-        RPCBase.rebucket_timeseries(
-            timestamps, values, output_timestamps, interval, sum_values=sum_values
-        )
-        == expected
-    )
-
-
-def test_transform_fine_points_before_rebucketing(timeseries_resolver) -> None:
-    coarse = TimeSeries(
-        label="avg(span.duration)",
-        buckets=[Timestamp(seconds=0), Timestamp(seconds=30)],
-        data_points=[DataPoint(data=2, data_present=True), DataPoint(data=8, data_present=True)],
-    )
-    fine = TimeSeries(
-        label="avg(span.duration)",
-        buckets=[Timestamp(seconds=value) for value in [0, 15, 30, 45]],
-        data_points=[
-            DataPoint(data=2, data_present=True),
-            DataPoint(data_present=False),
-            DataPoint(data=8, data_present=True),
-            DataPoint(data_present=False),
-        ],
-    )
-    original = fine.SerializeToString()
-    result = RPCBase.process_timeseries_list([coarse], SearchResolverConfig())
-
-    RPCBase.apply_timeseries_transformations(
-        result,
-        [coarse],
-        ["avg(span.duration)", "avg(span.duration)", "avg(span.duration)"],
-        {
-            1: [FillTransformation(mode="linear")],
-            2: [
-                FillTransformation(mode="linear"),
-                SmaSmoothTransformation(mode="sma", window_size=1),
-            ],
-        },
-        30,
-        resolved_columns=timeseries_resolver.resolve_functions(["avg(span.duration)"])[0],
-        fine_timeseries_list=[fine],
-    )
-
-    assert result.timeseries == [
-        {
-            "time": 0,
-            "avg(span.duration)": 2,
-            "__transformed_y_axis_1": 2,
-            "__transformed_y_axis_2": 3.5,
-        },
-        {
-            "time": 30,
-            "avg(span.duration)": 8,
-            "__transformed_y_axis_1": 8,
-            "__transformed_y_axis_2": 8,
-        },
-    ]
-    assert fine.SerializeToString() == original
-    assert result.transformation_flags[1].filled == [False, False]
-    assert result.transformation_flags[1].smoothed == [False, False]
-    assert result.transformation_flags[2].filled == [True, False]
-    assert result.transformation_flags[2].smoothed == [True, True]
+    assert [row["__transformed_y_axis_0"] for row in result.data["data"]] == [30, 80]
+    assert [
+        request.granularity_secs for call in rpc.call_args_list for request in call.args[0]
+    ] == [60]
 
 
 @pytest.mark.parametrize("routing_hint", ["", "opaque+/=="])
@@ -297,10 +131,115 @@ def _identity_column() -> MagicMock:
     return resolved_column
 
 
+def test_record_table_result_size_handles_protobuf_values() -> None:
+    query = MagicMock(offset=0, page_token=None, referrer="api.explore.logs-table")
+    result: Any = {
+        "data": [{"message": "hello"}],
+        "meta": {},
+        "confidence": [],
+        "page_token": PageToken(end_pagination=True),
+    }
+
+    with (
+        mock.patch("sentry.snuba.rpc_dataset_common.sentry_sdk") as sdk,
+        mock.patch("sentry.snuba.rpc_dataset_common.logger") as logger,
+    ):
+        record_table_result_size("OurLogs", query, result)
+
+    logger.exception.assert_not_called()
+    sdk.set_attribute.assert_called_once_with("query.table.result_bytes", mock.ANY)
+
+
+def test_refresh_params_rounds_the_window_and_moves_only_the_start() -> None:
+    start = datetime(2024, 1, 2, 6, 0, 30, tzinfo=timezone.utc)
+    end = datetime(2024, 1, 2, 12, 0, 30, tzinfo=timezone.utc)
+    refresh_start = datetime(2024, 1, 2, 11, 55, tzinfo=timezone.utc)
+    params = SnubaParams(start=start, end=end, granularity_secs=60)
+    resolver = Spans.get_resolver(params, SearchResolverConfig())
+
+    refreshed = Spans.refresh_params(params, resolver, refresh_start)
+
+    rounded_end = datetime(2024, 1, 2, 12, 1, tzinfo=timezone.utc)
+    assert params.start_date.timestamp() == datetime(2024, 1, 2, 6, tzinfo=timezone.utc).timestamp()
+    assert params.end_date.timestamp() == rounded_end.timestamp()
+    assert refreshed.start == refresh_start
+    assert refreshed.end == rounded_end
+
+
+def test_refresh_params_covers_at_least_one_bucket() -> None:
+    start = datetime(2024, 1, 2, 6, 0, 30, tzinfo=timezone.utc)
+    end = datetime(2024, 1, 2, 12, 0, 30, tzinfo=timezone.utc)
+    # A stored series written by a later window already holds the bucket at the rounded end.
+    refresh_start = datetime(2024, 1, 2, 12, 1, tzinfo=timezone.utc)
+    params = SnubaParams(start=start, end=end, granularity_secs=60)
+    resolver = Spans.get_resolver(params, SearchResolverConfig())
+
+    refreshed = Spans.refresh_params(params, resolver, refresh_start)
+
+    assert refreshed.start == datetime(2024, 1, 2, 12, 0, tzinfo=timezone.utc)
+    assert refreshed.end == datetime(2024, 1, 2, 12, 1, tzinfo=timezone.utc)
+
+
+def test_top_event_conditions_match_case_when_ignoring_case() -> None:
+    resolver = SearchResolver(
+        params=SnubaParams(case_insensitive=True),
+        config=SearchResolverConfig(),
+        definitions=OURLOG_DEFINITIONS,
+    )
+    body = AttributeKey(name="sentry.body", type=AttributeKey.Type.TYPE_STRING)
+
+    top, other = RPCBase.build_top_event_conditions(
+        resolver,
+        {"data": [{"message": "Foo"}], "meta": {"fields": {}}, "confidence": []},
+        ["message"],
+    )
+
+    assert (top, other) == (
+        TraceItemFilter(
+            or_filter=OrFilter(
+                filters=[
+                    TraceItemFilter(
+                        and_filter=AndFilter(
+                            filters=[
+                                TraceItemFilter(
+                                    comparison_filter=ComparisonFilter(
+                                        key=body,
+                                        op=ComparisonFilter.OP_EQUALS,
+                                        value=AttributeValue(val_str="Foo"),
+                                    )
+                                )
+                            ]
+                        )
+                    )
+                ]
+            )
+        ),
+        TraceItemFilter(
+            and_filter=AndFilter(
+                filters=[
+                    TraceItemFilter(
+                        or_filter=OrFilter(
+                            filters=[
+                                TraceItemFilter(
+                                    comparison_filter=ComparisonFilter(
+                                        key=body,
+                                        op=ComparisonFilter.OP_NOT_EQUALS,
+                                        value=AttributeValue(val_str="Foo"),
+                                    )
+                                )
+                            ]
+                        )
+                    )
+                ]
+            )
+        ),
+    )
+
+
 class TestProcessColumnValuesTruncation(TestCase):
     def test_truncates_long_strings(self) -> None:
         long_str = "x" * 100
-        final_data: list[dict] = [{}]
+        final_data: list[dict[str, object]] = [{}]
         RPCBase.process_column_values(
             _make_column_value([long_str]),
             final_data,
@@ -312,7 +251,7 @@ class TestProcessColumnValuesTruncation(TestCase):
 
     def test_no_truncation_without_param(self) -> None:
         long_str = "x" * 100
-        final_data: list[dict] = [{}]
+        final_data: list[dict[str, object]] = [{}]
         RPCBase.process_column_values(
             _make_column_value([long_str]),
             final_data,
@@ -326,7 +265,7 @@ class TestProcessColumnValuesTruncation(TestCase):
         av.val_int = 42
         column_value = MagicMock()
         column_value.results = [av]
-        final_data: list[dict] = [{}]
+        final_data: list[dict[str, object]] = [{}]
         RPCBase.process_column_values(
             column_value,
             final_data,
@@ -341,7 +280,7 @@ class TestProcessColumnValuesTruncation(TestCase):
         av.is_null = True
         column_value = MagicMock()
         column_value.results = [av]
-        final_data: list[dict] = [{}]
+        final_data: list[dict[str, object]] = [{}]
         RPCBase.process_column_values(
             column_value,
             final_data,
@@ -477,7 +416,7 @@ trace_id_test_cases = (
 )
 @pytest.mark.parametrize(trace_id_test_cases[0], trace_id_test_cases[1])
 @django_db_all
-def test_force_sampling_mode_in_table(dataset, query, mode):
+def test_force_sampling_mode_in_table(dataset: type[RPCBase], query: str, mode: int) -> None:
     owner = Factories.create_user()
     organization = Factories.create_organization(owner=owner)
 
@@ -674,7 +613,9 @@ def test_table_limit_by_builds_rpc_request() -> None:
     ],
 )
 @django_db_all
-def test_table_limit_by_rejects_invalid_input(limit_by, sampling_mode, match) -> None:
+def test_table_limit_by_rejects_invalid_input(
+    limit_by: LimitBy, sampling_mode: SAMPLING_MODES | None, match: str
+) -> None:
     owner = Factories.create_user()
     organization = Factories.create_organization(owner=owner)
     project = Factories.create_project(organization=organization)
@@ -888,7 +829,7 @@ def test_timeseries_groupby_rejects_hidden_remapped_virtual_context_attribute() 
 )
 @pytest.mark.parametrize(trace_id_test_cases[0], trace_id_test_cases[1])
 @django_db_all
-def test_force_sampling_mode_in_timeseries(dataset, query, mode):
+def test_force_sampling_mode_in_timeseries(dataset: type[RPCBase], query: str, mode: int) -> None:
     owner = Factories.create_user()
     organization = Factories.create_organization(owner=owner)
 
@@ -898,7 +839,7 @@ def test_force_sampling_mode_in_timeseries(dataset, query, mode):
     config = SearchResolverConfig()
     resolver = dataset.get_resolver(snuba_params, config)
 
-    rpc_request, _, _ = RPCBase.get_timeseries_query(
+    rpc_request, _, _, _ = RPCBase.get_timeseries_query(
         search_resolver=resolver,
         params=snuba_params,
         query_string=query,

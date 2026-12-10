@@ -26,6 +26,7 @@ from sentry.search.eap import constants
 from sentry.search.eap.extrapolation_mode import resolve_extrapolation_mode
 from sentry.search.eap.trace_metrics.types import TraceMetric, TraceMetricType
 from sentry.search.eap.types import EAPResponse, SearchResolverConfig
+from sentry.search.events.constants import NUMERIC_FIELD_TYPES
 from sentry.search.events.types import SnubaParams
 
 ResolvedArgument: TypeAlias = AttributeKey | str | int | float | TraceItemFilter
@@ -78,10 +79,25 @@ class ResolvedColumn:
     # Normalizer transforms a search value before sending to Snuba (e.g. stripping dashes from UUIDs).
     # Called after validation, before building the AttributeValue proto.
     normalizer: Callable[[Any], Any] | None = None
+    # Values are stored and searched in one canonical case, so case insensitive search is skipped:
+    # wrapping an indexed column like trace_id in lower() stops ClickHouse from narrowing by it.
+    canonical_case: bool = False
+    wildcard_allowed: bool = True
+    # The series depends on who is asking or on a formula body that is not in the request.
+    # The timeseries cache must not store it under a shared key.
+    externally_scoped: bool = False
     # Indicates this attribute is a secondary alias for the attribute.
     # It exists for compatibility or convenience reasons and should NOT be preferred.
     secondary_alias: bool = False
     is_aggregate: bool
+
+    def __post_init__(self) -> None:
+        # Without ignore_case, snuba parses ID values as UUIDs or integers and errors on anything
+        # else, so only validated and normalized values are safe to send in canonical case.
+        if self.canonical_case and (self.validator is None or self.normalizer is None):
+            raise ValueError(
+                f"{self.public_alias} needs a validator and normalizer to use canonical_case"
+            )
 
     def process_column(self, value: Any) -> Any:
         """Given the value from results, return a processed value if a processor is defined otherwise return it"""
@@ -100,7 +116,10 @@ class ResolvedColumn:
         if self.normalizer is None:
             return value
         if isinstance(value, list):
-            return [self.normalizer(item) for item in value]
+            return cast(
+                "Sequence[float] | Sequence[str]",
+                [self.normalizer(item) for item in value],
+            )
         return self.normalizer(value)
 
     def validate(self, value: Any) -> None:
@@ -206,10 +225,7 @@ class NumericArgumentDefinition(AttributeArgumentDefinition):
     attribute_types: set[constants.SearchType] | None = field(
         default_factory=lambda: {
             "duration",
-            "number",
-            "percentage",
-            "integer",
-            "currency",
+            *NUMERIC_FIELD_TYPES,
             *constants.SIZE_TYPE,
             *constants.DURATION_TYPE,
         }
@@ -240,6 +256,8 @@ class VirtualColumnDefinition:
     sort_column: str | None = None
     # User-facing context (brief/examples) surfaced by the /attributes endpoint.
     context: AttributeContext | None = None
+    # The constructor reads the requesting user, so the resolved value is not shared.
+    externally_scoped: bool = False
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -282,6 +300,13 @@ class ResolvedFormula(ResolvedFunction):
 @dataclass(frozen=True, kw_only=True)
 class ResolvedTraceMetricFormula(ResolvedFormula):
     trace_metric: TraceMetric | None
+
+
+@dataclass(frozen=True, kw_only=True)
+class ResolvedMultiTraceMetricFormula(ResolvedFormula):
+    """A formula that reads from several trace metrics at once."""
+
+    trace_metrics: frozenset[TraceMetric]
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -342,6 +367,8 @@ class ResolvedTraceMetricAggregate(ResolvedFunction):
     is_aggregate: bool = field(default=True, init=False)
     trace_metric: TraceMetric | None
     trace_filter: TraceItemFilter | None
+    # Only required for ordered aggregates such as `last`
+    ranked_by: RankedBy | None = None
 
     @property
     def proto_definition(
@@ -355,6 +382,7 @@ class ResolvedTraceMetricAggregate(ResolvedFunction):
                         key=self.key,
                         label=self.public_alias,
                         extrapolation_mode=self.extrapolation_mode,
+                        ranked_by=self.ranked_by,
                         default_value_int64=int(self.default_value),
                     )
                 else:
@@ -363,6 +391,7 @@ class ResolvedTraceMetricAggregate(ResolvedFunction):
                         key=self.key,
                         label=self.public_alias,
                         extrapolation_mode=self.extrapolation_mode,
+                        ranked_by=self.ranked_by,
                         default_value_double=self.default_value,
                     )
             else:
@@ -371,6 +400,7 @@ class ResolvedTraceMetricAggregate(ResolvedFunction):
                     key=self.key,
                     label=self.public_alias,
                     extrapolation_mode=self.extrapolation_mode,
+                    ranked_by=self.ranked_by,
                 )
 
         if self.trace_filter is None and self.trace_metric is not None:
@@ -390,6 +420,7 @@ class ResolvedTraceMetricAggregate(ResolvedFunction):
                     filter=trace_filter,
                     label=self.public_alias,
                     extrapolation_mode=self.extrapolation_mode,
+                    ranked_by=self.ranked_by,
                     default_value_int64=int(self.default_value),
                 )
             else:
@@ -399,6 +430,7 @@ class ResolvedTraceMetricAggregate(ResolvedFunction):
                     filter=trace_filter,
                     label=self.public_alias,
                     extrapolation_mode=self.extrapolation_mode,
+                    ranked_by=self.ranked_by,
                     default_value_double=self.default_value,
                 )
         else:
@@ -408,6 +440,7 @@ class ResolvedTraceMetricAggregate(ResolvedFunction):
                 filter=trace_filter,
                 label=self.public_alias,
                 extrapolation_mode=self.extrapolation_mode,
+                ranked_by=self.ranked_by,
             )
 
 
@@ -513,6 +546,7 @@ class FunctionDefinition:
         query_result_cache: dict[str, EAPResponse],
         search_config: SearchResolverConfig,
         default_value: float | None = None,
+        externally_scoped: bool = False,
     ) -> ResolvedFunction:
         raise NotImplementedError()
 
@@ -535,6 +569,7 @@ class AggregateDefinition(FunctionDefinition):
         query_result_cache: dict[str, EAPResponse],
         search_config: SearchResolverConfig,
         default_value: float | None = None,
+        externally_scoped: bool = False,
     ) -> ResolvedFunction:
         if len(resolved_arguments) > len(self.arguments):
             raise InvalidSearchQuery(
@@ -572,6 +607,7 @@ class AggregateDefinition(FunctionDefinition):
                 ),
                 key=resolved_attribute,
                 default_value=default_value,
+                externally_scoped=externally_scoped,
             )
         else:
             return ResolvedAggregate(
@@ -585,6 +621,7 @@ class AggregateDefinition(FunctionDefinition):
                 ),
                 argument=resolved_attribute,
                 default_value=default_value,
+                externally_scoped=externally_scoped,
             )
 
 
@@ -599,6 +636,7 @@ class OrderedAggregationDefinition(AggregateDefinition):
         query_result_cache: dict[str, EAPResponse],
         search_config: SearchResolverConfig,
         default_value: float | None = None,
+        externally_scoped: bool = False,
     ) -> ResolvedFunction:
         if len(resolved_arguments) > len(self.arguments):
             raise InvalidSearchQuery(
@@ -644,6 +682,7 @@ class OrderedAggregationDefinition(AggregateDefinition):
                 key=resolved_key,
                 ranked_by=RankedBy(key=resolved_order_by),
                 default_value=default_value,
+                externally_scoped=externally_scoped,
             )
         else:
             return ResolvedAggregate(
@@ -658,6 +697,7 @@ class OrderedAggregationDefinition(AggregateDefinition):
                 argument=resolved_key,
                 ranked_by=RankedBy(key=resolved_order_by),
                 default_value=default_value,
+                externally_scoped=externally_scoped,
             )
 
 
@@ -665,6 +705,8 @@ class OrderedAggregationDefinition(AggregateDefinition):
 class TraceMetricAggregateDefinition(AggregateDefinition):
     offset = 0
     expected_args = 4
+    # Ordered aggregates such as `last` pick the value at the max/min of this attribute
+    ranked_by: AttributeKey | None = None
 
     def __post_init__(self) -> None:
         validate_trace_metric_aggregate_arguments(self.arguments, self.offset, self.expected_args)
@@ -678,26 +720,36 @@ class TraceMetricAggregateDefinition(AggregateDefinition):
         query_result_cache: dict[str, EAPResponse],
         search_config: SearchResolverConfig,
         default_value: float | None = None,
+        externally_scoped: bool = False,
     ) -> ResolvedFunction:
         if not isinstance(resolved_arguments[self.offset], AttributeKey):
             raise InvalidSearchQuery(
                 f"Trace metric aggregates expect argument {self.offset} to be of type AttributeArgumentDefinition"
             )
 
-        resolved_attribute = resolved_arguments[self.offset]
-        if self.attribute_resolver is not None:
-            resolved_attribute = self.attribute_resolver(resolved_attribute)
-
         trace_metric = extract_trace_metric_aggregate_arguments(
             resolved_arguments, offset=self.offset
         )
+        resolved_attribute = resolved_arguments[self.offset]
+        is_histogram = is_histogram_metric(search_config, trace_metric)
+        # Snuba only reads histogram buckets for 'value'
+        if is_histogram and (
+            self.internal_function not in HISTOGRAM_BUCKET_FUNCTIONS
+            or resolved_attribute
+            != AttributeKey(name="sentry.value", type=AttributeKey.Type.TYPE_DOUBLE)
+        ):
+            raise InvalidSearchQuery(f"{alias} is not supported for histogram metrics")
+        # For histograms we do not want the resolver optimizing sentry.value away.
+        if self.attribute_resolver is not None and not is_histogram:
+            resolved_attribute = self.attribute_resolver(resolved_attribute)
 
-        # The search type for the first argument is always going to be 'number', but
-        # the real unit for the metric is stored in the metric_unit field of the trace metric
+        # The unit in the metric_unit field belongs to the metric's value, so only
+        # aggregates of `value` take it. Other attributes keep their own search type.
         resolved_search_type = search_type
         if (
             trace_metric
             and trace_metric.metric_unit
+            and cast(AttributeKey, resolved_attribute).name == "sentry.value"
             and self.internal_function not in [Function.FUNCTION_COUNT, Function.FUNCTION_UNIQ]
         ):
             if (
@@ -722,7 +774,9 @@ class TraceMetricAggregateDefinition(AggregateDefinition):
                 if isinstance(self, ConditionalTraceMetricAggregateDefinition)
                 else None
             ),
+            ranked_by=RankedBy(key=self.ranked_by) if self.ranked_by is not None else None,
             default_value=default_value,
+            externally_scoped=externally_scoped,
         )
 
 
@@ -753,6 +807,7 @@ class ConditionalAggregateDefinition(AggregateDefinition):
         query_result_cache: dict[str, EAPResponse],
         search_config: SearchResolverConfig,
         default_value: float | None = None,
+        externally_scoped: bool = False,
     ) -> ResolvedFunction:
         key, aggregate_filter = self.aggregate_resolver(resolved_arguments)
         return ResolvedConditionalAggregate(
@@ -767,6 +822,7 @@ class ConditionalAggregateDefinition(AggregateDefinition):
                 search_config, self.extrapolation_mode_override
             ),
             default_value=default_value,
+            externally_scoped=externally_scoped,
         )
 
 
@@ -791,6 +847,7 @@ class FormulaDefinition(FunctionDefinition):
         query_result_cache: dict[str, EAPResponse],
         search_config: SearchResolverConfig,
         default_value: float | None = None,
+        externally_scoped: bool = False,
     ) -> ResolvedFunction:
         resolver_settings = ResolverSettings(
             extrapolation_mode=resolve_extrapolation_mode(
@@ -810,6 +867,7 @@ class FormulaDefinition(FunctionDefinition):
             internal_type=self.internal_type,
             processor=self.processor,
             default_value=default_value,
+            externally_scoped=externally_scoped,
         )
 
 
@@ -832,6 +890,7 @@ class TraceMetricFormulaDefinition(FormulaDefinition):
         query_result_cache: dict[str, EAPResponse],
         search_config: SearchResolverConfig,
         default_value: float | None = None,
+        externally_scoped: bool = False,
     ) -> ResolvedFunction:
         resolver_settings = ResolverSettings(
             extrapolation_mode=resolve_extrapolation_mode(
@@ -859,6 +918,7 @@ class TraceMetricFormulaDefinition(FormulaDefinition):
             processor=self.processor,
             trace_metric=trace_metric,
             default_value=default_value,
+            externally_scoped=externally_scoped,
         )
 
 
@@ -866,6 +926,50 @@ class TraceMetricFormulaDefinition(FormulaDefinition):
 class ConditionalTraceMetricFormulaDefinition(TraceMetricFormulaDefinition):
     offset = 1
     expected_args = 5
+
+
+@dataclass(kw_only=True)
+class MultiTraceMetricFormulaDefinition(FormulaDefinition):
+    """
+    A formula over several trace metrics at once.
+
+    Uses `trace_metrics_resolver` to derive the metrics the formula reads.
+    """
+
+    trace_metrics_resolver: Callable[[ResolvedArguments], frozenset[TraceMetric]]
+
+    def resolve(
+        self,
+        alias: str,
+        search_type: constants.SearchType,
+        resolved_arguments: list[AttributeKey | Any],
+        snuba_params: SnubaParams,
+        query_result_cache: dict[str, EAPResponse],
+        search_config: SearchResolverConfig,
+        default_value: float | None = None,
+        externally_scoped: bool = False,
+    ) -> ResolvedFunction:
+        resolver_settings = ResolverSettings(
+            extrapolation_mode=resolve_extrapolation_mode(
+                search_config, self.extrapolation_mode_override
+            ),
+            snuba_params=snuba_params,
+            query_result_cache=query_result_cache,
+            search_config=search_config,
+            conditional=False,
+        )
+
+        return ResolvedMultiTraceMetricFormula(
+            public_alias=alias,
+            search_type=search_type,
+            formula=self.formula_resolver(resolved_arguments, resolver_settings),
+            is_aggregate=self.is_aggregate,
+            internal_type=self.internal_type,
+            processor=self.processor,
+            default_value=default_value,
+            trace_metrics=self.trace_metrics_resolver(resolved_arguments),
+            externally_scoped=externally_scoped,
+        )
 
 
 def simple_sentry_field(
@@ -990,6 +1094,30 @@ def validate_trace_metric_aggregate_arguments(
             raise InvalidSearchQuery(
                 f"Trace metric aggregates expects argument {i} to be of type ValueArgumentDefinition"
             )
+
+
+HISTOGRAM_BUCKET_FUNCTIONS = {
+    Function.FUNCTION_COUNT,
+    Function.FUNCTION_SUM,
+    Function.FUNCTION_AVG,
+    Function.FUNCTION_MIN,
+    Function.FUNCTION_MAX,
+    Function.FUNCTION_P50,
+    Function.FUNCTION_P75,
+    Function.FUNCTION_P90,
+    Function.FUNCTION_P95,
+    Function.FUNCTION_P99,
+}
+
+
+def is_histogram_metric(
+    search_config: SearchResolverConfig, trace_metric: TraceMetric | None
+) -> bool:
+    if trace_metric is None or trace_metric.metric_type != "histogram":
+        return False
+    if not search_config.otlp_histograms:
+        raise InvalidSearchQuery("Invalid parameter histogram")
+    return True
 
 
 def extract_trace_metric_aggregate_arguments(

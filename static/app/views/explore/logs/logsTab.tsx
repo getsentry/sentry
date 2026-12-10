@@ -1,6 +1,5 @@
 import {memo, useEffect, useMemo, useState} from 'react';
 import styled from '@emotion/styled';
-import {IconChevron} from '@sentry/icons/chevron';
 import {IconEdit} from '@sentry/icons/edit';
 import {IconRefresh} from '@sentry/icons/refresh';
 import {useQueryClient} from '@tanstack/react-query';
@@ -10,10 +9,9 @@ import {DropdownMenu} from '@sentry/scraps/dropdownMenu';
 import {Container, Flex, Grid} from '@sentry/scraps/layout';
 import {useModal} from '@sentry/scraps/modal';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
-import {TabList, Tabs} from '@sentry/scraps/tabs';
+import {Tabs} from '@sentry/scraps/tabs';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
-import {makeDroppedDataQueryKeyPrefix} from 'sentry/components/droppedData/useDroppedData';
 import * as Layout from 'sentry/components/layouts/thirds';
 import type {DatePageFilterProps} from 'sentry/components/pageFilters/date/datePageFilter';
 import {DatePageFilter} from 'sentry/components/pageFilters/date/datePageFilter';
@@ -25,16 +23,19 @@ import {
   useSearchQueryBuilderAI,
 } from 'sentry/components/searchQueryBuilder/context';
 import {t} from 'sentry/locale';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {LogsAnalyticsPageSource} from 'sentry/utils/analytics/logsAnalyticsEvent';
+import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {parsePeriodToHours} from 'sentry/utils/duration/parsePeriodToHours';
 import {HOUR} from 'sentry/utils/formatters';
-import {makeEventsTimeSeriesQueryKeyPrefix} from 'sentry/utils/timeSeries/useFetchEventsTimeSeries';
+import {makeEventsTimeSeriesFilter} from 'sentry/utils/timeSeries/useFetchEventsTimeSeries';
 import {useChartInterval} from 'sentry/utils/useChartInterval';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {ExploreQuotaExceededAlert} from 'sentry/views/explore/components/exploreQuotaExceededAlert';
 import {ExploreShareButton} from 'sentry/views/explore/components/exploreShareButton';
+import {ExploreSidebarToggle} from 'sentry/views/explore/components/exploreSidebarToggle';
 import {OverChartButtonGroup} from 'sentry/views/explore/components/overChartButtonGroup';
 import {
   ExploreBodyContent,
@@ -53,43 +54,11 @@ import {
 } from 'sentry/views/explore/contexts/logs/logsPageData';
 import {Mode} from 'sentry/views/explore/contexts/pageParamsContext/mode';
 import {useLogAnalytics} from 'sentry/views/explore/hooks/useAnalytics';
+import {useSearchAttributeKeyQuery} from 'sentry/views/explore/hooks/useSearchAttributeKeyQuery';
 import {useLogItemAttributes} from 'sentry/views/explore/hooks/useTraceItemAttributes';
-import {
-  HiddenColumnEditorLogFields,
-  HiddenLogSearchFields,
-} from 'sentry/views/explore/logs/constants';
-import {LogsAggregateExportModalButton} from 'sentry/views/explore/logs/exports/logsAggregateExportModalButton';
-import {LogsDirectExportModalButton} from 'sentry/views/explore/logs/exports/logsDirectExportModalButton';
-import {getGroupBysForAggregateMode} from 'sentry/views/explore/logs/getGroupBysForAggregateMode';
-import {AutorefreshToggle} from 'sentry/views/explore/logs/logsAutoRefresh';
-import {LogsDownSamplingAlert} from 'sentry/views/explore/logs/logsDownsamplingAlert';
-import {LogsGraph} from 'sentry/views/explore/logs/logsGraph';
-import {LogsSidebarProvider} from 'sentry/views/explore/logs/logsSidebarContext';
-import {LogsTabSeerComboBox} from 'sentry/views/explore/logs/logsTabSeerComboBox';
-import {LogsToolbar} from 'sentry/views/explore/logs/logsToolbar';
-import {
-  LogsGraphContainer,
-  LogsItemContainer,
-  LogsSidebarCollapseButton,
-  LogsTableActionsContainer,
-  StyledPageFilterBar,
-  TableActionsContainer,
-} from 'sentry/views/explore/logs/styles';
-import {LogsAggregateTable} from 'sentry/views/explore/logs/tables/logsAggregateTable';
-import {LogsInfiniteTable} from 'sentry/views/explore/logs/tables/logsInfiniteTable';
-import {useLogsAggregatesTable} from 'sentry/views/explore/logs/useLogsAggregatesTable';
-import {getMaxIngestDelayTimestamp} from 'sentry/views/explore/logs/useLogsQuery';
-import {useLogsSearchQueryBuilderProps} from 'sentry/views/explore/logs/useLogsSearchQueryBuilderProps';
-import {useLogsTimeseries} from 'sentry/views/explore/logs/useLogsTimeseries';
-import {usePersistentLogsPageParameters} from 'sentry/views/explore/logs/usePersistentLogsPageParameters';
-import {useSaveAsItems} from 'sentry/views/explore/logs/useSaveAsItems';
-import {useValidatedLogsTabColumns} from 'sentry/views/explore/logs/useValidatedLogsTabColumns';
-import {useValidateLogsTab} from 'sentry/views/explore/logs/useValidateLogsTab';
-import {calculateAverageLogsPerSecond} from 'sentry/views/explore/logs/utils';
 import {
   useQueryParamsAggregateSortBys,
   useQueryParamsFields,
-  useQueryParamsHasTransformations,
   useQueryParamsGroupBys,
   useQueryParamsMode,
   useQueryParamsSearch,
@@ -100,7 +69,6 @@ import {
   useSetQueryParamsMode,
 } from 'sentry/views/explore/queryParams/context';
 import {ColumnEditorModal} from 'sentry/views/explore/tables/columnEditorModal';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 import {useRawCounts} from 'sentry/views/explore/useRawCounts';
 import {useLLMContext} from 'sentry/views/seerExplorer/contexts/llmContext';
 import {registerLLMContext} from 'sentry/views/seerExplorer/contexts/registerLLMContext';
@@ -109,9 +77,36 @@ import {
   useSelectedProjectsForLLMContext,
 } from 'sentry/views/seerExplorer/utils/selectedProjectsForLLMContext';
 
-type LogsTabProps = {
-  datePageFilterProps: DatePageFilterProps;
-};
+import {LogsAggregateExportModalButton} from './exports/logsAggregateExportModalButton';
+import {LogsDirectExportModalButton} from './exports/logsDirectExportModalButton';
+import {LogsAggregateTable} from './tables/logsAggregateTable';
+import {LogsInfiniteTable} from './tables/logsInfiniteTable';
+import {HiddenColumnEditorLogFields, HiddenLogSearchFields} from './constants';
+import {getGroupBysForAggregateMode} from './getGroupBysForAggregateMode';
+import {AutorefreshToggle} from './logsAutoRefresh';
+import {LogsDownSamplingAlert} from './logsDownsamplingAlert';
+import {LogsGraph} from './logsGraph';
+import {getMaxIngestDelayTimestamp} from './logsIngestDelay';
+import {LogsSidebarProvider} from './logsSidebarContext';
+import {LogsTabSeerComboBox} from './logsTabSeerComboBox';
+import {LogsToolbar} from './logsToolbar';
+import {
+  LogsGraphContainer,
+  LogsItemContainer,
+  LogsTableActionsContainer,
+  StyledPageFilterBar,
+  TableActionsContainer,
+} from './styles';
+import {useLogsAggregatesTable} from './useLogsAggregatesTable';
+import {useLogsSearchQueryBuilderProps} from './useLogsSearchQueryBuilderProps';
+import {useLogsTimeseries} from './useLogsTimeseries';
+import {usePersistentLogsPageParameters} from './usePersistentLogsPageParameters';
+import {useSaveAsItems} from './useSaveAsItems';
+import {useValidatedLogsTabColumns} from './useValidatedLogsTabColumns';
+import {useValidateLogsTab} from './useValidateLogsTab';
+import {calculateAverageLogsPerSecond} from './utils';
+
+type LogsTabProps = {datePageFilterProps: DatePageFilterProps};
 
 interface LogsSearchBarProps {
   tracesItemSearchQueryBuilderProps: Parameters<typeof TraceItemSearchQueryBuilder>[0];
@@ -141,7 +136,6 @@ const LogsSearchSection = memo(function LogsSearchSectionImpl({
   const visualizes = useQueryParamsVisualizes();
   const aggregateSortBys = useQueryParamsAggregateSortBys();
 
-  const hasTransformations = useQueryParamsHasTransformations();
   const saveAsItems = useSaveAsItems({
     visualizes,
     groupBys,
@@ -153,19 +147,29 @@ const LogsSearchSection = memo(function LogsSearchSectionImpl({
 
   const organization = useOrganization();
   const supportsArrays = organization.features.includes('trace-item-array-query-support');
-  const {attributes: stringAttributes, secondaryAliases: stringSecondaryAliases} =
-    useLogItemAttributes({}, 'string', HiddenLogSearchFields);
-  const {attributes: numberAttributes, secondaryAliases: numberSecondaryAliases} =
-    useLogItemAttributes({}, 'number', HiddenLogSearchFields);
-  const {attributes: booleanAttributes, secondaryAliases: booleanSecondaryAliases} =
-    useLogItemAttributes({}, 'boolean', HiddenLogSearchFields);
-  const {attributes: arrayAttributes, secondaryAliases: arraySecondaryAliases} =
-    useLogItemAttributes({enabled: supportsArrays}, 'array', HiddenLogSearchFields);
+  const {data: validatedSearchQueryData, isPlaceholderData: validationIsPlaceholderData} =
+    useValidateLogsTab();
+  const attributeKeyQuery = useSearchAttributeKeyQuery(logsSearch.formatString(), {
+    data: validatedSearchQueryData,
+    isPlaceholderData: validationIsPlaceholderData,
+  });
 
-  const {data: validatedSearchQueryData} = useValidateLogsTab();
+  const {attributes: stringAttributes, secondaryAliases: stringSecondaryAliases} =
+    useLogItemAttributes({query: attributeKeyQuery}, 'string', HiddenLogSearchFields);
+  const {attributes: numberAttributes, secondaryAliases: numberSecondaryAliases} =
+    useLogItemAttributes({query: attributeKeyQuery}, 'number', HiddenLogSearchFields);
+  const {attributes: booleanAttributes, secondaryAliases: booleanSecondaryAliases} =
+    useLogItemAttributes({query: attributeKeyQuery}, 'boolean', HiddenLogSearchFields);
+  const {attributes: arrayAttributes, secondaryAliases: arraySecondaryAliases} =
+    useLogItemAttributes(
+      {query: attributeKeyQuery, enabled: supportsArrays},
+      'array',
+      HiddenLogSearchFields
+    );
 
   const {tracesItemSearchQueryBuilderProps, searchQueryBuilderProviderProps} =
     useLogsSearchQueryBuilderProps({
+      attributeKeyQuery,
       arrayAttributes,
       booleanAttributes,
       numberAttributes,
@@ -234,16 +238,6 @@ const LogsSearchSection = memo(function LogsSearchSectionImpl({
                           {...triggerProps}
                           variant="primary"
                           aria-label={t('Save as')}
-                          disabled={hasTransformations}
-                          tooltipProps={
-                            hasTransformations
-                              ? {
-                                  title: t(
-                                    'Queries with transformations cannot be saved yet.'
-                                  ),
-                                }
-                              : undefined
-                          }
                         >
                           {t('Save as')}
                         </OverlayTrigger.Button>
@@ -279,6 +273,7 @@ function LogsTabContentInner({datePageFilterProps}: LogsTabProps) {
   const autorefreshEnabled = useLogsAutoRefreshEnabled();
   const searchQuery = useQueryParamsSearch().formatString();
   const visualizes = useQueryParamsVisualizes();
+  const [interval] = useChartInterval();
 
   useLLMContext({
     contextHint:
@@ -291,7 +286,8 @@ function LogsTabContentInner({datePageFilterProps}: LogsTabProps) {
     fields,
     sortBys: sortBys.map(s => (s.kind === 'desc' ? `-${s.field}` : s.field)),
     groupBys: groupBys.filter(g => g !== ''),
-    visualizes: visualizes.map(v => v.yAxis),
+    visualizes: visualizes.map(v => v.serialize()),
+    interval,
     currentSelectedDateRange: pageFilters.selection.datetime,
     ...toLLMContextProjectFields(selectedProjects),
   });
@@ -300,9 +296,6 @@ function LogsTabContentInner({datePageFilterProps}: LogsTabProps) {
     getMaxIngestDelayTimestamp()
   );
   usePersistentLogsPageParameters(); // persist the columns you chose last time
-
-  // always use the smallest interval possible (the most bars)
-  const [interval] = useChartInterval();
 
   const [sidebarOpen, setSidebarOpen] = useState(mode === Mode.AGGREGATE);
 
@@ -363,21 +356,22 @@ function LogsTabContentInner({datePageFilterProps}: LogsTabProps) {
     queryClient.setQueryData(tableData.queryKey, data => {
       if (data?.pages) {
         // We only want to keep the first page of data to avoid re-fetching multiple pages, since infinite query will otherwise fetch up to max pages (eg. 30) all at once.
-        return {
-          pages: data.pages.slice(0, 1),
-          pageParams: data.pageParams.slice(0, 1),
-        };
+        return {pages: data.pages.slice(0, 1), pageParams: data.pageParams.slice(0, 1)};
       }
       return data;
     });
     await Promise.all([
       tableData.refetch(),
+      mode === Mode.AGGREGATE && aggregatesTableResult.refetch(),
       queryClient.refetchQueries({
-        queryKey: makeEventsTimeSeriesQueryKeyPrefix(organization.slug),
+        ...makeEventsTimeSeriesFilter(organization.slug),
         type: 'active',
       }),
       queryClient.refetchQueries({
-        queryKey: makeDroppedDataQueryKeyPrefix(organization.slug),
+        ...apiOptions.queryFilter(
+          '/organizations/$organizationIdOrSlug/events-dropped/',
+          {path: {organizationIdOrSlug: organization.slug}}
+        ),
         type: 'active',
       }),
     ]);
@@ -433,7 +427,7 @@ function LogsTabContentInner({datePageFilterProps}: LogsTabProps) {
    * or if auto-refresh is disabled.
    */
   const {canManuallyRefresh, manualRefreshDisabledReason} = useMemo(() => {
-    if (autorefreshEnabled) {
+    if (autorefreshEnabled && mode === Mode.SAMPLES) {
       return {
         canManuallyRefresh: false,
         manualRefreshDisabledReason: t(
@@ -476,7 +470,7 @@ function LogsTabContentInner({datePageFilterProps}: LogsTabProps) {
         'Manual refresh is only available for time ranges of 1 hour or less.'
       ),
     };
-  }, [pageFilters.selection.datetime, autorefreshEnabled]);
+  }, [pageFilters.selection.datetime, autorefreshEnabled, mode]);
 
   const {infiniteLogsQueryResult} = useLogsPageData();
 
@@ -485,32 +479,15 @@ function LogsTabContentInner({datePageFilterProps}: LogsTabProps) {
       <LogsSearchSection datePageFilterProps={datePageFilterProps} />
       <ViewportConstrainedPage constrained={mode === Mode.SAMPLES} hideFooter>
         <ViewportConstrainedBody>
-          <Container display={{zero: 'none', '3xl': 'block'}}>
-            {controlProps => (
-              <ExploreControlSection {...controlProps} expanded={sidebarOpen}>
-                {sidebarOpen ? <LogsToolbar /> : null}
-              </ExploreControlSection>
-            )}
-          </Container>
+          <ExploreControlSection expanded={sidebarOpen}>
+            {sidebarOpen ? <LogsToolbar /> : null}
+          </ExploreControlSection>
           <ExploreContentSection gap="md">
             <OverChartButtonGroup>
-              <Container display={{zero: 'none', '3xl': 'inline-flex'}}>
-                <LogsSidebarCollapseButton
-                  sidebarOpen={sidebarOpen}
-                  aria-label={sidebarOpen ? t('Collapse sidebar') : t('Expand sidebar')}
-                  size="xs"
-                  icon={
-                    <IconChevron
-                      isDouble
-                      direction={sidebarOpen ? 'left' : 'right'}
-                      size="xs"
-                    />
-                  }
-                  onClick={() => setSidebarOpen(!sidebarOpen)}
-                >
-                  {sidebarOpen ? null : t('Advanced')}
-                </LogsSidebarCollapseButton>
-              </Container>
+              <ExploreSidebarToggle
+                expanded={sidebarOpen}
+                onExpandedChange={setSidebarOpen}
+              />
               <Flex gap="xs">
                 <ExploreShareButton traceItemDataset={TraceItemDataset.LOGS} />
                 {mode === Mode.AGGREGATE ? (
@@ -542,28 +519,37 @@ function LogsTabContentInner({datePageFilterProps}: LogsTabProps) {
               />
             </LogsGraphContainer>
             <LogsTableActionsContainer>
-              <Tabs value={tableTab} onChange={setTableTab} size="sm">
-                <TabList variant="floating">
-                  <TabList.Item key="logs">{t('Logs')}</TabList.Item>
-                  <TabList.Item key="aggregates">{t('Aggregates')}</TabList.Item>
-                </TabList>
+              <Tabs
+                aria-label={t('Log data')}
+                value={tableTab}
+                onChange={setTableTab}
+                size="sm"
+              >
+                {({TabList}) => (
+                  <TabList variant="floating">
+                    <TabList.Item key="logs">{t('Logs')}</TabList.Item>
+                    <TabList.Item key="aggregates">{t('Aggregates')}</TabList.Item>
+                  </TabList>
+                )}
               </Tabs>
-              {tableTab === 'logs' && (
-                <TableActionsContainer>
+              <TableActionsContainer>
+                {tableTab === 'logs' && (
                   <AutorefreshToggle averageLogsPerSecond={averageLogsPerSecond} />
-                  <Tooltip
-                    title={manualRefreshDisabledReason}
-                    disabled={!manualRefreshDisabledReason}
-                    skipWrapper
-                  >
-                    <Button
-                      size="sm"
-                      icon={<IconRefresh />}
-                      disabled={!canManuallyRefresh}
-                      onClick={refreshData}
-                      aria-label={t('Refresh')}
-                    />
-                  </Tooltip>
+                )}
+                <Tooltip
+                  title={manualRefreshDisabledReason}
+                  disabled={!manualRefreshDisabledReason}
+                  skipWrapper
+                >
+                  <Button
+                    size="sm"
+                    icon={<IconRefresh />}
+                    disabled={!canManuallyRefresh}
+                    onClick={refreshData}
+                    aria-label={t('Refresh')}
+                  />
+                </Tooltip>
+                {tableTab === 'logs' && (
                   <TableActionButton
                     mobile={
                       <Button
@@ -586,8 +572,8 @@ function LogsTabContentInner({datePageFilterProps}: LogsTabProps) {
                       </Button>
                     }
                   />
-                </TableActionsContainer>
-              )}
+                )}
+              </TableActionsContainer>
             </LogsTableActionsContainer>
             <LogsItemContainer minHeight="max(25vh, 20rem)" overflowX="auto">
               {tableTab === 'logs' ? (
@@ -615,6 +601,5 @@ function LogsTabContentInner({datePageFilterProps}: LogsTabProps) {
 export const LogsTabContent = registerLLMContext('logs-explorer', LogsTabContentInner);
 
 const ViewportConstrainedBody = styled(ExploreBodyContent)`
-  flex-direction: row;
   min-height: 0;
 `;

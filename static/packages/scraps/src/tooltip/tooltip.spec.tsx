@@ -19,14 +19,10 @@ describe('Tooltip', () => {
   let originalResizeObserver: typeof window.ResizeObserver;
 
   function mockOverflow(width: number, containerWidth: number) {
-    Object.defineProperty(HTMLElement.prototype, 'scrollWidth', {
-      configurable: true,
-      value: width,
-    });
-    Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
-      configurable: true,
-      value: containerWidth,
-    });
+    jest.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(width);
+    jest
+      .spyOn(HTMLElement.prototype, 'clientWidth', 'get')
+      .mockReturnValue(containerWidth);
   }
 
   beforeEach(() => {
@@ -36,10 +32,7 @@ describe('Tooltip', () => {
 
   afterEach(() => {
     window.ResizeObserver = originalResizeObserver;
-    // @ts-expect-error cleanup previously mocked properties
-    delete HTMLElement.prototype.scrollWidth;
-    // @ts-expect-error cleanup previously mocked properties
-    delete HTMLElement.prototype.clientWidth;
+    jest.restoreAllMocks();
   });
 
   it('renders', async () => {
@@ -287,6 +280,28 @@ describe('Tooltip', () => {
   });
 
   describe('sections', () => {
+    it.each([
+      ['header', Tooltip.Header],
+      ['footer', Tooltip.Footer],
+    ] as const)(
+      'preserves zero and omits nullish trailing values in a %s',
+      (_, Section) => {
+        const {rerender} = render(<Section trailingItems={0}>Label</Section>, {
+          wrapper: ThemeWrapper,
+        });
+
+        expect(screen.getByText('0')).toBeInTheDocument();
+
+        rerender(<Section trailingItems={null}>Label</Section>);
+        expect(screen.getByText('Label')).toBeInTheDocument();
+        expect(screen.queryByText('0')).not.toBeInTheDocument();
+
+        rerender(<Section trailingItems={undefined}>Label</Section>);
+        expect(screen.getByText('Label')).toBeInTheDocument();
+        expect(screen.queryByText('0')).not.toBeInTheDocument();
+      }
+    );
+
     it('renders a header label alongside its trailing value', async () => {
       render(
         <Tooltip

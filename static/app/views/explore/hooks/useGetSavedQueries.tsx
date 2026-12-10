@@ -1,36 +1,33 @@
 import {useCallback, useMemo} from 'react';
 import {skipToken, useQuery, useQueryClient} from '@tanstack/react-query';
 
+import type {QuerySpeed} from 'sentry/components/querySpeedMenu';
 import type {CaseInsensitive} from 'sentry/components/searchQueryBuilder/hooks';
 import type {DateString} from 'sentry/types/core';
 import type {
   Organization,
   SavedQuery as DiscoverSavedQueryBase,
 } from 'sentry/types/organization';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import type {User} from 'sentry/types/user';
 import type {ApiResponse} from 'sentry/utils/api/apiFetch';
 import {apiOptions, selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
 import {defined} from 'sentry/utils/defined';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import type {Mode} from 'sentry/views/explore/contexts/pageParamsContext/mode';
-import type {ExploreQueryChangedReason} from 'sentry/views/explore/hooks/useSaveQuery';
 import type {TraceMetric} from 'sentry/views/explore/metrics/metricQuery';
 import type {CrossEvent} from 'sentry/views/explore/queryParams/crossEvent';
-import {TraceItemDataset} from 'sentry/views/explore/types';
+
+import type {ExploreQueryChangedReason} from './useSaveQuery';
 
 export enum SavedQueryType {
   DISCOVER = 'discover',
   EXPLORE = 'explore',
 }
 
-export type SavedQueryRef = {
-  queryId: number;
-  queryType: SavedQueryType;
-};
+export type SavedQueryRef = {queryId: number; queryType: SavedQueryType};
 
-export type RawGroupBy = {
-  groupBy: string;
-};
+export type RawGroupBy = {groupBy: string};
 
 function isRawGroupBy(value: any): value is RawGroupBy {
   return typeof value === 'object' && typeof value.groupBy === 'string';
@@ -39,6 +36,7 @@ function isRawGroupBy(value: any): value is RawGroupBy {
 export type RawVisualize = {
   yAxes: string[];
   chartType?: number;
+  transformations?: string[];
 };
 
 export function isRawVisualize(value: any): value is RawVisualize {
@@ -143,7 +141,9 @@ export type ReadableSavedQuery = {
   crossEvents?: CrossEvent[];
   end?: string;
   environment?: string[];
+  errorsOnly?: boolean;
   isPrebuilt?: boolean;
+  queryPriority?: QuerySpeed;
   start?: string;
   statsPeriod?: string;
 };
@@ -167,7 +167,9 @@ export class SavedQuery {
   createdBy?: User;
   end?: string | DateString;
   environment?: string[];
+  errorsOnly?: boolean;
   isPrebuilt?: boolean;
+  queryPriority?: QuerySpeed;
   start?: string | DateString;
   statsPeriod?: string;
 
@@ -191,7 +193,12 @@ export class SavedQuery {
     this.createdBy = savedQuery.createdBy;
     this.end = savedQuery.end;
     this.environment = savedQuery.environment;
+    this.errorsOnly = savedQuery.errorsOnly;
     this.isPrebuilt = savedQuery.isPrebuilt;
+    this.queryPriority =
+      savedQuery.queryPriority === 'normal' || savedQuery.queryPriority === 'faster'
+        ? savedQuery.queryPriority
+        : undefined;
     this.statsPeriod = savedQuery.statsPeriod;
     this.start = savedQuery.start;
     this.dataset = savedQuery.dataset;
@@ -252,11 +259,7 @@ function combinedSavedQueriesApiOptions(
 ) {
   return apiOptions.as<CombinedSavedQueryResponse[]>()(
     '/organizations/$organizationIdOrSlug/explore/all-queries/',
-    {
-      path: {organizationIdOrSlug: organization.slug},
-      query,
-      staleTime: 0,
-    }
+    {path: {organizationIdOrSlug: organization.slug}, query, staleTime: 0}
   );
 }
 
@@ -354,7 +357,9 @@ function savedQueryApiOptions({
 
 export function useGetSavedQuery(id?: string) {
   const organization = useOrganization();
-  const {data, isLoading, isFetched} = useQuery(savedQueryApiOptions({organization, id}));
+  const {data, isLoading, isFetched, isError} = useQuery(
+    savedQueryApiOptions({organization, id})
+  );
   const savedQuery = useMemo(() => {
     if (!defined(data)) {
       return;
@@ -363,7 +368,7 @@ export function useGetSavedQuery(id?: string) {
       ? new SavedQuery(data)
       : undefined;
   }, [data]);
-  return {data: savedQuery, isLoading, isFetched};
+  return {data: savedQuery, isError, isLoading, isFetched};
 }
 
 export function useInvalidateSavedQuery(id?: string) {

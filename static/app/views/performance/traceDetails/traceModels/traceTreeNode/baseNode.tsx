@@ -3,10 +3,9 @@ import type {Theme} from '@emotion/react';
 import {pickBarColor} from 'sentry/components/performance/waterfall/utils';
 import type {Level, Measurement} from 'sentry/types/event';
 import type {Organization} from 'sentry/types/organization';
+import type {TraceItemDataset} from 'sentry/types/traceItem';
 import {getAttributeValue} from 'sentry/utils/fields/getAttributeValue';
-import type {TraceItemDataset} from 'sentry/views/explore/types';
 import type {TraceMetaQueryResults} from 'sentry/views/performance/traceDetails/traceApi/useTraceMeta';
-import type {TraceTreeNodeDetailsProps} from 'sentry/views/performance/traceDetails/traceDrawer/tabs/traceTreeNodeDetails';
 import {isEAPSpanNode} from 'sentry/views/performance/traceDetails/traceGuards';
 import type {TraceTree} from 'sentry/views/performance/traceDetails/traceModels/traceTree';
 import type {TraceRowProps} from 'sentry/views/performance/traceDetails/traceRow/traceRow';
@@ -79,6 +78,18 @@ export abstract class BaseNode<T extends TraceTree.NodeValue = TraceTree.NodeVal
    * the second value is the duration in milliseconds.
    */
   space: [number, number] = [0, 0];
+
+  /**
+   * How far `space` was moved to correct for clock drift between a client and a server, in
+   * milliseconds. Raw timestamps (e.g. of issues) need this added to line up with `space`.
+   */
+  clockDriftOffsetMs = 0;
+
+  /**
+   * Whether the node is the root of a server subtree that was moved into the client span that made
+   * the request. Its children moved along with it, but are not roots themselves.
+   */
+  isClockDriftCorrectionRoot = false;
 
   /**
    * The children of the node.
@@ -398,6 +409,10 @@ export abstract class BaseNode<T extends TraceTree.NodeValue = TraceTree.NodeVal
     return this.directVisibleChildren.length > 0;
   }
 
+  get canCollapse(): boolean {
+    return this.expanded;
+  }
+
   matchById(id: string): boolean {
     const hasMatchingErrors = Array.from(this.errors).some(
       error => error.event_id === id
@@ -584,10 +599,7 @@ export abstract class BaseNode<T extends TraceTree.NodeValue = TraceTree.NodeVal
 
   abstract get drawerTabsTitle(): string;
 
-  abstract get traceHeaderTitle(): {
-    title: string;
-    subtitle?: string;
-  };
+  abstract get traceHeaderTitle(): {title: string; subtitle?: string};
 
   abstract analyticsName(): string;
 
@@ -598,10 +610,6 @@ export abstract class BaseNode<T extends TraceTree.NodeValue = TraceTree.NodeVal
 
   abstract renderWaterfallRow<NodeType extends TraceTree.Node = TraceTree.Node>(
     props: TraceRowProps<NodeType>
-  ): React.ReactNode;
-
-  abstract renderDetails<NodeType extends BaseNode>(
-    props: TraceTreeNodeDetailsProps<NodeType>
   ): React.ReactNode;
 
   abstract matchWithFreeText(key: string): boolean;

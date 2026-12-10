@@ -9,7 +9,6 @@ import {defined} from 'sentry/utils/defined';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {useHasMetricUnitsUI} from 'sentry/views/explore/metrics/hooks/useHasMetricUnitsUI';
 import {
   TraceMetricKnownFieldKey,
   type TraceMetricEventsResult,
@@ -19,6 +18,11 @@ interface UseMetricOptionsProps {
   datetime?: PageFilterDatetime;
   enabled?: boolean;
   environments?: PageFilters['environments'];
+  exactName?: string;
+  /**
+   * Searching should be case-insensitive, but selected metrics should be case-sensitive
+   */
+  exactNameIgnoresCase?: boolean;
   orgSlug?: string;
   projectIds?: PageFilters['projects'];
   search?: string;
@@ -29,22 +33,23 @@ function metricOptionsQueryKey({
   projectIds,
   datetime,
   search,
+  exactName,
+  exactNameIgnoresCase,
   environments,
-  hasMetricUnitsUI,
-}: UseMetricOptionsProps & {hasMetricUnitsUI?: boolean} = {}) {
+}: UseMetricOptionsProps = {}) {
   const queryFields = [
     TraceMetricKnownFieldKey.METRIC_NAME,
     TraceMetricKnownFieldKey.METRIC_TYPE,
     `count(${TraceMetricKnownFieldKey.METRIC_NAME})`,
     `max(${TraceMetricKnownFieldKey.TIMESTAMP_PRECISE})`,
+    TraceMetricKnownFieldKey.METRIC_UNIT,
   ];
 
-  if (hasMetricUnitsUI) {
-    queryFields.push(TraceMetricKnownFieldKey.METRIC_UNIT);
-  }
-
   let searchValue: MutableSearch | undefined;
-  if (search) {
+  if (exactName) {
+    searchValue = new MutableSearch('');
+    searchValue.addFilterValue(TraceMetricKnownFieldKey.METRIC_NAME, exactName);
+  } else if (search) {
     searchValue = new MutableSearch('');
     searchValue.addContainsFilterValue(TraceMetricKnownFieldKey.METRIC_NAME, search);
   }
@@ -54,7 +59,8 @@ function metricOptionsQueryKey({
     field: queryFields,
     referrer: 'api.explore.metric-options',
     query: defined(searchValue) ? searchValue.formatString() : undefined,
-    caseInsensitive: defined(searchValue) ? '1' : undefined,
+    caseInsensitive:
+      defined(searchValue) && (!exactName || exactNameIgnoresCase) ? '1' : undefined,
     project: projectIds?.length ? projectIds?.map(String) : undefined,
     environment: environments?.length ? environments : undefined,
   };
@@ -69,11 +75,7 @@ function metricOptionsQueryKey({
 
   return apiOptions.as<TraceMetricEventsResult>()(
     '/organizations/$organizationIdOrSlug/events/',
-    {
-      path: {organizationIdOrSlug: orgSlug!},
-      query,
-      staleTime: 5 * 60 * 1000,
-    }
+    {path: {organizationIdOrSlug: orgSlug!}, query, staleTime: 5 * 60 * 1000}
   );
 }
 
@@ -83,6 +85,8 @@ function metricOptionsQueryKey({
  */
 export function useMetricOptions({
   search,
+  exactName,
+  exactNameIgnoresCase,
   projectIds,
   datetime,
   environments,
@@ -90,7 +94,6 @@ export function useMetricOptions({
 }: UseMetricOptionsProps = {}) {
   const organization = useOrganization();
   const {selection} = usePageFilters();
-  const hasMetricUnitsUI = useHasMetricUnitsUI();
 
   const {
     data: result,
@@ -99,11 +102,12 @@ export function useMetricOptions({
   } = useQuery({
     ...metricOptionsQueryKey({
       search,
+      exactName,
+      exactNameIgnoresCase,
       orgSlug: organization.slug,
       projectIds: projectIds ?? selection.projects,
       datetime: datetime ?? selection.datetime,
       environments: environments ?? selection.environments,
-      hasMetricUnitsUI,
     }),
 
     refetchOnWindowFocus: false,

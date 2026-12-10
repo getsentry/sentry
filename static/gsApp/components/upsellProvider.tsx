@@ -1,21 +1,20 @@
 import {useState} from 'react';
 
 import {Button} from '@sentry/scraps/button';
+import {Confirm} from '@sentry/scraps/confirm';
+import {toast} from '@sentry/scraps/toast';
 
-import {addErrorMessage} from 'sentry/actionCreators/indicator';
-import type {Client} from 'sentry/api';
-import {Confirm} from 'sentry/components/confirm';
 import {t, tct} from 'sentry/locale';
+import type {Organization} from 'sentry/types/organization';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
+import {useApi} from 'sentry/utils/useApi';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {withApi} from 'sentry/utils/withApi';
 
 import {openUpsellModal} from 'getsentry/actionCreators/modal';
 import {sendTrialRequest, sendUpgradeRequest} from 'getsentry/actionCreators/upsell';
-import TrialStarter from 'getsentry/components/trialStarter';
-import {withSubscription} from 'getsentry/components/withSubscription';
-import type {Subscription} from 'getsentry/types';
+import {TrialStarter} from 'getsentry/components/trialStarter';
+import {useSubscription} from 'getsentry/hooks/useSubscription';
 import {getTrialLength, isTrial} from 'getsentry/utils/billing';
 import {
   trackGetsentryAnalytics,
@@ -36,12 +35,11 @@ type ChildRenderProps = {
 };
 
 type Props = {
-  api: Client;
   children: (opts: ChildRenderProps) => React.ReactNode;
   source: string;
-  subscription: Subscription;
   extraAnalyticsParams?: Record<string, any>;
   onTrialStarted?: () => void;
+  organization?: Organization;
   /**
    * When this is true, a Confirm modal will be displayed before activating the trial
    */
@@ -74,18 +72,20 @@ function LoadingButton(props: {
   );
 }
 
-function UpsellProvider({
-  api,
+export function UpsellProvider({
   onTrialStarted,
-  subscription,
+  organization: organizationProp,
   source,
   extraAnalyticsParams,
   triggerMemberRequests,
   showConfirmation,
   children,
 }: Props) {
+  const api = useApi();
   const navigate = useNavigate();
-  const organization = useOrganization({allowNull: true});
+  const contextOrganization = useOrganization({allowNull: true});
+  const organization = organizationProp ?? contextOrganization;
+  const subscription = useSubscription({organization: organizationProp});
   // if the org or subscription isn't loaded yet, don't render anything
   if (!organization || !subscription) {
     return null;
@@ -99,10 +99,7 @@ function UpsellProvider({
 
   const canTrial = subscription.canTrial && !isTrial(subscription);
   const handleRequest = () => {
-    const args = {
-      api,
-      organization,
-    };
+    const args = {api, organization};
     if (canTrial) {
       return sendTrialRequest(args);
     }
@@ -145,7 +142,7 @@ function UpsellProvider({
     organization,
     source,
     onTrialFailed: () => {
-      addErrorMessage(t('Error starting trial. Please try again.'));
+      toast.error(t('Error starting trial. Please try again.'));
     },
     onTrialStarted,
   };
@@ -157,9 +154,7 @@ function UpsellProvider({
         <div data-test-id="confirm-content">
           {tct(
             'Your organization is about to start a [trialLength]-day free trial. Click confirm to start your trial.',
-            {
-              trialLength,
-            }
+            {trialLength}
           )}
         </div>
       );
@@ -220,10 +215,7 @@ function UpsellProvider({
               if (triggerMemberRequests) {
                 handleRequest();
               } else {
-                openUpsellModal({
-                  organization,
-                  source,
-                });
+                openUpsellModal({organization, source});
               }
             }
           },
@@ -232,5 +224,3 @@ function UpsellProvider({
     </TrialStarter>
   );
 }
-
-export default withApi(withSubscription(UpsellProvider, {noLoader: true}));

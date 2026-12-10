@@ -7,6 +7,7 @@ import importlib
 import inspect
 import logging
 import pkgutil
+import time
 from abc import abstractmethod
 from collections.abc import (
     Callable,
@@ -20,7 +21,7 @@ from collections.abc import (
 from contextlib import contextmanager
 from dataclasses import dataclass
 from threading import local
-from typing import TYPE_CHECKING, Any, NoReturn, Self, TypeVar, cast
+from typing import TYPE_CHECKING, Any, NoReturn, Self, TypeVar
 
 import django.urls
 import pydantic
@@ -32,6 +33,7 @@ from sentry_sdk import traces
 
 from sentry import options
 from sentry.hybridcloud.rpc import ArgumentDict, DelegatedBySiloMode, RpcModel
+from sentry.hybridcloud.rpc.circuit_breaker import RpcCircuitBreaker
 from sentry.hybridcloud.rpc.sig import SerializableFunctionSignature
 from sentry.silo.base import SiloMode, SingleProcessSiloModeState
 from sentry.types.cell import Cell, CellMappingNotFound
@@ -365,7 +367,7 @@ class RpcService(abc.ABC):
             for service_method in cls._get_abstract_rpc_methods()
         }
         remote_service_class = type(f"{cls.__name__}__RemoteDelegate", (cls,), overrides)
-        return cast(RpcService, remote_service_class())
+        return remote_service_class()
 
     @classmethod
     def create_delegation(cls, use_test_client: bool | None = None) -> Self:
@@ -515,21 +517,48 @@ def _create_request_session(retry_count: int) -> requests.Session:
 _connections = local()
 
 
-def _get_connection(retry_count: int) -> requests.Session:
+@dataclass
+class _PooledSession:
+    session: requests.Session
+    last_used: float
+
+
+def _get_connection(retry_count: int, destination: str) -> tuple[requests.Session, float | None]:
     """
-    Get a shared requests.Session.
+    Get a shared requests.Session and how long it sat idle (None if new).
 
     Because retry limits are part of the session definition,
     each unique retry value creates a different connection pool.
+    Sessions are also per destination, so traffic to one cell doesn't
+    keep another cell's connections looking fresh.
     """
     if not hasattr(_connections, "lookup"):
         _connections.lookup = {}
 
-    if not _connections.lookup.get(retry_count, None):
-        http = _create_request_session(retry_count)
-        _connections.lookup[retry_count] = http
+    now = time.monotonic()
+    max_idle = options.get("hybridcloud.rpc.connection_max_idle_seconds")
+    key = (retry_count, destination)
+    pooled: _PooledSession | None = _connections.lookup.get(key)
+    idle = now - pooled.last_used if pooled is not None else None
 
-    return _connections.lookup[retry_count]
+    # The cross-region path can drop idle connections silently; reusing one hangs.
+    if pooled is not None and max_idle and idle is not None and idle > max_idle:
+        pooled.session.close()
+        pooled = None
+        metrics.incr("hybrid_cloud.dispatch_rpc.idle_session_reset")
+
+    if pooled is None:
+        pooled = _PooledSession(session=_create_request_session(retry_count), last_used=now)
+        _connections.lookup[key] = pooled
+
+    pooled.last_used = now
+    return pooled.session, idle
+
+
+def _retry_count_of(response: requests.Response) -> int:
+    # urllib3 records every retried attempt on the response's Retry object.
+    retries = getattr(response.raw, "retries", None)
+    return len(getattr(retries, "history", ()) or ())
 
 
 @dataclass(frozen=True)
@@ -591,7 +620,8 @@ class _RemoteSiloCall:
             # value set for the override is invalid
             sentry_sdk.capture_exception()
 
-        return options.get("hybridcloud.rpc.retries")
+        retries = options.get("hybridcloud.rpc.retries")
+        return retries
 
     def get_method_timeout(self) -> float:
         timeout_key = f"{self.service_name}.{self.method_name}"
@@ -633,12 +663,26 @@ class _RemoteSiloCall:
             "User-Agent": f"sentry-rpc/from-{origin}",
         }
 
-        with self._open_request_context():
+        with self._open_request_context() as span:
             self._check_disabled()
             if use_test_client:
                 response = self._fire_test_request(headers, data)
             else:
-                response = self._fire_request(headers, data)
+                destination = self.cell.name if self.cell else "control"
+                breaker = RpcCircuitBreaker(destination, self._metrics_tags())
+                if breaker.should_reject():
+                    raise RpcCircuitBreakerOpenException(
+                        self.service_name,
+                        self.method_name,
+                        f"Circuit breaker open for {destination}",
+                    )
+                start = time.monotonic()
+                try:
+                    response = self._fire_request(headers, data, span)
+                except RpcRemoteException:
+                    breaker.record_failure()
+                    raise
+                breaker.record_response(response.status_code, time.monotonic() - start)
             tags = self._metrics_tags(status=response.status_code)
             metrics.incr(
                 "hybrid_cloud.dispatch_rpc.response_code",
@@ -669,14 +713,14 @@ class _RemoteSiloCall:
             self._raise_from_response_status_error(response)
 
     @contextmanager
-    def _open_request_context(self) -> Generator[None]:
+    def _open_request_context(self) -> Generator[Any]:
         timer = metrics.timer("hybrid_cloud.dispatch_rpc.duration", tags=self._metrics_tags())
         span = traces.start_span(
             name=f"rpc to {self.service_name}.{self.method_name}",
             attributes={"sentry.op": "hybrid_cloud.dispatch_rpc"},
         )
         with span, timer:
-            yield
+            yield span
 
     def _remote_exception(self, message: str) -> RpcRemoteException:
         return RpcRemoteException(self.service_name, self.method_name, message)
@@ -746,28 +790,42 @@ class _RemoteSiloCall:
             }
             return Client().post(self.path, data, headers["Content-Type"], **extra)
 
-    def _fire_request(self, headers: MutableMapping[str, str], data: bytes) -> requests.Response:
+    def _fire_request(
+        self, headers: MutableMapping[str, str], data: bytes, span: Any | None = None
+    ) -> requests.Response:
         retry_count = self.get_method_retry_count()
-        http = _get_connection(retry_count)
+        http, idle = _get_connection(retry_count, self.address)
+        if span is not None and idle is not None:
+            span.set_attribute("rpc.session_idle_seconds", round(idle, 3))
 
         url = self.address + self.path
 
         timeout = self.get_method_timeout()
         try:
-            return http.post(url, headers=headers, data=data, timeout=timeout)
+            response = http.post(url, headers=headers, data=data, timeout=timeout)
+            if span is not None:
+                span.set_attribute("rpc.retries", _retry_count_of(response))
+                span.set_attribute("rpc.outcome", "success")
+            return response
         except requests.exceptions.ConnectionError as e:
+            if span is not None:
+                span.set_attribute("rpc.outcome", "connectionerror")
             metrics.incr(
                 "hybrid_cloud.dispatch_rpc.failure",
                 tags=self._metrics_tags(kind="connectionerror"),
             )
             raise self._remote_exception("RPC Connection failed") from e
         except requests.exceptions.RetryError as e:
+            if span is not None:
+                span.set_attribute("rpc.outcome", "retryerror")
             metrics.incr(
                 "hybrid_cloud.dispatch_rpc.failure",
                 tags=self._metrics_tags(kind="retryerror"),
             )
             raise self._remote_exception("RPC failed, max retries reached.") from e
         except requests.exceptions.Timeout as e:
+            if span is not None:
+                span.set_attribute("rpc.outcome", "timeout")
             metrics.incr(
                 "hybrid_cloud.dispatch_rpc.failure",
                 tags=self._metrics_tags(kind="timeout"),
@@ -779,6 +837,10 @@ class _RemoteSiloCall:
             service_method = f"{self.service_name}.{self.method_name}"
             if service_method in disabled_service_methods:
                 raise RpcDisabledException(f"RPC {service_method} disabled")
+
+
+class RpcCircuitBreakerOpenException(RpcRemoteException):
+    """Indicates that the destination's circuit breaker is open and a request has not been made."""
 
 
 class RpcDisabledException(Exception):

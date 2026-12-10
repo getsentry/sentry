@@ -112,6 +112,7 @@ export const seerSettingsRoutes = (): SentryRouteObject => ({
             {
               path: 'advanced/',
               name: t('Advanced Settings'),
+              handle: {seerSection: 'advanced'},
               component: make(() => import('getsentry/views/seerAutomation/advanced')),
             },
           ],
@@ -123,11 +124,7 @@ export const seerSettingsRoutes = (): SentryRouteObject => ({
 
 export const seerProjectSettingsRoutes = (): SentryRouteObject => ({
   handle: {
-    settingsBreadcrumb: {
-      type: 'project',
-      to: '/settings/:orgId/projects/:projectId/',
-      switchTo: '/settings/:orgId/projects/:projectId/seer/',
-    },
+    settingsProjectSwitch: {switchTo: '/settings/:orgId/projects/:projectId/seer/'},
   },
   path: 'seer/',
   name: t('Seer'),

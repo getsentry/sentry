@@ -1,23 +1,22 @@
 import {Fragment} from 'react';
 import {IconDelete} from '@sentry/icons/delete';
-import {useQuery} from '@tanstack/react-query';
+import {useMutation, useQuery} from '@tanstack/react-query';
 
 import {UserAvatar} from '@sentry/scraps/avatar';
 import {Button} from '@sentry/scraps/button';
+import {Confirm} from '@sentry/scraps/confirm';
 import {Pagination} from '@sentry/scraps/pagination';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Heading} from '@sentry/scraps/text';
+import {toast} from '@sentry/scraps/toast';
 
-import {addErrorMessage, addSuccessMessage} from 'sentry/actionCreators/indicator';
 import {Access} from 'sentry/components/acl/access';
-import {Confirm} from 'sentry/components/confirm';
 import {Count} from 'sentry/components/count';
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
 import {EventMessage} from 'sentry/components/events/eventMessage';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {Panel} from 'sentry/components/panels/panel';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {TimeSince} from 'sentry/components/timeSince';
 import {t} from 'sentry/locale';
 import type {GroupTombstone} from 'sentry/types/group';
@@ -26,7 +25,8 @@ import {apiOptions, selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {defined} from 'sentry/utils/defined';
 import {getMessage, getTitle} from 'sentry/utils/events';
-import {useApi} from 'sentry/utils/useApi';
+import {getPaginationProps} from 'sentry/utils/pagination';
+import {fetchMutation} from 'sentry/utils/queryClient';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
@@ -51,8 +51,8 @@ function GroupTombstoneRow({data, disabled, onUndiscard}: GroupTombstoneRowProps
   const {title} = getTitle(tombstone);
 
   return (
-    <SimpleTable.Row>
-      <SimpleTable.RowCell>
+    <Table.Row>
+      <Table.RowCell>
         <div>
           <Heading as="h5" size="lg">
             {title}
@@ -63,15 +63,15 @@ function GroupTombstoneRow({data, disabled, onUndiscard}: GroupTombstoneRowProps
             type={data.type}
           />
         </div>
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell justify="end">
+      </Table.RowCell>
+      <Table.RowCell justify="end">
         {data.dateAdded ? (
           <TimeSince date={data.dateAdded} unitStyle="short" suffix="ago" />
         ) : (
           '-'
         )}
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell justify="end">
+      </Table.RowCell>
+      <Table.RowCell justify="end">
         {data.lastSeen && defined(data.timesSeen) && data.timesSeen > 0 ? (
           <TimeSince
             date={data.lastSeen}
@@ -82,11 +82,11 @@ function GroupTombstoneRow({data, disabled, onUndiscard}: GroupTombstoneRowProps
         ) : (
           '-'
         )}
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell justify="end">
+      </Table.RowCell>
+      <Table.RowCell justify="end">
         {defined(data.timesSeen) ? <Count value={data.timesSeen} /> : '-'}
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell justify="center">
+      </Table.RowCell>
+      <Table.RowCell justify="center">
         {actor ? (
           <UserAvatar
             user={actor}
@@ -96,8 +96,8 @@ function GroupTombstoneRow({data, disabled, onUndiscard}: GroupTombstoneRowProps
         ) : (
           '-'
         )}
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell justify="center">
+      </Table.RowCell>
+      <Table.RowCell justify="center">
         <Confirm
           message={t(
             'Undiscarding this issue means that incoming events that match this will no longer be discarded. New incoming events will count toward your event quota and will display on your issues dashboard. Are you sure you wish to continue?'
@@ -117,8 +117,8 @@ function GroupTombstoneRow({data, disabled, onUndiscard}: GroupTombstoneRowProps
             disabled={disabled}
           />
         </Confirm>
-      </SimpleTable.RowCell>
-    </SimpleTable.Row>
+      </Table.RowCell>
+    </Table.Row>
   );
 }
 
@@ -127,7 +127,6 @@ interface GroupTombstonesProps {
 }
 
 export function GroupTombstones({project}: GroupTombstonesProps) {
-  const api = useApi();
   const location = useLocation();
   const organization = useOrganization();
   const {
@@ -149,10 +148,10 @@ export function GroupTombstones({project}: GroupTombstonesProps) {
   const tombstones = tombstonesResp?.json;
   const tombstonesPageLinks = tombstonesResp?.headers.Link;
 
-  const handleUndiscard = (tombstoneId: GroupTombstone['id']) => {
-    api
-      .requestPromise(
-        getApiUrl(
+  const {mutate: undiscard} = useMutation({
+    mutationFn: (tombstoneId: GroupTombstone['id']) =>
+      fetchMutation({
+        url: getApiUrl(
           '/projects/$organizationIdOrSlug/$projectIdOrSlug/tombstones/$tombstoneId/',
           {
             path: {
@@ -162,19 +161,21 @@ export function GroupTombstones({project}: GroupTombstonesProps) {
             },
           }
         ),
-        {
-          method: 'DELETE',
-        }
-      )
-      .then(() => {
-        addSuccessMessage(t('Events similar to these will no longer be filtered'));
-      })
-      .catch(() => {
-        addErrorMessage(t('We were unable to undiscard this issue'));
-      })
-      .finally(() => {
-        refetch();
-      });
+        method: 'DELETE',
+      }),
+    onSuccess: () => {
+      toast.success(t('Events similar to these will no longer be filtered'));
+    },
+    onError: () => {
+      toast.error(t('We were unable to undiscard this issue'));
+    },
+    onSettled: () => {
+      refetch();
+    },
+  });
+
+  const handleUndiscard = (tombstoneId: GroupTombstone['id']) => {
+    undiscard(tombstoneId);
   };
 
   if (isPending) {
@@ -194,25 +195,17 @@ export function GroupTombstones({project}: GroupTombstonesProps) {
       <Access access={['project:write']} project={project}>
         {({hasAccess}) => (
           <Fragment>
-            <SimpleTable
+            <Table
               columns={TOMBSTONE_COLUMNS}
               header={
-                <SimpleTable.HeaderRow>
-                  <SimpleTable.HeaderCell>{t('Issue')}</SimpleTable.HeaderCell>
-                  <SimpleTable.HeaderCell align="right">
-                    {t('Date Discarded')}
-                  </SimpleTable.HeaderCell>
-                  <SimpleTable.HeaderCell align="right">
-                    {t('Last Seen')}
-                  </SimpleTable.HeaderCell>
-                  <SimpleTable.HeaderCell align="right">
-                    {t('Events')}
-                  </SimpleTable.HeaderCell>
-                  <SimpleTable.HeaderCell align="center">
-                    {t('Member')}
-                  </SimpleTable.HeaderCell>
-                  <SimpleTable.HeaderCell />
-                </SimpleTable.HeaderRow>
+                <Table.HeaderRow>
+                  <Table.HeaderCell>{t('Issue')}</Table.HeaderCell>
+                  <Table.HeaderCell align="right">{t('Date Discarded')}</Table.HeaderCell>
+                  <Table.HeaderCell align="right">{t('Last Seen')}</Table.HeaderCell>
+                  <Table.HeaderCell align="right">{t('Events')}</Table.HeaderCell>
+                  <Table.HeaderCell align="center">{t('Member')}</Table.HeaderCell>
+                  <Table.HeaderCell />
+                </Table.HeaderRow>
               }
             >
               {tombstones?.length ? (
@@ -225,10 +218,12 @@ export function GroupTombstones({project}: GroupTombstonesProps) {
                   />
                 ))
               ) : (
-                <SimpleTable.Empty>{t('You have no discarded issues')}</SimpleTable.Empty>
+                <Table.Empty>{t('You have no discarded issues')}</Table.Empty>
               )}
-            </SimpleTable>
-            {tombstonesPageLinks && <Pagination pageLinks={tombstonesPageLinks} />}
+            </Table>
+            {tombstonesPageLinks && (
+              <Pagination {...getPaginationProps(tombstonesPageLinks)} />
+            )}
           </Fragment>
         )}
       </Access>

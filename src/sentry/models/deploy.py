@@ -27,17 +27,19 @@ class Deploy(Model):
     name = models.CharField(max_length=64, null=True, blank=True)
     url = models.URLField(null=True, blank=True)
     notified = models.BooleanField(null=True, db_index=True, default=False)
+    # The client that created the deploy, like `Release.user_agent`.
+    user_agent = models.TextField(null=True)
 
     class Meta:
         app_label = "sentry"
         db_table = "sentry_deploy"
 
     @staticmethod
-    def get_lock_key(deploy_id):
+    def get_lock_key(deploy_id: int) -> str:
         return "deploy-notify:%s" % deploy_id
 
     @classmethod
-    def notify_if_ready(cls, deploy_id, fetch_complete=False):
+    def notify_if_ready(cls, deploy_id: int, fetch_complete: bool = False) -> None:
         """
         create activity and send deploy notifications
         if they haven't been sent

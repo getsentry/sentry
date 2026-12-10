@@ -1,14 +1,14 @@
-import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
-import type {Location} from 'history';
+import type {CallbackDataParams} from 'echarts/types/dist/shared';
 import moment from 'moment-timezone';
+
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import {markLine} from 'sentry/components/charts/components/markLine';
 import {ChartTooltip} from 'sentry/components/charts/components/tooltip';
 import {createLineSeries} from 'sentry/components/charts/series/lineSeries';
 import {t} from 'sentry/locale';
 import {DataCategory} from 'sentry/types/core';
-import {decodeScalar} from 'sentry/utils/queryString';
 import {
   ChartDataTransform,
   UsageChart,
@@ -23,20 +23,11 @@ import {type BillingStats, type CustomerUsage, type Subscription} from 'getsentr
 import {formatReservedWithUnits, isUnlimitedReserved} from 'getsentry/utils/billing';
 import {getCategoryInfoFromPlural} from 'getsentry/utils/dataCategory';
 
-type DroppedBreakdown = {
-  other: number;
-  overQuota: number;
-  spikeProtection: number;
-};
+type DroppedBreakdown = {other: number; overQuota: number; spikeProtection: number};
 
-export function selectedTransform(location: Location) {
-  const transform = decodeScalar(location.query.transform) as
-    | undefined
-    | ChartDataTransform;
-  if (!transform || !Object.values(ChartDataTransform).includes(transform)) {
-    return ChartDataTransform.CUMULATIVE;
-  }
-  return transform;
+interface TooltipSeries extends Pick<CallbackDataParams, 'marker' | 'seriesName'> {
+  data: {dropped?: DroppedBreakdown};
+  value?: [date: string, quantity: number];
 }
 
 function chartTooltip(category: DataCategory) {
@@ -48,19 +39,16 @@ function chartTooltip(category: DataCategory) {
     trigger: 'axis',
     // Custom tooltip implementation as we show a breakdown for dropped results.
     formatter(series) {
-      const seriesList = Array.isArray(series) ? series : [series];
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
+      const seriesList = (Array.isArray(series) ? series : [series]) as TooltipSeries[];
       const time = seriesList[0]?.value?.[0];
       return [
         '<div class="tooltip-series">',
         seriesList
           .map(s => {
             const label = s.seriesName ?? '';
-            // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
             const value = tooltipValueFormatter(s.value?.[1]);
 
-            // @ts-expect-error TS(2339): Property 'dropped' does not exist on type 'OptionD... Remove this comment to see the full error message
-            const dropped = s.data.dropped as DroppedBreakdown | undefined;
+            const dropped = s.data.dropped;
             if (dropped === undefined || value === '0') {
               return `<div><span class="tooltip-label">${s.marker as string} <strong>${label}</strong></span> ${value}</div>`;
             }
@@ -105,13 +93,7 @@ export function mapReservedToChart(reserved: number | null, category: DataCatego
 }
 
 function defaultChartData(): ChartStats {
-  return {
-    accepted: [],
-    dropped: [],
-    projected: [],
-    reserved: [],
-    onDemand: [],
-  };
+  return {accepted: [], dropped: [], projected: [], reserved: [], onDemand: []};
 }
 
 export function mapStatsToChart({
@@ -156,13 +138,9 @@ export function mapStatsToChart({
     sumOther = Math.max(sumDropped - sumOverQuota - sumSpikeProtection, 0);
 
     if (isProjected) {
-      chartData.projected.push({
-        value: [date, sumAccepted],
-      });
+      chartData.projected.push({value: [date, sumAccepted]});
     } else {
-      chartData.accepted.push({
-        value: [date, sumAccepted],
-      });
+      chartData.accepted.push({value: [date, sumAccepted]});
       // TODO(ts)
       (chartData.dropped as any[]).push({
         value: [date, sumDropped],
@@ -197,7 +175,7 @@ export function ProductUsageChart({
   useDisplayModeTitle: boolean;
   footer?: React.ReactNode;
 }) {
-  const theme = useTheme();
+  const theme = useResolvedTheme();
   const currentHistory = subscription.categories[category];
   const categoryStats = usageStats[category];
 
@@ -209,22 +187,13 @@ export function ProductUsageChart({
       yAxisQuotaLineLabel: string;
     } = {
       isUnlimitedQuota: false,
-      chartData: {
-        accepted: [],
-        dropped: [],
-        projected: [],
-        reserved: [],
-        onDemand: [],
-      },
+      chartData: {accepted: [], dropped: [], projected: [], reserved: [], onDemand: []},
       yAxisQuotaLine: 0,
       yAxisQuotaLineLabel: '',
     };
 
     if (categoryStats) {
-      dataCategoryMetadata.chartData = mapStatsToChart({
-        stats: categoryStats,
-        transform,
-      });
+      dataCategoryMetadata.chartData = mapStatsToChart({stats: categoryStats, transform});
     }
 
     if (currentHistory) {
@@ -289,5 +258,5 @@ export function ProductUsageChart({
 
 const Title = styled('div')`
   font-size: ${p => p.theme.font.size.xl};
-  font-weight: normal;
+  font-weight: ${p => p.theme.font.weight.sans.regular};
 `;

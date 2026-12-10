@@ -1,7 +1,5 @@
-import {PlatformizedResourceSummaryPage} from 'sentry/views/insights/browser/resources/views/platformizedSummaryPage';
+import {PlatformizedResourceSummaryPage} from './platformizedSummaryPage';
 
-function PageWithProviders() {
+export default function PageWithProviders() {
   return <PlatformizedResourceSummaryPage />;
 }
-
-export default PageWithProviders;

@@ -1,16 +1,15 @@
 import {Fragment, useCallback, useMemo} from 'react';
 import styled from '@emotion/styled';
-import {useQueryClient} from '@tanstack/react-query';
-import moment from 'moment-timezone';
+import {useQuery, useQueryClient} from '@tanstack/react-query';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Tag} from '@sentry/scraps/badge';
 import {Button} from '@sentry/scraps/button';
+import {Confirm} from '@sentry/scraps/confirm';
+import {DateTime} from '@sentry/scraps/dateTime';
 import {Flex} from '@sentry/scraps/layout';
 
 import {disconnectIdentity} from 'sentry/actionCreators/account';
-import {Confirm} from 'sentry/components/confirm';
-import {DateTime} from 'sentry/components/dateTime';
 import {EmptyMessage} from 'sentry/components/emptyMessage';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
@@ -23,15 +22,15 @@ import {IdentityIcon} from 'sentry/icons/identityIcon';
 import {t, tct} from 'sentry/locale';
 import type {UserIdentityConfig} from 'sentry/types/auth';
 import {UserIdentityCategory, UserIdentityStatus} from 'sentry/types/auth';
-import {getApiUrl} from 'sentry/utils/api/getApiUrl';
-import {setApiQueryData, useApiQuery} from 'sentry/utils/queryClient';
+import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
 import {TextBlock} from 'sentry/views/settings/components/text/textBlock';
 
-const EMPTY_ARRAY: any = [];
-const IDENTITIES_ENDPOINT = getApiUrl('/users/$userId/user-identities/', {
-  path: {userId: 'me'},
-});
+const EMPTY_ARRAY: UserIdentityConfig[] = [];
+const identitiesOptions = apiOptions.as<UserIdentityConfig[]>()(
+  '/users/$userId/user-identities/',
+  {path: {userId: 'me'}, staleTime: 0}
+);
 
 function itemOrder(a: UserIdentityConfig, b: UserIdentityConfig) {
   function categoryRank(c: UserIdentityConfig) {
@@ -65,7 +64,7 @@ function IdentityItem({identity, onDisconnect}: IdentityItemProps) {
         <IdentityIcon providerId={identity.provider.key} />
         <IdentityText isSingleLine={!identity.dateAdded}>
           <IdentityName>{identity.provider.name}</IdentityName>
-          {identity.dateAdded && <IdentityDateTime date={moment(identity.dateAdded)} />}
+          {identity.dateAdded && <IdentityDateTime date={identity.dateAdded} />}
         </IdentityText>
       </Flex>
       <Flex justify="center">
@@ -132,21 +131,18 @@ function IdentityItem({identity, onDisconnect}: IdentityItemProps) {
   );
 }
 
-function AccountIdentities() {
+export default function AccountIdentities() {
   const queryClient = useQueryClient();
   const {
     data: identities = EMPTY_ARRAY,
     isPending,
     isError,
     refetch,
-  } = useApiQuery<UserIdentityConfig[]>([IDENTITIES_ENDPOINT], {
-    staleTime: 0,
-  });
+  } = useQuery(identitiesOptions);
 
   const appIdentities = useMemo(
     () =>
       identities
-        // @ts-expect-error TS(7006): Parameter 'identity' implicitly has an 'any' type.
         .filter(identity => identity.category !== UserIdentityCategory.ORG_IDENTITY)
         .sort(itemOrder),
     [identities]
@@ -155,7 +151,6 @@ function AccountIdentities() {
   const orgIdentities = useMemo(
     () =>
       identities
-        // @ts-expect-error TS(7006): Parameter 'identity' implicitly has an 'any' type.
         .filter(identity => identity.category === UserIdentityCategory.ORG_IDENTITY)
         .sort(itemOrder),
     [identities]
@@ -164,13 +159,11 @@ function AccountIdentities() {
   const handleDisconnect = useCallback(
     (identity: UserIdentityConfig) => {
       disconnectIdentity(identity, () => {
-        setApiQueryData(queryClient, [IDENTITIES_ENDPOINT], oldData => {
-          if (!Array.isArray(oldData)) {
-            return oldData;
-          }
-
-          return oldData.filter(i => i.id !== identity.id);
-        });
+        queryClient.setQueryData(identitiesOptions.queryKey, response =>
+          response && Array.isArray(response.json)
+            ? {...response, json: response.json.filter(i => i.id !== identity.id)}
+            : response
+        );
       });
     },
     [queryClient]
@@ -193,7 +186,6 @@ function AccountIdentities() {
         <PanelHeader>{t('Application Identities')}</PanelHeader>
         <PanelBody>
           {appIdentities.length ? (
-            // @ts-expect-error TS(7006): Parameter 'identity' implicitly has an 'any' type.
             appIdentities.map(identity => (
               <IdentityItem
                 key={identity.id}
@@ -215,7 +207,6 @@ function AccountIdentities() {
         <PanelHeader>{t('Organization Identities')}</PanelHeader>
         <PanelBody>
           {orgIdentities.length ? (
-            // @ts-expect-error TS(7006): Parameter 'identity' implicitly has an 'any' type.
             orgIdentities.map(identity => (
               <IdentityItem
                 key={identity.id}
@@ -255,5 +246,3 @@ const IdentityDateTime = styled(DateTime)`
   font-size: ${p => p.theme.font.size.sm};
   color: ${p => p.theme.tokens.content.secondary};
 `;
-
-export default AccountIdentities;

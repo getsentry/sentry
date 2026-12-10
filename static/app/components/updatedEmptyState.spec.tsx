@@ -5,7 +5,7 @@ import {ProjectKeysFixture} from 'sentry-fixture/projectKeys';
 import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 import {textWithMarkupMatcher} from 'sentry-test/utils';
 
-import UpdatedEmptyState from 'sentry/components/updatedEmptyState';
+import UpdatedEmptyState from './updatedEmptyState';
 
 function setupMockRequests({firstIssue}: {firstIssue?: string} = {}) {
   MockApiClient.addMockResponse({
@@ -26,10 +26,7 @@ function setupMockRequests({firstIssue}: {firstIssue?: string} = {}) {
     body: ProjectFixture({platform: 'python-django', firstEvent: firstIssue ?? null}),
   });
 
-  MockApiClient.addMockResponse({
-    url: '/organizations/org-slug/sdks/',
-    method: 'GET',
-  });
+  MockApiClient.addMockResponse({url: '/organizations/org-slug/sdks/', method: 'GET'});
 }
 
 describe('UpdatedEmptyState', () => {
@@ -71,6 +68,24 @@ describe('UpdatedEmptyState', () => {
     expect(
       screen.queryByRole('button', {name: 'Take me to my error'})
     ).not.toBeInTheDocument();
+  });
+
+  it('starts at the step from the URL and pushes the next step', async () => {
+    setupMockRequests();
+
+    const {router} = render(
+      <UpdatedEmptyState project={ProjectFixture({platform: 'python-django'})} />,
+      {initialRouterConfig: {location: {pathname: '/issues/', query: {guidedStep: '2'}}}}
+    );
+    await userEvent.click(await screen.findByRole('button', {name: 'Next'}));
+
+    expect(
+      await screen.findByText(
+        'You can easily verify your Sentry installation by creating a route that triggers an error:'
+      )
+    ).toBeInTheDocument();
+    expect(router.location.query).toEqual({guidedStep: '3'});
+    expect(router.historyAction).toBe('PUSH');
   });
 
   it('Empty state with first error event', async () => {

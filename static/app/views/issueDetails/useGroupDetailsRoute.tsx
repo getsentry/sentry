@@ -1,26 +1,17 @@
 import {useMatches, type UIMatch} from 'react-router';
 
 import type {Organization} from 'sentry/types/organization';
+import {getRoutePattern} from 'sentry/utils/getRouteStringFromRoutes';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
-import {useGroupId} from 'sentry/views/issueDetails/groupIdContext';
-import {Tab, TabPaths} from 'sentry/views/issueDetails/types';
 
-function getCurrentTab({
-  matches,
-  params,
-}: {
-  matches: UIMatch[];
-  params: Record<string, string | undefined>;
-}) {
-  const currentMatch = matches[matches.length - 1];
-  const currentPath = (currentMatch?.handle as {path?: string} | undefined)?.path;
+import {useGroupId} from './groupIdContext';
+import {Tab, TabPaths} from './types';
 
-  // If we're in the tag details page ("/distributions/:tagKey/")
-  if (params.tagKey) {
-    return Tab.DISTRIBUTIONS;
-  }
+function getCurrentTab(matches: UIMatch[]) {
+  const currentPath = getRoutePattern(matches.at(-1));
+
   return Object.values(Tab).find(tab => currentPath === TabPaths[tab]) ?? Tab.DETAILS;
 }
 
@@ -36,11 +27,8 @@ function getCurrentRouteInfo({
   matches: UIMatch[];
   organization: Organization;
   params: Record<string, string | undefined>;
-}): {
-  baseUrl: string;
-  currentTab: Tab;
-} {
-  const currentTab = getCurrentTab({matches, params});
+}): {baseUrl: string; currentTab: Tab} {
+  const currentTab = getCurrentTab(matches);
 
   const baseUrl = normalizeUrl(
     `/organizations/${organization.slug}/issues/${groupId}/${
@@ -57,21 +45,13 @@ function getCurrentRouteInfo({
  * works in the sidebar and other places mounted beside the group route.
  */
 export function useCurrentTab(): Tab {
-  const params = useParams<{tagKey?: string}>();
   const matches = useMatches();
-  return getCurrentTab({matches, params});
+  return getCurrentTab(matches);
 }
 
-export function useGroupDetailsRoute(): {
-  baseUrl: string;
-  currentTab: Tab;
-} {
+export function useGroupDetailsRoute(): {baseUrl: string; currentTab: Tab} {
   const organization = useOrganization();
-  const params = useParams<{
-    groupId: string;
-    eventId?: string;
-    tagKey?: string;
-  }>();
+  const params = useParams<{eventId?: string}>();
   const matches = useMatches();
   const groupId = useGroupId();
   return getCurrentRouteInfo({

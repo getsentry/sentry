@@ -1,19 +1,22 @@
 import {Fragment, useState} from 'react';
 import styled from '@emotion/styled';
 
-import {TabList, Tabs} from '@sentry/scraps/tabs';
+import {openModal, type ModalRenderProps} from '@sentry/scraps/modal';
+import {Tabs} from '@sentry/scraps/tabs';
 import {Heading} from '@sentry/scraps/text';
 
-import {openModal, type ModalRenderProps} from 'sentry/actionCreators/modal';
-import {SentryAppExternalIssueForm} from 'sentry/components/group/sentryAppExternalIssueForm';
 import {t, tct} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
 import type {Group} from 'sentry/types/group';
-import type {SentryAppComponent, SentryAppInstallation} from 'sentry/types/integrations';
+import type {
+  SentryAppComponent,
+  SentryAppSchemaIssueLink,
+} from 'sentry/types/integrations';
 import type {Organization} from 'sentry/types/organization';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {getAnalyticsDataForGroup} from 'sentry/utils/events';
-import {recordInteraction} from 'sentry/utils/recordSentryAppInteraction';
+
+import {SentryAppExternalIssueForm} from './sentryAppExternalIssueForm';
 
 interface OpenSentryAppIssueModalProps extends Omit<
   Props,
@@ -27,7 +30,7 @@ export const openSentryAppIssueModal = ({
   group,
   event,
   sentryAppComponent,
-  sentryAppInstallation,
+  sentryAppInstallationUuid,
 }: OpenSentryAppIssueModalProps) => {
   trackAnalytics('issue_details.external_issue_modal_opened', {
     organization,
@@ -35,19 +38,12 @@ export const openSentryAppIssueModal = ({
     external_issue_provider: sentryAppComponent.sentryApp.slug,
     external_issue_type: 'sentry_app',
   });
-  recordInteraction(
-    sentryAppComponent.sentryApp.slug,
-    'sentry_app_component_interacted',
-    {
-      componentType: 'issue-link',
-    }
-  );
 
   openModal(
     deps => (
       <SentryAppExternalIssueModal
         {...deps}
-        {...{group, event, sentryAppComponent, sentryAppInstallation}}
+        {...{group, event, sentryAppComponent, sentryAppInstallationUuid}}
       />
     ),
     {closeEvents: 'escape-key'}
@@ -57,8 +53,8 @@ export const openSentryAppIssueModal = ({
 type Props = ModalRenderProps & {
   event: Event | undefined;
   group: Group;
-  sentryAppComponent: SentryAppComponent;
-  sentryAppInstallation: SentryAppInstallation;
+  sentryAppComponent: SentryAppComponent<SentryAppSchemaIssueLink>;
+  sentryAppInstallationUuid: string;
 };
 
 function SentryAppExternalIssueModal(props: Props) {
@@ -67,14 +63,13 @@ function SentryAppExternalIssueModal(props: Props) {
     Header,
     Body,
     sentryAppComponent,
-    sentryAppInstallation,
+    sentryAppInstallationUuid,
     group,
     closeModal,
     event,
   } = props;
 
   const name = sentryAppComponent.sentryApp.name;
-  // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
   const config = sentryAppComponent.schema[action];
 
   return (
@@ -83,17 +78,19 @@ function SentryAppExternalIssueModal(props: Props) {
         <Heading as="h4">{tct('[name] Issue', {name})}</Heading>
       </Header>
       <TabsContainer>
-        <Tabs value={action} onChange={setAction}>
-          <TabList>
-            <TabList.Item key="create">{t('Create')}</TabList.Item>
-            <TabList.Item key="link">{t('Link')}</TabList.Item>
-          </TabList>
+        <Tabs aria-label={t('Issue action')} value={action} onChange={setAction}>
+          {({TabList}) => (
+            <TabList>
+              <TabList.Item key="create">{t('Create')}</TabList.Item>
+              <TabList.Item key="link">{t('Link')}</TabList.Item>
+            </TabList>
+          )}
         </Tabs>
       </TabsContainer>
       <Body>
         <SentryAppExternalIssueForm
           group={group}
-          sentryAppInstallation={sentryAppInstallation}
+          sentryAppInstallationUuid={sentryAppInstallationUuid}
           appName={name}
           config={config}
           action={action}

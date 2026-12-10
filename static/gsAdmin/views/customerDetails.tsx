@@ -1,14 +1,12 @@
+import {useState} from 'react';
 import {useMutation, useQueryClient, useQuery} from '@tanstack/react-query';
 import cloneDeep from 'lodash/cloneDeep';
 import some from 'lodash/some';
+import moment from 'moment-timezone';
 
-import {Link} from '@sentry/scraps/link';
+import {openModal} from '@sentry/scraps/modal';
+import {toast} from '@sentry/scraps/toast';
 
-import {
-  addErrorMessage,
-  addLoadingMessage,
-  addSuccessMessage,
-} from 'sentry/actionCreators/indicator';
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
@@ -17,12 +15,12 @@ import type {DataCategory} from 'sentry/types/core';
 import {DataCategoryExact} from 'sentry/types/core';
 import type {Organization} from 'sentry/types/organization';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
-import type {ApiQueryKey} from 'sentry/utils/api/apiQueryKey';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {getLocalities} from 'sentry/utils/cells';
 import {defined} from 'sentry/utils/defined';
+import {getExactDuration} from 'sentry/utils/duration/getExactDuration';
 import {OrganizationContext} from 'sentry/utils/organizationContext';
-import {fetchMutation, setApiQueryData, useApiQuery} from 'sentry/utils/queryClient';
+import {fetchMutation} from 'sentry/utils/queryClient';
 import type {RequestError} from 'sentry/utils/requestError/requestError';
 import {useApi} from 'sentry/utils/useApi';
 import {useLocation} from 'sentry/utils/useLocation';
@@ -33,6 +31,7 @@ import {addGiftBudgetAction} from 'admin/components/addGiftBudgetAction';
 import {AddGiftEventsAction} from 'admin/components/addGiftEventsAction';
 import {triggerAddToStartupProgramModal} from 'admin/components/addToStartupProgramAction';
 import {CancelSubscriptionAction} from 'admin/components/cancelSubscriptionAction';
+import {openChangeAgenticTriageCohortModal} from 'admin/components/changeAgenticTriageCohortModal';
 import {triggerChangeBalanceModal} from 'admin/components/changeBalanceAction';
 import {openChangeDashboardsParallelLimitModal} from 'admin/components/changeDashboardsParallelLimitModal';
 import {triggerChangeDatesModal} from 'admin/components/changeDatesAction';
@@ -41,6 +40,7 @@ import {triggerChangePlanAction} from 'admin/components/changePlanAction';
 import {CloseAccountInfo} from 'admin/components/closeAccountInfo';
 import {CustomerAuditLog} from 'admin/components/customers/customerAuditLog';
 import {CustomerCharges} from 'admin/components/customers/customerCharges';
+import {CustomerContracts} from 'admin/components/customers/customerContracts';
 import {CustomerHistory} from 'admin/components/customers/customerHistory';
 import {CustomerIntegrationDebugDetails} from 'admin/components/customers/customerIntegrationDebugDetails';
 import {CustomerInvoices} from 'admin/components/customers/customerInvoices';
@@ -57,12 +57,15 @@ import {deleteBillingMetricHistory} from 'admin/components/deleteBillingMetricHi
 import type {ActionItem, BadgeItem} from 'admin/components/detailsPage';
 import {DetailsPage} from 'admin/components/detailsPage';
 import {ForkCustomerAction} from 'admin/components/forkCustomer';
-import MigrateLegacySeerAction from 'admin/components/migrateLegacySeerAction';
+import {triggerGrantLedgerCreditModal} from 'admin/components/grantLedgerCreditAction';
+import {ManualPausesTable} from 'admin/components/manualPausesTable';
 import {triggerEndPeriodEarlyModal} from 'admin/components/nextBillingPeriodAction';
 import {triggerProvisionSubscription} from 'admin/components/provisionSubscriptionAction';
 import {refundVercelRequest} from 'admin/components/refundVercelRequestModal';
 import {SelectableContainer} from 'admin/components/selectableContainer';
-import SendWeeklyEmailAction from 'admin/components/sendWeeklyEmailAction';
+import {SendWeeklyEmailAction} from 'admin/components/sendWeeklyEmailAction';
+import {SetContractPackageAction} from 'admin/components/setContractPackageAction';
+import {triggerSimulateLlmUsageModal} from 'admin/components/simulateLlmUsageAction';
 import {SponsorshipAction} from 'admin/components/sponsorshipAction';
 import {SuspendAccountAction} from 'admin/components/suspendAccountAction';
 import {openToggleConsolePlatformsModal} from 'admin/components/toggleConsolePlatformsModal';
@@ -72,7 +75,6 @@ import {RESERVED_BUDGET_QUOTA} from 'getsentry/constants';
 import type {BilledDataCategoryInfo, BillingConfig, Subscription} from 'getsentry/types';
 import {
   hasActiveVCFeature,
-  hasPerformance,
   isBizPlanFamily,
   isTrial,
   isUnlimitedReserved,
@@ -84,29 +86,12 @@ import {
 
 const DEFAULT_ERROR_MESSAGE = 'Unable to update the customer account';
 
-function makeSubscriptionQueryKey(orgId: string): ApiQueryKey {
-  return [
-    getApiUrl('/customers/$organizationIdOrSlug/', {
-      path: {organizationIdOrSlug: orgId},
-    }),
-  ];
-}
-
 function organizationApiOptions(orgId: string) {
   return apiOptions.as<Organization>()('/organizations/$organizationIdOrSlug/', {
     path: {organizationIdOrSlug: orgId},
     query: {detailed: 0, include_feature_flags: 1},
     staleTime: Infinity,
   });
-}
-
-function makeBillingConfigQueryKey(orgId: string): ApiQueryKey {
-  return [
-    getApiUrl('/customers/$organizationIdOrSlug/billing-config/', {
-      path: {organizationIdOrSlug: orgId},
-    }),
-    {query: {tier: 'all'}},
-  ];
 }
 
 export function CustomerDetails() {
@@ -116,40 +101,49 @@ export function CustomerDetails() {
 
   const api = useApi({persistInFlight: true});
   const queryClient = useQueryClient();
-  const SUBSCRIPTION_QUERY_KEY = makeSubscriptionQueryKey(orgId);
-  const BILLING_CONFIG_QUERY_KEY = makeBillingConfigQueryKey(orgId);
+  const subscriptionQueryOptions = apiOptions.as<Subscription>()(
+    '/customers/$organizationIdOrSlug/',
+    {path: {organizationIdOrSlug: orgId}, staleTime: Infinity}
+  );
+
   const {
     data: subscription,
     refetch: refetchSubscription,
     isError: isErrorSubscription,
     isPending: isPendingSubscription,
-  } = useApiQuery<Subscription>(SUBSCRIPTION_QUERY_KEY, {staleTime: Infinity});
+  } = useQuery(subscriptionQueryOptions);
   const {
     data: organization,
     refetch: refetchOrganization,
     isError: isErrorOrganization,
     isPending: isPendingOrganization,
   } = useQuery(organizationApiOptions(orgId));
+  const billingConfigQueryOptions = apiOptions.as<BillingConfig>()(
+    '/customers/$organizationIdOrSlug/billing-config/',
+    {path: {organizationIdOrSlug: orgId}, query: {tier: 'all'}, staleTime: Infinity}
+  );
+
   const {
     data: billingConfig,
     refetch: refetchBillingConfig,
     isError: isErrorBillingConfig,
     isPending: isPendingBillingConfig,
-  } = useApiQuery<BillingConfig>(BILLING_CONFIG_QUERY_KEY, {staleTime: Infinity});
+  } = useQuery(billingConfigQueryOptions);
 
   const onUpdateMutation = useMutation({
     mutationFn: (params: Record<string, any>) =>
-      api.requestPromise(`/customers/${orgId}/`, {
-        method: 'PUT',
-        data: params,
-      }),
-    onMutate: () => addLoadingMessage('Saving changes\u2026'),
+      api.requestPromise(`/customers/${orgId}/`, {method: 'PUT', data: params}),
+    onMutate: () => toast.loading('Saving changes\u2026'),
     onSuccess: (data, variables, _) => {
-      addSuccessMessage(
+      toast.success(
         data.message ??
           `Customer account has been updated with ${JSON.stringify(variables)}.`
       );
-      setApiQueryData(queryClient, SUBSCRIPTION_QUERY_KEY, data);
+      queryClient.setQueryData(subscriptionQueryOptions.queryKey, previous =>
+        data === undefined
+          ? previous
+          : {...previous, headers: previous?.headers ?? {}, json: data}
+      );
     },
     onError: (error: RequestError) => {
       if (error.status === 400 || error.status === 402) {
@@ -163,9 +157,9 @@ export function CustomerDetails() {
               ? err[0]
               : DEFAULT_ERROR_MESSAGE;
 
-        addErrorMessage(message);
+        toast.error(message);
       } else {
-        addErrorMessage(DEFAULT_ERROR_MESSAGE);
+        toast.error(DEFAULT_ERROR_MESSAGE);
       }
     },
   });
@@ -180,10 +174,10 @@ export function CustomerDetails() {
         method: 'POST',
       }),
     onSuccess: () => {
-      addSuccessMessage('Queued spike projection generation task.');
+      toast.success('Queued spike projection generation task.');
     },
     onError: (error: RequestError) => {
-      addErrorMessage(error.message);
+      toast.error(error.message);
     },
   });
 
@@ -204,10 +198,29 @@ export function CustomerDetails() {
       }),
     onSuccess: async () => {
       await refetchSubscription();
-      addSuccessMessage('Test organization flag updated.');
+      toast.success('Test organization flag updated.');
     },
     onError: () => {
-      addErrorMessage('Could not update the test organization flag. Try again.');
+      toast.error('Could not update the test organization flag. Try again.');
+    },
+  });
+
+  const onEnableRestrictedMembersMutation = useMutation({
+    mutationFn: (params: {notes?: string; ticketURL?: string}) =>
+      fetchMutation({
+        url: getApiUrl(
+          '/_admin/customers/$organizationIdOrSlug/members/enable-restricted/',
+          {path: {organizationIdOrSlug: orgId}}
+        ),
+        method: 'POST',
+        data: params,
+      }),
+    onMutate: () => toast.loading('Enabling restricted members\u2026'),
+    onSuccess: () => {
+      toast.success('Enabled all members restricted by the member limit.');
+    },
+    onError: () => {
+      toast.error('Could not enable restricted members. Try again.');
     },
   });
 
@@ -216,16 +229,14 @@ export function CustomerDetails() {
       fetchMutation({
         url: getApiUrl(
           '/_admin/customers/$organizationIdOrSlug/billing-platform-migration/',
-          {
-            path: {organizationIdOrSlug: orgId},
-          }
+          {path: {organizationIdOrSlug: orgId}}
         ),
         method: 'POST',
         data: params,
       }),
-    onMutate: () => addLoadingMessage('Saving changes\u2026'),
+    onMutate: () => toast.loading('Saving changes\u2026'),
     onSuccess: (_data, variables) => {
-      addSuccessMessage(
+      toast.success(
         variables.migrated
           ? 'Marked this org as migrated to the billing platform.'
           : 'Marked this org as not migrated to the billing platform.'
@@ -234,7 +245,35 @@ export function CustomerDetails() {
     },
     onError: (error: RequestError) => {
       const detail = error.responseJSON?.detail;
-      addErrorMessage(typeof detail === 'string' ? detail : DEFAULT_ERROR_MESSAGE);
+      toast.error(typeof detail === 'string' ? detail : DEFAULT_ERROR_MESSAGE);
+    },
+  });
+
+  // CustomerContracts fetches through ResultGrid, outside react-query, so remount
+  // it to show the new package.
+  const [contractsKey, setContractsKey] = useState(0);
+
+  const onSetContractPackageMutation = useMutation({
+    mutationFn: (params: Record<string, any>) =>
+      fetchMutation({
+        url: getApiUrl('/_admin/customers/$organizationIdOrSlug/contract/package/', {
+          path: {organizationIdOrSlug: orgId},
+        }),
+        method: 'POST',
+        data: params,
+      }),
+    onMutate: () => toast.loading('Saving changes\u2026'),
+    onSuccess: (_data, variables) => {
+      toast.success(`Set the contract package to ${variables.packageUid}.`);
+      reloadData();
+      setContractsKey(key => key + 1);
+    },
+    onError: (error: RequestError) => {
+      const packageUidErrors = error.responseJSON?.packageUid;
+      const detail =
+        error.responseJSON?.detail ??
+        (Array.isArray(packageUidErrors) ? packageUidErrors[0] : undefined);
+      toast.error(typeof detail === 'string' ? detail : DEFAULT_ERROR_MESSAGE);
     },
   });
 
@@ -314,27 +353,25 @@ export function CustomerDetails() {
   };
 
   const handleStatsTypeChange = (dataType: DataCategoryExact) => {
-    navigate({
-      pathname: location.pathname,
-      query: {...location.query, dataType},
-    });
+    navigate({pathname: location.pathname, query: {...location.query, dataType}});
   };
 
   const onForkCustomer = (params: Record<string, any>) => {
     if (params.error) {
-      addErrorMessage(params.error.responseJSON.detail);
+      const detail: unknown = params.error.responseJSON?.detail;
+      toast.error(typeof detail === 'string' ? detail : DEFAULT_ERROR_MESSAGE);
     } else {
-      addSuccessMessage('The relocation job has started!');
+      toast.success('The relocation job has started!');
     }
   };
 
   const onChangeGoogleDomain = (params: Record<string, any>) => {
     if (params.newDomain) {
       const msg = JSON.stringify(params.newDomain);
-      addSuccessMessage(`Customer account has been updated with new domain: ${msg}.`);
+      toast.success(`Customer account has been updated with new domain: ${msg}.`);
     } else {
       const msg = JSON.stringify(params.error.responseText);
-      addErrorMessage(`Failed to update new domain due to ${msg}.`);
+      toast.error(`Failed to update new domain due to ${msg}.`);
     }
   };
 
@@ -347,14 +384,18 @@ export function CustomerDetails() {
   }) => {
     if (error) {
       const msg = JSON.stringify(error.responseText);
-      addErrorMessage(`Failed to toggle spend allocations due to ${msg}`);
+      toast.error(`Failed to toggle spend allocations due to ${msg}`);
     } else {
       const clone = cloneDeep(subscription);
       if (clone) {
         clone.spendAllocationEnabled = spendAllocationEnabled;
-        setApiQueryData(queryClient, SUBSCRIPTION_QUERY_KEY, clone);
+        queryClient.setQueryData(subscriptionQueryOptions.queryKey, previous => ({
+          ...previous,
+          headers: previous?.headers ?? {},
+          json: clone,
+        }));
       }
-      addSuccessMessage(
+      toast.success(
         `Spend Allocations has been ${spendAllocationEnabled ? 'enabled' : 'disabled'} for organization.`
       );
     }
@@ -441,6 +482,48 @@ export function CustomerDetails() {
     'delete-billing-metric-history-admin'
   );
 
+  // Billing platform trials run in whole UTC days: ending one early stops it at the next
+  // 00:00 UTC, and no other subscription trial can start while it runs.
+  const now = moment.utc();
+  const isPlatformTrial =
+    subscription.hasMigratedToBillingPlatform && isTrial(subscription);
+  const trialStopsAt = subscription.trialEnd ? moment.utc(subscription.trialEnd) : null;
+  const trialStopsAtLabel = trialStopsAt
+    ? `${trialStopsAt.format('MMM D, YYYY HH:mm')} UTC`
+    : 'the end of its last day';
+  // An exact duration, because a rounded one ("in a day") can't tell tonight from
+  // tomorrow night.
+  const timeUntilTrialStops = trialStopsAt
+    ? getExactDuration(Math.ceil(trialStopsAt.diff(now, 'seconds') / 60) * 60)
+    : null;
+  const platformTrialEndsTonight =
+    isPlatformTrial &&
+    trialStopsAt !== null &&
+    !trialStopsAt.isAfter(now.clone().add(1, 'day').startOf('day'));
+  // The page was loaded before 00:00 UTC, and the trial has stopped since.
+  const platformTrialHasStopped =
+    platformTrialEndsTonight && trialStopsAt !== null && !trialStopsAt.isAfter(now);
+
+  let endTrialEarlyDisabledReason = 'This account is not on trial.';
+  if (platformTrialHasStopped) {
+    endTrialEarlyDisabledReason = `This trial stopped at ${trialStopsAtLabel}. Reload the page.`;
+  } else if (platformTrialEndsTonight) {
+    endTrialEarlyDisabledReason = `This trial already stops at ${trialStopsAtLabel}, in ${timeUntilTrialStops}.`;
+  }
+
+  let startEnterpriseTrialDisabledReason = 'Already on an enterprise trial.';
+  if (subscription.isPartner) {
+    startEnterpriseTrialDisabledReason = 'This account is managed by a third-party.';
+  } else if (isPlatformTrial && !subscription.isEnterpriseTrial) {
+    if (platformTrialHasStopped) {
+      startEnterpriseTrialDisabledReason = `The current trial stopped at ${trialStopsAtLabel}. Reload the page to start the enterprise trial.`;
+    } else if (platformTrialEndsTonight) {
+      startEnterpriseTrialDisabledReason = `Available once the current trial stops at ${trialStopsAtLabel}, in ${timeUntilTrialStops}.`;
+    } else {
+      startEnterpriseTrialDisabledReason = `Another trial runs until ${trialStopsAtLabel}, in ${timeUntilTrialStops}. End it early, then start the enterprise trial after the next 00:00 UTC.`;
+    }
+  }
+
   return (
     <ErrorBoundary>
       <DetailsPage
@@ -458,15 +541,21 @@ export function CustomerDetails() {
           {
             key: 'endTrialEarly',
             name: 'End Trial Early',
-            help: 'End the current trial immediately.',
-            disabled: !isTrial(subscription),
-            disabledReason: 'This account is not on on trial.',
+            help: subscription.hasMigratedToBillingPlatform
+              ? 'End the current trial at the next 00:00 UTC. Billing platform trials cannot end sooner.'
+              : 'End the current trial immediately.',
+            disabled: !isTrial(subscription) || platformTrialEndsTonight,
+            disabledReason: endTrialEarlyDisabledReason,
             onAction: params => onUpdateMutation.mutate({...params, endTrialEarly: true}),
           },
           {
             key: 'convertToSponsored',
-            name: 'Convert to Sponsored',
-            help: 'Convert this account to a sponsored plan (e.g. education, open source).',
+            name: subscription.isSponsored
+              ? 'Change Sponsorship'
+              : 'Convert to Sponsored',
+            help: subscription.isSponsored
+              ? "Change or remove this account's sponsorship."
+              : 'Convert this account to a sponsored plan (e.g. education, open source).',
             disabled: subscription.isPartner,
             disabledReason: 'Partner accounts cannot be put on sponsored plans',
             confirmModalOpts: {
@@ -485,16 +574,21 @@ export function CustomerDetails() {
               onUpdateMutation.mutate({...params, clearPendingChanges: true}),
           },
           {
+            key: 'clearPendingPayg',
+            name: 'Clear Pending Pay-as-you-go',
+            help: 'Remove pending pay-as-you-go budget changes, keeping other pending changes.',
+            visible: !!subscription.pendingChanges,
+            onAction: params =>
+              onUpdateMutation.mutate({...params, clearPendingPayg: true}),
+            ...actionRequiresBillingAdmin,
+          },
+          {
             key: 'changeBalance',
             name: 'Add or Remove Credit',
             help: 'Add or remove credit from this account.',
             skipConfirmModal: true, // ZD ticket fields added in component rendered by triggerChangeBalanceModal
             onAction: () =>
-              triggerChangeBalanceModal({
-                orgId,
-                subscription,
-                onSuccess: reloadData,
-              }),
+              triggerChangeBalanceModal({orgId, subscription, onSuccess: reloadData}),
             ...actionRequiresBillingAdmin,
           },
           {
@@ -508,6 +602,14 @@ export function CustomerDetails() {
                 subscription,
                 onSuccess: reloadData,
               }),
+            ...actionRequiresBillingAdmin,
+          },
+          {
+            key: 'grantLedgerCredit',
+            name: 'Grant Ledger Credit',
+            help: 'Add free credit to a credit-only line item, such as Seer credits.',
+            skipConfirmModal: true,
+            onAction: () => triggerGrantLedgerCreditModal({orgId, onSuccess: reloadData}),
             ...actionRequiresBillingAdmin,
           },
           {
@@ -550,6 +652,18 @@ export function CustomerDetails() {
             },
             onAction: params =>
               onUpdateMutation.mutate({...params, recreateBillingPlatformModels: true}),
+          },
+          {
+            key: 'setContractPackage',
+            name: 'Set Contract Package',
+            help: 'Move the current billing platform contract to another package immediately.',
+            visible: subscription.hasMigratedToBillingPlatform,
+            confirmModalOpts: {
+              showTicketURL: false,
+              renderModalSpecificContent: deps => <SetContractPackageAction {...deps} />,
+            },
+            onAction: params => onSetContractPackageMutation.mutate(params),
+            ...actionRequiresBillingAdmin,
           },
           {
             key: 'convertToSelfServe',
@@ -598,14 +712,17 @@ export function CustomerDetails() {
             name: 'Suspend Account',
             help: 'Suspend this account for abuse.',
             visible: !subscription.isSuspended,
-            confirmModalOpts: {
-              disableConfirmButton: true,
-              priority: 'danger',
-              confirmText: 'Suspend Account',
-              renderModalSpecificContent: deps => <SuspendAccountAction {...deps} />,
-            },
-            onAction: ({suspensionReason}) =>
-              onUpdateMutation.mutate({suspended: true, suspensionReason}),
+            // SuspendAccountAction provides its own confirmation dialog.
+            skipConfirmModal: true,
+            onAction: () =>
+              openModal(deps => (
+                <SuspendAccountAction
+                  {...deps}
+                  onConfirm={params =>
+                    onUpdateMutation.mutateAsync({...params, suspended: true})
+                  }
+                />
+              )),
           },
           {
             key: 'unsuspendAccount',
@@ -620,10 +737,9 @@ export function CustomerDetails() {
             help: 'Start enterprise trial with capped event limits (includes SSO).',
             // Enterprise trials from admin are only offered on free/developer plans.
             visible: subscription.isFree,
-            disabled: subscription.isPartner || subscription.isEnterpriseTrial,
-            disabledReason: subscription.isPartner
-              ? 'This account is managed by a third-party.'
-              : 'Already on an enterprise trial.',
+            disabled:
+              subscription.isPartner || subscription.isEnterpriseTrial || isPlatformTrial,
+            disabledReason: startEnterpriseTrialDisabledReason,
             confirmModalOpts: {
               renderModalSpecificContent: deps => (
                 <TrialSubscriptionAction
@@ -647,6 +763,14 @@ export function CustomerDetails() {
             onAction: params => onUpdateMutation.mutate({...params}),
           },
           {
+            key: 'enableRestrictedMembers',
+            name: 'Enable Restricted Members',
+            help: 'Remove the member-limit restriction from every member of this organization.',
+            confirmModalOpts: {confirmText: 'Enable Members'},
+            onAction: params => onEnableRestrictedMembersMutation.mutate(params),
+            ...actionRequiresBillingAdmin,
+          },
+          {
             key: 'changeDates',
             name: 'Change Dates',
             // TODO(billing): Should we start calling On-Demand periods "Pay-as-you-go" periods?
@@ -654,11 +778,7 @@ export function CustomerDetails() {
             skipConfirmModal: true,
             visible: hasAdminTestFeatures,
             onAction: () =>
-              triggerChangeDatesModal({
-                orgId,
-                subscription,
-                onSuccess: reloadData,
-              }),
+              triggerChangeDatesModal({orgId, subscription, onSuccess: reloadData}),
           },
           {
             key: 'endPeriodEarly',
@@ -667,11 +787,7 @@ export function CustomerDetails() {
             skipConfirmModal: true,
             visible: hasAdminTestFeatures,
             onAction: () =>
-              triggerEndPeriodEarlyModal({
-                orgId,
-                subscription,
-                onSuccess: reloadData,
-              }),
+              triggerEndPeriodEarlyModal({orgId, subscription, onSuccess: reloadData}),
           },
           {
             key: 'changePlan',
@@ -842,12 +958,15 @@ export function CustomerDetails() {
               some(subscription.reservedBudgets, budget => budget.reservedBudget > 0),
             skipConfirmModal: true,
             onAction: () => {
-              addGiftBudgetAction({
-                onSuccess: reloadData,
-                organization,
-                subscription,
-              });
+              addGiftBudgetAction({onSuccess: reloadData, organization, subscription});
             },
+          },
+          {
+            key: 'simulateLlmUsage',
+            name: 'Simulate LLM usage',
+            help: 'Record LLM usage without calling an LLM. test_paid usage is billed, so refund it afterwards.',
+            skipConfirmModal: true,
+            onAction: () => triggerSimulateLlmUsageModal({orgId, onSuccess: reloadData}),
           },
           {
             key: 'deleteBillingMetricHistory',
@@ -856,10 +975,7 @@ export function CustomerDetails() {
             skipConfirmModal: true,
             visible: hasAdminDeleteBillingMetricHistory,
             onAction: () =>
-              deleteBillingMetricHistory({
-                onSuccess: reloadData,
-                organization,
-              }),
+              deleteBillingMetricHistory({onSuccess: reloadData, organization}),
           },
           {
             key: 'refundVercel',
@@ -867,11 +983,7 @@ export function CustomerDetails() {
             help: 'Send request to Vercel to initiate a refund for a given invoice.',
             skipConfirmModal: true,
             visible: subscription.isSelfServePartner && hasActiveVCFeature(organization),
-            onAction: () =>
-              refundVercelRequest({
-                onSuccess: reloadData,
-                subscription,
-              }),
+            onAction: () => refundVercelRequest({onSuccess: reloadData, subscription}),
           },
           {
             key: 'toggleConsolePlatforms',
@@ -908,28 +1020,13 @@ export function CustomerDetails() {
             },
           },
           {
-            key: 'migrateLegacySeer',
-            name: 'Migrate From Legacy Seer',
-            help: 'Migrate a user off Legacy Seer to allow them to use the seat-based Seer plan, effective immediately or at the next billing period. Applies a prorated credit for eligible annual plans. Optionally adds a 14-day Seer seat trial.',
-            disabled:
-              !hasPerformance(subscription.planDetails) ||
-              !subscription.addOns?.legacySeer?.enabled,
-            disabledReason: hasPerformance(subscription.planDetails)
-              ? 'Only available for organizations with active legacy Seer that have not yet been migrated.'
-              : 'Only available for AM1, AM2, and AM3 plans.',
-            confirmModalOpts: {
-              priority: 'danger',
-              confirmText: 'Migrate',
-              showAuditFields: false,
-              renderModalSpecificContent: deps => (
-                <MigrateLegacySeerAction
-                  orgId={orgId}
-                  subscription={subscription}
-                  {...deps}
-                />
-              ),
+            key: 'changeAgenticTriageCohort',
+            name: 'Change Agentic Triage Cohort',
+            help: 'Force the agentic triage (night shift) cohort used to gate and bill Seer agentic triage for this organization.',
+            skipConfirmModal: true,
+            onAction: () => {
+              openChangeAgenticTriageCohortModal({organization, onSuccess: reloadData});
             },
-            onAction: params => onUpdateMutation.mutate({...params}),
           },
         ]}
         sections={[
@@ -977,34 +1074,17 @@ export function CustomerDetails() {
               />
             ),
           },
+          {noPanel: true, content: <CustomerMembers orgId={orgId} />},
+          {noPanel: true, content: <CustomerProjects orgId={orgId} />},
+          {noPanel: true, content: <CustomerIntegrationDebugDetails orgId={orgId} />},
           {
             noPanel: true,
-            content: <CustomerMembers orgId={orgId} />,
+            visible: subscription.hasMigratedToBillingPlatform,
+            content: <CustomerContracts key={contractsKey} orgId={orgId} />,
           },
-          {
-            noPanel: true,
-            content: <CustomerProjects orgId={orgId} />,
-          },
-          {
-            noPanel: true,
-            content: <CustomerIntegrationDebugDetails orgId={orgId} />,
-          },
-          {
-            noPanel: true,
-            content: billingDetails,
-          },
-          {
-            noPanel: true,
-            content: <CustomerPolicies orgId={orgId} />,
-          },
-          {
-            name: 'Contract',
-            content: (
-              <Link to={`/_admin/customers/${orgId}/contract/`}>
-                View Contract Details
-              </Link>
-            ),
-          },
+          {noPanel: true, content: billingDetails},
+          {noPanel: true, content: <ManualPausesTable orgId={orgId} />},
+          {noPanel: true, content: <CustomerPolicies orgId={orgId} />},
           {
             name: 'Admin Audit Log',
             content: <CustomerAuditLog targetId={organization.id} orgSlug={orgId} />,

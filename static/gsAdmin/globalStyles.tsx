@@ -3,6 +3,8 @@ import {css, Global} from '@emotion/react';
 
 const styles = (theme: Theme) => css`
   body {
+    --legacy-table-bg: ${theme.tokens.background.primary};
+
     color: ${theme.tokens.content.primary};
     background: ${theme.tokens.background.secondary};
   }
@@ -14,7 +16,8 @@ const styles = (theme: Theme) => css`
     }
   }
 
-  .loading .loading-indicator {
+  .loading .loading-indicator,
+  .scraps-spinner .scraps-spinner-ring {
     border-color: ${theme.tokens.border.transparent.neutral.muted};
     border-left-color: ${theme.tokens.graphics.accent.vibrant};
   }

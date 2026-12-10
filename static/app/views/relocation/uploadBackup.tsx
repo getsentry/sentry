@@ -7,15 +7,15 @@ import {motion} from 'framer-motion';
 
 import {Button} from '@sentry/scraps/button';
 import {Flex} from '@sentry/scraps/layout';
+import {toast} from '@sentry/scraps/toast';
 
-import {addErrorMessage, addSuccessMessage} from 'sentry/actionCreators/indicator';
 import {Client} from 'sentry/api';
 import {t} from 'sentry/locale';
 import {getLocalities} from 'sentry/utils/cells';
 import {useApi} from 'sentry/utils/useApi';
 import {useUser} from 'sentry/utils/useUser';
-import {StepHeading} from 'sentry/views/relocation/components/stepHeading';
 
+import {StepHeading} from './components/stepHeading';
 import type {StepProps} from './types';
 
 const DEFAULT_ERROR_MSG = t(
@@ -72,12 +72,12 @@ export function UploadBackup({relocationState, onComplete}: StepProps) {
   const handleStartRelocation = async () => {
     const {orgSlugs, localityName, promoCode} = relocationState;
     if (!orgSlugs || !localityName || !file) {
-      addErrorMessage(DEFAULT_ERROR_MSG);
+      toast.error(DEFAULT_ERROR_MSG);
       return;
     }
     const locality = getLocalities().find(candidate => candidate.name === localityName);
     if (!locality) {
-      addErrorMessage(DEFAULT_ERROR_MSG);
+      toast.error(DEFAULT_ERROR_MSG);
       return;
     }
     const formData = new FormData();
@@ -94,7 +94,7 @@ export function UploadBackup({relocationState, onComplete}: StepProps) {
         data: formData,
       });
 
-      addSuccessMessage(
+      toast.success(
         t(
           "Your relocation has started - we'll email you with updates as soon as we have 'em!"
         )
@@ -102,13 +102,13 @@ export function UploadBackup({relocationState, onComplete}: StepProps) {
       onComplete(result.uuid);
     } catch (error: any) {
       if (error.status === 409) {
-        addErrorMessage(IN_PROGRESS_RELOCATION_ERROR_MSG);
+        toast.error(IN_PROGRESS_RELOCATION_ERROR_MSG);
       } else if (error.status === 429) {
-        addErrorMessage(THROTTLED_RELOCATION_ERROR_MSG);
+        toast.error(THROTTLED_RELOCATION_ERROR_MSG);
       } else if (error.status === 401) {
-        addErrorMessage(SESSION_EXPIRED_ERROR_MSG);
+        toast.error(SESSION_EXPIRED_ERROR_MSG);
       } else {
-        addErrorMessage(DEFAULT_ERROR_MSG);
+        toast.error(DEFAULT_ERROR_MSG);
       }
     }
   };
@@ -198,10 +198,10 @@ const Wrapper = styled('div')`
   box-shadow: 0 5px 10px rgba(0, 0, 0, 0.05);
   border-radius: 10px;
   width: 100%;
-  font-size: 16px;
+  font-size: ${p => p.theme.font.size.lg};
   color: ${p => p.theme.tokens.content.secondary};
   mark {
-    border-radius: 8px;
+    border-radius: ${p => p.theme.radius.lg};
     padding: ${p => p.theme.space['2xs']} ${p => p.theme.space.xs}
       ${p => p.theme.space['2xs']} ${p => p.theme.space.xs};
     background: ${p => p.theme.colors.gray100};
@@ -227,7 +227,7 @@ const FinishedWell = styled('div')`
   justify-content: center;
   margin: ${p => p.theme.space.xl} 0;
   padding: ${p => p.theme.space.xl} ${p => p.theme.space['2xl']};
-  border-radius: 3px;
+  border-radius: ${p => p.theme.radius['2xs']};
   border: 1px solid ${p => p.theme.tokens.border.primary};
   background: ${p => p.theme.tokens.background.secondary};
 `;
@@ -240,7 +240,7 @@ const UploadWell = styled('div')<{draggedOver: boolean}>`
   margin: ${p => p.theme.space.xl} 0;
   padding: ${p => p.theme.space.xl} ${p => p.theme.space['2xl']};
   height: 140px;
-  border-radius: 3px;
+  border-radius: ${p => p.theme.radius['2xs']};
   border: 1px ${props => (props.draggedOver ? 'solid' : 'dashed')}
     ${p => p.theme.tokens.border.primary};
   background: ${props =>

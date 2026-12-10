@@ -1,10 +1,11 @@
 import {Fragment} from 'react';
 import {Outlet, useMatches} from 'react-router';
 
-import {FrontendHeader} from 'sentry/views/insights/pages/frontend/frontendPageHeader';
 import {ModuleName} from 'sentry/views/insights/types';
 
-function FrontendLayout() {
+import {FrontendHeader} from './frontendPageHeader';
+
+export default function FrontendLayout() {
   const handle = useMatches().at(-1)?.handle as {module?: ModuleName} | undefined;
 
   return (
@@ -14,5 +15,3 @@ function FrontendLayout() {
     </Fragment>
   );
 }
-
-export default FrontendLayout;

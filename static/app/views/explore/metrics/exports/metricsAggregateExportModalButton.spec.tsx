@@ -12,7 +12,6 @@ import {
 } from 'sentry-test/reactTestingLibrary';
 
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
-import {MetricsAggregateExportModalButton} from 'sentry/views/explore/metrics/exports/metricsAggregateExportModalButton';
 import type {TraceMetric} from 'sentry/views/explore/metrics/metricQuery';
 import {MetricsQueryParamsProvider} from 'sentry/views/explore/metrics/metricsQueryParams';
 import {MultiMetricsQueryParamsProvider} from 'sentry/views/explore/metrics/multiMetricsQueryParams';
@@ -21,6 +20,8 @@ import {Mode} from 'sentry/views/explore/queryParams/mode';
 import {ReadableQueryParams} from 'sentry/views/explore/queryParams/readableQueryParams';
 import {VisualizeFunction} from 'sentry/views/explore/queryParams/visualize';
 
+import {MetricsAggregateExportModalButton} from './metricsAggregateExportModalButton';
+
 const mockDownloadFromHref = jest.fn();
 jest.mock('sentry/utils/downloadFromHref', () => ({
   downloadFromHref: (...args: unknown[]) => mockDownloadFromHref(...args),
@@ -28,7 +29,7 @@ jest.mock('sentry/utils/downloadFromHref', () => ({
 
 const TRACE_METRIC: TraceMetric = {name: 'llm.token_usage', type: 'distribution'};
 const SUM_AGGREGATE = 'sum(value,llm.token_usage,distribution,-)';
-const COUNT_AGGREGATE = 'count(metric.name,llm.token_usage,distribution,none)';
+const COUNT_AGGREGATE = 'count_unique(metric.name,llm.token_usage,distribution,none)';
 
 const nextPageLink =
   '<https://sentry.io/api/0/?cursor=0:100:0>; rel="next"; results="true"; cursor="0:100:0"';
@@ -101,14 +102,8 @@ describe('MetricsAggregateExportModalButton', () => {
     MockApiClient.clearMockResponses();
     jest.clearAllMocks();
     PageFiltersStore.onInitializeUrlState(
-      PageFiltersFixture({
-        datetime: {start: null, end: null, period: '24h', utc: null},
-      })
+      PageFiltersFixture({datetime: {start: null, end: null, period: '24h', utc: null}})
     );
-  });
-
-  afterEach(() => {
-    PageFiltersStore.reset();
   });
 
   it('downloads locally without a server export when all rows are loaded', async () => {

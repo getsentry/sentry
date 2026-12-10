@@ -1,11 +1,11 @@
 import datetime
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from functools import cached_property
 from typing import Any, cast
 from unittest import mock
 from unittest.mock import MagicMock, patch
 
-import orjson
+import meteorjson as orjson
 import pytest
 import responses
 from django.test import RequestFactory
@@ -59,61 +59,15 @@ class GitHubIssueBasicAllSiloTest(TestCase):
         self.install = cast(GitHubIntegration, install)
 
     @fixture(autouse=True)
-    def stub_get_jwt(self):
+    def stub_get_jwt(self) -> Iterator[None]:
         with patch.object(client, "get_jwt", return_value="jwt_token_1"):
             yield
 
     @responses.activate
-    def test_get_create_issue_config_without_group(self) -> None:
-        responses.add(
-            responses.GET,
-            "https://api.github.com/installation/repositories",
-            json={
-                "total_count": 2,
-                "repositories": [
-                    {"id": 1, "full_name": "getsentry/sentry", "name": "sentry"},
-                    {"id": 2, "full_name": "getsentry/other", "name": "other", "archived": True},
-                ],
-            },
-        )
-        responses.add(
-            responses.POST,
-            "https://api.github.com/graphql",
-            json=assignee_response("leeandher", "Lee Ander"),
-        )
-
-        responses.add(
-            responses.GET,
-            "https://api.github.com/repos/getsentry/sentry/labels",
-            json=[
-                {"name": "bug"},
-                {"name": "not-bug"},
-            ],
-        )
-
-        install = self.install
-        config = install.get_create_issue_config(None, self.user, params={})
-        [repo_field, assignee_field, label_field] = config
-        assert repo_field["name"] == "repo"
-        assert repo_field["type"] == "select"
-        assert repo_field["label"] == "GitHub Repository"
-        assert assignee_field["name"] == "assignee"
-        assert assignee_field["type"] == "select"
-        assert assignee_field["label"] == "Assignee"
-        assert assignee_field["choices"] == (
-            ("", "Unassigned"),
-            ("leeandher", "Lee Ander (@leeandher)"),
-        )
-        assert label_field["name"] == "labels"
-        assert label_field["type"] == "select"
-        assert label_field["label"] == "Labels"
-
-    @responses.activate
     def test_get_create_issue_config_prefetches_options_without_group(self) -> None:
-        with self.feature("organizations:github-issue-form-prefetch"):
-            config = self.install.get_create_issue_config(
-                None, self.user, params={"repo": "getsentry/sentry"}
-            )
+        config = self.install.get_create_issue_config(
+            None, self.user, params={"repo": "getsentry/sentry"}
+        )
 
         [repo_field, assignee_field, label_field] = config
         assert len(responses.calls) == 0
@@ -132,7 +86,7 @@ class GitHubIssueBasicAllSiloTest(TestCase):
 
 class GitHubIssueBasicTest(TestCase, PerformanceIssueTestCase, IntegratedApiTestCase):
     @cached_property
-    def request(self):
+    def request(self) -> Any:
         return RequestFactory()
 
     def setUp(self) -> None:
@@ -147,7 +101,6 @@ class GitHubIssueBasicTest(TestCase, PerformanceIssueTestCase, IntegratedApiTest
         install = self.integration.get_installation(self.organization.id)
         self.install = cast(GitHubIntegration, install)
         self.min_ago = before_now(minutes=1).isoformat()
-        self.repo = "getsentry/sentry"
 
     def _generate_pagination_responses(
         self, api_url: str, data: Sequence[Mapping[str, str]], per_page_limit: int
@@ -169,7 +122,7 @@ class GitHubIssueBasicTest(TestCase, PerformanceIssueTestCase, IntegratedApiTest
             )
 
     @fixture(autouse=True)
-    def stub_get_jwt(self):
+    def stub_get_jwt(self) -> Iterator[None]:
         with patch.object(client, "get_jwt", return_value="jwt_token_1"):
             yield
 
@@ -682,17 +635,6 @@ class GitHubIssueBasicTest(TestCase, PerformanceIssueTestCase, IntegratedApiTest
         )
 
         responses.add(
-            responses.POST,
-            "https://api.github.com/graphql",
-            json=assignee_response("MeredithAnya"),
-        )
-        responses.add(
-            responses.GET,
-            "https://api.github.com/repos/getsentry/sentry/labels",
-            json=[{"name": "bug"}, {"name": "enhancement"}],
-        )
-
-        responses.add(
             responses.GET,
             "https://api.github.com/installation/repositories",
             json={
@@ -705,28 +647,14 @@ class GitHubIssueBasicTest(TestCase, PerformanceIssueTestCase, IntegratedApiTest
         )
 
         create_config = self.install.get_create_issue_config(group=event.group, user=self.user)
-        assert create_config[0]["choices"] == [("getsentry/sentry", "sentry")]
-
-        responses.add(
-            responses.POST,
-            "https://api.github.com/graphql",
-            json=assignee_response("MeredithAnya"),
-        )
-        responses.add(
-            responses.GET,
-            "https://api.github.com/repos/getsentry/hello/labels",
-            json=[{"name": "bug"}, {"name": "enhancement"}],
-        )
+        assert create_config[0]["choices"] == []
 
         # create an issue
         data = {"params": {"repo": "getsentry/hello"}}
         create_config = self.install.get_create_issue_config(
             group=event.group, user=self.user, **data
         )
-        assert create_config[0]["choices"] == [
-            ("getsentry/hello", "hello"),
-            ("getsentry/sentry", "sentry"),
-        ]
+        assert create_config[0]["choices"] == [("getsentry/hello", "hello")]
         # link an issue
         data = {"params": {"repo": "getsentry/hello"}}
         assert event.group is not None
@@ -760,11 +688,13 @@ class GitHubIssueBasicTest(TestCase, PerformanceIssueTestCase, IntegratedApiTest
         assert issue_event.group is not None
         resp = self.install.get_link_issue_config(group=issue_event.group, **data)
         # assert comment wording for linked issue is correct
+        assert isinstance(resp[2]["default"], str)
         assert "Sentry Issue" in resp[2]["default"]
 
         # link a feedback issue
         resp = self.install.get_link_issue_config(group=feedback_issue, **data)
         # assert comment wording for linked feedback is correct
+        assert isinstance(resp[2]["default"], str)
         assert "Sentry Feedback" in resp[2]["default"]
 
         # ensure linked comment is a string
@@ -772,7 +702,7 @@ class GitHubIssueBasicTest(TestCase, PerformanceIssueTestCase, IntegratedApiTest
         assert isinstance(resp[0]["default"], str)
 
     @responses.activate
-    def after_link_issue(self):
+    def after_link_issue(self) -> None:
         responses.add(
             responses.POST,
             "https://api.github.com/repos/getsentry/sentry/issues/321/comments",
@@ -857,7 +787,8 @@ class GitHubIssueBasicTest(TestCase, PerformanceIssueTestCase, IntegratedApiTest
                 "project_issue_defaults": {str(group.project_id): {"repo": "getsentry/sentry"}}
             },
         )
-        fields = self.install.get_create_issue_config(group, self.user)
+        install = cast(GitHubIntegration, self.integration.get_installation(self.organization.id))
+        fields = install.get_create_issue_config(group, self.user)
         for field in fields:
             if field["name"] == "repo":
                 repo_field = field

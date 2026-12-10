@@ -1,4 +1,5 @@
 import type {MouseEvent} from 'react';
+import {useTheme} from '@emotion/react';
 import {IconDownload} from '@sentry/icons/download';
 
 import {Button} from '@sentry/scraps/button';
@@ -6,7 +7,8 @@ import {Button} from '@sentry/scraps/button';
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {openInstallModal} from 'sentry/views/preprod/components/installModal';
+
+import {openInstallModal} from './installModal';
 
 interface InstallAppButtonProps {
   artifactId: string;
@@ -23,6 +25,7 @@ export function InstallAppButton({
   source,
   variant = 'text',
 }: InstallAppButtonProps) {
+  const theme = useTheme();
   const organization = useOrganization();
   const handleClick = (event: MouseEvent<HTMLButtonElement>) => {
     event.preventDefault();
@@ -52,7 +55,12 @@ export function InstallAppButton({
   }
 
   return (
-    <Button onClick={handleClick} variant="link" size="sm" style={{fontWeight: 'normal'}}>
+    <Button
+      onClick={handleClick}
+      variant="link"
+      size="sm"
+      style={{fontWeight: theme.font.weight.sans.regular}}
+    >
       {t('Install')}
     </Button>
   );

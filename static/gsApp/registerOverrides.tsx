@@ -7,56 +7,57 @@ import type {OrganizationStatsProps} from 'sentry/views/organizationStats/types'
 
 import {AiConfigureSeerQuotaSidebar} from 'getsentry/components/ai/aiConfigureSeerQuotaSidebar';
 import {AiSetupDataConsent} from 'getsentry/components/ai/AiSetupDataConsent';
-import CronsBillingBanner from 'getsentry/components/crons/cronsBillingBanner';
-import {DashboardBanner} from 'getsentry/components/dashboardBanner';
-import DataConsentBanner from 'getsentry/components/dataConsentBanner';
-import DataConsentPriorityLearnMore from 'getsentry/components/dataConsentPriorityLearnMore';
-import DateRangeQueryLimitFooter from 'getsentry/components/features/dateRangeQueryLimitFooter';
+import {SeerOutOfCreditsCta} from 'getsentry/components/ai/seerOutOfCreditsCta';
+import {CronsBillingBanner} from 'getsentry/components/crons/cronsBillingBanner';
+import {DataConsentBanner} from 'getsentry/components/dataConsentBanner';
+import {DataConsentPriorityLearnMore} from 'getsentry/components/dataConsentPriorityLearnMore';
+import {DateRangeQueryLimitFooter} from 'getsentry/components/features/dateRangeQueryLimitFooter';
 import {DisabledAlertWizard} from 'getsentry/components/features/disabledAlertWizard';
 import {DisabledAuthProvider} from 'getsentry/components/features/disabledAuthProvider';
 import {DisabledCustomInboundFilters} from 'getsentry/components/features/disabledCustomInboundFilters';
 import {DisabledDataForwarding} from 'getsentry/components/features/disabledDataForwarding';
-import DisabledDateRange from 'getsentry/components/features/disabledDateRange';
+import {DisabledDateRange} from 'getsentry/components/features/disabledDateRange';
 import {DisabledDiscardGroup} from 'getsentry/components/features/disabledDiscardGroup';
 import {DisabledRateLimits} from 'getsentry/components/features/disabledRateLimits';
-import DisabledSelectorItems from 'getsentry/components/features/disabledSelectorItems';
+import {DisabledSelectorItems} from 'getsentry/components/features/disabledSelectorItems';
 import {PerformanceNewProjectPrompt} from 'getsentry/components/features/performanceNewProjectPrompt';
 import {ProjectPerformanceScoreCard} from 'getsentry/components/features/projectPerformanceScoreCard';
 import {FeedbackInit} from 'getsentry/components/feedbackInit';
 import {InviteMembersButtonCustomization} from 'getsentry/components/inviteMembersButtonCustomization';
-import LabelWithPowerIcon from 'getsentry/components/labelWithPowerIcon';
-import MemberInviteModalCustomization from 'getsentry/components/memberInviteModalCustomization';
+import {LabelWithPowerIcon} from 'getsentry/components/labelWithPowerIcon';
+import {MemberInviteModalCustomization} from 'getsentry/components/memberInviteModalCustomization';
 import {
   MetricAlertQuotaIcon,
   MetricAlertQuotaMessage,
 } from 'getsentry/components/metricAlertQuotaMessage';
 import {OrganizationHeader} from 'getsentry/components/organizationHeader';
-import QuotaExceededAlert from 'getsentry/components/performance/quotaExceededAlert';
-import PowerFeatureHovercard from 'getsentry/components/powerFeatureHovercard';
+import {QuotaExceededAlert} from 'getsentry/components/performance/quotaExceededAlert';
+import {PowerFeatureHovercard} from 'getsentry/components/powerFeatureHovercard';
 import {PrimaryNavSeerConfigReminder} from 'getsentry/components/primaryNavSeerConfigReminder';
 import {ProductSelectionAvailability} from 'getsentry/components/productSelectionAvailability';
 import {ProductUnavailableCTA} from 'getsentry/components/productUnavailableCTA';
 import {ReplayInit} from 'getsentry/components/replayInit';
+import {SignupForm} from 'getsentry/components/signupForm/signupForm';
 import {
   shouldExcludeOrg,
   SuperuserWarning,
 } from 'getsentry/components/superuser/superuserWarning';
-import TryBusinessSidebarItem from 'getsentry/components/tryBusinessSidebarItem';
+import {TryBusinessSidebarItem} from 'getsentry/components/tryBusinessSidebarItem';
 import {analyticsInitUser} from 'getsentry/overrides/analyticsInitUser';
 import {DashboardsLimitProvider} from 'getsentry/overrides/dashboardsLimit';
 import {DisabledCustomSymbolSources} from 'getsentry/overrides/disabledCustomSymbolSources';
-import DisabledMemberTooltip from 'getsentry/overrides/disabledMemberTooltip';
-import DisabledMemberView from 'getsentry/overrides/disabledMemberView';
+import {DisabledMemberTooltip} from 'getsentry/overrides/disabledMemberTooltip';
+import {DisabledMemberView} from 'getsentry/overrides/disabledMemberView';
 import {FirstPartyIntegrationAdditionalCTA} from 'getsentry/overrides/firstPartyIntegrationAdditionalCTA';
 import {FirstPartyIntegrationAlertHook} from 'getsentry/overrides/firstPartyIntegrationAlertHook';
 import {handleGuideUpdate} from 'getsentry/overrides/handleGuideUpdate';
 import {handleMonitorCreated} from 'getsentry/overrides/handleMonitorCreated';
 import {hookIntegrationFeatures} from 'getsentry/overrides/integrationFeatures';
 import {legacyOrganizationRedirectRoutes} from 'getsentry/overrides/legacyOrganizationRedirectRoutes';
-import MemberListHeader from 'getsentry/overrides/memberListHeader';
+import {MemberListHeader} from 'getsentry/overrides/memberListHeader';
 import {OrganizationMembershipSettingsForm} from 'getsentry/overrides/organizationMembershipSettingsForm';
 import {getOrgRoles} from 'getsentry/overrides/organizationRoles';
-import OrgStatsBanner from 'getsentry/overrides/orgStatsBanner';
+import {OrgStatsBanner} from 'getsentry/overrides/orgStatsBanner';
 import {OrgStatsProfilingBanner} from 'getsentry/overrides/orgStatsProfilingBanner';
 import {rootRoutes} from 'getsentry/overrides/rootRoutes';
 import {ScmGithubMultiOrgInstall} from 'getsentry/overrides/scmGithubMultiOrgInstall';
@@ -65,9 +66,9 @@ import {
   seerProjectSettingsRoutes,
 } from 'getsentry/overrides/seerSettingsRoutes';
 import {SpikeProtectionProjectSettings} from 'getsentry/overrides/spendVisibility/spikeProtectionProjectSettings';
+import {statsRoutes} from 'getsentry/overrides/statsRoutes';
 import {subscriptionSettingsRoutes} from 'getsentry/overrides/subscriptionSettingsRoutes';
 import {SuperuserAccessCategory} from 'getsentry/overrides/superuserAccessCategory';
-import TargetedOnboardingHeader from 'getsentry/overrides/targetedOnboardingHeader';
 import {useBillingNavigationConfig} from 'getsentry/overrides/useBillingNavigationConfig';
 import {useDashboardDatasetRetentionLimit} from 'getsentry/overrides/useDashboardDatasetRetentionLimit';
 import {useExperiment} from 'getsentry/overrides/useExperiment';
@@ -94,15 +95,7 @@ const DisabledDiscover2Page = lazy(
   () => import('./components/features/disabledDiscover2Page')
 );
 
-const DisabledPerformancePage = lazy(
-  () => import('./components/features/disabledPerformancePage')
-);
-
 const DisabledAlertsPage = lazy(() => import('./components/features/disabledAlertsPage'));
-
-const DisabledDashboardPage = lazy(
-  () => import('./components/features/disabledDashboardPage')
-);
 
 const EnhancedOrganizationStats = lazy(() =>
   import('getsentry/overrides/spendVisibility/enhancedIndex').then(module => ({
@@ -119,6 +112,7 @@ const GETSENTRY_OVERRIDES: Partial<Overrides> = {
    * Additional routes to be inserted into sentrys route tree
    */
   'routes:root': rootRoutes,
+  'routes:stats': statsRoutes,
   'routes:org-settings': seerSettingsRoutes,
   'routes:project-settings': seerProjectSettingsRoutes,
   'routes:legacy-organization-redirects': legacyOrganizationRedirectRoutes,
@@ -188,13 +182,6 @@ const GETSENTRY_OVERRIDES: Partial<Overrides> = {
   'member-invite-modal:customization': () => MemberInviteModalCustomization,
 
   /**
-   * Augment the targeted onboarding page with a different header
-   */
-  'onboarding:targeted-onboarding-header': ({source}: {source: string}) => (
-    <TargetedOnboardingHeader source={source} key="targeted-onboarding-header" />
-  ),
-
-  /**
    * Get list of organization roles
    */
   'member-invite-modal:organization-roles': getOrgRoles,
@@ -218,6 +205,7 @@ const GETSENTRY_OVERRIDES: Partial<Overrides> = {
 
   'component:ai-configure-seer-quota-sidebar': () => AiConfigureSeerQuotaSidebar,
   'component:ai-setup-data-consent': () => AiSetupDataConsent,
+  'component:seer-out-of-credits-cta': () => SeerOutOfCreditsCta,
   'component:seer-trial-cta': () => SeerAutomationTrial,
   'component:continuous-profiling-billing-requirement-banner': () =>
     ContinuousProfilingBillingRequirementBanner,
@@ -231,7 +219,6 @@ const GETSENTRY_OVERRIDES: Partial<Overrides> = {
   'component:disabled-member': () => DisabledMemberView,
   'component:disabled-member-tooltip': () => DisabledMemberTooltip,
   'component:disabled-custom-symbol-sources': () => DisabledCustomSymbolSources,
-  'component:dashboards-header': () => DashboardBanner,
   'component:org-stats-banner': () => OrgStatsBanner,
   'component:org-stats-profiling-banner': () => OrgStatsProfilingBanner,
   'component:enhanced-org-stats': () => LazyEnhancedOrganizationStats,
@@ -261,6 +248,7 @@ const GETSENTRY_OVERRIDES: Partial<Overrides> = {
     <LazyLoad LazyComponent={PartnershipAgreement} {...p} />
   ),
   'component:dashboards-limit-provider': () => DashboardsLimitProvider,
+  'component:signup-form': () => SignupForm,
   'component:data-consent-banner': () => DataConsentBanner,
   'component:data-consent-priority-learn-more': () => DataConsentPriorityLearnMore,
   'component:organization-membership-settings': () => OrganizationMembershipSettingsForm,
@@ -289,24 +277,12 @@ const GETSENTRY_OVERRIDES: Partial<Overrides> = {
       {typeof p.children === 'function' ? p.children(p) : p.children}
     </LazyLoad>
   ),
-  'feature-disabled:performance-page': p => (
-    <LazyLoad LazyComponent={DisabledPerformancePage} {...p}>
-      {typeof p.children === 'function' ? p.children(p) : p.children}
-    </LazyLoad>
-  ),
   'feature-disabled:alerts-page': p => (
     <LazyLoad
       LazyComponent={DisabledAlertsPage}
       organization={p.organization}
       features={p.features}
     />
-  ),
-  'feature-disabled:dashboards-sidebar-item': p =>
-    typeof p.children === 'function' ? p.children(p) : p.children,
-  'feature-disabled:dashboards-page': p => (
-    <LazyLoad LazyComponent={DisabledDashboardPage} {...p}>
-      {typeof p.children === 'function' ? p.children(p) : p.children}
-    </LazyLoad>
   ),
   'feature-disabled:alert-wizard-performance': p => (
     <DisabledAlertWizard {...p}>
@@ -320,14 +296,6 @@ const GETSENTRY_OVERRIDES: Partial<Overrides> = {
   ),
   'feature-disabled:open-discover': p => (
     <PowerFeatureHovercard features={['organizations:discover-basic']} id="open-discover">
-      {typeof p.children === 'function' ? p.children(p) : p.children}
-    </PowerFeatureHovercard>
-  ),
-  'feature-disabled:dashboards-edit': p => (
-    <PowerFeatureHovercard
-      features={['organizations:dashboards-edit']}
-      id="dashboards-edit"
-    >
       {typeof p.children === 'function' ? p.children(p) : p.children}
     </PowerFeatureHovercard>
   ),

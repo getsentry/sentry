@@ -107,6 +107,7 @@ BASE_PROJECT = {
     "hasInsightsMCP": False,
     "hasLogs": False,
     "hasTraceMetrics": False,
+    "hasAiConversations": False,
     "isInternal": False,
     "isPublic": False,
     "avatar": {"avatarType": "letter_avatar", "avatarUuid": None},
@@ -135,7 +136,6 @@ DETAILED_PROJECT = {
         "mail:subject_prefix": "",
         "sentry:relay_pii_config": None,
         "sentry:scrub_data": False,
-        "sentry:token": "e84c8c0fb1c121e988558785885f9cde",
         "sentry:resolve_age": 168,
         "sentry:grouping_config": "newstyle:2012-12-31",
         "quotas:spike-protection-disabled": False,
@@ -209,6 +209,7 @@ DETAILED_PROJECT = {
     "defaultEnvironment": "prod",
     "relayPiiConfig": None,
     "builtinSymbolSources": ["ios", "android", "chromium"],
+    "enableNativeSourceServerMapping": False,
     "dynamicSamplingBiases": [
         {"id": "boostEnvironments", "active": True},
         {"id": "boostLatestRelease", "active": True},
@@ -301,6 +302,7 @@ PROJECT_SUMMARY = {
     "hasInsightsMCP": False,
     "hasLogs": False,
     "hasTraceMetrics": False,
+    "hasAiConversations": False,
     "platform": "node-express",
     "platforms": [],
     "latestRelease": None,
@@ -371,11 +373,20 @@ ERROR_RELEASE_CUSTOM_INBOUND_FILTER = {
     "active": True,
     "dataType": "error",
     "conditions": [
-        {"type": "error_type", "value": ["TypeError"]},
-        {"type": "release", "value": ["1.*"]},
+        {"type": "error_type", "operator": "equals", "value": ["TypeError"]},
+        {"type": "error_message", "operator": "contains", "value": ["undefined"]},
+        {"type": "release", "operator": "lt", "value": ["2.0.0"]},
     ],
     "dateCreated": "2024-07-23T17:52:53.981206Z",
     "dateUpdated": "2024-07-23T17:52:53.981206Z",
+    "legacyFilter": None,
+    "notes": "Known noise from the legacy 1.x clients, tracked in INC-123.",
+    "updatedBy": {
+        "type": "user",
+        "id": "1",
+        "name": "Admin",
+        "email": "admin@example.com",
+    },
 }
 
 
@@ -534,6 +545,23 @@ class ProjectExamples:
                 {"id": "localhost", "active": False},
                 {"id": "web-crawlers", "active": True},
             ],
+            status_codes=["200"],
+            response_only=True,
+        ),
+    ]
+
+    RESOLVE_DSN = [
+        OpenApiExample(
+            "Resolve a DSN to its project",
+            value={
+                "organizationSlug": "the-interstellar-jurisdiction",
+                "projectSlug": "pump-station",
+                "projectId": "2",
+                "projectName": "Pump Station",
+                "projectPlatform": "python",
+                "keyLabel": "Default",
+                "keyId": "60120449",
+            },
             status_codes=["200"],
             response_only=True,
         ),

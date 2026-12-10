@@ -1,8 +1,9 @@
-import {useEffect} from 'react';
 import {css, useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
+import {parseAsString, useQueryStates} from 'nuqs';
 
 import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
+import {getRelativeDate} from '@sentry/scraps/relativeTime';
 
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
 import {EnvironmentPageFilter} from 'sentry/components/pageFilters/environment/environmentPageFilter';
@@ -11,7 +12,6 @@ import {
   TimeRangeSelector,
   TimeRangeSelectTrigger,
 } from 'sentry/components/timeRangeSelector';
-import {getRelativeDate} from 'sentry/components/timeSince';
 import {TourElement} from 'sentry/components/tours/components';
 import {t, tct} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
@@ -20,75 +20,61 @@ import type {Project} from 'sentry/types/project';
 import {getUtcDateString} from 'sentry/utils/dates';
 import {getPeriod} from 'sentry/utils/duration/getPeriod';
 import {getConfigForIssueType} from 'sentry/utils/issueTypeConfig';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
-import {useOrganization} from 'sentry/utils/useOrganization';
-import {useIssueDetails} from 'sentry/views/issueDetails/context';
-import {EventGraph} from 'sentry/views/issueDetails/eventGraph';
-import {EventSearch} from 'sentry/views/issueDetails/eventSearch';
-import {useEventQuery} from 'sentry/views/issueDetails/hooks/useEventQuery';
-import {IssueCronCheckTimeline} from 'sentry/views/issueDetails/issueCronCheckTimeline';
-import {
-  IssueDetailsTour,
-  IssueDetailsTourContext,
-} from 'sentry/views/issueDetails/issueDetailsTour';
-import {IssueTagsPreview} from 'sentry/views/issueDetails/issueTagsPreview';
-import {IssueUptimeCheckTimeline} from 'sentry/views/issueDetails/issueUptimeCheckTimeline';
-import {MetricIssueChart} from 'sentry/views/issueDetails/metricIssues/metricIssueChart';
-import {OccurrenceSummary} from 'sentry/views/issueDetails/occurrenceSummary';
-import {getDetectorDetails} from 'sentry/views/issueDetails/sidebar/detectorSection';
-import {ToggleSidebar} from 'sentry/views/issueDetails/sidebar/toggleSidebar';
-import {useGroupDefaultStatsPeriod} from 'sentry/views/issueDetails/useGroupDefaultStatsPeriod';
+import {pageFilterParsers} from 'sentry/utils/url/pageFilterParsers';
+
+import {useEventQuery} from './hooks/useEventQuery';
+import {MetricIssueChart} from './metricIssues/metricIssueChart';
+import {ToggleSidebar} from './sidebar/toggleSidebar';
+import {EventGraph} from './eventGraph';
+import {EventSearch} from './eventSearch';
+import {IssueCronCheckTimeline} from './issueCronCheckTimeline';
+import {IssueDetailsTour, IssueDetailsTourContext} from './issueDetailsTour';
+import {IssueTagsPreview} from './issueTagsPreview';
+import {IssueUptimeCheckTimeline} from './issueUptimeCheckTimeline';
+import {OccurrenceSummary} from './occurrenceSummary';
+import {useGroupDefaultStatsPeriod} from './useGroupDefaultStatsPeriod';
+import {useSyncDetectorDetails} from './useSyncDetectorDetails';
 import {
   getGroupReprocessingStatus,
   ReprocessingStatus,
   useEnvironmentsFromUrl,
-} from 'sentry/views/issueDetails/utils';
+} from './utils';
 
 interface EventDetailsHeaderProps {
   group: Group;
   project: Project;
   event?: Event;
+  showSidebarToggle?: boolean;
 }
 
-export function EventDetailsHeader({group, event, project}: EventDetailsHeaderProps) {
-  const organization = useOrganization();
-  const navigate = useNavigate();
-  const location = useLocation();
+export function EventDetailsHeader({
+  group,
+  event,
+  project,
+  showSidebarToggle = true,
+}: EventDetailsHeaderProps) {
+  const [{statsPeriod, start, end, utc}, setQueryParams] = useQueryStates({
+    cursor: parseAsString,
+    query: parseAsString,
+    statsPeriod: pageFilterParsers.statsPeriod,
+    start: pageFilterParsers.start,
+    end: pageFilterParsers.end,
+    utc: pageFilterParsers.utc,
+  });
   const theme = useTheme();
   const environments = useEnvironmentsFromUrl();
   const searchQuery = useEventQuery();
   const issueTypeConfig = getConfigForIssueType(group, project);
-  const {dispatch} = useIssueDetails();
   const groupReprocessingStatus = getGroupReprocessingStatus(group);
 
-  const hasSetStatsPeriod =
-    location.query.statsPeriod || location.query.start || location.query.end;
+  const hasSetStatsPeriod = statsPeriod || start || end;
   const defaultStatsPeriod = useGroupDefaultStatsPeriod(group, project);
   const shouldShowSinceFirstSeenOption = issueTypeConfig.defaultTimePeriod.sinceFirstSeen;
   const period = hasSetStatsPeriod
-    ? getPeriod({
-        start: location.query.start as string,
-        end: location.query.end as string,
-        period: location.query.statsPeriod as string,
-      })
+    ? getPeriod({start, end, period: statsPeriod})
     : defaultStatsPeriod;
 
-  useEffect(() => {
-    if (event) {
-      // Since detector details are identical across the issue but only provided at the event level,
-      // we need to persist the details in state to prevent breakage when an event is unloaded.
-      const detectorDetails = getDetectorDetails({
-        event,
-        organization,
-        project,
-      });
-      dispatch({
-        type: 'UPDATE_DETECTOR_DETAILS',
-        detectorDetails,
-      });
-    }
-  }, [event, organization, project, dispatch]);
+  useSyncDetectorDetails({event, project});
 
   const searchText = t(
     'Filter %s\u2026',
@@ -110,9 +96,7 @@ export function EventDetailsHeader({group, event, project}: EventDetailsHeaderPr
         gap="lg"
         background="secondary"
         paddingTop="lg"
-        style={{
-          paddingInline: `var(--issue-details-inset, ${theme.space['2xl']})`,
-        }}
+        style={{paddingInline: `var(--issue-details-inset, ${theme.space['2xl']})`}}
       >
         {issueTypeConfig.header.filterBar.enabled && (
           <TourElement<IssueDetailsTour>
@@ -130,10 +114,7 @@ export function EventDetailsHeader({group, event, project}: EventDetailsHeaderPr
                   <Grid
                     width="100%"
                     gap="sm"
-                    columns={{
-                      zero: '1fr',
-                      xl: 'auto minmax(100px, 1fr) auto',
-                    }}
+                    columns={{zero: '1fr', xl: 'auto minmax(100px, 1fr) auto'}}
                     rows={`minmax(${theme.form.md.height}, auto)`}
                   >
                     <Container justifySelf={{zero: 'stretch', sm: 'start'}}>
@@ -150,7 +131,7 @@ export function EventDetailsHeader({group, event, project}: EventDetailsHeaderPr
                           }
                           start={period?.start}
                           end={period?.end}
-                          utc={location.query.utc === 'true'}
+                          utc={utc === 'true'}
                           relative={period?.statsPeriod}
                           relativeOptions={props => {
                             return {
@@ -161,7 +142,10 @@ export function EventDetailsHeader({group, event, project}: EventDetailsHeaderPr
                                 ? {
                                     [defaultStatsPeriod.statsPeriod]: t(
                                       'Last %s (since first seen)',
-                                      getRelativeDate(group.firstSeen)
+                                      getRelativeDate(group.firstSeen, {
+                                        suffix: '',
+                                        prefix: '',
+                                      })
                                         .replace(/^a (?=\w+$)/, '1 ')
                                         .replace(/^an (?=\w+$)/, '1 ')
                                     ),
@@ -170,35 +154,37 @@ export function EventDetailsHeader({group, event, project}: EventDetailsHeaderPr
                               ...props.defaultOptions,
                             };
                           }}
-                          onChange={({relative, start, end, utc}) => {
-                            navigate({
-                              ...location,
-                              query: {
-                                ...location.query,
-                                cursor: undefined,
+                          onChange={change => {
+                            setQueryParams(
+                              {
+                                cursor: null,
                                 // If selecting the issue open period, remove the stats period query param
                                 statsPeriod:
-                                  relative === defaultStatsPeriod?.statsPeriod
-                                    ? undefined
-                                    : relative,
-                                start: start ? getUtcDateString(start) : undefined,
-                                end: end ? getUtcDateString(end) : undefined,
-                                utc: utc ? 'true' : undefined,
+                                  change.relative === defaultStatsPeriod?.statsPeriod
+                                    ? null
+                                    : change.relative,
+                                start: change.start
+                                  ? getUtcDateString(change.start)
+                                  : null,
+                                end: change.end ? getUtcDateString(change.end) : null,
+                                utc: change.utc ? 'true' : null,
                               },
-                            });
+                              {history: 'push'}
+                            );
                           }}
                           trigger={triggerProps => (
                             <TimeRangeSelectTrigger
                               {...triggerProps}
-                              style={{
-                                padding: `${theme.space.md} ${theme.space.lg}`,
-                              }}
+                              style={{padding: `${theme.space.md} ${theme.space.lg}`}}
                             >
                               {period === defaultStatsPeriod &&
                               !defaultStatsPeriod.isMaxRetention &&
                               shouldShowSinceFirstSeenOption
                                 ? tct('Since First Seen ([period])', {
-                                    period: getRelativeDate(group.firstSeen)
+                                    period: getRelativeDate(group.firstSeen, {
+                                      suffix: '',
+                                      prefix: '',
+                                    })
                                       .replace(/^a (?=\w+$)/, '1 ')
                                       .replace(/^an (?=\w+$)/, '1 '),
                                   })
@@ -212,13 +198,7 @@ export function EventDetailsHeader({group, event, project}: EventDetailsHeaderPr
                       <EventSearch
                         group={group}
                         handleSearch={query => {
-                          navigate(
-                            {
-                              ...location,
-                              query: {...location.query, query, cursor: undefined},
-                            },
-                            {replace: true}
-                          );
+                          setQueryParams({query, cursor: null});
                         }}
                         environments={environments}
                         query={searchQuery}
@@ -230,7 +210,7 @@ export function EventDetailsHeader({group, event, project}: EventDetailsHeaderPr
                       />
                     )}
                   </Grid>
-                  <ToggleSidebar />
+                  {showSidebarToggle && <ToggleSidebar />}
                 </Flex>
               </div>
             )}
@@ -287,9 +267,7 @@ function EnvironmentSelector({group, event, project}: EventDetailsHeaderProps) {
   const isFixedEnvironment = issueTypeConfig.header.filterBar.fixedEnvironment;
 
   const theme = useTheme();
-  const style = {
-    padding: `${theme.space.md} ${theme.space.lg}`,
-  };
+  const style = {padding: `${theme.space.md} ${theme.space.lg}`};
 
   if (isFixedEnvironment) {
     const detectorEnvironment =
@@ -322,7 +300,7 @@ const OccurrenceSummarySection = styled(OccurrenceSummary)`
 const PageErrorBoundary = styled(ErrorBoundary)`
   margin: 0;
   border: 0px solid ${p => p.theme.tokens.border.transparent.neutral.muted};
-  border-width: 0 1px 1px 0;
+  border-width: 0 ${p => p.theme.border.md} ${p => p.theme.border.md} 0;
   border-radius: 0;
   padding: ${p => p.theme.space.lg}
     var(--issue-details-inset, ${p => p.theme.space['2xl']});

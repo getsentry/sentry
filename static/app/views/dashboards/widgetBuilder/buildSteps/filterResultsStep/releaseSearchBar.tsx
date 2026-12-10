@@ -9,6 +9,7 @@ import {t} from 'sentry/locale';
 import type {PageFilters} from 'sentry/types/core';
 import type {TagCollection} from 'sentry/types/group';
 import {SavedSearchType} from 'sentry/types/group';
+import {defined} from 'sentry/utils/defined';
 import {useApi} from 'sentry/utils/useApi';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import type {
@@ -81,8 +82,7 @@ export function useReleasesSearchBarDataProvider(
   }, []);
 
   const getFilterKeys = useCallback((): TagCollection => {
-    return Object.values(SESSIONS_FILTER_TAGS).reduce((acc, key) => {
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
+    return Object.values(SESSIONS_FILTER_TAGS).reduce<TagCollection>((acc, key) => {
       acc[key] = {key, name: key};
       return acc;
     }, {});
@@ -102,7 +102,7 @@ export function useReleasesSearchBarDataProvider(
         projectIds: projectIdStrings,
         includeTransactions: true,
       }).then(
-        tagValues => tagValues.map(({value}) => value),
+        tagValues => tagValues.map(({value}) => value).filter(defined),
         () => {
           throw new Error('Unable to fetch tag values');
         }
@@ -111,9 +111,5 @@ export function useReleasesSearchBarDataProvider(
     [api, organization.slug, pageFilters.projects]
   );
 
-  return {
-    getFilterKeys,
-    getFilterKeySections,
-    getTagValues,
-  };
+  return {getFilterKeys, getFilterKeySections, getTagValues};
 }

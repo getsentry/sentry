@@ -7,16 +7,15 @@ import {parseAsInteger, parseAsString, parseAsStringEnum, useQueryStates} from '
 import {Button, ButtonBar} from '@sentry/scraps/button';
 import {InfoText} from '@sentry/scraps/info';
 import {Container, Flex} from '@sentry/scraps/layout';
-import type {TableColumnConfig} from '@sentry/scraps/table';
-import {TabList, Tabs} from '@sentry/scraps/tabs';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
+import {LinkTabs} from '@sentry/scraps/tabs';
 import {Text} from '@sentry/scraps/text';
+import {toast} from '@sentry/scraps/toast';
 
-import {addErrorMessage, addSuccessMessage} from 'sentry/actionCreators/indicator';
 import {hasEveryAccess} from 'sentry/components/acl/access';
 import {Placeholder} from 'sentry/components/placeholder';
 import {SearchBar} from 'sentry/components/searchBar';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t, tct} from 'sentry/locale';
 import type {TagValue} from 'sentry/types/group';
 import type {Organization} from 'sentry/types/organization';
@@ -31,8 +30,9 @@ import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
-import {ProjectPermissionAlert} from 'sentry/views/settings/project/projectPermissionAlert';
-import {useProjectSettingsOutlet} from 'sentry/views/settings/project/projectSettingsLayout';
+
+import {ProjectPermissionAlert} from './projectPermissionAlert';
+import {useProjectSettingsOutlet} from './projectSettingsLayout';
 
 const ENVIRONMENT_COLUMNS: TableColumnConfig[] = [
   {key: 'name', width: 'minmax(0, 1fr)'},
@@ -61,17 +61,17 @@ const ENVIRONMENTS_PER_PAGE = 100;
 
 function EnvironmentRow({children, eventCount, name}: EnvironmentRowProps) {
   return (
-    <SimpleTable.Row>
-      <SimpleTable.RowCell minHeight="45px" padding="md xl">
+    <Table.Row>
+      <Table.RowCell minHeight="45px" padding="md xl">
         {name}
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell justify="end" minHeight="45px" padding="md xl">
+      </Table.RowCell>
+      <Table.RowCell justify="end" minHeight="45px" padding="md xl">
         {eventCount ? formatAbbreviatedNumber(eventCount) : null}
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell justify="end" minHeight="45px" padding="md xl">
+      </Table.RowCell>
+      <Table.RowCell justify="end" minHeight="45px" padding="md xl">
         {children}
-      </SimpleTable.RowCell>
-    </SimpleTable.Row>
+      </Table.RowCell>
+    </Table.Row>
   );
 }
 
@@ -80,17 +80,17 @@ function EnvironmentTableSkeleton({isHidden}: {isHidden: boolean}) {
     <Fragment>
       {!isHidden && <EnvironmentRow name={t('All Environments')} />}
       {['35%', '28%', '42%', '24%'].map(width => (
-        <SimpleTable.Row key={width}>
-          <SimpleTable.RowCell minHeight="40px" padding="md xl">
+        <Table.Row key={width}>
+          <Table.RowCell minHeight="40px" padding="md xl">
             <Placeholder height="16px" width={width} />
-          </SimpleTable.RowCell>
-          <SimpleTable.RowCell justify="end" minHeight="40px" padding="md xl">
+          </Table.RowCell>
+          <Table.RowCell justify="end" minHeight="40px" padding="md xl">
             <Placeholder height="16px" width="52px" />
-          </SimpleTable.RowCell>
-          <SimpleTable.RowCell justify="end" minHeight="40px" padding="md xl">
+          </Table.RowCell>
+          <Table.RowCell justify="end" minHeight="40px" padding="md xl">
             <Placeholder height="24px" width="44px" />
-          </SimpleTable.RowCell>
-        </SimpleTable.Row>
+          </Table.RowCell>
+        </Table.Row>
       ))}
     </Fragment>
   );
@@ -141,10 +141,7 @@ export default function ProjectEnvironments() {
   const environmentsQueryOptions = apiOptions.as<ProjectEnvironment[]>()(
     '/projects/$organizationIdOrSlug/$projectIdOrSlug/environments/',
     {
-      path: {
-        organizationIdOrSlug: organization.slug,
-        projectIdOrSlug: params.projectId,
-      },
+      path: {organizationIdOrSlug: organization.slug, projectIdOrSlug: params.projectId},
       query: {visibility},
       staleTime: 0,
     }
@@ -183,17 +180,14 @@ export default function ProjectEnvironments() {
 
       queryClient.setQueryData(environmentsQueryOptions.queryKey, previous =>
         previous
-          ? {
-              ...previous,
-              json: previous.json.filter(env => env.id !== environment.id),
-            }
+          ? {...previous, json: previous.json.filter(env => env.id !== environment.id)}
           : previous
       );
 
       return {previousData};
     },
     onSuccess: (_data, {environment, shouldHide}) => {
-      addSuccessMessage(
+      toast.success(
         shouldHide
           ? t('Hidden %s', getDisplayName(environment))
           : t('Unhidden %s', getDisplayName(environment))
@@ -204,7 +198,7 @@ export default function ProjectEnvironments() {
         queryClient.setQueryData(environmentsQueryOptions.queryKey, context.previousData);
       }
 
-      addErrorMessage(
+      toast.error(
         shouldHide
           ? t('Unable to hide %s', getDisplayName(environment))
           : t('Unable to unhide %s', getDisplayName(environment))
@@ -275,22 +269,27 @@ export default function ProjectEnvironments() {
       <SentryDocumentTitle title={t('Environments')} projectSlug={params.projectId} />
       <SettingsPageHeader title={t('Manage Environments')} />
       <TabsContainer>
-        <Tabs value={isHidden ? 'hidden' : 'environments'}>
-          <TabList>
-            <TabList.Item
-              key="environments"
-              to={`/settings/${organization.slug}/projects/${params.projectId}/environments/`}
-            >
-              {t('Environments')}
-            </TabList.Item>
-            <TabList.Item
-              key="hidden"
-              to={`/settings/${organization.slug}/projects/${params.projectId}/environments/hidden/`}
-            >
-              {t('Hidden')}
-            </TabList.Item>
-          </TabList>
-        </Tabs>
+        <LinkTabs
+          aria-label={t('Project environments')}
+          value={isHidden ? 'hidden' : 'environments'}
+        >
+          {({TabList}) => (
+            <TabList>
+              <TabList.Item
+                key="environments"
+                to={`/settings/${organization.slug}/projects/${params.projectId}/environments/`}
+              >
+                {t('Environments')}
+              </TabList.Item>
+              <TabList.Item
+                key="hidden"
+                to={`/settings/${organization.slug}/projects/${params.projectId}/environments/hidden/`}
+              >
+                {t('Hidden')}
+              </TabList.Item>
+            </TabList>
+          )}
+        </LinkTabs>
       </TabsContainer>
       <ProjectPermissionAlert project={project} />
       <Flex paddingBottom="xl">
@@ -307,17 +306,17 @@ export default function ProjectEnvironments() {
         </Container>
       </Flex>
 
-      <SimpleTable
+      <Table
         columns={ENVIRONMENT_COLUMNS}
         header={
-          <SimpleTable.HeaderRow>
-            <SimpleTable.HeaderCell
+          <Table.HeaderRow>
+            <Table.HeaderCell
               sort={sort === 'name' ? direction : undefined}
               handleSortClick={() => handleSort('name')}
             >
               {isHidden ? t('Hidden') : t('Active Environments')}
-            </SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell
+            </Table.HeaderCell>
+            <Table.HeaderCell
               sort={sort === 'events' ? direction : undefined}
               handleSortClick={() => handleSort('events')}
             >
@@ -327,15 +326,15 @@ export default function ProjectEnvironments() {
               >
                 {t('Recent Error Events')}
               </InfoText>
-            </SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>{t('Action')}</SimpleTable.HeaderCell>
-          </SimpleTable.HeaderRow>
+            </Table.HeaderCell>
+            <Table.HeaderCell>{t('Action')}</Table.HeaderCell>
+          </Table.HeaderRow>
         }
       >
         {isPending ? (
           <EnvironmentTableSkeleton isHidden={isHidden} />
         ) : isError ? (
-          <SimpleTable.Error onRetry={refetch} />
+          <Table.Error onRetry={refetch} />
         ) : visibleEnvironments.length ? (
           <Fragment>
             {currentPage === 1 && !isHidden && !deferredSearchQuery && (
@@ -351,10 +350,7 @@ export default function ProjectEnvironments() {
                   size="xs"
                   disabled={!hasWriteAccess}
                   onClick={() =>
-                    toggleEnvironment.mutate({
-                      environment: env,
-                      shouldHide: !isHidden,
-                    })
+                    toggleEnvironment.mutate({environment: env, shouldHide: !isHidden})
                   }
                 >
                   {isHidden ? t('Show') : t('Hide')}
@@ -363,15 +359,15 @@ export default function ProjectEnvironments() {
             ))}
           </Fragment>
         ) : (
-          <SimpleTable.Empty>
+          <Table.Empty>
             {deferredSearchQuery
               ? t('No environments match your search.')
               : isHidden
                 ? t("You don't have any hidden environments.")
                 : t("You don't have any environments yet.")}
-          </SimpleTable.Empty>
+          </Table.Empty>
         )}
-      </SimpleTable>
+      </Table>
       {environmentCount > ENVIRONMENTS_PER_PAGE && (
         <Flex justify="end" align="center" gap="xl" margin="2xl 0 0 0">
           <Text variant="muted">

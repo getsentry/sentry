@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, MutableMapping
+from functools import cached_property
 from typing import Union
 
 from django.db.models import Q
@@ -50,9 +51,43 @@ def sort_settings_by_scope(setting: NotificationSettingOption | NotificationSett
     return 0
 
 
+def _group_by_recipient[T: (NotificationSettingOption, NotificationSettingProvider)](
+    settings: Iterable[T],
+) -> Mapping[tuple[str, int], list[T]]:
+    by_recipient: defaultdict[tuple[str, int], list[T]] = defaultdict(list)
+    for setting in settings:
+        if setting.user_id is not None:
+            by_recipient[("user_id", setting.user_id)].append(setting)
+        if setting.team_id is not None:
+            by_recipient[("team_id", setting.team_id)].append(setting)
+    return by_recipient
+
+
+def _filter_settings[T: (NotificationSettingOption, NotificationSettingProvider)](
+    settings: Iterable[T],
+    by_recipient: Mapping[tuple[str, int], list[T]],
+    kwargs: Mapping[str, object],
+) -> list[T]:
+    # Filters are applied once per recipient, so narrow to that recipient's
+    # settings first instead of scanning every recipient's settings each time.
+    candidates: Iterable[T] = settings
+    for key in ("user_id", "team_id"):
+        recipient_id = kwargs.get(key)
+        if isinstance(recipient_id, int):
+            candidates = by_recipient.get((key, recipient_id), [])
+            break
+
+    return [
+        setting
+        for setting in candidates
+        if all(getattr(setting, arg) == kwargs[arg] for arg in kwargs)
+    ]
+
+
 class NotificationController:
     _setting_options: Iterable[NotificationSettingOption] = []
     _setting_providers: Iterable[NotificationSettingProvider] = []
+    _inbox_fallback_providers: Iterable[NotificationSettingProvider] = []
 
     def __init__(
         self,
@@ -78,6 +113,14 @@ class NotificationController:
             self._setting_providers = list(
                 NotificationSettingProvider.objects.filter(query & type_filter & provider_filter)
             )
+            if self.type in (None, NotificationSettingEnum.INBOX):
+                self._inbox_fallback_providers = list(
+                    NotificationSettingProvider.objects.filter(
+                        query & provider_filter,
+                        type=NotificationSettingEnum.WORKFLOW.value,
+                        scope_type=NotificationScopeEnum.USER.value,
+                    )
+                )
         else:
             self._setting_options = []
             self._setting_providers = []
@@ -154,30 +197,32 @@ class NotificationController:
 
         return project_settings | org_settings | user_settings | team_settings
 
-    def _filter_options(
+    @cached_property
+    def _setting_options_by_recipient(
         self,
-        **kwargs,
-    ) -> list[NotificationSettingOption]:
-        return [
-            setting
-            for setting in self.get_all_setting_options
-            if all(getattr(setting, arg) == kwargs[arg] for arg in kwargs)
-        ]
+    ) -> Mapping[tuple[str, int], list[NotificationSettingOption]]:
+        return _group_by_recipient(self.get_all_setting_options)
 
-    def _filter_providers(
+    @cached_property
+    def _setting_providers_by_recipient(
         self,
-        **kwargs,
-    ) -> list[NotificationSettingProvider]:
-        return [
-            setting
-            for setting in self.get_all_setting_providers
-            if all(getattr(setting, arg) == kwargs[arg] for arg in kwargs)
-        ]
+    ) -> Mapping[tuple[str, int], list[NotificationSettingProvider]]:
+        return _group_by_recipient(self.get_all_setting_providers)
+
+    def _filter_options(self, **kwargs: object) -> list[NotificationSettingOption]:
+        return _filter_settings(
+            self.get_all_setting_options, self._setting_options_by_recipient, kwargs
+        )
+
+    def _filter_providers(self, **kwargs: object) -> list[NotificationSettingProvider]:
+        return _filter_settings(
+            self.get_all_setting_providers, self._setting_providers_by_recipient, kwargs
+        )
 
     def _get_layered_setting_options(
         self,
         project_id: int | None = None,
-        **kwargs,
+        **kwargs: object,
     ) -> MutableMapping[
         Recipient, MutableMapping[NotificationSettingEnum, NotificationSettingsOptionEnum]
     ]:
@@ -234,7 +279,7 @@ class NotificationController:
     def _get_layered_setting_providers(
         self,
         project_id: int | None = None,
-        **kwargs,
+        **kwargs: object,
     ) -> MutableMapping[
         Recipient,
         MutableMapping[
@@ -264,6 +309,17 @@ class NotificationController:
             )
         )
 
+        # Until a user picks Inbox delivery methods, Inbox uses their issue workflow choice, so
+        # turning on Inbox doesn't notify them somewhere they turned off.
+        inbox_fallback_by_user: defaultdict[int, dict[str, NotificationSettingsOptionEnum]] = (
+            defaultdict(dict)
+        )
+        for setting in self._inbox_fallback_providers:
+            if setting.user_id is not None:
+                inbox_fallback_by_user[setting.user_id][setting.provider] = (
+                    NotificationSettingsOptionEnum(setting.value)
+                )
+
         for recipient in self.recipients:
             # get the settings for this user/team
             filter_kwargs = kwargs.copy()
@@ -290,6 +346,8 @@ class NotificationController:
                     ExternalProviderEnum(setting.provider).value
                 ] = NotificationSettingsOptionEnum(setting.value)
 
+            inbox_fallback = inbox_fallback_by_user.get(recipient.id, {})
+
             # if we have no settings for this user, use the defaults
             for type in NotificationSettingEnum:
                 for provider_str in PERSONAL_NOTIFICATION_PROVIDERS:
@@ -299,6 +357,12 @@ class NotificationController:
                             most_specific_recipient_providers[type][provider_str] = (
                                 NotificationSettingsOptionEnum.NEVER
                             )
+                        elif (
+                            type == NotificationSettingEnum.INBOX and provider_str in inbox_fallback
+                        ):
+                            most_specific_recipient_providers[type][provider_str] = inbox_fallback[
+                                provider_str
+                            ]
                         else:
                             most_specific_recipient_providers[type][provider_str] = (
                                 get_default_for_provider(type, provider)

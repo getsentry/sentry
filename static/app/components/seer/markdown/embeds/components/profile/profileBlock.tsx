@@ -1,13 +1,12 @@
 import {useMemo, useState, type ReactNode} from 'react';
 import {IconProfiling} from '@sentry/icons/profiling';
 import {useQuery} from '@tanstack/react-query';
-import queryString from 'query-string';
 
+import {DateTime} from '@sentry/scraps/dateTime';
 import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {SegmentedControl} from '@sentry/scraps/segmentedControl';
 import {Text} from '@sentry/scraps/text';
 
-import {DateTime} from 'sentry/components/dateTime';
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {FlamegraphPreview} from 'sentry/components/profiling/flamegraph/flamegraphPreview';
@@ -30,6 +29,7 @@ import {generateProfileFlamechartRoute} from 'sentry/utils/profiling/routes';
 import {Rect} from 'sentry/utils/profiling/speedscope';
 import {formatTo} from 'sentry/utils/profiling/units/units';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
+import * as qs from 'sentry/utils/url/qs';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 /**
@@ -145,6 +145,7 @@ function MetadataItem({label, children}: {children: ReactNode; label: string}) {
   );
 }
 
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
 export default function ProfileBlock({projectSlug, profileId}: EmbedOutput<'profile'>) {
   const organization = useOrganization();
   // Local to the embed on purpose: toggling the view must not touch the host
@@ -153,11 +154,7 @@ export default function ProfileBlock({projectSlug, profileId}: EmbedOutput<'prof
   const [canvasView, setCanvasView] = useState<CanvasView<FlamegraphModel> | null>(null);
 
   const {data, isError, isPending} = useQuery({
-    ...profileApiOptions({
-      organizationSlug: organization.slug,
-      projectSlug,
-      profileId,
-    }),
+    ...profileApiOptions({organizationSlug: organization.slug, projectSlug, profileId}),
     retry: false,
   });
 
@@ -213,7 +210,7 @@ export default function ProfileBlock({projectSlug, profileId}: EmbedOutput<'prof
         }
       : undefined;
 
-    return queryString.stringifyUrl({
+    return qs.stringifyUrl({
       url: normalizeUrl(
         generateProfileFlamechartRoute({organization, projectSlug, profileId})
       ),

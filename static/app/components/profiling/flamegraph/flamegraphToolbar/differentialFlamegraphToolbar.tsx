@@ -1,14 +1,13 @@
-import styled from '@emotion/styled';
-
 import {Button} from '@sentry/scraps/button';
+import {Flex} from '@sentry/scraps/layout';
 
-import {DifferentialFlamegraphNegationSwitch} from 'sentry/components/profiling/flamegraph/flamegraphToolbar/differentialFlamegraphNegationSwitch';
-import {FlamegraphSearch} from 'sentry/components/profiling/flamegraph/flamegraphToolbar/flamegraphSearch';
 import {t} from 'sentry/locale';
 import type {CanvasPoolManager} from 'sentry/utils/profiling/canvasScheduler';
 import type {DifferentialFlamegraph} from 'sentry/utils/profiling/differentialFlamegraph';
 
+import {DifferentialFlamegraphNegationSwitch} from './differentialFlamegraphNegationSwitch';
 import {DifferentialFlamegraphSettingsButton} from './differentialFlamegraphSettingsButton';
+import {FlamegraphSearch} from './flamegraphSearch';
 
 const EMPTY_SPANS: any = [];
 
@@ -26,7 +25,13 @@ export function DifferentialFlamegraphToolbar(props: DifferentialFlamegraphProps
   };
 
   return (
-    <DifferentialFlamegraphToolbarContainer>
+    <Flex
+      justify="between"
+      align="center"
+      gap="md"
+      padding="md"
+      borderBottomColor="primary"
+    >
       <DifferentialFlamegraphNegationSwitch
         onNegatedChange={props.onNegatedChange}
         negated={props.negated}
@@ -43,15 +48,6 @@ export function DifferentialFlamegraphToolbar(props: DifferentialFlamegraphProps
         frameFilter={props.frameFilter}
         onFrameFilterChange={props.onFrameFilterChange}
       />
-    </DifferentialFlamegraphToolbarContainer>
+    </Flex>
   );
 }
-
-const DifferentialFlamegraphToolbarContainer = styled('div')`
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: ${p => p.theme.space.md};
-  gap: ${p => p.theme.space.md};
-  border-bottom: 1px solid ${p => p.theme.tokens.border.primary};
-`;

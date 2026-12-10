@@ -5,12 +5,13 @@ import {InfoText} from '@sentry/scraps/info';
 import {Flex} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 
-import {FeedbackItemUsername} from 'sentry/components/feedback/feedbackItem/feedbackItemUsername';
-import {FeedbackTimestampsTooltip} from 'sentry/components/feedback/feedbackItem/feedbackTimestampsTooltip';
 import {TimeSince} from 'sentry/components/timeSince';
 import {t, tct} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
 import type {FeedbackIssue} from 'sentry/utils/feedback/types';
+
+import {FeedbackItemUsername} from './feedbackItemUsername';
+import {FeedbackTimestampsTooltip} from './feedbackTimestampsTooltip';
 
 interface Props {
   eventData: Event | undefined;
@@ -33,7 +34,7 @@ export function MessageTitle({feedbackItem, eventData}: Props) {
                 'This feedback was automatically marked as spam. Learn more by [link:reading our docs.]',
                 {
                   link: (
-                    <ExternalLink href="https://docs.sentry.io/product/user-feedback/#spam-detection-for-user-feedback" />
+                    <ExternalLink href="https://docs.sentry.io/product/user-feedback/#spam-detection-for-feedback" />
                   ),
                 }
               )}

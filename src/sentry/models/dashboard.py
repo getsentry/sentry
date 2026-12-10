@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from typing import Any, ClassVar
 
 import sentry_sdk
@@ -13,6 +14,7 @@ from sentry.backup.scopes import RelocationScope
 from sentry.constants import ALL_ACCESS_PROJECT_ID
 from sentry.db.models import FlexibleForeignKey, Model, cell_silo_model, sane_repr
 from sentry.db.models.base import DefaultFieldsModel
+from sentry.db.models.creator_reference import CreatorReferenceModel, single_creator_constraint
 from sentry.db.models.fields.bounded import BoundedBigIntegerField, BoundedPositiveIntegerField
 from sentry.db.models.fields.hybrid_cloud_foreign_key import HybridCloudForeignKey
 from sentry.db.models.fields.jsonfield import JSONField
@@ -71,11 +73,11 @@ class DashboardFavoriteUserManager(BaseManager["DashboardFavoriteUser"]):
         """
         return self.filter(
             organization=organization, user_id=user_id, dashboard=dashboard, favorited=True
-        ).first()
+        ).first()  # noqa: S035
 
     def reorder_favorite_dashboards(
         self, organization: Organization, user_id: int, new_dashboard_positions: list[int]
-    ):
+    ) -> None:
         """
         Reorders the positions of favorited dashboards for a user in an organization.
         Does NOT add or remove favorited dashboards. Also normalizes the positions
@@ -173,7 +175,7 @@ class DashboardFavoriteUserManager(BaseManager["DashboardFavoriteUser"]):
                     dashboard=dashboard,
                 )
                 .select_for_update()
-                .first()
+                .first()  # noqa: S035
             )
 
             if existing and existing.favorited:
@@ -219,7 +221,7 @@ class DashboardFavoriteUserManager(BaseManager["DashboardFavoriteUser"]):
                     dashboard=dashboard,
                 )
                 .select_for_update()
-                .first()
+                .first()  # noqa: S035
             )
 
             if existing and existing.favorited:
@@ -359,8 +361,15 @@ class DashboardLastVisited(DefaultFieldsModel):
         ]
 
 
+def _query_priority_choices() -> list[tuple[int, str]]:
+    # need to avoid a circular import
+    from sentry.search.eap.constants import QueryPriorities
+
+    return QueryPriorities.as_choices()
+
+
 @cell_silo_model
-class Dashboard(Model):
+class Dashboard(CreatorReferenceModel, Model):
     """
     A dashboard.
     """
@@ -368,9 +377,6 @@ class Dashboard(Model):
     __relocation_scope__ = RelocationScope.Organization
 
     title = models.CharField(max_length=255)
-    # SET_NULL: org dashboards must survive creator deletion. CASCADE previously wiped
-    # every dashboard attributed to an internal-integration proxy user when that app was deleted.
-    created_by_id = HybridCloudForeignKey("sentry.User", null=True, on_delete="SET_NULL")
     organization = FlexibleForeignKey("sentry.Organization")
     date_added = models.DateTimeField(default=timezone.now)
     visits = BoundedBigIntegerField(null=True, default=1)
@@ -378,6 +384,8 @@ class Dashboard(Model):
     projects = models.ManyToManyField("sentry.Project", through=DashboardProject)
     filters: models.Field[dict[str, Any] | None, dict[str, Any] | None] = JSONField(null=True)
     prebuilt_id = BoundedPositiveIntegerField(null=True, db_default=None)
+    # defaults to normal if its null
+    query_priority = BoundedPositiveIntegerField(choices=_query_priority_choices, null=True)
 
     MAX_WIDGETS = 30
 
@@ -401,12 +409,13 @@ class Dashboard(Model):
                 condition=Q(prebuilt_id__isnull=True) | Q(created_by_id__isnull=True),
                 name="sentry_dashboard_prebuilt_null_created_by",
             ),
+            single_creator_constraint("sentry_dashboard_single_creator"),
         ]
 
     __repr__ = sane_repr("organization", "title")
 
     @property
-    def favorited_by(self):
+    def favorited_by(self) -> Iterable[int]:
         """
         @deprecated Use the DashboardFavoriteUser object manager instead.
         """
@@ -416,7 +425,7 @@ class Dashboard(Model):
         return user_ids
 
     @favorited_by.setter
-    def favorited_by(self, user_ids):
+    def favorited_by(self, user_ids: Iterable[int]) -> None:
         """
         @deprecated Use the DashboardFavoriteUser object manager instead.
         """
@@ -435,7 +444,7 @@ class Dashboard(Model):
             users_to_refavorite = new_user_ids & existing_user_ids
 
             for user_id in users_to_refavorite:
-                fav = existing_favorites.filter(user_id=user_id, favorited=False).first()
+                fav = existing_favorites.filter(user_id=user_id, favorited=False).first()  # noqa: S035
                 if fav:
                     last_position = DashboardFavoriteUser.objects.get_last_position(
                         self.organization, user_id
@@ -545,9 +554,11 @@ class DashboardRevision(DefaultFieldsModel):
         Create a revision snapshot for the given dashboard and prune any revisions
         beyond the retention limit. Must be called inside a transaction.atomic block.
         """
+        from sentry.auth.principal import acting_user_id  # circular import
+
         revision = cls.objects.create(
             dashboard=dashboard,
-            created_by_id=user.id if user.is_authenticated else None,
+            created_by_id=acting_user_id(user),
             title=dashboard.title,
             source=source,
             snapshot=snapshot,

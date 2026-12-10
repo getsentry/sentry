@@ -5,10 +5,10 @@ import {ExternalLink, Link} from '@sentry/scraps/link';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {tct} from 'sentry/locale';
 import type {Project} from 'sentry/types/project';
+import {makeProjectsPathname} from 'sentry/utils/url/projectPathnames';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useOutdatedSDKProjects} from 'sentry/views/insights/database/queries/useOutdatedSDKProjects';
 import {MODULE_DOC_LINK} from 'sentry/views/insights/database/settings';
-import {makeProjectsPathname} from 'sentry/views/projects/pathname';
 
 interface Props {
   Wrapper?: React.ComponentType<any>;
@@ -48,9 +48,7 @@ export function NoDataMessage({Wrapper = DivWrapper, isDataAvailable}: Props) {
       {!isDataAvailable &&
         tct(
           'No queries found. Try updating your filters, or learn more about performance monitoring for queries in our [documentation:documentation].',
-          {
-            documentation: <ExternalLink href={MODULE_DOC_LINK} />,
-          }
+          {documentation: <ExternalLink href={MODULE_DOC_LINK} />}
         )}{' '}
       {outdatedProjects.length > 0 &&
         tct('You may be missing data due to outdated SDKs: [projectList].', {
@@ -75,12 +73,7 @@ function ProjectList({projects}: ProjectListProps) {
       {visibleProjects.slice(0, MAX_LISTED_PROJECTS).map((project, projectIndex) => {
         return (
           <span key={project.id}>
-            <Link
-              to={makeProjectsPathname({
-                path: `/${project.slug}/`,
-                organization,
-              })}
-            >
+            <Link to={makeProjectsPathname({path: `/${project.slug}/`, organization})}>
               {project.name}
             </Link>
             {projectIndex < visibleProjects.length - 1 && ', '}
@@ -88,9 +81,7 @@ function ProjectList({projects}: ProjectListProps) {
         );
       })}
       {hasMoreProjectsThanVisible &&
-        tct(' and [count] more.', {
-          count: projects.length - MAX_LISTED_PROJECTS,
-        })}{' '}
+        tct(' and [count] more.', {count: projects.length - MAX_LISTED_PROJECTS})}{' '}
     </Fragment>
   );
 }

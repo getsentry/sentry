@@ -21,7 +21,7 @@ from dataclasses import asdict
 from datetime import datetime, timedelta
 from typing import Any
 
-import orjson
+import meteorjson as orjson
 from django.conf import settings
 from django.core.cache import cache
 from django.db import IntegrityError, router, transaction
@@ -207,8 +207,7 @@ def handle_attribution(
         _write_author_attribution(
             pr, github_user, pr_url=pr_url, group_ids=group_ids, run_id=seer_run_id
         )
-    if features.has("organizations:mcp-issue-view-attribution", organization):
-        _write_mcp_attribution(pr)
+    _write_mcp_attribution(pr)
     # Checked on open and re-checked on close, mirroring the SENTRY_APP author
     # attribution above — the same out-of-order/missed-webhook concern applies,
     # and record_attribution_signal is idempotent against the repeat check.
@@ -1518,8 +1517,8 @@ def _apply_activity_into_doc(
 ) -> None:
     """Apply one processed event to the PR's activity document, under a row lock.
 
-    ``get_or_create`` the 1:1 row (race-safe on its unique constraint), then lock
-    it and run the pure reducer, so concurrent webhook processors for one PR
+    ``get_or_create`` the 1:1 row under ``select_for_update`` (race-safe on its unique
+    constraint), then run the pure reducer, so concurrent webhook processors for one PR
     serialize on the document. The reducer can't be expressed as an atomic JSONB
     update, so the lock is required. ``date_updated`` is bumped on every fold so
     retention keys off last-write, not creation.
@@ -1532,8 +1531,7 @@ def _apply_activity_into_doc(
     no-op, exactly like the legacy row insert it replaces.
     """
     with transaction.atomic(using=router.db_for_write(PullRequestActivityLog)):
-        PullRequestActivityLog.objects.get_or_create(pull_request=pr)
-        log = PullRequestActivityLog.objects.select_for_update().get(pull_request=pr)
+        log, _ = PullRequestActivityLog.objects.select_for_update().get_or_create(pull_request=pr)
         doc = log.data if log.data.get("version") else new_document()
         apply_activity(
             doc,

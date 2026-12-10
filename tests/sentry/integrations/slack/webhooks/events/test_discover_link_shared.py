@@ -1,9 +1,10 @@
 import re
+from collections.abc import Iterator
 from typing import Any
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, patch
 from urllib.parse import parse_qsl
 
-import orjson
+import meteorjson as orjson
 import pytest
 import responses
 from slack_sdk.web import SlackResponse
@@ -34,7 +35,7 @@ LINK_SHARED_EVENT_NO_CHANNEL_NAME: dict[str, Any] = {
 
 class DiscoverLinkSharedEvent(BaseEventTest):
     @pytest.fixture(autouse=True)
-    def mock_chat_postEphemeral(self):
+    def mock_chat_postEphemeral(self) -> Iterator[None]:
         with patch(
             "slack_sdk.web.client.WebClient.chat_postEphemeral",
             return_value=SlackResponse(
@@ -50,7 +51,7 @@ class DiscoverLinkSharedEvent(BaseEventTest):
             yield
 
     @pytest.fixture(autouse=True)
-    def mock_chat_unfurl(self):
+    def mock_chat_unfurl(self) -> Iterator[None]:
         with patch(
             "slack_sdk.web.client.WebClient.chat_unfurl",
             return_value=SlackResponse(
@@ -87,7 +88,7 @@ class DiscoverLinkSharedEvent(BaseEventTest):
             )
         },
     )
-    def share_discover_links(self, mock_match_link, mock_):
+    def share_discover_links(self, mock_match_link: MagicMock, mock_: MagicMock) -> dict[str, Any]:
         responses.add(responses.POST, "https://slack.com/api/chat.postEphemeral", json={"ok": True})
         responses.add(responses.POST, "https://slack.com/api/chat.unfurl", json={"ok": True})
 
@@ -118,7 +119,9 @@ class DiscoverLinkSharedEvent(BaseEventTest):
             )
         },
     )
-    def share_discover_links_sdk(self, mock_match_link, mock_):
+    def share_discover_links_sdk(
+        self, mock_match_link: MagicMock, mock_: MagicMock
+    ) -> dict[str, Any]:
         resp = self.post_webhook(event_data=LINK_SHARED_EVENT)
         assert resp.status_code == 200, resp.content
 
@@ -145,7 +148,9 @@ class DiscoverLinkSharedEvent(BaseEventTest):
             )
         },
     )
-    def share_discover_links_ephermeral_sdk(self, mock_match_link, mock_):
+    def share_discover_links_ephermeral_sdk(
+        self, mock_match_link: MagicMock, mock_: MagicMock
+    ) -> dict[str, Any]:
         resp = self.post_webhook(event_data=LINK_SHARED_EVENT)
         assert resp.status_code == 200, resp.content
 
@@ -163,6 +168,39 @@ class DiscoverLinkSharedEvent(BaseEventTest):
         assert blocks[1]["type"] == "actions"
         assert len(blocks[1]["elements"]) == 2
         assert [button["text"]["text"] for button in blocks[1]["elements"]] == ["Link", "Cancel"]
+
+    @patch(
+        "sentry.integrations.slack.webhooks.event.match_link",
+        return_value=(LinkType.DISCOVER, {"arg1": "value1"}),
+    )
+    @patch("sentry.integrations.slack.requests.event.has_discover_links", return_value=True)
+    def test_share_discover_links_unlinked_user_composer(self, *mocks: MagicMock) -> None:
+        with self.feature("organizations:discover-basic"):
+            self.post_webhook(event_data={**LINK_SHARED_EVENT, "source": "composer"})
+
+        # Composer previews can't take an ephemeral; we prompt once the message is posted.
+        assert self.mock_post.call_count == 0
+
+    @patch(
+        "sentry.integrations.slack.webhooks.event.match_link",
+        side_effect=[
+            (LinkType.DISCOVER, {"arg1": "value1"}),
+            (LinkType.ISSUES, {"issue_id": 1}),
+            (LinkType.DISCOVER, {"arg2": "value2"}),
+        ],
+    )
+    @patch("sentry.integrations.slack.requests.event.has_discover_links", return_value=True)
+    @patch(
+        "sentry.integrations.slack.webhooks.event.link_handlers",
+        {LinkType.ISSUES: Handler([], make_type_coercer({}), Mock(return_value={"issue": "u"}))},
+    )
+    def test_share_mixed_links_unlinked_user(self, *mocks: MagicMock) -> None:
+        with self.feature("organizations:discover-basic"):
+            self.post_webhook(event_data=LINK_SHARED_EVENT)
+
+        # One prompt for both discover links, and the issue link still unfurls.
+        assert self.mock_post.call_count == 1
+        assert self.mock_unfurl.call_args[1]["unfurls"] == {"issue": "u"}
 
     @responses.activate
     def test_share_discover_links_unlinked_user_no_channel(self) -> None:

@@ -5,24 +5,22 @@ import {mergeProps} from '@react-aria/utils';
 import type {ListState} from '@react-stately/list';
 import type {Node} from '@react-types/shared';
 
-import InteractionStateLayer from 'sentry/components/interactionStateLayer';
+import {InteractionStateLayer} from 'sentry/components/interactionStateLayer';
 import {
   useSearchQueryBuilderConfig,
   useSearchQueryBuilderState,
 } from 'sentry/components/searchQueryBuilder/context';
-import {
-  AggregateKeyVisual,
-  Parameters,
-} from 'sentry/components/searchQueryBuilder/tokens/filter/aggregateKeyVisual';
-import {SearchQueryBuilderParametersCombobox} from 'sentry/components/searchQueryBuilder/tokens/filter/parametersCombobox';
-import {UnstyledButton} from 'sentry/components/searchQueryBuilder/tokens/filter/unstyledButton';
-import {useFilterButtonProps} from 'sentry/components/searchQueryBuilder/tokens/filter/useFilterButtonProps';
 import type {
   AggregateFilter,
   ParseResultToken,
 } from 'sentry/components/searchSyntax/parser';
 import {getKeyLabel} from 'sentry/components/searchSyntax/utils';
 import {t} from 'sentry/locale';
+
+import {AggregateKeyVisual, Parameters} from './aggregateKeyVisual';
+import {SearchQueryBuilderParametersCombobox} from './parametersCombobox';
+import {UnstyledButton} from './unstyledButton';
+import {useFilterButtonProps} from './useFilterButtonProps';
 
 type AggregateKeyProps = {
   filterRef: React.RefObject<HTMLDivElement | null>;
@@ -130,7 +128,7 @@ const KeyButton = styled(UnstyledButton)`
   height: 100%;
   border-left: 1px solid transparent;
   border-right: 1px solid transparent;
-  border-radius: 3px 0 0 3px;
+  border-radius: ${p => p.theme.radius['2xs']} 0 0 ${p => p.theme.radius['2xs']};
 
   :focus {
     background-color: ${p => p.theme.colors.gray100};

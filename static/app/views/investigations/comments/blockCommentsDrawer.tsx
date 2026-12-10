@@ -18,19 +18,15 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {useUser} from 'sentry/utils/useUser';
 import {
   getInvestigationDetailQueryOptions,
+  INVESTIGATION_COMMENTS_PAGE_SIZE,
   investigationCommentsQueryOptions,
 } from 'sentry/views/investigations/api';
-import {CommentActions} from 'sentry/views/investigations/comments/commentActions';
-import {
-  CommentComposer,
-  EditCommentForm,
-} from 'sentry/views/investigations/comments/commentComposer';
-import {
-  COMMENTS_DRAWER_PARSERS,
-  isCommentEdited,
-} from 'sentry/views/investigations/comments/utils';
-import {getBlockDisplayTitle} from 'sentry/views/investigations/detail/cell';
+import {getBlockDisplayTitle} from 'sentry/views/investigations/detail/block';
 import type {InvestigationComment} from 'sentry/views/investigations/types';
+
+import {CommentActions} from './commentActions';
+import {CommentComposer, EditCommentForm} from './commentComposer';
+import {COMMENTS_DRAWER_PARSERS, isCommentEdited} from './utils';
 
 export function BlockCommentsDrawer({investigationId}: {investigationId: string}) {
   const [{commentsBlock: blockId, comment: highlightedId}] = useQueryStates(
@@ -68,14 +64,14 @@ function BlockThread({
       investigationId,
       blockId,
     }),
-    refetchInterval: 10_000,
+    refetchInterval: investigation?.status === 'archived' ? false : 10_000,
     select: selectJsonWithHeaders,
   });
 
   const block = investigation?.blocks?.find(b => b.id === blockId);
   const blockMissing = !!investigation && !block;
   const readOnly = investigation?.status === 'archived';
-  const comments = data ? [...data.json].reverse() : [];
+  const comments = data ? data.json.toReversed() : [];
   const hasOlder = parseLinkHeader(data?.headers.Link ?? null).next?.results === true;
 
   // Open at the newest comment, then follow only your own new comments, so
@@ -132,7 +128,10 @@ function BlockThread({
               {hasOlder ? (
                 <Container as="li">
                   <Text variant="muted" size="sm">
-                    {t('Showing the latest 100 comments.')}
+                    {t(
+                      'Showing the latest %s comments.',
+                      INVESTIGATION_COMMENTS_PAGE_SIZE
+                    )}
                   </Text>
                 </Container>
               ) : null}
@@ -143,13 +142,13 @@ function BlockThread({
                   investigationId={investigationId}
                   highlighted={comment.id === highlightedId}
                   readOnly={readOnly}
-                  onDeleted={() => inputRef.current?.focus()}
+                  getFocusTargetAfterDelete={() => inputRef.current}
                 />
               ))}
             </Stack>
           )}
           {readOnly || blockMissing ? null : (
-            <Container ref={composerRef} paddingTop="lg" borderTop="primary">
+            <Container ref={composerRef} paddingTop="lg" borderTopColor="primary">
               <CommentComposer
                 key={blockId}
                 investigationId={investigationId}
@@ -170,12 +169,12 @@ function ThreadComment({
   investigationId,
   highlighted,
   readOnly,
-  onDeleted,
+  getFocusTargetAfterDelete,
 }: {
   comment: InvestigationComment;
+  getFocusTargetAfterDelete: () => HTMLElement | null | undefined;
   highlighted: boolean;
   investigationId: string;
-  onDeleted: () => void;
   readOnly: boolean;
 }) {
   const ref = useRef<HTMLLIElement>(null);
@@ -224,7 +223,7 @@ function ThreadComment({
               investigationId={investigationId}
               editing={editing}
               onEdit={() => setEditing(true)}
-              onDeleted={onDeleted}
+              getFocusTargetAfterDelete={getFocusTargetAfterDelete}
               triggerRef={actionsRef}
             />
           </Flex>

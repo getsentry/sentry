@@ -2,7 +2,7 @@ import {createRef} from 'react';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {ThemeFixture} from 'sentry-fixture/theme';
 
-import {render, screen} from 'sentry-test/reactTestingLibrary';
+import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
 import type {RepoPRState} from 'sentry/views/seerExplorer/types';
 
@@ -27,40 +27,69 @@ function makeProps(
   overrides: Partial<React.ComponentProps<typeof InputSection>> = {}
 ): React.ComponentProps<typeof InputSection> {
   return {
-    blocks: [],
     composerRef: createRef(),
     enabled: true,
     inputValue: {text: '', mentions: []},
-    onCreatePR: jest.fn(),
     onInputChange: jest.fn(),
     onInputClick: jest.fn(),
     onInterrupt: jest.fn(),
     onKeyDown: jest.fn(),
-    onPRWidgetClick: jest.fn(),
     onSend: jest.fn(),
-    prWidgetButtonRef: createRef(),
     repoPRStates: REPO_PR_STATES,
     ...overrides,
   };
 }
 
 describe('InputSection', () => {
+  it('focuses the composer when clicking empty toolbar space', async () => {
+    const composerRef = createRef<HTMLDivElement>();
+    render(
+      <InputSection
+        {...makeProps({composerRef, onInputClick: () => composerRef.current?.focus()})}
+      />
+    );
+
+    await userEvent.click(screen.getByTestId('seer-composer-toolbar'));
+
+    expect(screen.getByRole('combobox', {name: 'Ask Seer a question'})).toHaveFocus();
+  });
+
+  it('moves keyboard focus from the composer to the first toolbar button', async () => {
+    render(
+      <InputSection
+        {...makeProps({leadingToolbarItems: <button type="button">Commands</button>})}
+      />
+    );
+
+    await userEvent.click(screen.getByRole('combobox', {name: 'Ask Seer a question'}));
+    await userEvent.tab();
+
+    expect(screen.getByRole('button', {name: 'Commands'})).toHaveFocus();
+  });
+
+  it('does not focus the composer when clicking a toolbar control', async () => {
+    const onInputClick = jest.fn();
+    const onSend = jest.fn();
+    render(<InputSection {...makeProps({onInputClick, onSend, canSendMessage: true})} />);
+
+    await userEvent.click(screen.getByRole('button', {name: 'Send message'}));
+
+    expect(onSend).toHaveBeenCalledTimes(1);
+    expect(onInputClick).not.toHaveBeenCalled();
+  });
+
   it('styles the interrupted placeholder with the warning color', () => {
     render(
       <InputSection
-        blocks={[]}
         composerRef={createRef()}
         enabled
         inputValue={{text: '', mentions: []}}
         interruptState="completed"
-        onCreatePR={jest.fn()}
         onInputChange={jest.fn()}
         onInputClick={jest.fn()}
         onInterrupt={jest.fn()}
         onKeyDown={jest.fn()}
-        onPRWidgetClick={jest.fn()}
         onSend={jest.fn()}
-        prWidgetButtonRef={createRef()}
         repoPRStates={{}}
       />
     );
@@ -83,6 +112,39 @@ describe('InputSection', () => {
     expect(placeholderRules.at(-1)?.style.color).toBe(expectedStyle.color);
   });
 
+  it('shows toolbar items between the composer and the send button', () => {
+    render(<InputSection {...makeProps({toolbarItems: 'Toolbar item'})} />);
+
+    const item = screen.getByText('Toolbar item');
+    expect(
+      screen.getByTestId('seer-explorer-input').compareDocumentPosition(item) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+    expect(
+      item.compareDocumentPosition(screen.getByRole('button', {name: 'Send message'})) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+  });
+
+  it('keeps toolbar items while Seer is responding', () => {
+    render(
+      <InputSection
+        {...makeProps({toolbarItems: 'Toolbar item', interruptState: 'can-interrupt'})}
+      />
+    );
+
+    expect(screen.getByText('Toolbar item')).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Interrupt button'})).toBeInTheDocument();
+  });
+
+  it('leaves toolbar items out of a read-only conversation', () => {
+    render(
+      <InputSection {...makeProps({toolbarItems: 'Toolbar item', enabled: false})} />
+    );
+
+    expect(screen.queryByText('Toolbar item')).not.toBeInTheDocument();
+  });
+
   describe('with ask-seer-create-pr', () => {
     const organization = OrganizationFixture({features: ['ask-seer-create-pr']});
 
@@ -92,5 +154,21 @@ describe('InputSection', () => {
       expect(screen.getByTestId('seer-explorer-input')).toBeDisabled();
       expect(screen.getByRole('button', {name: 'acme/web#482'})).toBeInTheDocument();
     });
+  });
+
+  it('shows the pull requests on an Autofix single run without ask-seer-create-pr', () => {
+    render(<InputSection {...makeProps({isSingleRun: true})} />, {
+      organization: OrganizationFixture({features: []}),
+    });
+
+    expect(screen.getByRole('button', {name: 'acme/web#482'})).toBeInTheDocument();
+  });
+
+  it('hides the pull requests on other runs without ask-seer-create-pr', () => {
+    render(<InputSection {...makeProps()} />, {
+      organization: OrganizationFixture({features: []}),
+    });
+
+    expect(screen.queryByRole('button', {name: 'acme/web#482'})).not.toBeInTheDocument();
   });
 });

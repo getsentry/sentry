@@ -1,5 +1,4 @@
 import type {Layout} from 'react-grid-layout';
-// @ts-expect-error TS(7016): Could not find a declaration file for module 'reac... Remove this comment to see the full error message
 import {compact} from 'react-grid-layout/build/utils';
 import * as Sentry from '@sentry/react';
 import pickBy from 'lodash/pickBy';
@@ -8,9 +7,9 @@ import zip from 'lodash/zip';
 
 import {defined} from 'sentry/utils/defined';
 import {uniqueId} from 'sentry/utils/guid';
-import {NUM_DESKTOP_COLS} from 'sentry/views/dashboards/constants';
 
 import {clampWidgetLayout} from './clampWidgetLayout';
+import {NUM_DESKTOP_COLS} from './constants';
 import type {Widget, WidgetLayout} from './types';
 import {DisplayType} from './types';
 
@@ -63,7 +62,7 @@ export function getMobileLayout(desktopLayout: Layout[], widgets: Widget[]) {
 /**
  * Reads the layout from an array of widgets.
  */
-export function getDashboardLayout(widgets: Widget[]): Layout[] {
+export function getDashboardLayout(widgets: Widget[]): Array<Layout & WidgetLayout> {
   type WidgetWithDefinedLayout = Omit<Widget, 'layout'> & {layout: WidgetLayout};
   return widgets
     .filter((widget): widget is WidgetWithDefinedLayout => defined(widget.layout))
@@ -186,12 +185,7 @@ export function assignDefaultLayout<T extends Pick<Widget, 'displayType' | 'layo
 
     return {
       ...widget,
-      layout: {
-        ...nextPosition,
-        h: height,
-        minH: height,
-        w: DEFAULT_WIDGET_WIDTH,
-      },
+      layout: {...nextPosition, h: height, minH: height, w: DEFAULT_WIDGET_WIDTH},
     };
   });
   return newWidgets;

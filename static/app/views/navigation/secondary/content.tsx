@@ -2,21 +2,27 @@ import type {ReactNode} from 'react';
 
 import {unreachable} from 'sentry/utils/unreachable';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {usePrimaryNavigation} from 'sentry/views/navigation/primaryNavigationContext';
-import {AdminSecondaryNavigation} from 'sentry/views/navigation/secondary/sections/admin/adminSecondaryNavigation';
-import {DashboardsSecondaryNavigation} from 'sentry/views/navigation/secondary/sections/dashboards/dashboardsSecondaryNavigation';
-import {ExploreSecondaryNavigation} from 'sentry/views/navigation/secondary/sections/explore/exploreSecondaryNavigation';
-import {InsightsSecondaryNavigation} from 'sentry/views/navigation/secondary/sections/insights/insightsSecondaryNavigation';
-import {IssuesSecondaryNavigation} from 'sentry/views/navigation/secondary/sections/issues/issuesSecondaryNavigation';
-import {MonitorsSecondaryNavigation} from 'sentry/views/navigation/secondary/sections/monitors/monitorsSecondaryNavigation';
-import {ProjectsSecondaryNavigation} from 'sentry/views/navigation/secondary/sections/projects/projectsSecondaryNavigation';
-import {SettingsSecondaryNavigation} from 'sentry/views/navigation/secondary/sections/settings/settingsSecondaryNavigation';
+import type {NavigationGroup} from 'sentry/views/navigation/primaryNavigationContext';
 
-export function SecondaryNavigationContent(): ReactNode {
-  const {activeGroup} = usePrimaryNavigation();
+import {AdminSecondaryNavigation} from './sections/admin/adminSecondaryNavigation';
+import {DashboardsSecondaryNavigation} from './sections/dashboards/dashboardsSecondaryNavigation';
+import {ExploreSecondaryNavigation} from './sections/explore/exploreSecondaryNavigation';
+import {InsightsSecondaryNavigation} from './sections/insights/insightsSecondaryNavigation';
+import {IssuesSecondaryNavigation} from './sections/issues/issuesSecondaryNavigation';
+import {MonitorsSecondaryNavigation} from './sections/monitors/monitorsSecondaryNavigation';
+import {ProjectsSecondaryNavigation} from './sections/projects/projectsSecondaryNavigation';
+import {SeerSecondaryNavigation} from './sections/seer/seerSecondaryNavigation';
+import {SettingsSecondaryNavigation} from './sections/settings/settingsSecondaryNavigation';
+
+export function SecondaryNavigationContent({group}: {group: NavigationGroup}): ReactNode {
   const organization = useOrganization({allowNull: true});
 
-  switch (activeGroup) {
+  switch (group) {
+    // Groups without a secondary navigation must also set
+    // `secondaryNavigation: false` in `PRIMARY_NAVIGATION_GROUP_CONFIG`.
+    case 'inbox':
+    case 'prevent':
+      return null;
     case 'issues':
       return <IssuesSecondaryNavigation />;
     case 'insights':
@@ -28,18 +34,18 @@ export function SecondaryNavigationContent(): ReactNode {
       return <DashboardsSecondaryNavigation />;
     case 'explore':
       return <ExploreSecondaryNavigation />;
+    case 'seer':
+      return <SeerSecondaryNavigation />;
     case 'projects':
       return <ProjectsSecondaryNavigation />;
     case 'monitors':
       return <MonitorsSecondaryNavigation />;
-    case 'prevent':
-      return null;
     case 'settings':
       return <SettingsSecondaryNavigation />;
     case 'admin':
       return <AdminSecondaryNavigation />;
     default:
-      unreachable(activeGroup);
+      unreachable(group);
       return null;
   }
 }

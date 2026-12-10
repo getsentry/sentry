@@ -13,13 +13,14 @@ import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Text} from '@sentry/scraps/text';
 
-import {useServiceWorker} from 'sentry/serviceWorker/client/serviceWorkerContext';
-import {useNotificationPermission} from 'sentry/serviceWorker/client/useNotificationPermission';
 import type {RequestMessage, AllNotificationOptions} from 'sentry/serviceWorker/types';
 import * as Storybook from 'sentry/stories';
 import type {AvatarProject} from 'sentry/types/project';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
+
+import {useServiceWorker} from './serviceWorkerContext';
+import {useNotificationPermission} from './useNotificationPermission';
 
 export default Storybook.story('ServiceWorker', story => {
   story('Notification Configurator', () => <NotificationConfigurator />);
@@ -267,7 +268,6 @@ function NotificationConfigurator() {
 
   // onSubmit closes over the form once, so read the latest sources via a ref.
   const imageSourcesRef = useRef(imageSources);
-  // oxlint-disable-next-line react/refs
   imageSourcesRef.current = imageSources;
 
   const imageSourceOptions = useMemo(
@@ -301,6 +301,7 @@ function NotificationConfigurator() {
         const result = await controller.postMessage(message);
         setResponses(prev => [result, ...prev]);
       } catch (error) {
+        // oxlint-disable-next-line react/invariant
         setResponses(prev => [error, ...prev]);
       }
     },
@@ -648,7 +649,7 @@ function CodeBlock({children}: {children: React.ReactNode}) {
   return (
     <Container
       background="secondary"
-      border="primary"
+      borderColor="primary"
       radius="md"
       padding="md"
       overflow="auto"

@@ -1,3 +1,5 @@
+from typing import Any
+
 import pytest
 import responses
 
@@ -179,7 +181,7 @@ class FetchAIModelMetadataTest(TestCase):
         # Clear cache before each test
         cache.delete(AI_MODEL_METADATA_CACHE_KEY)
 
-    def _mock_openrouter_api_response(self, mock_response: dict):
+    def _mock_openrouter_api_response(self, mock_response: dict[str, Any]) -> None:
         responses.add(
             responses.GET,
             OPENROUTER_MODELS_API_URL,
@@ -187,7 +189,7 @@ class FetchAIModelMetadataTest(TestCase):
             status=200,
         )
 
-    def _mock_models_dev_api_response(self, mock_response: dict):
+    def _mock_models_dev_api_response(self, mock_response: dict[str, Any]) -> None:
         responses.add(
             responses.GET,
             MODELS_DEV_API_URL,
@@ -653,6 +655,32 @@ class FetchAIModelMetadataTest(TestCase):
             gpt4o_mini_normalized["costs"]["outputPerToken"]
             == gpt4o_mini_prefix_glob["costs"]["outputPerToken"]
         )
+
+    @responses.activate
+    def test_fetch_ai_model_metadata_adds_dashed_version_names(self) -> None:
+        self._mock_openrouter_api_response(
+            {
+                "data": [
+                    # A dated snapshot listed before its model, at another price.
+                    {"id": "anthropic/claude-opus-4.5-20251101", "pricing": {"prompt": "0.000009"}},
+                    {"id": "anthropic/claude-opus-4.5", "pricing": {"prompt": "0.000005"}},
+                    {"id": "z-ai/glm-4.7", "pricing": {"prompt": "0.000001"}},
+                ]
+            }
+        )
+        self._mock_models_dev_api_response(
+            {"reseller": {"models": {"glm-4-7": {"cost": {"input": 0.5}}}}}
+        )
+
+        fetch_ai_model_metadata()
+
+        cached_data = _get_metadata_from_cache()
+        assert cached_data is not None
+        models = cached_data["models"]
+        assert models["claude-opus-4-5"] == models["claude-opus-4.5"]
+        assert models["*claude-opus-4-5"] == models["claude-opus-4.5"]
+        # A key a provider already spells with dashes keeps its own price.
+        assert models["glm-4-7"]["costs"]["inputPerToken"] == 0.5 / 1000000
 
     def test_normalize_model_id(self) -> None:
         """Test model ID normalization with various date and version formats"""

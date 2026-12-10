@@ -27,6 +27,12 @@ class ProjectReplayDetailsTest(APITestCase, ReplaysSnubaTestCase):
         self.url = reverse(
             self.endpoint, args=(self.organization.slug, self.project.slug, self.replay_id)
         )
+        seer_delete_patcher = patch(
+            "sentry.replays.usecases.delete.make_replay_delete_request",
+            return_value=Mock(status=204),
+        )
+        seer_delete_patcher.start()
+        self.addCleanup(seer_delete_patcher.stop)
 
     def test_feature_flag_disabled(self) -> None:
         response = self.client.get(self.url)
@@ -67,6 +73,24 @@ class ProjectReplayDetailsTest(APITestCase, ReplaysSnubaTestCase):
             response_data = response.json()
             assert "data" in response_data
             assert response_data["data"]["id"] == replay2_id
+
+    def test_get_replay_invalid_field(self) -> None:
+        with self.feature(REPLAYS_FEATURES):
+            response = self.client.get(self.url + "?field=id&field=release")
+
+        assert response.status_code == 400
+        assert response.json() == {"detail": "Invalid field: release"}
+
+    def test_get_replay_restricted_fields(self) -> None:
+        self.store_replays(mock_replay(datetime.datetime.now(), self.project.id, self.replay_id))
+
+        with self.feature(REPLAYS_FEATURES):
+            response = self.client.get(
+                self.url + "?field=id&field=releases&field=ota_updates&field=replay_type"
+            )
+
+        assert response.status_code == 200
+        assert response.json()["data"].keys() == {"id", "releases", "ota_updates", "replay_type"}
 
     def test_get_replay_schema(self) -> None:
         """Test replay schema is well-formed."""
@@ -115,12 +139,14 @@ class ProjectReplayDetailsTest(APITestCase, ReplaysSnubaTestCase):
             )
         )
         self.store_replays(
-            self.mock_event_links(
-                seq1_timestamp,
-                self.project.id,
-                "error",
-                replay1_id,
-                "a3a62ef6ac86415b83c2416fc2f76db1",
+            dict(
+                self.mock_event_links(
+                    seq1_timestamp,
+                    self.project.id,
+                    "error",
+                    replay1_id,
+                    "a3a62ef6ac86415b83c2416fc2f76db1",
+                )
             )
         )
 
@@ -160,6 +186,14 @@ class ProjectReplayDetailsTest(APITestCase, ReplaysSnubaTestCase):
         with self.feature(REPLAYS_FEATURES):
             response = self.client.delete(self.url)
             assert response.status_code == 403
+
+    def test_delete_invalid_replay_id_returns_400(self) -> None:
+        """Assert a malformed replay id returns a 400 instead of a 500."""
+        url = reverse(self.endpoint, args=(self.organization.slug, self.project.slug, "abc123"))
+
+        with self.feature(REPLAYS_FEATURES):
+            response = self.client.delete(url)
+            assert response.status_code == 400
 
     def test_delete_replay_from_filestore(self) -> None:
         """Test deleting files uploaded through the filestore interface."""
@@ -245,7 +279,7 @@ class ProjectReplayDetailsTest(APITestCase, ReplaysSnubaTestCase):
 
     @patch("sentry.replays.usecases.delete.make_replay_delete_request")
     def test_delete_replay_from_seer(self, mock_seer_api_request: MagicMock) -> None:
-        """Test delete method deletes from Seer if summaries are enabled."""
+        """Test delete method deletes from Seer."""
         kept_replay_id = uuid4().hex
 
         t1 = datetime.datetime.now() - datetime.timedelta(seconds=10)
@@ -258,7 +292,7 @@ class ProjectReplayDetailsTest(APITestCase, ReplaysSnubaTestCase):
         mock_response.status = 204
         mock_seer_api_request.return_value = mock_response
 
-        with self.feature({**REPLAYS_FEATURES, "organizations:replay-ai-summaries": True}):
+        with self.feature(REPLAYS_FEATURES):
             with TaskRunner():
                 response = self.client.delete(self.url)
                 assert response.status_code == 204

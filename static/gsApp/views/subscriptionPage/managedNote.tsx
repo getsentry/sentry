@@ -5,7 +5,7 @@ import {tct} from 'sentry/locale';
 import {TextBlock} from 'sentry/views/settings/components/text/textBlock';
 
 import type {Subscription} from 'getsentry/types';
-import {BillingType} from 'getsentry/types';
+import {isSalesAccount} from 'getsentry/utils/billing';
 
 /**
  * Message templates for different subscription scenarios.
@@ -22,7 +22,7 @@ const SALES_MESSAGE = tct(
  *
  * NOTE: this is for legacy partners only; use partnership_support_note instead for any new channel partnerships
  */
-const PARTNER_MESSAGES = {
+const PARTNER_MESSAGES: Record<string, React.ReactNode> = {
   // Heroku Dashboard message
   HK: tct(
     'Visit the [dashboard:Heroku Dashboard] to make changes to your subscription.',
@@ -39,9 +39,7 @@ const DEFAULT_MESSAGE = tct(
   {mailto: <a href="mailto:support@sentry.io" />}
 );
 
-type Props = {
-  subscription: Subscription;
-};
+type Props = {subscription: Subscription};
 
 /**
  * ManagedNote Component
@@ -71,28 +69,20 @@ export function ManagedNote({subscription}: Props) {
     return null;
   }
 
-  // Determine which message to display based on subscription type and partner status
-  const isSalesAccount =
-    // Invoiced subscriptions are managed by sales
-    subscription.type === BillingType.INVOICED ||
-    // Custom-priced subscriptions (price > 0) are managed by sales
-    (subscription.customPrice !== null && subscription.customPrice > 0);
-
   return (
     <Container
       data-test-id="managed-note"
       background="primary"
-      border="primary"
+      borderColor="primary"
       radius="md"
     >
       <PanelBody withPadding>
         <TextBlock noMargin>
-          {isSalesAccount
+          {isSalesAccount(subscription)
             ? // Sales-managed accounts are directed to the sales team
               SALES_MESSAGE
             : ((subscription.partner &&
                 // Partner accounts get partner-specific messages, others get the default support message
-                // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
                 PARTNER_MESSAGES[subscription.partner?.partnership.id]) ??
               DEFAULT_MESSAGE)}
         </TextBlock>

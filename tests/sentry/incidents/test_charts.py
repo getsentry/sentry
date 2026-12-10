@@ -1,22 +1,28 @@
 import datetime
+from collections.abc import Collection
 from unittest.mock import MagicMock, patch
 
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
+from sentry.charts.types import ChartType
 from sentry.constants import ObjectStatus
 from sentry.incidents.charts import (
+    CRASH_FREE_SESSIONS,
     build_metric_alert_chart,
     fetch_metric_issue_open_periods,
     incident_date_range,
 )
 from sentry.incidents.grouptype import MetricIssue
-from sentry.incidents.models.incident import Incident, IncidentStatus
+from sentry.incidents.models.alert_rule import AlertRuleDetectionType, AlertRuleThresholdType
 from sentry.incidents.typings.metric_detector import AlertContext, OpenPeriodContext
+from sentry.incidents.utils.constants import INCIDENTS_SNUBA_SUBSCRIPTION_TYPE
 from sentry.incidents.utils.process_update_helpers import calculate_event_date_from_update_date
 from sentry.models.groupopenperiod import GroupOpenPeriod
 from sentry.models.groupopenperiodactivity import GroupOpenPeriodActivity, OpenPeriodActivityType
 from sentry.snuba.dataset import Dataset
+from sentry.snuba.models import SnubaQuery, SnubaQueryEventType
+from sentry.snuba.subscriptions import create_snuba_query, create_snuba_subscription
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.datetime import freeze_time
 from sentry.types.group import PriorityLevel
@@ -33,24 +39,41 @@ def must_parse_datetime(s: str) -> datetime.datetime:
     return ret
 
 
+ALERT_CONTEXT = AlertContext(
+    name="Test Alert",
+    action_identifier_id=1,
+    threshold_type=AlertRuleThresholdType.ABOVE,
+    detection_type=AlertRuleDetectionType.STATIC,
+    comparison_delta=None,
+    sensitivity=None,
+    alert_threshold=None,
+    resolve_threshold=None,
+)
+
+
 class IncidentDateRangeTest(TestCase):
     @freeze_time(frozen_time)
     def test_use_current_date_for_active_incident(self) -> None:
-        incident = Incident(
-            date_started=must_parse_datetime("2022-05-16T18:55:00Z"), date_closed=None
+        open_period_context = OpenPeriodContext(
+            id=1, date_started=must_parse_datetime("2022-05-16T18:55:00Z"), date_closed=None
         )
-        assert incident_date_range(60, incident.date_started, incident.date_closed) == {
+        assert incident_date_range(
+            60, open_period_context.date_started, open_period_context.date_closed
+        ) == {
             "start": "2022-05-16T17:40:00",
             "end": now,
         }
 
     @freeze_time(frozen_time)
     def test_use_current_date_for_recently_closed_alert(self) -> None:
-        incident = Incident(
+        open_period_context = OpenPeriodContext(
+            id=1,
             date_started=must_parse_datetime("2022-05-16T18:55:00Z"),
             date_closed=must_parse_datetime("2022-05-16T18:57:00Z"),
         )
-        assert incident_date_range(60, incident.date_started, incident.date_closed) == {
+        assert incident_date_range(
+            60, open_period_context.date_started, open_period_context.date_closed
+        ) == {
             "start": "2022-05-16T17:40:00",
             "end": now,
         }
@@ -58,53 +81,94 @@ class IncidentDateRangeTest(TestCase):
     @freeze_time(frozen_time)
     def test_use_a_past_date_for_an_older_alert(self) -> None:
         #  Incident is from over a week ago
-        incident = Incident(
+        open_period_context = OpenPeriodContext(
+            id=1,
             date_started=must_parse_datetime("2022-05-04T18:55:00Z"),
             date_closed=must_parse_datetime("2022-05-04T18:57:00Z"),
         )
-        assert incident_date_range(60, incident.date_started, incident.date_closed) == {
+        assert incident_date_range(
+            60, open_period_context.date_started, open_period_context.date_closed
+        ) == {
             "start": "2022-05-04T17:40:00",
             "end": "2022-05-04T20:12:00",
         }
 
     @freeze_time(frozen_time)
     def test_large_time_windows(self) -> None:
-        incident = Incident(
+        open_period_context = OpenPeriodContext(
+            id=1,
             date_started=must_parse_datetime("2022-04-20T20:28:00Z"),
             date_closed=None,
         )
         one_day = 1440 * 60
-        assert incident_date_range(one_day, incident.date_started, incident.date_closed) == {
+        assert incident_date_range(
+            one_day, open_period_context.date_started, open_period_context.date_closed
+        ) == {
             "start": "2022-02-04T20:28:00",
             "end": now,
         }
 
 
 class BuildMetricAlertChartTest(TestCase):
+    def create_eap_snuba_query(
+        self,
+        query: str,
+        aggregate: str,
+        event_types: Collection[SnubaQueryEventType.EventType] = (),
+    ) -> SnubaQuery:
+        snuba_query = create_snuba_query(
+            query_type=SnubaQuery.Type.PERFORMANCE,
+            dataset=Dataset.EventsAnalyticsPlatform,
+            query=query,
+            aggregate=aggregate,
+            time_window=datetime.timedelta(minutes=10),
+            resolution=datetime.timedelta(minutes=1),
+            environment=None,
+            event_types=event_types,
+        )
+        create_snuba_subscription(
+            project=self.project,
+            subscription_type=INCIDENTS_SNUBA_SUBSCRIPTION_TYPE,
+            snuba_query=snuba_query,
+        )
+        return snuba_query
+
+    def create_crash_free_snuba_query(self) -> SnubaQuery:
+        snuba_query = create_snuba_query(
+            query_type=SnubaQuery.Type.CRASH_RATE,
+            dataset=Dataset.Metrics,
+            query="",
+            aggregate=CRASH_FREE_SESSIONS,
+            time_window=datetime.timedelta(minutes=60),
+            resolution=datetime.timedelta(minutes=1),
+            environment=None,
+        )
+
+        create_snuba_subscription(
+            project=self.project,
+            subscription_type=INCIDENTS_SNUBA_SUBSCRIPTION_TYPE,
+            snuba_query=snuba_query,
+        )
+
+        return snuba_query
+
     @patch("sentry.charts.backend.generate_chart", return_value="chart-url")
     @patch("sentry.incidents.charts.client.get")
     def test_eap_alert(self, mock_client_get: MagicMock, mock_generate_chart: MagicMock) -> None:
         mock_client_get.return_value.data = {"data": []}
-        alert_rule = self.create_alert_rule(
+        snuba_query = self.create_eap_snuba_query(
             query="span.op:pageload",
-            dataset=Dataset.EventsAnalyticsPlatform,
             aggregate="apdex(span.duration, 8000)",
         )
-        incident = self.create_incident(
-            status=2,
-            organization=self.organization,
-            projects=[self.project],
-            alert_rule=alert_rule,
-            date_started=timezone.now() - datetime.timedelta(minutes=2),
+        open_period_context = OpenPeriodContext(
+            id=1, date_started=timezone.now() - datetime.timedelta(minutes=2)
         )
-        trigger = self.create_alert_rule_trigger(alert_rule, "critical", 100)
-        self.create_alert_rule_trigger_action(alert_rule_trigger=trigger)
 
         url = build_metric_alert_chart(
             self.organization,
-            alert_context=AlertContext.from_alert_rule_incident(alert_rule),
-            snuba_query=alert_rule.snuba_query,
-            open_period_context=OpenPeriodContext.from_incident(incident),
+            alert_context=ALERT_CONTEXT,
+            snuba_query=snuba_query,
+            open_period_context=open_period_context,
         )
 
         assert url == "chart-url"
@@ -121,33 +185,24 @@ class BuildMetricAlertChartTest(TestCase):
         from sentry.notifications.notification_action.metric_alert_registry.handlers.utils import (
             get_detector_serializer,
         )
-        from sentry.snuba.models import SnubaQueryEventType
 
         mock_client_get.return_value.data = {"data": []}
-        alert_rule = self.create_alert_rule(
+        snuba_query = self.create_eap_snuba_query(
             query="severity:error",
-            dataset=Dataset.EventsAnalyticsPlatform,
             aggregate="count()",
             event_types=[SnubaQueryEventType.EventType.TRACE_ITEM_LOG],
         )
-        incident = self.create_incident(
-            status=2,
-            organization=self.organization,
-            projects=[self.project],
-            alert_rule=alert_rule,
-            date_started=timezone.now() - datetime.timedelta(minutes=2),
+        open_period_context = OpenPeriodContext(
+            id=1, date_started=timezone.now() - datetime.timedelta(minutes=2)
         )
-        trigger = self.create_alert_rule_trigger(alert_rule, "critical", 100)
-        self.create_alert_rule_trigger_action(alert_rule_trigger=trigger)
 
         detector = self.create_detector(project=self.project)
-        self.create_alert_rule_detector(detector=detector, alert_rule_id=alert_rule.id)
 
         url = build_metric_alert_chart(
             self.organization,
-            alert_context=AlertContext.from_alert_rule_incident(alert_rule),
-            snuba_query=alert_rule.snuba_query,
-            open_period_context=OpenPeriodContext.from_incident(incident),
+            alert_context=ALERT_CONTEXT,
+            snuba_query=snuba_query,
+            open_period_context=open_period_context,
             detector_serialized_response=get_detector_serializer(detector),
         )
 
@@ -161,36 +216,119 @@ class BuildMetricAlertChartTest(TestCase):
     def test_eap_trace_metric_alert(
         self, mock_client_get: MagicMock, mock_generate_chart: MagicMock
     ) -> None:
-        from sentry.snuba.models import SnubaQueryEventType
-
         mock_client_get.return_value.data = {"data": []}
-        alert_rule = self.create_alert_rule(
+        snuba_query = self.create_eap_snuba_query(
             query="",
-            dataset=Dataset.EventsAnalyticsPlatform,
             aggregate="count(span.duration)",
             event_types=[SnubaQueryEventType.EventType.TRACE_ITEM_METRIC],
         )
-        incident = self.create_incident(
-            status=2,
-            organization=self.organization,
-            projects=[self.project],
-            alert_rule=alert_rule,
-            date_started=timezone.now() - datetime.timedelta(minutes=2),
+        open_period_context = OpenPeriodContext(
+            id=1, date_started=timezone.now() - datetime.timedelta(minutes=2)
         )
-        trigger = self.create_alert_rule_trigger(alert_rule, "critical", 100)
-        self.create_alert_rule_trigger_action(alert_rule_trigger=trigger)
 
         url = build_metric_alert_chart(
             self.organization,
-            alert_context=AlertContext.from_alert_rule_incident(alert_rule),
-            snuba_query=alert_rule.snuba_query,
-            open_period_context=OpenPeriodContext.from_incident(incident),
+            alert_context=ALERT_CONTEXT,
+            snuba_query=snuba_query,
+            open_period_context=open_period_context,
         )
 
         assert url == "chart-url"
         mock_client_get.assert_called()
         mock_generate_chart.assert_called()
         assert mock_client_get.call_args[1]["params"]["dataset"] == "tracemetrics"
+
+    @patch("sentry.charts.backend.generate_chart", return_value="chart-url")
+    @patch("sentry.incidents.charts.client.get")
+    def test_eap_trace_metric_equation_alert(
+        self, mock_client_get: MagicMock, mock_generate_chart: MagicMock
+    ) -> None:
+        mock_client_get.return_value.data = {"data": []}
+        equation = "equation|count(value,failures,counter,-) / count(value,queries,counter,-)"
+        snuba_query = self.create_eap_snuba_query(
+            query="",
+            aggregate=equation,
+            event_types=[SnubaQueryEventType.EventType.TRACE_ITEM_METRIC],
+        )
+        open_period_context = OpenPeriodContext(
+            id=1, date_started=timezone.now() - datetime.timedelta(minutes=2)
+        )
+
+        url = build_metric_alert_chart(
+            self.organization,
+            alert_context=ALERT_CONTEXT,
+            snuba_query=snuba_query,
+            open_period_context=open_period_context,
+        )
+
+        assert url == "chart-url"
+        mock_generate_chart.assert_called()
+        assert mock_client_get.call_args[1]["params"]["yAxis"] == equation
+
+    @patch("sentry.charts.backend.generate_chart", return_value="chart-url")
+    @patch("sentry.incidents.charts.client.get")
+    def test_renders_standard_chart_without_higher_resolution_flag(
+        self, mock_client_get: MagicMock, mock_generate_chart: MagicMock
+    ) -> None:
+        mock_client_get.return_value.data = {"data": []}
+
+        snuba_query = self.create_eap_snuba_query(
+            query="span.op:pageload",
+            aggregate="apdex(span.duration, 8000)",
+        )
+
+        build_metric_alert_chart(
+            self.organization,
+            alert_context=ALERT_CONTEXT,
+            snuba_query=snuba_query,
+        )
+
+        assert mock_generate_chart.call_args.args[0] == ChartType.SLACK_METRIC_DETECTOR_EVENTS
+
+    @patch("sentry.charts.backend.generate_chart", return_value="chart-url")
+    @patch("sentry.incidents.charts.client.get")
+    def test_renders_higher_resolution_chart_with_flag(
+        self, mock_client_get: MagicMock, mock_generate_chart: MagicMock
+    ) -> None:
+        mock_client_get.return_value.data = {"data": []}
+
+        snuba_query = self.create_eap_snuba_query(
+            query="span.op:pageload",
+            aggregate="apdex(span.duration, 8000)",
+        )
+
+        with self.feature("organizations:higher-resolution-metric-monitor-chart"):
+            build_metric_alert_chart(
+                self.organization,
+                alert_context=ALERT_CONTEXT,
+                snuba_query=snuba_query,
+            )
+
+        assert (
+            mock_generate_chart.call_args.args[0]
+            == ChartType.SLACK_METRIC_DETECTOR_HIGHER_RESOLUTION_EVENTS
+        )
+
+    @patch("sentry.charts.backend.generate_chart", return_value="chart-url")
+    @patch("sentry.incidents.charts.client.get")
+    def test_renders_higher_resolution_crash_free_chart_with_flag(
+        self, mock_client_get: MagicMock, mock_generate_chart: MagicMock
+    ) -> None:
+        mock_client_get.return_value.data = {"groups": []}
+
+        snuba_query = self.create_crash_free_snuba_query()
+
+        with self.feature("organizations:higher-resolution-metric-monitor-chart"):
+            build_metric_alert_chart(
+                self.organization,
+                alert_context=ALERT_CONTEXT,
+                snuba_query=snuba_query,
+            )
+
+        assert (
+            mock_generate_chart.call_args.args[0]
+            == ChartType.SLACK_METRIC_DETECTOR_HIGHER_RESOLUTION_SESSIONS
+        )
 
 
 class FetchOpenPeriodsTest(BaseMetricIssueTest):
@@ -230,6 +368,7 @@ class FetchOpenPeriodsTest(BaseMetricIssueTest):
 
         assert opened_activity_resp["id"] == str(opened_gopa.id)
         assert opened_activity_resp["type"] == OpenPeriodActivityType(opened_gopa.type).to_str()
+        assert group.priority is not None
         assert opened_activity_resp["value"] == PriorityLevel(group.priority).to_str()
         assert opened_activity_resp["dateCreated"] == opened_gopa.date_added
 
@@ -243,12 +382,14 @@ class FetchOpenPeriodsTest(BaseMetricIssueTest):
         detector = self.create_detector(project=self.project)
         alert_rule = self.create_alert_rule(organization=self.organization, projects=[self.project])
         self.create_alert_rule_detector(detector=detector, alert_rule_id=alert_rule.id)
-        incident = self.create_incident(
-            date_started=must_parse_datetime("2022-05-16T18:55:00Z"),
-            status=IncidentStatus.CRITICAL.value,
-            alert_rule=alert_rule,
+        group = self.create_group(type=MetricIssue.type_id, priority=PriorityLevel.HIGH)
+        self.create_detector_group(detector=detector, group=group)
+        open_period = GroupOpenPeriod.objects.get(group=group)
+        open_period.update(date_started=must_parse_datetime("2022-05-16T18:55:00Z"))
+        open_period_context = OpenPeriodContext.from_group(group)
+        time_period = incident_date_range(
+            60, open_period_context.date_started, open_period_context.date_closed
         )
-        time_period = incident_date_range(60, incident.date_started, incident.date_closed)
 
         # Mark the detector as pending deletion (bypass custom manager)
         Detector.objects_for_deletion.filter(id=detector.id).update(
@@ -290,6 +431,7 @@ class FetchOpenPeriodsTest(BaseMetricIssueTest):
         activities = chart_data[0]["activities"]
         assert activities[0]["id"] == str(opened_gopa.id)
         assert activities[0]["type"] == OpenPeriodActivityType(opened_gopa.type).to_str()
+        assert group.priority is not None
         assert activities[0]["value"] == PriorityLevel(group.priority).to_str()
 
     @freeze_time(frozen_time)
@@ -327,4 +469,5 @@ class FetchOpenPeriodsTest(BaseMetricIssueTest):
         activities = chart_data[0]["activities"]
         assert activities[0]["id"] == str(opened_gopa.id)
         assert activities[0]["type"] == OpenPeriodActivityType(opened_gopa.type).to_str()
+        assert group.priority is not None
         assert activities[0]["value"] == PriorityLevel(group.priority).to_str()

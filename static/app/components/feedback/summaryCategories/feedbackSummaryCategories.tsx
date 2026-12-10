@@ -1,16 +1,16 @@
-import styled from '@emotion/styled';
 import {IconThumb} from '@sentry/icons/thumb';
 
 import {Disclosure} from '@sentry/scraps/disclosure';
-import {Flex, Stack} from '@sentry/scraps/layout';
+import {Container, Flex, Stack} from '@sentry/scraps/layout';
 
 import {AiPrivacyTooltip} from 'sentry/components/aiPrivacyTooltip';
 import {useOrganizationSeerSetup} from 'sentry/components/events/autofix/useOrganizationSeerSetup';
-import {FeedbackCategories} from 'sentry/components/feedback/summaryCategories/feedbackCategories';
-import {FeedbackSummary} from 'sentry/components/feedback/summaryCategories/feedbackSummary';
 import {FeedbackButton} from 'sentry/components/feedbackButton/feedbackButton';
 import {t} from 'sentry/locale';
 import {useSyncedLocalStorageState} from 'sentry/utils/useSyncedLocalStorageState';
+
+import {FeedbackCategories} from './feedbackCategories';
+import {FeedbackSummary} from './feedbackSummary';
 
 function SummaryFeedbackButton({type}: {type: 'positive' | 'negative'}) {
   return (
@@ -52,7 +52,7 @@ export function FeedbackSummaryCategories() {
   }
 
   return (
-    <SummaryIconContainer>
+    <Container padding="md" background="primary" borderColor="primary" radius="md">
       <Disclosure
         expanded={isExpanded}
         onExpandedChange={setIsExpanded}
@@ -76,12 +76,6 @@ export function FeedbackSummaryCategories() {
           </Stack>
         </Disclosure.Content>
       </Disclosure>
-    </SummaryIconContainer>
+    </Container>
   );
 }
-
-const SummaryIconContainer = styled('div')`
-  padding: ${p => p.theme.space.md};
-  border: 1px solid ${p => p.theme.tokens.border.primary};
-  border-radius: ${p => p.theme.radius.md};
-`;

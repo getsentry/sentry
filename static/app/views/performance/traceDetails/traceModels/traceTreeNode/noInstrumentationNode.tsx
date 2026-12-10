@@ -2,8 +2,6 @@ import type {Theme} from '@emotion/react';
 import {uuid4} from '@sentry/core';
 
 import {t} from 'sentry/locale';
-import {MissingInstrumentationNodeDetails} from 'sentry/views/performance/traceDetails/traceDrawer/details/missingInstrumentation';
-import type {TraceTreeNodeDetailsProps} from 'sentry/views/performance/traceDetails/traceDrawer/tabs/traceTreeNodeDetails';
 import type {TraceTree} from 'sentry/views/performance/traceDetails/traceModels/traceTree';
 import {TraceMissingInstrumentationRow} from 'sentry/views/performance/traceDetails/traceRow/traceMissingInstrumentationRow';
 import type {TraceRowProps} from 'sentry/views/performance/traceDetails/traceRow/traceRow';
@@ -34,8 +32,10 @@ export class NoInstrumentationNode extends BaseNode<TraceTree.MissingInstrumenta
 
     if (this.previous.endTimestamp && this.next.startTimestamp) {
       this.space = [
-        this.previous.endTimestamp * 1e3,
-        (this.next.startTimestamp - this.previous.endTimestamp) * 1e3,
+        this.previous.endTimestamp * 1e3 + this.previous.clockDriftOffsetMs,
+        (this.next.startTimestamp - this.previous.endTimestamp) * 1e3 +
+          this.next.clockDriftOffsetMs -
+          this.previous.clockDriftOffsetMs,
       ];
     }
   }
@@ -44,13 +44,8 @@ export class NoInstrumentationNode extends BaseNode<TraceTree.MissingInstrumenta
     return t('No Instrumentation');
   }
 
-  get traceHeaderTitle(): {
-    title: string;
-    subtitle?: string;
-  } {
-    return {
-      title: t('Trace'),
-    };
+  get traceHeaderTitle(): {title: string; subtitle?: string} {
+    return {title: t('Trace')};
   }
 
   analyticsName(): string {
@@ -65,13 +60,6 @@ export class NoInstrumentationNode extends BaseNode<TraceTree.MissingInstrumenta
     props: TraceRowProps<NodeType>
   ): React.ReactNode {
     return <TraceMissingInstrumentationRow {...props} node={this} />;
-  }
-
-  renderDetails<NodeType extends BaseNode>(
-    props: TraceTreeNodeDetailsProps<NodeType>
-  ): React.ReactNode {
-    // Won't need this cast once we use BaseNode type for props.node
-    return <MissingInstrumentationNodeDetails {...props} node={this} />;
   }
 
   matchById(id: string): boolean {

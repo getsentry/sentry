@@ -11,21 +11,13 @@ import {Button, type ButtonProps} from '@sentry/scraps/button';
 import type {InputProps} from '@sentry/scraps/input';
 import {InputGroup} from '@sentry/scraps/input';
 import {Grid, Stack} from '@sentry/scraps/layout';
+import type {ModalRenderProps} from '@sentry/scraps/modal';
+import {toast} from '@sentry/scraps/toast';
 
-import {addErrorMessage, addSuccessMessage} from 'sentry/actionCreators/indicator';
-import type {ModalRenderProps} from 'sentry/actionCreators/modal';
 import {ContextCardContent} from 'sentry/components/events/contexts/contextCard';
 import {getOrderedContextItems} from 'sentry/components/events/contexts/contextItems';
 import {getContextMeta} from 'sentry/components/events/contexts/dataUtils';
 import {EventTagsTreeRow} from 'sentry/components/events/eventTags/eventTagsTreeRow';
-import type {
-  HighlightContext,
-  HighlightTags,
-} from 'sentry/components/events/highlights/util';
-import {
-  getHighlightContextData,
-  getHighlightTagData,
-} from 'sentry/components/events/highlights/util';
 import {t, tct} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
 import type {DetailedProject} from 'sentry/types/project';
@@ -34,6 +26,9 @@ import {splitIntoColumns} from 'sentry/utils/array/splitIntoColumns';
 import {useUpdateProject} from 'sentry/utils/project/useUpdateProject';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
+
+import type {HighlightContext, HighlightTags} from './util';
+import {getHighlightContextData, getHighlightTagData} from './util';
 
 export interface EditHighlightsModalProps extends ModalRenderProps {
   event: Event;
@@ -87,11 +82,7 @@ function EditPreviewHighlightSection({
             meta={meta}
             item={item}
             alias={alias}
-            config={{
-              includeAliasInSubject: true,
-              disableErrors: true,
-              disableLink: true,
-            }}
+            config={{includeAliasInSubject: true, disableErrors: true, disableLink: true}}
             data-test-id="highlights-preview-ctx"
           />
         </Fragment>
@@ -234,9 +225,8 @@ function EditContextHighlightSection({
     }),
     {}
   );
-  const ctxData: Record<string, string[]> = getOrderedContextItems(event).reduce(
+  const ctxData = getOrderedContextItems(event).reduce<Record<string, string[]>>(
     (acc, {alias, value}) => {
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
       acc[alias] = Object.keys(value).filter(k => k !== 'type');
       return acc;
     },
@@ -350,10 +340,7 @@ export function EditHighlightsModal({
               delete newHighlightContext[contextType];
               return newHighlightContextKeys.length === 0
                 ? newHighlightContext
-                : {
-                    ...newHighlightContext,
-                    [contextType]: newHighlightContextKeys,
-                  };
+                : {...newHighlightContext, [contextType]: newHighlightContextKeys};
             });
           }}
           project={project}
@@ -420,14 +407,14 @@ export function EditHighlightsModal({
                 {highlightContext, highlightTags},
                 {
                   onError: () => {
-                    addErrorMessage(
+                    toast.error(
                       tct("Failed to update '[projectName]' project", {
                         projectName: project.name,
                       })
                     );
                   },
                   onSuccess: () => {
-                    addSuccessMessage(
+                    toast.success(
                       tct("Successfully updated '[projectName]' project", {
                         projectName: project.name,
                       })
@@ -495,7 +482,7 @@ const FooterInfo = styled('div')`
 
 const EditHighlightPreview = styled('div')`
   border: 1px dashed ${p => p.theme.tokens.border.primary};
-  border-radius: 4px;
+  border-radius: ${p => p.theme.radius.xs};
   padding: ${p => p.theme.space.md};
   margin: 0 -${p => p.theme.space.md};
   font-size: ${p => p.theme.font.size.sm};

@@ -3,8 +3,8 @@ import styled from '@emotion/styled';
 
 import {Grid} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
+import type {ModalRenderProps} from '@sentry/scraps/modal';
 
-import type {ModalRenderProps} from 'sentry/actionCreators/modal';
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
 import {HighlightModalContainer} from 'sentry/components/highlightModalContainer';
 import {List} from 'sentry/components/list';
@@ -30,7 +30,7 @@ type Props = ModalRenderProps & {
   onComplete?: () => void;
 };
 
-function UpgradeNowModal({
+export function UpgradeNowModal({
   onComplete,
   organization,
   plan,
@@ -141,5 +141,3 @@ export const modalCss = css`
     overflow: hidden;
   }
 `;
-
-export default UpgradeNowModal;

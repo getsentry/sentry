@@ -5,9 +5,9 @@ import logging
 from abc import ABC
 from collections.abc import Mapping
 from datetime import timezone
-from typing import Any
+from typing import Any, cast
 
-import orjson
+import meteorjson as orjson
 from dateutil.parser import parse as parse_date
 from django.db import IntegrityError, router, transaction
 from django.http import Http404, HttpRequest, HttpResponse
@@ -49,11 +49,7 @@ def is_valid_signature(body: bytes, secret: str, signature: str) -> bool:
     expected_signature = hash_object.hexdigest()
 
     if not hmac.compare_digest(expected_signature, signature):
-        logger.info(
-            "%s.webhook.invalid-signature",
-            PROVIDER_NAME,
-            extra={"expected": expected_signature, "given": signature},
-        )
+        logger.info("integrations:bitbucket.webhook.invalid-signature")
         return False
     return True
 
@@ -116,12 +112,14 @@ class PushEventWebhook(BitbucketWebhook):
     def event_type(self) -> IntegrationWebhookEventType:
         return IntegrationWebhookEventType.PUSH
 
-    def __call__(self, event: Mapping[str, Any], **kwargs) -> None:
+    def __call__(self, event: Mapping[str, Any], **kwargs: object) -> None:
         authors = {}
 
-        if not (repo := kwargs.get("repo")):
+        repo = cast(Repository, kwargs.get("repo"))
+        if not repo:
             raise ValueError("Missing repo")
-        if not (organization := kwargs.get("organization")):
+        organization = cast(Organization, kwargs.get("organization"))
+        if not organization:
             raise ValueError("Missing organization")
 
         # while we're here, make sure repo data is up to date
@@ -170,11 +168,11 @@ class BitbucketWebhookEndpoint(Endpoint):
     permission_classes = ()
     _handlers: dict[str, type[BitbucketWebhook]] = {"repo:push": PushEventWebhook}
 
-    def get_handler(self, event_type) -> type[BitbucketWebhook] | None:
+    def get_handler(self, event_type: str) -> type[BitbucketWebhook] | None:
         return self._handlers.get(event_type)
 
     @method_decorator(csrf_exempt)
-    def dispatch(self, request: HttpRequest, *args, **kwargs) -> HttpResponse:
+    def dispatch(self, request: HttpRequest, *args: object, **kwargs: object) -> HttpResponse:
         if request.method != "POST":
             return HttpResponse(status=405)
 
@@ -243,6 +241,9 @@ class BitbucketWebhookEndpoint(Endpoint):
                 organization_id=organization.id,
                 provider=PROVIDER_NAME,
                 external_id=str(event["repository"]["uuid"]),
+                # Repositories whose integration was removed keep their row with a
+                # null integration_id; deliveries for them are not processed.
+                integration_id__isnull=False,
             )
         except Repository.DoesNotExist:
             raise Http404()
@@ -251,7 +252,10 @@ class BitbucketWebhookEndpoint(Endpoint):
             integration_id=repo.integration_id,
             using_replica=options.get("integration_service.get_integration.using_replica"),
         )
-        if integration and "webhook_secret" in integration.metadata:
+        if integration is None:
+            raise Http404()
+
+        if "webhook_secret" in integration.metadata:
             secret = integration.metadata["webhook_secret"]
             try:
                 method, signature = request.META["HTTP_X_HUB_SIGNATURE"].split("=", 1)
@@ -263,6 +267,11 @@ class BitbucketWebhookEndpoint(Endpoint):
 
             if not is_valid_signature(request.body, secret, signature):
                 raise WebhookInvalidSignatureException()
+        else:
+            logger.info(
+                "integrations:bitbucket.webhook.no-secret",
+                extra={"organization_id": organization.id, "integration_id": integration.id},
+            )
 
         event_handler = handler()
 

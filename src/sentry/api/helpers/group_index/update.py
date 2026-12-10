@@ -7,22 +7,27 @@ from collections.abc import Mapping, MutableMapping, Sequence
 from http import HTTPStatus
 from typing import Any, NotRequired, TypedDict
 from urllib.parse import urlparse
+from uuid import uuid4
 
 import rest_framework
 from django.contrib.auth.models import AnonymousUser
 from django.db import IntegrityError, router, transaction
 from django.db.models import Q, QuerySet
-from django.db.models.signals import post_save
 from django.utils import timezone as django_timezone
-from rest_framework import serializers
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from sentry import analytics, features, options
+from sentry import analytics, features
 from sentry.analytics.events.manual_issue_assignment import ManualIssueAssignment
+from sentry.api.exceptions import UserRequired
+from sentry.api.helpers.creator import get_creator_reference
 from sentry.api.serializers import serialize
 from sentry.api.serializers.models.actor import ActorSerializer, ActorSerializerResponse
 from sentry.api.serializers.models.groupactionlogentry import get_serialized_activity_items
+from sentry.api.serializers.rest_framework.error_codes import validation_error_with_code
+from sentry.auth.principal import has_user
+from sentry.deletions.tasks.groups import discard_group
+from sentry.exceptions import InvalidSearchQuery
 from sentry.hybridcloud.rpc import coerce_id_from
 from sentry.integrations.tasks.kick_off_status_syncs import kick_off_status_syncs
 from sentry.issues.action_log import (
@@ -34,19 +39,20 @@ from sentry.issues.action_log.read_metrics import activity_read_endpoint
 from sentry.issues.action_log.request import resolve_action_actor, resolve_action_source
 from sentry.issues.action_log.types import MergeIntoOtherAction
 from sentry.issues.grouptype import GroupCategory
-from sentry.issues.ignored import handle_archived_until_escalating, handle_ignored
-from sentry.issues.merge import MergedGroup, handle_merge
+from sentry.issues.ignored import (
+    handle_archived_until_escalating,
+    handle_ignored,
+    prepare_ignored,
+)
+from sentry.issues.merge import handle_merge
 from sentry.issues.priority import update_priority
 from sentry.issues.status_change import handle_status_update, infer_substatus
-from sentry.issues.update_inbox import update_inbox
 from sentry.models.activity import Activity, ActivityIntegration
 from sentry.models.commit import Commit
 from sentry.models.group import STATUS_UPDATE_CHOICES, Group, GroupStatus
 from sentry.models.groupassignee import GroupAssignee
 from sentry.models.groupbookmark import GroupBookmark
-from sentry.models.grouphash import GroupHash
 from sentry.models.grouphistory import record_group_history_from_activity_type
-from sentry.models.groupinbox import GroupInboxRemoveAction, remove_group_from_inbox
 from sentry.models.grouplink import GroupLink
 from sentry.models.groupopenperiod import update_group_open_period
 from sentry.models.grouprelease import GroupRelease
@@ -59,6 +65,7 @@ from sentry.models.organization import Organization
 from sentry.models.project import Project
 from sentry.models.release import Release, ReleaseStatus, follows_semver_versioning_scheme
 from sentry.notifications.types import SUBSCRIPTION_REASON_MAP, GroupSubscriptionReason
+from sentry.service_accounts.principal import ServiceAccountPrincipal
 from sentry.signals import issue_resolved
 from sentry.types.activity import ActivityType
 from sentry.types.actor import Actor, ActorType
@@ -70,9 +77,11 @@ from sentry.users.services.user.service import user_service
 from sentry.users.services.user_option import user_option_service
 from sentry.utils import metrics
 
-from . import ACTIVITIES_COUNT, BULK_MUTATION_LIMIT, SearchFunction, delete_group_list
+from . import ACTIVITIES_COUNT, BULK_MUTATION_LIMIT, SearchFunction
+from .delete import create_audit_entries, project_viewer_context
 from .lookup import get_group_list
 from .validators import GroupValidator, ValidationError
+from .validators.error_codes import NOT_MANUALLY_RESOLVABLE, STATUS_DETAILS_ERROR_CODES
 
 logger = logging.getLogger(__name__)
 
@@ -103,32 +112,45 @@ def handle_discard(
         raise rest_framework.exceptions.ValidationError(
             detail="Only error issues can be discarded."
         )
+    transaction_id = uuid4().hex
+    discards: list[tuple[Group, GroupTombstone]] = []
     # grouped by project_id
-    groups_to_delete = defaultdict(list)
+    newly_discarded = defaultdict(list)
 
     for group in group_list:
-        with transaction.atomic(router.db_for_write(GroupTombstone)):
-            try:
+        try:
+            with transaction.atomic(router.db_for_write(GroupTombstone)):
                 tombstone = GroupTombstone.objects.create(
                     previous_group_id=group.id,
                     actor_id=coerce_id_from(acting_user),
                     **{name: getattr(group, name) for name in TOMBSTONE_FIELDS_FROM_GROUP},
                 )
-            except IntegrityError:
-                # in this case, a tombstone has already been created
-                # for a group, so no hash updates are necessary
-                pass
-            else:
-                groups_to_delete[group.project_id].append(group)
+        except IntegrityError:
+            # An earlier request already discarded this group, and its task may have stopped
+            # before it finished. Run the task again; it continues where it left off.
+            try:
+                tombstone = GroupTombstone.objects.get(previous_group_id=group.id)
+            except GroupTombstone.DoesNotExist:
+                # An undiscard removed that tombstone after the conflict, so leave the group be.
+                continue
+        else:
+            newly_discarded[group.project_id].append(group)
+        discards.append((group, tombstone))
 
-                GroupHash.objects.filter(group=group).update(
-                    group=None, group_tombstone_id=tombstone.id
-                )
+    projects_by_id = {project.id: project for project in projects}
+    for project_id, groups in newly_discarded.items():
+        create_audit_entries(request, projects_by_id[project_id], groups, "discard", transaction_id)
 
-    for project in projects:
-        delete_group_list(
-            request, project, groups_to_delete.get(project.id, []), delete_type="discard"
-        )
+    for group, tombstone in discards:
+        with project_viewer_context(projects_by_id[group.project_id]):
+            discard_group.apply_async(
+                kwargs={
+                    "group_id": group.id,
+                    "project_id": group.project_id,
+                    "tombstone_id": tombstone.id,
+                    "transaction_id": transaction_id,
+                }
+            )
 
     return Response(status=204)
 
@@ -189,7 +211,7 @@ def get_current_release_version_of_group(group: Group, follows_semver: bool = Fa
         current_release_version = (
             Release.objects.filter(id__in=latest_observation)
             .values_list("version", flat=True)
-            .first()
+            .first()  # noqa: S035
         )
     return current_release_version
 
@@ -197,13 +219,13 @@ def get_current_release_version_of_group(group: Group, follows_semver: bool = Fa
 def update_groups(
     request: Request,
     groups: Sequence[Group],
-    user: RpcUser | User | AnonymousUser | None = None,
+    user: RpcUser | User | AnonymousUser | ServiceAccountPrincipal | None = None,
     data: Mapping[str, Any] | None = None,
 ) -> Response:
     # If `user` and `data` are passed as parameters then they should override
     # the values in `request`.
     user = user or request.user
-    acting_user = user if user and user.is_authenticated else None
+    acting_user = user if user and has_user(user) else None
     data = data or request.data
 
     # so we won't have to requery for each group
@@ -226,6 +248,10 @@ def update_groups(
         return Response(status=500)
 
     result = dict(serializer.validated_data)
+
+    # Bookmarks and subscriptions belong to a user; checked before any group changes.
+    if acting_user is None and ("isBookmarked" in result or "isSubscribed" in result):
+        raise UserRequired()
 
     discard = result.get("discard")
     if discard:
@@ -266,7 +292,10 @@ def update_groups(
                 not group.issue_type.enable_user_status_and_priority_changes for group in groups
             ):
                 return Response(
-                    {"detail": "Cannot manually resolve one or more issues."},
+                    {
+                        "detail": "Cannot manually resolve one or more issues.",
+                        "code": NOT_MANUALLY_RESOLVABLE,
+                    },
                     status=HTTPStatus.BAD_REQUEST,
                 )
 
@@ -332,6 +361,10 @@ def update_groups_with_search_fn(
             return Response(
                 {"detail": "Invalid query. Error getting group ids and group list"}, status=400
             )
+        except InvalidSearchQuery:
+            # Raised while building the Snuba query (e.g. `issue:` with an
+            # invalid short ID). This is a client error; don't report it.
+            return Response({"detail": "Invalid search query."}, status=400)
 
         group_list = list(cursor_result)
 
@@ -345,7 +378,7 @@ def validate_request(
     request: Request,
     projects: Sequence[Project],
     data: Mapping[str, Any],
-    user: RpcUser | User | AnonymousUser | None = None,
+    user: RpcUser | User | AnonymousUser | ServiceAccountPrincipal | None = None,
 ) -> GroupValidator | None:
     serializer = None
     # TODO(jess): We may want to look into refactoring GroupValidator
@@ -366,7 +399,7 @@ def validate_request(
             },
         )
         if not serializer.is_valid():
-            raise serializers.ValidationError(serializer.errors)
+            raise validation_error_with_code(serializer.errors, STATUS_DETAILS_ERROR_CODES)
     return serializer
 
 
@@ -519,11 +552,6 @@ def process_group_resolution(
     activity_data: MutableMapping[str, Any],
     result: MutableMapping[str, Any],
 ) -> None:
-    from sentry.incidents.grouptype import MetricIssue
-    from sentry.workflow_engine.models.incident_groupopenperiod import (
-        update_incident_based_on_open_period_status_change,
-    )
-
     now = django_timezone.now()
     resolution = None
     if release:
@@ -532,7 +560,7 @@ def process_group_resolution(
             "release": release,
             "type": res_type,
             "status": res_status,
-            "actor_id": acting_user.id if acting_user and acting_user.is_authenticated else None,
+            "actor_id": acting_user.id if acting_user else None,
         }
 
         # We only set `current_release_version` if GroupResolution type is
@@ -637,15 +665,6 @@ def process_group_resolution(
     group.status = GroupStatus.RESOLVED
     group.substatus = None
     group.resolved_at = now
-    if affected and not options.get("groups.enable-post-update-signal"):
-        post_save.send_robust(
-            sender=Group,
-            instance=group,
-            created=False,
-            update_fields=["resolved_at", "status", "substatus"],
-        )
-    remove_group_from_inbox(group, action=GroupInboxRemoveAction.RESOLVED, user=acting_user)
-    result["inbox"] = None
 
     assigned_to = self_subscribe_and_assign_issue(acting_user, group, self_assign_issue)
     if assigned_to is not None:
@@ -683,16 +702,9 @@ def process_group_resolution(
             new_status=GroupStatus.RESOLVED,
             resolution_time=now,
         )
-        if group.issue_type == MetricIssue:
-            update_incident_based_on_open_period_status_change(group, GroupStatus.RESOLVED)
 
 
-def merge_groups(
-    group_list: Sequence[Group],
-    project_lookup: Mapping[int, Project],
-    acting_user: RpcUser | User | None,
-    referer: str,
-) -> MergedGroup:
+def record_merge_metric(group: Group, referer: str) -> None:
     issue_stream_regex = r"^(\/organizations\/[^/]+)?\/issues\/$"
     similar_issues_tab_regex = r"^(\/organizations\/[^/]+)?\/issues\/\d+\/similar\/$"
 
@@ -701,8 +713,8 @@ def merge_groups(
         sample_rate=1.0,
         tags={
             # We assume that if someone's merging groups, they're from the same platform
-            "platform": group_list[0].platform or "unknown",
-            "sdk": group_list[0].sdk or "unknown",
+            "platform": group.platform or "unknown",
+            "sdk": group.sdk or "unknown",
             # TODO: It's probably cleaner to just send this value from the front end
             "referer": (
                 "issue stream"
@@ -715,7 +727,6 @@ def merge_groups(
             ),
         },
     )
-    return handle_merge(group_list, project_lookup, acting_user)
 
 
 def handle_other_status_updates(
@@ -733,6 +744,10 @@ def handle_other_status_updates(
     if result.get("substatus"):
         new_substatus = SUBSTATUS_UPDATE_CHOICES[result["substatus"]]
     new_substatus = infer_substatus(new_status, new_substatus, status_details, group_list)
+    is_archive_until_escalating = new_substatus == GroupSubStatus.UNTIL_ESCALATING
+    prepared_ignore = None
+    if new_status == GroupStatus.IGNORED and not is_archive_until_escalating:
+        prepared_ignore = prepare_ignored(group_list, status_details, acting_user)
 
     with transaction.atomic(router.db_for_write(Group)):
         status_updated = queryset.exclude(status=new_status).update_with_returning(
@@ -749,13 +764,12 @@ def handle_other_status_updates(
                 relationship=GroupLink.Relationship.resolves,
             ).delete()
         if new_status == GroupStatus.IGNORED:
-            if new_substatus == GroupSubStatus.UNTIL_ESCALATING:
+            if is_archive_until_escalating or prepared_ignore is None:
                 result["statusDetails"] = handle_archived_until_escalating(
                     group_list, acting_user, projects, sender=update_groups
                 )
             else:
-                result["statusDetails"] = handle_ignored(group_list, status_details, acting_user)
-            result["inbox"] = None
+                result["statusDetails"] = handle_ignored(prepared_ignore)
         else:
             result["statusDetails"] = {}
 
@@ -797,6 +811,8 @@ def prepare_response(
                     group,
                     acting_user,
                     endpoint=activity_read_endpoint(request),
+                    # Slack and Discord actions have no request access.
+                    access=getattr(request, "access", None),
                     limit=ACTIVITIES_COUNT - 1,
                 )
                 if activity_items is not None:
@@ -843,12 +859,8 @@ def prepare_response(
             return Response(
                 {"detail": "Merging across multiple projects is not supported"}, status=400
             )
-        result["merge"] = merge_groups(
-            group_list,
-            project_lookup,
-            acting_user,
-            urlparse(referer).path,
-        )
+        record_merge_metric(group_list[0], urlparse(referer).path)
+        result["merge"] = handle_merge(group_list, project_lookup, get_creator_reference(request))
         ctx = get_action_context()
         if ctx is not None and isinstance(result["merge"], dict):
             merged = result["merge"]
@@ -864,16 +876,6 @@ def prepare_response(
                     project=child.project,
                     actor=ctx.actor,
                 )
-
-    inbox = result.get("inbox", None)
-    if inbox is not None:
-        result["inbox"] = update_inbox(
-            inbox,
-            group_list,
-            project_lookup,
-            acting_user,
-            sender=update_groups,
-        )
 
     # TODO(issues): This type is very fragile since it's fields are updated in quite a few places.
     # Since this is a public API, we are using assuming a shape of MutateIssueResponse, but this

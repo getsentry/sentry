@@ -103,13 +103,11 @@ function transformMonitorFormData(_data: Record<string, any>, model: FormModel) 
     }
 
     if (k.startsWith('config.')) {
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-      data.config[k.substring(7)] = v;
+      (data.config as Record<string, unknown>)[k.substring(7)] = v;
       return data;
     }
 
-    // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-    data[k] = v;
+    (data as Record<string, unknown>)[k] = v;
     return data;
   }, {});
 
@@ -190,9 +188,7 @@ export function MonitorForm({monitor, apiEndpoint, apiMethod, onSubmitSuccess}: 
               project: monitor.project.slug,
               ...formDataFromConfig(monitor.config),
             }
-          : {
-              project: selectedProject ? selectedProject.slug : null,
-            }
+          : {project: selectedProject ? selectedProject.slug : null}
       }
       onSubmitSuccess={onSubmitSuccess}
       mapFormErrors={mapMonitorFormErrors}

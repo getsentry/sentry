@@ -2,7 +2,6 @@ import type {LocationDescriptor} from 'history';
 
 import type {SearchGroup} from 'sentry/components/searchBar/types';
 import {t} from 'sentry/locale';
-import type {ParsedOwnershipRule} from 'sentry/types/ownership';
 import type {FieldKind} from 'sentry/utils/fields';
 
 import type {Actor, TimeseriesValue} from './core';
@@ -16,6 +15,7 @@ import type {
   Repository,
 } from './integrations';
 import type {Team} from './organization';
+import type {ParsedOwnershipRule} from './ownership';
 import type {PlatformKey} from './platform';
 import type {AvatarProject, Project} from './project';
 import type {AvatarUser, User} from './user';
@@ -47,7 +47,7 @@ export type SavedSearch = {
   visibility: SavedSearchVisibility;
 };
 
-export enum SavedSearchVisibility {
+enum SavedSearchVisibility {
   ORGANIZATION = 'organization',
   OWNER = 'owner',
   OWNER_PINNED = 'owner_pinned',
@@ -344,7 +344,7 @@ export enum IssueTitle {
   LOW_VALUE_SPAN_CONFIGURATION = 'AI Detected Low-Value Span',
 }
 
-const ISSUE_TYPE_TO_ISSUE_TITLE = {
+const ISSUE_TYPE_TO_ISSUE_TITLE: Partial<Record<string, IssueTitle>> = {
   error: IssueTitle.ERROR,
 
   performance_consecutive_db_queries: IssueTitle.PERFORMANCE_CONSECUTIVE_DB_QUERIES,
@@ -398,14 +398,12 @@ const ISSUE_TYPE_TO_ISSUE_TITLE = {
 };
 
 export function getIssueTitleFromType(issueType: string): IssueTitle | undefined {
-  if (issueType in ISSUE_TYPE_TO_ISSUE_TITLE) {
-    // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-    return ISSUE_TYPE_TO_ISSUE_TITLE[issueType];
-  }
-  return undefined;
+  return Object.hasOwn(ISSUE_TYPE_TO_ISSUE_TITLE, issueType)
+    ? ISSUE_TYPE_TO_ISSUE_TITLE[issueType]
+    : undefined;
 }
 
-const OCCURRENCE_TYPE_TO_ISSUE_TYPE = {
+const OCCURRENCE_TYPE_TO_ISSUE_TYPE: Record<number, IssueType> = {
   1001: IssueType.PERFORMANCE_SLOW_DB_QUERY,
   1004: IssueType.PERFORMANCE_RENDER_BLOCKING_ASSET,
   1006: IssueType.PERFORMANCE_N_PLUS_ONE_DB_QUERIES,
@@ -469,7 +467,6 @@ export function getIssueTypeFromOccurrenceType(
   if (!typeId) {
     return null;
   }
-  // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
   return OCCURRENCE_TYPE_TO_ISSUE_TYPE[typeId] ?? null;
 }
 
@@ -544,7 +541,9 @@ export type TagValue = {
   firstSeen: string;
   lastSeen: string;
   name: string;
-  value: string;
+  // Missing tags come back as '' or, for tags Snuba stores in their own
+  // column (like user), null.
+  value: string | null;
   email?: string;
   identifier?: string;
   ipAddress?: string;
@@ -559,7 +558,7 @@ type Topvalue = {
   key: string;
   lastSeen: string;
   name: string;
-  value: string;
+  value: string | null;
   // Might not actually exist.
   query?: string;
   readable?: string;
@@ -575,36 +574,9 @@ export type TagWithTopValues = {
 };
 
 /**
- * Inbox, issue owners and Activity
+ * Issue owners and Activity
  */
-type Annotation = {
-  displayName: string;
-  url: string;
-};
-
-type InboxReasonDetails = {
-  count?: number | null;
-  until?: string | null;
-  user_count?: number | null;
-  user_window?: number | null;
-  window?: number | null;
-};
-
-const enum GroupInboxReason {
-  NEW = 0,
-  UNIGNORED = 1,
-  REGRESSION = 2,
-  MANUAL = 3,
-  REPROCESSED = 4,
-  ESCALATING = 5,
-  ONGOING = 6,
-}
-
-export type InboxDetails = {
-  date_added?: string;
-  reason?: GroupInboxReason;
-  reason_details?: InboxReasonDetails | null;
-};
+type Annotation = {displayName: string; url: string};
 
 export type SuggestedOwnerReason =
   | 'suspectCommit'
@@ -671,11 +643,17 @@ export enum GroupActivityType {
   SEER_PR_READY_FOR_REVIEW = 'seer_pr_ready_for_review',
   SEER_ITERATION_STARTED = 'seer_iteration_started',
   SEER_ITERATION_COMPLETED = 'seer_iteration_completed',
+  SEER_STOPPED = 'seer_stopped',
   PULL_REQUEST_CLOSED = 'pull_request_closed',
   PULL_REQUEST_REOPENED = 'pull_request_reopened',
   PULL_REQUEST_MERGED = 'pull_request_merged',
   PULL_REQUEST_UNLINKED = 'pull_request_unlinked',
   TRIGGER_AUTOFIX = 'trigger_autofix',
+  UNLINK_EXTERNAL_ISSUE = 'unlink_external_issue',
+  UNLINK_PLATFORM_EXTERNAL_ISSUE = 'unlink_platform_external_issue',
+  IMPACT_ASSESSMENT = 'impact_assessment',
+  INVESTIGATION_LINKED = 'investigation_linked',
+  INVESTIGATION_STARTED = 'investigation_started',
 }
 
 export const SEER_ACTIVITY_TYPES = new Set<GroupActivityType>([
@@ -689,6 +667,7 @@ export const SEER_ACTIVITY_TYPES = new Set<GroupActivityType>([
   GroupActivityType.SEER_ITERATION_STARTED,
   GroupActivityType.SEER_ITERATION_COMPLETED,
   GroupActivityType.SEER_PR_READY_FOR_REVIEW,
+  GroupActivityType.SEER_STOPPED,
   GroupActivityType.TRIGGER_AUTOFIX,
 ]);
 
@@ -713,9 +692,7 @@ export interface GroupActivityIntegrationData {
 
 export interface GroupActivityNote extends GroupActivityBase {
   commentId: string;
-  data: {
-    text: string;
-  };
+  data: {text: string};
   type: GroupActivityType.NOTE;
 }
 
@@ -748,9 +725,7 @@ interface GroupActivitySetUnresolved extends GroupActivityBase {
 }
 
 interface GroupActivitySetUnresolvedForecast extends GroupActivityBase {
-  data: GroupActivityIntegrationData & {
-    forecast: number;
-  };
+  data: GroupActivityIntegrationData & {forecast: number};
   type: GroupActivityType.SET_UNRESOLVED;
 }
 
@@ -783,9 +758,7 @@ interface GroupActivitySetPrivate extends GroupActivityBase {
 }
 
 interface GroupActivitySetByAge extends GroupActivityBase {
-  data: {
-    age?: number | string;
-  };
+  data: {age?: number | string};
   type: GroupActivityType.SET_RESOLVED_BY_AGE;
 }
 
@@ -844,51 +817,37 @@ interface GroupActivitySetByResolvedInRelease extends GroupActivityBase {
 }
 
 interface GroupActivitySetByResolvedInCommit extends GroupActivityBase {
-  data: {
-    commit?: Commit | null;
-  };
+  data: {commit?: Commit | null};
   type: GroupActivityType.SET_RESOLVED_IN_COMMIT;
 }
 
 interface GroupActivityReferencedInCommit extends GroupActivityBase {
-  data: {
-    commit?: Commit | null;
-  };
+  data: {commit?: Commit | null};
   type: GroupActivityType.REFERENCED_IN_COMMIT;
 }
 
 export interface GroupActivitySetByResolvedInPullRequest extends GroupActivityBase {
-  data: {
-    pullRequest?: PullRequest | null;
-  };
+  data: {pullRequest?: PullRequest | null};
   type: GroupActivityType.SET_RESOLVED_IN_PULL_REQUEST;
 }
 
 export interface GroupActivityPullRequestClosed extends GroupActivityBase {
-  data: {
-    pullRequest?: PullRequest | null;
-  };
+  data: {pullRequest?: PullRequest | null};
   type: GroupActivityType.PULL_REQUEST_CLOSED;
 }
 
 interface GroupActivityPullRequestReopened extends GroupActivityBase {
-  data: {
-    pullRequest?: PullRequest | null;
-  };
+  data: {pullRequest?: PullRequest | null};
   type: GroupActivityType.PULL_REQUEST_REOPENED;
 }
 
 interface GroupActivityPullRequestMerged extends GroupActivityBase {
-  data: {
-    pullRequest?: PullRequest | null;
-  };
+  data: {pullRequest?: PullRequest | null};
   type: GroupActivityType.PULL_REQUEST_MERGED;
 }
 
 interface GroupActivityPullRequestUnlinked extends GroupActivityBase {
-  data: {
-    pullRequest?: PullRequest | null;
-  };
+  data: {pullRequest?: PullRequest | null};
   type: GroupActivityType.PULL_REQUEST_UNLINKED;
 }
 
@@ -912,9 +871,7 @@ type AutofixReferrer =
   | 'unknown';
 
 interface GroupActivityTriggerAutofix extends GroupActivityBase {
-  data: {
-    referrer?: AutofixReferrer;
-  };
+  data: {referrer?: AutofixReferrer};
   type: GroupActivityType.TRIGGER_AUTOFIX;
 }
 
@@ -933,47 +890,27 @@ export interface GroupActivitySetIgnored extends GroupActivityBase {
 }
 
 export interface GroupActivityReprocess extends GroupActivityBase {
-  data: {
-    eventCount: number;
-    newGroupId: number;
-    oldGroupId: number;
-  };
+  data: {eventCount: number; newGroupId: number; oldGroupId: number};
   type: GroupActivityType.REPROCESS;
 }
 
 interface GroupActivityUnmergeDestination extends GroupActivityBase {
-  data: {
-    fingerprints: string[];
-    source?: {
-      id: string;
-      shortId: string;
-    };
-  };
+  data: {fingerprints: string[]; source?: {id: string; shortId: string}};
   type: GroupActivityType.UNMERGE_DESTINATION;
 }
 
 interface GroupActivityUnmergeSource extends GroupActivityBase {
-  data: {
-    fingerprints: string[];
-    destination?: {
-      id: string;
-      shortId: string;
-    };
-  };
+  data: {fingerprints: string[]; destination?: {id: string; shortId: string}};
   type: GroupActivityType.UNMERGE_SOURCE;
 }
 
 interface GroupActivityMerge extends GroupActivityBase {
-  data: {
-    issues: any[];
-  };
+  data: {issues: any[]};
   type: GroupActivityType.MERGE;
 }
 
 interface GroupActivityAutoSetOngoing extends GroupActivityBase {
-  data: {
-    after_days?: number;
-  };
+  data: {after_days?: number};
   type: GroupActivityType.AUTO_SET_ONGOING;
 }
 
@@ -992,10 +929,7 @@ export interface GroupActivitySetEscalating extends GroupActivityBase {
 }
 
 interface GroupActivitySetPriority extends GroupActivityBase {
-  data: {
-    priority: PriorityLevel;
-    reason: string;
-  };
+  data: {priority: PriorityLevel; reason: string};
   type: GroupActivityType.SET_PRIORITY;
 }
 
@@ -1039,46 +973,32 @@ interface GroupActivityDeletedAttachment extends GroupActivityBase {
 }
 
 interface GroupActivitySeerRcaStarted extends GroupActivityBase {
-  data: {
-    run_id?: number;
-  };
+  data: {run_id?: number};
   type: GroupActivityType.SEER_RCA_STARTED;
 }
 
 interface GroupActivitySeerRcaCompleted extends GroupActivityBase {
-  data: {
-    run_id?: number;
-    summary?: string;
-  };
+  data: {run_id?: number; summary?: string};
   type: GroupActivityType.SEER_RCA_COMPLETED;
 }
 
 interface GroupActivitySeerSolutionStarted extends GroupActivityBase {
-  data: {
-    run_id?: number;
-  };
+  data: {run_id?: number};
   type: GroupActivityType.SEER_SOLUTION_STARTED;
 }
 
 interface GroupActivitySeerSolutionCompleted extends GroupActivityBase {
-  data: {
-    run_id?: number;
-    summary?: string;
-  };
+  data: {run_id?: number; summary?: string};
   type: GroupActivityType.SEER_SOLUTION_COMPLETED;
 }
 
 interface GroupActivitySeerCodingStarted extends GroupActivityBase {
-  data: {
-    run_id?: number;
-  };
+  data: {run_id?: number};
   type: GroupActivityType.SEER_CODING_STARTED;
 }
 
 interface GroupActivitySeerCodingCompleted extends GroupActivityBase {
-  data: {
-    run_id?: number;
-  };
+  data: {run_id?: number};
   type: GroupActivityType.SEER_CODING_COMPLETED;
 }
 
@@ -1086,10 +1006,7 @@ interface GroupActivitySeerPrCreated extends GroupActivityBase {
   data: {
     pull_requests?: Array<{
       provider: string;
-      pull_request: {
-        pr_number: number;
-        pr_url: string;
-      };
+      pull_request: {pr_number: number; pr_url: string};
       repo_name: string;
     }>;
     run_id?: number;
@@ -1100,10 +1017,7 @@ interface GroupActivitySeerPrReadyForReview extends GroupActivityBase {
   data: {
     pull_requests?: Array<{
       provider: string;
-      pull_request: {
-        pr_number: number;
-        pr_url: string;
-      };
+      pull_request: {pr_number: number; pr_url: string};
       repo_name: string;
     }>;
     run_id?: number;
@@ -1112,11 +1026,7 @@ interface GroupActivitySeerPrReadyForReview extends GroupActivityBase {
 }
 
 interface GroupActivitySeerIterationStarted extends GroupActivityBase {
-  data: {
-    iteration_index?: number;
-    referrer?: AutofixReferrer;
-    run_id?: number;
-  };
+  data: {iteration_index?: number; referrer?: AutofixReferrer; run_id?: number};
   type: GroupActivityType.SEER_ITERATION_STARTED;
 }
 
@@ -1126,10 +1036,7 @@ interface GroupActivitySeerIterationCompleted extends GroupActivityBase {
     iteration_index?: number;
     pull_requests?: Array<{
       provider: string;
-      pull_request: {
-        pr_number: number;
-        pr_url: string;
-      };
+      pull_request: {pr_number: number; pr_url: string};
       repo_name: string;
     }>;
     run_id?: number;
@@ -1137,7 +1044,105 @@ interface GroupActivitySeerIterationCompleted extends GroupActivityBase {
   type: GroupActivityType.SEER_ITERATION_COMPLETED;
 }
 
+interface GroupActivitySeerStopped extends GroupActivityBase {
+  data: {reason?: string; run_id?: number; suggestion?: string};
+  type: GroupActivityType.SEER_STOPPED;
+}
+
+interface GroupActivityUnlinkExternalIssue extends GroupActivityBase {
+  data: {external_issue_key: string; provider: string};
+  type: GroupActivityType.UNLINK_EXTERNAL_ISSUE;
+}
+
+interface GroupActivityUnlinkPlatformExternalIssue extends GroupActivityBase {
+  data: {display_name: string; service_type: string; web_url: string};
+  type: GroupActivityType.UNLINK_PLATFORM_EXTERNAL_ISSUE;
+}
+
+// Intentionally ordered
+export const IMPACT_LEVELS = [
+  'super_low',
+  'low',
+  'moderate',
+  'high',
+  'super_high',
+] as const;
+export type ImpactLevel = (typeof IMPACT_LEVELS)[number];
+
+interface ImpactCitation {
+  claim: string;
+  reference: string;
+  source: string;
+}
+
+export interface ImpactAssessment {
+  citations: ImpactCitation[];
+  description: string;
+  level: ImpactLevel | null;
+  promptVersion: string | null;
+  runUuid: string | null;
+  score: number | null;
+  sourceEventId: string;
+}
+
+export interface GroupActivityImpactAssessment extends GroupActivityBase {
+  data: ImpactAssessment;
+  type: GroupActivityType.IMPACT_ASSESSMENT;
+}
+
+export interface LinkedInvestigation {
+  id: string;
+  status: 'active' | 'archived';
+  title: string;
+  runPhase?: string | null;
+  runStatus?: string | null;
+  suggestedActions?: Array<{
+    id: string;
+    impact: string | null;
+    kind: string | null;
+    primary: boolean;
+    rationale: string;
+    title: string;
+  }>;
+  summary?: string | null;
+  summaryDescription?: string | null;
+}
+
+export interface GroupActivityInvestigationLinked extends GroupActivityBase {
+  data: {
+    hypothesisId: string;
+    /**
+     * The confirmed hypothesis whose evidence named this issue.
+     */
+    hypothesisStatement: string;
+    /**
+     * Null once the investigation is deleted.
+     */
+    investigation: LinkedInvestigation | null;
+    /**
+     * Seer's note on the evidence, usually counts and culprits.
+     */
+    reason: string | null;
+  };
+  type: GroupActivityType.INVESTIGATION_LINKED;
+}
+
+/**
+ * An investigation was started from this issue, by a user or a Seer automation.
+ */
+export interface GroupActivityInvestigationStarted extends GroupActivityBase {
+  data: {
+    /**
+     * Null once the investigation is deleted.
+     */
+    investigation: LinkedInvestigation | null;
+  };
+  type: GroupActivityType.INVESTIGATION_STARTED;
+}
+
 export type GroupActivity =
+  | GroupActivityUnlinkExternalIssue
+  | GroupActivityUnlinkPlatformExternalIssue
   | GroupActivityNote
   | GroupActivitySetResolved
   | GroupActivitySetResolvedIntegration
@@ -1176,11 +1181,15 @@ export type GroupActivity =
   | GroupActivitySeerPrReadyForReview
   | GroupActivitySeerIterationStarted
   | GroupActivitySeerIterationCompleted
+  | GroupActivitySeerStopped
   | GroupActivityPullRequestClosed
   | GroupActivityPullRequestReopened
   | GroupActivityPullRequestMerged
   | GroupActivityPullRequestUnlinked
-  | GroupActivityTriggerAutofix;
+  | GroupActivityTriggerAutofix
+  | GroupActivityImpactAssessment
+  | GroupActivityInvestigationLinked
+  | GroupActivityInvestigationStarted;
 
 export type Activity = GroupActivity;
 
@@ -1226,27 +1235,14 @@ export interface ResolvedStatusDetails {
   repository?: string;
 }
 interface ReprocessingStatusDetails {
-  info: {
-    dateCreated: string;
-    totalEvents: number;
-  } | null;
+  info: {dateCreated: string; totalEvents: number} | null;
   pendingEvents: number;
 }
 
-export interface UserParticipant extends User {
+interface UserParticipant extends User {
   type: 'user';
 }
 
-export interface TeamParticipant extends Team {
-  type: 'team';
-}
-
-/**
- * The payload sent when marking reviewed
- */
-export interface MarkReviewed {
-  inbox: false;
-}
 /**
  * The payload sent when updating a group's status
  */
@@ -1304,6 +1300,7 @@ interface GroupDerivedData {
   progress: ProgressState;
   status: 'open' | 'closed';
   viewCount: number;
+  impact?: ImpactAssessment | null;
 }
 
 // TODO(ts): incomplete
@@ -1325,7 +1322,7 @@ export interface BaseGroup {
   logger: string | null;
   metadata: EventMetadata;
   numComments: number;
-  participants: Array<UserParticipant | TeamParticipant>;
+  participants: UserParticipant[];
   permalink: string;
   platform: PlatformKey;
   priority: PriorityLevel;
@@ -1341,7 +1338,6 @@ export interface BaseGroup {
   type: EventOrGroupType;
   userReportCount: number;
   derivedData?: GroupDerivedData;
-  inbox?: InboxDetails | null | false;
   integrationIssues?: ExternalIssue[];
   latestEvent?: Event;
   latestEventHasAttachments?: boolean;
@@ -1474,9 +1470,7 @@ export type UserReport = {
 export type KeyValueListDataItem = {
   key: string;
   subject: string;
-  action?: {
-    link?: LocationDescriptor;
-  };
+  action?: {link?: LocationDescriptor};
   actionButton?: React.ReactNode;
   /**
    * If true, the action button will always be visible, not just on hover.

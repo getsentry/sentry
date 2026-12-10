@@ -1,6 +1,6 @@
 import {useCallback} from 'react';
 import styled from '@emotion/styled';
-import {IconQuestion} from '@sentry/icons/question';
+import {IconInfo} from '@sentry/icons/info';
 import * as Sentry from '@sentry/react';
 
 import {UserAvatar} from '@sentry/scraps/avatar';
@@ -45,11 +45,7 @@ export function ReleaseCommit({commit}: ReleaseCommitProps) {
       }
 
       openInviteMembersModal({
-        initialData: [
-          {
-            emails: new Set([commit.author.email]),
-          },
-        ],
+        initialData: [{emails: new Set([commit.author.email])}],
         source: 'suspect_commit',
       });
     },
@@ -87,7 +83,7 @@ export function ReleaseCommit({commit}: ReleaseCommitProps) {
               <AuthorWrapper>
                 {isUser ? t('You') : (commit.author?.name ?? t('Unknown author'))}
                 {commit.author && commit.author.id === undefined && (
-                  <IconQuestion size="xs" />
+                  <IconInfo size="xs" />
                 )}
               </AuthorWrapper>
             </Tooltip>
@@ -138,7 +134,7 @@ const StyledLink = styled(Link)`
 
 const Message = styled(TextOverflow)`
   font-size: ${p => p.theme.font.size.lg};
-  line-height: 1.2;
+  line-height: ${p => p.theme.font.lineHeight.default};
 `;
 
 const Meta = styled(TextOverflow)`
@@ -173,7 +169,7 @@ const MetaWrapper = styled('div')`
   gap: ${p => p.theme.space.xs};
   color: ${p => p.theme.tokens.content.secondary};
   font-size: ${p => p.theme.font.size.md};
-  line-height: 1.2;
+  line-height: ${p => p.theme.font.lineHeight.default};
 `;
 
 const AuthorWrapper = styled('span')`

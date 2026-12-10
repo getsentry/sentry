@@ -1,4 +1,4 @@
-import {useMemo, useRef} from 'react';
+import {useMemo} from 'react';
 import styled from '@emotion/styled';
 import {useDebouncedValue} from '@tanstack/react-pacer';
 import {useQuery} from '@tanstack/react-query';
@@ -20,14 +20,16 @@ import {CheckIndicator} from 'sentry/views/detectors/components/uptime/checkIndi
 import {CheckStatus} from 'sentry/views/detectors/components/uptime/types';
 import {
   checkStatusPrecedent,
+  MAX_BUCKET_INTERVAL,
   statusToText,
   tickStyle,
 } from 'sentry/views/insights/uptime/timelineConfig';
 import {useUptimeMonitorStats} from 'sentry/views/insights/uptime/utils/useUptimeMonitorStats';
-import {useIssueDetails} from 'sentry/views/issueDetails/context';
-import {useDispatchIssueEventCount} from 'sentry/views/issueDetails/hooks/useDispatchIssueEventCount';
-import {useIssueTimeWindowConfig} from 'sentry/views/issueDetails/useIssueTimeWindowConfig';
-import {groupEventApiOptions} from 'sentry/views/issueDetails/utils';
+
+import {useDispatchIssueEventCount} from './hooks/useDispatchIssueEventCount';
+import {useIssueDetails} from './context';
+import {useIssueTimeWindowConfig} from './useIssueTimeWindowConfig';
+import {groupEventApiOptions} from './utils';
 
 export function useUptimeIssueDetectorId({
   groupId,
@@ -62,16 +64,18 @@ export function useUptimeIssueDetectorId({
     ? String(event?.occurrence?.evidenceData.detectorId)
     : undefined;
 
-  // Fall back to the fetched event since the legacy UI isn't nested within the provider the provider
   return hasUptimeDetector ? detectorId : evidenceDetectorId;
 }
 
 export function IssueUptimeCheckTimeline({group}: {group: Group}) {
   const detectorId = useUptimeIssueDetectorId({groupId: group.id});
-  const elementRef = useRef<HTMLDivElement>(null);
-  const {width: containerWidth} = useDimensions({elementRef});
+  const {ref: elementRef, width: containerWidth} = useDimensions();
   const [timelineWidth] = useDebouncedValue(containerWidth, {wait: 500});
-  const timeWindowConfig = useIssueTimeWindowConfig({timelineWidth, group});
+  const timeWindowConfig = useIssueTimeWindowConfig({
+    timelineWidth,
+    group,
+    maxBucketInterval: MAX_BUCKET_INTERVAL,
+  });
 
   useDispatchIssueEventCount(group);
 

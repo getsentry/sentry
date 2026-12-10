@@ -1,12 +1,9 @@
-import {
-  toAggregateFields,
-  toMode,
-  toPageFilters,
-} from 'sentry/components/seer/markdown/embeds/components/queryEmbedParams';
 import type {EmbedOutput} from 'sentry/components/seer/markdown/embeds/utils';
 import type {NewQuery, Organization} from 'sentry/types/organization';
 import {EventView} from 'sentry/utils/discover/eventView';
+import {getAggregateAlias, type Sort} from 'sentry/utils/discover/fields';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
+import {decodeSorts, encodeSort} from 'sentry/utils/queryString';
 import {
   AlwaysPresentTraceMetricFields,
   TraceSamplesTableColumns,
@@ -19,6 +16,8 @@ import {
   getMetricYAxis,
   makeMetricsPathname,
 } from 'sentry/views/explore/metrics/utils';
+
+import {toAggregateFields, toMode, toPageFilters} from './queryEmbedParams';
 
 export type MetricsQueryData = EmbedOutput<'metricsQuery'>;
 
@@ -71,13 +70,31 @@ export function getMetricsQueryFields(data: MetricsQueryData): string[] {
       );
 }
 
+function resolveMetricSort(data: MetricsQueryData): Sort {
+  const fallback: Sort = {
+    field: data.mode === 'aggregate' ? resolveMetricYAxes(data)[0]! : 'timestamp',
+    kind: 'desc',
+  };
+  const sort = decodeSorts(data.sort)[0];
+  if (!sort) {
+    return fallback;
+  }
+  const qualifiedField = getMetricYAxis(sort.field, toTraceMetric(data));
+  const field = getMetricsQueryFields(data).find(
+    candidate =>
+      candidate === qualifiedField || getAggregateAlias(candidate) === sort.field
+  );
+  return field ? {...sort, field} : fallback;
+}
+
 export function buildMetricsEventView(data: MetricsQueryData): EventView {
   const fields = getMetricsQueryFields(data);
+  const sort = resolveMetricSort(data);
   const query: NewQuery = {
     id: undefined,
     name: data.title ?? data.name,
     fields,
-    orderby: [data.sort ?? (data.mode === 'aggregate' ? `-${fields[0]}` : '-timestamp')],
+    orderby: [encodeSort({...sort, field: getAggregateAlias(sort.field)})],
     query: buildMetricsQuery(data),
     version: 2,
     dataset: DiscoverDatasets.TRACEMETRICS,
@@ -95,8 +112,9 @@ export function getMetricsQueryHref(
   data: MetricsQueryData,
   organization: Organization
 ): string {
-  const {name, type, unit, query, mode, sort, groupBy} = data;
+  const {name, type, unit, query, mode, groupBy, transformations, interval} = data;
   const {projects, environments, datetime} = toPageFilters(data);
+  const sort = resolveMetricSort(data);
 
   const metric = JSON.stringify({
     metric: {name, type, unit},
@@ -104,12 +122,17 @@ export function getMetricsQueryHref(
     aggregateFields: toAggregateFields({
       groupBy,
       yAxes: resolveMetricYAxes(data),
+      transformations,
     }),
-    aggregateSortBys: sort ? [sort] : undefined,
+    aggregateSortBys: mode === 'aggregate' ? [sort] : undefined,
+    sortBys: mode === 'samples' ? [sort] : undefined,
     mode: toMode(mode),
   });
 
   const params = new URLSearchParams();
+  if (interval) {
+    params.set('interval', interval);
+  }
   for (const project of projects) {
     params.append('project', String(project));
   }

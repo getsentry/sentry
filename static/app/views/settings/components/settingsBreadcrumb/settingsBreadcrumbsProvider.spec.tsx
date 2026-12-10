@@ -61,30 +61,19 @@ describe('SettingsBreadcrumbsProvider', () => {
             },
             children: [
               {
+                path: 'integrations/',
                 handle: {
                   settingsBreadcrumb: {
                     type: 'link',
-                    label: 'Settings',
-                    to: '/settings/',
+                    label: 'Integrations',
+                    to: '/settings/:orgId/integrations/',
                   } satisfies SettingsBreadcrumb,
                 },
                 children: [
                   {
-                    path: 'integrations/',
-                    handle: {
-                      settingsBreadcrumb: {
-                        type: 'link',
-                        label: 'Integrations',
-                        to: '/settings/:orgId/integrations/',
-                      } satisfies SettingsBreadcrumb,
-                    },
-                    children: [
-                      {
-                        path: 'new/',
-                        handle: {name: 'Must not become a breadcrumb'},
-                        element: <div />,
-                      },
-                    ],
+                    path: 'new/',
+                    handle: {name: 'Must not become a breadcrumb'},
+                    element: <div />,
                   },
                 ],
               },
@@ -96,10 +85,6 @@ describe('SettingsBreadcrumbsProvider', () => {
           customerDomain
             ? '/settings/integrations/'
             : `/settings/${organization.slug}/integrations/`
-        );
-        expect(screen.getByRole('link', {name: 'Settings'})).toHaveAttribute(
-          'href',
-          '/settings/'
         );
         expect(
           screen.queryByText('Must not become a breadcrumb')
@@ -119,7 +104,11 @@ describe('SettingsBreadcrumbsProvider', () => {
         children: [
           {
             handle: {
-              settingsBreadcrumb: {type: 'link', label: 'Settings', to: '/settings/'},
+              settingsBreadcrumb: {
+                type: 'link',
+                label: 'Parent section',
+                to: '/settings/parent/',
+              },
             },
             children: [
               {
@@ -140,22 +129,19 @@ describe('SettingsBreadcrumbsProvider', () => {
       },
     });
     expect(screen.getAllByRole('link').map(link => link.textContent)).toEqual([
-      'Settings',
+      'Parent section',
       'Other section',
     ]);
     await userEvent.click(screen.getByRole('link', {name: 'Other section'}));
     expect(screen.getAllByRole('link').map(link => link.textContent)).toEqual([
-      'Settings',
+      'Parent section',
     ]);
     expect(screen.getByRole('heading', {name: 'Page title'})).toBeInTheDocument();
   });
 
-  it('switches from project key details to the selected project keys list', async () => {
-    ProjectsStore.loadInitialData([
-      ProjectFixture({id: '1', slug: 'javascript'}),
-      ProjectFixture({id: '2', slug: 'python'}),
-    ]);
-    const {router} = render(<Page />, {
+  it('leaves scope crumbs to the settings navigation', () => {
+    ProjectsStore.loadInitialData([ProjectFixture({id: '1', slug: 'javascript'})]);
+    render(<Page />, {
       organization,
       initialRouterConfig: {
         route: '/settings/:orgId/projects/:projectId/',
@@ -166,9 +152,9 @@ describe('SettingsBreadcrumbsProvider', () => {
           {
             handle: {
               settingsBreadcrumb: {
-                type: 'project',
-                to: '/settings/:orgId/projects/:projectId/',
-                switchTo: '/settings/:orgId/projects/:projectId/keys/',
+                type: 'link',
+                label: 'Settings',
+                to: '/settings/',
               } satisfies SettingsBreadcrumb,
             },
             children: [
@@ -188,11 +174,12 @@ describe('SettingsBreadcrumbsProvider', () => {
         ],
       },
     });
-    await userEvent.click(await screen.findByRole('button', {name: 'Switch javascript'}));
-    await userEvent.click(await screen.findByRole('option', {name: 'python'}));
-    expect(router.location.pathname).toBe(
-      `/settings/${organization.slug}/projects/python/keys/`
-    );
+
+    expect(screen.getByRole('link', {name: 'Client Keys'})).toBeInTheDocument();
+    expect(screen.queryByRole('link', {name: 'Settings'})).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', {name: 'Switch javascript'})
+    ).not.toBeInTheDocument();
   });
 
   it('keeps the declared section when switching teams', async () => {

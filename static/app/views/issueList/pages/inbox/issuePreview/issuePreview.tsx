@@ -1,4 +1,5 @@
 import {useEffect, useRef} from 'react';
+import {useNavigate} from 'react-router';
 import styled from '@emotion/styled';
 import {IconOpen} from '@sentry/icons/open';
 import {skipToken, useQuery} from '@tanstack/react-query';
@@ -12,17 +13,21 @@ import {AnalyticsArea} from 'sentry/components/analyticsArea';
 import {AnsiText} from 'sentry/components/ansiText';
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
 import {EventMessage} from 'sentry/components/events/eventMessage';
+import {
+  EventStackTrace,
+  hasEventStackTrace,
+} from 'sentry/components/events/eventStackTrace';
 import {useLinkedPullRequests} from 'sentry/components/group/externalIssuesList/linkedPullRequests';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {Placeholder} from 'sentry/components/placeholder';
+import {SeerOutOfCreditsCta} from 'sentry/components/seer/outOfCredits/seerOutOfCreditsCta';
 import type {Group} from 'sentry/types/group';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {stripAnsi} from 'sentry/utils/ansiEscapeCodes';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getAnalyticsDataForGroup, getMessage, getTitle} from 'sentry/utils/events';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useNewIssuePriorityAndAssigneeUI} from 'sentry/utils/useNewIssuePriorityAndAssigneeUI';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
@@ -37,33 +42,35 @@ import {GroupHeaderAssigneeSelector} from 'sentry/views/issueDetails/header/assi
 import {EventUserCounts} from 'sentry/views/issueDetails/header/eventUserCounts';
 import {GroupStatusSubtitle} from 'sentry/views/issueDetails/header/groupStatusSubtitle';
 import {IssueIdBreadcrumb} from 'sentry/views/issueDetails/header/issueIdBreadcrumb';
-import {groupApiOptions} from 'sentry/views/issueDetails/useGroup';
+import {
+  groupApiOptions,
+  shouldExpandDerivedData,
+} from 'sentry/views/issueDetails/useGroup';
 import {useMarkGroupSeen} from 'sentry/views/issueDetails/useMarkGroupSeen';
 import {
   getGroupReprocessingStatus,
   groupEventApiOptions,
   ReprocessingStatus,
 } from 'sentry/views/issueDetails/utils';
-import {
-  IssuePreviewHeaderActions,
-  OpenIssueButton,
-} from 'sentry/views/issueList/pages/inbox/issuePreview/issuePreviewHeaderActions';
-import {
-  IssuePreviewSeerProvider,
-  useIssuePreviewSeer,
-} from 'sentry/views/issueList/pages/inbox/issuePreview/issuePreviewSeer';
-import {IssuePreviewStackTrace} from 'sentry/views/issueList/pages/inbox/issuePreview/issuePreviewStackTrace';
-import {
-  IssuePreviewSummary,
-  type IssueSummary,
-} from 'sentry/views/issueList/pages/inbox/issuePreview/issuePreviewSummary';
 import {IssueSeenTimes} from 'sentry/views/issueList/pages/issueSeenTimes';
 import {useAssignmentFilter} from 'sentry/views/issueList/pages/useAssignmentFilter';
 
+import {IssuePreviewHeaderActions, OpenIssueButton} from './issuePreviewHeaderActions';
+import {IssuePreviewSeerProvider, useIssuePreviewSeer} from './issuePreviewSeer';
+import {IssuePreviewSummary, type IssueSummary} from './issuePreviewSummary';
 import {IssuePreviewTimeline} from './issuePreviewTimeline';
 
 interface IssuePreviewProps {
   groupId: string;
+}
+
+const ISSUE_REFERRER = 'inbox';
+
+function makeInboxIssueLocation(orgSlug: string, groupId: string) {
+  return {
+    pathname: normalizeUrl(`/organizations/${orgSlug}/issues/${groupId}/`),
+    search: `?referrer=${ISSUE_REFERRER}`,
+  };
 }
 
 function useMarkPreviewedGroupSeen(group: Group | undefined) {
@@ -110,27 +117,21 @@ export function IssuePreview({groupId}: IssuePreviewProps) {
       groupId,
       // The inbox list spans all environments, regardless of URL filters.
       environments: [],
-      expandDerivedData: organization.features.includes('issue-inbox'),
+      expandDerivedData: shouldExpandDerivedData(organization),
     }),
     gcTime: 30_000,
     retry: false,
   });
   const {projects} = useProjects();
   const project = projects.find(p => p.id === group?.project.id) ?? group?.project;
-  const issueDetailsUrl = normalizeUrl(
-    `/organizations/${organization.slug}/issues/${groupId}/`
-  );
-  const issueDetailsLocation = {
-    pathname: issueDetailsUrl,
-    query: {referrer: 'inbox'},
-  };
+  const issueDetailsLocation = makeInboxIssueLocation(organization.slug, groupId);
 
   useMarkPreviewedGroupSeen(group);
   useTrackPreviewedGroup(group);
 
   return (
     <AnalyticsArea name="issue_inbox" overrideParent>
-      <Container padding="xs 2xl" borderBottom="muted">
+      <Container padding="xs 2xl" borderBottomColor="secondary">
         <Flex align="center" justify="between" flex="1" gap="md">
           {group && project ? (
             <IssueIdBreadcrumb group={group} project={project} />
@@ -171,6 +172,8 @@ function IssuePreviewContent() {
   const organization = useOrganization();
   const {group, project} = useGroupData();
   const previewSeer = useIssuePreviewSeer();
+  const hasSeerContent =
+    previewSeer.state !== 'unavailable' && !!previewSeer.autofix.runState;
   const linkedPullRequests = useLinkedPullRequests({group});
   const {title: primaryTitle = ''} = getTitle(group);
   const secondaryTitle = getMessage(group);
@@ -205,20 +208,14 @@ function IssuePreviewContent() {
   });
   const shouldUseNewUI = useNewIssuePriorityAndAssigneeUI();
 
-  const issueDetailsUrl = normalizeUrl(
-    `/organizations/${organization.slug}/issues/${group.id}/`
-  );
-  const issueDetailsLocation = {
-    pathname: issueDetailsUrl,
-    query: {referrer: 'inbox'},
-  };
+  const issueDetailsLocation = makeInboxIssueLocation(organization.slug, group.id);
   function openSeer(action?: string) {
     navigate(
       makeSeerLocation({
         organization,
         groupId: group.id,
         action,
-        query: issueDetailsLocation.query,
+        query: {referrer: ISSUE_REFERRER},
       })
     );
   }
@@ -278,7 +275,7 @@ function IssuePreviewContent() {
       <Flex
         paddingTop="sm"
         paddingBottom="lg"
-        borderBottom="muted"
+        borderBottomColor="secondary"
         justify="between"
         align="center"
         wrap="wrap"
@@ -312,23 +309,35 @@ function IssuePreviewContent() {
         <LoadingIndicator />
       ) : (
         <Stack gap="2xl" paddingTop="xl" paddingBottom="md">
+          {/* The header's disabled Seer button has no room for the CTA. */}
+          {!previewSeer.creditCheck.hasEnoughCredits && (
+            <SeerOutOfCreditsCta
+              reason={
+                previewSeer.creditAction === 'root_cause'
+                  ? 'autofix-start'
+                  : 'autofix-continue'
+              }
+              denialReason={previewSeer.creditCheck.denialReason}
+            />
+          )}
           {summary && <IssuePreviewSummary summary={summary} />}
-          {event && (
+          {event && hasEventStackTrace(event, group) && (
             <Container key={event.id}>
               <ErrorBoundary mini>
-                <IssuePreviewStackTrace
+                <EventStackTrace
+                  key={hasSeerContent ? 'seer' : 'default'}
                   event={event}
                   group={group}
                   projectSlug={project.slug}
+                  initialCollapse={hasSeerContent || undefined}
                 />
               </ErrorBoundary>
             </Container>
           )}
-          <Container borderTop="muted" paddingTop="xl">
+          <Container borderTopColor="secondary" paddingTop="xl">
             <IssuePreviewTimeline
               key={group.id}
               group={group}
-              project={project}
               pullRequests={linkedPullRequests.data?.pullRequests ?? []}
             />
           </Container>

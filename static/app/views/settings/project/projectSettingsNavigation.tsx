@@ -6,7 +6,8 @@ import {useParams} from 'sentry/utils/useParams';
 import {useProjects} from 'sentry/utils/useProjects';
 import {ProjectRouteContext} from 'sentry/views/projects/projectRouteContext';
 import {SettingsNavigation} from 'sentry/views/settings/components/settingsNavigation';
-import {getNavigationConfiguration} from 'sentry/views/settings/project/navigationConfiguration';
+
+import {getNavigationConfiguration} from './navigationConfiguration';
 
 interface ProjectSettingsNavigationProps {
   organization: Organization;

@@ -50,6 +50,30 @@ class EventLifecycleMetric(ABC):
         """Open a context to measure the event."""
         return EventLifecycle(self, assume_success, sample_log_rate)
 
+    def record_outcome(
+        self,
+        outcome: EventLifecycleOutcome,
+        outcome_reason: BaseException | str | None = None,
+        extra: Mapping[str, Any] | None = None,
+        create_issue: bool = False,
+        sample_log_rate: float = 1.0,
+    ) -> None:
+        """Record one phase of a lifecycle that crosses execution boundaries.
+
+        Use ``capture`` when the complete lifecycle fits in one execution context.
+        Use this method when, for example, a producer records ``started`` before
+        enqueueing a task and the task records the terminal outcome later.
+        """
+        lifecycle = self.capture(sample_log_rate=sample_log_rate)
+        if extra:
+            lifecycle.add_extras(extra)
+        lifecycle.record_event(
+            outcome,
+            outcome_reason=outcome_reason,
+            create_issue=create_issue,
+            sample_log_rate=sample_log_rate,
+        )
+
 
 class IntegrationEventLifecycleMetric(EventLifecycleMetric, ABC):
     """A metric relating to integrations that uses a standard naming structure."""
@@ -214,7 +238,7 @@ class EventLifecycle:
                     logger.warning(key, **log_params)
 
     @staticmethod
-    def _report_flow_error(message) -> None:
+    def _report_flow_error(message: str) -> None:
         logger.warning("EventLifecycle flow error: %s", message)
 
     def _terminate(
@@ -244,7 +268,7 @@ class EventLifecycle:
     def record_failure(
         self,
         failure_reason: BaseException | str | None = None,
-        extra: dict[str, Any] | None = None,
+        extra: Mapping[str, object] | None = None,
         create_issue: bool = True,
         sample_log_rate: float | None = None,
     ) -> None:
@@ -334,7 +358,13 @@ class EventLifecycle:
             # The context called record_success or record_failure being closing,
             # so we can just exit quietly.
             return
-        if exc_value is not None:
+        if exc_value is not None and not isinstance(exc_value, Exception):
+            # Non-Exception BaseExceptions (ProcessingDeadlineExceeded, KeyboardInterrupt,
+            # GeneratorExit, etc.) signal interruption rather than a defect in this
+            # operation. They keep propagating, so we leave Sentry reporting to the outer
+            # handler, which can group them appropriately.
+            self.record_halt(exc_value)
+        elif exc_value is not None:
             # We were forced to exit the context by a raised exception.
             # Default to creating a Sentry issue for unhandled exceptions
             self.record_failure(exc_value, create_issue=True)

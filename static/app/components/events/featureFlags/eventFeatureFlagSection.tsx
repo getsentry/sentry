@@ -1,6 +1,7 @@
 import {Fragment, useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {IconSearch} from '@sentry/icons/search';
 import {useQuery} from '@tanstack/react-query';
+import {useQueryState} from 'nuqs';
 
 import {Button} from '@sentry/scraps/button';
 import {useDrawer} from '@sentry/scraps/drawer';
@@ -9,16 +10,6 @@ import {Text} from '@sentry/scraps/text';
 
 import {AnalyticsArea} from 'sentry/components/analyticsArea';
 import {EmptyStateWarning} from 'sentry/components/emptyStateWarning';
-import {EventFeatureFlagDrawer} from 'sentry/components/events/featureFlags/eventFeatureFlagDrawer';
-import {FeatureFlagSettingsButton} from 'sentry/components/events/featureFlags/featureFlagSettingsButton';
-import {FeatureFlagSort} from 'sentry/components/events/featureFlags/featureFlagSort';
-import {FlagActionDropdown} from 'sentry/components/events/featureFlags/flagActionDropdown';
-import {
-  FlagControlOptions,
-  ORDER_BY_OPTIONS,
-  OrderBy,
-  sortedFlags,
-} from 'sentry/components/events/featureFlags/utils';
 import {organizationFlagLogOptions} from 'sentry/components/featureFlags/hooks/useOrganizationFlagLog';
 import {FeedbackButton} from 'sentry/components/feedbackButton/feedbackButton';
 import {useLegacyEventSuspectFlags} from 'sentry/components/issues/suspect/useLegacyEventSuspectFlags';
@@ -33,12 +24,17 @@ import type {Project} from 'sentry/types/project';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {splitIntoColumns} from 'sentry/utils/array/splitIntoColumns';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {SectionKey} from 'sentry/views/issueDetails/context';
 import {FoldSection} from 'sentry/views/issueDetails/foldSection';
 import {GroupIdProvider} from 'sentry/views/issueDetails/groupIdContext';
-import {useIssueDetailsEventView} from 'sentry/views/issueDetails/hooks/useIssueDetailsDiscoverQuery';
+import {useIssueDetailsEventView} from 'sentry/views/issueDetails/hooks/issueDetailsEventsQuery';
+
+import {EventFeatureFlagDrawer} from './eventFeatureFlagDrawer';
+import {FeatureFlagSettingsButton} from './featureFlagSettingsButton';
+import {FeatureFlagSort} from './featureFlagSort';
+import {FlagActionDropdown} from './flagActionDropdown';
+import {FlagControlOptions, ORDER_BY_OPTIONS, OrderBy, sortedFlags} from './utils';
 
 export function EventFeatureFlagSection(props: EventFeatureFlagSectionProps) {
   return (
@@ -48,11 +44,7 @@ export function EventFeatureFlagSection(props: EventFeatureFlagSectionProps) {
   );
 }
 
-type EventFeatureFlagSectionProps = {
-  event: Event;
-  group: Group;
-  project: Project;
-};
+type EventFeatureFlagSectionProps = {event: Event; group: Group; project: Project};
 
 function BaseEventFeatureFlagList({event, group, project}: EventFeatureFlagSectionProps) {
   const organization = useOrganization();
@@ -72,7 +64,7 @@ function BaseEventFeatureFlagList({event, group, project}: EventFeatureFlagSecti
       },
     })
   );
-  const location = useLocation();
+  const [sort] = useQueryState('sort');
 
   // issue list params we want to preserve in the search
   const queryParams = useMemo(
@@ -82,9 +74,9 @@ function BaseEventFeatureFlagList({event, group, project}: EventFeatureFlagSecti
       statsPeriod: eventView.statsPeriod,
       project: eventView.project,
       environment: eventView.environment,
-      sort: location.query.sort,
+      sort: sort ?? undefined,
     }),
-    [location.query, eventView]
+    [sort, eventView]
   );
 
   const generateAction = useCallback(
@@ -94,10 +86,7 @@ function BaseEventFeatureFlagList({event, group, project}: EventFeatureFlagSecti
 
       return {
         pathname: `/organizations/${organization.slug}/issues/`,
-        query: {
-          ...queryParams,
-          query: modifiedQuery.formatString(),
-        },
+        query: {...queryParams, query: modifiedQuery.formatString()},
       };
     },
     [organization, queryParams]
@@ -162,16 +151,12 @@ function BaseEventFeatureFlagList({event, group, project}: EventFeatureFlagSecti
   }, [suspectFlagNames, eventFlags, generateAction]);
 
   const onViewAllFlags = (focusControl?: FlagControlOptions) => {
-    trackAnalytics('flags.view-all-clicked', {
-      organization,
-    });
+    trackAnalytics('flags.view-all-clicked', {organization});
     openDrawer(
       () => (
         <GroupIdProvider groupId={group.id}>
           <EventFeatureFlagDrawer
-            group={group}
             event={event}
-            project={project}
             hydratedFlags={hydratedFlags}
             initialOrderBy={orderBy}
             focusControl={focusControl}
@@ -286,7 +271,7 @@ function BaseEventFeatureFlagList({event, group, project}: EventFeatureFlagSecti
           </KeyValueColumns>
         </Container>
       ) : (
-        <Container width="100%" border="primary" radius="md">
+        <Container width="100%" borderColor="primary" radius="md">
           <EmptyStateWarning small>
             {t('No feature flags were found for this event')}
           </EmptyStateWarning>

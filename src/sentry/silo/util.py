@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hmac
 from collections.abc import Iterable, Mapping, MutableMapping
+from enum import StrEnum
 from hashlib import sha256
 from wsgiref.util import is_hop_by_hop
 
@@ -14,8 +15,18 @@ PROXY_SIGNATURE_HEADER = "X-Sentry-Subnet-Signature"
 PROXY_PATH = "X-Sentry-Subnet-Path"
 PROXY_KEYID_HEADER = "X-Sentry-Subnet-Keyid"
 PROXY_TIMEOUT_HEADER = "X-Sentry-Subnet-Timeout"
+# Set by the integration proxy when it couldn't get an answer from the provider. Its value is a
+# ProxyErrorType.
+PROXY_ERROR_HEADER = "X-Sentry-Subnet-Error"
+# Set with ProxyErrorType.AUTHORIZATION_FAILED: the status the provider answered the proxy's
+# authorization request with, so the cell can classify it with the provider's own rules.
+PROXY_PROVIDER_STATUS_HEADER = "X-Sentry-Subnet-Provider-Status"
 PROXY_DIRECT_LOCATION_HEADER = "X-Sentry-Proxy-URL"
 PROXY_APIGATEWAY_HEADER = "X-Apigateway"
+WEBHOOK_DELIVERY_SIGNATURE_HEADER = "X-Sentry-Webhook-Delivery-Signature"
+# Delivery signatures use their own key, derived from the subnet secret with this label,
+# so no message can be both a valid delivery signature and a valid proxy signature.
+_WEBHOOK_DELIVERY_KEY_LABEL = b"sentry-webhook-delivery-signature-v1"
 
 INVALID_PROXY_HEADERS = {"Host", "X-Forwarded-Proto", "Content-Length", "Content-Encoding"}
 INVALID_OUTBOUND_HEADERS = INVALID_PROXY_HEADERS | {
@@ -24,7 +35,21 @@ INVALID_OUTBOUND_HEADERS = INVALID_PROXY_HEADERS | {
     PROXY_BASE_URL_HEADER,
     PROXY_PATH,
     PROXY_TIMEOUT_HEADER,
+    PROXY_ERROR_HEADER,
+    PROXY_PROVIDER_STATUS_HEADER,
 }
+
+
+class ProxyErrorType(StrEnum):
+    """
+    Values of PROXY_ERROR_HEADER. Control and the cells deploy separately, so a value can't be
+    renamed or removed while a deployed silo still uses it.
+    """
+
+    HOST_UNREACHABLE = "host_unreachable"
+    HOST_TIMEOUT = "host_timeout"
+    AUTHORIZATION_FAILED = "authorization_failed"
+
 
 # url_names whose request body is forwarded raw through the gateway and whose
 # Content-Encoding header must therefore be preserved (it is otherwise stripped
@@ -142,3 +167,41 @@ def verify_subnet_signature(
     return hmac.compare_digest(
         assembled_signature.encode("utf-8"), provided_signature.encode("utf-8")
     )
+
+
+def _webhook_delivery_key() -> bytes | None:
+    secret = getattr(settings, "SENTRY_SUBNET_SECRET")
+    if not secret:
+        return None
+    return hmac.new(secret.encode("utf-8"), _WEBHOOK_DELIVERY_KEY_LABEL, sha256).digest()
+
+
+def _webhook_delivery_digest(key: bytes, path: str, authorization: str, request_body: bytes) -> str:
+    # A path or header value can't contain a newline and the body comes last, so the
+    # fields can't be re-split into different ones.
+    message = b"\n".join([path.encode("utf-8"), authorization.encode("utf-8"), request_body])
+    return "v1=" + hmac.new(key, message, sha256).hexdigest()
+
+
+def encode_webhook_delivery_signature(
+    path: str, authorization: str, request_body: bytes
+) -> str | None:
+    """Signs a webhook that control verified on arrival, for the cell it is queued for.
+
+    Covers the path, Authorization header and body, so the cell can trust all three came
+    from the original request.
+    """
+    key = _webhook_delivery_key()
+    if key is None:
+        return None
+    return _webhook_delivery_digest(key, path, authorization, request_body)
+
+
+def verify_webhook_delivery_signature(
+    path: str, authorization: str | None, request_body: bytes, provided_signature: str | None
+) -> bool:
+    key = _webhook_delivery_key()
+    if key is None or not authorization or not provided_signature:
+        return False
+    expected = _webhook_delivery_digest(key, path, authorization, request_body)
+    return hmac.compare_digest(expected.encode("utf-8"), provided_signature.encode("utf-8"))

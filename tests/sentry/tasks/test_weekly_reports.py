@@ -1,5 +1,6 @@
 import zoneinfo
-from datetime import timedelta
+from datetime import datetime, timedelta
+from types import SimpleNamespace
 from unittest import mock
 
 import pytest
@@ -62,6 +63,7 @@ from sentry.testutils.helpers.datetime import before_now, freeze_time
 from sentry.testutils.outbox import outbox_runner
 from sentry.testutils.silo import assume_test_silo_mode
 from sentry.types.group import GroupSubStatus
+from sentry.users.models.user import User
 from sentry.users.models.user_option import UserOption
 from sentry.users.services.user_option import user_option_service
 from sentry.utils import redis
@@ -85,13 +87,13 @@ class WeeklyReportsTest(
 
     def store_event_outcomes(
         self,
-        organization_id,
-        project_id,
-        timestamp,
-        num_times,
-        outcome=Outcome.ACCEPTED,
-        category=DataCategory.ERROR,
-    ):
+        organization_id: int,
+        project_id: int,
+        timestamp: datetime,
+        num_times: int,
+        outcome: Outcome = Outcome.ACCEPTED,
+        category: DataCategory = DataCategory.ERROR,
+    ) -> None:
         self.store_outcomes(
             {
                 "org_id": organization_id,
@@ -181,7 +183,7 @@ class WeeklyReportsTest(
                 f"http://{self.organization.slug}.testserver/issues/?referrer=weekly_report" in html
             )
 
-    def _set_option_value(self, value):
+    def _set_option_value(self, value: str) -> None:
         with assume_test_silo_mode(SiloMode.CONTROL):
             NotificationSettingOption.objects.update_or_create(
                 scope_type="organization",
@@ -191,15 +193,15 @@ class WeeklyReportsTest(
                 defaults={"value": value},
             )
 
-    def _set_timezone(self, user, value):
+    def _set_timezone(self, user: User, value: str) -> None:
         with assume_test_silo_mode(SiloMode.CONTROL):
             UserOption.objects.set_value(user=user, key="timezone", value=value)
 
     @mock.patch("sentry.tasks.summaries.weekly_reports.prepare_template_context")
     @mock.patch("sentry.tasks.summaries.weekly_reports.OrganizationReportBatch.send_email")
     def test_deliver_reports_respects_settings(
-        self, mock_send_email, mock_prepare_template_context
-    ):
+        self, mock_send_email: mock.MagicMock, mock_prepare_template_context: mock.MagicMock
+    ) -> None:
         self.store_event_outcomes(
             self.organization.id, self.project.id, self.two_days_ago, num_times=2
         )
@@ -326,6 +328,7 @@ class WeeklyReportsTest(
             default_event_type=EventType.DEFAULT,
         )
         group2 = event2.group
+        assert group2 is not None
         group2.status = GroupStatus.RESOLVED
         group2.substatus = None
         group2.resolved_at = self.now - timedelta(minutes=1)
@@ -347,7 +350,9 @@ class WeeklyReportsTest(
             group_id
             for group_id, _ in ctx.projects_context_map[self.project.id].key_error_issues_by_id
         }
+        assert event1.group is not None
         assert event1.group.id in key_error_issue_ids
+        assert event3.group is not None
         assert event3.group.id in key_error_issue_ids
         assert len(ctx.projects_context_map[self.project.id].key_error_issues_by_id) == 2
 
@@ -384,7 +389,9 @@ class WeeklyReportsTest(
         )
 
         group1 = event1.group
+        assert group1 is not None
         group2 = event2.group
+        assert group2 is not None
 
         group1.status = GroupStatus.RESOLVED
         group1.substatus = None
@@ -607,7 +614,9 @@ class WeeklyReportsTest(
         )
 
         group1 = event1.group
+        assert group1 is not None
         group2 = event2.group
+        assert group2 is not None
 
         group1.status = GroupStatus.RESOLVED
         group1.substatus = None
@@ -701,6 +710,7 @@ class WeeklyReportsTest(
             default_event_type=EventType.DEFAULT,
         )
         group1 = event1.group
+        assert group1 is not None
         group1.substatus = GroupSubStatus.NEW
         group1.save()
 
@@ -715,6 +725,7 @@ class WeeklyReportsTest(
             default_event_type=EventType.DEFAULT,
         )
         group2 = event2.group
+        assert group2 is not None
         group2.substatus = GroupSubStatus.ONGOING
         group2.save()
 
@@ -765,6 +776,7 @@ class WeeklyReportsTest(
         )
 
         group1 = event1.group
+        assert group1 is not None
         group1.status = GroupStatus.RESOLVED
         group1.substatus = None
         group1.resolved_at = self.two_days_ago
@@ -820,6 +832,7 @@ class WeeklyReportsTest(
             project_id=self.project.id,
             default_event_type=EventType.DEFAULT,
         )
+        assert event1.group is not None
         event1.group.substatus = GroupSubStatus.NEW
         event1.group.save()
 
@@ -833,6 +846,7 @@ class WeeklyReportsTest(
             project_id=self.project.id,
             default_event_type=EventType.DEFAULT,
         )
+        assert event2.group is not None
         event2.group.substatus = GroupSubStatus.ESCALATING
         event2.group.save()
 
@@ -846,6 +860,7 @@ class WeeklyReportsTest(
             project_id=self.project.id,
             default_event_type=EventType.DEFAULT,
         )
+        assert event3.group is not None
         event3.group.substatus = GroupSubStatus.REGRESSED
         event3.group.save()
 
@@ -859,6 +874,7 @@ class WeeklyReportsTest(
             project_id=self.project.id,
             default_event_type=EventType.DEFAULT,
         )
+        assert event4.group is not None
         event4.group.substatus = GroupSubStatus.ONGOING
         event4.group.save()
 
@@ -908,6 +924,7 @@ class WeeklyReportsTest(
             project_id=self.project.id,
             default_event_type=EventType.DEFAULT,
         )
+        assert event1.group is not None
         event1.group.substatus = GroupSubStatus.NEW
         event1.group.save()
 
@@ -921,6 +938,7 @@ class WeeklyReportsTest(
             project_id=self.project.id,
             default_event_type=EventType.DEFAULT,
         )
+        assert event2.group is not None
         event2.group.substatus = GroupSubStatus.ESCALATING
         event2.group.save()
 
@@ -967,6 +985,7 @@ class WeeklyReportsTest(
             project_id=self.project.id,
             default_event_type=EventType.DEFAULT,
         )
+        assert event1.group is not None
         event1.group.substatus = GroupSubStatus.NEW
         event1.group.save()
 
@@ -1042,6 +1061,7 @@ class WeeklyReportsTest(
             project_id=self.project.id,
             default_event_type=EventType.DEFAULT,
         )
+        assert event1.group is not None
         event1.group.substatus = GroupSubStatus.NEW
         event1.group.save()
 
@@ -1055,6 +1075,7 @@ class WeeklyReportsTest(
             project_id=project2.id,
             default_event_type=EventType.DEFAULT,
         )
+        assert event2.group is not None
         event2.group.substatus = GroupSubStatus.ESCALATING
         event2.group.save()
 
@@ -1068,6 +1089,7 @@ class WeeklyReportsTest(
             project_id=project2.id,
             default_event_type=EventType.DEFAULT,
         )
+        assert event3.group is not None
         event3.group.substatus = GroupSubStatus.REGRESSED
         event3.group.save()
 
@@ -1113,6 +1135,7 @@ class WeeklyReportsTest(
             project_id=self.project.id,
             default_event_type=EventType.DEFAULT,
         )
+        assert event1.group is not None
         event1.group.substatus = GroupSubStatus.NEW
         event1.group.save()
 
@@ -1126,6 +1149,7 @@ class WeeklyReportsTest(
             project_id=self.project.id,
             default_event_type=EventType.DEFAULT,
         )
+        assert event2.group is not None
         event2.group.substatus = GroupSubStatus.ONGOING
         event2.group.save()
 
@@ -1526,9 +1550,7 @@ class WeeklyReportsTest(
     ) -> None:
         """Test that schedule_organizations uses Redis to track minimum organization ID."""
         timestamp = self.timestamp
-        redis_cluster = redis.clusters.get("default").get_local_client_for_key(
-            "weekly_reports_org_id_min"
-        )
+        redis_cluster = redis.redis_clusters.get_binary("default")
 
         # Create multiple organizations
         org1 = self.organization  # Use existing organization
@@ -1564,8 +1586,8 @@ class WeeklyReportsTest(
 
     @mock.patch("sentry.tasks.summaries.weekly_reports.prepare_organization_report")
     def test_schedule_organizations_updates_redis_during_processing(
-        self, mock_prepare_organization_report
-    ):
+        self, mock_prepare_organization_report: mock.MagicMock
+    ) -> None:
         """Test that schedule_organizations updates Redis with the current organization ID during processing."""
         timestamp = self.timestamp
 
@@ -1599,9 +1621,7 @@ class WeeklyReportsTest(
     def test_set_last_processed_org_id_sets_a_ttl(self) -> None:
         """The progress marker expires on its own, so an interrupted run cannot leak it."""
         timestamp = self.timestamp
-        redis_cluster = redis.clusters.get("default").get_local_client_for_key(
-            "weekly_reports_org_id_min"
-        )
+        redis_cluster = redis.redis_clusters.get_binary("default")
         key = f"weekly_reports_org_id_min:{timestamp}"
         redis_cluster.delete(key)
 
@@ -1617,9 +1637,7 @@ class WeeklyReportsTest(
     ) -> None:
         """A run that dies before delete_min_org_id must not leave a key without a TTL."""
         timestamp = self.timestamp
-        redis_cluster = redis.clusters.get("default").get_local_client_for_key(
-            "weekly_reports_org_id_min"
-        )
+        redis_cluster = redis.redis_clusters.get_binary("default")
         key = f"weekly_reports_org_id_min:{timestamp}"
         redis_cluster.delete(key)
 
@@ -1638,15 +1656,50 @@ class WeeklyReportsTest(
         ttl = redis_cluster.ttl(key)
         assert 0 < ttl <= WeeklyReportProgressTracker.MIN_ORG_ID_TTL.total_seconds()
 
+    @freeze_time("2026-11-28T12:00:00Z")
+    @mock.patch("sentry.tasks.summaries.weekly_reports.schedule_organizations.delay")
+    @mock.patch("sentry.tasks.summaries.weekly_reports.prepare_organization_report")
+    def test_schedule_organizations_pins_timestamp_before_scheduling(
+        self,
+        mock_prepare_organization_report: mock.MagicMock,
+        mock_schedule_delay: mock.MagicMock,
+    ) -> None:
+        """A run without a timestamp re-enqueues itself with today's date so retries reuse it."""
+        schedule_organizations(dry_run=True)
+
+        mock_schedule_delay.assert_called_once_with(
+            dry_run=True,
+            timestamp=datetime(2026, 11, 28, tzinfo=zoneinfo.ZoneInfo("UTC")).timestamp(),
+            duration=None,
+        )
+        mock_prepare_organization_report.delay.assert_not_called()
+
+    @mock.patch("sentry.tasks.summaries.weekly_reports.current_task")
+    @mock.patch("sentry.tasks.summaries.weekly_reports.schedule_organizations.delay")
+    def test_schedule_organizations_redelivery_does_not_pin_a_second_date(
+        self, mock_schedule_delay: mock.MagicMock, mock_current_task: mock.MagicMock
+    ) -> None:
+        """A redelivered activation after midnight UTC does not enqueue a run for the next day."""
+        mock_current_task.return_value = SimpleNamespace(id="weekly-report-activation")
+
+        with freeze_time("2026-11-28T23:59:00Z"):
+            schedule_organizations()
+        with freeze_time("2026-11-29T00:01:00Z"):
+            schedule_organizations()
+
+        mock_schedule_delay.assert_called_once_with(
+            dry_run=False,
+            timestamp=datetime(2026, 11, 28, tzinfo=zoneinfo.ZoneInfo("UTC")).timestamp(),
+            duration=None,
+        )
+
     @mock.patch("sentry.tasks.summaries.weekly_reports.prepare_organization_report")
     def test_schedule_organizations_starts_from_beginning_when_no_redis_key(
-        self, mock_prepare_organization_report
-    ):
+        self, mock_prepare_organization_report: mock.MagicMock
+    ) -> None:
         """Test that schedule_organizations starts from the beginning when no Redis key exists."""
         timestamp = self.timestamp
-        redis_cluster = redis.clusters.get("default").get_local_client_for_key(
-            "weekly_reports_org_id_min"
-        )
+        redis_cluster = redis.redis_clusters.get_binary("default")
 
         # Ensure Redis key doesn't exist
         redis_cluster.delete(f"weekly_reports_org_id_min:{timestamp}")
@@ -1926,6 +1979,7 @@ class WeeklyReportsTest(
         )
 
         group1 = event1.group
+        assert group1 is not None
         group1.status = GroupStatus.RESOLVED
         group1.substatus = None
         group1.resolved_at = self.two_days_ago
@@ -2069,10 +2123,10 @@ class WeeklyReportsTest(
         assert template_ctx is not None
         assert template_ctx["spans_chart_url"] is None
 
-    def test_chart_palette_equals_top_spans_limit(self):
+    def test_chart_palette_equals_top_spans_limit(self) -> None:
         assert len(CHART_PALETTE) == TOP_SPANS_LIMIT
 
-    def test_project_breakdown_equals_covers_project_limit(self):
+    def test_project_breakdown_equals_covers_project_limit(self) -> None:
         assert len(project_breakdown_colors) == TOP_SPANS_LIMIT
 
     def test_resolution_url_is_rendered_as_label_link(self) -> None:

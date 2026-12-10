@@ -13,35 +13,25 @@ import type {Project} from 'sentry/types/project';
 import {DemoTourStep, SharedTourElement} from 'sentry/utils/demoMode/demoTours';
 import {getConfigForIssueType} from 'sentry/utils/issueTypeConfig';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {AutofixPanelProvider} from 'sentry/views/issueDetails/autofix/context';
-import {
-  IssueDetailsContextProvider,
-  useIssueDetails,
-} from 'sentry/views/issueDetails/context';
-import {EventDetailsHeader} from 'sentry/views/issueDetails/eventDetailsHeader';
-import {IssueEventNavigation} from 'sentry/views/issueDetails/eventNavigation';
-import {GroupHeader} from 'sentry/views/issueDetails/header/header';
-import {
-  IssueDetailsTour,
-  IssueDetailsTourContext,
-} from 'sentry/views/issueDetails/issueDetailsTour';
-import {SampleEventAlert} from 'sentry/views/issueDetails/sampleEventAlert';
-import {IssueDetailsSidebar} from 'sentry/views/issueDetails/sidebar/sidebar';
-import {ToggleSidebar} from 'sentry/views/issueDetails/sidebar/toggleSidebar';
-import {Tab} from 'sentry/views/issueDetails/types';
-import {useGroupDetailsRoute} from 'sentry/views/issueDetails/useGroupDetailsRoute';
-import {
-  useIsSampleEvent,
-  getGroupReprocessingStatus,
-  ReprocessingStatus,
-} from 'sentry/views/issueDetails/utils';
+
+import {AutofixPanelProvider} from './autofix/context';
+import {GroupHeader} from './header/header';
+import {IssueDetailsSidebar} from './sidebar/sidebar';
+import {ToggleSidebar} from './sidebar/toggleSidebar';
+import {IssueDetailsContextProvider, useIssueDetails} from './context';
+import {EventDetailsHeader} from './eventDetailsHeader';
+import {IssueEventNavigation} from './eventNavigation';
+import {IssueDetailsTour, IssueDetailsTourContext} from './issueDetailsTour';
+import {SampleEventAlert} from './sampleEventAlert';
+import {Tab} from './types';
+import {useGroupDetailsRoute} from './useGroupDetailsRoute';
+import {useIsSampleEvent, getGroupReprocessingStatus, ReprocessingStatus} from './utils';
 
 function GroupLayoutBody({children}: {children: React.ReactNode}) {
   const {isSidebarOpen} = useIssueDetails();
   return (
     <Container
       data-test-id="group-event-details"
-      background="primary"
       display={{zero: 'flex', '4xl': 'grid'}}
       flexGrow={{zero: 1, '4xl': 0}}
       style={{
@@ -58,7 +48,9 @@ function IssueDetailsColumn({children}: {children: React.ReactNode}) {
   const {isSidebarOpen} = useIssueDetails();
 
   return (
-    <Container borderRight={isSidebarOpen ? {zero: 'none', '4xl': 'primary'} : 'none'}>
+    <Container
+      borderRightColor={isSidebarOpen ? {zero: 'none', '4xl': 'primary'} : 'none'}
+    >
       {children}
     </Container>
   );

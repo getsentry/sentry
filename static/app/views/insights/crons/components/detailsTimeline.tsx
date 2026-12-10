@@ -1,11 +1,12 @@
-import {useEffect, useRef, useState} from 'react';
+import {useEffect, useState} from 'react';
 import styled from '@emotion/styled';
 import {IconEllipsis} from '@sentry/icons/ellipsis';
 import {useDebouncedValue} from '@tanstack/react-pacer';
 import {useQueryClient} from '@tanstack/react-query';
-import pick from 'lodash/pick';
+import {createSerializer, useQueryStates} from 'nuqs';
 
 import {Button} from '@sentry/scraps/button';
+import {openConfirmModal} from '@sentry/scraps/confirm';
 import {DropdownMenu} from '@sentry/scraps/dropdownMenu';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Table, type TableColumnConfig} from '@sentry/scraps/table';
@@ -22,12 +23,10 @@ import {
   GridLineOverlay,
 } from 'sentry/components/checkInTimeline/gridLines';
 import {useTimeWindowConfig} from 'sentry/components/checkInTimeline/hooks/useTimeWindowConfig';
-import {openConfirmModal} from 'sentry/components/confirm';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t, tct} from 'sentry/locale';
 import {fadeIn} from 'sentry/styles/animations';
 import {getNextCheckInEnv} from 'sentry/utils/monitor/cron';
-import {setApiQueryData} from 'sentry/utils/queryClient';
+import {pageFilterParsers} from 'sentry/utils/url/pageFilterParsers';
 import {useApi} from 'sentry/utils/useApi';
 import {useDimensions} from 'sentry/utils/useDimensions';
 import {useLocation} from 'sentry/utils/useLocation';
@@ -35,7 +34,7 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import type {Monitor, MonitorBucket} from 'sentry/views/insights/crons/types';
 import {
   checkInStatusPrecedent,
-  makeMonitorDetailsQueryKey,
+  monitorDetailsApiOptions,
   statusToText,
   tickStyle,
 } from 'sentry/views/insights/crons/utils';
@@ -48,6 +47,8 @@ import {CronServiceIncidents} from './serviceIncidents';
 const ENVIRONMENT_COLUMN_WIDTH = 135;
 
 const MAX_SHOWN_ENVIRONMENTS = 4;
+
+const serializePageFilters = createSerializer(pageFilterParsers);
 
 const COLUMNS: TableColumnConfig[] = [
   {key: 'environment', width: `${ENVIRONMENT_COLUMN_WIDTH}px`},
@@ -69,11 +70,11 @@ interface Props {
 export function DetailsTimeline({monitor, onStatsLoaded, onEnvironmentUpdated}: Props) {
   const organization = useOrganization();
   const location = useLocation();
+  const [{start, end, statsPeriod, environment}] = useQueryStates(pageFilterParsers);
   const api = useApi();
   const queryClient = useQueryClient();
 
-  const elementRef = useRef<HTMLTableCellElement>(null);
-  const {width: containerWidth} = useDimensions({elementRef});
+  const {ref: elementRef, width: containerWidth} = useDimensions();
   const [timelineWidth] = useDebouncedValue(containerWidth, {wait: 500});
 
   // Use the nextCheckIn timestamp from the earliest scheduled environment as a
@@ -88,14 +89,12 @@ export function DetailsTimeline({monitor, onStatsLoaded, onEnvironmentUpdated}: 
     recomputeOnWindowFocus: true,
   });
 
-  const monitorDetailsQueryKey = makeMonitorDetailsQueryKey(
+  const monitorDetailsQueryKey = monitorDetailsApiOptions(
     organization,
     monitor.project.slug,
     monitor.slug,
-    {
-      environment: location.query.environment,
-    }
-  );
+    {environment}
+  ).queryKey;
 
   const {data: monitorStats, isPending} = useMonitorStats({
     monitors: [monitor.id],
@@ -115,22 +114,23 @@ export function DetailsTimeline({monitor, onStatsLoaded, onEnvironmentUpdated}: 
     ? monitor.environments
     : monitor.environments.slice(0, MAX_SHOWN_ENVIRONMENTS);
 
-  const query = pick(location.query, ['start', 'end', 'statsPeriod', 'environment']);
-
   const handleDeleteEnvironment = async (env: string) => {
     const success = await deleteMonitorEnvironment(api, organization.slug, monitor, env);
     if (!success) {
       return;
     }
 
-    setApiQueryData<Monitor>(queryClient, monitorDetailsQueryKey, oldMonitorDetails => {
-      return oldMonitorDetails
+    queryClient.setQueryData(monitorDetailsQueryKey, previous =>
+      previous
         ? {
-            ...oldMonitorDetails,
-            environments: oldMonitorDetails.environments.filter(e => e.name !== env),
+            ...previous,
+            json: {
+              ...previous.json,
+              environments: previous.json.environments.filter(e => e.name !== env),
+            },
           }
-        : undefined;
-    });
+        : undefined
+    );
 
     onEnvironmentUpdated?.();
   };
@@ -155,16 +155,16 @@ export function DetailsTimeline({monitor, onStatsLoaded, onEnvironmentUpdated}: 
   };
 
   return (
-    <SimpleTable
+    <Table
       aria-label={t('Check-in timeline')}
       columns={COLUMNS}
       density="comfortable"
       header={
         <TimelineHeaderRow>
-          <SimpleTable.HeaderCell>
+          <Table.HeaderCell>
             <Text bold>{t('Check-Ins')}</Text>
-          </SimpleTable.HeaderCell>
-          <TimelineHeaderCell ref={elementRef} scope="col" aria-label={t('Timeline')}>
+          </Table.HeaderCell>
+          <TimelineHeaderCell ref={elementRef} aria-label={t('Timeline')}>
             <GridLineLabels timeWindowConfig={timeWindowConfig} />
             <TimelineOverlay
               allowZoom
@@ -180,11 +180,11 @@ export function DetailsTimeline({monitor, onStatsLoaded, onEnvironmentUpdated}: 
       }
     >
       {environments.map(env => (
-        <SimpleTable.Row
+        <Table.Row
           key={env.name}
           variant={monitor.status === 'disabled' ? 'faded' : 'default'}
         >
-          <SimpleTable.RowCell justify="between" gap="xs">
+          <Table.RowCell justify="between" gap="xs">
             <MonitorEnvironmentLabel monitorEnv={env} />
             <DropdownMenu
               size="sm"
@@ -202,10 +202,12 @@ export function DetailsTimeline({monitor, onStatsLoaded, onEnvironmentUpdated}: 
                 {
                   key: 'view',
                   label: t('View Environment'),
-                  to: {
-                    pathname: location.pathname,
-                    query: {...query, environment: env.name},
-                  },
+                  to: serializePageFilters(location.pathname, {
+                    start,
+                    end,
+                    statsPeriod,
+                    environment: [env.name],
+                  }),
                 },
                 {
                   key: 'mute',
@@ -229,8 +231,8 @@ export function DetailsTimeline({monitor, onStatsLoaded, onEnvironmentUpdated}: 
                 },
               ]}
             />
-          </SimpleTable.RowCell>
-          <SimpleTable.RowCell padding="lg 0">
+          </Table.RowCell>
+          <Table.RowCell padding="lg 0">
             {isPending ? (
               <CheckInPlaceholder />
             ) : (
@@ -247,31 +249,31 @@ export function DetailsTimeline({monitor, onStatsLoaded, onEnvironmentUpdated}: 
                 />
               </TimelineFadeIn>
             )}
-          </SimpleTable.RowCell>
-        </SimpleTable.Row>
+          </Table.RowCell>
+        </Table.Row>
       ))}
       {!isExpanded && (
-        <SimpleTable.Row>
-          <SimpleTable.RowCell>
+        <Table.Row>
+          <Table.RowCell>
             <Button size="xs" onClick={() => setExpanded(true)}>
               {tct('Show [num] More', {
                 num: monitor.environments.length - MAX_SHOWN_ENVIRONMENTS,
               })}
             </Button>
-          </SimpleTable.RowCell>
-        </SimpleTable.Row>
+          </Table.RowCell>
+        </Table.Row>
       )}
-    </SimpleTable>
+    </Table>
   );
 }
 
 // The overlay spans the timeline column of every row, so it positions against
 // the table rather than the header row or cell it is rendered in.
-const TimelineHeaderRow = styled(SimpleTable.HeaderRow)`
+const TimelineHeaderRow = styled(Table.HeaderRow)`
   position: static;
 `;
 
-const TimelineHeaderCell = styled(Table.HeadCell)`
+const TimelineHeaderCell = styled(Table.CustomHeaderCell)`
   position: static;
   flex-direction: column;
   font-weight: ${p => p.theme.font.weight.sans.regular};

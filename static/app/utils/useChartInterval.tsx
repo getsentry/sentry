@@ -1,5 +1,5 @@
 import {useCallback, useMemo} from 'react';
-import type {Location} from 'history';
+import {useQueryState} from 'nuqs';
 
 import {
   FIVE_MINUTES,
@@ -17,10 +17,9 @@ import {parseStatsPeriod} from 'sentry/components/pageFilters/parse';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {t, tn} from 'sentry/locale';
 import type {PageFilterDatetime} from 'sentry/types/core';
-import {parsePeriodToHours} from 'sentry/utils/duration/parsePeriodToHours';
-import {decodeScalar} from 'sentry/utils/queryString';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
+
+import {parsePeriodToHours} from './duration/parsePeriodToHours';
+import {useOrganization} from './useOrganization';
 
 export enum ChartIntervalUnspecifiedStrategy {
   /** Use the second biggest possible interval (e.g., pretty big buckets) */
@@ -31,13 +30,6 @@ export enum ChartIntervalUnspecifiedStrategy {
   USE_BIGGEST = 'use_biggest',
 }
 
-interface Options {
-  location: Location;
-  navigate: ReturnType<typeof useNavigate>;
-  pagefilters: ReturnType<typeof usePageFilters>;
-  unspecifiedStrategy?: ChartIntervalUnspecifiedStrategy;
-}
-
 export function useChartInterval({
   unspecifiedStrategy = ChartIntervalUnspecifiedStrategy.USE_SMALLEST,
 }: {unspecifiedStrategy?: ChartIntervalUnspecifiedStrategy} = {}): [
@@ -45,29 +37,13 @@ export function useChartInterval({
   (interval: string) => void,
   intervalOptions: Array<{label: string; value: string}>,
 ] {
-  const location = useLocation();
-  const navigate = useNavigate();
-  const pagefilters = usePageFilters();
-
-  return useChartIntervalImpl({
-    location,
-    navigate,
-    pagefilters,
-    unspecifiedStrategy,
-  });
-}
-
-function useChartIntervalImpl({
-  location,
-  navigate,
-  pagefilters,
-  unspecifiedStrategy,
-}: Options): [
-  string,
-  (interval: string) => void,
-  intervalOptions: Array<{label: string; value: string}>,
-] {
-  const {datetime} = pagefilters.selection;
+  const {datetime} = usePageFilters().selection;
+  const [decodedInterval, setUrlInterval] = useQueryState('interval');
+  const organization = useOrganization({allowNull: true});
+  const [moreIntervals] = useQueryState('moreIntervals');
+  const devFeaturesEnabled =
+    organization?.features.includes('explore-dev-features') ?? false;
+  const showExtendedIntervals = devFeaturesEnabled && !!moreIntervals;
 
   const {baseIntervalOptions, defaultInterval, minimumIntervalInHours, timeRangeInHours} =
     useMemo(() => {
@@ -95,7 +71,9 @@ function useChartIntervalImpl({
       }
 
       return {
-        baseIntervalOptions: options,
+        baseIntervalOptions: showExtendedIntervals
+          ? getExtendedIntervalOptions(diffInMinutes / 60)
+          : options,
         defaultInterval: fallback,
         // The smallest interval allowed for the current time range. Anything more
         // granular than this would produce too many buckets.
@@ -106,14 +84,12 @@ function useChartIntervalImpl({
         // this would produce a single (incomplete) bucket.
         timeRangeInHours: diffInMinutes / 60,
       };
-    }, [datetime, unspecifiedStrategy]);
+    }, [datetime, unspecifiedStrategy, showExtendedIntervals]);
 
   const [interval, intervalOptions] = useMemo((): [
     string,
     Array<{label: string; value: string}>,
   ] => {
-    const decodedInterval = decodeScalar(location.query.interval);
-
     if (!decodedInterval) {
       return [defaultInterval, baseIntervalOptions];
     }
@@ -127,8 +103,9 @@ function useChartIntervalImpl({
     // Keep it as long as it it's valid (not to granular, not too coarse).
     const decodedIntervalInHours = parsePeriodToHours(decodedInterval);
     if (
-      decodedIntervalInHours >= minimumIntervalInHours &&
-      decodedIntervalInHours <= timeRangeInHours
+      (decodedIntervalInHours >= minimumIntervalInHours &&
+        decodedIntervalInHours <= timeRangeInHours) ||
+      (devFeaturesEnabled && isAllowedExtendedInterval(decodedInterval, timeRangeInHours))
     ) {
       const options = [
         ...baseIntervalOptions,
@@ -140,27 +117,61 @@ function useChartIntervalImpl({
 
     return [defaultInterval, baseIntervalOptions];
   }, [
-    location.query.interval,
+    decodedInterval,
     baseIntervalOptions,
     defaultInterval,
     minimumIntervalInHours,
     timeRangeInHours,
+    devFeaturesEnabled,
   ]);
 
-  const setInterval = useCallback(
+  const setChartInterval = useCallback(
     (newInterval: string) => {
-      navigate({
-        ...location,
-        query: {
-          ...location.query,
-          interval: newInterval,
-        },
-      });
+      setUrlInterval(newInterval, {history: 'push'});
     },
-    [location, navigate]
+    [setUrlInterval]
   );
 
-  return [interval, setInterval, intervalOptions];
+  return [interval, setChartInterval, intervalOptions];
+}
+
+const EXTENDED_INTERVALS = [
+  '15s',
+  '30s',
+  '1m',
+  '2m',
+  '5m',
+  '10m',
+  '15m',
+  '30m',
+  '1h',
+  '2h',
+  '3h',
+  '4h',
+  '6h',
+  '12h',
+  '1d',
+];
+
+const MAX_ROLLUP_POINTS = 10100;
+
+function isAllowedExtendedInterval(interval: string, timeRangeInHours: number) {
+  if (!EXTENDED_INTERVALS.includes(interval)) {
+    return false;
+  }
+  const intervalInHours = parsePeriodToHours(interval);
+  return (
+    intervalInHours <= timeRangeInHours &&
+    timeRangeInHours / intervalInHours <= MAX_ROLLUP_POINTS
+  );
+}
+
+function getExtendedIntervalOptions(timeRangeInHours: number) {
+  return EXTENDED_INTERVALS.filter(
+    interval =>
+      isAllowedExtendedInterval(interval, timeRangeInHours) &&
+      parsePeriodToHours(interval) * 2 <= timeRangeInHours
+  ).map(interval => ({value: interval, label: getIntervalLabel(interval)}));
 }
 
 const ALL_INTERVAL_OPTIONS = [

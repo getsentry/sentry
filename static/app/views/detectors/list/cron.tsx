@@ -1,4 +1,4 @@
-import {useMemo, useRef} from 'react';
+import {useMemo} from 'react';
 import styled from '@emotion/styled';
 import {IconGlobe} from '@sentry/icons/globe';
 import {IconTerminal} from '@sentry/icons/terminal';
@@ -11,6 +11,7 @@ import {LinkButton} from '@sentry/scraps/button';
 import {EmptyState} from '@sentry/scraps/emptyState';
 import {Image} from '@sentry/scraps/image';
 import {Flex, Stack} from '@sentry/scraps/layout';
+import {Table} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
 import {CheckInPlaceholder} from 'sentry/components/checkInTimeline/checkInPlaceholder';
@@ -20,7 +21,6 @@ import {OverrideOrDefault} from 'sentry/components/overrideOrDefault';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {Panel} from 'sentry/components/panels/panel';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {WorkflowEngineListLayout} from 'sentry/components/workflowEngine/layout/list';
 import {t} from 'sentry/locale';
 import {fadeIn} from 'sentry/styles/animations';
@@ -29,11 +29,6 @@ import {useDimensions} from 'sentry/utils/useDimensions';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import {HeaderCell} from 'sentry/views/detectors/components/detectorListTable';
-import {DetectorListActions} from 'sentry/views/detectors/list/common/detectorListActions';
-import {DetectorListContent} from 'sentry/views/detectors/list/common/detectorListContent';
-import {DetectorListHeader} from 'sentry/views/detectors/list/common/detectorListHeader';
-import {InsightsRedirectNotice} from 'sentry/views/detectors/list/common/insightsRedirectNotice';
-import {useDetectorListQuery} from 'sentry/views/detectors/list/common/useDetectorListQuery';
 import {
   MonitorViewContext,
   type MonitorListAdditionalColumn,
@@ -55,12 +50,17 @@ import {
 import {selectCheckInData} from 'sentry/views/insights/crons/utils/selectCheckInData';
 import {useMonitorStats} from 'sentry/views/insights/crons/utils/useMonitorStats';
 
+import {DetectorListActions} from './common/detectorListActions';
+import {DetectorListContent} from './common/detectorListContent';
+import {DetectorListHeader} from './common/detectorListHeader';
+import {InsightsRedirectNotice} from './common/insightsRedirectNotice';
+import {useDetectorListQuery} from './common/useDetectorListQuery';
+
 function VisualizationCell({detector}: {detector: CronDetector}) {
   const cronId = detector.dataSources[0].queryObj.id;
   const cronEnvironments = detector.dataSources[0].queryObj.environments;
 
-  const elementRef = useRef<HTMLDivElement>(null);
-  const {width: containerWidth} = useDimensions({elementRef});
+  const {ref: elementRef, width: containerWidth} = useDimensions();
   const [timelineWidth] = useDebouncedValue(containerWidth, {wait: 1000});
   const timeWindowConfig = useTimeWindowConfig({timelineWidth});
   const {data: monitorStats, isPending} = useMonitorStats({
@@ -69,7 +69,12 @@ function VisualizationCell({detector}: {detector: CronDetector}) {
   });
 
   return (
-    <SimpleTable.RowCell column="-3 / -1" padding="lg 0" borderLeft="muted" height="100%">
+    <Table.RowCell
+      column="-3 / -1"
+      padding="lg 0"
+      borderLeftColor="secondary"
+      height="100%"
+    >
       <Stack gap="sm" width="100%" ref={elementRef}>
         {cronEnvironments.map(environment => {
           if (isPending) {
@@ -91,7 +96,7 @@ function VisualizationCell({detector}: {detector: CronDetector}) {
           );
         })}
       </Stack>
-    </SimpleTable.RowCell>
+    </Table.RowCell>
   );
 }
 
@@ -105,7 +110,7 @@ const ADDITIONAL_COLUMNS: MonitorListAdditionalColumn[] = [
         return null;
       }
       return (
-        <SimpleTable.RowCell alignSelf="start">
+        <Table.RowCell alignSelf="start">
           <Stack gap="sm" width="100%">
             {detector.dataSources[0].queryObj.environments.map(environment => {
               return (
@@ -118,7 +123,7 @@ const ADDITIONAL_COLUMNS: MonitorListAdditionalColumn[] = [
               );
             })}
           </Stack>
-        </SimpleTable.RowCell>
+        </Table.RowCell>
       );
     },
   },
@@ -238,14 +243,14 @@ export default function CronDetectorsList() {
       renderVisualization: ({detector}) => {
         if (!detector) {
           return (
-            <SimpleTable.RowCell
+            <Table.RowCell
               column="-3 / -1"
               padding="lg 0"
-              borderLeft="muted"
+              borderLeftColor="secondary"
               height="100%"
             >
               <CheckInPlaceholder />
-            </SimpleTable.RowCell>
+            </Table.RowCell>
           );
         }
         if (detector.type === 'monitor_check_in_failure') {

@@ -6,25 +6,26 @@ import {IconSubtract} from '@sentry/icons/subtract';
 
 import {Tag} from '@sentry/scraps/badge';
 import {Button, ButtonBar} from '@sentry/scraps/button';
+import {CopyToClipboardButton} from '@sentry/scraps/clipboard';
 import {Flex, Stack} from '@sentry/scraps/layout';
+import {Table} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
-import {CopyToClipboardButton} from 'sentry/components/copyToClipboardButton';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {TextOverflow} from 'sentry/components/textOverflow';
 import {t} from 'sentry/locale';
 import {formatBytesBase10} from 'sentry/utils/bytes/formatBytesBase10';
 import {capitalize} from 'sentry/utils/string/capitalize';
+import type {DiffItem, DiffType} from 'sentry/views/preprod/types/appSizeTypes';
+import {formattedSizeDiff} from 'sentry/views/preprod/utils/labelUtils';
+
 import {
   DiffTableChangeAmountCell,
   DiffTableHeader,
   DiffTableWithColumns,
   ITEMS_PER_PAGE,
   type DiffTableSort,
-} from 'sentry/views/preprod/buildComparison/main/diffTable';
-import type {DiffItem, DiffType} from 'sentry/views/preprod/types/appSizeTypes';
-import {formattedSizeDiff} from 'sentry/views/preprod/utils/labelUtils';
+} from './diffTable';
 
 const tableHeaders = [
   {key: 'change', label: 'Change', width: '150px'},
@@ -46,10 +47,7 @@ export function SizeCompareItemDiffTable({
   disableHideSmallChanges,
 }: SizeCompareItemDiffTableProps) {
   // Sort by diff initially
-  const [sort, setSort] = useState<DiffTableSort>({
-    field: 'size_diff',
-    kind: 'desc',
-  });
+  const [sort, setSort] = useState<DiffTableSort>({field: 'size_diff', kind: 'desc'});
 
   const [currentPage, setCurrentPage] = useState(0);
 
@@ -133,7 +131,7 @@ export function SizeCompareItemDiffTable({
         header={<DiffTableHeader headers={tableHeaders} onSort={setSort} sort={sort} />}
       >
         {sortedDiffItems.length === 0 && (
-          <SimpleTable.Empty>
+          <Table.Empty>
             <Stack gap="lg" align="center" justify="center">
               <Text size="lg" variant="muted" bold>
                 {t('No results found')}
@@ -144,7 +142,7 @@ export function SizeCompareItemDiffTable({
                 </Button>
               )}
             </Stack>
-          </SimpleTable.Empty>
+          </Table.Empty>
         )}
         {currentDiffItems.map((diffItem, index) => {
           let changeTypeLabel: string;
@@ -169,13 +167,13 @@ export function SizeCompareItemDiffTable({
           }
 
           return (
-            <SimpleTable.Row key={startIndex + index}>
-              <SimpleTable.RowCell>
+            <Table.Row key={startIndex + index}>
+              <Table.RowCell>
                 <Tag icon={changeTypeIcon} variant={changeTypeTagType}>
                   {changeTypeLabel}
                 </Tag>
-              </SimpleTable.RowCell>
-              <SimpleTable.RowCell justify="start" style={{minWidth: 0}}>
+              </Table.RowCell>
+              <Table.RowCell justify="start" style={{minWidth: 0}}>
                 <Tooltip
                   title={
                     diffItem.path ? (
@@ -203,21 +201,19 @@ export function SizeCompareItemDiffTable({
                     {diffItem.path ?? ''}
                   </TextOverflow>
                 </Tooltip>
-              </SimpleTable.RowCell>
-              <SimpleTable.RowCell>
-                {capitalize(diffItem.item_type ?? '')}
-              </SimpleTable.RowCell>
-              <SimpleTable.RowCell>
+              </Table.RowCell>
+              <Table.RowCell>{capitalize(diffItem.item_type ?? '')}</Table.RowCell>
+              <Table.RowCell>
                 {typeof diffItem.head_size === 'number'
                   ? formatBytesBase10(diffItem.head_size)
                   : typeof diffItem.base_size === 'number'
                     ? formatBytesBase10(diffItem.base_size)
                     : '-'}
-              </SimpleTable.RowCell>
+              </Table.RowCell>
               <DiffTableChangeAmountCell changeType={diffItem.type}>
                 {formattedSizeDiff(diffItem.size_diff)}
               </DiffTableChangeAmountCell>
-            </SimpleTable.Row>
+            </Table.Row>
           );
         })}
       </DiffTableWithColumns>

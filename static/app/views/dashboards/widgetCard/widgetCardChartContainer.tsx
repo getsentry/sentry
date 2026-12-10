@@ -1,20 +1,13 @@
-import {Fragment, useRef} from 'react';
+import {Fragment, useMemo} from 'react';
 import {useDebouncedValue} from '@tanstack/react-pacer';
-import type {LegendComponentOption} from 'echarts';
 
 import {Container} from '@sentry/scraps/layout';
 
-import type {Client} from 'sentry/api';
 import {t} from 'sentry/locale';
 import type {PageFilters} from 'sentry/types/core';
-import type {
-  EChartDataZoomHandler,
-  EChartEventHandler,
-  EChartLegendSelectChangeHandler,
-} from 'sentry/types/echarts';
 import type {Confidence} from 'sentry/types/organization';
 import type {TableDataWithTitle} from 'sentry/utils/discover/discoverQuery';
-import type {AggregationOutputType, Sort} from 'sentry/utils/discover/fields';
+import type {Sort} from 'sentry/utils/discover/fields';
 import {getIntervalOptionsForPageFilter} from 'sentry/utils/useChartInterval';
 import {useDimensions} from 'sentry/utils/useDimensions';
 import {useWidgetErrorCallback} from 'sentry/views/dashboards/contexts/widgetErrorContext';
@@ -22,8 +15,6 @@ import type {DashboardFilters, Widget as TWidget} from 'sentry/views/dashboards/
 import {DisplayType} from 'sentry/views/dashboards/types';
 import {usesTimeSeriesData, widgetFetchesOwnData} from 'sentry/views/dashboards/utils';
 import type {WidgetTimeSeries} from 'sentry/views/dashboards/utils/transformTimeSeriesResponse';
-import {WidgetLegendNameEncoderDecoder} from 'sentry/views/dashboards/widgetLegendNameEncoderDecoder';
-import type {WidgetLegendSelectionState} from 'sentry/views/dashboards/widgetLegendSelectionState';
 import type {
   HeatMapSeries,
   TabularColumn,
@@ -38,14 +29,8 @@ import {WidgetCardDataLoader} from './widgetCardDataLoader';
 type Props = {
   selection: PageFilters;
   widget: TWidget;
-  widgetLegendState: WidgetLegendSelectionState;
-  api?: Client;
-  chartGroup?: string;
   dashboardFilters?: DashboardFilters;
   disableTableActions?: boolean;
-  disableZoom?: boolean;
-  isMobile?: boolean;
-  legendOptions?: LegendComponentOption;
   minTableColumnWidth?: number;
   noPadding?: boolean;
   onDataFetchStart?: () => void;
@@ -57,19 +42,9 @@ type Props = {
     sampleCount?: number;
     tableResults?: TableDataWithTitle[];
     timeseriesResults?: WidgetTimeSeries[];
-    timeseriesResultsTypes?: Record<string, AggregationOutputType>;
-    totalIssuesCount?: string;
   }) => void;
-  onLegendSelectChanged?: EChartEventHandler<{
-    name: string;
-    selected: Record<string, boolean>;
-    type: 'legendselectchanged';
-  }>;
   onWidgetTableResizeColumn?: (columns: TabularColumn[]) => void;
   onWidgetTableSort?: (sort: Sort) => void;
-  onZoom?: EChartDataZoomHandler;
-  shouldResize?: boolean;
-  showConfidenceWarning?: boolean;
   showLoadingText?: boolean;
   tableItemLimit?: number;
   widgetInterval?: string;
@@ -110,21 +85,12 @@ function WidgetCardDataLoaderView({
   selection,
   widget,
   dashboardFilters,
-  isMobile,
   tableItemLimit,
   windowWidth,
-  onZoom,
-  onLegendSelectChanged,
-  legendOptions,
   onDataFetched,
   noPadding,
-  chartGroup,
-  shouldResize,
-  widgetLegendState,
-  showConfidenceWarning,
   minTableColumnWidth,
   onDataFetchStart,
-  disableZoom,
   showLoadingText,
   onWidgetTableSort,
   onWidgetTableResizeColumn,
@@ -137,10 +103,6 @@ function WidgetCardDataLoaderView({
   resolvedWidgetInterval: string | undefined;
   yBuckets: number | undefined;
 }) {
-  const keepLegendState: EChartLegendSelectChangeHandler = ({selected}) => {
-    widgetLegendState.setWidgetSelectionState(selected, widget);
-  };
-
   return (
     <WidgetCardDataLoader
       widget={widget}
@@ -152,28 +114,12 @@ function WidgetCardDataLoaderView({
       widgetInterval={resolvedWidgetInterval}
       yBuckets={yBuckets}
     >
-      {({
-        tableResults,
-        timeseriesResults,
-        heatmapResults,
-        errorMessage,
-        loading,
-        timeseriesResultsTypes,
-        timeseriesResultsUnits,
-        confidence,
-        dataScanned,
-        sampleCount,
-        isSampled,
-      }) => {
-        // Bind timeseries to widget for ability to control each widget's legend individually
-        const modifiedTimeseriesResults =
-          WidgetLegendNameEncoderDecoder.modifyTimeseriesNames(widget, timeseriesResults);
-
+      {({tableResults, timeseriesResults, heatmapResults, errorMessage, loading}) => {
         const errorOrEmptyMessage = loading
           ? errorMessage
           : getErrorOrEmptyMessage(
               errorMessage,
-              modifiedTimeseriesResults,
+              timeseriesResults,
               tableResults,
               heatmapResults,
               widget.displayType
@@ -194,37 +140,15 @@ function WidgetCardDataLoaderView({
         return (
           <Fragment>
             <WidgetCardChart
-              disableZoom={disableZoom}
-              timeseriesResults={modifiedTimeseriesResults}
               tableResults={tableResults}
               heatmapResults={heatmapResults}
               errorMessage={errorOrEmptyMessage}
               loading={loading}
               widget={widget}
               selection={selection}
-              isMobile={isMobile}
               windowWidth={windowWidth}
-              onZoom={onZoom}
-              timeseriesResultsTypes={timeseriesResultsTypes}
-              timeseriesResultsUnits={timeseriesResultsUnits}
               noPadding={noPadding}
-              chartGroup={chartGroup}
-              shouldResize={shouldResize}
-              onLegendSelectChanged={
-                onLegendSelectChanged ? onLegendSelectChanged : keepLegendState
-              }
-              legendOptions={
-                legendOptions
-                  ? legendOptions
-                  : {selected: widgetLegendState.getWidgetSelectionState(widget)}
-              }
-              widgetLegendState={widgetLegendState}
-              showConfidenceWarning={showConfidenceWarning}
-              confidence={confidence}
-              dataScanned={dataScanned}
-              sampleCount={sampleCount}
               minTableColumnWidth={minTableColumnWidth}
-              isSampled={isSampled}
               showLoadingText={showLoadingText}
               onWidgetTableSort={onWidgetTableSort}
               onWidgetTableResizeColumn={onWidgetTableResizeColumn}
@@ -242,21 +166,12 @@ export function WidgetCardChartContainer({
   selection,
   widget,
   dashboardFilters,
-  isMobile,
   tableItemLimit,
   windowWidth,
-  onZoom,
-  onLegendSelectChanged,
-  legendOptions,
   onDataFetched,
   noPadding,
-  chartGroup,
-  shouldResize,
-  widgetLegendState,
-  showConfidenceWarning,
   minTableColumnWidth,
   onDataFetchStart,
-  disableZoom,
   showLoadingText,
   onWidgetTableSort,
   onWidgetTableResizeColumn,
@@ -271,21 +186,12 @@ export function WidgetCardChartContainer({
     selection,
     widget,
     dashboardFilters,
-    isMobile,
     tableItemLimit,
     windowWidth,
-    onZoom,
-    onLegendSelectChanged,
-    legendOptions,
     onDataFetched,
     noPadding,
-    chartGroup,
-    shouldResize,
-    widgetLegendState,
-    showConfidenceWarning,
     minTableColumnWidth,
     onDataFetchStart,
-    disableZoom,
     showLoadingText,
     onWidgetTableSort,
     onWidgetTableResizeColumn,
@@ -334,8 +240,9 @@ function HeatmapMeasuredArea({
   }) => React.ReactNode;
   selection: PageFilters;
 }) {
-  const chartAreaRef = useRef<HTMLDivElement>(null);
-  const dimensions = useDimensions({elementRef: chartAreaRef});
+  const {ref: chartAreaRef, width, height} = useDimensions();
+  // Keep the same object between renders so the debounce only sees real changes
+  const dimensions = useMemo(() => ({width, height}), [width, height]);
   // A leading update keeps the first usable measurement fast; mid-resize churn
   // collapses into a single trailing update once the drag settles.
   const [debouncedDimensions] = useDebouncedValue(dimensions, {

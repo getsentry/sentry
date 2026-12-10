@@ -95,6 +95,14 @@ class SnubaRPCBadRequest(SnubaRPCError):
     """Snuba rejected the RPC request as invalid."""
 
 
+class SnubaRPCInvalidRegex(SnubaRPCBadRequest):
+    pass
+
+
+class SnubaRPCHistogramValueFilter(SnubaRPCBadRequest):
+    """Histogram value is each point's mean, so Snuba rejects filters on it."""
+
+
 class SnubaRPCTimeout(SnubaRPCError):
     pass
 
@@ -491,6 +499,10 @@ def _make_rpc_request(
                     if "Too many simultaneous queries" in error.message:
                         raise SnubaRPCTooManySimultaneous(error)
                     if http_resp.status == 400:
+                        if "CANNOT_COMPILE_REGEXP" in error.message:
+                            raise SnubaRPCInvalidRegex(error.message)
+                        if "A filter on sentry.value" in error.message:
+                            raise SnubaRPCHistogramValueFilter(error.message)
                         raise SnubaRPCBadRequest(error.message)
                     raise SnubaRPCError(error)
                 return http_resp

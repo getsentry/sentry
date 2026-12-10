@@ -3,15 +3,16 @@ import {useCallback, useMemo} from 'react';
 import type {FunctionArgument} from 'sentry/components/arithmeticBuilder/types';
 import type {GetTagValues} from 'sentry/components/searchQueryBuilder';
 import type {TagCollection} from 'sentry/types/group';
+import type {TraceItemDataset} from 'sentry/types/traceItem';
 import type {FieldDefinition} from 'sentry/utils/fields';
 import {
   ALLOWED_EXPLORE_EQUATION_AGGREGATES,
   FieldKind,
   getExploreEquationFieldDefinition,
 } from 'sentry/utils/fields';
-import {useExploreSuggestedAttribute} from 'sentry/views/explore/hooks/useExploreSuggestedAttribute';
-import {useGetTraceItemAttributeValues} from 'sentry/views/explore/hooks/useGetTraceItemAttributeValues';
-import type {TraceItemDataset} from 'sentry/views/explore/types';
+
+import {useExploreSuggestedAttribute} from './useExploreSuggestedAttribute';
+import {useGetTraceItemAttributeValues} from './useGetTraceItemAttributeValues';
 
 function traceItemTagsToFunctionArguments(
   numberTags: TagCollection,

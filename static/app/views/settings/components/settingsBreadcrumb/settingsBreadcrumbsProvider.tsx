@@ -6,7 +6,6 @@ import {useParams} from 'sentry/utils/useParams';
 
 import {SettingsBreadcrumbsContext} from './context';
 import {IntegrationCrumb} from './integrationCrumb';
-import {ProjectCrumb} from './projectCrumb';
 import {SettingsBreadcrumbItemProvider} from './settingsBreadcrumbItemProvider';
 import {TeamCrumb} from './teamCrumb';
 import type {SettingsBreadcrumb} from './types';
@@ -21,6 +20,10 @@ export function SettingsBreadcrumbsProvider({children}: {children: React.ReactNo
   );
 
   const content = items.reduceRight<React.ReactNode>((child, item, index) => {
+    if (item.type === 'link' && ['/settings/', '/settings/account/'].includes(item.to)) {
+      return child;
+    }
+
     switch (item.type) {
       case 'link':
         return (
@@ -30,12 +33,6 @@ export function SettingsBreadcrumbsProvider({children}: {children: React.ReactNo
           >
             {child}
           </SettingsBreadcrumbItemProvider>
-        );
-      case 'project':
-        return (
-          <ProjectCrumb key={index} to={item.to} switchTo={item.switchTo}>
-            {child}
-          </ProjectCrumb>
         );
       case 'team':
         return (

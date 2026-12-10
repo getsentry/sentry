@@ -4,6 +4,7 @@ import {Button} from '@sentry/scraps/button';
 import {Flex} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 import {useModal} from '@sentry/scraps/modal';
+import {Table} from '@sentry/scraps/table';
 
 import {ResultGrid} from 'sentry/components/resultGrid';
 import type {DocIntegration} from 'sentry/types/integrations';
@@ -12,26 +13,26 @@ import {DocIntegrationModal} from 'admin/components/docIntegrationModal';
 import {PageHeader} from 'admin/components/pageHeader';
 
 const getRow = (doc: DocIntegration) => [
-  <td key="name" style={{textAlign: 'left'}}>
+  <Table.RowCell key="name">
     <Flex align="center" gap="md">
       <DocIntegrationAvatar size={16} docIntegration={doc} />
       <strong>
         <Link to={`/_admin/doc-integrations/${doc.slug}/`}>{doc.name}</Link>
       </strong>
     </Flex>
-  </td>,
+  </Table.RowCell>,
 
-  <td key="author" style={{textAlign: 'center'}}>
+  <Table.RowCell key="author" justify="center">
     {doc.author}
-  </td>,
-  <td key="popularity" style={{textAlign: 'center'}}>
+  </Table.RowCell>,
+  <Table.RowCell key="popularity" justify="center">
     {doc.popularity}
-  </td>,
-  <td key="status" style={{textAlign: 'right'}}>
+  </Table.RowCell>,
+  <Table.RowCell key="status" justify="end">
     <Tag variant={doc.isDraft ? 'warning' : 'success'}>
       {doc.isDraft ? 'draft' : 'published'}
     </Tag>
-  </td>,
+  </Table.RowCell>,
 ];
 
 export function DocIntegrations() {
@@ -54,18 +55,10 @@ export function DocIntegrations() {
         path="/_admin/doc-integrations/"
         endpoint="/doc-integrations/"
         columns={[
-          <th key="name" style={{width: 150, textAlign: 'left'}}>
-            Author
-          </th>,
-          <th key="author" style={{width: 150, textAlign: 'center'}}>
-            Author
-          </th>,
-          <th key="popularity" style={{width: 150, textAlign: 'center'}}>
-            Popularity ⭐
-          </th>,
-          <th key="status" style={{width: 150, textAlign: 'right'}}>
-            Status
-          </th>,
+          {key: 'name', label: 'Name', width: 150},
+          {key: 'author', label: 'Author', width: 150, align: 'center'},
+          {key: 'popularity', label: 'Popularity ⭐', width: 150, align: 'center'},
+          {key: 'status', label: 'Status', width: 150, align: 'right'},
         ]}
         columnsForRow={getRow}
       />

@@ -2,8 +2,15 @@ from typing import Any
 
 from django.test import RequestFactory
 
-from sentry.api.bases.organization_events import OrganizationEventsEndpointBase
-from sentry.snuba import discover, metrics_enhanced_performance, metrics_performance, transactions
+from sentry.api.bases.organization_events import (
+    OrganizationEventsEndpointBase,
+    requests_legacy_dataset,
+    requests_legacy_replay_data_source,
+)
+from sentry.auth import access
+from sentry.auth.services.auth import AuthenticatedToken
+from sentry.snuba import discover, transactions
+from sentry.snuba.spans_rpc import Spans
 from sentry.testutils.cases import TestCase
 from sentry.testutils.requests import drf_request_from_request
 
@@ -67,23 +74,88 @@ class OrganizationEventsRoutingHintTest(TestCase):
 
 
 class OrganizationEventsEndpointBaseGetDatasetTest(TestCase):
-    def resolve(self, dataset_label: str, **params: str):
+    def resolve(self, dataset_label: str, **params: str) -> object:
         request = drf_request_from_request(
             RequestFactory().get("/", {"dataset": dataset_label, **params})
         )
         return OrganizationEventsEndpointBase().get_dataset(request, self.organization)
 
-    def test_metrics_resolves_to_metrics_enhanced_performance(self) -> None:
-        assert self.resolve("metrics") is metrics_enhanced_performance
+    def test_metrics_resolves_to_transactions(self) -> None:
+        assert self.resolve("metrics") is transactions
 
-    def test_metrics_stays_on_metrics_performance_for_on_demand(self) -> None:
-        assert self.resolve("metrics", useOnDemandMetrics="true") is metrics_performance
+    def test_on_demand_flag_uses_indexed_events(self) -> None:
+        assert self.resolve("metrics", useOnDemandMetrics="true") is transactions
 
-    def test_metrics_enhanced_is_unchanged(self) -> None:
-        assert self.resolve("metricsEnhanced") is metrics_enhanced_performance
+    def test_metrics_enhanced_resolves_to_transactions(self) -> None:
+        assert self.resolve("metricsEnhanced") is transactions
+
+    def test_span_metrics_resolves_to_indexed_spans(self) -> None:
+        assert self.resolve("spansMetrics") is Spans
 
     def test_discover_is_unchanged(self) -> None:
         assert self.resolve("discover") is discover
 
     def test_transactions_is_unchanged(self) -> None:
         assert self.resolve("transactions") is transactions
+
+
+class OrganizationEventsEndpointBaseCaseInsensitiveTest(TestCase):
+    def resolve(self, **params: str) -> bool:
+        request = drf_request_from_request(
+            self.make_request(
+                user=self.user,
+                GET={"project": str(self.project.id), "statsPeriod": "1h", **params},
+            )
+        )
+        request.access = access.from_request(request, self.organization)
+        snuba_params = OrganizationEventsEndpointBase().get_snuba_params(request, self.organization)
+        return snuba_params.case_insensitive
+
+    def test_one_enables_case_insensitive(self) -> None:
+        assert self.resolve(caseInsensitive="1") is True
+
+    def test_true_enables_case_insensitive(self) -> None:
+        assert self.resolve(caseInsensitive="true") is True
+
+    def test_zero_keeps_case_sensitive(self) -> None:
+        assert self.resolve(caseInsensitive="0") is False
+
+    def test_missing_keeps_case_sensitive(self) -> None:
+        assert self.resolve() is False
+
+
+class RequestsLegacyDatasetTest(TestCase):
+    def check(
+        self,
+        params: dict[str, str],
+        *,
+        token: bool = True,
+        replay_count: bool = False,
+        flag: bool = True,
+    ) -> bool:
+        request = RequestFactory().get("/", params)
+        if token:
+            request.auth = AuthenticatedToken(kind="api_token", user_id=self.user.id)
+        predicate = requests_legacy_replay_data_source if replay_count else requests_legacy_dataset
+        with self.feature({"organizations:legacy-datasets-api-brownout": flag}):
+            return predicate(drf_request_from_request(request), self.organization)
+
+    def test_legacy_datasets(self) -> None:
+        assert self.check({"dataset": "discover"}) is True
+        assert self.check({"dataset": "transactions"}) is True
+        assert self.check({"dataset": "events"}) is True
+
+    def test_missing_dataset_defaults_to_discover(self) -> None:
+        assert self.check({}) is True
+
+    def test_replacement_datasets(self) -> None:
+        assert self.check({"dataset": "spans"}) is False
+        assert self.check({"dataset": "errors"}) is False
+
+    def test_orgs_without_flag_are_excluded(self) -> None:
+        assert self.check({"dataset": "transactions"}, flag=False) is False
+
+    def test_replay_data_source(self) -> None:
+        assert self.check({"data_source": "transactions"}, replay_count=True) is True
+        assert self.check({"data_source": "spans"}, replay_count=True) is False
+        assert self.check({"dataset": "spans"}, replay_count=True) is True

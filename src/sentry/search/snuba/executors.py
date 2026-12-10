@@ -5,6 +5,7 @@ import logging
 import time
 from abc import ABCMeta, abstractmethod
 from collections.abc import Callable, Collection, Mapping, Sequence
+from contextlib import nullcontext
 from dataclasses import dataclass
 from dataclasses import field as dataclass_field
 from datetime import datetime, timedelta
@@ -15,7 +16,9 @@ from typing import Any, TypedDict, cast
 
 import sentry_sdk
 from django.db.models import F
+from django.db.utils import OperationalError
 from django.utils import timezone
+from psycopg2.errors import QueryCanceled
 from sentry_sdk import traces
 from snuba_sdk.query import Query
 
@@ -49,12 +52,14 @@ from sentry.models.project import Project
 from sentry.models.team import Team
 from sentry.search.eap.occurrences.rollout_utils import EAPOccurrencesComparator
 from sentry.search.eap.occurrences.search_executor import EAP_SORT_STRATEGIES, run_eap_group_search
+from sentry.search.events.constants import EQUALITY_OPERATORS
 from sentry.search.events.filter import convert_search_filter_to_snuba_query, format_search_filter
 from sentry.snuba.dataset import Dataset
 from sentry.types.activity import ActivityType
 from sentry.types.group import GroupSubStatus
 from sentry.utils import json, metrics
 from sentry.utils.cursors import Cursor, CursorResult
+from sentry.utils.db import statement_timeout
 from sentry.utils.snuba import (
     EmptyGroupIdIntersectionError,
     SnubaQueryParams,
@@ -120,7 +125,7 @@ class PostgresSortStrategy:
     # Optional cap-free path: return (queryset, order_by_key) for a native Postgres ORDER BY
     # so the sort can page past the in-memory candidate cap. None for Snuba-blended strategies
     # (e.g. recommended_v2) whose ordering can't be expressed entirely in Postgres.
-    native_order_by: Callable[[BaseQuerySet], tuple[BaseQuerySet, str]] | None = None
+    native_order_by: Callable[[BaseQuerySet[Group]], tuple[BaseQuerySet[Group], str]] | None = None
 
 
 # we cannot use snuba for these fields because they require a join with tables that don't exist there
@@ -131,7 +136,6 @@ POSTGRES_ONLY_SEARCH_FIELDS = [
     "linked",
     "subscribed_by",
     "regressed_in_release",
-    "for_review",
 ]
 
 
@@ -216,7 +220,7 @@ class AbstractQueryExecutor(metaclass=ABCMeta):
 
     @property
     @abstractmethod
-    def aggregation_defs(self) -> Mapping[str, Sequence[str] | Callable]:
+    def aggregation_defs(self) -> Mapping[str, Sequence[str] | Callable[..., Sequence[str]]]:
         """This method should return a dict of key:value
         where key is a field name for your aggregation
         and value is the aggregation function"""
@@ -256,7 +260,7 @@ class AbstractQueryExecutor(metaclass=ABCMeta):
         self,
         projects: Sequence[Project],
         retention_window_start: datetime | None,
-        group_queryset: BaseQuerySet,
+        group_queryset: BaseQuerySet[Group],
         environments: Sequence[Environment] | None,
         sort_by: str,
         limit: int,
@@ -314,6 +318,13 @@ class AbstractQueryExecutor(metaclass=ABCMeta):
 
         return converted_filters
 
+    def _aggregation_aliases_in(self, expr: Any) -> set[str]:
+        if isinstance(expr, str):
+            return {expr} if expr in self.aggregation_defs else set()
+        if isinstance(expr, Sequence):
+            return set().union(*(self._aggregation_aliases_in(item) for item in expr))
+        return set()
+
     def _prepare_aggregations(
         self,
         sort_field: str,
@@ -326,8 +337,7 @@ class AbstractQueryExecutor(metaclass=ABCMeta):
         extra_aggregations = self.dependency_aggregations.get(sort_field, [])
         required_aggregations = set([sort_field, "total"] + extra_aggregations)
         for h in having:
-            alias = h[0]
-            required_aggregations.add(alias)
+            required_aggregations.update(self._aggregation_aliases_in(h))
 
         aggregations = []
         for alias in required_aggregations:
@@ -397,14 +407,11 @@ class AbstractQueryExecutor(metaclass=ABCMeta):
             group_id_sort = "-group_id" if len(group_categories) > 1 else "group_id"
             orderby = [f"-{sort_field}", group_id_sort]
 
-        pinned_query_partial: SearchQueryPartial = cast(
-            SearchQueryPartial,
-            functools.partial(
-                query_partial,
-                groupby=["group_id"],
-                having=having,
-                orderby=orderby,
-            ),
+        pinned_query_partial: SearchQueryPartial = functools.partial(
+            query_partial,
+            groupby=["group_id"],
+            having=having,
+            orderby=orderby,
         )
 
         query_builder = get_search_strategy(
@@ -474,19 +481,16 @@ class AbstractQueryExecutor(metaclass=ABCMeta):
         ]
 
         # common pinned parameters that won't change based off datasource
-        query_partial: IntermediateSearchQueryPartial = cast(
-            IntermediateSearchQueryPartial,
-            functools.partial(
-                aliased_query_params,
-                start=start,
-                end=end,
-                limit=limit,
-                offset=offset,
-                referrer=referrer,
-                totals=True,  # Needs to have totals_mode=after_having_exclusive so we get groups matching HAVING only
-                turbo=get_sample,  # Turn off FINAL when in sampling mode
-                sample=1,  # Don't use clickhouse sampling, even when in turbo mode.
-            ),
+        query_partial: IntermediateSearchQueryPartial = functools.partial(
+            aliased_query_params,
+            start=start,
+            end=end,
+            limit=limit,
+            offset=offset,
+            referrer=referrer,
+            totals=True,  # Needs to have totals_mode=after_having_exclusive so we get groups matching HAVING only
+            turbo=get_sample,  # Turn off FINAL when in sampling mode
+            sample=1,  # Don't use clickhouse sampling, even when in turbo mode.
         )
 
         group_categories = group_categories_from_search_filters(search_filters or ())
@@ -1136,10 +1140,11 @@ def resolve_progress_signal(
     """Progress-cycle rank per group (identified=1 .. fix_applied=5), read from the
     materialized GroupDerivedData.progress column. Every group gets a rank."""
     states = _get_group_progress_states_from_derived_data(group_ids)
-    return {
-        group_id: PROGRESS_STATE_SORT_RANK[IssueProgressState(state)]
-        for group_id, state in states.items()
-    }
+    ranks = {state.value: rank for state, rank in PROGRESS_STATE_SORT_RANK.items()}
+    # Match the native SQL's ELSE rank. This is only a sort fallback; an unknown
+    # value must not become a known progress state in responses or filters.
+    fallback = PROGRESS_STATE_SORT_RANK[IssueProgressState.IDENTIFIED]
+    return {group_id: ranks.get(state, fallback) for group_id, state in states.items()}
 
 
 def _resolve_last_progressed_at(
@@ -1154,7 +1159,9 @@ def _resolve_last_progressed_at(
     return {group_id: ts.timestamp() * 1000 for group_id, ts in rows if ts is not None}
 
 
-def _progress_native_order_by(queryset: BaseQuerySet) -> tuple[BaseQuerySet, str]:
+def _progress_native_order_by(
+    queryset: BaseQuerySet[Group],
+) -> tuple[BaseQuerySet[Group], str]:
     """SQL reproduction of progress_strategy().score_fn so the sort can ORDER BY it natively
     (no in-memory candidate cap). ``.extra`` (not ``.annotate``) lets the cursor Paginator
     reuse the alias SQL in its WHERE clause; the ``-id`` tiebreak gives equal scores a total
@@ -1184,12 +1191,12 @@ def _progress_native_order_by(queryset: BaseQuerySet) -> tuple[BaseQuerySet, str
         " END)"
     )
     # F() on the nullable reverse OneToOne forces the LEFT OUTER JOIN the raw SQL relies on.
-    queryset = (
+    ordered = (
         queryset.annotate(_gdd_join=F("groupderiveddata__progress"))
         .extra(select={"progress_sort_score": sql}, select_params=params)
         .order_by("-progress_sort_score", "-id")
     )
-    return queryset, "-progress_sort_score"
+    return cast("BaseQuerySet[Group]", ordered), "-progress_sort_score"
 
 
 def progress_strategy() -> PostgresSortStrategy:
@@ -1219,6 +1226,33 @@ def progress_strategy() -> PostgresSortStrategy:
         score_fn=score_fn,
         native_order_by=_progress_native_order_by,
     )
+
+
+def _fetch_candidate_ids(
+    group_queryset: BaseQuerySet[Group], max_candidates: int, *, source: str, sort_by: str
+) -> list[int] | None:
+    """Fetch up to ``max_candidates + 1`` group ids from the replica.
+
+    Returns None when the query exceeds ``snuba.search.candidate-query-timeout-ms``; callers
+    treat that like having more than ``max_candidates`` candidates.
+    """
+    queryset = group_queryset.using_replica().values_list("id", flat=True)[: max_candidates + 1]
+    timeout_ms = options.get("snuba.search.candidate-query-timeout-ms")
+    try:
+        with (
+            metrics.timer("snuba.search.candidate_query", tags={"source": source, "sort": sort_by}),
+            statement_timeout(queryset.db, timedelta(milliseconds=timeout_ms))
+            if timeout_ms
+            else nullcontext(),
+        ):
+            return list(queryset)
+    except OperationalError as e:
+        if not isinstance(e.__cause__, QueryCanceled):
+            raise
+        with sentry_sdk.new_scope() as scope:
+            scope.set_context("candidate_query", {"source": source, "error": str(e)})
+            sentry_sdk.capture_message("Issue search candidate query timed out", level="info")
+        return None
 
 
 class PostgresSnubaQueryExecutor(AbstractQueryExecutor):
@@ -1273,16 +1307,23 @@ class PostgresSnubaQueryExecutor(AbstractQueryExecutor):
 
     def _apply_type_visibility_filter(
         self,
-        group_queryset: BaseQuerySet,
+        group_queryset: BaseQuerySet[Group],
         search_filters: Sequence[SearchFilter] | None,
-    ) -> BaseQuerySet:
+    ) -> BaseQuerySet[Group]:
+        # The queryset builder already applied any positive issue.category or issue.type filter.
+        # Repeating that type IN makes Postgres pick the bare type index and scan every org.
+        if any(
+            sf.key.name in ("issue.category", "issue.type") and sf.operator in EQUALITY_OPERATORS
+            for sf in search_filters or ()
+        ):
+            return group_queryset
         return group_queryset.filter(type__in=group_types_from(search_filters))
 
     def _execute_postgres_sort(
         self,
         strategy: PostgresSortStrategy,
         sort_by: str,
-        group_queryset: BaseQuerySet,
+        group_queryset: BaseQuerySet[Group],
         projects: Sequence[Project],
         environments: Sequence[Environment] | None,
         search_filters: Sequence[SearchFilter] | None,
@@ -1339,24 +1380,29 @@ class PostgresSnubaQueryExecutor(AbstractQueryExecutor):
                 attributes={"sentry.op": "search.postgres_sort.native_order_by"},
             ):
                 ordered_queryset, order_by = strategy.native_order_by(group_queryset)
-                return Paginator(
-                    ordered_queryset.using_replica(), order_by=order_by, **paginator_options
-                ).get_result(limit, cursor, count_hits=count_hits, max_hits=max_hits)
+                return cast(
+                    CursorResult[Group],
+                    Paginator(
+                        ordered_queryset.using_replica(), order_by=order_by, **paginator_options
+                    ).get_result(limit, cursor, count_hits=count_hits, max_hits=max_hits),
+                )
 
         max_candidates = options.get("snuba.search.max-pre-snuba-candidates")
         with traces.start_span(
             name="search.postgres_sort.candidates",
             attributes={"sentry.op": "search.postgres_sort.candidates"},
         ) as span:
-            candidate_ids = list(
-                group_queryset.using_replica().values_list("id", flat=True)[: max_candidates + 1]
+            candidate_ids = _fetch_candidate_ids(
+                group_queryset, max_candidates, source="postgres_sort", sort_by=sort_by
             )
-            span.set_attribute("candidate_count", len(candidate_ids))
+            if candidate_ids is not None:
+                span.set_attribute("candidate_count", len(candidate_ids))
 
-        if not candidate_ids:
+        if candidate_ids == []:
             return self.empty_result
 
-        if len(candidate_ids) > max_candidates:
+        # A timed-out candidate query (None) is treated like too many candidates.
+        if candidate_ids is None or len(candidate_ids) > max_candidates:
             # Too many candidates to score in memory. If the strategy can order natively in
             # Postgres, invert the Snuba chunked loop: walk GroupDerivedData in score order
             # (Postgres is the sort authority) and use Snuba only as a membership filter per
@@ -1495,14 +1541,19 @@ class PostgresSnubaQueryExecutor(AbstractQueryExecutor):
         ).get_result(limit, cursor, count_hits=count_hits, max_hits=max_hits)
 
         groups = Group.objects.in_bulk(paginator_results.results)
-        paginator_results.results = [groups[k] for k in paginator_results.results if k in groups]
-        return paginator_results
+        return CursorResult(
+            results=[groups[k] for k in paginator_results.results if k in groups],
+            next=paginator_results.next,
+            prev=paginator_results.prev,
+            hits=paginator_results.hits,
+            max_hits=paginator_results.max_hits,
+        )
 
     def _execute_inverted_chunk_sort(
         self,
         *,
         strategy: PostgresSortStrategy,
-        group_queryset: BaseQuerySet,
+        group_queryset: BaseQuerySet[Group],
         projects: Sequence[Project],
         environments: Sequence[Environment] | None,
         search_filters: Sequence[SearchFilter] | None,
@@ -1706,14 +1757,19 @@ class PostgresSnubaQueryExecutor(AbstractQueryExecutor):
             sentry_sdk.set_tag("search.progress_inverted_budget_exhausted", "true")
 
         groups = Group.objects.in_bulk(paginator_results.results)
-        paginator_results.results = [groups[k] for k in paginator_results.results if k in groups]
-        return paginator_results
+        return CursorResult(
+            results=[groups[k] for k in paginator_results.results if k in groups],
+            next=paginator_results.next,
+            prev=paginator_results.prev,
+            hits=paginator_results.hits,
+            max_hits=paginator_results.max_hits,
+        )
 
     def query(
         self,
         projects: Sequence[Project],
         retention_window_start: datetime | None,
-        group_queryset: BaseQuerySet,
+        group_queryset: BaseQuerySet[Group],
         environments: Sequence[Environment] | None,
         sort_by: str,
         limit: int,
@@ -1854,7 +1910,10 @@ class PostgresSnubaQueryExecutor(AbstractQueryExecutor):
             paginator = DateTimePaginator(group_queryset, "-last_seen", **paginator_options)
 
             # When it's a simple django-only search, we count_hits like normal
-            results = paginator.get_result(limit, cursor, count_hits=count_hits, max_hits=max_hits)
+            results = cast(
+                CursorResult[Group],
+                paginator.get_result(limit, cursor, count_hits=count_hits, max_hits=max_hits),
+            )
             metrics.timing(
                 "snuba.search.query",
                 (timezone.now() - now).total_seconds(),
@@ -1870,19 +1929,21 @@ class PostgresSnubaQueryExecutor(AbstractQueryExecutor):
         with traces.start_span(
             name="snuba_group_query", attributes={"sentry.op": "snuba_group_query"}
         ) as span:
-            group_ids = list(
-                group_queryset.using_replica().values_list("id", flat=True)[: max_candidates + 1]
+            group_ids = _fetch_candidate_ids(
+                group_queryset, max_candidates, source="snuba_group_query", sort_by=sort_by
             )
             span.set_attribute("Max Candidates", max_candidates)
-            span.set_attribute("Result Size", len(group_ids))
-        metrics.distribution("snuba.search.num_candidates", len(group_ids))
+            if group_ids is not None:
+                span.set_attribute("Result Size", len(group_ids))
+                metrics.distribution("snuba.search.num_candidates", len(group_ids))
         too_many_candidates = False
         original_group_ids: list[int] | None = None
-        if not group_ids:
+        if group_ids == []:
             # no matches could possibly be found from this point on
             metrics.incr("snuba.search.no_candidates", skip_internal=False)
             return self.empty_result
-        elif len(group_ids) > max_candidates:
+        # A timed-out candidate query (None) is treated like too many candidates.
+        elif group_ids is None or len(group_ids) > max_candidates:
             original_group_ids = group_ids
 
             # If the pre-filter query didn't include anything to significantly
@@ -1935,10 +1996,14 @@ class PostgresSnubaQueryExecutor(AbstractQueryExecutor):
                 group_ids = original_group_ids[:max_candidates]
                 too_many_candidates = False
                 hits = None
+            elif too_many_candidates:
+                # The candidate query timed out, so there's nothing to truncate. Let the
+                # chunked loop post-filter rather than trusting the sampled estimate.
+                hits = None
             else:
                 return self.empty_result
 
-        paginator_results = self.empty_result
+        paginator_results: CursorResult[Group] | CursorResult[int] = self.empty_result
         result_groups: list[tuple[int, Any]] = []
         result_group_ids: set[int] = set()
 
@@ -2054,7 +2119,13 @@ class PostgresSnubaQueryExecutor(AbstractQueryExecutor):
         metrics.distribution("snuba.search.num_chunks", num_chunks)
 
         groups = Group.objects.in_bulk(paginator_results.results)
-        paginator_results.results = [groups[k] for k in paginator_results.results if k in groups]
+        paginator_results = CursorResult(
+            results=[groups[k] for k in paginator_results.results if k in groups],
+            next=paginator_results.next,
+            prev=paginator_results.prev,
+            hits=paginator_results.hits,
+            max_hits=paginator_results.max_hits,
+        )
 
         metrics.timing(
             "snuba.search.query",

@@ -1,10 +1,10 @@
 import uuid
+from typing import Any, cast
 
 from drf_spectacular.utils import extend_schema
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from sentry import features
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases.project import ProjectPermission
@@ -19,6 +19,7 @@ from sentry.apidocs.constants import (
 from sentry.apidocs.examples.replay_examples import ReplayExamples
 from sentry.apidocs.parameters import GlobalParams, ReplayParams
 from sentry.apidocs.utils import inline_sentry_response_serializer
+from sentry.auth.principal import acting_user_id
 from sentry.models.project import Project
 from sentry.replays.endpoints.organization_replay_details import GetReplayResponse
 from sentry.replays.endpoints.project_replay_endpoint import ProjectReplayEndpoint
@@ -26,14 +27,13 @@ from sentry.replays.post_process import process_raw_response
 from sentry.replays.query import query_replay_instance
 from sentry.replays.tasks import delete_replay
 from sentry.replays.usecases.reader import has_archived_segment
+from sentry.replays.validators import validate_fields
 
 
 class ReplayDetailsPermission(ProjectPermission):
     scope_map = {
-        "GET": ["project:read", "project:write", "project:admin"],
-        "POST": ["project:write", "project:admin"],
-        "PUT": ["project:write", "project:admin"],
-        "DELETE": ["project:write", "project:admin"],
+        "GET": ["project:read", "project:write", "project:admin", "replay:read"],
+        "DELETE": ["project:write", "project:admin", "replay:write"],
     }
 
 
@@ -44,6 +44,7 @@ class ProjectReplayDetailsEndpoint(ProjectReplayEndpoint):
         "DELETE": ApiPublishStatus.PUBLIC,
         "GET": ApiPublishStatus.PRIVATE,
     }
+    idempotent_methods = frozenset()
 
     permission_classes = (ReplayDetailsPermission,)
 
@@ -75,13 +76,11 @@ class ProjectReplayDetailsEndpoint(ProjectReplayEndpoint):
         Return details on an individual replay within a project.
         """
         self.check_replay_access(request, project)
+        fields = validate_fields(request.query_params.getlist("field"))
 
         filter_params = self.get_filter_params(request, project)
 
-        try:
-            replay_id = str(uuid.UUID(replay_id))
-        except ValueError:
-            return Response(status=404)
+        replay_id = str(uuid.UUID(replay_id))
 
         with handle_query_errors():
             snuba_response = query_replay_instance(
@@ -90,12 +89,12 @@ class ProjectReplayDetailsEndpoint(ProjectReplayEndpoint):
                 start=filter_params["start"],
                 end=filter_params["end"],
                 organization=project.organization,
-                request_user_id=request.user.id,
+                request_user_id=acting_user_id(request.user),
             )
 
         replay_data = process_raw_response(
-            snuba_response,
-            fields=request.query_params.getlist("field"),
+            cast("list[dict[str, Any]]", snuba_response),
+            fields=fields,
         )
 
         if len(replay_data) == 0:
@@ -128,15 +127,13 @@ class ProjectReplayDetailsEndpoint(ProjectReplayEndpoint):
         if is_archived:
             return Response(status=404)
 
-        # We don't check Seer features because an org may have previously had them on, then turned them off.
-        has_seer_data = features.has("organizations:replay-ai-summaries", project.organization)
         organization_id = project.organization.id
 
         delete_replay.delay(
             organization_id=organization_id,
             project_id=project.id,
             replay_id=replay_id,
-            has_seer_data=has_seer_data,
+            has_seer_data=True,
         )
 
         return Response(status=204)

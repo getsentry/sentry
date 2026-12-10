@@ -13,7 +13,7 @@ import logging
 from collections.abc import Callable, Mapping
 from typing import Any
 
-import orjson
+import meteorjson as orjson
 from django.conf import settings
 from urllib3 import BaseHTTPResponse
 
@@ -107,7 +107,7 @@ def run_oneshot(
         body,
         organization,
         error_metric="seer.oneshot.error",
-        error_metric_tags={},
+        error_metric_tags={"oneshot": oneshot_id},
         user_id=user_id,
         timeout=timeout,
     )

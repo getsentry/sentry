@@ -3,7 +3,7 @@ import {Outlet} from 'react-router';
 import {Alert} from '@sentry/scraps/alert';
 import {Stack} from '@sentry/scraps/layout';
 
-import Feature from 'sentry/components/acl/feature';
+import {Feature} from 'sentry/components/acl/feature';
 import {NoProjectMessage} from 'sentry/components/noProjectMessage';
 import {Redirect} from 'sentry/components/redirect';
 import {t} from 'sentry/locale';
@@ -12,7 +12,7 @@ import {useRedirectNavigationV2Routes} from 'sentry/views/navigation/useRedirect
 
 const profilingFeature = ['profiling'];
 
-function ProfilingContainer() {
+export default function ProfilingContainer() {
   const organization = useOrganization();
 
   const redirectPath = useRedirectNavigationV2Routes({
@@ -45,5 +45,3 @@ function ProfilingContainer() {
     </Feature>
   );
 }
-
-export default ProfilingContainer;

@@ -3,7 +3,6 @@ import {IconSpan} from '@sentry/icons/span';
 
 import {Container} from '@sentry/scraps/layout';
 
-import {SeerEmbedBlock} from 'sentry/components/seer/markdown/embeds/components/seerEmbedBlock';
 import type {EmbedOutput} from 'sentry/components/seer/markdown/embeds/utils';
 import {t} from 'sentry/locale';
 import {getTimeStampFromTableDateField} from 'sentry/utils/dates';
@@ -13,6 +12,7 @@ import {useTrace} from 'sentry/views/performance/traceDetails/traceApi/useTrace'
 import {useTraceMeta} from 'sentry/views/performance/traceDetails/traceApi/useTraceMeta';
 import {useTraceRootEvent} from 'sentry/views/performance/traceDetails/traceApi/useTraceRootEvent';
 import {useTraceTree} from 'sentry/views/performance/traceDetails/traceApi/useTraceTree';
+import {useTraceWebVitalMetrics} from 'sentry/views/performance/traceDetails/traceApi/useTraceWebVitalMetrics';
 import {
   DEFAULT_TRACE_VIEW_PREFERENCES,
   type TracePreferencesState,
@@ -23,16 +23,13 @@ import {useTraceEventView} from 'sentry/views/performance/traceDetails/useTraceE
 import type {TraceViewQueryParams} from 'sentry/views/performance/traceDetails/useTraceQueryParams';
 import type {UseTraceScrollToPath} from 'sentry/views/performance/traceDetails/useTraceScrollToPath';
 
+import {SeerEmbedBlock} from './seerEmbedBlock';
 import {getTraceHref} from './traceLink';
 
 const TRACE_EMBED_PREFERENCES = {
   ...DEFAULT_TRACE_VIEW_PREFERENCES,
   compressed_timeline: false,
-  drawer: {
-    ...DEFAULT_TRACE_VIEW_PREFERENCES.drawer,
-    layoutOptions: [],
-    minimized: true,
-  },
+  drawer: {...DEFAULT_TRACE_VIEW_PREFERENCES.drawer, layoutOptions: [], minimized: true},
   layout: 'drawer bottom',
 } satisfies TracePreferencesState;
 
@@ -84,7 +81,12 @@ function TraceWaterfallEmbed({
     {traceSlug: traceId, timestamp: timestampSeconds},
     {disableUrlSync: true}
   );
-  const tree = useTraceTree({trace, replay: null});
+  const webVitalMetrics = useTraceWebVitalMetrics({
+    enabled: organization.features.includes('dashboards-web-vitals-trace-metrics'),
+    queryParams,
+    traceSlug: traceId,
+  });
+  const tree = useTraceTree({trace, replay: null, webVitalMetrics});
   const rootEventResults = useTraceRootEvent({
     tree,
     logs: undefined,
@@ -101,6 +103,7 @@ function TraceWaterfallEmbed({
   return (
     <TraceWaterfall
       disableUrlSync
+      focusTargetOnLoad={false}
       hideIfNoData={false}
       meta={meta}
       organization={organization}
@@ -116,6 +119,7 @@ function TraceWaterfallEmbed({
   );
 }
 
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
 export default function TraceWaterfallBlock(props: EmbedOutput<'traceWaterfall'>) {
   const organization = useOrganization();
 

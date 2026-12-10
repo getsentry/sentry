@@ -1,4 +1,4 @@
-import {useCallback, useLayoutEffect, useRef} from 'react';
+import {useCallback, useRef} from 'react';
 import {css} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconCase} from '@sentry/icons/case';
@@ -11,6 +11,14 @@ import {Input} from '@sentry/scraps/input';
 import {PanelProvider} from '@sentry/scraps/panelProvider';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
+import type {SearchConfig} from 'sentry/components/searchSyntax/parser';
+import {QueryBuilderPanel} from 'sentry/components/tokenizedInput/token/queryBuilderPanel';
+import {t} from 'sentry/locale';
+import type {SavedSearchType, Tag, TagCollection} from 'sentry/types/group';
+import {defined} from 'sentry/utils/defined';
+import type {FieldKind} from 'sentry/utils/fields';
+
+import {useOnChange} from './hooks/useOnChange';
 import {
   SearchQueryBuilderProvider,
   useHasSearchQueryBuilderProvider,
@@ -18,25 +26,17 @@ import {
   useSearchQueryBuilderConfig,
   useSearchQueryBuilderLayout,
   useSearchQueryBuilderState,
-} from 'sentry/components/searchQueryBuilder/context';
-import type {CaseInsensitive} from 'sentry/components/searchQueryBuilder/hooks';
-import {useOnChange} from 'sentry/components/searchQueryBuilder/hooks/useOnChange';
-import {PlainTextQueryInput} from 'sentry/components/searchQueryBuilder/plainTextQueryInput';
-import {TokenizedQueryGrid} from 'sentry/components/searchQueryBuilder/tokenizedQueryGrid';
+} from './context';
+import type {CaseInsensitive} from './hooks';
+import {PlainTextQueryInput} from './plainTextQueryInput';
+import {TokenizedQueryGrid} from './tokenizedQueryGrid';
 import {
   QueryInterfaceType,
   type CallbackSearchState,
   type FieldDefinitionGetter,
   type FilterKeySection,
-} from 'sentry/components/searchQueryBuilder/types';
-import {queryIsValid} from 'sentry/components/searchQueryBuilder/utils';
-import type {SearchConfig} from 'sentry/components/searchSyntax/parser';
-import {QueryBuilderPanel} from 'sentry/components/tokenizedInput/token/queryBuilderPanel';
-import {t} from 'sentry/locale';
-import type {SavedSearchType, Tag, TagCollection} from 'sentry/types/group';
-import {defined} from 'sentry/utils/defined';
-import type {FieldKind} from 'sentry/utils/fields';
-import {useDimensions} from 'sentry/utils/useDimensions';
+} from './types';
+import {queryIsValid} from './utils';
 
 export interface GetTagValuesParams {
   /**
@@ -73,6 +73,7 @@ export interface SearchQueryBuilderProps {
    * Indicates the usage of the search bar for analytics
    */
   searchSource: string;
+  allowCrossAttribute?: boolean;
   /**
    * When true, the regex operators ("matches regex", "does not match regex") are
    * offered for string filters, and key://pattern// values are parsed as regexes.
@@ -182,6 +183,12 @@ export interface SearchQueryBuilderProps {
    * Allows for customization of the invalid token messages.
    */
   invalidMessages?: SearchConfig['invalidMessages'];
+  /**
+   * When true, picking a value from the dropdown keeps the operator the user
+   * chose. By default a filter under "contains" with no value yet switches to
+   * "is" on a pick, since a suggestion is an exact value.
+   */
+  keepOperatorOnValueSelect?: boolean;
   label?: string;
   /**
    * Allows for key suggestions to be rendered when the value matches the pattern.
@@ -254,6 +261,13 @@ export interface SearchQueryBuilderProps {
    */
   replaceRawSearchKeys?: string[];
   /**
+   * When true, a filter with several values shows every value and wraps them onto
+   * new lines, both at rest and while editing. By default the filter shows the
+   * first few values plus a count of the rest, and the value editor scrolls
+   * sideways.
+   */
+  showAllFilterValues?: boolean;
+  /**
    * When false, hides the leading magnifying glass icon and the padding reserved for it.
    * Defaults to true.
    */
@@ -296,7 +310,7 @@ function ActionButtons({
             variant="transparent"
             active={!isCaseInsensitive}
             onClick={() => {
-              onCaseInsensitiveClick?.(isCaseInsensitive ? null : true);
+              onCaseInsensitiveClick?.(!isCaseInsensitive);
             }}
           />
         </Tooltip>
@@ -326,9 +340,16 @@ function SearchQueryBuilderUI({
   trailingItems,
   onChange,
 }: SearchQueryBuilderProps) {
-  const {parsedQuery, query, dispatch} = useSearchQueryBuilderState();
-  const {wrapperRef, actionBarRef, size, menuPresentation, panelRef, setMenuContainer} =
-    useSearchQueryBuilderLayout();
+  const {parsedQuery, query} = useSearchQueryBuilderState();
+  const {
+    wrapperRef,
+    actionBarRef,
+    actionBarWidth,
+    size,
+    menuPresentation,
+    panelRef,
+    setMenuContainer,
+  } = useSearchQueryBuilderLayout();
   const {skipNextSearchQueryBuilderAutoFocusRef} = useSearchQueryBuilderAI();
   const autoFocusOnMount = useRef(
     // oxlint-disable-next-line react/refs
@@ -345,12 +366,7 @@ function SearchQueryBuilderUI({
     [skipNextSearchQueryBuilderAutoFocusRef, wrapperRef]
   );
 
-  useOnChange({onChange});
-  useLayoutEffect(() => {
-    dispatch({type: 'UPDATE_QUERY', query: initialQuery, ignoreDisabled: true});
-  }, [dispatch, initialQuery]);
-
-  const {width: actionBarWidth} = useDimensions({elementRef: actionBarRef});
+  useOnChange({initialQuery, onChange});
 
   const searchBar = (
     <Wrapper

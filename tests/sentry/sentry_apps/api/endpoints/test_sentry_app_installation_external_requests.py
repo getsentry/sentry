@@ -1,4 +1,4 @@
-import orjson
+import meteorjson as orjson
 import responses
 from django.urls import reverse
 from django.utils.http import urlencode
@@ -71,7 +71,7 @@ class SentryAppInstallationExternalRequestsEndpointTest(APITestCase):
         )
         qs = urlencode(
             {
-                "projectId": self.project.id,
+                "projectId": str(self.project.id),
                 "uri": "/get-projects",
                 "query": "proj",
                 "dependentData": orjson.dumps({"org_id": "A"}).decode(),

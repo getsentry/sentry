@@ -4,15 +4,15 @@ import styled from '@emotion/styled';
 import {useMutation} from '@tanstack/react-query';
 
 import {Button} from '@sentry/scraps/button';
+import {CopyToClipboardButton} from '@sentry/scraps/clipboard';
 import {CompactSelect} from '@sentry/scraps/compactSelect';
 import {Input} from '@sentry/scraps/input';
 import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Heading, Text} from '@sentry/scraps/text';
+import {toast} from '@sentry/scraps/toast';
 
-import {addErrorMessage, addSuccessMessage} from 'sentry/actionCreators/indicator';
-import {CopyToClipboardButton} from 'sentry/components/copyToClipboardButton';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {getLocalities} from 'sentry/utils/cells';
 import {downloadPreprodArtifact} from 'sentry/utils/downloadPreprodArtifact';
@@ -54,19 +54,19 @@ export function LaunchpadAdminPage() {
       const succeeded = results.filter((r: any) => r.success);
       const failed = results.filter((r: any) => !r.success);
       if (failed.length > 0) {
-        addErrorMessage(
+        toast.error(
           `Failed to dispatch ${failed.length} artifact${failed.length > 1 ? 's' : ''}: ${failed.map((r: any) => r.artifact_id).join(', ')}`
         );
       }
       if (succeeded.length > 0) {
-        addSuccessMessage(
+        toast.success(
           `Analysis rerun initiated for ${succeeded.length} artifact${succeeded.length > 1 ? 's' : ''}`
         );
       }
       setRerunArtifactId('');
     },
     onError: () => {
-      addErrorMessage('Failed to rerun analysis');
+      toast.error('Failed to rerun analysis');
     },
   });
 
@@ -75,48 +75,39 @@ export function LaunchpadAdminPage() {
       return fetchMutation({
         url: getApiUrl('/internal/preprod-artifact/batch-delete/'),
         method: 'DELETE',
-        data: {
-          preprod_artifact_ids: [deleteArtifactId],
-        },
-        options: {
-          host: locality?.url,
-        },
+        data: {preprod_artifact_ids: [deleteArtifactId]},
+        options: {host: locality?.url},
       });
     },
     onSuccess: () => {
-      addSuccessMessage(
-        `All data deleted successfully for artifact: ${deleteArtifactId}`
-      );
+      toast.success(`All data deleted successfully for artifact: ${deleteArtifactId}`);
       setDeleteArtifactId('');
     },
     onError: () => {
-      addErrorMessage(`Failed to delete data for artifact: ${deleteArtifactId}`);
+      toast.error(`Failed to delete data for artifact: ${deleteArtifactId}`);
     },
   });
 
   const fetchArtifactInfo = async () => {
     if (!fetchInfoArtifactId) {
-      addErrorMessage('Artifact ID is required');
+      toast.error('Artifact ID is required');
       return;
     }
     if (!locality) {
-      addErrorMessage('Please select a region first');
+      toast.error('Please select a region first');
       return;
     }
 
     try {
       const data = await api.requestPromise(
         `/internal/preprod-artifact/${fetchInfoArtifactId}/info/`,
-        {
-          method: 'GET',
-          host: locality?.url,
-        }
+        {method: 'GET', host: locality?.url}
       );
-      addSuccessMessage(`Artifact info fetched successfully for: ${fetchInfoArtifactId}`);
+      toast.success(`Artifact info fetched successfully for: ${fetchInfoArtifactId}`);
       setFetchedArtifactInfo(data);
       setFetchInfoArtifactId('');
     } catch {
-      addErrorMessage(`Failed to fetch info for artifact: ${fetchInfoArtifactId}`);
+      toast.error(`Failed to fetch info for artifact: ${fetchInfoArtifactId}`);
     }
   };
 
@@ -131,40 +122,35 @@ export function LaunchpadAdminPage() {
             .map(id => id.trim())
             .filter(Boolean),
         },
-        options: {
-          host: locality?.url,
-        },
+        options: {host: locality?.url},
       });
     },
     onSuccess: () => {
       const artifactCount = batchDeleteArtifactIds
         .split(',')
         .filter(id => id.trim()).length;
-      addSuccessMessage(`Successfully deleted ${artifactCount} artifacts`);
+      toast.success(`Successfully deleted ${artifactCount} artifacts`);
       setBatchDeleteArtifactIds('');
     },
     onError: () => {
-      addErrorMessage('Failed to batch delete artifacts');
+      toast.error('Failed to batch delete artifacts');
     },
   });
 
   const handleDownloadArtifact = async () => {
     if (!downloadArtifactId) {
-      addErrorMessage('Artifact ID is required');
+      toast.error('Artifact ID is required');
       return;
     }
     if (!locality) {
-      addErrorMessage('Please select a region first');
+      toast.error('Please select a region first');
       return;
     }
 
     try {
       const artifactInfo = await api.requestPromise(
         `/internal/preprod-artifact/${downloadArtifactId}/info/`,
-        {
-          method: 'GET',
-          host: locality?.url,
-        }
+        {method: 'GET', host: locality?.url}
       );
 
       const orgSlug = artifactInfo.artifact_info?.project?.organization_slug;
@@ -172,7 +158,7 @@ export function LaunchpadAdminPage() {
       const artifactId = artifactInfo.artifact_info?.id;
 
       if (!orgSlug || !projectSlug || !artifactId) {
-        addErrorMessage('Could not retrieve artifact details');
+        toast.error('Could not retrieve artifact details');
         return;
       }
 
@@ -185,14 +171,14 @@ export function LaunchpadAdminPage() {
 
       setDownloadArtifactId('');
     } catch (error) {
-      addErrorMessage(`Failed to download artifact: ${downloadArtifactId}`);
+      toast.error(`Failed to download artifact: ${downloadArtifactId}`);
     }
   };
 
   const handleRerunSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!locality) {
-      addErrorMessage('Please select a region first');
+      toast.error('Please select a region first');
       return;
     }
 
@@ -229,7 +215,7 @@ export function LaunchpadAdminPage() {
   const handleDeleteSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!locality) {
-      addErrorMessage('Please select a region first');
+      toast.error('Please select a region first');
       return;
     }
 
@@ -268,7 +254,7 @@ export function LaunchpadAdminPage() {
   const handleBatchDeleteSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!locality) {
-      addErrorMessage('Please select a region first');
+      toast.error('Please select a region first');
       return;
     }
 
@@ -326,10 +312,7 @@ export function LaunchpadAdminPage() {
             <OverlayTrigger.Button {...triggerProps} prefix="Region" />
           )}
           value={locality ? locality.url : undefined}
-          options={localities.map((r: any) => ({
-            label: r.name,
-            value: r.url,
-          }))}
+          options={localities.map((r: any) => ({label: r.name, value: r.url}))}
           onChange={opt => {
             const localityOption = localities.find(l => l.url === opt.value);
             if (localityOption === undefined) {
@@ -341,7 +324,12 @@ export function LaunchpadAdminPage() {
 
         <Grid columns={{zero: '1fr', xl: '1fr 1fr'}} gap="xl">
           <form onSubmit={handleFetchInfoSubmit}>
-            <Container background="secondary" border="primary" radius="md" padding="lg">
+            <Container
+              background="secondary"
+              borderColor="primary"
+              radius="md"
+              padding="lg"
+            >
               <Stack gap="md">
                 <Heading as="h3">Fetch Artifact Info</Heading>
                 <Text as="p" variant="muted">
@@ -373,7 +361,12 @@ export function LaunchpadAdminPage() {
           </form>
 
           <form onSubmit={handleDeleteSubmit}>
-            <Container background="secondary" border="primary" radius="md" padding="lg">
+            <Container
+              background="secondary"
+              borderColor="primary"
+              radius="md"
+              padding="lg"
+            >
               <Stack gap="md">
                 <Heading as="h3">Delete Artifact Data</Heading>
                 <Text as="p" variant="muted">
@@ -404,7 +397,12 @@ export function LaunchpadAdminPage() {
           </form>
 
           <form onSubmit={handleRerunSubmit}>
-            <Container background="secondary" border="primary" radius="md" padding="lg">
+            <Container
+              background="secondary"
+              borderColor="primary"
+              radius="md"
+              padding="lg"
+            >
               <Stack gap="md">
                 <Heading as="h3">Batch Rerun Analyses</Heading>
                 <Text as="p" variant="muted">
@@ -436,7 +434,12 @@ export function LaunchpadAdminPage() {
           </form>
 
           <form onSubmit={handleBatchDeleteSubmit}>
-            <Container background="secondary" border="primary" radius="md" padding="lg">
+            <Container
+              background="secondary"
+              borderColor="primary"
+              radius="md"
+              padding="lg"
+            >
               <Stack gap="md">
                 <Heading as="h3">Batch Delete Artifacts</Heading>
                 <Text as="p" variant="muted">
@@ -467,7 +470,12 @@ export function LaunchpadAdminPage() {
           </form>
 
           <form onSubmit={handleDownloadSubmit}>
-            <Container background="secondary" border="primary" radius="md" padding="lg">
+            <Container
+              background="secondary"
+              borderColor="primary"
+              radius="md"
+              padding="lg"
+            >
               <Stack gap="md">
                 <Heading as="h3">Download Build</Heading>
                 <Text as="p" variant="muted">
@@ -499,14 +507,19 @@ export function LaunchpadAdminPage() {
         </Grid>
 
         {fetchedArtifactInfo && (
-          <Container background="secondary" border="primary" radius="md" padding="lg">
+          <Container
+            background="secondary"
+            borderColor="primary"
+            radius="md"
+            padding="lg"
+          >
             <Stack gap="md">
               {fetchedArtifactInfo.artifact_info?.project?.organization_slug &&
                 fetchedArtifactInfo.artifact_info?.project?.slug &&
                 fetchedArtifactInfo.artifact_info?.id && (
                   <Container
                     background="tertiary"
-                    border="primary"
+                    borderColor="primary"
                     radius="sm"
                     padding="md"
                   >
@@ -534,7 +547,7 @@ export function LaunchpadAdminPage() {
               </Flex>
               <Container
                 background="primary"
-                border="primary"
+                borderColor="primary"
                 radius="md"
                 padding="md"
                 maxHeight="400px"

@@ -5,14 +5,14 @@ import {Select} from '@sentry/scraps/select';
 
 import {t} from 'sentry/locale';
 import {
+  type IssueAlertNotificationProps,
+  providerDetails,
+} from 'sentry/utils/integrations/messagingIntegrationTypes';
+import {
   ChannelField,
   ChannelSelect,
   useMessagingIntegrationAlertRule,
 } from 'sentry/views/projectInstall/messagingIntegrationAlertRule';
-import {
-  type IssueAlertNotificationProps,
-  providerDetails,
-} from 'sentry/views/projectInstall/messagingIntegrationTypes';
 
 import type {ScmAnalyticsFlow} from './scmAnalyticsFlow';
 
@@ -29,9 +29,7 @@ import type {ScmAnalyticsFlow} from './scmAnalyticsFlow';
  * option lists) and the same provider sentence as the classic layout, so copy
  * and behavior stay in lockstep; only the presentation differs.
  */
-type Props = IssueAlertNotificationProps & {
-  analyticsFlow: ScmAnalyticsFlow;
-};
+type Props = IssueAlertNotificationProps & {analyticsFlow: ScmAnalyticsFlow};
 
 export function ScmMessagingIntegrationAlertRule({analyticsFlow, ...props}: Props) {
   const {
@@ -74,7 +72,7 @@ export function ScmMessagingIntegrationAlertRule({analyticsFlow, ...props}: Prop
           <FullWidthSelect
             aria-label={t('integration')}
             disabled={integrationDisabled}
-            value={integration}
+            value={integration ?? null}
             options={integrationOptions}
             onChange={onIntegrationChange}
           />
@@ -109,7 +107,7 @@ export function ScmMessagingIntegrationAlertRule({analyticsFlow, ...props}: Prop
 
 const FullWidthSelect = styled(Select)`
   width: 100%;
-`;
+` as typeof Select;
 
 const FullWidthChannelSelect = styled(ChannelSelect)`
   width: 100%;

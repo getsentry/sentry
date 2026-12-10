@@ -7,8 +7,9 @@ import type {SelectKey, SelectOption} from '@sentry/scraps/compactSelect';
 
 import {t} from 'sentry/locale';
 import type {TagCollection} from 'sentry/types/group';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {defined} from 'sentry/utils/defined';
-import {AggregationKey} from 'sentry/utils/fields';
+import {AggregationKey, NO_ARGUMENT_LOG_AGGREGATES} from 'sentry/utils/fields';
 import {ConditionalAggregateFilterBar} from 'sentry/views/explore/components/conditionalAggregateFilterBar';
 import {
   ToolbarFooter,
@@ -25,15 +26,14 @@ import {
   ToolbarVisualizeHeader,
 } from 'sentry/views/explore/components/toolbar/toolbarVisualize';
 import {DragNDropContext} from 'sentry/views/explore/contexts/dragNDropContext';
+import {
+  useDatasetFormulas,
+  type SavedFormula,
+} from 'sentry/views/explore/hooks/useGetSavedFormulas';
 import {useGroupByFields} from 'sentry/views/explore/hooks/useGroupByFields';
 import {useLogItemAttributes} from 'sentry/views/explore/hooks/useTraceItemAttributes';
 import {useValidatedGroupBys} from 'sentry/views/explore/hooks/useValidatedGroupBys';
 import {useVisualizeFields} from 'sentry/views/explore/hooks/useVisualizeFields';
-import {
-  OurLogKnownFieldKey,
-  type OurLogsAggregate,
-} from 'sentry/views/explore/logs/types';
-import {useValidateLogsTab} from 'sentry/views/explore/logs/useValidateLogsTab';
 import {
   useQueryParamsGroupBys,
   useQueryParamsVisualizes,
@@ -47,12 +47,17 @@ import {
   VisualizeFunction,
   type Visualize,
 } from 'sentry/views/explore/queryParams/visualize';
-import {TraceItemDataset} from 'sentry/views/explore/types';
+import {ToolbarQuerySpeed} from 'sentry/views/explore/toolbar/toolbarQuerySpeed';
 import {
   applyConditionalFilter,
   buildConditionalAggregate,
   supportsConditionalAggregateFilter,
 } from 'sentry/views/explore/utils/conditionalAggregate';
+import {
+  buildFormulaYAxis,
+  findFormula,
+  getFormulaColumnFunction,
+} from 'sentry/views/explore/utils/formulaAggregate';
 import {
   mergeValidatedGroupByTags,
   shouldHideGroupByForValidation,
@@ -60,52 +65,23 @@ import {
 import {parseConditionalAggregate} from 'sentry/views/explore/utils/parseConditionalAggregate';
 
 import {HiddenLogSearchFields} from './constants';
+import {OurLogKnownFieldKey, type OurLogsAggregate} from './types';
+import {useValidateLogsTab} from './useValidateLogsTab';
 
 export const LOG_AGGREGATES: Array<SelectOption<OurLogsAggregate>> = [
-  {
-    label: t('count'),
-    value: AggregationKey.COUNT,
-  },
-  {
-    label: t('count unique'),
-    value: AggregationKey.COUNT_UNIQUE,
-  },
-  {
-    label: t('sum'),
-    value: AggregationKey.SUM,
-  },
-  {
-    label: t('avg'),
-    value: AggregationKey.AVG,
-  },
-  {
-    label: t('p50'),
-    value: AggregationKey.P50,
-  },
-  {
-    label: t('p75'),
-    value: AggregationKey.P75,
-  },
-  {
-    label: t('p90'),
-    value: AggregationKey.P90,
-  },
-  {
-    label: t('p95'),
-    value: AggregationKey.P95,
-  },
-  {
-    label: t('p99'),
-    value: AggregationKey.P99,
-  },
-  {
-    label: t('max'),
-    value: AggregationKey.MAX,
-  },
-  {
-    label: t('min'),
-    value: AggregationKey.MIN,
-  },
+  {label: t('count'), value: AggregationKey.COUNT},
+  {label: t('count unique'), value: AggregationKey.COUNT_UNIQUE},
+  {label: t('sum'), value: AggregationKey.SUM},
+  {label: t('avg'), value: AggregationKey.AVG},
+  {label: t('p50'), value: AggregationKey.P50},
+  {label: t('p75'), value: AggregationKey.P75},
+  {label: t('p90'), value: AggregationKey.P90},
+  {label: t('p95'), value: AggregationKey.P95},
+  {label: t('p99'), value: AggregationKey.P99},
+  {label: t('max'), value: AggregationKey.MAX},
+  {label: t('min'), value: AggregationKey.MIN},
+  {label: t('per second'), value: AggregationKey.EPS},
+  {label: t('per minute'), value: AggregationKey.EPM},
 ];
 
 export function LogsToolbar() {
@@ -113,6 +89,7 @@ export function LogsToolbar() {
     <Container data-test-id="logs-toolbar">
       <ToolbarVisualize />
       <ToolbarGroupBy />
+      <ToolbarQuerySpeed />
     </Container>
   );
 }
@@ -140,6 +117,7 @@ function ToolbarVisualize() {
   const onSearch = setSearch;
   const onClose = useCallback(() => setSearch(undefined), []);
 
+  const formulas = useDatasetFormulas('logs');
   const visualizes = useQueryParamsVisualizes();
   const setVisualizes = useSetQueryParamsVisualizes();
 
@@ -185,6 +163,7 @@ function ToolbarVisualize() {
               onDelete={onDelete}
               onReplace={newVisualize => replaceOverlay(group, newVisualize)}
               visualize={visualize}
+              formulas={formulas}
               booleanTags={booleanTags}
               numberTags={numberTags}
               stringTags={stringTags}
@@ -208,6 +187,7 @@ function ToolbarVisualize() {
 
 interface VisualizeDropdownProps {
   booleanTags: TagCollection;
+  formulas: readonly SavedFormula[];
   loading: boolean;
   numberTags: TagCollection;
   onClose: () => void;
@@ -219,6 +199,7 @@ interface VisualizeDropdownProps {
 }
 
 function VisualizeDropdown({
+  formulas,
   loading,
   onDelete,
   onReplace,
@@ -246,6 +227,7 @@ function VisualizeDropdown({
     () => parseConditionalAggregate(visualize.yAxis),
     [visualize.yAxis]
   );
+  const formula = findFormula(formulas, parsedFunction?.name);
 
   const filter = parsedFunction?.filter ?? '';
 
@@ -253,50 +235,63 @@ function VisualizeDropdown({
     numberTags,
     stringTags,
     booleanTags,
-    parsedFunction,
+    parsedFunction:
+      formula && parsedFunction
+        ? getFormulaColumnFunction(formula, parsedFunction)
+        : parsedFunction,
     traceItemType: TraceItemDataset.LOGS,
   });
 
   const onChangeAggregate = useCallback(
     (option: SelectOption<SelectKey>) => {
-      if (typeof option.value === 'string') {
-        const yAxis = updateVisualizeAggregate({
-          newAggregate: option.value,
-          oldAggregate: parsedFunction?.name ?? '',
-          oldArgument: parsedFunction?.arguments?.[0] ?? '',
-          firstNumberKey,
-        });
-        onReplace(
-          visualize.replace({
-            yAxis: supportsConditionalAggregateFilter(option.value)
-              ? applyConditionalFilter(yAxis, filter)
-              : yAxis,
-          })
-        );
+      if (typeof option.value !== 'string') {
+        return;
       }
+      const newFormula = findFormula(formulas, option.value);
+      if (newFormula) {
+        const formulaYAxis = buildFormulaYAxis(newFormula, firstNumberKey);
+        if (formulaYAxis) {
+          onReplace(visualize.replace({yAxis: formulaYAxis}));
+        }
+        return;
+      }
+      // Formula arguments don't map onto built in aggregates, so switch as if from the default.
+      const yAxis = updateVisualizeAggregate({
+        newAggregate: option.value,
+        oldAggregate: formula ? AggregationKey.COUNT : (parsedFunction?.name ?? ''),
+        oldArgument: formula
+          ? OurLogKnownFieldKey.MESSAGE
+          : (parsedFunction?.arguments?.[0] ?? ''),
+        firstNumberKey,
+      });
+      onReplace(
+        visualize.replace({
+          yAxis: supportsConditionalAggregateFilter(option.value)
+            ? applyConditionalFilter(yAxis, filter)
+            : yAxis,
+        })
+      );
     },
-    [filter, firstNumberKey, onReplace, parsedFunction, visualize]
+    [filter, firstNumberKey, formula, formulas, onReplace, parsedFunction, visualize]
   );
 
   const onChangeArgument = useCallback(
-    (index: number, option: SelectOption<SelectKey>) => {
-      if (typeof option.value === 'string') {
-        let args = cloneDeep(parsedFunction?.arguments);
-        if (args) {
-          args[index] = option.value;
-        } else {
-          args = [option.value];
-        }
-        onReplace(
-          visualize.replace({
-            yAxis: buildConditionalAggregate({
-              name: parsedFunction?.name ?? '',
-              arguments: args,
-              filter,
-            }),
-          })
-        );
+    (index: number, value: string) => {
+      let args = cloneDeep(parsedFunction?.arguments);
+      if (args) {
+        args[index] = value;
+      } else {
+        args = [value];
       }
+      onReplace(
+        visualize.replace({
+          yAxis: buildConditionalAggregate({
+            name: parsedFunction?.name ?? '',
+            arguments: args,
+            filter,
+          }),
+        })
+      );
     },
     [filter, onReplace, parsedFunction, visualize]
   );
@@ -327,6 +322,8 @@ function VisualizeDropdown({
     <ToolbarVisualizeDropdown
       aggregateOptions={aggregateOptions}
       fieldOptions={fieldOptions}
+      formulaDefaultColumn={firstNumberKey}
+      formulas={formulas}
       onChangeAggregate={onChangeAggregate}
       onChangeArgument={onChangeArgument}
       onDelete={onDelete}
@@ -505,9 +502,14 @@ function updateVisualizeAggregate({
     return `${AggregationKey.COUNT_UNIQUE}(${OurLogKnownFieldKey.MESSAGE})`;
   }
 
+  if (NO_ARGUMENT_LOG_AGGREGATES.includes(newAggregate)) {
+    return `${newAggregate}()`;
+  }
+
   if (
     oldAggregate === AggregationKey.COUNT ||
-    oldAggregate === AggregationKey.COUNT_UNIQUE
+    oldAggregate === AggregationKey.COUNT_UNIQUE ||
+    NO_ARGUMENT_LOG_AGGREGATES.includes(oldAggregate)
   ) {
     return `${newAggregate}(${getDefaultArgument(newAggregate, firstNumberKey) || ''})`;
   }
@@ -521,6 +523,10 @@ function getDefaultArgument(
 ): string | null {
   if (aggregate === AggregationKey.COUNT || aggregate === AggregationKey.COUNT_UNIQUE) {
     return OurLogKnownFieldKey.MESSAGE;
+  }
+
+  if (NO_ARGUMENT_LOG_AGGREGATES.includes(aggregate)) {
+    return '';
   }
 
   return firstNumberKey;

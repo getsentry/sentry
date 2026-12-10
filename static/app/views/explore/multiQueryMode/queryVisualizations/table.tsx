@@ -5,10 +5,11 @@ import {IconStack} from '@sentry/icons/stack';
 
 import {Flex} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
+import {Table} from '@sentry/scraps/table';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t} from 'sentry/locale';
+import type {MetaType} from 'sentry/utils/discover/eventView';
 import {
   fieldAlignment,
   parseFunction,
@@ -75,7 +76,7 @@ function AggregatesTable({
 
   const {result, eventView, fields} = aggregatesTableResult;
   const {sortBys} = queryParts;
-  const meta = result.meta ?? {};
+  const meta: MetaType = result.meta ?? {};
 
   const columns = useMemo(() => eventView.getColumns(), [eventView]);
 
@@ -89,21 +90,21 @@ function AggregatesTable({
 
   return (
     <Fragment>
-      <SimpleTable
+      <Table
         columns={fields.map(field => ({key: field}))}
         maxHeight={TABLE_HEIGHT}
         minimumColumnWidth={50}
         prependColumnWidths={['min-content']}
         scrollable
         header={
-          <SimpleTable.HeaderRow>
-            <SimpleTable.HeaderCell>
+          <Table.HeaderRow>
+            <Table.HeaderCell>
               <Flex align="center" gap="xs" />
-            </SimpleTable.HeaderCell>
+            </Table.HeaderCell>
             {fields.map((field, i) => {
               // Hide column names before alignment is determined
               if (result.isPending) {
-                return <SimpleTable.HeaderCell key={i} />;
+                return <Table.HeaderCell key={i} />;
               }
 
               let label = field;
@@ -124,34 +125,34 @@ function AggregatesTable({
               const direction = sortBys.find(s => s.field === field)?.kind;
 
               return (
-                <SimpleTable.HeaderCell align={align} key={i} sort={direction}>
+                <Table.HeaderCell align={align} key={i} sort={direction}>
                   {label}
-                </SimpleTable.HeaderCell>
+                </Table.HeaderCell>
               );
             })}
-          </SimpleTable.HeaderRow>
+          </Table.HeaderRow>
         }
       >
         {result.isPending ? (
-          <SimpleTable.Loading />
+          <Table.Loading />
         ) : result.isError ? (
-          <SimpleTable.Error />
+          <Table.Error />
         ) : result.isFetched && result.data?.length ? (
           result.data?.map((row, i) => {
             const target = getSamplesTargetAtIndex(index, [...queries], row, location);
             return (
-              <SimpleTable.Row key={i}>
-                <SimpleTable.RowCell key={`samples-${i}`}>
+              <Table.Row key={i}>
+                <Table.RowCell key={`samples-${i}`}>
                   {i < TOP_EVENTS_LIMIT && <TopResultsIndicator color={palette[i]!} />}
                   <Tooltip title={t('View Samples')} containerDisplayMode="flex">
                     <StyledLink to={target} data-test-id="unstack-link">
                       <IconStack />
                     </StyledLink>
                   </Tooltip>
-                </SimpleTable.RowCell>
+                </Table.RowCell>
                 {fields.map((field, j) => {
                   return (
-                    <SimpleTable.RowCell key={j}>
+                    <Table.RowCell key={j}>
                       <MultiQueryFieldRenderer
                         index={index}
                         column={columns[j]}
@@ -159,16 +160,16 @@ function AggregatesTable({
                         unit={meta?.units?.[field]}
                         meta={meta}
                       />
-                    </SimpleTable.RowCell>
+                    </Table.RowCell>
                   );
                 })}
-              </SimpleTable.Row>
+              </Table.Row>
             );
           })
         ) : (
-          <SimpleTable.Empty>{t('No spans found')}</SimpleTable.Empty>
+          <Table.Empty>{t('No spans found')}</Table.Empty>
         )}
-      </SimpleTable>
+      </Table>
     </Fragment>
   );
 }
@@ -180,7 +181,7 @@ interface SampleTableProps extends MultiQueryTableBaseProps {
 function SpansTable({spansTableResult, query: queryParts, index}: SampleTableProps) {
   const {result, eventView} = spansTableResult;
   const {fields, sortBys} = queryParts;
-  const meta = result.meta ?? {};
+  const meta: MetaType = result.meta ?? {};
 
   const columnsFromEventView = useMemo(() => eventView.getColumns(), [eventView]);
 
@@ -195,17 +196,17 @@ function SpansTable({spansTableResult, query: queryParts, index}: SampleTablePro
 
   return (
     <Fragment>
-      <SimpleTable
+      <Table
         columns={visibleFields.map(field => ({key: field}))}
         maxHeight={TABLE_HEIGHT}
         minimumColumnWidth={50}
         scrollable
         header={
-          <SimpleTable.HeaderRow>
+          <Table.HeaderRow>
             {visibleFields.map((field, i) => {
               // Hide column names before alignment is determined
               if (result.isPending) {
-                return <SimpleTable.HeaderCell key={i} />;
+                return <Table.HeaderCell key={i} />;
               }
 
               const fieldType = meta.fields?.[field];
@@ -217,24 +218,24 @@ function SpansTable({spansTableResult, query: queryParts, index}: SampleTablePro
               const label = tag?.name ?? prettifyTagKey(field);
 
               return (
-                <SimpleTable.HeaderCell align={align} key={i} sort={direction}>
+                <Table.HeaderCell align={align} key={i} sort={direction}>
                   {label}
-                </SimpleTable.HeaderCell>
+                </Table.HeaderCell>
               );
             })}
-          </SimpleTable.HeaderRow>
+          </Table.HeaderRow>
         }
       >
         {result.isPending ? (
-          <SimpleTable.Loading />
+          <Table.Loading />
         ) : result.isError ? (
-          <SimpleTable.Error />
+          <Table.Error />
         ) : result.isFetched && result.data?.length ? (
           result.data?.map((row, i) => (
-            <SimpleTable.Row key={i}>
+            <Table.Row key={i}>
               {visibleFields.map((field, j) => {
                 return (
-                  <SimpleTable.RowCell key={j}>
+                  <Table.RowCell key={j}>
                     <MultiQueryFieldRenderer
                       index={index}
                       column={columnsFromEventView[j]}
@@ -242,15 +243,15 @@ function SpansTable({spansTableResult, query: queryParts, index}: SampleTablePro
                       unit={meta?.units?.[field]}
                       meta={meta}
                     />
-                  </SimpleTable.RowCell>
+                  </Table.RowCell>
                 );
               })}
-            </SimpleTable.Row>
+            </Table.Row>
           ))
         ) : (
-          <SimpleTable.Empty>{t('No spans found')}</SimpleTable.Empty>
+          <Table.Empty>{t('No spans found')}</Table.Empty>
         )}
-      </SimpleTable>
+      </Table>
     </Fragment>
   );
 }

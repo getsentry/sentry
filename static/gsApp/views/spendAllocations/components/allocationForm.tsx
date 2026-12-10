@@ -6,14 +6,14 @@ import {IconChevron} from '@sentry/icons/chevron';
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
 import {Container, Flex, Grid} from '@sentry/scraps/layout';
+import type {ModalRenderProps} from '@sentry/scraps/modal';
+import {Table} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
+import {toast} from '@sentry/scraps/toast';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
-import {addErrorMessage} from 'sentry/actionCreators/indicator';
-import type {ModalRenderProps} from 'sentry/actionCreators/modal';
 import {BooleanField as NewBooleanField} from 'sentry/components/forms/fields/booleanField';
 import {SelectField} from 'sentry/components/forms/fields/selectField';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t, tct} from 'sentry/locale';
 import {DataCategory} from 'sentry/types/core';
 import type {RequestMethod} from 'sentry/utils/api/apiQueryKey';
@@ -28,7 +28,11 @@ import {
   getPlanCategoryName,
 } from 'getsentry/utils/dataCategory';
 import {trackGetsentryAnalytics} from 'getsentry/utils/trackGetsentryAnalytics';
-import {bigNumFormatter, BigNumUnits} from 'getsentry/views/spendAllocations/utils';
+import {
+  bigNumFormatter,
+  BigNumUnits,
+  getRequestErrorMessage,
+} from 'getsentry/views/spendAllocations/utils';
 
 import {ProjectSelectControl} from './projectSelectControl';
 import {HalvedGrid} from './styles';
@@ -181,15 +185,10 @@ export function AllocationForm({
     const hasErrors = validateForm();
 
     if (hasErrors) {
-      addErrorMessage(t('Please validate your form values are correct'));
+      toast.error(t('Please validate your form values are correct'));
       return;
     }
-    let METHOD = 'POST';
-    let [start, end] = rootAllocation!.period;
-    if (initializedData) {
-      METHOD = 'PUT';
-      [start, end] = initializedData.period;
-    }
+    const METHOD = initializedData ? 'PUT' : 'POST';
     const PATH = `/organizations/${organization.slug}/spend-allocations/`;
     try {
       await api.requestPromise(PATH, {
@@ -199,12 +198,15 @@ export function AllocationForm({
           target_id: targetId,
           target_type: AllocationTargetTypes.PROJECT,
           desired_quantity: String(Number(allocationVolume) * incrementSize),
-          start_timestamp: new Date(start).getTime() / 1000,
-          end_timestamp: new Date(end).getTime() / 1000,
         },
       });
-    } catch (err: any) {
-      addErrorMessage(err.responseJSON.detail);
+    } catch (err) {
+      toast.error(
+        getRequestErrorMessage(
+          err,
+          t('Unable to save spend allocation. Please try again.')
+        )
+      );
       return;
     }
 
@@ -359,17 +361,15 @@ export function AllocationForm({
         </Container>
       </Container>
       <Container marginTop="xl">
-        <SimpleTable
+        <Table
           header={
-            <SimpleTable.HeaderRow>
-              <SimpleTable.HeaderCell>
-                {t('Allocation Pool Summary')}
-              </SimpleTable.HeaderCell>
-            </SimpleTable.HeaderRow>
+            <Table.HeaderRow>
+              <Table.HeaderCell>{t('Allocation Pool Summary')}</Table.HeaderCell>
+            </Table.HeaderRow>
           }
         >
-          <SimpleTable.Row>
-            <SimpleTable.RowCell direction="column" align="stretch">
+          <Table.Row>
+            <Table.RowCell direction="column" align="stretch">
               {showPrice ? (
                 <div>
                   <HalvedGrid>
@@ -377,9 +377,7 @@ export function AllocationForm({
                       {t('Available Unconsumed Spend')}
                     </Text>
                     <Text variant={exhaustedEvents ? 'danger' : 'primary'}>
-                      {displayPrice({
-                        cents: costPerItem * availableUnconsumedEvents,
-                      })}
+                      {displayPrice({cents: costPerItem * availableUnconsumedEvents})}
                     </Text>
                   </HalvedGrid>
                   <HalvedGrid>
@@ -469,9 +467,9 @@ export function AllocationForm({
                   </HalvedGrid>
                 </Fragment>
               )}
-            </SimpleTable.RowCell>
-          </SimpleTable.Row>
-        </SimpleTable>
+            </Table.RowCell>
+          </Table.Row>
+        </Table>
       </Container>
       <Footer>
         <Grid flow="column" align="center" gap="md">
@@ -526,7 +524,7 @@ export function AllocationForm({
 }
 
 const FancyInput = styled('input')`
-  line-height: 1.4;
+  line-height: ${p => p.theme.font.lineHeight.comfortable};
   font-size: ${p => p.theme.font.size.md};
   border-radius: ${p => p.theme.radius.md};
   border: 1px ${p => 'solid ' + p.theme.tokens.border.primary};

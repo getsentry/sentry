@@ -4,17 +4,18 @@ import uuid
 import zipfile
 from datetime import UTC, datetime, timedelta
 from hashlib import sha1
-from typing import Any
+from typing import Any, cast
 from unittest import mock
 from unittest.mock import MagicMock, patch
 
-import orjson
+import meteorjson as orjson
 import psycopg2.errors
 import pytest
 from django.core.files.base import ContentFile
 from django.db import OperationalError, connections, router
 from django.db.models.query import QuerySet
 from django.test.utils import CaptureQueriesContext
+from taskbroker_client.worker.workerchild import ProcessingDeadlineExceeded
 
 from sentry.models.artifactbundle import (
     ArtifactBundle,
@@ -22,7 +23,6 @@ from sentry.models.artifactbundle import (
     DebugIdArtifactBundle,
     ProjectArtifactBundle,
     ReleaseArtifactBundle,
-    SourceFileType,
 )
 from sentry.models.debugfile import ProjectDebugFile
 from sentry.models.files.file import File
@@ -31,9 +31,9 @@ from sentry.models.files.fileblobindex import FileBlobIndex
 from sentry.models.files.fileblobowner import FileBlobOwner
 from sentry.tasks.assemble import (
     ArtifactBundlePostAssembler,
-    AssembleResult,
     AssembleTask,
     ChunkFileState,
+    FileArtifactBundlePayload,
     assemble_artifacts,
     assemble_dif,
     assemble_file,
@@ -48,6 +48,9 @@ from sentry.testutils.helpers.datetime import freeze_time
 from sentry.testutils.helpers.options import override_options
 from sentry.testutils.helpers.redis import use_redis_cluster
 from sentry.testutils.objectstore import debug_files_test_both_backends
+from sentry.testutils.skips import requires_objectstore
+
+_NO_RELEASE = cast(str, None)
 
 
 class BaseAssembleTest(TestCase):
@@ -123,8 +126,8 @@ class AssembleDifTest(BaseAssembleTest):
             )
 
         dif = ProjectDebugFile.objects.get(project_id=self.project.id, checksum=checksum)
-        assert dif.file_id is None
-        assert dif.storage_path is not None
+        assert cast("object", dif.file_id) is None
+        assert dif.storage_path
         assert not File.objects.filter(type="project.dif", checksum=checksum).exists()
         assert not FileBlobIndex.objects.exists()
 
@@ -144,8 +147,8 @@ class AssembleDifTest(BaseAssembleTest):
         for reference, checksum in files:
             file_blob = FileBlob.objects.get(checksum=checksum)
             ref_bytes = reference.getvalue()
-            with file_blob.getfile() as f:
-                assert f.read(len(ref_bytes)) == ref_bytes
+            with file_blob.getfile() as assembled_file:
+                assert assembled_file.read(len(ref_bytes)) == ref_bytes
             FileBlobOwner.objects.filter(blob=file_blob, organization_id=self.organization.id).get()
 
         rv = assemble_file(
@@ -164,8 +167,8 @@ class AssembleDifTest(BaseAssembleTest):
         assert f.type == "dummy.type"
 
         # upload all blobs a second time
-        for f, _ in files:
-            f.seek(0)
+        for uploaded_file, _ in files:
+            uploaded_file.seek(0)
         FileBlob.from_files(files, organization=self.organization)
 
         # assemble a second time
@@ -198,8 +201,8 @@ class AssembleDifTest(BaseAssembleTest):
         for reference, checksum in files:
             file_blob = FileBlob.objects.get(checksum=checksum)
             ref_bytes = reference.getvalue()
-            with file_blob.getfile() as f:
-                assert f.read(len(ref_bytes)) == ref_bytes
+            with file_blob.getfile() as assembled_file:
+                assert assembled_file.read(len(ref_bytes)) == ref_bytes
             FileBlobOwner.objects.filter(blob=file_blob, organization_id=self.organization.id).get()
 
         rv = assemble_file(
@@ -242,6 +245,232 @@ class AssembleDifTest(BaseAssembleTest):
         assert dif.debug_id == "67e9247c-814e-392b-a027-dbde6748fcbf-beef"
 
 
+@requires_objectstore
+class ArtifactBundleBackendChangeTest(BaseAssembleTest):
+    bundle_id = uuid.UUID("67429b2f-1d9e-43bb-a626-771a1e37555c")
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.payload = self.create_artifact_bundle_zip(fixture_path="artifact_bundle_debug_ids")
+        self.blob = FileBlob.from_file_with_organization(
+            ContentFile(self.payload), self.organization
+        )
+
+    def assemble(self, payload: bytes | None = None, **kwargs: Any) -> str:
+        blob = self.blob
+        if payload is not None:
+            blob = FileBlob.from_file_with_organization(ContentFile(payload), self.organization)
+        assemble_artifacts(
+            **{
+                "org_id": self.organization.id,
+                "project_ids": [self.project.id],
+                "version": "1.0",
+                "checksum": blob.checksum,
+                "chunks": [blob.checksum],
+                **kwargs,
+            }
+        )
+        return blob.checksum
+
+    def test_new_bundle_uses_objectstore_with_flag_enabled(self) -> None:
+        with (
+            self.feature("organizations:objectstore-artifact-bundles-exclusive-write"),
+            patch.object(
+                File.objects, "create", side_effect=AssertionError("unexpected File write")
+            ),
+        ):
+            self.assemble()
+
+        bundle = ArtifactBundle.objects.get(
+            organization_id=self.organization.id, bundle_id=self.bundle_id
+        )
+        assert bundle.file_id is None
+        with bundle.get_file() as contents:
+            assert contents.read() == self.payload
+
+    def test_reupload_moves_bundle_to_objectstore_with_flag_enabled(self) -> None:
+        bundle = self.create_artifact_bundle(
+            bundle_id=self.bundle_id, use_objectstore=False, payload=self.payload
+        )
+        old_file_id = bundle.file_id
+
+        with (
+            self.feature("organizations:objectstore-artifact-bundles-exclusive-write"),
+            patch("sentry.tasks.assemble.metrics.incr") as incr,
+        ):
+            self.assemble()
+
+        incr.assert_any_call(
+            "sourcemaps.upload.artifact_bundle.reupload", tags={"same_checksum": "true"}
+        )
+        bundle.refresh_from_db()
+        assert bundle.file_id is None
+        assert not File.objects.filter(id=old_file_id).exists()
+        assert bundle.get_checksum() == self.blob.checksum
+        assert bundle.get_file_size() == len(self.payload)
+        with bundle.get_file() as contents:
+            assert contents.read() == self.payload
+
+    def test_reupload_replaces_objectstore_object(self) -> None:
+        bundle = self.create_artifact_bundle(bundle_id=self.bundle_id, use_objectstore=True)
+        old_key = bundle.storage_path
+        assert old_key is not None
+
+        with (
+            self.feature("organizations:objectstore-artifact-bundles-exclusive-write"),
+            patch("sentry.tasks.assemble.metrics.incr") as incr,
+        ):
+            self.assemble()
+
+        incr.assert_any_call(
+            "sourcemaps.upload.artifact_bundle.reupload", tags={"same_checksum": "false"}
+        )
+        bundle.refresh_from_db()
+        assert bundle.file_id is None
+        assert bundle.storage_path != old_key
+        assert bundle.get_checksum() == self.blob.checksum
+        assert bundle.get_file_size() == len(self.payload)
+        with bundle.get_file() as contents:
+            assert contents.read() == self.payload
+        assert bundle.get_objectstore_session().get(old_key) is None
+
+    def test_reupload_moves_bundle_to_filestore_with_flag_disabled(self) -> None:
+        bundle = self.create_artifact_bundle(bundle_id=self.bundle_id, use_objectstore=True)
+        old_key = bundle.storage_path
+        assert old_key is not None
+
+        with self.feature({"organizations:objectstore-artifact-bundles-exclusive-write": False}):
+            self.assemble()
+
+        bundle.refresh_from_db()
+        assert bundle.storage_path is None
+        assert bundle.checksum is None
+        assert bundle.file_size is None
+        assert bundle.file is not None
+        with bundle.get_file() as contents:
+            assert contents.read() == self.payload
+        assert bundle.get_objectstore_session().get(old_key) is None
+
+    def test_failed_replacement_keeps_previous_object(self) -> None:
+        bundle = self.create_artifact_bundle(bundle_id=self.bundle_id, use_objectstore=True)
+        original_key = bundle.storage_path
+        session = bundle.get_objectstore_session()
+        with (
+            self.feature("organizations:objectstore-artifact-bundles-exclusive-write"),
+            patch("sentry.tasks.assemble.get_session", return_value=session),
+            patch.object(session, "delete", wraps=session.delete) as delete,
+            patch.object(
+                ProjectArtifactBundle.objects, "update_or_create", side_effect=RuntimeError
+            ),
+        ):
+            self.assemble()
+
+        state, _ = get_assemble_status(
+            AssembleTask.ARTIFACT_BUNDLE, self.organization.id, self.blob.checksum
+        )
+        assert state == ChunkFileState.ERROR
+        bundle.refresh_from_db()
+        assert bundle.storage_path == original_key
+        with bundle.get_file() as contents:
+            assert sha1(contents.read()).hexdigest() == bundle.checksum
+        delete.assert_called_once()
+        discarded_key = delete.call_args.args[0]
+        assert discarded_key != original_key
+        assert session.get(discarded_key) is None
+
+    def test_failed_on_commit_hook_keeps_new_object(self) -> None:
+        bundle = self.create_artifact_bundle(bundle_id=self.bundle_id, use_objectstore=True)
+        old_key = bundle.storage_path
+        # The deletion of the replaced object runs in an on-commit hook. The task's deadline is not an `Exception`,
+        # so it escapes the hook after the bundle already points at the new object.
+        failing_session = MagicMock()
+        failing_session.delete.side_effect = ProcessingDeadlineExceeded
+
+        with (
+            self.feature("organizations:objectstore-artifact-bundles-exclusive-write"),
+            patch.object(ArtifactBundle, "get_objectstore_session", return_value=failing_session),
+            pytest.raises(ProcessingDeadlineExceeded),
+        ):
+            self.assemble()
+
+        failing_session.delete.assert_called_once_with(old_key)
+        bundle.refresh_from_db()
+        assert bundle.storage_path != old_key
+        with bundle.get_file() as contents:
+            assert contents.read() == self.payload
+
+    def test_reupload_removes_duplicates_on_both_backends(self) -> None:
+        self.create_artifact_bundle(bundle_id=self.bundle_id, use_objectstore=False)
+        stored = self.create_artifact_bundle(bundle_id=self.bundle_id, use_objectstore=True)
+        old_key = stored.storage_path
+        assert old_key is not None
+
+        with self.feature("organizations:objectstore-artifact-bundles-exclusive-write"):
+            self.assemble()
+
+        bundle = ArtifactBundle.objects.get(
+            organization_id=self.organization.id, bundle_id=self.bundle_id
+        )
+        assert bundle.file_id is None
+        assert bundle.storage_path not in (None, old_key)
+        with bundle.get_file() as contents:
+            assert contents.read() == self.payload
+        assert not File.objects.exists()
+        assert bundle.get_objectstore_session().get(old_key) is None
+
+    def test_rejected_bundles_are_not_uploaded(self) -> None:
+        file_info = {"url": "~/index.js", "type": "minified_source", "content": b"content"}
+        cases: list[tuple[str, bytes, dict[str, Any], tuple[str, str | None]]] = [
+            (
+                "empty",
+                make_artifact_bundle({}),
+                {},
+                (ChunkFileState.OK, None),
+            ),
+            (
+                "no debug IDs or release",
+                make_artifact_bundle({"files/_/_/index.js": file_info}),
+                {"version": None},
+                (
+                    ChunkFileState.ERROR,
+                    "uploading a bundle without debug ids or release is prohibited",
+                ),
+            ),
+            (
+                "no projects",
+                self.payload,
+                {"project_ids": []},
+                (
+                    ChunkFileState.ERROR,
+                    "uploading an artifact bundle without a project is prohibited",
+                ),
+            ),
+            ("invalid ZIP", b"invalid ZIP", {}, (ChunkFileState.ERROR, "the bundle is invalid")),
+        ]
+
+        for name, payload, kwargs, status in cases:
+            with (
+                self.subTest(name),
+                self.feature("organizations:objectstore-artifact-bundles-exclusive-write"),
+                patch(
+                    "sentry.tasks.assemble.get_session",
+                    side_effect=AssertionError("unexpected Objectstore access"),
+                ),
+            ):
+                checksum = self.assemble(payload, **kwargs)
+
+                assert (
+                    get_assemble_status(
+                        AssembleTask.ARTIFACT_BUNDLE, self.organization.id, checksum
+                    )
+                    == status
+                )
+                assert not ArtifactBundle.objects.filter(
+                    organization_id=self.organization.id
+                ).exists()
+                assert not File.objects.exists()
+
+
 class AssembleArtifactsTest(BaseAssembleTest):
     def test_artifacts_with_debug_ids(self) -> None:
         bundle_file = self.create_artifact_bundle_zip(
@@ -250,13 +479,12 @@ class AssembleArtifactsTest(BaseAssembleTest):
         blob1 = FileBlob.from_file_with_organization(ContentFile(bundle_file), self.organization)
         total_checksum = sha1(bundle_file).hexdigest()
 
-        expected_source_file_types = [SourceFileType.MINIFIED_SOURCE, SourceFileType.SOURCE_MAP]
         expected_debug_ids = ["eb6e60f1-65ff-4f6f-adff-f1bbeded627b"]
 
         for version, dist, count in [
-            (None, None, 0),
+            (_NO_RELEASE, None, 0),
             ("1.0", None, 1),
-            (None, "android", 0),
+            (_NO_RELEASE, "android", 0),
             ("1.0", "android", 1),
         ]:
             assemble_artifacts(
@@ -277,20 +505,17 @@ class AssembleArtifactsTest(BaseAssembleTest):
             assert details is None
 
             for debug_id in expected_debug_ids:
-                debug_id_artifact_bundles = DebugIdArtifactBundle.objects.filter(
+                # The minified file and its source map share the debug ID, which gets one row.
+                debug_id_artifact_bundle = DebugIdArtifactBundle.objects.get(
                     organization_id=self.organization.id, debug_id=debug_id
-                ).order_by("-debug_id", "source_file_type")
-                assert len(debug_id_artifact_bundles) == 2
-                assert debug_id_artifact_bundles[0].artifact_bundle.file.size == len(bundle_file)
-                # We check if the bundle to which each debug id entry is connected has the correct bundle_id.
-                for entry in debug_id_artifact_bundles:
-                    assert (
-                        str(entry.artifact_bundle.bundle_id)
-                        == "67429b2f-1d9e-43bb-a626-771a1e37555c"
-                    )
-                # We check also if the source file types are equal.
-                for index, entry in enumerate(debug_id_artifact_bundles):
-                    assert entry.source_file_type == expected_source_file_types[index].value
+                )
+                file = debug_id_artifact_bundle.artifact_bundle.file
+                assert file is not None
+                assert file.size == len(bundle_file)
+                assert (
+                    str(debug_id_artifact_bundle.artifact_bundle.bundle_id)
+                    == "67429b2f-1d9e-43bb-a626-771a1e37555c"
+                )
 
                 release_artifact_bundle = ReleaseArtifactBundle.objects.filter(
                     organization_id=self.organization.id
@@ -316,6 +541,88 @@ class AssembleArtifactsTest(BaseAssembleTest):
             )
             assert status is None
 
+    def test_project_artifact_bundle_has_debug_ids(self) -> None:
+        for fixture_path, has_debug_ids in [
+            ("artifact_bundle_debug_ids", True),
+            ("artifact_bundle", False),
+        ]:
+            with self.subTest(fixture_path=fixture_path):
+                bundle_file = self.create_artifact_bundle_zip(
+                    fixture_path=fixture_path, project=self.project.id
+                )
+                blob = FileBlob.from_file_with_organization(
+                    ContentFile(bundle_file), self.organization
+                )
+                checksum = sha1(bundle_file).hexdigest()
+
+                assemble_artifacts(
+                    org_id=self.organization.id,
+                    project_ids=[self.project.id],
+                    version="1.0",
+                    checksum=checksum,
+                    chunks=[blob.checksum],
+                )
+
+                artifact_bundle = ArtifactBundle.objects.get(file__checksum=checksum)
+                project_artifact_bundle = ProjectArtifactBundle.objects.get(
+                    artifact_bundle=artifact_bundle
+                )
+                assert project_artifact_bundle.has_debug_ids is has_debug_ids
+                assert (
+                    DebugIdArtifactBundle.objects.filter(artifact_bundle=artifact_bundle).exists()
+                    is has_debug_ids
+                )
+
+    def test_upload_same_bundle_id_to_new_project_has_debug_ids(self) -> None:
+        other_project = self.create_project(organization=self.organization)
+        bundle_file = self.create_artifact_bundle_zip(
+            fixture_path="artifact_bundle_debug_ids", project=self.project.id
+        )
+        blob = FileBlob.from_file_with_organization(ContentFile(bundle_file), self.organization)
+        checksum = sha1(bundle_file).hexdigest()
+
+        for project_id in (self.project.id, other_project.id):
+            assemble_artifacts(
+                org_id=self.organization.id,
+                project_ids=[project_id],
+                version="1.0",
+                checksum=checksum,
+                chunks=[blob.checksum],
+            )
+
+        artifact_bundle = ArtifactBundle.objects.get()
+        # The second upload writes no debug-ID rows, but its archive has debug IDs.
+        links = ProjectArtifactBundle.objects.filter(artifact_bundle=artifact_bundle)
+        assert {(link.project_id, link.has_debug_ids) for link in links} == {
+            (self.project.id, True),
+            (other_project.id, True),
+        }
+
+    @override_options({"sourcemaps.artifact-bundles.date-only-on-bundle": True})
+    def test_reupload_sets_has_debug_ids_on_existing_link(self) -> None:
+        bundle_file = self.create_artifact_bundle_zip(
+            fixture_path="artifact_bundle_debug_ids", project=self.project.id
+        )
+        blob = FileBlob.from_file_with_organization(ContentFile(bundle_file), self.organization)
+        checksum = sha1(bundle_file).hexdigest()
+
+        def upload() -> None:
+            assemble_artifacts(
+                org_id=self.organization.id,
+                project_ids=[self.project.id],
+                version="1.0",
+                checksum=checksum,
+                chunks=[blob.checksum],
+            )
+
+        upload()
+        # A link from before `has_debug_ids` existed has the column default.
+        ProjectArtifactBundle.objects.update(has_debug_ids=False)
+
+        upload()
+
+        assert ProjectArtifactBundle.objects.get().has_debug_ids is True
+
     @patch("sentry.tasks.assemble.ArtifactBundlePostAssembler.post_assemble")
     def test_assembled_bundle_is_deleted_if_post_assembler_error_occurs(
         self, post_assemble: MagicMock
@@ -340,15 +647,33 @@ class AssembleArtifactsTest(BaseAssembleTest):
         files = File.objects.filter()
         assert len(files) == 0
 
-    @patch("sentry.tasks.assemble.ArtifactBundleArchive")
-    def test_assembled_bundle_is_deleted_if_archive_is_invalid(
-        self, artifact_bundle_archive: MagicMock
-    ) -> None:
-        artifact_bundle_archive.side_effect = Exception
-
+    def test_failure_after_commit_keeps_payload(self) -> None:
         bundle_file = self.create_artifact_bundle_zip(
             fixture_path="artifact_bundle_debug_ids", project=self.project.id
         )
+        blob1 = FileBlob.from_file_with_organization(ContentFile(bundle_file), self.organization)
+        total_checksum = sha1(bundle_file).hexdigest()
+
+        with patch.object(
+            ArtifactBundlePostAssembler, "_index_bundle_if_needed", side_effect=RuntimeError
+        ):
+            assemble_artifacts(
+                org_id=self.organization.id,
+                project_ids=[self.project.id],
+                version="1.0",
+                checksum=total_checksum,
+                chunks=[blob1.checksum],
+            )
+
+        assert get_assemble_status(
+            AssembleTask.ARTIFACT_BUNDLE, self.organization.id, total_checksum
+        ) == (ChunkFileState.ERROR, "internal server error")
+        artifact_bundle = ArtifactBundle.objects.get(organization_id=self.organization.id)
+        with artifact_bundle.get_file() as contents:
+            assert contents.read() == bundle_file
+
+    def test_assembled_bundle_is_deleted_if_archive_is_invalid(self) -> None:
+        bundle_file = b"invalid ZIP"
         blob1 = FileBlob.from_file_with_organization(ContentFile(bundle_file), self.organization)
         total_checksum = sha1(bundle_file).hexdigest()
 
@@ -361,6 +686,9 @@ class AssembleArtifactsTest(BaseAssembleTest):
             chunks=[blob1.checksum],
         )
 
+        assert get_assemble_status(
+            AssembleTask.ARTIFACT_BUNDLE, self.organization.id, total_checksum
+        ) == (ChunkFileState.ERROR, "the bundle is invalid")
         files = File.objects.filter()
         assert len(files) == 0
 
@@ -385,6 +713,7 @@ class AssembleArtifactsTest(BaseAssembleTest):
             AssembleTask.ARTIFACT_BUNDLE, self.organization.id, total_checksum
         )
         assert status == ChunkFileState.ERROR
+        assert details is not None
         assert "exceeds the maximum uncompressed file size" in details
 
         files = File.objects.filter()
@@ -430,8 +759,8 @@ class AssembleArtifactsTest(BaseAssembleTest):
             debug_id_artifact_bundles = DebugIdArtifactBundle.objects.filter(
                 organization_id=self.organization.id, debug_id=debug_id
             )
-            # We expect to have only two entries, since we have duplicated debug_id, file_type pairs.
-            assert len(debug_id_artifact_bundles) == 2
+            # The bundle gets one row for the debug ID, however many files have it.
+            assert len(debug_id_artifact_bundles) == 1
 
     def test_upload_multiple_artifacts_with_same_bundle_id(self) -> None:
         bundle_file = self.create_artifact_bundle_zip(
@@ -467,10 +796,8 @@ class AssembleArtifactsTest(BaseAssembleTest):
         assert len(files) == 1
 
         debug_id_artifact_bundles = DebugIdArtifactBundle.objects.filter(debug_id=debug_id)
-        # We have two entries, since we have multiple files in the artifact bundle.
-        assert len(debug_id_artifact_bundles) == 2
+        assert len(debug_id_artifact_bundles) == 1
         assert debug_id_artifact_bundles[0].date_added == expected_updated_date
-        assert debug_id_artifact_bundles[1].date_added == expected_updated_date
 
         release_artifact_bundle = ReleaseArtifactBundle.objects.filter(
             release_name="1.0", dist_name="android"
@@ -513,7 +840,7 @@ class AssembleArtifactsTest(BaseAssembleTest):
 
         # The rows linked to it keep the date of the first upload.
         debug_id_artifact_bundles = DebugIdArtifactBundle.objects.filter(debug_id=debug_id)
-        assert len(debug_id_artifact_bundles) == 2
+        assert len(debug_id_artifact_bundles) == 1
         assert {row.date_added for row in debug_id_artifact_bundles} == {first_upload}
         release_artifact_bundle = ReleaseArtifactBundle.objects.get(
             release_name="1.0", dist_name="android"
@@ -549,7 +876,6 @@ class AssembleArtifactsTest(BaseAssembleTest):
             release_name="2.0", dist_name="android"
         ).date_added == datetime.fromisoformat("2023-05-31T11:00:00+00:00")
 
-    @override_options({"sourcemaps.artifact-bundles.assemble.redate-debug-ids-by-bundle": True})
     def test_upload_same_bundle_id_redates_debug_ids_by_bundle(self) -> None:
         bundle_file = self.create_artifact_bundle_zip(
             fixture_path="artifact_bundle_debug_ids", project=self.project.id
@@ -591,7 +917,7 @@ class AssembleArtifactsTest(BaseAssembleTest):
         assert '"organization_id"' not in updates[0]
 
         debug_id_artifact_bundles = DebugIdArtifactBundle.objects.filter(debug_id=debug_id)
-        assert len(debug_id_artifact_bundles) == 2
+        assert len(debug_id_artifact_bundles) == 1
         assert {row.date_added for row in debug_id_artifact_bundles} == {
             datetime.fromisoformat("2023-05-31T11:00:00+00:00")
         }
@@ -699,7 +1025,7 @@ class AssembleArtifactsTest(BaseAssembleTest):
             assemble_artifacts(
                 org_id=self.organization.id,
                 project_ids=[self.project.id],
-                version=None,
+                version=_NO_RELEASE,
                 checksum=total_checksum,
                 chunks=[blob1.checksum],
             )
@@ -711,8 +1037,7 @@ class AssembleArtifactsTest(BaseAssembleTest):
         assert len(files) == 1
 
         debug_id_artifact_bundles = DebugIdArtifactBundle.objects.filter(debug_id=debug_id)
-        # We have two entries, since we have multiple files in the artifact bundle.
-        assert len(debug_id_artifact_bundles) == 2
+        assert len(debug_id_artifact_bundles) == 1
 
         project_artifact_bundle = ProjectArtifactBundle.objects.filter(project_id=self.project.id)
         assert len(project_artifact_bundle) == 1
@@ -747,8 +1072,7 @@ class AssembleArtifactsTest(BaseAssembleTest):
         assert len(files) == 1
 
         debug_id_artifact_bundles = DebugIdArtifactBundle.objects.filter(debug_id=debug_id)
-        # We have * 2 entries, since we have multiple files in the artifact bundle.
-        assert len(debug_id_artifact_bundles) == 2
+        assert len(debug_id_artifact_bundles) == 1
 
         for version, dist in combinations:
             release_artifact_bundle = ReleaseArtifactBundle.objects.filter(
@@ -761,7 +1085,7 @@ class AssembleArtifactsTest(BaseAssembleTest):
 
     def test_upload_multiple_artifacts_with_first_release_and_second_no_release_and_same_bundle_id(
         self,
-    ):
+    ) -> None:
         bundle_file = self.create_artifact_bundle_zip(
             fixture_path="artifact_bundle_debug_ids", project=self.project.id
         )
@@ -770,7 +1094,7 @@ class AssembleArtifactsTest(BaseAssembleTest):
         bundle_id = "67429b2f-1d9e-43bb-a626-771a1e37555c"
         debug_id = "eb6e60f1-65ff-4f6f-adff-f1bbeded627b"
 
-        for version in ("1.0", None):
+        for version in ("1.0", _NO_RELEASE):
             assemble_artifacts(
                 org_id=self.organization.id,
                 project_ids=[self.project.id],
@@ -786,8 +1110,7 @@ class AssembleArtifactsTest(BaseAssembleTest):
         assert len(files) == 1
 
         debug_id_artifact_bundles = DebugIdArtifactBundle.objects.filter(debug_id=debug_id)
-        # We have two entries, since we have multiple files in the artifact bundle.
-        assert len(debug_id_artifact_bundles) == 2
+        assert len(debug_id_artifact_bundles) == 1
 
         release_artifact_bundle = ReleaseArtifactBundle.objects.filter(release_name="1.0")
         assert len(release_artifact_bundle) == 1
@@ -797,7 +1120,7 @@ class AssembleArtifactsTest(BaseAssembleTest):
 
     def test_upload_multiple_artifacts_with_first_no_release_and_second_release_and_same_bundle_id(
         self,
-    ):
+    ) -> None:
         bundle_file = self.create_artifact_bundle_zip(
             fixture_path="artifact_bundle_debug_ids", project=self.project.id
         )
@@ -806,7 +1129,7 @@ class AssembleArtifactsTest(BaseAssembleTest):
         bundle_id = "67429b2f-1d9e-43bb-a626-771a1e37555c"
         debug_id = "eb6e60f1-65ff-4f6f-adff-f1bbeded627b"
 
-        for version in (None, "1.0"):
+        for version in (_NO_RELEASE, "1.0"):
             assemble_artifacts(
                 org_id=self.organization.id,
                 project_ids=[self.project.id],
@@ -822,8 +1145,7 @@ class AssembleArtifactsTest(BaseAssembleTest):
         assert len(files) == 1
 
         debug_id_artifact_bundles = DebugIdArtifactBundle.objects.filter(debug_id=debug_id)
-        # We have two entries, since we have multiple files in the artifact bundle.
-        assert len(debug_id_artifact_bundles) == 2
+        assert len(debug_id_artifact_bundles) == 1
 
         release_artifact_bundle = ReleaseArtifactBundle.objects.filter(release_name="1.0")
         assert len(release_artifact_bundle) == 1
@@ -833,7 +1155,7 @@ class AssembleArtifactsTest(BaseAssembleTest):
 
     def test_upload_multiple_artifacts_with_existing_bundle_id_duplicate(
         self,
-    ):
+    ) -> None:
         bundle_file = self.create_artifact_bundle_zip(
             fixture_path="artifact_bundle_debug_ids", project=self.project.id
         )
@@ -860,7 +1182,7 @@ class AssembleArtifactsTest(BaseAssembleTest):
         assemble_artifacts(
             org_id=self.organization.id,
             project_ids=[self.project.id],
-            version=None,
+            version=_NO_RELEASE,
             checksum=total_checksum,
             chunks=[blob1.checksum],
         )
@@ -1095,7 +1417,7 @@ def test_get_url_extension(url: str, extension: str) -> None:
 class AssemblePlaceholderReleaseTest(BaseAssembleTest):
     debug_id = "eb6e60f1-65ff-4f6f-adff-f1bbeded627b"
 
-    def assemble(self, bundle_file: bytes, version: str | None, dist: str | None = None) -> None:
+    def assemble(self, bundle_file: bytes, version: str, dist: str | None = None) -> None:
         blob = FileBlob.from_file_with_organization(ContentFile(bundle_file), self.organization)
         checksum = sha1(bundle_file).hexdigest()
         assemble_artifacts(
@@ -1144,7 +1466,7 @@ class AssemblePlaceholderReleaseTest(BaseAssembleTest):
             DebugIdArtifactBundle.objects.filter(
                 debug_id=self.debug_id, artifact_bundle=artifact_bundle
             ).count()
-            == 2
+            == 1
         )
         assert ProjectArtifactBundle.objects.filter(
             project_id=self.project.id, artifact_bundle=artifact_bundle
@@ -1154,7 +1476,7 @@ class AssemblePlaceholderReleaseTest(BaseAssembleTest):
     def test_placeholder_release_from_manifest_ignored(self) -> None:
         self.assemble(
             make_artifact_bundle(make_debug_id_files(self.debug_id), release="null"),
-            version=None,
+            version=_NO_RELEASE,
         )
 
         assert self.release_names() == []
@@ -1264,7 +1586,14 @@ class AssemblePlaceholderReleaseTest(BaseAssembleTest):
 
 @freeze_time("2023-05-31T10:00:00")
 class ArtifactBundleIndexingTest(TestCase):
-    def _create_bundle_and_bind_to_release(self, release, dist, bundle_id, indexing_state, date):
+    def _create_bundle_and_bind_to_release(
+        self,
+        release: str,
+        dist: str,
+        bundle_id: str,
+        indexing_state: int,
+        date: datetime,
+    ) -> ArtifactBundle:
         artifact_bundle = ArtifactBundle.objects.create(
             organization_id=self.organization.id,
             bundle_id=bundle_id,
@@ -1286,7 +1615,7 @@ class ArtifactBundleIndexingTest(TestCase):
 
         return artifact_bundle
 
-    def mock_assemble_result(self) -> AssembleResult:
+    def mock_payload(self) -> FileArtifactBundlePayload:
         bundle_file = self.create_artifact_bundle_zip(
             fixture_path="artifact_bundle_debug_ids", project=self.project.id
         )
@@ -1301,7 +1630,7 @@ class ArtifactBundleIndexingTest(TestCase):
             file_type="artifact.bundle",
         )
         assert rv is not None
-        return rv
+        return FileArtifactBundlePayload(rv, total_checksum)
 
     @patch("sentry.tasks.assemble.index_artifact_bundles_for_release")
     def test_index_if_needed_with_no_bundles(
@@ -1311,14 +1640,14 @@ class ArtifactBundleIndexingTest(TestCase):
         dist = "android"
 
         with ArtifactBundlePostAssembler(
-            assemble_result=self.mock_assemble_result(),
+            payload=self.mock_payload(),
             organization=self.organization,
             release=release,
             dist=dist,
             project_ids=[],
         ) as post_assembler:
             post_assembler._index_bundle_if_needed(
-                artifact_bundle=None,
+                artifact_bundle=cast(ArtifactBundle, None),
                 release=release,
                 dist=dist,
             )
@@ -1327,8 +1656,8 @@ class ArtifactBundleIndexingTest(TestCase):
 
     @patch("sentry.tasks.assemble.index_artifact_bundles_for_release")
     def test_index_if_needed_with_lower_bundles_than_threshold(
-        self, index_artifact_bundles_for_release
-    ):
+        self, index_artifact_bundles_for_release: MagicMock
+    ) -> None:
         release = "1.0"
         dist = "android"
 
@@ -1341,14 +1670,14 @@ class ArtifactBundleIndexingTest(TestCase):
         )
 
         with ArtifactBundlePostAssembler(
-            assemble_result=self.mock_assemble_result(),
+            payload=self.mock_payload(),
             organization=self.organization,
             release=release,
             dist=dist,
             project_ids=[],
         ) as post_assembler:
             post_assembler._index_bundle_if_needed(
-                artifact_bundle=None,
+                artifact_bundle=cast(ArtifactBundle, None),
                 release=release,
                 dist=dist,
             )
@@ -1357,8 +1686,8 @@ class ArtifactBundleIndexingTest(TestCase):
 
     @patch("sentry.tasks.assemble.index_artifact_bundles_for_release")
     def test_index_if_needed_with_higher_bundles_than_threshold(
-        self, index_artifact_bundles_for_release
-    ):
+        self, index_artifact_bundles_for_release: MagicMock
+    ) -> None:
         release = "1.0"
         dist = "android"
 
@@ -1387,7 +1716,7 @@ class ArtifactBundleIndexingTest(TestCase):
         )
 
         with ArtifactBundlePostAssembler(
-            assemble_result=self.mock_assemble_result(),
+            payload=self.mock_payload(),
             organization=self.organization,
             release=release,
             dist=dist,
@@ -1428,20 +1757,24 @@ class ArtifactBundleIndexingTest(TestCase):
         )
 
         with ArtifactBundlePostAssembler(
-            assemble_result=self.mock_assemble_result(),
+            payload=self.mock_payload(),
             organization=self.organization,
             release=release,
             dist=dist,
             project_ids=[],
         ) as post_assembler:
-            post_assembler._index_bundle_if_needed(artifact_bundle=None, release=release, dist=dist)
+            post_assembler._index_bundle_if_needed(
+                artifact_bundle=cast(ArtifactBundle, None),
+                release=release,
+                dist=dist,
+            )
 
         index_artifact_bundles_for_release.assert_not_called()
 
     @patch("sentry.tasks.assemble.index_artifact_bundles_for_release")
     def test_index_if_needed_with_newer_bundle_already_stored(
-        self, index_artifact_bundles_for_release
-    ):
+        self, index_artifact_bundles_for_release: MagicMock
+    ) -> None:
         release = "1.0"
         dist = "android"
 
@@ -1472,7 +1805,7 @@ class ArtifactBundleIndexingTest(TestCase):
         )
 
         with ArtifactBundlePostAssembler(
-            assemble_result=self.mock_assemble_result(),
+            payload=self.mock_payload(),
             organization=self.organization,
             release=release,
             dist=dist,
@@ -1493,7 +1826,7 @@ class ArtifactBundleIndexingTest(TestCase):
 @use_redis_cluster()
 def test_redis_assemble_status() -> None:
     task = AssembleTask.DIF
-    project_id = uuid.uuid4().hex
+    project_id = uuid.uuid4().int
     checksum = uuid.uuid4().hex
 
     # If it doesn't exist, it should return correct values.

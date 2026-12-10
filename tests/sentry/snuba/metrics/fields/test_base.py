@@ -1,4 +1,5 @@
 import copy
+from collections.abc import Callable, Sequence
 from functools import partial
 from unittest import mock
 from unittest.mock import patch
@@ -42,7 +43,6 @@ from sentry.snuba.metrics.fields.snql import (
 )
 from sentry.snuba.metrics.naming_layer import (
     SessionMRI,
-    SpanMRI,
     get_public_name_from_mri,
 )
 from sentry.testutils.cases import TestCase
@@ -56,24 +56,14 @@ def indexer_record(use_case_id: UseCaseID, org_id: int, string: str) -> int:
     return ret
 
 
-perf_indexer_record = partial(indexer_record, UseCaseID.TRANSACTIONS)
 rh_indexer_record = partial(indexer_record, UseCaseID.SESSIONS)
 
 
-def get_entity_of_metric_mocked(_, metric_mri, use_case_id):
+def get_entity_of_metric_mocked(_: object, metric_mri: str, use_case_id: UseCaseID) -> str:
     return {
         SessionMRI.RAW_SESSION.value: EntityKey.MetricsCounters,
         SessionMRI.RAW_USER.value: EntityKey.MetricsSets,
         SessionMRI.RAW_ERROR.value: EntityKey.MetricsSets,
-        "d:transactions/duration@millisecond": EntityKey.MetricsDistributions,
-        "s:transactions/user@none": EntityKey.MetricsSets,
-        "d:transactions/measurements.lcp@millisecond": EntityKey.MetricsDistributions,
-        SpanMRI.SELF_TIME.value: EntityKey.MetricsDistributions,
-        SpanMRI.SELF_TIME_LIGHT.value: EntityKey.MetricsDistributions,
-        SpanMRI.RESPONSE_CONTENT_LENGTH.value: EntityKey.MetricsDistributions,
-        SpanMRI.DECODED_RESPONSE_CONTENT_LENGTH.value: EntityKey.MetricsDistributions,
-        SpanMRI.RESPONSE_TRANSFER_SIZE.value: EntityKey.MetricsDistributions,
-        SpanMRI.CACHE_ITEM_SIZE.value: EntityKey.MetricsDistributions,
     }[metric_mri].value
 
 
@@ -97,7 +87,9 @@ MOCKED_DERIVED_METRICS.update(
 )
 
 
-def mocked_mri_resolver(metric_mris, mri_func):
+def mocked_mri_resolver(
+    metric_mris: Sequence[str], mri_func: Callable[[str], str]
+) -> Callable[[str], str]:
     return lambda x: x if x in metric_mris else mri_func(x)
 
 

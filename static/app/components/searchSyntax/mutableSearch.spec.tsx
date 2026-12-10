@@ -1,5 +1,5 @@
-import {MutableSearch} from 'sentry/components/searchSyntax/mutableSearch';
-import {WildcardOperators} from 'sentry/components/searchSyntax/parser';
+import {MutableSearch} from './mutableSearch';
+import {WildcardOperators} from './parser';
 
 describe('MutableSearch', () => {
   describe('fromQueryObject', () => {
@@ -60,6 +60,32 @@ describe('MutableSearch', () => {
       ['span.op:\uF00DEndsWith\uF00Dtest', 'span.op:\uF00DEndsWith\uF00Dtest'],
     ])('normalizes %s -> %s', (input, expected) => {
       expect(new MutableSearch(input).formatString()).toEqual(expected);
+    });
+  });
+
+  describe('cross-attribute filters', () => {
+    const query = `*:>5 *:!=foo !*:=foo *:${WildcardOperators.CONTAINS}<html>`;
+
+    it('parses * terms as filters when allowCrossAttribute is enabled', () => {
+      const search = new MutableSearch(query, {allowCrossAttribute: true});
+
+      expect(search.formatString()).toBe(query);
+      expect(search.getFilterKeys()).toEqual(['*']);
+      expect(search.getFreeText()).toEqual([]);
+    });
+
+    it('parses * terms as free text when allowCrossAttribute is not enabled', () => {
+      const search = new MutableSearch(query);
+
+      expect(search.getFilterKeys()).toEqual([]);
+    });
+
+    it('keeps allowCrossAttribute for added string filters and copies', () => {
+      const search = new MutableSearch('', {allowCrossAttribute: true});
+
+      search.addStringFilter('*:foo');
+
+      expect(search.copy().getFilterValues('*')).toEqual(['foo']);
     });
   });
 

@@ -28,15 +28,15 @@ import {t} from 'sentry/locale';
 import type {Repository} from 'sentry/types/integrations';
 import type {OnboardingSelectedSDK} from 'sentry/types/onboarding';
 import {trackAnalytics} from 'sentry/utils/analytics';
+import {
+  buildIntegrationAction,
+  providerDetails,
+} from 'sentry/utils/integrations/messagingIntegrationTypes';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {
   getRequestDataFragment,
   type RequestDataFragment,
 } from 'sentry/views/projectInstall/issueAlertOptions';
-import {
-  buildIntegrationAction,
-  providerDetails,
-} from 'sentry/views/projectInstall/messagingIntegrationTypes';
 
 import {ONBOARDING_ENTER, ONBOARDING_STAGGER} from './animations';
 import type {StepProps} from './types';
@@ -178,9 +178,7 @@ export function ScmMessaging({
             notification: notificationRule ? 'integration' : 'email_only',
           });
         }
-        onComplete(selectedPlatform, {
-          product: selectedFeatures ?? DEFAULT_SCM_FEATURES,
-        });
+        onComplete(selectedPlatform, {product: selectedFeatures ?? DEFAULT_SCM_FEATURES});
       },
     });
   };

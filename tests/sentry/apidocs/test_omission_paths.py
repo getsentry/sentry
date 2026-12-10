@@ -4,6 +4,7 @@ from typing import Any, TypedDict
 from unittest import mock
 
 import pytest
+from django.http import HttpRequest
 from django.urls import path as url_path
 from drf_spectacular.drainage import get_override
 from drf_spectacular.settings import spectacular_settings
@@ -17,6 +18,7 @@ from sentry.apidocs.omission_paths import FIELD, VALUE, PathError, Resolved, par
 from sentry.apidocs.omissions import (
     DEPRECATION_REASONS_OVERRIDE,
     OMISSION_REASONS_OVERRIDE,
+    DeprecatedField,
     sentry_schema_serializer,
 )
 from sentry.apidocs.utils import SentryApiBuildError
@@ -116,7 +118,11 @@ def test_withholding_a_non_default_does_not_claim_the_default() -> None:
 def test_both_verbs_record_their_reasons() -> None:
     @sentry_schema_serializer(
         omit_from_public_schema={"data_source.discover": "Deprecated; use events."},
-        deprecate={"name": "Use slug."},
+        deprecate={
+            "name": DeprecatedField(
+                "Going away.", replacement=None, no_replacement_reason="Nothing replaces it."
+            )
+        },
     )
     class Declared(Shape):
         pass
@@ -124,7 +130,7 @@ def test_both_verbs_record_their_reasons() -> None:
     assert get_override(Declared, OMISSION_REASONS_OVERRIDE) == {
         "data_source.discover": "Deprecated; use events."
     }
-    assert get_override(Declared, DEPRECATION_REASONS_OVERRIDE) == {"name": "Use slug."}
+    assert get_override(Declared, DEPRECATION_REASONS_OVERRIDE) == {"name": "Going away."}
     # A one-segment path is handled natively; a choice is not.
     assert get_override(Declared, "deprecate_fields") == ["name"]
     assert get_override(Declared, "exclude_fields", []) == []
@@ -132,13 +138,26 @@ def test_both_verbs_record_their_reasons() -> None:
 
 def test_a_path_cannot_be_both_withheld_and_deprecated() -> None:
     with pytest.raises(ValueError) as exc:
-        sentry_schema_serializer(omit_from_public_schema={"name": "a"}, deprecate={"name": "b"})
+        sentry_schema_serializer(
+            omit_from_public_schema={"name": "a"},
+            deprecate={
+                "name": DeprecatedField(
+                    "b", replacement=None, no_replacement_reason="Nothing replaces it."
+                )
+            },
+        )
     assert "both withheld and deprecated" in str(exc.value)
 
 
 def test_deprecation_requires_a_reason() -> None:
     with pytest.raises(ValueError) as exc:
-        sentry_schema_serializer(deprecate={"name": "   "})
+        sentry_schema_serializer(
+            deprecate={
+                "name": DeprecatedField(
+                    "   ", replacement=None, no_replacement_reason="Nothing replaces it."
+                )
+            }
+        )
     assert "needs a reason" in str(exc.value)
 
 
@@ -167,7 +186,15 @@ def test_a_typed_dict_cannot_declare_a_dotted_path() -> None:
 @pytest.mark.parametrize("path", ("data_source.discover", "config.token"))
 def test_deprecation_names_a_whole_field(path: str) -> None:
     with pytest.raises(ValueError) as exc:
-        sentry_schema_serializer(deprecate={path: "Use something else."})
+        sentry_schema_serializer(
+            deprecate={
+                path: DeprecatedField(
+                    "Going away.",
+                    replacement=None,
+                    no_replacement_reason="Nothing replaces it.",
+                )
+            }
+        )
     assert "whole field" in str(exc.value)
 
 
@@ -348,14 +375,14 @@ def test_a_rule_reaches_only_the_operation_whose_serializer_declares_it() -> Non
         permission_classes = ()
 
         @extend_schema(parameters=[DeclaringParams])
-        def get(self, request):
+        def get(self, request: HttpRequest) -> None:
             pass
 
     class UnrelatedEndpoint(Endpoint):
         permission_classes = ()
 
         @extend_schema(parameters=[UnrelatedParams])
-        def get(self, request):
+        def get(self, request: HttpRequest) -> None:
             pass
 
     schema = _build(("declaring/", DeclaringEndpoint), ("unrelated/", UnrelatedEndpoint))
@@ -375,7 +402,7 @@ def test_a_rule_applies_when_the_operation_drops_one_of_the_serializers_fields()
         permission_classes = ()
 
         @extend_schema(parameters=[DroppedFieldParams, OpenApiParameter("other", exclude=True)])
-        def get(self, request):
+        def get(self, request: HttpRequest) -> None:
             pass
 
     schema = _build(("dropped/", DroppedFieldEndpoint))
@@ -406,7 +433,7 @@ def test_a_withheld_choice_leaves_the_parameter_enum_and_description() -> None:
         permission_classes = ()
 
         @extend_schema(parameters=[DescribedParams])
-        def get(self, request):
+        def get(self, request: HttpRequest) -> None:
             pass
 
     kind = _query(_build(("described/", DescribedEndpoint)), "described/")["kind"]
@@ -425,7 +452,7 @@ def test_withholding_the_default_requires_the_parameter_and_orders_it_first() ->
         permission_classes = ()
 
         @extend_schema(parameters=[DefaultedParams])
-        def get(self, request):
+        def get(self, request: HttpRequest) -> None:
             pass
 
     schema = _build(("defaulted/", DefaultedEndpoint))
@@ -444,7 +471,7 @@ def test_a_withheld_choice_leaves_a_request_body_component() -> None:
         permission_classes = ()
 
         @extend_schema(request=WithheldBody)
-        def post(self, request):
+        def post(self, request: HttpRequest) -> None:
             pass
 
     schema = _build(("body/", BodyEndpoint))
@@ -462,7 +489,7 @@ def test_a_rule_naming_nothing_fails_the_build() -> None:
         permission_classes = ()
 
         @extend_schema(parameters=[GhostParams])
-        def get(self, request):
+        def get(self, request: HttpRequest) -> None:
             pass
 
     with pytest.raises(SentryApiBuildError) as exc:
@@ -483,7 +510,7 @@ def test_a_parameter_given_explicitly_is_not_marked_required_by_the_serializer()
         @extend_schema(
             parameters=[OverriddenParams, OpenApiParameter("kind", str, description="Kind.")]
         )
-        def get(self, request):
+        def get(self, request: HttpRequest) -> None:
             pass
 
     kind = _query(_build(("overridden/", OverriddenEndpoint)), "overridden/")["kind"]

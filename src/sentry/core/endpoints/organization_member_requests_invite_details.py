@@ -14,6 +14,7 @@ from sentry.api.serializers import serialize
 from sentry.api.serializers.models.organization_member import OrganizationMemberWithTeamsSerializer
 from sentry.core.endpoints.organization_member_index import OrganizationMemberRequestSerializer
 from sentry.core.endpoints.organization_member_utils import (
+    TeamAssignment,
     get_allowed_org_roles,
     save_team_assignments,
 )
@@ -22,7 +23,12 @@ from sentry.models.organization import Organization
 from sentry.models.organizationmember import InviteStatus, OrganizationMember
 from sentry.roles import organization_roles
 from sentry.users.models.user import User
+from sentry.users.services.user.model import RpcUser
 from sentry.utils.audit import get_api_key_for_audit_log
+
+
+class _AuthenticatedRequest(Request):
+    user: User
 
 
 class ApproveInviteRequestSerializer(serializers.Serializer[dict[str, Any]]):
@@ -43,9 +49,9 @@ class ApproveInviteRequestSerializer(serializers.Serializer[dict[str, Any]]):
 
 class InviteRequestPermissions(OrganizationPermission):
     scope_map = {
-        "GET": ["member:read", "member:write", "member:admin"],
-        "PUT": ["member:write", "member:admin"],
-        "DELETE": ["member:write", "member:admin"],
+        "GET": ["member:read", "member:write", "member:admin", "membership:read"],
+        "PUT": ["member:write", "member:admin", "membership:write"],
+        "DELETE": ["member:write", "member:admin", "membership:write"],
     }
 
 
@@ -60,7 +66,7 @@ class OrganizationInviteRequestDetailsEndpoint(OrganizationMemberEndpoint):
 
     def _get_member(
         self,
-        request_user: User,
+        request_user: User | RpcUser,
         organization: Organization,
         member_id: int | Literal["me"],
         invite_status: InviteStatus | None = None,
@@ -87,7 +93,7 @@ class OrganizationInviteRequestDetailsEndpoint(OrganizationMemberEndpoint):
 
     def put(
         self,
-        request: Request,
+        request: _AuthenticatedRequest,
         organization: Organization,
         member: OrganizationMember,
     ) -> Response:
@@ -129,23 +135,14 @@ class OrganizationInviteRequestDetailsEndpoint(OrganizationMemberEndpoint):
             return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
         result = serializer.validated_data
+        team_assignments: tuple[TeamAssignment, ...] | None = result.get("teamRoles")
 
-        if result.get("orgRole"):
-            member.role = result["orgRole"]
-            member.save()
-        elif result.get("role"):
-            member.role = result["role"]
-            member.save()
+        assigned_org_role = result.get("orgRole") or result.get("role")
+        if assigned_org_role:
+            # Check approval against the proposed role before saving it.
+            member.role = assigned_org_role
 
-        # Do not set team-roles when inviting members
-        if "teamRoles" in result or "teams" in result:
-            teams = (
-                [team for team, _ in result.get("teamRoles")]
-                if "teamRoles" in result and result["teamRoles"]
-                else result.get("teams")
-            )
-            save_team_assignments(member, teams)
-
+        approve = False
         if "approve" in request.data:
             allowed_roles = get_allowed_org_roles(request, organization)
 
@@ -162,16 +159,28 @@ class OrganizationInviteRequestDetailsEndpoint(OrganizationMemberEndpoint):
             if not approve_serializer.is_valid():
                 return Response(approve_serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
-            result = approve_serializer.validated_data
+            approve = approve_serializer.validated_data["approve"]
 
-            if result.get("approve") and not member.invite_approved:
-                api_key = get_api_key_for_audit_log(request)
-                member.approve_member_invitation(
-                    request.user,
-                    api_key,
-                    request.META["REMOTE_ADDR"],
-                    request.data.get("referrer"),
-                )
+        if assigned_org_role:
+            member.save()
+
+        # Do not set team-roles when inviting members
+        if "teamRoles" in result or "teams" in result:
+            teams = (
+                [assignment.team for assignment in team_assignments]
+                if team_assignments
+                else result.get("teams")
+            )
+            save_team_assignments(member, teams)
+
+        if approve and not member.invite_approved:
+            api_key = get_api_key_for_audit_log(request)
+            member.approve_member_invitation(
+                request.user,
+                api_key,
+                request.META["REMOTE_ADDR"],
+                result.get("referrer"),
+            )
 
         return Response(
             serialize(member, serializer=OrganizationMemberWithTeamsSerializer()),
@@ -180,7 +189,7 @@ class OrganizationInviteRequestDetailsEndpoint(OrganizationMemberEndpoint):
 
     def delete(
         self,
-        request: Request,
+        request: _AuthenticatedRequest,
         organization: Organization,
         member: OrganizationMember,
     ) -> Response:

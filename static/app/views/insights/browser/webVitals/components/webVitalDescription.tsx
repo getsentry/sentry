@@ -8,16 +8,13 @@ import {ExternalLink} from '@sentry/scraps/link';
 import {t, tct} from 'sentry/locale';
 import {WebVital} from 'sentry/utils/fields';
 import {Browser} from 'sentry/utils/performance/vitals/constants';
-import {PerformanceBadge} from 'sentry/views/insights/browser/webVitals/components/performanceBadge';
 import type {WebVitals} from 'sentry/views/insights/browser/webVitals/types';
 import {scoreToStatus} from 'sentry/views/insights/browser/webVitals/utils/scoreToStatus';
 import {vitalSupportedBrowsers} from 'sentry/views/performance/vitalDetail/utils';
 
-type Props = {
-  webVital: WebVitals;
-  score?: number;
-  value?: string;
-};
+import {PerformanceBadge} from './performanceBadge';
+
+type Props = {webVital: WebVitals; score?: number; value?: string};
 
 export const WEB_VITAL_FULL_NAME_MAP = {
   cls: t('Cumulative Layout Shift'),
@@ -27,11 +24,9 @@ export const WEB_VITAL_FULL_NAME_MAP = {
   ttfb: t('Time to First Byte'),
 };
 
-export const VITAL_DESCRIPTIONS: Partial<
-  Record<
-    WebVital,
-    {longDescription: string; shortDescription: string; link?: React.ReactNode}
-  >
+export const VITAL_DESCRIPTIONS: Record<
+  (typeof WebVital)[Uppercase<WebVitals>],
+  {longDescription: string; shortDescription: string; link?: React.ReactNode}
 > = {
   [WebVital.FCP]: {
     shortDescription: t(
@@ -117,8 +112,8 @@ export function WebVitalDetailHeader({score, value, webVital}: Props) {
 }
 
 export function WebVitalDescription({score, value, webVital}: Props) {
-  // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-  const {longDescription, link} = VITAL_DESCRIPTIONS[WebVital[webVital.toUpperCase()]];
+  const vital = WebVital[webVital.toUpperCase() as Uppercase<typeof webVital>];
+  const {longDescription, link} = VITAL_DESCRIPTIONS[vital];
 
   return (
     <div>
@@ -133,9 +128,7 @@ export function WebVitalDescription({score, value, webVital}: Props) {
         <Flex display="inline-flex" wrap="wrap" gap="xl">
           {Object.values(Browser).map(browser => (
             <Flex align="center" gap="md" key={browser}>
-              {vitalSupportedBrowsers[
-                WebVital[webVital.toUpperCase() as Uppercase<typeof webVital>]
-              ]?.includes(browser) ? (
+              {vitalSupportedBrowsers[vital]?.includes(browser) ? (
                 <IconCheckmark variant="success" size="sm" />
               ) : (
                 <IconClose variant="danger" size="sm" />
@@ -152,6 +145,7 @@ export function WebVitalDescription({score, value, webVital}: Props) {
 
 const Value = styled('h2')`
   margin-bottom: 0;
+  line-height: ${p => p.theme.font.lineHeight.compressed};
 `;
 
 const WebVitalName = styled('h6')`
@@ -165,7 +159,7 @@ const WebVitalName = styled('h6')`
 
 const WebVitalScore = styled('div')`
   display: flex;
-  align-items: anchor-center;
+  align-items: center;
   font-weight: ${p => p.theme.font.weight.sans.medium};
   margin-bottom: ${p => p.theme.space.md};
   gap: ${p => p.theme.space.md};

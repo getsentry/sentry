@@ -3,9 +3,9 @@ import {z} from 'zod';
 
 import {defaultFormOptions, setFieldErrors, useScrapsForm} from '@sentry/scraps/form';
 import {Stack} from '@sentry/scraps/layout';
+import type {ModalRenderProps} from '@sentry/scraps/modal';
+import {toast} from '@sentry/scraps/toast';
 
-import {addErrorMessage, addSuccessMessage} from 'sentry/actionCreators/indicator';
-import type {ModalRenderProps} from 'sentry/actionCreators/modal';
 import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
@@ -29,6 +29,7 @@ const schema = z.object({
 
 type FormValues = z.infer<typeof schema>;
 
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
 export default function AddCredentialsModal({
   closeModal,
   organization,
@@ -60,7 +61,7 @@ export default function AddCredentialsModal({
       mutation
         .mutateAsync(value)
         .then(() => {
-          addSuccessMessage(t('Credentials submitted successfully'));
+          toast.success(t('Credentials submitted successfully'));
           invalidateCredentialsCache();
           trackAnalytics('tempest.credentials.added', {
             organization,
@@ -76,7 +77,7 @@ export default function AddCredentialsModal({
               requestErrorToFieldErrors(error, formApi.state.values)
             );
           } else {
-            addErrorMessage(t('Unable to add credentials'));
+            toast.error(t('Unable to add credentials'));
           }
         }),
   });

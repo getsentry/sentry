@@ -15,11 +15,14 @@ import {
 import {getDatasetConfig} from 'sentry/views/dashboards/datasetConfig/base';
 import {WidgetType} from 'sentry/views/dashboards/types';
 import {
+  supportsWidgetTransformations,
+  type QueryTransformations,
+} from 'sentry/views/dashboards/utils/transformations';
+import {
   dispatchYAxisUpdate,
   prepareQueriesForEquationMode,
 } from 'sentry/views/dashboards/widgetBuilder/components/visualize/traceMetrics/metricsEquationVisualize/utils';
 import {useWidgetBuilderContext} from 'sentry/views/dashboards/widgetBuilder/contexts/widgetBuilderContext';
-import {BuilderStateAction} from 'sentry/views/dashboards/widgetBuilder/hooks/useWidgetBuilderState';
 import {
   getTraceMetricAggregateActionType,
   getTraceMetricAggregates,
@@ -34,15 +37,19 @@ import {
   isVisualizeFunction,
 } from 'sentry/views/explore/queryParams/visualize';
 
+import {BuilderStateAction} from './useWidgetBuilderState';
+
 interface SeriesModeSnapshot {
   fields: QueryFieldValue[];
   legendAlias: string[];
   query: string[];
+  transformations?: QueryTransformations[];
 }
 
 export interface EquationModeSnapshot {
   queries: BaseMetricQuery[];
   selectedLabel: string | undefined;
+  transformations?: QueryTransformations[];
 }
 
 export interface TraceMetricsVisualizeModeState {
@@ -62,10 +69,12 @@ export interface TraceMetricsVisualizeModeState {
  * Equation state is kept in sync by MetricsEquationVisualize via
  * the returned equationSnapshot ref.
  */
-export function useTraceMetricsVisualizeModeState(): TraceMetricsVisualizeModeState {
+export function useTraceMetricsVisualizeModeState({
+  disabled = false,
+}: {disabled?: boolean} = {}): TraceMetricsVisualizeModeState {
   const {state, dispatch} = useWidgetBuilderContext();
 
-  const [isEquationMode, setIsEquationMode] = useState(() => {
+  const [isEquationModeState, setIsEquationMode] = useState(() => {
     if (state.dataset !== WidgetType.TRACEMETRICS) {
       return false;
     }
@@ -76,6 +85,7 @@ export function useTraceMetricsVisualizeModeState(): TraceMetricsVisualizeModeSt
     );
     return (aggregateSource ?? []).some(f => f.kind === FieldValueKind.EQUATION);
   });
+  const isEquationMode = !disabled && isEquationModeState;
 
   const seriesSnapshot = useRef<SeriesModeSnapshot | null>(null);
   const equationSnapshot = useRef<EquationModeSnapshot | null>(null);
@@ -103,6 +113,12 @@ export function useTraceMetricsVisualizeModeState(): TraceMetricsVisualizeModeSt
         type: BuilderStateAction.SET_LEGEND_ALIAS,
         payload: seriesSnapshot.current.legendAlias,
       });
+      if (supportsWidgetTransformations(state.dataset, state.displayType)) {
+        dispatch({
+          type: BuilderStateAction.SET_TRANSFORMATIONS,
+          payload: seriesSnapshot.current.transformations,
+        });
+      }
       return;
     }
 
@@ -139,15 +155,9 @@ export function useTraceMetricsVisualizeModeState(): TraceMetricsVisualizeModeSt
         : derivedFields;
     seriesSnapshot.current = {fields, legendAlias: [], query: []};
     dispatch({type: actionType, payload: fields});
-    dispatch({
-      type: BuilderStateAction.SET_QUERY,
-      payload: [],
-    });
-    dispatch({
-      type: BuilderStateAction.SET_LEGEND_ALIAS,
-      payload: [],
-    });
-  }, [state.displayType, state.fields, dispatch]);
+    dispatch({type: BuilderStateAction.SET_QUERY, payload: []});
+    dispatch({type: BuilderStateAction.SET_LEGEND_ALIAS, payload: []});
+  }, [state.dataset, state.displayType, state.fields, dispatch]);
 
   const restoreEquationState = useCallback(() => {
     let snapshot = equationSnapshot.current;
@@ -196,6 +206,7 @@ export function useTraceMetricsVisualizeModeState(): TraceMetricsVisualizeModeSt
       snapshot.queries.find(q => q.label === snapshot.selectedLabel) ??
       snapshot.queries[0];
     if (!selected) {
+      dispatch({type: BuilderStateAction.SET_TRANSFORMATIONS, payload: undefined});
       return;
     }
     const yAxis = selected.queryParams.visualizes[0]?.yAxis;
@@ -208,19 +219,22 @@ export function useTraceMetricsVisualizeModeState(): TraceMetricsVisualizeModeSt
         dispatch
       );
     }
+    dispatch({type: BuilderStateAction.SET_QUERY, payload: [selected.queryParams.query]});
+    dispatch({type: BuilderStateAction.SET_LEGEND_ALIAS, payload: []});
     dispatch({
-      type: BuilderStateAction.SET_QUERY,
-      payload: [selected.queryParams.query],
+      type: BuilderStateAction.SET_TRANSFORMATIONS,
+      payload: supportsWidgetTransformations(state.dataset, state.displayType)
+        ? snapshot.transformations
+        : undefined,
     });
-    dispatch({
-      type: BuilderStateAction.SET_LEGEND_ALIAS,
-      payload: [],
-    });
-  }, [state.displayType, state.yAxis, state.fields, dispatch]);
+  }, [state.dataset, state.displayType, state.yAxis, state.fields, dispatch]);
 
   // Detect an equation yAxis and restore the cached equation mode if
   // the user was in equation mode when they left.
   const onChangeDatasetToTraceMetrics = useEffectEvent(() => {
+    if (disabled) {
+      return;
+    }
     const aggregateSource = getTraceMetricAggregates(
       state.displayType,
       state.yAxis,
@@ -251,6 +265,9 @@ export function useTraceMetricsVisualizeModeState(): TraceMetricsVisualizeModeSt
 
   const handleModeToggle = useCallback(
     (nextIsEquation: boolean) => {
+      if (disabled) {
+        return;
+      }
       const currentLegendAlias = state.legendAlias ? [...state.legendAlias] : [];
 
       if (nextIsEquation) {
@@ -263,6 +280,7 @@ export function useTraceMetricsVisualizeModeState(): TraceMetricsVisualizeModeSt
           fields: currentFields ? structuredClone(currentFields) : [],
           legendAlias: currentLegendAlias,
           query: state.query ? [...state.query] : [],
+          transformations: state.transformations,
         };
         restoreEquationState();
       } else {
@@ -273,11 +291,13 @@ export function useTraceMetricsVisualizeModeState(): TraceMetricsVisualizeModeSt
       setIsEquationMode(nextIsEquation);
     },
     [
+      disabled,
       state.displayType,
       state.yAxis,
       state.fields,
       state.query,
       state.legendAlias,
+      state.transformations,
       restoreSeriesState,
       restoreEquationState,
     ]

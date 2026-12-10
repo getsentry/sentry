@@ -1,4 +1,4 @@
-import {useCallback} from 'react';
+import {useCallback, type ReactNode} from 'react';
 import styled from '@emotion/styled';
 import {IconClose} from '@sentry/icons/close';
 import {IconInfo} from '@sentry/icons/info';
@@ -11,8 +11,9 @@ import {ErrorBoundary} from 'sentry/components/errorBoundary';
 import {BreadcrumbLevelType} from 'sentry/types/breadcrumbs';
 import type {useCrumbHandlers} from 'sentry/utils/replays/hooks/useCrumbHandlers';
 import type {BreadcrumbFrame, ConsoleFrame} from 'sentry/utils/replays/types';
-import {MessageFormatter} from 'sentry/views/explore/replays/detail/console/messageFormatter';
 import {TimestampButton} from 'sentry/views/explore/replays/detail/timestampButton';
+
+import {MessageFormatter} from './messageFormatter';
 
 interface Props extends ReturnType<typeof useCrumbHandlers> {
   currentHoverTime: number | undefined;
@@ -90,10 +91,7 @@ export function ConsoleLogRow({
   );
 }
 
-const ConsoleLog = styled('div')<{
-  hasOccurred: boolean;
-  level: undefined | string;
-}>`
+const ConsoleLog = styled('div')<{hasOccurred: boolean; level: undefined | string}>`
   display: grid;
   grid-template-columns: 12px 1fr max-content;
   gap: ${p => p.theme.space.sm};
@@ -120,7 +118,7 @@ const ConsoleLog = styled('div')<{
   }
 `;
 
-const ICONS = {
+const ICONS: Record<string, ReactNode> = {
   [BreadcrumbLevelType.ERROR]: (
     <Tooltip title={BreadcrumbLevelType.ERROR}>
       <IconClose size="xs" variant="danger" />
@@ -144,7 +142,6 @@ const MediumFontSize = styled('span')`
 
 function ConsoleLevelIcon({level}: {level: string | undefined}) {
   return level && level in ICONS ? (
-    // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
     <MediumFontSize>{ICONS[level]}</MediumFontSize>
   ) : (
     <i />

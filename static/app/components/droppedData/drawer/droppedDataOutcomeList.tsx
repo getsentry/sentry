@@ -5,20 +5,17 @@ import {Button, LinkButton} from '@sentry/scraps/button';
 import {useDrawerContentContext} from '@sentry/scraps/drawer';
 import {Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {RevealOnHover} from '@sentry/scraps/revealOnHover';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
 import {Count} from 'sentry/components/count';
+import {formatDroppedShare} from 'sentry/components/droppedData/outcomes';
 import type {
+  AskSeerHandler,
   OutcomeSection,
   ReasonRow,
-} from 'sentry/components/droppedData/drawer/outcomeSections';
-import {
-  formatDroppedShare,
-  reasonDocsUrl,
-  reasonTitle,
-} from 'sentry/components/droppedData/outcomes';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
+} from 'sentry/components/droppedData/outcomeSections';
+import {reasonDocsUrl, reasonTitle} from 'sentry/components/droppedData/reasonInfo';
 import {t} from 'sentry/locale';
 
 const COLUMN_WIDTHS = {reason: '1fr', dropped: '96px', share: '88px', actions: '48px'};
@@ -31,7 +28,7 @@ function ReasonAskSeerButton({
   row,
   onAskSeer,
 }: {
-  onAskSeer: (row: ReasonRow) => void;
+  onAskSeer: AskSeerHandler;
   row: ReasonRow;
 }) {
   const {onClose: closeDroppedDataDrawer} = useDrawerContentContext();
@@ -67,35 +64,29 @@ function ReasonDocsLinkButton({href}: {href: string}) {
   );
 }
 
-function ReasonTableRow({
-  row,
-  onAskSeer,
-}: {
-  row: ReasonRow;
-  onAskSeer?: (row: ReasonRow) => void;
-}) {
+function ReasonTableRow({row, onAskSeer}: {row: ReasonRow; onAskSeer?: AskSeerHandler}) {
   return (
     <RevealOnHover>
       {props => (
-        <SimpleTable.Row {...props}>
-          <SimpleTable.RowCell padding="md xl" gap="sm">
+        <Table.Row {...props}>
+          <Table.RowCell padding="md xl" gap="sm">
             <Text size="md">{reasonTitle(row.reason)}</Text>
             <ReasonDocsLinkButton href={reasonDocsUrl(row.reason)} />
-          </SimpleTable.RowCell>
-          <SimpleTable.RowCell justify="end" padding="md xl">
+          </Table.RowCell>
+          <Table.RowCell justify="end" padding="md xl">
             <Text size="md" variant="muted" tabular>
               <Count value={row.events} />
             </Text>
-          </SimpleTable.RowCell>
-          <SimpleTable.RowCell justify="end" padding="md xl">
+          </Table.RowCell>
+          <Table.RowCell justify="end" padding="md xl">
             <Text size="md" variant="muted" tabular>
               {formatDroppedShare(row.shareRatio)}
             </Text>
-          </SimpleTable.RowCell>
-          <SimpleTable.RowCell justify="center" padding="0" overflow="visible">
+          </Table.RowCell>
+          <Table.RowCell justify="center" padding="0" overflow="visible">
             {onAskSeer && <ReasonAskSeerButton row={row} onAskSeer={onAskSeer} />}
-          </SimpleTable.RowCell>
-        </SimpleTable.Row>
+          </Table.RowCell>
+        </Table.Row>
       )}
     </RevealOnHover>
   );
@@ -114,24 +105,24 @@ function ReasonTable({
   onAskSeer,
 }: {
   reasons: ReasonRow[];
-  onAskSeer?: (row: ReasonRow) => void;
+  onAskSeer?: AskSeerHandler;
 }) {
   return (
-    <SimpleTable
+    <Table
       columns={TABLE_COLUMNS}
       header={
-        <SimpleTable.HeaderRow>
-          <SimpleTable.HeaderCell divider={false}>
+        <Table.HeaderRow>
+          <Table.HeaderCell divider={false}>
             <ColumnHeading>{t('Reason')}</ColumnHeading>
-          </SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell align="right" divider={false}>
+          </Table.HeaderCell>
+          <Table.HeaderCell align="right" divider={false}>
             <ColumnHeading>{t('Dropped')}</ColumnHeading>
-          </SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell align="right" divider={false}>
+          </Table.HeaderCell>
+          <Table.HeaderCell align="right" divider={false}>
             <ColumnHeading>{t('Share')}</ColumnHeading>
-          </SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell aria-label={t('Actions')} />
-        </SimpleTable.HeaderRow>
+          </Table.HeaderCell>
+          <Table.HeaderCell aria-label={t('Actions')} />
+        </Table.HeaderRow>
       }
     >
       {reasons.map(row => (
@@ -141,7 +132,7 @@ function ReasonTable({
           onAskSeer={onAskSeer}
         />
       ))}
-    </SimpleTable>
+    </Table>
   );
 }
 
@@ -150,7 +141,7 @@ function OutcomeSectionRow({
   onAskSeer,
 }: {
   section: OutcomeSection;
-  onAskSeer?: (row: ReasonRow) => void;
+  onAskSeer?: AskSeerHandler;
 }) {
   return (
     <Stack gap="md">
@@ -178,7 +169,7 @@ function OutcomeSectionRow({
 
 interface DroppedDataOutcomeListProps {
   sections: OutcomeSection[];
-  onAskSeer?: (row: ReasonRow) => void;
+  onAskSeer?: AskSeerHandler;
 }
 
 export function DroppedDataOutcomeList({

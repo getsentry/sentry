@@ -5,15 +5,13 @@ import type {
   LinkedDashboard,
 } from 'sentry/views/dashboards/types';
 import {DashboardFilterKeys, WidgetType} from 'sentry/views/dashboards/types';
-import {getLinkedDashboardUrl} from 'sentry/views/dashboards/utils/getLinkedDashboardUrl';
+
+import {getLinkedDashboardUrl} from './getLinkedDashboardUrl';
 
 describe('getLinkedDashboardUrl', () => {
   const organizationSlug = 'test-org';
 
-  const linkedDashboard: LinkedDashboard = {
-    dashboardId: '123',
-    field: 'browser.name',
-  };
+  const linkedDashboard: LinkedDashboard = {dashboardId: '123', field: 'browser.name'};
 
   it('returns undefined for invalid dashboard ID', () => {
     const result = getLinkedDashboardUrl({
@@ -154,9 +152,7 @@ describe('getLinkedDashboardUrl', () => {
       organizationSlug,
       field: 'browser.name',
       value: 'Chrome',
-      locationQuery: {
-        project: '1',
-      },
+      locationQuery: {project: '1'},
       projectIdOverride: '999',
     });
 
@@ -169,6 +165,22 @@ describe('getLinkedDashboardUrl', () => {
 
     expect(result).toBe(
       `/organizations/test-org/dashboard/123/?${DashboardFilterKeys.GLOBAL_FILTER}=${encodeURIComponent(JSON.stringify(expectedFilter))}&project=999`
+    );
+  });
+
+  it('scopes a linked project by page filter instead of a global filter', () => {
+    const result = getLinkedDashboardUrl({
+      linkedDashboard: {dashboardId: '123', field: 'project'},
+      organizationSlug,
+      field: 'project',
+      value: 'backend',
+      widgetType: WidgetType.ERRORS,
+      locationQuery: {project: '-1', statsPeriod: '7d'},
+      projectIdOverride: '42',
+    });
+
+    expect(result).toBe(
+      '/organizations/test-org/dashboard/123/?project=42&statsPeriod=7d'
     );
   });
 

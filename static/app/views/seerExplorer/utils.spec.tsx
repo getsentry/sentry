@@ -9,14 +9,14 @@ import {
   waitFor,
 } from 'sentry-test/reactTestingLibrary';
 
-import type {SeerExplorerRunId} from 'sentry/views/seerExplorer/types';
+import type {SeerExplorerRunId} from './types';
 import {
   parseRunIdParam,
   SeerExplorerDeepLinkParamProvider,
   TOOL_FORMATTERS,
   useSeerExplorerDeepLink,
   useSyncSeerExplorerRunIdToUrl,
-} from 'sentry/views/seerExplorer/utils';
+} from './utils';
 
 // URL construction moved to `links.tsx`; its specs (including the metrics query encoding these two
 // cases used to cover) live in `links.spec.tsx`.
@@ -64,11 +64,17 @@ describe('parseRunIdParam', () => {
     expect(parseRunIdParam(uuid)).toBe(uuid);
   });
 
-  it('rejects values that are neither numeric nor a UUID', () => {
+  it('accepts a harness conversation ID as a string', () => {
+    expect(parseRunIdParam('conv_4fT9kQ2xLmP8rZ1a')).toBe('conv_4fT9kQ2xLmP8rZ1a');
+  });
+
+  it('rejects values that are not a run or conversation ID', () => {
     expect(parseRunIdParam('../../foo')).toBeNull();
     expect(parseRunIdParam('not-a-uuid')).toBeNull();
     expect(parseRunIdParam('')).toBeNull();
     expect(parseRunIdParam('12.5')).toBeNull();
+    expect(parseRunIdParam('conv_')).toBeNull();
+    expect(parseRunIdParam('conv_../../foo')).toBeNull();
   });
 });
 

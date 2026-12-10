@@ -10,7 +10,6 @@ from sentry.issues.status_change_consumer import bulk_get_groups_from_fingerprin
 from sentry.models.activity import Activity
 from sentry.models.group import Group, GroupStatus
 from sentry.models.grouphistory import GroupHistory, GroupHistoryStatus
-from sentry.models.groupinbox import GroupInbox, GroupInboxReason
 from sentry.models.groupopenperiod import get_latest_open_period
 from sentry.models.groupopenperiodactivity import GroupOpenPeriodActivity, OpenPeriodActivityType
 from sentry.testutils.pytest.fixtures import django_db_all
@@ -47,8 +46,7 @@ class StatusChangeProcessMessageTest(IssueOccurrenceTestBase):
     def setUp(self) -> None:
         super().setUp()
         message = get_test_message(self.project.id)
-        with self.feature("organizations:profile-file-io-main-thread-ingest"):
-            result = _process_message(message)
+        result = _process_message(message)
         assert result is not None
 
         self.occurrence = result[0]
@@ -63,7 +61,6 @@ class StatusChangeProcessMessageTest(IssueOccurrenceTestBase):
         group_history_status: int,
         activity_type: ActivityType,
         priority: int | None = None,
-        group_inbox_reason: GroupInboxReason | None = None,
     ) -> None:
         self.group.refresh_from_db()
         assert self.group.status == status
@@ -77,13 +74,6 @@ class StatusChangeProcessMessageTest(IssueOccurrenceTestBase):
             assert Activity.objects.filter(
                 group_id=self.group.id, type=ActivityType.SET_PRIORITY.value
             ).exists()
-
-        if group_inbox_reason:
-            assert GroupInbox.objects.filter(
-                group=self.group, reason=group_inbox_reason.value
-            ).exists()
-        else:
-            assert not GroupInbox.objects.filter(group=self.group).exists()
 
     @django_db_all
     @patch("sentry.issues.status_change_consumer.kick_off_status_syncs")
@@ -101,7 +91,6 @@ class StatusChangeProcessMessageTest(IssueOccurrenceTestBase):
             None,
             GroupHistoryStatus.RESOLVED,
             ActivityType.SET_RESOLVED,
-            group_inbox_reason=None,
         )
 
         mock_kick_off_status_syncs.apply_async.assert_called_once_with(
@@ -109,11 +98,8 @@ class StatusChangeProcessMessageTest(IssueOccurrenceTestBase):
         )
 
     @patch("sentry.issues.status_change_consumer.kick_off_status_syncs")
-    @patch(
-        "sentry.workflow_engine.models.incident_groupopenperiod.update_incident_based_on_open_period_status_change"
-    )  # rollout code that is independently tested
     def test_valid_payload_resolved_open_period_activity(
-        self, mock_update_igop: MagicMock, mock_kick_off_status_syncs: MagicMock
+        self, mock_kick_off_status_syncs: MagicMock
     ) -> None:
         self.group.type = MetricIssue.type_id
         self.group.save()
@@ -133,7 +119,6 @@ class StatusChangeProcessMessageTest(IssueOccurrenceTestBase):
             None,
             GroupHistoryStatus.RESOLVED,
             ActivityType.SET_RESOLVED,
-            group_inbox_reason=None,
         )
 
         mock_kick_off_status_syncs.apply_async.assert_called_once_with(
@@ -168,7 +153,6 @@ class StatusChangeProcessMessageTest(IssueOccurrenceTestBase):
             GroupSubStatus.FOREVER,
             GroupHistoryStatus.ARCHIVED_FOREVER,
             ActivityType.SET_IGNORED,
-            group_inbox_reason=None,
         )
 
         mock_kick_off_status_syncs.apply_async.assert_called_once_with(
@@ -203,7 +187,6 @@ class StatusChangeProcessMessageTest(IssueOccurrenceTestBase):
             GroupHistoryStatus.ESCALATING,
             ActivityType.SET_ESCALATING,
             PriorityLevel.HIGH,
-            group_inbox_reason=GroupInboxReason.ESCALATING,
         )
 
         mock_kick_off_status_syncs.apply_async.assert_called_once_with(
@@ -238,7 +221,6 @@ class StatusChangeProcessMessageTest(IssueOccurrenceTestBase):
             GroupHistoryStatus.ONGOING,
             ActivityType.AUTO_SET_ONGOING,
             PriorityLevel.MEDIUM,
-            group_inbox_reason=GroupInboxReason.ONGOING,
         )
 
 
@@ -247,8 +229,7 @@ class StatusChangeBulkGetGroupsFromFingerprintsTest(IssueOccurrenceTestBase):
     def setUp(self) -> None:
         super().setUp()
         message = get_test_message(self.project.id)
-        with self.feature("organizations:profile-file-io-main-thread-ingest"):
-            result = _process_message(message)
+        result = _process_message(message)
         assert result is not None
 
         occurrence = result[0]
@@ -269,8 +250,7 @@ class StatusChangeBulkGetGroupsFromFingerprintsTest(IssueOccurrenceTestBase):
         # set up second project and occurrence
         project2 = self.create_project(organization=self.organization)
         message = get_test_message(project2.id, fingerprint="new-fingerprint")
-        with self.feature("organizations:profile-file-io-main-thread-ingest"):
-            result = _process_message(message)
+        result = _process_message(message)
         assert result is not None
         occurrence2 = result[0]
         assert occurrence2 is not None
@@ -294,8 +274,7 @@ class StatusChangeBulkGetGroupsFromFingerprintsTest(IssueOccurrenceTestBase):
         # set up second project and occurrence
         project2 = self.create_project(organization=self.organization)
         message = get_test_message(project2.id, fingerprint="new-fingerprint")
-        with self.feature("organizations:profile-file-io-main-thread-ingest"):
-            result = _process_message(message)
+        result = _process_message(message)
         assert result is not None
         occurrence2 = result[0]
         assert occurrence2 is not None
@@ -319,8 +298,7 @@ class StatusChangeBulkGetGroupsFromFingerprintsTest(IssueOccurrenceTestBase):
         # fingerprint as the occurrence from the first project.
         project2 = self.create_project(organization=self.organization)
         message = get_test_message(project2.id)
-        with self.feature("organizations:profile-file-io-main-thread-ingest"):
-            result = _process_message(message)
+        result = _process_message(message)
         assert result is not None
         occurrence2 = result[0]
         assert occurrence2 is not None
@@ -344,8 +322,7 @@ class StatusChangeBulkGetGroupsFromFingerprintsTest(IssueOccurrenceTestBase):
 
     def test_bulk_get_single_project_multiple_hash(self) -> None:
         message = get_test_message(self.project.id, fingerprint=["new-fingerprint"])
-        with self.feature("organizations:profile-file-io-main-thread-ingest"):
-            result = _process_message(message)
+        result = _process_message(message)
         assert result is not None
 
         other_occurrence = result[0]

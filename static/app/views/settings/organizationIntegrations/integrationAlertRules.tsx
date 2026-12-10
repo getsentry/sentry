@@ -9,9 +9,9 @@ import {PanelBody} from 'sentry/components/panels/panelBody';
 import {PanelHeader} from 'sentry/components/panels/panelHeader';
 import {PanelItem} from 'sentry/components/panels/panelItem';
 import {t} from 'sentry/locale';
+import {makeAutomationCreatePathname} from 'sentry/utils/url/automationPathnames';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
-import {makeAlertsPathname} from 'sentry/views/alerts/pathnames';
 
 export function IntegrationAlertRules() {
   const organization = useOrganization();
@@ -29,10 +29,10 @@ export function IntegrationAlertRules() {
           <ProjectItem key={project.slug}>
             <ProjectBadge project={project} avatarSize={16} />
             <LinkButton
-              to={makeAlertsPathname({
-                path: `/${project.slug}/wizard/`,
-                organization,
-              })}
+              to={{
+                pathname: makeAutomationCreatePathname(organization.slug),
+                query: {project: project.id},
+              }}
               size="xs"
             >
               {t('Add Alert Rule')}

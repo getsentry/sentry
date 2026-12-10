@@ -1,7 +1,6 @@
-import qs from 'query-string';
-
 import {Expression} from 'sentry/components/arithmeticBuilder/expression';
 import {isTokenFunction} from 'sentry/components/arithmeticBuilder/token';
+import type {QuerySpeed} from 'sentry/components/querySpeedMenu';
 import {MutableSearch} from 'sentry/components/searchSyntax/mutableSearch';
 import type {PageFilters} from 'sentry/types/core';
 import type {Organization} from 'sentry/types/organization';
@@ -9,6 +8,8 @@ import {defined} from 'sentry/utils/defined';
 import type {EventsMetaType, MetaType} from 'sentry/utils/discover/eventView';
 import {
   DurationUnit,
+  FractionUnit,
+  parseFunction,
   RateUnit,
   SizeUnit,
   stripEquationPrefix,
@@ -17,27 +18,30 @@ import {
 } from 'sentry/utils/discover/fields';
 import {decodeSorts} from 'sentry/utils/queryString';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
-import type {
-  RawVisualize,
-  SavedQuery,
-} from 'sentry/views/explore/hooks/useGetSavedQueries';
-import {isRawVisualize} from 'sentry/views/explore/hooks/useGetSavedQueries';
-import {DEFAULT_YAXIS_BY_TYPE, NONE_UNIT} from 'sentry/views/explore/metrics/constants';
+import * as qs from 'sentry/utils/url/qs';
+import {resolveStoredTraceMetric} from 'sentry/views/dashboards/widgetBuilder/utils/buildTraceMetricAggregate';
+import type {SavedQuery} from 'sentry/views/explore/hooks/useGetSavedQueries';
+import {isGroupBy, type GroupBy} from 'sentry/views/explore/queryParams/groupBy';
+import {
+  parseVisualize,
+  VisualizeFunction,
+} from 'sentry/views/explore/queryParams/visualize';
+
+import {DEFAULT_YAXIS_BY_TYPE, NONE_UNIT} from './constants';
 import {
   defaultMetricQuery,
   encodeMetricQueryParams,
   type TraceMetric,
   type BaseMetricQuery,
-} from 'sentry/views/explore/metrics/metricQuery';
-import {normalizeFunctionToken} from 'sentry/views/explore/metrics/parseAggregateExpression';
-import {parseMetricAggregate} from 'sentry/views/explore/metrics/parseMetricsAggregate';
+} from './metricQuery';
+import {normalizeFunctionToken} from './parseAggregateExpression';
+import {parseMetricAggregate} from './parseMetricsAggregate';
 import {
   isTraceMetricTypeValue,
   TraceMetricKnownFieldKey,
   type SampleTableColumnKey,
-} from 'sentry/views/explore/metrics/types';
-import {isGroupBy, type GroupBy} from 'sentry/views/explore/queryParams/groupBy';
-import {Visualize, VisualizeFunction} from 'sentry/views/explore/queryParams/visualize';
+} from './types';
+import {findVirtualTraceMetric} from './virtualMetrics';
 
 export function makeMetricsPathname({
   organizationSlug,
@@ -51,7 +55,7 @@ export function makeMetricsPathname({
 
 export function createTraceMetricEventsFilter(traceMetrics: TraceMetric[]): string {
   const search = new MutableSearch('');
-  traceMetrics.forEach((traceMetric, index) => {
+  traceMetrics.map(resolveStoredTraceMetric).forEach((traceMetric, index) => {
     // Open the parentheses around this tracemetric filter
     search.addOp('(');
 
@@ -89,11 +93,13 @@ export function createTraceMetricEventsFilter(traceMetrics: TraceMetric[]): stri
  * This filter is used to narrow down attribute keys to only those that co-occur
  * with the specified metric.
  */
-export function createTraceMetricFilter(traceMetric: TraceMetric): string | undefined {
-  return traceMetric.name
+export function createTraceMetricFilter(
+  traceMetric: TraceMetric | undefined
+): string | undefined {
+  return traceMetric?.name
     ? MutableSearch.fromQueryObject({
-        [`sentry._internal.cooccuring.name.${traceMetric.name}`]: ['true'],
-        [`sentry._internal.cooccuring.type.${traceMetric.type}`]: ['true'],
+        [`sentry._internal.cooccuring.name.${resolveStoredTraceMetric(traceMetric).name}`]:
+          ['true'],
       }).formatString()
     : undefined;
 }
@@ -135,13 +141,8 @@ export function parseTraceMetricFromQuery(query: string): {
   };
 }
 
-export function hasDisplayMetricUnit(
-  hasMetricUnitsUI: boolean,
-  metricUnit?: string | null
-): metricUnit is string {
-  return (
-    hasMetricUnitsUI && !!metricUnit && metricUnit !== '-' && metricUnit !== NONE_UNIT
-  );
+export function hasDisplayMetricUnit(metricUnit?: string | null): metricUnit is string {
+  return !!metricUnit && metricUnit !== '-' && metricUnit !== NONE_UNIT;
 }
 
 export function makeMetricSelectValue(metric: TraceMetric): string {
@@ -169,6 +170,7 @@ type BaseGetMetricsUrlParams = {
   id?: number;
   interval?: string;
   metricQueries?: BaseMetricQuery[];
+  queryPriority?: QuerySpeed;
   referrer?: string;
   selection?: PageFilters;
   title?: string;
@@ -186,6 +188,7 @@ export function getMetricsUrl({
   metricQueries,
   id,
   interval,
+  queryPriority,
   referrer,
   title,
 }: BaseGetMetricsUrlParams & {organization: Organization | string}) {
@@ -203,6 +206,7 @@ export function getMetricsUrl({
     metric: metricQueries?.map(metricQuery => encodeMetricQueryParams(metricQuery)),
     id,
     interval,
+    queryPriority,
     referrer,
     title,
   };
@@ -225,9 +229,7 @@ export function getMetricsUrlFromSavedQueryUrl({
     const defaultQuery = defaultMetricQuery();
 
     const visualizes =
-      queryItem.aggregateField
-        ?.filter<RawVisualize>(isRawVisualize)
-        .flatMap(vis => Visualize.fromJSON(vis)) || [];
+      queryItem.aggregateField?.flatMap(field => parseVisualize(field)) || [];
 
     const groupBys = queryItem.aggregateField?.filter<GroupBy>(isGroupBy) || [];
 
@@ -298,11 +300,13 @@ export function makeMetricsAggregate({
   traceMetric: TraceMetric;
   attribute?: string;
 }) {
+  // A virtual metric reads its attribute off the stored metric it lives on.
+  const metric = resolveStoredTraceMetric(traceMetric);
   const args = [
-    attribute ?? 'value', // hard coded to `value` for now, but can be other attributes
-    traceMetric.name,
-    traceMetric.type,
-    traceMetric.unit ?? NONE_UNIT,
+    attribute ?? findVirtualTraceMetric(traceMetric)?.attribute ?? 'value',
+    metric.name,
+    metric.type,
+    metric.unit ?? NONE_UNIT,
   ];
   return `${aggregate}(${args.join(',')})`;
 }
@@ -338,10 +342,7 @@ export function updateVisualizeYAxis(
   traceMetric: TraceMetric
 ): VisualizeFunction {
   return visualize.replace({
-    yAxis: makeMetricsAggregate({
-      aggregate,
-      traceMetric,
-    }),
+    yAxis: makeMetricsAggregate({aggregate, traceMetric}),
     chartType: undefined,
   });
 }
@@ -356,7 +357,7 @@ export function isCompleteTraceMetric(traceMetric: TraceMetric): boolean {
 
 const DURATION_UNIT_VALUES = new Set<string>(Object.values(DurationUnit));
 const SIZE_UNIT_VALUES = new Set<string>(Object.values(SizeUnit));
-const PERCENTAGE_UNIT_VALUES = new Set<string>(['ratio', 'percent']);
+const FRACTION_UNIT_VALUES = new Set<string>(Object.values(FractionUnit));
 
 /**
  * Maps a metric unit (from TraceMetric.unit) to the ColumnType and
@@ -379,7 +380,7 @@ export function mapMetricUnitToFieldType(metricUnit: string | null | undefined):
   if (SIZE_UNIT_VALUES.has(metricUnit)) {
     return {fieldType: 'size', unit: metricUnit};
   }
-  if (PERCENTAGE_UNIT_VALUES.has(metricUnit)) {
+  if (FRACTION_UNIT_VALUES.has(metricUnit)) {
     return {fieldType: 'percentage', unit: metricUnit};
   }
   return {fieldType: 'number', unit: undefined};
@@ -395,10 +396,32 @@ export function getEquationMetricsTotalFilter(equation: string) {
     .filter(isTokenFunction)
     .map(token => normalizeFunctionToken(token).plainAggregate);
 
-  const traceMetricsUsed = aggregatesUsed.map(aggregate => {
-    const {traceMetric} = parseMetricAggregate(aggregate);
-    return traceMetric;
-  });
+  return getAggregatesMetricsTotalFilter(aggregatesUsed);
+}
 
-  return createTraceMetricEventsFilter(traceMetricsUsed);
+export function getAggregatesMetricsTotalFilter(aggregates: string[]) {
+  const filters = aggregates
+    .map(aggregate => {
+      const traceMetric = resolveStoredTraceMetric(
+        parseMetricAggregate(aggregate).traceMetric
+      );
+      if (!traceMetric.name || !traceMetric.type) {
+        return null;
+      }
+
+      // The backend reads a '-' unit in an aggregate as any unit, so the total must not filter by unit.
+      if (parseFunction(aggregate)?.arguments.at(-1) === '-') {
+        const search = new MutableSearch('');
+        search.addOp('(');
+        search.addFilterValue('metric.name', traceMetric.name);
+        search.addFilterValue('metric.type', traceMetric.type);
+        search.addOp(')');
+        return search.toString();
+      }
+
+      return createTraceMetricEventsFilter([traceMetric]);
+    })
+    .filter(defined);
+
+  return [...new Set(filters)].join(' OR ');
 }

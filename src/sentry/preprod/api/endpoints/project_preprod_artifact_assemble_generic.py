@@ -2,10 +2,10 @@ from __future__ import annotations
 
 import logging
 from enum import Enum
-from typing import Any
+from typing import Any, cast
 
 import jsonschema
-import orjson
+import meteorjson as orjson
 from rest_framework.request import Request
 from rest_framework.response import Response
 from sentry_sdk import traces
@@ -117,7 +117,7 @@ class ProjectPreprodArtifactAssembleGenericEndpoint(ProjectEndpoint):
             if error_message:
                 return Response({"error": error_message}, status=400)
 
-            checksum = data.get("checksum")
+            checksum = cast(str, data.get("checksum"))
             chunks = data.get("chunks", [])
 
             # Check if all requested chunks have been uploaded

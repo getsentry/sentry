@@ -1,36 +1,39 @@
 import {useTheme} from '@emotion/react';
+import {useQueryState} from 'nuqs';
 
-import {getInterval, getSeriesSelection} from 'sentry/components/charts/utils';
+import {getInterval} from 'sentry/components/charts/utils';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {parseFunction} from 'sentry/utils/discover/fields';
-import {decodeScalar} from 'sentry/utils/queryString';
-import {useFetchSpanTimeSeries} from 'sentry/utils/timeSeries/useFetchEventsTimeSeries';
+import {DiscoverDatasets} from 'sentry/utils/discover/types';
+import {
+  useFetchEventsTimeSeries,
+  useFetchSpanTimeSeries,
+} from 'sentry/utils/timeSeries/useFetchEventsTimeSeries';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
+import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
+import {parseAsStringArray} from 'sentry/utils/url/parseAsStringArray';
 import {useReleaseStats} from 'sentry/utils/useReleaseStats';
+import {formatTraceMetricsFunction} from 'sentry/views/dashboards/datasetConfig/formatTraceMetricsFunction';
+import {webVitalP75Field} from 'sentry/views/dashboards/utils/webVitalTraceMetricFields';
 import {Line} from 'sentry/views/dashboards/widgets/timeSeriesWidget/plottables/line';
 import {TimeSeriesWidgetVisualization} from 'sentry/views/dashboards/widgets/timeSeriesWidget/timeSeriesWidgetVisualization';
+import type {WebVitals} from 'sentry/views/insights/browser/webVitals/types';
+import {useWebVitalsDataset} from 'sentry/views/insights/browser/webVitals/utils/useWebVitalsDataset';
 import {useSpans} from 'sentry/views/insights/common/queries/useDiscover';
-import type {SpanProperty} from 'sentry/views/insights/types';
 import {SpanFields} from 'sentry/views/insights/types';
 import {
   filterToColor,
   type SpanOperationBreakdownFilter,
 } from 'sentry/views/performance/transactionSummary/filter';
-import {transformData} from 'sentry/views/performance/transactionSummary/transactionOverview/durationPercentileChart/utils';
-import {EAPWidgetType} from 'sentry/views/performance/transactionSummary/transactionOverview/eapWidgetTypes';
 import {EAP_WEB_VITALS} from 'sentry/views/performance/transactionSummary/transactionVitals/constants';
 
 import {Chart as DurationPercentileChart} from './durationPercentileChart/chart';
+import {transformData} from './durationPercentileChart/utils';
+import {EAPWidgetType} from './eapWidgetTypes';
 
 const REFERRER = 'transaction-summary-charts-widget';
 
-type Options = {
-  query: string;
-  selectedWidget: EAPWidgetType;
-  transactionName: string;
-};
+type Options = {query: string; selectedWidget: EAPWidgetType; transactionName: string};
 
 /**
  * Returns the representative visualization for the selected widget. Handles data fetching, error handling, and loading states.
@@ -76,6 +79,23 @@ export function useWidgetChartVisualization({
   return <TimeSeriesWidgetVisualization.LoadingPlaceholder />;
 }
 
+function useUrlLegendSelection() {
+  const [unselectedSeries, setUnselectedSeries] = useQueryState(
+    'unselectedSeries',
+    parseAsStringArray
+  );
+  const legendSelection = Object.fromEntries(
+    unselectedSeries.map(series => [series, false])
+  );
+  const onLegendSelectionChange = (selected: Record<string, boolean>) => {
+    setUnselectedSeries(
+      Object.keys(selected).filter(key => !selected[key]),
+      {history: 'push'}
+    );
+  };
+  return {legendSelection, onLegendSelectionChange};
+}
+
 type DurationBreakdownVisualizationOptions = {
   enabled: boolean;
   query: string;
@@ -87,18 +107,13 @@ function useDurationBreakdownVisualization({
   transactionName,
   query,
 }: DurationBreakdownVisualizationOptions) {
-  const location = useLocation();
-  const navigate = useNavigate();
-  const spanCategoryUrlParam = decodeScalar(location.query?.[SpanFields.SPAN_CATEGORY]);
+  const [spanCategoryUrlParam] = useQueryState(SpanFields.SPAN_CATEGORY, parseAsScalar);
+  const {legendSelection, onLegendSelectionChange} = useUrlLegendSelection();
   const {selection} = usePageFilters();
-  const legendSelection = getSeriesSelection(location);
 
   const {releases: releasesWithDate} = useReleaseStats(selection);
   const releases =
-    releasesWithDate?.map(({date, version}) => ({
-      timestamp: date,
-      version,
-    })) ?? [];
+    releasesWithDate?.map(({date, version}) => ({timestamp: date, version})) ?? [];
 
   const newQuery = new MutableSearch(query);
   newQuery.addFilterValue('transaction', transactionName);
@@ -151,16 +166,7 @@ function useDurationBreakdownVisualization({
       releases={releases}
       showReleaseAs="bubble"
       legendSelection={legendSelection}
-      onLegendSelectionChange={selected => {
-        const unselected = Object.keys(selected).filter(key => !selected[key]);
-        navigate({
-          ...location,
-          query: {
-            ...location.query,
-            unselectedSeries: unselected,
-          },
-        });
-      }}
+      onLegendSelectionChange={onLegendSelectionChange}
     />
   );
 }
@@ -176,11 +182,10 @@ function useDurationPercentilesVisualization({
   transactionName,
   query,
 }: DurationPercentilesVisualizationOptions) {
-  const location = useLocation();
   const {selection} = usePageFilters();
   const theme = useTheme();
 
-  const spanCategoryUrlParam = decodeScalar(location.query?.[SpanFields.SPAN_CATEGORY]);
+  const [spanCategoryUrlParam] = useQueryState(SpanFields.SPAN_CATEGORY, parseAsScalar);
 
   const newQuery = new MutableSearch(query);
   newQuery.addFilterValue('transaction', transactionName);
@@ -212,7 +217,7 @@ function useDurationPercentilesVisualization({
   }
 
   const colors = () =>
-    spanCategoryUrlParam === undefined
+    spanCategoryUrlParam === null
       ? theme.chart.getColorPalette(1)
       : [filterToColor(spanCategoryUrlParam as SpanOperationBreakdownFilter, theme)];
 
@@ -235,29 +240,33 @@ function useWebVitalsVisualization({
   transactionName,
   query,
 }: WebVitalsVisualizationOptions) {
-  const location = useLocation();
-  const navigate = useNavigate();
+  const {legendSelection, onLegendSelectionChange} = useUrlLegendSelection();
   const {selection} = usePageFilters();
-  const legendSelection = getSeriesSelection(location);
+  const dataset = useWebVitalsDataset();
+  const isMetrics = dataset === DiscoverDatasets.TRACEMETRICS;
 
   const {releases: releasesWithDate} = useReleaseStats(selection);
   const releases =
-    releasesWithDate?.map(({date, version}) => ({
-      timestamp: date,
-      version,
-    })) ?? [];
+    releasesWithDate?.map(({date, version}) => ({timestamp: date, version})) ?? [];
 
   const newQuery = new MutableSearch(query);
   newQuery.addFilterValue('transaction', transactionName);
-  newQuery.addFilterValue('is_transaction', '1');
+  if (!isMetrics) {
+    newQuery.addFilterValue('is_transaction', '1');
+  }
 
   const {
-    data: spanSeriesData,
-    isPending: isSpanSeriesPending,
-    isError: isSpanSeriesError,
-  } = useFetchSpanTimeSeries(
+    data: seriesData,
+    isPending: isSeriesPending,
+    isError: isSeriesError,
+  } = useFetchEventsTimeSeries(
+    dataset,
     {
-      yAxis: EAP_WEB_VITALS.map(vital => `p75(${vital})` as SpanProperty),
+      yAxis: EAP_WEB_VITALS.map(vital =>
+        isMetrics
+          ? webVitalP75Field(vital.replace('measurements.', '') as WebVitals)
+          : `p75(${vital})`
+      ),
       query: newQuery,
       interval: getInterval(selection.datetime, 'high'),
       enabled,
@@ -269,14 +278,16 @@ function useWebVitalsVisualization({
     return null;
   }
 
-  if (isSpanSeriesPending || isSpanSeriesError) {
+  if (isSeriesPending || isSeriesError) {
     return <TimeSeriesWidgetVisualization.LoadingPlaceholder />;
   }
 
   const plottables =
-    spanSeriesData?.timeSeries.map(series => {
-      return new Line(series);
-    }) ?? [];
+    seriesData?.timeSeries.map(series =>
+      isMetrics
+        ? new Line(series, {alias: formatTraceMetricsFunction(series.yAxis)})
+        : new Line(series)
+    ) ?? [];
 
   return (
     <TimeSeriesWidgetVisualization
@@ -284,16 +295,7 @@ function useWebVitalsVisualization({
       releases={releases}
       showReleaseAs="bubble"
       legendSelection={legendSelection}
-      onLegendSelectionChange={selected => {
-        const unselected = Object.keys(selected).filter(key => !selected[key]);
-        navigate({
-          ...location,
-          query: {
-            ...location.query,
-            unselectedSeries: unselected,
-          },
-        });
-      }}
+      onLegendSelectionChange={onLegendSelectionChange}
     />
   );
 }

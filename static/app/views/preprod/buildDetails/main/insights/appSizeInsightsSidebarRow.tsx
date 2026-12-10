@@ -16,12 +16,6 @@ import {trackAnalytics} from 'sentry/utils/analytics';
 import {formatBytesBase10} from 'sentry/utils/bytes/formatBytesBase10';
 import {formatPercentage} from 'sentry/utils/number/formatPercentage';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {openAlternativeIconsInsightModal} from 'sentry/views/preprod/buildDetails/main/insights/alternativeIconsInsightInfoModal';
-import {InsightTimedOutWarning} from 'sentry/views/preprod/buildDetails/main/insights/insightTimedOutWarning';
-import {openMainBinaryExportedSymbolsModal} from 'sentry/views/preprod/buildDetails/main/insights/mainBinaryExportedSymbolsModal';
-import {openMinifyLocalizedStringsModal} from 'sentry/views/preprod/buildDetails/main/insights/minifyLocalizedStringsModal';
-import {openOptimizeImagesModal} from 'sentry/views/preprod/buildDetails/main/insights/optimizeImagesModal';
-import {openStripDebugSymbolsModal} from 'sentry/views/preprod/buildDetails/main/insights/stripDebugSymbolsModal';
 import type {
   FileSavingsResultGroup,
   OptimizableImageFile,
@@ -31,6 +25,13 @@ import type {
   ProcessedInsight,
   ProcessedInsightFile,
 } from 'sentry/views/preprod/utils/insightProcessing';
+
+import {openAlternativeIconsInsightModal} from './alternativeIconsInsightInfoModal';
+import {InsightTimedOutWarning} from './insightTimedOutWarning';
+import {openMainBinaryExportedSymbolsModal} from './mainBinaryExportedSymbolsModal';
+import {openMinifyLocalizedStringsModal} from './minifyLocalizedStringsModal';
+import {openOptimizeImagesModal} from './optimizeImagesModal';
+import {openStripDebugSymbolsModal} from './stripDebugSymbolsModal';
 
 export function formatUpside(percentage: number): string {
   // percentage is between 0 and 1.
@@ -132,7 +133,7 @@ export function AppSizeInsightsSidebarRow({
   };
 
   return (
-    <Stack border="muted" radius="md" padding="xl" gap="md">
+    <Stack borderColor="secondary" radius="md" padding="xl" gap="md">
       <Flex align="start" justify="between">
         <Flex align="center" gap="xs">
           <Text variant="primary" size="md" bold>
@@ -168,7 +169,7 @@ export function AppSizeInsightsSidebarRow({
           <Button
             size="sm"
             onClick={handleToggleExpanded}
-            style={{marginBottom: isExpanded ? '16px' : '0'}}
+            style={{marginBottom: isExpanded ? theme.space.xl : '0'}}
             icon={
               <IconChevron
                 style={{

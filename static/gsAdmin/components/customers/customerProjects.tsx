@@ -5,13 +5,12 @@ import {PlatformIcon} from 'platformicons';
 import {LinkButton} from '@sentry/scraps/button';
 import {Flex} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
+import {Table} from '@sentry/scraps/table';
 
 import {ResultGrid} from 'sentry/components/resultGrid';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 
-type Props = {
-  orgId: string;
-};
+type Props = {orgId: string};
 
 export function CustomerProjects({orgId}: Props) {
   return (
@@ -26,19 +25,13 @@ export function CustomerProjects({orgId}: Props) {
       useQueryString={false}
       hasSearch
       columns={[
-        <th key="name">Project</th>,
-        <th key="status" style={{width: 150, textAlign: 'center'}}>
-          Status
-        </th>,
-        <th key="events" style={{width: 120, textAlign: 'center'}}>
-          Events (30d)
-        </th>,
-        <th key="created" style={{width: 150, textAlign: 'right'}}>
-          Created
-        </th>,
+        {key: 'name', label: 'Project'},
+        {key: 'status', label: 'Status', width: 150, align: 'center'},
+        {key: 'events', label: 'Events (30d)', width: 120, align: 'center'},
+        {key: 'created', label: 'Created', width: 150, align: 'right'},
       ]}
       columnsForRow={(row: any) => [
-        <td key="name">
+        <Table.RowCell key="name">
           <Flex align="center" gap="md">
             <PlatformIcon size={16} platform={row.platform ?? 'other'} />
             <LinkButton
@@ -53,16 +46,16 @@ export function CustomerProjects({orgId}: Props) {
               {row.slug}
             </Link>
           </Flex>
-        </td>,
-        <td key="status" style={{textAlign: 'center'}}>
+        </Table.RowCell>,
+        <Table.RowCell key="status" justify="center">
           {row.status}
-        </td>,
-        <td key="events" style={{textAlign: 'center'}}>
+        </Table.RowCell>,
+        <Table.RowCell key="events" justify="center">
           {row.stats.reduce((a: number, b: any) => a + b[1], 0).toLocaleString()}
-        </td>,
-        <td key="created" style={{textAlign: 'right'}}>
+        </Table.RowCell>,
+        <Table.RowCell key="created" justify="end">
           {moment(row.dateCreated).fromNow()}
-        </td>,
+        </Table.RowCell>,
       ]}
     />
   );

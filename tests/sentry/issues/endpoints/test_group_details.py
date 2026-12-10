@@ -2,6 +2,7 @@ from datetime import timedelta
 from unittest import mock
 
 from django.core.cache import cache
+from django.db import IntegrityError
 from django.test import override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -31,7 +32,7 @@ from sentry.models.environment import Environment
 from sentry.models.group import Group, GroupStatus
 from sentry.models.groupassignee import GroupAssignee
 from sentry.models.groupbookmark import GroupBookmark
-from sentry.models.grouphash import GroupHash
+from sentry.models.grouphash import GroupHash, GroupHashQuerySet
 from sentry.models.groupresolution import GroupResolution
 from sentry.models.groupseen import GroupSeen
 from sentry.models.groupsnooze import GroupSnooze
@@ -43,7 +44,10 @@ from sentry.seer import agent_token
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import APITestCase, SnubaTestCase
 from sentry.testutils.helpers.action_log import action_log_activity_enabled, capture_action_log
-from sentry.testutils.helpers.analytics import assert_any_analytics_event
+from sentry.testutils.helpers.analytics import (
+    assert_any_analytics_event,
+    assert_not_analytics_event,
+)
 from sentry.testutils.helpers.datetime import freeze_time
 from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.helpers.options import override_options
@@ -107,8 +111,10 @@ class GroupDetailsTest(APITestCase, SnubaTestCase):
         self.login_as(user=self.user)
 
         event = self.store_event(data={"release": "1.0"}, project_id=self.project.id)
+        assert event.group is not None
 
         group = event.group
+        assert group is not None
 
         url = f"/api/0/organizations/{group.organization.slug}/issues/{group.qualified_short_id}/"
 
@@ -121,8 +127,10 @@ class GroupDetailsTest(APITestCase, SnubaTestCase):
     def test_no_releases(self) -> None:
         self.login_as(user=self.user)
         event = self.store_event(data={}, project_id=self.project.id)
+        assert event.group is not None
 
         group = event.group
+        assert group is not None
 
         url = f"/api/0/organizations/{group.organization.slug}/issues/{group.qualified_short_id}/"
 
@@ -172,7 +180,7 @@ class GroupDetailsTest(APITestCase, SnubaTestCase):
     @action_log_activity_enabled()
     def test_group_action_log_comment_is_addressable(self) -> None:
         self.login_as(user=self.user)
-        group = self.create_group()
+        group = self.create_group(status=GroupStatus.UNRESOLVED, substatus=GroupSubStatus.ONGOING)
 
         comments_url = f"/api/0/issues/{group.id}/comments/"
         response = self.client.post(comments_url, format="json", data={"text": "original"})
@@ -181,8 +189,7 @@ class GroupDetailsTest(APITestCase, SnubaTestCase):
         entry = GroupActionLogEntry.objects.get(
             group_id=group.id, type=GroupActionType.COMMENT.value
         )
-        entry_id = str(entry.id)
-        assert response.data["id"] == entry_id
+        assert response.data["id"] == comment_id
         assert int(comment_id) == entry.data["comment_id"]
 
         # Put the comment at the oldest edge of the 99-item mixed feed.
@@ -204,7 +211,7 @@ class GroupDetailsTest(APITestCase, SnubaTestCase):
             f"{comments_url}{comment_id}/", format="json", data={"text": "edited"}
         )
         assert response.status_code == 200, response.content
-        assert response.data["id"] == entry_id
+        assert response.data["id"] == comment_id
         assert response.data["commentId"] == comment_id
         assert response.data["data"]["text"] == "edited"
 
@@ -475,7 +482,9 @@ class GroupDetailsTest(APITestCase, SnubaTestCase):
             event = self.store_event(
                 data={"message": "testing", "fingerprint": ["group-1"]}, project_id=self.project.id
             )
+            assert event.group is not None
             group = event.group
+            assert group is not None
             event.group.update(times_seen=1)
             buffer.backend.incr(Group, {"times_seen": 15}, filters={"id": event.group.id})
 
@@ -493,10 +502,7 @@ class GroupDetailsTest(APITestCase, SnubaTestCase):
             assert response.data["count"] == "16"
 
     def test_user_agent_mcp(self) -> None:
-        with (
-            mock.patch("sentry.analytics.record") as mock_record,
-            self.feature("organizations:mcp-issue-view-attribution"),
-        ):
+        with mock.patch("sentry.analytics.record") as mock_record:
             self.login_as(user=self.user)
             group = self.create_group()
             url = f"/api/0/organizations/{group.organization.slug}/issues/{group.id}/"
@@ -521,30 +527,15 @@ class GroupDetailsTest(APITestCase, SnubaTestCase):
             )
             assert cache.get(cache_key_for_issue_view(group.id, "mcp")) == "cursor"
 
-    def test_user_agent_mcp_no_cache_without_feature(self) -> None:
+    def test_user_agent_not_mcp_no_attribution(self) -> None:
         with mock.patch("sentry.analytics.record") as mock_record:
             self.login_as(user=self.user)
             group = self.create_group()
             url = f"/api/0/organizations/{group.organization.slug}/issues/{group.id}/"
 
-            response = self.client.get(
-                url,
-                headers={
-                    "user-agent": "sentry-mcp/0.35.0 (https://mcp.sentry.dev)",
-                    "X-Sentry-MCP-Client-Family": "cursor",
-                },
-            )
+            response = self.client.get(url, headers={"user-agent": "sentry-cli/2.0.0"})
             assert response.status_code == 200
-            assert_any_analytics_event(
-                mock_record,
-                IssueViewedEvent(
-                    organization_id=group.project.organization.id,
-                    project_id=group.project.id,
-                    group_id=group.id,
-                    client="mcp - cursor",
-                    user_id=self.user.id,
-                ),
-            )
+            assert_not_analytics_event(mock_record, IssueViewedEvent)
             assert cache.get(cache_key_for_issue_view(group.id, "mcp")) is None
 
 
@@ -563,7 +554,6 @@ class GroupDetailsReconcileStatusTest(APITestCase, SnubaTestCase):
         response = self.client.get(url, format="json")
         assert response.status_code == 200, response.content
 
-    @with_feature("projects:issue-status-reconciliation")
     @mock.patch("sentry.issues.derived.check.metrics")
     @mock.patch("sentry.issues.derived.check.logger")
     @mock.patch("sentry.issues.derived.tasks.reconcile_group_status.apply_async")
@@ -602,7 +592,6 @@ class GroupDetailsReconcileStatusTest(APITestCase, SnubaTestCase):
             },
         )
 
-    @with_feature("projects:issue-status-reconciliation")
     @mock.patch("sentry.issues.derived.check.metrics")
     @mock.patch("sentry.issues.derived.check.logger")
     @mock.patch("sentry.issues.derived.tasks.reconcile_group_status.apply_async")
@@ -641,7 +630,6 @@ class GroupDetailsReconcileStatusTest(APITestCase, SnubaTestCase):
             },
         )
 
-    @with_feature("projects:issue-status-reconciliation")
     @mock.patch("sentry.issues.derived.check.metrics")
     @mock.patch("sentry.issues.derived.tasks.reconcile_group_status.apply_async")
     def test_aligned_status_skips(
@@ -662,7 +650,6 @@ class GroupDetailsReconcileStatusTest(APITestCase, SnubaTestCase):
         )
 
     @override_options({"issues.derived_data.status_reconciliation.enabled": False})
-    @with_feature("projects:issue-status-reconciliation")
     @mock.patch("sentry.issues.derived.tasks.reconcile_group_status.apply_async")
     def test_disabled_reconciliation_does_not_schedule(
         self, mock_apply_async: mock.MagicMock
@@ -674,7 +661,6 @@ class GroupDetailsReconcileStatusTest(APITestCase, SnubaTestCase):
 
         mock_apply_async.assert_not_called()
 
-    @with_feature("projects:issue-status-reconciliation")
     @mock.patch("sentry.issues.derived.tasks.reconcile_group_status.apply_async")
     def test_derived_not_expected_correct_does_not_schedule(
         self, mock_apply_async: mock.MagicMock
@@ -687,7 +673,6 @@ class GroupDetailsReconcileStatusTest(APITestCase, SnubaTestCase):
 
         mock_apply_async.assert_not_called()
 
-    @with_feature("projects:issue-status-reconciliation")
     def test_no_derived_data_skips(self) -> None:
         group = self.create_group(status=GroupStatus.UNRESOLVED, substatus=GroupSubStatus.ONGOING)
 
@@ -696,13 +681,8 @@ class GroupDetailsReconcileStatusTest(APITestCase, SnubaTestCase):
 
         log.assert_not_logged(ReconcileStatusAction)
 
-    @with_feature(
-        {
-            "projects:issue-status-reconciliation": False,
-            "projects:issue-action-log-write-to-db": False,
-        }
-    )
-    def test_feature_flags_off_skip(self) -> None:
+    @with_feature({"projects:issue-action-log-write-to-db": False})
+    def test_feature_flag_off_skips(self) -> None:
         group = self.create_group(status=GroupStatus.IGNORED, substatus=GroupSubStatus.FOREVER)
         self.create_group_derived_data(group=group, data={"status": "open"})
 
@@ -711,35 +691,7 @@ class GroupDetailsReconcileStatusTest(APITestCase, SnubaTestCase):
 
         log.assert_not_logged(ReconcileStatusAction)
 
-    @with_feature(
-        {
-            "projects:issue-status-reconciliation": False,
-            "projects:issue-action-log-write-to-db": True,
-        }
-    )
-    @mock.patch("sentry.issues.derived.check.logger")
-    def test_backfilled_project_logs_without_reconciliation_flag(
-        self, mock_logger: mock.MagicMock
-    ) -> None:
-        group = self.create_group(status=GroupStatus.UNRESOLVED, substatus=GroupSubStatus.ONGOING)
-        group.project.update_option(GROUP_ACTION_LOG_BACKFILL_COMPLETED_OPTION, True)
-        self.create_group_derived_data(group=group, data={"status": "closed"})
-
-        self._get(group)
-
-        mock_logger.info.assert_called_once_with(
-            "issues.status_reconciliation.diverged",
-            extra={
-                "group_id": group.id,
-                "project_id": group.project_id,
-                "derived_status": "closed",
-                "actual_status": "open",
-                "source": "read_path",
-            },
-        )
-
     @override_options({"issues.derived_data.read_path_checks.killswitch": True})
-    @with_feature("projects:issue-status-reconciliation")
     @mock.patch("sentry.issues.derived.check.logger")
     def test_read_path_checks_killswitch(self, mock_logger: mock.MagicMock) -> None:
         group = self.create_group(status=GroupStatus.UNRESOLVED, substatus=GroupSubStatus.ONGOING)
@@ -820,6 +772,7 @@ class GroupUpdateTest(APITestCase):
 
         group_resolution = GroupResolution.objects.filter(group=group).first()
         assert group_resolution is not None
+        assert group_resolution.group is not None
         assert group_resolution.group == group
         assert group_resolution.type == GroupResolution.Type.in_next_release
         assert group_resolution.status == GroupResolution.Status.pending
@@ -835,6 +788,7 @@ class GroupUpdateTest(APITestCase):
         # Using store_event() instead of create_group() produces GroupRelease objects
         # which is considered during the update_groups() call
         event = self.store_event(data={}, project_id=project.id)
+        assert event.group is not None
         group = event.group
         assert group is not None
 
@@ -858,6 +812,7 @@ class GroupUpdateTest(APITestCase):
         # Using store_event() instead of create_group() produces GroupRelease objects
         # which is considered during the update_groups() call
         event = self.store_event(data=data, project_id=project.id)
+        assert event.group is not None
         group = event.group
         assert group is not None
         assert group.status == GroupStatus.UNRESOLVED
@@ -879,6 +834,7 @@ class GroupUpdateTest(APITestCase):
 
         group_resolution = GroupResolution.objects.filter(group=group).first()
         assert group_resolution is not None
+        assert group_resolution.group is not None
         assert group_resolution.group == group
         # For semver projects, we consider resolution based on an expression rather than a specific release,
         # thus, it is considered resolved in the release that has the highest semver
@@ -894,6 +850,7 @@ class GroupUpdateTest(APITestCase):
         # Let's test that none of these releases regress the group
         for release in releases + [old_version]:
             event = self.store_event(data={"release": release.version}, project_id=project.id)
+            assert event.group is not None
             assert event.group == group
             # Refetch from DB to ensure the latest state is fetched
             group = Group.objects.get(id=group.id, project=project.id)
@@ -1207,13 +1164,96 @@ class GroupUpdateTest(APITestCase):
         assert resp.status_code == 204
         assert not Group.objects.filter(id=group.id).exists()
         assert GroupHash.objects.filter(id=group_hash.id).exists()
-        tombstone = GroupTombstone.objects.get(
-            id=GroupHash.objects.get(id=group_hash.id).group_tombstone_id
-        )
+        group_tombstone_id = GroupHash.objects.get(id=group_hash.id).group_tombstone_id
+        assert group_tombstone_id is not None
+        tombstone = GroupTombstone.objects.get(id=group_tombstone_id)
         assert tombstone.message == group.message
         assert tombstone.culprit == group.culprit
         assert tombstone.project == group.project
         assert tombstone.data == group.data
+
+    def test_discard_moves_hashes_in_batches(self) -> None:
+        self.login_as(user=self.user)
+        group = self.create_group()
+        hash_ids = [
+            GroupHash.objects.create(hash=f"{i:032x}", project=group.project, group=group).id
+            for i in range(5)
+        ]
+
+        url = f"/api/0/organizations/{group.organization.slug}/issues/{group.id}/"
+
+        with (
+            self.tasks(),
+            self.feature("projects:discard-groups"),
+            mock.patch("sentry.deletions.tasks.groups.DISCARD_GROUP_HASH_BATCH_SIZE", 2),
+            mock.patch.object(
+                GroupHashQuerySet, "update", autospec=True, side_effect=GroupHashQuerySet.update
+            ) as update,
+        ):
+            resp = self.client.put(url, data={"discard": True})
+
+        assert resp.status_code == 204
+        # 5 hashes in batches of 2
+        assert update.call_count == 3
+        assert not Group.objects.filter(id=group.id).exists()
+        tombstone = GroupTombstone.objects.get(previous_group_id=group.id)
+        assert not GroupHash.objects.filter(id__in=hash_ids, group_id__isnull=False).exists()
+        assert (
+            GroupHash.objects.filter(id__in=hash_ids, group_tombstone_id=tombstone.id).count() == 5
+        )
+
+    def test_discard_resumes_after_partial_attempt(self) -> None:
+        self.login_as(user=self.user)
+        group = self.create_group()
+        tombstone = GroupTombstone.objects.create(
+            previous_group_id=group.id,
+            project_id=group.project_id,
+            message=group.message,
+        )
+        moved_hash = GroupHash.objects.create(
+            hash="a" * 32, project=group.project, group=None, group_tombstone_id=tombstone.id
+        )
+        remaining_hash = GroupHash.objects.create(hash="b" * 32, project=group.project, group=group)
+
+        url = f"/api/0/organizations/{group.organization.slug}/issues/{group.id}/"
+
+        with (
+            self.tasks(),
+            self.feature("projects:discard-groups"),
+            mock.patch(
+                "sentry.api.helpers.group_index.update.create_audit_entries"
+            ) as create_audit_entries,
+        ):
+            resp = self.client.put(url, data={"discard": True})
+
+        assert resp.status_code == 204
+        # The request that created the tombstone already recorded the discard.
+        create_audit_entries.assert_not_called()
+        assert not Group.objects.filter(id=group.id).exists()
+        assert GroupTombstone.objects.filter(previous_group_id=group.id).count() == 1
+        for group_hash in (moved_hash, remaining_hash):
+            group_hash.refresh_from_db()
+            assert group_hash.group_id is None
+            assert group_hash.group_tombstone_id == tombstone.id
+
+    def test_discard_skips_group_whose_tombstone_was_concurrently_removed(self) -> None:
+        self.login_as(user=self.user)
+        group = self.create_group()
+        GroupHash.objects.create(hash="x" * 32, project=group.project, group=group)
+
+        url = f"/api/0/organizations/{group.organization.slug}/issues/{group.id}/"
+
+        # The tombstone insert conflicts, but an undiscard deletes that tombstone before the lookup.
+        with (
+            self.feature("projects:discard-groups"),
+            mock.patch.object(GroupTombstone.objects, "create", side_effect=IntegrityError),
+            mock.patch("sentry.api.helpers.group_index.update.discard_group") as discard_group,
+        ):
+            resp = self.client.put(url, data={"discard": True})
+
+        assert resp.status_code == 204
+        discard_group.apply_async.assert_not_called()
+        assert Group.objects.filter(id=group.id).exists()
 
     def test_discard_performance_issue(self) -> None:
         self.login_as(user=self.user)
@@ -1357,3 +1397,27 @@ class GroupDeleteTest(APITestCase):
         assert response.data["firstRelease"] is None
         response = self.client.get(url, {"collapse": ["release"]})
         assert "firstRelease" not in response.data
+
+
+class GroupDetailsCorruptDerivedDataTest(APITestCase):
+    def test_corrupt_derived_status_does_not_break_details_or_reconcile(self) -> None:
+        self.login_as(user=self.user)
+        group = self.create_group(status=GroupStatus.UNRESOLVED)
+        derived = self.create_group_derived_data(group, data={"status": "invalid"})
+        with (
+            capture_action_log() as log,
+            mock.patch("sentry.issues.derived.check.metrics.incr") as incr,
+        ):
+            response = self.client.get(
+                f"/api/0/organizations/{group.organization.slug}/issues/{group.id}/",
+                {"expand": "derivedData"},
+            )
+        assert response.status_code == 200, response.content
+        assert response.data["status"] == "unresolved"
+        assert "derivedData" not in response.data
+        log.assert_not_logged(ReconcileStatusAction)
+        incr.assert_any_call(
+            "issues.status_reconciliation.error", sample_rate=1.0, tags={"source": "read_path"}
+        )
+        derived.refresh_from_db()
+        assert derived.data == {"status": "invalid"}

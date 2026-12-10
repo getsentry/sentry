@@ -1,9 +1,9 @@
 import {Fragment} from 'react';
+import {useQuery} from '@tanstack/react-query';
 
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t} from 'sentry/locale';
-import {getApiUrl} from 'sentry/utils/api/getApiUrl';
-import {useApiQuery} from 'sentry/utils/queryClient';
+import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {BreadcrumbTitle} from 'sentry/views/settings/components/settingsBreadcrumb/breadcrumbTitle';
 
 type Data = {
@@ -11,7 +11,7 @@ type Data = {
   warnings: string[];
 };
 
-function AdminWarnings() {
+export default function AdminWarnings() {
   return (
     <Fragment>
       <BreadcrumbTitle title={t('Warnings')} />
@@ -21,11 +21,8 @@ function AdminWarnings() {
 }
 
 function AdminWarningsContent() {
-  const {data, isPending, isError} = useApiQuery<Data>(
-    [getApiUrl('/internal/warnings/')],
-    {
-      staleTime: 0,
-    }
+  const {data, isPending, isError} = useQuery(
+    apiOptions.as<Data>()('/internal/warnings/', {staleTime: 0})
   );
 
   if (isPending) {
@@ -67,5 +64,3 @@ function AdminWarningsContent() {
     </div>
   );
 }
-
-export default AdminWarnings;

@@ -6,6 +6,7 @@ import {UserFixture} from 'sentry-fixture/user';
 import {render, screen, userEvent, within} from 'sentry-test/reactTestingLibrary';
 import {selectEvent} from 'sentry-test/selectEvent';
 
+import {Form} from 'sentry/components/forms/form';
 import {OrganizationStore} from 'sentry/stores/organizationStore';
 import {TeamStore} from 'sentry/stores/teamStore';
 
@@ -21,14 +22,8 @@ describe('SentryMemberTeamSelectorField', () => {
     TeamStore.loadInitialData(mockTeams);
     OrganizationStore.onUpdate(org, {replace: true});
 
-    MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/user-teams/',
-      body: [],
-    });
-    MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/teams/',
-      body: [],
-    });
+    MockApiClient.addMockResponse({url: '/organizations/org-slug/user-teams/', body: []});
+    MockApiClient.addMockResponse({url: '/organizations/org-slug/teams/', body: []});
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/members/',
       body: mockUsers.map(user => ({user})),
@@ -38,15 +33,17 @@ describe('SentryMemberTeamSelectorField', () => {
   it('can select a team', async () => {
     const mock = jest.fn();
     render(
-      <SentryMemberTeamSelectorField
-        label="Select Owner"
-        onChange={mock}
-        name="team-or-member"
-      />
+      <Form>
+        <SentryMemberTeamSelectorField
+          label="Select Owner"
+          onChange={mock}
+          name="team-or-member"
+        />
+      </Form>
     );
 
     await selectEvent.select(
-      screen.getByRole('textbox', {name: 'Select Owner'}),
+      screen.getByRole('combobox', {name: 'Select Owner'}),
       `#${mockTeams[0]!.slug}`
     );
 
@@ -65,14 +62,16 @@ describe('SentryMemberTeamSelectorField', () => {
 
     const mock = jest.fn();
     render(
-      <SentryMemberTeamSelectorField
-        label="Select Owner"
-        onChange={mock}
-        name="team-or-member"
-      />
+      <Form>
+        <SentryMemberTeamSelectorField
+          label="Select Owner"
+          onChange={mock}
+          name="team-or-member"
+        />
+      </Form>
     );
 
-    await selectEvent.openMenu(screen.getByRole('textbox', {name: 'Select Owner'}));
+    await selectEvent.openMenu(screen.getByRole('combobox', {name: 'Select Owner'}));
     expect(await screen.findByText('My Teams')).toBeInTheDocument();
     expect(await screen.findByText('Other Teams')).toBeInTheDocument();
   });
@@ -80,15 +79,17 @@ describe('SentryMemberTeamSelectorField', () => {
   it('can select a member', async () => {
     const mock = jest.fn();
     render(
-      <SentryMemberTeamSelectorField
-        label="Select Owner"
-        onChange={mock}
-        name="team-or-member"
-      />
+      <Form>
+        <SentryMemberTeamSelectorField
+          label="Select Owner"
+          onChange={mock}
+          name="team-or-member"
+        />
+      </Form>
     );
 
     await selectEvent.select(
-      screen.getByRole('textbox', {name: 'Select Owner'}),
+      screen.getByRole('combobox', {name: 'Select Owner'}),
       mockUsers[0]!.name
     );
 
@@ -101,20 +102,22 @@ describe('SentryMemberTeamSelectorField', () => {
   it('can multiselect a member', async () => {
     const mock = jest.fn();
     render(
-      <SentryMemberTeamSelectorField
-        label="Select Owner"
-        onChange={mock}
-        name="team-or-member"
-        multiple
-      />
+      <Form>
+        <SentryMemberTeamSelectorField
+          label="Select Owner"
+          onChange={mock}
+          name="team-or-member"
+          multiple
+        />
+      </Form>
     );
 
     await selectEvent.select(
-      screen.getByRole('textbox', {name: 'Select Owner'}),
+      screen.getByRole('combobox', {name: 'Select Owner'}),
       mockUsers[0]!.name
     );
     await selectEvent.select(
-      screen.getByRole('textbox', {name: 'Select Owner'}),
+      screen.getByRole('combobox', {name: 'Select Owner'}),
       `#${mockTeams[0]!.slug}`
     );
 
@@ -133,24 +136,31 @@ describe('SentryMemberTeamSelectorField', () => {
 
     const mock = jest.fn();
     render(
-      <SentryMemberTeamSelectorField
-        label="Select Owner"
-        onChange={mock}
-        memberOfProjectSlugs={[project.slug]}
-        name="team-or-member"
-        multiple
-      />
+      <Form>
+        <SentryMemberTeamSelectorField
+          label="Select Owner"
+          onChange={mock}
+          memberOfProjectSlugs={[project.slug]}
+          name="team-or-member"
+          multiple
+        />
+      </Form>
     );
 
-    await selectEvent.openMenu(screen.getByRole('textbox', {name: 'Select Owner'}));
+    await selectEvent.openMenu(screen.getByRole('combobox', {name: 'Select Owner'}));
     expect(
-      within((await screen.findByText('My Teams')).parentElement!).getByText('#my-team')
+      within(await screen.findByRole('group', {name: 'My Teams'})).getByRole('option', {
+        name: '#my-team',
+      })
     ).toBeInTheDocument();
 
-    expect(
-      within((await screen.findByText('Disabled Teams')).parentElement!).getByText(
-        '#disabled-team'
-      )
-    ).toBeInTheDocument();
+    const disabledOption = within(
+      await screen.findByRole('group', {name: 'Disabled Teams'})
+    ).getByRole('option', {name: '#disabled-team'});
+    expect(disabledOption).toHaveAttribute('aria-disabled', 'true');
+
+    await userEvent.click(disabledOption);
+
+    expect(mock).not.toHaveBeenCalled();
   });
 });

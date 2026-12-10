@@ -1,4 +1,5 @@
 /** @public */
-export {Kbd} from '@sentry/scraps/hotkey/kbd';
-export {Hotkey} from './hotkey';
-export {matchesHotkey, useHotkeys} from './useHotkeys';
+export {Kbd, type KbdProps} from '@sentry/scraps/hotkey/kbd';
+export {Hotkey, type HotkeyProps} from './hotkey';
+export {matchesKeyboardEvent} from '@tanstack/react-hotkeys';
+export {useHotkeys} from './useHotkeys';

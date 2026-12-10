@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 import time
 
-import orjson
+import meteorjson as orjson
 from django.http import HttpResponse
 from rest_framework.request import Request
 
@@ -30,7 +30,7 @@ class GitHubIntegrationsInstallationEndpoint(Endpoint):
 
     permission_classes = (SentryIsAuthenticated,)
 
-    def get(self, request: Request, installation_id):
+    def get(self, request: Request, installation_id: str) -> HttpResponse:
         try:
             integration = Integration.objects.get(
                 provider=IntegrationProviderSlug.GITHUB.value,

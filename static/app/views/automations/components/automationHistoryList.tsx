@@ -1,20 +1,19 @@
 import {Fragment} from 'react';
 import styled from '@emotion/styled';
 import {useQuery} from '@tanstack/react-query';
+import {useQueryState} from 'nuqs';
 import {PlatformIcon} from 'platformicons';
 
+import {DateTime} from '@sentry/scraps/dateTime';
 import {Flex} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
-import {Pagination, useGetPaginationCaption} from '@sentry/scraps/pagination';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Pagination} from '@sentry/scraps/pagination';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 
-import {DateTime} from 'sentry/components/dateTime';
 import {Placeholder} from 'sentry/components/placeholder';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t} from 'sentry/locale';
 import {selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
+import {getPaginationProps, useGetPaginationCaption} from 'sentry/utils/pagination';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {automationFireHistoryApiOptions} from 'sentry/views/automations/hooks';
 import {makeMonitorDetailsPathname} from 'sentry/views/detectors/pathnames';
@@ -28,29 +27,26 @@ const HISTORY_COLUMNS: TableColumnConfig[] = [
 
 const DEFAULT_HISTORY_PER_PAGE = 10;
 
-type Props = {
-  automationId: string;
-  query?: Record<string, any>;
-};
+type Props = {automationId: string; query?: Record<string, any>};
 
 function Skeletons() {
   return (
     <Fragment>
       {Array.from({length: DEFAULT_HISTORY_PER_PAGE}).map((_, index) => (
-        <SimpleTable.Row key={index}>
-          <SimpleTable.RowCell>
+        <Table.Row key={index}>
+          <Table.RowCell>
             <Placeholder height="20px" />
-          </SimpleTable.RowCell>
-          <SimpleTable.RowCell>
+          </Table.RowCell>
+          <Table.RowCell>
             <Placeholder height="20px" />
-          </SimpleTable.RowCell>
-          <SimpleTable.RowCell>
+          </Table.RowCell>
+          <Table.RowCell>
             <Placeholder height="20px" />
-          </SimpleTable.RowCell>
-          <SimpleTable.RowCell>
+          </Table.RowCell>
+          <Table.RowCell>
             <Placeholder height="20px" />
-          </SimpleTable.RowCell>
-        </SimpleTable.Row>
+          </Table.RowCell>
+        </Table.Row>
       ))}
     </Fragment>
   );
@@ -59,18 +55,14 @@ function Skeletons() {
 export function AutomationHistoryList({automationId, query}: Props) {
   const limit = DEFAULT_HISTORY_PER_PAGE;
   const org = useOrganization();
-  const location = useLocation();
-  const navigate = useNavigate();
   const getPaginationCaption = useGetPaginationCaption();
-
-  const cursor =
-    typeof location.query.cursor === 'string' ? location.query.cursor : undefined;
+  const [cursor, setCursor] = useQueryState('cursor', {history: 'push'});
 
   const {data, isLoading, isError} = useQuery({
     ...automationFireHistoryApiOptions({
       organization: org,
       automationId,
-      cursor,
+      cursor: cursor ?? undefined,
       limit,
       query,
     }),
@@ -93,28 +85,28 @@ export function AutomationHistoryList({automationId, query}: Props) {
 
   return (
     <Fragment>
-      <SimpleTable
+      <Table
         columns={HISTORY_COLUMNS}
         header={
-          <SimpleTable.HeaderRow>
-            <SimpleTable.HeaderCell>{t('Last Triggered')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>{t('Monitor')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>{t('Issue')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>{t('Alerts')}</SimpleTable.HeaderCell>
-          </SimpleTable.HeaderRow>
+          <Table.HeaderRow>
+            <Table.HeaderCell>{t('Last Triggered')}</Table.HeaderCell>
+            <Table.HeaderCell>{t('Monitor')}</Table.HeaderCell>
+            <Table.HeaderCell>{t('Issue')}</Table.HeaderCell>
+            <Table.HeaderCell>{t('Alerts')}</Table.HeaderCell>
+          </Table.HeaderRow>
         }
       >
         {isLoading && <Skeletons />}
-        {isError && <SimpleTable.Error />}
+        {isError && <Table.Error />}
         {!isLoading && !isError && fireHistory.length === 0 && (
-          <SimpleTable.Empty>{t('No history found')}</SimpleTable.Empty>
+          <Table.Empty>{t('No history found')}</Table.Empty>
         )}
         {fireHistory.map((row, index) => (
-          <SimpleTable.Row key={index}>
-            <SimpleTable.RowCell>
-              <DateTime date={row.lastTriggered} timeZone />
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell>
+          <Table.Row key={index}>
+            <Table.RowCell>
+              <DateTime date={row.lastTriggered} showTimezone />
+            </Table.RowCell>
+            <Table.RowCell>
               {row.detector ? (
                 <StyledLink to={makeMonitorDetailsPathname(org.slug, row.detector.id)}>
                   <TruncatedText>{row.detector.name}</TruncatedText>
@@ -122,8 +114,8 @@ export function AutomationHistoryList({automationId, query}: Props) {
               ) : (
                 '—'
               )}
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell>
+            </Table.RowCell>
+            <Table.RowCell>
               <StyledLink
                 to={{
                   pathname: `/organizations/${org.slug}/issues/${row.group.id}/`,
@@ -141,22 +133,16 @@ export function AutomationHistoryList({automationId, query}: Props) {
                   </TruncatedText>
                 </Flex>
               </StyledLink>
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell>{row.count}</SimpleTable.RowCell>
-          </SimpleTable.Row>
+            </Table.RowCell>
+            <Table.RowCell>{row.count}</Table.RowCell>
+          </Table.Row>
         ))}
-      </SimpleTable>
+      </Table>
       <StyledPagination
         onCursor={newCursor => {
-          navigate({
-            pathname: location.pathname,
-            query: {
-              ...location.query,
-              cursor: newCursor,
-            },
-          });
+          setCursor(newCursor ?? null);
         }}
-        pageLinks={pageLinks}
+        {...getPaginationProps(pageLinks)}
         caption={paginationCaption}
       />
     </Fragment>

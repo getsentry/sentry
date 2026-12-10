@@ -5,9 +5,9 @@ import {Alert} from '@sentry/scraps/alert';
 import {Button, LinkButton} from '@sentry/scraps/button';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {ExternalLink, Link} from '@sentry/scraps/link';
-import {Text} from '@sentry/scraps/text';
+import type {ModalRenderProps} from '@sentry/scraps/modal';
+import {Heading, Text} from '@sentry/scraps/text';
 
-import type {ModalRenderProps} from 'sentry/actionCreators/modal';
 import {t, tct} from 'sentry/locale';
 import {
   platformEventLinkMap,
@@ -16,11 +16,15 @@ import {
 import {trackIntegrationAnalytics} from 'sentry/utils/integrationUtil';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {getSentryAppTemplates} from 'sentry/views/settings/organizationDeveloperSettings/creationTemplates';
-import {ExampleIntegrationButton} from 'sentry/views/settings/organizationIntegrations/exampleIntegrationButton';
 
 const analyticsView = 'new_integration_modal';
 
-function CreateNewIntegrationModal({Body, Header, Footer, closeModal}: ModalRenderProps) {
+export function CreateNewIntegrationModal({
+  Body,
+  Header,
+  Footer,
+  closeModal,
+}: ModalRenderProps) {
   const organization = useOrganization();
   const templates = getSentryAppTemplates();
   const baseUrl = `/settings/${organization.slug}/developer-settings/`;
@@ -28,10 +32,9 @@ function CreateNewIntegrationModal({Body, Header, Footer, closeModal}: ModalRend
   return (
     <Fragment>
       <Header>
-        <Flex justify="between" align="center" width="100%">
-          <h3>{t('Choose Integration Type')}</h3>
-          <ExampleIntegrationButton analyticsView={analyticsView} />
-        </Flex>
+        <Heading as="h3" size="xl">
+          {t('Choose Integration Type')}
+        </Heading>
       </Header>
       <Body>
         <Alert.Container>
@@ -57,7 +60,7 @@ function CreateNewIntegrationModal({Body, Header, Footer, closeModal}: ModalRend
         <Stack gap="xl">
           <Stack gap="sm">
             <Text bold>{t('Start from scratch')}</Text>
-            <Stack border="primary" radius="md">
+            <Stack borderColor="primary" radius="md">
               <ChoiceRow
                 title={t('Internal Integration')}
                 description={tct(
@@ -143,7 +146,7 @@ function CreateNewIntegrationModal({Body, Header, Footer, closeModal}: ModalRend
                   {t('Get started with a pre-configured internal integration.')}
                 </Text>
               </Stack>
-              <Stack border="primary" radius="md">
+              <Stack borderColor="primary" radius="md">
                 {templates.map((template, index) => (
                   <Fragment key={template.slug}>
                     {index > 0 && <Stack.Separator />}
@@ -204,5 +207,3 @@ function ChoiceRow({
     </Flex>
   );
 }
-
-export default CreateNewIntegrationModal;

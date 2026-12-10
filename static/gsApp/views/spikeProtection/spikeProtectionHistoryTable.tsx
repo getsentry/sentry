@@ -1,28 +1,29 @@
 import styled from '@emotion/styled';
 import {IconSettings} from '@sentry/icons/settings';
 import {IconTelescope} from '@sentry/icons/telescope';
+import {useMutation} from '@tanstack/react-query';
 
 import {Button, LinkButton} from '@sentry/scraps/button';
 import {InfoTip} from '@sentry/scraps/info';
 import {Flex} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
+import {toast} from '@sentry/scraps/toast';
 
-import {addErrorMessage, addSuccessMessage} from 'sentry/actionCreators/indicator';
 import {DiscoverButton} from 'sentry/components/discoverButton';
 import {DocumentationHint} from 'sentry/components/documentationHint';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {Panel} from 'sentry/components/panels/panel';
 import {Placeholder} from 'sentry/components/placeholder';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t, tct} from 'sentry/locale';
 import type {DataCategoryInfo} from 'sentry/types/core';
 import type {ProjectSummaryWithOptions} from 'sentry/types/project';
+import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {defined} from 'sentry/utils/defined';
 import {getExactDuration} from 'sentry/utils/duration/getExactDuration';
+import {fetchMutation} from 'sentry/utils/queryClient';
 import {decodeScalar} from 'sentry/utils/queryString';
-import {useApi} from 'sentry/utils/useApi';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {makeDiscoverPathname} from 'sentry/views/discover/pathnames';
 import {
@@ -68,18 +69,24 @@ function EnableSpikeProtectionButton({
   onEnableSpikeProtection: () => void;
   project: ProjectSummaryWithOptions;
 }) {
-  const api = useApi();
   const organization = useOrganization();
   const subscription = useSubscription();
-  const endpoint = `/organizations/${organization.slug}/spike-protections/`;
+
+  const {mutateAsync: createSpikeProtection} = useMutation({
+    mutationFn: () =>
+      fetchMutation({
+        url: getApiUrl('/organizations/$organizationIdOrSlug/spike-protections/', {
+          path: {organizationIdOrSlug: organization.slug},
+        }),
+        method: 'POST',
+        data: {projects: [project.slug]},
+      }),
+  });
 
   async function enableSpikeProtection() {
     try {
-      await api.requestPromise(endpoint, {
-        method: 'POST',
-        data: {projects: [project.slug]},
-      });
-      addSuccessMessage(
+      await createSpikeProtection();
+      toast.success(
         tct('[action] spike protection for [project]', {
           action: t('Enabled'),
           project: project.slug,
@@ -94,7 +101,7 @@ function EnableSpikeProtectionButton({
       });
       onEnableSpikeProtection();
     } catch {
-      addErrorMessage(SPIKE_PROTECTION_ERROR_MESSAGE);
+      toast.error(SPIKE_PROTECTION_ERROR_MESSAGE);
     }
   }
 
@@ -142,11 +149,11 @@ function SpikeRow({
       ) * secondsPerMinute
     : null;
   return (
-    <SimpleTable.Row>
-      <SimpleTable.RowCell>
+    <Table.Row>
+      <Table.RowCell>
         <SpikeProtectionTimeDetails spike={spike} />
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell>
+      </Table.RowCell>
+      <Table.RowCell>
         {defined(spike.threshold)
           ? formatUsageWithUnits(
               spike.threshold,
@@ -154,11 +161,11 @@ function SpikeRow({
               getFormatUsageOptions(dataCategoryInfo.plural)
             )
           : '-'}
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell>
+      </Table.RowCell>
+      <Table.RowCell>
         {duration ? getExactDuration(duration, true) : t('Ongoing')}
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell>
+      </Table.RowCell>
+      <Table.RowCell>
         {spike.dropped
           ? formatUsageWithUnits(
               spike.dropped,
@@ -166,8 +173,8 @@ function SpikeRow({
               getFormatUsageOptions(dataCategoryInfo.plural)
             )
           : '-'}
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell justify="end">
+      </Table.RowCell>
+      <Table.RowCell justify="end">
         <DiscoverButton
           icon={<IconTelescope size="sm" />}
           data-test-id="spike-protection-discover-button"
@@ -179,10 +186,7 @@ function SpikeRow({
             })
           }
           to={{
-            pathname: makeDiscoverPathname({
-              organization,
-              path: '/',
-            }),
+            pathname: makeDiscoverPathname({organization, path: '/'}),
             query: {
               project: [project.id],
               start: decodeScalar(spike.start),
@@ -192,8 +196,8 @@ function SpikeRow({
         >
           {t('Open in Explore')}
         </DiscoverButton>
-      </SimpleTable.RowCell>
-    </SimpleTable.Row>
+      </Table.RowCell>
+    </Table.Row>
   );
 }
 
@@ -247,14 +251,14 @@ function SpikeHistoryContent({
   }
 
   return (
-    <SimpleTable
+    <Table
       columns={SPIKE_COLUMNS}
       header={
-        <SimpleTable.HeaderRow>
+        <Table.HeaderRow>
           {HEADERS.map((header, i) => (
-            <SimpleTable.HeaderCell key={i}>{header}</SimpleTable.HeaderCell>
+            <Table.HeaderCell key={i}>{header}</Table.HeaderCell>
           ))}
-        </SimpleTable.HeaderRow>
+        </Table.HeaderRow>
       }
     >
       {spikes.map(spike => (
@@ -265,7 +269,7 @@ function SpikeHistoryContent({
           spike={spike}
         />
       ))}
-    </SimpleTable>
+    </Table>
   );
 }
 

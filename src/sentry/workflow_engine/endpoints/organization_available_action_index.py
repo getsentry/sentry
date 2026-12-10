@@ -41,7 +41,9 @@ from sentry.workflow_engine.registry import action_handler_registry
 from sentry.workflow_engine.types import ActionHandler
 
 AVAILABLE_ACTION_TYPES = tuple(
-    action_type for action_type in Action.Type if action_type not in DEPRECATED_ACTION_TYPES
+    action_type
+    for action_type in Action.Type
+    if action_type not in DEPRECATED_ACTION_TYPES and action_type != Action.Type.ADD_TO_INBOX
 )
 AVAILABLE_ACTION_TYPE_VALUES = frozenset(
     action_type.value for action_type in AVAILABLE_ACTION_TYPES
@@ -63,20 +65,23 @@ class AvailableIntegration(TypedDict):
 
 
 @cell_silo_endpoint
+@extend_schema(tags=["Monitors"])
 class OrganizationAvailableActionIndexEndpoint(OrganizationEndpoint):
     publish_status = {
-        "GET": ApiPublishStatus.EXPERIMENTAL,
+        "GET": ApiPublishStatus.PUBLIC_EXPERIMENTAL,
     }
+    project_scope = {"GET": "org-metadata"}
     owner = ApiOwner.ISSUES
 
     @extend_schema(
-        operation_id="Fetch Available Actions",
+        operation_id="fetchOrganizationAvailableActions",
+        summary="List Available Alert Actions",
         parameters=[
             GlobalParams.ORG_ID_OR_SLUG,
             AVAILABLE_ACTION_TYPE_PARAMETER,
         ],
         responses={
-            201: inline_sentry_response_serializer(
+            200: inline_sentry_response_serializer(
                 "ListAvailableActionResponse", list[ActionHandlerSerializerResponse]
             ),
             400: RESPONSE_BAD_REQUEST,
@@ -140,6 +145,9 @@ class OrganizationAvailableActionIndexEndpoint(OrganizationEndpoint):
 
         actions = []
         for action_type, handler in action_handler_registry.registrations.items():
+            # These actions are provisioned internally.
+            if action_type in (Action.Type.SEER_INVESTIGATION, Action.Type.ADD_TO_INBOX):
+                continue
             if requested_action_types and str(action_type) not in requested_action_types:
                 continue
 

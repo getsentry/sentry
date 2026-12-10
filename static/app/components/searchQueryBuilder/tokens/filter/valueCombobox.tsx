@@ -30,37 +30,6 @@ import {
   type CustomComboboxMenu,
   type CustomComboboxMenuProps,
 } from 'sentry/components/searchQueryBuilder/tokens/combobox';
-import {renderRegexPattern} from 'sentry/components/searchQueryBuilder/tokens/filter/highlightedRegexPattern';
-import {parseMultiSelectFilterValue} from 'sentry/components/searchQueryBuilder/tokens/filter/parsers/string/parser';
-import {RegexDelimiter} from 'sentry/components/searchQueryBuilder/tokens/filter/regexDelimiter';
-import {SpecificDatePicker} from 'sentry/components/searchQueryBuilder/tokens/filter/specificDatePicker';
-import {useFrozenSuggestionSectionItems} from 'sentry/components/searchQueryBuilder/tokens/filter/useFrozenSuggestionSectionItems';
-import {
-  escapeTagValueForSearch,
-  formatFilterValue,
-  getFilterValueType,
-  unescapeAsteriskSearchValue,
-  unescapeTagValue,
-} from 'sentry/components/searchQueryBuilder/tokens/filter/utils';
-import {
-  useValueComboboxContext,
-  useValueComboboxMenuContext,
-  ValueComboboxContext,
-  ValueComboboxMenuContext,
-} from 'sentry/components/searchQueryBuilder/tokens/filter/valueComboboxContext';
-import {ValueListBox} from 'sentry/components/searchQueryBuilder/tokens/filter/valueListBox';
-import {getDefaultAbsoluteDateValue} from 'sentry/components/searchQueryBuilder/tokens/filter/valueSuggestions/date';
-import {shouldUseDefaultNumericSuggestions} from 'sentry/components/searchQueryBuilder/tokens/filter/valueSuggestions/numeric';
-import {SeverityValueIndicator} from 'sentry/components/searchQueryBuilder/tokens/filter/valueSuggestions/severity/severityValueIndicator';
-import {isSeverityFilterKey} from 'sentry/components/searchQueryBuilder/tokens/filter/valueSuggestions/severity/utils';
-import type {
-  SuggestionItem,
-  SuggestionSection,
-} from 'sentry/components/searchQueryBuilder/tokens/filter/valueSuggestions/types';
-import {
-  cleanFilterValue,
-  getValueSuggestions,
-} from 'sentry/components/searchQueryBuilder/tokens/filter/valueSuggestions/utils';
 import {
   getDefaultFilterValue,
   resolveFilterKey,
@@ -76,6 +45,7 @@ import {
   Token,
   type TokenResult,
 } from 'sentry/components/searchSyntax/parser';
+import {CROSS_ATTRIBUTE_KEY} from 'sentry/components/searchSyntax/tokens';
 import {getKeyName, isRegexOperator} from 'sentry/components/searchSyntax/utils';
 import {DEFAULT_DEBOUNCE_DURATION} from 'sentry/constants';
 import {t} from 'sentry/locale';
@@ -93,6 +63,32 @@ import {isCtrlKeyPressed} from 'sentry/utils/isCtrlKeyPressed';
 import {fzf} from 'sentry/utils/search/fzf';
 import {useKeyPress} from 'sentry/utils/useKeyPress';
 import {useOrganization} from 'sentry/utils/useOrganization';
+
+import {parseMultiSelectFilterValue} from './parsers/string/parser';
+import {getDefaultAbsoluteDateValue} from './valueSuggestions/date';
+import {shouldUseDefaultNumericSuggestions} from './valueSuggestions/numeric';
+import {SeverityValueIndicator} from './valueSuggestions/severity/severityValueIndicator';
+import {isSeverityFilterKey} from './valueSuggestions/severity/utils';
+import type {SuggestionItem, SuggestionSection} from './valueSuggestions/types';
+import {cleanFilterValue, getValueSuggestions} from './valueSuggestions/utils';
+import {renderRegexPattern} from './highlightedRegexPattern';
+import {RegexDelimiter} from './regexDelimiter';
+import {SpecificDatePicker} from './specificDatePicker';
+import {useFrozenSuggestionSectionItems} from './useFrozenSuggestionSectionItems';
+import {
+  escapeTagValueForSearch,
+  formatFilterValue,
+  getFilterValueType,
+  unescapeAsteriskSearchValue,
+  unescapeTagValue,
+} from './utils';
+import {
+  useValueComboboxContext,
+  useValueComboboxMenuContext,
+  ValueComboboxContext,
+  ValueComboboxMenuContext,
+} from './valueComboboxContext';
+import {ValueListBox} from './valueListBox';
 
 type SearchQueryValueBuilderProps = {
   editingCommittedValue: boolean;
@@ -249,11 +245,7 @@ export function getPredefinedValues({
   const valueType = getFilterValueType(token, fieldDefinition);
 
   if (!definedValues?.length) {
-    return getValueSuggestions({
-      filterValue,
-      token,
-      valueType,
-    });
+    return getValueSuggestions({filterValue, token, valueType});
   }
 
   if (isStringFilterValues(definedValues)) {
@@ -270,10 +262,7 @@ export function getPredefinedValues({
 
   const valuesWithoutSection = definedValues
     .filter(group => group.type === ItemType.TAG_VALUE && group.value)
-    .map(group => ({
-      value: group.value!,
-      description: getSuggestionDescription(group),
-    }));
+    .map(group => ({value: group.value!, description: getSuggestionDescription(group)}));
   const sections = definedValues
     .filter(group => group.type === 'header')
     .map(group => {
@@ -384,13 +373,7 @@ function useFilterSuggestions({
   const fieldDefinition = getFieldDefinition(keyName);
   const valueType = getFilterValueType(token, fieldDefinition);
   const predefinedValues = useMemo(
-    () =>
-      getPredefinedValues({
-        key,
-        filterValue,
-        token,
-        fieldDefinition,
-      }),
+    () => getPredefinedValues({key, filterValue, token, fieldDefinition}),
     // React Compiler treats one of these dependencies as mutated later in the
     // component, so it cannot prove the memoization is preserved.
     // oxlint-disable-next-line react/preserve-manual-memoization
@@ -405,6 +388,7 @@ function useFilterSuggestions({
   const shouldFetchValues =
     !shouldFetchTagKeys &&
     !isRegexValue &&
+    keyName !== CROSS_ATTRIBUTE_KEY &&
     predefinedValues === null &&
     (key ? !key.predefined : true);
   const shouldUseDefaultSuggestionOrder = shouldUseDefaultNumericSuggestions(
@@ -432,9 +416,7 @@ function useFilterSuggestions({
     () => ['search-query-builder-tag-values', queryParams] as const,
     [queryParams]
   );
-  const [queryKey] = useDebouncedValue(baseQueryKey, {
-    wait: DEFAULT_DEBOUNCE_DURATION,
-  });
+  const [queryKey] = useDebouncedValue(baseQueryKey, {wait: DEFAULT_DEBOUNCE_DURATION});
   const isDebouncing = baseQueryKey !== queryKey;
 
   const tagKeysBaseQueryKey = useMemo(
@@ -517,11 +499,8 @@ function useFilterSuggestions({
     let groups: SuggestionSection[];
     if (shouldFetchTagKeys) {
       const suggestions =
-        asyncKeys?.map(tag => ({
-          label: prettifyTagKey(tag.key),
-          value: tag.key,
-          tag,
-        })) ?? [];
+        asyncKeys?.map(tag => ({label: prettifyTagKey(tag.key), value: tag.key, tag})) ??
+        [];
       groups = [{sectionText: '', suggestions}];
     } else if (shouldFetchValues) {
       const suggestions = data?.map(item => {
@@ -603,11 +582,7 @@ function ItemCheckbox({disabled, value}: {disabled: boolean; value: string}) {
           onChange={() => {
             const escapedValue = escapeTagValueForSearch(value);
 
-            dispatch({
-              type: 'TOGGLE_FILTER_VALUE',
-              token,
-              value: escapedValue,
-            });
+            dispatch({type: 'TOGGLE_FILTER_VALUE', token, value: escapedValue});
 
             const {selected: currentlySelected, selectedCount} = getMultiSelectValueState(
               token,
@@ -642,6 +617,7 @@ function ValueComboboxCustomMenu(
     onSelectAbsoluteDate,
     showDatePicker,
     token,
+    valueHint,
     wrapperRef,
   } = useValueComboboxMenuContext();
 
@@ -672,6 +648,7 @@ function ValueComboboxCustomMenu(
       isLoading={isFetching}
       canUseWildcard={canUseWildcard}
       token={token}
+      valueHint={valueHint}
     />
   );
 }
@@ -719,8 +696,10 @@ export function SearchQueryBuilderValueCombobox({
     searchSource,
     recentSearches,
     disallowWildcard,
+    keepOperatorOnValueSelect,
   } = useSearchQueryBuilderConfig();
-  const {wrapperRef: topLevelWrapperRef} = useSearchQueryBuilderLayout();
+  const {wrapperRef: topLevelWrapperRef, showAllFilterValues} =
+    useSearchQueryBuilderLayout();
   const keyName = getKeyName(token.key);
   const fieldDefinition = getFieldDefinition(keyName);
   const canSelectMultipleValues = tokenSupportsMultipleValues(
@@ -734,6 +713,7 @@ export function SearchQueryBuilderValueCombobox({
     disallowWildcard || isRegexValue
       ? false
       : keySupportsWildcard(fieldDefinition, valueType);
+  const valueHint = fieldDefinition?.valueHint?.(token.operator);
   // Multi-select renders committed values as chips, so the input starts empty
   // and only holds the value being typed.
   const [inputValue, setInputValue] = useState(() =>
@@ -967,11 +947,7 @@ export function SearchQueryBuilderValueCombobox({
 
   const handleSaveAbsoluteDate = useCallback(
     (newDateTimeValue: string) => {
-      dispatch({
-        type: 'UPDATE_TOKEN_VALUE',
-        token,
-        value: newDateTimeValue,
-      });
+      dispatch({type: 'UPDATE_TOKEN_VALUE', token, value: newDateTimeValue});
       onCommit();
     },
     [dispatch, onCommit, token]
@@ -989,6 +965,7 @@ export function SearchQueryBuilderValueCombobox({
       onSelectAbsoluteDate: handleSelectAbsoluteDate,
       showDatePicker,
       token,
+      valueHint,
       wrapperRef: topLevelWrapperRef,
     }),
     [
@@ -997,6 +974,7 @@ export function SearchQueryBuilderValueCombobox({
       inputValue,
       isFetching,
       items,
+      valueHint,
       handleBackFromAbsoluteDate,
       handleSaveAbsoluteDate,
       handleSelectAbsoluteDate,
@@ -1041,11 +1019,7 @@ export function SearchQueryBuilderValueCombobox({
           ? escapeTagValueForSearch(value)
           : value;
 
-      const cleanedValue = cleanFilterValue({
-        valueType,
-        value: valueForSaving,
-        token,
-      });
+      const cleanedValue = cleanFilterValue({valueType, value: valueForSaving, token});
 
       // TODO(malwilley): Add visual feedback for invalid values
       if (cleanedValue === null) {
@@ -1089,12 +1063,7 @@ export function SearchQueryBuilderValueCombobox({
           onCommit();
         }
       } else {
-        dispatch({
-          type: 'UPDATE_TOKEN_VALUE',
-          token,
-          value: cleanedValue,
-          op,
-        });
+        dispatch({type: 'UPDATE_TOKEN_VALUE', token, value: cleanedValue, op});
         onCommit();
       }
 
@@ -1115,6 +1084,35 @@ export function SearchQueryBuilderValueCombobox({
       ctrlKeyPressed,
       onCommit,
     ]
+  );
+
+  const addTypedValue = useCallback(
+    (rawValue: string, op?: TermOperator) => {
+      const value = rawValue.trim();
+      if (!value) {
+        return;
+      }
+      // The raw input is left unescaped: prepareInputValueForSaving splits on
+      // unquoted commas and quotes any value containing spaces/special chars, so
+      // both pasted multi-values (`foo,bar`) and edited chips lifted in their
+      // unescaped form (`foo bar`) round-trip correctly without escaping here.
+      dispatch({
+        type: 'UPDATE_TOKEN_VALUE',
+        token,
+        value: prepareInputValueForSaving(
+          getFilterValueType(token, fieldDefinition),
+          insertMultiSelectValue(
+            committedValues.map(v => v.text),
+            value,
+            editingChip?.index
+          ).join(',')
+        ),
+        op,
+      });
+      setInputValue('');
+      setEditingChip(null);
+    },
+    [committedValues, dispatch, editingChip, fieldDefinition, token]
   );
 
   const handleOptionSelected = useCallback(
@@ -1140,6 +1138,7 @@ export function SearchQueryBuilderValueCombobox({
       // When selecting from dropdown with no existing value, switch from "contains" to "is"
       let newOp: TermOperator | undefined;
       if (
+        !keepOperatorOnValueSelect &&
         token.operator === TermOperator.CONTAINS &&
         token.value.type === Token.VALUE_TEXT &&
         !token.value.value
@@ -1147,41 +1146,34 @@ export function SearchQueryBuilderValueCombobox({
         newOp = token.negated ? TermOperator.NOT_EQUAL : TermOperator.DEFAULT;
       }
 
-      updateFilterValue(value, newOp, {escapeSearchValue: true});
+      // The typed text is offered as an option while typing. Selecting it should
+      // save the text as typed, like pressing Enter does, so a typed `*` stays a
+      // wildcard instead of being escaped like a suggested value.
+      if (canSelectMultipleValues && filterValue && value === filterValue) {
+        addTypedValue(inputValue, newOp);
+        if (!ctrlKeyPressed) {
+          onCommit();
+        }
+      } else {
+        updateFilterValue(value, newOp, {escapeSearchValue: true});
+      }
       trackAnalytics('search.value_autocompleted', {
         ...analyticsData,
         filter_value: value,
       });
     },
-    [analyticsData, token, updateFilterValue]
-  );
-
-  const addTypedValue = useCallback(
-    (rawValue: string) => {
-      const value = rawValue.trim();
-      if (!value) {
-        return;
-      }
-      // The raw input is left unescaped: prepareInputValueForSaving splits on
-      // unquoted commas and quotes any value containing spaces/special chars, so
-      // both pasted multi-values (`foo,bar`) and edited chips lifted in their
-      // unescaped form (`foo bar`) round-trip correctly without escaping here.
-      dispatch({
-        type: 'UPDATE_TOKEN_VALUE',
-        token,
-        value: prepareInputValueForSaving(
-          getFilterValueType(token, fieldDefinition),
-          insertMultiSelectValue(
-            committedValues.map(v => v.text),
-            value,
-            editingChip?.index
-          ).join(',')
-        ),
-      });
-      setInputValue('');
-      setEditingChip(null);
-    },
-    [committedValues, dispatch, editingChip, fieldDefinition, token]
+    [
+      addTypedValue,
+      analyticsData,
+      canSelectMultipleValues,
+      ctrlKeyPressed,
+      filterValue,
+      inputValue,
+      keepOperatorOnValueSelect,
+      onCommit,
+      token,
+      updateFilterValue,
+    ]
   );
 
   // Splitting on unquoted commas happens on input change (rather than on the
@@ -1397,10 +1389,7 @@ export function SearchQueryBuilderValueCombobox({
         ? ''
         : valueType === FieldValueType.CURRENCY
           ? '$0.00'
-          : formatFilterValue({
-              token: token.value,
-              valueType,
-            });
+          : formatFilterValue({token: token.value, valueType});
 
   const chips = committedValues.map(({value, index}) => (
     <ValueChip key={`${index}-${value}`}>
@@ -1409,6 +1398,7 @@ export function SearchQueryBuilderValueCombobox({
           type="button"
           aria-label={t('Edit value: %s', value)}
           onClick={() => editValue(index)}
+          wrapValues={showAllFilterValues}
         >
           {value}
         </ValueChipLabel>
@@ -1424,7 +1414,7 @@ export function SearchQueryBuilderValueCombobox({
   ));
 
   const valueInput = (
-    <ValueInputContainer key="value-input">
+    <ValueInputContainer key="value-input" wrapValues={showAllFilterValues}>
       <SearchQueryBuilderCombobox
         ref={inputRef}
         items={items}
@@ -1490,13 +1480,17 @@ export function SearchQueryBuilderValueCombobox({
         <RegexDelimiter key="regex-end" onMouseDown={focusInputFromDelimiter} />,
       ]
     : [...chips.slice(0, inputSlot), valueInput, ...chips.slice(inputSlot)];
-  const rowScrolls = canSelectMultipleValues || isRegexValue;
+  // A multi-value row scrolls sideways, unless every value is to stay in view,
+  // in which case the chips wrap onto new lines instead.
+  const rowWraps = canSelectMultipleValues && showAllFilterValues;
+  const rowScrolls = (canSelectMultipleValues || isRegexValue) && !rowWraps;
 
   return (
     <ValueComboboxContext.Provider value={valueComboboxContextValue}>
       <ValueComboboxMenuContext.Provider value={menuContextValue}>
         <ValueEditingChips
           align="center"
+          wrap={rowWraps ? 'wrap' : 'nowrap'}
           gap={isRegexValue ? undefined : '2xs'}
           minWidth="0"
           height="100%"
@@ -1514,7 +1508,6 @@ export function SearchQueryBuilderValueCombobox({
 
 const ValueEditingChips = styled(Flex)`
   max-width: 100%;
-  flex-wrap: nowrap;
   scrollbar-width: none;
   &::-webkit-scrollbar {
     display: none;
@@ -1525,15 +1518,18 @@ const ValueEditingChips = styled(Flex)`
 // in place (so it doesn't push later chips around), but grows to fill the
 // trailing space when it sits at the end of the row (the add-a-value state). The
 // base min-width keeps a mid-row insertion point visible and clickable even when
-// its input is momentarily empty (e.g. right after a comma split).
-const ValueInputContainer = styled('div')`
+// its input is momentarily empty (e.g. right after a comma split). In a wrapping
+// row the trailing input starts from its text width instead of zero, so once the
+// text no longer fits beside the last chip it moves to a new line rather than
+// scrolling inside a sliver.
+const ValueInputContainer = styled('div')<{wrapValues: boolean}>`
   display: flex;
   width: auto;
   min-width: ${p => p.theme.space.lg};
   flex: 0 0 auto;
 
   &:last-child {
-    flex: 1 1 0%;
+    flex: 1 1 ${p => (p.wrapValues ? 'auto' : '0%')};
   }
 `;
 
@@ -1545,6 +1541,7 @@ const ValueChip = styled('span')`
   background-color: ${p => p.theme.tokens.background.transparent.accent.muted};
   color: ${p => p.theme.tokens.content.accent};
   padding: 0 ${p => p.theme.space['2xs']};
+  max-width: 100%;
   white-space: nowrap;
 `;
 
@@ -1562,9 +1559,10 @@ const chipButton = (p: {theme: Theme}) => css`
   }
 `;
 
-const ValueChipLabel = styled('button')`
+const ValueChipLabel = styled('button')<{wrapValues: boolean}>`
   display: block;
-  max-width: 200px;
+  min-width: 0;
+  max-width: ${p => (p.wrapValues ? 'none' : '200px')};
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

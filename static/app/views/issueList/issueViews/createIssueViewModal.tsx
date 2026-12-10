@@ -1,23 +1,23 @@
 import {useEffect, useRef} from 'react';
+import {useNavigate} from 'react-router';
 import {z} from 'zod';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
 import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
 import {Flex, Stack} from '@sentry/scraps/layout';
+import type {ModalRenderProps} from '@sentry/scraps/modal';
 
-import type {ModalRenderProps} from 'sentry/actionCreators/modal';
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
-import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {getIssueViewQueryParams} from 'sentry/views/issueList/issueViews/getIssueViewQueryParams';
-import {useFormTypingAnimation} from 'sentry/views/issueList/issueViews/useFormTypingAnimation';
 import {useCreateGroupSearchView} from 'sentry/views/issueList/mutations/useCreateGroupSearchView';
 import type {GroupSearchView} from 'sentry/views/issueList/types';
 import {IssueSortOptions} from 'sentry/views/issueList/utils';
 import {useGenerateIssueViewTitle} from 'sentry/views/issueList/utils/useGenerateIssueViewTitle';
+
+import {makeIssueViewLocation} from './getIssueViewQueryParams';
+import {useFormTypingAnimation} from './useFormTypingAnimation';
 
 interface CreateIssueViewModalProps
   extends
@@ -66,20 +66,12 @@ export function CreateIssueViewModal({
   const navigate = useNavigate();
 
   const {isLoading: isGeneratingTitle, data: generatedTitleData} =
-    useGenerateIssueViewTitle({
-      query: initialQuery,
-      enabled: !initialName.trim(),
-    });
+    useGenerateIssueViewTitle({query: initialQuery, enabled: !initialName.trim()});
   const generatedTitle = generatedTitleData?.title;
 
   const {mutateAsync: createIssueView, isError} = useCreateGroupSearchView({
     onSuccess: (data, variables) => {
-      navigate(
-        normalizeUrl({
-          pathname: `/organizations/${organization.slug}/issues/views/${data.id}/`,
-          query: getIssueViewQueryParams({view: data}),
-        })
-      );
+      navigate(makeIssueViewLocation({orgSlug: organization.slug, view: data}));
 
       trackAnalytics('issue_views.save_as.created', {
         organization,

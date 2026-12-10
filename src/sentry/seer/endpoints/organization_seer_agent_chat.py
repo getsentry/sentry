@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from typing import Any
 
 import sentry_sdk
@@ -11,23 +12,62 @@ from rest_framework.permissions import SAFE_METHODS
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from sentry_protos.billing.v1.common.v1.seer_billing_feature_pb2 import (
+    SEER_BILLING_FEATURE_SEER_AGENT,
+)
 
 from sentry import features
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases.organization import OrganizationEndpoint, OrganizationPermission
+from sentry.auth.elevated_mode import has_elevated_mode
+from sentry.auth.principal import acting_user, acting_user_id
+from sentry.constants import ENABLE_SEER_CODING_DEFAULT
 from sentry.demo_mode.utils import is_demo_mode_enabled, is_demo_org, is_demo_user
 from sentry.models.organization import Organization
 from sentry.ratelimits.config import RateLimitConfig
 from sentry.seer.agent.client import SeerAgentClient
-from sentry.seer.agent.client_models import SeerRunState
+from sentry.seer.agent.client_models import RunModelSelection, SeerRunState
 from sentry.seer.agent.client_utils import (
     chat_prompt_to_markdown,
     has_seer_agent_access_with_detail,
     snapshot_to_markdown,
 )
-from sentry.seer.endpoints.utils import ResolvedSeerRun, resolve_seer_run
+from sentry.seer.agent.model_selection import (
+    CHAT_RUN_SOURCES,
+    ModelSelection,
+    ModelSelectionSerializer,
+    can_pick_chat_model,
+    get_chat_model_selection,
+    get_org_default_chat_model_selection,
+    get_seer_models,
+    offers_chat_models,
+)
+from sentry.seer.agent.scm_connect_analytics import (
+    record_scm_connect_new_message,
+    record_scm_connect_shown,
+)
+from sentry.seer.autofix.constants import (
+    AUTOFIX_RUN_SCOPES,
+    PUBLISH_SCOPES,
+    AutofixReferrer,
+)
+from sentry.seer.autofix.exceptions import SeerOutOfCreditsException
+from sentry.seer.autofix.feature.dispatch import continue_single_run, get_run_billing_feature
+from sentry.seer.autofix.feature.models import SINGLE_RUN_FEATURE_ID
+from sentry.seer.autofix.prompt_redaction import redact_autofix_prompts
+from sentry.seer.autofix.single_run import is_single_run
+from sentry.seer.credits import SeerOperation, check_seer_operation, get_denial_reason
+from sentry.seer.endpoints.group_ai_autofix import RUN_IN_FLIGHT_CODE
+from sentry.seer.endpoints.utils import (
+    SEER_AGENT_CHAT_OUT_OF_CREDITS_DETAIL,
+    ResolvedSeerRun,
+    record_manual_continuation,
+    refuse_service_account_token,
+    resolve_seer_run,
+    seer_out_of_credits_response,
+)
 from sentry.seer.models import SeerApiError, SeerPermissionError
 from sentry.seer.models.run import SeerAgentRun
 from sentry.seer.seer_setup import has_seer_access_with_detail
@@ -36,42 +76,56 @@ from sentry.utils import json
 
 logger = logging.getLogger(__name__)
 
+_RETRY_NOT_ALLOWED_DETAIL = "This message can't be retried."
 
-_CODE_MODE_VALUES = frozenset({"off", "on", "only"})
+
+_CODE_MODE_VALUES = frozenset({"off", "only"})
 
 _DASHBOARD_GENERATE_RUN_SOURCE = "dashboard_generate"
+
+# The UI entry point that started a chat (e.g. "command_palette.tab"), recorded as
+# SeerRun.referrer. Entry points are frontend-owned and keep growing (command palette,
+# Autofix, "Ask Seer" prompts, investigations), so any dotted identifier is accepted without
+# a backend change; anything else is dropped rather than rejected so it never fails a chat.
+_CHAT_REFERRER_RE = re.compile(r"[a-z0-9_]+(?:\.[a-z0-9_]+)*")
 
 
 class SeerAgentChatStateResponse(BaseModel):
     session: SeerRunState
     sentry_run_id: str | None
+    owner_only: bool
+    # Whether the run is a chat, the only kind of run a user picks the model for.
+    is_chat: bool
+    feature_id: str | None = None
+    billing_feature: int | None = None
+    # Whether session.model_selection shows the model that took over the chat's retired one.
+    # Seer runs the chat on the retired model until a message carries the new selection.
+    model_selection_replaced: bool = False
 
 
-class CodeModeField(serializers.Field):
-    """Accepts 'off'|'on'|'only' strings, or booleans for backwards compat.
+class CodeModeField(serializers.Field[str | None, str | None, str | None, object]):
+    """Accepts 'off'|'only', plus the retired 'on' and booleans from stored frontend settings.
 
-    DRF's CharField rejects raw booleans before the field-level validator
-    runs, so we handle coercion in to_internal_value instead.
+    True and 'on' read as 'only'. DRF's CharField rejects raw booleans before the field-level
+    validator runs, so coercion happens in to_internal_value instead.
     """
 
     def to_internal_value(self, data: object) -> str | None:
         if data is None:
             return None
         if data is True:
-            return "on"
+            return "only"
         if data is False:
             return "off"
         if isinstance(data, str):
             lowered = data.lower()
-            if lowered in ("true",):
-                return "on"
+            if lowered in ("true", "on"):
+                return "only"
             if lowered in ("false",):
                 return "off"
             if lowered in _CODE_MODE_VALUES:
                 return lowered
-        raise serializers.ValidationError(
-            f"Invalid value '{data}'. Must be 'off', 'on', 'only', or a boolean."
-        )
+        raise serializers.ValidationError(f"Invalid value '{data}'. Must be 'off' or 'only'.")
 
     def to_representation(self, value: object) -> str | None:
         if value is None:
@@ -103,6 +157,17 @@ class SeerAgentChatSerializer(serializers.Serializer):
         allow_null=True,
         help_text="Optional index to insert the message at.",
     )
+    retry_block_id = serializers.CharField(
+        required=False,
+        allow_null=True,
+        max_length=128,
+        help_text="Optional ID of the user message being retried.",
+    )
+    retry_input_revision = serializers.IntegerField(
+        required=False,
+        allow_null=True,
+        help_text="Optional input_revision of the run state being retried.",
+    )
     on_page_context = serializers.CharField(
         required=False,
         allow_null=True,
@@ -133,11 +198,6 @@ class SeerAgentChatSerializer(serializers.Serializer):
             "same instant in UTC. Passed through to the agent as display strings."
         ),
     )
-    override_bash_mode_enabled = serializers.BooleanField(
-        required=False,
-        default=False,
-        help_text="Override bash mode tools.",
-    )
     override_ce_enable = serializers.BooleanField(
         required=False,
         default=True,
@@ -147,7 +207,7 @@ class SeerAgentChatSerializer(serializers.Serializer):
         required=False,
         default=None,
         allow_null=True,
-        help_text="Override code mode tools: 'off', 'on', 'only', or boolean for backwards compat.",
+        help_text="Override code mode tools: 'off' or 'only'.",
     )
     ui_tools = serializers.CharField(
         required=False,
@@ -170,6 +230,24 @@ class SeerAgentChatSerializer(serializers.Serializer):
         default=None,
         help_text="JSON-encoded context for the chat prompt: what the entry point was about.",
     )
+    referrer = serializers.CharField(
+        required=False,
+        allow_null=True,
+        allow_blank=True,
+        default=None,
+        max_length=64,
+        help_text="The UI entry point that started a new chat. Ignored when continuing a run.",
+    )
+    model_selection = ModelSelectionSerializer(
+        required=False,
+        allow_null=True,
+        default=None,
+        help_text=(
+            "The model and reasoning effort for this message and the ones after it. Only "
+            "organizations with token-billed Seer can pick them, and a new chat takes one only "
+            "with the seer-chat-model-selection flag."
+        ),
+    )
 
 
 class OrganizationSeerAgentChatPermission(OrganizationPermission):
@@ -186,6 +264,8 @@ class OrganizationSeerAgentChatPermission(OrganizationPermission):
             if not is_demo_mode_enabled() or request.method not in self.DEMO_ALLOWED_METHODS:
                 return False
             return True
+        if request.method == "POST":
+            refuse_service_account_token(request)
         return super().has_permission(request, view)
 
     def has_object_permission(self, request: Request, view: APIView, obj: Any) -> bool:
@@ -210,6 +290,112 @@ def _is_dashboard_generate_run(organization: Organization, resolved: ResolvedSee
         run__seer_run_state_id=resolved.seer_run_state_id,
         source=_DASHBOARD_GENERATE_RUN_SOURCE,
     ).exists()
+
+
+# The state response's fields about picking the model, which only token-billed organizations do.
+_MODEL_PICK_FIELDS: dict[int | str, Any] = {
+    "is_chat": True,
+    "model_selection_replaced": True,
+    "session": {"model_selection": True},
+}
+
+
+def _is_chat_run(resolved: ResolvedSeerRun) -> bool:
+    return resolved.source in CHAT_RUN_SOURCES
+
+
+def _with_current_chat_model(session: SeerRunState) -> tuple[SeerRunState, bool]:
+    """The chat with the model and effort it runs on from its next message, and whether those
+    replaced the stored ones because chat retired its model or effort."""
+    if session.model_selection is None:
+        return session, False
+    current = get_seer_models().replacement(session.model_selection.dict())
+    if current is None:
+        return session, False
+    return session.copy(update={"model_selection": RunModelSelection(**current)}), True
+
+
+def _get_starting_model_selection(
+    organization: Organization, user_id: int | None
+) -> ModelSelection | None:
+    """What a new chat starts on: the user's last pick, else the organization's default."""
+    if user_id is not None:
+        try:
+            return get_chat_model_selection(organization, user_id)
+        except Exception:
+            # The pick only chooses the model, so a control silo outage shouldn't fail the
+            # message.
+            logger.exception(
+                "seer.agent_chat.read_model_selection_failed",
+                extra={"organization_id": organization.id, "user_id": user_id},
+            )
+    return get_org_default_chat_model_selection(organization)
+
+
+def _maybe_reply_to_single_run(
+    request: Request,
+    organization: Organization,
+    resolved: ResolvedSeerRun,
+    reply: str,
+    retry_block_id: str | None,
+    retry_input_revision: int | None,
+) -> Response | None:
+    """Continue an Autofix single run with the reply; None if the run isn't one."""
+    single_run = (
+        SeerAgentRun.objects.filter(
+            run__organization_id=organization.id,
+            run__seer_run_state_id=resolved.seer_run_state_id,
+            source=SINGLE_RUN_FEATURE_ID,
+            group__isnull=False,
+        )
+        .select_related("run", "group__project")
+        .first()  # noqa: S035
+    )
+    replier = acting_user(request.user)
+    if single_run is None or single_run.group is None or replier is None:
+        return None
+
+    project = single_run.group.project
+    if not request.access.has_any_project_scope(project, AUTOFIX_RUN_SCOPES):
+        raise PermissionDenied("You do not have access to this run.")
+    try:
+        run_state = SeerAgentClient(organization, request.user).get_run(
+            run_id=resolved.seer_run_state_id
+        )
+        if run_state.status == "processing":
+            return Response(
+                {
+                    "detail": "This run is still working",
+                    "code": RUN_IN_FLIGHT_CODE,
+                    "run_id": resolved.seer_run_state_id,
+                    "sentry_run_id": resolved.uuid,
+                },
+                status=409,
+            )
+        continue_single_run(
+            single_run,
+            single_run.group,
+            reply,
+            referrer=AutofixReferrer.SEER_EXPLORER,
+            billing_feature=get_run_billing_feature(run_state),
+            user=replier,
+            can_publish=request.access.has_any_project_scope(project, PUBLISH_SCOPES),
+            retry_block_id=retry_block_id,
+            retry_input_revision=retry_input_revision,
+        )
+    except SeerOutOfCreditsException as e:
+        return seer_out_of_credits_response(SEER_AGENT_CHAT_OUT_OF_CREDITS_DETAIL, e.denial_reason)
+    except SeerApiError as e:
+        if e.status == 404:
+            return Response({"session": None}, status=404)
+        if retry_block_id and e.status == 409:
+            return Response({"detail": _RETRY_NOT_ALLOWED_DETAIL}, status=409)
+        sentry_sdk.capture_exception(e)
+        return Response({"detail": "Failed to start or continue chat session"}, status=500)
+    except ValueError:
+        logger.exception("Error getting agent run state")
+        return Response({"session": None}, status=404)
+    return Response({"run_id": resolved.seer_run_state_id, "sentry_run_id": resolved.uuid})
 
 
 @cell_silo_endpoint
@@ -264,9 +450,29 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
         try:
             client = SeerAgentClient(organization, request.user)
             state = client.get_run(run_id=resolved.seer_run_state_id)
-            return Response(
-                SeerAgentChatStateResponse(session=state, sentry_run_id=resolved.uuid).dict()
+            record_scm_connect_shown(
+                organization,
+                acting_user_id(request.user),
+                resolved.seer_run_state_id,
+                state,
+                can_install_integrations=request.access.has_scope("org:integrations"),
             )
+            session = state if has_elevated_mode(request) else redact_autofix_prompts(state)
+            can_pick_model = offers_chat_models(organization, request.user)
+            is_chat = _is_chat_run(resolved)
+            model_selection_replaced = False
+            if can_pick_model and is_chat:
+                session, model_selection_replaced = _with_current_chat_model(session)
+            response = SeerAgentChatStateResponse(
+                session=session,
+                sentry_run_id=resolved.uuid,
+                owner_only=resolved.owner_only,
+                is_chat=is_chat,
+                feature_id=SINGLE_RUN_FEATURE_ID if is_single_run(state) else None,
+                billing_feature=state.billing_feature,
+                model_selection_replaced=model_selection_replaced,
+            )
+            return Response(response.dict(exclude=None if can_pick_model else _MODEL_PICK_FIELDS))
         except SeerPermissionError as e:
             raise PermissionDenied(e.message) from e
         except SeerApiError as e:
@@ -290,8 +496,14 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
         Parameters:
         - run_id: Optional session ID to continue an existing session (from URL).
         - query: The user's query.
-        - insert_index: Optional index to insert the message at.
+        - insert_index: Optional index to insert the message at. Ignored without retry_block_id,
+          and for Autofix single runs, where Seer finds the retried message itself.
+        - retry_block_id: Optional ID of the user message being retried.
+        - retry_input_revision: Optional input_revision last seen. Not checked if omitted.
         - on_page_context: Optional context from the user's screen.
+        - model_selection: Optional {model, reasoning_effort}, from this message on. Honored
+          only for token-billed organizations, and on a new chat only with the
+          seer-chat-model-selection flag.
 
         Returns:
         - run_id: The numeric Seer run id.
@@ -303,23 +515,38 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
         if not has_access and (run_id is None or not has_seer_access):
             raise PermissionDenied(error)
 
-        serializer = SeerAgentChatSerializer(data=request.data)
+        # Without the rollout flag, new chats keep Seer's default. We still take a pick on a
+        # started chat, so a chat on a picked model can move off a retired one.
+        can_pick_model = (
+            offers_chat_models(organization, request.user)
+            if run_id is not None
+            else can_pick_chat_model(organization, request.user)
+        )
+        data = request.data
+        if not can_pick_model and "model_selection" in data:
+            # We ignore a pick from an organization that can't pick, so we don't check it against
+            # models it can't pick either.
+            data = data.copy()
+            data.pop("model_selection")
+        serializer = SeerAgentChatSerializer(data=data)
         if not serializer.is_valid():
             return Response(serializer.errors, status=400)
 
         validated_data = serializer.validated_data
         query = validated_data["query"]
-        insert_index = validated_data.get("insert_index")
+        retry_block_id = validated_data.get("retry_block_id")
+        insert_index = validated_data.get("insert_index") if retry_block_id else None
         on_page_context = validated_data.get("on_page_context")
         page_name = validated_data.get("page_name")
         page_location = validated_data.get("page_location")
         sent_at = validated_data.get("sent_at")
-        override_bash_mode_enabled = validated_data["override_bash_mode_enabled"]
         override_ce_enable = validated_data["override_ce_enable"]
         override_code_mode_enable = validated_data.get("override_code_mode_enable")
         ui_tools = validated_data.get("ui_tools")
         chat_prompt = validated_data.get("chat_prompt")
         chat_prompt_context = validated_data.get("chat_prompt_context")
+        referrer = validated_data.get("referrer")
+        requested_model_selection: ModelSelection | None = validated_data.get("model_selection")
 
         # If the frontend sent a structured LLMContext JSON snapshot, convert to markdown.
         if on_page_context:
@@ -349,55 +576,80 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
 
         resolved: ResolvedSeerRun | None = None
         if run_id:
-            user_id = request.user.id
+            user_id = acting_user_id(request.user)
             if user_id is None:
                 raise PermissionDenied("A user account is required to continue a conversation.")
-            result = resolve_seer_run(run_id, organization, for_continue=True, user_id=user_id)
+            result = resolve_seer_run(
+                run_id, organization, for_continue=True, user_id=user_id, access=request.access
+            )
             if isinstance(result, Response):
                 return result
             resolved = result
 
-        if not has_access and not (
-            resolved is not None and _is_dashboard_generate_run(organization, resolved)
-        ):
+            single_run_response = _maybe_reply_to_single_run(
+                request,
+                organization,
+                resolved,
+                query,
+                retry_block_id,
+                validated_data.get("retry_input_revision"),
+            )
+            if single_run_response is not None:
+                if single_run_response.status_code == 200:
+                    record_manual_continuation(request, run_id=resolved.seer_run_state_id)
+                return single_run_response
+
+        is_dashboard_generate_run = resolved is not None and _is_dashboard_generate_run(
+            organization, resolved
+        )
+        if not has_access and not is_dashboard_generate_run:
             raise PermissionDenied(error)
+        # Do not bill for dashboard generation.
+        if not is_dashboard_generate_run:
+            credits = check_seer_operation(
+                organization, SEER_BILLING_FEATURE_SEER_AGENT, SeerOperation.AGENT_CHAT_MESSAGE
+            )
+            if not credits.has_enough_credits:
+                return seer_out_of_credits_response(
+                    SEER_AGENT_CHAT_OUT_OF_CREDITS_DETAIL, get_denial_reason(credits)
+                )
+
+        model_selection: ModelSelection | None = None
+        if can_pick_model:
+            if resolved is None:
+                model_selection = requested_model_selection or _get_starting_model_selection(
+                    organization, acting_user_id(request.user)
+                )
+            elif _is_chat_run(resolved):
+                # Without a pick we send none, so Seer keeps the chat's model.
+                model_selection = requested_model_selection
 
         try:
-            # Seer only exposes write_pull_request when coding and bash mode are also on.
+            # Seer only exposes write_pull_request when coding is also on.
             has_create_pr = features.has(
                 "organizations:ask-seer-create-pr", organization, actor=request.user
             )
-            enable_coding = organization.get_option("sentry:enable_seer_coding", False) and (
-                has_create_pr
-                or features.has(
-                    "organizations:seer-explorer-chat-coding", organization, actor=request.user
-                )
+            enable_coding = has_create_pr and organization.get_option(
+                "sentry:enable_seer_coding", ENABLE_SEER_CODING_DEFAULT
             )
 
-            has_code_mode_feature = features.has(
-                "organizations:seer-explorer-code-mode-tools", organization, actor=request.user
-            )
-            if not has_code_mode_feature:
-                enable_code_mode_tools = "off"
-            elif override_code_mode_enable is not None:
-                enable_code_mode_tools = override_code_mode_enable
-            else:
-                # "only" rather than "on": running Code Mode alongside the classic tools
-                # gives the agent two ways to do everything and it mixes them, so the
-                # surface being dogfooded is never the one that ships. The frontend
-                # override still selects either mode for comparison.
-                enable_code_mode_tools = "only"
+            # The frontend override can still turn Code Mode off to compare with the classic tools.
+            enable_code_mode_tools = override_code_mode_enable or "only"
 
             client = SeerAgentClient(
                 organization,
                 request.user,
                 is_interactive=True,
-                # The client still requires seer-explorer-allow-bash-mode.
-                enable_bash_mode=override_bash_mode_enabled or has_create_pr,
                 enable_coding=enable_coding,
                 enable_write_pull_request=has_create_pr,
                 enable_code_mode_tools=enable_code_mode_tools,
                 enable_investigation_tools=True,
+                enable_inbox_tools=True,
+                # Members are asked too: they can't install integrations, but the popup lets them
+                # request one from the owners.
+                enable_scm_connect_prompt=features.has(
+                    "organizations:ask-seer-scm-connect-prompt", organization, actor=request.user
+                ),
                 reasoning_effort="medium",
             )
             if resolved is not None:
@@ -407,12 +659,20 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
                     prompt=query,
                     prompt_metadata=prompt_metadata,
                     insert_index=insert_index,
+                    retry_block_id=retry_block_id,
+                    retry_input_revision=validated_data.get("retry_input_revision"),
                     on_page_context=on_page_context,
                     page_name=page_name,
                     page_location=page_location,
                     sent_at=sent_at,
                     ui_tools=ui_tools,
                     request=request,
+                    model_selection=model_selection,
+                )
+                record_manual_continuation(request, run_id=resolved.seer_run_state_id)
+                # A new message closes a popup still asking to fix repository access.
+                record_scm_connect_new_message(
+                    organization, acting_user_id(request.user), resolved.seer_run_state_id
                 )
                 return Response(
                     {"run_id": resolved.seer_run_state_id, "sentry_run_id": resolved.uuid}
@@ -428,12 +688,23 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
                 sent_at=sent_at,
                 ui_tools=ui_tools,
                 override_ce_enable=override_ce_enable,
+                metadata=(
+                    {"referrer": referrer}
+                    if referrer and _CHAT_REFERRER_RE.fullmatch(referrer)
+                    else None
+                ),
                 request=request,
+                enable_turn_queue=features.has(
+                    "organizations:seer-explorer-turn-queue", organization, actor=request.user
+                ),
+                model_selection=model_selection,
             )
             return Response({"run_id": run.seer_run_state_id, "sentry_run_id": str(run.uuid)})
         except SeerPermissionError as e:
             raise PermissionDenied(e.message) from e
         except SeerApiError as e:
+            if retry_block_id and e.status == 409:
+                return Response({"detail": _RETRY_NOT_ALLOWED_DETAIL}, status=409)
             sentry_sdk.capture_exception(e)
             return Response(
                 {"detail": "Failed to start or continue chat session"},

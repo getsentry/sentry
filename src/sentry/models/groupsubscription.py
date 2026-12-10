@@ -4,7 +4,7 @@ from collections.abc import Iterable
 from typing import TYPE_CHECKING, ClassVar
 
 from django.conf import settings
-from django.db import IntegrityError, models, router, transaction
+from django.db import IntegrityError, OperationalError, models, router, transaction
 from django.utils import timezone
 
 from sentry.backup.scopes import RelocationScope
@@ -83,8 +83,12 @@ class GroupSubscriptionManager(BaseManager["GroupSubscription"]):
             return self.subscribe(group, actor, reason)
         if isinstance(actor, Team):
             # subscribe the members of the team
-            team_users_ids = list(actor.member_set.values_list("user_id", flat=True))
-            return self.bulk_subscribe(group=group, user_ids=team_users_ids, reason=reason)
+            team_user_ids = actor.member_set.values_list("user_id", flat=True)
+            return self.bulk_subscribe(
+                group=group,
+                user_ids=[user_id for user_id in team_user_ids if user_id is not None],
+                reason=reason,
+            )
 
         raise NotImplementedError("Unknown actor type: %r" % type(actor))
 
@@ -128,9 +132,9 @@ class GroupSubscriptionManager(BaseManager["GroupSubscription"]):
 
             try:
                 with transaction.atomic(router.db_for_write(GroupSubscription)):
-                    self.bulk_create(subscriptions)
+                    self.bulk_create(subscriptions, ignore_conflicts=True)
                     return True
-            except IntegrityError:
+            except (IntegrityError, OperationalError):
                 if i == 0:
                     raise
         return False
@@ -190,23 +194,6 @@ class GroupSubscriptionManager(BaseManager["GroupSubscription"]):
                     result.add(provider, user, reason)
         return result
 
-    def get_possible_team_actors(self, group: Group) -> list[Actor]:
-        from sentry.models.team import Team
-
-        possible_teams_ids = Team.objects.filter(id__in=self.get_participating_team_ids(group))
-        return Actor.many_from_object(possible_teams_ids)
-
-    def get_subscriptions_by_team_id(
-        self, group: Group, possible_team_actors: list[Actor]
-    ) -> dict[int, GroupSubscription]:
-        active_and_disabled_team_subscriptions = self.filter(
-            group=group, team_id__in=[t.id for t in possible_team_actors]
-        )
-        return {
-            subscription.team_id: subscription
-            for subscription in active_and_disabled_team_subscriptions
-        }
-
     @staticmethod
     def get_participating_user_ids(group: Group) -> list[int]:
         """Return the list of user ids participating in this issue."""
@@ -217,18 +204,6 @@ class GroupSubscriptionManager(BaseManager["GroupSubscription"]):
                 group=group, is_active=True, team=None
             ).values_list("user_id", flat=True)
             if user_id is not None
-        ]
-
-    @staticmethod
-    def get_participating_team_ids(group: Group) -> list[int]:
-        """Return the list of team ids participating in this issue."""
-
-        return [
-            team_id
-            for team_id in GroupSubscription.objects.filter(
-                group=group, is_active=True, user_id=None
-            ).values_list("team_id", flat=True)
-            if team_id is not None
         ]
 
 

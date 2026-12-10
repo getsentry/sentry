@@ -8,8 +8,8 @@
 - **Framework**: React 19
 - **Build Tool**: Rsbuild (powered by Rspack)
 - **Package management**: pnpm
-- **State Management**: Reflux, React Query (TanStack Query)
-- **Styling**: Emotion (CSS-in-JS), Less
+- **State Management**: React Query (TanStack Query), Zustand
+- **Styling**: Emotion (CSS-in-JS)
 - **Testing**: Jest, React Testing Library
 
 ## Important Files and Directories
@@ -32,26 +32,43 @@
 ### Routing
 
 - Routes defined in `static/app/router/routes.tsx`
-- Production, local development, deploy previews, and acceptance builds run
-  React Router V8. Application tests and typechecks run against both versions; set
-  `SENTRY_REACT_ROUTER_VERSION=6` or `8` to run `test-ci` or `typecheck` against one.
-  `build-utils/react-router.ts` selects the build runtime and Nuqs adapter together.
-- Use V8 import paths: import router APIs and types from `react-router`, and
-  `RouterProvider` from `react-router/dom`. These paths are aliased to the V6
-  runtime through `static/app/utils/reactRouterV6` in V6 builds.
-- Only the compatibility modules may import `react-router-dom` or
-  `@remix-run/router` directly. Keep using Sentry's routing helpers where required.
-  Use Sentry's version-neutral router tracing integration and wrapper. Keep the
-  Nuqs V6 adapter import; V8 builds and tests alias it to the V8 adapter.
+- Builds, tests, and typechecks use React Router V8.
+- Import router APIs and types from `react-router`, and `RouterProvider` from
+  `react-router/dom`. Use Sentry's Nuqs adapter from `sentry/router/nuqsAdapter`.
+- Import `useNavigate` from `react-router` for new navigation code. The
+  [deprecated Sentry wrapper](app/utils/useNavigate.tsx) supports existing callers
+  that still pass legacy destinations with `query`.
+- Keep using Sentry's routing helpers where required. Use Sentry's
+  `reactRouterBrowserTracingIntegration` and `wrapCreateBrowserRouter`.
 - Lazy load route components when possible
 
 ### Frontend API Calls
 
-Use `apiOptions` with `useQuery` from TanStack Query; **never** use the deprecated `useApiQuery`/`getApiQueryData`/`setApiQueryData`. `staleTime` is required. For the full guide (conditional fetching, no call-site generics, response headers/pagination) → use the **`frontend-data-fetching`** skill.
+Use `apiOptions` with `useQuery` from TanStack Query; `staleTime` is required. Never build or index api query keys by hand: use `apiOptions.queryFilter` for cache filters, and `parseQueryKey`/`safeParseQueryKey` to read a key. For the full guide (conditional fetching, no call-site generics, response headers/pagination) → use the **`frontend-data-fetching`** skill.
+
+### API URLs the Browser Loads Directly
+
+Wrap the URL of any API endpoint that the browser requests without the API client in `resolveHostname()` from `sentry/utils/api/resolveHostname`. That covers download links, `<img>`/`<video>` sources, `window.location`/`window.open` targets, and bare `fetch()` calls. Pass the full `/api/0/...` path directly to `resolveHostname()`. **Never** leave a relative `/api/0/...` URL, and never build one from `api.baseUrl`.
+
+In multi-region SaaS a relative API URL resolves against the organization subdomain, so the control silo's API gateway proxies every request to the cell. `resolveHostname()` picks the host the same way the API client does: the cell host for cell endpoints, the control host for control silo endpoints, and a relative URL without multi-region.
+
+```tsx
+// ❌ Goes through the API gateway
+<LinkButton href={`/api/0/organizations/${organization.slug}/data-export/${id}/?download=true`} />
+
+// ✅ Goes to the right host
+<LinkButton
+  href={resolveHostname(
+    `/api/0/organizations/${organization.slug}/data-export/${id}/?download=true`
+  )}
+/>
+```
+
+The cell host is cross-origin. A bare `fetch()` needs `credentials: 'include'`, and browsers ignore `<a download>` filenames, so the endpoint must set `Content-Disposition`.
 
 ## General Frontend Rules
 
-1. NO new Reflux stores
+1. NO Reflux stores
 2. NO class components
 3. NO CSS files (use [core components](./app/components/core/) or Emotion in edge cases)
 4. ALWAYS use TypeScript
@@ -115,13 +132,23 @@ Use core primitives from `@sentry/scraps` instead of hand-rolling styled compone
 - **Avatars**: use `<UserAvatar/>`/`<TeamAvatar/>`/`<ProjectAvatar/>`/etc. from `static/app/components/core/avatar` (and `<AvatarList>` for lists) — never raw `<img>`.
 - **Disclosure**: use the core `<Disclosure>` component — don't hand-roll expand/collapse.
 - **Icons**: import SVG icons from explicit `@sentry/icons` subpaths (for example, `@sentry/icons/add`). Keep SvgIcon-based icons in `static/packages/icons/src`; keep app asset wrappers in `static/app/icons`. The icons package must not depend on scraps or app code. Never inline SVGs. Optimize with svgo/svgomg.
-- **Images**: import via the `sentry-images` alias (webpack loader); keep them in `static/app/images`, never reference by static path.
+- **Images**: import via the `sentry-images` alias (defined in `rsbuild.config.ts`); keep them in `static/images`, never reference by static path.
 
 For worked examples of all of the above, use the **`design-system`** skill.
 
 ## React Testing
 
+`test-ci` runs each workspace with its scoped Jest config, one workspace at a time. File arguments select tests across workspaces. App, lint, and test-support suites share the global CI test list and load balancing. Standalone packages run once on shard 0 in CI. New small standalone suites can use `runOnFirstShard` from `scripts/jestSingleShard.js`; larger suites can use the shared scoped config. Balance reports are written per workspace under `.artifacts/jest-balance/` and merged by CI.
+
+Local runs limit the number of Jest workers and each worker's heap in `scripts/jestLimits.js`, even when `CI=true` or `--maxWorkers` is higher. Use `test-ci` so both limits cover every workspace. Direct `sentry-test` runs that stay in one process skip the heap limit, and standalone packages' own `test` scripts skip both.
+
+`pnpm test` uses one Jest watcher for app, lint, and test-support tests. `pnpm test-all` runs all workspace test scripts once with watch mode disabled.
+
 Writing or editing frontend tests (`*.spec.tsx`, RTL, `MockApiClient`, routing/network tests) → use the **`react-testing`** skill for the full guide (query priority, no hook mocking, fixtures, async assertions, mocking network requests).
+
+Call `render(<Component />)` directly in each test. Do not wrap it in a `renderFoo()` helper: the helper hides what each test renders.
+
+Appearance changes (colors, spacing, sizing, responsive layout) are covered by visual snapshots, not RTL → see the **`react-testing`** skill for the rule and **`generate-snapshot-tests`** for writing them.
 
 ## Sentry SDK Instrumentation
 

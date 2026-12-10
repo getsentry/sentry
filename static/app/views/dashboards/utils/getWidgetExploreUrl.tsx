@@ -1,7 +1,6 @@
-import trimStart from 'lodash/trimStart';
-
 import type {PageFilters} from 'sentry/types/core';
 import type {Organization} from 'sentry/types/organization';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {defined} from 'sentry/utils/defined';
 import {
   getAggregateAlias,
@@ -15,23 +14,27 @@ import {
 import {AggregationKey, FieldKind, getFieldDefinition} from 'sentry/utils/fields';
 import {decodeBoolean, decodeScalar, decodeSorts} from 'sentry/utils/queryString';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
-import type {DashboardFilters, Widget} from 'sentry/views/dashboards/types';
+import type {
+  DashboardFilters,
+  DashboardQueryPriority,
+  Widget,
+} from 'sentry/views/dashboards/types';
 import {DisplayType, WidgetType} from 'sentry/views/dashboards/types';
 import {
   applyDashboardFilters,
   eventViewFromWidget,
   getWidgetInterval,
 } from 'sentry/views/dashboards/utils';
-import {withGlobalFilterFallback} from 'sentry/views/dashboards/utils/withGlobalFilterFallback';
 import {getReferrer} from 'sentry/views/dashboards/widgetCard/genericWidgetQueries';
 import type {TabularRow} from 'sentry/views/dashboards/widgets/common/types';
 import {Mode} from 'sentry/views/explore/contexts/pageParamsContext/mode';
 import {OurLogKnownFieldKey} from 'sentry/views/explore/logs/types';
 import {getLogsUrl} from 'sentry/views/explore/logs/utils';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 import {getExploreMultiQueryUrl, getExploreUrl} from 'sentry/views/explore/utils';
 import {ChartType} from 'sentry/views/insights/common/components/chart';
 import {SpanFields} from 'sentry/views/insights/types';
+
+import {withGlobalFilterFallback} from './withGlobalFilterFallback';
 
 function getTraceItemDatasetFromWidgetType(widgetType?: WidgetType): TraceItemDataset {
   switch (widgetType) {
@@ -53,7 +56,8 @@ function getWidgetExploreUrlWithDataset(traceItemDataset: TraceItemDataset) {
     selection: PageFilters,
     organization: Organization,
     preferMode?: Mode,
-    referrer?: string
+    referrer?: string,
+    queryPriority?: DashboardQueryPriority
   ) => {
     return _getWidgetExploreUrl(
       widget,
@@ -63,7 +67,8 @@ function getWidgetExploreUrlWithDataset(traceItemDataset: TraceItemDataset) {
       preferMode,
       undefined,
       traceItemDataset,
-      referrer
+      referrer,
+      queryPriority
     );
   };
 }
@@ -76,7 +81,8 @@ const WIDGET_TRACE_ITEM_TO_URL_FUNCTION: Record<
       selection: PageFilters,
       organization: Organization,
       preferMode?: Mode,
-      referrer?: string
+      referrer?: string,
+      queryPriority?: DashboardQueryPriority
     ) => string | null)
   | undefined
 > = {
@@ -95,7 +101,7 @@ const WIDGET_TRACE_ITEM_TO_URL_FUNCTION: Record<
 /**
  * Returns whether the given widget type supports multiple queries in the Explore view.
  */
-export function widgetTypeSupportsExploreMultiQuery(
+function widgetTypeSupportsExploreMultiQuery(
   widgetType: WidgetType | undefined
 ): boolean {
   const traceItemDataset = getTraceItemDatasetFromWidgetType(widgetType);
@@ -111,7 +117,8 @@ export function getWidgetExploreUrl(
   selection: PageFilters,
   organization: Organization,
   preferMode?: Mode,
-  referrer?: string
+  referrer?: string,
+  queryPriority?: DashboardQueryPriority
 ): string | null {
   const traceItemDataset = getTraceItemDatasetFromWidgetType(widget.widgetType);
 
@@ -122,7 +129,8 @@ export function getWidgetExploreUrl(
       selection,
       organization,
       traceItemDataset,
-      referrer
+      referrer,
+      queryPriority
     );
   }
 
@@ -135,7 +143,8 @@ export function getWidgetExploreUrl(
       selection,
       organization,
       preferMode,
-      referrer
+      referrer,
+      queryPriority
     );
   }
 
@@ -147,7 +156,8 @@ export function getWidgetExploreUrl(
     preferMode,
     undefined,
     traceItemDataset,
-    referrer
+    referrer,
+    queryPriority
   );
 }
 
@@ -210,7 +220,8 @@ function _getWidgetExploreUrl(
   preferMode?: Mode,
   overrideQuery?: MutableSearch,
   traceItemDataset?: TraceItemDataset,
-  referrer?: string
+  referrer?: string,
+  queryPriority?: DashboardQueryPriority
 ) {
   if (!widget.queries[0]) {
     return null;
@@ -289,7 +300,7 @@ function _getWidgetExploreUrl(
   const fields = [...new Set([...columnFields, ...yAxisFields])].filter(Boolean);
 
   const sortDirection = widget.queries[0]?.orderby?.startsWith('-') ? '-' : '';
-  const sortColumn = trimStart(widget.queries[0]?.orderby ?? '', '-');
+  const sortColumn = (widget.queries[0]?.orderby ?? '').replace(/^-+/, '');
 
   let sort: string | undefined;
   if (sortColumn === SpanFields.IS_STARRED_TRANSACTION) {
@@ -319,10 +330,7 @@ function _getWidgetExploreUrl(
   }
 
   const visualize = [
-    {
-      chartType,
-      yAxes: locationQueryParams.yAxes,
-    },
+    {chartType, yAxes: locationQueryParams.yAxes},
     // Explore widgets do not allow sorting by arbitrary aggregates
     // so dashboard widgets need to inject another visualize to plot the sort
     // and it available for sorting the main chart
@@ -334,10 +342,7 @@ function _getWidgetExploreUrl(
 
   const queryParams = {
     // Page filters should propagate
-    selection: {
-      ...selection,
-      datetime,
-    },
+    selection: {...selection, datetime},
     organization,
     mode: exploreMode,
     visualize,
@@ -355,6 +360,7 @@ function _getWidgetExploreUrl(
     interval:
       decodeScalar(locationQueryParams.interval) ??
       getWidgetInterval(widget, selection.datetime),
+    queryPriority,
     referrer,
   };
 
@@ -383,6 +389,7 @@ function _getWidgetExploreUrl(
       aggregateFields: logsAggregateFields,
       interval: queryParams.interval,
       mode: queryParams.mode,
+      queryPriority: queryParams.queryPriority,
       referrer: queryParams.referrer,
     });
   }
@@ -391,7 +398,7 @@ function _getWidgetExploreUrl(
 }
 
 function _isSortIncluded(sort: string, yAxes: string[]) {
-  const rawSort = trimStart(sort, '-');
+  const rawSort = sort.replace(/^-+/, '');
   return yAxes.map(getAggregateAlias).includes(getAggregateAlias(rawSort));
 }
 
@@ -401,7 +408,8 @@ function _getWidgetExploreUrlForMultipleQueries(
   selection: PageFilters,
   organization: Organization,
   _traceItemDataset: TraceItemDataset,
-  referrer?: string
+  referrer?: string,
+  queryPriority?: DashboardQueryPriority
 ): string | null {
   if (!widgetTypeSupportsExploreMultiQuery(widget.widgetType)) {
     return null;
@@ -415,10 +423,7 @@ function _getWidgetExploreUrlForMultipleQueries(
     utc: decodeBoolean(locationQueryParams.utc) ?? null,
   };
 
-  const currentSelection = {
-    ...selection,
-    datetime,
-  };
+  const currentSelection = {...selection, datetime};
 
   return getExploreMultiQueryUrl({
     organization,
@@ -444,6 +449,7 @@ function _getWidgetExploreUrlForMultipleQueries(
       ),
     })),
     interval: getWidgetInterval(widget, currentSelection.datetime),
+    queryPriority,
     referrer,
   });
 }
@@ -453,7 +459,8 @@ export function getWidgetTableRowExploreUrlFunction(
   widget: Widget,
   organization: Organization,
   dashboardFilters?: DashboardFilters,
-  selectedQueryIndex = 0
+  selectedQueryIndex = 0,
+  queryPriority?: DashboardQueryPriority
 ) {
   return (dataRow: TabularRow) => {
     let fields: string[] = [];
@@ -485,7 +492,8 @@ export function getWidgetTableRowExploreUrlFunction(
       Mode.SAMPLES,
       query,
       undefined,
-      `${getReferrer(widget.displayType)}.row`
+      `${getReferrer(widget.displayType)}.row`,
+      queryPriority
     );
   };
 }

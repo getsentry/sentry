@@ -10,25 +10,27 @@ import {useTheme} from '@emotion/react';
 import {IconArrow} from '@sentry/icons/arrow';
 import {IconClose} from '@sentry/icons/close';
 import isEqual from 'lodash/isEqual';
+import {createSerializer, useQueryStates} from 'nuqs';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
+import {openConfirmModal} from '@sentry/scraps/confirm';
 import {useHotkeys} from '@sentry/scraps/hotkey';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {ExternalLink, Link} from '@sentry/scraps/link';
 import {useModal} from '@sentry/scraps/modal';
 import {SlideOverPanel} from '@sentry/scraps/slideOverPanel';
 import {Heading} from '@sentry/scraps/text';
+import {useMedia} from '@sentry/scraps/useMedia';
 
-import {openConfirmModal} from 'sentry/components/confirm';
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
 import {Placeholder} from 'sentry/components/placeholder';
 import {t, tct} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {WidgetBuilderVersion} from 'sentry/utils/analytics/dashboardsAnalyticsEvents';
 import {generateFieldAsString} from 'sentry/utils/discover/fields';
+import {pageFilterParsers} from 'sentry/utils/url/pageFilterParsers';
 import {useLocation} from 'sentry/utils/useLocation';
-import {useMedia} from 'sentry/utils/useMedia';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {
   DisplayType,
@@ -41,23 +43,6 @@ import {
   doesDisplayTypeSupportThresholds,
   usesTimeSeriesData,
 } from 'sentry/views/dashboards/utils';
-import {AxisRangeSection} from 'sentry/views/dashboards/widgetBuilder/components/axisRangeSection';
-import {WidgetBuilderDatasetSelector} from 'sentry/views/dashboards/widgetBuilder/components/datasetSelector';
-import {WidgetBuilderDescriptionField} from 'sentry/views/dashboards/widgetBuilder/components/descriptionField';
-import {WidgetBuilderFilterBar} from 'sentry/views/dashboards/widgetBuilder/components/filtersBar';
-import {WidgetBuilderGroupBySelector} from 'sentry/views/dashboards/widgetBuilder/components/groupBySelector';
-import {LegendTypeSelector} from 'sentry/views/dashboards/widgetBuilder/components/legendTypeSelector';
-import {WidgetBuilderNameAndDescription} from 'sentry/views/dashboards/widgetBuilder/components/nameAndDescFields';
-import {type ThresholdMetaState} from 'sentry/views/dashboards/widgetBuilder/components/newWidgetBuilder';
-import {WidgetBuilderQueryFilterBuilder} from 'sentry/views/dashboards/widgetBuilder/components/queryFilterBuilder';
-import {SaveButtonGroup} from 'sentry/views/dashboards/widgetBuilder/components/saveButtonGroup';
-import {WidgetBuilderSortBySelector} from 'sentry/views/dashboards/widgetBuilder/components/sortBySelector';
-import {ThresholdsSection} from 'sentry/views/dashboards/widgetBuilder/components/thresholds';
-import {WidgetBuilderTypeSelector} from 'sentry/views/dashboards/widgetBuilder/components/typeSelector';
-import {Visualize} from 'sentry/views/dashboards/widgetBuilder/components/visualize';
-import {WidgetPreviewContainer} from 'sentry/views/dashboards/widgetBuilder/components/widgetPreviewContainer';
-import {WidgetTemplatesList} from 'sentry/views/dashboards/widgetBuilder/components/widgetTemplatesList';
-import {WidgetBuilderXAxisSelector} from 'sentry/views/dashboards/widgetBuilder/components/xAxisSelector';
 import {useWidgetBuilderContext} from 'sentry/views/dashboards/widgetBuilder/contexts/useWidgetBuilderContext';
 import {useCacheBuilderState} from 'sentry/views/dashboards/widgetBuilder/hooks/useCacheBuilderState';
 import {useDashboardWidgetSource} from 'sentry/views/dashboards/widgetBuilder/hooks/useDashboardWidgetSource';
@@ -66,11 +51,30 @@ import {useIsEditingWidget} from 'sentry/views/dashboards/widgetBuilder/hooks/us
 import {useSegmentSpanWidgetState} from 'sentry/views/dashboards/widgetBuilder/hooks/useSegmentSpanWidgetState';
 import {useTraceMetricsVisualizeModeState} from 'sentry/views/dashboards/widgetBuilder/hooks/useTraceMetricsVisualizeModeState';
 import {convertWidgetToBuilderState} from 'sentry/views/dashboards/widgetBuilder/utils/convertWidgetToBuilderStateParams';
+import {hasUnifiedTraceMetricsVisualize} from 'sentry/views/dashboards/widgetBuilder/utils/hasUnifiedTraceMetricsVisualize';
 import type {OnDataFetchedParams} from 'sentry/views/dashboards/widgetCard';
 import {readableConditions} from 'sentry/views/dashboards/widgetCard/widgetLLMContext';
 import {getDefaultWidgets} from 'sentry/views/dashboards/widgetLibrary/data';
 import {useLLMContext} from 'sentry/views/seerExplorer/contexts/llmContext';
 import {registerLLMContext} from 'sentry/views/seerExplorer/contexts/registerLLMContext';
+
+import {AxisRangeSection} from './axisRangeSection';
+import {WidgetBuilderDatasetSelector} from './datasetSelector';
+import {WidgetBuilderDescriptionField} from './descriptionField';
+import {WidgetBuilderFilterBar} from './filtersBar';
+import {WidgetBuilderGroupBySelector} from './groupBySelector';
+import {LegendTypeSelector} from './legendTypeSelector';
+import {WidgetBuilderNameAndDescription} from './nameAndDescFields';
+import {type ThresholdMetaState} from './newWidgetBuilder';
+import {WidgetBuilderQueryFilterBuilder} from './queryFilterBuilder';
+import {SaveButtonGroup} from './saveButtonGroup';
+import {WidgetBuilderSortBySelector} from './sortBySelector';
+import {ThresholdsSection} from './thresholds';
+import {WidgetBuilderTypeSelector} from './typeSelector';
+import {Visualize} from './visualize';
+import {WidgetPreviewContainer} from './widgetPreviewContainer';
+import {WidgetTemplatesList} from './widgetTemplatesList';
+import {WidgetBuilderXAxisSelector} from './xAxisSelector';
 
 type WidgetBuilderSlideoutProps = {
   dashboard: DashboardDetails;
@@ -86,6 +90,8 @@ type WidgetBuilderSlideoutProps = {
   thresholdMetaState?: ThresholdMetaState;
   widgetInterval?: string;
 };
+
+const serializePageFilters = createSerializer(pageFilterParsers);
 
 function WidgetBuilderSlideoutInner({
   onClose,
@@ -103,6 +109,7 @@ function WidgetBuilderSlideoutInner({
 }: WidgetBuilderSlideoutProps) {
   const organization = useOrganization();
   const location = useLocation();
+  const [pageFilterQuery] = useQueryStates(pageFilterParsers);
   const {visible: isModalVisible} = useModal();
   const {state, dispatch} = useWidgetBuilderContext();
   const [initialState] = useState(state);
@@ -140,7 +147,9 @@ function WidgetBuilderSlideoutInner({
     useState(
       organization.features.includes('performance-transaction-deprecation-banner')
     );
-  const traceMetricsVisualizeMode = useTraceMetricsVisualizeModeState();
+  const traceMetricsVisualizeMode = useTraceMetricsVisualizeModeState({
+    disabled: hasUnifiedTraceMetricsVisualize(organization),
+  });
 
   // Tracks whether the user has entered the metrics equation mode since we
   // do not render the filter bar. The metrics equations UI has filters built in.
@@ -158,7 +167,7 @@ function WidgetBuilderSlideoutInner({
     // Ignore isEditing because it won't change during the
     // useful lifetime of the widget builder, but it
     // flickers when an edited widget is saved.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, [openWidgetTemplates, organization]);
 
   const title = openWidgetTemplates
@@ -195,6 +204,8 @@ function WidgetBuilderSlideoutInner({
   // always use time as the X-axis
   const showXAxisSelector = isCategoricalBarWidget;
 
+  // The slideout's mobile controls follow the viewport.
+  // oxlint-disable-next-line @sentry/scraps/prefer-container-responsive-props
   const isSmallScreen = useMedia(`(max-width: ${theme.breakpoints.sm})`);
 
   // Sort By controls the ordering of results.
@@ -254,8 +265,8 @@ function WidgetBuilderSlideoutInner({
 
   useHotkeys([
     {
-      match: 'Escape',
-      skipPreventDefault: true,
+      hotkey: 'Escape',
+      options: {preventDefault: false},
       callback: (evt: KeyboardEvent) => {
         if (!isModalVisible) {
           evt.preventDefault();
@@ -282,7 +293,7 @@ function WidgetBuilderSlideoutInner({
       align="center"
       justify="between"
       gap="md"
-      borderBottom="primary"
+      borderBottomColor="primary"
       height="44px"
       padding="0 lg"
     >
@@ -360,17 +371,10 @@ function WidgetBuilderSlideoutInner({
                             spans: (
                               <Link
                                 // We need to do this otherwise the dashboard filters will change
-                                to={{
-                                  pathname: location.pathname,
-                                  query: {
-                                    project: location.query.project,
-                                    start: location.query.start,
-                                    end: location.query.end,
-                                    statsPeriod: location.query.statsPeriod,
-                                    environment: location.query.environment,
-                                    utc: location.query.utc,
-                                  },
-                                }}
+                                to={serializePageFilters(
+                                  location.pathname,
+                                  pageFilterQuery
+                                )}
                                 onClick={() => {
                                   cacheBuilderState(state.dataset ?? WidgetType.ERRORS);
                                   setSegmentSpanBuilderState();
@@ -550,9 +554,7 @@ function Section({children}: {children: React.ReactNode}) {
   );
 }
 
-type DisableModeProps = {
-  children: React.ReactNode;
-};
+type DisableModeProps = {children: React.ReactNode};
 
 function DisableTransactionWidget({children}: DisableModeProps) {
   const disableTransactionWidget = useDisableTransactionWidget();
@@ -564,18 +566,9 @@ function DisableTransactionWidget({children}: DisableModeProps) {
   return (
     <div
       data-test-id="transaction-widget-disabled-wrapper"
-      style={{
-        opacity: 0.6,
-        cursor: 'not-allowed',
-      }}
+      style={{opacity: 0.6, cursor: 'not-allowed'}}
     >
-      <div
-        style={{
-          pointerEvents: 'none',
-        }}
-      >
-        {children}
-      </div>
+      <div style={{pointerEvents: 'none'}}>{children}</div>
     </div>
   );
 }

@@ -5,13 +5,18 @@ from sentry.models.environment import Environment
 
 ValidationError = serializers.ValidationError
 
+ENVIRONMENT_NOT_FOUND = "environment_not_found"
+"""The environment name isn't one the organization has received events for."""
+
 
 @extend_schema_field(str)
-class EnvironmentField(serializers.Field):
-    def to_representation(self, value):
+class EnvironmentField(
+    serializers.Field[Environment | None, str | None, Environment | None, object]
+):
+    def to_representation(self, value: Environment | None) -> Environment | None:
         return value
 
-    def to_internal_value(self, data):
+    def to_internal_value(self, data: str | None) -> Environment | None:
         if data is None:
             return None
         try:
@@ -19,7 +24,9 @@ class EnvironmentField(serializers.Field):
                 organization_id=self.context["organization"].id, name=data
             )
         except Environment.DoesNotExist:
-            raise ValidationError("Environment is not part of this organization")
+            raise ValidationError(
+                "Environment is not part of this organization", code=ENVIRONMENT_NOT_FOUND
+            )
         return environment
 
 

@@ -6,13 +6,11 @@ import {IconWarning} from '@sentry/icons/warning';
 
 import {Button} from '@sentry/scraps/button';
 import {Flex} from '@sentry/scraps/layout';
+import {Table} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
 import {Placeholder} from 'sentry/components/placeholder';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t} from 'sentry/locale';
-import type {LogsPinning} from 'sentry/views/explore/logs/pinning/useLogsPinning';
-import type {usePinnedLogsQuery} from 'sentry/views/explore/logs/pinning/usePinnedLogsQuery';
 import {LOGS_GRID_BODY_ROW_HEIGHT} from 'sentry/views/explore/logs/styles';
 import {
   OurLogKnownFieldKey,
@@ -20,6 +18,9 @@ import {
 } from 'sentry/views/explore/logs/types';
 import {compareLogRowsBySortBys} from 'sentry/views/explore/logs/utils';
 import {useQueryParamsSortBys} from 'sentry/views/explore/queryParams/context';
+
+import type {LogsPinning} from './useLogsPinning';
+import type {usePinnedLogsQuery} from './usePinnedLogsQuery';
 
 interface Props {
   allRows: OurLogsResponseItem[];
@@ -77,17 +78,17 @@ export function PinnedLogs({allRows, logsPinning, pinnedLogsQuery, renderRow}: P
 
               if (status === 'pending') {
                 return (
-                  <SimpleTable.Row key={rowId}>
+                  <Table.Row key={rowId}>
                     <LoadingGridBodyCell>
                       <Placeholder height="100%" />
                     </LoadingGridBodyCell>
-                  </SimpleTable.Row>
+                  </Table.Row>
                 );
               }
 
               const isErrorRow = status === 'error';
               return (
-                <SimpleTable.Row key={rowId}>
+                <Table.Row key={rowId}>
                   <UnavailableGridBodyCell>
                     <Flex align="center" gap="sm">
                       <IconWarning size="xs" />
@@ -103,7 +104,7 @@ export function PinnedLogs({allRows, logsPinning, pinnedLogsQuery, renderRow}: P
                       )}
                     </Flex>
                   </UnavailableGridBodyCell>
-                </SimpleTable.Row>
+                </Table.Row>
               );
             }
 
@@ -137,7 +138,7 @@ export function PinnedLogs({allRows, logsPinning, pinnedLogsQuery, renderRow}: P
   );
 }
 
-const PinnedTableBody = styled(SimpleTable.Body)`
+const PinnedTableBody = styled(Table.Body)`
   border-bottom: 1px solid ${p => p.theme.tokens.border.primary};
   overflow-y: auto;
   overflow-x: hidden;
@@ -145,7 +146,7 @@ const PinnedTableBody = styled(SimpleTable.Body)`
   scrollbar-width: thin;
 `;
 
-const PinnedToolbarRow = styled(SimpleTable.Row)`
+const PinnedToolbarRow = styled(Table.Row)`
   position: sticky;
   bottom: 0;
   z-index: 1;

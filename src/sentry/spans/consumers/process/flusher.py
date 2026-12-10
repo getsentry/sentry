@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import logging
 import multiprocessing
 import multiprocessing.context
@@ -7,25 +9,39 @@ import time
 from collections.abc import Callable
 from concurrent.futures import Future
 from functools import partial
+from multiprocessing.sharedctypes import Synchronized
 from typing import Any
 
-import orjson
+import meteorjson as orjson
 import sentry_sdk
 from arroyo.backends.kafka import KafkaPayload
 from arroyo.processing.strategies.abstract import MessageRejected, ProcessingStrategy
 from arroyo.types import FilteredPayload, Message
+from redis.exceptions import ConnectionError as RedisConnectionError
+from redis.exceptions import TimeoutError as RedisTimeoutError
+from rediscluster.exceptions import RedisClusterException
 
 from sentry import options
 from sentry.constants import DataCategory
 from sentry.models.project import Project
 from sentry.processing.backpressure.memory import ServiceMemory
 from sentry.spans.buffer import SpansBuffer
+from sentry.spans.buffer_types import FlushedSegment
 from sentry.spans.consumers.process_segments.tasks import process_segment_task
+from sentry.spans.segment_key import SegmentKey
 from sentry.utils import metrics
 from sentry.utils.arroyo import run_with_initialized_sentry
 from sentry.utils.outcomes import Outcome, track_outcome
 
 MAX_PROCESS_RESTARTS = 10
+
+# The Redis cluster client is created lazily on the first flush. Creating it
+# sends a single CLUSTER SLOTS request to the configured startup node, and
+# redis-py-cluster does not retry it, so one slow or dropped connection would
+# kill the flusher process and, during startup, the whole consumer.
+STARTUP_CONNECT_ATTEMPTS = 5
+STARTUP_CONNECT_BACKOFF_SECONDS = 1.0
+STARTUP_CONNECT_ERRORS = (RedisClusterException, RedisConnectionError, RedisTimeoutError)
 
 logger = logging.getLogger(__name__)
 
@@ -93,7 +109,7 @@ class SpanFlusher(ProcessingStrategy[FilteredPayload | int]):
         for process_index in self.process_to_shards_map.keys():
             self._wait_for_process_to_become_healthy(process_index)
 
-    def _wait_for_process_to_become_healthy(self, process_index: int):
+    def _wait_for_process_to_become_healthy(self, process_index: int) -> None:
         start_time = time.time()
         max_unhealthy_seconds = options.get("spans.buffer.flusher.max-unhealthy-seconds") * 2
 
@@ -117,12 +133,12 @@ class SpanFlusher(ProcessingStrategy[FilteredPayload | int]):
 
             time.sleep(0.1)
 
-    def _create_processes(self):
+    def _create_processes(self) -> None:
         # Create processes based on shard mapping
         for process_index, shards in self.process_to_shards_map.items():
             self._create_process_for_shards(process_index, shards)
 
-    def _create_process_for_shards(self, process_index: int, shards: list[int]):
+    def _create_process_for_shards(self, process_index: int, shards: list[int]) -> None:
         use_stuck_detector = options.get("spans.buffer.flusher.use-stuck-detector")
         self.process_healthy_since[process_index].value = 0
 
@@ -166,7 +182,7 @@ class SpanFlusher(ProcessingStrategy[FilteredPayload | int]):
         self.processes[process_index] = process
         self.buffers[process_index] = shard_buffer
 
-    def _create_process_for_shard(self, shard: int):
+    def _create_process_for_shard(self, shard: int) -> None:
         # Find which process this shard belongs to and restart that process
         for process_index, shards in self.process_to_shards_map.items():
             if shard in shards:
@@ -174,13 +190,40 @@ class SpanFlusher(ProcessingStrategy[FilteredPayload | int]):
                 break
 
     @staticmethod
+    def _first_flush_with_retry(
+        buffer: SpansBuffer, now: int, shard_tag: str
+    ) -> dict[SegmentKey, FlushedSegment]:
+        """
+        Run the first flush_segments call, retrying transient Redis connection
+        errors. Once a flush has succeeded the client exists, and later errors
+        are handled by the client's own retries and _ensure_processes_alive.
+        """
+        for attempt in range(1, STARTUP_CONNECT_ATTEMPTS + 1):
+            try:
+                return buffer.flush_segments(now=now)
+            except STARTUP_CONNECT_ERRORS:
+                if attempt == STARTUP_CONNECT_ATTEMPTS:
+                    raise
+                metrics.incr(
+                    "spans.buffer.flusher.startup_connect_retry",
+                    tags={"shard": shard_tag, "attempt": str(attempt)},
+                )
+                logger.warning(
+                    "spans.buffer.flusher.startup_connect_retry",
+                    extra={"shards": shard_tag, "attempt": attempt},
+                    exc_info=True,
+                )
+                time.sleep(STARTUP_CONNECT_BACKOFF_SECONDS * 2 ** (attempt - 1))
+        raise AssertionError("unreachable")
+
+    @staticmethod
     def main(
         buffer: SpansBuffer,
         shards: list[int],
-        stopped,
-        current_drift,
-        backpressure_since,
-        healthy_since,
+        stopped: Synchronized[int],
+        current_drift: Synchronized[int],
+        backpressure_since: Synchronized[int],
+        healthy_since: Synchronized[int],
         produce_to_pipe: ProduceToPipe | None,
     ) -> None:
         logger.info("Flusher process main started for shards %s", shards)
@@ -200,10 +243,11 @@ class SpanFlusher(ProcessingStrategy[FilteredPayload | int]):
             while not stopped.value:
                 system_now = int(time.time())
                 now = system_now + current_drift.value
-                flushed_segments = buffer.flush_segments(now=now)
-
                 if first_iteration:
+                    flushed_segments = SpanFlusher._first_flush_with_retry(buffer, now, shard_tag)
                     logger.info("Flusher first flush_segments completed for shards %s", shard_tag)
+                else:
+                    flushed_segments = buffer.flush_segments(now=now)
 
                 # Check backpressure flag set by buffer
                 if buffer.any_shard_at_limit:
@@ -446,7 +490,7 @@ class SpanFlusher(ProcessingStrategy[FilteredPayload | int]):
         # memory spike in redis
         self.next_step.close()
 
-    def join(self, timeout: float | None = None):
+    def join(self, timeout: float | None = None) -> None:
         # set stopped flag first so we can "flush" the background threads while
         # next_step is also shutting down. we can do two things at once!
         self.stopped.value = True

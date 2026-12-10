@@ -1,20 +1,22 @@
 import {useQuery} from '@tanstack/react-query';
 
-import {decodeScalar} from 'sentry/utils/queryString';
+import {pageFilterParsers} from 'sentry/utils/url/pageFilterParsers';
+import {loadQueryParamsFromLocation} from 'sentry/utils/url/queryParamsFromLocation';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {useEventQuery} from 'sentry/views/issueDetails/hooks/useEventQuery';
+
+import {useEventQuery} from './hooks/useEventQuery';
 import {
   groupEventApiOptions,
   useDefaultIssueEvent,
   useEnvironmentsFromUrl,
-} from 'sentry/views/issueDetails/utils';
+} from './utils';
 
 export const RESERVED_EVENT_IDS = new Set(['recommended', 'latest', 'oldest']);
 interface UseGroupEventOptions {
   eventId: string | undefined;
   groupId: string;
-  options?: {enabled?: boolean};
+  options?: {enabled?: boolean; retryOnMount?: boolean};
 }
 
 export function useGroupEvent({
@@ -32,9 +34,10 @@ export function useGroupEvent({
   const isReservedEventId = RESERVED_EVENT_IDS.has(eventId);
   const isSpecificEventId = eventId && !isReservedEventId;
 
-  const statsPeriod = decodeScalar(location.query.statsPeriod);
-  const start = decodeScalar(location.query.start);
-  const end = decodeScalar(location.query.end);
+  const {statsPeriod, start, end} = loadQueryParamsFromLocation(
+    pageFilterParsers,
+    location
+  );
 
   const staleTime = isSpecificEventId ? Infinity : 30_000;
 
@@ -52,5 +55,6 @@ export function useGroupEvent({
     staleTime,
     enabled: options?.enabled && !!eventId,
     retry: false,
+    retryOnMount: options?.retryOnMount,
   });
 }

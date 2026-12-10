@@ -1,7 +1,5 @@
-import {PlatformizedWebVitalsPageOverview} from 'sentry/views/insights/browser/webVitals/views/platformizedPageOverview';
+import {PlatformizedWebVitalsPageOverview} from './platformizedPageOverview';
 
-function PageWithProviders() {
+export default function PageWithProviders() {
   return <PlatformizedWebVitalsPageOverview />;
 }
-
-export default PageWithProviders;

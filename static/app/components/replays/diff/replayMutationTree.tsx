@@ -2,10 +2,14 @@ import {Fragment} from 'react';
 import {css} from '@emotion/react';
 import styled from '@emotion/styled';
 
-import {useDiffCompareContext} from 'sentry/components/replays/diff/diffCompareContext';
-import {DiffFeedbackBanner} from 'sentry/components/replays/diff/diffFeedbackBanner';
 import {StructuredEventData} from 'sentry/components/structuredEventData';
-import {useExtractDiffMutations} from 'sentry/utils/replays/hooks/useExtractDiffMutations';
+import {
+  type DiffMutation,
+  useExtractDiffMutations,
+} from 'sentry/utils/replays/hooks/useExtractDiffMutations';
+
+import {useDiffCompareContext} from './diffCompareContext';
+import {DiffFeedbackBanner} from './diffFeedbackBanner';
 
 export function ReplayMutationTree() {
   const {replay, leftOffsetMs, rightOffsetMs} = useDiffCompareContext();
@@ -16,11 +20,10 @@ export function ReplayMutationTree() {
     rightOffsetMs,
   });
 
-  const timeIndexedMutations = Array.from(data?.values() ?? []).reduce(
+  const timeIndexedMutations = Array.from(data?.values() ?? []).reduce<DiffMutation>(
     (acc, mutation) => {
-      for (const timestamp of Object.keys(mutation)) {
-        // @ts-expect-error TS(7015): Element implicitly has an 'any' type because index... Remove this comment to see the full error message
-        acc[timestamp] = mutation[timestamp];
+      for (const [timestamp, value] of Object.entries(mutation)) {
+        acc[timestamp] = value;
       }
       return acc;
     },

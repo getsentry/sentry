@@ -290,11 +290,12 @@ function getGithubPullRequestAuthorLogin(pullRequest: LinkedPullRequest): string
 }
 
 function getPullRequestAuthor(pullRequest: LinkedPullRequest): PullRequestAuthor | null {
-  if (!pullRequest.author || pullRequest.author.email?.endsWith('@localhost')) {
+  const {author} = pullRequest;
+  if (!author || author.email?.endsWith('@localhost')) {
     return null;
   }
 
-  return pullRequest.author;
+  return author;
 }
 
 function isSentryUserAuthor(author: PullRequestAuthor): author is User {
@@ -337,7 +338,7 @@ function SeerAttributionAvatar() {
         as="span"
         align="center"
         aria-label={label}
-        border="primary"
+        borderColor="primary"
         display="inline-flex"
         height="18px"
         justify="center"
@@ -471,7 +472,8 @@ export function PullRequestList({
     <Stack
       as="ul"
       aria-label={ariaLabel}
-      border="primary"
+      background="primary"
+      borderColor="primary"
       radius="md"
       overflow="hidden"
       margin="0"
@@ -481,7 +483,7 @@ export function PullRequestList({
         <Container
           as="li"
           key={`${pullRequest.repository.id}:${pullRequest.id}`}
-          borderTop={index === 0 ? undefined : 'primary'}
+          borderTopColor={index === 0 ? undefined : 'primary'}
           style={{listStyle: 'none'}}
         >
           <LinkedPullRequestRow

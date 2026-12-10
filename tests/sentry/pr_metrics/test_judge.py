@@ -2,7 +2,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 from unittest.mock import Mock, patch
 
-import orjson
+import meteorjson as orjson
 import pytest
 from urllib3.exceptions import HTTPError
 
@@ -645,6 +645,7 @@ class ForwardPrToSeerJudgeTest(TestCase):
         assert body["merge_commit_sha"] == MERGE_SHA
         # The shared Seer RepoDefinition shape: split owner/name and bare provider slug.
         assert body["repo"] == {
+            "repository_id": self.repo.id,
             "provider": "github",
             "owner": "getsentry",
             "name": "sentry",

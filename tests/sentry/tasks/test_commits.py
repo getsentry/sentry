@@ -10,10 +10,16 @@ from sentry.locks import locks
 from sentry.models.commit import Commit
 from sentry.models.deploy import Deploy
 from sentry.models.latestreporeleaseenvironment import LatestRepoReleaseEnvironment
+from sentry.models.organization import Organization
 from sentry.models.release import Release
 from sentry.models.releaseheadcommit import ReleaseHeadCommit
 from sentry.models.repository import Repository
-from sentry.shared_integrations.exceptions import IntegrationError
+from sentry.shared_integrations.exceptions import (
+    ApiError,
+    ApiRateLimitedError,
+    IntegrationConfigurationError,
+    IntegrationError,
+)
 from sentry.silo.base import SiloMode
 from sentry.tasks.commits import (
     GITHUB_FETCH_COMMITS_COMPARE_CACHE_TTL_SECONDS,
@@ -24,6 +30,7 @@ from sentry.tasks.commits import (
 from sentry.testutils.asserts import assert_slo_metric
 from sentry.testutils.cases import TestCase
 from sentry.testutils.silo import assume_test_silo_mode, control_silo_test
+from sentry.users.models.user import User
 from sentry.utils.cache import cache
 from social_auth.models import UserSocialAuth
 
@@ -37,7 +44,9 @@ class FetchCommitsTest(TestCase):
             {"id": end_sha, "repository": repo_name},
         ]
 
-    def _setup_github_compare_commits_cache_context(self):
+    def _setup_github_compare_commits_cache_context(
+        self,
+    ) -> tuple[Organization, Repository, Release, Release, Release, list[dict[str, str]]]:
         org = self.create_organization(owner=self.user, name="baz")
         repo = Repository.objects.create(
             name="example",
@@ -68,7 +77,7 @@ class FetchCommitsTest(TestCase):
 
         assert key_one != key_two
 
-    def _create_example_repo(self, org):
+    def _create_example_repo(self, org: Organization) -> Repository:
         integration = self.create_integration(
             organization=org, provider="example", external_id="example:1"
         )
@@ -79,7 +88,7 @@ class FetchCommitsTest(TestCase):
             integration_id=integration.id,
         )
 
-    def _test_simple_action(self, user, org):
+    def _test_simple_action(self, user: User, org: Organization) -> None:
         repo = self._create_example_repo(org)
         release = Release.objects.create(organization_id=org.id, version="abcabcabc")
 
@@ -310,8 +319,11 @@ class FetchCommitsTest(TestCase):
     @patch("sentry.tasks.commits.handle_invalid_identity")
     @patch.object(ExampleRepositoryProvider, "compare_commits")
     def test_fetch_error_invalid_identity(
-        self, mock_compare_commits, mock_handle_invalid_identity, mock_record
-    ):
+        self,
+        mock_compare_commits: MagicMock,
+        mock_handle_invalid_identity: MagicMock,
+        mock_record: MagicMock,
+    ) -> None:
         self.login_as(user=self.user)
         org = self.create_organization(owner=self.user, name="baz")
 
@@ -411,39 +423,21 @@ class FetchCommitsTest(TestCase):
 
         assert_slo_metric(mock_record, EventLifecycleOutcome.HALTED)
 
-    @patch.object(
-        ExampleRepositoryProvider,
-        "compare_commits",
-        side_effect=IntegrationError("repository not found"),
-    )
-    def test_fetch_error_random_exception_integration(
-        self, mock_compare_commits: MagicMock, mock_record: MagicMock
-    ) -> None:
-        self.login_as(user=self.user)
+    def _fetch_commits_with_error(self, error: Exception) -> None:
         org = self.create_organization(owner=self.user, name="baz")
-
-        integration = self.create_integration(
-            organization=org, provider="example", external_id="example:1"
-        )
-        repo = Repository.objects.create(
-            name="example",
-            provider="integrations:example",
-            organization_id=org.id,
-            integration_id=integration.id,
-        )
+        repo = self._create_example_repo(org)
         release = Release.objects.create(organization_id=org.id, version="abcabcabc")
-
         commit = Commit.objects.create(organization_id=org.id, repository_id=repo.id, key="a" * 40)
-
         ReleaseHeadCommit.objects.create(
             organization_id=org.id, repository_id=repo.id, release=release, commit=commit
         )
-
         refs = [{"repository": repo.name, "commit": "b" * 40}]
-
         release2 = Release.objects.create(organization_id=org.id, version="12345678")
 
-        with self.tasks():
+        with (
+            patch.object(ExampleRepositoryProvider, "compare_commits", side_effect=error),
+            self.tasks(),
+        ):
             fetch_commits(
                 release_id=release2.id,
                 user_id=self.user.id,
@@ -451,9 +445,53 @@ class FetchCommitsTest(TestCase):
                 prev_release_id=release.id,
             )
 
+    @staticmethod
+    def _integration_error_from(cause: Exception) -> IntegrationError:
+        # Providers raise IntegrationError while handling the API error, which
+        # sets it as the context.
+        try:
+            raise cause
+        except Exception:
+            try:
+                raise IntegrationError("Error Communicating with Example")
+            except IntegrationError as e:
+                return e
+
+    def test_fetch_error_unexplained_integration_error_is_a_failure(
+        self, mock_record: MagicMock
+    ) -> None:
+        self._fetch_commits_with_error(IntegrationError("repository not found"))
+
         assert mail.outbox == []
+        assert_slo_metric(mock_record, EventLifecycleOutcome.FAILURE)
+
+    def test_fetch_error_commit_not_found_halts(self, mock_record: MagicMock) -> None:
+        self._fetch_commits_with_error(
+            self._integration_error_from(ApiError("Commit not found", code=404))
+        )
 
         assert_slo_metric(mock_record, EventLifecycleOutcome.HALTED)
+
+    def test_fetch_error_configuration_error_halts(self, mock_record: MagicMock) -> None:
+        self._fetch_commits_with_error(
+            IntegrationConfigurationError("Example requires an integration id.")
+        )
+
+        assert_slo_metric(mock_record, EventLifecycleOutcome.HALTED)
+
+    def test_fetch_error_uses_the_integration_classifier(self, mock_record: MagicMock) -> None:
+        self._fetch_commits_with_error(
+            self._integration_error_from(ApiRateLimitedError("Rate limited"))
+        )
+
+        assert_slo_metric(mock_record, EventLifecycleOutcome.HALTED)
+
+    def test_fetch_error_server_error_is_a_failure(self, mock_record: MagicMock) -> None:
+        self._fetch_commits_with_error(
+            self._integration_error_from(ApiError("Internal Server Error", code=500))
+        )
+
+        assert_slo_metric(mock_record, EventLifecycleOutcome.FAILURE)
 
 
 @control_silo_test

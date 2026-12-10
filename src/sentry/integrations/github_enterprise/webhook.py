@@ -5,8 +5,10 @@ import hmac
 import logging
 import re
 import time
+from collections.abc import Mapping
+from typing import Any, cast
 
-import orjson
+import meteorjson as orjson
 import sentry_sdk
 from django.conf import settings
 from django.http import HttpRequest, HttpResponse
@@ -47,10 +49,11 @@ from sentry.scm.private.stream_producer import produce_event_to_scm_stream
 from sentry.utils import metrics
 
 logger = logging.getLogger("sentry.webhooks")
-from sentry.api.base import Endpoint, cell_silo_endpoint
+from sentry.api.base import Endpoint, all_silo_endpoint
 from sentry.integrations.services.integration import integration_service
 from sentry.integrations.services.integration.model import RpcIntegration
 from sentry.integrations.types import IntegrationProviderSlug
+from sentry.silo.base import SiloMode
 
 SHA1_PATTERN = r"^sha1=[0-9a-fA-F]{40}$"
 SHA256_PATTERN = r"^sha256=[0-9a-fA-F]{64}$"
@@ -96,9 +99,11 @@ def get_host(request: HttpRequest) -> str | None:
     return None
 
 
-def get_installation_metadata(event, host):
+def get_installation_metadata(
+    event: Mapping[str, object], host: str | None
+) -> Mapping[str, object] | None:
     if not host:
-        return
+        return None
     external_id = get_github_external_id(event=event, host=host)
     integration = integration_service.get_integration(
         external_id=external_id,
@@ -108,8 +113,9 @@ def get_installation_metadata(event, host):
     )
     if integration is None:
         metrics.incr("integrations.github_enterprise.does_not_exist")
-        return
-    return integration.metadata["installation"]
+        return None
+    installation = integration.metadata["installation"]
+    return installation
 
 
 class GitHubEnterpriseWebhook:
@@ -125,6 +131,20 @@ class GitHubEnterpriseWebhook:
 
 
 class GitHubEnterpriseInstallationEventWebhook(GitHubEnterpriseWebhook, InstallationEventWebhook):
+    def __call__(self, event: Mapping[str, Any], **kwargs: Any) -> None:
+        if event.get("action") == "created":
+            # GHE integrations are created by the setup pipeline, which has the
+            # installation config and OAuth state needed to build them. The github.com
+            # implementation would fetch the installation from github.com and create a
+            # github.com integration instead.
+            logger.debug(
+                "github_enterprise.webhook.installation_created",
+                extra={"installation_id": event["installation"]["id"]},
+            )
+            return
+
+        super().__call__(event, **kwargs)
+
     def _get_token_refresh_client(self, integration: RpcIntegration) -> GitHubBaseClient:
         metadata = integration.metadata
         installation = metadata["installation"]
@@ -209,10 +229,10 @@ class GitHubEnterpriseWebhookBase(Endpoint):
         return get_host(request)
 
     # https://developer.github.com/webhooks/
-    def get_handler(self, event_type):
+    def get_handler(self, event_type: str) -> type[GitHubWebhook] | None:
         return self._handlers.get(event_type)
 
-    def is_valid_signature(self, method, body, secret, signature):
+    def is_valid_signature(self, method: str, body: bytes, secret: str, signature: str) -> bool:
         if method != "sha1" and method != "sha256":
             raise UnsupportedSignatureAlgorithmError()
 
@@ -228,16 +248,16 @@ class GitHubEnterpriseWebhookBase(Endpoint):
         return constant_time_compare(expected, signature)
 
     @method_decorator(csrf_exempt)
-    def dispatch(self, request: HttpRequest, *args, **kwargs) -> HttpResponse:
+    def dispatch(self, request: HttpRequest, *args: object, **kwargs: object) -> HttpResponse:
         if request.method != "POST":
             return HttpResponse(status=405)
 
         return super().dispatch(request, *args, **kwargs)
 
-    def get_secret(self, event, host):
+    def get_secret(self, event: Mapping[str, object], host: str | None) -> str | None:
         metadata = get_installation_metadata(event, host)
         if metadata:
-            return metadata.get("webhook_secret")
+            return cast("str | None", metadata.get("webhook_secret"))
         else:
             return None
 
@@ -431,14 +451,14 @@ class GitHubEnterpriseWebhookBase(Endpoint):
                 "sentry_meta": None,
                 "type": IntegrationProviderSlug.GITHUB_ENTERPRISE.value,
             },
-            silo="region",
+            silo="region" if SiloMode.get_current_mode() == SiloMode.CELL else "control",
             is_dev=settings.IS_DEV,
         )
 
         return HttpResponse(status=204)
 
 
-@cell_silo_endpoint
+@all_silo_endpoint
 class GitHubEnterpriseWebhookEndpoint(GitHubEnterpriseWebhookBase):
     owner = ApiOwner.CODING_WORKFLOWS
     publish_status = {
@@ -446,14 +466,14 @@ class GitHubEnterpriseWebhookEndpoint(GitHubEnterpriseWebhookBase):
     }
 
     @method_decorator(csrf_exempt)
-    def dispatch(self, request: HttpRequest, *args, **kwargs) -> HttpResponse:
+    def dispatch(self, request: HttpRequest, *args: object, **kwargs: object) -> HttpResponse:
         if request.method != "POST":
             return HttpResponse(status=405)
 
         return super().dispatch(request, *args, **kwargs)
 
 
-@cell_silo_endpoint
+@all_silo_endpoint
 class GitHubEnterpriseGitHubComWebhookEndpoint(GitHubEnterpriseWebhookBase):
     owner = ApiOwner.CODING_WORKFLOWS
     publish_status = {
@@ -464,7 +484,7 @@ class GitHubEnterpriseGitHubComWebhookEndpoint(GitHubEnterpriseWebhookBase):
         return "github.com"
 
     @method_decorator(csrf_exempt)
-    def dispatch(self, request: HttpRequest, *args, **kwargs) -> HttpResponse:
+    def dispatch(self, request: HttpRequest, *args: object, **kwargs: object) -> HttpResponse:
         if request.method != "POST":
             return HttpResponse(status=405)
         return super().dispatch(request, *args, **kwargs)

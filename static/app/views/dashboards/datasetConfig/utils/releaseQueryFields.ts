@@ -1,5 +1,3 @@
-import trimStart from 'lodash/trimStart';
-
 import {stripDerivedMetricsPrefix} from 'sentry/utils/discover/fields';
 import type {WidgetQuery} from 'sentry/views/dashboards/types';
 import {
@@ -26,11 +24,7 @@ export function resolveDerivedStatusFields(
   fields: string[],
   orderby: string,
   useSessionAPI: boolean
-): {
-  aggregates: string[];
-  derivedStatusFields: string[];
-  injectedFields: string[];
-} {
+): {aggregates: string[]; derivedStatusFields: string[]; injectedFields: string[]} {
   const aggregates = fields.map(stripDerivedMetricsPrefix);
   const derivedStatusFields = aggregates.filter(agg =>
     Object.values(DerivedStatusFields).includes(agg as DerivedStatusFields)
@@ -38,7 +32,7 @@ export function resolveDerivedStatusFields(
 
   const injectedFields: string[] = [];
 
-  const rawOrderby = trimStart(orderby, '-');
+  const rawOrderby = orderby.replace(/^-+/, '');
   const unsupportedOrderby =
     DISABLED_SORT.includes(rawOrderby) || useSessionAPI || rawOrderby === 'release';
 
@@ -71,6 +65,6 @@ export function resolveDerivedStatusFields(
 
 export function requiresCustomReleaseSorting(query: WidgetQuery): boolean {
   const useMetricsAPI = !query.columns.includes('session.status');
-  const rawOrderby = trimStart(query.orderby, '-');
+  const rawOrderby = query.orderby.replace(/^-+/, '');
   return useMetricsAPI && rawOrderby === 'release';
 }

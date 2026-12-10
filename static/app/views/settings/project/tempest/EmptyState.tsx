@@ -1,4 +1,5 @@
 import styled from '@emotion/styled';
+import {parseAsInteger, useQueryState} from 'nuqs';
 
 import waitingForEventImg from 'sentry-images/spot/waiting-for-event.svg';
 
@@ -6,24 +7,22 @@ import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
 import {EmptyState as TableEmptyState} from '@sentry/scraps/emptyState';
 import {Container, Stack} from '@sentry/scraps/layout';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 
 import {GuidedSteps} from 'sentry/components/guidedSteps/guidedSteps';
 import {OnboardingCodeSnippet} from 'sentry/components/onboarding/gettingStartedDoc/onboardingCodeSnippet';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t} from 'sentry/locale';
 import type {Project} from 'sentry/types/project';
-import {decodeInteger} from 'sentry/utils/queryString';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {AddCredentialsButton} from 'sentry/views/settings/project/tempest/addCredentialsButton';
+
+import {AddCredentialsButton} from './addCredentialsButton';
 import {
   ALLOWLIST_IP_ADDRESSES_DESCRIPTION,
   AllowListIPAddresses,
-} from 'sentry/views/settings/project/tempest/allowListIPAddresses';
-import {CredentialRow} from 'sentry/views/settings/project/tempest/CredentialRow';
-import type {TempestCredentials} from 'sentry/views/settings/project/tempest/types';
+} from './allowListIPAddresses';
+import {CredentialRow} from './CredentialRow';
+import type {TempestCredentials} from './types';
 
 interface EmptyStateProps {
   hasWriteAccess: boolean;
@@ -51,7 +50,7 @@ export function EmptyState({
   removingCredentialId,
 }: EmptyStateProps) {
   const navigate = useNavigate();
-  const location = useLocation();
+  const [guidedStep, setGuidedStep] = useQueryState('guidedStep', parseAsInteger);
   const organization = useOrganization();
 
   return (
@@ -75,14 +74,9 @@ export function EmptyState({
             </Alert>
           </Alert.Container>
           <GuidedSteps
-            initialStep={decodeInteger(location.query.guidedStep)}
+            initialStep={guidedStep ?? undefined}
             onStepChange={step => {
-              navigate({
-                query: {
-                  ...location.query,
-                  guidedStep: step,
-                },
-              });
+              setGuidedStep(step, {history: 'push'});
             }}
           >
             <GuidedSteps.Step
@@ -98,13 +92,13 @@ export function EmptyState({
                 <StyledSimpleTable
                   columns={CREDENTIAL_COLUMNS}
                   header={
-                    <SimpleTable.HeaderRow>
-                      <SimpleTable.HeaderCell>{t('Client ID')}</SimpleTable.HeaderCell>
-                      <SimpleTable.HeaderCell>{t('Status')}</SimpleTable.HeaderCell>
-                      <SimpleTable.HeaderCell>{t('Created At')}</SimpleTable.HeaderCell>
-                      <SimpleTable.HeaderCell>{t('Created By')}</SimpleTable.HeaderCell>
-                      <SimpleTable.HeaderCell />
-                    </SimpleTable.HeaderRow>
+                    <Table.HeaderRow>
+                      <Table.HeaderCell>{t('Client ID')}</Table.HeaderCell>
+                      <Table.HeaderCell>{t('Status')}</Table.HeaderCell>
+                      <Table.HeaderCell>{t('Created At')}</Table.HeaderCell>
+                      <Table.HeaderCell>{t('Created By')}</Table.HeaderCell>
+                      <Table.HeaderCell />
+                    </Table.HeaderRow>
                   }
                 >
                   {tempestCredentials?.length ? (
@@ -117,7 +111,7 @@ export function EmptyState({
                       />
                     ))
                   ) : (
-                    <SimpleTable.Empty>
+                    <Table.Empty>
                       <TableEmptyState
                         title={t('No credentials found')}
                         action={
@@ -127,7 +121,7 @@ export function EmptyState({
                           />
                         }
                       />
-                    </SimpleTable.Empty>
+                    </Table.Empty>
                   )}
                 </StyledSimpleTable>
               </Stack>
@@ -185,9 +179,7 @@ export function EmptyState({
                   onClick={() => {
                     navigate({
                       pathname: `/organizations/${organization.slug}/issues/`,
-                      query: {
-                        query: 'os.name:PlayStation',
-                      },
+                      query: {query: 'os.name:PlayStation'},
                     });
                   }}
                 >
@@ -218,7 +210,7 @@ const BodyTitle = styled('div')`
   margin-bottom: ${p => p.theme.space.md};
 `;
 
-const StyledSimpleTable = styled(SimpleTable)`
+const StyledSimpleTable = styled(Table)`
   width: 100%;
   margin-bottom: 0;
 `;

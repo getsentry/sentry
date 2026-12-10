@@ -1,6 +1,5 @@
 import styled from '@emotion/styled';
 import {IconArrow} from '@sentry/icons/arrow';
-import isNumber from 'lodash/isNumber';
 
 import {
   ColorizedRating,
@@ -8,12 +7,10 @@ import {
   getPolarityRating,
   type Polarity,
 } from 'sentry/components/percentChange';
-import {
-  DEEMPHASIS_VARIANT,
-  LOADING_PLACEHOLDER,
-} from 'sentry/views/dashboards/widgets/bigNumberWidget/settings';
 import {DEFAULT_FIELD} from 'sentry/views/dashboards/widgets/common/settings';
 import type {TabularRow} from 'sentry/views/dashboards/widgets/common/types';
+
+import {DEEMPHASIS_VARIANT, LOADING_PLACEHOLDER} from './settings';
 
 interface DifferenceToPreviousPeriodValueProps {
   previousPeriodValue: number;
@@ -30,7 +27,7 @@ export function DifferenceToPreviousPeriodValue({
   field = DEFAULT_FIELD,
   renderer,
 }: DifferenceToPreviousPeriodValueProps) {
-  if (!isNumber(currentValue) || !isNumber(previousValue)) {
+  if (typeof currentValue !== 'number' || typeof previousValue !== 'number') {
     return <Deemphasize>{LOADING_PLACEHOLDER}</Deemphasize>;
   }
 
@@ -41,9 +38,7 @@ export function DifferenceToPreviousPeriodValue({
   const directionMarker = getDifferenceDirectionMarker(difference);
 
   // Create a fake data row so we can pass it to field renderers. Omit the +/- sign since the direction marker will indicate it
-  const differenceAsDatum = {
-    [field ?? 'unknown']: Math.abs(difference),
-  };
+  const differenceAsDatum = {[field ?? 'unknown']: Math.abs(difference)};
 
   return (
     <Difference rating={rating}>
@@ -64,7 +59,7 @@ const Difference = styled(ColorizedRating)`
 `;
 
 const Text = styled('div')`
-  font-size: 14px;
+  font-size: ${p => p.theme.font.size.md};
 
   @container (min-height: 50px) {
     font-size: clamp(14px, calc(10px + 4cqi), 30cqh);

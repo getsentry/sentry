@@ -117,6 +117,12 @@ class SDKCrashDetectionConfig:
     sdk_crash_ignore_when_only_sdk_frame_matchers: set[FunctionAndModulePattern] = field(
         default_factory=set
     )
+    """Maps a tag value to function and module patterns. When the SDK frame closest to the crash
+    matches one of the patterns, the crash is still reported, but tagged with sdk_crash_type set to
+    that value. Use this for SDK frames that are most likely not the cause of the crash, but where
+    we can't rule it out. For example, {"delegate-call": {...}} for SDK frames that mostly only call
+    super or forward the call to a delegate."""
+    sdk_crash_tag_matchers: dict[str, set[FunctionAndModulePattern]] = field(default_factory=dict)
     """Matcher groups evaluated against the full stacktrace. The crash is ignored when every
     pattern of any group matches some frame in the stacktrace (and, when a group sets
     require_sdk_frame_after, its last pattern is directly followed by an SDK frame). Use this for
@@ -165,7 +171,17 @@ def build_sdk_crash_detection_configs() -> Sequence[SDKCrashDetectionConfig]:
             },
             report_fatal_errors=False,
             ignore_mechanism_type=set(),
-            allow_mechanism_type=set(),
+            # The Cocoa SDK reports the MetricKit diagnostics that don't terminate the app as
+            # handled, so they are neither unhandled nor fatal. Allow them explicitly to find
+            # hangs, excessive CPU usage, excessive disk writes, and slow app launches caused
+            # by the SDK. MetricKit crashes and memory exceptions are unhandled and therefore
+            # already detected.
+            allow_mechanism_type={
+                "mx_hang_diagnostic",
+                "mx_cpu_exception",
+                "mx_disk_write_exception",
+                "mx_app_launch_diagnostic",
+            },
             system_library_path_patterns={r"/System/Library/**", r"/usr/lib/**"},
             sdk_frame_config=SDKFrameConfig(
                 function_patterns={
@@ -257,7 +273,17 @@ def build_sdk_crash_detection_configs() -> Sequence[SDKCrashDetectionConfig]:
             report_fatal_errors=False,
             # used by the JS/RN SDKs
             # https://github.com/getsentry/sentry-javascript/blob/dafd51054d8b2ab2030fa0b16ad0fd70493b6e08/packages/core/src/integrations/captureconsole.ts#L60
-            ignore_mechanism_type={"console"},
+            # The Supabase integration intentionally reports failed Supabase responses via
+            # captureException with an Error constructed inside SDK code, so the stack trace only
+            # contains SDK frames. Hermes infers the frame's function name from the build (e.g.
+            # `Reflect.apply.then$argument_0` or `Proxy$argument_1.apply`), so we ignore these
+            # captures by their explicit mechanism type instead of by stack frame.
+            # https://github.com/getsentry/sentry-javascript/blob/10.47.0/packages/core/src/integrations/supabase.ts
+            ignore_mechanism_type={
+                "console",
+                "auto.db.supabase.auth",
+                "auto.db.supabase.postgres",
+            },
             allow_mechanism_type=set(),
             system_library_path_patterns={
                 r"**/react-native/Libraries/**",
@@ -302,13 +328,25 @@ def build_sdk_crash_detection_configs() -> Sequence[SDKCrashDetectionConfig]:
                 # The `fetch` wrapper rethrows synchronously, while the `<anonymous>` promise
                 # rejection handler rethrows the error asynchronously (surfacing via
                 # onunhandledrejection), so both pass-through frames must be ignored.
+                # The leading `*` matches the module wherever it sits in the path: pnpm
+                # (`.pnpm/@sentry+core@x/node_modules/@sentry/core/...`), nested copies
+                # (`@sentry/react-native/node_modules/@sentry/core/...`), and bundler prefixes.
+                # Older SDKs shipped the same instrumentation in @sentry/utils.
                 # https://github.com/getsentry/sentry-javascript/blob/090d08c284089acf886d675f06cd516b3f6e06be/packages/core/src/instrument/fetch.ts
                 FunctionAndModulePattern(
-                    module_pattern="@sentry/core/*/instrument/fetch*",
+                    module_pattern="*@sentry/core/*/instrument/fetch*",
                     function_pattern="fetch",
                 ),
                 FunctionAndModulePattern(
-                    module_pattern="@sentry/core/*/instrument/fetch*",
+                    module_pattern="*@sentry/core/*/instrument/fetch*",
+                    function_pattern="<anonymous>",
+                ),
+                FunctionAndModulePattern(
+                    module_pattern="*@sentry/utils/*/instrument/fetch*",
+                    function_pattern="fetch",
+                ),
+                FunctionAndModulePattern(
+                    module_pattern="*@sentry/utils/*/instrument/fetch*",
                     function_pattern="<anonymous>",
                 ),
             },
@@ -484,6 +522,64 @@ def build_sdk_crash_detection_configs() -> Sequence[SDKCrashDetectionConfig]:
                     module_pattern="io.sentry.android.sqlite.SentryCrossProcessCursor",
                     function_pattern="move*",
                 ),
+                # Our wrapper class does not override endTransaction, so we ignore it.
+                FunctionAndModulePattern(
+                    module_pattern="io.sentry.android.sqlite.SentrySupportSQLiteDatabase",
+                    function_pattern="endTransaction",
+                ),
+                # MainLooperHandler.post only forwards to android.os.Handler.post.
+                FunctionAndModulePattern(
+                    module_pattern="io.sentry.android.core.MainLooperHandler",
+                    function_pattern="post",
+                ),
+                # Our content providers only call super.attachInfo after validating the authority.
+                # The exception they throw for a missing applicationId is a manifest
+                # misconfiguration of the app, not an SDK crash.
+                FunctionAndModulePattern(
+                    module_pattern="io.sentry.android.core.SentryInitProvider",
+                    function_pattern="attachInfo",
+                ),
+                FunctionAndModulePattern(
+                    module_pattern="io.sentry.android.core.SentryPerformanceProvider",
+                    function_pattern="attachInfo",
+                ),
+                # FixedWindowCallback just forwards the calls to the next callback in the chain.
+                FunctionAndModulePattern(
+                    module_pattern="io.sentry.android.replay.util.FixedWindowCallback",
+                    function_pattern="*",
+                ),
+            },
+            sdk_crash_tag_matchers={
+                "delegate-call": {
+                    # SentrySupportSQLiteOpenHelper delegates to the wrapped
+                    # SupportSQLiteOpenHelper. The database getters lazily wrap
+                    # delegate.writableDatabase/readableDatabase.
+                    FunctionAndModulePattern(
+                        module_pattern="io.sentry.android.sqlite.SentrySupportSQLiteOpenHelper*",
+                        function_pattern="*",
+                    ),
+                    # The public log methods of SentryLogcatAdapter add a breadcrumb and a log,
+                    # and then forward the call to android.util.Log.
+                    *(
+                        FunctionAndModulePattern(
+                            module_pattern="io.sentry.android.core.SentryLogcatAdapter",
+                            function_pattern=log_function,
+                        )
+                        for log_function in ("v", "d", "i", "w", "e", "wtf")
+                    ),
+                    # Our window callbacks record a copy of the touch event and then forward it
+                    # to the next callback in the chain. A crash while copying or recycling the
+                    # event is extremely unlikely, so these crashes are most likely not SDK
+                    # crashes.
+                    FunctionAndModulePattern(
+                        module_pattern="io.sentry.android.core.internal.gestures.SentryWindowCallback",
+                        function_pattern="dispatchTouchEvent",
+                    ),
+                    FunctionAndModulePattern(
+                        module_pattern="io.sentry.android.replay.gestures.GestureRecorder$SentryReplayGestureRecorder",
+                        function_pattern="dispatchTouchEvent",
+                    ),
+                },
             },
         )
         configs.append(java_config)

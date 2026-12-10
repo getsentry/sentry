@@ -2,6 +2,7 @@ import logging
 from datetime import datetime, timezone
 from unittest import mock
 
+import jsonschema
 import pytest
 from django.conf import settings
 from django.test.utils import override_settings
@@ -68,6 +69,28 @@ class MonitorTestCase(TestCase):
         )
         assert monitor_environment.monitor.get_next_expected_checkin_latest(ts) == datetime(
             2019, 1, 1, 1, 16, tzinfo=timezone.utc
+        )
+
+    def test_next_run_latest_crontab_during_dst_fold(self) -> None:
+        # Europe/Berlin repeats 02:00-02:59 local time on 2024-10-27 from 01:00 UTC
+        ts = datetime(2024, 10, 27, 1, 0, 3, tzinfo=timezone.utc)
+        monitor = Monitor(
+            config={
+                "schedule_type": ScheduleType.CRONTAB,
+                "schedule": "* * * * *",
+                "timezone": "Europe/Berlin",
+                "checkin_margin": 5,
+                "max_runtime": None,
+            }
+        )
+        monitor_environment = MonitorEnvironment(monitor=monitor, last_checkin=ts)
+
+        # PEP 495: inter-zone == is always False for a time with fold=1
+        assert monitor_environment.monitor.get_next_expected_checkin(ts).astimezone(
+            timezone.utc
+        ) == datetime(2024, 10, 27, 1, 1, tzinfo=timezone.utc)
+        assert monitor_environment.monitor.get_next_expected_checkin_latest(ts) == datetime(
+            2024, 10, 27, 1, 6, tzinfo=timezone.utc
         )
 
     def test_next_run_crontab_with_timezone(self) -> None:
@@ -283,6 +306,9 @@ class MonitorEnvironmentTestCase(TestCase):
 
         assert len(cm.records) == 1
         assert "invalid config" in cm.records[0].message
+        exc_info = cm.records[0].exc_info
+        assert exc_info is not None
+        assert isinstance(exc_info[1], jsonschema.ValidationError)
 
     def test_build_occurrence_fingerprint(self) -> None:
         """Test that build_occurrence_fingerprint returns the expected format"""

@@ -5,10 +5,6 @@ import {t} from 'sentry/locale';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {formatExportSort} from 'sentry/views/explore/components/exports/formatExportSort';
 import {
-  MetricsExportModalButton,
-  useMetricsQueryInfo,
-} from 'sentry/views/explore/metrics/exports/metricsExportModalButton';
-import {
   getMetricSamplesFields,
   useMetricSamplesQueryString,
 } from 'sentry/views/explore/metrics/hooks/useMetricSamplesTable';
@@ -17,8 +13,12 @@ import {
   TRACE_METRICS_INGESTION_DELAY_SECONDS,
 } from 'sentry/views/explore/metrics/ingestionDelay';
 import type {TraceMetric} from 'sentry/views/explore/metrics/metricQuery';
+import {TraceMetricKnownFieldKey} from 'sentry/views/explore/metrics/types';
+import {findVirtualTraceMetric} from 'sentry/views/explore/metrics/virtualMetrics';
 import {useQueryParamsSortBys} from 'sentry/views/explore/queryParams/context';
 import {useRawCounts} from 'sentry/views/explore/useRawCounts';
+
+import {MetricsExportModalButton, useMetricsQueryInfo} from './metricsExportModalButton';
 
 type MetricsSamplesExportModalButtonProps = {
   fields: string[];
@@ -44,10 +44,14 @@ export function MetricsSamplesExportModalButton({
     TRACE_METRICS_INGESTION_DELAY_SECONDS
   );
 
+  const attribute = findVirtualTraceMetric(traceMetric)?.attribute;
+  const valueField = (field: string) =>
+    attribute && field === TraceMetricKnownFieldKey.METRIC_VALUE ? attribute : field;
+
   const queryInfo = useMetricsQueryInfo({
-    field: getMetricSamplesFields(fields),
+    field: getMetricSamplesFields(fields.map(valueField)),
     query,
-    sort: sortBys.map(formatExportSort),
+    sort: sortBys.map(sort => formatExportSort({...sort, field: valueField(sort.field)})),
     statsPeriodRange,
   });
 

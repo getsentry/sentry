@@ -1,3 +1,4 @@
+import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 
 import {Stack} from '@sentry/scraps/layout';
@@ -8,16 +9,17 @@ import {NumberField} from 'sentry/components/forms/fields/numberField';
 import {RadioField} from 'sentry/components/forms/fields/radioField';
 import {t} from 'sentry/locale';
 import {DataConditionType} from 'sentry/types/workflowEngine/dataConditions';
-import type {MetricDetectorFormData} from 'sentry/views/detectors/components/forms/metric/metricFormFields';
-import {
-  METRIC_DETECTOR_FORM_FIELDS,
-  useMetricDetectorFormField,
-} from 'sentry/views/detectors/components/forms/metric/metricFormFields';
 import {getResolutionDescription} from 'sentry/views/detectors/utils/getDetectorResolutionDescription';
 import {
   getStaticDetectorThresholdPlaceholder,
   getStaticDetectorThresholdSuffix,
 } from 'sentry/views/detectors/utils/metricDetectorSuffix';
+
+import type {MetricDetectorFormData} from './metricFormFields';
+import {
+  METRIC_DETECTOR_FORM_FIELDS,
+  useMetricDetectorFormField,
+} from './metricFormFields';
 
 function validateThresholdOrder(
   value: number,
@@ -73,6 +75,7 @@ function validateResolutionThreshold({
 }
 
 export function ResolveSection() {
+  const theme = useTheme();
   const detectionType = useMetricDetectorFormField(
     METRIC_DETECTOR_FORM_FIELDS.detectionType
   );
@@ -125,10 +128,7 @@ export function ResolveSection() {
             resolutionThreshold,
             thresholdSuffix,
           }
-        : {
-            detectionType: 'dynamic',
-            thresholdSuffix,
-          }
+        : {detectionType: 'dynamic', thresholdSuffix}
   );
 
   const resolutionStrategyChoices: RadioOption[] = [
@@ -136,7 +136,7 @@ export function ResolveSection() {
       'default' satisfies MetricDetectorFormData['resolutionStrategy'],
       t('Default'),
       <div key="automatic">
-        <Text size="sm" variant="muted" style={{marginTop: '4px'}}>
+        <Text size="sm" variant="muted" style={{marginTop: theme.space.xs}}>
           {descriptionContent}
         </Text>
       </div>,
@@ -145,7 +145,7 @@ export function ResolveSection() {
       'custom' satisfies MetricDetectorFormData['resolutionStrategy'],
       t('Custom'),
       <div key="manual">
-        <Text size="sm" variant="muted" style={{marginTop: '4px'}}>
+        <Text size="sm" variant="muted" style={{marginTop: theme.space.xs}}>
           {t('Issue will be resolved when the query result is\u2026')}
         </Text>
       </div>,

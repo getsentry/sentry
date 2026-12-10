@@ -1,57 +1,49 @@
 import {Fragment, useMemo} from 'react';
-import {IconClose} from '@sentry/icons/close';
+import {SEARCH_PAGE__SERVER_RENDERING__TYPE} from '@sentry/conventions/attributes/search';
 import * as Sentry from '@sentry/react';
 
-import {Alert} from '@sentry/scraps/alert';
-import {Button} from '@sentry/scraps/button';
 import {Stack, type FlexProps} from '@sentry/scraps/layout';
 
 import {NoProjectMessage} from 'sentry/components/noProjectMessage';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
-import {t, tct} from 'sentry/locale';
+import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
-import {useDismissAlert} from 'sentry/utils/useDismissAlert';
-import {useFeedbackForm} from 'sentry/utils/useFeedbackForm';
 import {useHasProjectAccess} from 'sentry/utils/useHasProjectAccess';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {ViewportConstrainedPage} from 'sentry/views/explore/components/viewportConstrainedPage';
 import {isLogsEnabled} from 'sentry/views/explore/logs/isLogsEnabled';
 import {canUseMetricsUI} from 'sentry/views/explore/metrics/metricsFlags';
-import {TraceAiTab} from 'sentry/views/performance/traceDetails/traceDrawer/tabs/traceAiTab';
-import {TraceProfiles} from 'sentry/views/performance/traceDetails/traceDrawer/tabs/traceProfiles';
-import {
-  TraceViewMetricsProviderWrapper,
-  TraceViewMetricsSection,
-} from 'sentry/views/performance/traceDetails/traceMetrics';
-import type {TraceTree} from 'sentry/views/performance/traceDetails/traceModels/traceTree';
-import {
-  TraceViewLogsPageDataProvider,
-  TraceViewLogsQueryParamsProvider,
-  TraceViewLogsSection,
-} from 'sentry/views/performance/traceDetails/traceOurlogs';
-import {TraceTabsAndVitals} from 'sentry/views/performance/traceDetails/traceTabsAndVitals';
-import {PartialTraceDataWarning} from 'sentry/views/performance/traceDetails/traceTypeWarnings/partialTraceDataWarning';
-import {TraceWaterfall} from 'sentry/views/performance/traceDetails/traceWaterfall';
-import {
-  TraceLayoutTabKeys,
-  useTraceLayoutTabs,
-} from 'sentry/views/performance/traceDetails/useTraceLayoutTabs';
 import {useLLMContext} from 'sentry/views/seerExplorer/contexts/llmContext';
 import {registerLLMContext} from 'sentry/views/seerExplorer/contexts/registerLLMContext';
+import {useAutoOpenSeerExplorer} from 'sentry/views/seerExplorer/hooks/useAutoOpenSeerExplorer';
 
 import {useTrace} from './traceApi/useTrace';
 import {useTraceMeta} from './traceApi/useTraceMeta';
 import {useTraceRootEvent} from './traceApi/useTraceRootEvent';
 import {useTraceTree} from './traceApi/useTraceTree';
+import {useTraceWebVitalMetrics} from './traceApi/useTraceWebVitalMetrics';
+import {TraceAiTab} from './traceDrawer/tabs/traceAiTab';
+import {TraceProfiles} from './traceDrawer/tabs/traceProfiles';
+import type {TraceTree} from './traceModels/traceTree';
 import {
   DEFAULT_TRACE_VIEW_PREFERENCES,
   getInitialTracePreferences,
 } from './traceState/tracePreferences';
 import {TraceStateProvider} from './traceState/traceStateProvider';
 import {ErrorsOnlyWarnings} from './traceTypeWarnings/errorsOnlyWarnings';
+import {PartialTraceDataWarning} from './traceTypeWarnings/partialTraceDataWarning';
 import {TraceMetaDataHeader} from './traceHeader';
+import {TraceViewMetricsProviderWrapper, TraceViewMetricsSection} from './traceMetrics';
+import {
+  TraceViewLogsPageDataProvider,
+  TraceViewLogsQueryParamsProvider,
+  TraceViewLogsSection,
+} from './traceOurlogs';
+import {TraceTabsAndVitals} from './traceTabsAndVitals';
+import {TraceWaterfall} from './traceWaterfall';
 import {useTraceEventView} from './useTraceEventView';
+import {TraceLayoutTabKeys, useTraceLayoutTabs} from './useTraceLayoutTabs';
 import {useTraceOverviewData} from './useTraceOverviewData';
 import {useTraceQueryParams} from './useTraceQueryParams';
 import {useTraceStateAnalytics} from './useTraceStateAnalytics';
@@ -73,6 +65,7 @@ const TRACE_VIEW_PREFERENCES_KEY = 'trace-waterfall-preferences';
 
 export default function TraceView() {
   const params = useParams<{traceSlug?: string}>();
+  useAutoOpenSeerExplorer();
   const traceSlug = useMemo(() => decodeTraceSlug(params.traceSlug), [params.traceSlug]);
 
   const preferences = useMemo(
@@ -116,9 +109,16 @@ function TraceViewImplInner({traceSlug}: {traceSlug: string}) {
       'gen_ai.operation.type',
       'http.response.status_code',
       'span.status',
+      // Marks pageloads of reused pages, see TraceTree.AddServerRenderPlaceholders
+      SEARCH_PAGE__SERVER_RENDERING__TYPE,
     ],
   });
-  const tree = useTraceTree({trace, replay: null});
+  const webVitalMetrics = useTraceWebVitalMetrics({
+    enabled: organization.features.includes('dashboards-web-vitals-trace-metrics'),
+    queryParams,
+    traceSlug,
+  });
+  const tree = useTraceTree({trace, replay: null, webVitalMetrics});
   const overview = useTraceOverviewData({
     logsEnabled,
     meta: meta.data,
@@ -207,7 +207,6 @@ function TraceViewImplInner({traceSlug}: {traceSlug: string}) {
         traceSlug={traceSlug}
       />
       <TraceInnerLayout>
-        <TraceWaterfallVersionBanner />
         <TraceTabsAndVitals
           tabsConfig={tabsConfig}
           rootEventResults={rootEventResults}
@@ -297,62 +296,10 @@ function TraceProjectGuard({
   return <NoProjectMessage organization={organization}>{children}</NoProjectMessage>;
 }
 
-function TraceWaterfallVersionBanner() {
-  const organization = useOrganization();
-  const openForm = useFeedbackForm();
-  const {isDismissed, dismiss} = useDismissAlert({
-    key: 'trace-waterfall-version-message',
-  });
-
-  if (
-    !organization.features.includes('trace-waterfall-version-message') ||
-    isDismissed ||
-    !openForm
-  ) {
-    return null;
-  }
-
-  return (
-    <Alert
-      variant="info"
-      trailingItems={
-        <Alert.Button
-          variant="transparent"
-          icon={<IconClose size="sm" />}
-          onClick={dismiss}
-          aria-label={t('Dismiss')}
-        />
-      }
-    >
-      {tct(
-        "You're seeing a new version of the trace waterfall that shows the full distributed trace. We'd love your [feedback].",
-        {
-          feedback: (
-            <Button
-              variant="link"
-              onClick={() =>
-                openForm({
-                  tags: {
-                    'feedback.source': 'trace-waterfall-version-message',
-                    'feedback.owner': 'performance',
-                  },
-                })
-              }
-            >
-              {t('feedback')}
-            </Button>
-          ),
-        }
-      )}
-    </Alert>
-  );
-}
-
 function TraceInnerLayout(props: FlexProps) {
   return (
     <Stack
       {...props}
-      background="primary"
       gap="md"
       paddingLeft="xl"
       paddingRight="xl"

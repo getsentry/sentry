@@ -1,7 +1,7 @@
 import {Alert} from '@sentry/scraps/alert';
 import {Stack} from '@sentry/scraps/layout';
 
-import Feature from 'sentry/components/acl/feature';
+import {Feature} from 'sentry/components/acl/feature';
 import {t} from 'sentry/locale';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
@@ -19,7 +19,7 @@ function renderNoAccess() {
   );
 }
 
-function TransactionReplaysContainer() {
+export default function TransactionReplaysContainer() {
   const organization = useOrganization();
 
   return (
@@ -32,5 +32,3 @@ function TransactionReplaysContainer() {
     </Feature>
   );
 }
-
-export default TransactionReplaysContainer;
