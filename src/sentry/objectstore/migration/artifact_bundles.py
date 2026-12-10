@@ -21,10 +21,11 @@ from sentry.utils.retries import ConditionalRetryPolicy, exponential_delay
 logger = logging.getLogger(__name__)
 
 
-def migrate_artifact_bundle(bundle: ArtifactBundle) -> None:
+def migrate_artifact_bundle(bundle: ArtifactBundle, delete_corrupt: bool = False) -> None:
     """Migrate one File-backed artifact bundle to Objectstore.
 
-    A bundle whose legacy payload doesn't match its File record is logged and left as it is.
+    A bundle whose legacy payload doesn't match its File record is logged, and deleted if
+    ``delete_corrupt`` is set. Otherwise it is left as it is.
     Any other failure is raised after a few attempts.
     """
 
@@ -36,6 +37,11 @@ def migrate_artifact_bundle(bundle: ArtifactBundle) -> None:
         try:
             metadata = upload_and_verify(bundle)
         except FilestoreIntegrityError as error:
+            deleted = (
+                delete_corrupt_artifact_bundle(bundle.id, source_file_id=source_file_id)
+                if delete_corrupt
+                else False
+            )
             logger.warning(
                 "artifact_bundles.objectstore_migration.filestore_integrity_mismatch",
                 extra={
@@ -45,6 +51,7 @@ def migrate_artifact_bundle(bundle: ArtifactBundle) -> None:
                     "expected_checksum": error.expected_checksum,
                     "size": error.size,
                     "expected_size": error.expected_size,
+                    "deleted": deleted,
                 },
             )
             return
@@ -146,6 +153,20 @@ def commit(bundle_id: int, metadata: PostMigrationMetadata, *, source_file_id: i
             return
 
         transaction.on_commit(lambda: delete_legacy_file(source_file_id), using=database)
+
+
+def delete_corrupt_artifact_bundle(bundle_id: int, *, source_file_id: int) -> bool:
+    """Delete a bundle whose legacy payload is corrupt, unless it changed since it was read.
+
+    This is a regular bundle deletion: it cascades to the bundle's associations and indexes, and
+    deletes its File.
+    """
+    deleted, _ = ArtifactBundle.objects.filter(
+        id=bundle_id,
+        file_id=source_file_id,
+        storage_path__isnull=True,
+    ).delete()
+    return deleted > 0
 
 
 def delete_legacy_file(file_id: int) -> None:

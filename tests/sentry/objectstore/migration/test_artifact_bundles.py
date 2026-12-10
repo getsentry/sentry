@@ -6,11 +6,12 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from sentry.models.artifactbundle import ArtifactBundle
+from sentry.models.artifactbundle import ArtifactBundle, ProjectArtifactBundle
 from sentry.models.files.file import File
 from sentry.objectstore.migration.artifact_bundles import (
     PostMigrationMetadata,
     commit,
+    delete_corrupt_artifact_bundle,
     migrate_artifact_bundle,
 )
 from sentry.objectstore.migration.utils import ObjectstoreIntegrityError
@@ -64,6 +65,38 @@ class ArtifactBundleObjectstoreMigrationTest(TestCase):
         self.bundle.refresh_from_db()
         assert self.bundle.file_id == file.id
         assert self.bundle.storage_path is None
+
+    def test_filestore_integrity_failure_deletes_the_bundle_when_requested(self) -> None:
+        file = self.bundle.file
+        assert file is not None
+        file.update(checksum="0" * 40)
+        ProjectArtifactBundle.objects.create(
+            organization_id=self.organization.id,
+            project_id=self.project.id,
+            artifact_bundle=self.bundle,
+        )
+        session = self.mock_session()
+
+        with (
+            patch.object(ArtifactBundle, "get_objectstore_session", return_value=session),
+            patch("sentry.utils.retries.time.sleep"),
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            migrate_artifact_bundle(self.bundle, delete_corrupt=True)
+
+        session.put.assert_not_called()
+        assert not ArtifactBundle.objects.filter(id=self.bundle.id).exists()
+        assert not ProjectArtifactBundle.objects.filter(artifact_bundle_id=self.bundle.id).exists()
+        assert not File.objects.filter(id=file.id).exists()
+
+    def test_delete_corrupt_noops_when_bundle_was_replaced(self) -> None:
+        source_file_id = self.bundle.file_id
+        assert source_file_id is not None
+        other_file = File.objects.create(name="artifact-bundle.zip")
+        self.bundle.update(file=other_file)
+
+        assert not delete_corrupt_artifact_bundle(self.bundle.id, source_file_id=source_file_id)
+        assert ArtifactBundle.objects.filter(id=self.bundle.id).exists()
 
     def test_objectstore_integrity_failure_does_not_cut_over(self) -> None:
         session = self.mock_session(stored=b"not-the-original-contents")
