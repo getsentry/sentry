@@ -557,6 +557,33 @@ class OrganizationEventsStatsTraceMetricsEndpointTest(OrganizationEventsEndpoint
         # only the metrics with a unit of none should be counted
         assert response.data["timeSeries"][0]["values"][0]["value"] == 1
 
+    def test_histogram_aggregates(self) -> None:
+        with self.feature("organizations:tracemetrics-otlp-histograms"):
+            response = self._do_request(
+                data={
+                    "start": self.start,
+                    "end": self.end,
+                    "interval": "1h",
+                    "yAxis": "count(value,foo,histogram,-)",
+                    "project": self.project.id,
+                    "dataset": "tracemetrics",
+                },
+            )
+        assert response.status_code == 200, response.content
+
+    def test_histogram_aggregates_require_flag(self) -> None:
+        response = self._do_request(
+            data={
+                "start": self.start,
+                "end": self.end,
+                "interval": "1h",
+                "yAxis": "count(value,foo,histogram,-)",
+                "project": self.project.id,
+                "dataset": "tracemetrics",
+            },
+        )
+        assert response.status_code == 400, response.content
+
     def test_equation_where_one_term_has_no_data(self) -> None:
         trace_metrics = []
         for hour in range(5):
