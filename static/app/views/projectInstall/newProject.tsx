@@ -1,6 +1,6 @@
 import styled from '@emotion/styled';
 
-import {Stack} from '@sentry/scraps/layout';
+import {Container, Stack} from '@sentry/scraps/layout';
 
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -21,7 +21,7 @@ export default function NewProject() {
   return (
     <SentryDocumentTitle>
       <Stack flex={1}>
-        <Container>
+        <Container flex={1}>
           <div className="container">
             <Content>
               <CreateProject />
@@ -32,11 +32,6 @@ export default function NewProject() {
     </SentryDocumentTitle>
   );
 }
-
-const Container = styled('div')`
-  flex: 1;
-  background: ${p => p.theme.tokens.background.primary};
-`;
 
 const Content = styled('div')`
   margin-top: ${p => p.theme.space['2xl']};
