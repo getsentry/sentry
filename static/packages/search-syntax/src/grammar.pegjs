@@ -47,7 +47,7 @@ free_parens
 // All key:value filter types
 
 filter_start
-  = negation? ((array_includes_key / text_key / search_key) sep / aggregate_filter_start)
+  = negation? ((array_includes_key / text_filter_key / search_key) sep / aggregate_filter_start)
 
 aggregate_filter_start
   = &aggregate_key_start &aggregate_filter
@@ -229,7 +229,7 @@ array_includes_filter
 
 regex_filter
   = negation:negation?
-    key:(array_includes_key / text_key)
+    key:(array_includes_key / text_filter_key)
     sep
     value:regex_value {
       return tc.tokenRegexFilter(key, value.literal, value.pattern, !!negation);
@@ -248,7 +248,7 @@ regex_pattern
 // in filter key:[val1, val2]
 text_in_filter
   = negation:negation?
-    key:text_key
+    key:text_filter_key
     sep
     wildcard_op:wildcard_op?
     value:text_in_list &{
@@ -272,7 +272,7 @@ text_in_filter
 // predicate for the operator.
 text_filter
   = negation:negation?
-    key:text_key
+    key:text_filter_key
     sep
     wildcard_op:wildcard_op?
     op:(operator &{ return tc.predicateTextOperator(key); })?
@@ -397,6 +397,14 @@ search_key
 
 text_key
   = explicit_flag_key / explicit_string_flag_key / explicit_tag_key / explicit_string_tag_key / explicit_array_tag_key / search_key
+
+text_filter_key
+  = cross_attribute_key / text_key
+
+cross_attribute_key
+  = "*" &{ return tc.predicateCrossAttributeKey(); } {
+      return tc.tokenKeySimple(text(), false);
+    }
 
 // Filter values
 

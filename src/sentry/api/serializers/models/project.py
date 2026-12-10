@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 from types import ModuleType
 from typing import TYPE_CHECKING, Annotated, Any, Final, NotRequired, Protocol, TypedDict, cast
 
-import orjson
+import meteorjson as orjson
 from django.conf import settings
 from django.contrib.auth.models import AnonymousUser
 from django.db import connection

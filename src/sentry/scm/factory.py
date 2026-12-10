@@ -1,6 +1,6 @@
 from scm.facade import InstallationFacade
 from scm.manager import SourceCodeManager
-from scm.types import Referrer, RepositoryId
+from scm.types import Referrer, Repository, RepositoryId
 
 from sentry import features
 from sentry.models.organization import Organization
@@ -41,6 +41,21 @@ def new_installation(
         referrer=referrer,
         fetch_installation=fetchers.fetch_installation,
         fetch_installation_provider=fetchers.fetch_installation_provider,
+        record_count=record_count_metric,
+    )
+
+
+def new_for_repository(
+    organization_id: int, repository: Repository, referrer: Referrer
+) -> SourceCodeManager:
+    """Like `new`, for a repository the caller describes rather than one read from its row."""
+    fetchers = make_fetchers()
+    return SourceCodeManager.make_client(
+        organization_id,
+        repository["id"],
+        referrer=referrer,
+        fetch_repository=lambda organization_id, repository_id: repository,
+        fetch_provider=fetchers.fetch_provider,
         record_count=record_count_metric,
     )
 

@@ -4,7 +4,7 @@ import uuid
 from typing import Any
 from unittest.mock import MagicMock, patch
 
-import orjson
+import meteorjson as orjson
 import pytest
 from django.conf import settings
 from django.core.cache import cache

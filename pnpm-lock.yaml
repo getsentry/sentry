@@ -164,10 +164,7 @@ settings:
 
 overrides:
   oxlint>oxlint-tsgolint: '-'
-  '@isaacs/brace-expansion': 5.0.1
   '@testing-library/jest-dom>aria-query': 5.3.0
-  diff@>=4.0.0 <4.0.4: 4.0.4
-  diff@>=5.0.0 <5.2.2: 5.2.2
   js-yaml@>=4.0.0 <4.3.2: 4.3.2
   cross-spawn@>=7.0.0 <7.1.1: ^7.1.1
 
@@ -1405,6 +1402,9 @@ importers:
       '@jest/types':
         specifier: 30.5.1
         version: 30.5.1
+      '@rsbuild/core':
+        specifier: ^2.3.4
+        version: 2.3.4(core-js@3.51.0)
       '@sentry-internal/global-search':
         specifier: ^1.0.0
         version: 1.0.0(react-dom@19.3.0(react@19.3.0))(react@19.3.0)

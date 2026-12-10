@@ -44,7 +44,7 @@ function MobileNavigationHeader(props: FlexProps<'header'>) {
       paddingRight="lg"
       width="100vw"
       borderBottomColor="primary"
-      background="secondary"
+      background="primary"
       justify="between"
       position="sticky"
       overscrollBehavior="none"

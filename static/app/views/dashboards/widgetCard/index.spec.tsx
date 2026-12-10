@@ -1149,5 +1149,28 @@ describe('Dashboards > WidgetCard', () => {
         'Releases',
       ]);
     });
+
+    it('fetches annotations instead of offering the Releases layer', async () => {
+      const annotationStatsRequest = MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/timeseries-annotations/stats/',
+        body: [],
+      });
+
+      renderWithProviders(
+        <WidgetCard
+          widget={spansWidget}
+          selection={selection}
+          widgetLimitReached={false}
+          widgetLegendState={widgetLegendState}
+          widgetInterval="5m"
+        />,
+        ['timeseries-annotations']
+      );
+
+      await waitFor(() => expect(annotationStatsRequest).toHaveBeenCalled());
+      expect(
+        screen.queryByRole('button', {name: 'Chart layers'})
+      ).not.toBeInTheDocument();
+    });
   });
 });

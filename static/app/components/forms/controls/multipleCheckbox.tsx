@@ -1,7 +1,6 @@
 import type {ReactNode} from 'react';
 import {createContext, useCallback, useContext, useMemo} from 'react';
 import styled from '@emotion/styled';
-import noop from 'lodash/noop';
 
 import {Checkbox} from '@sentry/scraps/checkbox';
 import {Container, Flex} from '@sentry/scraps/layout';
@@ -28,7 +27,7 @@ type MultipleCheckboxContextValue<T> = {
 };
 
 const MultipleCheckboxContext = createContext<MultipleCheckboxContextValue<any>>({
-  handleChange: noop,
+  handleChange: () => {},
   value: [],
   name: '',
 });

@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, Any
 from unittest import mock
 from uuid import uuid4
 
-import orjson
+import meteorjson as orjson
 import petname
 import requests
 from django.conf import settings

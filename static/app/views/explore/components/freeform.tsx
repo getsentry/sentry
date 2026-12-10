@@ -72,6 +72,19 @@ export function getFreeformName(
   return trimmedName;
 }
 
+const VALID_FREEFORM_METRIC_NAME = /^[\w.]+$/;
+
+/**
+ * Metric names may only contain letters, numbers, underscores and periods.
+ */
+export function isValidFreeformMetricName(name: string): boolean {
+  return VALID_FREEFORM_METRIC_NAME.test(name);
+}
+
+export const INVALID_FREEFORM_METRIC_NAME_MESSAGE = t(
+  'Invalid metric name: use only letters, numbers, _ and .'
+);
+
 export function FreeformOptionLabel({children}: {children: ReactNode}) {
   return (
     <Flex gap="sm" align="center" minWidth="0">

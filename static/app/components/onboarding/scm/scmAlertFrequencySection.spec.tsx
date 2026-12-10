@@ -10,15 +10,15 @@ import {
 
 import {MessagingIntegrationAnalyticsView} from 'sentry/components/messagingIntegrations/setupMessagingIntegrationButton';
 import * as analytics from 'sentry/utils/analytics';
+import {
+  type IssueAlertNotificationProps,
+  MultipleCheckboxOptions,
+} from 'sentry/utils/integrations/messagingIntegrationTypes';
 import * as integrationUtil from 'sentry/utils/integrationUtil';
 import {
   DEFAULT_ISSUE_ALERT_OPTIONS_VALUES,
   RuleAction,
 } from 'sentry/views/projectInstall/issueAlertOptions';
-import {
-  type IssueAlertNotificationProps,
-  MultipleCheckboxOptions,
-} from 'sentry/views/projectInstall/messagingIntegrationTypes';
 
 import {ScmAlertFrequencySection} from './scmAlertFrequencySection';
 
