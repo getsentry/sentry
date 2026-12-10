@@ -2,13 +2,12 @@ from __future__ import annotations
 
 from typing import Any
 
-from django.db import router, transaction
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from sentry import features
+from sentry import audit_log, features
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
@@ -25,6 +24,7 @@ from sentry.apidocs.constants import (
 )
 from sentry.apidocs.parameters import GlobalParams
 from sentry.apidocs.utils import inline_sentry_response_serializer
+from sentry.incidents.metric_issue_detector import MetricIssueDetectorValidator
 from sentry.models.organization import Organization
 from sentry.telemetry_classifiers.definitions import has_valid_definition
 from sentry.telemetry_classifiers.endpoints.organization_telemetry_classifiers import (
@@ -36,7 +36,7 @@ from sentry.telemetry_classifiers.serializers import (
     TelemetryClassifierSerializer,
     TelemetryClassifierUpdateRequestSerializer,
 )
-from sentry.workflow_engine.endpoints.utils.deletion import schedule_detector_deletion
+from sentry.utils.audit import create_audit_entry
 from sentry.workflow_engine.endpoints.validators.utils import can_delete_detectors
 from sentry.workflow_engine.models import Detector
 from sentry.workflow_engine.types import DetectorType
@@ -177,8 +177,14 @@ class OrganizationTelemetryClassifierDetailsEndpoint(OrganizationEndpoint):
         if not can_delete_detectors(monitors, request):
             raise PermissionDenied
 
-        with transaction.atomic(router.db_for_write(Detector)):
-            for monitor in monitors:
-                schedule_detector_deletion(request, organization, monitor)
-            classifier.delete()
+        for monitor in monitors:
+            MetricIssueDetectorValidator(instance=monitor, context={"request": request}).delete()
+            create_audit_entry(
+                request=request,
+                organization=organization,
+                target_object=monitor.id,
+                event=audit_log.get_event_id("DETECTOR_REMOVE"),
+                data=monitor.get_audit_log_data(),
+            )
+        classifier.delete()
         return self.respond(status=204)

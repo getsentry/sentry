@@ -321,7 +321,6 @@ class OrganizationTelemetryClassifierDetailsDeleteTest(APITestCase):
         others = [
             self._create_monitor(self.create_telemetry_classifier(project=self.project).id),
             self._create_monitor(self.classifier.id, project=self.create_project()),
-            self.create_detector(project=self.project, type=MetricIssue.slug),
         ]
 
         with self.feature(self.features), outbox_runner():

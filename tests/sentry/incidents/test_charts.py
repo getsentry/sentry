@@ -243,13 +243,10 @@ class BuildMetricAlertChartTest(TestCase):
     def test_eap_classifier_results_alert(
         self, mock_client_get: MagicMock, mock_generate_chart: MagicMock
     ) -> None:
-        from sentry.snuba.models import SnubaQueryEventType
-
         mock_client_get.return_value.data = {"data": []}
-        alert_rule = self.create_alert_rule(
+        snuba_query = self.create_eap_snuba_query(
             query="",
-            dataset=Dataset.EventsAnalyticsPlatform,
-            aggregate="count_unique(user)",
+            aggregate="count()",
             event_types=[SnubaQueryEventType.EventType.TRACE_ITEM_ENRICHMENT],
         )
         open_period_context = OpenPeriodContext(
@@ -258,8 +255,8 @@ class BuildMetricAlertChartTest(TestCase):
 
         url = build_metric_alert_chart(
             self.organization,
-            alert_context=AlertContext.from_alert_rule_incident(alert_rule),
-            snuba_query=alert_rule.snuba_query,
+            alert_context=ALERT_CONTEXT,
+            snuba_query=snuba_query,
             open_period_context=open_period_context,
         )
 
