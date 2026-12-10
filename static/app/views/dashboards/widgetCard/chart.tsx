@@ -364,12 +364,12 @@ function BigNumberComponent({
 
     const data = result?.data;
     const meta = result?.meta as EventsMetaType;
-    const value =
-      data?.[0]?.[selectedField] ??
-      (widget.widgetType !== WidgetType.RELEASE &&
-      isAPlottableTimeSeriesValueType(result.meta?.fields?.[selectedField])
-        ? 0
-        : undefined);
+    const rawValue = data?.[0]?.[selectedField];
+    const isEmptyNumeric =
+      !defined(rawValue) &&
+      widget.widgetType !== WidgetType.RELEASE &&
+      isAPlottableTimeSeriesValueType(meta?.fields?.[selectedField]);
+    const value = isEmptyNumeric ? 0 : rawValue;
 
     if (
       !field ||
@@ -389,7 +389,7 @@ function BigNumberComponent({
         value={value}
         type={meta.fields?.[field] ?? null}
         unit={(meta.units?.[field] as DataUnit) ?? null}
-        thresholds={thresholds}
+        thresholds={isEmptyNumeric ? undefined : thresholds}
         // TODO: preferredPolarity has been added to ThresholdsConfig as a property,
         // we should remove this prop fromBigNumberWidgetVisualization
         preferredPolarity={thresholds?.preferredPolarity ?? '-'}

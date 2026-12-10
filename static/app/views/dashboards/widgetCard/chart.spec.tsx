@@ -101,6 +101,27 @@ describe('WidgetCardChart', () => {
       expect(screen.getByText('0')).toBeInTheDocument();
     });
 
+    it('renders no threshold indicator when a numeric aggregate has a null value', () => {
+      render(
+        <WidgetCardChart
+          widget={{...bigNumberWidget, thresholds: {max_values: {max1: 100, max2: 200}}}}
+          tableResults={[
+            {
+              title: '',
+              data: [{id: '1', 'p50(span.duration)': null}],
+              meta: {fields: {'p50(span.duration)': 'number'}},
+            },
+          ]}
+          loading={false}
+          selection={PageFiltersFixture()}
+        />,
+        {organization}
+      );
+
+      expect(screen.getByText('0')).toBeInTheDocument();
+      expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    });
+
     it('renders 0 when a numeric aggregate returns no rows', () => {
       render(
         <WidgetCardChart
