@@ -220,7 +220,6 @@ def process_mention_for_slack(
                 thread_ts=thread_ts,
             )
 
-        # Lets the agent point a Seer automation it creates at this channel.
         channel_context: str | None = None
         if features.has("organizations:seer-automations", organization, actor=user):
             channel_context = (

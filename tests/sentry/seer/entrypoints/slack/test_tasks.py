@@ -111,6 +111,25 @@ class ProcessMentionForSlackTest(TestCase):
         assert call_kwargs["category_key"] == "slack_thread"
         assert call_kwargs["category_value"] == "C1234567890:1234567890.123456"
 
+        assert_last_analytics_event(
+            mock_record,
+            SlackSeerAgentResponded(
+                organization_id=self.organization.id,
+                org_slug=self.organization.slug,
+                user_id=self.user.id,
+                username="alice",
+                thread_ts="1234567890.123456",
+                prompt_length=len("What is causing this issue?"),
+                run_id=42,
+                integration_id=123,
+                messages_in_thread=1,
+                seer_msgs_in_thread=0,
+                unique_users_in_thread=1,
+                linked_users_in_thread=0,
+                conversation_type=SlackSeerAgentConversation.APP_MENTION,
+            ),
+        )
+
     @with_feature("organizations:seer-automations")
     @patch("sentry.analytics.record")
     @patch("sentry.seer.entrypoints.slack.tasks._count_linked_users")
@@ -140,25 +159,6 @@ class ProcessMentionForSlackTest(TestCase):
 
         on_page_context = mock_operator.trigger_agent.call_args[1]["on_page_context"]
         assert '{"integrationId": 123, "channelId": "C1234567890"}' in on_page_context
-
-        assert_last_analytics_event(
-            mock_record,
-            SlackSeerAgentResponded(
-                organization_id=self.organization.id,
-                org_slug=self.organization.slug,
-                user_id=self.user.id,
-                username="alice",
-                thread_ts="1234567890.123456",
-                prompt_length=len("What is causing this issue?"),
-                run_id=42,
-                integration_id=123,
-                messages_in_thread=1,
-                seer_msgs_in_thread=0,
-                unique_users_in_thread=1,
-                linked_users_in_thread=0,
-                conversation_type=SlackSeerAgentConversation.APP_MENTION,
-            ),
-        )
 
     @patch("sentry.integrations.utils.metrics.EventLifecycle.record_event")
     @patch("sentry.seer.entrypoints.slack.tasks.SeerAgentOperator")
