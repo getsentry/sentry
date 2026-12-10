@@ -254,6 +254,7 @@ function Droppable({id}: {id: string}) {
 const SampleWidgetCard = styled(motion.div)`
   width: 100%;
   min-width: 100%;
+  max-width: 100%;
   border: 1px dashed ${p => p.theme.colors.gray400};
   background-color: ${p => p.theme.tokens.background.primary};
   border-radius: ${p => p.theme.radius.md};
@@ -278,6 +279,7 @@ const DraggableWidgetContainer = styled('div')`
   align-content: center;
   z-index: ${p => p.theme.zIndex.initial};
   position: relative;
+  max-width: 100%;
   margin: auto;
   cursor: auto;
 
@@ -317,6 +319,7 @@ const TemplateWidgetPreviewPlaceholder = styled('div')`
 `;
 
 const FilterBarContainer = styled(motion.div)`
+  max-width: 100%;
   margin-top: ${p => p.theme.space.md};
   background-color: ${p => p.theme.tokens.background.primary};
   border-radius: ${p => p.theme.radius.md};
