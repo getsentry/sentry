@@ -29,14 +29,12 @@ from sentry.apidocs.response_types import (
     as_validation_errors,
 )
 from sentry.apidocs.utils import inline_sentry_response_serializer
-from sentry.auth.principal import is_owned_by_acting_user, require_user
+from sentry.auth.principal import require_user
 from sentry.constants import PROJECT_SLUG_MAX_LENGTH, RESERVED_PROJECT_SLUGS, ObjectStatus
 from sentry.issue_detection.detectors.disable_detectors import set_default_disabled_detectors
 from sentry.models.organization import Organization
-from sentry.models.organizationmemberteam import OrganizationMemberTeam
 from sentry.models.project import Project
 from sentry.models.team import Team
-from sentry.roles import team_roles
 from sentry.seer.similarity.utils import (
     set_default_project_autofix_automation_tuning,
     set_default_project_seer_preferences,
@@ -155,28 +153,6 @@ class TeamProjectPermission(TeamPermission):
         )
 
 
-def _has_team_admin_membership(request: Request, team: Team) -> bool:
-    """Whether the caller holds a team role with team:admin on this team.
-
-    Access.has_team_scope honors team roles only when the organization has the
-    team-roles feature. Project creation does not depend on that feature, so
-    this reads the stored membership role instead.
-    """
-    if not request.user.is_authenticated:
-        return False
-    if (
-        request.access.scopes_upper_bound is not None
-        and "team:admin" not in request.access.scopes_upper_bound
-    ):
-        return False
-    return OrganizationMemberTeam.objects.filter(
-        is_owned_by_acting_user(request.user, "organizationmember__user_id"),
-        team=team,
-        is_active=True,
-        role__in=[role.id for role in team_roles.with_scope("team:admin")],
-    ).exists()
-
-
 class AuditData(TypedDict):
     request: Request
     organization: Organization
@@ -274,7 +250,7 @@ class TeamProjectsEndpoint(TeamEndpoint):
         examples=ProjectExamples.CREATE_PROJECT,
         description="""Create a new project bound to a team.
 
-        Note: If your organization has disabled member project creation, the `org:write` scope or the Team Admin role on the team is required.
+        Note: If your organization has disabled member project creation, the `org:write` scope or the Team Admin role on the team is required. The Team Admin role counts only on plans with team roles.
         """,
     )
     def post(
@@ -298,7 +274,6 @@ class TeamProjectsEndpoint(TeamEndpoint):
         if team.organization.flags.disable_member_project_creation and not (
             request.access.has_scope("org:write")
             or request.access.has_team_scope(team, "team:admin")
-            or _has_team_admin_membership(request, team)
         ):
             return Response({"detail": DISABLED_FEATURE_ERROR_STRING}, status=403)
 

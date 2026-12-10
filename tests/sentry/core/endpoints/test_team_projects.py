@@ -260,7 +260,7 @@ class TeamProjectsCreateTest(APITestCase, TestCase):
         )
 
     @with_feature({"organizations:team-roles": False})
-    def test_team_admin_can_create_project_when_member_creation_disabled_without_team_roles(
+    def test_team_admin_cannot_create_project_when_member_creation_disabled_without_team_roles(
         self,
     ) -> None:
         organization = self.create_organization(flags=256)
@@ -274,14 +274,16 @@ class TeamProjectsCreateTest(APITestCase, TestCase):
         )
         self.login_as(user=user)
 
-        self.get_success_response(
+        response = self.get_error_response(
             organization.slug,
             team.slug,
             **self.data,
-            status_code=201,
+            status_code=403,
         )
 
-    @with_feature({"organizations:team-roles": False})
+        assert response.data["detail"] == DISABLED_FEATURE_ERROR_STRING
+
+    @with_feature("organizations:team-roles")
     def test_token_without_team_admin_scope_cannot_bypass_disabled_member_creation(
         self,
     ) -> None:
