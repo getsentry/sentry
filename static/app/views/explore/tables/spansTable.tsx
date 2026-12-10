@@ -85,11 +85,12 @@ export function SpansTable({
 
   const similarEventsQueryParams = useMemo<SimilarEventsQueryParams>(
     () => ({
+      query,
       field: [...fields],
       sort: sortBys[0] ? encodeSort(sortBys[0]) : undefined,
       aggregateField: serializeAggregateFields(aggregateFields),
     }),
-    [fields, sortBys, aggregateFields]
+    [query, fields, sortBys, aggregateFields]
   );
 
   const {eventView, requestIdentityKey, result} = spansTableResult;

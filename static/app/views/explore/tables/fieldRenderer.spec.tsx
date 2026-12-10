@@ -195,6 +195,7 @@ describe('FieldRenderer tests', () => {
             data={mockedEventData}
             meta={{}}
             similarEventsQueryParams={{
+              query: 'span.op:http.server',
               field: ['id', 'span.duration'],
               sort: '-span.duration',
               aggregateField: [{groupBy: 'span.op'}],
@@ -217,6 +218,33 @@ describe('FieldRenderer tests', () => {
         JSON.stringify({groupBy: 'span.op'}),
       ]);
       expect(params.get('statsPeriod')).toBe('24h');
+    });
+
+    it('falls back to the current query when the span has no name or description', async () => {
+      const {
+        'span.name': _name,
+        'span.description': _description,
+        ...data
+      } = mockedEventData;
+
+      render(
+        <Wrapper>
+          <FieldRenderer
+            column={eventView.getColumns()[0]}
+            data={data}
+            meta={{}}
+            similarEventsQueryParams={{query: 'span.op:http.server'}}
+          />
+        </Wrapper>,
+        {organization}
+      );
+
+      await userEvent.hover(screen.getByText('spanId'));
+
+      const href = (await screen.findByRole('link')).getAttribute('href')!;
+      expect(new URL(href, 'https://sentry.io').searchParams.get('query')).toBe(
+        'span.op:http.server'
+      );
     });
   });
 
