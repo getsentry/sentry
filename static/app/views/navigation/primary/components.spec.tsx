@@ -13,7 +13,7 @@ describe('PrimaryNavigation.Button', () => {
       <PrimaryNavigation.Button
         analyticsKey="test"
         label="Test button"
-        buttonProps={{ref: overlayTriggerRef}}
+        buttonProps={{ref: overlayTriggerRef, icon: null}}
         ref={ref}
       />
     );
