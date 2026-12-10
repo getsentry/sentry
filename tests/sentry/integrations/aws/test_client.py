@@ -126,14 +126,6 @@ def aws_signin() -> Iterator[responses.RequestsMock]:
         yield signin
 
 
-def _aws_caller(
-    sts: Stubber, arn: str = "arn:aws:sts::987654321098:assumed-role/SeerWorkload/runtime"
-) -> None:
-    sts.add_response(
-        "get_caller_identity", {"Arn": arn, "Account": "987654321098", "UserId": "source"}, {}
-    )
-
-
 def _aws_assume(sts: Stubber) -> None:
     """The only assumption that may succeed: the stored external ID under the session policy."""
     sts.add_response(
@@ -198,7 +190,6 @@ def test_aws_session_policy_is_the_template_policy_and_nothing_else() -> None:
 def test_aws_connection_verifies_trust_and_mcp_token_issuance(
     aws_sts: Stubber, aws_signin: responses.RequestsMock
 ) -> None:
-    _aws_caller(aws_sts)
     _aws_assume(aws_sts)
     aws_sts.add_client_error("assume_role", "AccessDenied")
     aws_sts.add_client_error("assume_role", "AccessDenied")
@@ -214,7 +205,6 @@ def test_aws_connection_verifies_trust_and_mcp_token_issuance(
 def test_aws_mcp_token_is_requested_by_the_customer_role_session(
     aws_sts: Stubber, aws_signin: responses.RequestsMock
 ) -> None:
-    _aws_caller(aws_sts)
     _aws_assume(aws_sts)
     issue_seer_token(AWS_TEST_ROLE_ARN, AWS_TEST_EXTERNAL_ID, "us-east-1")
 
@@ -233,7 +223,6 @@ def test_aws_mcp_token_is_requested_by_the_customer_role_session(
 def test_aws_connection_reports_a_role_that_cannot_be_assumed(
     aws_sts: Stubber, aws_signin: responses.RequestsMock
 ) -> None:
-    _aws_caller(aws_sts)
     aws_sts.add_client_error("assume_role", "AccessDenied", "private diagnostic")
     assert _aws_verify() == _aws_error(AWS_ROLE_ACCESS_MESSAGE)
     assert len(aws_signin.calls) == 0
@@ -243,7 +232,7 @@ def _aws_refuse_token(signin: responses.RequestsMock) -> None:
     signin.replace(
         responses.POST,
         AWS_TEST_TOKEN_URL,
-        status=403,
+        status=400,
         headers={"x-amzn-errortype": "AccessDeniedException"},
         json={"error": "INSUFFICIENT_PERMISSIONS", "message": "private diagnostic"},
     )
@@ -252,7 +241,6 @@ def _aws_refuse_token(signin: responses.RequestsMock) -> None:
 def test_aws_connection_reports_a_role_that_may_not_request_an_mcp_token(
     aws_sts: Stubber, aws_signin: responses.RequestsMock
 ) -> None:
-    _aws_caller(aws_sts)
     _aws_assume(aws_sts)
     aws_sts.add_client_error("assume_role", "AccessDenied")
     aws_sts.add_client_error("assume_role", "AccessDenied")
@@ -265,6 +253,11 @@ def test_aws_connection_reports_a_role_that_may_not_request_an_mcp_token(
     [
         {"status": 500, "json": {"error": "server_error", "message": "private diagnostic"}},
         {"status": 429, "json": {"error": "rate_exceeded", "message": "private diagnostic"}},
+        {
+            "status": 403,
+            "headers": {"x-amzn-errortype": "ExpiredTokenException"},
+            "json": {"message": "private diagnostic"},
+        },
         {"status": 200, "body": "not json"},
         {"status": 200, "json": {"token_type": "Bearer", "expires_in": 880}},
         {"status": 200, "json": {"access_token": "", "token_type": "Bearer", "expires_in": 880}},
@@ -274,7 +267,6 @@ def test_aws_connection_reports_a_role_that_may_not_request_an_mcp_token(
 def test_aws_issues_no_token_when_sign_in_fails(
     aws_sts: Stubber, aws_signin: responses.RequestsMock, response: dict[str, Any]
 ) -> None:
-    _aws_caller(aws_sts)
     _aws_assume(aws_sts)
     aws_signin.replace(responses.POST, AWS_TEST_TOKEN_URL, **response)
     with pytest.raises(IntegrationError) as excinfo:
@@ -289,7 +281,6 @@ def test_aws_connection_requires_the_role_to_enforce_the_external_id(
     aws_signin: responses.RequestsMock,
     accepts_missing_external_id: bool,
 ) -> None:
-    _aws_caller(aws_sts)
     _aws_assume(aws_sts)
     if not accepts_missing_external_id:
         aws_sts.add_client_error("assume_role", "AccessDenied")
@@ -301,7 +292,6 @@ def test_aws_connection_requires_the_role_to_enforce_the_external_id(
 def test_aws_connection_rejects_a_role_that_accepts_any_sentry_external_id(
     aws_sts: Stubber, aws_signin: responses.RequestsMock
 ) -> None:
-    _aws_caller(aws_sts)
     _aws_assume(aws_sts)
     aws_sts.add_client_error("assume_role", "AccessDenied")
     # A `sentry-org-*` trust condition lets another organization's ID through.
@@ -320,37 +310,14 @@ def test_aws_connection_rejects_a_role_that_accepts_any_sentry_external_id(
     assert len(aws_signin.calls) == 0
 
 
-@pytest.mark.parametrize("failed_call", ["get_caller_identity", "assume_role", "negative_check"])
+@pytest.mark.parametrize("failed_call", ["assume_role", "negative_check"])
 def test_aws_throttling_proves_nothing_about_the_role(aws_sts: Stubber, failed_call: str) -> None:
-    if failed_call == "get_caller_identity":
-        aws_sts.add_client_error("get_caller_identity", "Throttling")
-    else:
-        _aws_caller(aws_sts)
-        if failed_call == "negative_check":
-            _aws_assume(aws_sts)
-        aws_sts.add_client_error("assume_role", "Throttling", "private diagnostic")
+    if failed_call == "negative_check":
+        _aws_assume(aws_sts)
+    aws_sts.add_client_error("assume_role", "Throttling", "private diagnostic")
     with pytest.raises(IntegrationError) as excinfo:
         _aws_verify()
     assert "private diagnostic" not in str(excinfo.value.message)
-
-
-@pytest.mark.parametrize(
-    "caller",
-    [
-        "arn:aws:iam::987654321098:user/SeerWorkload",
-        "arn:aws:sts::111111111111:assumed-role/SeerWorkload/runtime",
-        "arn:aws:sts::987654321098:assumed-role/WrongRole/runtime",
-    ],
-)
-def test_aws_rejects_ambient_credentials_for_another_principal(
-    aws_sts: Stubber, caller: str
-) -> None:
-    _aws_caller(aws_sts, caller)
-    with pytest.raises(IntegrationConfigurationError, match="not configured"):
-        _aws_verify()
-    with pytest.raises(IntegrationConfigurationError, match="not configured"):
-        _aws_caller(aws_sts, caller)
-        issue_seer_token(AWS_TEST_ROLE_ARN, AWS_TEST_EXTERNAL_ID, "us-east-1")
 
 
 @pytest.mark.parametrize(
@@ -376,7 +343,6 @@ def test_aws_requires_sentry_workload_configuration(
 def test_aws_issues_seer_an_encrypted_mcp_token(
     aws_sts: Stubber, aws_signin: responses.RequestsMock
 ) -> None:
-    _aws_caller(aws_sts)
     _aws_assume(aws_sts)
     token = issue_seer_token(AWS_TEST_ROLE_ARN, AWS_TEST_EXTERNAL_ID, "us-east-1")
     assert token["expires"] == int(datetime.now(UTC).timestamp()) + 880
@@ -386,13 +352,11 @@ def test_aws_issues_seer_an_encrypted_mcp_token(
 def test_aws_issues_no_token_once_the_role_refuses_sentry(
     aws_sts: Stubber, aws_signin: responses.RequestsMock
 ) -> None:
-    _aws_caller(aws_sts)
     aws_sts.add_client_error("assume_role", "AccessDenied")
     with pytest.raises(AwsRoleAccessError):
         issue_seer_token(AWS_TEST_ROLE_ARN, AWS_TEST_EXTERNAL_ID, "us-east-1")
     assert len(aws_signin.calls) == 0
 
-    _aws_caller(aws_sts)
     _aws_assume(aws_sts)
     _aws_refuse_token(aws_signin)
     with pytest.raises(AwsMcpTokenAccessError):
@@ -402,7 +366,6 @@ def test_aws_issues_no_token_once_the_role_refuses_sentry(
 def test_aws_issues_no_token_when_aws_is_unavailable(
     aws_sts: Stubber, aws_signin: responses.RequestsMock
 ) -> None:
-    _aws_caller(aws_sts)
     aws_sts.add_client_error("assume_role", "Throttling", "private diagnostic")
     with pytest.raises(IntegrationError) as excinfo:
         issue_seer_token(AWS_TEST_ROLE_ARN, AWS_TEST_EXTERNAL_ID, "us-east-1")
@@ -415,7 +378,6 @@ def test_aws_issues_no_token_when_aws_is_unavailable(
 def test_aws_issues_no_token_when_it_cannot_be_encrypted(
     aws_sts: Stubber, aws_signin: responses.RequestsMock
 ) -> None:
-    _aws_caller(aws_sts)
     _aws_assume(aws_sts)
     with (
         mock.patch(

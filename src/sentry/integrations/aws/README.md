@@ -53,9 +53,7 @@ that identity, along with egress to the GKE metadata server, STS and AWS Sign-In
 AWS configuration.
 
 Set `aws-seer.principal-arn` to that role's IAM ARN. It is the role the workload
-assumes, and the one customer trust policies name. Sentry calls
-`GetCallerIdentity` before assuming a customer role and refuses credentials
-resolving to a different account or role. The workload role needs
+assumes, and the one customer trust policies name. The workload role needs
 `sts:AssumeRole` on the customer roles; each customer role must trust it and
 require that organization's external ID.
 

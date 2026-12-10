@@ -12,7 +12,6 @@ from django.test import override_settings
 from django.urls import reverse
 from rest_framework.exceptions import ValidationError
 
-from sentry import options
 from sentry.hybridcloud.rpc.service import RpcException
 from sentry.integrations.aws.client import (
     AWS_NOT_CONFIGURED_MESSAGE,
@@ -80,8 +79,6 @@ class AwsApiPipelineTest(APITestCase):
             "sentry-api-0-organization-monitoring-provider-aws-verify-connection",
             args=[self.organization.slug],
         )
-        principal_arn = options.get("aws-seer.principal-arn")
-        workload = f"{principal_arn.split(':')[4]}:assumed-role/{principal_arn.rsplit('/', 1)[1]}"
         denied = ClientError({"Error": {"Code": "AccessDenied"}}, "AssumeRole")
         session = {
             "Credentials": {
@@ -92,7 +89,6 @@ class AwsApiPipelineTest(APITestCase):
             }
         }
         sts = MagicMock()
-        sts.get_caller_identity.return_value = {"Arn": f"arn:aws:sts::{workload}/cell"}
         # Only the stored external ID is accepted, as the trust policy requires.
         sts.assume_role.side_effect = [session, denied, denied] if assumable else [denied]
         with (

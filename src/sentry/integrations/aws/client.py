@@ -13,7 +13,7 @@ from botocore.auth import SigV4Auth
 from botocore.awsrequest import AWSRequest
 from botocore.client import Config
 from botocore.credentials import Credentials
-from botocore.exceptions import BotoCoreError, ClientError, NoCredentialsError
+from botocore.exceptions import BotoCoreError, ClientError
 from django.conf import settings
 from google.auth.exceptions import GoogleAuthError
 from google.auth.transport.requests import Request as GoogleAuthRequest
@@ -258,23 +258,9 @@ def _workload_credentials(region: str, principal_arn: str) -> dict[str, str]:
 
 @contextmanager
 def _sts_client(region: str, principal_arn: str) -> Iterator[Any]:
-    """An STS client that acts as the configured workload role, verified by its identity.
-
-    `aws-seer.principal-arn` is the role the cell's Google identity assumes. The identity
-    check guards against a credential that resolves to anything else.
-    """
+    """An STS client that acts as this cell's workload role."""
     client = _new_sts_client(region, **_workload_credentials(region, principal_arn))
     try:
-        try:
-            caller_arn = client.get_caller_identity()["Arn"]
-        except (NoCredentialsError, ClientError):
-            logger.exception("aws.workload_identity_unavailable")
-            raise IntegrationConfigurationError(AWS_NOT_CONFIGURED_MESSAGE) from None
-        account_id = principal_arn.split(":")[4]
-        role_name = principal_arn.rsplit("/", 1)[1]
-        if not caller_arn.startswith(f"arn:aws:sts::{account_id}:assumed-role/{role_name}/"):
-            logger.error("aws.workload_identity_mismatch")
-            raise IntegrationConfigurationError(AWS_NOT_CONFIGURED_MESSAGE)
         yield client
     finally:
         client.close()
@@ -370,7 +356,7 @@ def _create_mcp_token(credentials: dict[str, Any], region: str) -> AwsSeerToken:
             "aws.mcp_token_failed",
             extra={"status_code": response.status_code, "error_type": error_type},
         )
-        if response.status_code == 403 or error_type.startswith("AccessDenied"):
+        if error_type.startswith("AccessDenied"):
             raise AwsMcpTokenAccessError(AWS_MCP_TOKEN_MESSAGE)
         raise IntegrationError(AWS_VERIFICATION_MESSAGE)
     try:
