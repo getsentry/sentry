@@ -430,11 +430,6 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
     [onScrollToNode, setRowAsFocused, traceDispatch]
   );
 
-  const metaSpansCountRef = useRef(props.meta.data?.spansCount);
-  useEffect(() => {
-    metaSpansCountRef.current = props.meta.data?.spansCount;
-  }, [props.meta.data?.spansCount]);
-
   useEffect(() => {
     if (props.tree.type !== 'trace' || props.meta.status !== 'success') {
       return;
@@ -503,7 +498,7 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
       const hasScrollComponent = !!(path || eventId);
       if (hasScrollComponent) {
         Sentry.logger.warn('Failed to scroll to node in trace tree');
-        const metaSpansCount = metaSpansCountRef.current;
+        const metaSpansCount = props.meta.data?.spansCount;
         toast.error(
           metaSpansCount && props.tree.eap_spans_count < metaSpansCount
             ? t(
@@ -550,6 +545,7 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
     traceScheduler,
     scrollQueueRef,
     props.tree,
+    props.meta.data?.spansCount,
     focusTargetOnLoad,
   ]);
 
