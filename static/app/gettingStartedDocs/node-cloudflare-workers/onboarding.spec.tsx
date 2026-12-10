@@ -40,6 +40,37 @@ describe('cloudflare onboarding docs', () => {
     ).not.toBeInTheDocument();
   });
 
+  it('shows cloudflare.config.ts first and the cf commands for the Vite setup', () => {
+    renderWithOnboardingLayout(docs);
+
+    expect(
+      screen.getByText(textWithMarkupMatcher(/compatibilityFlags: \["nodejs_compat"\]/))
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(textWithMarkupMatcher(/cf deploy {2}# build and deploy/))
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        textWithMarkupMatcher(
+          /Still using Wrangler\? Run vite build before wrangler deploy/
+        )
+      )
+    ).toBeInTheDocument();
+  });
+
+  it('only shows the wrangler config for the pages setup', () => {
+    renderWithOnboardingLayout(docs, {
+      selectedOptions: {setupType: CloudflareSetupType.PAGES},
+    });
+
+    expect(
+      screen.getByText(textWithMarkupMatcher(/"compatibility_flags": \[/))
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(textWithMarkupMatcher(/compatibilityFlags: \["nodejs_compat"\]/))
+    ).not.toBeInTheDocument();
+  });
+
   it('wraps the handler manually when the manual setup type is selected', () => {
     renderWithOnboardingLayout(docs, {
       selectedOptions: {setupType: CloudflareSetupType.MANUAL},
