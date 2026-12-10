@@ -284,25 +284,30 @@ declare const __LOADER__QUEUEABLE_APIS__: any;
       for (let i = 0; i < queue.length; i++) {
         const item = queue[i];
 
-        if (queueIsFunction(item)) {
-          // We already called all init before, so just skip this
-          if (item.f === 'init') {
-            continue;
-          }
+        // We already called all init before, so just skip this
+        if (queueIsFunction(item) && item.f === 'init') {
+          continue;
+        }
 
-          SDK[item.f].apply(SDK, item.a);
-        } else if (queueIsError(item)) {
-          if (SDK.triggerGlobalErrorHandlers) {
-            SDK.triggerGlobalErrorHandlers(item.e[0]);
-          } else if (sentryPatchedErrorHandler) {
-            sentryPatchedErrorHandler.apply(_window, item.e);
+        // One failing item must not stop the rest of the queue from being replayed
+        try {
+          if (queueIsFunction(item)) {
+            SDK[item.f].apply(SDK, item.a);
+          } else if (queueIsError(item)) {
+            if (SDK.triggerGlobalErrorHandlers) {
+              SDK.triggerGlobalErrorHandlers(item.e[0]);
+            } else if (sentryPatchedErrorHandler) {
+              sentryPatchedErrorHandler.apply(_window, item.e);
+            }
+          } else if (queueIsPromiseRejection(item)) {
+            if (SDK.triggerGlobalUnhandledRejectionHandlers) {
+              SDK.triggerGlobalUnhandledRejectionHandlers(item.p);
+            } else if (sentryPatchedUnhandledRejectionHandler) {
+              sentryPatchedUnhandledRejectionHandler.apply(_window, [item.p]);
+            }
           }
-        } else if (queueIsPromiseRejection(item)) {
-          if (SDK.triggerGlobalUnhandledRejectionHandlers) {
-            SDK.triggerGlobalUnhandledRejectionHandlers(item.p);
-          } else if (sentryPatchedUnhandledRejectionHandler) {
-            sentryPatchedUnhandledRejectionHandler.apply(_window, [item.p]);
-          }
+        } catch (o_O) {
+          console.error(o_O);
         }
       }
     } catch (o_O) {
