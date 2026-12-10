@@ -46,6 +46,9 @@ import {
   FreeformOptionLabel,
   FreeformTypeDescription,
   getFreeformName,
+  INVALID_FREEFORM_METRIC_NAME_REASON,
+  InvalidFreeformOptionLabel,
+  isValidFreeformMetricName,
 } from 'sentry/views/explore/components/freeform';
 import {useMetricOptions} from 'sentry/views/explore/hooks/useMetricOptions';
 import {NONE_UNIT} from 'sentry/views/explore/metrics/constants';
@@ -561,6 +564,30 @@ export function MetricSelector({
     if (!freeformName) {
       return options;
     }
+    if (!isValidFreeformMetricName(freeformName)) {
+      return [
+        {
+          kind: 'freeform',
+          metricName: freeformName,
+          isInvalid: true,
+          label: (
+            <InvalidFreeformOptionLabel>
+              {tct('Invalid metric name [name]', {
+                name: <FreeformName name={freeformName} />,
+              })}
+            </InvalidFreeformOptionLabel>
+          ),
+          textValue: freeformName,
+          value: FREEFORM_OPTION_VALUE,
+          trailingItems: () => (
+            <FreeformTypeDescription>
+              {t('Use only letters, numbers, _ and .')}
+            </FreeformTypeDescription>
+          ),
+        },
+        ...options,
+      ];
+    }
     return [
       {
         kind: 'freeform',
@@ -607,6 +634,9 @@ export function MetricSelector({
   // Some freeform metric types are invalid, e.g., heatmaps don't support counters
   const getOptionDisabledReason = useCallback(
     (option: MetricSelectorItem): string | undefined => {
+      if (option.kind === 'freeform' && option.isInvalid) {
+        return INVALID_FREEFORM_METRIC_NAME_REASON;
+      }
       if (!getDisabledOptionReason) {
         return undefined;
       }
@@ -721,6 +751,9 @@ export function MetricSelector({
       const selectedOption = displayedOptionsMap.get(String(key));
       switch (selectedOption?.kind) {
         case 'freeform':
+          if (selectedOption.isInvalid) {
+            return;
+          }
           setPendingFreeformName(selectedOption.metricName);
           setStepSearchValue('');
           return;

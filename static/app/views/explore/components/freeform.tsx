@@ -1,5 +1,6 @@
 import type {ReactNode} from 'react';
 import {IconAdd} from '@sentry/icons/add';
+import {IconWarning} from '@sentry/icons/warning';
 
 import {Tag} from '@sentry/scraps/badge';
 import {Flex} from '@sentry/scraps/layout';
@@ -70,6 +71,30 @@ export function getFreeformName(
     }
   }
   return trimmedName;
+}
+
+const VALID_FREEFORM_METRIC_NAME = /^[\w.]+$/;
+
+/**
+ * Metric names may only contain letters, numbers, underscores and periods.
+ */
+export function isValidFreeformMetricName(name: string): boolean {
+  return VALID_FREEFORM_METRIC_NAME.test(name);
+}
+
+export const INVALID_FREEFORM_METRIC_NAME_REASON = t(
+  'Metric names can only contain letters, numbers, underscores and periods'
+);
+
+export function InvalidFreeformOptionLabel({children}: {children: ReactNode}) {
+  return (
+    <Flex gap="sm" align="center" minWidth="0">
+      <IconWarning size="xs" variant="danger" />
+      <Text ellipsis variant="danger">
+        {children}
+      </Text>
+    </Flex>
+  );
 }
 
 export function FreeformOptionLabel({children}: {children: ReactNode}) {
