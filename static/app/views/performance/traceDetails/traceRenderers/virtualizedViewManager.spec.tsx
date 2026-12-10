@@ -585,6 +585,7 @@ describe('VirtualizedViewManger', () => {
       const ghost = {
         ghostRef: document.createElement('div'),
         connectorRef: document.createElement('div'),
+        hintRef: document.createElement('div'),
         index: 0,
         offsetMs,
         space,
@@ -613,6 +614,8 @@ describe('VirtualizedViewManger', () => {
       expect(ghostRef).toHaveStyle({width: '50px'});
       expect(connectorRef).toHaveStyle({display: ''});
       expect(connectorRef.dataset.direction).toBe('right');
+      expect(connectorRef.dataset.fade).toBe('none');
+      expect(connectorRef.dataset.targetClipped).toBe('false');
       expect(connectorRef).toHaveStyle({transform: 'translateX(150px)'});
       expect(connectorRef).toHaveStyle({width: '250px'});
     });
@@ -633,23 +636,43 @@ describe('VirtualizedViewManger', () => {
       expect(connectorRef).toHaveStyle({display: 'none'});
     });
 
-    it('connects the left edge of the view if the recorded position is earlier than the view', () => {
-      const {ghostRef, connectorRef} = drawGhost([400, 50], 2000);
+    it('fades in from the left edge if the span was recorded before the trace', () => {
+      const {ghostRef, connectorRef, hintRef} = drawGhost([400, 50], 2000);
 
       expect(ghostRef).toHaveStyle({display: 'none'});
       expect(connectorRef).toHaveStyle({display: ''});
       expect(connectorRef.dataset.direction).toBe('right');
+      expect(connectorRef.dataset.fade).toBe('left');
       expect(connectorRef).toHaveStyle({transform: 'translateX(4px)'});
       expect(connectorRef).toHaveStyle({width: '396px'});
+      // The faded end explains that the recorded position is out of reach
+      expect(hintRef).toHaveStyle({display: ''});
+      expect(hintRef).toHaveStyle({transform: 'translateX(4px)'});
+      expect(hintRef).toHaveStyle({width: '32px'});
     });
 
-    it('connects the right edge of the view if the recorded position is later than the view', () => {
-      const {ghostRef, connectorRef} = drawGhost([100, 50], -5000);
+    it('fades in from the right edge if the span was recorded after the trace', () => {
+      const {ghostRef, connectorRef, hintRef} = drawGhost([100, 50], -5000);
 
       expect(ghostRef).toHaveStyle({display: 'none'});
       expect(connectorRef.dataset.direction).toBe('left');
+      expect(connectorRef.dataset.fade).toBe('right');
       expect(connectorRef).toHaveStyle({transform: 'translateX(150px)'});
       expect(connectorRef).toHaveStyle({width: `${1000 - 4 - 150}px`});
+      expect(hintRef).toHaveStyle({display: ''});
+      expect(hintRef).toHaveStyle({transform: `translateX(${1000 - 4 - 32}px)`});
+    });
+
+    it('does not explain the faded end if zooming out shows the recorded position', () => {
+      const manager = makeManager();
+      manager.view.setTraceView({x: 500, width: 500});
+      manager.recomputeSpanToPXMatrix();
+
+      // Recorded at 300, inside the trace but left of the view
+      const {connectorRef, hintRef} = drawGhost([700, 50], 400, manager);
+
+      expect(connectorRef.dataset.fade).toBe('left');
+      expect(hintRef).toHaveStyle({display: 'none'});
     });
 
     it('hides the connector if a span shifted later was recorded past the right edge', () => {
@@ -668,13 +691,16 @@ describe('VirtualizedViewManger', () => {
       expect(connectorRef).toHaveStyle({display: 'none'});
     });
 
-    it('ends the connector before the arrow to the span if the span is out of view', () => {
+    it('fades out the span end without an arrowhead if the span is out of view', () => {
       const {ghostRef, connectorRef} = drawGhost([1500, 50], 1000);
 
       expect(ghostRef).toHaveStyle({display: ''});
       expect(connectorRef.dataset.direction).toBe('right');
+      // The arrowhead would sit next to the arrow that scrolls to the span
+      expect(connectorRef.dataset.fade).toBe('right');
+      expect(connectorRef.dataset.targetClipped).toBe('true');
       expect(connectorRef).toHaveStyle({transform: 'translateX(550px)'});
-      expect(connectorRef).toHaveStyle({width: `${1000 - 18 - 550}px`});
+      expect(connectorRef).toHaveStyle({width: `${1000 - 4 - 550}px`});
     });
 
     it('ends the connector before the duration label of the span', () => {
