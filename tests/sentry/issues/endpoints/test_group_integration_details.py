@@ -16,6 +16,7 @@ from sentry.models.group import Group
 from sentry.models.grouplink import GroupLink
 from sentry.models.organization import Organization
 from sentry.shared_integrations.exceptions import (
+    ApiError,
     IntegrationConfigurationError,
     IntegrationError,
     IntegrationFormError,
@@ -38,6 +39,13 @@ def raise_integration_form_error(*args: Any, **kwargs: Any) -> None:
 
 def raise_integration_error(*args: Any, **kwargs: Any) -> None:
     raise IntegrationError("The whole operation was invalid")
+
+
+def raise_integration_error_from_not_found(*args: Any, **kwargs: Any) -> None:
+    try:
+        raise ApiError("Not Found", code=404)
+    except ApiError:
+        raise IntegrationError("Not found")
 
 
 def raise_integration_installation_configuration_error(*args: Any, **kwargs: Any) -> None:
@@ -652,6 +660,40 @@ class GroupIntegrationDetailsTest(APITestCase):
         mock_record_halt.assert_called_once_with(
             mock.ANY, extra={"broken_integration_reason": "not_found"}
         )
+
+    @responses.activate
+    @mock.patch("sentry.integrations.utils.metrics.EventLifecycle.record_halt")
+    @mock.patch("sentry.integrations.utils.metrics.EventLifecycle.record_failure")
+    def test_put_github_issue_server_error_fails(
+        self, mock_record_failure: mock.MagicMock, mock_record_halt: mock.MagicMock
+    ) -> None:
+        self._put_github_issue_with_error(500)
+
+        mock_record_halt.assert_not_called()
+        self.assert_metric_recorded(mock_record_failure, IntegrationError)
+
+    @mock.patch.object(
+        ExampleIntegration, "after_link_issue", side_effect=raise_integration_error_from_not_found
+    )
+    @mock.patch("sentry.integrations.utils.metrics.EventLifecycle.record_halt")
+    @mock.patch("sentry.integrations.utils.metrics.EventLifecycle.record_failure")
+    def test_put_after_link_not_found_fails(
+        self, mock_record_failure: Any, mock_record_halt: Any, mock_after_link_issue: Any
+    ) -> None:
+        self.login_as(user=self.user)
+        org = self.organization
+        group = self.create_group()
+        integration = self.create_integration(
+            organization=org, provider="example", name="Example", external_id="example:1"
+        )
+
+        path = f"/api/0/organizations/{org.slug}/issues/{group.id}/integrations/{integration.id}/"
+        with self.feature("organizations:integrations-issue-basic"):
+            response = self.client.put(path, data={"externalIssue": "APP-123"})
+        assert response.status_code == 400
+
+        mock_record_halt.assert_not_called()
+        self.assert_metric_recorded(mock_record_failure, IntegrationError, "Not found")
 
     @mock.patch.object(ExampleIntegration, "after_link_issue")
     @mock.patch("sentry.issues.endpoints.group_integration_details.publish_action")

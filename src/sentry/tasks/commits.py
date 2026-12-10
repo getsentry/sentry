@@ -15,7 +15,6 @@ from sentry.integrations.source_code_management.metrics import (
     SCMIntegrationInteractionEvent,
     SCMIntegrationInteractionType,
 )
-from sentry.integrations.source_code_management.repository import RepositoryIntegration
 from sentry.integrations.types import HaltReason
 from sentry.integrations.utils.halt_reason import integration_error_halt_reason
 from sentry.issues.action_log import GroupActionActor
@@ -266,9 +265,7 @@ def compare_commits_halt_reason(
             installation = provider.get_installation(repo.integration_id, repo.organization_id)
         except Exception:
             pass
-    return integration_error_halt_reason(
-        installation if isinstance(installation, RepositoryIntegration) else None, exc
-    )
+    return integration_error_halt_reason(installation, exc, not_found_halts=True)
 
 
 def fetch_commits_for_ref_with_lifecycle(
