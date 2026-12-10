@@ -12,7 +12,7 @@ import {trackAnalytics} from 'sentry/utils/analytics';
 import {DisplayType} from 'sentry/views/dashboards/types';
 import type {DashboardPermissions, Widget} from 'sentry/views/dashboards/types';
 
-import TextWidgetViewerModal from './textWidgetViewerModal';
+import {TextWidgetViewerModal} from './textWidgetViewerModal';
 
 jest.mock('sentry/utils/analytics');
 

@@ -3,9 +3,9 @@ import {skipToken, useQuery} from '@tanstack/react-query';
 
 import type {OrganizationIntegration} from 'sentry/types/integrations';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
+import {providerDetails} from 'sentry/utils/integrations/messagingIntegrationTypes';
 import {isNotFoundError} from 'sentry/utils/requestError/requestError';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {providerDetails} from 'sentry/views/projectInstall/messagingIntegrationTypes';
 
 import type {ScmMessagingSetup} from './scmMessagingSetup';
 

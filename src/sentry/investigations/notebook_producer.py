@@ -200,7 +200,12 @@ class WorkflowProducerRun(NotebookProducerRun):
             )
         followups = self.run.checkpoint.setdefault("followups", {})
         for key, item in followups.items():
-            if item["status"] == "accepted" and item["command"] == command:
+            if item["status"] != "accepted":
+                continue
+            # Connection follow-ups restart the same workflow. Only one can take over its notebook.
+            if item["command"] == command or (
+                item["command"]["type"] == command["type"] == "rerun_after_connection"
+            ):
                 return UUID(key)
         key = uuid4()
         source = None

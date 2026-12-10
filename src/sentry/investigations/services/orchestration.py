@@ -6,7 +6,7 @@ from collections.abc import Set as AbstractSet
 from copy import deepcopy
 from dataclasses import dataclass
 from functools import partial
-from typing import TYPE_CHECKING, Any, Literal, TypedDict
+from typing import Any, Literal
 from uuid import UUID, uuid5
 
 from django.db import router, transaction
@@ -30,7 +30,6 @@ from sentry.investigations.services.breached_metrics import (
     resolve_investigation_source,
 )
 from sentry.investigations.services.issue_links import record_investigation_started
-from sentry.investigations.services.workflow_client import forward_workflow_request
 from sentry.models.organization import Organization
 from sentry.notebooks.models import (
     Notebook,
@@ -51,10 +50,7 @@ from sentry.notebooks.services.notebooks import (
     update_notebook_row,
 )
 from sentry.users.services.user.service import user_service
-from sentry.viewer_context import ActorId, ActorType, viewer_context_scope
-
-if TYPE_CHECKING:
-    from sentry.anomaly_detection.evaluation.organization import AnomalyEvidence
+from sentry.viewer_context import ActorId, ActorType
 
 logger = logging.getLogger(__name__)
 
@@ -82,7 +78,6 @@ __all__ = [
     "create_agentic_breached_metric_investigation",
     "create_agentic_manual_investigation",
     "get_orchestration_projection",
-    "start_detector_investigation_workflow",
     "start_investigation",
     "update_investigation_with_orchestration",
 ]
@@ -566,59 +561,6 @@ def create_agentic_manual_investigation(
         project_ids=project_ids,
         filters=filters,
     )
-
-
-class AnomalyInput(TypedDict):
-    """The anomaly Seer's verification workflow investigates."""
-
-    type: Literal["anomaly"]
-    detectorId: int
-    projectIds: list[int]
-    environment: str  # Empty means events with no environment, never all environments.
-    groupKey: str
-    urgency: str
-    detectedAt: str  # ISO 8601, UTC: the start of the minute the detector fired in.
-    evidence: AnomalyEvidence
-
-
-def start_detector_investigation_workflow(
-    *,
-    organization: Organization,
-    service_account_id: int,
-    project_ids: list[int],
-    workflow: str,
-    input: AnomalyInput,
-    request_id: str,
-) -> bool:
-    """Start Seer's `workflow` for one detector trigger, as the detector's service account.
-
-    `request_id` is the trigger's occurrence UUID, so Seer answers a repeated call (task
-    retries, redelivery) with the run it already started. Returns False when Seer rejects
-    the run, and raises when a retry could succeed.
-    """
-    viewer = resolve_investigation_service_account(
-        organization=organization, account_id=service_account_id, project_ids=project_ids
-    )
-    with viewer_context_scope(viewer):
-        response = forward_workflow_request(
-            "POST",
-            "/runs",
-            operation="runs",
-            data={"workflow": workflow, "requestId": request_id, "input": input},
-        )
-    if response.status_code >= 500 or response.status_code in (408, 429):
-        raise RuntimeError(f"Seer returned {response.status_code}")
-    if response.status_code >= 400:
-        logger.warning(
-            "investigations.detector_workflow.rejected",
-            extra={
-                "workflow": workflow,
-                "status": response.status_code,
-                "detail": str(response.data)[:1000],
-            },
-        )
-        return False
-    return True
 
 
 def breached_metric_orchestration_source(source: dict[str, Any]) -> dict[str, Any]:

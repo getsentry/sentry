@@ -153,7 +153,8 @@ class GitHubPullRequestReviewPullRequest(msgspec.Struct, gc=False):
 class GitHubReview(msgspec.Struct, gc=False):
     id: int
     state: PullRequestReviewState
-    user: GitHubUser
+    # GitHub sends `null` when the reviewer's account has been deleted.
+    user: GitHubUser | None
 
 
 check_run_decoder = msgspec.json.Decoder(GitHubCheckRunEvent)
@@ -257,11 +258,15 @@ def deserialize_github_pull_request_review_event(
             "state": e.review.state,
             "pull_request_id": str(e.pull_request.number),
         },
-        author={
-            "id": str(user.id),
-            "username": user.login,
-        },
-        is_bot=user.type == "Bot" or is_github_bot_login(user.login),
+        author=(
+            {
+                "id": str(user.id),
+                "username": user.login,
+            }
+            if user
+            else None
+        ),
+        is_bot=(user.type == "Bot" or is_github_bot_login(user.login)) if user else False,
         subscription_event=event,
     )
 

@@ -1,4 +1,5 @@
 import {Fragment, useCallback, useMemo} from 'react';
+import {keyframes} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconLink} from '@sentry/icons/link';
 import type {LocationDescriptor} from 'history';
@@ -8,6 +9,7 @@ import {
   MessageRow,
   ToolCall,
   ToolCallIndicator,
+  getToolCallStatusLabel,
   type ToolCallStatus,
 } from '@sentry/scraps/chat';
 import {Checkbox} from '@sentry/scraps/checkbox';
@@ -157,6 +159,38 @@ export function blockRendersToolContent(
   return toolCalls.some(
     (toolCall, idx) => !CODE_MODE_TOOLS.has(toolCall.function) && Boolean(toolsUsed[idx])
   );
+}
+
+/**
+ * How many call rows `ToolCallList` draws for this block, for a summary that has to agree with
+ * the list once it is opened. A Code Mode execute counts the api calls it reported (or, while it
+ * runs, the live mirror when only it is in flight); a classic tool counts once when it has a label.
+ * Progress narration is left out: it stands in for rows only until its call reports.
+ */
+export function countToolCallRows(block: Block): number {
+  const toolCalls = block.message.tool_calls ?? [];
+  const results = block.tool_results ?? [];
+  const settledCallIds = new Set(results.flatMap(result => result?.tool_call_id ?? []));
+  const pendingCallIds = toolCalls.flatMap(toolCall =>
+    toolCall.id && !settledCallIds.has(toolCall.id) ? [toolCall.id] : []
+  );
+  const toolsUsed = getToolsStringFromBlock(block);
+
+  return toolCalls.reduce((count, toolCall, idx) => {
+    const finished = toolCall.id
+      ? (results.find(result => result?.tool_call_id === toolCall.id)?.structuredContent
+          ?.calls ?? [])
+      : [];
+    const live =
+      toolCall.id && pendingCallIds.length === 1 && pendingCallIds[0] === toolCall.id
+        ? (block.live_calls ?? [])
+        : [];
+    const records = visibleCallRecords(finished.length ? finished : live).length;
+    if (records) {
+      return count + records;
+    }
+    return count + (!CODE_MODE_TOOLS.has(toolCall.function) && toolsUsed[idx] ? 1 : 0);
+  }, 0);
 }
 
 export function ToolUseBlock({
@@ -350,12 +384,23 @@ function useToolLinks(block: Block) {
 
 interface ToolCallListProps {
   block: Block;
+  /**
+   * Draw every call as a one-line {@link CompactToolCall}: a status dot and a title that links to
+   * what the call looked at, with no request detail or reference chip. For surfaces that fold the
+   * calls away behind a summary, where the reader only glances at them.
+   */
+  compact?: boolean;
   getPageReferrer?: () => string;
   /** The conversation's newest todo snapshot, from `findLatestTodos`. */
   latestTodos?: LatestTodos | null;
 }
 
-export function ToolCallList({block, latestTodos, getPageReferrer}: ToolCallListProps) {
+export function ToolCallList({
+  block,
+  compact,
+  latestTodos,
+  getPageReferrer,
+}: ToolCallListProps) {
   const {
     sortedToolLinks,
     toolCallToLinkIndexMap,
@@ -579,6 +624,7 @@ export function ToolCallList({block, latestTodos, getPageReferrer}: ToolCallList
           ? linkedCallRows.map(({record, label, url, linkKind, linkLabel}) => (
               <CodeModeCallRow
                 key={`${key}-${record.id}`}
+                compact={compact}
                 record={record}
                 label={label}
                 url={url}
@@ -592,6 +638,7 @@ export function ToolCallList({block, latestTodos, getPageReferrer}: ToolCallList
             ? [
                 <CallRow
                   key={key}
+                  compact={compact}
                   row={{
                     label: toolString,
                     url: toolUrl,
@@ -635,11 +682,17 @@ export function ToolCallList({block, latestTodos, getPageReferrer}: ToolCallList
         if (todos) {
           rows.push(<TodoList key={`${key}-todos`} todos={todos} />);
         }
-        return rows.map((row, rowIdx) => (
-          <MessageRow key={`${key}-row-${rowIdx}`} from="assistant" density="compact">
-            {row}
-          </MessageRow>
-        ));
+        // A compact list sits inside its caller's own stack, which spaces the rows; a chat row's
+        // padding would push them off the edge the caller's other content starts at.
+        return rows.map((row, rowIdx) =>
+          compact ? (
+            <Fragment key={`${key}-row-${rowIdx}`}>{row}</Fragment>
+          ) : (
+            <MessageRow key={`${key}-row-${rowIdx}`} from="assistant" density="compact">
+              {row}
+            </MessageRow>
+          )
+        );
       })}
     </Fragment>
   );
@@ -707,20 +760,78 @@ interface RenderRow {
   label: string;
   status: ToolCallStatus | undefined;
   url: LocationDescriptor | null;
+  /** A short word after a failed call's label, e.g. its HTTP status. Compact rows only. */
+  failureLabel?: string;
 }
+
+/**
+ * A call's status as a dot: grey while it waits, grey and fading in and out while it runs, green
+ * once it succeeds and red when it fails. Quieter than `ToolCallIndicator`'s spinner and icons, for
+ * a list the reader only glances at.
+ *
+ * Drawn here rather than with `StatusIndicator`, whose green and red are its most vibrant fills;
+ * these take the moderate ones.
+ */
+function ToolCallDot({status}: {status: ToolCallStatus}) {
+  if (status === 'content') {
+    return null;
+  }
+  const inFlight = status === 'loading' || status === 'pending';
+  return (
+    <Dot
+      data-status={status}
+      // In flight, like the spinner it stands in for, so a change is announced.
+      role={inFlight ? 'status' : 'img'}
+      aria-label={getToolCallStatusLabel(status, t)}
+    />
+  );
+}
+
+const dotFade = keyframes`
+  50% {
+    opacity: 0.35;
+  }
+`;
+
+const Dot = styled('span')`
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: ${p => p.theme.radius.full};
+  background: ${p => p.theme.tokens.graphics.neutral.moderate};
+
+  &[data-status='success'] {
+    background: ${p => p.theme.tokens.graphics.success.moderate};
+  }
+  &[data-status='failure'] {
+    background: ${p => p.theme.tokens.graphics.danger.moderate};
+  }
+  &[data-status='mixed'] {
+    background: ${p => p.theme.tokens.graphics.warning.moderate};
+  }
+  &[data-status='loading'] {
+    animation: ${dotFade} 1.2s ease-in-out infinite;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+`;
 
 /**
  * One classic tool-call row: a status tick, a monospace label, and an optional inline link.
  *
  * Code Mode api calls render through {@link CodeModeCallRow} (the shared `ToolCall`) instead — a
  * classic tool has no request to expand, so this stays the simpler label-plus-link shape whose link
- * lives on the label itself.
+ * lives on the label itself. A compact list draws every call this way, with a dot for the tick.
  */
 function CallRow({
+  compact,
   row,
   onLinkClick,
 }: {
   row: RenderRow;
+  compact?: boolean;
   onLinkClick?: (e: React.MouseEvent) => void;
 }) {
   const keepOpenTraceQuery = useKeepOpenTraceQuery();
@@ -732,7 +843,11 @@ function CallRow({
     </Tooltip>
   );
   const label = row.url ? (
-    <ToolCallLink to={keepOpenTraceQuery(row.url)} onClick={onLinkClick}>
+    <ToolCallLink
+      to={keepOpenTraceQuery(row.url)}
+      onClick={onLinkClick}
+      data-compact={compact || undefined}
+    >
       {text}
       <ToolCallLinkIconWrapper>
         <ToolCallLinkIcon size="xs" />
@@ -751,12 +866,62 @@ function CallRow({
       {/* One tick per row: a lib helper that fans out into three requests is three separate
           outcomes, and a single tick above the group could not say which of them failed. */}
       <Flex align="center" justify="center" width="12px" height="12px" flexShrink={0}>
-        {row.status && <ToolCallIndicator status={row.status} />}
+        {row.status &&
+          (compact ? (
+            <ToolCallDot status={row.status} />
+          ) : (
+            <ToolCallIndicator status={row.status} />
+          ))}
       </Flex>
-      <Flex align="center" minWidth={0}>
+      <Flex align="center" gap="sm" minWidth={0}>
         {label}
+        {compact && row.status === 'failure' && row.failureLabel ? (
+          <Text size="xs" variant="danger" monospace>
+            {row.failureLabel}
+          </Text>
+        ) : null}
       </Flex>
     </Flex>
+  );
+}
+
+interface CompactToolCallProps {
+  status: ToolCallStatus;
+  title: string;
+  /** Why the call failed, shown when the reader hovers its title. */
+  failure?: string | null;
+  /** A short word after a failed call's title, e.g. its HTTP status `404`. */
+  failureLabel?: string;
+  onLinkClick?: (e: React.MouseEvent) => void;
+  /** What the call looked at. The title links there. */
+  to?: LocationDescriptor | null;
+}
+
+/**
+ * One tool call on a single line: a status dot and the call's title, which links to what the call
+ * looked at. How a compact {@link ToolCallList} draws its calls, for lists that sit behind a
+ * summary and only need a glance.
+ */
+export function CompactToolCall({
+  status,
+  title,
+  failure,
+  failureLabel,
+  onLinkClick,
+  to,
+}: CompactToolCallProps) {
+  return (
+    <CallRow
+      compact
+      row={{
+        label: title,
+        status,
+        url: to ?? null,
+        failure: failure ?? null,
+        failureLabel,
+      }}
+      onLinkClick={onLinkClick}
+    />
   );
 }
 
@@ -770,6 +935,7 @@ function CallRow({
  * title.
  */
 function CodeModeCallRow({
+  compact,
   record,
   label,
   url,
@@ -784,6 +950,7 @@ function CodeModeCallRow({
   resourceKind: ResourceKind | undefined;
   settled: boolean;
   url: LocationDescriptor | null;
+  compact?: boolean;
   onLinkClick?: (e: React.MouseEvent) => void;
 }) {
   const keepOpenTraceQuery = useKeepOpenTraceQuery();
@@ -793,12 +960,29 @@ function CodeModeCallRow({
   // Falls back to the generic link glyph for a destination the Telemetry Icons board does not
   // cover yet (e.g. `get_project_details`) rather than rendering no icon at all.
   const Icon = resourceKind ? RESOURCE_KIND_ICON[resourceKind] : IconLink;
-  const isFailure = callRecordStatus(record, settled) === 'failure';
+  const status = callRecordStatus(record, settled);
+  const isFailure = status === 'failure';
+  const failureLabel = isFailure && record.status ? String(record.status) : undefined;
+
+  if (compact) {
+    // The title stands for the destination, so it carries the link the chip would, and the
+    // request detail is left out. A failed call keeps its reason on hover.
+    return (
+      <CompactToolCall
+        status={status}
+        title={label}
+        to={isFailure ? null : url}
+        failure={failure}
+        failureLabel={failureLabel}
+        onLinkClick={onLinkClick}
+      />
+    );
+  }
 
   return (
     <ToolCall
       title={label}
-      status={callRecordStatus(record, settled)}
+      status={status}
       reference={
         url && !isFailure
           ? {
@@ -809,7 +993,7 @@ function CodeModeCallRow({
             }
           : undefined
       }
-      failureLabel={isFailure && record.status ? String(record.status) : undefined}
+      failureLabel={failureLabel}
       input={inputQuery ? <ProvidedFormattedQuery query={inputQuery} /> : undefined}
       output={record.error && failure ? <Text size="sm">{failure}</Text> : undefined}
       notifications={!isFailure && failure ? [failure] : undefined}
@@ -953,6 +1137,11 @@ const ToolCallLink = styled(Link)`
   cursor: pointer;
   text-decoration: none;
   font-weight: ${p => p.theme.font.weight.sans.medium};
+
+  /* Every compact row reads the same until it is hovered, linked or not. */
+  &[data-compact] {
+    font-weight: inherit;
+  }
 
   &:hover {
     ${ToolCallText} {
