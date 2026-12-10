@@ -150,12 +150,24 @@ export const OPTIONS_BY_TYPE: Record<string, Array<SelectOption<string>>> = {
     {label: 'min', value: 'min'},
     {label: 'max', value: 'max'},
     {label: 'avg', value: 'avg'},
+    {label: 'last', value: 'last'},
     {label: 'sum', value: 'sum'},
     {label: 'count', value: 'count'},
     {label: 'per_second', value: 'per_second'},
     {label: 'per_minute', value: 'per_minute'},
   ],
 };
+
+// Metric monitors don't offer `last` yet, only dashboards and Explore do.
+export const DETECTOR_OPTIONS_BY_TYPE: Record<
+  string,
+  Array<SelectOption<string>>
+> = Object.fromEntries(
+  Object.entries(OPTIONS_BY_TYPE).map(([type, options]) => [
+    type,
+    options.filter(option => option.value !== 'last'),
+  ])
+);
 
 export const GROUPED_OPTIONS_BY_TYPE: Record<string, Array<SelectSection<string>>> = {
   counter: [
@@ -199,6 +211,7 @@ export const GROUPED_OPTIONS_BY_TYPE: Record<string, Array<SelectSection<string>
           value: 'avg',
           trailingItems: <Text size="xs">{t('Default')}</Text>,
         },
+        {label: 'last', value: 'last'},
       ],
     },
     {
