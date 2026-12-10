@@ -644,11 +644,14 @@ class SeerAgentOperator[CachePayloadT]:
 
             enable_code_mode_tools = "off"
             enable_investigation_tools = False
+            enable_automation_tools = False
             has_create_pr = False
             if category_key == "slack_thread":
                 enable_code_mode_tools = "only"
                 # Same as Ask Seer; the client still checks the investigations feature and open membership.
                 enable_investigation_tools = True
+                # The client still checks the Seer automations and service account features.
+                enable_automation_tools = True
                 # Same gate as Ask Seer. Seer only exposes write_pull_request when coding is also on.
                 has_create_pr = features.has(
                     "organizations:ask-seer-create-pr", organization, actor=user
@@ -679,6 +682,7 @@ class SeerAgentOperator[CachePayloadT]:
                     enable_write_pull_request=enable_coding,
                     enable_code_mode_tools=enable_code_mode_tools,
                     enable_investigation_tools=enable_investigation_tools,
+                    enable_automation_tools=enable_automation_tools,
                     # Entrypoints (e.g. Slack) render responses as plain markdown and
                     # can't display embed widgets, so the raw Markdoc tags would leak as
                     # text. Don't ask the agent to emit them in the first place.
