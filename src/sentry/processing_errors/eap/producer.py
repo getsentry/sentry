@@ -98,9 +98,16 @@ def produce_processing_errors_to_eap(
                 attributes["symbolicator_type"] = error["symbolicator_type"]
 
             # Each platform names the file that failed in its own way: native
-            # errors have the image, JavaScript errors the URL and ProGuard
-            # errors the mapping. Readers get one pair of attributes.
-            file_name = error.get("image_path") or error.get("url")
+            # errors have the image, ProGuard errors the mapping and JavaScript
+            # errors the URL, the source map or the source. Readers get one pair
+            # of attributes. A source map without sources content names its
+            # source too, but the source map is the file to fix.
+            file_name = (
+                error.get("image_path")
+                or error.get("url")
+                or error.get("sourcemap")
+                or error.get("source")
+            )
             if file_name is not None:
                 attributes["file_name"] = file_name
 

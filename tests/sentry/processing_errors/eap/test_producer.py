@@ -73,6 +73,17 @@ class ProduceProcessingErrorsToEAPTest(TestCase):
             {"type": "js_no_source", "url": "https://example.com/app.js"},
             {"type": "proguard_missing_mapping", "mapping_uuid": "def"},
             {"type": "native_no_crashed_thread"},
+            {
+                "type": "js_missing_sources_content",
+                "source": "https://example.com/src/app.ts",
+                "sourcemap": "https://example.com/app.js.map",
+            },
+            {
+                "type": "js_invalid_sourcemap_location",
+                "source": "https://example.com/app.js",
+                "column": 12,
+                "row": 3,
+            },
         ]
 
         produce_processing_errors_to_eap(self.project, self._make_event_data(), errors)
@@ -91,6 +102,8 @@ class ProduceProcessingErrorsToEAPTest(TestCase):
         assert items[2]["debug_id"].string_value == "def"
         assert "file_name" not in items[3]
         assert "debug_id" not in items[3]
+        assert items[4]["file_name"].string_value == "https://example.com/app.js.map"
+        assert items[5]["file_name"].string_value == "https://example.com/app.js"
 
     @patch("sentry.processing_errors.eap.producer._eap_producer")
     @patch("sentry.processing_errors.eap.producer.get_topic_definition")
