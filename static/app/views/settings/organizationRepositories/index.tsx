@@ -12,7 +12,6 @@ import {useInfiniteQuery, useQuery, useQueryClient} from '@tanstack/react-query'
 import groupBy from 'lodash/groupBy';
 import mapValues from 'lodash/mapValues';
 import sortBy from 'lodash/sortBy';
-import uniq from 'lodash/uniq';
 
 import {Button} from '@sentry/scraps/button';
 import {Input} from '@sentry/scraps/input';
@@ -306,11 +305,11 @@ export default function OrganizationRepositories() {
   const mappedProjectSlugsByRepoId = useMemo(() => {
     const mappings = codeMappingsQuery.data?.pages.flatMap(p => p.json) ?? [];
     const byRepoId = groupBy(mappings, m => m.repoId);
-    return mapValues(byRepoId, ms => uniq(ms.map(m => m.projectSlug)));
+    return mapValues(byRepoId, ms => [...new Set(ms.map(m => m.projectSlug))]);
   }, [codeMappingsQuery.data]);
 
   const allMappedSlugs = useMemo(
-    () => uniq(Object.values(mappedProjectSlugsByRepoId).flat()),
+    () => [...new Set(Object.values(mappedProjectSlugsByRepoId).flat())],
     [mappedProjectSlugsByRepoId]
   );
   const {projects: mappedProjects} = useProjects({slugs: allMappedSlugs});

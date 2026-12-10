@@ -8,7 +8,6 @@ import {IconOpen} from '@sentry/icons/open';
 import {IconSettings} from '@sentry/icons/settings';
 import {IconStar} from '@sentry/icons/star';
 import sortBy from 'lodash/sortBy';
-import xor from 'lodash/xor';
 
 import {LinkButton} from '@sentry/scraps/button';
 import {CompactSelect, MenuComponents} from '@sentry/scraps/compactSelect';
@@ -546,7 +545,8 @@ export function ProjectPageFilter({
   const canCreateProject = useCanCreateProject();
 
   const hasUnstaggedChanges =
-    xor(stagedSelect.value, committedSelectionIntent.ids).length > 0;
+    new Set(stagedSelect.value).symmetricDifference(new Set(committedSelectionIntent.ids))
+      .size > 0;
 
   const menuFooterContent = (
     <Stack gap="md" direction="column">
@@ -618,7 +618,9 @@ export function ProjectPageFilter({
       }
       onOpenChange={handleOpenChange}
       menuHeaderTrailingItems={
-        xor(stagedSelect.value, memberProjectIds(projects)).length > 0 ? (
+        new Set(stagedSelect.value).symmetricDifference(
+          new Set(memberProjectIds(projects))
+        ).size > 0 ? (
           <MenuComponents.ResetButton onClick={handleReset} />
         ) : null
       }

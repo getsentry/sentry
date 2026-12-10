@@ -1,6 +1,5 @@
 import {Fragment, useState} from 'react';
 import {IconChevron} from '@sentry/icons/chevron';
-import sumBy from 'lodash/sumBy';
 import {useQueryStates} from 'nuqs';
 
 import {Tag} from '@sentry/scraps/badge';
@@ -259,8 +258,9 @@ function RecentIssueRow({
     ? new Date(latestOpenPeriod.end)
     : undefined;
 
-  const totalOpenDurationSeconds = sumBy(issue.openPeriods, openPeriod =>
-    getOpenPeriodDurationSeconds(openPeriod, now)
+  const totalOpenDurationSeconds = issue.openPeriods.reduce(
+    (total, openPeriod) => total + getOpenPeriodDurationSeconds(openPeriod, now),
+    0
   );
 
   return (
