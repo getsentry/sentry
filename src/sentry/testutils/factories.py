@@ -194,6 +194,7 @@ from sentry.preprod.models import (
     PreprodSnapshotMetrics,
 )
 from sentry.replays.models import DeletionJobStatus, ReplayDeletionJobModel
+from sentry.security.models.exposedtokenpartnerfinding import ExposedTokenPartnerFinding
 from sentry.seer.autofix.constants import CodingAgentStatus
 from sentry.seer.models.agent_write_grant import SeerAgentWriteGrant
 from sentry.seer.models.autofix_issue_data import SeerAutofixIssueData
@@ -843,6 +844,17 @@ class Factories:
     @assume_test_silo_mode(SiloMode.CONTROL)
     def create_org_auth_token(*args: Any, **kwargs: Any) -> OrgAuthToken:
         return OrgAuthToken.objects.create(*args, **kwargs)
+
+    @staticmethod
+    @assume_test_silo_mode(SiloMode.CONTROL)
+    def create_exposed_token_partner_finding(**kwargs: Any) -> ExposedTokenPartnerFinding:
+        kwargs.setdefault("partner", "truffle")
+        kwargs.setdefault("finding_id", uuid.uuid4().hex)
+        kwargs.setdefault("token_type", "sntrys_")
+        kwargs.setdefault("hashes", [uuid.uuid4().hex + uuid.uuid4().hex])
+        kwargs.setdefault("url", "https://example.com/repo")
+        kwargs.setdefault("source", "github")
+        return ExposedTokenPartnerFinding.objects.create(**kwargs)
 
     @staticmethod
     @assume_test_silo_mode(SiloMode.CONTROL)
