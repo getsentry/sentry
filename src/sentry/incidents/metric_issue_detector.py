@@ -229,12 +229,12 @@ class MetricIssueDetectorValidator(BaseDetectorTypeValidator):
             if len(conditions) > 3:
                 raise serializers.ValidationError("Too many conditions")
 
+        if "config" in attrs:
+            self._validate_config(attrs["config"])
+
         if "data_sources" in attrs:
             self.validate_eap_rule(attrs)
             self._validate_metric_subscription_allowed(attrs)
-
-        if "config" in attrs:
-            self._validate_config(attrs["config"])
 
         return attrs
 

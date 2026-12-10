@@ -2243,6 +2243,11 @@ class TestMetricAlertsClassifierValidator(TestMetricAlertsDetectorValidator):
             "config": ["`classifierId` is required for classifier results."]
         }
 
+    def test_create_rejects_non_object_config(self) -> None:
+        validator = self._validate({**self.classifier_data, "config": 5})
+        assert not validator.is_valid()
+        assert validator.errors == {"config": ["`config` must be an object."]}
+
     def test_update_keeps_classifier(self) -> None:
         validator = self._validate(self.classifier_data)
         assert validator.is_valid(), validator.errors
