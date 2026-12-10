@@ -232,7 +232,7 @@ export function useSnapshotActions({
   >({
     mutationFn: () =>
       queryClient.fetchQuery({
-        ...apiOptions.as<{ready?: boolean}>()(
+        ...apiOptions(
           '/organizations/$organizationIdOrSlug/preprodartifacts/snapshots/$snapshotId/archive/',
           {path: archivePathParams, staleTime: 0}
         ),

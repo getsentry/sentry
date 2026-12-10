@@ -11,7 +11,6 @@ import {toast} from '@sentry/scraps/toast';
 
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
-import type {Project} from 'sentry/types/project';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
@@ -67,7 +66,7 @@ function SimulateLlmUsageModal({
     isError,
     refetch,
   } = useQuery(
-    apiOptions.as<Project[]>()('/organizations/$organizationIdOrSlug/projects/', {
+    apiOptions('/organizations/$organizationIdOrSlug/projects/', {
       path: {organizationIdOrSlug: orgId},
       query: {all_projects: '1'},
       staleTime: 0,

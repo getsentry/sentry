@@ -13,7 +13,6 @@ import {Select} from '@sentry/scraps/select';
 import {Text} from '@sentry/scraps/text';
 
 import {t} from 'sentry/locale';
-import type {OrganizationIntegration} from 'sentry/types/integrations';
 import {ActionType} from 'sentry/types/workflowEngine/actions';
 import {useFetchAllPages} from 'sentry/utils/api/apiFetch';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
@@ -83,17 +82,14 @@ function SlackNotificationsControl({
   const [showIdInput, setShowIdInput] = useState(false);
   const errorId = useId();
   const workspacesQuery = useInfiniteQuery(
-    apiOptions.asInfinite<OrganizationIntegration[]>()(
-      '/organizations/$organizationIdOrSlug/integrations/',
-      {
-        path:
-          !readOnly || savedDestination
-            ? {organizationIdOrSlug: organization.slug}
-            : skipToken,
-        query: {providerKey: 'slack', includeConfig: 0},
-        staleTime: 0,
-      }
-    )
+    apiOptions.infinite('/organizations/$organizationIdOrSlug/integrations/', {
+      path:
+        !readOnly || savedDestination
+          ? {organizationIdOrSlug: organization.slug}
+          : skipToken,
+      query: {providerKey: 'slack', includeConfig: 0},
+      staleTime: 0,
+    })
   );
   useFetchAllPages({result: workspacesQuery});
   const workspaces =

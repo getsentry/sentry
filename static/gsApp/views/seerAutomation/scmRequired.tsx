@@ -17,7 +17,6 @@ import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {Redirect} from 'sentry/components/redirect';
 import {t, tct} from 'sentry/locale';
-import type {Integration} from 'sentry/types/integrations';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {useShowAutomationSteps} from 'sentry/utils/seer/automationSteps';
 import {isTokenBilledSeerEnabled} from 'sentry/utils/seer/isTokenBilledSeerEnabled';
@@ -49,14 +48,11 @@ export default function SeerAutomationSCMRequired() {
     isError,
     isPending,
   } = useQuery({
-    ...apiOptions.as<Integration[]>()(
-      '/organizations/$organizationIdOrSlug/integrations/',
-      {
-        path: {organizationIdOrSlug: organization.slug},
-        query: {integrationType: 'source_code_management'},
-        staleTime: 0,
-      }
-    ),
+    ...apiOptions('/organizations/$organizationIdOrSlug/integrations/', {
+      path: {organizationIdOrSlug: organization.slug},
+      query: {integrationType: 'source_code_management'},
+      staleTime: 0,
+    }),
     enabled: showNewSeer(organization),
     select: response =>
       response.json.filter(integration =>

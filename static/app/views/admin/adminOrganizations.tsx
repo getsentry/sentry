@@ -14,7 +14,6 @@ import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {SearchBar} from 'sentry/components/searchBar';
 import {DEFAULT_DEBOUNCE_DURATION} from 'sentry/constants';
 import {t} from 'sentry/locale';
-import type {OrganizationSummary} from 'sentry/types/organization';
 import {apiOptions, selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
 import {getPaginationProps} from 'sentry/utils/pagination';
 import {BreadcrumbTitle} from 'sentry/views/settings/components/settingsBreadcrumb/breadcrumbTitle';
@@ -39,7 +38,7 @@ export default function AdminOrganizations() {
   });
 
   const {data, isPending, isError, refetch} = useQuery({
-    ...apiOptions.as<OrganizationSummary[]>()('/organizations/', {
+    ...apiOptions('/organizations/', {
       query: {show: 'all', query, sortBy, cursor: cursor ?? undefined},
       staleTime: 0,
     }),

@@ -8,7 +8,6 @@ import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
 import {DEFAULT_STATS_PERIOD} from 'sentry/constants';
 import {t} from 'sentry/locale';
 import type {PageFilters} from 'sentry/types/core';
-import type {SessionApiResponse} from 'sentry/types/organization';
 import {SessionFieldWithOperation} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
@@ -61,14 +60,11 @@ const useCrashFreeRate = (props: Props) => {
   // https://github.com/getsentry/sentry/pull/22770#issuecomment-758595553
 
   const currentQuery = useQuery({
-    ...apiOptions.as<SessionApiResponse>()(
-      '/organizations/$organizationIdOrSlug/sessions/',
-      {
-        path: {organizationIdOrSlug: organization.slug},
-        query: {...commonQuery, ...normalizeDateTimeParams(datetime)},
-        staleTime: Infinity,
-      }
-    ),
+    ...apiOptions('/organizations/$organizationIdOrSlug/sessions/', {
+      path: {organizationIdOrSlug: organization.slug},
+      query: {...commonQuery, ...normalizeDateTimeParams(datetime)},
+      staleTime: Infinity,
+    }),
     enabled: isEnabled,
   });
 
@@ -79,18 +75,15 @@ const useCrashFreeRate = (props: Props) => {
   });
 
   const previousQuery = useQuery({
-    ...apiOptions.as<SessionApiResponse>()(
-      '/organizations/$organizationIdOrSlug/sessions/',
-      {
-        path: {organizationIdOrSlug: organization.slug},
-        query: {
-          ...commonQuery,
-          statsPeriodStart: doubledPeriod,
-          statsPeriodEnd: period ?? DEFAULT_STATS_PERIOD,
-        },
-        staleTime: Infinity,
-      }
-    ),
+    ...apiOptions('/organizations/$organizationIdOrSlug/sessions/', {
+      path: {organizationIdOrSlug: organization.slug},
+      query: {
+        ...commonQuery,
+        statsPeriodStart: doubledPeriod,
+        statsPeriodEnd: period ?? DEFAULT_STATS_PERIOD,
+      },
+      staleTime: Infinity,
+    }),
     enabled: isEnabled && isPreviousPeriodEnabled,
   });
 
