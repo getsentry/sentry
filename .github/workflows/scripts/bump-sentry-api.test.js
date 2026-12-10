@@ -82,6 +82,10 @@ test('accepts only known pins and modes', () => {
     'rolling-pr'
   );
   assert.equal(readConfig({BUMP_PIN: 'dependency', BUMP_MODE: 'merge'}).mode, 'merge');
+  assert.equal(
+    readConfig({BUMP_PIN: 'catalog', BUMP_MODE: 'auto-merge'}).mode,
+    'auto-merge'
+  );
   assert.throws(() => readConfig({BUMP_PIN: 'lockfile', BUMP_MODE: 'merge'}), /BUMP_PIN/);
   assert.throws(() => readConfig({BUMP_PIN: 'toString', BUMP_MODE: 'merge'}), /BUMP_PIN/);
   assert.throws(() => readConfig({BUMP_PIN: 'catalog'}), /BUMP_MODE/);

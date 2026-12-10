@@ -725,6 +725,10 @@ LINEAR_CLIENT_SECRET = ""
 SUPABASE_FOR_SEER_CLIENT_ID = ""
 SUPABASE_FOR_SEER_CLIENT_SECRET = ""
 
+# PlanetScale integration (OAuth app credentials)
+PLANETSCALE_FOR_SEER_CLIENT_ID = ""
+PLANETSCALE_FOR_SEER_CLIENT_SECRET = ""
+
 SOCIAL_AUTH_PIPELINE = (
     "social_auth.backends.pipeline.user.get_username",
     "social_auth.backends.pipeline.social.social_auth_user",
@@ -998,6 +1002,7 @@ TASKWORKER_IMPORTS: tuple[str, ...] = (
     "sentry.seer_workflow_outputs.tasks",
     "sentry.snuba.query_subscriptions.run",
     "sentry.snuba.tasks",
+    "sentry.security.secret_scanning.tasks",
     "sentry.spans.consumers.process_segments.tasks",
     "sentry.tasks.activity",
     "sentry.tasks.assemble",
@@ -1395,6 +1400,18 @@ TASKWORKER_CONTROL_SCHEDULES: ScheduleConfigMap = {
     "cleanup-pending-users": {
         "task": "auth.control:sentry.tasks.auth.cleanup_pending_users",
         "schedule": crontab("0", "*/1", "*", "*", "*"),
+    },
+    "requeue-stale-partner-findings": {
+        "task": "auth.control:sentry.security.secret_scanning.tasks.requeue_stale_partner_findings",
+        "schedule": crontab("*/10", "*", "*", "*", "*"),
+    },
+    "report-overdue-partner-findings": {
+        "task": "auth.control:sentry.security.secret_scanning.tasks.report_overdue_partner_findings",
+        "schedule": crontab("0", "14", "*", "*", "*"),
+    },
+    "cleanup-partner-findings": {
+        "task": "auth.control:sentry.security.secret_scanning.tasks.cleanup_partner_findings",
+        "schedule": crontab("30", "3", "*", "*", "*"),
     },
 }
 
@@ -2204,6 +2221,7 @@ SENTRY_SCOPE_BUNDLES: dict[str, frozenset[str]] = {
         [
             "alerts:read",
             "dashboard:read",
+            "inbox:read",
             "replay:read",
             "saved_query:read",
             "seer:read",
@@ -2319,8 +2337,8 @@ SENTRY_SCOPE_SETS = (
         (
             "bundle:read_only",
             "Read access to alerts, dashboards, saved queries, session replays, Seer automations, "
-            "teams, and your own stars, recent searches, and dismissed prompts. Sentry may add "
-            "more read-only access to this bundle.",
+            "teams, and your own inbox, stars, recent searches, and dismissed prompts. Sentry may "
+            "add more read-only access to this bundle.",
         ),
     ),
     (("openid", "Confirms authentication status and provides basic information."),),
@@ -2883,6 +2901,7 @@ SENTRY_DEFAULT_INTEGRATIONS: tuple[str, ...] = (
     "sentry.integrations.grafana.integration.GrafanaIntegrationProvider",
     "sentry.integrations.linear.integration.LinearIntegrationProvider",
     "sentry.integrations.supabase.integration.SupabaseIntegrationProvider",
+    "sentry.integrations.planetscale.integration.PlanetScaleIntegrationProvider",
     "sentry.integrations.github_copilot.integration.GithubCopilotIntegrationProvider",
     "sentry.integrations.perforce.integration.PerforceIntegrationProvider",
     "sentry.integrations.cursor_origin.integration.CursorOriginIntegrationProvider",

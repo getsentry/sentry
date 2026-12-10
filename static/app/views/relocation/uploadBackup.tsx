@@ -198,10 +198,10 @@ const Wrapper = styled('div')`
   box-shadow: 0 5px 10px rgba(0, 0, 0, 0.05);
   border-radius: 10px;
   width: 100%;
-  font-size: 16px;
+  font-size: ${p => p.theme.font.size.lg};
   color: ${p => p.theme.tokens.content.secondary};
   mark {
-    border-radius: 8px;
+    border-radius: ${p => p.theme.radius.lg};
     padding: ${p => p.theme.space['2xs']} ${p => p.theme.space.xs}
       ${p => p.theme.space['2xs']} ${p => p.theme.space.xs};
     background: ${p => p.theme.colors.gray100};
@@ -227,7 +227,7 @@ const FinishedWell = styled('div')`
   justify-content: center;
   margin: ${p => p.theme.space.xl} 0;
   padding: ${p => p.theme.space.xl} ${p => p.theme.space['2xl']};
-  border-radius: 3px;
+  border-radius: ${p => p.theme.radius['2xs']};
   border: 1px solid ${p => p.theme.tokens.border.primary};
   background: ${p => p.theme.tokens.background.secondary};
 `;
@@ -240,7 +240,7 @@ const UploadWell = styled('div')<{draggedOver: boolean}>`
   margin: ${p => p.theme.space.xl} 0;
   padding: ${p => p.theme.space.xl} ${p => p.theme.space['2xl']};
   height: 140px;
-  border-radius: 3px;
+  border-radius: ${p => p.theme.radius['2xs']};
   border: 1px ${props => (props.draggedOver ? 'solid' : 'dashed')}
     ${p => p.theme.tokens.border.primary};
   background: ${props =>

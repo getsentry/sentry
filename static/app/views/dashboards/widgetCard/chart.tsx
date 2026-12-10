@@ -588,12 +588,12 @@ const BigNumberResizeWrapper = styled('div')<{noPadding?: boolean}>`
 `;
 
 const BigNumber = styled('div')`
-  line-height: 1;
+  line-height: ${p => p.theme.font.lineHeight.compressed};
   display: inline-flex;
   flex: 1;
   width: 100%;
   min-height: 0;
-  font-size: 32px;
+  font-size: ${p => p.theme.font.size['3xl']};
   color: ${p => p.theme.tokens.content.primary};
 
   * {

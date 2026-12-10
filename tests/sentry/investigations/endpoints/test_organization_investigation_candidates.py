@@ -445,6 +445,12 @@ class OrganizationInvestigationCandidatesTest(APITestCase):
         )
 
         assert launched.status_code == 201, launched.data
+        highlight = launched.data["source"]["highlightQuery"]
+        assert highlight["projectId"] == str(group.project_id)
+        assert (
+            highlight["snubaQuery"]["aggregate"]
+            == launched.data["source"]["snapshot"]["monitor"]["aggregate"]
+        )
         assert launched.data["template"] is None
         assert launched.data["source"]["ref"] == source["ref"]
         assert launched.data["orchestration"] == {
