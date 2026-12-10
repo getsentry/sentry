@@ -33,9 +33,8 @@ def backfill_hashed_token(apps: StateApps, schema_editor: BaseDatabaseSchemaEdit
             continue
         hashed_token = hashlib.sha256(token.token.encode()).hexdigest()
         try:
-            # No outbox is written, so the cell replicas keep a null hash until
-            # ApiToken's replication_version backfill runs. Until then, cells still
-            # accept those tokens by plaintext, and revocation reads control.
+            # No outbox is written, so the cell replicas keep a null hash. Cells
+            # still accept those tokens by plaintext, and revocation reads control.
             # CheckedMigration isn't atomic, so each update commits on its own.
             # Authentication may have filled the hash in since the row was read.
             with unguarded_write(using=db):
