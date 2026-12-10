@@ -4,10 +4,13 @@ import {
 } from 'sentry/views/dashboards/layoutUtils';
 import type {Widget} from 'sentry/views/dashboards/types';
 
-export function enforceLayoutMinHeight(widgets: Widget[]): Widget[] {
+export function enforceLayoutMinHeight(
+  widgets: Widget[],
+  shouldEnforce: (widget: Widget) => boolean = () => true
+): Widget[] {
   return generateWidgetsAfterCompaction(
     widgets.map(widget => {
-      if (!widget.layout) {
+      if (!widget.layout || !shouldEnforce(widget)) {
         return widget;
       }
 

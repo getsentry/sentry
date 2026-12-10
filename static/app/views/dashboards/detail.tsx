@@ -742,7 +742,9 @@ class DashboardDetail extends Component<Props, State> {
     // This sets the layout for the request, as well as the optimistic
     // update on save
     const newWidgets = assignDefaultLayout(
-      displayTypeHeightChanged ? enforceLayoutMinHeight(nextWidgets) : nextWidgets,
+      displayTypeHeightChanged
+        ? enforceLayoutMinHeight(nextWidgets, w => w === mergedWidget)
+        : nextWidgets,
       calculateColumnDepths(getDashboardLayout(currentDashboard.widgets))
     );
 

@@ -202,7 +202,27 @@ describe('enforceLayoutMinHeight', () => {
     ]);
   });
 
-  it('leaves the given widgets unchanged', () => {
+  it('expands only the widgets that shouldEnforce accepts', () => {
+    const widgets = [
+      WidgetFixture({id: 'edited', layout: {x: 0, y: 0, w: 2, h: 1, minH: 1}}),
+      WidgetFixture({id: 'legacy', layout: {x: 2, y: 0, w: 2, h: 1, minH: 1}}),
+    ];
+
+    const result = enforceLayoutMinHeight(widgets, widget => widget.id === 'edited');
+
+    expect(result).toEqual([
+      expect.objectContaining({
+        id: 'edited',
+        layout: expect.objectContaining({x: 0, y: 0, w: 2, h: 2, minH: 2}),
+      }),
+      expect.objectContaining({
+        id: 'legacy',
+        layout: expect.objectContaining({x: 2, y: 0, w: 2, h: 1, minH: 1}),
+      }),
+    ]);
+  });
+
+  it('does not mutate the given widgets', () => {
     const widgets = [
       WidgetFixture({id: 'chart', layout: {x: 0, y: 0, w: 2, h: 1, minH: 1}}),
       WidgetFixture({

@@ -2583,6 +2583,75 @@ describe('Dashboards > Detail', () => {
         });
       });
 
+      it('leaves other undersized widgets alone when a big number widget becomes a chart', async () => {
+        const bigNumberWidget = WidgetFixture({
+          id: '1',
+          title: 'Big Number Widget',
+          displayType: types.DisplayType.BIG_NUMBER,
+          layout: {x: 0, y: 0, w: 2, h: 1, minH: 1},
+        });
+        const legacyLineWidget = WidgetFixture({
+          id: '2',
+          title: 'Legacy Line Widget',
+          displayType: types.DisplayType.LINE,
+          layout: {x: 2, y: 0, w: 2, h: 1, minH: 1},
+        });
+        const mockDashboard = DashboardFixture([bigNumberWidget, legacyLineWidget], {
+          id: '1',
+          title: 'Custom Errors',
+        });
+        jest
+          .mocked(useWidgetBuilderState)
+          .mockReturnValue({
+            dispatch: jest.fn(),
+            state: {title: 'Big Number Widget', displayType: types.DisplayType.LINE},
+          });
+        render(
+          <DashboardDetail
+            initialState={DashboardState.VIEW}
+            dashboard={mockDashboard}
+            onDashboardUpdate={jest.fn()}
+          />,
+          {
+            organization: initialData.organization,
+            ...makeDashboardRouterConfig({
+              pathname: '/organizations/org-slug/dashboard/1/',
+              routes: [
+                DASHBOARD_ROUTE,
+                DASHBOARD_WIDGET_BUILDER_ROUTE,
+                DASHBOARD_NEW_WIDGET_BUILDER_ROUTE,
+              ],
+              query: {},
+            }),
+          }
+        );
+
+        await userEvent.click((await screen.findAllByLabelText('Widget actions'))[0]!);
+        await userEvent.click(
+          await screen.findByRole('menuitemradio', {name: 'Edit Widget'})
+        );
+        await userEvent.click(await screen.findByText('Update Widget'));
+
+        await waitFor(() => {
+          expect(mockUpdateDashboard).toHaveBeenCalledWith(
+            'org-slug',
+            expect.objectContaining({
+              widgets: [
+                expect.objectContaining({
+                  id: '1',
+                  layout: expect.objectContaining({x: 0, y: 0, h: 2, minH: 2}),
+                }),
+                expect.objectContaining({
+                  id: '2',
+                  layout: expect.objectContaining({x: 2, y: 0, h: 1, minH: 1}),
+                }),
+              ],
+            }),
+            {revisionSource: undefined}
+          );
+        });
+      });
+
       it('keeps the height and lowers the minimum when a chart widget becomes a big number', async () => {
         const lineWidget = WidgetFixture({
           id: '1',
