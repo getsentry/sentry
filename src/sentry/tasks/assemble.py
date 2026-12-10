@@ -4,6 +4,7 @@ import hashlib
 import logging
 import os
 import posixpath
+import random
 import re
 import tempfile
 import uuid
@@ -16,10 +17,12 @@ from typing import IO, TYPE_CHECKING, Any, NamedTuple
 import orjson
 import psycopg2.errors
 import sentry_sdk
+import urllib3
 from django.conf import settings
 from django.db import OperationalError, router, transaction
 from django.db.models import Q
 from django.utils import timezone
+from objectstore_client import RequestError
 from sentry_sdk import traces
 
 from sentry import features, options
@@ -51,6 +54,7 @@ from sentry.tasks.base import instrumented_task
 from sentry.taskworker.namespaces import attachments_tasks
 from sentry.utils import metrics, redis
 from sentry.utils.db import atomic_transaction
+from sentry.utils.retries import ConditionalRetryPolicy, exponential_delay
 from sentry.utils.sdk import bind_organization_context
 
 logger = logging.getLogger(__name__)
@@ -498,6 +502,18 @@ class FileArtifactBundlePayload(NamedTuple):
         self.assemble_result.delete_bundle()
 
 
+OBJECTSTORE_PUT_ATTEMPTS = 3
+TRANSIENT_OBJECTSTORE_STATUSES = frozenset({408, 429, 500, 502, 503, 504})
+
+
+def _is_transient_objectstore_error(error: Exception) -> bool:
+    # Timeouts and dropped connections while sending the body surface as urllib3 errors, since the client only retries
+    # connection failures. Envoy's per-try timeout and backend stalls surface as gateway errors.
+    if isinstance(error, urllib3.exceptions.HTTPError):
+        return True
+    return isinstance(error, RequestError) and error.status in TRANSIENT_OBJECTSTORE_STATUSES
+
+
 class ObjectstoreArtifactBundlePayload:
     """An artifact bundle assembled into a temporary file, and stored in Objectstore."""
 
@@ -511,10 +527,22 @@ class ObjectstoreArtifactBundlePayload:
         self.storage_path: str | None = None
 
     def store(self) -> None:
-        self.temp_file.seek(0)
-        self.storage_path = get_session(
-            UsecaseId.ARTIFACT_BUNDLES, project=None, org=self.organization_id
-        ).put(self.temp_file, content_type="application/octet-stream")
+        session = get_session(UsecaseId.ARTIFACT_BUNDLES, project=None, org=self.organization_id)
+        # A client-side key makes the upload a PUT, so a retry overwrites the same object. A keyless POST gets a new
+        # key from the server on every attempt, and an attempt that committed before failing would leave an orphan.
+        key = str(uuid.uuid4())
+
+        def upload() -> str:
+            self.temp_file.seek(0)
+            return session.put(self.temp_file, key=key, content_type="application/octet-stream")
+
+        base_delay = exponential_delay(1)
+        self.storage_path = ConditionalRetryPolicy(
+            test_function=lambda attempt, error: (
+                attempt < OBJECTSTORE_PUT_ATTEMPTS and _is_transient_objectstore_error(error)
+            ),
+            delay_function=lambda n: random.uniform(base_delay(n), base_delay(n) * 2),
+        )(upload)
 
     def fields(self) -> dict[str, Any]:
         assert self.storage_path is not None

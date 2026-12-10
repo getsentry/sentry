@@ -4,17 +4,19 @@ import uuid
 import zipfile
 from datetime import UTC, datetime, timedelta
 from hashlib import sha1
-from typing import Any, cast
+from typing import IO, Any, cast
 from unittest import mock
 from unittest.mock import MagicMock, patch
 
 import orjson
 import psycopg2.errors
 import pytest
+import urllib3
 from django.core.files.base import ContentFile
 from django.db import OperationalError, connections, router
 from django.db.models.query import QuerySet
 from django.test.utils import CaptureQueriesContext
+from objectstore_client import RequestError
 from taskbroker_client.worker.workerchild import ProcessingDeadlineExceeded
 
 from sentry.models.artifactbundle import (
@@ -377,6 +379,75 @@ class ArtifactBundleBackendChangeTest(BaseAssembleTest):
         discarded_key = delete.call_args.args[0]
         assert discarded_key != original_key
         assert session.get(discarded_key) is None
+
+    def test_transient_upload_failures_retry_with_same_key(self) -> None:
+        session = ArtifactBundle(organization_id=self.organization.id).get_objectstore_session()
+        real_put = session.put
+        attempts: list[str | None] = []
+
+        def flaky_put(
+            contents: IO[bytes], key: str | None = None, content_type: str | None = None
+        ) -> str:
+            attempts.append(key)
+            if len(attempts) == 1:
+                raise RequestError("Objectstore request failed with status 504", 504, None)
+            if len(attempts) == 2:
+                raise urllib3.exceptions.ProtocolError("Connection aborted.")
+            return real_put(contents, key=key, content_type=content_type)
+
+        with (
+            self.feature("organizations:objectstore-artifact-bundles-exclusive-write"),
+            patch("sentry.tasks.assemble.get_session", return_value=session),
+            patch.object(session, "put", side_effect=flaky_put),
+            patch("sentry.utils.retries.time.sleep"),
+        ):
+            self.assemble()
+
+        assert len(attempts) == 3
+        assert attempts[0] is not None
+        assert attempts[0] == attempts[1] == attempts[2]
+        bundle = ArtifactBundle.objects.get(
+            organization_id=self.organization.id, bundle_id=self.bundle_id
+        )
+        assert bundle.storage_path == attempts[0]
+        with bundle.get_file() as contents:
+            assert contents.read() == self.payload
+
+    def test_upload_gives_up_after_transient_failures(self) -> None:
+        session = MagicMock()
+        session.put.side_effect = RequestError(
+            "Objectstore request failed with status 503", 503, None
+        )
+
+        with (
+            self.feature("organizations:objectstore-artifact-bundles-exclusive-write"),
+            patch("sentry.tasks.assemble.get_session", return_value=session),
+            patch("sentry.utils.retries.time.sleep"),
+        ):
+            checksum = self.assemble()
+
+        assert session.put.call_count == 3
+        state, _ = get_assemble_status(AssembleTask.ARTIFACT_BUNDLE, self.organization.id, checksum)
+        assert state == ChunkFileState.ERROR
+        assert not ArtifactBundle.objects.filter(organization_id=self.organization.id).exists()
+
+    def test_permanent_upload_failure_is_not_retried(self) -> None:
+        session = MagicMock()
+        session.put.side_effect = RequestError(
+            "Objectstore request failed with status 400", 400, None
+        )
+
+        with (
+            self.feature("organizations:objectstore-artifact-bundles-exclusive-write"),
+            patch("sentry.tasks.assemble.get_session", return_value=session),
+            patch("sentry.utils.retries.time.sleep") as sleep,
+        ):
+            checksum = self.assemble()
+
+        session.put.assert_called_once()
+        sleep.assert_not_called()
+        state, _ = get_assemble_status(AssembleTask.ARTIFACT_BUNDLE, self.organization.id, checksum)
+        assert state == ChunkFileState.ERROR
 
     def test_failed_on_commit_hook_keeps_new_object(self) -> None:
         bundle = self.create_artifact_bundle(bundle_id=self.bundle_id, use_objectstore=True)
