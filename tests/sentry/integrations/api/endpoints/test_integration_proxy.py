@@ -924,8 +924,12 @@ class InternalIntegrationProxyEndpointTest(APITestCase):
             tags={"provider": "example"},
         )
 
+    @patch("sentry.integrations.utils.metrics.EventLifecycle.record_event")
     @override_settings(SENTRY_SUBNET_SECRET=SENTRY_SUBNET_SECRET, SILO_MODE=SiloMode.CONTROL)
-    def test_refused_authorization_halts(self) -> None:
+    @patch.object(ExampleIntegration, "get_client")
+    def test_refused_authorization_halts(
+        self, mock_get_client: MagicMock, mock_record_event: MagicMock
+    ) -> None:
         headers = create_request_headers(
             self.secret,
             signature_path=f"/{self.proxy_path}",
@@ -936,19 +940,15 @@ class InternalIntegrationProxyEndpointTest(APITestCase):
             IdentityNotValid(),
         ):
             with self.subTest(error=type(error).__name__):
+                mock_record_event.reset_mock()
                 mock_client = MagicMock(spec=IntegrationProxyClient)
                 mock_client.base_url = "https://example.com/api"
                 mock_client.request = MagicMock(side_effect=error)
+                mock_get_client.return_value = mock_client
 
-                with (
-                    patch.object(ExampleIntegration, "get_client", return_value=mock_client),
-                    patch(
-                        "sentry.integrations.utils.metrics.EventLifecycle.record_event"
-                    ) as mock_record,
-                ):
-                    self.client.get(self.path, **headers)
+                self.client.get(self.path, **headers)
 
-                assert_halt_metric(mock_record, error)
+                assert_halt_metric(mock_record_event, error)
 
     @override_settings(SENTRY_SUBNET_SECRET=SENTRY_SUBNET_SECRET, SILO_MODE=SiloMode.CONTROL)
     @patch.object(ExampleIntegration, "get_client")

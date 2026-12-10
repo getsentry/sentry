@@ -506,11 +506,7 @@ class InternalIntegrationProxyEndpoint(Endpoint):
                 response = self._call_third_party_api(
                     request=request, full_url=full_url, headers=headers
                 )
-            except ApiInvalidRequestError as error:
-                lifecycle.record_halt(error)
-                raise
-            except (ApiForbiddenError, IdentityNotValid) as error:
-                # The integration's owner has to fix these, e.g. by unsuspending or reconnecting it.
+            except (ApiInvalidRequestError, ApiForbiddenError, IdentityNotValid) as error:
                 lifecycle.record_halt(error)
                 raise
             except Exception as error:
