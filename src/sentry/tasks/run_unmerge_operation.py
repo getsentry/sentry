@@ -250,6 +250,18 @@ def apply_unmerge_batch(operation: IssueUnmergeOperation, token: UUID) -> bool:
         with advance() as locked:
             if locked.destination_group_id is not None:
                 raise StaleOperationBatch(operation.id)
+            # Two unmerges must take turns checking which fingerprints will stay on the source.
+            Group.objects.select_for_update(no_key=True).values_list("id", flat=True).get(
+                project_id=project_id, id=source.id
+            )
+            if (
+                not GroupHash.objects.filter(
+                    project_id=project_id, group_id=source.id, state=GroupHash.State.UNLOCKED
+                )
+                .exclude(hash__in=hashes)
+                .exists()
+            ):
+                raise UnmergeHashesUnavailable
             if not lock_hashes(project_id, source.id, hashes, require_all=True):
                 raise UnmergeHashesUnavailable
             destination = Group.objects.create(project=project, short_id=short_id, **fields)

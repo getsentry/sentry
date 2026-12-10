@@ -333,6 +333,7 @@ class GroupHashesTest(APITestCase, SnubaTestCase):
         )
         assert event.group_id is not None
         group_hash = GroupHash.objects.get(project=self.project, group_id=event.group_id)
+        GroupHash.objects.create(project=self.project, group_id=event.group_id, hash="f" * 32)
         url = f"/api/0/organizations/{self.organization.slug}/issues/{event.group_id}/hashes/?id={group_hash.hash}"
         with patch.object(run_unmerge_operation, "delay") as dispatch:
             response = self.client.put(url)
