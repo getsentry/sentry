@@ -35,6 +35,75 @@ import type {EmailAuthResult} from './hooks/useEmailAuth';
 import {useSingleOrganizationLogin} from './hooks/useSingleOrganizationLogin';
 import type {AuthenticatedResult, MfaMethod} from './types';
 
+/**
+ * Finishing a login, or handing off to the second factor. MFA methods can come
+ * from the server (a half-finished login) or from a result in this session.
+ */
+function useAuthResultHandling(loginConfig: AuthConfig | undefined) {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [mfaMethods, setMfaMethods] = useState<MfaMethod[]>();
+  const pendingMfaMethods = mfaMethods ?? loginConfig?.pendingMfa?.mfaMethods;
+
+  const completeAuthentication = useCallback((result: AuthenticatedResult) => {
+    testableWindowLocation.assign(result.nextUri);
+  }, []);
+
+  const handleMfaRequired = useCallback(
+    (methods: MfaMethod[]) => {
+      setMfaMethods(methods);
+      navigate(location, {replace: true, state: null});
+    },
+    [location, navigate]
+  );
+
+  const handleAuthResult = useCallback(
+    (result: EmailAuthResult) => {
+      if (result.status === 'mfa-required') {
+        handleMfaRequired(result.methods);
+        return;
+      }
+
+      completeAuthentication(result);
+    },
+    [completeAuthentication, handleMfaRequired]
+  );
+
+  return {
+    completeAuthentication,
+    handleAuthResult,
+    handleMfaRequired,
+    pendingMfaMethods,
+    setMfaMethods,
+  };
+}
+
+/** The organization picker: choosing, clearing and the slug input toggle. */
+function useOrganizationSwitching() {
+  const navigate = useNavigate();
+  const [isOrganizationSlugInputVisible, setIsOrganizationSlugInputVisible] =
+    useState(false);
+
+  const handleSelectOrganization = useCallback(
+    (organizationSlug: string) => {
+      navigate({pathname: `/auth/login/${encodeURIComponent(organizationSlug)}/`});
+    },
+    [navigate]
+  );
+
+  const handleClearOrganization = useCallback(() => {
+    setIsOrganizationSlugInputVisible(false);
+    navigate({pathname: '/auth/login/'});
+  }, [navigate]);
+
+  return {
+    handleClearOrganization,
+    handleSelectOrganization,
+    isOrganizationSlugInputVisible,
+    setIsOrganizationSlugInputVisible,
+  };
+}
+
 type AuthLoginState =
   | 'auth_config_error'
   | 'login'
@@ -255,8 +324,8 @@ function AuthLoginContent({
 }
 
 export default function AuthLogin() {
-  const {orgSlug} = useParams<{orgSlug?: string}>();
   const location = useLocation();
+  const {orgSlug} = useParams<{orgSlug?: string}>();
   const requestedNextUri =
     typeof location.query.next === 'string' ? location.query.next : undefined;
 
@@ -280,11 +349,47 @@ export default function AuthLogin() {
   const canRegister =
     loginConfig?.canRegister ||
     getSignupPreviewCaptcha(loginConfig?.signupCaptcha) !== null;
-  const singleOrganizationSlug = loginConfig?.singleOrganizationSlug;
+  const isAuthOrganizationNotFound = isNotFoundError(authOrganizationError);
+  const hasAuthOrganizationError = Boolean(
+    authOrganizationError && !authOrganization && !isAuthOrganizationNotFound
+  );
+  const hasInitialAuthConfigError = Boolean(authConfigError && !authConfig);
+
+  // Single-organization deployments pin the route to the only organization.
   const isSingleOrganization = useSingleOrganizationLogin({
     organizationSlug: orgSlug,
-    singleOrganizationSlug,
+    singleOrganizationSlug: loginConfig?.singleOrganizationSlug,
   });
+
+  useRedirectAuthenticatedUserToNextUri({
+    authOrganization,
+    isAuthOrganizationNotFound,
+    nextUri,
+    orgSlug,
+  });
+
+  const {
+    completeAuthentication,
+    handleAuthResult,
+    handleMfaRequired,
+    pendingMfaMethods,
+    setMfaMethods,
+  } = useAuthResultHandling(loginConfig);
+
+  // Demo organizations sign in without credentials.
+  const demoLogin = useDemoLogin({
+    authOrganization,
+    enabled: Boolean(loginConfig && !pendingMfaMethods),
+    nextUri: requestedNextUri,
+    onAuthResult: handleAuthResult,
+  });
+
+  const {
+    handleClearOrganization,
+    handleSelectOrganization,
+    isOrganizationSlugInputVisible,
+    setIsOrganizationSlugInputVisible,
+  } = useOrganizationSwitching();
 
   // An authenticated user may still need to authenticate with an organization's SSO
   // provider before its APIs will grant access. Keep that organization in focus instead
@@ -294,70 +399,10 @@ export default function AuthLogin() {
   );
   const showEmailAuth =
     !focusedOrgAuth || (isSingleOrganization && !authOrganization?.ssoRequired);
-  const isAuthOrganizationNotFound = isNotFoundError(authOrganizationError);
-  const hasAuthOrganizationError = Boolean(
-    authOrganizationError && !authOrganization && !isAuthOrganizationNotFound
-  );
-  const hasInitialAuthConfigError = Boolean(authConfigError && !authConfig);
-
-  useRedirectAuthenticatedUserToNextUri({
-    authOrganization,
-    isAuthOrganizationNotFound,
-    nextUri,
-    orgSlug,
-  });
-
-  const navigate = useNavigate();
-  const [mfaMethods, setMfaMethods] = useState<MfaMethod[]>();
-  const pendingMfaMethods = mfaMethods ?? loginConfig?.pendingMfa?.mfaMethods;
   const organizationSsoOnly =
     authOrganization?.ssoRequired && !authOrganization.authenticated
       ? authOrganization
       : null;
-  const [isOrganizationSlugInputVisible, setIsOrganizationSlugInputVisible] =
-    useState(false);
-
-  const completeAuthentication = useCallback((result: AuthenticatedResult) => {
-    testableWindowLocation.assign(result.nextUri);
-  }, []);
-
-  const handleSelectOrganization = useCallback(
-    (organizationSlug: string) => {
-      navigate({pathname: `/auth/login/${encodeURIComponent(organizationSlug)}/`});
-    },
-    [navigate]
-  );
-
-  const handleClearOrganization = useCallback(() => {
-    setIsOrganizationSlugInputVisible(false);
-    navigate({pathname: '/auth/login/'});
-  }, [navigate]);
-
-  const handleMfaRequired = useCallback(
-    (methods: MfaMethod[]) => {
-      setMfaMethods(methods);
-      navigate(location, {replace: true, state: null});
-    },
-    [location, navigate]
-  );
-  const handleAuthResult = useCallback(
-    (result: EmailAuthResult) => {
-      if (result.status === 'mfa-required') {
-        handleMfaRequired(result.methods);
-        return;
-      }
-
-      completeAuthentication(result);
-    },
-    [completeAuthentication, handleMfaRequired]
-  );
-
-  const demoLogin = useDemoLogin({
-    authOrganization,
-    enabled: Boolean(loginConfig && !pendingMfaMethods),
-    nextUri: requestedNextUri,
-    onAuthResult: handleAuthResult,
-  });
   const accountAuthConfig = focusedOrgAuth ? undefined : loginConfig;
 
   function getMainState() {
@@ -388,7 +433,6 @@ export default function AuthLogin() {
     (nextUri && !focusedOrgAuth && !hasAuthOrganizationError)
   );
   useAuthPageLoading(!isLoginRenderable);
-
   useTrackLoginRendered({isLoginRenderable, mainState, orgSlug});
 
   if (!isLoginRenderable) {
