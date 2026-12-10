@@ -207,18 +207,7 @@ class InvestigationAlertTest(TestCase):
         assert payload["custom_fields"][0]["value"] == investigation.summary
         assert payload["fields"]["status"]["value"] == "Complete"
 
-        _, participants, next_steps = post.call_args_list
-        assert (participants.kwargs["channel"], participants.kwargs["thread_ts"]) == (
-            CHANNEL_ID,
-            ALERT_TS,
-        )
-        assert participants.kwargs["text"].splitlines() == [
-            "*Participants:*",
-            "• Jane Doe &lt;jane@example.com&gt;",
-            "• Sam Lee",
-        ]
-        (reply,) = participants.kwargs["blocks"]
-        assert reply.to_dict()["text"]["verbatim"] is True
+        _, next_steps = post.call_args_list
         assert (next_steps.kwargs["channel"], next_steps.kwargs["thread_ts"]) == (
             CHANNEL_ID,
             ALERT_TS,
@@ -226,6 +215,8 @@ class InvestigationAlertTest(TestCase):
         assert next_steps.kwargs["text"] == (
             "*Next steps:* Roll back release 1.2 to stop the checkout errors"
         )
+        (reply,) = next_steps.kwargs["blocks"]
+        assert reply.to_dict()["text"]["verbatim"] is True
         thread.refresh_from_db()
-        assert thread.provider_data["participants_sent"] is True
+        assert "participants_sent" not in thread.provider_data
         assert thread.provider_data["next_steps_sent"] is True

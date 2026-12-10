@@ -7,7 +7,6 @@ from slack_sdk.models.blocks import MarkdownTextObject, SectionBlock
 from sentry.integrations.slack.utils.escape import escape_slack_text
 from sentry.integrations.utils.metrics import EventLifecycle
 from sentry.investigations.models import WorkflowNodeRun, WorkflowRun
-from sentry.investigations.services.workflow_report import get_participants
 from sentry.investigations.types import NEXT_STEPS_NODE
 from sentry.locks import locks
 from sentry.notebooks.models import Notebook
@@ -72,10 +71,9 @@ def post_investigation_alert(
 
 def send_alert_replies(*, investigation: Notebook, run: WorkflowRun) -> None:
     workflow_run_id = str(run.uuid)
-    replies = {
-        "participants_sent": _get_participants_text(run),
-        "next_steps_sent": _get_next_step_text(run),
-    }
+    text = _get_next_step_text(run)
+    if text is None:
+        return
     with SlackEntrypointEventLifecycleMetric(
         interaction_type=SlackEntrypointInteractionType.SEND_THREAD_UPDATE,
         integration_id=None,
@@ -89,15 +87,13 @@ def send_alert_replies(*, investigation: Notebook, run: WorkflowRun) -> None:
                 for thread in _get_announced_threads(
                     investigation_id=investigation.id, workflow_run_id=workflow_run_id
                 ):
-                    for sent, text in replies.items():
-                        if text is not None:
-                            _reply_once(
-                                thread=thread,
-                                organization_id=investigation.organization_id,
-                                sent=sent,
-                                text=text,
-                                lifecycle=lifecycle,
-                            )
+                    _reply_once(
+                        thread=thread,
+                        organization_id=investigation.organization_id,
+                        sent="next_steps_sent",
+                        text=text,
+                        lifecycle=lifecycle,
+                    )
         except UnableToAcquireLock:
             lifecycle.record_halt(halt_reason="replies_in_progress")
 
@@ -142,19 +138,6 @@ def _reply_once(
         lifecycle.record_halt(halt_reason="reply_not_sent")
         return
     thread.update(provider_data={**state, sent: True})
-
-
-def _get_participants_text(run: WorkflowRun) -> str | None:
-    participants = get_participants(run)
-    if not participants:
-        return None
-    people = (
-        person["name"]
-        if person.get("email") in (None, "", person["name"])
-        else f"{person['name']} <{person['email']}>"
-        for person in participants
-    )
-    return "\n".join(["*Participants:*", *(f"• {escape_slack_text(person)}" for person in people)])
 
 
 def _get_next_step_text(run: WorkflowRun) -> str | None:

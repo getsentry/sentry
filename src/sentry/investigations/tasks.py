@@ -196,7 +196,7 @@ def handle_workflow_run_events(run_id: int) -> None:
 def handle_alert_events(*, run_id: int, succeeded: set[str]) -> None:
     if JUDGE_NODE in succeeded:
         announce_investigation_alert.delay(run_id)
-    if succeeded & {PARTICIPANTS_NODE, NEXT_STEPS_NODE}:
+    if NEXT_STEPS_NODE in succeeded:
         send_investigation_alert_replies.delay(run_id)
     if PARTICIPANTS_NODE in succeeded:
         record_participant_inbox_items.delay(run_id)
