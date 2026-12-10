@@ -15,8 +15,8 @@ from sentry.auth.principal import require_user
 from sentry.models.organization import Organization
 from sentry.seer.agent.model_selection import (
     ModelSelectionSerializer,
-    get_default_chat_model_selection,
     get_last_chat_model_selection,
+    get_org_default_chat_model_selection,
     set_last_chat_model_selection,
 )
 
@@ -52,7 +52,7 @@ class OrganizationSeerChatModelSelectionEndpoint(OrganizationEndpoint):
         return Response(
             {
                 "last_model_selection": get_last_chat_model_selection(organization.id, user_id),
-                "default_model_selection": get_default_chat_model_selection(),
+                "default_model_selection": get_org_default_chat_model_selection(organization),
             }
         )
 
@@ -64,7 +64,7 @@ class OrganizationSeerChatModelSelectionEndpoint(OrganizationEndpoint):
     def get(self, request: Request, organization: Organization) -> Response:
         """
         The model and reasoning effort the requesting user last picked for Seer chat in this
-        organization, and the default that their new chats start on without a pick.
+        organization, and the organization's default that their new chats start on without a pick.
         """
         if not self._can_pick_model(request, organization):
             return Response({"detail": CANT_PICK_MODEL_DETAIL}, status=404)

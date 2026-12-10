@@ -184,7 +184,7 @@ export function ReleaseBlock({version, projectId}: ReleaseData) {
                   {getCommitSummary(release.commitCount, release.authors.length)}
                 </Text>
                 <Flex>
-                  <AvatarList avatarSize={24} typeAvatars="authors" users={authors} />
+                  <AvatarList avatarSize={24} users={authors} />
                 </Flex>
               </Stack>
             ) : null}

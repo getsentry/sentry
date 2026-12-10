@@ -1,8 +1,13 @@
 from typing import Any
+from unittest.mock import patch
 from uuid import uuid4
 
 from sentry.investigations.models import WorkflowNodeRun, WorkflowRun, WorkflowRunEvent
-from sentry.investigations.tasks import handle_workflow_run_events, record_participant_inbox_items
+from sentry.investigations.tasks import (
+    handle_card_events,
+    handle_workflow_run_events,
+    record_participant_inbox_items,
+)
 from sentry.notebooks.models import NotebookWorkflowRun
 from sentry.notifications.models.inboxitem import InboxItem
 from sentry.notifications.models.notificationthread import NotificationThread
@@ -10,6 +15,7 @@ from sentry.seer.entrypoints.slack.investigation import _get_announcement_lock
 from sentry.testutils.cases import TestCase
 from tests.sentry.integrations.slack.utils.test_mock_slack_response import mock_slack_response
 
+HANDLE_ALERT_EVENTS = "sentry.investigations.tasks.handle_alert_events"
 CHANNEL_ID = "CXXXXXXXXX3"
 ALERT_TS = "1712345678.111111"
 NEXT_STEPS = {
@@ -40,6 +46,10 @@ class HandleWorkflowRunEventsTest(TestCase):
         update_patch = mock_slack_response("chat_update", body={"ok": True})
         self.update = update_patch.start()
         self.addCleanup(update_patch.stop)
+
+    def handle_events(self) -> None:
+        with patch(HANDLE_ALERT_EVENTS, handle_card_events):
+            handle_workflow_run_events(self.workflow_run.id)
 
     def create_run(self, input_type: str = "anomaly") -> WorkflowRun:
         run = WorkflowRun.objects.create(
@@ -86,7 +96,7 @@ class HandleWorkflowRunEventsTest(TestCase):
                 output={"verdict": verdict, "confidence": confidence, "rationale": "Because."},
             )
         self.add_succeeded_event("judge")
-        handle_workflow_run_events(self.workflow_run.id)
+        self.handle_events()
 
     def add_succeeded_event(self, node_id: str) -> None:
         WorkflowRunEvent.objects.create(
@@ -105,12 +115,12 @@ class HandleWorkflowRunEventsTest(TestCase):
         self.add_supported_report()
         self.write_metadata()
         self.add_succeeded_event("notebook/metadata")
-        handle_workflow_run_events(self.workflow_run.id)
+        self.handle_events()
 
     def finish_next_steps(self, output: dict[str, Any]) -> None:
         self.add_node("notebook/next_steps", output=output)
         self.add_succeeded_event("notebook/next_steps")
-        handle_workflow_run_events(self.workflow_run.id)
+        self.handle_events()
 
     def assert_next_steps_reply(self, call: Any) -> None:
         assert call.kwargs["channel"] == CHANNEL_ID
@@ -153,11 +163,11 @@ class HandleWorkflowRunEventsTest(TestCase):
         ):
             self.add_succeeded_event("notebook/metadata")
             with _get_announcement_lock(str(self.workflow_run.uuid)).acquire():
-                handle_workflow_run_events(self.workflow_run.id)
+                self.handle_events()
             post.assert_not_called()
 
             self.add_succeeded_event("notebook/metadata")
-            handle_workflow_run_events(self.workflow_run.id)
+            self.handle_events()
 
         post.assert_called_once()
         assert post.call_args.kwargs["channel"] == CHANNEL_ID
@@ -179,7 +189,7 @@ class HandleWorkflowRunEventsTest(TestCase):
             mock_slack_response("chat_update", body={"ok": True}) as update,
             self.tasks(),
         ):
-            handle_workflow_run_events(self.workflow_run.id)
+            self.handle_events()
 
         assert update.call_args.kwargs["channel"] == CHANNEL_ID
         assert update.call_args.kwargs["ts"] == ALERT_TS
@@ -353,7 +363,7 @@ class HandleWorkflowRunEventsTest(TestCase):
             self.finish_report()
             self.finish_next_steps(NEXT_STEPS)
             self.add_succeeded_event("notebook/next_steps")
-            handle_workflow_run_events(self.workflow_run.id)
+            self.handle_events()
 
         assert post.call_count == 2
 

@@ -2,7 +2,7 @@ import logging
 import time
 from typing import Any
 
-import orjson
+import meteorjson as orjson
 from django.core.cache import cache
 from django.db import router, transaction
 from taskbroker_client.retry import Retry

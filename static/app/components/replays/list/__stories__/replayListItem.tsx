@@ -10,11 +10,11 @@ import {Text} from '@sentry/scraps/text';
 import {InteractionStateLayer} from 'sentry/components/interactionStateLayer';
 import {TimeSince} from 'sentry/components/timeSince';
 import {t} from 'sentry/locale';
+import type {ReplayListRecord} from 'sentry/types/replay';
 import {getShortEventId} from 'sentry/utils/events';
+import {makeReplaysPathname} from 'sentry/utils/replays/pathnames';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjectFromId} from 'sentry/utils/useProjectFromId';
-import {makeReplaysPathname} from 'sentry/views/explore/replays/pathnames';
-import type {ReplayListRecord} from 'sentry/views/explore/replays/types';
 import type {ReplayListRecordWithTx} from 'sentry/views/performance/transactionSummary/transactionReplays/useReplaysWithTxData';
 
 interface Props {

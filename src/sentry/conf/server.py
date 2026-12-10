@@ -14,7 +14,7 @@ from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any, Literal, NotRequired, TypedDict, Union, overload
 from urllib.parse import urlparse
 
-import orjson
+import meteorjson as orjson
 from taskbroker_client.scheduler.config import ScheduleConfigMap, crontab
 
 import sentry
@@ -1002,6 +1002,7 @@ TASKWORKER_IMPORTS: tuple[str, ...] = (
     "sentry.seer_workflow_outputs.tasks",
     "sentry.snuba.query_subscriptions.run",
     "sentry.snuba.tasks",
+    "sentry.security.secret_scanning.tasks",
     "sentry.spans.consumers.process_segments.tasks",
     "sentry.tasks.activity",
     "sentry.tasks.assemble",
@@ -1399,6 +1400,18 @@ TASKWORKER_CONTROL_SCHEDULES: ScheduleConfigMap = {
     "cleanup-pending-users": {
         "task": "auth.control:sentry.tasks.auth.cleanup_pending_users",
         "schedule": crontab("0", "*/1", "*", "*", "*"),
+    },
+    "requeue-stale-partner-findings": {
+        "task": "auth.control:sentry.security.secret_scanning.tasks.requeue_stale_partner_findings",
+        "schedule": crontab("*/10", "*", "*", "*", "*"),
+    },
+    "report-overdue-partner-findings": {
+        "task": "auth.control:sentry.security.secret_scanning.tasks.report_overdue_partner_findings",
+        "schedule": crontab("0", "14", "*", "*", "*"),
+    },
+    "cleanup-partner-findings": {
+        "task": "auth.control:sentry.security.secret_scanning.tasks.cleanup_partner_findings",
+        "schedule": crontab("30", "3", "*", "*", "*"),
     },
 }
 

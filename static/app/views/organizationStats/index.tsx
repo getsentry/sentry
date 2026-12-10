@@ -27,6 +27,7 @@ import {ConfigStore} from 'sentry/stores/configStore';
 import {DataCategory, type DataCategoryInfo} from 'sentry/types/core';
 import type {Project} from 'sentry/types/project';
 import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
+import {makeProjectsPathname} from 'sentry/utils/url/projectPathnames';
 import {loadQueryParamsFromLocation} from 'sentry/utils/url/queryParamsFromLocation';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';
@@ -36,7 +37,6 @@ import {
   canUseMetricsStatsUI,
 } from 'sentry/views/explore/metrics/metricsFlags';
 import {getPerformanceBaseUrl} from 'sentry/views/performance/utils';
-import {makeProjectsPathname} from 'sentry/views/projects/pathname';
 
 import {StatsHeader as HeaderTabs} from './header';
 import type {OrganizationStatsProps} from './types';

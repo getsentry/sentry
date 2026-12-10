@@ -2,11 +2,13 @@ from unittest.mock import MagicMock, patch
 
 from sentry.seer.agent.model_selection import (
     LAST_CHAT_MODEL_SELECTION_KEY,
+    ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION,
     ModelSelectionSerializer,
     can_pick_chat_model,
     get_chat_model_selection,
     get_default_chat_model_selection,
     get_last_chat_model_selection,
+    get_org_default_chat_model_selection,
     get_seer_models,
     set_last_chat_model_selection,
 )
@@ -16,6 +18,7 @@ from sentry.testutils.helpers.options import override_options
 from sentry.testutils.helpers.seer_chat_models import (
     CHAT_MODEL_OPTIONS,
     DEFAULT_CHAT_MODEL_SELECTION,
+    OPUS_6_REPLACES_OPUS_5_5,
 )
 from sentry.testutils.silo import cell_silo_test
 from sentry.users.services.user_option import user_option_service
@@ -67,6 +70,7 @@ class SeerModelsTest(TestCase):
             _model("good-1", label="Duplicate"),
             _model("efforts-as-text", efforts="low", default_effort="low"),
             _model("no-efforts", efforts=[]),
+            _model("replaces-as-text", replaces="old-1"),
             {"alias": "no-label", "efforts": ["low"], "default_effort": "low"},
             "not-an-entry",
         ]
@@ -80,6 +84,49 @@ class SeerModelsTest(TestCase):
         assert {call.args[0] for call in mock_logger.error.call_args_list} == {
             "seer.chat_models.invalid_entry"
         }
+
+    def test_entry_without_replaces_replaces_nothing(self) -> None:
+        with override_options(
+            {"seer.chat.models": [_model("good-1"), _model("good-2", replaces=None)]}
+        ):
+            seer_models = get_seer_models()
+
+        assert [model.replaces for model in seer_models.models] == [(), ()]
+        assert seer_models.successors == {}
+
+    @patch("sentry.seer.agent.model_selection.logger")
+    def test_model_listing_an_alias_twice_takes_it_over(self, mock_logger: MagicMock) -> None:
+        with override_options(
+            {"seer.chat.models": [_model("new-1", replaces=["old-1", "old-2", "old-1"])]}
+        ):
+            seer_models = get_seer_models()
+
+        assert seer_models.resolve({"model": "old-1", "reasoning_effort": "low"}) == {
+            "model": "new-1",
+            "reasoning_effort": "low",
+        }
+        mock_logger.error.assert_not_called()
+
+    @patch("sentry.seer.agent.model_selection.logger")
+    def test_first_model_to_replace_an_alias_takes_it_over(self, mock_logger: MagicMock) -> None:
+        with override_options(
+            {
+                "seer.chat.models": [
+                    _model("new-1", replaces=["old-1"]),
+                    _model("new-2", replaces=["old-1"]),
+                ]
+            }
+        ):
+            seer_models = get_seer_models()
+
+        assert seer_models.resolve({"model": "old-1", "reasoning_effort": "low"}) == {
+            "model": "new-1",
+            "reasoning_effort": "low",
+        }
+        mock_logger.error.assert_called_once_with(
+            "seer.chat_models.duplicate_successor",
+            extra={"alias": "old-1", "option": "seer.chat.models"},
+        )
 
     @patch("sentry.seer.agent.model_selection.logger")
     def test_reports_each_mistake_once_per_option_value(self, mock_logger: MagicMock) -> None:
@@ -157,6 +204,56 @@ class SeerModelsTest(TestCase):
         assert seer_models.resolve({"model": "sonnet-5.5", "reasoning_effort": "low"}) is None
         assert seer_models.resolve(None) is None
 
+    def test_resolve_moves_retired_model_to_successor(self) -> None:
+        with override_options(OPUS_6_REPLACES_OPUS_5_5):
+            seer_models = get_seer_models()
+
+        # The successor keeps an effort it accepts, else runs on its default effort.
+        assert seer_models.resolve({"model": "opus-5.5", "reasoning_effort": "medium"}) == {
+            "model": "opus-6",
+            "reasoning_effort": "medium",
+        }
+        assert seer_models.resolve({"model": "opus-5.5", "reasoning_effort": "max"}) == {
+            "model": "opus-6",
+            "reasoning_effort": "high",
+        }
+
+    def test_replacement(self) -> None:
+        with override_options(OPUS_6_REPLACES_OPUS_5_5):
+            seer_models = get_seer_models()
+
+        assert seer_models.replacement({"model": "opus-5.5", "reasoning_effort": "max"}) == {
+            "model": "opus-6",
+            "reasoning_effort": "high",
+        }
+        assert seer_models.replacement({"model": "haiku-5.5", "reasoning_effort": "max"}) == {
+            "model": "haiku-5.5",
+            "reasoning_effort": "low",
+        }
+        assert seer_models.replacement({"model": "haiku-5.5", "reasoning_effort": "low"}) is None
+        assert seer_models.replacement({"model": "gone-1", "reasoning_effort": "low"}) is None
+        assert seer_models.replacement(None) is None
+
+    def test_offered_model_is_not_replaced(self) -> None:
+        with override_options(
+            {"seer.chat.models": [_model("new-1", replaces=["old-1"]), _model("old-1")]}
+        ):
+            seer_models = get_seer_models()
+
+        assert seer_models.resolve({"model": "old-1", "reasoning_effort": "low"}) == {
+            "model": "old-1",
+            "reasoning_effort": "low",
+        }
+
+    def test_serializer_rejects_retired_model(self) -> None:
+        with override_options(OPUS_6_REPLACES_OPUS_5_5):
+            serializer = ModelSelectionSerializer(
+                data={"model": "opus-5.5", "reasoning_effort": "medium"}
+            )
+
+            assert not serializer.is_valid()
+        assert "model" in serializer.errors
+
     def test_serializer_rejects_models_chat_does_not_offer(self) -> None:
         selection = {"model": "sonnet-5.5", "reasoning_effort": "medium"}
 
@@ -182,11 +279,26 @@ class ChatModelSelectionTest(TestCase):
     def test_new_user_starts_on_default(self) -> None:
         assert get_last_chat_model_selection(self.organization.id, self.user.id) is None
         assert (
-            get_chat_model_selection(self.organization.id, self.user.id)
+            get_chat_model_selection(self.organization, self.user.id)
             == DEFAULT_CHAT_MODEL_SELECTION
         )
 
-    def test_starts_on_last_pick(self) -> None:
+    def test_new_user_starts_on_org_default(self) -> None:
+        self.organization.update_option(
+            ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION,
+            {"model": "opus-5.5", "reasoning_effort": "high"},
+        )
+
+        assert get_chat_model_selection(self.organization, self.user.id) == {
+            "model": "opus-5.5",
+            "reasoning_effort": "high",
+        }
+
+    def test_last_pick_beats_org_default(self) -> None:
+        self.organization.update_option(
+            ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION,
+            {"model": "opus-5.5", "reasoning_effort": "high"},
+        )
         set_last_chat_model_selection(
             self.organization.id, self.user.id, {"model": "opus-5.5", "reasoning_effort": "max"}
         )
@@ -194,7 +306,7 @@ class ChatModelSelectionTest(TestCase):
             self.organization.id, self.user.id, {"model": "haiku-5.5", "reasoning_effort": "low"}
         )
 
-        assert get_chat_model_selection(self.organization.id, self.user.id) == {
+        assert get_chat_model_selection(self.organization, self.user.id) == {
             "model": "haiku-5.5",
             "reasoning_effort": "low",
         }
@@ -209,7 +321,7 @@ class ChatModelSelectionTest(TestCase):
 
         assert get_last_chat_model_selection(self.organization.id, self.user.id) is None
         assert (
-            get_chat_model_selection(self.organization.id, self.user.id)
+            get_chat_model_selection(self.organization, self.user.id)
             == DEFAULT_CHAT_MODEL_SELECTION
         )
 
@@ -220,7 +332,7 @@ class ChatModelSelectionTest(TestCase):
         )
 
         assert (
-            get_chat_model_selection(other_organization.id, self.user.id)
+            get_chat_model_selection(other_organization, self.user.id)
             == DEFAULT_CHAT_MODEL_SELECTION
         )
 
@@ -231,11 +343,15 @@ class ChatModelSelectionTest(TestCase):
         )
 
         assert (
-            get_chat_model_selection(self.organization.id, other_user.id)
+            get_chat_model_selection(self.organization, other_user.id)
             == DEFAULT_CHAT_MODEL_SELECTION
         )
 
-    def test_last_pick_chat_no_longer_offers_falls_back_to_default(self) -> None:
+    def test_last_pick_chat_no_longer_offers_falls_back_to_org_default(self) -> None:
+        self.organization.update_option(
+            ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION,
+            {"model": "haiku-5.5", "reasoning_effort": "medium"},
+        )
         user_option_service.set_option(
             user_id=self.user.id,
             organization_id=self.organization.id,
@@ -244,16 +360,69 @@ class ChatModelSelectionTest(TestCase):
         )
 
         assert get_last_chat_model_selection(self.organization.id, self.user.id) is None
+        assert get_chat_model_selection(self.organization, self.user.id) == {
+            "model": "haiku-5.5",
+            "reasoning_effort": "medium",
+        }
+
+    def test_last_pick_on_retired_model_runs_on_successor(self) -> None:
+        set_last_chat_model_selection(
+            self.organization.id, self.user.id, {"model": "opus-5.5", "reasoning_effort": "max"}
+        )
+
+        with override_options(OPUS_6_REPLACES_OPUS_5_5):
+            assert get_chat_model_selection(self.organization, self.user.id) == {
+                "model": "opus-6",
+                "reasoning_effort": "high",
+            }
+
+    def test_org_default_on_retired_model_runs_on_successor(self) -> None:
+        self.organization.update_option(
+            ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION,
+            {"model": "opus-5.5", "reasoning_effort": "high"},
+        )
+
+        with override_options(OPUS_6_REPLACES_OPUS_5_5):
+            assert get_org_default_chat_model_selection(self.organization) == {
+                "model": "opus-6",
+                "reasoning_effort": "high",
+            }
+
+    def test_org_default_chat_no_longer_offers_falls_back_to_default(self) -> None:
+        self.organization.update_option(
+            ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION,
+            {"model": "sonnet-4.6", "reasoning_effort": "medium"},
+        )
+
         assert (
-            get_chat_model_selection(self.organization.id, self.user.id)
+            get_org_default_chat_model_selection(self.organization) == DEFAULT_CHAT_MODEL_SELECTION
+        )
+        assert (
+            get_chat_model_selection(self.organization, self.user.id)
             == DEFAULT_CHAT_MODEL_SELECTION
         )
 
+    def test_org_default_effort_the_model_dropped_runs_on_model_default_effort(self) -> None:
+        self.organization.update_option(
+            ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION,
+            {"model": "opus-5.5", "reasoning_effort": "minimal"},
+        )
+
+        assert get_org_default_chat_model_selection(self.organization) == {
+            "model": "opus-5.5",
+            "reasoning_effort": "medium",
+        }
+
     def test_no_selection_without_models(self) -> None:
+        self.organization.update_option(
+            ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION,
+            {"model": "opus-5.5", "reasoning_effort": "high"},
+        )
         set_last_chat_model_selection(
             self.organization.id, self.user.id, {"model": "opus-5.5", "reasoning_effort": "max"}
         )
 
         with override_options({"seer.chat.models": [], "seer.chat.default-selection": {}}):
             assert get_last_chat_model_selection(self.organization.id, self.user.id) is None
-            assert get_chat_model_selection(self.organization.id, self.user.id) is None
+            assert get_org_default_chat_model_selection(self.organization) is None
+            assert get_chat_model_selection(self.organization, self.user.id) is None

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, TypedDict
 
-import orjson
+import meteorjson as orjson
 from django.conf import settings
 from slack_sdk.models.blocks import (
     ActionsBlock,

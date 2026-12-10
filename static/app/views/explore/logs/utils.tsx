@@ -3,6 +3,7 @@ import type {InfiniteData, InfiniteQueryObserverResult} from '@tanstack/react-qu
 import type {Location} from 'history';
 
 import type {QuerySpeed} from 'sentry/components/querySpeedMenu';
+import {CROSS_ATTRIBUTE_KEY} from 'sentry/components/searchSyntax/tokens';
 import {t} from 'sentry/locale';
 import type {PageFilters} from 'sentry/types/core';
 import type {Event} from 'sentry/types/event';
@@ -161,7 +162,7 @@ export function severityLevelToText(level: SeverityLevel) {
 }
 
 export function getLogBodySearchTerms(search: MutableSearch): string[] {
-  return getBodySearchTerms(search, OurLogKnownFieldKey.MESSAGE);
+  return getBodySearchTerms(search, [OurLogKnownFieldKey.MESSAGE, CROSS_ATTRIBUTE_KEY]);
 }
 
 export function logsFieldAlignment(...args: Parameters<typeof fieldAlignment>) {
