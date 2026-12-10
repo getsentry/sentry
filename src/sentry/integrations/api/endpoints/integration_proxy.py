@@ -107,17 +107,6 @@ def _is_authorization_error(exc: Exception) -> bool:
     return isinstance(exc, ValueError) and "not a valid response type" in str(exc).lower()
 
 
-def _is_refused_authorization(exc: Exception) -> bool:
-    """
-    The provider refused to authorize the request, e.g. a suspended GitHub App, an org IP allow
-    list, or a revoked OAuth refresh token. The cell already gets a 403 or 401 for these.
-    """
-    if isinstance(exc, IdentityNotValid):
-        return True
-    # Providers also answer rate limits with a 403, which aren't the owner's to fix.
-    return isinstance(exc, ApiForbiddenError) and "rate limit" not in str(exc).lower()
-
-
 class IntegrationProxyRequestValidationContext(TypedDict):
     integration_id: int | None
     organization_id: int | None
@@ -520,9 +509,13 @@ class InternalIntegrationProxyEndpoint(Endpoint):
             except ApiInvalidRequestError as error:
                 lifecycle.record_halt(error)
                 raise
+            except (ApiForbiddenError, IdentityNotValid) as error:
+                # The integration's owner has to fix these, e.g. by unsuspending or reconnecting it.
+                lifecycle.record_halt(error)
+                raise
             except Exception as error:
                 # The integration's owner has to fix these, e.g. by reinstalling the app.
-                if _is_authorization_error(error) or _is_refused_authorization(error):
+                if _is_authorization_error(error):
                     lifecycle.record_halt(error)
                 raise
 
