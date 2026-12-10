@@ -9,6 +9,7 @@ import {IssueAlertBlock} from './alertTypes/issue';
  * alert) or a detector (metric, uptime, cron). Adding a new detector-backed
  * alert kind is a case in `detector.tsx`, not a new file here.
  */
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
 export default function AlertBlock(props: EmbedOutput<'alert'>) {
   return props.kind === 'issue' ? (
     <IssueAlertBlock {...props} />

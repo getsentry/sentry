@@ -3,6 +3,7 @@ from typing import Annotated, NotRequired, TypedDict
 from drf_spectacular.utils import extend_schema_serializer
 from rest_framework import serializers
 
+from sentry.api.helpers.group_index.validators.error_codes import NO_RELEASES, RELEASE_NOT_FOUND
 from sentry.api.helpers.group_index.validators.in_commit import InCommitResult, InCommitValidator
 from sentry.apidocs.descriptions import ApiDescription
 from sentry.models.release import Release
@@ -101,7 +102,8 @@ class StatusDetailsValidator(serializers.Serializer[StatusDetailsResult]):
                 return release
             except IndexError:
                 raise serializers.ValidationError(
-                    "No release data present in the system to form a basis for 'Next Release'"
+                    "No release data present in the system to form a basis for 'Next Release'",
+                    code=NO_RELEASES,
                 )
         else:
             try:
@@ -110,7 +112,7 @@ class StatusDetailsValidator(serializers.Serializer[StatusDetailsResult]):
                 )
             except Release.DoesNotExist:
                 raise serializers.ValidationError(
-                    "Unable to find a release with the given version."
+                    "Unable to find a release with the given version.", code=RELEASE_NOT_FOUND
                 )
 
     def validate_inNextRelease(self, value: bool) -> "Release":
@@ -124,5 +126,6 @@ class StatusDetailsValidator(serializers.Serializer[StatusDetailsResult]):
             return release
         except IndexError:
             raise serializers.ValidationError(
-                "No release data present in the system to form a basis for 'Next Release'"
+                "No release data present in the system to form a basis for 'Next Release'",
+                code=NO_RELEASES,
             )

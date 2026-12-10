@@ -826,6 +826,13 @@ const SECTIONS: TSection[] = [
         defaultProps: {},
       },
       {
+        id: 'square',
+        groups: ['action'],
+        keywords: ['square', 'stop', 'box'],
+        name: 'Square',
+        defaultProps: {},
+      },
+      {
         id: 'sync',
         groups: ['action'],
         keywords: ['swap', 'refresh', 'update', 'synchronize'],

@@ -557,7 +557,7 @@ function IntegrationResultsEmpty({searchTerm}: {searchTerm: string}) {
 }
 
 const EmptyResultsBody = styled('div')`
-  font-size: 16px;
+  font-size: ${p => p.theme.font.size.lg};
   line-height: 28px;
   color: ${p => p.theme.tokens.content.secondary};
   padding-bottom: ${p => p.theme.space.xl};

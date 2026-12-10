@@ -11,8 +11,11 @@ from sentry.investigations.models import WorkflowNodeRun, WorkflowRun, WorkflowR
 from sentry.investigations.services.workflow_report import notebook_report
 from sentry.investigations.services.workflow_runtime import workflow_launch_request_id
 from sentry.investigations.tasks import handle_workflow_run_events
+from sentry.models.project import Project
 from sentry.notebooks.models import Notebook, NotebookSourceType, NotebookWorkflowRun
 from sentry.notebooks.services.notebooks import default_notebook_title
+from sentry.notifications.models.inboxitem import InboxItem
+from sentry.notifications.models.inboxitemevent import InboxActorType, InboxItemEvent
 from sentry.seer.models.workflow import (
     SeerWorkflowExecutionStatus,
     SeerWorkflowRun,
@@ -26,6 +29,8 @@ from sentry.testutils.factories import Factories
 from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.outbox import outbox_runner
 from sentry.viewer_context import Actor, ActorType, ViewerContext, encode_viewer_context
+from sentry.workflow_engine.models import Detector
+from sentry.workflow_engine.types import DetectorType
 
 
 @override_settings(SEER_API_SHARED_SECRET="signed-system-workflow-integration-test")
@@ -124,6 +129,61 @@ class WorkflowStorageTest(APITestCase):
         assert (
             NotebookWorkflowRun.objects.get(run_id=self.run_id).notebook.source_type
             != NotebookSourceType.METRIC_OPEN_PERIOD
+        )
+
+    def test_detector_highlight_is_saved_before_the_writer_starts(self) -> None:
+        self.assert_detector_highlight_saved()
+
+    def test_highlight_is_attached_to_the_draft_for_the_same_occurrence(self) -> None:
+        occurrence_id = UUID(self.payload["run"]["request_id"]).hex
+        source = {"ref": {"occurrenceId": occurrence_id}}
+        draft = self.create_notebook(
+            organization=self.organization,
+            source_type=NotebookSourceType.DETECTOR,
+            source_key=occurrence_id,
+            source_revision=1,
+            source=source,
+        )
+        self.payload["destination"]["notebookId"] = str(draft.id)
+        self.assert_detector_highlight_saved()
+        draft.refresh_from_db()
+        assert draft.source["ref"] == source["ref"]
+        assert "highlightQuery" in draft.source
+
+    def assert_detector_highlight_saved(self) -> None:
+        self.payload["definition"]["name"] = "anomaly_verification_then_full"
+        self.payload["destination"]["projectIds"] = [self.project.id]
+        self.checkpoint["input"] = {
+            "type": "anomaly",
+            "detector_id": self.create_anomaly_detector().id,
+            "project_ids": [self.project.id],
+            "environment": "",
+            "query_windows": {
+                "baseline": {"start": "2026-01-01T09:01:00Z", "end": "2026-01-01T10:01:00Z"},
+                "incident": {"start": "2026-01-01T10:01:00Z", "end": "2026-01-01T10:06:00Z"},
+            },
+            "evidence": {
+                "signal": "endpoints",
+                "metric": "failure_rate",
+                "change_type": "spike",
+            },
+            "firing_series": {
+                "dataset": "spans",
+                "aggregate": "failure_rate()",
+                "query": "is_transaction:true",
+                "group_by": "transaction",
+                "dimension_value": "GET /orders/*",
+            },
+        }
+        for _ in range(2):
+            response = self.client.post(self.url, self.payload, format="json", **self.system)
+            assert response.status_code == 200, response.data
+        notebook = NotebookWorkflowRun.objects.get(run_id=self.run_id).notebook
+        query = notebook.source["highlightQuery"]
+        assert query["projectId"] == str(self.project.id)
+        assert (query["start"], query["end"]) == ("2026-01-01T09:01:00Z", "2026-01-01T10:06:00Z")
+        assert query["snubaQuery"]["query"] == (
+            r'is_transaction:true AND transaction:"GET /orders/\*" AND (!has:environment OR environment:"")'
         )
 
     def test_successful_run_completes_automation_execution(self) -> None:
@@ -253,6 +313,86 @@ class WorkflowStorageTest(APITestCase):
         assert not NotebookWorkflowRun.objects.get(
             notebook=notebook, run_id=self.run_id
         ).preserve_title
+
+    def create_anomaly_detector(self, project: Project | None = None) -> Detector:
+        return self.create_detector(
+            project=project or self.project, type=DetectorType.ANOMALY_DETECTION.value
+        )
+
+    def anomaly_input(self, detector_id: int) -> dict[str, Any]:
+        # The anomaly as Seer saves it in the run's input: snake_case, with Seer's own extras.
+        return {
+            "type": "anomaly",
+            "detector_id": detector_id,
+            "project_ids": [self.project.id],
+            "environment": "production",
+            "group_key": "group",
+            "urgency": "medium",
+            "detected_at": "2026-01-01T12:00:00Z",
+            "evidence": {
+                "signal": "errors",
+                "change_type": "spike",
+                "started_at": "2026-01-01T11:57:00Z",
+                "metric": "count",
+                "series": {"dataset": "errors", "aggregate": "count()", "query": ""},
+            },
+            "query_windows": {},
+        }
+
+    def test_anomaly_run_opens_a_detector_notebook(self) -> None:
+        detector = self.create_anomaly_detector()
+        self.checkpoint["input"] = self.anomaly_input(detector.id)
+        self.payload["destination"] = {"projectIds": [self.project.id]}
+
+        response = self.client.post(self.url, self.payload, format="json", **self.system)
+
+        assert response.status_code == 200, response.data
+        notebook = Notebook.objects.get(
+            pk=WorkflowRun.objects.get(uuid=self.run_id).checkpoint["notebook_id"]
+        )
+        assert notebook.source_type == NotebookSourceType.DETECTOR
+        assert notebook.source_key == UUID(self.checkpoint["request_id"]).hex
+        assert notebook.source["ref"] == {
+            "detectorId": detector.id,
+            "occurrenceId": notebook.source_key,
+        }
+        assert notebook.source["snapshot"] == {
+            "type": "anomaly",
+            "detector_id": detector.id,
+            "project_ids": [self.project.id],
+            "environment": "production",
+            "evidence": {
+                "signal": "errors",
+                "change_type": "spike",
+                "metric": "count",
+                "dimension_value": None,
+            },
+        }
+        assert notebook.created_by_id == self.user.id
+        assert notebook.title == "Investigating errors spike (production)"
+        assert list(notebook.projects.all()) == [self.project]
+        assert not NotebookWorkflowRun.objects.get(
+            notebook=notebook, run_id=self.run_id
+        ).preserve_title
+
+    def test_anomaly_run_for_another_organizations_detector_is_rejected(self) -> None:
+        other = self.create_project(organization=self.create_organization())
+        self.checkpoint["input"] = self.anomaly_input(self.create_anomaly_detector(other).id)
+        self.payload["destination"] = {"projectIds": [self.project.id]}
+
+        response = self.client.post(self.url, self.payload, format="json", **self.system)
+
+        assert response.status_code == 400, response.data
+        assert not Notebook.objects.filter(organization=self.organization).exists()
+
+    def test_anomaly_run_for_another_detector_type_is_rejected(self) -> None:
+        self.checkpoint["input"] = self.anomaly_input(self.create_detector(project=self.project).id)
+        self.payload["destination"] = {"projectIds": [self.project.id]}
+
+        response = self.client.post(self.url, self.payload, format="json", **self.system)
+
+        assert response.status_code == 400, response.data
+        assert not Notebook.objects.filter(organization=self.organization).exists()
 
     def test_atomic_creation_checkpoint_activity_and_notebook_projection(self) -> None:
         def create() -> Response:
@@ -741,6 +881,53 @@ class WorkflowStorageTest(APITestCase):
             {"name": "Alex Chen", "email": "alex@example.com"},
             {"name": "Sam Lee"},
         ]
+
+    @with_feature("organizations:universal-inbox-recording")
+    def test_new_participants_get_a_notebook_inbox_event(self) -> None:
+        participant = self.create_user()
+        with outbox_runner():
+            self.create_member(organization=self.organization, user=participant)
+        alias = self.create_useremail(user=participant)
+        unverified = self.create_useremail(user=self.user, is_verified=False)
+        outsider = self.create_user()
+        people = [
+            {"name": "Participant", "email": alias.email.upper()},
+            {"name": "Participant again", "email": participant.email},
+            {"name": "Unverified", "email": unverified.email},
+            {"name": "Outside this organization", "email": outsider.email},
+            {"name": "Name only"},
+        ]
+        self.leaf.update(node_id="participants", state={"output": {"participants": people}})
+        with self.tasks(), self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(self.url, self.payload, format="json", **self.system)
+        assert response.status_code == 200, response.data
+        assert not InboxItem.objects.exists()
+
+        self.leaf["status"] = "succeeded"
+        update = {"version": 1, "run": {}, "nodes": [self.leaf]}
+        with self.tasks(), self.captureOnCommitCallbacks(execute=True):
+            response = self.client.put(self.url, update, format="json", **self.system)
+        assert response.status_code == 204, response.data
+        event = InboxItemEvent.objects.get()
+        assert event.inbox_item.user_id == participant.id
+        assert event.inbox_item.organization_id == self.organization.id
+        assert event.inbox_item.subject_type == "notebook"
+        assert event.inbox_item.subject_id == str(
+            NotebookWorkflowRun.objects.get(run_id=self.run_id).notebook_id
+        )
+        assert event.type == "notebook.participant_added"
+        assert event.data == {"investigation_run_uuid": self.run_id}
+        assert event.actor_type == InboxActorType.SYSTEM
+        assert event.actor_id is None
+
+        # Replaying a succeeded checkpoint must not recreate a pruned inbox event.
+        event.delete()
+        with self.tasks(), self.captureOnCommitCallbacks(execute=True):
+            response = self.client.put(
+                self.url, {**update, "version": 2}, format="json", **self.system
+            )
+        assert response.status_code == 204, response.data
+        assert not InboxItemEvent.objects.exists()
 
     def test_unrelated_workflow_does_not_promise_hypotheses(self) -> None:
         self.leaf.update(

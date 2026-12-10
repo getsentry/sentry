@@ -10,8 +10,8 @@ from io import BytesIO
 from typing import Any, ContextManager
 from unittest.mock import MagicMock, patch
 
+import meteorjson as orjson
 import msgpack
-import orjson
 import pytest
 from arroyo.backends.kafka.consumer import KafkaPayload
 from arroyo.backends.local.backend import LocalBroker

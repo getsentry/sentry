@@ -45,6 +45,7 @@ from sentry.shared_integrations.exceptions import (
     ApiUnauthorized,
     IntegrationConfigurationError,
     IntegrationError,
+    ProxiedApiAuthorizationError,
     UnsupportedResponseType,
 )
 from sentry.silo.base import SiloMode
@@ -1465,6 +1466,86 @@ class SyncReposForOrgBitbucketTestCase(TestCase):
 
 
 @control_silo_test
+@with_feature("organizations:scm-platform-bitbucket")
+class SyncReposForOrgBitbucketScmTestCase(TestCase):
+    def setUp(self) -> None:
+        integration = self.create_provider_integration(
+            provider="bitbucket",
+            external_id="connect:1234567",
+            name="sentryuser",
+            metadata={
+                "base_url": "https://api.bitbucket.org",
+                "domain_name": "bitbucket.org/sentryuser",
+                "shared_secret": "secret123",
+                "subject": "connect:1234567",
+            },
+        )
+        integration.add_organization(self.organization, self.user)
+        self.integration = integration
+        self.oi = OrganizationIntegration.objects.get(
+            organization_id=self.organization.id, integration=integration
+        )
+
+    @responses.activate
+    def test_creates_new_repos(self) -> None:
+        responses.add(
+            responses.GET,
+            "https://api.bitbucket.org/2.0/repositories/sentryuser",
+            json={
+                "values": [
+                    {
+                        "uuid": f"{{uuid-00{i}}}",
+                        "full_name": f"sentryuser/repo{i}",
+                        "mainbranch": {"name": "main"},
+                        "is_private": True,
+                        "size": 1000,
+                        "description": "",
+                    }
+                    for i in (1, 2)
+                ]
+            },
+        )
+        for i in (1, 2):
+            responses.add(
+                responses.POST,
+                f"https://api.bitbucket.org/2.0/repositories/sentryuser/repo{i}/hooks",
+                json={"uuid": f"{{hook-00{i}}}"},
+            )
+
+        with self.tasks():
+            sync_repos_for_org(self.oi.id)
+
+        with assume_test_silo_mode(SiloMode.CELL):
+            repos = Repository.objects.filter(organization_id=self.organization.id).order_by("name")
+            assert [(r.name, r.external_id, r.url, r.config) for r in repos] == [
+                (
+                    f"sentryuser/repo{i}",
+                    f"{{uuid-00{i}}}",
+                    f"https://bitbucket.org/sentryuser/repo{i}",
+                    {"name": f"sentryuser/repo{i}", "webhook_id": f"{{hook-00{i}}}"},
+                )
+                for i in (1, 2)
+            ]
+
+    @with_feature(FEATURE)
+    @responses.activate
+    def test_unauthorized_halts_with_its_reason(self) -> None:
+        responses.add(
+            responses.GET,
+            "https://api.bitbucket.org/2.0/repositories/sentryuser",
+            status=401,
+            json={"type": "error", "error": {"message": "Unauthorized"}},
+        )
+        record_sync_requested(self.organization.id, self.integration.id, RepoSyncTrigger.MANUAL)
+
+        sync_repos_for_org(self.oi.id, track_status=True)
+
+        assert get_status(self.organization.id, self.integration.id) == RepoSyncFailed(
+            trigger=RepoSyncTrigger.MANUAL, reason="unauthorized"
+        )
+
+
+@control_silo_test
 class SyncReposForOrgVstsTestCase(TestCase):
     @patch("sentry.integrations.vsts.integration.VstsIntegration.get_client")
     def test_creates_new_repos_for_vsts(self, mock_get_client: MagicMock) -> None:
@@ -1791,6 +1872,13 @@ class IsBrokenIntegrationErrorTestCase(TestCase):
         exc = ApiTimeoutError("timed out")
         assert self.installation.is_broken_integration_error(exc) == "host_timeout"
 
+    def test_proxied_authorization_error(self) -> None:
+        exc = ProxiedApiAuthorizationError(
+            "Unable to authorize the request to host: api.github.com (via integration proxy)",
+            url="https://api.github.com/repos/test/example/contents/README.md",
+        )
+        assert self.installation.is_broken_integration_error(exc) == "authorization_failed"
+
     def test_api_connection_reset(self) -> None:
         assert (
             self.installation.is_broken_integration_error(
@@ -1969,6 +2057,16 @@ class GitHubIsBrokenIntegrationErrorTestCase(IntegrationTestCase):
         )
         assert self.installation.is_broken_integration_error(exc) == "installation_not_found"
 
+    def test_proxied_token_mint_not_found_returns_installation_not_found(
+        self, _: MagicMock
+    ) -> None:
+        exc = ProxiedApiAuthorizationError(
+            "Unable to authorize the request to host: api.github.com (via integration proxy)",
+            url="https://api.github.com/repos/org/repo/contents/README.md",
+            provider_status=404,
+        )
+        assert self.installation.is_broken_integration_error(exc) == "installation_not_found"
+
     def test_other_not_found_not_terminal(self, _: MagicMock) -> None:
         exc = ApiError(
             '{"message":"Not Found"}',
@@ -2035,6 +2133,22 @@ class GHEIsBrokenIntegrationErrorTestCase(TestCase):
             url="https://35.232.149.196/api/v3/app/installations/99999/access_tokens",
         )
         assert self.installation.is_broken_integration_error(exc) == "configuration_error"
+
+    def test_proxied_token_mint_method_not_allowed_returns_configuration_error(self) -> None:
+        exc = ProxiedApiAuthorizationError(
+            "Unable to authorize the request to host: 35.232.149.196 (via integration proxy)",
+            url="https://35.232.149.196/api/v3/repos/org/repo/contents/README.md",
+            provider_status=405,
+        )
+        assert self.installation.is_broken_integration_error(exc) == "configuration_error"
+
+    def test_proxied_token_mint_unprocessable_returns_authorization_failed(self) -> None:
+        exc = ProxiedApiAuthorizationError(
+            "Unable to authorize the request to host: 35.232.149.196 (via integration proxy)",
+            url="https://35.232.149.196/api/v3/repos/org/repo/contents/README.md",
+            provider_status=422,
+        )
+        assert self.installation.is_broken_integration_error(exc) == "authorization_failed"
 
     def test_html_login_page_returns_unsupported_response(self) -> None:
         exc = ValueError('Not a valid response type: <!doctype html><html lang="en-US">')

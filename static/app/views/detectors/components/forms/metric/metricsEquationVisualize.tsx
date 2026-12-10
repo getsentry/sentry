@@ -10,6 +10,7 @@ import {FormContext} from 'sentry/components/forms/formContext';
 import {useFormField} from 'sentry/components/workflowEngine/form/useFormField';
 import {t} from 'sentry/locale';
 import {EQUATION_PREFIX} from 'sentry/utils/discover/fields';
+import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {SectionLabel} from 'sentry/views/detectors/components/forms/sectionLabel';
 import {ToolbarVisualizeAddChart} from 'sentry/views/explore/components/toolbar/toolbarVisualize';
 import {DEFAULT_EQUATION_LABEL} from 'sentry/views/explore/metrics/constants';
@@ -38,10 +39,12 @@ import {
   useMultiMetricsQueryParams,
 } from 'sentry/views/explore/metrics/multiMetricsQueryParams';
 import {parseAggregateExpression} from 'sentry/views/explore/metrics/parseAggregateExpression';
+import {WEB_VITAL_SCORE_METRICS} from 'sentry/views/explore/metrics/virtualMetrics';
 import {
   isVisualizeEquation,
   isVisualizeFunction,
 } from 'sentry/views/explore/queryParams/visualize';
+import {useWebVitalsDataset} from 'sentry/views/insights/browser/webVitals/utils/useWebVitalsDataset';
 
 import {METRIC_DETECTOR_FORM_FIELDS} from './metricFormFields';
 
@@ -333,6 +336,7 @@ function MetricToolbar({
   const setVisualize = useSetMetricVisualize();
   const traceMetric = useTraceMetric();
   const queryLabel = metricQuery.label ?? '';
+  const hasWebVitalScoreMetrics = useWebVitalsDataset() === DiscoverDatasets.TRACEMETRICS;
 
   const setTraceMetric = useCallback(
     (newTraceMetric: TraceMetric) => {
@@ -394,6 +398,9 @@ function MetricToolbar({
               onChange={setTraceMetric}
               projectIds={projectIds}
               environments={environments}
+              virtualMetrics={
+                hasWebVitalScoreMetrics ? WEB_VITAL_SCORE_METRICS : undefined
+              }
             />
           </Flex>
           <AggregateDropdown traceMetric={traceMetric} singleSelect />

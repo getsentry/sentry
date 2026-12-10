@@ -175,7 +175,14 @@ export function WidgetBuilderV2({
                     onDragMove={handleDragMove}
                     collisionDetection={closestCorners}
                   >
-                    <Flex justify="center" align="center" width="100%" height="100%">
+                    <Flex
+                      justify="center"
+                      align="center"
+                      width="100%"
+                      minWidth="0"
+                      height="100%"
+                      padding="0 xl"
+                    >
                       <WidgetPreviewContainer
                         dashboardFilters={dashboardFilters}
                         dashboard={dashboard}

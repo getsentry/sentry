@@ -2,7 +2,7 @@ from unittest import mock
 from unittest.mock import MagicMock, patch
 from urllib.parse import urlencode
 
-import orjson
+import meteorjson as orjson
 import pytest
 from django.conf import settings
 from django.test import RequestFactory, override_settings

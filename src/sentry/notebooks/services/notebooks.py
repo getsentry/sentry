@@ -52,7 +52,11 @@ def default_notebook_title(source_type: str) -> str:
 
 
 def has_default_notebook_title(notebook: Notebook) -> bool:
-    return notebook.title in {
+    """Whether the title is still the one Sentry gave the notebook, not a person's."""
+    if notebook.version != 1:
+        return False
+    # A detector's title is generated from its anomaly, never typed by a person.
+    return notebook.source_type == NotebookSourceType.DETECTOR or notebook.title in {
         DEFAULT_NOTEBOOK_TITLE,
         default_notebook_title(notebook.source_type),
     }

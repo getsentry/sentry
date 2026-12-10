@@ -24,7 +24,7 @@ const ColoredLine = styled('span')<Props>`
   padding: 0;
   position: relative;
   width: 3px;
-  border-radius: 3px;
+  border-radius: ${p => p.theme.radius['2xs']};
   display: inline-block;
   flex-shrink: 0;
   height: 1em;

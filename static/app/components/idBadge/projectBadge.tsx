@@ -7,8 +7,8 @@ import {Link} from '@sentry/scraps/link';
 import {t} from 'sentry/locale';
 import type {AvatarProject} from 'sentry/types/project';
 import {getPlatformName} from 'sentry/utils/getPlatformName';
+import {makeProjectsPathname} from 'sentry/utils/url/projectPathnames';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {makeProjectsPathname} from 'sentry/views/projects/pathname';
 
 import {BadgeDisplayName} from './badgeDisplayName';
 import {BaseBadge, type BaseBadgeProps} from './baseBadge';
@@ -100,4 +100,5 @@ const StyledLink = styled(Link)`
   }
 `;
 
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing wrapped default export.
 export default memo(ProjectBadge);

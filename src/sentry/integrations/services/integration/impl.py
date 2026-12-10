@@ -53,7 +53,10 @@ from sentry.integrations.services.integration.serial import (
     serialize_organization_integration,
 )
 from sentry.integrations.source_code_management.repo_sync_status import RepoSyncFailed, get_statuses
-from sentry.integrations.types import IntegrationProviderSlug
+from sentry.integrations.types import (
+    REFRESHABLE_ORG_MONITORING_PROVIDERS,
+    IntegrationProviderSlug,
+)
 from sentry.sentry_apps.api.serializers.app_platform_event import AppPlatformEvent
 from sentry.sentry_apps.event_types import SentryAppEventType
 from sentry.sentry_apps.metrics import (
@@ -85,8 +88,7 @@ ACCESS_TOKEN_PROVIDERS = (
     IntegrationProviderSlug.GITHUB_ENTERPRISE.value,
     IntegrationProviderSlug.CURSOR_ORIGIN.value,
     IntegrationProviderSlug.GITLAB.value,
-    IntegrationProviderSlug.LINEAR.value,
-    IntegrationProviderSlug.SUPABASE.value,
+    *sorted(REFRESHABLE_ORG_MONITORING_PROVIDERS),
 )
 
 # Not tuned: a caller uses the token within seconds, and a wider margin only means minting
@@ -747,10 +749,7 @@ class DatabaseBackedIntegrationService(IntegrationService):
         if integration is None:
             return None
 
-        if force_refresh and integration.provider not in (
-            IntegrationProviderSlug.LINEAR.value,
-            IntegrationProviderSlug.SUPABASE.value,
-        ):
+        if force_refresh and integration.provider not in REFRESHABLE_ORG_MONITORING_PROVIDERS:
             return None
 
         try:

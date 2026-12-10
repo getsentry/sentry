@@ -2,13 +2,23 @@ import type {Context, ESTree, Visitor} from '@oxlint/plugins';
 
 import {createImportTracker} from '../tracker/imports.ts';
 import {normalizePropertyName} from '../utils/normalizePropertyName.ts';
-import {getStyledCallInfo} from '../utils/styled.ts';
+import {getStyledCallInfo, type StyledCallInfo} from '../utils/styled.ts';
 
 import {isDisabledByCssDirective, parseCssTemplate} from './css.ts';
 
-export interface TokenReference {
+interface TokenReference {
   node: ESTree.MemberExpression;
   tokenPath: string;
+}
+
+/** A CSS value written as text: a declaration in a styled template, or a string in object styles. */
+interface StaticValue {
+  /** Where the value is written: a styled or `css` template, or a JavaScript string. */
+  kind: NonNullable<StyledCallInfo>['kind'] | 'object';
+  node: ESTree.Node;
+  /** Source offset of the first character of `value`. */
+  start: number;
+  value: string;
 }
 
 const THEME_NAMES = new Set(['p', 't']);
@@ -22,9 +32,16 @@ export function shouldAnalyze(context: Readonly<Context>) {
   );
 }
 
+export interface StyleChecks {
+  /** Called for each value written as text. */
+  staticValue?: (property: string, value: StaticValue) => void;
+  /** Called for each `theme.tokens.*` access in a value. */
+  token?: (property: string, token: TokenReference) => void;
+}
+
 export function createStyleVisitors(
   context: Context,
-  check: (property: string, token: TokenReference) => void
+  {token: checkToken, staticValue: checkStatic}: StyleChecks
 ): Visitor {
   const importTracker = createImportTracker(context);
   const themeCallbacks = new Set<ESTree.ArrowFunctionExpression>();
@@ -83,6 +100,12 @@ export function createStyleVisitors(
         checkValue(property, node.right);
         break;
       case 'TemplateLiteral':
+        checkStatic?.(property, {
+          kind: 'object',
+          node,
+          start: node.range[0] + 1,
+          value: context.sourceCode.getText(node).slice(1, -1),
+        });
         for (const expression of node.expressions) {
           checkValue(property, expression);
         }
@@ -93,10 +116,20 @@ export function createStyleVisitors(
           checkValue(property, node.body);
         }
         break;
+      case 'Literal':
+        if (checkStatic && typeof node.value === 'string') {
+          checkStatic(property, {
+            kind: 'object',
+            node,
+            start: node.range[0] + 1,
+            value: context.sourceCode.getText(node).slice(1, -1),
+          });
+        }
+        break;
       case 'MemberExpression': {
-        const token = findTokenReference(node);
+        const token = checkToken && findTokenReference(node);
         if (token) {
-          check(property, token);
+          checkToken(property, token);
         }
         break;
       }
@@ -119,15 +152,17 @@ export function createStyleVisitors(
           : property.key.type === 'Literal'
             ? String(property.key.value)
             : '';
-      if (name) {
-        checkValue(normalizePropertyName(name), property.value);
+      if (!name) {
+        continue;
       }
+      checkValue(normalizePropertyName(name), property.value);
     }
   }
 
   return {
     TaggedTemplateExpression(node) {
-      if (!getStyledCallInfo(node, importTracker)) {
+      const styled = getStyledCallInfo(node, importTracker);
+      if (!styled) {
         return;
       }
       const declarations =
@@ -138,6 +173,14 @@ export function createStyleVisitors(
         }
         for (const {expression} of declaration.interpolations) {
           checkValue(declaration.name, expression);
+        }
+        if (checkStatic && declaration.written) {
+          checkStatic(declaration.name, {
+            kind: styled.kind,
+            node: node.quasi,
+            start: node.quasi.range[0] + declaration.written.start,
+            value: declaration.written.text,
+          });
         }
       }
     },
