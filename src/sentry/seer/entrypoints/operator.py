@@ -650,7 +650,6 @@ class SeerAgentOperator[CachePayloadT]:
                 enable_code_mode_tools = "only"
                 # Same as Ask Seer; the client still checks the investigations feature and open membership.
                 enable_investigation_tools = True
-                # The client still checks the Seer automations and service account features.
                 enable_automation_tools = True
                 # Same gate as Ask Seer. Seer only exposes write_pull_request when coding is also on.
                 has_create_pr = features.has(
