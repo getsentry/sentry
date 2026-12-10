@@ -2,6 +2,7 @@ import hashlib
 import hmac
 import ipaddress
 import logging
+import time
 from abc import ABC
 from collections.abc import Mapping
 from datetime import timezone
@@ -9,6 +10,7 @@ from typing import Any, cast
 
 import meteorjson as orjson
 from dateutil.parser import parse as parse_date
+from django.conf import settings
 from django.db import IntegrityError, router, transaction
 from django.http import Http404, HttpRequest, HttpResponse
 from django.utils.decorators import method_decorator
@@ -33,6 +35,8 @@ from sentry.models.commitauthor import COMMIT_AUTHOR_EMAIL_LENGTH, CommitAuthor
 from sentry.models.organization import Organization
 from sentry.models.repository import Repository
 from sentry.plugins.providers import IntegrationRepositoryProvider
+from sentry.scm.factory import uses_scm_platform
+from sentry.scm.private.stream_producer import produce_event_to_scm_stream
 from sentry.utils.email import parse_email
 
 logger = logging.getLogger("sentry.webhooks")
@@ -70,6 +74,11 @@ class WebhookInvalidSignatureException(SentryAPIException):
     status_code = 400
     code = f"{PROVIDER_NAME}.webhook.invalid-signature"
     message = "Webhook signature is invalid"
+
+
+class WebhookRejected(Exception):
+    def __init__(self, status: int) -> None:
+        self.status = status
 
 
 class BitbucketWebhook(SCMWebhook, ABC):
@@ -198,7 +207,7 @@ class BitbucketWebhookEndpoint(Endpoint):
             return HttpResponse(status=400)
 
         try:
-            handler = self.get_handler(request.META["HTTP_X_EVENT_KEY"])
+            event_key = str(request.META["HTTP_X_EVENT_KEY"])
         except KeyError:
             logger.warning(
                 "%s.webhook.missing-event",
@@ -207,9 +216,66 @@ class BitbucketWebhookEndpoint(Endpoint):
             )
             return HttpResponse(status=400)
 
-        if not handler:
+        handler = self.get_handler(event_key)
+        publish_to_scm_stream = uses_scm_platform(
+            organization, IntegrationProviderSlug.BITBUCKET.value
+        )
+        if not handler and not publish_to_scm_stream:
             return HttpResponse(status=204)
 
+        # Events without a legacy handler get a 204 even when these checks fail; they just
+        # aren't published.
+        try:
+            event, repo, skipped_authentication = self.verify(request, organization, body)
+        except WebhookRejected as e:
+            return HttpResponse(status=e.status if handler else 204)
+        except (Http404, SentryAPIException):
+            if handler:
+                raise
+            return HttpResponse(status=204)
+
+        if handler:
+            event_handler = handler()
+            with (
+                webhook_viewer_context(organization.id),
+                IntegrationWebhookEvent(
+                    interaction_type=event_handler.event_type,
+                    domain=IntegrationDomain.SOURCE_CODE_MANAGEMENT,
+                    provider_key=event_handler.provider,
+                ).capture(),
+                action_context_scope(ActionSource.BITBUCKET, GroupActionActor.org(organization.id)),
+            ):
+                event_handler(event, repo=repo, organization=organization)
+
+        if publish_to_scm_stream:
+            produce_event_to_scm_stream(
+                {
+                    "event_type_hint": event_key,
+                    "event": body.decode("utf-8"),
+                    "extra": {
+                        "repository_id": repo.external_id,
+                        "skipped-authentication": skipped_authentication,
+                    },
+                    "received_at": int(time.time()),
+                    "sentry_meta": [
+                        {
+                            "id": None,
+                            "integration_id": repo.integration_id,
+                            "organization_id": organization.id,
+                        }
+                    ],
+                    "type": "bitbucket",
+                },
+                silo="region",
+                is_dev=settings.IS_DEV,
+            )
+
+        return HttpResponse(status=204)
+
+    def verify(
+        self, request: HttpRequest, organization: Organization, body: bytes
+    ) -> tuple[Any, Repository, bool]:
+        """Check the event came from Bitbucket and find its repository."""
         address_string = str(request.META["REMOTE_ADDR"])
         ip = ipaddress.ip_address(address_string)
         valid_ip = False
@@ -224,7 +290,7 @@ class BitbucketWebhookEndpoint(Endpoint):
                 PROVIDER_NAME,
                 extra={"organization_id": organization.id},
             )
-            return HttpResponse(status=401)
+            raise WebhookRejected(401)
 
         try:
             event = orjson.loads(body)
@@ -234,13 +300,18 @@ class BitbucketWebhookEndpoint(Endpoint):
                 PROVIDER_NAME,
                 extra={"organization_id": organization.id},
             )
-            return HttpResponse(status=400)
+            raise WebhookRejected(400)
+
+        try:
+            external_id = str(event["repository"]["uuid"])
+        except (KeyError, TypeError):
+            raise Http404()
 
         try:
             repo = Repository.objects.get(
                 organization_id=organization.id,
                 provider=PROVIDER_NAME,
-                external_id=str(event["repository"]["uuid"]),
+                external_id=external_id,
                 # Repositories whose integration was removed keep their row with a
                 # null integration_id; deliveries for them are not processed.
                 integration_id__isnull=False,
@@ -255,7 +326,8 @@ class BitbucketWebhookEndpoint(Endpoint):
         if integration is None:
             raise Http404()
 
-        if "webhook_secret" in integration.metadata:
+        skipped_authentication = "webhook_secret" not in integration.metadata
+        if not skipped_authentication:
             secret = integration.metadata["webhook_secret"]
             try:
                 method, signature = request.META["HTTP_X_HUB_SIGNATURE"].split("=", 1)
@@ -273,17 +345,4 @@ class BitbucketWebhookEndpoint(Endpoint):
                 extra={"organization_id": organization.id, "integration_id": integration.id},
             )
 
-        event_handler = handler()
-
-        with (
-            webhook_viewer_context(organization.id),
-            IntegrationWebhookEvent(
-                interaction_type=event_handler.event_type,
-                domain=IntegrationDomain.SOURCE_CODE_MANAGEMENT,
-                provider_key=event_handler.provider,
-            ).capture(),
-            action_context_scope(ActionSource.BITBUCKET, GroupActionActor.org(organization.id)),
-        ):
-            event_handler(event, repo=repo, organization=organization)
-
-        return HttpResponse(status=204)
+        return event, repo, skipped_authentication
