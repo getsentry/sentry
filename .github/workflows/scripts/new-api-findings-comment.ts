@@ -135,6 +135,9 @@ Add \`# api-exception: <rule> <status> - <reason>\` next to the error if it's in
 };
 const APIS_ARE_PUBLIC_DOCS_URL =
   'https://develop.sentry.dev/backend/api/design/#apis-are-public';
+// where to ask about a finding or the check itself, on the comments people have to act on
+const CONTACT_LINE =
+  'Questions or concerns about this comment? Reach out in #proj-fix-the-api on Slack.';
 
 // keeps the comment well under githubs character limit since a renamed file's
 // findings all show as new
@@ -334,8 +337,9 @@ ${blocks.join('\n')}
 ${footer}`;
 }
 
-const FINDINGS_FOOTER =
-  "Is this accurate? React with 👍 or 👎. If it's 👎, please reply with which finding is wrong so that we know what edge case to fix in our tooling";
+const FINDINGS_FOOTER = `Is this accurate? React with 👍 or 👎. If it's 👎, please reply with which finding is wrong so that we know what edge case to fix in our tooling
+
+${CONTACT_LINE}`;
 // replaces the findings once every section is clean, so the comment's reactions stay
 const RESOLVED_FOOTER = `✅ No new API findings left, thanks!
 
@@ -444,7 +448,7 @@ export async function syncNewApiFindingsComment({
     // a failed section still shows next to the findings, inside its own section
     body = commentBody(sections, carried, null, FINDINGS_FOOTER);
   } else if (anyFailed) {
-    body = commentBody(sections, carried, NEW_API_FINDINGS_FAILED_MARKER, '');
+    body = commentBody(sections, carried, NEW_API_FINDINGS_FAILED_MARKER, CONTACT_LINE);
   } else {
     if (!existing) {
       core.info('No new API findings.');
