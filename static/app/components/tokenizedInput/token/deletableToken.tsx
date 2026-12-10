@@ -70,6 +70,7 @@ export function DeletableToken<T>({
       onKeyDownCapture={onKeyDownCapture}
       aria-invalid={false} // TODO: handle invalid state
       ref={ref}
+      data-deletable-token
     >
       {children}
       <HoverFocusBorder>
@@ -94,14 +95,14 @@ const FloatingCloseButton = styled('button')`
   padding: 0;
   border: none;
   color: ${p => p.theme.tokens.content.secondary};
-  border-radius: 2px 2px 0 0;
+  border-radius: 0 0 2px 2px;
   /* oxlint-disable-next-line @sentry/scraps/use-semantic-token */
-  box-shadow: 0 0 0 1px ${p => p.theme.tokens.border.secondary};
+  box-shadow: 0 -1px 0 0 ${p => p.theme.tokens.border.secondary};
   display: flex;
   align-items: center;
   justify-content: center;
   position: absolute;
-  top: -14px;
+  bottom: 0;
   height: 14px;
   width: 100%;
 
@@ -154,13 +155,19 @@ const Wrapper = styled('div')`
 
 const HoverFocusBorder = styled('div')`
   position: absolute;
-  top: 50%;
+  top: -4px;
+  bottom: -4px;
   left: 50%;
-  height: 33px;
-  transform: translate(-50%, -50%);
-  border-radius: 0 0 2px 2px;
+  transform: translateX(-50%);
+  border-radius: 2px;
   min-width: 14px;
   width: calc(100% + 4px);
+
+  [data-deletable-token]:hover > &,
+  [data-deletable-token]:focus-within > & {
+    bottom: -14px;
+    z-index: 1;
+  }
 
   &:focus-within,
   &:hover {
