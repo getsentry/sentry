@@ -1,0 +1,70 @@
+name: api-findings-comment
+# Writes one tool's section of the API findings comment on a PR. Each tool runs
+# its check in its own read-only job and hands the rows over as an artifact, so
+# only this job gets comment access, and never runs the PR's Python.
+on:
+  workflow_call:
+    inputs:
+      tool:
+        description: The tool whose section this writes, i.e flake8 or schema-diff
+        type: string
+        required: true
+      artifact:
+        description: The artifact holding the rows, or empty when the check wrote none
+        type: string
+        default: ''
+      findings-file:
+        description: The rows file's name inside the artifact
+        type: string
+        required: true
+      check-failed:
+        description: Whether the check couldn't run, so the section says so
+        type: boolean
+        required: true
+
+permissions: {}
+
+jobs:
+  comment:
+    name: Comment ${{ inputs.tool }} API findings (report-only)
+    # a fork PR's token is read-only, so it can't comment
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write # used to comment the API findings
+    steps:
+      - uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 # v4.1.7
+        with:
+          sparse-checkout: .github/workflows/scripts
+          persist-credentials: false
+
+      # a missing rows file reads as no findings
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        if: inputs.artifact != ''
+        with:
+          name: ${{ inputs.artifact }}
+          path: .artifacts
+
+      - name: Comment ${{ inputs.tool }} API findings
+        # report-only, so a github API error doesn't turn the check red
+        continue-on-error: true
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          TOOL: ${{ inputs.tool }}
+          FINDINGS_PATH: .artifacts/${{ inputs.findings-file }}
+          CHECK_FAILED: ${{ inputs.check-failed }}
+        with:
+          script: |
+            const {syncNewApiFindingsComment} = await import(
+              `${process.env.GITHUB_WORKSPACE}/.github/workflows/scripts/new-api-findings-comment.ts`
+            );
+            await syncNewApiFindingsComment({
+              github,
+              context,
+              core,
+              tool: process.env.TOOL,
+              findingsPath: process.env.FINDINGS_PATH,
+              checkFailed: process.env.CHECK_FAILED === 'true',
+            });
