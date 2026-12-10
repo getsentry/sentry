@@ -13,7 +13,7 @@ interface TokenReference {
 
 /** A CSS value written as text: a declaration in a styled template, or a string in object styles. */
 interface StaticValue {
-  /** Where the value is written: a styled or `css` template, or object styles. */
+  /** Where the value is written: a styled or `css` template, or a JavaScript string. */
   kind: NonNullable<StyledCallInfo>['kind'] | 'object';
   node: ESTree.Node;
   /** Source offset of the first character of `value`. */
@@ -100,6 +100,12 @@ export function createStyleVisitors(
         checkValue(property, node.right);
         break;
       case 'TemplateLiteral':
+        checkStatic?.(property, {
+          kind: 'object',
+          node,
+          start: node.range[0] + 1,
+          value: context.sourceCode.getText(node).slice(1, -1),
+        });
         for (const expression of node.expressions) {
           checkValue(property, expression);
         }
@@ -108,6 +114,16 @@ export function createStyleVisitors(
         if (node.expression) {
           themeCallbacks.add(node);
           checkValue(property, node.body);
+        }
+        break;
+      case 'Literal':
+        if (checkStatic && typeof node.value === 'string') {
+          checkStatic(property, {
+            kind: 'object',
+            node,
+            start: node.range[0] + 1,
+            value: context.sourceCode.getText(node).slice(1, -1),
+          });
         }
         break;
       case 'MemberExpression': {
@@ -139,21 +155,7 @@ export function createStyleVisitors(
       if (!name) {
         continue;
       }
-      const propertyName = normalizePropertyName(name);
-      checkValue(propertyName, property.value);
-      const {value} = property;
-      if (
-        checkStatic &&
-        ((value.type === 'Literal' && typeof value.value === 'string') ||
-          value.type === 'TemplateLiteral')
-      ) {
-        checkStatic(propertyName, {
-          kind: 'object',
-          node: value,
-          start: value.range[0] + 1,
-          value: context.sourceCode.getText(value).slice(1, -1),
-        });
-      }
+      checkValue(normalizePropertyName(name), property.value);
     }
   }
 

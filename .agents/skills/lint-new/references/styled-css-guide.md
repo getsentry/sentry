@@ -23,7 +23,7 @@ const Box = styled.div`
 Pass the checks you need:
 
 - `token(property, {node, tokenPath})` runs for each `theme.tokens.*` access in a value. It follows ternaries, logical expressions, template literals, and theme callbacks (`p => p.theme...`, `({theme}) => ...`, `useTheme()` bindings). `tokenPath` is the path after `tokens`.
-- `staticValue(property, {kind, node, start, value})` runs for each value written as text: every declaration in a styled template, and string values in object styles. `kind` is the styled call kind (`element`, `component`, `css`) or `object`. `start` is the source offset of `value`, for precise report ranges. `splitCssValue` in `ast/utils/splitCssValue.ts` splits it into components.
+- `staticValue(property, {kind, node, start, value})` runs for each value written as text: every declaration in a styled template, and every string or template literal in a value, including object styles and interpolations. `kind` is the styled call kind (`element`, `component`, `css`) for template declarations, or `object` for a JavaScript string. `start` is the source offset of `value`, for precise report ranges. `splitCssValue` in `ast/utils/splitCssValue.ts` splits it into components.
 
 `property` is normalized (`background-color`).
 
