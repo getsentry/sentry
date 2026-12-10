@@ -252,6 +252,81 @@ describe('CreateFromSeer', () => {
     });
   });
 
+  it('saves charts at the minimum height when Seer generates them too short', async () => {
+    const [userBlock, assistantBlock] = MOCKED_COMPLETED_SESSION.session.blocks;
+    const [artifact] = assistantBlock!.artifacts;
+    const [lineWidget] = artifact!.data.widgets;
+    MockApiClient.addMockResponse({
+      url: SEER_API_URL,
+      body: {
+        session: {
+          ...MOCKED_COMPLETED_SESSION.session,
+          blocks: [
+            userBlock,
+            {
+              ...assistantBlock,
+              artifacts: [
+                {
+                  ...artifact,
+                  data: {
+                    ...artifact!.data,
+                    widgets: [
+                      {
+                        ...lineWidget,
+                        title: 'Short Bar',
+                        display_type: 'bar',
+                        layout: {x: 0, y: 0, w: 2, h: 1, min_h: 1},
+                      },
+                      {...lineWidget, layout: {x: 0, y: 1, w: 2, h: 2, min_h: 2}},
+                    ],
+                  },
+                },
+              ],
+            },
+          ],
+        },
+      },
+    });
+    const createMock = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/dashboards/',
+      method: 'POST',
+      body: {id: '1'},
+    });
+
+    render(<CreateFromSeer />, {
+      organization,
+      initialRouterConfig: {
+        location: {
+          pathname: '/organizations/org-slug/dashboards/from-seer/',
+          query: {seerRunId: String(SEER_RUN_ID)},
+        },
+      },
+    });
+
+    await userEvent.click(await screen.findByRole('button', {name: 'Save and Finish'}));
+
+    await waitFor(() => {
+      expect(createMock).toHaveBeenCalledWith(
+        '/organizations/org-slug/dashboards/',
+        expect.objectContaining({
+          query: expect.not.objectContaining({validateOnly: '1'}),
+          data: expect.objectContaining({
+            widgets: [
+              expect.objectContaining({
+                title: 'Short Bar',
+                layout: expect.objectContaining({x: 0, y: 0, h: 2, minH: 2}),
+              }),
+              expect.objectContaining({
+                title: 'Error Count',
+                layout: expect.objectContaining({x: 0, y: 2, h: 2, minH: 2}),
+              }),
+            ],
+          }),
+        })
+      );
+    });
+  });
+
   describe('widget query error reporting', () => {
     const widgetQueryError = /events-timeseries/;
     const routerConfig = {

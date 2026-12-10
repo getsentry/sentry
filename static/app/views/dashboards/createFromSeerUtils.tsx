@@ -4,6 +4,7 @@ import {validateDashboard} from 'sentry/actionCreators/dashboards';
 import type {Organization} from 'sentry/types/organization';
 import type {SeerExplorerResponse} from 'sentry/views/seerExplorer/types';
 
+import {enforceLayoutMinHeight} from './utils/enforceLayoutMinHeight';
 import {
   assignDefaultLayout,
   assignTempId,
@@ -111,11 +112,13 @@ export function extractDashboardFromSession(
       const data = artifact.data as DashboardArtifact;
       return {
         title: data.title,
-        widgets: assignDefaultLayout(
-          applySeerWidgetDefaults(data.widgets.map(normalizeWidgetCase)).map(
-            assignTempId
-          ),
-          getInitialColumnDepths()
+        widgets: enforceLayoutMinHeight(
+          assignDefaultLayout(
+            applySeerWidgetDefaults(data.widgets.map(normalizeWidgetCase)).map(
+              assignTempId
+            ),
+            getInitialColumnDepths()
+          )
         ),
       };
     }

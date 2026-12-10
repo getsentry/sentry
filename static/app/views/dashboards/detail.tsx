@@ -1036,7 +1036,7 @@ class DashboardDetail extends Component<Props, State> {
         const dashboard = cloneDashboard(state.modifiedDashboard ?? this.props.dashboard);
         const updatedDashboard = {
           ...dashboard,
-          widgets: enforceLayoutMinHeight(widgets),
+          widgets,
           ...(title === undefined ? {} : {title}),
         };
         return {

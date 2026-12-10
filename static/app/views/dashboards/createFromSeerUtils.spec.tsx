@@ -179,4 +179,64 @@ describe('extractDashboardFromSession', () => {
     expect(result!.widgets[0]!.displayType).toBe('line');
     expect(result!.widgets[0]!.widgetType).toBe('spans');
   });
+
+  it('raises charts to the minimum height and moves widgets below them down', () => {
+    const query = {
+      name: '',
+      conditions: '',
+      fields: ['count()'],
+      columns: [],
+      aggregates: ['count()'],
+      orderby: '',
+    };
+    const session = makeSession({
+      blocks: [
+        {
+          id: 'block-1',
+          message: {content: 'Here is your dashboard', role: 'assistant'},
+          timestamp: new Date().toISOString(),
+          artifacts: [
+            {
+              key: 'dashboard',
+              reason: 'generated',
+              data: {
+                title: 'My Dashboard',
+                widgets: [
+                  {
+                    title: 'Bar',
+                    display_type: 'bar',
+                    widget_type: 'error-events',
+                    queries: [query],
+                    layout: {x: 0, y: 0, w: 2, h: 1, min_h: 1},
+                    interval: '1h',
+                  },
+                  {
+                    title: 'Line',
+                    display_type: 'line',
+                    widget_type: 'error-events',
+                    queries: [query],
+                    layout: {x: 0, y: 1, w: 2, h: 2, min_h: 2},
+                    interval: '1h',
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      ],
+    });
+
+    const result = extractDashboardFromSession(session);
+
+    expect(result!.widgets).toEqual([
+      expect.objectContaining({
+        title: 'Bar',
+        layout: expect.objectContaining({x: 0, y: 0, w: 2, h: 2, minH: 2}),
+      }),
+      expect.objectContaining({
+        title: 'Line',
+        layout: expect.objectContaining({x: 0, y: 2, w: 2, h: 2, minH: 2}),
+      }),
+    ]);
+  });
 });
