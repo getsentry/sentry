@@ -2061,6 +2061,23 @@ describe('EventView.clone()', () => {
       eventView.additionalConditions === eventView2.additionalConditions
     ).toBeFalsy();
   });
+
+  it('keeps every sort when the view sorts by several fields', () => {
+    const eventView = new EventView({
+      ...REQUIRED_CONSTRUCTOR_PROPS,
+      fields: [{field: 'count()'}, {field: 'timestamp'}],
+      sorts: [
+        {field: 'count', kind: 'desc'},
+        {field: 'timestamp', kind: 'asc'},
+      ],
+      multiSort: true,
+    });
+
+    expect(eventView.clone().sorts).toEqual([
+      {field: 'count', kind: 'desc'},
+      {field: 'timestamp', kind: 'asc'},
+    ]);
+  });
 });
 
 describe('EventView.withColumns()', () => {

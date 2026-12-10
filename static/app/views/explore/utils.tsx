@@ -81,7 +81,7 @@ import {parseConditionalAggregate} from './utils/parseConditionalAggregate';
 export interface GetExploreUrlArgs {
   organization: Organization;
   aggregateField?: Array<GroupBy | BaseVisualize>;
-  aggregateSort?: string;
+  aggregateSort?: string | string[];
   caseInsensitive?: CaseInsensitive;
   chartSelection?: ChartSelectionQueryParam;
   crossEvents?: CrossEvent[];
@@ -265,6 +265,24 @@ function getExploreUrlFromSavedCompareQuery({
 
   const groupBys = [...new Set(compareQueries.flatMap(q => q.groupBys))].filter(Boolean);
 
+  // Charts share the table's top groups, so rank by every chart in case the first one matches none of them.
+  const sorts = compareQueries.map((compareQuery, index): Sort => {
+    const sort = compareQuery.sortBys[0];
+    if (sort && sharedQuery !== undefined && groupBys.includes(sort.field)) {
+      return sort;
+    }
+
+    const yAxisIndex = sort ? compareQuery.yAxes.indexOf(sort.field) : -1;
+    return {
+      field: visualizes[index]!.yAxes[Math.max(yAxisIndex, 0)]!,
+      // Filters moved into aggregates don't narrow the groups, so any other order can push the filtered charts' groups out of the top.
+      kind: sort && yAxisIndex >= 0 && sharedQuery !== undefined ? sort.kind : 'desc',
+    };
+  });
+  const aggregateSort = sorts
+    .filter((sort, index) => sorts.findIndex(s => s.field === sort.field) === index)
+    .map(encodeSort);
+
   return getExploreUrl({
     organization,
     id: savedQuery.id,
@@ -275,6 +293,7 @@ function getExploreUrlFromSavedCompareQuery({
     mode: groupBys.length ? Mode.AGGREGATE : Mode.SAMPLES,
     query: sharedQuery ?? '',
     aggregateField: [...groupBys.map(groupBy => ({groupBy})), ...visualizes],
+    aggregateSort: groupBys.length ? aggregateSort : undefined,
     caseInsensitive: compareQueries.every(q => q.caseInsensitive === '1'),
   });
 }

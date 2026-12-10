@@ -358,6 +358,7 @@ export class EventView {
     this.interval = props.interval;
     this.createdBy = props.createdBy;
     this.expired = props.expired;
+    this.multiSort = props.multiSort;
     this.additionalConditions = props.additionalConditions
       ? props.additionalConditions.copy()
       : new MutableSearch([]);

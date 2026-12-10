@@ -181,6 +181,41 @@ describe('useExploreTimeseries', () => {
     );
   });
 
+  it('orders the top groups by every aggregate sort when several are given', async () => {
+    const mockRequest = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events-timeseries/',
+      method: 'GET',
+    });
+
+    renderHookWithProviders(() => useExploreTimeseries({query: '', enabled: true}), {
+      additionalWrapper: Wrapper,
+      initialRouterConfig: {
+        location: {
+          pathname: '/organizations/org-slug/explore/traces/',
+          query: {
+            mode: 'aggregate',
+            aggregateField: [
+              JSON.stringify({groupBy: 'span.op'}),
+              JSON.stringify({yAxes: ['count(span.duration)']}),
+              JSON.stringify({yAxes: ['max(span.duration)']}),
+            ],
+            aggregateSort: ['-count(span.duration)', '-max(span.duration)'],
+          },
+        },
+      },
+    });
+
+    await waitFor(() => expect(mockRequest).toHaveBeenCalled());
+    expect(mockRequest).toHaveBeenCalledWith(
+      '/organizations/org-slug/events-timeseries/',
+      expect.objectContaining({
+        query: expect.objectContaining({
+          sort: ['-count_span_duration', '-max_span_duration'],
+        }),
+      })
+    );
+  });
+
   it('does not query when the only series has an invalid conditional filter', () => {
     const mockRequest = MockApiClient.addMockResponse({
       url: '/organizations/org-slug/events-timeseries/',
