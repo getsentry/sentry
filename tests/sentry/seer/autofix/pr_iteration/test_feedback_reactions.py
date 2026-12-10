@@ -93,6 +93,17 @@ class FeedbackReactionTest(TestCase):
 
         assert [c.kwargs["reaction"] for c in mock_add.call_args_list] == ["confused"]
 
+    def test_no_confused_when_a_resuming_drain_got_there_first(
+        self, mock_add: MagicMock, mock_delete: MagicMock
+    ) -> None:
+        # The ack read the marker before the drain took it, but the drain reacted first.
+        mark_out_of_credits(run_id=1, organization_id=self.organization.id, denial_reason=None)
+        assert self._set("eyes", (None, "confused"))
+        self._ack()
+
+        assert [c.kwargs["reaction"] for c in mock_add.call_args_list] == ["eyes"]
+        assert SeerRunFeedbackReaction.objects.get().reaction == "eyes"
+
     def test_acks_with_confused_while_out_of_credits(
         self, mock_add: MagicMock, mock_delete: MagicMock
     ) -> None:

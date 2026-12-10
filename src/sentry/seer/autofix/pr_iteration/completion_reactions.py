@@ -460,19 +460,28 @@ def resume_feedback_after_credits(
 ) -> Counter[str]:
     """An iteration started, so feedback credits held or stopped gets :eyes: back."""
     outcomes: Counter[str] = Counter()
-    sources = [
-        *_pr_comment_sources(feedback),
-        *(source for it in get_iterations(state) for source in _iteration_sources(it)),
-    ]
+    record = _recorder(outcomes)
+    # None: the webhook's ack can read the out-of-credits marker before this drain takes it,
+    # then save :confused: after this runs. Reacting first makes the ack leave it alone.
     _react(
         organization,
         run_id,
         state,
-        sources,
+        _pr_comment_sources(feedback),
+        "eyes",
+        (None, "confused"),
+        "reacted_resumed",
+        record,
+    )
+    _react(
+        organization,
+        run_id,
+        state,
+        [source for it in get_iterations(state) for source in _iteration_sources(it)],
         "eyes",
         ("confused",),
         "reacted_resumed",
-        _recorder(outcomes),
+        record,
     )
     return outcomes
 

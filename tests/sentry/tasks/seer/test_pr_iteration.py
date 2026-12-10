@@ -1956,7 +1956,11 @@ class ConsumeQueuedAutofixFeedbackTest(TestCase):
 
         self._call()
 
-        assert mock_react.call_args.args[3:6] == ([comment.source], "eyes", ("confused",))
+        # The drain's own feedback may not have its ack row yet; earlier feedback must.
+        assert [c.args[3:6] for c in mock_react.call_args_list] == [
+            ([comment.source], "eyes", (None, "confused")),
+            ([], "eyes", ("confused",)),
+        ]
 
     @patch(f"{TASK_PATH}.trigger_autofix_agent")
     @patch(f"{TASK_PATH}.fetch_run_status")
