@@ -30,11 +30,11 @@ import type {Member} from 'sentry/types/organization';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {isMemberDisabledFromLimit} from 'sentry/utils/isMemberDisabledFromLimit';
 import type {RequestError} from 'sentry/utils/requestError/requestError';
-import {Teams} from 'sentry/utils/teams';
 import {useApi} from 'sentry/utils/useApi';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
+import {useTeamsById} from 'sentry/utils/useTeamsById';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
 import {TeamSelect as TeamSelectForMember} from 'sentry/views/settings/components/teamSelect/teamSelectForMember';
 
@@ -90,6 +90,7 @@ function OrganizationMemberDetailContent({member}: {member: Member}) {
   const [teamRoles, setTeamRoles] = useState(member.teamRoles);
   const hasTeamRoles = organization.features.includes('team-roles');
   const isLarge = useResponsivePropValue({zero: false, lg: true});
+  const {isLoading: isLoadingTeams} = useTeamsById({slugs: member.teams});
 
   const {mutate: updatedMember, isPending: isSaving} = useMutation<Member, RequestError>({
     mutationFn: () => {
@@ -338,21 +339,17 @@ function OrganizationMemberDetailContent({member}: {member: Member}) {
         }
       />
 
-      <Teams slugs={member.teams}>
-        {({initiallyLoaded}) => (
-          <TeamSelectForMember
-            disabled={!canEdit}
-            organization={organization}
-            member={member}
-            selectedOrgRole={orgRole}
-            selectedTeamRoles={teamRoles}
-            onChangeTeamRole={onChangeTeamRole}
-            onAddTeam={onAddTeam}
-            onRemoveTeam={onRemoveTeam}
-            loadingTeams={!initiallyLoaded}
-          />
-        )}
-      </Teams>
+      <TeamSelectForMember
+        disabled={!canEdit}
+        organization={organization}
+        member={member}
+        selectedOrgRole={orgRole}
+        selectedTeamRoles={teamRoles}
+        onChangeTeamRole={onChangeTeamRole}
+        onAddTeam={onAddTeam}
+        onRemoveTeam={onRemoveTeam}
+        loadingTeams={isLoadingTeams}
+      />
 
       <Flex justify="end" paddingTop="xl">
         <Button
