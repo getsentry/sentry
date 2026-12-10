@@ -1,19 +1,26 @@
 from __future__ import annotations
 
+import hashlib
+import hmac
 from datetime import datetime, timezone
 from typing import Any
 from unittest.mock import MagicMock, patch
 
+import orjson
+from django.urls import reverse
 from rest_framework.response import Response
 
-from fixtures.bitbucket import PUSH_EVENT_EXAMPLE
+from fixtures.bitbucket import PULL_REQUEST_EVENT_EXAMPLE, PUSH_EVENT_EXAMPLE
 from sentry.integrations.bitbucket.webhook import PROVIDER_NAME, is_valid_signature
 from sentry.models.commit import Commit
 from sentry.models.commitauthor import CommitAuthor
 from sentry.models.repository import Repository
+from sentry.scm.private.event_stream import scm_event_stream
+from sentry.scm.types import PullRequestEvent
 from sentry.silo.base import SiloMode
 from sentry.testutils.asserts import assert_failure_metric, assert_success_metric
 from sentry.testutils.cases import APITestCase
+from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.silo import assume_test_silo_mode
 
 BAD_IP = "109.111.111.10"
@@ -309,3 +316,150 @@ class WebhookSignatureTest(WebhookBaseTest):
         response = self.send_signed_webhook()
         assert response.status_code == 400
         assert response.data["detail"]["message"] == "Signature method is not supported"
+
+
+class ScmStreamWebhookTest(WebhookBaseTest):
+    method = "post"
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.received: list[PullRequestEvent] = []
+
+        def bitbucket_test_pull_request_listener(event: PullRequestEvent) -> None:
+            self.received.append(event)
+
+        scm_event_stream.listen_for_pull_request(bitbucket_test_pull_request_listener)
+        self.addCleanup(
+            scm_event_stream.pull_request_listeners.pop, "bitbucket_test_pull_request_listener"
+        )
+
+    def send(
+        self,
+        event_key: str,
+        body: bytes,
+        ip: str = BITBUCKET_IP,
+        signature: str | None = None,
+        status: int = 204,
+    ) -> None:
+        headers = dict(HTTP_X_EVENT_KEY=event_key, REMOTE_ADDR=ip)
+        if signature is not None:
+            headers["HTTP_X_HUB_SIGNATURE"] = signature
+        # Post the bytes as-is: get_response re-encodes JSON, which breaks signatures.
+        url = reverse(self.endpoint, args=[self.organization_id])
+        with self.tasks():
+            response = self.client.post(url, data=body, content_type="application/json", **headers)
+        assert response.status_code == status
+
+    def create_signed_repository(self) -> None:
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            integration = self.create_provider_integration(
+                provider="bitbucket",
+                external_id="bitbucket_external_id",
+                metadata={"webhook_secret": "test_secret"},
+            )
+            integration.add_organization(self.organization)
+        self.create_repository(integration_id=integration.id)
+
+    @with_feature("organizations:scm-platform-bitbucket")
+    def test_pull_request_event_is_published(self) -> None:
+        integration = self.create_integration(
+            organization=self.organization, provider="bitbucket", external_id="connect:1234"
+        )
+        repo = self.create_repository(integration_id=integration.id)
+
+        self.send("pullrequest:fulfilled", PULL_REQUEST_EVENT_EXAMPLE)
+
+        [event] = self.received
+        assert event.action == "closed"
+        assert event.pull_request["id"] == "1"
+        assert event.pull_request["repository_id"] == repo.external_id
+        assert event.subscription_event["sentry_meta"] == [
+            {"id": None, "integration_id": integration.id, "organization_id": self.organization_id}
+        ]
+        assert event.subscription_event["extra"]["skipped-authentication"] is True
+
+    @with_feature("organizations:scm-platform-bitbucket")
+    def test_signed_event_is_published_as_authenticated(self) -> None:
+        self.create_signed_repository()
+        digest = hmac.new(b"test_secret", PULL_REQUEST_EVENT_EXAMPLE, hashlib.sha256).hexdigest()
+
+        self.send("pullrequest:fulfilled", PULL_REQUEST_EVENT_EXAMPLE, signature=f"sha256={digest}")
+
+        [event] = self.received
+        assert event.subscription_event["extra"]["skipped-authentication"] is False
+
+    @with_feature("organizations:scm-platform-bitbucket")
+    def test_push_still_creates_commits(self) -> None:
+        self.create_repository()
+
+        self.send("repo:push", PUSH_EVENT_EXAMPLE)
+
+        self.assert_commit()
+        assert self.received == []
+
+    @with_feature("organizations:scm-platform-bitbucket")
+    def test_unknown_ip_is_not_published(self) -> None:
+        self.create_repository()
+
+        self.send("pullrequest:fulfilled", PULL_REQUEST_EVENT_EXAMPLE, ip=BAD_IP)
+
+        assert self.received == []
+
+    @with_feature("organizations:scm-platform-bitbucket")
+    def test_invalid_signature_is_not_published(self) -> None:
+        self.create_signed_repository()
+
+        self.send(
+            "pullrequest:fulfilled",
+            PULL_REQUEST_EVENT_EXAMPLE,
+            signature="sha256=definitely-invalid",
+        )
+
+        assert self.received == []
+
+    @with_feature("organizations:scm-platform-bitbucket")
+    def test_unknown_repository_is_not_published(self) -> None:
+        self.send("pullrequest:fulfilled", PULL_REQUEST_EVENT_EXAMPLE)
+
+        assert self.received == []
+
+    @with_feature("organizations:scm-platform-bitbucket")
+    def test_event_without_repository_is_not_published(self) -> None:
+        self.create_repository()
+        body = orjson.loads(PULL_REQUEST_EVENT_EXAMPLE)
+        del body["repository"]
+
+        self.send("pullrequest:fulfilled", orjson.dumps(body))
+
+        assert self.received == []
+
+    @with_feature("organizations:scm-platform-bitbucket")
+    def test_invalid_json_is_not_published(self) -> None:
+        self.send("pullrequest:fulfilled", b"not json")
+
+        assert self.received == []
+
+    @with_feature("organizations:scm-platform-bitbucket")
+    def test_push_keeps_legacy_errors(self) -> None:
+        self.send("repo:push", PUSH_EVENT_EXAMPLE, ip=BAD_IP, status=401)
+        self.send("repo:push", b"not json", status=400)
+        self.send("repo:push", PUSH_EVENT_EXAMPLE, status=404)
+        self.create_signed_repository()
+        self.send("repo:push", PUSH_EVENT_EXAMPLE, signature="sha256=invalid", status=400)
+
+    @with_feature("organizations:scm-platform-bitbucket")
+    def test_unparseable_event_still_succeeds(self) -> None:
+        self.create_repository()
+        body = orjson.loads(PULL_REQUEST_EVENT_EXAMPLE)
+        body["pullrequest"]["id"] = None
+
+        self.send("pullrequest:fulfilled", orjson.dumps(body))
+
+        assert self.received == []
+
+    def test_not_published_without_flag(self) -> None:
+        self.create_repository()
+
+        self.send("pullrequest:fulfilled", PULL_REQUEST_EVENT_EXAMPLE)
+
+        assert self.received == []
