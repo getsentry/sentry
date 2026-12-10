@@ -4,6 +4,7 @@ from typing import Any
 
 import sentry_sdk
 from django.conf import settings
+from django.db.models import Q
 from django.http import HttpResponse
 from django.http.request import HttpRequest
 from django.http.response import HttpResponseBase
@@ -108,8 +109,11 @@ class SecretScanningGitHubEndpoint(View):
                     )
 
                 if token_type == AuthTokenType.SERVICE_ACCOUNT:
+                    # An OAuth token's refresh token uses the same format.
                     token = ServiceAccountToken.objects.get(
-                        token_hashed=hashed_alerted_token, date_deactivated=None
+                        Q(token_hashed=hashed_alerted_token)
+                        | Q(refresh_token_hashed=hashed_alerted_token),
+                        date_deactivated=None,
                     )
 
                 extra = {

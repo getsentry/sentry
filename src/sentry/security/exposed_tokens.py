@@ -178,9 +178,13 @@ def _deactivate_token(
     audit_data: Callable[[Any], dict[str, Any]],
 ) -> TokenResult:
     now = timezone.now()
+    match = Q(token_hashed=token_hash)
+    if model is ServiceAccountToken:
+        # An OAuth token's refresh token can mint a new access token, so it's revoked too.
+        match |= Q(refresh_token_hashed=token_hash)
     with _revocation_transaction(model):
         try:
-            token = model.objects.select_for_update().get(token_hashed=token_hash)
+            token = model.objects.select_for_update().get(match)
         except model.DoesNotExist:
             return TokenResult(token_type, Outcome.NOT_FOUND)
 
@@ -188,7 +192,12 @@ def _deactivate_token(
             isinstance(token, ServiceAccountToken)
             and (
                 not token.service_account.is_active
-                or (token.date_expires is not None and token.date_expires <= now)
+                # An expired OAuth token can still be refreshed.
+                or (
+                    token.refresh_token_hashed is None
+                    and token.date_expires is not None
+                    and token.date_expires <= now
+                )
             )
         )
         result = TokenResult(
