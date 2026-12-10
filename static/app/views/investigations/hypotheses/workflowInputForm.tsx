@@ -3,7 +3,7 @@ import {uuid4} from '@sentry/core';
 import {useMutation, useQueryClient} from '@tanstack/react-query';
 
 import {Button} from '@sentry/scraps/button';
-import {Flex, Stack} from '@sentry/scraps/layout';
+import {Stack} from '@sentry/scraps/layout';
 import {TextArea} from '@sentry/scraps/textarea';
 import {toast} from '@sentry/scraps/toast';
 
@@ -14,27 +14,19 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {getInvestigationDetailQueryOptions} from 'sentry/views/investigations/api';
 import type {WorkflowReport} from 'sentry/views/investigations/types';
 
-type Command =
-  | {command: 'cancel' | 'retry' | 'recheck'}
-  | {command: 'steer'; note: string}
-  | {answers: string[]; command: 'provide_input'; inputId: string; nodeId: string};
-
-export function WorkflowControls({
+export function WorkflowInputForm({
   report,
   notebookId,
 }: {
   notebookId: string;
   report: WorkflowReport;
 }) {
-  const stopped = report.status === 'failed' || report.status === 'cancelled';
   const organization = useOrganization();
   const client = useQueryClient();
-  const [steering, setSteering] = useState(false);
-  const [note, setNote] = useState('');
   const [answers, setAnswers] = useState<Record<string, string[]>>({});
   const last = useRef<{id: string; key: string} | null>(null);
   const mutation = useMutation({
-    mutationFn: (data: Command) => {
+    mutationFn: (data: {answers: string[]; inputId: string; nodeId: string}) => {
       const key = JSON.stringify([report.runId, data]);
       if (last.current?.key !== key) {
         last.current = {key, id: uuid4()};
@@ -45,7 +37,7 @@ export function WorkflowControls({
           {path: {organizationIdOrSlug: organization.slug, runId: report.runId}}
         ),
         method: 'POST',
-        data: {...data, requestId: last.current.id},
+        data: {...data, command: 'provide_input', requestId: last.current.id},
       });
     },
     onSuccess: async () => {
@@ -53,8 +45,6 @@ export function WorkflowControls({
         queryKey: getInvestigationDetailQueryOptions(organization.slug, notebookId)
           .queryKey,
       });
-      setNote('');
-      setSteering(false);
       last.current = null;
     },
     onError: () =>
@@ -88,7 +78,6 @@ export function WorkflowControls({
             }
             onClick={() =>
               mutation.mutate({
-                command: 'provide_input',
                 nodeId: input.nodeId,
                 inputId: input.inputId,
                 answers: answers[input.inputId]!,
@@ -99,48 +88,6 @@ export function WorkflowControls({
           </Button>
         </Stack>
       ))}
-      <Flex gap="sm" wrap="wrap">
-        {report.active ? (
-          <Button
-            size="sm"
-            disabled={mutation.isPending}
-            onClick={() => mutation.mutate({command: 'cancel'})}
-          >
-            {t('Stop investigation')}
-          </Button>
-        ) : (
-          <Button
-            size="sm"
-            disabled={mutation.isPending}
-            onClick={() => mutation.mutate({command: stopped ? 'retry' : 'recheck'})}
-          >
-            {stopped ? t('Restart investigation') : t('Recheck investigation')}
-          </Button>
-        )}
-        {report.canSteer && (
-          <Button size="sm" onClick={() => setSteering(!steering)}>
-            {t('Steer investigation')}
-          </Button>
-        )}
-      </Flex>
-      {steering && report.canSteer && (
-        <Stack gap="sm">
-          <TextArea
-            aria-label={t('Guidance for upcoming steps')}
-            placeholder={t('What should upcoming steps focus on?')}
-            maxLength={2000}
-            value={note}
-            onChange={e => setNote(e.target.value)}
-          />
-          <Button
-            size="sm"
-            disabled={!note.trim() || mutation.isPending}
-            onClick={() => mutation.mutate({command: 'steer', note: note.trim()})}
-          >
-            {t('Send guidance')}
-          </Button>
-        </Stack>
-      )}
     </Stack>
   );
 }

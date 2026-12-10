@@ -197,56 +197,36 @@ describe('Investigation detail', () => {
     await waitFor(() => expect(detail).toHaveBeenCalledTimes(2));
   });
 
-  it.each(['failed', 'cancelled'] as const)(
-    'restarts a %s workflow from the same notebook',
-    async status => {
+  it.each([
+    ['running', 'Running…'],
+    ['succeeded', 'Completed'],
+    ['failed', 'Failed'],
+    ['cancelled', 'Cancelled'],
+  ] as const)(
+    'shows the %s workflow status without run controls',
+    async (status, label) => {
       MockApiClient.addMockResponse({
         url: detailUrl,
         body: InvestigationDetailFixture({
           workflowReport: {
-            runId: 'stopped-run',
+            runId: 'workflow-1',
             status,
-            active: false,
+            active: status === 'running',
             canCommand: true,
+            canSteer: true,
             activity: [],
             hypotheses: [],
             hypothesisBlockKeys: [],
             summary: null,
           },
         }),
-      });
-      const command = MockApiClient.addMockResponse({
-        url: '/organizations/org-slug/investigation-workflows/runs/stopped-run/commands/',
-        method: 'POST',
-        body: {id: 'new-run'},
       });
       renderView();
-      const restart = await screen.findByRole('button', {name: 'Restart investigation'});
-      MockApiClient.addMockResponse({
-        url: detailUrl,
-        body: InvestigationDetailFixture({
-          workflowReport: {
-            runId: 'new-run',
-            status: 'running',
-            active: true,
-            canCommand: true,
-            activity: [],
-            hypotheses: [],
-            hypothesisBlockKeys: [],
-            summary: null,
-          },
-        }),
-      });
-      await userEvent.click(restart);
-      expect(command).toHaveBeenCalledWith(
-        expect.anything(),
-        expect.objectContaining({data: {command: 'retry', requestId: expect.any(String)}})
-      );
+      expect(await screen.findByText(label)).toBeInTheDocument();
       expect(
-        await screen.findByRole('button', {name: 'Stop investigation'})
-      ).toBeEnabled();
-      expect(
-        screen.queryByRole('button', {name: 'Restart investigation'})
+        screen.queryByRole('button', {
+          name: /^(stop|steer|restart|recheck) investigation$/i,
+        })
       ).not.toBeInTheDocument();
     }
   );
