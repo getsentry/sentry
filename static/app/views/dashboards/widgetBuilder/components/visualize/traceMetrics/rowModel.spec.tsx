@@ -92,6 +92,16 @@ describe('rowModel', () => {
       expect(rows[2]).toMatchObject({expression: 'A + A'});
     });
 
+    it('keeps labels that match no row as typed', () => {
+      let rows = rowsFromFields([fn(SUM_FOO), eq('')]);
+      rows = setEquationExpression(rows, rows[1]!.id, 'A + C');
+
+      expect(fieldsFromRows(rows)[1]).toEqual(eq(`${SUM_FOO} + C`));
+      expect(rowsFromFields(fieldsFromRows(rows))[1]).toMatchObject({
+        expression: 'A + C',
+      });
+    });
+
     it('leaves functions without a metric as text', () => {
       const rows = rowsFromFields([eq('performance_score() * 100')]);
 
@@ -414,6 +424,33 @@ describe('rowModel', () => {
       expect(labels(next)).toEqual(['A', 'B', 'equation', 'C']);
       expect(metric(next, 'A').visible).toBe(false);
       expect(next[2]).toMatchObject({expression: 'A / B'});
+    });
+
+    it('pairs equations by text when one is removed outside the model', () => {
+      let rows = rowsFromFields([fn(SUM_FOO), fn(SUM_FOO), eq(''), eq('')]);
+      rows = setEquationExpression(rows, rows[2]!.id, 'A * 2');
+      rows = setEquationExpression(rows, rows[3]!.id, 'A + B');
+
+      // The first equation was deleted outside the list.
+      const next = rowsFromFields(
+        fieldsFromRows(rows).filter((_, index) => index !== 2),
+        rows
+      );
+
+      expect(next[2]).toMatchObject({id: rows[3]!.id, expression: 'A + B'});
+    });
+
+    it('keeps an unchanged equation paired when one is added before it outside the model', () => {
+      let rows = rowsFromFields([fn(SUM_FOO), fn(SUM_FOO), eq('')]);
+      rows = setEquationExpression(rows, rows[2]!.id, 'A + B');
+
+      const next = rowsFromFields(
+        [fn(SUM_FOO), fn(SUM_FOO), eq(`${SUM_FOO} * 2`), eq(`${SUM_FOO} + ${SUM_FOO}`)],
+        rows
+      );
+
+      expect(next[2]).toMatchObject({expression: 'A * 2'});
+      expect(next[3]).toMatchObject({id: rows[2]!.id, expression: 'A + B'});
     });
 
     it('hides a named row whose field was removed outside the model', () => {
