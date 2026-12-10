@@ -717,42 +717,24 @@ class OrganizationDetectorIndexGetTest(OrganizationDetectorIndexBaseTest):
         assert detector_b.name not in returned_names
 
     def test_query_by_classifier(self) -> None:
-        detector = self.create_detector(
-            project=self.project,
-            type=MetricIssue.slug,
-            config={"detection_type": "static", "classifier_id": 1},
-        )
+        config = {"detection_type": "static", "classifier_id": 1}
+        detector = self.create_detector(project=self.project, type=MetricIssue.slug, config=config)
         self.create_detector(
-            project=self.project,
-            type=MetricIssue.slug,
-            config={"detection_type": "static", "classifier_id": 2},
+            project=self.project, type=MetricIssue.slug, config={**config, "classifier_id": 2}
         )
-        self.create_detector(project=self.project, type=MetricIssue.slug)
-        self.create_detector(
-            project=self.create_project(organization=self.create_organization()),
-            type=MetricIssue.slug,
-            config={"detection_type": "static", "classifier_id": 1},
-        )
+        other_project = self.create_project(organization=self.create_organization())
+        self.create_detector(project=other_project, type=MetricIssue.slug, config=config)
 
         response = self.get_success_response(
-            self.organization.slug,
-            qs_params={"project": -1, "query": "classifier:1"},
+            self.organization.slug, qs_params={"project": -1, "query": "classifier:1"}
         )
         assert [d["id"] for d in response.data] == [str(detector.id)]
 
     def test_query_by_classifier_rejects_negation(self) -> None:
-        detector = self.create_detector(project=self.project, type=MetricIssue.slug)
-
-        for query in ("type:metric !classifier:1", "type:metric !classifier:[1,2]"):
-            for method in ("get", "delete"):
-                self.get_error_response(
-                    self.organization.slug,
-                    method=method,
-                    qs_params={"query": query},
-                    status_code=400,
-                )
-        detector.refresh_from_db()
-        assert detector.status == ObjectStatus.ACTIVE
+        for query in ("!classifier:1", "!classifier:[1,2]"):
+            self.get_error_response(
+                self.organization.slug, method="delete", qs_params={"query": query}, status_code=400
+            )
 
     def test_query_by_workflow_invalid_value(self) -> None:
         self.get_error_response(

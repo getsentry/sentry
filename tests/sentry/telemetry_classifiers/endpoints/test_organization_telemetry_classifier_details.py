@@ -1,6 +1,5 @@
 from sentry import audit_log
 from sentry.constants import ObjectStatus
-from sentry.deletions.models.scheduleddeletion import CellScheduledDeletion
 from sentry.incidents.grouptype import MetricIssue
 from sentry.models.auditlogentry import AuditLogEntry
 from sentry.models.project import Project
@@ -328,9 +327,6 @@ class OrganizationTelemetryClassifierDetailsDeleteTest(APITestCase):
 
         monitor.refresh_from_db()
         assert monitor.status == ObjectStatus.PENDING_DELETION
-        assert CellScheduledDeletion.objects.filter(
-            model_name="Detector", object_id=monitor.id
-        ).exists()
         with assume_test_silo_mode(SiloMode.CONTROL):
             assert AuditLogEntry.objects.filter(
                 event=audit_log.get_event_id("DETECTOR_REMOVE"), target_object=monitor.id

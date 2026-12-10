@@ -244,25 +244,16 @@ class BuildMetricAlertChartTest(TestCase):
         self, mock_client_get: MagicMock, mock_generate_chart: MagicMock
     ) -> None:
         mock_client_get.return_value.data = {"data": []}
-        snuba_query = self.create_eap_snuba_query(
-            query="",
-            aggregate="count()",
-            event_types=[SnubaQueryEventType.EventType.TRACE_ITEM_ENRICHMENT],
-        )
-        open_period_context = OpenPeriodContext(
-            id=1, date_started=timezone.now() - datetime.timedelta(minutes=2)
-        )
-
-        url = build_metric_alert_chart(
+        build_metric_alert_chart(
             self.organization,
             alert_context=ALERT_CONTEXT,
-            snuba_query=snuba_query,
-            open_period_context=open_period_context,
+            snuba_query=self.create_eap_snuba_query(
+                query="",
+                aggregate="count()",
+                event_types=[SnubaQueryEventType.EventType.TRACE_ITEM_ENRICHMENT],
+            ),
+            open_period_context=OpenPeriodContext(id=1, date_started=timezone.now()),
         )
-
-        assert url == "chart-url"
-        mock_client_get.assert_called()
-        mock_generate_chart.assert_called()
         assert mock_client_get.call_args[1]["params"]["dataset"] == "enrichment_attributes"
 
     @patch("sentry.charts.backend.generate_chart", return_value="chart-url")

@@ -440,15 +440,8 @@ class EntitySubscriptionTestCase(TestCase):
             },
         )
         assert isinstance(entity_subscription, PerformanceSpansEAPRpcEntitySubscription)
-
-        rpc_timeseries_request = entity_subscription.build_rpc_request(
-            "tags[sentry.enrichment.user_frustration,number]:>=0.8", [self.project.id], None
-        )
-
-        assert (
-            rpc_timeseries_request.meta.trace_item_type
-            == TraceItemType.TRACE_ITEM_TYPE_ENRICHMENT_ATTRIBUTES
-        )
+        request = entity_subscription.build_rpc_request("", [self.project.id], None)
+        assert request.meta.trace_item_type == TraceItemType.TRACE_ITEM_TYPE_ENRICHMENT_ATTRIBUTES
 
     def test_get_entity_subscription_for_eap_with_extrapolation_mode(self) -> None:
         aggregate = "count(span.duration)"

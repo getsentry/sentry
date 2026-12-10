@@ -218,9 +218,7 @@ class MetricIssueDetectorValidator(BaseDetectorTypeValidator):
                 and self.instance is None
                 and "classifier_id" not in attrs.get("config", {})
             ):
-                raise serializers.ValidationError(
-                    {"config": ["`classifierId` is required for classifier results."]}
-                )
+                raise serializers.ValidationError({"config": ["`classifierId` is required."]})
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         attrs = super().validate(attrs)
@@ -290,13 +288,9 @@ class MetricIssueDetectorValidator(BaseDetectorTypeValidator):
 
         if "classifier_id" in config:
             # Compared in Python because `config` is raw JSON, so the value can be of any type.
-            classifier_ids = TelemetryClassifier.objects.filter(
-                project_id=self.context["project"].id
-            ).values_list("id", flat=True)
-            if config["classifier_id"] not in list(classifier_ids):
-                raise serializers.ValidationError(
-                    {"config": ["`classifierId` must be a classifier in the monitor's project."]}
-                )
+            classifiers = TelemetryClassifier.objects.filter(project=self.context["project"])
+            if config["classifier_id"] not in classifiers.values_list("id", flat=True):
+                raise serializers.ValidationError({"config": ["Classifier not found in project."]})
 
     def _clean_config(self, config: dict[str, Any]) -> None:
         """

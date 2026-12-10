@@ -308,10 +308,7 @@ class PerformanceSpansEAPRpcEntitySubscription(BaseEntitySubscription):
             dataset_module = OurLogs
         elif is_trace_metric:
             dataset_module = TraceMetrics
-        elif (
-            self.event_types
-            and self.event_types[0] == SnubaQueryEventType.EventType.TRACE_ITEM_ENRICHMENT
-        ):
+        elif self.event_types == [SnubaQueryEventType.EventType.TRACE_ITEM_ENRICHMENT]:
             dataset_module = EnrichmentAttributes
         else:
             dataset_module = Spans

@@ -208,14 +208,10 @@ class SnubaQueryValidator(BaseDataSourceValidator[QuerySubscription]):
             )
 
         if (
-            not is_classifiers_enabled(
-                self.context["organization"], actor=self.context.get("user", None)
-            )
-            and SnubaQueryEventType.EventType.TRACE_ITEM_ENRICHMENT in validated
+            SnubaQueryEventType.EventType.TRACE_ITEM_ENRICHMENT in validated
+            and not is_classifiers_enabled(self.context["organization"], self.context.get("user"))
         ):
-            raise serializers.ValidationError(
-                "You do not have access to the classifier alerts feature."
-            )
+            raise serializers.ValidationError("You do not have access to classifier alerts.")
 
         return validated
 
