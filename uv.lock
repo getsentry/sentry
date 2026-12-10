@@ -2,10 +2,10 @@ version = 1
 revision = 5
 requires-python = ">=3.13"
 resolution-markers = [
-    "python_full_version < '3.14' and (sys_platform == 'darwin' or sys_platform == 'linux')",
+    "(python_full_version < '3.14' and sys_platform == 'darwin') or (python_full_version < '3.14' and sys_platform == 'linux')",
 ]
 supported-markers = [
-    "python_full_version < '3.14' and (sys_platform == 'darwin' or sys_platform == 'linux')",
+    "(python_full_version < '3.14' and sys_platform == 'darwin') or (python_full_version < '3.14' and sys_platform == 'linux')",
 ]
 
 [[package]]
@@ -1016,7 +1016,7 @@ source = { registry = "https://pypi.devinfra.sentry.io/simple" }
 dependencies = [
     { name = "filelock" },
     { name = "fsspec" },
-    { name = "hf-xet", marker = "platform_machine == 'amd64' or platform_machine == 'arm64' or platform_machine == 'x86_64' or (platform_machine == 'aarch64' and sys_platform == 'linux')" },
+    { name = "hf-xet", marker = "platform_machine == 'aarch64' or platform_machine == 'amd64' or platform_machine == 'arm64' or platform_machine == 'x86_64'" },
     { name = "packaging" },
     { name = "pyyaml" },
     { name = "requests" },
@@ -2444,7 +2444,7 @@ requires-dist = [
     { name = "sentry-protos", specifier = ">=0.137.0" },
     { name = "sentry-redis-tools", specifier = ">=0.5.0" },
     { name = "sentry-relay", specifier = ">=0.10.3" },
-    { name = "sentry-scm", specifier = ">=4.5.0" },
+    { name = "sentry-scm", specifier = ">=4.6.0" },
     { name = "sentry-sdk", extras = ["http2"], specifier = ">=3.1.0b3" },
     { name = "sentry-usage-accountant", specifier = ">=0.0.10" },
     { name = "sentry-viewercontext", specifier = ">=0.2.0" },
@@ -2647,7 +2647,7 @@ wheels = [
 
 [[package]]
 name = "sentry-scm"
-version = "4.5.0"
+version = "4.6.0"
 source = { registry = "https://pypi.devinfra.sentry.io/simple" }
 dependencies = [
     { name = "cryptography" },
@@ -2657,7 +2657,7 @@ dependencies = [
     { name = "urllib3" },
 ]
 wheels = [
-    { url = "https://pypi.devinfra.sentry.io/wheels/sentry_scm-4.5.0-py3-none-any.whl", hash = "sha256:df41963022d9bd35162fa0c3d6da6da1936e476a448c8ef801b65f69526d2535" },
+    { url = "https://pypi.devinfra.sentry.io/wheels/sentry_scm-4.6.0-py3-none-any.whl", hash = "sha256:125c1e14da450a8b79652e46f7cd3f412f4771ad4b4121778e78abd10362133b" },
 ]
 
 [[package]]
