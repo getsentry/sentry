@@ -1,5 +1,4 @@
 import {useEffect, useMemo, useRef} from 'react';
-import cloneDeep from 'lodash/cloneDeep';
 import trimStart from 'lodash/trimStart';
 
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
@@ -336,7 +335,7 @@ export function useGenericWidgetQueries<SeriesResponse, TableResponse>(
 }
 
 function cleanWidgetForRequest(widget: Widget): Widget {
-  const _widget = cloneDeep(widget);
+  const _widget = structuredClone(widget);
   _widget.queries.forEach(query => {
     query.aggregates = query.aggregates.filter(field => !!field && field !== 'equation|');
     query.columns = query.columns.filter(field => !!field && field !== 'equation|');
@@ -356,7 +355,7 @@ export function applyDashboardFiltersToWidget(
   let processedWidget = widget;
 
   if (dashboardFilters) {
-    const filtered = cloneDeep(widget);
+    const filtered = structuredClone(widget);
 
     filtered.queries.forEach(query => {
       const dashboardFilterConditions = dashboardFiltersToString(

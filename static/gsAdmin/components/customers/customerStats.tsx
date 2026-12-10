@@ -2,7 +2,6 @@ import {Fragment, memo, useCallback, useMemo, useRef} from 'react';
 import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {useQuery} from '@tanstack/react-query';
-import cloneDeep from 'lodash/cloneDeep';
 import startCase from 'lodash/startCase';
 import moment from 'moment-timezone';
 
@@ -197,7 +196,7 @@ export function populateChartData(
   series: Record<string, SeriesItem>
 ): SeriesItem[] {
   const {accepted, totalFiltered, totalDiscarded, totalDropped, overQuota} =
-    cloneDeep(series);
+    structuredClone(series);
 
   const outcomeMapping: Record<string, SeriesItem | undefined> = {
     accepted,
