@@ -195,46 +195,19 @@ jobs:
   # failed build shows as failed instead of leaving the last result up. A run
   # cancelled by a newer push writes nothing, since the newer run will
   api-breaking-comment:
-    name: Comment removed response fields (report-only)
     needs: [build, api-breaking]
-    if: ${{ !cancelled() && github.event.pull_request.head.repo.full_name == github.repository }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    if: ${{ !cancelled() }}
     permissions:
       contents: read
       pull-requests: write # used to comment the removed response fields
-    steps:
-      - uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 # v4.1.7
-        with:
-          sparse-checkout: .github/workflows/scripts
-          persist-credentials: false
-
-      # skipped when nothing was diffed and the missing file reads as no findings.
-      # The result too, since a failed upload still leaves the diff's outcome success
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        if: needs.api-breaking.result == 'success' && needs.api-breaking.outputs.outcome == 'success'
-        with:
-          name: ${{ env.SCHEMA_DIFF_ARTIFACT }}
-          path: .artifacts
-
-      - name: Comment removed response fields
-        # report-only, so a GitHub API error doesn't turn the check red
-        continue-on-error: true
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        env:
-          # a build that fails before its paths filter runs leaves `api_docs`
-          # empty, which would otherwise read as nothing to diff
-          CHECK_FAILED: ${{ needs.build.result == 'failure' || needs.api-breaking.result == 'failure' || needs.api-breaking.outputs.outcome == 'failure' }}
-        with:
-          script: |
-            const {syncNewApiFindingsComment} = await import(
-              `${process.env.GITHUB_WORKSPACE}/.github/workflows/scripts/new-api-findings-comment.ts`
-            );
-            await syncNewApiFindingsComment({
-              github,
-              context,
-              core,
-              tool: 'schema-diff',
-              findingsPath: process.env.SCHEMA_DIFF_FINDINGS,
-              checkFailed: process.env.CHECK_FAILED === 'true',
-            });
+    uses: $/.github/workflows/api-findings-comment.yml
+    with:
+      tool: schema-diff
+      # skipped when nothing was diffed, and the result too, since a failed
+      # upload still leaves the diff's outcome success. The env context isn't
+      # available here, so these repeat SCHEMA_DIFF_ARTIFACT and SCHEMA_DIFF_FINDINGS
+      artifact: ${{ needs.api-breaking.result == 'success' && needs.api-breaking.outputs.outcome == 'success' && 'schema-diff-findings' || '' }}
+      findings-file: schema-diff-findings.json
+      # a build that fails before its paths filter runs leaves `api_docs`
+      # empty, which would otherwise read as nothing to diff
+      check-failed: ${{ needs.build.result == 'failure' || needs.api-breaking.result == 'failure' || needs.api-breaking.outputs.outcome == 'failure' }}
