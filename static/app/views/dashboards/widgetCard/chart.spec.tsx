@@ -159,6 +159,37 @@ describe('WidgetCardChart', () => {
       expect(screen.getByText('(no value)')).toBeInTheDocument();
     });
 
+    it('renders a placeholder when an equation has a null value', () => {
+      const widget = WidgetFixture({
+        displayType: DisplayType.BIG_NUMBER,
+        queries: [
+          WidgetQueryFixture({
+            columns: [],
+            aggregates: ['equation|count() / count()'],
+            fields: ['equation|count() / count()'],
+          }),
+        ],
+      });
+
+      render(
+        <WidgetCardChart
+          widget={widget}
+          tableResults={[
+            {
+              title: '',
+              data: [{id: '1', 'equation|count() / count()': null}],
+              meta: {fields: {'equation|count() / count()': 'number'}},
+            },
+          ]}
+          loading={false}
+          selection={PageFiltersFixture()}
+        />,
+        {organization}
+      );
+
+      expect(screen.getByText('—')).toBeInTheDocument();
+    });
+
     it('renders a placeholder when an apdex aggregate has a null value', () => {
       const widget = WidgetFixture({
         displayType: DisplayType.BIG_NUMBER,

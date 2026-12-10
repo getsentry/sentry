@@ -22,6 +22,7 @@ import type {RenderFunctionBaggage} from 'sentry/utils/discover/fieldRenderers';
 import type {DataUnit, Sort} from 'sentry/utils/discover/fields';
 import {
   isAggregateField,
+  isEquation,
   parseFunction,
   prettifyParsedFunction,
   stripDerivedMetricsPrefix,
@@ -374,6 +375,7 @@ function BigNumberComponent({
     const isEmptyNumeric =
       !defined(rawValue) &&
       widget.widgetType !== WidgetType.RELEASE &&
+      !isEquation(selectedField) &&
       fieldType !== 'score' &&
       !SCORE_AGGREGATE_PATTERN.test(selectedField) &&
       isAPlottableTimeSeriesValueType(fieldType);
