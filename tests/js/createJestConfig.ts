@@ -249,6 +249,7 @@ const ESM_NODE_MODULES = [
   'marked',
   '@sentry\\+sqlish',
   '@tanstack\\+(?:react-)?hotkeys@',
+  'tsrs@',
 ];
 
 const sentryConfig = {

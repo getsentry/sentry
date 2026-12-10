@@ -105,7 +105,7 @@ from collections.abc import Generator, Sequence
 from hashlib import blake2b
 from typing import Any, cast
 
-import orjson
+import meteorjson as orjson
 import zstandard
 from django.conf import settings
 from django.utils.functional import cached_property

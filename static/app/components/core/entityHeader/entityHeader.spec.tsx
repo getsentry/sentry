@@ -18,12 +18,16 @@ import {DateTimeProvider} from '@sentry/scraps/dateTime';
 import type {
   EntityHeaderMetadataItemProps,
   EntityHeaderMetadataListEntry,
+  EntityHeaderPeopleProps,
   EntityHeaderProps,
   EntityHeaderStatProps,
 } from '@sentry/scraps/entityHeader';
 import {EntityHeader} from '@sentry/scraps/entityHeader';
 import {ContainerQueryContext} from '@sentry/scraps/layout';
+import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
+
+import type {AvatarUser} from 'sentry/types/user';
 
 describe('EntityHeader', () => {
   describe('title', () => {
@@ -1016,6 +1020,256 @@ describe('EntityHeader', () => {
 
       expect(screen.queryByTestId('loading-placeholder')).not.toBeInTheDocument();
       expect(screen.queryByText(/Viewed by/)).not.toBeInTheDocument();
+    });
+
+    it('reads each description after its name', () => {
+      render(
+        <EntityHeader
+          title={{type: 'text', label: 'Replay user', value: 'Session'}}
+          people={{
+            users: [
+              UserFixture({id: '1', name: 'Alice'}),
+              UserFixture({id: '2', name: 'Bob'}),
+            ],
+            label: 'Viewed by',
+            getUserStatus: user =>
+              user.id === '1'
+                ? {description: 'viewing now'}
+                : {variant: 'muted', description: 'viewed 2 hours ago'},
+          }}
+        />
+      );
+
+      // Muted avatars must not carry meaning on their own, so the difference is
+      // read out as text.
+      expect(
+        screen.getByText('Viewed by: Alice (viewing now), Bob (viewed 2 hours ago)')
+      ).toBeInTheDocument();
+    });
+
+    it('reads out the people who are not loaded', () => {
+      const users = [
+        UserFixture({id: '1', name: 'Alice'}),
+        UserFixture({id: '2', name: 'Bob'}),
+      ];
+
+      const {rerender} = render(
+        <EntityHeader
+          title={{type: 'text', label: 'Replay user', value: 'Session'}}
+          people={{users, label: 'Viewed by', total: 5}}
+        />
+      );
+
+      expect(screen.getByText('Viewed by: Alice, Bob, and 3 others')).toBeInTheDocument();
+
+      rerender(
+        <EntityHeader
+          title={{type: 'text', label: 'Replay user', value: 'Session'}}
+          people={{users, label: 'Viewed by', total: 3}}
+        />
+      );
+
+      expect(screen.getByText('Viewed by: Alice, Bob, and 1 other')).toBeInTheDocument();
+    });
+
+    it('reads no extra count when total equals the loaded people', () => {
+      render(
+        <EntityHeader
+          title={{type: 'text', label: 'Replay user', value: 'Session'}}
+          people={{
+            users: [
+              UserFixture({id: '1', name: 'Alice'}),
+              UserFixture({id: '2', name: 'Bob'}),
+            ],
+            label: 'Viewed by',
+            total: 2,
+          }}
+        />
+      );
+
+      expect(screen.getByText('Viewed by: Alice, Bob')).toBeInTheDocument();
+    });
+
+    it('counts the people who are not loaded in the overflow chip', () => {
+      render(
+        <EntityHeader
+          title={{type: 'text', label: 'Replay user', value: 'Session'}}
+          people={{
+            users: [
+              UserFixture({id: '1', name: 'Alice'}),
+              UserFixture({id: '2', name: 'Bob'}),
+              UserFixture({id: '3', name: 'Carol'}),
+            ],
+            label: 'Viewed by',
+            maxVisibleAvatars: 2,
+            total: 10,
+          }}
+        />
+      );
+
+      expect(screen.getByText('+8')).toBeInTheDocument();
+    });
+
+    it('asks for the status of each person it names and draws', () => {
+      const users = [
+        UserFixture({id: '1', name: 'Alice'}),
+        UserFixture({id: '2', name: 'Bob'}),
+      ];
+      const getUserStatus = jest.fn(() => ({
+        variant: 'muted' as const,
+        description: 'viewed earlier',
+      }));
+
+      render(
+        <EntityHeader
+          title={{type: 'text', label: 'Replay user', value: 'Session'}}
+          people={{users, label: 'Viewed by', getUserStatus}}
+        />
+      );
+
+      expect(getUserStatus).toHaveBeenCalledWith(users[0]);
+      expect(getUserStatus).toHaveBeenCalledWith(users[1]);
+    });
+
+    it('hands the callbacks the very user objects it was given', () => {
+      const users = [
+        UserFixture({id: '1', name: 'Alice'}),
+        UserFixture({id: '2', name: 'Bob'}),
+      ];
+      const getUserStatus = jest.fn((_user: AvatarUser) => ({
+        description: 'viewing now',
+      }));
+      const renderTooltip = jest.fn((_user: AvatarUser) => (
+        <Tooltip.Row>Row</Tooltip.Row>
+      ));
+
+      render(
+        <EntityHeader
+          title={{type: 'text', label: 'Replay user', value: 'Session'}}
+          people={{users, label: 'Viewed by', getUserStatus, renderTooltip}}
+        />
+      );
+
+      for (const mock of [getUserStatus, renderTooltip]) {
+        const received = mock.mock.calls.map(([user]) => user);
+        expect(new Set(received.map(user => user.id))).toEqual(new Set(['1', '2']));
+        for (const user of received) {
+          expect(user).toBe(user.id === '1' ? users[0] : users[1]);
+        }
+      }
+    });
+
+    // Type-only: typecheck is the assertion.
+    it('needs a description before a person can be muted', () => {
+      type Status = NonNullable<
+        ReturnType<NonNullable<EntityHeaderPeopleProps['getUserStatus']>>
+      >;
+      expectTypeOf<{description: string; variant: 'muted'}>().toExtend<Status>();
+      expectTypeOf<{description: string}>().toExtend<Status>();
+      expectTypeOf<{variant: 'default'}>().toExtend<Status>();
+      // A fade alone says nothing to a screen reader.
+      // @ts-expect-error a muted person needs a description
+      expectTypeOf<{variant: 'muted'}>().toExtend<Status>();
+    });
+
+    it('shows a description under the name in the default tooltip', async () => {
+      render(
+        <EntityHeader
+          title={{type: 'text', label: 'Replay user', value: 'Session'}}
+          people={{
+            users: [UserFixture({id: '1', name: 'Alice', email: 'alice@example.com'})],
+            label: 'Viewed by',
+            getUserStatus: () => ({description: 'viewing now'}),
+          }}
+        />
+      );
+
+      // What a screen reader hears after the name is what a mouse user sees.
+      await userEvent.hover(screen.getByTestId('letter_avatar-avatar'));
+      expect(await screen.findByText('viewing now')).toBeInTheDocument();
+      expect(screen.getByText('Viewed by')).toBeInTheDocument();
+      expect(screen.getByText('Alice (alice@example.com)')).toBeInTheDocument();
+    });
+
+    it('lets a custom tooltip compose its own header and rows', async () => {
+      render(
+        <EntityHeader
+          title={{type: 'text', label: 'Replay user', value: 'Session'}}
+          people={{
+            users: [UserFixture({id: '1', name: 'Alice', email: 'alice@example.com'})],
+            label: 'Viewed by',
+            getUserStatus: () => ({description: 'viewed 2 hours ago'}),
+            renderTooltip: user => (
+              <Fragment>
+                <Tooltip.Header trailingItems={<Text size="sm">2h</Text>}>
+                  Viewer
+                </Tooltip.Header>
+                <Tooltip.Grid>
+                  <Tooltip.Row>
+                    <Text size="sm">{`${user.name} viewed a moment ago`}</Text>
+                  </Tooltip.Row>
+                </Tooltip.Grid>
+              </Fragment>
+            ),
+          }}
+        />
+      );
+
+      await userEvent.hover(screen.getByTestId('letter_avatar-avatar'));
+      expect(await screen.findByText('Alice viewed a moment ago')).toBeInTheDocument();
+      expect(screen.getByText('Viewer')).toBeInTheDocument();
+      expect(screen.getByText('2h')).toBeInTheDocument();
+      expect(screen.queryByText('Viewed by')).not.toBeInTheDocument();
+      expect(screen.queryByText('Alice (alice@example.com)')).not.toBeInTheDocument();
+      expect(screen.queryByText('viewed 2 hours ago')).not.toBeInTheDocument();
+    });
+
+    it('passes tooltip options through to the people tooltips', () => {
+      render(
+        <EntityHeader
+          title={{type: 'text', label: 'Replay user', value: 'Session'}}
+          people={{
+            users: [UserFixture({id: '1', name: 'Alice', email: 'alice@example.com'})],
+            label: 'Viewed by',
+            tooltipOptions: {forceVisible: true},
+          }}
+        />
+      );
+
+      // Shown without a hover, so the option reached the avatar's tooltip.
+      expect(screen.getByText('Alice (alice@example.com)')).toBeInTheDocument();
+    });
+
+    it('replaces the whole tooltip, label header included, with a custom one', async () => {
+      render(
+        <EntityHeader
+          title={{type: 'text', label: 'Replay user', value: 'Session'}}
+          people={{
+            users: [UserFixture({id: '1', name: 'Alice', email: 'alice@example.com'})],
+            label: 'Viewed by',
+            renderTooltip: user => `${user.name}, viewing now`,
+          }}
+        />
+      );
+
+      // The caller owns the tooltip: no label header unless it renders one.
+      await userEvent.hover(screen.getByTestId('letter_avatar-avatar'));
+      expect(await screen.findByText('Alice, viewing now')).toBeInTheDocument();
+      expect(screen.queryByText('Viewed by')).not.toBeInTheDocument();
+      expect(screen.queryByText('Alice (alice@example.com)')).not.toBeInTheDocument();
+    });
+
+    it('renders nothing for people when only the total is known', () => {
+      render(
+        <EntityHeader
+          title={{type: 'text', label: 'Replay user', value: 'Session'}}
+          people={{users: [], label: 'Viewed by', total: 4}}
+          stats={{label: 'Replay stats', items: [{label: 'Errors', value: 2}]}}
+        />
+      );
+
+      expect(screen.queryByText(/Viewed by/)).not.toBeInTheDocument();
+      expect(screen.queryByTestId('avatarList-collapsedavatars')).not.toBeInTheDocument();
     });
 
     it('names a metadata link from its key and its value', () => {

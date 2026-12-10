@@ -16,7 +16,7 @@ from sentry.workflow_engine.models import Detector
 from sentry.workflow_engine.types import DetectorId
 
 if TYPE_CHECKING:
-    from sentry.investigations.services.orchestration import AnomalyInput
+    from sentry.investigations.services.anomaly import AnomalyInput
 
 logger = logging.getLogger(__name__)
 
@@ -70,7 +70,7 @@ def create_detector_investigation(
 
     A rejected service account can't succeed on retry and is skipped.
     """
-    from sentry.investigations.services import start_detector_investigation_workflow
+    from sentry.investigations.services.anomaly import start_detector_investigation_workflow
     from sentry.notebooks.services.notebooks import NotebookValidationError
 
     detector = Detector.objects.select_related("project__organization").get_or_none(

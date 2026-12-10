@@ -106,7 +106,7 @@ export function Avatar({
 // sensible default.
 const AvatarContainer = styled('span')<BaseAvatarStyleProps>`
   flex-shrink: 0;
-  border-radius: ${p => (p.round ? '50%' : '3px')};
+  border-radius: ${p => (p.round ? '50%' : p.theme.radius['2xs'])};
   border: ${p =>
     p.suggested ? `1px dashed ${p.theme.tokens.border.neutral.vibrant}` : 'none'};
   background-color: ${p => (p.suggested ? p.theme.tokens.background.primary : 'none')};

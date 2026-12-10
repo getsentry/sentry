@@ -39,6 +39,7 @@ from sentry.snuba.dataset import Dataset
 from sentry.snuba.models import SnubaQuery
 from sentry.snuba.subscriptions import create_snuba_query, create_snuba_subscription
 from sentry.testutils.cases import TestCase
+from sentry.testutils.helpers.datetime import freeze_time
 from sentry.testutils.outbox import outbox_runner
 from sentry.testutils.silo import cell_silo_test
 from sentry.viewer_context import ActorId, ActorType
@@ -52,6 +53,9 @@ class BreachedMetricInvestigationTestCase(TestCase):
 
     def setUp(self) -> None:
         super().setUp()
+        # The source's chart window ends at the current time, so a rebuilt source only
+        # matches the started one when both are built at the same instant.
+        self.enterContext(freeze_time())
         self.enterContext(self.feature("organizations:investigations"))
         group = self.create_group(project=self.project, type=MetricIssue.type_id)
         open_period = GroupOpenPeriod.objects.get(group=group, date_ended__isnull=True)

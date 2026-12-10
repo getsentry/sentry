@@ -10,11 +10,8 @@ import {useSizeContext} from '@sentry/scraps/sizeContext';
 import {Tooltip} from '@sentry/scraps/tooltip';
 import {useClickTracking} from '@sentry/scraps/trackingContext';
 
-import {
-  DO_NOT_USE_BUTTON_ICON_SIZES as BUTTON_ICON_SIZES,
-  DO_NOT_USE_getButtonStyles as getButtonStyles,
-} from './styles';
-import type {ButtonSize, DO_NOT_USE_LinkButtonProps as LinkButtonProps} from './types';
+import {BUTTON_ICON_SIZES, getButtonStyles} from './styles';
+import type {ButtonSize, LinkButtonProps} from './types';
 import {useButtonFunctionality} from './useButtonFunctionality';
 
 export type {LinkButtonProps};

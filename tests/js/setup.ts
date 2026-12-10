@@ -199,7 +199,6 @@ jest.mock('@sentry/react', function sentryReact() {
     getClient: jest.spyOn(SentryReact, 'getClient'),
     getCurrentScope: jest.spyOn(SentryReact, 'getCurrentScope'),
     withScope: jest.spyOn(SentryReact, 'withScope'),
-    withProfiler: SentryReact.withProfiler,
     metrics: {
       count: jest.fn(),
       increment: jest.fn(),

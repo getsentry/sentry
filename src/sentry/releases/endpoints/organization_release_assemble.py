@@ -1,7 +1,7 @@
 from typing import NotRequired, TypedDict
 
 import jsonschema
-import orjson
+import meteorjson as orjson
 from drf_spectacular.utils import extend_schema
 from rest_framework import serializers
 from rest_framework.request import Request
