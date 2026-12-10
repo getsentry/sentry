@@ -250,7 +250,10 @@ def apply_unmerge_batch(operation: IssueUnmergeOperation, token: UUID) -> bool:
         with advance() as locked:
             if locked.destination_group_id is not None:
                 raise StaleOperationBatch(operation.id)
-            # Fingerprint ownership may have changed since the request was accepted.
+            # Two unmerges must take turns checking which fingerprints will stay on the source.
+            Group.objects.select_for_update(no_key=True).values_list("id", flat=True).get(
+                project_id=project_id, id=source.id
+            )
             if (
                 not GroupHash.objects.filter(
                     project_id=project_id, group_id=source.id, state=GroupHash.State.UNLOCKED

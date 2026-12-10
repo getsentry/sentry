@@ -6,6 +6,7 @@ import itertools
 import logging
 import uuid
 from collections.abc import Callable, Iterable, Mapping, Sequence
+from contextlib import closing
 from datetime import datetime, timedelta
 from types import SimpleNamespace
 from typing import Any
@@ -13,6 +14,7 @@ from unittest import mock
 from unittest.mock import patch
 
 import pytest
+from django.db import OperationalError, connections, router
 from django.utils import timezone
 
 from sentry import eventstream, nodestore, release_health, tsdb
@@ -55,7 +57,7 @@ from sentry.tasks.unmerge import (
     unmerge,
 )
 from sentry.taskworker.selfchain_idempotency import mark_spawned
-from sentry.testutils.cases import SnubaTestCase, TestCase
+from sentry.testutils.cases import SnubaTestCase, TestCase, TransactionTestCase
 from sentry.testutils.helpers.datetime import before_now, freeze_time
 from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.outbox import outbox_runner
@@ -1515,6 +1517,47 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
         repair_denormalizations(get_caches(), project, [group_event])
 
         mock_similarity.record.assert_called_once_with(project, [group_event])
+
+
+class ConcurrentUnmergeTest(TransactionTestCase, SnubaTestCase):
+    def test_two_unmerges_cannot_take_the_last_two_hashes(self) -> None:
+        event = self.store_event(data={"message": "selected"}, project_id=self.project.id)
+        source = event.group
+        assert source is not None
+        selected = GroupHash.objects.get(project=self.project, group=source)
+        other = GroupHash.objects.create(project=self.project, group=source, hash="f" * 32)
+        operation = self.create_issue_unmerge_operation(source.id, [selected.hash])
+        db = router.db_for_write(Group)
+
+        # Hold the other unmerge's source and fingerprint locks until its transaction commits.
+        with closing(connections[db].copy()) as first:
+            first.set_autocommit(False)
+            with first.cursor() as cursor:
+                cursor.execute(
+                    "SELECT id FROM sentry_groupedmessage WHERE id = %s FOR NO KEY UPDATE",
+                    [source.id],
+                )
+                cursor.execute(
+                    "UPDATE sentry_grouphash SET state = %s WHERE id = %s",
+                    [GroupHash.State.LOCKED_IN_MIGRATION, other.id],
+                )
+            with connections[db].cursor() as cursor:
+                cursor.execute("SET lock_timeout = '250ms'")
+                try:
+                    with pytest.raises(OperationalError, match="lock timeout"):
+                        run_unmerge_operation(self.project.id, operation.id)
+                finally:
+                    cursor.execute("RESET lock_timeout")
+            first.commit()
+
+        operation.refresh_from_db()
+        run_unmerge_operation(self.project.id, operation.id, str(operation.worker_token))
+        operation.refresh_from_db()
+        selected.refresh_from_db()
+        assert operation.status == OperationStatus.NEEDS_ATTENTION
+        assert operation.destination_group_id is None
+        assert selected.group_id == source.id
+        assert selected.state == GroupHash.State.UNLOCKED
 
 
 class StartUnmergeTest(TestCase):
