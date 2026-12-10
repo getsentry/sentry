@@ -121,7 +121,7 @@ def test_unreadable_shapes_load_as_missing() -> None:
     client().set("anomaly-detection:{1}:shape:v1:2025-10-08", b"corrupt")
     with mock.patch.object(shapes, "metrics") as metrics:
         assert load(1, DAY0) is None
-    metrics.incr.assert_called_once_with("anomaly_detection.shapes.unreadable")
+    metrics.incr.assert_called_once_with("anomaly_detection.shapes.unreadable", sample_rate=1.0)
 
 
 class BuildShapesTest(TestCase):

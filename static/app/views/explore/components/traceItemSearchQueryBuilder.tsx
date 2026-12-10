@@ -14,6 +14,7 @@ import type {FieldDefinitionGetter} from 'sentry/components/searchQueryBuilder/t
 import {stripArrayMembershipOperator} from 'sentry/components/searchSyntax/utils';
 import {t, tct} from 'sentry/locale';
 import {SavedSearchType, type TagCollection} from 'sentry/types/group';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import type {AggregationKey} from 'sentry/utils/fields';
 import {
   ATTRIBUTE_SEARCH_SECONDARY_ALIASES,
@@ -26,7 +27,6 @@ import {useGetTraceItemAttributeTagKeys} from 'sentry/views/explore/hooks/useGet
 import {useGetTraceItemAttributeValues} from 'sentry/views/explore/hooks/useGetTraceItemAttributeValues';
 import {LOGS_FILTER_KEY_SECTIONS} from 'sentry/views/explore/logs/constants';
 import {TRACEMETRICS_FILTER_KEY_SECTIONS} from 'sentry/views/explore/metrics/constants';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 import {SPANS_FILTER_KEY_SECTIONS} from 'sentry/views/insights/constants';
 
 export type TraceItemSearchQueryBuilderProps = {

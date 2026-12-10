@@ -220,6 +220,7 @@ def result_transformer(
 # implementations are meant to agree belong here; a fixture naming anything else has to
 # either be given a mapping or be listed in `shared_tests_skipped`.
 SHARED_CONFIG_OPTIONS = {
+    "allowCrossAttribute": "allow_cross_attribute",
     "allowRegex": "allow_regex",
 }
 

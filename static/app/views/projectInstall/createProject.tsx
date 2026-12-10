@@ -32,6 +32,12 @@ import type {OnboardingSelectedSDK} from 'sentry/types/onboarding';
 import type {Team} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import {trackAnalytics} from 'sentry/utils/analytics';
+import {
+  buildNotificationSelection,
+  MultipleCheckboxOptions,
+  type IntegrationChannel,
+  type NotificationSelection,
+} from 'sentry/utils/integrations/messagingIntegrationTypes';
 import {isDisabledGamingPlatform} from 'sentry/utils/platform';
 import {useDetailedProject} from 'sentry/utils/project/useDetailedProject';
 import {useRouteAnalyticsEventNames} from 'sentry/utils/routeAnalytics/useRouteAnalyticsEventNames';
@@ -39,13 +45,13 @@ import {useRouteAnalyticsParams} from 'sentry/utils/routeAnalytics/useRouteAnaly
 import {slugify} from 'sentry/utils/slugify';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
+import {makeProjectsPathname} from 'sentry/utils/url/projectPathnames';
 import {useCanCreateProject} from 'sentry/utils/useCanCreateProject';
 import {useLocalStorageState} from 'sentry/utils/useLocalStorageState';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useTeams} from 'sentry/utils/useTeams';
 import {TopBar} from 'sentry/views/navigation/topBar';
-import {makeProjectsPathname} from 'sentry/views/projects/pathname';
 
 import {FROM_PROJECT_CREATION_STATE} from './gettingStartedLocationState';
 import {useCreateNotificationAction} from './issueAlertNotificationOptions';
@@ -56,12 +62,6 @@ import {
   IssueAlertOptions,
   RuleAction,
 } from './issueAlertOptions';
-import {
-  buildNotificationSelection,
-  MultipleCheckboxOptions,
-  type IntegrationChannel,
-  type NotificationSelection,
-} from './messagingIntegrationTypes';
 import {useProjectCreationPageOrigin} from './projectCreationOrigin';
 import {validateChannelQueryOptions} from './useValidateChannel';
 

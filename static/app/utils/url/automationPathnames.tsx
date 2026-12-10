@@ -1,4 +1,4 @@
-import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
+import {normalizeUrl} from './normalizeUrl';
 
 export const makeAutomationBasePathname = (orgSlug: string) => {
   return normalizeUrl(`/organizations/${orgSlug}/monitors/alerts/`);

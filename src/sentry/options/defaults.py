@@ -810,9 +810,11 @@ register(
     default=15,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
-# The models Seer chat offers, as {alias, label, efforts, default_effort}. A model goes here
-# only after Seer accepts its alias. sentry-options-automator sets the list, and without one
-# nobody picks the chat model. src/sentry/seer/agent/model_selection.py reads and checks it.
+# The models Seer chat offers, as {alias, label, efforts, default_effort, replaces}. A model
+# goes here only after Seer accepts its alias. `replaces` lists the retired aliases a model
+# takes over, including the ones a retired model took over, because we don't chain them.
+# sentry-options-automator sets the list, and without one nobody picks the chat model.
+# src/sentry/seer/agent/model_selection.py reads and checks it.
 register(
     "seer.chat.models",
     type=Sequence,
@@ -937,6 +939,16 @@ register(
     type=Sequence,
     default=[],
     flags=FLAG_ALLOW_EMPTY | FLAG_AUTOMATOR_MODIFIABLE,
+)
+# Drops every Forge issue-updated event with a 202, before the invocation token is checked.
+# Unlike the shed-inbound killswitch, it leaves the Connect webhook alone. Integrations that
+# take Forge events get no inbound sync while it's on: listed ones (unlist them first) and
+# Forge-only ones, which have no Connect webhook to fall back to.
+register(
+    "jira.forge.issue-events-dropped",
+    type=Bool,
+    default=False,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 
 # MsTeams Integration
@@ -4289,6 +4301,36 @@ register(
     "secret-scanning.github.enable-signature-verification",
     type=Bool,
     default=True,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+
+# Secret-scanning partners. Each partner's endpoint stays off until its option is set.
+register(
+    "secret-scanning.partners.truffle.enabled",
+    type=Bool,
+    default=False,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+# While set, partner findings are checked but no token is revoked. Findings stay
+# pending, and the sweeper revokes them once this is turned off.
+register(
+    "secret-scanning.partners.dry-run",
+    type=Bool,
+    default=True,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+# Signed partner requests accepted per minute, across all partners.
+register(
+    "secret-scanning.partners.requests-per-minute",
+    type=Int,
+    default=600,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+# Unresolved findings older than this many days show up in the daily deadline report.
+register(
+    "secret-scanning.partners.deadline-report-days",
+    type=Int,
+    default=7,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 

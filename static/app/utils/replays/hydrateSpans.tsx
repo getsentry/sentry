@@ -1,8 +1,8 @@
 import * as Sentry from '@sentry/react';
 import invariant from 'invariant';
 
+import type {HydratedReplayRecord} from 'sentry/types/replay';
 import {isValidDate} from 'sentry/utils/date/isValidDate';
-import type {HydratedReplayRecord} from 'sentry/views/explore/replays/types';
 
 import type {RawSpanFrame, SpanFrame} from './types';
 import {isMemoryFrame, isSpanFrame} from './types';

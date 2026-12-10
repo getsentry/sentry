@@ -322,9 +322,6 @@
   "components/events/meta/annotatedText/annotatedTextErrors.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
-  "components/events/ourlogs/ourlogsSection.tsx": {
-    "@sentry/scraps/no-manual-table": {"count": 1}
-  },
   "components/events/rrwebReplayer/baseRRWebReplayer.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 13},
     "@sentry/scraps/no-legacy-colors": {"count": 1},
@@ -2149,7 +2146,7 @@
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
   "views/insights/browser/webVitals/utils/performanceScoreColors.tsx": {
-    "@sentry/scraps/no-legacy-colors": {"count": 4}
+    "@sentry/scraps/no-legacy-colors": {"count": 3}
   },
   "views/insights/common/components/chartPanel.tsx": {
     "@sentry/scraps/no-raw-values": {"count": 2},
@@ -2348,6 +2345,9 @@
   },
   "views/issueDetails/groupEventDetails/groupEventDetailsLoading.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 1}
+  },
+  "views/issueDetails/groupEventDetails/ourlogs/ourlogsSection.tsx": {
+    "@sentry/scraps/no-manual-table": {"count": 1}
   },
   "views/issueDetails/groupRelatedIssues/index.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 1},
