@@ -314,7 +314,6 @@ def test_project_config_custom_inbound_filters_v2(
                                 "feedback",
                                 "transaction",
                                 "event",
-                                "replay",
                                 "session",
                                 "profile",
                                 "span",

@@ -202,7 +202,7 @@ class CustomInboundFilterConditionSerializer(serializers.Serializer[CustomInboun
             "The field the condition matches against. Every `dataType` accepts `release`, "
             "`environment`, `ip_address`, `browser_name` and `browser_version`. In addition, `error` accepts `error_type`, `error_message` and "
             "`geo_country_code`, `log` accepts `log_message`, and `metric` accepts "
-            "`metric_name`. `span` and `all` accept no other types."
+            "`metric_name`. `replay`, `span` and `all` accept no other types."
         ),
     )
     # A row stored before operators existed carries none, and DRF cannot read a required
