@@ -60,6 +60,10 @@ class ApiGrant(Model):
     # Reference: https://datatracker.ietf.org/doc/html/rfc7636
     code_challenge = models.CharField(max_length=128, null=True)
     code_challenge_method = models.CharField(max_length=10, null=True)
+    # Set when the approver chose to authorize a service account instead of themselves.
+    service_account_id = HybridCloudForeignKey(
+        "service_accounts.ServiceAccount", null=True, on_delete="CASCADE"
+    )
 
     class Meta:
         app_label = "sentry"
