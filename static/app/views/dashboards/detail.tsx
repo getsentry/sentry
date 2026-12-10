@@ -58,6 +58,7 @@ import {
   isDashboardQueryPriority,
   SavedDashboardQueryPriorityProvider,
 } from './hooks/useDashboardQueryPriority';
+import {enforceLayoutMinHeight} from './utils/enforceLayoutMinHeight';
 import {WidgetQueryQueueProvider} from './utils/widgetQueryQueue';
 import {WidgetBuilderV2} from './widgetBuilder/components/newWidgetBuilder';
 import {
@@ -80,8 +81,6 @@ import {
   assignDefaultLayout,
   assignTempId,
   calculateColumnDepths,
-  enforceWidgetHeightValues,
-  generateWidgetsAfterCompaction,
   getDashboardLayout,
   getDefaultWidgetHeight,
 } from './layoutUtils';
@@ -734,9 +733,7 @@ class DashboardDetail extends Component<Props, State> {
     const nextWidgets = defined(index)
       ? [
           ...currentDashboard.widgets.slice(0, index),
-          displayTypeHeightChanged
-            ? enforceWidgetHeightValues(mergedWidget)
-            : mergedWidget,
+          mergedWidget,
           ...currentDashboard.widgets.slice(index + 1),
         ]
       : [...currentDashboard.widgets, mergedWidget];
@@ -745,9 +742,7 @@ class DashboardDetail extends Component<Props, State> {
     // This sets the layout for the request, as well as the optimistic
     // update on save
     const newWidgets = assignDefaultLayout(
-      displayTypeHeightChanged
-        ? generateWidgetsAfterCompaction(nextWidgets)
-        : nextWidgets,
+      displayTypeHeightChanged ? enforceLayoutMinHeight(nextWidgets) : nextWidgets,
       calculateColumnDepths(getDashboardLayout(currentDashboard.widgets))
     );
 
@@ -1039,7 +1034,7 @@ class DashboardDetail extends Component<Props, State> {
         const dashboard = cloneDashboard(state.modifiedDashboard ?? this.props.dashboard);
         const updatedDashboard = {
           ...dashboard,
-          widgets,
+          widgets: enforceLayoutMinHeight(widgets),
           ...(title === undefined ? {} : {title}),
         };
         return {

@@ -46,7 +46,7 @@ describe('enforceLayoutMinHeight', () => {
     expect(result).toEqual([
       expect.objectContaining({
         id: 'expanded',
-        layout: expect.objectContaining({x: 0, y: 0, w: 2, h: 2, minH: 1}),
+        layout: expect.objectContaining({x: 0, y: 0, w: 2, h: 2, minH: 2}),
       }),
       expect.objectContaining({
         id: 'same-columns',
@@ -109,11 +109,11 @@ describe('enforceLayoutMinHeight', () => {
     expect(result).toEqual([
       expect.objectContaining({
         id: 'expanded-left',
-        layout: expect.objectContaining({x: 0, y: 0, w: 2, h: 2, minH: 1}),
+        layout: expect.objectContaining({x: 0, y: 0, w: 2, h: 2, minH: 2}),
       }),
       expect.objectContaining({
         id: 'expanded-right',
-        layout: expect.objectContaining({x: 2, y: 1, w: 2, h: 2, minH: 1}),
+        layout: expect.objectContaining({x: 2, y: 1, w: 2, h: 2, minH: 2}),
       }),
       expect.objectContaining({
         id: 'same-columns',
@@ -177,11 +177,11 @@ describe('enforceLayoutMinHeight', () => {
     expect(result).toEqual([
       expect.objectContaining({
         id: 'expanded-left',
-        layout: expect.objectContaining({x: 0, y: 0, w: 2, h: 2, minH: 1}),
+        layout: expect.objectContaining({x: 0, y: 0, w: 2, h: 2, minH: 2}),
       }),
       expect.objectContaining({
         id: 'expanded-right',
-        layout: expect.objectContaining({x: 1, y: 3, w: 2, h: 2, minH: 1}),
+        layout: expect.objectContaining({x: 1, y: 3, w: 2, h: 2, minH: 2}),
       }),
       expect.objectContaining({
         id: 'same-columns',
@@ -200,5 +200,21 @@ describe('enforceLayoutMinHeight', () => {
         layout: expect.objectContaining({x: 0, y: 6, w: 2, h: 1, minH: 1}),
       }),
     ]);
+  });
+
+  it('leaves the given widgets unchanged', () => {
+    const widgets = [
+      WidgetFixture({id: 'chart', layout: {x: 0, y: 0, w: 2, h: 1, minH: 1}}),
+      WidgetFixture({
+        id: 'below',
+        displayType: DisplayType.BIG_NUMBER,
+        layout: {x: 0, y: 1, w: 2, h: 1, minH: 1},
+      }),
+    ];
+    const original = structuredClone(widgets);
+
+    enforceLayoutMinHeight(widgets);
+
+    expect(widgets).toEqual(original);
   });
 });
