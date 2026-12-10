@@ -478,8 +478,7 @@ class EventManager:
         If an error event's nodestore write fails with `BigtableTransientError`, the error
         is raised as usual, and `persist_failure.state` holds what
         `resume_persist_error_event` needs to finish saving the event later. For a
-        transaction, `persist_failure.transaction_state` holds what
-        `resume_persist_transaction_event` needs.
+        transaction, it holds what `resume_persist_transaction_event` needs.
 
         We re-insert events with duplicate IDs into Snuba, which is responsible
         for deduplicating events. Since deduplication in Snuba is on the primary
@@ -675,13 +674,11 @@ class TransactionPersistRetryState(TypedDict):
 class PersistFailure:
     """
     Filled in when an event's nodestore write fails with `BigtableTransientError`. Nothing
-    after the write ran, so the event can be saved later from the state without being
-    prepared again: `state` for an error event, which was already assigned to a group,
-    and `transaction_state` for a transaction.
+    after the write ran, so the event can be saved later from `state` without being
+    prepared again. An error event's state includes the group it was assigned to.
     """
 
-    state: PersistRetryState | None = None
-    transaction_state: TransactionPersistRetryState | None = None
+    state: PersistRetryState | TransactionPersistRetryState | None = None
 
 
 def _persist_retry_state(job: Job, group_info: GroupInfo) -> PersistRetryState:
@@ -3148,10 +3145,10 @@ def _persist_transaction_events(
         _nodestore_save_many(jobs=jobs, app_feature="transactions")
     except BigtableTransientError:
         if persist_failure is not None:
-            # `EventManager.save` saves one transaction at a time.
-            [job] = jobs
-            persist_failure.transaction_state = _transaction_persist_retry_state(
-                job, skip_send_first_transaction
+            # Only `EventManager.save` passes `persist_failure`, and it saves one
+            # transaction at a time.
+            persist_failure.state = _transaction_persist_retry_state(
+                jobs[0], skip_send_first_transaction
             )
         raise
     _eventstream_insert_many(jobs)

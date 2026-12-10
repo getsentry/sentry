@@ -663,11 +663,11 @@ def _time_out_write(*args: Any, **kwargs: Any) -> None:
     raise BigtableTransientError("Timed out mutating row")
 
 
-def _task_state(retries_remaining: bool, taskname: str = RETRY_TASK_NAME) -> CurrentTaskState:
+def _task_state(retries_remaining: bool) -> CurrentTaskState:
     return CurrentTaskState(
         id="test",
         namespace="ingest.errors",
-        taskname=taskname,
+        taskname=RETRY_TASK_NAME,
         attempt=0,
         processing_deadline_duration=65,
         retries_remaining=retries_remaining,
@@ -781,9 +781,10 @@ def test_retry_persist_error_event_drops_queued_event_when_killswitched(
 
 @django_db_all
 @override_options({"store.save-event-error.persist-retry.rollout": 1.0})
+@mock.patch("sentry.tasks.store.current_task")
 @mock.patch("sentry.event_manager.eventstream.backend.insert")
 def test_retry_persist_error_event_retries_until_attempts_run_out(
-    mock_insert: MagicMock, default_project: Project
+    mock_insert: MagicMock, mock_current_task: MagicMock, default_project: Project
 ) -> None:
     cache_key = _store_error_event(default_project)
     write_timeouts = []
@@ -802,22 +803,14 @@ def test_retry_persist_error_event_retries_until_attempts_run_out(
         ]
 
         # Attempts remain: taskbroker runs the task again later, with the same arguments.
-        with (
-            mock.patch(
-                "sentry.tasks.store.current_task", return_value=_task_state(retries_remaining=True)
-            ),
-            pytest.raises(BigtableTransientError),
-        ):
+        mock_current_task.return_value = _task_state(retries_remaining=True)
+        with pytest.raises(BigtableTransientError):
             retry_persist_error_event(**queued_kwargs)
         assert event_processing_store.get(cache_key, unprocessed=True) is not None
 
         # The last attempt cleans up.
-        with (
-            mock.patch(
-                "sentry.tasks.store.current_task", return_value=_task_state(retries_remaining=False)
-            ),
-            pytest.raises(BigtableTransientError),
-        ):
+        mock_current_task.return_value = _task_state(retries_remaining=False)
+        with pytest.raises(BigtableTransientError):
             retry_persist_error_event(**queued_kwargs)
 
     assert write_timeouts == [
@@ -932,9 +925,10 @@ def test_retry_persist_transaction_event_drops_queued_transaction_when_killswitc
 
 @django_db_all
 @override_options({"store.save-event-transaction.persist-retry.rollout": 1.0})
+@mock.patch("sentry.tasks.store.current_task")
 @mock.patch("sentry.event_manager.eventstream.backend.insert")
 def test_retry_persist_transaction_event_retries_until_attempts_run_out(
-    mock_insert: MagicMock, default_project: Project
+    mock_insert: MagicMock, mock_current_task: MagicMock, default_project: Project
 ) -> None:
     cache_key = _store_transaction(default_project)
     write_timeouts = []
@@ -953,24 +947,14 @@ def test_retry_persist_transaction_event_retries_until_attempts_run_out(
         ]
 
         # Attempts remain: taskbroker runs the task again later, with the same arguments.
-        with (
-            mock.patch(
-                "sentry.tasks.store.current_task",
-                return_value=_task_state(True, taskname=TRANSACTION_RETRY_TASK_NAME),
-            ),
-            pytest.raises(BigtableTransientError),
-        ):
+        mock_current_task.return_value = _task_state(retries_remaining=True)
+        with pytest.raises(BigtableTransientError):
             retry_persist_transaction_event(**queued_kwargs)
         assert transaction_processing_store.get(cache_key) is not None
 
         # The last attempt cleans up.
-        with (
-            mock.patch(
-                "sentry.tasks.store.current_task",
-                return_value=_task_state(False, taskname=TRANSACTION_RETRY_TASK_NAME),
-            ),
-            pytest.raises(BigtableTransientError),
-        ):
+        mock_current_task.return_value = _task_state(retries_remaining=False)
+        with pytest.raises(BigtableTransientError):
             retry_persist_transaction_event(**queued_kwargs)
 
     assert write_timeouts == [

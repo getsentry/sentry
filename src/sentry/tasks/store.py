@@ -706,12 +706,12 @@ def _do_save_event(
                         )
                     except BigtableTransientError:
                         # Only a failed nodestore write fills in `persist_failure`.
-                        if persist_failure.state is not None:
-                            rollout_option = "store.save-event-error.persist-retry.rollout"
-                        elif persist_failure.transaction_state is not None:
+                        if persist_failure.state is None:
+                            raise
+                        if event_type == "transaction":
                             rollout_option = "store.save-event-transaction.persist-retry.rollout"
                         else:
-                            raise
+                            rollout_option = "store.save-event-error.persist-retry.rollout"
                         # The retry doesn't carry attachments. Events outside the rollout
                         # would be retried once it reaches 100%.
                         if all_attachments or not in_rollout_group(
@@ -722,14 +722,14 @@ def _do_save_event(
                                 tags={"reason": "attachments" if all_attachments else "rollout"},
                             )
                             raise
-                        if persist_failure.state is not None:
-                            retry_persist_error_event.apply_async(
+                        if event_type == "transaction":
+                            retry_persist_transaction_event.apply_async(
                                 kwargs={"state": persist_failure.state},
                                 countdown=PERSIST_RETRY_DELAY_SECONDS,
                             )
                         else:
-                            retry_persist_transaction_event.apply_async(
-                                kwargs={"state": persist_failure.transaction_state},
+                            retry_persist_error_event.apply_async(
+                                kwargs={"state": persist_failure.state},
                                 countdown=PERSIST_RETRY_DELAY_SECONDS,
                             )
                         metrics.incr("events.save_event.persist_retry.scheduled")
