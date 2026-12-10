@@ -59,6 +59,7 @@ import {ReplayPreview} from 'sentry/views/performance/traceDetails/traceDrawer/d
 import type {TraceTreeNodeDetailsProps} from 'sentry/views/performance/traceDetails/traceDrawer/tabs/traceTreeNodeDetails';
 import type {TraceTree} from 'sentry/views/performance/traceDetails/traceModels/traceTree';
 import type {EapSpanNode} from 'sentry/views/performance/traceDetails/traceModels/traceTreeNode/eapSpanNode';
+import {TraceNode} from 'sentry/views/performance/traceDetails/traceModels/traceTreeNode/traceNode';
 
 import {LogDetails} from './components/logDetails';
 import {ProfileDetails} from './components/profileDetails';
@@ -272,6 +273,23 @@ function EAPSpanNodeDetailsContent({
     eventTransaction?.entries.find(
       (entry): entry is EntryBreadcrumbs => entry.type === EntryType.BREADCRUMBS
     )?.data;
+
+  const traceBounds = useMemo(() => {
+    const traceNode = node.findParent(parent => parent instanceof TraceNode);
+    if (!traceNode) {
+      return null;
+    }
+    let start = Number.POSITIVE_INFINITY;
+    let end = Number.NEGATIVE_INFINITY;
+    traceNode.forEachChild(child => {
+      if (child.extra?.replayTraceSlug !== node.extra?.replayTraceSlug) {
+        return;
+      }
+      start = Math.min(start, child.space[0]);
+      end = Math.max(end, child.space[0] + child.space[1]);
+    });
+    return {start: start - node.clockDriftOffsetMs, end: end - node.clockDriftOffsetMs};
+  }, [node]);
 
   const threadIdAttribute = attributesMap['thread.id'];
   const threadId =
@@ -496,7 +514,13 @@ function EAPSpanNodeDetailsContent({
           />
         ) : null}
 
-        {isTransaction && breadcrumbs ? <BreadCrumbs breadcrumbs={breadcrumbs} /> : null}
+        {isTransaction && breadcrumbs ? (
+          <BreadCrumbs
+            breadcrumbs={breadcrumbs}
+            traceStart={traceBounds?.start}
+            traceEnd={traceBounds?.end}
+          />
+        ) : null}
 
         {isTransaction && eventTransaction && project ? (
           <EventViewHierarchy

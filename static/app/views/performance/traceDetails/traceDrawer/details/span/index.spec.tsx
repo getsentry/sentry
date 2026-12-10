@@ -13,9 +13,11 @@ import {
 } from 'sentry-test/reactTestingLibrary';
 
 import {ProjectsStore} from 'sentry/stores/projectsStore';
+import {mockElementSize} from 'sentry/utils/fixtures/virtualization';
 import {makeSentrySampledProfile} from 'sentry/utils/profiling/profile/testUtils';
 import type {TraceTreeNodeExtra} from 'sentry/views/performance/traceDetails/traceModels/traceTreeNode/baseNode';
 import {EapSpanNode} from 'sentry/views/performance/traceDetails/traceModels/traceTreeNode/eapSpanNode';
+import {TraceNode} from 'sentry/views/performance/traceDetails/traceModels/traceTreeNode/traceNode';
 import {makeEAPSpan} from 'sentry/views/performance/traceDetails/traceModels/traceTreeTestUtils';
 import {DEFAULT_TRACE_VIEW_PREFERENCES} from 'sentry/views/performance/traceDetails/traceState/tracePreferences';
 import {TraceStateProvider} from 'sentry/views/performance/traceDetails/traceState/traceStateProvider';
@@ -419,5 +421,116 @@ describe('SpanNodeDetails', () => {
         name: 'Profile',
       })
     ).toHaveAttribute('href', expect.stringContaining('profile-id/flamegraph/'));
+  });
+
+  describe('breadcrumbs', () => {
+    const organization = OrganizationFixture();
+    const project = ProjectFixture({id: '1', slug: 'project_slug'});
+    const startTimestamp = Date.parse('2026-01-01T12:00:00.000Z') / 1000;
+
+    function makeTransaction(clockDriftOffsetMs: number) {
+      const traceNode = new TraceNode(
+        null,
+        [makeEAPSpan({event_id: 'trace-span-id'})],
+        createMockExtra({organization})
+      );
+      const transaction = new EapSpanNode(
+        traceNode,
+        makeEAPSpan({
+          event_id: 'transaction-span-id',
+          is_transaction: true,
+          project_id: 1,
+          project_slug: project.slug,
+          start_timestamp: startTimestamp,
+          end_timestamp: startTimestamp + 2,
+        }),
+        createMockExtra({organization})
+      );
+      transaction.space = [
+        transaction.space[0] + clockDriftOffsetMs,
+        transaction.space[1],
+      ];
+      transaction.clockDriftOffsetMs = clockDriftOffsetMs;
+      traceNode.children.push(
+        new EapSpanNode(
+          null,
+          makeEAPSpan({
+            event_id: 'other-replay-trace-span-id',
+            start_timestamp: startTimestamp + 600,
+            end_timestamp: startTimestamp + 602,
+          }),
+          createMockExtra({organization, replayTraceSlug: 'other-trace-id'})
+        )
+      );
+
+      MockApiClient.addMockResponse({
+        url: `/projects/${organization.slug}/${project.slug}/trace-items/transaction-span-id/`,
+        body: {
+          itemId: 'transaction-span-id',
+          timestamp: new Date(startTimestamp * 1000).toISOString(),
+          attributes: [],
+          meta: {},
+          event: {
+            breadcrumbs: {
+              values: [
+                {
+                  message: 'during trace',
+                  category: 'console',
+                  timestamp: '2026-01-01T12:00:01.000Z',
+                },
+                {
+                  message: 'during other replay trace',
+                  category: 'console',
+                  timestamp: '2026-01-01T12:10:01.000Z',
+                },
+              ],
+            },
+          },
+        },
+      });
+
+      return transaction;
+    }
+
+    beforeEach(() => {
+      mockElementSize({width: 0, height: 30});
+      act(() => ProjectsStore.loadInitialData([project]));
+    });
+
+    it('hides breadcrumbs from other traces in the same replay', async () => {
+      render(
+        <TraceStateProvider initialPreferences={DEFAULT_TRACE_VIEW_PREFERENCES}>
+          <EAPSpanNodeDetails
+            node={makeTransaction(0)}
+            organization={organization}
+            onTabScrollToNode={jest.fn()}
+            traceId="test-trace-id"
+          />
+        </TraceStateProvider>,
+        {organization}
+      );
+
+      expect(await screen.findByText('during trace')).toBeInTheDocument();
+      expect(screen.queryByText('during other replay trace')).not.toBeInTheDocument();
+      expect(
+        screen.getByText('Hiding 1 breadcrumb from outside this trace.')
+      ).toBeInTheDocument();
+    });
+
+    it('compares breadcrumbs in the clock of their transaction when it was drift corrected', async () => {
+      render(
+        <TraceStateProvider initialPreferences={DEFAULT_TRACE_VIEW_PREFERENCES}>
+          <EAPSpanNodeDetails
+            node={makeTransaction(60_000)}
+            organization={organization}
+            onTabScrollToNode={jest.fn()}
+            traceId="test-trace-id"
+          />
+        </TraceStateProvider>,
+        {organization}
+      );
+
+      expect(await screen.findByText('during trace')).toBeInTheDocument();
+    });
   });
 });
