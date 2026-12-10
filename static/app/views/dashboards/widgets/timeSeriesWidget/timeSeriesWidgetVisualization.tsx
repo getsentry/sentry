@@ -77,7 +77,6 @@ import {
   isLowConfidenceDataPoint,
 } from './plottables/continuousTimeSeries';
 import {HatchAreas} from './plottables/hatchAreas';
-import {Line} from './plottables/line';
 import type {Plottable} from './plottables/plottable';
 import {assignPlottablesToYAxes} from './assignPlottablesToYAxes';
 import {createReleaseSeriesOptions} from './createReleaseSeriesOptions';
@@ -781,14 +780,6 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
 
   const lowConfidenceStripes = props.showConfidence;
 
-  // Where several lines share the chart, stripes under a line's low confidence
-  // stretches tell whose they are. A lone line's are told by the hatch behind it
-  const lineStripes =
-    lowConfidenceStripes &&
-    plottables.filter(
-      plottable => plottable instanceof Line && isShownInLegend(plottable)
-    ).length > 1;
-
   // Areas on the same Y axis stack, and their low confidence stripes need the
   // top of the stack under them
   const areaStacks: Record<'left' | 'right', AreaStack> = {
@@ -823,8 +814,7 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
       theme,
       maxOffset: thresholdMaxOffset,
       bounds: dataBounds,
-      lowConfidenceStripes:
-        plottable instanceof Line ? lineStripes : lowConfidenceStripes,
+      lowConfidenceStripes,
       stackedOn,
     });
 

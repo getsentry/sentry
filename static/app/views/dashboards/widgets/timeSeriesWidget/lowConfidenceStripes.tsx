@@ -2,10 +2,11 @@
 import color from 'color';
 
 /**
- * Low confidence data is hatched with thin diagonal lines. Lines on bars and
- * areas are a contrasting shade of the mark's color, and lines under a line's
- * low confidence stretches are the line's own color. Canvas patterns are
- * anchored to the chart's origin, so the lines line up across marks.
+ * Low confidence data is hatched with thin diagonal lines in two layers. Lines
+ * on the marks themselves are a contrasting shade of the mark's color, and
+ * muted lines under the data mark empty space. Both layers share one geometry,
+ * and canvas patterns are anchored to the chart's origin, so the lines run
+ * unbroken from marks into empty space.
  */
 const LINE_WIDTH = 1;
 const LINE_GAP = 5;
@@ -24,7 +25,8 @@ const LINE_CONTRAST = 3;
 const LINE_CHROMA_BOOST = 1.15;
 
 /**
- * Hatch lines for a low confidence mark, drawn over its fill, or under a line
+ * Hatch lines for a low confidence mark, drawn over its fill, or for empty
+ * space, drawn under the data
  */
 export function hatchLinesDecal(lineColor: string) {
   return {

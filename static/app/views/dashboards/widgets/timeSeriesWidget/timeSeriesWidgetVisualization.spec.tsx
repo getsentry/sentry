@@ -12,7 +12,6 @@ import {BaseChart} from 'sentry/components/charts/baseChart';
 import {ANNOTATION_MARKERS_SERIES_ID} from 'sentry/components/charts/markers/useAnnotationMarkers';
 import {DROPPED_DATA_SERIES_ID} from 'sentry/components/droppedData/band/useDroppedDataBand';
 import type {EChartClickHandler} from 'sentry/types/echarts';
-import {defined} from 'sentry/utils/defined';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
 
 import {sampleDurationTimeSeries} from './fixtures/sampleDurationTimeSeries';
@@ -230,26 +229,7 @@ describe('TimeSeriesWidgetVisualization', () => {
       expect(plottedLines()[0]?.lineStyle?.opacity).toBeUndefined();
     });
 
-    function plottedStripes() {
-      const {series} = jest.mocked(BaseChart).mock.calls.at(-1)![0];
-      return series?.filter(
-        item =>
-          item.type === 'custom' && String(item.id).endsWith('__low_confidence_stripes')
-      );
-    }
-
-    it('keeps a lone line solid without stripes under it', () => {
-      render(
-        <TimeSeriesWidgetVisualization
-          plottables={lowConfidencePlottables}
-          showConfidence
-        />
-      );
-
-      expect(plottedStripes()).toEqual([]);
-    });
-
-    it('keeps lines solid and stripes under their low-confidence stretches', () => {
+    it('keeps several lines solid', () => {
       render(
         <TimeSeriesWidgetVisualization
           plottables={[
@@ -269,12 +249,7 @@ describe('TimeSeriesWidgetVisualization', () => {
         />
       );
 
-      const lines = plottedLines();
-      expect(lines.map(item => item.lineStyle?.opacity)).toEqual([undefined, undefined]);
-      expect(lines.map(item => defined(item.lineStyle?.color))).toEqual([false, false]);
-
-      const stripes = plottedStripes() ?? [];
-      expect(stripes.map(item => (item.data as unknown[]).length)).toEqual([1, 0]);
+      expect(plottedLines().map(item => item.lineStyle)).toEqual([undefined, undefined]);
     });
 
     it('keeps stacked areas stacked when their low-confidence buckets differ', () => {
