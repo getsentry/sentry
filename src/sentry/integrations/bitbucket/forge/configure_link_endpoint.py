@@ -10,8 +10,8 @@ from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import control_silo_endpoint
 from sentry.constants import ObjectStatus
-from sentry.integrations.atlassian_forge.endpoint import ForgeRemoteEndpoint
 from sentry.integrations.atlassian_forge.client import ForgeTokenAuth
+from sentry.integrations.atlassian_forge.endpoint import ForgeRemoteEndpoint
 from sentry.integrations.bitbucket.client import BitbucketApiClient
 from sentry.integrations.bitbucket.forge.invocation import (
     FORGE_SETTINGS_PAGE_MODULE_KEY,
@@ -27,6 +27,8 @@ from sentry.utils.http import absolute_uri
 from sentry.utils.signing import sign
 
 logger = logging.getLogger(__name__)
+
+PERMISSION_CHECK_TIMEOUT = 10
 
 # Sent for invocations with a user in session when the endpoint enables `appUserToken`.
 FORGE_USER_TOKEN_HEADER = "X-Forge-OAuth-User"
@@ -70,8 +72,11 @@ class BitbucketForgeConfigureLinkEndpoint(ForgeRemoteEndpoint):
         if not is_bitbucket_api_base_url(invocation.api_base_url):
             return self.respond({"detail": "Invalid Forge API base URL"}, status=400)
         try:
+            # Forge waits on this call, so give up on Bitbucket well before it does.
             is_admin = BitbucketApiClient(
-                ForgeTokenAuth(user_token), base_url=invocation.api_base_url
+                ForgeTokenAuth(user_token),
+                base_url=invocation.api_base_url,
+                timeout=PERMISSION_CHECK_TIMEOUT,
             ).is_workspace_admin(workspace_uuid)
         except ApiError as e:
             logger.warning(
