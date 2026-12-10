@@ -1954,10 +1954,16 @@ export class VirtualizedViewManager {
       ghost.ghostRef.style.width = `${Math.max(right - left, CLOCK_DRIFT_GHOST_MIN_WIDTH_PX)}px`;
     }
 
+    // The view cannot scroll past the trace, so a recorded position outside of it is out of reach
+    const ghostTimestamp = movedRight ? recordedEnd : recordedStart;
+    const outsideTrace =
+      ghostTimestamp < this.view.to_origin ||
+      ghostTimestamp > this.view.to_origin + this.view.trace_space.width;
+
     if (movedRight) {
-      this.drawClockDriftConnector(ghost.connectorRef, right, targetLeft, 'right');
+      this.drawClockDriftConnector(ghost, right, targetLeft, 'right', outsideTrace);
     } else {
-      this.drawClockDriftConnector(ghost.connectorRef, left, targetRight, 'left');
+      this.drawClockDriftConnector(ghost, left, targetRight, 'left', outsideTrace);
     }
   }
 
@@ -1987,36 +1993,55 @@ export class VirtualizedViewManager {
   }
 
   /**
-   * Draws the connector from the ghost to the span, both given as the edge facing the other. Out of
-   * view, the span end stops short of the arrow that scrolls to the span.
+   * Draws the connector from the ghost to the span, both given as the edge facing the other. An end
+   * beyond the edge of the view fades out, and the span end loses its arrowhead, so it does not
+   * stick to the edge next to the arrow that scrolls to the span. If the ghost lies outside of the
+   * trace, its faded end explains why on hover.
    */
   private drawClockDriftConnector(
-    connector: HTMLElement,
+    ghost: RegisteredClockDriftGhost,
     ghostX: number,
     targetX: number,
-    direction: 'left' | 'right'
+    direction: 'left' | 'right',
+    outsideTrace: boolean
   ) {
+    const {connectorRef: connector, hintRef: hint} = ghost;
     const width = this.view.trace_physical_space.width;
-    ghostX = clamp(
-      ghostX,
-      CLOCK_DRIFT_EDGE_PADDING_PX,
-      width - CLOCK_DRIFT_EDGE_PADDING_PX
-    );
-    targetX = clamp(
-      targetX,
-      CLOCK_DRIFT_TARGET_EDGE_PADDING_PX,
-      width - CLOCK_DRIFT_TARGET_EDGE_PADDING_PX
-    );
+    const minX = CLOCK_DRIFT_EDGE_PADDING_PX;
+    const maxX = width - CLOCK_DRIFT_EDGE_PADDING_PX;
+
+    const ghostClipped = ghostX < minX || ghostX > maxX;
+    const targetClipped = targetX < minX || targetX > maxX;
+    ghostX = clamp(ghostX, minX, maxX);
+    targetX = clamp(targetX, minX, maxX);
+
     const [from, to] = direction === 'right' ? [ghostX, targetX] : [targetX, ghostX];
+    const [fadeLeft, fadeRight] =
+      direction === 'right'
+        ? [ghostClipped, targetClipped]
+        : [targetClipped, ghostClipped];
 
     if (to - from < CLOCK_DRIFT_CONNECTOR_MIN_WIDTH_PX) {
       connector.style.display = 'none';
+      hint.style.display = 'none';
       return;
     }
     connector.style.display = '';
     connector.dataset.direction = direction;
+    connector.dataset.fade =
+      fadeLeft && fadeRight ? 'both' : fadeLeft ? 'left' : fadeRight ? 'right' : 'none';
+    connector.dataset.targetClipped = String(targetClipped);
     connector.style.transform = `translateX(${from}px)`;
     connector.style.width = `${to - from}px`;
+
+    if (!ghostClipped || !outsideTrace) {
+      hint.style.display = 'none';
+      return;
+    }
+    const hintWidth = Math.min(CLOCK_DRIFT_CONNECTOR_FADE_PX, to - from);
+    hint.style.display = '';
+    hint.style.transform = `translateX(${direction === 'right' ? from : to - hintWidth}px)`;
+    hint.style.width = `${hintWidth}px`;
   }
 
   drawSpanText(span_text: this['span_text'][0], node: BaseNode | undefined) {
@@ -2486,10 +2511,9 @@ export class VirtualizedViewManager {
  */
 const CLOCK_DRIFT_EDGE_PADDING_PX = 4;
 /**
- * Space between the edge of the view and a connector ending there, as the span is out of view:
- * leaves room for the 14px wide arrow that scrolls to the span.
+ * How far the end of a clock drift connector fades out, if it lies beyond the edge of the view.
  */
-const CLOCK_DRIFT_TARGET_EDGE_PADDING_PX = 14 + CLOCK_DRIFT_EDGE_PADDING_PX;
+export const CLOCK_DRIFT_CONNECTOR_FADE_PX = 32;
 /**
  * Space between the connector and the duration label it ends at.
  */
@@ -2503,6 +2527,10 @@ const CLOCK_DRIFT_CONNECTOR_MIN_WIDTH_PX = 12;
 type RegisteredClockDriftGhost = {
   connectorRef: HTMLElement;
   ghostRef: HTMLElement;
+  /**
+   * Explains the faded ghost end of the connector, if the ghost lies outside of the trace.
+   */
+  hintRef: HTMLElement;
   /**
    * The virtualized index of the row.
    */

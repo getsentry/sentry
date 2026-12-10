@@ -115,15 +115,17 @@ export function ClockDriftGhost({
 }) {
   const ghostRef = useRef<HTMLDivElement>(null);
   const connectorRef = useRef<HTMLDivElement>(null);
+  const hintRef = useRef<HTMLDivElement>(null);
   const visible = selected && offsetMs !== 0;
 
   useLayoutEffect(() => {
-    if (!visible || !ghostRef.current || !connectorRef.current) {
+    if (!visible || !ghostRef.current || !connectorRef.current || !hintRef.current) {
       return;
     }
     const ghost = {
       ghostRef: ghostRef.current,
       connectorRef: connectorRef.current,
+      hintRef: hintRef.current,
       index: virtualizedIndex,
       offsetMs,
       space,
@@ -146,6 +148,20 @@ export function ClockDriftGhost({
         />
       </ClockDriftTooltip>
       <div ref={connectorRef} className="TraceClockDriftConnector" />
+      <Tooltip
+        title={
+          offsetMs > 0
+            ? t('Originally recorded before the corrected trace starts')
+            : t('Originally recorded after the corrected trace ends')
+        }
+        skipWrapper
+      >
+        <div
+          ref={hintRef}
+          className="TraceClockDriftConnectorHint"
+          data-test-id="trace-clock-drift-connector-hint"
+        />
+      </Tooltip>
     </Fragment>
   );
 }
