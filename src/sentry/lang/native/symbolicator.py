@@ -263,7 +263,7 @@ class Symbolicator:
         in an ordered way, so that the same keys and values result in the same worker id.
         """
 
-        key = "".join(f"{k}{v}" for k, v in sorted(parts.items()))
+        key = "".join(f"{k}:{v}" for k, v in sorted(parts.items()))
         return hashlib.sha256(key.encode()).hexdigest()[:32]
 
     def _invoke_tool(
