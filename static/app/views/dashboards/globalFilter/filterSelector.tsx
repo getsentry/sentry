@@ -13,6 +13,7 @@ import {
   type SelectOption,
 } from '@sentry/scraps/compactSelect';
 import {DropdownMenu} from '@sentry/scraps/dropdownMenu';
+import {InfoTip} from '@sentry/scraps/info';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Tooltip} from '@sentry/scraps/tooltip';
@@ -58,6 +59,7 @@ import {FILTER_SELECTOR_TOOLTIP_MAX_WIDTH} from './settings';
 import {
   buildNoValueFilterQuery,
   deriveFilterState,
+  getFieldDefinitionForDataset,
   getFilterToken,
   NO_VALUE_SENTINEL,
   NO_VALUE_SUPPORTED_OPERATORS,
@@ -447,9 +449,9 @@ export function FilterSelector({
         }}
         menuFooter={loadingFooter}
         menuTitle={
-          <MenuTitleWrapper>
+          <FilterSelectorMenuTitle globalFilter={globalFilter}>
             {t('%s Filter', getDatasetLabel(globalFilter.dataset))}
-          </MenuTitleWrapper>
+          </FilterSelectorMenuTitle>
         }
         menuHeaderTrailingItems={({closeOverlay}) => (
           <Flex gap="lg">
@@ -532,7 +534,7 @@ export function FilterSelector({
         ) : null
       }
       menuTitle={
-        <MenuTitleWrapper>
+        <FilterSelectorMenuTitle globalFilter={globalFilter}>
           <OperatorFlex>
             <DropdownMenu
               usePortal
@@ -564,7 +566,7 @@ export function FilterSelector({
               items={operatorDropdownItems}
             />
           </OperatorFlex>
-        </MenuTitleWrapper>
+        </FilterSelectorMenuTitle>
       }
       menuHeaderTrailingItems={({closeOverlay}) => (
         <Flex gap="lg">
@@ -626,6 +628,28 @@ const translateKnownFilterOptions = (
   }
   return options;
 };
+
+export function FilterSelectorMenuTitle({
+  children,
+  globalFilter,
+}: {
+  children: React.ReactNode;
+  globalFilter: GlobalFilter;
+}) {
+  const description = getFieldDefinitionForDataset(
+    globalFilter.tag,
+    globalFilter.dataset
+  )?.desc;
+
+  return (
+    <MenuTitleWrapper>
+      <Flex gap="xs" align="center">
+        {children}
+        {description && <InfoTip size="xs" title={description} />}
+      </Flex>
+    </MenuTitleWrapper>
+  );
+}
 
 export const MenuTitleWrapper = styled('span')`
   display: inline-block;

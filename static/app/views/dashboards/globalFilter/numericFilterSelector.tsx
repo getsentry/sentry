@@ -23,7 +23,7 @@ import {t} from 'sentry/locale';
 import type {GlobalFilter} from 'sentry/views/dashboards/types';
 
 import {getDatasetLabel} from './datasetLabels';
-import {MenuTitleWrapper} from './filterSelector';
+import {FilterSelectorMenuTitle} from './filterSelector';
 import {
   FilterSelectorTriggerButton,
   type FilterSelectorDescription,
@@ -296,9 +296,9 @@ export function NumericFilterSelector({
         setStagedIsNativeOperator(isNativeOperator);
       }}
       menuTitle={
-        <MenuTitleWrapper>
+        <FilterSelectorMenuTitle globalFilter={globalFilter}>
           {t('%s Filter', getDatasetLabel(globalFilter.dataset))}
-        </MenuTitleWrapper>
+        </FilterSelectorMenuTitle>
       }
       menuHeaderTrailingItems={
         disableRemoveFilter
