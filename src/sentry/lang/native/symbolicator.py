@@ -11,7 +11,7 @@ from enum import Enum
 from typing import Any, cast
 from urllib.parse import urljoin
 
-import orjson
+import meteorjson as orjson
 import sentry_sdk
 from django.conf import settings
 from requests.exceptions import RequestException

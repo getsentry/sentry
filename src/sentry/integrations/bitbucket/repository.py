@@ -200,7 +200,10 @@ class BitbucketRepositoryProvider(IntegrationRepositoryProvider["BitbucketIntegr
     ) -> Sequence[Mapping[str, object]]:
         organization = Organization.objects.get_from_cache(id=repo.organization_id)
         if uses_scm_platform(organization, self.repo_provider):
-            return self._compare_commits_with_scm(repo, start_sha, end_sha)
+            try:
+                return self._compare_commits_with_scm(repo, start_sha, end_sha)
+            except ApiError as e:
+                self.get_installation(repo.integration_id, repo.organization_id).raise_error(e)
 
         installation = self.get_installation(repo.integration_id, repo.organization_id)
         client = installation.get_client()
@@ -240,8 +243,7 @@ class BitbucketRepositoryProvider(IntegrationRepositoryProvider["BitbucketIntegr
                 for c in takewhile(lambda c: c["id"] != start_sha, commits["data"])
             ]
         except SCMCodedError as e:
-            installation = self.get_installation(repo.integration_id, repo.organization_id)
-            installation.raise_error(to_api_error(e))
+            raise to_api_error(e) from e
 
     def _format_scm_commit(
         self, scm: GetCommitChangesProtocol, repo: Repository, commit: Commit

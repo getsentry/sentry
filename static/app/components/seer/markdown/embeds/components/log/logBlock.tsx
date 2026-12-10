@@ -13,6 +13,7 @@ import {SeerEmbedBlock} from 'sentry/components/seer/markdown/embeds/components/
 import type {EmbedOutput} from 'sentry/components/seer/markdown/embeds/utils';
 import {t} from 'sentry/locale';
 import type {PageFilterDatetime} from 'sentry/types/core';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {toSplicedSorted} from 'sentry/utils/array/toSplicedSorted';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
@@ -39,7 +40,6 @@ import {
   getLogRowTimestampMillis,
   getLogSeverityLevel,
 } from 'sentry/views/explore/logs/utils';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 
 import {LogAttributesView} from './logAttributesView';
 import {LogAttributeView} from './logAttributeView';

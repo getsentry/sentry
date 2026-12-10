@@ -160,7 +160,7 @@ function Hovercard({
 
 const StyledHovercard = styled(Overlay)`
   width: 295px;
-  line-height: 1.2;
+  line-height: ${p => p.theme.font.lineHeight.default};
   h6 {
     color: ${p => p.theme.tokens.content.secondary};
     font-size: ${p => p.theme.font.size.xs};

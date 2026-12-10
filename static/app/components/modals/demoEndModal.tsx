@@ -147,7 +147,7 @@ const EndModal = styled('div')`
 
 const ModalHeader = styled('div')`
   p {
-    font-size: 16px;
+    font-size: ${p => p.theme.font.size.lg};
     text-align: center;
     margin: 0;
   }

@@ -29,7 +29,6 @@ import type {Group} from 'sentry/types/group';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {SavedQueryDatasets} from 'sentry/utils/discover/types';
 import {getConfigForIssueType} from 'sentry/utils/issueTypeConfig';
-import {parseLinkHeader} from 'sentry/utils/parseLinkHeader';
 import {useReplayCountForIssues} from 'sentry/utils/replayCount/useReplayCountForIssues';
 import {areAiFeaturesAllowed} from 'sentry/utils/seer/areAiFeaturesAllowed';
 import {parseAsRawList} from 'sentry/utils/url/parseAsRawList';
@@ -39,7 +38,10 @@ import {hasDatasetSelector} from 'sentry/views/dashboards/utils';
 import {useAutofixPanel} from 'sentry/views/issueDetails/autofix/context';
 import {hasAutofixPage} from 'sentry/views/issueDetails/autofix/utils';
 import {useIssueDetails} from 'sentry/views/issueDetails/context';
-import {useGroupEventAttachments} from 'sentry/views/issueDetails/groupEventAttachments/useGroupEventAttachments';
+import {
+  MAX_ATTACHMENT_TAB_COUNT,
+  useGroupEventAttachments,
+} from 'sentry/views/issueDetails/groupEventAttachments/useGroupEventAttachments';
 import {useIssueDetailsEventView} from 'sentry/views/issueDetails/hooks/issueDetailsEventsQuery';
 import {
   issueAndEventToMarkdown,
@@ -131,11 +133,6 @@ export function IssueEventNavigation({event, group}: IssueEventNavigationProps) 
     options: {placeholderData: keepPreviousData},
   });
 
-  const attachmentPagination = parseLinkHeader(attachments.pageLinks);
-  // Since we reuse whatever page the user was on, we can look at pagination to determine if there are more attachments
-  const hasManyAttachments =
-    attachmentPagination.next?.results || attachmentPagination.previous?.results;
-
   const hasUnreadAutofix = useAutofixUnread(group, {
     enabled: showAutofixTab,
     isViewing: currentTab === Tab.AUTOFIX,
@@ -176,7 +173,10 @@ export function IssueEventNavigation({event, group}: IssueEventNavigationProps) 
     {
       key: Tab.ATTACHMENTS,
       name: TabName[Tab.ATTACHMENTS]!,
-      count: hasManyAttachments ? '50+' : attachments.attachments.length,
+      count:
+        attachments.totalHits > MAX_ATTACHMENT_TAB_COUNT
+          ? `${MAX_ATTACHMENT_TAB_COUNT}+`
+          : attachments.totalHits,
       hidden: !issueTypeConfig.pages.attachments.enabled,
     },
     {

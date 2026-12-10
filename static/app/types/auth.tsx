@@ -134,6 +134,16 @@ export type UserEnrolledAuthenticator = {
 };
 
 /**
+ * A login button beyond the built-in providers, supplied by getsentry.
+ */
+type SocialLoginProvider = {
+  iconUrl: string;
+  key: string;
+  label: string;
+  loginLink: string;
+};
+
+/**
  * XXX(ts): This actually all comes from getsentry. We should definitely
  * refactor this into a more proper 'hook' mechanism in the future
  * @public
@@ -152,6 +162,7 @@ export type AuthConfig = {
   signupCaptcha?: SignupCaptcha | null;
   signupUrl?: string;
   singleOrganizationSlug?: string;
+  socialLoginProviders?: SocialLoginProvider[];
   vstsLoginLink?: string;
   warning?: string;
 };

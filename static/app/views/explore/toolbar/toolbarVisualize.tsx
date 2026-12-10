@@ -14,6 +14,7 @@ import {
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 
 import {t, tn} from 'sentry/locale';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {defined} from 'sentry/utils/defined';
 import {EQUATION_PREFIX} from 'sentry/utils/discover/fields';
 import {ALLOWED_EXPLORE_VISUALIZE_AGGREGATES, FieldKind} from 'sentry/utils/fields';
@@ -67,7 +68,6 @@ import {
   SHARED_CHART_AGGREGATE_REGIONS,
   SHARED_CHART_AGGREGATES,
 } from 'sentry/views/explore/spans/sharedChartAggregates';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 import {
   applyConditionalFilter,
   buildConditionalAggregate,

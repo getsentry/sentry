@@ -464,7 +464,7 @@ export default function SentryAppDetailedView() {
 }
 
 const Text = styled('p')`
-  margin: 0px 6px;
+  margin: 0px ${p => p.theme.space.sm};
 `;
 
 const PermissionWrapper = styled('div')`

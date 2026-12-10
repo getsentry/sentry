@@ -153,7 +153,7 @@ const AutoResizeParent = styled('div')`
   padding: ${p => p.theme.space.xl};
 
   * {
-    line-height: 1;
+    line-height: ${p => p.theme.font.lineHeight.compressed};
     text-align: left !important;
   }
 `;

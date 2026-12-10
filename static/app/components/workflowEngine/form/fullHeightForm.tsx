@@ -9,7 +9,7 @@ export const FullHeightForm = styled('div')`
   display: flex;
   flex-direction: column;
   flex: 1 1 0%;
-  background-color: ${p => p.theme.tokens.background.primary};
+  background-color: ${p => p.theme.tokens.background.secondary};
 
   & > div:first-child {
     display: flex;
@@ -27,7 +27,7 @@ export const FullHeightFormDeprecated = styled(Form)`
   display: flex;
   flex-direction: column;
   flex: 1 1 0%;
-  background-color: ${p => p.theme.tokens.background.primary};
+  background-color: ${p => p.theme.tokens.background.secondary};
 
   & > div:first-child {
     display: flex;
