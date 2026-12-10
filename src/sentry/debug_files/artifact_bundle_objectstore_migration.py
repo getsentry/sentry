@@ -6,16 +6,15 @@ from dataclasses import dataclass
 
 from django.db import router, transaction
 
-# The download, hashing and verification helpers don't depend on the model being migrated.
-from sentry.debug_files.objectstore_migration.utils import (
-    FilestoreIntegrityError,
-    ObjectstoreIntegrityError,
-    _get_object_with_retry,
-    _sha1_stream,
-    _spool_and_validate_with_retry,
-)
 from sentry.models.artifactbundle import ArtifactBundle
 from sentry.models.files.file import File
+from sentry.objectstore.migration_utils import (
+    FilestoreIntegrityError,
+    ObjectstoreIntegrityError,
+    get_object_with_retry,
+    sha1_stream,
+    spool_and_validate_with_retry,
+)
 from sentry.utils.db import atomic_transaction
 from sentry.utils.retries import ConditionalRetryPolicy, exponential_delay
 
@@ -80,7 +79,7 @@ def upload_and_verify(bundle: ArtifactBundle) -> PostMigrationMetadata:
 
     recorded_checksum = file.checksum or None
     recorded_size = file.size
-    tmp, local_checksum, local_size = _spool_and_validate_with_retry(
+    tmp, local_checksum, local_size = spool_and_validate_with_retry(
         file,
         expected_checksum=recorded_checksum,
         expected_size=recorded_size,
@@ -99,8 +98,8 @@ def upload_and_verify(bundle: ArtifactBundle) -> PostMigrationMetadata:
     finally:
         tmp.close()
 
-    response = _get_object_with_retry(session, storage_path)
-    remote_checksum, remote_size = _sha1_stream(response.payload)
+    response = get_object_with_retry(session, storage_path)
+    remote_checksum, remote_size = sha1_stream(response.payload)
     if remote_checksum != expected_checksum or remote_size != expected_size:
         try:
             session.delete(storage_path)

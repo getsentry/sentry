@@ -11,9 +11,9 @@ from sentry.debug_files.artifact_bundle_objectstore_migration import (
     commit,
     migrate_artifact_bundle,
 )
-from sentry.debug_files.objectstore_migration.utils import ObjectstoreIntegrityError
 from sentry.models.artifactbundle import ArtifactBundle
 from sentry.models.files.file import File
+from sentry.objectstore.migration_utils import ObjectstoreIntegrityError
 from sentry.testutils.cases import TestCase
 from sentry.testutils.skips import requires_objectstore
 
