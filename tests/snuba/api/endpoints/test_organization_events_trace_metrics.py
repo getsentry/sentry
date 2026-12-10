@@ -377,14 +377,34 @@ class OrganizationEventsTraceMetricsEndpointTest(OrganizationEventsEndpointTestB
 
         response = self.do_request(
             {
-                "field": ["count(value,foo,counter,-)"],
+                "field": ["sum(value,foo,counter,-)"],
                 "dataset": self.dataset,
             }
         )
         assert response.status_code == 200, response.content
         assert response.data["data"] == [
-            {"count(value,foo,counter,-)": 2},
+            {"sum(value,foo,counter,-)": 2},
         ]
+
+    def test_count_rejected_for_counter_metric(self) -> None:
+        for field in [
+            "count(value,foo,counter,-)",
+            "count_if(`release:abcdef`,value,foo,counter,-)",
+        ]:
+            response = self.do_request(
+                {
+                    "field": [field],
+                    "dataset": self.dataset,
+                    "project": self.project.id,
+                }
+            )
+            assert response.status_code == 400, response.content
+            assert response.data == {
+                "detail": ErrorDetail(
+                    "count is not supported for counter metrics, use sum, per_second, or per_minute instead",
+                    code="parse_error",
+                )
+            }
 
     def test_aggregation_embedded_metric_name_formula(self) -> None:
         trace_metrics = [
@@ -443,8 +463,8 @@ class OrganizationEventsTraceMetricsEndpointTest(OrganizationEventsEndpointTestB
         response = self.do_request(
             {
                 "field": [
-                    "count(value,foo,counter,-)",
-                    "count(value,bar,counter,-)",
+                    "sum(value,foo,counter,-)",
+                    "sum(value,bar,counter,-)",
                     "count(value,baz,gauge,-)",
                     "per_second(value,foo,counter,-)",
                     "per_second(value,bar,counter,-)",
@@ -458,8 +478,8 @@ class OrganizationEventsTraceMetricsEndpointTest(OrganizationEventsEndpointTestB
         assert response.status_code == 200, response.content
         assert response.data["data"] == [
             {
-                "count(value,foo,counter,-)": 2,
-                "count(value,bar,counter,-)": 1,
+                "sum(value,foo,counter,-)": 3,
+                "sum(value,bar,counter,-)": 4,
                 "count(value,baz,gauge,-)": 1,
                 "per_second(value,foo,counter,-)": pytest.approx(3 / 600, abs=0.001),
                 "per_second(value,bar,counter,-)": pytest.approx(4 / 600, abs=0.001),
@@ -471,7 +491,7 @@ class OrganizationEventsTraceMetricsEndpointTest(OrganizationEventsEndpointTestB
         response = self.do_request(
             {
                 "field": [
-                    "count(value,foo,counter,-)",
+                    "sum(value,foo,counter,-)",
                     "per_second(value)",
                 ],
                 "dataset": self.dataset,
