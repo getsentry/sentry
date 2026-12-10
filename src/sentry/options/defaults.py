@@ -371,6 +371,14 @@ register(
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 
+# Maximum stalled operations to inspect per operation table per maintenance tick.
+register(
+    "issues.merge-recovery.batch-size",
+    default=0,
+    type=Int,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+
 # Idempotency guard for self-chaining tasks (e.g. merge_groups, unmerge): dedupe the chain-step
 # spawn keyed on the broker activation id so a broker re-pend cannot fork the chain.
 register(
@@ -744,6 +752,52 @@ register(
     flags=FLAG_MODIFIABLE_RATE | FLAG_AUTOMATOR_MODIFIABLE,
 )
 
+# The bot scopes requested when installing slack apps.
+# The required/optional scopes should match the app configuration so re-installation banners are
+# accurate to new requirements, and not just noise after passing an optional scope.
+register(
+    "slack.oauth-required-scopes",
+    type=Sequence,
+    default=[
+        "channels:read",
+        "groups:read",
+        "users:read",
+        "chat:write",
+        "links:read",
+        "links:write",
+        "team:read",
+        "im:read",
+        "im:history",
+        "chat:write.public",
+        "chat:write.customize",
+        "commands",
+        "app_mentions:read",
+    ],
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+register(
+    "slack.oauth-optional-scopes",
+    type=Sequence,
+    default=["channels:history", "groups:history"],
+    flags=FLAG_ALLOW_EMPTY | FLAG_AUTOMATOR_MODIFIABLE,
+)
+register(
+    "slack-staging.additional-oauth-required-scopes",
+    type=Sequence,
+    default=[
+        "assistant:write",
+        "reactions:read",
+        "reactions:write",
+    ],
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+register(
+    "slack-staging.additional-oauth-optional-scopes",
+    type=Sequence,
+    default=[],
+    flags=FLAG_ALLOW_EMPTY | FLAG_AUTOMATOR_MODIFIABLE,
+)
+
 # Issue Summary Auto-trigger rate (max number of autofix runs auto-triggered per project per hour)
 register(
     "seer.max_num_autofix_autotriggered_per_hour",
@@ -754,6 +808,22 @@ register(
 register(
     "seer.max_num_scanner_autotriggered_per_ten_seconds",
     default=15,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+# The models Seer chat offers, as {alias, label, efforts, default_effort}. A model goes here
+# only after Seer accepts its alias. sentry-options-automator sets the list, and without one
+# nobody picks the chat model. src/sentry/seer/agent/model_selection.py reads and checks it.
+register(
+    "seer.chat.models",
+    type=Sequence,
+    default=[],
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+# The {model, reasoning_effort} that Seer chats start on until the user picks one.
+register(
+    "seer.chat.default-selection",
+    type=Dict,
+    default={},
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 
@@ -851,6 +921,19 @@ register(
 # of the Connect JWT. Forge-only integrations have no Connect secret and always do.
 register(
     "jira.forge.integration-ids",
+    type=Sequence,
+    default=[],
+    flags=FLAG_ALLOW_EMPTY | FLAG_AUTOMATOR_MODIFIABLE,
+)
+# Jira integrations that still have a Connect secret but take inbound issue changes from
+# Forge events instead of the Connect issue-updated webhook, which is ignored for them so
+# a change isn't applied twice while both feeds run. Forge-only integrations always do.
+# Only takes effect once an integration is keyed by its cloud ID, since Forge events can't
+# find it before then; listing and rekeying can happen in either order. Only list sites
+# whose installed Forge app sends issue-updated events, or a listed, rekeyed site gets no
+# inbound sync at all.
+register(
+    "jira.forge.issue-events-integration-ids",
     type=Sequence,
     default=[],
     flags=FLAG_ALLOW_EMPTY | FLAG_AUTOMATOR_MODIFIABLE,
@@ -4209,6 +4292,14 @@ register(
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 
+# Unresolved findings older than this many days show up in the daily deadline report.
+register(
+    "secret-scanning.partners.deadline-report-days",
+    type=Int,
+    default=7,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+
 # Rate limiting for the occurrence consumer
 register(
     "issues.occurrence-consumer.rate-limit.quota",
@@ -4601,13 +4692,6 @@ register(
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 
-register(
-    "autofix.pr-iteration.check-suite-local-prefilter.enabled",
-    type=Bool,
-    default=False,
-    flags=FLAG_MODIFIABLE_BOOL | FLAG_AUTOMATOR_MODIFIABLE,
-)
-
 # Kill switch for the PR comment that says PR iteration stopped for Seer credits.
 register(
     "autofix.pr-iteration.out-of-credits-comment.enabled",
@@ -4888,6 +4972,15 @@ register(
     "ingestion-delay.skip-for-past-windows",
     type=Bool,
     default=True,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+
+# How long a series stays in the incremental events-timeseries cache, in seconds. Every
+# write renews it, so a chart that keeps refreshing stays cached.
+register(
+    "explore.incremental-timeseries.cache-ttl-seconds",
+    type=Int,
+    default=4 * 60 * 60,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 

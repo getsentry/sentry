@@ -1074,7 +1074,6 @@ export function CustomerDetails() {
               />
             ),
           },
-          {noPanel: true, content: <ManualPausesTable orgId={orgId} />},
           {noPanel: true, content: <CustomerMembers orgId={orgId} />},
           {noPanel: true, content: <CustomerProjects orgId={orgId} />},
           {noPanel: true, content: <CustomerIntegrationDebugDetails orgId={orgId} />},
@@ -1084,6 +1083,7 @@ export function CustomerDetails() {
             content: <CustomerContracts key={contractsKey} orgId={orgId} />,
           },
           {noPanel: true, content: billingDetails},
+          {noPanel: true, content: <ManualPausesTable orgId={orgId} />},
           {noPanel: true, content: <CustomerPolicies orgId={orgId} />},
           {
             name: 'Admin Audit Log',

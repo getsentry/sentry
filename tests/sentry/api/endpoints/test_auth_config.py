@@ -189,6 +189,35 @@ class AuthConfigEndpointTest(APITestCase):
         assert "google_login_link" not in response.data
         assert "vsts_login_link" not in response.data
 
+    def test_social_login_providers_are_camelized(self) -> None:
+        with patch.object(
+            additional_context,
+            "_callbacks",
+            {
+                lambda request: {
+                    "social_login_providers": [
+                        {
+                            "key": "example-idp",
+                            "label": "Example IdP",
+                            "login_link": "/identity/login/example-idp/",
+                            "icon_url": "/_static/example-idp.svg",
+                        }
+                    ]
+                }
+            },
+        ):
+            response = self.client.get(self.path)
+
+        assert response.data["socialLoginProviders"] == [
+            {
+                "key": "example-idp",
+                "label": "Example IdP",
+                "loginLink": "/identity/login/example-idp/",
+                "iconUrl": "/_static/example-idp.svg",
+            }
+        ]
+        assert "social_login_providers" not in response.data
+
     @pytest.mark.skipif(
         settings.SENTRY_NEWSLETTER != "sentry.newsletter.dummy.DummyNewsletter",
         reason="Requires DummyNewsletter.",

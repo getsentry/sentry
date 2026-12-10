@@ -165,7 +165,7 @@ const Dot = styled('span')`
   display: block;
   width: 8px;
   height: 8px;
-  margin: 6px;
+  margin: ${p => p.theme.space.sm};
   border-radius: 100%;
   background: currentColor;
 `;

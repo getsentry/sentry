@@ -5,21 +5,23 @@ import {IconFatal} from '@sentry/icons/fatal';
 import {IconSeer} from '@sentry/icons/seer';
 import {IconWarning} from '@sentry/icons/warning';
 
-import {
-  MessageRow,
-  ThinkingBlock,
-  ToolCall,
-  type ToolCallStatus,
-} from '@sentry/scraps/chat';
+import {ThinkingBlock, type ToolCallStatus} from '@sentry/scraps/chat';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
 import {SeerMarkdown} from 'sentry/components/seer/markdown';
 import {t} from 'sentry/locale';
+import {ToolCallGroup} from 'sentry/views/investigations/toolCallGroup';
 import type {InvestigationToolActivity} from 'sentry/views/investigations/types';
 import {ThinkingProse} from 'sentry/views/seerExplorer/components/chat/responseGroup';
+import {CompactToolCall} from 'sentry/views/seerExplorer/components/chat/toolUse';
 
-import {isCall, isThought, type SeerStatusActivity} from './statusActivity';
+import {
+  isCall,
+  isThought,
+  type SeerStatusActivity,
+  type SeerStatusThought,
+} from './statusActivity';
 
 /**
  * Where an agentic run has got to, as one line the viewer can read without
@@ -112,12 +114,37 @@ function isBetweenCalls(toolActivity: SeerStatusActivity[], index: number) {
   );
 }
 
+type ActivitySegment =
+  | {index: number; kind: 'thought'; thought: SeerStatusThought}
+  | {calls: InvestigationToolActivity[]; kind: 'calls'};
+
+/**
+ * The agent's reasoning, with each run of calls between two thoughts gathered
+ * into one segment. A thought keeps its place in the full list, for spacing.
+ */
+function segmentActivity(toolActivity: SeerStatusActivity[]): ActivitySegment[] {
+  const segments: ActivitySegment[] = [];
+  toolActivity.forEach((activity, index) => {
+    const last = segments.at(-1);
+    if (isThought(activity)) {
+      segments.push({kind: 'thought', thought: activity, index});
+    } else if (last?.kind === 'calls') {
+      last.calls.push(activity);
+    } else {
+      segments.push({kind: 'calls', calls: [activity]});
+    }
+  });
+  return segments;
+}
+
 /**
  * What the agent is doing, drawn as the Seer agent's own thinking block: the
- * latest call is the live title, the agent's reasoning and every call behind the
- * current phase are listed inside in the order they happened, and the run's clock
- * sits on the right. It opens while the run works, as the agent's does, and the
- * viewer can fold it away.
+ * latest call is the live title, the agent's reasoning behind the current phase
+ * is listed inside in the order it happened, and the run's clock sits on the
+ * right. Each run of calls between two thoughts folds into its own line that
+ * counts them. Unlike the agent's, the block starts closed even while the run
+ * works, and so does each run of calls: the status line above already says
+ * what the agent is doing, and the viewer opens either to see how.
  *
  * Before any call has landed the title is "Thinking", as the agent's is before
  * its first tool runs, so the block holds its place through phases that make no
@@ -146,23 +173,28 @@ function SeerThinking({
         title={latestCall?.title ?? t('Thinking')}
         startTime={startTime ?? appearedAt}
         showIcon={false}
+        defaultExpanded={false}
       >
         {toolActivity?.length
-          ? toolActivity.map((activity, index) =>
-              isThought(activity) ? (
+          ? segmentActivity(toolActivity).map(segment =>
+              segment.kind === 'thought' ? (
                 <ThinkingProse
-                  key={activity.id}
-                  data-spaced={isBetweenCalls(toolActivity, index)}
+                  key={segment.thought.id}
+                  data-spaced={isBetweenCalls(toolActivity, segment.index)}
                 >
-                  <SeerMarkdown raw={activity.text} />
+                  <SeerMarkdown raw={segment.thought.text} />
                 </ThinkingProse>
               ) : (
-                <MessageRow key={activity.id} from="assistant" density="compact">
-                  <ToolCall
-                    title={activity.title}
-                    status={getToolCallStatus(activity.status)}
-                  />
-                </MessageRow>
+                // Keyed by its first call, which stays put as later calls join it.
+                <ToolCallGroup key={segment.calls[0]!.id} calls={segment.calls.length}>
+                  {segment.calls.map(call => (
+                    <CompactToolCall
+                      key={call.id}
+                      title={call.title}
+                      status={getToolCallStatus(call.status)}
+                    />
+                  ))}
+                </ToolCallGroup>
               )
             )
           : null}
@@ -213,8 +245,9 @@ type SeerStatusBlockProps = {
   startTime?: Date;
   /**
    * The tool calls behind the current phase, and the agent's reasoning between
-   * them, latest last. A running block shows them in a thinking block like the
-   * Seer agent's, with the latest call as its title. Only a running block draws
+   * them, latest last. A running block shows them in a closed thinking block
+   * like the Seer agent's, with the latest call as its title and each run of
+   * calls folded behind a line that counts them. Only a running block draws
    * them — once a run stops they are history, not status.
    */
   toolActivity?: SeerStatusActivity[];

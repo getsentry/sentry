@@ -89,7 +89,10 @@ class DeploySerializer(serializers.Serializer):
 
 
 def create_deploy(
-    organization: Organization, release: Release, serializer: DeploySerializer
+    organization: Organization,
+    release: Release,
+    serializer: DeploySerializer,
+    user_agent: str | None = None,
 ) -> Deploy:
     result = serializer.validated_data
     release_projects = list(release.projects.all())
@@ -116,6 +119,7 @@ def create_deploy(
         date_started=result.get("dateStarted"),
         name=result.get("name"),
         url=result.get("url"),
+        user_agent=user_agent,
     )
     deploy_created.send_robust(deploy=deploy, sender=create_deploy)
 
@@ -241,7 +245,12 @@ class ReleaseDeploysEndpoint(OrganizationReleasesBaseEndpoint):
         )
 
         if serializer.is_valid():
-            deploy = create_deploy(organization, release, serializer)
+            deploy = create_deploy(
+                organization,
+                release,
+                serializer,
+                user_agent=request.META.get("HTTP_USER_AGENT", "")[:256],
+            )
             return Response(serialize(deploy, request.user, DeployModelSerializer()), status=201)
 
         return Response(as_validation_errors(serializer), status=400)

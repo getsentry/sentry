@@ -477,7 +477,7 @@ const StyledAggregateSelect = styled(CompactSelect)`
   max-width: 425px;
   & > button {
     width: 100%;
-    font-weight: normal;
+    font-weight: ${p => p.theme.font.weight.sans.regular};
   }
 `;
 
@@ -486,7 +486,7 @@ const StyledVisualizeSelect = styled(CompactSelect)`
   max-width: 425px;
   & > button {
     width: 100%;
-    font-weight: normal;
+    font-weight: ${p => p.theme.font.weight.sans.regular};
   }
 `;
 

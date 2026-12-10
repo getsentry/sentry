@@ -1,6 +1,6 @@
 import type {QueryClientConfig} from '@tanstack/react-query';
 
-import {RequestError} from './requestError/requestError';
+import {RelativePathSegmentError, RequestError} from './requestError/requestError';
 
 const nonRetryCodes = new Set<number | undefined>([400, 401, 402, 403, 404]);
 
@@ -11,6 +11,9 @@ const nonRetryCodes = new Set<number | undefined>([400, 401, 402, 403, 404]);
  * these rather than leaving the reader to press a button that can't help.
  */
 export function isRetryableRequestError(err: unknown): boolean {
+  if (err instanceof RelativePathSegmentError) {
+    return false;
+  }
   return !(err instanceof RequestError && nonRetryCodes.has(err.status));
 }
 

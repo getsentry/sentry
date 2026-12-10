@@ -366,7 +366,7 @@ function TreeNodeRenderer({
 }
 
 const FlushTable = styled(Table)`
-  border-width: 1px 0 0;
+  border-width: ${p => p.theme.border.md} 0 0;
   border-radius: 0;
   margin-top: ${p => p.theme.space.lg};
 

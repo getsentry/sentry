@@ -242,7 +242,7 @@ const DisabledNotice = styled(({reason, ...p}: {reason: React.ReactNode}) => (
 `;
 
 const Text = styled('p')`
-  margin: 0px 6px;
+  margin: 0px ${p => p.theme.space.sm};
 `;
 
 const Footer = styled('div')`
