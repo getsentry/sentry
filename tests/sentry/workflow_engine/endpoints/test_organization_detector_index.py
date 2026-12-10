@@ -728,12 +728,31 @@ class OrganizationDetectorIndexGetTest(OrganizationDetectorIndexBaseTest):
             config={"detection_type": "static", "classifier_id": 2},
         )
         self.create_detector(project=self.project, type=MetricIssue.slug)
+        self.create_detector(
+            project=self.create_project(organization=self.create_organization()),
+            type=MetricIssue.slug,
+            config={"detection_type": "static", "classifier_id": 1},
+        )
 
         response = self.get_success_response(
             self.organization.slug,
-            qs_params={"project": self.project.id, "query": "classifier:1"},
+            qs_params={"project": -1, "query": "classifier:1"},
         )
         assert [d["id"] for d in response.data] == [str(detector.id)]
+
+    def test_query_by_classifier_rejects_negation(self) -> None:
+        detector = self.create_detector(project=self.project, type=MetricIssue.slug)
+
+        for query in ("type:metric !classifier:1", "type:metric !classifier:[1,2]"):
+            for method in ("get", "delete"):
+                self.get_error_response(
+                    self.organization.slug,
+                    method=method,
+                    qs_params={"query": query},
+                    status_code=400,
+                )
+        detector.refresh_from_db()
+        assert detector.status == ObjectStatus.ACTIVE
 
     def test_query_by_workflow_invalid_value(self) -> None:
         self.get_error_response(

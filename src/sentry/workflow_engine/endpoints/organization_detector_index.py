@@ -309,7 +309,10 @@ class OrganizationDetectorIndexEndpoint(OrganizationEndpoint):
                             queryset = queryset.filter(
                                 detectorworkflow__workflow_id__in=workflow_ids
                             ).distinct()
-                    case SearchFilter(key=SearchKey("classifier"), operator=("=" | "IN")):
+                    case SearchFilter(key=SearchKey("classifier")):
+                        # Bulk edit and delete use this too, so never skip an unsupported filter.
+                        if filter.operator not in ("=", "IN"):
+                            raise ValidationError({"query": ["`classifier` can't be negated."]})
                         values = (
                             filter.value.value
                             if isinstance(filter.value.value, list)
