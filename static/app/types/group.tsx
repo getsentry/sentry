@@ -1191,8 +1191,6 @@ export type GroupActivity =
   | GroupActivityInvestigationLinked
   | GroupActivityInvestigationStarted;
 
-export type Activity = GroupActivity;
-
 interface GroupFiltered {
   count: string;
   firstSeen: string;
