@@ -38,6 +38,10 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {useOrganizations} from 'sentry/utils/useOrganizations';
 import {useProjects} from 'sentry/utils/useProjects';
 import {
+  NavigationTour,
+  NavigationTourElement,
+} from 'sentry/views/navigation/navigationTour';
+import {
   SettingsNavigationTourElement,
   useSettingsNavigationTour,
 } from 'sentry/views/navigation/settingsNavigationTour';
@@ -141,24 +145,36 @@ export function OrganizationDropdown(props: OrganizationDropdownProps) {
   const size = useSizeContext();
 
   const trigger: DropdownMenuProps['trigger'] = triggerProps => (
-    <SettingsNavigationTourElement
-      id="entry"
-      position="bottom-start"
-      title={t('Access Settings here')}
-      description={t(
-        'Consider this a breaking change to your muscle memory. Worth the upgrade, we swear.'
+    <NavigationTourElement id={NavigationTour.SETTINGS} title={null} description={null}>
+      {navigationTourProps => (
+        <SettingsNavigationTourElement
+          id="entry"
+          position="bottom-start"
+          title={t('Access Settings here')}
+          description={t(
+            'Consider this a breaking change to your muscle memory. Worth the upgrade, we swear.'
+          )}
+        >
+          {settingsTourProps => (
+            <AvatarButton
+              avatar={avatarProps}
+              size={size}
+              aria-label={t('Toggle organization menu')}
+              {...mergeProps(
+                triggerProps,
+                {className: navigationTourProps.className},
+                {className: settingsTourProps.className}
+              )}
+              ref={mergeRefs(
+                triggerProps.ref,
+                navigationTourProps.ref,
+                settingsTourProps.ref
+              )}
+            />
+          )}
+        </SettingsNavigationTourElement>
       )}
-    >
-      {tourProps => (
-        <AvatarButton
-          avatar={avatarProps}
-          size={size}
-          aria-label={t('Toggle organization menu')}
-          {...mergeProps(triggerProps, {className: tourProps.className})}
-          ref={mergeRefs(triggerProps.ref, tourProps.ref)}
-        />
-      )}
-    </SettingsNavigationTourElement>
+    </NavigationTourElement>
   );
   const createOrganizationItem =
     createOrganizationLink && makeCreateOrganizationMenuItem(createOrganizationLink);

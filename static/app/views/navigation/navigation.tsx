@@ -346,23 +346,16 @@ export function PrimaryNavigationItems({
 
   if (!organization) {
     return (
-      <NavigationTourElement id={NavigationTour.SETTINGS} title={null} description={null}>
-        {tourProps => (
-          <PrimaryNavigation.ListItem>
-            <PrimaryNavigation.Link
-              to="/settings/account/"
-              analyticsKey="settings"
-              label={t('Settings')}
-              {...mergeProps(
-                makeNavigationItemProps('settings', '/settings/account/', '/settings/'),
-                tourProps
-              )}
-            >
-              <IconSettings />
-            </PrimaryNavigation.Link>
-          </PrimaryNavigation.ListItem>
-        )}
-      </NavigationTourElement>
+      <PrimaryNavigation.ListItem>
+        <PrimaryNavigation.Link
+          to="/settings/account/"
+          analyticsKey="settings"
+          label={t('Settings')}
+          {...makeNavigationItemProps('settings', '/settings/account/', '/settings/')}
+        >
+          <IconSettings />
+        </PrimaryNavigation.Link>
+      </PrimaryNavigation.ListItem>
     );
   }
 
