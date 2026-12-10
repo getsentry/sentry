@@ -2,6 +2,7 @@
 import {existsSync, mkdirSync} from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import {fileURLToPath} from 'node:url';
 
 import {createElement, type ReactElement} from 'react';
 import {renderToString} from 'react-dom/server';
@@ -15,7 +16,7 @@ import type {
   SnapshotTestMetadata,
 } from 'sentry-test/snapshots/snapshot-image-metadata';
 
-import {APP_STYLESHEET_DIR, APP_STYLESHEET_PATH} from './appStylesheet';
+import {APP_STYLESHEET, APP_STYLESHEET_DIR} from './appStylesheet';
 
 const PROJECT_ROOT = path.resolve(import.meta.dirname, '../../../..');
 
@@ -42,7 +43,7 @@ function renderToHTML(
 <head>
   <meta charset="utf-8" />
   <meta name="color-scheme" content="${theme}" />
-  <link rel="stylesheet" href="${APP_STYLESHEET_PATH}" />
+  <link rel="stylesheet" href="/${APP_STYLESHEET}" />
   ${styleTags}
   <style>
     *, *::before, *::after { animation: none !important; transition: none !important; }
@@ -137,9 +138,9 @@ export async function takeSnapshot({
       if (pathname === '/') {
         return route.fulfill({contentType: 'text/html', body: fullHTML});
       }
-      const file = path.join(APP_STYLESHEET_DIR, pathname);
+      const file = new URL(`.${pathname}`, APP_STYLESHEET_DIR);
       return existsSync(file)
-        ? route.fulfill({path: file})
+        ? route.fulfill({path: fileURLToPath(file)})
         : route.fulfill({status: 404});
     });
     const page = await context.newPage();
