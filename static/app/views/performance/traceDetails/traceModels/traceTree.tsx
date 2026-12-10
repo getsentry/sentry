@@ -232,10 +232,15 @@ export declare namespace TraceTree {
     | SiblingAutogroup
     | ChildrenAutogroup
     | CollapsedNode
+    | HiddenSpans
     | Root;
 
   interface CollapsedNode {
     type: 'collapsed';
+  }
+
+  interface HiddenSpans {
+    type: 'hidden_spans';
   }
 
   // Node types
@@ -285,6 +290,7 @@ export declare namespace TraceTree {
     | 'uptime-check'
     | 'uptime-check-timing'
     | 'collapsed'
+    | 'hs'
     | 'root';
   type NodePath = `${NodeType}-${string}`;
 
@@ -417,10 +423,14 @@ export class TraceTree extends TraceTreeEventDispatcher {
       // us to merge them into one trace. We still need to keep track of the original traceSlug
       // to be able to fetch the correct trace-item details from EAP, in the trace drawer.
       replayTraceSlug?: string;
+      showHiddenSpans?: boolean;
       webVitalMetrics?: WebVitalMetricRow[];
     }
   ): TraceTree {
     const tree = new TraceTree();
+    const showHiddenSpans =
+      (options.showHiddenSpans ?? true) &&
+      options.organization.features.includes('trace-waterfall-hidden-spans');
 
     const traceNode = new TraceNode(tree.root, trace, {
       organization: options.organization,
@@ -452,6 +462,7 @@ export class TraceTree extends TraceTreeEventDispatcher {
         node = new EapSpanNode(parent, value, {
           organization: options.organization,
           replayTraceSlug: options.replayTraceSlug,
+          showHiddenSpans,
         });
 
         tree.eap_spans_count++;

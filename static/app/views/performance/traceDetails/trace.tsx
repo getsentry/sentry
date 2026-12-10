@@ -59,6 +59,7 @@ import {
 } from './traceState/traceRovingTabIndex';
 import {useTraceState, useTraceStateDispatch} from './traceState/traceStateProvider';
 import {CollapsedGapMarkers} from './collapsedGapMarkers';
+import {isHiddenSpansNode} from './traceGuards';
 import {
   TracePinnedAttributeCell,
   TracePinnedAttributeHeader,
@@ -252,9 +253,19 @@ export function Trace({
       event.stopPropagation();
 
       node.expand(value, treeRef.current);
+
+      if (isHiddenSpansNode(node) && node.parent) {
+        traceDispatch({
+          type: 'set roving index',
+          node: node.parent,
+          index: treeRef.current.list.indexOf(node.parent),
+          action_source: event.type === 'keydown' ? 'keyboard' : 'click',
+        });
+      }
+
       rerenderRef.current();
     },
-    []
+    [traceDispatch]
   );
 
   const onRowKeyDown = useCallback(
@@ -1525,6 +1536,14 @@ const TraceStylingWrapper = styled('div')`
       }
     }
 
+    &.HiddenSpans {
+      color: ${p => p.theme.tokens.content.secondary};
+
+      .TraceChildrenCountWrapper::after {
+        display: none;
+      }
+    }
+
     &.Collapsed {
       background-color: ${p => p.theme.tokens.background.secondary};
       border-bottom: 1px solid ${p => p.theme.tokens.border.neutral.muted};
@@ -1610,6 +1629,19 @@ const TraceStylingWrapper = styled('div')`
       width: 14px;
       height: 14px;
     }
+  }
+
+  .TraceHiddenSpansBar {
+    position: absolute;
+    left: 0;
+    height: 100%;
+    width: calc(100% / var(--inverse-span-scale));
+    box-sizing: border-box;
+    transform-origin: left center;
+    transform: scaleX(var(--inverse-span-scale)) translateZ(0);
+    border: 1px dashed ${p => p.theme.tokens.border.neutral.vibrant};
+    border-radius: ${p => p.theme.radius.xs};
+    background-color: ${p => p.theme.tokens.background.tertiary};
   }
 
   .TraceArrow {

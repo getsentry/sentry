@@ -41,7 +41,7 @@ export class IssuesTraceTree extends TraceTree {
       preferences?: TraceTreePreferences;
     }
   ): IssuesTraceTree {
-    const baseTree = super.FromTrace(trace, options);
+    const baseTree = super.FromTrace(trace, {...options, showHiddenSpans: false});
     const issuesTree = new IssuesTraceTree();
 
     Object.assign(issuesTree, baseTree);
