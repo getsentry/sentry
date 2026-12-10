@@ -50,6 +50,7 @@ export function useDuplicateDashboard({onSuccess}: UseDuplicateDashboardProps) {
               : Promise.resolve(undefined),
           ]);
           dashboardDetail = resolved;
+          dashboardDetail.widgets = enforceLayoutMinHeight(dashboardDetail.widgets);
           if (saved) {
             copySavedFilters(dashboardDetail, saved);
           }

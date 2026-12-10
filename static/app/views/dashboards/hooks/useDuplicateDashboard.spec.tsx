@@ -5,7 +5,8 @@ import {WidgetFixture} from 'sentry-fixture/widget';
 import {act, renderHookWithProviders} from 'sentry-test/reactTestingLibrary';
 
 import type {DashboardFilters} from 'sentry/views/dashboards/types';
-import {WidgetType} from 'sentry/views/dashboards/types';
+import {DisplayType, WidgetType} from 'sentry/views/dashboards/types';
+import * as prebuiltConfigs from 'sentry/views/dashboards/utils/prebuiltConfigs';
 import {PrebuiltDashboardId} from 'sentry/views/dashboards/utils/prebuiltConfigs';
 
 import {useDuplicateDashboard} from './useDuplicateDashboard';
@@ -224,5 +225,49 @@ describe('useDuplicateDashboard', () => {
       })
     );
     expect(onSuccess).toHaveBeenCalled();
+  });
+
+  it('raises short widgets to their minimum height when duplicating a prebuilt dashboard', async () => {
+    jest
+      .spyOn(prebuiltConfigs, 'getPrebuiltDashboardConfig')
+      .mockReturnValueOnce({
+        title: 'Short Widgets',
+        dateCreated: '',
+        filters: {},
+        projects: undefined,
+        widgets: [
+          {
+            ...WidgetFixture({displayType: DisplayType.LINE}),
+            layout: {x: 0, y: 0, w: 2, h: 1, minH: 1},
+          },
+        ],
+      });
+    const createMock = MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/dashboards/`,
+      method: 'POST',
+      body: DashboardFixture([], {id: '200'}),
+    });
+
+    const {result} = renderHookWithProviders(() => useDuplicateDashboard({}), {
+      organization,
+    });
+
+    await act(async () => {
+      await result.current(
+        DashboardListItemFixture({id: '-1', prebuiltId: PrebuiltDashboardId.HTTP}),
+        'table'
+      );
+    });
+
+    expect(createMock).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        data: expect.objectContaining({
+          widgets: [
+            expect.objectContaining({layout: expect.objectContaining({h: 2, minH: 2})}),
+          ],
+        }),
+      })
+    );
   });
 });
