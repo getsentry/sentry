@@ -87,7 +87,7 @@ export function SpansTable({
     () => ({
       query,
       field: [...fields],
-      sort: sortBys[0] ? encodeSort(sortBys[0]) : undefined,
+      sort: sortBys.map(encodeSort),
       aggregateField: serializeAggregateFields(aggregateFields),
     }),
     [query, fields, sortBys, aggregateFields]

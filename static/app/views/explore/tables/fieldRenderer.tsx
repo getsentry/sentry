@@ -226,8 +226,11 @@ function ExploreFieldValue({
   const caseInsensitive = queryCaseInsensitive ?? pageCaseInsensitive;
   const {query: similarEventsFallbackQuery = '', ...similarEventsUrlParams} =
     similarEventsQueryParams ?? {};
+  // Parenthesized so an `OR` in it can't bypass filters appended to the link.
   const similarEventsBaseQuery =
-    data?.['span.name'] || data?.['span.description'] ? '' : similarEventsFallbackQuery;
+    data?.['span.name'] || data?.['span.description'] || !similarEventsFallbackQuery
+      ? ''
+      : `(${similarEventsFallbackQuery})`;
   const dateSelection = EventView.fromLocation(location).normalizeDateSelection(location);
   const {projects} = useProjects();
   const projectsMap = useMemo(() => {

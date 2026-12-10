@@ -90,7 +90,7 @@ export interface GetExploreUrlArgs {
   queryPriority?: QuerySpeed;
   referrer?: string;
   selection?: PageFilters;
-  sort?: string;
+  sort?: string | string[];
   table?: 'trace' | 'attribute_breakdowns';
   title?: string;
   visualize?: BaseVisualize[];

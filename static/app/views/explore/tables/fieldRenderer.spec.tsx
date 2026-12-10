@@ -197,7 +197,7 @@ describe('FieldRenderer tests', () => {
             similarEventsQueryParams={{
               query: 'span.op:http.server',
               field: ['id', 'span.duration'],
-              sort: '-span.duration',
+              sort: ['-span.duration', 'timestamp'],
               aggregateField: [{groupBy: 'span.op'}],
             }}
           />
@@ -213,7 +213,7 @@ describe('FieldRenderer tests', () => {
         'span.name:"HTTP GET /foo" span.description:"GET /foo"'
       );
       expect(params.getAll('field')).toEqual(['id', 'span.duration']);
-      expect(params.get('sort')).toBe('-span.duration');
+      expect(params.getAll('sort')).toEqual(['-span.duration', 'timestamp']);
       expect(params.getAll('aggregateField')).toEqual([
         JSON.stringify({groupBy: 'span.op'}),
       ]);
@@ -243,7 +243,34 @@ describe('FieldRenderer tests', () => {
 
       const href = (await screen.findByRole('link')).getAttribute('href')!;
       expect(new URL(href, 'https://sentry.io').searchParams.get('query')).toBe(
-        'span.op:http.server'
+        '( span.op:http.server )'
+      );
+    });
+
+    it('keeps the transaction filter outside an OR in the fallback query', async () => {
+      const {
+        'span.name': _name,
+        'span.description': _description,
+        ...data
+      } = mockedEventData;
+
+      render(
+        <Wrapper>
+          <FieldRenderer
+            column={eventView.getColumns()[4]}
+            data={data}
+            meta={{}}
+            similarEventsQueryParams={{query: 'span.op:http.server OR span.op:db'}}
+          />
+        </Wrapper>,
+        {organization}
+      );
+
+      await userEvent.hover(screen.getByText('transactionId'));
+
+      const href = (await screen.findByRole('link')).getAttribute('href')!;
+      expect(new URL(href, 'https://sentry.io').searchParams.get('query')).toBe(
+        '( span.op:http.server OR span.op:db ) is_transaction:true'
       );
     });
   });
