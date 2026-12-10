@@ -220,6 +220,7 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
             poll_issue_merge_operation("unmerge", second.id, self.project.id)
         second.refresh_from_db()
         assert second.status == OperationStatus.REFRESHING_SOURCE
+        assert second.batch_cursor == {}
         assert second.worker_token is None
         for operation in (first, second):
             operation.update(date_updated=before_now(minutes=20))
@@ -578,7 +579,7 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
         assert group_hash.state == GroupHash.State.UNLOCKED
         assert group_hash.group_id == operation.destination_group_id
 
-    def test_unconfirmed_end_send_is_not_replayed(self) -> None:
+    def test_unconfirmed_end_unmerge_keeps_command_without_resending(self) -> None:
         event = self.store_group_event({"message": "selected"})
         operation = self.create_issue_unmerge_operation(event.group_id, [event.get_primary_hash()])
         with patch.object(eventstream.backend, "end_unmerge", side_effect=RuntimeError) as send:
@@ -587,7 +588,7 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
             operation.refresh_from_db()
             assert operation.status == OperationStatus.WAITING_FOR_SNUBA
             assert operation.historical_cutoff == send.call_args.kwargs["cutoff"]
-            assert operation.batch_cursor == {}
+            assert operation.batch_cursor == {"eventstream_state": send.call_args.args[0]}
             assert operation.worker_token is None
             assert operation.lease_expires_at is None
             run_unmerge_operation(self.project.id, operation.id)
