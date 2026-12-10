@@ -518,6 +518,9 @@ importers:
       '@sentry-internal/global-search':
         specifier: ^1.0.0
         version: 1.0.0(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+      '@sentry/api':
+        specifier: 3.25.0
+        version: 3.25.0(@typescript/typescript6@6.0.2)(valibot@1.4.2(@typescript/typescript6@6.0.2))(zod@4.6.7)
       '@sentry/browser':
         specifier: 11.25.0
         version: 11.25.0
@@ -4005,6 +4008,21 @@ packages:
     peerDependencies:
       react: '>=16'
       react-dom: '>=16'
+
+  '@sentry/api@3.25.0':
+    resolution: {integrity: sha512-YmCpYDSiOOW/4XNewAmeXEb+TtDGmcIAEpcJN0zccrIwWyLrz7iFZ8MFUkQnXfcBouCsmyv2Kk2ykcLnrWxxow==}
+    engines: {node: '>=22'}
+    peerDependencies:
+      typescript: '*'
+      valibot: '*'
+      zod: ^4.6.6
+    peerDependenciesMeta:
+      typescript:
+        optional: true
+      valibot:
+        optional: true
+      zod:
+        optional: true
 
   '@sentry/browser-utils@11.25.0':
     resolution: {integrity: sha512-nj9vVEXKPdt0yk8a42mwpkn3BR8M8mrog+NI7KweDMPOPaCQJ0cBmyRcuAXXEw8oM9ctmQEN1XdsElKl36GQOQ==}
@@ -11641,6 +11659,14 @@ snapshots:
       react: 19.3.0
       react-dom: 19.3.0(react@19.3.0)
       title-case: 3.0.2
+
+  '@sentry/api@3.25.0(@typescript/typescript6@6.0.2)(valibot@1.4.2(@typescript/typescript6@6.0.2))(zod@4.6.7)':
+    dependencies:
+      p-limit: 7.3.3
+    optionalDependencies:
+      typescript: '@typescript/typescript6@6.0.2'
+      valibot: 1.4.2(@typescript/typescript6@6.0.2)
+      zod: 4.6.7
 
   '@sentry/browser-utils@11.25.0':
     dependencies:
