@@ -8,6 +8,7 @@ import pytest
 from django.http.request import QueryDict
 from slack_sdk.web import SlackResponse
 
+from sentry.integrations.slack.message_builder.prompt import LINK_IDENTITY_MESSAGE
 from sentry.integrations.slack.unfurl.types import Handler, LinkType, make_type_coercer
 
 from . import LINK_SHARED_EVENT, BaseEventTest
@@ -105,7 +106,7 @@ class ExploreLinkSharedEvent(BaseEventTest):
         blocks = orjson.loads(data["blocks"])
 
         assert blocks[0]["type"] == "section"
-        assert blocks[0]["text"]["text"] == "Link with Slack to preview charts."
+        assert blocks[0]["text"]["text"] == LINK_IDENTITY_MESSAGE
 
         assert blocks[1]["type"] == "actions"
         assert len(blocks[1]["elements"]) == 2
