@@ -6,6 +6,7 @@ from parsimonious.exceptions import ParseError
 from rest_framework import serializers
 from urllib3.exceptions import MaxRetryError, TimeoutError
 
+from sentry.api.utils import to_valid_int_id
 from sentry.auth.principal import has_user
 from sentry.incidents.logic import (
     DEFAULT_CMP_ALERT_RULE_RESOLUTION_MULTIPLIER,
@@ -287,9 +288,11 @@ class MetricIssueDetectorValidator(BaseDetectorTypeValidator):
             )
 
         if "classifier_id" in config:
-            # Compared in Python because `config` is raw JSON, so the value can be of any type.
-            classifiers = TelemetryClassifier.objects.filter(project=self.context["project"])
-            if config["classifier_id"] not in classifiers.values_list("id", flat=True):
+            # `config` is raw JSON, so the value can be of any type.
+            classifier_id = to_valid_int_id("config", str(config["classifier_id"]))
+            if not TelemetryClassifier.objects.filter(
+                id=classifier_id, project=self.context["project"]
+            ).exists():
                 raise serializers.ValidationError({"config": ["Classifier not found in project."]})
 
     def _clean_config(self, config: dict[str, Any]) -> None:

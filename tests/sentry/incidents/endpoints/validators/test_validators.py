@@ -2245,7 +2245,7 @@ class TestMetricAlertsClassifierValidator(TestMetricAlertsDetectorValidator):
             for instance in (None, unlinked):
                 validator = self._validate({**self.classifier_data, "config": config}, instance)
                 assert not validator.is_valid()
-                assert validator.errors == {"config": ["Classifier not found in project."]}
+                assert list(validator.errors) == ["config"]
 
     def test_create_rejects_non_object_config(self) -> None:
         validator = self._validate({**self.classifier_data, "config": 5})
