@@ -4,7 +4,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-import orjson
+import meteorjson as orjson
 from django.db.models import Count, F, Q, QuerySet
 from django.utils import timezone
 
