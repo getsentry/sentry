@@ -2,7 +2,10 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Mapping
+from typing import Any
 
+from drf_spectacular.utils import extend_schema
+from rest_framework import serializers
 from rest_framework.request import Request
 from rest_framework.response import Response
 
@@ -28,6 +31,13 @@ from sentry.integrations.types import IntegrationProviderSlug
 logger = logging.getLogger(__name__)
 
 
+class BitbucketForgeInstallationSerializer(serializers.Serializer):
+    # `context` is the workspace's ARI, which lifecycle events send. Other fields are
+    # ignored. It's added here because DRF reserves Serializer.context.
+    def get_fields(self) -> dict[str, serializers.Field[Any, Any, Any, Any]]:
+        return {**super().get_fields(), "context": serializers.CharField(required=False)}
+
+
 @control_silo_endpoint
 class BitbucketForgeInstallationEndpoint(ForgeRemoteEndpoint):
     """
@@ -45,18 +55,21 @@ class BitbucketForgeInstallationEndpoint(ForgeRemoteEndpoint):
         "POST": ApiPublishStatus.PRIVATE,
     }
 
+    @extend_schema(request=BitbucketForgeInstallationSerializer)
     def post(self, request: Request) -> Response:
         invocation = authenticate_bitbucket_forge_request(request)
         if invocation.module_key not in FORGE_INSTALLATION_MODULE_KEYS:
             return self.respond({"detail": "Invalid Forge module"}, status=403)
 
-        body = request.data if isinstance(request.data, Mapping) else {}
+        serializer = BitbucketForgeInstallationSerializer(data=request.data)
+        body = serializer.validated_data if serializer.is_valid() else {}
         workspace_uuid = installation_workspace_uuid(invocation, body)
         if workspace_uuid is None:
             # Field names only, to learn where Forge puts the workspace on this call.
+            raw_keys = sorted(request.data) if isinstance(request.data, Mapping) else []
             logger.warning(
                 "bitbucket.forge.installation.no_workspace",
-                extra={"module_key": invocation.module_key, "body_keys": sorted(body)},
+                extra={"module_key": invocation.module_key, "body_keys": raw_keys},
             )
             return self.respond({"detail": "Invalid Forge installation context"}, status=400)
 
