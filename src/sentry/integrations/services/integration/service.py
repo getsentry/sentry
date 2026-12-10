@@ -333,9 +333,10 @@ class IntegrationService(RpcService):
         can't retry after a 401, so the token has at least five minutes left. A GitLab instance
         can configure tokens that last under ten minutes; those have at least half their
         lifetime left instead. For a new token once ``expires_at`` passes, call this again.
-        Supports GitHub, GitHub Enterprise, Cursor Origin, GitLab and Linear.
-        ``force_refresh`` obtains a replacement for a rejected Linear token; other providers
-        do not support forced renewal through this method and return None when requested.
+        Supports GitHub, GitHub Enterprise, Cursor Origin, GitLab, Linear, Supabase and
+        PlanetScale. ``force_refresh`` obtains a replacement for a rejected Linear, Supabase or
+        PlanetScale token; other providers do not support forced renewal through this method and
+        return None when requested.
 
         None when the organization has no active install of an active integration with that id
         from one of those providers, or when there's no token to give (the provider refused or
@@ -385,6 +386,19 @@ class IntegrationService(RpcService):
         organization_id: int,
     ) -> str | None:
         pass
+
+    @rpc_method
+    @abstractmethod
+    def get_jira_integration_by_client_key(
+        self,
+        *,
+        client_key: str,
+    ) -> RpcIntegration | None:
+        """
+        Returns the Jira integration for a Connect clientKey, including one already
+        rekeyed to its cloud ID. Temporary, for Connect requests while Jira integrations
+        move to cloud ID keys.
+        """
 
 
 integration_service = IntegrationService.create_delegation()

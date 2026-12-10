@@ -4,9 +4,9 @@ import {z} from 'zod';
 import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
 import type {PageFilters} from 'sentry/types/core';
 import type {Organization} from 'sentry/types/organization';
+import type {TraceItemDataset} from 'sentry/types/traceItem';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {RequestError} from 'sentry/utils/requestError/requestError';
-import type {TraceItemDataset} from 'sentry/views/explore/types';
 
 const STALE_TIME = 5 * 60 * 1000;
 

@@ -53,7 +53,7 @@ import {
 
 import {ReleaseComparisonChartRow} from './releaseComparisonChartRow';
 import {ReleaseEventsChart} from './releaseEventsChart';
-import ReleaseSessionsChart from './releaseSessionsChart';
+import {ReleaseSessionsChart} from './releaseSessionsChart';
 
 export type ReleaseComparisonRow = {
   allReleases: React.ReactNode;

@@ -49,7 +49,7 @@ interface ToolOutputProps {
   meta?: Record<string, any>;
 }
 
-function ToolOutputContent({
+export function ToolOutputContent({
   output,
   meta,
 }: {

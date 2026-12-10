@@ -85,6 +85,7 @@ from sentry.api.endpoints.release_thresholds.release_threshold_status_index impo
     ReleaseThresholdStatusIndexEndpoint,
 )
 from sentry.api.endpoints.secret_scanning.github import SecretScanningGitHubEndpoint
+from sentry.api.endpoints.secret_scanning.partner import SecretScanningPartnerEndpoint
 from sentry.api.endpoints.source_map_debug import SourceMapDebugEndpoint
 from sentry.auth_v2.urls import AUTH_V2_URLS
 from sentry.conduit.endpoints.organization_conduit_demo import OrganizationConduitDemoEndpoint
@@ -615,6 +616,12 @@ from sentry.seer.endpoints.organization_seer_agent_update import (
 from sentry.seer.endpoints.organization_seer_autofix_overview import (
     OrganizationSeerAutofixOverviewEndpoint,
     OrganizationSeerAutofixScmInfoEndpoint,
+)
+from sentry.seer.endpoints.organization_seer_chat_model_selection import (
+    OrganizationSeerChatModelSelectionEndpoint,
+)
+from sentry.seer.endpoints.organization_seer_chat_models import (
+    OrganizationSeerChatModelsEndpoint,
 )
 from sentry.seer.endpoints.organization_seer_chat_suggestions import (
     OrganizationSeerChatSuggestionsEndpoint,
@@ -2656,6 +2663,16 @@ ORGANIZATION_URLS: list[URLPattern | URLResolver] = [
         name="sentry-api-0-organization-seer-agent-conversation-cancel",
     ),
     re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/seer/chat-model-selection/$",
+        OrganizationSeerChatModelSelectionEndpoint.as_view(),
+        name="sentry-api-0-organization-seer-chat-model-selection",
+    ),
+    re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/seer/chat-models/$",
+        OrganizationSeerChatModelsEndpoint.as_view(),
+        name="sentry-api-0-organization-seer-chat-models",
+    ),
+    re_path(
         r"^(?P<organization_id_or_slug>[^/]+)/seer/chat-suggestions/$",
         OrganizationSeerChatSuggestionsEndpoint.as_view(),
         name="sentry-api-0-organization-seer-chat-suggestions",
@@ -4131,6 +4148,11 @@ urlpatterns = [
         r"^secret-scanning/github/$",
         SecretScanningGitHubEndpoint.as_view(),
         name="sentry-api-0-secret-scanning-github",
+    ),
+    re_path(
+        r"^secret-scanning/(?P<partner>[\w-]+)/$",
+        SecretScanningPartnerEndpoint.as_view(),
+        name="sentry-api-0-secret-scanning-partner",
     ),
     # Catch all
     re_path(

@@ -1607,6 +1607,82 @@ describe('DetectorEdit', () => {
         );
       });
     });
+
+    it('can submit a metric detector on a web vital score metric', async () => {
+      const metricsOrganization = OrganizationFixture({
+        features: [
+          'visibility-explore-view',
+          'tracemetrics-enabled',
+          'dashboards-web-vitals-trace-metrics',
+        ],
+      });
+
+      MockApiClient.addMockResponse({
+        url: `/organizations/${metricsOrganization.slug}/events/`,
+        body: {
+          data: [
+            {
+              'metric.name': 'browser.web_vital.lcp',
+              'metric.type': 'distribution',
+              'metric.unit': 'millisecond',
+            },
+          ],
+        },
+      });
+
+      const mockCreateDetector = MockApiClient.addMockResponse({
+        url: `/organizations/${metricsOrganization.slug}/projects/${project.id}/detectors/`,
+        method: 'POST',
+        body: MetricDetectorFixture({id: '999'}),
+      });
+
+      render(<DetectorNewSettings />, {
+        organization: metricsOrganization,
+        initialRouterConfig: {
+          ...initialRouterConfig,
+          location: {
+            ...initialRouterConfig.location,
+            query: {
+              detectorType: 'metric_issue',
+              project: project.id,
+              dataset: 'metrics',
+            },
+          },
+        },
+      });
+
+      await userEvent.click(
+        await screen.findByRole('button', {name: 'browser.web_vital.lcp'})
+      );
+      await userEvent.click(
+        await screen.findByRole('option', {name: /browser\.web_vital\.lcp\.score/})
+      );
+
+      await userEvent.type(
+        screen.getByRole('spinbutton', {name: 'High threshold'}),
+        '0.5'
+      );
+
+      await userEvent.click(screen.getByRole('button', {name: 'Create Monitor'}));
+
+      await waitFor(() => {
+        expect(mockCreateDetector).toHaveBeenCalledWith(
+          `/organizations/${metricsOrganization.slug}/projects/${project.id}/detectors/`,
+          expect.objectContaining({
+            data: expect.objectContaining({
+              dataSources: [
+                expect.objectContaining({
+                  aggregate: expect.stringContaining(
+                    '(tags[score.ratio.lcp,percentage],browser.web_vital.lcp,distribution,millisecond)'
+                  ),
+                  eventTypes: ['trace_item_metric'],
+                }),
+              ],
+            }),
+          })
+        );
+      });
+    });
   });
 
   describe('Uptime Detector', () => {

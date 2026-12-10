@@ -50,6 +50,7 @@ from sentry.seer.agent.coding_agent_handoff import (
     launch_coding_agents,
 )
 from sentry.seer.agent.embed_widgets import get_embed_widgets
+from sentry.seer.agent.model_selection import ModelSelection
 from sentry.seer.agent.monitoring_providers import get_monitoring_provider_connections
 from sentry.seer.agent.on_completion_hook import (
     AgentOnCompletionHook,
@@ -393,6 +394,7 @@ class SeerAgentClient:
         on_run_created: Callable[[SeerRun], None] | None = None,
         billing_feature: int | None = None,
         enable_turn_queue: bool = False,
+        model_selection: ModelSelection | None = None,
     ) -> SeerRun:
         """
         Start a new Seer Agent session.
@@ -407,6 +409,9 @@ class SeerAgentClient:
             request: Optional rest_framework Request object from endpoints.
             force_ce: If set, forces the context engine on/off for this run, ignoring
                 the org flag and rollout.
+            model_selection: Optional model alias and reasoning effort. Seer gives it precedence
+                over intelligence_level and reasoning_effort, and keeps it for later messages
+                that carry none.
 
         Returns:
             SeerRun: The mirror row for the run. Its seer_run_state_id is the id
@@ -453,6 +458,9 @@ class SeerAgentClient:
         if self.reasoning_effort is not None:
             chat_body["reasoning_effort"] = self.reasoning_effort
 
+        if model_selection is not None:
+            chat_body["model_selection"] = model_selection
+
         if self.max_iterations is not None:
             chat_body["max_iterations"] = self.max_iterations
 
@@ -498,6 +506,8 @@ class SeerAgentClient:
         def _create_agent_run(run: SeerRun) -> None:
             if record_in_history:
                 source = self.category_key or ""
+                # Only Seer chat starts runs without a category, and CHAT_RUN_SOURCES treats an
+                # empty source as a chat.
                 if not source:
                     logger.warning(
                         "seer_agent_run.missing_source",
@@ -737,6 +747,7 @@ class SeerAgentClient:
         artifact_schema: type[BaseModel] | None = None,
         ui_tools: str | None = None,
         request: Request | None = None,
+        model_selection: ModelSelection | None = None,
     ) -> SeerRun:
         """
         Continue an existing Seer Agent session. This allows you to add follow-up queries to an ongoing conversation.
@@ -750,6 +761,8 @@ class SeerAgentClient:
             on_page_context: Optional context from the user's screen
             artifact_key: Optional key for a new artifact to generate in this step
             artifact_schema: Optional Pydantic model for the new artifact (required if artifact_key is provided)
+            model_selection: Optional model alias and reasoning effort from this message on. Without
+                one, Seer keeps the run's last selection.
 
         Returns:
             SeerRun: The run's mirror row.
@@ -803,6 +816,9 @@ class SeerAgentClient:
             chat_body["retry_block_id"] = retry_block_id
         if retry_input_revision is not None:
             chat_body["retry_input_revision"] = retry_input_revision
+
+        if model_selection is not None:
+            chat_body["model_selection"] = model_selection
 
         if prompt_metadata:
             chat_body["query_metadata"] = prompt_metadata

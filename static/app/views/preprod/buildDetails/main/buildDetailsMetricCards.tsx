@@ -263,7 +263,7 @@ export function BuildDetailsMetricCards(props: BuildDetailsMetricCardsProps) {
                             alignItems: 'center',
                             flexWrap: 'wrap',
                             gap: '0.25em',
-                            fontWeight: 'normal',
+                            fontWeight: theme.font.weight.sans.regular,
                           }}
                         >
                           {formattedSizeDiff(card.delta.diff)}

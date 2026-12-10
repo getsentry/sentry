@@ -29,7 +29,7 @@ import type {
 } from 'sentry/views/dashboards/types';
 import {DisplayType, WidgetType} from 'sentry/views/dashboards/types';
 
-import DataWidgetViewerModal from './dataWidgetViewerModal';
+import {DataWidgetViewerModal} from './dataWidgetViewerModal';
 
 jest.mock('echarts-for-react/lib/core', () => {
   return jest.fn(({style}) => {

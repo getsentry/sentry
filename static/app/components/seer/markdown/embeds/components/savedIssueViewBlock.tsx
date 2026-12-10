@@ -17,6 +17,7 @@ import {QUERY_EMBED_ROW_LIMIT} from './queryEmbed/queryEmbedConstants';
 import {QueryEmbedIssueList} from './queryEmbed/queryEmbedIssueList';
 import {getSavedIssueViewHref} from './savedIssueViewLink';
 
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
 export default function SavedIssueViewBlock({id, name}: EmbedOutput<'savedIssueView'>) {
   const organization = useOrganization();
   const {

@@ -201,6 +201,13 @@ describe('traceWaterfall embed', () => {
       url: `/projects/org-slug/project_slug/trace-items/${spanId}/`,
       body: {itemId: spanId, links: null, meta: {}, timestamp, attributes: []},
     });
+    // Scrolling to the span also opens its lazy-loaded details, which fetch the span's average
+    // duration once they mount.
+    const avgDurationRequest = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events/',
+      match: [MockApiClient.matchQuery({field: ['avg(span.duration)']})],
+      body: {data: []},
+    });
 
     render(
       <Fragment>
@@ -215,6 +222,7 @@ describe('traceWaterfall embed', () => {
 
     const targetRow = (await screen.findByText('target span')).closest('.TraceRow');
     await waitFor(() => expect(targetRow).toHaveAttribute('tabindex', '0'));
+    await waitFor(() => expect(avgDurationRequest).toHaveBeenCalled());
     expect(input).toHaveFocus();
   });
 

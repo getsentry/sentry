@@ -36,7 +36,7 @@ type Props = ModalRenderProps & TextWidgetViewerModalOptions;
 
 const HALF_CONTAINER_HEIGHT = 300;
 
-function TextWidgetViewerModal(props: Props) {
+export function TextWidgetViewerModal(props: Props) {
   const {
     organization,
     widget,
@@ -108,5 +108,3 @@ export const modalCss = css`
   width: 100%;
   max-width: 1200px;
 `;
-
-export default TextWidgetViewerModal;

@@ -1,5 +1,5 @@
 import {Fragment, useState} from 'react';
-import {css} from '@emotion/react';
+import {css, useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconChevron} from '@sentry/icons/chevron';
 import sortBy from 'lodash/sortBy';
@@ -86,6 +86,7 @@ export function DataScrubFormModal({
   Body,
   Footer,
 }: DataScrubFormModalProps) {
+  const theme = useTheme();
   const organization = useOrganization();
   const traceItemDatasetsEnabled = areScrubbingDatasetsEnabled(organization);
   const enabledDatasets = [AllowedDataScrubbingDatasets.DEFAULT];
@@ -444,7 +445,7 @@ export function DataScrubFormModal({
                             </sourceField.Base>
                           </sourceField.Layout.Stack>
                           {containsRootDeepWildcard(sourceValue) && (
-                            <Alert variant="warning" style={{marginTop: '8px'}}>
+                            <Alert variant="warning" style={{marginTop: theme.space.md}}>
                               {tct(
                                 'Deep wildcards ([wildcard]) also apply to log and metric attributes marked as [conventionsLink:auto scrubbed in Sentry Conventions], and to attributes not listed there.',
                                 {

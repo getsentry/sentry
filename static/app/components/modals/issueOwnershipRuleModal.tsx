@@ -18,7 +18,7 @@ interface CreateOwnershipRuleProps extends ModalRenderProps {
   eventData?: Event;
 }
 
-function IssueOwnershipRuleModal({
+export function IssueOwnershipRuleModal({
   Body,
   Header,
   Footer: _Footer,
@@ -60,5 +60,3 @@ export const modalCss = (theme: Theme) => css`
     width: 80%;
   }
 `;
-
-export default IssueOwnershipRuleModal;

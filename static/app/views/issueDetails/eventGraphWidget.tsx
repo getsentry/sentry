@@ -17,6 +17,7 @@ import {useIssueDetailsEventView} from './hooks/issueDetailsEventsQuery';
 import {EventGraph} from './eventGraph';
 import {GroupDataContextProvider} from './groupDataContext';
 
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
 export default function EventGraphWidget({
   pageFilters,
   chartRef,

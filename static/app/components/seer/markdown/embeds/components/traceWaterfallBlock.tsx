@@ -119,6 +119,7 @@ function TraceWaterfallEmbed({
   );
 }
 
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
 export default function TraceWaterfallBlock(props: EmbedOutput<'traceWaterfall'>) {
   const organization = useOrganization();
 
