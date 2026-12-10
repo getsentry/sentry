@@ -37,7 +37,13 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
-      pull-requests: write # used to comment new API findings
+      pull-requests: read # the paths filter lists the PR's files
+    outputs:
+      # outcomes, since continue-on-error makes a failed step's conclusion success
+      check-new: ${{ steps.check-new.outcome }}
+      upload-findings: ${{ steps.upload-findings.outcome }}
+      # empty when the check wrote no file, which reads as no findings
+      findings-artifact: ${{ steps.upload-findings.outputs.artifact-id && 'new-api-findings' || '' }}
     steps:
       - # get a non-default github token so that any changes are verified by CI
         if: env.SECRET_ACCESS == 'true'
@@ -141,28 +147,19 @@ jobs:
           MERGE_BASE: ${{ steps.merge-base.outputs.sha }}
         run: .venv/bin/python -m tools.api_guidelines.check_new
 
-      - name: Comment new API findings (report-only)
-        # a fork PR's token is read-only, so it can't comment
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && !cancelled() && steps.check-new.outcome != 'skipped'
+      # api-findings-comment posts them, so this job never needs comment access
+      - name: Upload the new API findings
+        id: upload-findings
+        if: steps.check-new.outcome == 'success'
         continue-on-error: true
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        env:
-          NEW_API_FINDINGS_PATH: .artifacts/new-api-findings.json
-          # outcome, since continue-on-error makes a failed step's conclusion success
-          CHECK_OUTCOME: ${{ steps.check-new.outcome }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          script: |
-            const {syncNewApiFindingsComment} = await import(
-              `${process.env.GITHUB_WORKSPACE}/.github/workflows/scripts/new-api-findings-comment.ts`
-            );
-            await syncNewApiFindingsComment({
-              github,
-              context,
-              core,
-              tool: 'flake8',
-              findingsPath: process.env.NEW_API_FINDINGS_PATH,
-              checkFailed: process.env.CHECK_OUTCOME === 'failure',
-            });
+          name: new-api-findings
+          path: .artifacts/new-api-findings.json
+          include-hidden-files: true
+          # the check doesn't write the file when it had nothing to scan
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Prune suppression budgets
         if: github.event_name == 'pull_request' && !cancelled() && (steps.prek.outcome == 'success' || steps.prek.outcome == 'failure') && steps.changes.outputs.frontend == 'true'
@@ -175,3 +172,20 @@ jobs:
         with:
           github-token: ${{ steps.token.outputs.token }}
           message: ':hammer_and_wrench: apply pre-commit fixes'
+
+  # Writes the flake8 section of the API findings comment from the rows the
+  # lint job uploaded, in its own job so the job that runs the PR's code has no
+  # comment access
+  api-findings-comment:
+    needs: lint
+    # the check only runs on PRs, and skipped means it didn't run at all
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && (needs.lint.outputs.check-new == 'success' || needs.lint.outputs.check-new == 'failure') }}
+    permissions:
+      contents: read
+      pull-requests: write # used to comment new API findings
+    uses: $/.github/workflows/api-findings-comment.yml
+    with:
+      tool: flake8
+      artifact: ${{ needs.lint.outputs.findings-artifact }}
+      findings-file: new-api-findings.json
+      check-failed: ${{ needs.lint.outputs.check-new == 'failure' || needs.lint.outputs.upload-findings == 'failure' }}
