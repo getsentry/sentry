@@ -22,6 +22,7 @@ from sentry.api.negotiation import PassthroughContentNegotiation
 from sentry.auth.exceptions import IdentityNotValid
 from sentry.constants import ObjectStatus
 from sentry.integrations.base import IntegrationInstallation
+from sentry.integrations.github.constants import RATE_LIMITED_MESSAGE
 from sentry.integrations.models import Integration
 from sentry.integrations.models.organization_integration import OrganizationIntegration
 from sentry.integrations.utils.metrics import IntegrationProxyEvent, IntegrationProxyEventType
@@ -105,6 +106,16 @@ def _is_authorization_error(exc: Exception) -> bool:
     if isinstance(exc, ApiError):
         return exc.code in AUTHORIZATION_ERROR_CODES
     return isinstance(exc, ValueError) and "not a valid response type" in str(exc).lower()
+
+
+def _is_refused_authorization(exc: Exception) -> bool:
+    """
+    The provider refused to authorize the request, e.g. a suspended GitHub App, an org IP allow
+    list, or a revoked OAuth refresh token. The cell already gets a 403 or 401 for these.
+    """
+    if isinstance(exc, IdentityNotValid):
+        return True
+    return isinstance(exc, ApiForbiddenError) and RATE_LIMITED_MESSAGE not in str(exc)
 
 
 class IntegrationProxyRequestValidationContext(TypedDict):
@@ -511,7 +522,7 @@ class InternalIntegrationProxyEndpoint(Endpoint):
                 raise
             except Exception as error:
                 # The integration's owner has to fix these, e.g. by reinstalling the app.
-                if _is_authorization_error(error):
+                if _is_authorization_error(error) or _is_refused_authorization(error):
                     lifecycle.record_halt(error)
                 raise
 

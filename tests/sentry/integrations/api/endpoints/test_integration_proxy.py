@@ -925,6 +925,32 @@ class InternalIntegrationProxyEndpointTest(APITestCase):
         )
 
     @override_settings(SENTRY_SUBNET_SECRET=SENTRY_SUBNET_SECRET, SILO_MODE=SiloMode.CONTROL)
+    def test_refused_authorization_halts(self) -> None:
+        headers = create_request_headers(
+            self.secret,
+            signature_path=f"/{self.proxy_path}",
+            integration_id=self.org_integration.id,
+        )
+        for error in (
+            ApiForbiddenError('{"message":"This installation has been suspended"}'),
+            IdentityNotValid(),
+        ):
+            with self.subTest(error=type(error).__name__):
+                mock_client = MagicMock(spec=IntegrationProxyClient)
+                mock_client.base_url = "https://example.com/api"
+                mock_client.request = MagicMock(side_effect=error)
+
+                with (
+                    patch.object(ExampleIntegration, "get_client", return_value=mock_client),
+                    patch(
+                        "sentry.integrations.utils.metrics.EventLifecycle.record_event"
+                    ) as mock_record,
+                ):
+                    self.client.get(self.path, **headers)
+
+                assert_halt_metric(mock_record, error)
+
+    @override_settings(SENTRY_SUBNET_SECRET=SENTRY_SUBNET_SECRET, SILO_MODE=SiloMode.CONTROL)
     @patch.object(ExampleIntegration, "get_client")
     @patch.object(InternalIntegrationProxyEndpoint, "client", spec=IntegrationProxyClient)
     @patch.object(metrics, "incr")
