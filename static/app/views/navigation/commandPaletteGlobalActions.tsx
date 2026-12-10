@@ -42,6 +42,10 @@ import {openInviteMembersModal} from 'sentry/actionCreators/modal';
 import {openSudo} from 'sentry/actionCreators/sudoModal';
 import {cmdkQueryOptions} from 'sentry/components/commandPalette/types';
 import type {CommandPaletteAction} from 'sentry/components/commandPalette/types';
+import {CMDKAction} from 'sentry/components/commandPalette/ui/cmdk';
+import {CommandPaletteSlot} from 'sentry/components/commandPalette/ui/commandPaletteSlot';
+import {useCommandPaletteState} from 'sentry/components/commandPalette/ui/commandPaletteStateContext';
+import {FeatureFlagCommandPaletteActions} from 'sentry/components/commandPalette/ui/featureFlagCommandPaletteActions';
 import {Override} from 'sentry/components/override';
 import {
   DSN_PATTERN,
@@ -91,7 +95,6 @@ import {FRONTEND_LANDING_SUB_PATH} from 'sentry/views/insights/pages/frontend/se
 import {MCP_LANDING_SUB_PATH} from 'sentry/views/insights/pages/mcp/settings';
 import {MOBILE_LANDING_SUB_PATH} from 'sentry/views/insights/pages/mobile/settings';
 import {ISSUE_TAXONOMY_CONFIG} from 'sentry/views/issueList/taxonomies';
-import {useStarredIssueViews} from 'sentry/views/navigation/secondary/sections/issues/issueViews/useStarredIssueViews';
 import {makeProjectsPathname} from 'sentry/views/projects/pathname';
 import {
   toggleXRayMode,
@@ -113,6 +116,8 @@ import type {
   NavigationSection,
 } from 'sentry/views/settings/types';
 
+import {useStarredIssueViews} from './secondary/sections/issues/issueViews/useStarredIssueViews';
+
 /**
  * Returns true if a settings navigation item should be shown in cmd+k.
  * Items with `show: false` or a `show` function returning `false` are hidden.
@@ -129,11 +134,6 @@ export function isNavItemVisible(
 import {toast} from '@sentry/scraps/toast';
 
 import {useNotificationPermission} from 'sentry/serviceWorker/client/useNotificationPermission';
-
-import {CMDKAction} from './cmdk';
-import {CommandPaletteSlot} from './commandPaletteSlot';
-import {useCommandPaletteState} from './commandPaletteStateContext';
-import {FeatureFlagCommandPaletteActions} from './featureFlagCommandPaletteActions';
 
 const DSN_ICONS: React.ReactElement[] = [
   <IconIssues key="issues" />,
