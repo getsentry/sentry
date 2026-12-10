@@ -263,7 +263,7 @@ const SampleWidgetCard = styled(motion.div)`
 
   @media (min-width: ${p => p.theme.breakpoints.sm}) {
     width: 40vw;
-    min-width: 300px;
+    min-width: min(300px, 100%);
     z-index: ${p => p.theme.zIndex.modal};
     cursor: auto;
   }
@@ -326,7 +326,7 @@ const FilterBarContainer = styled(motion.div)`
 
   @media (min-width: ${p => p.theme.breakpoints.sm}) {
     width: 40vw;
-    min-width: 300px;
+    min-width: min(300px, 100%);
     z-index: ${p => p.theme.zIndex.modal};
     cursor: auto;
   }
