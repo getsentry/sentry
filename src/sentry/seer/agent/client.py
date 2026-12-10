@@ -27,6 +27,7 @@ from sentry.models.group import Group
 from sentry.models.organization import Organization
 from sentry.models.project import Project
 from sentry.notebooks.access import has_notebooks_access
+from sentry.seer.agent.billing import LegacyBillingOrigin
 from sentry.seer.agent.client_models import SeerRunState
 from sentry.seer.agent.client_utils import (
     AgentChatRequest,
@@ -621,6 +622,8 @@ class SeerAgentClient:
         referrer: str,
         user_org_context: UserOrgContext,
         agent_run_options: AgentRunOptions | None = None,
+        *,
+        legacy_billing_origin: LegacyBillingOrigin | None = None,
     ) -> SeerRun:
         resolved_agent_run_options = self._build_agent_run_options()
         if agent_run_options is not None:
@@ -640,6 +643,9 @@ class SeerAgentClient:
                 for connection in get_monitoring_provider_connections(self.organization, None)
             ],
         )
+
+        if legacy_billing_origin is not None:
+            body["legacy_billing_origin"] = legacy_billing_origin
 
         response = make_feature_run_request(body, viewer_context=self.viewer_context)
         if response.status >= 400:
@@ -748,6 +754,8 @@ class SeerAgentClient:
         ui_tools: str | None = None,
         request: Request | None = None,
         model_selection: ModelSelection | None = None,
+        *,
+        legacy_billing_origin: LegacyBillingOrigin | None = None,
     ) -> SeerRun:
         """
         Continue an existing Seer Agent session. This allows you to add follow-up queries to an ongoing conversation.
@@ -874,6 +882,9 @@ class SeerAgentClient:
             actor=self.user,
         ):
             agent_run_options["enable_streaming"] = True
+
+        if legacy_billing_origin is not None:
+            chat_body["legacy_billing_origin"] = legacy_billing_origin
 
         response = make_agent_chat_request(chat_body, viewer_context=self.viewer_context)
 
@@ -1002,6 +1013,8 @@ class SeerAgentClient:
         author: SeerCommitAuthor | None = None,
         allow_force_push: bool = True,
         source: str | None = None,
+        *,
+        legacy_billing_origin: LegacyBillingOrigin | None = None,
     ) -> SeerRunState | None:
         """
         Push code changes to PR(s) and wait for completion.
@@ -1058,6 +1071,9 @@ class SeerAgentClient:
             organization_id=self.organization.id,
             payload=payload,
         )
+        if legacy_billing_origin is not None:
+            update_body["legacy_billing_origin"] = legacy_billing_origin
+
         response = make_agent_update_request(update_body, viewer_context=self.viewer_context)
         if response.status >= 400:
             raise SeerApiError("Seer request failed", response.status)

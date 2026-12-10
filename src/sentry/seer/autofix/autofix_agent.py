@@ -31,6 +31,7 @@ from sentry.integrations.services.integration import integration_service
 from sentry.integrations.types import IntegrationProviderSlug
 from sentry.models.group import Group
 from sentry.models.grouplink import GroupLink
+from sentry.seer.agent.billing import LegacyBillingOrigin
 from sentry.seer.agent.client import SeerAgentClient
 from sentry.seer.agent.client_models import SeerRunState
 from sentry.seer.autofix.analytics import record_autofix_event
@@ -501,6 +502,7 @@ def trigger_autofix_agent(
     allow_free_cohort: bool = False,
     single_run: bool = False,
     billing_feature: int | None = None,
+    legacy_billing_origin: LegacyBillingOrigin | None = None,
 ) -> SeerRun:
     """
     Start or continue an agent-based autofix run.
@@ -550,6 +552,7 @@ def trigger_autofix_agent(
             iteration_index = step_args.iteration_index
 
         args = AutofixFeatureArgs(
+            legacy_billing_origin=legacy_billing_origin,
             step=step,
             referrer=referrer,
             step_args=step_args,
@@ -926,6 +929,7 @@ def trigger_push_changes(
     user: User | RpcUser | AnonymousUser | None = None,
     allow_force_push: bool = True,
     source: str = "autofix",
+    legacy_billing_origin: LegacyBillingOrigin | None = None,
 ) -> None:
     if not group.organization.get_option(
         "sentry:enable_seer_coding", default=ENABLE_SEER_CODING_DEFAULT
@@ -979,6 +983,7 @@ def trigger_push_changes(
     # Draft when review-request/CI-green is enabled; mark ready once green fires.
     client.push_changes(
         run_id,
+        legacy_billing_origin=legacy_billing_origin if state.billing_feature in (None, 0) else None,
         repo_name=repo_name,
         pr_description_suffix=build_pr_description_suffix(
             group, seer_run.referrer if seer_run is not None else None

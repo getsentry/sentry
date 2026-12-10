@@ -17,6 +17,7 @@ from sentry.constants import (
 from sentry.models.group import Group
 from sentry.models.organization import Organization
 from sentry.models.project import Project
+from sentry.seer.agent.billing import LegacyBillingOrigin
 from sentry.seer.agent.client import SeerAgentClient
 from sentry.seer.agent.client_models import SeerRunState
 from sentry.seer.agent.client_utils import (
@@ -84,6 +85,7 @@ class AutofixFeatureArgs:
     flush: bool = True
     single_run: bool = False
     billing_feature: int | None = None
+    legacy_billing_origin: LegacyBillingOrigin | None = None
 
 
 def _run_mirrors(group: Group, run_id: int) -> QuerySet[SeerAgentRun]:
@@ -567,6 +569,11 @@ def trigger_autofix_feature(
         )
     elif existing_agent_run is not None:
         run = client.continue_feature_run(
+            **(
+                {"legacy_billing_origin": args.legacy_billing_origin}
+                if args.legacy_billing_origin is not None
+                else {}
+            ),
             existing_agent_run=existing_agent_run,
             payload=payload.dict(),
             referrer=args.referrer.value,

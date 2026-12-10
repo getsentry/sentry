@@ -218,6 +218,7 @@ def handle_seer_agent_write_approval(
         response_data = {"decision": "approve"}
 
     update_body = AgentUpdateRequest(
+        legacy_billing_origin="slack",
         run_id=resolved.seer_run_state_id,
         organization_id=organization.id,
         payload={

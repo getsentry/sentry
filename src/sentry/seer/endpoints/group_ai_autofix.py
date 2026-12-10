@@ -50,6 +50,7 @@ from sentry.models.group import Group
 from sentry.models.organization import Organization
 from sentry.models.project import Project
 from sentry.ratelimits.config import RateLimitConfig
+from sentry.seer.agent.billing import LegacyBillingHint, autofix_legacy_origin
 from sentry.seer.autofix.autofix_agent import (
     get_autofix_agent_state,
     get_autofix_run_state,
@@ -561,6 +562,7 @@ class GroupAutofixEndpoint(ConditionalGetResponseMixin, FormattableResponseMixin
                     trigger_push_changes(
                         group,
                         resolved_run_id,
+                        legacy_billing_origin=autofix_legacy_origin(request),
                         referrer=referrer,
                         repo_name=data.get("repo_name"),
                         author=commit_author_for_user(
@@ -707,6 +709,11 @@ class GroupAutofixEndpoint(ConditionalGetResponseMixin, FormattableResponseMixin
 
                 try:
                     run = trigger_autofix_agent(
+                        **(
+                            LegacyBillingHint(legacy_billing_origin=autofix_legacy_origin(request))
+                            if resolved_run_id is not None and not billing_feature
+                            else LegacyBillingHint()
+                        ),
                         group=group,
                         step=AutofixStep(step),
                         referrer=referrer,

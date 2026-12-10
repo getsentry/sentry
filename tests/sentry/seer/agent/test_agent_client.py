@@ -2207,6 +2207,7 @@ class TestContinueFeatureRun(TestCase):
         client = SeerAgentClient(self.organization, self.user)
 
         result = client.continue_feature_run(
+            legacy_billing_origin="integration",
             existing_agent_run=self.create_seer_agent_run(run=run, source="autofix_rca"),
             payload={"existing_run_id": 456, "insert_index": 2},
             referrer="autofix",
@@ -2221,6 +2222,7 @@ class TestContinueFeatureRun(TestCase):
         body = mock_request.call_args.args[0]
         assert body == {
             "feature_id": "autofix_rca",
+            "legacy_billing_origin": "integration",
             "payload": {"existing_run_id": 456, "insert_index": 2},
             "agent_run_options": {"enable_assisted_query_code_mode": False},
             "ref": str(run.uuid),

@@ -106,6 +106,7 @@ class OrganizationSeerAgentUpdateEndpoint(OrganizationEndpoint):
         path = "/v1/automation/explorer/update"
 
         data = dict(request.data)
+        data.pop("billing_feature", None)
         if isinstance(payload, dict) and "author" in payload:
             # Never trust a client-supplied commit author.
             payload = {k: v for k, v in payload.items() if k != "author"}
@@ -122,6 +123,7 @@ class OrganizationSeerAgentUpdateEndpoint(OrganizationEndpoint):
         body = orjson.dumps(
             {
                 **data,
+                "legacy_billing_origin": "web",
                 "run_id": resolved.seer_run_state_id,
                 "organization_id": organization.id,
             }

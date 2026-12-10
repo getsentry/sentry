@@ -36,6 +36,7 @@ from sentry.models.organizationmember import OrganizationMember
 from sentry.models.project import Project
 from sentry.net.http import connection_from_url
 from sentry.organizations.services.organization.model import RpcOrganization
+from sentry.seer.agent.billing import LegacyBillingOrigin
 from sentry.seer.agent.client_models import SeerRunState
 from sentry.seer.agent.model_selection import ModelSelection
 from sentry.seer.autofix.utils import bulk_read_preferences_from_sentry_db
@@ -89,6 +90,7 @@ class UserOrgContext(TypedDict):
 
 
 class AgentChatRequest(TypedDict):
+    legacy_billing_origin: NotRequired[LegacyBillingOrigin]
     organization_id: int
     billing_feature: NotRequired[int]
     query: str
@@ -123,6 +125,7 @@ class AgentChatRequest(TypedDict):
 
 
 class AgentUpdateRequest(TypedDict):
+    legacy_billing_origin: NotRequired[LegacyBillingOrigin]
     run_id: int
     organization_id: int
     payload: NotRequired[dict[str, Any]]
@@ -151,6 +154,7 @@ class AgentRunOptions(TypedDict):
 
 
 class SeerFeatureRunRequest(TypedDict):
+    legacy_billing_origin: NotRequired[LegacyBillingOrigin]
     feature_id: str
     billing_feature: NotRequired[int]
     payload: dict[str, Any]

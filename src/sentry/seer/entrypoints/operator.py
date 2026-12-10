@@ -366,6 +366,7 @@ class SeerAutofixOperator[CachePayloadT]:
                     trigger_push_changes(
                         group,
                         run_id,
+                        legacy_billing_origin="integration",
                         referrer=AutofixReferrer.SLACK,
                         author=commit_author_for_user(
                             user,
@@ -385,6 +386,9 @@ class SeerAutofixOperator[CachePayloadT]:
                         step=AutofixStep.from_autofix_stopping_point(stopping_point),
                         referrer=AutofixReferrer.SLACK,
                         run_id=run_id,
+                        legacy_billing_origin="integration"
+                        if existing_state is not None and not existing_state.billing_feature
+                        else None,
                         billing_feature=get_run_billing_feature(existing_state),
                         user=user,
                     )
@@ -702,6 +706,9 @@ class SeerAgentOperator[CachePayloadT]:
                 if existing_run is not None and existing_run.run.seer_run_state_id is not None:
                     thread_run_id = existing_run.run.seer_run_state_id
                     run_id = client.continue_run(
+                        legacy_billing_origin="slack"
+                        if self.entrypoint.key == SeerEntrypointKey.SLACK
+                        else None,
                         run_id=thread_run_id,
                         prompt=prompt,
                         on_page_context=on_page_context,
