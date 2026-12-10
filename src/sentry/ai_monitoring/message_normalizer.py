@@ -10,10 +10,15 @@ FILTERED = "[Filtered]"
 EMPTY_TEXT_CONTENT = "(no value)"
 FILE_CONTENT_PARTS = ("blob", "uri", "file")
 _INVALID_JSON = object()
-# Escapes that can decode to UTF-16 surrogates: `\udXXX` in JSON and Python
-# literals, and `\U0000dXXX` in Python literals.
-_SURROGATE_ESCAPE_RE = re.compile(r"\\(?:u|U0000)[dD][89a-fA-F]")
-_SURROGATE_RE = re.compile("[\ud800-\udfff]")
+# One backslash escape in JSON text: a surrogate pair, another `\uXXXX`, or a
+# single character. Matching left to right keeps an escaped backslash (`\\`)
+# together, so the character after it is never read as an escape.
+_JSON_ESCAPE_RE = re.compile(
+    r"\\(?:u[dD][89abAB][0-9a-fA-F]{2}\\u[dD][c-fC-F][0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|.?)",
+    re.DOTALL,
+)
+_JSON_SURROGATE_ESCAPE_RE = re.compile(r"\\u[dD][89a-fA-F]")
+_PYTHON_SURROGATE_ESCAPE_RE = re.compile(r"\\(?:u|U0000)[dD][89a-fA-F]")
 
 
 class AIMessage(TypedDict):
@@ -405,62 +410,54 @@ def _append_output_from_parts(
 
 
 def _parse_json_string(value: str, *, fallback: Any) -> Any:
+    # json.loads decodes an unpaired surrogate escape into a lone surrogate,
+    # which no response can encode as UTF-8.
+    if _JSON_SURROGATE_ESCAPE_RE.search(value):
+        value = _sanitize_json_escapes(value)
     try:
-        parsed = json.loads(value)
+        return json.loads(value)
+    except (json.JSONDecodeError, TypeError, RecursionError):
+        pass
+    if "\\" not in value:
+        return fallback
+    try:
+        return json.loads(_sanitize_json_escapes(value))
     except (json.JSONDecodeError, TypeError, RecursionError):
         return fallback
-    return _repair_surrogates(parsed) if _SURROGATE_ESCAPE_RE.search(value) else parsed
+
+
+def _sanitize_json_escapes(value: str) -> str:
+    """Rewrite escapes that json.loads rejects or decodes into lone surrogates.
+
+    PII scrubbing can replace the letter of an escape, so `\\nuser@example.com`
+    is stored as `\\[email]`. The backslash of such an invalid escape is kept as
+    text, and an unpaired surrogate becomes U+FFFD.
+    """
+
+    def fix(match: re.Match[str]) -> str:
+        escape = match.group()
+        if len(escape) == 6:
+            is_surrogate = escape[2] in "dD" and escape[3] in "89abcdefABCDEF"
+            return "\\ufffd" if is_surrogate else escape
+        if len(escape) == 2 and escape[1] not in '"\\/bfnrt':
+            return "\\" + escape
+        return escape
+
+    return _JSON_ESCAPE_RE.sub(fix, value)
 
 
 def _try_literal_eval(value: str) -> Any:
+    # Python reprs print emoji as-is, so a surrogate escape here can only
+    # decode to a lone surrogate.
+    if _PYTHON_SURROGATE_ESCAPE_RE.search(value):
+        return _INVALID_JSON
     try:
         result = ast.literal_eval(value)
     except (ValueError, SyntaxError, RecursionError):
         return _INVALID_JSON
     if isinstance(result, (list, dict)):
-        return _repair_surrogates(result) if _SURROGATE_ESCAPE_RE.search(value) else result
+        return result
     return _INVALID_JSON
-
-
-def _repair_string(value: str) -> str:
-    if not _SURROGATE_RE.search(value):
-        return value
-    # Join surrogate pairs into one character, and replace unpaired ones, which
-    # UTF-8 cannot encode.
-    return value.encode("utf-16", "surrogatepass").decode("utf-16", "replace")
-
-
-def _repair_surrogates(value: object) -> object:
-    """Make every string in a freshly parsed value encodable as UTF-8, in place.
-
-    `json.loads` decodes an unpaired `\\ud83d` to a lone surrogate, and
-    `ast.literal_eval` decodes even a paired `\\ud83d\\udfe2` to two. A response
-    that holds one fails to render. Parsed payloads can nest deeply, so walk
-    them with a stack instead of recursion.
-    """
-    if isinstance(value, str):
-        return _repair_string(value)
-    stack: list[object] = [value]
-    while stack:
-        node = stack.pop()
-        if isinstance(node, list):
-            for index, item in enumerate(node):
-                if isinstance(item, str):
-                    node[index] = _repair_string(item)
-                elif isinstance(item, (list, dict)):
-                    stack.append(item)
-        elif isinstance(node, dict):
-            for key in list(node):
-                item = node[key]
-                if isinstance(item, str):
-                    item = _repair_string(item)
-                elif isinstance(item, (list, dict)):
-                    stack.append(item)
-                if isinstance(key, str) and (repaired_key := _repair_string(key)) != key:
-                    del node[key]
-                    key = repaired_key
-                node[key] = item
-    return value
 
 
 def _looks_like_json(raw: str) -> bool:
