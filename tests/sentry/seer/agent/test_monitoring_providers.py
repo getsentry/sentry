@@ -10,9 +10,13 @@ from django.utils import timezone
 from sentry.constants import ObjectStatus
 from sentry.hybridcloud.rpc.service import RpcException
 from sentry.integrations.linear.client import LINEAR_TOKEN_URL
+from sentry.integrations.types import REFRESHABLE_ORG_MONITORING_PROVIDERS
 from sentry.models.organization import Organization
 from sentry.models.organizationmember import OrganizationMember
-from sentry.seer.agent.monitoring_providers import get_monitoring_provider_connections
+from sentry.seer.agent.monitoring_providers import (
+    get_monitoring_provider_connections,
+    org_monitoring_provider_registry,
+)
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers import with_feature
 from sentry.testutils.outbox import outbox_runner
@@ -835,3 +839,11 @@ class TestGetMonitoringProviderConnections(TestCase):
     def test_org_linear_connection_requires_infra_telemetry_flag(self) -> None:
         self._create_org_linear_integration()
         assert get_monitoring_provider_connections(self.organization, None) == []
+
+
+def test_refreshable_providers_match_control_silo_allowlist() -> None:
+    assert {
+        key
+        for key, provider_cls in org_monitoring_provider_registry.registrations.items()
+        if provider_cls.supports_refresh
+    } == REFRESHABLE_ORG_MONITORING_PROVIDERS
