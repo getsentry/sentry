@@ -64,7 +64,7 @@ class ProduceProcessingErrorsToEAPTest(TestCase):
     ) -> None:
         mock_get_topic.return_value = {"real_topic_name": "test-eap-items"}
 
-        errors = [
+        errors: list[dict[str, Any]] = [
             {
                 "type": "native_missing_dsym",
                 "image_path": "/usr/lib/libfoo.so",
