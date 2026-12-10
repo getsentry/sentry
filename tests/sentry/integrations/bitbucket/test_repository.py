@@ -16,7 +16,11 @@ from sentry.integrations.services.repository.serial import serialize_repository
 from sentry.models.repository import Repository
 from sentry.organizations.services.organization.serial import serialize_rpc_organization
 from sentry.shared_integrations.constants import ERR_UNAUTHORIZED
-from sentry.shared_integrations.exceptions import IntegrationError
+from sentry.shared_integrations.exceptions import (
+    ApiError,
+    IntegrationConfigurationError,
+    IntegrationError,
+)
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import IntegrationRepositoryTestCase, TestCase
 from sentry.testutils.helpers.features import with_feature
@@ -214,7 +218,7 @@ class BitbucketRepositoryProviderTest(TestCase):
         assert result == self.repo.name
 
     def test_get_repository_data_no_installation_id(self) -> None:
-        with pytest.raises(IntegrationError) as e:
+        with pytest.raises(IntegrationConfigurationError) as e:
             self.provider.get_repository_data(self.organization, {})
         assert "requires an integration id" in str(e.value)
 
@@ -339,6 +343,8 @@ index 2222222..0000000
         with pytest.raises(IntegrationError) as e:
             self.provider.compare_commits(self.repo, "c2", "c3")
         assert str(e.value) == "Error Communicating with Bitbucket (HTTP 429): Rate limit exceeded"
+        assert isinstance(e.value.__context__, ApiError)
+        assert e.value.__context__.code == 429
 
     @with_feature("organizations:scm-platform-bitbucket")
     @responses.activate
@@ -353,6 +359,8 @@ index 2222222..0000000
         with pytest.raises(IntegrationError) as e:
             self.provider.compare_commits(self.repo, "c2", "c3")
         assert str(e.value) == "Error Communicating with Bitbucket (HTTP 404): Commit not found"
+        assert isinstance(e.value.__context__, ApiError)
+        assert e.value.__context__.code == 404
 
 
 WORKSPACE_UUID = "{c0ffee00-0000-0000-0000-000000000000}"

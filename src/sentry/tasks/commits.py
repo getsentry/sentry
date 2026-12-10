@@ -15,6 +15,8 @@ from sentry.integrations.source_code_management.metrics import (
     SCMIntegrationInteractionEvent,
     SCMIntegrationInteractionType,
 )
+from sentry.integrations.source_code_management.repository import RepositoryIntegration
+from sentry.integrations.types import HaltReason
 from sentry.issues.action_log import GroupActionActor
 from sentry.issues.action_log.publish import action_context_scope
 from sentry.issues.action_log.types import SYSTEM_ACTOR, ActionSource
@@ -25,7 +27,13 @@ from sentry.models.releaseheadcommit import ReleaseHeadCommit
 from sentry.models.releases.exceptions import ReleaseCommitError
 from sentry.models.repository import Repository
 from sentry.plugins.base import bindings
-from sentry.shared_integrations.exceptions import IntegrationError, IntegrationResourceNotFoundError
+from sentry.plugins.providers import IntegrationRepositoryProvider
+from sentry.shared_integrations.exceptions import (
+    ApiError,
+    IntegrationConfigurationError,
+    IntegrationError,
+    IntegrationResourceNotFoundError,
+)
 from sentry.silo.base import SiloMode
 from sentry.tasks.base import instrumented_task
 from sentry.taskworker.namespaces import issues_long_tasks, issues_tasks
@@ -252,6 +260,28 @@ def resolve_ref(
     )
 
 
+def compare_commits_halt_reason(
+    provider: Any, repo: Repository, exc: Exception
+) -> HaltReason | None:
+    """Return a halt reason if the customer has to fix this error, or None if it's ours."""
+    if isinstance(provider, IntegrationRepositoryProvider):
+        try:
+            installation = provider.get_installation(repo.integration_id, repo.organization_id)
+        except Exception:
+            installation = None
+        if isinstance(installation, RepositoryIntegration):
+            halt_reason = installation.is_broken_integration_error(exc)
+            if halt_reason is not None:
+                return halt_reason
+    if isinstance(exc, IntegrationConfigurationError):
+        return "configuration_error"
+    # The release names a commit or repository that the provider doesn't have.
+    cause = exc.__context__ if isinstance(exc, IntegrationError) else exc
+    if isinstance(cause, ApiError) and cause.code == 404:
+        return "not_found"
+    return None
+
+
 def fetch_commits_for_ref_with_lifecycle(
     *,
     resolved: ResolvedRef,
@@ -315,8 +345,10 @@ def fetch_commits_for_ref_with_lifecycle(
                 if isinstance(e, InvalidIdentity) and getattr(e, "identity", None):
                     handle_invalid_identity(identity=e.identity)
                     lifecycle.record_halt(e)
-                elif isinstance(e, (PluginError, InvalidIdentity, IntegrationError)):
+                elif isinstance(e, (PluginError, InvalidIdentity)):
                     lifecycle.record_halt(e)
+                elif halt_reason := compare_commits_halt_reason(resolved.provider, repo, e):
+                    lifecycle.record_halt(e, extra={"broken_integration_reason": halt_reason})
                 else:
                     lifecycle.record_failure(e)
                 repo_commits = None
