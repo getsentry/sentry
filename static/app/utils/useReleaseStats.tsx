@@ -18,13 +18,14 @@ interface UseReleaseStatsParams {
   datetime: Parameters<typeof normalizeDateTimeParams>[0];
   environments: readonly string[];
   projects: readonly number[];
+  query?: string;
 }
 
 /**
  * Fetches every release in the time range, one page of 1000 at a time.
  */
 export function useReleaseStats(
-  {datetime, environments, projects}: UseReleaseStatsParams,
+  {datetime, environments, projects, query}: UseReleaseStatsParams,
   queryOptions?: {enabled?: boolean; staleTime?: number}
 ) {
   const organization = useOrganization();
@@ -64,6 +65,7 @@ export function useReleaseStats(
           project: projects,
           ...dateTimeParams,
           ...dateRange,
+          ...(query ? {query} : {}),
         },
         staleTime,
       }

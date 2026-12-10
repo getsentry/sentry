@@ -22,7 +22,6 @@ import {ChartZoom, type ZoomRenderProps} from 'sentry/components/charts/chartZoo
 import type {FormatterOptions} from 'sentry/components/charts/components/tooltip';
 import {getFormatter} from 'sentry/components/charts/components/tooltip';
 import {ErrorPanel} from 'sentry/components/charts/errorPanel';
-import {useReleaseSeries} from 'sentry/components/charts/releaseSeries';
 import {createLineSeries} from 'sentry/components/charts/series/lineSeries';
 import {TransitionChart} from 'sentry/components/charts/transitionChart';
 import {TransparentLoadingMask} from 'sentry/components/charts/transparentLoadingMask';
@@ -86,7 +85,6 @@ function ChartWithSeries({
   height,
   incompleteSeries,
   legend,
-  releaseSeries,
   series,
   stacked,
   theme,
@@ -109,7 +107,6 @@ function ChartWithSeries({
   grid?: AreaChartProps['grid'];
   height?: number;
   legend?: AreaChartProps['legend'];
-  releaseSeries?: Series[];
   stacked?: boolean;
 }) {
   if (type === ChartType.LINE) {
@@ -136,16 +133,6 @@ function ChartWithSeries({
             })
           ),
           ...incompleteSeries.map(({seriesName, data: seriesData, ...options}) =>
-            createLineSeries({
-              ...options,
-              name: seriesName,
-              data: seriesData?.map(({value, name}) => [name, value]),
-              animation: false,
-              animationThreshold: 1,
-              animationDuration: 0,
-            })
-          ),
-          ...(releaseSeries ?? []).map(({seriesName, data: seriesData, ...options}) =>
             createLineSeries({
               ...options,
               name: seriesName,
@@ -203,7 +190,7 @@ function ChartWithSeries({
       ref={chartRef}
       height={height}
       {...zoomRenderProps}
-      series={[...series, ...incompleteSeries, ...(releaseSeries ?? [])]}
+      series={[...series, ...incompleteSeries]}
       xAxis={xAxis}
       stacked={stacked}
       colors={colors}
@@ -232,23 +219,11 @@ export function Chart({
   const theme = useResolvedTheme();
   const pageFilters = usePageFilters();
   const {start, end, period, utc} = pageFilters.selection.datetime;
-  const {projects, environments} = pageFilters.selection;
 
   const renderingContext = useContext(ChartRenderingContext);
 
   const height = renderingContext?.height ?? chartHeight;
   const isLegendVisible = renderingContext?.isFullscreen ?? showLegend;
-
-  const {releaseSeries} = useReleaseSeries({
-    start,
-    end,
-    queryExtra: undefined,
-    period,
-    utc,
-    projects,
-    environments,
-    enabled: renderingContext?.isFullscreen ?? false,
-  });
 
   const defaultRef = useRef<ReactEchartsRef>(null);
   const chartRef = ref || defaultRef;
@@ -449,24 +424,15 @@ export function Chart({
     xAxis,
   };
 
-  // Overlay additional series data such as releases and issues on top of the original insights chart.
   const chart = error ? (
     <ErrorPanel height={`${height}px`} data-test-id="chart-error-panel">
       <IconWarning variant="muted" size="lg" />
     </ErrorPanel>
   ) : (
     <ChartZoom saveOnZoom period={period} start={start} end={end} utc={utc}>
-      {zoomRenderProps =>
-        renderingContext?.isFullscreen ? (
-          <ChartWithSeries
-            {...chartWithSeriesProps}
-            releaseSeries={releaseSeries}
-            zoomRenderProps={zoomRenderProps}
-          />
-        ) : (
-          <ChartWithSeries {...chartWithSeriesProps} zoomRenderProps={zoomRenderProps} />
-        )
-      }
+      {zoomRenderProps => (
+        <ChartWithSeries {...chartWithSeriesProps} zoomRenderProps={zoomRenderProps} />
+      )}
     </ChartZoom>
   );
 

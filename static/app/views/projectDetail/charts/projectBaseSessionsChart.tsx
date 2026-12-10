@@ -1,8 +1,7 @@
-import {Component, Fragment} from 'react';
+import {Fragment, memo, useState} from 'react';
 import type {Theme} from '@emotion/react';
 import {IconWarning} from '@sentry/icons/warning';
 import type {LegendComponentOption, LineSeriesOption} from 'echarts';
-import isEqual from 'lodash/isEqual';
 
 import {InfoTip} from '@sentry/scraps/info';
 import {useResolvedTheme} from '@sentry/scraps/theme';
@@ -14,18 +13,21 @@ import {ChartZoom} from 'sentry/components/charts/chartZoom';
 import {ErrorPanel} from 'sentry/components/charts/errorPanel';
 import type {LineChartProps} from 'sentry/components/charts/lineChart';
 import {LineChart} from 'sentry/components/charts/lineChart';
-import {useReleaseSeries} from 'sentry/components/charts/releaseSeries';
 import {StackedAreaChart} from 'sentry/components/charts/stackedAreaChart';
 import {HeaderTitleLegend} from 'sentry/components/charts/styles';
 import {TransitionChart} from 'sentry/components/charts/transitionChart';
 import {TransparentLoadingMask} from 'sentry/components/charts/transparentLoadingMask';
-import {RELEASE_LINES_THRESHOLD} from 'sentry/components/charts/utils';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
-import {t} from 'sentry/locale';
-import type {EChartEventHandler, Series} from 'sentry/types/echarts';
+import type {EChartLegendSelectChangeHandler, Series} from 'sentry/types/echarts';
 import type {Organization} from 'sentry/types/organization';
+import type {ReleaseMetaBasic} from 'sentry/types/release';
 import {getDynamicText} from 'sentry/utils/getDynamicText';
 import {MINUTES_THRESHOLD_TO_DISPLAY_SECONDS} from 'sentry/utils/sessions';
+import {useReleaseStats} from 'sentry/utils/useReleaseStats';
+import {
+  RELEASE_BUBBLE_SERIES_NAME,
+  useReleaseBubbles,
+} from 'sentry/views/explore/releases/releaseBubbles/useReleaseBubbles';
 import {displayCrashFreePercent} from 'sentry/views/explore/releases/utils';
 import {sessionTerm} from 'sentry/views/explore/releases/utils/sessionTerm';
 import {DisplayModes} from 'sentry/views/projectDetail/displayModes';
@@ -65,15 +67,7 @@ export function ProjectBaseSessionsChart({
   const {projects, environments, datetime} = selection;
   const {start, end, period, utc} = datetime;
 
-  const {releaseSeries} = useReleaseSeries({
-    utc,
-    period,
-    start,
-    end,
-    projects,
-    environments,
-    query,
-  });
+  const {releases} = useReleaseStats({projects, environments, datetime, query});
 
   const Request = [DisplayModes.ANR_RATE, DisplayModes.FOREGROUND_ANR_RATE].includes(
     displayMode
@@ -129,7 +123,7 @@ export function ProjectBaseSessionsChart({
                         previousTimeSeries={
                           previousTimeseriesData ? [previousTimeseriesData] : undefined
                         }
-                        releaseSeries={releaseSeries}
+                        releases={releases}
                         displayMode={displayMode}
                         additionalSeries={additionalSeries}
                       />
@@ -153,99 +147,64 @@ type ChartProps = {
     | DisplayModes.STABILITY_USERS
     | DisplayModes.ANR_RATE
     | DisplayModes.FOREGROUND_ANR_RATE;
-  releaseSeries: Series[];
   reloading: boolean;
   theme: Theme;
   timeSeries: Series[];
   zoomRenderProps: ZoomRenderProps;
   additionalSeries?: LineSeriesOption[];
   previousTimeSeries?: Series[];
+  releases?: ReleaseMetaBasic[];
 };
 
-type ChartState = {forceUpdate: boolean; seriesSelection: Record<string, boolean>};
+const Chart = memo(
+  function Chart({
+    displayMode,
+    theme,
+    timeSeries,
+    previousTimeSeries,
+    releases,
+    additionalSeries,
+    zoomRenderProps,
+  }: ChartProps) {
+    const [seriesSelection, setSeriesSelection] = useState<Record<string, boolean>>({});
 
-class Chart extends Component<ChartProps, ChartState> {
-  state: ChartState = {seriesSelection: {}, forceUpdate: false};
-
-  shouldComponentUpdate(nextProps: ChartProps, nextState: ChartState) {
-    if (nextState.forceUpdate) {
-      return true;
-    }
-
-    if (!isEqual(this.state.seriesSelection, nextState.seriesSelection)) {
-      return true;
-    }
-
-    if (
-      nextProps.releaseSeries !== this.props.releaseSeries &&
-      !nextProps.reloading &&
-      !this.props.reloading
-    ) {
-      return true;
-    }
-
-    if (this.props.reloading && !nextProps.reloading) {
-      return true;
-    }
-
-    if (nextProps.timeSeries !== this.props.timeSeries) {
-      return true;
-    }
-
-    return false;
-  }
-
-  // inspired by app/components/charts/eventsChart.tsx@handleLegendSelectChanged
-  handleLegendSelectChanged: EChartEventHandler<{
-    name: string;
-    selected: Record<string, boolean>;
-    type: 'legendselectchanged';
-  }> = ({selected}) => {
-    const seriesSelection = {...selected};
-
-    // we have to force an update here otherwise ECharts will
-    // update its internal state and disable the series
-    this.setState({seriesSelection, forceUpdate: true}, () =>
-      this.setState({forceUpdate: false})
-    );
-  };
-
-  get isCrashFree() {
-    const {displayMode} = this.props;
-
-    return [DisplayModes.STABILITY, DisplayModes.STABILITY_USERS].includes(displayMode);
-  }
-
-  get isAnr() {
-    const {displayMode} = this.props;
-
-    return [DisplayModes.ANR_RATE, DisplayModes.FOREGROUND_ANR_RATE].includes(
+    const isCrashFree = [DisplayModes.STABILITY, DisplayModes.STABILITY_USERS].includes(
       displayMode
     );
-  }
+    const isAnr = [DisplayModes.ANR_RATE, DisplayModes.FOREGROUND_ANR_RATE].includes(
+      displayMode
+    );
 
-  get legend(): LegendComponentOption {
-    const {theme, timeSeries, previousTimeSeries, releaseSeries, additionalSeries} =
-      this.props;
-    const {seriesSelection} = this.state;
-
-    const hideReleasesByDefault =
-      (releaseSeries[0] as any)?.markLine?.data.length >= RELEASE_LINES_THRESHOLD;
+    const firstSeriesData = timeSeries[0]?.data;
+    const firstPoint = firstSeriesData?.[0];
+    const lastPoint = firstSeriesData?.at(-1);
+    const {
+      connectReleaseBubbleChartRef,
+      onReleaseBubbleLegendSelectChanged,
+      releaseBubbleSeries,
+      releaseBubbleXAxis,
+      releaseBubbleGrid,
+      releaseBubbleYAxis,
+    } = useReleaseBubbles({
+      releases: isAnr ? undefined : releases,
+      legendSelected: seriesSelection[RELEASE_BUBBLE_SERIES_NAME] ?? true,
+      minTime: firstPoint ? new Date(firstPoint.name).getTime() : undefined,
+      maxTime: lastPoint ? new Date(lastPoint.name).getTime() : undefined,
+      yAxisIndex: 1,
+    });
+    const handleLegendSelectChanged: EChartLegendSelectChangeHandler = (
+      params,
+      instance
+    ) => {
+      onReleaseBubbleLegendSelectChanged(params, instance);
+      setSeriesSelection({...params.selected});
+    };
 
     const hideHealthyByDefault = timeSeries
       .filter(s => sessionTerm.healthy !== s.seriesName)
       .some(s => s.data.some(d => d.value > 0));
 
-    const selected =
-      Object.keys(seriesSelection).length === 0 &&
-      (hideReleasesByDefault || hideHealthyByDefault)
-        ? {
-            [t('Releases')]: !hideReleasesByDefault,
-            [sessionTerm.healthy]: !hideHealthyByDefault,
-          }
-        : seriesSelection;
-
-    return {
+    const legend: LegendComponentOption = {
       right: 10,
       top: 0,
       icon: 'circle',
@@ -263,15 +222,32 @@ class Chart extends Component<ChartProps, ChartState> {
         ...timeSeries.map(s => s.seriesName),
         ...(previousTimeSeries ?? []).map(s => s.seriesName),
         ...(additionalSeries ?? []).map(s => s.name?.toString() ?? ''),
-        ...releaseSeries.map(s => s.seriesName),
+        ...(releaseBubbleSeries ? [RELEASE_BUBBLE_SERIES_NAME] : []),
       ],
-      selected,
+      selected:
+        Object.keys(seriesSelection).length === 0 && hideHealthyByDefault
+          ? {[sessionTerm.healthy]: false}
+          : seriesSelection,
     };
-  }
 
-  get chartOptions(): Omit<LineChartProps, 'series'> {
-    return {
-      grid: {left: '10px', right: '10px', top: '40px', bottom: '0px'},
+    const yAxis = isCrashFree
+      ? {
+          axisLabel: {formatter: (value: number) => displayCrashFreePercent(value)},
+          scale: true,
+          max: 100,
+        }
+      : isAnr
+        ? {
+            axisLabel: {
+              formatter: (value: number) => displayCrashFreePercent(value, 0, 3, false),
+            },
+            scale: true,
+          }
+        : {min: 0};
+
+    const chartOptions: Omit<LineChartProps, 'series'> = {
+      grid: {left: '10px', right: '10px', top: '40px', bottom: 0, ...releaseBubbleGrid},
+      xAxis: releaseBubbleXAxis,
       seriesOptions: {showSymbol: false},
       tooltip: {
         trigger: 'axis',
@@ -281,64 +257,50 @@ class Chart extends Component<ChartProps, ChartState> {
             return '\u2014';
           }
 
-          if (this.isCrashFree) {
+          if (isCrashFree) {
             return displayCrashFreePercent(value, 0);
           }
 
-          if (this.isAnr) {
+          if (isAnr) {
             return displayCrashFreePercent(value, 0, 3, false);
           }
 
           return typeof value === 'number' ? value.toLocaleString() : value;
         },
       },
-      yAxis: this.isCrashFree
-        ? {
-            axisLabel: {formatter: (value: number) => displayCrashFreePercent(value)},
-            scale: true,
-            max: 100,
-          }
-        : this.isAnr
-          ? {
-              axisLabel: {
-                formatter: (value: number) => displayCrashFreePercent(value, 0, 3, false),
-              },
-              scale: true,
-            }
-          : {min: 0},
+      ...(releaseBubbleYAxis ? {yAxes: [yAxis, releaseBubbleYAxis]} : {yAxis}),
     };
-  }
 
-  render() {
-    const {
-      zoomRenderProps,
-      timeSeries,
-      previousTimeSeries,
-      releaseSeries,
-      additionalSeries,
-    } = this.props;
-
-    const ChartComponent = this.isCrashFree
-      ? LineChart
-      : this.isAnr
-        ? BarChart
-        : StackedAreaChart;
+    const ChartComponent = isCrashFree ? LineChart : isAnr ? BarChart : StackedAreaChart;
     return (
       <ChartComponent
         {...zoomRenderProps}
-        {...this.chartOptions}
-        legend={this.legend}
-        series={
-          Array.isArray(releaseSeries) && !this.isAnr
-            ? [...timeSeries, ...releaseSeries]
-            : timeSeries
-        }
-        additionalSeries={additionalSeries}
+        {...chartOptions}
+        ref={connectReleaseBubbleChartRef}
+        legend={legend}
+        series={timeSeries}
+        additionalSeries={[
+          ...(additionalSeries ?? []),
+          ...(releaseBubbleSeries ? [releaseBubbleSeries] : []),
+        ]}
         previousPeriod={previousTimeSeries}
-        onLegendSelectChanged={this.handleLegendSelectChanged}
+        onLegendSelectChanged={handleLegendSelectChanged}
         minutesThresholdToDisplaySeconds={MINUTES_THRESHOLD_TO_DISPLAY_SECONDS}
         transformSinglePointToBar
       />
     );
+  },
+  (prevProps, nextProps) => {
+    if (
+      prevProps.releases !== nextProps.releases &&
+      !nextProps.reloading &&
+      !prevProps.reloading
+    ) {
+      return false;
+    }
+    if (prevProps.reloading && !nextProps.reloading) {
+      return false;
+    }
+    return prevProps.timeSeries === nextProps.timeSeries;
   }
-}
+);

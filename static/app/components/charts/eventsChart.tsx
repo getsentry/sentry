@@ -1,13 +1,15 @@
-import {isValidElement, memo, useRef, useState} from 'react';
+import {isValidElement, memo, useMemo, useRef, useState} from 'react';
+import {mergeRefs} from '@react-aria/utils';
 import {IconWarning} from '@sentry/icons/warning';
 import type {
   EChartsOption,
+  GridComponentOption,
   LegendComponentOption,
   LineSeriesOption,
   XAXisComponentOption,
   YAXisComponentOption,
 } from 'echarts';
-import type {Location, Query} from 'history';
+import type {Location} from 'history';
 import isEqual from 'lodash/isEqual';
 import {parseAsString, useQueryState} from 'nuqs';
 
@@ -18,8 +20,13 @@ import {useDroppedDataBand} from 'sentry/components/droppedData/band/useDroppedD
 import type {DroppedDataProps} from 'sentry/components/droppedData/types';
 import {t} from 'sentry/locale';
 import type {DateString} from 'sentry/types/core';
-import type {ReactEchartsRef, Series} from 'sentry/types/echarts';
+import type {
+  EChartLegendSelectChangeHandler,
+  ReactEchartsRef,
+  Series,
+} from 'sentry/types/echarts';
 import type {OrganizationSummary} from 'sentry/types/organization';
+import type {ReleaseMetaBasic} from 'sentry/types/release';
 import {defined} from 'sentry/utils/defined';
 import {
   axisLabelFormatter,
@@ -36,6 +43,11 @@ import {
 import type {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {decodeList} from 'sentry/utils/queryString';
 import {ellipsize} from 'sentry/utils/string/ellipsize';
+import {useReleaseStats} from 'sentry/utils/useReleaseStats';
+import {
+  RELEASE_BUBBLE_SERIES_NAME,
+  useReleaseBubbles,
+} from 'sentry/views/explore/releases/releaseBubbles/useReleaseBubbles';
 
 import {useBandTooltips} from './bands/bandTooltip';
 import {mergeChartBands} from './bands/mergeChartBands';
@@ -49,10 +61,9 @@ import {ErrorPanel} from './errorPanel';
 import {EventsRequest} from './eventsRequest';
 import type {LineChartProps} from './lineChart';
 import {LineChart} from './lineChart';
-import {useReleaseSeries} from './releaseSeries';
 import {TransitionChart} from './transitionChart';
 import {TransparentLoadingMask} from './transparentLoadingMask';
-import {getInterval, RELEASE_LINES_THRESHOLD} from './utils';
+import {getInterval} from './utils';
 
 type ChartComponent =
   | React.ComponentType<BarChartProps>
@@ -70,7 +81,8 @@ type ChartProps = {
   zoomRenderProps: ZoomRenderProps;
   additionalSeries?: LineSeriesOption[];
   chartComponent?: ChartComponent;
-  chartOptions?: Omit<EChartsOption, 'xAxis' | 'yAxis'> & {
+  chartOptions?: Omit<EChartsOption, 'grid' | 'xAxis' | 'yAxis'> & {
+    grid?: GridComponentOption & {bottom: number};
     xAxis?: XAXisComponentOption;
     yAxis?: YAXisComponentOption;
   };
@@ -90,7 +102,7 @@ type ChartProps = {
   previousSeriesTransformer?: (series?: Series | null) => Series | null | undefined;
   previousTimeseriesData?: Series[] | null;
   referrer?: string;
-  releaseSeries?: Series[];
+  releases?: ReleaseMetaBasic[];
   /**
    * A callback to allow for post-processing of the series data.
    * Can be used to rename series or even insert a new series.
@@ -107,7 +119,7 @@ function Chart({
   loading: _loading,
   reloading: _reloading,
   yAxis,
-  releaseSeries,
+  releases,
   zoomRenderProps,
   timeseriesData,
   previousTimeseriesData,
@@ -134,25 +146,51 @@ function Chart({
   const theme = useResolvedTheme();
   const [seriesSelection, setSeriesSelection] = useState<Record<string, boolean>>({});
   const chartRef = useRef<ReactEchartsRef>(null);
+  const firstSeriesData = timeseriesData[0]?.data;
+  const firstPoint = firstSeriesData?.[0];
+  const lastPoint = firstSeriesData?.at(-1);
+  const {
+    connectReleaseBubbleChartRef,
+    onReleaseBubbleLegendSelectChanged,
+    releaseBubbleSeries,
+    releaseBubbleXAxis,
+    releaseBubbleGrid,
+    releaseBubbleYAxis,
+  } = useReleaseBubbles({
+    releases,
+    legendSelected: seriesSelection[RELEASE_BUBBLE_SERIES_NAME] ?? true,
+    minTime: firstPoint ? new Date(firstPoint.name).getTime() : undefined,
+    maxTime: lastPoint ? new Date(lastPoint.name).getTime() : undefined,
+    yAxisIndex: 1,
+  });
+  const mergedChartRef = useMemo(
+    () => mergeRefs(chartRef, connectReleaseBubbleChartRef),
+    [connectReleaseBubbleChartRef]
+  );
   const droppedDataBand = useDroppedDataBand({droppedData});
   const bands = useBandTooltips([droppedDataBand], {chartRef, utc: zoomRenderProps.utc});
 
-  function handleLegendSelectChanged(legendChange: any) {
+  const handleLegendSelectChanged: EChartLegendSelectChangeHandler = (
+    legendChange,
+    instance
+  ) => {
+    onReleaseBubbleLegendSelectChanged(legendChange, instance);
     const {selected} = legendChange;
     const newSeriesSelection = Object.keys(selected).reduce<Record<string, boolean>>(
       (state, key) => {
         // we only want them to be able to disable the Releases&Other series,
         // and not any of the other possible series here
         const disableable =
-          ['Releases', 'Other'].includes(key) || disableableSeries.includes(key);
-        state[key] = disableable ? selected[key] : true;
+          [RELEASE_BUBBLE_SERIES_NAME, 'Other'].includes(key) ||
+          disableableSeries.includes(key);
+        state[key] = disableable ? (selected[key] ?? true) : true;
         return state;
       },
       {}
     );
 
     setSeriesSelection(newSeriesSelection);
-  }
+  };
 
   const multiPlotType =
     !defined(chartComponent) && !showDaily && timeseriesData.length > 1
@@ -176,37 +214,20 @@ function Chart({
     );
   }
 
-  const releasesLegend = t('Releases');
-
   const hasOther = topEvents && topEvents + 1 === timeseriesData.length;
   if (hasOther) {
     data.push('Other');
   }
 
-  if (Array.isArray(releaseSeries) && releaseSeries.length > 0) {
-    data.push(releasesLegend);
+  if (releaseBubbleSeries) {
+    data.push(RELEASE_BUBBLE_SERIES_NAME);
   }
 
-  // Temporary fix to improve performance on pages with a high number of releases.
-  const releases = releaseSeries?.[0];
-  const hideReleasesByDefault =
-    Array.isArray(releaseSeries) &&
-    (releases as any)?.markLine?.data &&
-    (releases as any).markLine.data.length >= RELEASE_LINES_THRESHOLD;
-
-  const selected = Array.isArray(releaseSeries)
-    ? Object.keys(seriesSelection).length === 0 && hideReleasesByDefault
-      ? {[releasesLegend]: false}
-      : seriesSelection
-    : seriesSelection;
-
   const legend = showLegend
-    ? {right: 16, top: 12, data, selected, ...legendOptions}
+    ? {right: 16, top: 12, data, selected: seriesSelection, ...legendOptions}
     : undefined;
 
-  let series = Array.isArray(releaseSeries)
-    ? [...timeseriesData, ...releaseSeries]
-    : timeseriesData;
+  let series = timeseriesData;
   let previousSeries = previousTimeseriesData;
 
   if (seriesTransformer) {
@@ -242,19 +263,36 @@ function Chart({
     },
   };
 
+  const releaseBubblesHeight =
+    'offset' in releaseBubbleXAxis ? releaseBubbleXAxis.offset : 0;
+  const releaseGridBottom = 'bottom' in releaseBubbleGrid ? releaseBubbleGrid.bottom : 0;
+
+  const grid = chartOptionsProp?.grid ?? {
+    left: '24px',
+    right: '24px',
+    top: '32px',
+    bottom: 12,
+  };
+
   const band = mergeChartBands(
     {
-      grid: {left: '24px', right: '24px', top: '32px', bottom: 12},
-      xAxis: timeframeXAxis,
-      yAxes: [chartOptionsProp?.yAxis ?? defaultYAxis],
-      series: additionalSeries,
+      grid: {...grid, bottom: grid.bottom + releaseGridBottom},
+      xAxis: {...(chartOptionsProp?.xAxis ?? timeframeXAxis), ...releaseBubbleXAxis},
+      yAxes: [
+        chartOptionsProp?.yAxis ?? defaultYAxis,
+        ...(releaseBubbleYAxis ? [releaseBubbleYAxis] : []),
+      ],
+      series: [
+        ...(additionalSeries ?? []),
+        ...(releaseBubbleSeries ? [releaseBubbleSeries] : []),
+      ],
     },
-    bands
+    bands,
+    {offset: releaseBubblesHeight}
   );
 
   const chartOptions = {
     colors: chartColors,
-    grid: band.grid,
     seriesOptions: {showSymbol: false},
     tooltip: {
       trigger: 'axis' as const,
@@ -273,9 +311,10 @@ function Chart({
         return tooltipFormatter(value);
       },
     },
-    xAxis: band.xAxis,
     yAxis: defaultYAxis,
     ...chartOptionsProp,
+    grid: band.grid,
+    xAxis: band.xAxis,
     yAxes: band.yAxes.length > 1 ? band.yAxes : undefined,
     animation: typeof ChartComponent === typeof BarChart ? false : undefined,
   };
@@ -285,7 +324,7 @@ function Chart({
       {...props}
       {...zoomRenderProps}
       {...chartOptions}
-      ref={chartRef}
+      ref={mergedChartRef}
       legend={legend}
       onLegendSelectChanged={handleLegendSelectChanged}
       onClick={band.onClick}
@@ -304,7 +343,7 @@ const MemoizedChart = memo(Chart, (prevProps, nextProps) => {
 
   if (
     isEqual(prevProps.timeseriesData, nextProps.timeseriesData) &&
-    isEqual(prevProps.releaseSeries, nextProps.releaseSeries) &&
+    isEqual(prevProps.releases, nextProps.releases) &&
     isEqual(prevProps.previousTimeseriesData, nextProps.previousTimeseriesData) &&
     isEqual(prevProps.additionalSeries, nextProps.additionalSeries) &&
     isEqual(prevProps.droppedData, nextProps.droppedData)
@@ -367,13 +406,9 @@ export type EventsChartProps = {
    */
   disablePrevious?: boolean;
   /**
-   * Don't show the release marklines.
+   * Don't show the release bubbles.
    */
   disableReleases?: boolean;
-  /**
-   * A list of release names to visually emphasize. Can only be used when `disableReleases` is false.
-   */
-  emphasizeReleases?: string[];
   /**
    * The fields that act as grouping conditions when generating a topEvents chart.
    */
@@ -394,7 +429,6 @@ export type EventsChartProps = {
    * Relative datetime expression. eg. 14d
    */
   period?: string | null;
-  preserveReleaseQueryParams?: boolean;
   /**
    * Name of the previous series
    */
@@ -403,7 +437,6 @@ export type EventsChartProps = {
    * A unique name for what's triggering this request, see organization_events_stats for an allowlist
    */
   referrer?: string;
-  releaseQueryExtra?: Query;
   reloadingAdditionalSeries?: boolean;
   /**
    * Override the interval calculation and show daily results.
@@ -453,7 +486,6 @@ export function EventsChart(props: EventsChartProps) {
     yAxis,
     disablePrevious,
     disableReleases,
-    emphasizeReleases,
     currentSeriesName: currentName,
     previousSeriesName: previousName,
     seriesTransformer,
@@ -468,8 +500,6 @@ export function EventsChart(props: EventsChartProps) {
     chartHeader,
     legendOptions,
     chartOptions,
-    preserveReleaseQueryParams,
-    releaseQueryExtra,
     disableableSeries,
     droppedData,
     chartComponent,
@@ -504,18 +534,10 @@ export function EventsChart(props: EventsChartProps) {
 
   const intervalVal = showDaily ? '1d' : interval || getInterval(props, 'high');
 
-  const {releaseSeries} = useReleaseSeries({
-    utc,
-    period,
-    start,
-    end,
-    projects,
-    environments,
-    emphasizeReleases,
-    preserveQueryParams: preserveReleaseQueryParams,
-    queryExtra: releaseQueryExtra,
-    enabled: !disableReleases,
-  });
+  const {releases} = useReleaseStats(
+    {projects, environments, datetime: {start, end, period, utc}},
+    {enabled: !disableReleases}
+  );
 
   return (
     <ChartZoom
@@ -591,7 +613,7 @@ export function EventsChart(props: EventsChartProps) {
                     reloading={reloading || !!reloadingAdditionalSeries}
                     showLegend={showLegend}
                     minutesThresholdToDisplaySeconds={minutesThresholdToDisplaySeconds}
-                    releaseSeries={releaseSeries}
+                    releases={releases}
                     timeseriesData={seriesData ?? []}
                     previousTimeseriesData={previousTimeseriesData}
                     currentSeriesNames={currentSeriesNames}

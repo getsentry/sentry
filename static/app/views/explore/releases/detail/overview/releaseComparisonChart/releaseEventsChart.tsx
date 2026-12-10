@@ -189,7 +189,7 @@ export function ReleaseEventsChart({
           }
           legendOptions={{right: 10, top: 0, textStyle: {padding: [2, 0, 0, 0]}}}
           chartOptions={{
-            grid: {left: '10px', right: '10px', top: '70px', bottom: '0px'},
+            grid: {left: '10px', right: '10px', top: '70px', bottom: 0},
             tooltip: {
               trigger: 'axis',
               truncate: 80,

@@ -71,6 +71,30 @@ describe('useReleaseStats', () => {
     );
   });
 
+  it('requests releases matching a query when provided a query', async () => {
+    const request = MockApiClient.addMockResponse({url, body: []});
+
+    renderHookWithProviders(
+      () =>
+        useReleaseStats({
+          datetime: {period: '14d', start: null, end: null, utc: null},
+          environments: [],
+          projects: [1],
+          query: 'release:1.0.0',
+        }),
+      {organization}
+    );
+
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith(
+        url,
+        expect.objectContaining({
+          query: expect.objectContaining({query: 'release:1.0.0'}),
+        })
+      )
+    );
+  });
+
   it('fetches every page of releases', async () => {
     const pageCount = 12;
     for (let page = 0; page < pageCount; page++) {

@@ -38,11 +38,6 @@ export const ONE_HOUR = 60;
 const THIRTY_MINUTES = 30;
 export const FIVE_MINUTES = 5;
 
-/**
- * If there are more releases than this number we hide "Releases" series by default
- */
-export const RELEASE_LINES_THRESHOLD = 50;
-
 export type DateTimeObject = Partial<PageFilterDatetime>;
 
 export function truncationFormatter(

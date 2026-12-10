@@ -100,7 +100,7 @@ export function ProjectBaseEventsChart({
         }
         legendOptions={{right: 10, top: 0}}
         chartOptions={{
-          grid: {left: '10px', right: '10px', top: '40px', bottom: '0px'},
+          grid: {left: '10px', right: '10px', top: '40px', bottom: 0},
           yAxis: {
             axisLabel: {
               formatter: (value: number) =>
