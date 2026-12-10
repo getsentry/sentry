@@ -15,7 +15,7 @@ import {TextBlock} from 'sentry/views/settings/components/text/textBlock';
 
 type Props = ModalRenderProps & {authenticatorName: string};
 
-function RecoveryOptionsModal({
+export function RecoveryOptionsModal({
   authenticatorName,
   closeModal,
   Body,
@@ -135,5 +135,3 @@ function RecoveryOptionsModal({
     </Fragment>
   );
 }
-
-export default RecoveryOptionsModal;

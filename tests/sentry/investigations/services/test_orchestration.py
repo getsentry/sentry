@@ -39,6 +39,7 @@ from sentry.snuba.dataset import Dataset
 from sentry.snuba.models import SnubaQuery
 from sentry.snuba.subscriptions import create_snuba_query, create_snuba_subscription
 from sentry.testutils.cases import TestCase
+from sentry.testutils.helpers.datetime import freeze_time
 from sentry.testutils.outbox import outbox_runner
 from sentry.testutils.silo import cell_silo_test
 from sentry.viewer_context import ActorId, ActorType
@@ -52,6 +53,9 @@ class BreachedMetricInvestigationTestCase(TestCase):
 
     def setUp(self) -> None:
         super().setUp()
+        # The source's chart window ends at the current time, so a rebuilt source only
+        # matches the started one when both are built at the same instant.
+        self.enterContext(freeze_time())
         self.enterContext(self.feature("organizations:investigations"))
         group = self.create_group(project=self.project, type=MetricIssue.type_id)
         open_period = GroupOpenPeriod.objects.get(group=group, date_ended__isnull=True)
@@ -254,6 +258,7 @@ class ServiceAccountCreationTest(BreachedMetricInvestigationTestCase):
         self.creator = self.account_creator(id=910001, project_ids=[self.project.id])
 
     def account_creator(self, organization: Organization | None = None, **kwargs: Any) -> ActorId:
+        kwargs.setdefault("scope_list", ["org:read", "seer:write"])
         with outbox_runner():
             account = self.create_service_account(
                 organization=organization or self.organization, **kwargs
@@ -337,6 +342,9 @@ class ServiceAccountCreationTest(BreachedMetricInvestigationTestCase):
         other_organization = self.create_organization()
         foreign_creator = self.account_creator(organization=other_organization)
         unprivileged_creator = self.account_creator(name="no-access", scope_list=["event:read"])
+        read_only_creator = self.account_creator(
+            name="read-only", scope_list=["org:read"], project_ids=[self.project.id]
+        )
         inactive_project = self.create_project(
             organization=self.organization, status=ObjectStatus.PENDING_DELETION
         )
@@ -360,6 +368,7 @@ class ServiceAccountCreationTest(BreachedMetricInvestigationTestCase):
             ({"creator": ActorId(ActorType.USER, True)}, NotebookValidationError),
             ({"creator": foreign_creator}, PermissionDenied),
             ({"creator": unprivileged_creator}, PermissionDenied),
+            ({"creator": read_only_creator}, PermissionDenied),
             ({"project_ids": [unlinked_project.id]}, PermissionDenied),
             ({"creator": ActorId(ActorType.USER, self.create_user().id)}, PermissionDenied),
             ({"creator": ActorId(ActorType.USER, inactive_user.id)}, PermissionDenied),

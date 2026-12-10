@@ -1,6 +1,6 @@
 import {duration} from 'moment-timezone';
 
-import type {ReplayListRecord} from 'sentry/views/explore/replays/types';
+import type {ReplayListRecord} from 'sentry/types/replay';
 
 export function ReplayListFixture(
   replayListRecords: ReplayListRecord[] = []

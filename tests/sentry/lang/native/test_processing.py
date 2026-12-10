@@ -16,7 +16,7 @@ from typing import Any
 from unittest import mock
 from uuid import uuid4
 
-import orjson
+import meteorjson as orjson
 import pytest
 import rapidjson
 from django.conf import settings

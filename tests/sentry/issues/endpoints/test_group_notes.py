@@ -10,7 +10,7 @@ from sentry.issues.action_log.read_metrics import ActivityReadResult
 from sentry.issues.action_log.types import GroupActionType, GroupActorType
 from sentry.issues.models.groupactionlogentry import GroupActionLogEntry
 from sentry.models.activity import Activity
-from sentry.models.group import Group
+from sentry.models.group import Group, GroupStatus
 from sentry.models.grouplink import GroupLink
 from sentry.models.groupsubscription import GroupSubscription
 from sentry.notifications.types import GroupSubscriptionReason
@@ -23,6 +23,7 @@ from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.silo import assume_test_silo_mode
 from sentry.testutils.skips import requires_snuba
 from sentry.types.activity import ActivityType
+from sentry.types.group import GroupSubStatus
 from sentry.utils.action_log.activity_translator import activity_action_idempotency_key
 from sentry.viewer_context import Actor, ActorType, ViewerContext, encode_viewer_context
 
@@ -479,18 +480,22 @@ class GroupNoteCreateTest(APITestCase):
         }
         assert not GroupSubscription.objects.filter(group=group).exists()
 
-    def test_simple(self) -> None:
-        group = self.group
-
+    def test_creates_comment_on_new_issue(self) -> None:
+        group = self.create_group(status=GroupStatus.UNRESOLVED, substatus=GroupSubStatus.NEW)
         self.login_as(user=self.user)
 
         url = f"/api/0/issues/{group.id}/comments/"
 
         response = self.client.post(url, format="json")
         assert response.status_code == 400
+        group.refresh_from_db()
+        assert group.substatus == GroupSubStatus.NEW
 
         response = self.client.post(url, format="json", data={"text": "hello world"})
         assert response.status_code == 201, response.content
+        group.refresh_from_db()
+        assert group.status == GroupStatus.UNRESOLVED
+        assert group.substatus == GroupSubStatus.ONGOING
 
         activity = Activity.objects.get(id=response.data["id"])
         assert response.data["commentId"] == str(activity.id)
@@ -507,6 +512,23 @@ class GroupNoteCreateTest(APITestCase):
         response = self.client.post(url, format="json", data={"text": "hello world"})
         assert response.status_code == 201, response.content
         assert response.data["commentId"] != str(activity.id)
+        assert group.activity_set.filter(type=ActivityType.AUTO_SET_ONGOING.value).count() == 1
+
+    def test_comment_preserves_escalating_substatus(self) -> None:
+        group = self.create_group(
+            status=GroupStatus.UNRESOLVED, substatus=GroupSubStatus.ESCALATING
+        )
+        self.login_as(user=self.user)
+
+        response = self.client.post(
+            f"/api/0/organizations/{self.organization.slug}/issues/{group.id}/notes/",
+            format="json",
+            data={"text": "Investigating"},
+        )
+
+        assert response.status_code == 201, response.content
+        group.refresh_from_db()
+        assert group.substatus == GroupSubStatus.ESCALATING
 
     def test_returns_activity_with_gale_source(self) -> None:
         with action_log_activity_enabled():

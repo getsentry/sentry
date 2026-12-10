@@ -9,6 +9,7 @@ import type {CSS} from '@sentry/scraps/cssTypes';
 import {Flex, type FlexProps} from '@sentry/scraps/layout';
 import type {LinkProps} from '@sentry/scraps/link';
 import {PanelProvider} from '@sentry/scraps/panelProvider';
+import {Separator} from '@sentry/scraps/separator';
 import {Spinner} from '@sentry/scraps/spinner';
 import {useTranslation} from '@sentry/scraps/translation/useTranslation';
 
@@ -133,7 +134,11 @@ function HeaderCell({
       interactive={!!(handleSortClick || to)}
       onSort={handleSortClick}
       // Always truthy, so HeadCell wraps the content even without a divider.
-      overlays={<Fragment>{showDivider && <HeaderDivider />}</Fragment>}
+      overlays={
+        <Fragment>
+          {showDivider && <HeaderDivider orientation="vertical" aria-hidden />}
+        </Fragment>
+      }
       to={to}
       scope="col"
       sort={sort}
@@ -190,7 +195,6 @@ const StyledTable = styled(TableCore, {
   shouldForwardProp: prop =>
     prop !== 'density' && prop !== 'maxHeight' && prop !== 'scrollable',
 })<{density: TableDensity; maxHeight?: CSS['maxHeight']; scrollable?: boolean}>`
-  background: ${p => p.theme.tokens.background.primary};
   border: 1px solid ${p => p.theme.tokens.border.primary};
   border-radius: ${p => p.theme.radius.md};
   position: relative;
@@ -229,10 +233,7 @@ const StyledTable = styled(TableCore, {
 const StyledHeaderRow = styled(TableCore.Row, {
   shouldForwardProp: prop => prop !== 'density',
 })<{density: TableDensity}>`
-  background: ${p => p.theme.tokens.background.secondary};
   border-bottom: 1px solid ${p => p.theme.tokens.border.primary};
-  border-radius: calc(${p => p.theme.radius.md} + 1px)
-    calc(${p => p.theme.radius.md} + 1px) 0 0;
   text-transform: none;
   justify-content: left;
   padding: 0;
@@ -254,12 +255,10 @@ const StyledRow = styled(TableCore.Row, {shouldForwardProp: prop => prop !== 'va
     `}
 `;
 
-const HeaderDivider = styled('div')`
+const HeaderDivider = styled(Separator)`
   position: absolute;
   left: 0;
-  background-color: ${p => p.theme.colors.gray200};
-  width: 1px;
-  border-radius: ${p => p.theme.radius.md};
+  align-self: center;
   height: 14px;
 `;
 

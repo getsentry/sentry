@@ -88,7 +88,7 @@ class WorkflowType(StrEnum):
     # A user-configured alert
     ALERT = "alert"
 
-    # A hidden workflow to support inbox notifications
+    # A workflow to support inbox notifications
     INBOX = "inbox"
 
     # A Seer automation's workflow, managed through the Seer automations API instead of Alerts
@@ -498,8 +498,20 @@ class DetectorSettings(BaseWorkflowEngineSettings):
     filter: ClassVar[Q | None] = None
 
 
-class WorkflowSettings(BaseWorkflowEngineSettings):
+DEFAULT_WORKFLOW_TYPE_LIMIT = 100
+
+
+class NoWorkflowCreationLimit:
     pass
+
+
+WorkflowCreationLimit: TypeAlias = int | NoWorkflowCreationLimit
+
+
+class WorkflowSettings(BaseWorkflowEngineSettings):
+    @classmethod
+    def get_creation_limit(cls, organization: Organization) -> WorkflowCreationLimit:
+        return DEFAULT_WORKFLOW_TYPE_LIMIT
 
 
 WorkflowActivityHandler: TypeAlias = Callable[["Group", "Activity", DetectorId | None], None]

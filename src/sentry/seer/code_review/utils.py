@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from enum import Enum, StrEnum
 from typing import Any
 
-import orjson
+import meteorjson as orjson
 from django.conf import settings
 from urllib3.exceptions import HTTPError
 

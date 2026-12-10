@@ -1,7 +1,7 @@
 import type {EmbedOutput} from 'sentry/components/seer/markdown/embeds/utils';
 import type {Organization} from 'sentry/types/organization';
+import {makeReplaysPathname} from 'sentry/utils/replays/pathnames';
 import * as qs from 'sentry/utils/url/qs';
-import {makeReplaysPathname} from 'sentry/views/explore/replays/pathnames';
 
 export type ReplaysQueryData = EmbedOutput<'replaysQuery'>;
 

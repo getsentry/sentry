@@ -25,7 +25,7 @@ interface InviteMembersModalProps extends ModalRenderProps {
   source?: string;
 }
 
-function InviteMembersModal({
+export function InviteMembersModal({
   Header,
   Body,
   initialData,
@@ -138,5 +138,3 @@ const Heading = styled('h1')`
 const StyledInviteRow = styled(InviteRowControl)`
   margin-bottom: ${p => p.theme.space.lg};
 `;
-
-export default InviteMembersModal;

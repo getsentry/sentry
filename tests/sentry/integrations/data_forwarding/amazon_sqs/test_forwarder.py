@@ -1,6 +1,6 @@
 from unittest.mock import MagicMock, patch
 
-import orjson
+import meteorjson as orjson
 from botocore.exceptions import ClientError
 
 from sentry.api.serializers import serialize

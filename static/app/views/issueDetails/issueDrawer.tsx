@@ -1,7 +1,9 @@
-import type {Location, LocationDescriptorObject} from 'history';
+import type {Path} from 'react-router';
 import {parseAsStringEnum} from 'nuqs';
 
 import type {OverlayLocation} from '@sentry/scraps/overlayContext';
+
+import * as qs from 'sentry/utils/url/qs';
 
 import {IssueDrawer} from './types';
 
@@ -37,10 +39,13 @@ export function makeIssueDrawerLocation({
   query,
 }: {
   drawer: IssueDrawer;
-  location: Pick<Location, 'pathname' | 'query'>;
+  location: {pathname: string; query: Record<string, unknown>};
   query?: Record<string, string | undefined>;
-}): LocationDescriptorObject {
-  return {pathname: location.pathname, query: {...location.query, ...query, drawer}};
+}): Pick<Path, 'pathname' | 'search'> {
+  return {
+    pathname: location.pathname,
+    search: `?${qs.stringify({...location.query, ...query, drawer})}`,
+  };
 }
 
 /**

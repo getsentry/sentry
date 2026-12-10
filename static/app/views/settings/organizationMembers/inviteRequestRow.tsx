@@ -7,12 +7,12 @@ import {Button} from '@sentry/scraps/button';
 import {Confirm} from '@sentry/scraps/confirm';
 import {InfoText} from '@sentry/scraps/info';
 import {Container} from '@sentry/scraps/layout';
+import {Table} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
 import type {InviteModalRenderFunc} from 'sentry/components/modals/memberInviteModalCustomization';
 import {InviteModalHook} from 'sentry/components/modals/memberInviteModalCustomization';
 import {RoleSelectControl} from 'sentry/components/roleSelectControl';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {TeamSelector} from 'sentry/components/teamSelector';
 import {t, tct} from 'sentry/locale';
 import type {Member, Organization, OrgRole} from 'sentry/types/organization';
@@ -81,8 +81,8 @@ export function InviteRequestRow({
   );
 
   return (
-    <SimpleTable.Row>
-      <SimpleTable.RowCell direction="column" align="start" gap="xs">
+    <Table.Row>
+      <Table.RowCell direction="column" align="start" gap="xs">
         <Text wordBreak="break-word">{inviteRequest.email}</Text>
         {inviteRequest.inviteStatus === 'requested_to_be_invited' ? (
           inviteRequest.inviterName && (
@@ -105,9 +105,9 @@ export function InviteRequestRow({
             {t('Join request')}
           </Tag>
         )}
-      </SimpleTable.RowCell>
+      </Table.RowCell>
 
-      <SimpleTable.RowCell>
+      <Table.RowCell>
         {canApprove ? (
           <Container flex="1" minWidth={0}>
             <RoleSelectControl
@@ -123,9 +123,9 @@ export function InviteRequestRow({
         ) : (
           <Text wordBreak="break-word">{inviteRequest.roleName}</Text>
         )}
-      </SimpleTable.RowCell>
+      </Table.RowCell>
 
-      <SimpleTable.RowCell>
+      <Table.RowCell>
         {canApprove ? (
           <Container flex="1" minWidth={0}>
             <TeamSelector
@@ -143,9 +143,9 @@ export function InviteRequestRow({
         ) : (
           <Text wordBreak="break-word">{inviteRequest.teams.join(', ')}</Text>
         )}
-      </SimpleTable.RowCell>
+      </Table.RowCell>
 
-      <SimpleTable.RowCell justify="end" gap="md">
+      <Table.RowCell justify="end" gap="md">
         <Button
           size="sm"
           busy={inviteRequestBusy[inviteRequest.id]}
@@ -167,7 +167,7 @@ export function InviteRequestRow({
         >
           {renderApproveButton}
         </InviteModalHook>
-      </SimpleTable.RowCell>
-    </SimpleTable.Row>
+      </Table.RowCell>
+    </Table.Row>
   );
 }

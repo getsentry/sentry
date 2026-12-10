@@ -5,8 +5,10 @@ from unittest.mock import MagicMock, patch
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
+from sentry.charts.types import ChartType
 from sentry.constants import ObjectStatus
 from sentry.incidents.charts import (
+    CRASH_FREE_SESSIONS,
     build_metric_alert_chart,
     fetch_metric_issue_open_periods,
     incident_date_range,
@@ -131,6 +133,25 @@ class BuildMetricAlertChartTest(TestCase):
         )
         return snuba_query
 
+    def create_crash_free_snuba_query(self) -> SnubaQuery:
+        snuba_query = create_snuba_query(
+            query_type=SnubaQuery.Type.CRASH_RATE,
+            dataset=Dataset.Metrics,
+            query="",
+            aggregate=CRASH_FREE_SESSIONS,
+            time_window=datetime.timedelta(minutes=60),
+            resolution=datetime.timedelta(minutes=1),
+            environment=None,
+        )
+
+        create_snuba_subscription(
+            project=self.project,
+            subscription_type=INCIDENTS_SNUBA_SUBSCRIPTION_TYPE,
+            snuba_query=snuba_query,
+        )
+
+        return snuba_query
+
     @patch("sentry.charts.backend.generate_chart", return_value="chart-url")
     @patch("sentry.incidents.charts.client.get")
     def test_eap_alert(self, mock_client_get: MagicMock, mock_generate_chart: MagicMock) -> None:
@@ -243,6 +264,71 @@ class BuildMetricAlertChartTest(TestCase):
         assert url == "chart-url"
         mock_generate_chart.assert_called()
         assert mock_client_get.call_args[1]["params"]["yAxis"] == equation
+
+    @patch("sentry.charts.backend.generate_chart", return_value="chart-url")
+    @patch("sentry.incidents.charts.client.get")
+    def test_renders_standard_chart_without_higher_resolution_flag(
+        self, mock_client_get: MagicMock, mock_generate_chart: MagicMock
+    ) -> None:
+        mock_client_get.return_value.data = {"data": []}
+
+        snuba_query = self.create_eap_snuba_query(
+            query="span.op:pageload",
+            aggregate="apdex(span.duration, 8000)",
+        )
+
+        build_metric_alert_chart(
+            self.organization,
+            alert_context=ALERT_CONTEXT,
+            snuba_query=snuba_query,
+        )
+
+        assert mock_generate_chart.call_args.args[0] == ChartType.SLACK_METRIC_DETECTOR_EVENTS
+
+    @patch("sentry.charts.backend.generate_chart", return_value="chart-url")
+    @patch("sentry.incidents.charts.client.get")
+    def test_renders_higher_resolution_chart_with_flag(
+        self, mock_client_get: MagicMock, mock_generate_chart: MagicMock
+    ) -> None:
+        mock_client_get.return_value.data = {"data": []}
+
+        snuba_query = self.create_eap_snuba_query(
+            query="span.op:pageload",
+            aggregate="apdex(span.duration, 8000)",
+        )
+
+        with self.feature("organizations:higher-resolution-metric-monitor-chart"):
+            build_metric_alert_chart(
+                self.organization,
+                alert_context=ALERT_CONTEXT,
+                snuba_query=snuba_query,
+            )
+
+        assert (
+            mock_generate_chart.call_args.args[0]
+            == ChartType.SLACK_METRIC_DETECTOR_HIGHER_RESOLUTION_EVENTS
+        )
+
+    @patch("sentry.charts.backend.generate_chart", return_value="chart-url")
+    @patch("sentry.incidents.charts.client.get")
+    def test_renders_higher_resolution_crash_free_chart_with_flag(
+        self, mock_client_get: MagicMock, mock_generate_chart: MagicMock
+    ) -> None:
+        mock_client_get.return_value.data = {"groups": []}
+
+        snuba_query = self.create_crash_free_snuba_query()
+
+        with self.feature("organizations:higher-resolution-metric-monitor-chart"):
+            build_metric_alert_chart(
+                self.organization,
+                alert_context=ALERT_CONTEXT,
+                snuba_query=snuba_query,
+            )
+
+        assert (
+            mock_generate_chart.call_args.args[0]
+            == ChartType.SLACK_METRIC_DETECTOR_HIGHER_RESOLUTION_SESSIONS
+        )
 
 
 class FetchOpenPeriodsTest(BaseMetricIssueTest):
