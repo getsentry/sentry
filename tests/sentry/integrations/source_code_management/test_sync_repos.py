@@ -1509,7 +1509,13 @@ class SyncReposForOrgBitbucketScmTestCase(TestCase):
             responses.add(
                 responses.POST,
                 f"https://api.bitbucket.org/2.0/repositories/sentryuser/repo{i}/hooks",
-                json={"uuid": f"{{hook-00{i}}}"},
+                json={
+                    "uuid": f"{{hook-00{i}}}",
+                    "url": f"http://testserver/extensions/bitbucket/organizations/{self.organization.id}/webhook/",
+                    "events": ["repo:push", "pullrequest:fulfilled"],
+                    "active": True,
+                },
+                status=201,
             )
 
         with self.tasks():

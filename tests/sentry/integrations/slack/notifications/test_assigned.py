@@ -1,6 +1,6 @@
 from unittest import mock
 
-import orjson
+import meteorjson as orjson
 
 from sentry.integrations.types import ExternalProviders
 from sentry.models.activity import Activity

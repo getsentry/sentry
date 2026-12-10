@@ -3,7 +3,7 @@ from __future__ import annotations
 from unittest import mock
 from uuid import UUID, uuid4
 
-import orjson
+import meteorjson as orjson
 import pytest
 from django.test import override_settings
 

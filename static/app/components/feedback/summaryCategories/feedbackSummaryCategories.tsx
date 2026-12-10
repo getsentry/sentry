@@ -52,7 +52,7 @@ export function FeedbackSummaryCategories() {
   }
 
   return (
-    <Container padding="md" borderColor="primary" radius="md">
+    <Container padding="md" background="primary" borderColor="primary" radius="md">
       <Disclosure
         expanded={isExpanded}
         onExpandedChange={setIsExpanded}
