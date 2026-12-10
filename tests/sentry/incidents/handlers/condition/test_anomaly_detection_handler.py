@@ -528,3 +528,9 @@ class TestAnomalyDetectionHandler(ConditionTestCase):
             "missing_anomaly_type",
             dataset=self.subscription.snuba_query.dataset,
         )
+
+    def test_non_dict_value_is_condition_error(self) -> None:
+        # Non-dynamic detectors pass a plain aggregation value rather than AnomalyDetectionValues
+        evaluation = self.dc.evaluate_value(0.0)
+        assert evaluation.result is None
+        assert isinstance(evaluation.error, ConditionError)

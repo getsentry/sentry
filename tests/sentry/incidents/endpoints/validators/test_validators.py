@@ -2203,3 +2203,42 @@ class TestMetricAlertsUpdateDetectorValidator(TestMetricAlertsDetectorValidator)
         detector.refresh_from_db()
         # Only the valid key is kept
         assert detector.config == {"detection_type": AlertRuleDetectionType.STATIC.value}
+
+    @patch("sentry.incidents.metric_issue_detector.delete_data_in_seer_for_detector")
+    @patch(
+        "sentry.seer.anomaly_detection.store_data_workflow_engine.make_store_data_request",
+        return_value=HTTPResponse(b'{"success":true}', status=200),
+    )
+    def test_update_dynamic_to_static_keeping_anomaly_condition_is_invalid(
+        self, mock_seer_request: MagicMock, mock_delete: MagicMock
+    ) -> None:
+        detector = self.create_dynamic_detector()
+        update_validator = MetricIssueDetectorValidator(
+            instance=detector,
+            data={"config": {"detectionType": AlertRuleDetectionType.STATIC.value}},
+            context=self.context,
+            partial=True,
+        )
+
+        assert not update_validator.is_valid()
+        assert update_validator.errors == {
+            "config": [
+                ErrorDetail(
+                    string="Anomaly detection conditions require `detectionType` to be 'dynamic', not 'static'.",
+                    code="invalid",
+                )
+            ]
+        }
+        mock_delete.assert_not_called()
+
+    def test_update_static_with_anomaly_condition_is_invalid(self) -> None:
+        detector = self.create_static_detector()
+        update_validator = MetricIssueDetectorValidator(
+            instance=detector,
+            data={"conditionGroup": self.valid_anomaly_detection_data["conditionGroup"]},
+            context=self.context,
+            partial=True,
+        )
+
+        assert not update_validator.is_valid()
+        assert "config" in update_validator.errors

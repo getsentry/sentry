@@ -62,6 +62,14 @@ class AnomalyDetectionHandler(DataConditionHandler[AnomalyDetectionValues]):
         seasonality = comparison["seasonality"]
         threshold_type = comparison["threshold_type"]
 
+        if not isinstance(update, dict):
+            # Only dynamic detectors send an AnomalyDetectionValues payload. A non-dynamic detector
+            # with an anomaly detection condition sends a plain aggregation value instead.
+            raise DataConditionEvaluationException(
+                f"Anomaly detection condition received a {type(update).__name__} value instead of"
+                " anomaly detection values; the detector's detection type is likely not dynamic"
+            )
+
         source_id = update.get("source_id")
         assert source_id
 

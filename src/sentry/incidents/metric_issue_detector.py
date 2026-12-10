@@ -228,7 +228,51 @@ class MetricIssueDetectorValidator(BaseDetectorTypeValidator):
         if "config" in attrs:
             self._validate_config(attrs["config"])
 
+        self._validate_anomaly_detection_matches_detection_type(attrs)
+
         return attrs
+
+    def _validate_anomaly_detection_matches_detection_type(self, attrs: dict[str, Any]) -> None:
+        """
+        Anomaly detection conditions are only evaluated correctly for dynamic detectors: the
+        subscription processor only builds the `AnomalyDetectionValues` payload the anomaly handler
+        needs when `detection_type` is dynamic. Static/percent detectors pass a plain number, which
+        the anomaly handler can't evaluate, so reject that combination. Uses the persisted config
+        and conditions for whichever of the two isn't part of a (partial) update.
+        """
+        detector: Detector | None = self.instance
+        config = attrs.get("config")
+        if isinstance(config, dict):
+            detection_type = config.get("detection_type")
+        elif detector is not None:
+            detection_type = detector.config.get("detection_type")
+        else:
+            detection_type = None
+
+        if "condition_group" in attrs:
+            condition_types = {
+                condition.get("type")
+                for condition in attrs["condition_group"].get("conditions", [])
+            }
+        elif detector is not None and detector.workflow_condition_group is not None:
+            condition_types = set(
+                detector.workflow_condition_group.conditions.values_list("type", flat=True)
+            )
+        else:
+            condition_types = set()
+
+        if (
+            Condition.ANOMALY_DETECTION in condition_types
+            and detection_type != AlertRuleDetectionType.DYNAMIC
+        ):
+            raise serializers.ValidationError(
+                {
+                    "config": [
+                        "Anomaly detection conditions require `detectionType` to be 'dynamic',"
+                        + f" not '{detection_type}'."
+                    ]
+                }
+            )
 
     def _validate_metric_subscription_allowed(self, attrs: dict[str, Any]) -> None:
         organization = self.context.get("organization")
