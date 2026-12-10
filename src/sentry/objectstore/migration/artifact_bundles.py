@@ -8,7 +8,7 @@ from django.db import router, transaction
 
 from sentry.models.artifactbundle import ArtifactBundle
 from sentry.models.files.file import File
-from sentry.objectstore.migration_utils import (
+from sentry.objectstore.migration.utils import (
     FilestoreIntegrityError,
     ObjectstoreIntegrityError,
     get_object_with_retry,

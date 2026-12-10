@@ -6,14 +6,14 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from sentry.debug_files.artifact_bundle_objectstore_migration import (
+from sentry.models.artifactbundle import ArtifactBundle
+from sentry.models.files.file import File
+from sentry.objectstore.migration.artifact_bundles import (
     PostMigrationMetadata,
     commit,
     migrate_artifact_bundle,
 )
-from sentry.models.artifactbundle import ArtifactBundle
-from sentry.models.files.file import File
-from sentry.objectstore.migration_utils import ObjectstoreIntegrityError
+from sentry.objectstore.migration.utils import ObjectstoreIntegrityError
 from sentry.testutils.cases import TestCase
 from sentry.testutils.skips import requires_objectstore
 

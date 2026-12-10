@@ -13,8 +13,8 @@ def migrate_artifactbundles_to_objectstore() -> None:
     Offline, single-process walk used by self-hosted installs (e.g. from
     ``install.sh``). SaaS uses the sharded taskworker migration instead.
     """
-    from sentry.debug_files.artifact_bundle_objectstore_migration import migrate_artifact_bundle
     from sentry.models.artifactbundle import ArtifactBundle
+    from sentry.objectstore.migration.artifact_bundles import migrate_artifact_bundle
 
     click.echo("Migrating artifact bundles from Filestore to Objectstore...")
 

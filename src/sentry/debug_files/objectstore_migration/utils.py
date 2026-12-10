@@ -17,7 +17,7 @@ from sentry.models.debugfile import (
 from sentry.models.files.file import File
 from sentry.models.project import Project
 from sentry.objectstore import UsecaseId, get_session
-from sentry.objectstore.migration_utils import (
+from sentry.objectstore.migration.utils import (
     FilestoreIntegrityError,
     ObjectstoreIntegrityError,
     get_object_with_retry,
