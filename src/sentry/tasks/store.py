@@ -3,7 +3,7 @@ from __future__ import annotations
 import contextlib
 import logging
 import random
-from collections.abc import Mapping, MutableMapping
+from collections.abc import Callable, Mapping, MutableMapping
 from dataclasses import dataclass
 from time import time
 from typing import TYPE_CHECKING, Any, cast
@@ -812,57 +812,14 @@ def retry_persist_error_event(state: PersistRetryState, **kwargs: Any) -> None:
     Bigtable error in `save_event`, without grouping it again. If the write fails the
     same way and attempts remain, taskworker retries the task.
     """
-    from sentry.event_manager import resolve_project, resume_persist_error_event
+    from sentry.event_manager import resume_persist_error_event
 
-    project_id = state["project_id"]
-    set_current_event_project(project_id)
-
-    task = current_task()
-    retrying = False
-    result = "failure"
-    try:
-        if options.get("store.save-event-error.persist-retry.disabled"):
-            result = "killswitched"
-            return
-
-        project = resolve_project(project_id)
-        with (
-            viewer_context_scope(
-                ViewerContext(
-                    actor=Actor(type=ActorType.SYSTEM),
-                    organization_id=project.organization_id,
-                    project_id=project.id,
-                )
-            ),
-            _save_event_nodestore_timeout(PERSIST_RETRY_NODESTORE_TIMEOUT_SECONDS),
-        ):
-            resume_persist_error_event(project, state)
-        result = "success"
-    except BigtableTransientError:
-        # Taskworker retries this error while attempts remain (see `Retry(on=...)`).
-        # Then `finally` leaves cleanup to the last attempt.
-        retrying = task is not None and task.retries_remaining
-        raise
-    except (Organization.DoesNotExist, Project.DoesNotExist, Group.DoesNotExist):
-        # Deleted while the retry waited (a merged group is followed instead). Had the
-        # write succeeded, the event would have been deleted with it, so drop it.
-        result = "deleted"
-    finally:
-        # Clean up once, after the last attempt: a retry still needs the unprocessed
-        # backup, and reprocessing shouldn't count the event as done before then.
-        if not retrying:
-            metrics.incr(
-                "events.save_event.persist_retry.result",
-                tags={
-                    "result": result,
-                    "attempt": task.attempt + 1 if task else 1,
-                    "event_type": state["data"].get("type") or "none",
-                },
-            )
-            processing.event_processing_store.delete_by_key(
-                _processing_store_key(state["cache_key"], project_id, state["data"]["event_id"])
-            )
-            reprocessing2.mark_event_reprocessed(state["data"])
+    _run_persist_retry(
+        state,
+        resume_persist_error_event,
+        killswitch_option="store.save-event-error.persist-retry.disabled",
+        consumer_type=ConsumerType.Events,
+    )
 
 
 @instrumented_task(
@@ -883,7 +840,28 @@ def retry_persist_transaction_event(state: TransactionPersistRetryState, **kwarg
     error in `save_event_transaction`, without preparing it again. If the write fails the
     same way and attempts remain, taskworker retries the task.
     """
-    from sentry.event_manager import resolve_project, resume_persist_transaction_event
+    from sentry.event_manager import resume_persist_transaction_event
+
+    _run_persist_retry(
+        state,
+        resume_persist_transaction_event,
+        killswitch_option="store.save-event-transaction.persist-retry.disabled",
+        consumer_type=ConsumerType.Transactions,
+    )
+
+
+def _run_persist_retry[S: (PersistRetryState, TransactionPersistRetryState)](
+    state: S,
+    resume: Callable[[Project, S], object],
+    killswitch_option: str,
+    consumer_type: str,
+) -> None:
+    """
+    One attempt of a persist retry task: finishes saving the event with `resume`. A
+    transient Bigtable error is re-raised so taskworker retries the task. After the last
+    attempt, records the result and cleans up the way `_do_save_event` does.
+    """
+    from sentry.event_manager import resolve_project
 
     project_id = state["project_id"]
     event_id = state["data"]["event_id"]
@@ -893,7 +871,7 @@ def retry_persist_transaction_event(state: TransactionPersistRetryState, **kwarg
     retrying = False
     result = "failure"
     try:
-        if options.get("store.save-event-transaction.persist-retry.disabled"):
+        if options.get(killswitch_option):
             result = "killswitched"
             return
 
@@ -908,36 +886,41 @@ def retry_persist_transaction_event(state: TransactionPersistRetryState, **kwarg
             ),
             _save_event_nodestore_timeout(PERSIST_RETRY_NODESTORE_TIMEOUT_SECONDS),
         ):
-            resume_persist_transaction_event(project, state)
+            resume(project, state)
         result = "success"
     except BigtableTransientError:
         # Taskworker retries this error while attempts remain (see `Retry(on=...)`).
         # Then `finally` leaves cleanup to the last attempt.
         retrying = task is not None and task.retries_remaining
         raise
-    except (Organization.DoesNotExist, Project.DoesNotExist):
-        # Deleted while the retry waited. Had the write succeeded, the transaction would
-        # have been deleted with it, so drop it.
+    except (Organization.DoesNotExist, Project.DoesNotExist, Group.DoesNotExist):
+        # Deleted while the retry waited (an error event follows a merged group instead).
+        # Had the write succeeded, the event would have been deleted with it, so drop it.
         result = "deleted"
     finally:
         # Clean up once, after the last attempt: a retry still needs the processing store
-        # payload.
+        # entry, and reprocessing shouldn't count the event as done before then.
         if not retrying:
             metrics.incr(
                 "events.save_event.persist_retry.result",
                 tags={
                     "result": result,
                     "attempt": task.attempt + 1 if task else 1,
-                    "event_type": "transaction",
+                    "event_type": state["data"].get("type") or "none",
                 },
             )
-            processing.transaction_processing_store.delete_by_key(
+            if consumer_type == ConsumerType.Transactions:
+                processing_store = processing.transaction_processing_store
+            else:
+                processing_store = processing.event_processing_store
+            processing_store.delete_by_key(
                 _processing_store_key(state["cache_key"], project_id, event_id)
             )
-            if state["cache_key"]:
+            if consumer_type == ConsumerType.Transactions and state["cache_key"]:
                 track_sampled_event(
                     event_id, ConsumerType.Transactions, TransactionStageStatus.REDIS_DELETED
                 )
+            reprocessing2.mark_event_reprocessed(state["data"])
 
 
 @instrumented_task(
