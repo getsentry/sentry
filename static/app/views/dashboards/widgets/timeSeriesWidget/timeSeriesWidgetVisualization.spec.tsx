@@ -256,6 +256,39 @@ describe('TimeSeriesWidgetVisualization', () => {
       expect(stacks[0]).toBe(stacks[1]);
     });
 
+    it('plots stacked areas on shared timestamps when their data differs', () => {
+      const timestamps = [1729796400000, 1729798200000, 1729800000000];
+      const stackedAreas = [
+        new Area(
+          TimeSeriesFixture({
+            yAxis: 'p50(span.duration)',
+            values: timestamps.map((timestamp, index) => ({
+              timestamp,
+              value: 10,
+              incomplete: index === timestamps.length - 1,
+            })),
+          })
+        ),
+        new Area(
+          TimeSeriesFixture({
+            yAxis: 'p75(span.duration)',
+            values: timestamps.slice(1).map(timestamp => ({timestamp, value: 10})),
+          })
+        ),
+      ];
+
+      render(<TimeSeriesWidgetVisualization plottables={stackedAreas} />);
+
+      const lines = plottedLines();
+      expect(lines).toHaveLength(2);
+      expect(lines[0]!.stack).toBe(lines[1]!.stack);
+      for (const line of lines) {
+        expect(
+          (line.data as Array<{value: [number, unknown]}>).map(point => point.value[0])
+        ).toEqual(timestamps);
+      }
+    });
+
     it('does not hatch low-confidence buckets by default', () => {
       render(<TimeSeriesWidgetVisualization plottables={lowConfidencePlottables} />);
 
