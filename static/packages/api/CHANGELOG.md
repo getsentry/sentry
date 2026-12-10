@@ -1,3 +1,7 @@
+## 3.24.0
+
+- No documented changes.
+
 ## 3.23.0
 
 - No documented changes.
