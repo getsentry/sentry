@@ -33,6 +33,7 @@ from sentry.shared_integrations.exceptions import (
     ApiUnauthorized,
     IntegrationConfigurationError,
     IntegrationError,
+    ProxiedApiAuthorizationError,
     ProxiedApiHostError,
     UnsupportedResponseType,
 )
@@ -217,6 +218,8 @@ class RepositoryIntegration(
                 exc.url and urlparse(exc.url).path.startswith(PROXY_BASE_PATH)
             ):
                 return None
+            if isinstance(exc, ProxiedApiAuthorizationError):
+                return "authorization_failed"
             if self.is_rate_limited_error(exc):
                 return "rate_limited"
             if isinstance(exc, ApiUnauthorized):
