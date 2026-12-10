@@ -12,6 +12,7 @@ import {
   type QueryFieldValue,
 } from 'sentry/utils/discover/fields';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
+import {useOrganization} from 'sentry/utils/useOrganization';
 import {DisplayType} from 'sentry/views/dashboards/types';
 import {useWidgetBuilderContext} from 'sentry/views/dashboards/widgetBuilder/contexts/useWidgetBuilderContext';
 import {
@@ -108,6 +109,7 @@ export function MetricSelectRow({
   onFieldChange?: (field: QueryFieldValue) => void;
 }) {
   const {state, dispatch} = useWidgetBuilderContext();
+  const organization = useOrganization();
   const isMetrics = useWebVitalsDataset() === DiscoverDatasets.TRACEMETRICS;
   const [shouldAutoSelectFirstColumn, setShouldAutoSelectFirstColumn] = useState(false);
 
@@ -243,6 +245,9 @@ export function MetricSelectRow({
           virtualMetrics={virtualMetrics}
           usePortal
           skipDefaultOption={excludeDefaultAggregates ? skipDefaultOption : undefined}
+          allowFreeformMetric={organization.features.includes(
+            'dashboards-freeform-metrics-attributes'
+          )}
           getDisabledOptionReason={
             state.displayType === DisplayType.HEATMAP
               ? getDisabledOptionReason

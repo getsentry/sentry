@@ -12,7 +12,7 @@ import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {ExternalLink, Link} from '@sentry/scraps/link';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Pagination} from '@sentry/scraps/pagination';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 import {useResolvedTheme} from '@sentry/scraps/theme';
 
@@ -25,7 +25,6 @@ import {LoadingError} from 'sentry/components/loadingError';
 import {Placeholder} from 'sentry/components/placeholder';
 import {ProgressBar} from 'sentry/components/progressBar';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t} from 'sentry/locale';
 import type {EventsStats, MultiSeriesEventsStats} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
@@ -531,30 +530,30 @@ function FailuresTable({
 
   return (
     <Stack gap="md" containerType="inline-size">
-      <SimpleTable
+      <Table
         columns={COLUMNS}
         header={
-          <SimpleTable.HeaderRow>
-            <SimpleTable.HeaderCell />
-            <SimpleTable.HeaderCell>{t('Issue')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>{t('Cause')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>
+          <Table.HeaderRow>
+            <Table.HeaderCell />
+            <Table.HeaderCell>{t('Issue')}</Table.HeaderCell>
+            <Table.HeaderCell>{t('Cause')}</Table.HeaderCell>
+            <Table.HeaderCell>
               <Text display={{zero: 'none', [WITH_TREND]: 'inline'}}>
                 {t('Failed to symbolicate')}
               </Text>
               <Text display={{zero: 'inline', [WITH_TREND]: 'none'}}>{t('Failed')}</Text>
-            </SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell />
-          </SimpleTable.HeaderRow>
+            </Table.HeaderCell>
+            <Table.HeaderCell />
+          </Table.HeaderRow>
         }
       >
-        {isPending && <SimpleTable.Loading />}
+        {isPending && <Table.Loading />}
         {!isPending && rows.length === 0 && (
-          <SimpleTable.Empty>
+          <Table.Empty>
             {Object.values(filters).some(Boolean)
               ? t('No symbolication errors match the filters.')
               : t('Every event in the last 30 days symbolicated without errors.')}
-          </SimpleTable.Empty>
+          </Table.Empty>
         )}
         {!isPending &&
           rows.map(row => {
@@ -587,20 +586,20 @@ function FailuresTable({
               </Button>
             );
             return (
-              <SimpleTable.Row key={trendKey(row)}>
-                <SimpleTable.RowCell>
+              <Table.Row key={trendKey(row)}>
+                <Table.RowCell>
                   <ProjectAvatar project={project} title={project.slug} hasTooltip />
-                </SimpleTable.RowCell>
-                <SimpleTable.RowCell align={CELL_ALIGN}>
+                </Table.RowCell>
+                <Table.RowCell align={CELL_ALIGN}>
                   <IssueCell
                     row={row}
                     volume={volume}
                     reprocessing={reprocessingByGroup.get(String(row.group_id))}
                     narrowTableCause={cause}
                   />
-                </SimpleTable.RowCell>
-                <SimpleTable.RowCell>{cause}</SimpleTable.RowCell>
-                <SimpleTable.RowCell align={CELL_ALIGN}>
+                </Table.RowCell>
+                <Table.RowCell>{cause}</Table.RowCell>
+                <Table.RowCell align={CELL_ALIGN}>
                   <Stack gap="md" align="end">
                     <Flex gap="md" align="center">
                       <Container display={{zero: 'none', [WITH_TREND]: 'block'}}>
@@ -629,12 +628,12 @@ function FailuresTable({
                       {fixButton}
                     </Container>
                   </Stack>
-                </SimpleTable.RowCell>
-                <SimpleTable.RowCell>{fixButton}</SimpleTable.RowCell>
-              </SimpleTable.Row>
+                </Table.RowCell>
+                <Table.RowCell>{fixButton}</Table.RowCell>
+              </Table.Row>
             );
           })}
-      </SimpleTable>
+      </Table>
       <Pagination {...getPaginationProps(data?.headers.Link)} />
     </Stack>
   );

@@ -156,8 +156,7 @@ describe('GroupReplays', () => {
       const {organization} = init({
         organizationProps: {
           features: ['session-replay'],
-          hasGranularReplayPermissions: true,
-          replayAccessMembers: [999], // User ID 1 is not in this list
+          access: OrganizationFixture().access.filter(scope => scope !== 'replay:read'),
         },
       });
       render(<GroupReplaysWithProvider groupId={mockGroup.id} />, {

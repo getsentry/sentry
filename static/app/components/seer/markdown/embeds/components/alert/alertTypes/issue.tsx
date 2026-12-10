@@ -14,9 +14,9 @@ import {TimeSince} from 'sentry/components/timeSince';
 import {t, tn} from 'sentry/locale';
 import type {Automation} from 'sentry/types/workflowEngine/automations';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
+import {makeAutomationDetailsPathname} from 'sentry/utils/url/automationPathnames';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {ConditionsPanel} from 'sentry/views/automations/components/conditionsPanel';
-import {makeAutomationDetailsPathname} from 'sentry/views/automations/pathnames';
 
 function issueAlertApiOptions(organizationSlug: string, automationId: string) {
   return apiOptions.as<Automation>()(

@@ -11,10 +11,13 @@ from sentry.anomaly_detection.checkpoint import codec
 from sentry.anomaly_detection.contracts import (
     AnomalyKey,
     Metric,
+    Minute,
     SeriesKey,
     SeriesRow,
     Signal,
     Urgency,
+    hour_of,
+    utc_minute,
 )
 from sentry.anomaly_detection.evaluation.organization import (
     AnomalyDecision,
@@ -45,7 +48,7 @@ from sentry.workflow_engine.types import DetectorInvestigation, DetectorPriority
 from tests.sentry.anomaly_detection.test_helpers import anomaly_decision
 
 NOW = datetime(2025, 1, 1, 12, 3, 12, tzinfo=UTC)
-END = datetime(2025, 1, 1, 12, 1, tzinfo=UTC)
+END = utc_minute(2025, 1, 1, 12, 1)
 START = END - timedelta(minutes=1)
 FEATURES = {schedule.FEATURE: True}
 SCHEDULING = {"anomaly_detection.schedule.enabled": True}
@@ -66,11 +69,11 @@ def results(handle: MagicMock) -> list[object]:
     return [evaluation.result for evaluation in evaluations(handle)]
 
 
-def decision(project_id: int, *, timestamp: datetime = START) -> AnomalyDecision:
+def decision(project_id: int, *, timestamp: Minute = START) -> AnomalyDecision:
     return anomaly_decision(project_id, timestamp, urgency=Urgency.HIGH)
 
 
-def checkpoint_at(next_minute: datetime) -> Checkpoint:
+def checkpoint_at(next_minute: Minute) -> Checkpoint:
     return Checkpoint({}, {}, EvaluatorState(next_minute=next_minute))
 
 
@@ -79,7 +82,7 @@ def checkpoint_holding(*decisions: AnomalyDecision) -> Checkpoint:
     return Checkpoint({}, {}, EvaluatorState(published={d.group_key: d for d in decisions}))
 
 
-def covering_shapes(organization_id: int, day: datetime) -> DailyShapes:
+def covering_shapes(organization_id: int, day: Minute) -> DailyShapes:
     """The day's shapes, as if its build had covered every project."""
     return DailyShapes(day, frozenset(Project.objects.values_list("id", flat=True)), {}, {})
 
@@ -99,7 +102,7 @@ class TestAnomalySchedule(TestCase):
             project=project, type=DetectorType.ANOMALY_DETECTION.value, enabled=enabled
         )
 
-    def save_state(self, next_minute: datetime, checkpoint: bytes = BLOB) -> None:
+    def save_state(self, next_minute: Minute, checkpoint: bytes = BLOB) -> None:
         set_state(self.organization.id, next_minute=next_minute, checkpoint=checkpoint)
 
     def stored_state(self) -> AnomalyDetectionState:
@@ -330,7 +333,7 @@ class TestAnomalySchedule(TestCase):
 
         run.assert_not_called()
         enqueue.assert_not_called()
-        incr.assert_any_call("anomaly_detection.worker_already_running")
+        incr.assert_any_call("anomaly_detection.worker_already_running", sample_rate=1.0)
 
     @freeze_time(NOW)
     def test_lock_backend_failure_on_a_free_lease_propagates(self) -> None:
@@ -404,7 +407,7 @@ class TestAnomalySchedule(TestCase):
         advance.assert_called_once()
         assert advance.call_args.kwargs["checkpoint"] is None
         assert advance.call_args.kwargs["start"] == START
-        incr.assert_any_call("anomaly_detection.checkpoint_expired")
+        incr.assert_any_call("anomaly_detection.checkpoint_expired", sample_rate=1.0)
         enqueue.assert_not_called()
         state = self.stored_state()
         assert state.next_minute == END
@@ -430,7 +433,7 @@ class TestAnomalySchedule(TestCase):
         advance.assert_called_once()
         assert advance.call_args.kwargs["checkpoint"] is None
         assert advance.call_args.kwargs["start"] == delayed - timedelta(minutes=1)
-        incr.assert_any_call("anomaly_detection.checkpoint_expired")
+        incr.assert_any_call("anomaly_detection.checkpoint_expired", sample_rate=1.0)
         enqueue.assert_not_called()
         assert self.stored_state().next_minute == delayed
 
@@ -458,8 +461,8 @@ class TestAnomalySchedule(TestCase):
         advance.assert_called_once()
         assert advance.call_args.kwargs["checkpoint"] is None
         assert advance.call_args.kwargs["start"] == START
-        incr.assert_any_call("anomaly_detection.stale_target_advanced")
-        incr.assert_any_call("anomaly_detection.checkpoint_expired")
+        incr.assert_any_call("anomaly_detection.stale_target_advanced", sample_rate=1.0)
+        incr.assert_any_call("anomaly_detection.checkpoint_expired", sample_rate=1.0)
         enqueue.assert_not_called()
         assert self.stored_state().next_minute == END
 
@@ -497,8 +500,10 @@ class TestAnomalySchedule(TestCase):
         assert isinstance(opened, DetectorInvestigation)
         state = DetectorState.objects.get(detector=detector, detector_group_key="group")
         assert not state.is_triggered
-        incr.assert_any_call("anomaly_detection.checkpoint_expired")
-        incr.assert_any_call("anomaly_detection.stranded_groups_resolved", amount=1)
+        incr.assert_any_call("anomaly_detection.checkpoint_expired", sample_rate=1.0)
+        incr.assert_any_call(
+            "anomaly_detection.stranded_groups_resolved", amount=1, sample_rate=1.0
+        )
 
     @freeze_time(NOW)
     def test_cold_start_keeps_groups_it_still_tracks_open(self) -> None:
@@ -574,7 +579,7 @@ class TestAnomalySchedule(TestCase):
         ]
         hourly = [
             SeriesRow(
-                START - timedelta(days=days, hours=hours),
+                hour_of(START) - timedelta(days=days, hours=hours),
                 SeriesKey(self.project.id, "production", Signal.ERRORS, Metric.COUNT_UNIQUE_USER),
                 10.0,
             )
@@ -656,7 +661,7 @@ class TestAnomalySchedule(TestCase):
         advance.assert_called_once()
         assert advance.call_args.kwargs["checkpoint"] is None
         assert advance.call_args.kwargs["start"] == START
-        incr.assert_any_call("anomaly_detection.checkpoint_discarded")
+        incr.assert_any_call("anomaly_detection.checkpoint_discarded", sample_rate=1.0)
         state = self.stored_state()
         assert state.next_minute == END
         assert state.checkpoint == BLOB
@@ -674,7 +679,7 @@ class TestAnomalySchedule(TestCase):
             assert not schedule._run_organization(self.organization.id, END)
 
         collect.assert_not_called()
-        incr.assert_any_call("anomaly_detection.project_limit_exceeded")
+        incr.assert_any_call("anomaly_detection.project_limit_exceeded", sample_rate=1.0)
         assert get_state(self.organization.id) is None
 
     def test_no_enabled_detectors_deletes_checkpoint(self) -> None:
@@ -718,7 +723,9 @@ class TestAnomalySchedule(TestCase):
 
         collect.assert_not_called()
         build.assert_called_once_with(self.organization.id, day_of(END).isoformat())
-        incr.assert_any_call("anomaly_detection.shapes_unavailable", tags={"reason": "missing"})
+        incr.assert_any_call(
+            "anomaly_detection.shapes_unavailable", tags={"reason": "missing"}, sample_rate=1.0
+        )
         assert get_state(self.organization.id) is None
 
     def test_shapes_without_a_newly_enabled_project_request_a_rebuild(self) -> None:
@@ -738,7 +745,9 @@ class TestAnomalySchedule(TestCase):
 
         collect.assert_not_called()
         build.assert_called_once_with(self.organization.id, day_of(END).isoformat())
-        incr.assert_any_call("anomaly_detection.shapes_unavailable", tags={"reason": "scope"})
+        incr.assert_any_call(
+            "anomaly_detection.shapes_unavailable", tags={"reason": "scope"}, sample_rate=1.0
+        )
 
     def test_build_task_stores_the_days_shapes_for_scoped_projects(self) -> None:
         self.make_detector(self.project)

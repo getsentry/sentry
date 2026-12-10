@@ -1,0 +1,49 @@
+from __future__ import annotations
+
+from typing import Any, Final, NotRequired, TypedDict
+
+ANOMALY_INVESTIGATION_WORKFLOW: Final = "anomaly_verification_then_full"
+PARTICIPANTS_NODE = "participants"
+REPORT_READY_NODE = "notebook/metadata"
+NEXT_STEPS_NODE = "notebook/next_steps"
+JUDGE_NODE = "judge"
+BROAD_SCAN_NODE = "broad_scan"
+# Anomaly verification's last step. Its final_verdict is the verdict after the skeptic's attack.
+SKEPTIC_NODE = "verdict_skeptic"
+
+
+class InvestigationParticipant(TypedDict):
+    """Someone Seer found to involve in an investigation."""
+
+    name: str
+    email: NotRequired[str]
+
+
+class ParticipantsArtifact(TypedDict):
+    participants: list[InvestigationParticipant]
+
+
+def parse_investigation_participant(value: Any) -> InvestigationParticipant | None:
+    if not isinstance(value, dict):
+        return None
+    name, email = value.get("name"), value.get("email")
+    if not isinstance(name, str) or not name.strip():
+        return None
+    name = name.strip()
+    if isinstance(email, str) and email:
+        return InvestigationParticipant(name=name, email=email)
+    return InvestigationParticipant(name=name)
+
+
+def parse_participants_artifact(value: Any) -> ParticipantsArtifact | None:
+    """A `ParticipantsArtifact` output, keeping only the participants that parse."""
+    participants = value.get("participants") if isinstance(value, dict) else None
+    if not isinstance(participants, list):
+        return None
+    return ParticipantsArtifact(
+        participants=[
+            participant
+            for item in participants
+            if (participant := parse_investigation_participant(item)) is not None
+        ]
+    )

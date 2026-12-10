@@ -11,7 +11,7 @@ import {StreamGroup} from 'sentry/components/stream/group';
 import {TagStore} from 'sentry/stores/tagStore';
 import type {Group} from 'sentry/types/group';
 
-import IssueList from './overview';
+import {IssueListOverview} from './overview';
 
 jest.mock('sentry/views/issueList/filters', () => ({
   IssueListFilters: jest.fn(() => null),
@@ -46,7 +46,7 @@ describe('IssueList -> Polling', () => {
 
   /* helpers */
   const renderComponent = async () => {
-    render(<IssueList />, {
+    render(<IssueListOverview />, {
       initialRouterConfig: {
         location: {
           pathname: '/organizations/org-slug/issues/',

@@ -83,6 +83,7 @@ from sentry.integrations.models.integration_feature import (
     IntegrationFeature,
     IntegrationTypes,
 )
+from sentry.integrations.models.jira_connect_client_key import JiraConnectClientKey
 from sentry.integrations.models.organization_integration import OrganizationIntegration
 from sentry.integrations.models.repository_project_path_config import RepositoryProjectPathConfig
 from sentry.integrations.services.integration import RpcIntegration
@@ -193,6 +194,7 @@ from sentry.preprod.models import (
     PreprodSnapshotMetrics,
 )
 from sentry.replays.models import DeletionJobStatus, ReplayDeletionJobModel
+from sentry.security.models.exposedtokenpartnerfinding import ExposedTokenPartnerFinding
 from sentry.seer.autofix.constants import CodingAgentStatus
 from sentry.seer.models.agent_write_grant import SeerAgentWriteGrant
 from sentry.seer.models.autofix_issue_data import SeerAutofixIssueData
@@ -845,6 +847,17 @@ class Factories:
 
     @staticmethod
     @assume_test_silo_mode(SiloMode.CONTROL)
+    def create_exposed_token_partner_finding(**kwargs: Any) -> ExposedTokenPartnerFinding:
+        kwargs.setdefault("partner", "truffle")
+        kwargs.setdefault("finding_id", uuid.uuid4().hex)
+        kwargs.setdefault("token_type", "sntrys_")
+        kwargs.setdefault("hashes", [uuid.uuid4().hex + uuid.uuid4().hex])
+        kwargs.setdefault("url", "https://example.com/repo")
+        kwargs.setdefault("source", "github")
+        return ExposedTokenPartnerFinding.objects.create(**kwargs)
+
+    @staticmethod
+    @assume_test_silo_mode(SiloMode.CONTROL)
     def create_service_account_token(*args: Any, **kwargs: Any) -> ServiceAccountToken:
         return ServiceAccountToken.objects.create(*args, **kwargs)
 
@@ -1040,6 +1053,8 @@ class Factories:
         data_type: str = DataType.ERROR,
         conditions: list[dict[str, object]] | None = None,
         legacy_filter: str | None = None,
+        notes: str | None = None,
+        updated_by_id: int | None = None,
     ) -> CustomInboundFilter:
         if conditions is None:
             conditions = [{"type": "release", "value": ["1.*"]}]
@@ -1051,6 +1066,8 @@ class Factories:
             data_type=data_type,
             conditions=conditions,
             legacy_filter=legacy_filter,
+            notes=notes,
+            updated_by_id=updated_by_id,
         )
 
     @staticmethod
@@ -2495,6 +2512,13 @@ class Factories:
         organization_integration.update(**(oi_params or {}))
 
         return integration
+
+    @staticmethod
+    @assume_test_silo_mode(SiloMode.CONTROL)
+    def create_jira_connect_client_key(
+        integration: Integration, client_key: str
+    ) -> JiraConnectClientKey:
+        return JiraConnectClientKey.objects.create(integration=integration, client_key=client_key)
 
     @staticmethod
     @assume_test_silo_mode(SiloMode.CONTROL)

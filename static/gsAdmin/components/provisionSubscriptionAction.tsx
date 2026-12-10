@@ -1222,7 +1222,7 @@ const DollarsContainer = styled('div')`
   display: flex;
 
   span[class='dollar-sign'] {
-    padding: 12px;
+    padding: ${p => p.theme.space.lg};
   }
 `;
 
@@ -1230,7 +1230,7 @@ const DollarsAndCentsContainer = styled('div')`
   display: flex;
 
   span[class='dollar-sign'] {
-    padding: 12px;
+    padding: ${p => p.theme.space.lg};
   }
 `;
 

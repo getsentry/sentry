@@ -3,8 +3,8 @@ import invariant from 'invariant';
 
 import {t} from 'sentry/locale';
 import {BreadcrumbType} from 'sentry/types/breadcrumbs';
+import type {HydratedReplayRecord} from 'sentry/types/replay';
 import {isValidDate} from 'sentry/utils/date/isValidDate';
-import type {HydratedReplayRecord} from 'sentry/views/explore/replays/types';
 
 import {defaultTitle} from './getFrameDetails';
 import type {BreadcrumbFrame, RawBreadcrumbFrame} from './types';

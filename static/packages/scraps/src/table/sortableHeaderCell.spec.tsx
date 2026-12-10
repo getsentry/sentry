@@ -3,8 +3,9 @@ import {ThemeProvider} from '@emotion/react';
 import {render, screen} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
-import {getAriaSort, SortableHeaderCell} from '@sentry/scraps/table';
 import {lightTheme} from '@sentry/scraps/theme';
+
+import {getAriaSort, SortableHeaderCell} from './sortableHeaderCell';
 
 describe('SortableHeaderCell', () => {
   it('calls onSort when clicked', async () => {

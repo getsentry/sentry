@@ -20,7 +20,7 @@ import {useGroupId} from './groupIdContext';
 import {groupUserFeedbackApiOptions} from './groupUserFeedbackApiOptions';
 import {useGroup} from './useGroup';
 
-function GroupUserFeedback() {
+export default function GroupUserFeedback() {
   const organization = useOrganization();
   const [cursor] = useQueryState('cursor', parseAsString);
   const groupId = useGroupId();
@@ -96,5 +96,3 @@ function GroupUserFeedback() {
     </Layout.Body>
   );
 }
-
-export default GroupUserFeedback;

@@ -57,10 +57,9 @@ from sentry.investigations.services.orchestration import (
 from sentry.investigations.services.orchestration_events import (
     InvestigationOrchestrationEventConflict,
     reconcile_orchestration_projection,
-    schedule_investigation_updates,
     synchronize_orchestration_projection,
 )
-from sentry.investigations.services.workflow_client import forward_workflow_request
+from sentry.investigations.services.workflow_client import start_workflow_run
 from sentry.investigations.services.workflow_runtime import (
     claim_due_nodes,
     fail_metric_workflow_launch,
@@ -69,12 +68,14 @@ from sentry.models.organization import Organization
 from sentry.notebooks.models import Notebook
 from sentry.notebooks.services.action_requests import complete_action_requests
 from sentry.notebooks.services.notebooks import NotebookValidationError
+from sentry.seer.entrypoints.operator import process_investigation_updates
 from sentry.seer.models import SeerApiError
 from sentry.seer.signed_seer_api import (
     SeerViewerContext,
     make_signed_seer_api_request,
     seer_autofix_default_connection_pool,
 )
+from sentry.seer_workflow_outputs.tasks import finish_investigation_executions
 from sentry.tasks.base import instrumented_task
 from sentry.taskworker.namespaces import seer_tasks
 from sentry.types.cell import get_local_cell
@@ -153,7 +154,15 @@ def _mark_create_dispatch_failed(
         if isinstance(errors, list):
             errors.append(detail)
         run.save(update_fields=["phase", "status", "error", "projection", "date_updated"])
-        schedule_investigation_updates(run.investigation_id, database)
+        investigation_id = run.investigation_id
+        transaction.on_commit(
+            lambda: process_investigation_updates.delay(investigation_id=investigation_id),
+            using=database,
+        )
+        transaction.on_commit(
+            lambda: finish_investigation_executions.delay(investigation_id=investigation_id),
+            using=database,
+        )
 
 
 def _fail_commands_after(
@@ -462,11 +471,8 @@ def dispatch_metric_workflow(notebook_id: int, attempt_id: str) -> None:
                 actor=Actor(type=actor.type, actor_id=actor.id),
             )
         ):
-            response = forward_workflow_request(
-                "POST",
-                "/runs",
-                operation="runs",
-                data={
+            response = start_workflow_run(
+                {
                     "workflow": "breached_metrics",
                     "requestId": attempt["requestId"],
                     "input": {
@@ -707,6 +713,7 @@ def mark_investigation_telemetry_connected(
     provider: TelemetryProvider,
     user_id: int | None = None,
     retry: bool = True,
+    action_request_id: int | None = None,
 ) -> None:
     """Apply open connect requests when the organization connects a provider.
 
@@ -716,6 +723,8 @@ def mark_investigation_telemetry_connected(
     connect_requests = open_connect_requests(organization_id, provider).filter(
         date_added__gte=timezone.now() - AUTO_CONNECT_MAX_AGE
     )
+    if action_request_id is not None:
+        connect_requests = connect_requests.filter(id=action_request_id)
     if not connect_requests.exists():
         return
     organization = Organization.objects.get_or_none(id=organization_id)

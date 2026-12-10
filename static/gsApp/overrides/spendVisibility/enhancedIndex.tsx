@@ -4,7 +4,7 @@ import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
 import {OrganizationStatsInner} from 'sentry/views/organizationStats/index';
 import type {OrganizationStatsProps} from 'sentry/views/organizationStats/types';
 
-import EnhancedUsageStatsOrganization from './enhancedUsageStatsOrganization';
+import {EnhancedUsageStatsOrganization} from './enhancedUsageStatsOrganization';
 
 export function EnhancedOrganizationStats(props: OrganizationStatsProps) {
   const {organization} = props;
