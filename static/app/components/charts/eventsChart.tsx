@@ -34,7 +34,7 @@ import {
   isEquation,
 } from 'sentry/utils/discover/fields';
 import type {DiscoverDatasets} from 'sentry/utils/discover/types';
-import {intervalToMilliseconds} from 'sentry/utils/duration/intervalToMilliseconds';
+import {parsePeriodToHours} from 'sentry/utils/duration/parsePeriodToHours';
 import {decodeList} from 'sentry/utils/queryString';
 import {ellipsize} from 'sentry/utils/string/ellipsize';
 
@@ -683,7 +683,7 @@ export function EventsChart(props: EventsChartProps) {
 }
 
 function getBandBuckets(timeseriesData: Series[], interval?: string): BandBucket[] {
-  const intervalMs = interval ? intervalToMilliseconds(interval) : 0;
+  const intervalMs = interval ? parsePeriodToHours(interval) * 60 * 60 * 1000 : 0;
   const [series] = timeseriesData;
   if (!series || intervalMs <= 0) {
     return [];
