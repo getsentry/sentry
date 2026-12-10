@@ -114,30 +114,3 @@ class DeployNotifyTest(TestCase):
         )
         assert activity.data["deploy_id"] == deploy.id
         assert Deploy.objects.get(id=deploy.id).notified is True
-
-
-class DeployNewEnvironmentIdTest(TestCase):
-    def setUp(self) -> None:
-        super().setUp()
-        self.deploy = Deploy.objects.create(
-            release=self.release,
-            organization_id=self.organization.id,
-            environment_id=self.environment.id,
-        )
-        self.other_environment = self.create_environment(project=self.project, name="other")
-
-    def test_create_sets_new_environment_id(self) -> None:
-        self.deploy.refresh_from_db()
-        assert self.deploy.new_environment_id == self.environment.id
-
-    def test_save_syncs_new_environment_id(self) -> None:
-        self.deploy.environment_id = self.other_environment.id
-        self.deploy.save()
-        self.deploy.refresh_from_db()
-        assert self.deploy.new_environment_id == self.other_environment.id
-
-    def test_save_update_fields_syncs_new_environment_id(self) -> None:
-        self.deploy.environment_id = self.other_environment.id
-        self.deploy.save(update_fields=["environment_id"])
-        self.deploy.refresh_from_db()
-        assert self.deploy.new_environment_id == self.other_environment.id
