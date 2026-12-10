@@ -295,8 +295,4 @@ const ExpandableFilterSearchBarWrapper = styled('div')`
       background-color: ${p => p.theme.tokens.background.primary};
     }
   }
-
-  &:has([data-deletable-token]:hover) {
-    overflow: visible;
-  }
 `;

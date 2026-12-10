@@ -31,7 +31,7 @@ export function ArithmeticTokenParenthesis({
 
   return (
     <DeletableToken label={side} item={item} state={state} token={token}>
-      <IconParenthesis side={side} size="lg" />
+      <IconParenthesis side={side} size="md" />
     </DeletableToken>
   );
 }
