@@ -1,5 +1,6 @@
 import ast
 import json  # noqa: S003
+import re
 from typing import Any, TypedDict
 
 FILTERED = "[Filtered]"
@@ -9,6 +10,10 @@ FILTERED = "[Filtered]"
 EMPTY_TEXT_CONTENT = "(no value)"
 FILE_CONTENT_PARTS = ("blob", "uri", "file")
 _INVALID_JSON = object()
+# Escapes that can decode to UTF-16 surrogates: `\udXXX` in JSON and Python
+# literals, and `\U0000dXXX` in Python literals.
+_SURROGATE_ESCAPE_RE = re.compile(r"\\(?:u|U0000)[dD][89a-fA-F]")
+_SURROGATE_RE = re.compile("[\ud800-\udfff]")
 
 
 class AIMessage(TypedDict):
@@ -401,9 +406,10 @@ def _append_output_from_parts(
 
 def _parse_json_string(value: str, *, fallback: Any) -> Any:
     try:
-        return json.loads(value)
+        parsed = json.loads(value)
     except (json.JSONDecodeError, TypeError, RecursionError):
         return fallback
+    return _repair_surrogates(parsed) if _SURROGATE_ESCAPE_RE.search(value) else parsed
 
 
 def _try_literal_eval(value: str) -> Any:
@@ -412,8 +418,49 @@ def _try_literal_eval(value: str) -> Any:
     except (ValueError, SyntaxError, RecursionError):
         return _INVALID_JSON
     if isinstance(result, (list, dict)):
-        return result
+        return _repair_surrogates(result) if _SURROGATE_ESCAPE_RE.search(value) else result
     return _INVALID_JSON
+
+
+def _repair_string(value: str) -> str:
+    if not _SURROGATE_RE.search(value):
+        return value
+    # Join surrogate pairs into one character, and replace unpaired ones, which
+    # UTF-8 cannot encode.
+    return value.encode("utf-16", "surrogatepass").decode("utf-16", "replace")
+
+
+def _repair_surrogates(value: object) -> object:
+    """Make every string in a freshly parsed value encodable as UTF-8, in place.
+
+    `json.loads` decodes an unpaired `\\ud83d` to a lone surrogate, and
+    `ast.literal_eval` decodes even a paired `\\ud83d\\udfe2` to two. A response
+    that holds one fails to render. Parsed payloads can nest deeply, so walk
+    them with a stack instead of recursion.
+    """
+    if isinstance(value, str):
+        return _repair_string(value)
+    stack: list[object] = [value]
+    while stack:
+        node = stack.pop()
+        if isinstance(node, list):
+            for index, item in enumerate(node):
+                if isinstance(item, str):
+                    node[index] = _repair_string(item)
+                elif isinstance(item, (list, dict)):
+                    stack.append(item)
+        elif isinstance(node, dict):
+            for key in list(node):
+                item = node[key]
+                if isinstance(item, str):
+                    item = _repair_string(item)
+                elif isinstance(item, (list, dict)):
+                    stack.append(item)
+                if isinstance(key, str) and (repaired_key := _repair_string(key)) != key:
+                    del node[key]
+                    key = repaired_key
+                node[key] = item
+    return value
 
 
 def _looks_like_json(raw: str) -> bool:

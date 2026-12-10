@@ -321,6 +321,19 @@ class TestExtractAssistantOutput:
         result = extract_assistant_output("[broken json", "assistant")
         assert result["response_text"] is None
 
+    def test_joins_escaped_surrogate_pairs_in_python_literals(self) -> None:
+        # Not JSON, so the parser falls back to Python literal syntax, which
+        # decodes each escape of a pair to its own lone surrogate.
+        raw = r"[{'role': 'assistant', 'parts': [{'type': 'text', 'content': 'On \ud83d\udfe2'}]}]"
+        result = extract_assistant_output(raw, "assistant")
+        assert result["response_text"] == "On \U0001f7e2"
+
+    def test_replaces_unpaired_escaped_surrogates(self) -> None:
+        result = extract_assistant_output(
+            r'[{"role": "assistant", "content": "Cut \ud83d"}]', "assistant"
+        )
+        assert result["response_text"] == "Cut \ufffd"
+
     def test_extracts_single_object_content(self) -> None:
         result = extract_assistant_output(json_string({"content": "Object content"}), "assistant")
         assert result["response_text"] == "Object content"
@@ -330,6 +343,25 @@ class TestExtractAssistantOutput:
             json_string({"completion": "Completion text"}), "assistant"
         )
         assert result["response_text"] == "Completion text"
+
+
+class TestSurrogateRepair:
+    def test_repairs_python_literal_user_messages(self) -> None:
+        raw = r"[{'role': 'user', 'content': 'Hi \ud83d\ude00 \U0000d83d\U0000de00'}]"
+        result = normalize_to_messages(raw, "user")
+        assert result == [{"role": "user", "content": "Hi \U0001f600 \U0001f600"}]
+
+    def test_repairs_json_encoded_content_parts(self) -> None:
+        raw = json_string(
+            [
+                {
+                    "role": "assistant",
+                    "content": json_string([{"type": "text", "text": "Cut \ud83d"}]),
+                }
+            ]
+        )
+        result = extract_assistant_output(raw, "assistant")
+        assert result["response_text"] == "Cut \ufffd"
 
 
 class TestReasoningParts:
