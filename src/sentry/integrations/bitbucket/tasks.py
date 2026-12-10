@@ -4,6 +4,7 @@ import logging
 
 from taskbroker_client.retry import Retry
 
+from sentry.integrations.atlassian_forge.client import ForgeTokenAuth
 from sentry.integrations.atlassian_forge.installation import (
     FORGE_INSTALLATION_PAYLOAD_TTL,
     decrypt_installation_payload,
@@ -11,7 +12,7 @@ from sentry.integrations.atlassian_forge.installation import (
     store_forge_installation,
     was_uninstalled_after,
 )
-from sentry.integrations.bitbucket.forge.client import BitbucketForgeClient
+from sentry.integrations.bitbucket.client import BitbucketApiClient
 from sentry.integrations.models.integration import Integration
 from sentry.integrations.types import IntegrationProviderSlug
 from sentry.shared_integrations.exceptions import ApiError
@@ -46,8 +47,8 @@ def sync_forge_installation(key_id: str, encrypted_payload: str) -> None:
     # Connect clientKey, so a workspace that has both gets a separate Forge integration.
     integration = Integration.objects.get_or_none(provider=PROVIDER, external_id=workspace_uuid)
     if integration is None:
-        workspace = BitbucketForgeClient(
-            payload["api_base_url"], payload["system_token"]
+        workspace = BitbucketApiClient(
+            ForgeTokenAuth(payload["system_token"]), base_url=payload["api_base_url"]
         ).get_workspace(workspace_uuid)
         slug = workspace["slug"]
         integration, _ = Integration.objects.get_or_create(

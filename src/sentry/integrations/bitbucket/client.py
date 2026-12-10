@@ -46,6 +46,7 @@ class BitbucketAPIPath:
 
     repository = "/2.0/repositories/{repo}"
     repositories = "/2.0/repositories/{username}"
+    workspace = "/2.0/workspaces/{workspace}"
     workspace_hooks = "/2.0/workspaces/{workspace}/hooks"
     repository_commits = "/2.0/repositories/{repo}/commits/{revision}"
     repository_diff = "/2.0/repositories/{repo}/diff/{spec}"
@@ -126,6 +127,9 @@ class BitbucketApiClient(ApiClient, RepositoryClient):
 
     def finalize_request(self, prepared_request: PreparedRequest) -> PreparedRequest:
         return self.auth(prepared_request)
+
+    def get_workspace(self, workspace: str) -> MappingApiResponse:
+        return self.get_mapping(BitbucketAPIPath.workspace.format(workspace=workspace))
 
     def get_workspace_hooks(self, workspace: str) -> MappingApiResponse:
         return self.get_mapping(BitbucketAPIPath.workspace_hooks.format(workspace=workspace))
