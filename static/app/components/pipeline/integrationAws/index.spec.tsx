@@ -120,6 +120,27 @@ describe('AWS connection verification', () => {
     expect(screen.getByRole('button', {name: 'Verify and connect'})).toBeEnabled();
   });
 
+  it('leaves pipeline step errors to the setup dialog', () => {
+    const advanceError = new RequestError('POST', '/', new Error('Request failed'));
+    advanceError.status = 400;
+    advanceError.responseJSON = {
+      status: 'error',
+      data: {detail: 'Please verify the configured AWS role again.'},
+    };
+    render(
+      <AwsVerificationStep
+        {...makeStepProps({stepData: verificationInput, advanceError})}
+      />
+    );
+
+    expect(
+      screen.queryByText('Something went wrong. Please try again.')
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText('Please verify the configured AWS role again.')
+    ).not.toBeInTheDocument();
+  });
+
   it('shows why the latest check failed, over an earlier setup error', async () => {
     MockApiClient.addMockResponse({
       url: VERIFY_URL,

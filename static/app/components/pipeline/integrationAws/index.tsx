@@ -180,6 +180,9 @@ function AwsVerificationStep({
       }
     },
   });
+  // The pipeline dialog already shows step errors, which nest their detail under `data`.
+  const requestError =
+    advanceError?.responseJSON?.status === 'error' ? null : advanceError;
   // advanceError outlives a retry, so the latest verification result takes precedence.
   const errorMessage = verification.isError
     ? getRequestErrorUserMessage(
@@ -187,7 +190,7 @@ function AwsVerificationStep({
         t('Could not verify the AWS connection. Try again.')
       )
     : (verification.data?.errorDetail ??
-      (advanceError ? getRequestErrorUserMessage(advanceError) : null));
+      (requestError ? getRequestErrorUserMessage(requestError) : null));
 
   return (
     <Stack gap="lg">
