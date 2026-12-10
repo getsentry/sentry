@@ -14,6 +14,7 @@ from sentry.integrations.types import REFRESHABLE_ORG_MONITORING_PROVIDERS
 from sentry.models.organization import Organization
 from sentry.models.organizationmember import OrganizationMember
 from sentry.seer.agent.monitoring_providers import (
+    OAuthGrantOrgMonitoringProvider,
     get_monitoring_provider_connections,
     org_monitoring_provider_registry,
 )
@@ -841,9 +842,9 @@ class TestGetMonitoringProviderConnections(TestCase):
         assert get_monitoring_provider_connections(self.organization, None) == []
 
 
-def test_refreshable_providers_match_control_silo_allowlist() -> None:
+def test_oauth_grant_providers_match_control_silo_allowlist() -> None:
     assert {
         key
         for key, provider_cls in org_monitoring_provider_registry.registrations.items()
-        if provider_cls.supports_refresh
+        if issubclass(provider_cls, OAuthGrantOrgMonitoringProvider)
     } == REFRESHABLE_ORG_MONITORING_PROVIDERS
