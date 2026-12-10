@@ -36,6 +36,7 @@ from sentry.models.organizationmember import OrganizationMember
 from sentry.models.project import Project
 from sentry.net.http import connection_from_url
 from sentry.organizations.services.organization.model import RpcOrganization
+from sentry.seer.agent.billing import require_concrete_billing_feature
 from sentry.seer.agent.client_models import SeerRunState
 from sentry.seer.agent.model_selection import ModelSelection
 from sentry.seer.autofix.utils import bulk_read_preferences_from_sentry_db
@@ -123,6 +124,7 @@ class AgentChatRequest(TypedDict):
 
 
 class AgentUpdateRequest(TypedDict):
+    billing_feature: NotRequired[int]
     run_id: int
     organization_id: int
     payload: NotRequired[dict[str, Any]]
@@ -217,6 +219,8 @@ def make_agent_chat_request(
     connection_pool: HTTPConnectionPool | None = None,
     viewer_context: SeerViewerContext | None = None,
 ) -> BaseHTTPResponse:
+    if body["run_id"] is not None:
+        require_concrete_billing_feature(body.get("billing_feature"))
     return make_signed_seer_api_request(
         connection_pool or agent_connection_pool,
         "/v1/automation/explorer/chat",
@@ -230,6 +234,8 @@ def make_agent_update_request(
     connection_pool: HTTPConnectionPool | None = None,
     viewer_context: SeerViewerContext | None = None,
 ) -> BaseHTTPResponse:
+    if body.get("payload", {}).get("type") in {"user_input_response", "create_pr"}:
+        require_concrete_billing_feature(body.get("billing_feature"))
     return make_signed_seer_api_request(
         connection_pool or agent_connection_pool,
         "/v1/automation/explorer/update",
@@ -256,6 +262,8 @@ def make_feature_run_request(
     connection_pool: HTTPConnectionPool | None = None,
     viewer_context: SeerViewerContext | None = None,
 ) -> BaseHTTPResponse:
+    if body["payload"].get("existing_run_id") is not None:
+        require_concrete_billing_feature(body.get("billing_feature"))
     return make_signed_seer_api_request(
         connection_pool or agent_connection_pool,
         "/v1/automation/agent/feature/run",

@@ -7,6 +7,7 @@ from typing import Any
 
 import sentry_sdk
 from pydantic import ValidationError
+from sentry_protos.billing.v1.common.v1 import seer_billing_feature_pb2 as billing
 
 from sentry.api.client import ApiClient, ApiError
 from sentry.api.serializers.rest_framework import DashboardSerializer
@@ -505,6 +506,7 @@ class DashboardOnCompletionHook(AgentOnCompletionHook):
             client = SeerAgentClient(organization=organization, user=None)
             client.continue_run(
                 run_id,
+                billing_feature=billing.SEER_BILLING_FEATURE_DASHBOARD_GENERATION,
                 prompt=(f"{FIX_PROMPT} {FIX_PROMPT_SECONDARY}\n\n{error}"),
                 artifact_key="dashboard",
                 artifact_schema=GeneratedDashboard,

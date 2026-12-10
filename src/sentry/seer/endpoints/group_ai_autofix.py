@@ -11,7 +11,6 @@ from rest_framework.exceptions import PermissionDenied
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from sentry_protos.billing.v1.common.v1 import seer_billing_feature_pb2 as billing
 
 from sentry import features
 from sentry.api.api_owners import ApiOwner
@@ -41,7 +40,7 @@ from sentry.issues.action_log import (
     action_context_scope,
 )
 from sentry.issues.action_log.request import resolve_action_actor, resolve_action_source
-from sentry.issues.action_log.types import ActionSource, GroupActorType
+from sentry.issues.action_log.types import GroupActorType
 from sentry.issues.endpoints.bases.group import GroupAiEndpoint, GroupAiPermission
 from sentry.issues.formatting.autofix import format_autofix
 from sentry.issues.formatting.mixin import VALID_FORMATS, FormattableResponseMixin
@@ -50,6 +49,7 @@ from sentry.models.group import Group
 from sentry.models.organization import Organization
 from sentry.models.project import Project
 from sentry.ratelimits.config import RateLimitConfig
+from sentry.seer.agent.billing import autofix_billing_feature_for_request
 from sentry.seer.autofix.autofix_agent import (
     get_autofix_agent_state,
     get_autofix_run_state,
@@ -561,6 +561,7 @@ class GroupAutofixEndpoint(ConditionalGetResponseMixin, FormattableResponseMixin
                     trigger_push_changes(
                         group,
                         resolved_run_id,
+                        legacy_feature=autofix_billing_feature_for_request(request),
                         referrer=referrer,
                         repo_name=data.get("repo_name"),
                         author=commit_author_for_user(
@@ -639,7 +640,9 @@ class GroupAutofixEndpoint(ConditionalGetResponseMixin, FormattableResponseMixin
                         if _is_unknown_run_id_error(e):
                             return Response(status=status.HTTP_404_NOT_FOUND)
                         raise PermissionDenied(SEER_PERMISSION_DENIED)
-                    billing_feature = get_run_billing_feature(run_state)
+                    billing_feature = get_run_billing_feature(
+                        run_state, legacy_feature=autofix_billing_feature_for_request(request)
+                    )
 
                     # A continued run keeps the stopping point it started with, and the
                     # completion hook acts on it after this step, so gate on it too.
@@ -684,13 +687,9 @@ class GroupAutofixEndpoint(ConditionalGetResponseMixin, FormattableResponseMixin
 
                 # The client can supply referrer. Resolve attribution from the request instead.
                 if is_autofix_kickoff:
-                    billing_feature = billing.SEER_BILLING_FEATURE_AUTOFIX_HEADLESS
+                    billing_feature = autofix_billing_feature_for_request(request)
                     actor = resolve_action_actor(request)
                     source = resolve_action_source(request)
-                    if actor.actor_type == GroupActorType.SENTRY_APP:
-                        billing_feature = billing.SEER_BILLING_FEATURE_AUTOFIX_INTEGRATIONS
-                    elif source == ActionSource.WEB:
-                        billing_feature = billing.SEER_BILLING_FEATURE_AUTOFIX_WEB
                     with action_context_scope(
                         source=source,
                         actor=actor,

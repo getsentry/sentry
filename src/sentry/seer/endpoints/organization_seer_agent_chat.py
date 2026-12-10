@@ -12,6 +12,7 @@ from rest_framework.permissions import SAFE_METHODS
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from sentry_protos.billing.v1.common.v1 import seer_billing_feature_pb2 as billing
 from sentry_protos.billing.v1.common.v1.seer_billing_feature_pb2 import (
     SEER_BILLING_FEATURE_SEER_AGENT,
 )
@@ -27,6 +28,7 @@ from sentry.constants import ENABLE_SEER_CODING_DEFAULT
 from sentry.demo_mode.utils import is_demo_mode_enabled, is_demo_org, is_demo_user
 from sentry.models.organization import Organization
 from sentry.ratelimits.config import RateLimitConfig
+from sentry.seer.agent.billing import autofix_billing_feature_for_request
 from sentry.seer.agent.client import SeerAgentClient
 from sentry.seer.agent.client_models import RunModelSelection, SeerRunState
 from sentry.seer.agent.client_utils import (
@@ -377,7 +379,9 @@ def _maybe_reply_to_single_run(
             single_run.group,
             reply,
             referrer=AutofixReferrer.SEER_EXPLORER,
-            billing_feature=get_run_billing_feature(run_state),
+            billing_feature=get_run_billing_feature(
+                run_state, legacy_feature=autofix_billing_feature_for_request(request)
+            ),
             user=replier,
             can_publish=request.access.has_any_project_scope(project, PUBLISH_SCOPES),
             retry_block_id=retry_block_id,
@@ -655,6 +659,11 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
             if resolved is not None:
                 # Continue existing conversation
                 client.continue_run(
+                    billing_feature=(
+                        billing.SEER_BILLING_FEATURE_DASHBOARD_GENERATION
+                        if is_dashboard_generate_run
+                        else billing.SEER_BILLING_FEATURE_SEER_AGENT
+                    ),
                     run_id=resolved.seer_run_state_id,
                     prompt=query,
                     prompt_metadata=prompt_metadata,

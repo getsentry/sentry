@@ -1,13 +1,18 @@
+from collections.abc import Callable
 from typing import Any
 from unittest import mock
 
 import meteorjson as orjson
 import pytest
 from django.test import override_settings
+from rest_framework.request import Request
+from sentry_protos.billing.v1.common.v1 import seer_billing_feature_pb2 as billing
 
 from sentry.hybridcloud.models.outbox import CellOutbox
 from sentry.hybridcloud.outbox.category import OutboxCategory
+from sentry.issues.action_log.types import ActionSource, GroupActionActor
 from sentry.models.organizationmember import OrganizationMember
+from sentry.seer.agent.billing import autofix_billing_feature_for_request
 from sentry.seer.agent.client_utils import (
     _normalize_wildcard_operators,
     _sanitize_json_strings,
@@ -16,6 +21,9 @@ from sentry.seer.agent.client_utils import (
     fetch_run_statuses,
     get_agent_state_from_pr_id,
     has_seer_agent_access_with_detail,
+    make_agent_chat_request,
+    make_agent_update_request,
+    make_feature_run_request,
     snapshot_to_markdown,
 )
 from sentry.seer.models import SeerUnavailableError
@@ -584,3 +592,85 @@ class GetAgentStateFromPrIdTest(TestCase):
                 "provider": "integrations:github",
                 "pr_id": str(pr_id),
             }
+
+
+@pytest.mark.parametrize("feature", [None, 0, True, 999999])
+@pytest.mark.parametrize(
+    ("send", "body"),
+    [
+        (make_agent_chat_request, {"run_id": 123}),
+        (make_feature_run_request, {"payload": {"existing_run_id": 123}}),
+        (make_agent_update_request, {"payload": {"type": "create_pr"}}),
+        (make_agent_update_request, {"payload": {"type": "user_input_response"}}),
+    ],
+)
+def test_continuations_reject_missing_or_invalid_features_before_http(
+    send: Callable[..., Any],
+    body: dict[str, Any],
+    feature: int | None,
+) -> None:
+    with mock.patch("sentry.seer.agent.client_utils.make_signed_seer_api_request") as http:
+        with pytest.raises(ValueError, match="concrete billing"):
+            send({**body, "billing_feature": feature})
+    http.assert_not_called()
+
+
+@pytest.mark.parametrize("feature", [f for f in billing.SeerBillingFeature.values() if f])
+@pytest.mark.parametrize(
+    ("send", "body"),
+    [
+        (make_agent_chat_request, {"run_id": 123}),
+        (make_feature_run_request, {"payload": {"existing_run_id": 123}}),
+        (make_agent_update_request, {"payload": {"type": "create_pr"}}),
+        (make_agent_update_request, {"payload": {"type": "user_input_response"}}),
+    ],
+)
+def test_continuations_forward_each_concrete_feature(
+    send: Callable[..., Any],
+    body: dict[str, Any],
+    feature: int,
+) -> None:
+    with mock.patch("sentry.seer.agent.client_utils.make_signed_seer_api_request") as http:
+        send({**body, "billing_feature": feature})
+    assert orjson.loads(http.call_args.kwargs["body"])["billing_feature"] == feature
+
+
+def test_interrupt_does_not_need_billing_attribution() -> None:
+    with mock.patch("sentry.seer.agent.client_utils.make_signed_seer_api_request") as http:
+        make_agent_update_request(
+            {"run_id": 123, "organization_id": 1, "payload": {"type": "interrupt"}}
+        )
+    http.assert_called_once()
+
+
+@pytest.mark.parametrize("referrer", ["web", "github_pr_review", "slack", "night_shift"])
+@pytest.mark.parametrize(
+    ("actor", "source", "expected"),
+    [
+        (GroupActionActor.user(1), ActionSource.WEB, billing.SEER_BILLING_FEATURE_AUTOFIX_WEB),
+        (GroupActionActor.user(1), ActionSource.API, billing.SEER_BILLING_FEATURE_AUTOFIX_HEADLESS),
+        (
+            GroupActionActor.sentry_app(1),
+            ActionSource.WEB,
+            billing.SEER_BILLING_FEATURE_AUTOFIX_INTEGRATIONS,
+        ),
+        (
+            GroupActionActor.sentry_app(1),
+            ActionSource.API,
+            billing.SEER_BILLING_FEATURE_AUTOFIX_INTEGRATIONS,
+        ),
+    ],
+)
+def test_legacy_autofix_attribution_uses_the_request_identity(
+    referrer: str,
+    actor: GroupActionActor,
+    source: ActionSource,
+    expected: int,
+) -> None:
+    request = mock.Mock(spec=Request)
+    request.data = {"referrer": referrer, "billing_feature": billing.SEER_BILLING_FEATURE_EVALS}
+    with (
+        mock.patch("sentry.seer.agent.billing.resolve_action_actor", return_value=actor),
+        mock.patch("sentry.seer.agent.billing.resolve_action_source", return_value=source),
+    ):
+        assert autofix_billing_feature_for_request(request) == expected

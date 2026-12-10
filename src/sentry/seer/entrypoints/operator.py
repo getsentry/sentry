@@ -2,6 +2,7 @@ import logging
 from typing import Any, NotRequired, TypedDict
 
 from django.db.models import Q
+from sentry_protos.billing.v1.common.v1 import seer_billing_feature_pb2 as billing
 from sentry_protos.billing.v1.common.v1.seer_billing_feature_pb2 import (
     SEER_BILLING_FEATURE_AUTOFIX_INTEGRATIONS,
     SEER_BILLING_FEATURE_SEER_AGENT_SLACK,
@@ -366,6 +367,7 @@ class SeerAutofixOperator[CachePayloadT]:
                     trigger_push_changes(
                         group,
                         run_id,
+                        legacy_feature=billing.SEER_BILLING_FEATURE_AUTOFIX_INTEGRATIONS,
                         referrer=AutofixReferrer.SLACK,
                         author=commit_author_for_user(
                             user,
@@ -385,7 +387,10 @@ class SeerAutofixOperator[CachePayloadT]:
                         step=AutofixStep.from_autofix_stopping_point(stopping_point),
                         referrer=AutofixReferrer.SLACK,
                         run_id=run_id,
-                        billing_feature=get_run_billing_feature(existing_state),
+                        billing_feature=get_run_billing_feature(
+                            existing_state,
+                            legacy_feature=billing.SEER_BILLING_FEATURE_AUTOFIX_INTEGRATIONS,
+                        ),
                         user=user,
                     )
             except NoSeerQuotaException:
@@ -702,6 +707,11 @@ class SeerAgentOperator[CachePayloadT]:
                 if existing_run is not None and existing_run.run.seer_run_state_id is not None:
                     thread_run_id = existing_run.run.seer_run_state_id
                     run_id = client.continue_run(
+                        billing_feature=(
+                            billing.SEER_BILLING_FEATURE_SEER_AGENT_SLACK
+                            if self.entrypoint.key == SeerEntrypointKey.SLACK
+                            else billing.SEER_BILLING_FEATURE_SEER_AGENT
+                        ),
                         run_id=thread_run_id,
                         prompt=prompt,
                         on_page_context=on_page_context,

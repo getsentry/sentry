@@ -4,6 +4,7 @@ from drf_spectacular.utils import OpenApiExample, OpenApiResponse, extend_schema
 from rest_framework import status
 from rest_framework.request import Request
 from rest_framework.response import Response
+from sentry_protos.billing.v1.common.v1 import seer_billing_feature_pb2 as billing
 
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
@@ -177,6 +178,7 @@ class OrganizationNotebookBlockExecutionDetailsEndpoint(OrganizationNotebookBloc
             return Response(validator.errors, status=status.HTTP_400_BAD_REQUEST)
         response = make_agent_update_request(
             AgentUpdateRequest(
+                billing_feature=billing.SEER_BILLING_FEATURE_INVESTIGATIONS,
                 run_id=execution.seer_run.seer_run_state_id,
                 organization_id=organization.id,
                 payload={

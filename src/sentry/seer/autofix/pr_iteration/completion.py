@@ -7,6 +7,7 @@ from enum import Enum
 from typing import TYPE_CHECKING, Any, assert_never
 from uuid import uuid4
 
+from sentry_protos.billing.v1.common.v1 import seer_billing_feature_pb2 as billing
 from sentry_sdk import traces
 
 from sentry import features
@@ -616,6 +617,7 @@ def _push_iteration_changes(
         trigger_push_changes(
             group,
             run_id,
+            legacy_feature=billing.SEER_BILLING_FEATURE_AUTOFIX_INTEGRATIONS,
             referrer=AutofixReferrer.ON_COMPLETION_HOOK,
             state=state,
             verify_content=True,
@@ -817,7 +819,9 @@ def _retry_push_on_moved_branch(
                         pr.repo_name: pr.pr_url for pr in state.repo_pr_states.values() if pr.pr_url
                     },
                 ),
-                billing_feature=get_run_billing_feature(state),
+                billing_feature=get_run_billing_feature(
+                    state, legacy_feature=billing.SEER_BILLING_FEATURE_AUTOFIX_INTEGRATIONS
+                ),
             ),
         )
     except SeerOutOfCreditsException as e:

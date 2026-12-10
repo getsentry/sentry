@@ -9,6 +9,7 @@ from rest_framework.permissions import SAFE_METHODS
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from sentry_protos.billing.v1.common.v1 import seer_billing_feature_pb2 as billing
 
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
@@ -122,6 +123,7 @@ class OrganizationSeerAgentUpdateEndpoint(OrganizationEndpoint):
         body = orjson.dumps(
             {
                 **data,
+                "billing_feature": billing.SEER_BILLING_FEATURE_SEER_AGENT,
                 "run_id": resolved.seer_run_state_id,
                 "organization_id": organization.id,
             }

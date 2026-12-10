@@ -3,6 +3,7 @@ from unittest.mock import MagicMock, patch
 import meteorjson as orjson
 from django.test import override_settings
 from rest_framework import status
+from sentry_protos.billing.v1.common.v1 import seer_billing_feature_pb2 as billing
 
 from sentry.analytics.events.seer_scm_connect_events import SeerScmConnectResolvedEvent
 from sentry.integrations.types import ExternalProviders
@@ -28,6 +29,34 @@ class TestOrganizationSeerAgentUpdate(APITestCase):
         self.url = f"/api/0/organizations/{self.organization.slug}/seer/explorer-update/123/"
         self.create_seer_run(
             organization=self.organization, seer_run_state_id=123, user_id=self.user.id
+        )
+
+    @patch(
+        "sentry.seer.endpoints.organization_seer_agent_update.has_seer_agent_access_with_detail",
+        return_value=(True, None),
+    )
+    @patch("sentry.seer.endpoints.organization_seer_agent_update.make_signed_seer_api_request")
+    def test_resume_feature_cannot_be_chosen_by_the_client(
+        self, http: MagicMock, access: MagicMock
+    ) -> None:
+        http.return_value.status = 200
+        http.return_value.json.return_value = {"run_id": 123}
+        response = self.client.post(
+            self.url,
+            data={
+                "billing_feature": billing.SEER_BILLING_FEATURE_EVALS,
+                "payload": {
+                    "type": "user_input_response",
+                    "input_id": "input-1",
+                    "response_data": {},
+                },
+            },
+            format="json",
+        )
+        assert response.status_code == 202
+        assert (
+            orjson.loads(http.call_args.args[2])["billing_feature"]
+            == billing.SEER_BILLING_FEATURE_SEER_AGENT
         )
 
     @patch("sentry.seer.endpoints.organization_seer_agent_update.has_seer_agent_access_with_detail")

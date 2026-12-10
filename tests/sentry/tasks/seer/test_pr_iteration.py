@@ -8,6 +8,7 @@ import pytest
 from django.utils import timezone
 from scm.errors import ResourceNotFound
 from scm.types import ReviewComment
+from sentry_protos.billing.v1.common.v1 import seer_billing_feature_pb2 as billing
 
 from sentry.models.pullrequest import PullRequest
 from sentry.models.repository import Repository
@@ -1073,6 +1074,7 @@ class ConsumeQueuedAutofixFeedbackTest(TestCase):
         _, kwargs = mock_trigger.call_args
         assert kwargs["group"].id == self.group.id
         assert [f.text for f in kwargs["feedback"]] == ["fix it"]
+        assert kwargs["billing_feature"] == billing.SEER_BILLING_FEATURE_AUTOFIX_WEB
 
     @patch(f"{TASK_PATH}.logger")
     @patch(f"{TASK_PATH}.trigger_autofix_agent")
@@ -1097,6 +1099,10 @@ class ConsumeQueuedAutofixFeedbackTest(TestCase):
         )
 
         mock_trigger.assert_called_once()
+        assert (
+            mock_trigger.call_args.kwargs["billing_feature"]
+            == billing.SEER_BILLING_FEATURE_AUTOFIX_WEB
+        )
         mock_logger.info.assert_any_call(
             "autofix.pr_iteration.consume_feedback.trigger_agent",
             extra={
@@ -2090,6 +2096,24 @@ class ConsumeQueuedAutofixFeedbackTest(TestCase):
         self._call()
 
         assert _step_feedback_kinds(mock_metrics) == ["mixed", "mixed"]
+
+    @patch(f"{TASK_PATH}.trigger_autofix_agent")
+    @patch(f"{TASK_PATH}.pop_queued_autofix_feedback")
+    @patch(f"{TASK_PATH}.fetch_run_status")
+    def test_mixed_ui_and_integration_feedback_migrates_as_integration_work(
+        self,
+        mock_fetch: MagicMock,
+        mock_pop: MagicMock,
+        mock_trigger: MagicMock,
+    ) -> None:
+        mock_fetch.return_value = self._state_on_head()
+        mock_pop.return_value = [self._queued(self._check_suite_feedback()), self._ui_queued()]
+        self._call()
+        mock_trigger.assert_called_once()
+        assert (
+            mock_trigger.call_args.kwargs["billing_feature"]
+            == billing.SEER_BILLING_FEATURE_AUTOFIX_INTEGRATIONS
+        )
 
     def _single_run_state(self, **kwargs: Any) -> SeerRunState:
         state = self._state(

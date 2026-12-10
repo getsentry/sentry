@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any, Literal
 import sentry_sdk
 from django.db import router, transaction
 from django.utils import timezone
+from sentry_protos.billing.v1.common.v1 import seer_billing_feature_pb2 as billing
 from sentry_sdk import traces
 
 from sentry.analytics.events.autofix_events import AiAutofixPrCreatedCompletedEvent
@@ -1003,7 +1004,9 @@ class AutofixOnCompletionHook(AgentOnCompletionHook):
                 step=next_step,
                 referrer=referrer,
                 run_id=run_id,
-                billing_feature=get_run_billing_feature(state),
+                billing_feature=get_run_billing_feature(
+                    state, legacy_feature=billing.SEER_BILLING_FEATURE_AUTOFIX_HEADLESS
+                ),
             )
         except SeerOutOfCreditsException as e:
             logger.info(
@@ -1061,6 +1064,7 @@ class AutofixOnCompletionHook(AgentOnCompletionHook):
             trigger_push_changes(
                 group,
                 run_id,
+                legacy_feature=billing.SEER_BILLING_FEATURE_AUTOFIX_HEADLESS,
                 referrer=AutofixReferrer.ON_COMPLETION_HOOK,
                 state=state,
                 verify_content=True,
