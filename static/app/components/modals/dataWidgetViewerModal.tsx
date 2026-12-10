@@ -639,6 +639,9 @@ export function DataWidgetViewerModal(props: Props) {
               droppedData={chartLayers.droppedData.band}
               droppedDataFilterNote={droppedDataFilterNote}
               isDroppedDataLoading={chartLayers.droppedData.isLoading}
+              annotationCounts={chartLayers.annotationCounts}
+              pinnedAnnotations={chartLayers.pinnedAnnotations}
+              onAnnotationClick={chartLayers.onAnnotationClick}
               layerControl={chartLayers.layerControl}
             />
           ) : (

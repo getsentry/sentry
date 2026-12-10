@@ -1,4 +1,4 @@
-import {useCallback, useMemo, useState} from 'react';
+import {useState} from 'react';
 
 import {useDroppedDataLayer} from 'sentry/components/droppedData/useDroppedDataLayer';
 import {t} from 'sentry/locale';
@@ -9,9 +9,7 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import type {Plottable} from 'sentry/views/dashboards/widgets/timeSeriesWidget/plottables/plottable';
 import {hasLowConfidencePlottables} from 'sentry/views/explore/components/chart/extrapolationConfidenceFooter';
 
-import type {AnnotationKind} from './annotations/types';
-import {useAnnotationStats} from './annotations/useAnnotationStats';
-import type {BandBucket} from './bands/bandShapes';
+import {useAnnotationClick, useAnnotationLayer} from './annotations/useAnnotationLayer';
 import type {ChartLayer, ChartLayersControlProps} from './chartLayersControl';
 
 const CONFIDENCE_LAYER = 'confidence';
@@ -55,27 +53,12 @@ export function useChartLayers({
   hidden = false,
 }: UseChartLayersParams) {
   const organization = useOrganization();
-  const areAnnotationsEnabled =
-    enabled &&
-    ANNOTATION_DATASETS.has(dataset) &&
-    organization.features.includes('timeseries-annotations');
-  const {stats} = useAnnotationStats({dataset, interval, enabled: areAnnotationsEnabled});
-
-  const countedCategories = new Set(stats?.counts.map(({category}) => category));
-  const hasReleases = countedCategories.has('release');
-  const hasFlags = countedCategories.has('feature_flag_change');
-  const hasChanges = [...countedCategories].some(
-    category => category !== 'release' && category !== 'feature_flag_change'
-  );
-
-  const annotationKinds = useMemo(
-    (): AnnotationKind[] => [
-      ...(hasReleases ? ['release' as const] : []),
-      ...(hasFlags ? ['flag' as const] : []),
-      ...(hasChanges ? ['timeseriesAnnotation' as const] : []),
-    ],
-    [hasReleases, hasFlags, hasChanges]
-  );
+  const annotations = useAnnotationLayer({
+    dataset,
+    interval,
+    enabled: enabled && ANNOTATION_DATASETS.has(dataset),
+    hidden,
+  });
 
   const isConfidenceEnabled =
     enabled &&
@@ -87,11 +70,14 @@ export function useChartLayers({
 
   const droppedData = useDroppedDataLayer(
     {dataset, interval},
-    {source, annotationKinds, enabled, hidden, showAnnotationTabs: areAnnotationsEnabled}
+    {
+      source,
+      annotationKinds: annotations.annotationKinds,
+      enabled,
+      hidden,
+      showAnnotationTabs: annotations.isEnabled,
+    }
   );
-
-  const annotationCounts = hidden ? undefined : stats?.counts;
-  const pinnedAnnotations = hidden || !stats?.pinned.length ? undefined : stats.pinned;
 
   const confidenceLayer: ChartLayer | undefined = isConfidenceEnabled
     ? {
@@ -119,17 +105,12 @@ export function useChartLayers({
     ? {layers: [confidenceLayer], onChange: onLayerChange}
     : undefined;
 
-  const {openContextDrawer} = droppedData;
-  const onAnnotationClick = useCallback(
-    ({start, end}: BandBucket) =>
-      openContextDrawer({tab: 'annotations', focus: {start, end}}),
-    [openContextDrawer]
-  );
+  const onAnnotationClick = useAnnotationClick(droppedData.openContextDrawer);
 
   return {
     droppedData,
-    annotationCounts,
-    pinnedAnnotations,
+    annotationCounts: annotations.annotationCounts,
+    pinnedAnnotations: annotations.pinnedAnnotations,
     layerControl,
     onAnnotationClick,
     showConfidence: isConfidenceEnabled && isConfidenceLayerSelected,
