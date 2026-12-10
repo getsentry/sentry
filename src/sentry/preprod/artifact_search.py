@@ -206,6 +206,11 @@ def _base_searchable_queryset() -> PreprodArtifactQuerySet:
     )
 
 
+def validate_artifact_query(query: str) -> None:
+    """Raise InvalidSearchQuery if `query` is not a valid artifact search query."""
+    parse_search_query(query, config=search_config, get_field_type=get_field_type)
+
+
 def queryset_for_query(
     query: str,
     organization: Organization,
