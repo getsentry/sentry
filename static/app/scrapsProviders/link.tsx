@@ -1,11 +1,7 @@
 import {useMemo} from 'react';
 import {Link as RouterLink} from 'react-router';
 
-import {
-  LinkBehaviorContextProvider,
-  type LinkBehavior,
-  type LinkProps,
-} from '@sentry/scraps/link';
+import type {LinkBehavior, LinkProps} from '@sentry/scraps/link';
 
 import {legacyLocationDescriptorToTo} from 'sentry/router/legacy/location';
 import {preload} from 'sentry/router/preload';
@@ -43,13 +39,5 @@ export function useSentryLinkBehavior(): LinkBehavior {
       },
     }),
     [routeConfig]
-  );
-}
-
-export function SentryLinkBehaviorProvider({children}: {children: React.ReactNode}) {
-  return (
-    <LinkBehaviorContextProvider value={useSentryLinkBehavior()}>
-      {children}
-    </LinkBehaviorContextProvider>
   );
 }

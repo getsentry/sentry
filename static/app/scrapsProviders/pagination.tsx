@@ -1,9 +1,6 @@
 import {parseAsString, useQueryState} from 'nuqs';
 
-import {
-  PaginationBehaviorContextProvider,
-  type CursorHandler,
-} from '@sentry/scraps/pagination';
+import type {CursorHandler} from '@sentry/scraps/pagination';
 
 export function useSentryCursorHandler(): CursorHandler {
   const [, setCursor] = useQueryState(
@@ -13,12 +10,4 @@ export function useSentryCursorHandler(): CursorHandler {
   return cursor => {
     void setCursor(cursor ?? null);
   };
-}
-
-export function SentryPaginationProvider({children}: {children: React.ReactNode}) {
-  return (
-    <PaginationBehaviorContextProvider value={useSentryCursorHandler()}>
-      {children}
-    </PaginationBehaviorContextProvider>
-  );
 }
