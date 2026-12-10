@@ -18,6 +18,7 @@ from sentry.integrations.slack.requests.base import (
 from sentry.integrations.slack.unfurl.handlers import match_link
 from sentry.integrations.slack.unfurl.types import LinkType
 from sentry.integrations.slack.utils.constants import SlackScope
+from sentry.integrations.slack.work_objects.base import parse_work_object_url
 from sentry.integrations.slack.workspace import get_thread_history
 from sentry.integrations.types import IntegrationProviderSlug
 from sentry.models.organization import OrganizationStatus
@@ -140,30 +141,39 @@ def _resolve_organization_from_preference(
     return None
 
 
-def _resolve_organization_from_thread(
-    *,
-    integration: RpcIntegration,
-    channel_id: str,
-    thread_ts: str,
-    available_organizations: list[RpcUserOrganizationContext],
-) -> RpcUserOrganizationContext | None:
-    """
-    Resolves an organization from a thread by looking for Sentry issue links starting with the
-    earliest message and matching its org slug against the available organizations. Returns the
-    first match.
-    """
+def _get_thread_messages(
+    *, integration: RpcIntegration, channel_id: str, thread_ts: str
+) -> list[dict[str, Any]]:
     if not channel_id or not thread_ts:
-        return None
-    thread_messages = get_thread_history(
+        return []
+    return get_thread_history(
         integration_id=integration.id,
         channel_id=channel_id,
         thread_ts=thread_ts,
         scopes=integration.metadata.get("scopes"),
     )
-    thread_context = build_thread_context(thread_messages)
-    return _resolve_organization_from_text(
-        search_text=thread_context, available_organizations=available_organizations
-    )
+
+
+def _resolve_organization_from_work_object(
+    *,
+    message: Mapping[str, Any],
+    available_organizations: list[RpcUserOrganizationContext],
+) -> RpcUserOrganizationContext | None:
+    """
+    Resolves an organization from a Sentry Work Object on a message, like an investigation alert's
+    card. Slack returns the card as an attachment whose `from_url` is the object's link.
+    """
+    organizations_by_slug = {ctx.organization.slug: ctx for ctx in available_organizations}
+    for attachment in message.get("attachments") or []:
+        if not isinstance(attachment, dict):
+            continue
+        parsed = parse_work_object_url(str(attachment.get("from_url", "")))
+        if parsed is None or parsed["organization_slug"] is None:
+            continue
+        ctx = organizations_by_slug.get(parsed["organization_slug"])
+        if ctx is not None:
+            return ctx
+    return None
 
 
 @all_silo_function
@@ -255,7 +265,25 @@ def resolve_seer_organization(
         )
 
     # If multiple organization are available, we follow a staged resolution approach:
-    # 1. Check the initial message for an organization identifier
+    thread_messages = _get_thread_messages(
+        integration=integration, channel_id=channel_id, thread_ts=thread_ts
+    )
+
+    # 1. Replies under a Work Object, like an investigation alert, use the object's organization
+    ctx_from_work_object = (
+        _resolve_organization_from_work_object(
+            message=thread_messages[0], available_organizations=available_organizations
+        )
+        if thread_messages
+        else None
+    )
+    if ctx_from_work_object is not None:
+        logger.info("resolve_seer_organization.resolved_from_work_object", extra=logging_ctx)
+        return SeerResolutionResult(
+            organization_id=ctx_from_work_object.organization.id, halt_reason=None
+        )
+
+    # 2. Check the initial message for an organization identifier
     ctx_from_message = _resolve_organization_from_text(
         search_text=message_text, available_organizations=available_organizations
     )
@@ -265,11 +293,9 @@ def resolve_seer_organization(
             organization_id=ctx_from_message.organization.id, halt_reason=None
         )
 
-    # 2. Check the entire thread for an organization identifier
-    ctx_from_thread = _resolve_organization_from_thread(
-        integration=integration,
-        channel_id=channel_id,
-        thread_ts=thread_ts,
+    # 3. Check the entire thread for an organization identifier
+    ctx_from_thread = _resolve_organization_from_text(
+        search_text=build_thread_context(thread_messages),
         available_organizations=available_organizations,
     )
     if ctx_from_thread is not None:
@@ -278,7 +304,7 @@ def resolve_seer_organization(
             organization_id=ctx_from_thread.organization.id, halt_reason=None
         )
 
-    # 3. Check the user's preferred organization
+    # 4. Check the user's preferred organization
     ctx_from_preference = _resolve_organization_from_preference(
         identity=identity, available_organizations=available_organizations
     )
@@ -288,7 +314,7 @@ def resolve_seer_organization(
             organization_id=ctx_from_preference.organization.id, halt_reason=None
         )
 
-    # 4. Fallback to the first result
+    # 5. Fallback to the first result
     first_organization = available_organizations[0]
     logger.info("resolve_seer_organization.fallback_organization", extra=logging_ctx)
     return SeerResolutionResult(
