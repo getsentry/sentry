@@ -386,12 +386,18 @@ class User(Model, AbstractBaseUser):
     ) -> list[ControlOutboxBase]:
         involves_staff = was_staff or self.is_staff
         return User.outboxes_for_user_update(
-            self.id, is_user_delete=is_user_delete, involves_staff=involves_staff
+            self.id,
+            is_user_delete=is_user_delete,
+            involves_staff=involves_staff,
+            is_deactivated=not self.is_active,
         )
 
     @staticmethod
     def outboxes_for_user_update(
-        identifier: int, is_user_delete: bool = False, involves_staff: bool = False
+        identifier: int,
+        is_user_delete: bool = False,
+        involves_staff: bool = False,
+        is_deactivated: bool = False,
     ) -> list[ControlOutboxBase]:
         # User deletions must fan out to all cells to ensure cascade behavior
         # of anything with a HybridCloudForeignKey, even if the user is no longer
@@ -401,6 +407,9 @@ class User(Model, AbstractBaseUser):
         # Staff can open _admin in any cell, so any cell may cache them, including
         # a user whose staff access this change removes.
         elif involves_staff:
+            user_cells = set(find_all_cell_names())
+        # A cell the user no longer has an org in may still cache them as active.
+        elif is_deactivated:
             user_cells = set(find_all_cell_names())
         else:
             user_cells = find_cells_for_user(identifier)
