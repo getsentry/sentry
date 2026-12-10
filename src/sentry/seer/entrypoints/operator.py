@@ -31,6 +31,11 @@ from sentry.organizations.services.organization import RpcOrganization
 from sentry.seer.agent.client import SeerAgentClient
 from sentry.seer.agent.client_models import CodingAgentState, SeerRunState
 from sentry.seer.agent.client_utils import fetch_run_status
+from sentry.seer.agent.model_selection import (
+    CHAT_RUN_SOURCES,
+    can_pick_chat_model,
+    get_org_default_chat_model_selection,
+)
 from sentry.seer.agent.on_completion_hook import AgentOnCompletionHook
 from sentry.seer.autofix.commit_author import commit_author_for_user
 from sentry.seer.autofix.constants import AutofixReferrer
@@ -628,6 +633,14 @@ class SeerAgentOperator[CachePayloadT]:
             enable_coding = has_create_pr and organization.get_option(
                 "sentry:enable_seer_coding", ENABLE_SEER_CODING_DEFAULT
             )
+            # Token-billed organizations pay for the model, so with the rollout flag their new
+            # conversations run on the model they set as default. Other organizations, and runs
+            # that aren't chats, keep the model Seer or their feature chooses.
+            model_selection = (
+                get_org_default_chat_model_selection(organization)
+                if category_key in CHAT_RUN_SOURCES and can_pick_chat_model(organization, user)
+                else None
+            )
 
             try:
                 # RpcUser is not in SeerAgentClient's type signature but works at runtime
@@ -662,6 +675,8 @@ class SeerAgentOperator[CachePayloadT]:
                 # Discovery uses the local run mirror; continue/start stays remote.
                 existing_run = client.latest_run(only_current_user=False)
 
+                # A continued conversation sends no model, so Seer keeps the one it started on
+                # even after the organization changes its default.
                 if existing_run is not None and existing_run.run.seer_run_state_id is not None:
                     run_id = client.continue_run(
                         run_id=existing_run.run.seer_run_state_id,
@@ -678,6 +693,7 @@ class SeerAgentOperator[CachePayloadT]:
                             if self.entrypoint.key == SeerEntrypointKey.SLACK
                             else None
                         ),
+                        model_selection=model_selection,
                     ).seer_run_state_id
                     lifecycle.add_extra("continued", "false")
             except Exception as e:

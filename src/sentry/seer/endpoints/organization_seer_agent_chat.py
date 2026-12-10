@@ -40,7 +40,7 @@ from sentry.seer.agent.model_selection import (
     ModelSelectionSerializer,
     can_pick_chat_model,
     get_chat_model_selection,
-    get_default_chat_model_selection,
+    get_org_default_chat_model_selection,
     offers_chat_models,
 )
 from sentry.seer.agent.scm_connect_analytics import (
@@ -297,20 +297,20 @@ def _is_chat_run(resolved: ResolvedSeerRun) -> bool:
 
 
 def _get_starting_model_selection(
-    organization_id: int, user_id: int | None
+    organization: Organization, user_id: int | None
 ) -> ModelSelection | None:
-    """What a new chat starts on: the user's last pick, else the default."""
+    """What a new chat starts on: the user's last pick, else the organization's default."""
     if user_id is not None:
         try:
-            return get_chat_model_selection(organization_id, user_id)
+            return get_chat_model_selection(organization, user_id)
         except Exception:
             # The pick only chooses the model, so a control silo outage shouldn't fail the
             # message.
             logger.exception(
                 "seer.agent_chat.read_model_selection_failed",
-                extra={"organization_id": organization_id, "user_id": user_id},
+                extra={"organization_id": organization.id, "user_id": user_id},
             )
-    return get_default_chat_model_selection()
+    return get_org_default_chat_model_selection(organization)
 
 
 def _maybe_reply_to_single_run(
@@ -601,7 +601,7 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
         if can_pick_model:
             if resolved is None:
                 model_selection = requested_model_selection or _get_starting_model_selection(
-                    organization.id, acting_user_id(request.user)
+                    organization, acting_user_id(request.user)
                 )
             elif _is_chat_run(resolved):
                 # Without a pick we send none, so Seer keeps the chat's model.
