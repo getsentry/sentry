@@ -1,0 +1,301 @@
+#!/usr/bin/env python
+"""Check that AWS behaves the way the AWS for Seer integration assumes.
+
+Runs Sentry's CloudFormation template, session policy and token signing code against a
+sandbox AWS account. It needs the AWS CLI (2.32 or newer) but no GCP, Sentry server or Seer.
+
+    bin/seer/aws-sandbox-check                  # sign in, deploy, check (~17 min), clean up
+    bin/seer/aws-sandbox-check --skip-expiry    # the same, without waiting for the token to expire
+    bin/seer/aws-sandbox-check template         # print the template for someone else to deploy
+    bin/seer/aws-sandbox-check cleanup          # delete the stack and log groups
+
+Creating the stack needs `iam:CreateRole`. Without it, ask an account admin to create a stack
+named `sentry-seer-sandbox-check` from the `template` output. A stack that already exists is
+used and left in place.
+"""
+
+from sentry.runner import configure
+
+configure()
+
+import argparse
+import subprocess
+import sys
+import time
+import uuid
+from typing import Any
+
+import boto3
+import orjson
+import requests
+from botocore.exceptions import ClientError, WaiterError
+from cryptography.fernet import Fernet
+from django.conf import settings
+
+from sentry.integrations.aws import client as sentry_aws
+
+STACK = "sentry-seer-sandbox-check"
+EXTERNAL_ID = sentry_aws.get_external_id(1)
+LOG_PREFIX = f"/{STACK}/"
+
+failures: list[str] = []
+
+
+def say(message: str) -> None:
+    sys.stdout.write(f"{message}\n")
+    sys.stdout.flush()
+
+
+def report(name: str, passed: bool, detail: str = "") -> None:
+    if not passed:
+        failures.append(name)
+    say(f"[{'PASS' if passed else 'FAIL'}] {name}")
+    if detail and not passed:
+        say(f"       {detail[:1000]}")
+
+
+def use_profile(profile: str, region: str) -> None:
+    """Point boto3 at short-lived keys for `profile`, signing in if needed.
+
+    The pinned boto3 cannot read `aws login` sessions itself.
+    """
+    export = ["aws", "configure", "export-credentials", "--profile", profile]
+    exported = subprocess.run(export, capture_output=True, text=True)
+    if exported.returncode != 0:
+        subprocess.run(["aws", "login", "--profile", profile, "--region", region], check=True)
+        exported = subprocess.run(export, capture_output=True, text=True, check=True)
+    keys = orjson.loads(exported.stdout)
+    boto3.setup_default_session(
+        aws_access_key_id=keys["AccessKeyId"],
+        aws_secret_access_key=keys["SecretAccessKey"],
+        aws_session_token=keys.get("SessionToken"),
+        region_name=region,
+    )
+
+
+def caller_principal(profile: str) -> str:
+    """The IAM user or role ARN behind the credentials, for the trust policy."""
+    identity = boto3.client("sts").get_caller_identity()
+    account, arn = identity["Account"], identity["Arn"]
+    sys.stderr.write(f"AWS account {account}\nSigned in as {arn}\n")
+    # Sentry's production account: it holds the live Seer workload roles.
+    if account == settings.SENTRY_AWS_LAMBDA_ACCOUNT_NUMBER:
+        sys.exit(
+            "Refusing to run in Sentry's production AWS account. Sign in to a sandbox account:\n"
+            f"    aws logout --profile {profile} && aws login --profile {profile}"
+        )
+    if arn.endswith(":root"):
+        sys.exit("Root cannot assume roles. Use an IAM user or role.")
+    if ":assumed-role/" not in arn:
+        return arn
+    # A trust policy needs the role's full path. Not `iam:GetRole`, which PowerUserAccess lacks.
+    name = arn.split("/")[1]
+    for page in boto3.client("iam").get_paginator("list_roles").paginate():
+        for role in page["Roles"]:
+            if role["RoleName"] == name:
+                return role["Arn"]
+    sys.exit(f"Could not find the IAM role {name!r}.")
+
+
+def build_template(principal: str) -> str:
+    template = sentry_aws.build_cloudformation_template(principal, EXTERNAL_ID)
+    # A write the role allows on its own, so there is something for the session policy to block.
+    template["Resources"]["SeerRole"]["Properties"]["Policies"].append(
+        {
+            "PolicyName": "SandboxWriteProbe",
+            "PolicyDocument": {
+                "Version": "2012-10-17",
+                "Statement": [
+                    {"Effect": "Allow", "Action": "logs:CreateLogGroup", "Resource": "*"}
+                ],
+            },
+        }
+    )
+    return orjson.dumps(template, option=orjson.OPT_INDENT_2).decode()
+
+
+def find_stack() -> dict[str, Any] | None:
+    try:
+        return boto3.client("cloudformation").describe_stacks(StackName=STACK)["Stacks"][0]
+    except ClientError as error:
+        if "does not exist" in str(error):
+            return None
+        raise
+
+
+def deploy(principal: str) -> None:
+    cfn = boto3.client("cloudformation")
+    cfn.create_stack(
+        StackName=STACK, TemplateBody=build_template(principal), Capabilities=["CAPABILITY_IAM"]
+    )
+    say("Creating the test role...")
+    cfn.get_waiter("stack_create_complete").wait(StackName=STACK)
+
+
+def delete_log_groups() -> None:
+    logs = boto3.client("logs")
+    for group in logs.describe_log_groups(logGroupNamePrefix=LOG_PREFIX)["logGroups"]:
+        logs.delete_log_group(logGroupName=group["logGroupName"])
+
+
+def delete_stack() -> None:
+    cfn = boto3.client("cloudformation")
+    cfn.delete_stack(StackName=STACK)
+    cfn.get_waiter("stack_delete_complete").wait(StackName=STACK)
+
+
+def token_for(credentials: dict[str, Any], region: str) -> tuple[str, int]:
+    issued = sentry_aws._create_mcp_token(credentials, region)
+    assert settings.SEER_GHE_ENCRYPT_KEY
+    fernet = Fernet(settings.SEER_GHE_ENCRYPT_KEY.encode())
+    header = fernet.decrypt(issued["encrypted_authorization"].encode()).decode()
+    return header, issued["expires"]
+
+
+class Mcp:
+    def __init__(self, region: str, authorization: str) -> None:
+        self.region = region
+        self.headers = {
+            "Authorization": authorization,
+            "Content-Type": "application/json",
+            "Accept": "application/json, text/event-stream",
+        }
+        response = self.post(
+            "initialize",
+            {
+                "protocolVersion": "2025-06-18",
+                "capabilities": {},
+                "clientInfo": {"name": "sandbox-check", "version": "1"},
+            },
+        )
+        if session := response.headers.get("mcp-session-id"):
+            self.headers["Mcp-Session-Id"] = session
+
+    def post(self, method: str, params: dict[str, Any]) -> requests.Response:
+        body = {"jsonrpc": "2.0", "id": str(uuid.uuid4()), "method": method, "params": params}
+        url = sentry_aws.get_mcp_url(self.region)
+        return requests.post(url, headers=self.headers, json=body, timeout=90)
+
+    def logs(self, operation: str, params: dict[str, Any]) -> tuple[int, str]:
+        code = (
+            f"result = await call_boto3(service_name='logs', operation_name={operation!r}, "
+            f"region_name={self.region!r}, params={params!r})\nresult"
+        )
+        response = self.post(
+            "tools/call", {"name": "aws___run_script", "arguments": {"code": code}}
+        )
+        return response.status_code, response.text
+
+
+def log_group_exists(name: str) -> bool:
+    groups = boto3.client("logs").describe_log_groups(logGroupNamePrefix=name)["logGroups"]
+    return any(group["logGroupName"] == name for group in groups)
+
+
+def check(role_arn: str, region: str, skip_expiry: bool) -> None:
+    settings.SEER_GHE_ENCRYPT_KEY = Fernet.generate_key().decode()
+    sts = boto3.client("sts", endpoint_url=f"https://sts.{region}.amazonaws.com")
+
+    for attempt in range(6):  # A new role takes a while to become assumable.
+        try:
+            credentials = sentry_aws._assume_role(sts, role_arn, EXTERNAL_ID)["Credentials"]
+            break
+        except ClientError:
+            if attempt == 5:
+                raise
+            time.sleep(10)
+
+    report(
+        "Role refuses a missing or foreign external ID",
+        sentry_aws._requires_external_id(sts, role_arn, EXTERNAL_ID),
+    )
+
+    header, expires = token_for(credentials, region)
+    report("Token issued with only signin:CreateOAuth2Token", True)
+    mcp = Mcp(region, header)
+
+    status, body = mcp.logs("DescribeLogGroups", {})
+    passed = status == 200 and "AccessDenied" not in body and '"isError":true' not in body
+    report("Read through MCP works", passed, f"{status} {body}")
+
+    blocked = LOG_PREFIX + "with-session-policy"
+    status, body = mcp.logs("CreateLogGroup", {"logGroupName": blocked})
+    passed = "AccessDenied" in body and not log_group_exists(blocked)
+    report("Write is denied by the session policy", passed, f"{status} {body}")
+
+    # The same write must succeed without the session policy, or the denial proves nothing.
+    unrestricted = sts.assume_role(
+        RoleArn=role_arn,
+        RoleSessionName="SandboxControl",
+        ExternalId=EXTERNAL_ID,
+        DurationSeconds=900,
+    )["Credentials"]
+    allowed = LOG_PREFIX + "without-session-policy"
+    control = Mcp(region, token_for(unrestricted, region)[0])
+    status, body = control.logs("CreateLogGroup", {"logGroupName": allowed})
+    passed = log_group_exists(allowed)
+    report("Control: the write succeeds without the session policy", passed, f"{status} {body}")
+
+    if skip_expiry:
+        say("Skipped the expiry check.")
+        return
+    wait = max(0, expires - int(time.time())) + 90
+    say(f"Waiting {wait}s for the token to expire...")
+    time.sleep(wait)
+    status, body = mcp.logs("DescribeLogGroups", {})
+    report("Expired token gets HTTP 401", status == 401, f"{status} {body}")
+
+
+def run(profile: str, region: str, principal: str, skip_expiry: bool) -> None:
+    stack = find_stack()
+    if stack and stack["StackStatus"] not in ("CREATE_COMPLETE", "UPDATE_COMPLETE"):
+        sys.exit(f"Stack {STACK} is {stack['StackStatus']}. Run the `cleanup` command first.")
+    created = stack is None
+    action = "Create a test IAM role in" if created else f"Use the existing stack {STACK} in"
+    if input(f"{action} this account? [y/N] ").strip().lower() != "y":
+        sys.exit("Nothing changed.")
+    try:
+        if created:
+            try:
+                deploy(principal)
+            except (ClientError, WaiterError) as error:
+                sys.exit(
+                    f"Could not create the role: {error}\nIf you lack iam:CreateRole, ask an "
+                    f"admin to create the stack {STACK} from the `template` command's output."
+                )
+            stack = find_stack()
+        assert stack is not None
+        check(stack["Outputs"][0]["OutputValue"], region, skip_expiry)
+    finally:
+        say("Cleaning up...")
+        use_profile(profile, region)  # The exported keys may have expired.
+        delete_log_groups()
+        if created and find_stack():
+            delete_stack()
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument("command", nargs="?", default="run", choices=["run", "template", "cleanup"])
+    parser.add_argument("--profile", default="sandbox", help="AWS CLI profile (default: sandbox)")
+    parser.add_argument("--region", default="us-east-1", choices=sentry_aws.AWS_MCP_REGIONS)
+    parser.add_argument("--skip-expiry", action="store_true")
+    args = parser.parse_args()
+
+    use_profile(args.profile, args.region)
+    principal = caller_principal(args.profile)
+    if args.command == "template":
+        say(build_template(principal))
+    elif args.command == "cleanup":
+        delete_log_groups()
+        delete_stack()
+        say("Deleted.")
+    else:
+        run(args.profile, args.region, principal, args.skip_expiry)
+        sys.exit(1 if failures else 0)
+
+
+if __name__ == "__main__":
+    main()
