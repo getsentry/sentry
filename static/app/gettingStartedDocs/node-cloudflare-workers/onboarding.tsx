@@ -1,6 +1,9 @@
 import {ExternalLink} from '@sentry/scraps/link';
 
-import type {OnboardingConfig} from 'sentry/components/onboarding/gettingStartedDoc/types';
+import type {
+  ContentBlock,
+  OnboardingConfig,
+} from 'sentry/components/onboarding/gettingStartedDoc/types';
 import {StepType} from 'sentry/components/onboarding/gettingStartedDoc/types';
 import {
   getDataCollectionStep,
@@ -150,7 +153,7 @@ const getWranglerConfigTabs = () => [
   },
 ];
 
-const getCompatibilityContent = (params: Params) => {
+const getCompatibilityContent = (params: Params): ContentBlock[] => {
   if (isPagesSetup(params)) {
     return [
       {
@@ -161,7 +164,7 @@ const getCompatibilityContent = (params: Params) => {
         ),
       },
       {type: 'code', tabs: getWranglerConfigTabs()},
-    ] as const;
+    ];
   }
 
   return [
@@ -187,7 +190,7 @@ const getCompatibilityContent = (params: Params) => {
         ...getWranglerConfigTabs(),
       ],
     },
-  ] as const;
+  ];
 };
 
 const getSetupContent = (params: Params) => {
