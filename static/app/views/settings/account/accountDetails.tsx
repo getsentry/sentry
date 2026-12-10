@@ -2,9 +2,7 @@ import {Fragment} from 'react';
 import {useQuery, mutationOptions, useQueryClient} from '@tanstack/react-query';
 import {z} from 'zod';
 
-import {AutoSaveForm, DisplayField, FieldGroup, FormSearch} from '@sentry/scraps/form';
-import {Link} from '@sentry/scraps/link';
-import {Text} from '@sentry/scraps/text';
+import {AutoSaveForm, FieldGroup, FormSearch} from '@sentry/scraps/form';
 
 import {updateUser} from 'sentry/actionCreators/account';
 import {AvatarChooser} from 'sentry/components/avatarChooser';
@@ -13,7 +11,7 @@ import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {languages} from 'sentry/data/languages';
 import {timezoneOptions} from 'sentry/data/timezones';
-import {t, tct} from 'sentry/locale';
+import {t} from 'sentry/locale';
 import {StacktraceOrder, type User} from 'sentry/types/user';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
@@ -51,7 +49,7 @@ const accountDetailsSchema = z.object({
 const languageCodes = languages.map(([code]) => code);
 type Language = (typeof languageCodes)[number];
 
-export const themeSchema = z.enum(['light', 'dark', 'system']);
+const themeSchema = z.enum(['light', 'dark', 'system']);
 
 const preferencesSchema = z.object({
   theme: themeSchema,
@@ -64,7 +62,9 @@ const preferencesSchema = z.object({
 
 type Preferences = z.infer<typeof preferencesSchema>;
 
-export const THEME_OPTIONS: Array<{label: string; value: User['options']['theme']}> = [
+const experimentalDarkModeSchema = z.object({experimentalDarkMode: z.boolean()});
+
+const THEME_OPTIONS: Array<{label: string; value: User['options']['theme']}> = [
   {value: 'light', label: t('Light')},
   {value: 'dark', label: t('Dark')},
   {value: 'system', label: t('Default to system')},
@@ -91,7 +91,6 @@ const userOptions = apiOptions.as<User>()('/users/$userId/', {
 
 export default function AccountDetails() {
   const organization = useOrganization({allowNull: true});
-  // The theme field moves to the Appearance page when theme variants are on
   const hasThemeVariants = organization?.features.includes('theme-variants') ?? false;
   const queryClient = useQueryClient();
   const {data: user, isPending, isError, refetch} = useQuery(userOptions);
@@ -168,6 +167,21 @@ export default function AccountDetails() {
     },
   });
 
+  const experimentalDarkModeMutationOptions = mutationOptions({
+    mutationFn: ({experimentalDarkMode}: {experimentalDarkMode: boolean}) => {
+      return fetchMutation<User>({
+        method: 'PUT',
+        url: USER_ENDPOINT,
+        data: {
+          options: {themeVariantDark: experimentalDarkMode ? 'midnight' : 'default'},
+        },
+      });
+    },
+    onSuccess: data => {
+      handleSubmitSuccess(data);
+    },
+  });
+
   return (
     <Fragment>
       <SentryDocumentTitle title={getSettingsScopeTitle('account')} />
@@ -235,33 +249,43 @@ export default function AccountDetails() {
         </FieldGroup>
 
         <FieldGroup title={t('Preferences')}>
-          {hasThemeVariants ? (
-            // We'll eventually remove this link once people know where to find theme settings
-            <DisplayField.Row label={t('Theme')}>
-              <Text>
-                {tct('Theme settings moved to [link:Appearance].', {
-                  link: <Link to="/settings/account/appearance/" />,
-                })}
-              </Text>
-            </DisplayField.Row>
-          ) : (
+          <AutoSaveForm
+            name="theme"
+            schema={preferencesSchema}
+            initialValue={user.options.theme}
+            mutationOptions={themeMutationOptions}
+          >
+            {field => (
+              <field.Layout.Row
+                label={t('Theme')}
+                hintText={t(
+                  "Select your theme preference. It can be synced to your system's theme, always light mode, or always dark mode."
+                )}
+              >
+                <field.Select
+                  value={field.state.value}
+                  onChange={field.handleChange}
+                  options={THEME_OPTIONS}
+                />
+              </field.Layout.Row>
+            )}
+          </AutoSaveForm>
+
+          {hasThemeVariants && (
             <AutoSaveForm
-              name="theme"
-              schema={preferencesSchema}
-              initialValue={user.options.theme}
-              mutationOptions={themeMutationOptions}
+              name="experimentalDarkMode"
+              schema={experimentalDarkModeSchema}
+              initialValue={user.options.themeVariantDark === 'midnight'}
+              mutationOptions={experimentalDarkModeMutationOptions}
             >
               {field => (
                 <field.Layout.Row
-                  label={t('Theme')}
-                  hintText={t(
-                    "Select your theme preference. It can be synced to your system's theme, always light mode, or always dark mode."
-                  )}
+                  label={t('Use experimental dark mode')}
+                  hintText={t('Switches dark mode to the new Midnight theme.')}
                 >
-                  <field.Select
-                    value={field.state.value}
+                  <field.Switch
+                    checked={field.state.value}
                     onChange={field.handleChange}
-                    options={THEME_OPTIONS}
                   />
                 </field.Layout.Row>
               )}
