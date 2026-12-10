@@ -1,5 +1,4 @@
 import {Fragment, useCallback, useContext, useEffect, useMemo, useState} from 'react';
-import noop from 'lodash/noop';
 
 import {Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {Radio} from '@sentry/scraps/radio';
@@ -387,7 +386,7 @@ function MetricToolbar({
       <VisualizeLabel
         label={queryLabel}
         visualize={visualize}
-        onClick={noop}
+        onClick={() => {}}
         disableCollapse
       />
       {isVisualizeFunction(visualize) ? (
