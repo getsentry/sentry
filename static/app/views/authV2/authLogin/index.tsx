@@ -31,13 +31,48 @@ import type {EmailAuthResult} from './hooks/useEmailAuth';
 import {useSingleOrganizationLogin} from './hooks/useSingleOrganizationLogin';
 import type {AuthenticatedResult, MfaMethod} from './types';
 
+/** One analytics session per mount, one render event per visible state. */
+function useTrackLoginRendered({
+  isLoginRenderable,
+  mainState,
+  orgSlug,
+}: {
+  isLoginRenderable: boolean;
+  mainState:
+    | 'auth_config_error'
+    | 'login'
+    | 'mfa'
+    | 'organization_error'
+    | 'organization_sso';
+  orgSlug: string | undefined;
+}) {
+  const hasStartedAnalyticsSession = useRef(false);
+
+  useEffect(() => {
+    if (!isLoginRenderable) {
+      return;
+    }
+
+    const startSession = !hasStartedAnalyticsSession.current;
+    hasStartedAnalyticsSession.current = true;
+    trackAnalytics(
+      'auth.login.rendered',
+      {
+        organization: null,
+        entrypoint: orgSlug ? 'organization' : 'generic',
+        state: mainState,
+      },
+      startSession ? {startSession: true} : undefined
+    );
+  }, [isLoginRenderable, mainState, orgSlug]);
+}
+
 export default function AuthLogin() {
   const theme = useTheme();
   const {orgSlug} = useParams<{orgSlug?: string}>();
   const location = useLocation();
   const requestedNextUri =
     typeof location.query.next === 'string' ? location.query.next : undefined;
-  const hasStartedAnalyticsSession = useRef(false);
 
   const {
     data: authConfig,
@@ -187,23 +222,7 @@ export default function AuthLogin() {
   );
   useAuthPageLoading(!isLoginRenderable);
 
-  useEffect(() => {
-    if (!isLoginRenderable) {
-      return;
-    }
-
-    const startSession = !hasStartedAnalyticsSession.current;
-    hasStartedAnalyticsSession.current = true;
-    trackAnalytics(
-      'auth.login.rendered',
-      {
-        organization: null,
-        entrypoint: orgSlug ? 'organization' : 'generic',
-        state: mainState,
-      },
-      startSession ? {startSession: true} : undefined
-    );
-  }, [isLoginRenderable, mainState, orgSlug]);
+  useTrackLoginRendered({isLoginRenderable, mainState, orgSlug});
 
   if (!isLoginRenderable) {
     return null;
