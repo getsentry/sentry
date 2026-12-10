@@ -5,7 +5,7 @@ import type {MenuItemProps} from '@sentry/scraps/dropdownMenu';
 import {ALL_ACCESS_PROJECTS} from 'sentry/components/pageFilters/constants';
 import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
 import {t} from 'sentry/locale';
-import type {EventTransaction, Level} from 'sentry/types/event';
+import type {Level} from 'sentry/types/event';
 import type {Organization} from 'sentry/types/organization';
 import {defined} from 'sentry/utils/defined';
 import {FieldValueType, getFieldDefinition} from 'sentry/utils/fields';
@@ -16,20 +16,6 @@ import type {TraceItemResponseAttribute} from 'sentry/views/explore/hooks/useTra
 import {fixJson} from 'sentry/views/explore/replays/detail/network/truncateJson/fixJson';
 import type {TraceTree} from 'sentry/views/performance/traceDetails/traceModels/traceTree';
 import {makeTracesPathname} from 'sentry/views/traces/pathnames';
-
-export function getProfileMeta(event: EventTransaction | null) {
-  const profileId = event?.contexts?.profile?.profile_id;
-  if (profileId) {
-    return profileId;
-  }
-  const profilerId = event?.contexts?.profile?.profiler_id;
-  if (profilerId) {
-    const start = new Date(event.startTimestamp * 1000);
-    const end = new Date(event.endTimestamp * 1000);
-    return {profiler_id: profilerId, start: start.toISOString(), end: end.toISOString()};
-  }
-  return null;
-}
 
 export enum TraceDrawerActionKind {
   INCLUDE = 'include',
