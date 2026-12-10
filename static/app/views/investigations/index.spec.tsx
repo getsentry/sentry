@@ -470,6 +470,32 @@ describe('Explore Investigations', () => {
   );
 
   it.each([
+    ['an archived investigation', {status: 'archived'}],
+    [
+      'an archived investigation with a running workflow',
+      {status: 'archived', workflowStatus: 'running' as const},
+    ],
+  ])('disables rename for %s', async (_label, overrides) => {
+    MockApiClient.addMockResponse({
+      url: listUrl,
+      body: [InvestigationFixture(overrides)],
+    });
+
+    renderView();
+    await userEvent.click(
+      await screen.findByLabelText('More options for Database latency investigation')
+    );
+    const rename = await screen.findByRole('menuitemradio', {name: 'Rename'});
+    expect(rename).toHaveAttribute('aria-disabled', 'true');
+
+    await userEvent.hover(within(rename).getByText('Rename'));
+    expect(
+      await screen.findByText("Archived investigations can't be renamed")
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Seer is still writing the title')).not.toBeInTheDocument();
+  });
+
+  it.each([
     ['a finished workflow', {workflowStatus: 'succeeded' as const}],
     [
       'a running orchestration',

@@ -21,7 +21,10 @@ import {
   useDuplicateInvestigationMutation,
 } from 'sentry/views/investigations/api';
 import {useInvestigationAskSeer} from 'sentry/views/investigations/investigationLLMContext';
-import {useOpenRenameInvestigationModal} from 'sentry/views/investigations/renameInvestigationModal';
+import {
+  getRenameDisabledReason,
+  useOpenRenameInvestigationModal,
+} from 'sentry/views/investigations/renameInvestigationModal';
 import type {InvestigationDetail} from 'sentry/views/investigations/types';
 import {
   getInvestigationDisplayTitle,
@@ -48,8 +51,9 @@ function InvestigationDetailPageInner({
   const {copy} = useCopyToClipboard();
   const displayedTitle = getInvestigationDisplayTitle(investigation);
   const openRenameModal = useOpenRenameInvestigationModal();
-  // A workflow overwrites the title when it finishes, so a rename would be lost.
-  const isWritingTitle = Boolean(investigation.workflowReport?.titlePreview);
+  const renameDisabledReason = getRenameDisabledReason(investigation, {
+    isWritingTitle: Boolean(investigation.workflowReport?.titlePreview),
+  });
   const {getLLMContext} = useLLMContext();
   const askSeer = useInvestigationAskSeer();
   const duplicateMutation = useDuplicateInvestigationMutation(organization.slug, {
@@ -115,10 +119,8 @@ function InvestigationDetailPageInner({
               {
                 key: 'rename',
                 label: t('Rename'),
-                disabled: isWritingTitle,
-                tooltip: isWritingTitle
-                  ? t('Seer is still writing the title')
-                  : undefined,
+                disabled: Boolean(renameDisabledReason),
+                tooltip: renameDisabledReason,
                 onAction: () =>
                   openRenameModal({
                     id: investigation.id,

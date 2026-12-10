@@ -50,7 +50,10 @@ import {
   useSetInvestigationFavoriteMutation,
 } from './api';
 import {updateInvestigationCache} from './investigationCache';
-import {useOpenRenameInvestigationModal} from './renameInvestigationModal';
+import {
+  getRenameDisabledReason,
+  useOpenRenameInvestigationModal,
+} from './renameInvestigationModal';
 import type {InvestigationListItem, InvestigationTrigger} from './types';
 import {getActorName, getInvestigationPath, useInvestigationsEnabled} from './utils';
 
@@ -149,11 +152,6 @@ const TriggerLink = styled(Link)`
   }
 `;
 
-/** A workflow overwrites the title when it finishes, so a rename would be lost. */
-function isWorkflowWritingTitle(investigation: InvestigationListItem) {
-  return ['pending', 'running'].includes(investigation.workflowStatus ?? '');
-}
-
 function InvestigationActions({
   investigation,
   onCopy,
@@ -167,7 +165,9 @@ function InvestigationActions({
   onDuplicate: () => void;
   onRename: () => void;
 }) {
-  const isWritingTitle = isWorkflowWritingTitle(investigation);
+  const renameDisabledReason = getRenameDisabledReason(investigation, {
+    isWritingTitle: ['pending', 'running'].includes(investigation.workflowStatus ?? ''),
+  });
 
   return (
     <DropdownMenu
@@ -176,8 +176,8 @@ function InvestigationActions({
         {
           key: 'rename',
           label: t('Rename'),
-          disabled: isWritingTitle,
-          tooltip: isWritingTitle ? t('Seer is still writing the title') : undefined,
+          disabled: Boolean(renameDisabledReason),
+          tooltip: renameDisabledReason,
           onAction: onRename,
         },
         {key: 'duplicate', label: t('Duplicate'), onAction: onDuplicate},

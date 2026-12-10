@@ -3790,6 +3790,43 @@ describe('Investigation detail', () => {
     );
   });
 
+  it.each([
+    ['an archived investigation', {}],
+    [
+      'an archived investigation while Seer writes the title',
+      {
+        workflowReport: {
+          runId: 'workflow-1',
+          status: 'running' as const,
+          active: true,
+          canCommand: true,
+          canSteer: true,
+          activity: [],
+          hypotheses: [],
+          hypothesisBlockKeys: [],
+          summary: null,
+          titlePreview: 'Checkout latency after deploy',
+        },
+      },
+    ],
+  ])('disables rename for %s', async (_label, overrides) => {
+    MockApiClient.addMockResponse({
+      url: detailUrl,
+      body: InvestigationDetailFixture({status: 'archived', ...overrides}),
+    });
+
+    renderView();
+    await userEvent.click(await screen.findByLabelText('Investigation actions'));
+    const rename = await screen.findByRole('menuitemradio', {name: 'Rename'});
+    expect(rename).toHaveAttribute('aria-disabled', 'true');
+
+    await userEvent.hover(within(rename).getByText('Rename'));
+    expect(
+      await screen.findByText("Archived investigations can't be renamed")
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Seer is still writing the title')).not.toBeInTheDocument();
+  });
+
   it('disables rename while Seer is still writing the title', async () => {
     MockApiClient.addMockResponse({
       url: detailUrl,
