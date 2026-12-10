@@ -99,6 +99,18 @@ export function getDefaultWidgetHeight(displayType: DisplayType): number {
   return 2;
 }
 
+export function enforceWidgetHeightValues(widget: Widget): Widget {
+  if (!defined(widget.layout)) {
+    return widget;
+  }
+
+  const minH = getDefaultWidgetHeight(widget.displayType);
+  return {
+    ...widget,
+    layout: {...widget.layout, h: Math.max(widget.layout.h, minH), minH},
+  };
+}
+
 export function getInitialColumnDepths() {
   return Array.from<number>({length: NUM_DESKTOP_COLS}).fill(0);
 }

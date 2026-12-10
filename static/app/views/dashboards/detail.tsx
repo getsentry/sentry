@@ -80,7 +80,10 @@ import {
   assignDefaultLayout,
   assignTempId,
   calculateColumnDepths,
+  enforceWidgetHeightValues,
+  generateWidgetsAfterCompaction,
   getDashboardLayout,
+  getDefaultWidgetHeight,
 } from './layoutUtils';
 import type {
   DashboardDetails,
@@ -722,20 +725,29 @@ class DashboardDetail extends Component<Props, State> {
     const currentDashboard = this.state.modifiedDashboard ?? this.props.dashboard;
 
     // Get the "base" widget and merge the changes to persist information like tempIds and layout
-    const baseWidget = defined(index) ? currentDashboard.widgets[index] : {};
+    const baseWidget = defined(index) ? currentDashboard.widgets[index] : undefined;
+    const displayTypeHeightChanged =
+      defined(baseWidget) &&
+      getDefaultWidgetHeight(baseWidget.displayType) !==
+        getDefaultWidgetHeight(widget.displayType);
     const mergedWidget = assignTempId({...baseWidget, ...widget});
+    const nextWidgets = defined(index)
+      ? [
+          ...currentDashboard.widgets.slice(0, index),
+          displayTypeHeightChanged
+            ? enforceWidgetHeightValues(mergedWidget)
+            : mergedWidget,
+          ...currentDashboard.widgets.slice(index + 1),
+        ]
+      : [...currentDashboard.widgets, mergedWidget];
 
     // Always ensure added widgets in the save flow have a layout
     // This sets the layout for the request, as well as the optimistic
     // update on save
     const newWidgets = assignDefaultLayout(
-      defined(index)
-        ? [
-            ...currentDashboard.widgets.slice(0, index),
-            mergedWidget,
-            ...currentDashboard.widgets.slice(index + 1),
-          ]
-        : [...currentDashboard.widgets, mergedWidget],
+      displayTypeHeightChanged
+        ? generateWidgetsAfterCompaction(nextWidgets)
+        : nextWidgets,
       calculateColumnDepths(getDashboardLayout(currentDashboard.widgets))
     );
 

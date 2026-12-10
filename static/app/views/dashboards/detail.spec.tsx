@@ -2513,6 +2513,76 @@ describe('Dashboards > Detail', () => {
         expect(mockScrollIntoView).toHaveBeenCalled();
       });
 
+      it('enforces the chart minimum height when a big number widget becomes a chart', async () => {
+        const bigNumberWidget = WidgetFixture({
+          id: '1',
+          title: 'Big Number Widget',
+          displayType: types.DisplayType.BIG_NUMBER,
+          layout: {x: 0, y: 0, w: 2, h: 1, minH: 1},
+        });
+        const lineWidget = WidgetFixture({
+          id: '2',
+          title: 'Line Widget',
+          displayType: types.DisplayType.LINE,
+          layout: {x: 0, y: 1, w: 2, h: 2, minH: 2},
+        });
+        const mockDashboard = DashboardFixture([bigNumberWidget, lineWidget], {
+          id: '1',
+          title: 'Custom Errors',
+        });
+        jest
+          .mocked(useWidgetBuilderState)
+          .mockReturnValue({
+            dispatch: jest.fn(),
+            state: {title: 'Big Number Widget', displayType: types.DisplayType.LINE},
+          });
+        render(
+          <DashboardDetail
+            initialState={DashboardState.VIEW}
+            dashboard={mockDashboard}
+            onDashboardUpdate={jest.fn()}
+          />,
+          {
+            organization: initialData.organization,
+            ...makeDashboardRouterConfig({
+              pathname: '/organizations/org-slug/dashboard/1/',
+              routes: [
+                DASHBOARD_ROUTE,
+                DASHBOARD_WIDGET_BUILDER_ROUTE,
+                DASHBOARD_NEW_WIDGET_BUILDER_ROUTE,
+              ],
+              query: {},
+            }),
+          }
+        );
+
+        await userEvent.click((await screen.findAllByLabelText('Widget actions'))[0]!);
+        await userEvent.click(
+          await screen.findByRole('menuitemradio', {name: 'Edit Widget'})
+        );
+        await userEvent.click(await screen.findByText('Update Widget'));
+
+        await waitFor(() => {
+          expect(mockUpdateDashboard).toHaveBeenCalledWith(
+            'org-slug',
+            expect.objectContaining({
+              widgets: [
+                expect.objectContaining({
+                  id: '1',
+                  displayType: types.DisplayType.LINE,
+                  layout: expect.objectContaining({x: 0, y: 0, h: 2, minH: 2}),
+                }),
+                expect.objectContaining({
+                  id: '2',
+                  layout: expect.objectContaining({x: 0, y: 2, h: 2, minH: 2}),
+                }),
+              ],
+            }),
+            {revisionSource: undefined}
+          );
+        });
+      });
+
       it('allows for creating a widget in view mode', async () => {
         const mockDashboard = DashboardFixture([], {id: '1', title: 'Custom Errors'});
         jest
