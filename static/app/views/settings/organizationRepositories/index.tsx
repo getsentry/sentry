@@ -11,7 +11,6 @@ import {IconAdd} from '@sentry/icons/add';
 import {useInfiniteQuery, useQuery, useQueryClient} from '@tanstack/react-query';
 import groupBy from 'lodash/groupBy';
 import mapValues from 'lodash/mapValues';
-import sortBy from 'lodash/sortBy';
 import uniq from 'lodash/uniq';
 
 import {Button} from '@sentry/scraps/button';
@@ -249,13 +248,14 @@ export default function OrganizationRepositories() {
 
   const scmProviders = useMemo(() => {
     const providers = (providersQuery.data?.providers ?? []).filter(isScmProvider);
-    return sortBy(providers, [
-      p => {
-        const idx = SCM_PROVIDER_ORDER.indexOf(p.key);
-        return idx === -1 ? SCM_PROVIDER_ORDER.length : idx;
-      },
-      p => p.name,
-    ]);
+    const getOrder = (p: (typeof providers)[number]) => {
+      const idx = SCM_PROVIDER_ORDER.indexOf(p.key);
+      return idx === -1 ? SCM_PROVIDER_ORDER.length : idx;
+    };
+    return providers.toSorted(
+      (a, b) =>
+        getOrder(a) - getOrder(b) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)
+    );
   }, [providersQuery.data]);
 
   const scmProviderKeys = useMemo(() => scmProviders.map(p => p.key), [scmProviders]);

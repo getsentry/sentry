@@ -1,6 +1,5 @@
 import {useCallback, useMemo} from 'react';
 import {useQuery} from '@tanstack/react-query';
-import orderBy from 'lodash/orderBy';
 import union from 'lodash/union';
 
 import {fetchTagValues, organizationTagsApiOptions} from 'sentry/actionCreators/tags';
@@ -24,6 +23,7 @@ import {
 } from 'sentry/utils/fields';
 import {useAssignedSearchValues} from 'sentry/utils/membersAndTeams/useAssignedSearchValues';
 import {decodeScalar} from 'sentry/utils/queryString';
+import {compareTagsByTotalValuesDescThenKey} from 'sentry/utils/tag';
 import {useApi} from 'sentry/utils/useApi';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';
@@ -166,11 +166,9 @@ const getFilterKeySections = (tags: TagCollection): FilterKeySection[] => {
       !(FEEDBACK_FIELDS as string[]).includes(tag.key) // Sections can't overlap.
   );
 
-  const orderedTagKeys: string[] = orderBy(
-    customTags,
-    ['totalValues', 'key'],
-    ['desc', 'asc']
-  ).map(tag => tag.key);
+  const orderedTagKeys: string[] = customTags
+    .toSorted(compareTagsByTotalValuesDescThenKey)
+    .map(tag => tag.key);
 
   return [
     {value: 'feedback_field', label: t('Suggested'), children: FEEDBACK_FIELDS},
