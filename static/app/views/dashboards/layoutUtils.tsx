@@ -100,7 +100,7 @@ export function getDefaultWidgetHeight(displayType: DisplayType): number {
 }
 
 export function enforceWidgetHeightValues(widget: Widget): Widget {
-  if (!defined(widget.layout)) {
+  if (!widget.layout) {
     return widget;
   }
 
