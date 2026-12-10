@@ -1,3 +1,6 @@
+import signal
+import time
+from types import FrameType
 from unittest import mock
 
 import pytest
@@ -7,10 +10,12 @@ from django.db.utils import DataError
 from django.http import HttpRequest
 from django.test import override_settings
 from django.urls import resolve
+from taskbroker_client.worker.workerchild import ProcessingDeadlineExceeded
 
 from sentry.app import env
 from sentry.constants import MAX_CULPRIT_LENGTH
 from sentry.db.postgres import savepoint_overflow
+from sentry.taskworker.timeout import timeout_alarm
 from sentry.testutils.cases import TestCase, TransactionTestCase
 from sentry.testutils.pytest.fixtures import django_db_all
 
@@ -79,6 +84,10 @@ def _open_savepoints(count: int) -> None:
             pass
 
 
+def _raise_deadline_exceeded(signum: int, frame: FrameType | None) -> None:
+    raise ProcessingDeadlineExceeded
+
+
 def _request_resolved_to(path: str) -> HttpRequest:
     request = HttpRequest()
     request.resolver_match = resolve(path)
@@ -113,6 +122,7 @@ class SavepointMetricsTest(TransactionTestCase):
         assert isinstance(overflow_client, sentry_sdk.Client)
         transport = mock.Mock()
         overflow_client.transport = transport
+        overflow_client.capture_event({"message": "an unrelated error"})
 
         with sentry_sdk.isolation_scope() as request_scope:
             request_scope.set_user({"email": "user@example.com"})
@@ -134,6 +144,7 @@ class SavepointMetricsTest(TransactionTestCase):
         functions = {frame["function"] for frame in frames}
         in_app_modules = {frame["module"] for frame in frames if frame.get("in_app")}
         assert event["tags"] == {**tags, "sentry_region": "us"}
+        assert event["transaction"] == "sentry.tasks.example"
         assert event["contexts"]["trace"] == {
             "trace_id": active_trace["trace_id"],
             "span_id": active_trace["span_id"],
@@ -183,6 +194,28 @@ class SavepointMetricsTest(TransactionTestCase):
             mock.call("db.transaction.savepoints", 10, tags=api_tags, sample_rate=1.0),
             mock.call("db.transaction.savepoints", 10, tags=rpc_tags, sample_rate=1.0),
         ]
+
+    @override_settings(SENTRY_SAVEPOINT_OVERFLOW_DSN="https://public@o1.ingest.example.com/1")
+    @mock.patch.object(savepoint_overflow, "_overflow_scope", None)
+    def test_task_deadline_during_an_overflow_report_still_fires(self) -> None:
+        savepoint_overflow.setup_overflow_client()
+        overflow_scope = savepoint_overflow._overflow_scope
+        assert overflow_scope is not None
+        overflow_client = overflow_scope.client
+        assert isinstance(overflow_client, sentry_sdk.Client)
+        overflow_client.transport = mock.Mock()
+
+        def reach_deadline(**kwargs: object) -> None:
+            signal.setitimer(signal.ITIMER_REAL, 0.001)
+            time.sleep(1)
+
+        with (
+            mock.patch("sentry_sdk.client.current_stacktrace", side_effect=reach_deadline),
+            timeout_alarm(60, _raise_deadline_exceeded),
+            pytest.raises(ProcessingDeadlineExceeded),
+            transaction.atomic(using="default"),
+        ):
+            _open_savepoints(65)
 
 
 @django_db_all
