@@ -8,7 +8,7 @@ import {
 } from '@react-aria/overlays';
 import {focusWithoutScrolling, useViewportSize} from '@react-aria/utils';
 import {useOverlayTriggerState, type OverlayTriggerState} from '@react-stately/overlays';
-import {AnimatePresence, motion, useDragControls, useIsPresent} from 'framer-motion';
+import {AnimatePresence, motion, useDragControls, useIsPresent} from 'motion/react';
 
 import {Backdrop} from '@sentry/scraps/backdrop';
 import {Container, Flex, Stack, type StackProps} from '@sentry/scraps/layout';

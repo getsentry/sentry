@@ -1,7 +1,7 @@
 import {keyframes} from '@emotion/react';
 import styled from '@emotion/styled';
-import type {Variants} from 'framer-motion';
-import {motion} from 'framer-motion';
+import type {Variants} from 'motion/react';
+import {motion} from 'motion/react';
 
 const random = (min: number, max: number) =>
   Math.floor(Math.random() * (max - min)) + min;
