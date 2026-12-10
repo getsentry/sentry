@@ -16,8 +16,11 @@ import type {ChartLayer, ChartLayersControlProps} from './chartLayersControl';
 
 const CONFIDENCE_LAYER = 'confidence';
 
-// Logs and Metrics charts don't show annotations yet.
-const ANNOTATION_DATASETS = new Set<DiscoverDatasets>([DiscoverDatasets.SPANS]);
+const ANNOTATION_DATASETS = new Set<DiscoverDatasets>([
+  DiscoverDatasets.SPANS,
+  DiscoverDatasets.OURLOGS,
+  DiscoverDatasets.TRACEMETRICS,
+]);
 
 // Only sampled, extrapolated datasets have low-confidence data points.
 const CONFIDENCE_DATASETS = new Set<DiscoverDatasets>([
