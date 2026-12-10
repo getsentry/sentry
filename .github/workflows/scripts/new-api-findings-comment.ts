@@ -31,12 +31,16 @@ interface Finding {
   publish_status: PublishStatus;
 }
 
+// const objects rather than enums, since node runs this file by stripping types and that can't
+// strip enum syntax
 // the tools that write findings, in the order their sections show
-const TOOLS = ['flake8', 'schema-diff'] as const;
-type Tool = (typeof TOOLS)[number];
+export const Tool = {FLAKE8: 'flake8', SCHEMA_DIFF: 'schema-diff'} as const;
+export type Tool = (typeof Tool)[keyof typeof Tool];
+const TOOLS = Object.values(Tool);
 
-const SECTION_STATES = ['findings', 'failed', 'clean'] as const;
-type SectionState = (typeof SECTION_STATES)[number];
+const SectionState = {FINDINGS: 'findings', FAILED: 'failed', CLEAN: 'clean'} as const;
+type SectionState = (typeof SectionState)[keyof typeof SectionState];
+const SECTION_STATES = Object.values(SectionState);
 
 interface Section {
   state: SectionState;
@@ -111,23 +115,23 @@ const SECTION_PATTERN = new RegExp(
 );
 // what each tool checks, for the line saying its check couldn't run
 const TOOL_CHECKS: Record<Tool, string> = {
-  flake8: 'API findings',
-  'schema-diff': 'breaking API change',
+  [Tool.FLAKE8]: 'API findings',
+  [Tool.SCHEMA_DIFF]: 'breaking API change',
 };
 // what each tool's findings mean, at the top of its section
 const TOOL_INTROS: Record<Tool, string> = {
-  flake8:
+  [Tool.FLAKE8]:
     "This PR adds API inputs the schema doesn't declare, so the docs drift from what the code accepts and changes can break customers without anyone noticing. Heads-up only, doesn't block merge.",
-  'schema-diff':
+  [Tool.SCHEMA_DIFF]:
     "This PR removes response fields that weren't deprecated first, which breaks clients that read them. Heads-up only, doesn't block merge.",
 };
 // what follows a tool's findings, i.e how to mark one as intentional
 const TOOL_NOTES: Record<Tool, string> = {
-  flake8: `
+  [Tool.FLAKE8]: `
 If a method reads the same input more than once and we can't tell which read this PR added, every read is listed.
 
 Add \`# api-exception: <rule> <status> - <reason>\` next to the error if it's intentional. Use \`debt-breaking\` as the status if a fix would reject input that works today. Note: the comment doesn't silence anything yet but will be used in the future to bypass these checks.`,
-  'schema-diff': '',
+  [Tool.SCHEMA_DIFF]: '',
 };
 const APIS_ARE_PUBLIC_DOCS_URL =
   'https://develop.sentry.dev/backend/api/design/#apis-are-public';
@@ -317,7 +321,7 @@ function commentBody(
 ): string {
   const blocks: string[] = [];
   for (const tool of TOOLS) {
-    const section = sections.get(tool) ?? {state: 'clean', content: ''};
+    const section = sections.get(tool) ?? {state: SectionState.CLEAN, content: ''};
     blocks.push(
       `<!-- FINDINGS:${tool} state=${section.state} -->\n${section.content}\n<!-- /FINDINGS:${tool} -->`
     );
@@ -417,22 +421,22 @@ export async function syncNewApiFindingsComment({
     : new Map<Tool, Section>();
   if (checkFailed) {
     sections.set(tool, {
-      state: 'failed',
+      state: SectionState.FAILED,
       content: `Couldn't run the ${TOOL_CHECKS[tool]} check, see [the run](${runUrl}).`,
     });
   } else if (findings.length > 0) {
     sections.set(tool, {
-      state: 'findings',
+      state: SectionState.FINDINGS,
       content: findingsContent(tool, findings, blobUrl, runUrl),
     });
   } else {
-    sections.set(tool, {state: 'clean', content: ''});
+    sections.set(tool, {state: SectionState.CLEAN, content: ''});
   }
   let anyFindings = false;
   let anyFailed = false;
   for (const section of sections.values()) {
-    anyFindings ||= section.state === 'findings';
-    anyFailed ||= section.state === 'failed';
+    anyFindings ||= section.state === SectionState.FINDINGS;
+    anyFailed ||= section.state === SectionState.FAILED;
   }
 
   let body: string;

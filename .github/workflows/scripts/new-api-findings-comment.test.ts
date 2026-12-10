@@ -4,7 +4,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {describe, it} from 'node:test';
 
-import {syncNewApiFindingsComment} from './new-api-findings-comment.ts';
+import {syncNewApiFindingsComment, Tool} from './new-api-findings-comment.ts';
 
 interface CommentCall {
   body?: string;
@@ -87,7 +87,7 @@ interface RunOptions {
   checkFailed?: boolean;
   comments?: Array<{id: number; body: string}>;
   pingsEnabled?: boolean;
-  tool?: 'flake8' | 'schema-diff';
+  tool?: Tool;
 }
 
 // fakes the github-script client and records the comment calls the script makes
@@ -97,7 +97,7 @@ async function run(
     comments = [],
     checkFailed = false,
     pingsEnabled = false,
-    tool = 'flake8',
+    tool = Tool.FLAKE8,
   }: RunOptions = {}
 ) {
   const calls = {create: [] as CommentCall[], update: [] as CommentCall[]};
@@ -448,7 +448,7 @@ describe('syncNewApiFindingsComment', () => {
   });
 
   it("keeps the other tool's findings when one tool rewrites its section", async () => {
-    const schemaDiff = await run(writeFindings([SPEC_FINDING]), {tool: 'schema-diff'});
+    const schemaDiff = await run(writeFindings([SPEC_FINDING]), {tool: Tool.SCHEMA_DIFF});
     const sticky = {id: 99, body: schemaDiff.create[0]!.body!};
 
     const calls = await run(writeFindings([FINDING]), {comments: [sticky]});
@@ -461,14 +461,14 @@ describe('syncNewApiFindingsComment', () => {
   });
 
   it('resolves the comment only once every section is clean', async () => {
-    const schemaDiff = await run(writeFindings([SPEC_FINDING]), {tool: 'schema-diff'});
+    const schemaDiff = await run(writeFindings([SPEC_FINDING]), {tool: Tool.SCHEMA_DIFF});
     const sticky = {id: 99, body: schemaDiff.create[0]!.body!};
 
     // flake8 had nothing to begin with, so its clean run leaves the schema diff's findings up
     const flake8Clean = await run(writeFindings([]), {comments: [sticky]});
     const schemaDiffClean = await run(writeFindings([]), {
       comments: [sticky],
-      tool: 'schema-diff',
+      tool: Tool.SCHEMA_DIFF,
     });
 
     assert.deepEqual(flake8Clean, {create: [], update: []});
@@ -482,7 +482,7 @@ describe('syncNewApiFindingsComment', () => {
     const calls = await run(writeFindings([]), {
       comments: [sticky],
       checkFailed: true,
-      tool: 'schema-diff',
+      tool: Tool.SCHEMA_DIFF,
     });
 
     const body = calls.update[0]!.body!;
@@ -496,7 +496,7 @@ describe('syncNewApiFindingsComment', () => {
 
     const calls = await run(writeFindings([SPEC_FINDING]), {
       comments: [migrated],
-      tool: 'schema-diff',
+      tool: Tool.SCHEMA_DIFF,
     });
 
     const body = calls.update[0]!.body!;
