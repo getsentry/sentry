@@ -64,13 +64,12 @@ describe('getPollInterval', () => {
   const minutes = (n: number) => n * 60_000;
 
   afterEach(() => {
-    jest.runOnlyPendingTimers();
-    jest.useRealTimers();
+    jest.restoreAllMocks();
   });
 
   it('polls slowly when pollPR is set and a PR has been created, even when idle', () => {
     const state = makeState({status: 'completed', repo_pr_states: completedPr});
-    jest.useFakeTimers().setSystemTime(updatedAt + minutes(1));
+    jest.spyOn(Date, 'now').mockReturnValue(updatedAt + minutes(1));
     expect(getPollInterval({autofixState: state, runStarted: false, pollPR: true})).toBe(
       10000
     );
@@ -78,7 +77,7 @@ describe('getPollInterval', () => {
 
   it('backs off PR polling once the run has been quiet for 10 minutes', () => {
     const state = makeState({status: 'completed', repo_pr_states: completedPr});
-    jest.useFakeTimers().setSystemTime(updatedAt + minutes(10));
+    jest.spyOn(Date, 'now').mockReturnValue(updatedAt + minutes(10));
     expect(getPollInterval({autofixState: state, runStarted: false, pollPR: true})).toBe(
       60_000
     );
@@ -86,7 +85,7 @@ describe('getPollInterval', () => {
 
   it('stops PR polling once the run has been quiet for an hour', () => {
     const state = makeState({status: 'completed', repo_pr_states: completedPr});
-    jest.useFakeTimers().setSystemTime(updatedAt + minutes(60));
+    jest.spyOn(Date, 'now').mockReturnValue(updatedAt + minutes(60));
     expect(getPollInterval({autofixState: state, runStarted: false, pollPR: true})).toBe(
       false
     );
@@ -94,7 +93,7 @@ describe('getPollInterval', () => {
 
   it('keeps polling while processing even when the run looks quiet', () => {
     const state = makeState({status: 'processing', repo_pr_states: completedPr});
-    jest.useFakeTimers().setSystemTime(updatedAt + minutes(120));
+    jest.spyOn(Date, 'now').mockReturnValue(updatedAt + minutes(120));
     expect(getPollInterval({autofixState: state, runStarted: false, pollPR: true})).toBe(
       1000
     );
