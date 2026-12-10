@@ -38,6 +38,7 @@ from sentry.issues.action_log.request import resolve_action_source
 from sentry.models.commitcomparison import CommitComparison
 from sentry.models.organization import Organization
 from sentry.models.project import Project
+from sentry.notifications.utils.avatar import get_user_avatar_url
 from sentry.preprod.analytics import (
     PreprodArtifactApiDeleteEvent,
     PreprodArtifactApiGetSnapshotDetailsEvent,
@@ -61,6 +62,7 @@ from sentry.preprod.api.models.snapshots.snapshot_status import (
     derive_snapshot_status,
 )
 from sentry.preprod.api.schemas import VCS_ERROR_MESSAGES, VCS_SCHEMA_PROPERTIES
+from sentry.preprod.approvals import approval_matches, snapshot_approval_result
 from sentry.preprod.helpers.deletion import delete_artifacts_and_eap_data
 from sentry.preprod.models import PreprodArtifact, PreprodComparisonApproval
 from sentry.preprod.retention import get_snapshot_expiry
@@ -95,8 +97,10 @@ from sentry.preprod.url_utils import get_preprod_artifact_url
 from sentry.preprod.vcs.tasks import update_preprod_snapshot_vcs
 from sentry.ratelimits.config import RateLimitConfig
 from sentry.types.ratelimit import RateLimit, RateLimitCategory
+from sentry.users.services.user import RpcUser
 from sentry.users.services.user.service import user_service
 from sentry.utils import metrics
+from sentry.utils.avatar import get_gravatar_url
 from sentry.utils.outcomes import Outcome, track_outcome
 
 logger = logging.getLogger(__name__)
@@ -222,6 +226,17 @@ _COMPACT_PAIR_LIST_KEYS = ("changed", "renamed", "errored")
 
 def _strip_to_compact(img: dict[str, Any]) -> dict[str, Any]:
     return {k: img[k] for k in _COMPACT_FIELDS if k in img}
+
+
+def _sentry_user_avatar_url(user: RpcUser) -> str | None:
+    avatar_type = user.get_avatar_type()
+    if avatar_type == "upload":
+        return get_user_avatar_url(user, size=0) or None
+    if avatar_type == "gravatar" and user.email:
+        # 404 instead of a default image, so the frontend falls back to initials
+        # when the email has no gravatar.
+        return get_gravatar_url(user.email, default="404")
+    return None
 
 
 MAX_SNAPSHOT_REQUEST_BODY_SIZE = 256 * 1024 * 1024
@@ -660,12 +675,16 @@ class OrganizationPreprodSnapshotEndpoint(OrganizationEndpoint):
         else:
             comparison_type = "solo"
 
-        all_approvals = list(
-            PreprodComparisonApproval.objects.filter(
+        approval_result = snapshot_approval_result(latest_comparison)
+        all_approvals = [
+            a
+            for a in PreprodComparisonApproval.objects.filter(
                 preprod_artifact=artifact,
                 preprod_feature_type=PreprodComparisonApproval.FeatureType.SNAPSHOTS,
             )
-        )
+            if a.approval_status != PreprodComparisonApproval.ApprovalStatus.APPROVED
+            or approval_matches(a, approval_result)
+        ]
         approved = [
             a
             for a in all_approvals
@@ -692,6 +711,7 @@ class OrganizationPreprodSnapshotEndpoint(OrganizationEndpoint):
                                 name=user.get_display_name(),
                                 email=user.email,
                                 username=user.username,
+                                avatar_url=_sentry_user_avatar_url(user),
                                 approved_at=iso_datetime(approval.approved_at)
                                 if approval.approved_at
                                 else None,
@@ -923,14 +943,14 @@ class ProjectPreprodSnapshotEndpoint(ProjectEndpoint):
                 "preprod.snapshot.transaction_duration",
                 sample_rate=1.0,
                 tags={
-                    "has_vcs": bool(head_sha and provider and head_repo_name and head_ref),
+                    "has_vcs": bool(head_sha and provider and head_repo_name),
                     "organization_id_value": project.organization_id,
                 },
             ),
             transaction.atomic(router.db_for_write(PreprodArtifact)),
         ):
             commit_comparison = None
-            if head_sha and provider and head_repo_name and head_ref:
+            if head_sha and provider and head_repo_name:
                 commit_comparison, _ = CommitComparison.objects.get_or_create(
                     organization_id=project.organization_id,
                     head_repo_name=head_repo_name,
@@ -1067,12 +1087,13 @@ class ProjectPreprodSnapshotEndpoint(ProjectEndpoint):
                 logger.exception("Failed to record bundles_per_commit metric")
 
         comparison_starting = False
-        if base_sha and base_repo_name:
+        lookup_base_repo_name = base_repo_name or head_repo_name
+        if base_sha and lookup_base_repo_name:
             try:
                 base_artifact = find_base_snapshot_artifact(
                     organization_id=project.organization_id,
                     base_sha=base_sha,
-                    base_repo_name=base_repo_name,
+                    base_repo_name=lookup_base_repo_name,
                     project_id=project.id,
                     app_id=artifact.app_id,
                     artifact_type=artifact.artifact_type,

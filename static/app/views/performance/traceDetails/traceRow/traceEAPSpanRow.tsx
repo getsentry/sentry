@@ -63,9 +63,6 @@ function getAIEnhancedDescription(node: EapSpanNode): string | undefined {
 export function TraceEAPSpanRow(props: TraceRowProps<EapSpanNode>) {
   const spanId = props.node.id;
 
-  const childrenCount =
-    props.node.directVisibleChildren.length || props.node.children.length;
-
   const icon = (
     <PlatformIcon platform={props.projects[props.node.projectSlug ?? ''] ?? 'default'} />
   );
@@ -101,13 +98,13 @@ export function TraceEAPSpanRow(props: TraceRowProps<EapSpanNode>) {
               <TraceChildrenButton
                 icon={
                   <TraceIcons.Chevron
-                    direction={props.node.canCollapse ? 'down' : 'right'}
+                    direction={props.node.expanded ? 'down' : 'right'}
                   />
                 }
                 onDoubleClick={props.onExpandDoubleClick}
                 onClick={props.onExpand}
               >
-                {childrenCount > 0 ? TRACE_COUNT_FORMATTER.format(childrenCount) : null}
+                {TRACE_COUNT_FORMATTER.format(props.node.children.length)}
               </TraceChildrenButton>
             ) : null}
           </div>

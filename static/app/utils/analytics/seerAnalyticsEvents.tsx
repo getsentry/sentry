@@ -181,7 +181,6 @@ export type SeerAnalyticsEventsParameters = {
   };
   'seer.config_reminder.rendered': {
     can_write_settings: boolean;
-    has_code_review_beta: boolean;
     has_legacy_seer: boolean;
     has_seat_based_seer: boolean;
     has_token_based_seer: boolean;
@@ -201,6 +200,7 @@ export type SeerAnalyticsEventsParameters = {
     run_id: SeerExplorerRunId | undefined;
     type: 'positive' | 'negative';
   };
+  'seer.explorer.global_panel.auto_opened': Record<string, unknown>;
   'seer.explorer.global_panel.opened': {referrer: string; isDrawer?: boolean};
   'seer.explorer.global_panel.tool_link_navigation': {
     referrer: string;
@@ -288,6 +288,7 @@ export const seerAnalyticsEventsMap: Record<SeerAnalyticsEventKey, string | null
   'seer.explorer.block_copied': 'Seer Explorer: Block Content Copied',
   'seer.explorer.connect_scm_modal.opened': 'Seer Explorer: Connect SCM Modal Opened',
   'seer.explorer.feedback_submitted': 'Seer Explorer: Feedback Submitted',
+  'seer.explorer.global_panel.auto_opened': 'Seer Explorer: Global Panel Auto Opened',
   'seer.explorer.global_panel.opened': 'Seer Explorer: Global Panel Opened',
   'seer.explorer.global_panel.tool_link_navigation': 'Seer Explorer: Tool Link Visited',
   'seer.explorer.message_sent': 'Seer Explorer: Message Sent',

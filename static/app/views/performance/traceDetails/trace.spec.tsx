@@ -23,6 +23,8 @@ import {useLocation} from 'sentry/utils/useLocation';
 import {makeEAPError, makeEAPSpan, makeEAPTrace} from './traceModels/traceTreeTestUtils';
 import TraceView from './index';
 
+const originalResizeObserver = globalThis.ResizeObserver;
+
 class MockResizeObserver {
   callback: ResizeObserverCallback;
   constructor(callback: ResizeObserverCallback) {
@@ -39,8 +41,10 @@ class MockResizeObserver {
         [
           {
             target: element,
-            // @ts-expect-error partial mock
-            contentRect: {width: 1000, height: 24 * 20 - 1},
+            contentRect: new DOMRect(0, 0, 1000, 24 * 20 - 1),
+            borderBoxSize: [],
+            contentBoxSize: [],
+            devicePixelContentBoxSize: [],
           },
         ],
         this
@@ -223,8 +227,7 @@ describe('trace view', () => {
   });
   afterEach(() => {
     mockQueryString('');
-    // @ts-expect-error clear mock
-    globalThis.ResizeObserver = undefined;
+    globalThis.ResizeObserver = originalResizeObserver;
   });
 
   describe('attribute pinning', () => {
@@ -1119,88 +1122,104 @@ describe('trace view', () => {
   });
 
   describe('EAP waterfall navigation', () => {
-    it.each([
-      {interaction: 'mouse', nested: false},
-      {interaction: 'keyboard', nested: true},
-    ])(
-      'collapses the initial transaction overview with $interaction and nested=$nested',
-      async ({interaction, nested}) => {
-        setupEAPTraceView();
-        const transactions = [
+    function mockTransactionSummaryTrace({nested}: {nested: boolean}) {
+      const transactions = [
+        makeEAPSpan({
+          event_id: 'second-transaction',
+          description: 'second transaction',
+          is_transaction: true,
+          start_timestamp: 1,
+          end_timestamp: 2,
+          children: Array.from({length: 100}, (_, index) =>
+            makeEAPSpan({
+              description: `hidden span ${index}`,
+              start_timestamp: 1,
+              end_timestamp: 2,
+            })
+          ),
+        }),
+        makeEAPSpan({
+          event_id: 'third-transaction',
+          description: 'third transaction',
+          is_transaction: true,
+          start_timestamp: 3,
+          end_timestamp: 4,
+        }),
+      ];
+      mockTraceResponse({
+        body: makeEAPTrace([
           makeEAPSpan({
-            event_id: 'second-transaction',
-            description: 'second transaction',
+            event_id: 'root-transaction',
+            description: 'root transaction',
             is_transaction: true,
             start_timestamp: 1,
-            end_timestamp: 2,
-            children: Array.from({length: 100}, (_, index) =>
-              makeEAPSpan({
-                description: `hidden span ${index}`,
-                start_timestamp: 1,
-                end_timestamp: 2,
-              })
-            ),
-          }),
-          makeEAPSpan({
-            event_id: 'third-transaction',
-            description: 'third transaction',
-            is_transaction: true,
-            start_timestamp: 3,
             end_timestamp: 4,
+            children: nested
+              ? [
+                  makeEAPSpan({
+                    description: 'intermediate span',
+                    start_timestamp: 1,
+                    end_timestamp: 4,
+                    children: transactions,
+                  }),
+                ]
+              : transactions,
           }),
-        ];
-        mockTraceResponse({
-          body: makeEAPTrace([
-            makeEAPSpan({
-              event_id: 'root-transaction',
-              description: 'root transaction',
-              is_transaction: true,
-              start_timestamp: 1,
-              end_timestamp: 4,
-              children: nested
-                ? [
-                    makeEAPSpan({
-                      description: 'intermediate span',
-                      start_timestamp: 1,
-                      end_timestamp: 4,
-                      children: transactions,
-                    }),
-                  ]
-                : transactions,
-            }),
-          ]),
-        });
+        ]),
+      });
+    }
 
-        render(<TraceView />, {initialRouterConfig});
+    it('expands the initial transaction overview into all spans with one click', async () => {
+      setupEAPTraceView();
+      mockTransactionSummaryTrace({nested: true});
 
-        const waterfall = within(await screen.findByTestId('trace-virtualized-list'));
-        const root = await waterfall.findByText('root transaction');
-        const rootRow = root.closest<HTMLElement>(VISIBLE_TRACE_ROW_SELECTOR)!;
-        const rootButton = within(rootRow).getByRole('button', {name: '2'});
-        expect(rootButton.querySelector('svg')).toHaveStyle('transform: rotate(180deg)');
-        expect(waterfall.getByText('second transaction')).toBeInTheDocument();
-        expect(waterfall.getByText('third transaction')).toBeInTheDocument();
-        expect(waterfall.queryByText('hidden span 0')).not.toBeInTheDocument();
-        const secondRow = waterfall
-          .getByText('second transaction')
-          .closest<HTMLElement>(VISIBLE_TRACE_ROW_SELECTOR)!;
-        expect(
-          within(secondRow).getByRole('button', {name: '100'}).querySelector('svg')
-        ).toHaveStyle('transform: rotate(90deg)');
+      render(<TraceView />, {initialRouterConfig});
 
-        if (interaction === 'mouse') {
-          await userEvent.click(rootButton);
-        } else {
-          await userEvent.click(rootRow);
-          await userEvent.keyboard('{arrowleft}');
-        }
+      const waterfall = within(await screen.findByTestId('trace-virtualized-list'));
+      const root = await waterfall.findByText('root transaction');
+      const rootRow = root.closest<HTMLElement>(VISIBLE_TRACE_ROW_SELECTOR)!;
+      const rootButton = within(rootRow).getByRole('button', {name: '1'});
+      expect(rootButton.querySelector('svg')).toHaveStyle('transform: rotate(90deg)');
+      expect(waterfall.queryByText('intermediate span')).not.toBeInTheDocument();
+      expect(waterfall.getByText('second transaction')).toBeInTheDocument();
+      expect(waterfall.getByText('third transaction')).toBeInTheDocument();
+      const secondRow = waterfall
+        .getByText('second transaction')
+        .closest<HTMLElement>(VISIBLE_TRACE_ROW_SELECTOR)!;
+      expect(
+        within(secondRow).getByRole('button', {name: '100'}).querySelector('svg')
+      ).toHaveStyle('transform: rotate(90deg)');
 
-        expect(rootButton.querySelector('svg')).toHaveStyle('transform: rotate(90deg)');
-        expect(rootButton).toHaveTextContent(nested ? '1' : '2');
-        expect(waterfall.queryByText('second transaction')).not.toBeInTheDocument();
-        expect(waterfall.queryByText('third transaction')).not.toBeInTheDocument();
-      }
-    );
+      await userEvent.click(rootButton);
+
+      expect(rootButton.querySelector('svg')).toHaveStyle('transform: rotate(180deg)');
+      expect(rootButton).toHaveTextContent('1');
+      expect(waterfall.getByText('intermediate span')).toBeInTheDocument();
+      expect(waterfall.getByText('second transaction')).toBeInTheDocument();
+      expect(waterfall.getByText('third transaction')).toBeInTheDocument();
+      expect(waterfall.queryByText('hidden span 0')).not.toBeInTheDocument();
+    });
+
+    it('collapses the initial transaction overview with the left arrow key', async () => {
+      setupEAPTraceView();
+      mockTransactionSummaryTrace({nested: false});
+
+      render(<TraceView />, {initialRouterConfig});
+
+      const waterfall = within(await screen.findByTestId('trace-virtualized-list'));
+      const root = await waterfall.findByText('root transaction');
+      const rootRow = root.closest<HTMLElement>(VISIBLE_TRACE_ROW_SELECTOR)!;
+      const rootButton = within(rootRow).getByRole('button', {name: '2'});
+      expect(waterfall.getByText('second transaction')).toBeInTheDocument();
+
+      await userEvent.click(rootRow);
+      await userEvent.keyboard('{arrowleft}');
+
+      expect(rootButton.querySelector('svg')).toHaveStyle('transform: rotate(90deg)');
+      expect(rootButton).toHaveTextContent('2');
+      expect(waterfall.queryByText('second transaction')).not.toBeInTheDocument();
+      expect(waterfall.queryByText('third transaction')).not.toBeInTheDocument();
+    });
 
     it('hides nested transactions on collapse and restores their expansion states', async () => {
       setupEAPTraceView();
@@ -1372,6 +1391,178 @@ describe('trace view', () => {
       await waitFor(() => {
         expect(screen.queryAllByTestId(DRAWER_TABS_TEST_ID)).toHaveLength(2);
       });
+    });
+  });
+
+  describe('clock drift correction', () => {
+    const organization = OrganizationFixture({
+      features: ['trace-waterfall-clock-drift-correction'],
+    });
+
+    beforeEach(() => {
+      // Trace preferences persist in local storage, don't let a toggled preference leak
+      localStorage.clear();
+    });
+
+    // The correction is off by default, store it as turned on
+    function storeClockDriftCorrectionPreference() {
+      localStorage.setItem(
+        'trace-waterfall-preferences',
+        JSON.stringify({
+          drawer_layout: 'drawer right',
+          missing_instrumentation: false,
+          autogroup: {parent: true, sibling: true},
+          compressed_timeline: true,
+          clock_drift_correction: true,
+        })
+      );
+    }
+
+    function mockClockDriftTrace() {
+      mockPerformanceSubscriptionDetailsResponse();
+      mockProjectDetailsResponse();
+      mockTraceResponse({
+        body: makeEAPTrace([
+          makeEAPSpan({
+            event_id: 'browser-request',
+            op: 'http.client',
+            description: 'GET /api/0/projects/',
+            project_id: 1,
+            sdk_name: 'sentry.javascript.react',
+            start_timestamp: 10,
+            end_timestamp: 10.5,
+            children: [
+              makeEAPSpan({
+                event_id: 'server-request',
+                op: 'http.server',
+                description: 'server request',
+                is_transaction: true,
+                project_id: 2,
+                sdk_name: 'sentry.python.django',
+                parent_span_id: 'browser-request',
+                // Recorded 2s before the browser sent the request
+                start_timestamp: 8,
+                end_timestamp: 8.2,
+                children: [
+                  makeEAPSpan({
+                    event_id: 'server-query',
+                    op: 'db',
+                    description: 'SELECT * FROM projects',
+                    project_id: 2,
+                    sdk_name: 'sentry.python.django',
+                    parent_span_id: 'server-request',
+                    start_timestamp: 8.05,
+                    end_timestamp: 8.1,
+                  }),
+                ],
+              }),
+            ],
+          }),
+        ]),
+      });
+      mockTraceMetaResponse({
+        body: {
+          errorsCount: 0,
+          logsCount: 0,
+          metricsCount: 0,
+          performanceIssuesCount: 0,
+          spansCount: 3,
+          spansCountMap: {},
+        },
+      });
+      mockTraceRootFacets();
+      mockEventsResponse();
+      MockApiClient.addMockResponse({
+        url: '/projects/org-slug/project_slug/trace-items/browser-request/',
+        body: {
+          itemId: 'browser-request',
+          links: null,
+          meta: {},
+          timestamp: new Date(10e3).toISOString(),
+          attributes: [],
+        },
+      });
+      MockApiClient.addMockResponse({
+        url: '/projects/org-slug/project_slug/trace-items/server-request/',
+        body: {
+          itemId: 'server-request',
+          links: null,
+          meta: {},
+          timestamp: new Date(8e3).toISOString(),
+          attributes: [],
+        },
+      });
+      MockApiClient.addMockResponse({
+        url: '/projects/org-slug/project_slug/trace-items/server-query/',
+        body: {
+          itemId: 'server-query',
+          links: null,
+          meta: {},
+          timestamp: new Date(8.1e3).toISOString(),
+          attributes: [],
+        },
+      });
+      MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/logs/',
+        body: {data: []},
+      });
+      MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/dashboards/',
+        body: [],
+      });
+    }
+
+    it('is off by default and can be toggled', async () => {
+      mockClockDriftTrace();
+
+      render(<TraceView />, {initialRouterConfig, organization});
+
+      expect(await screen.findByText('server request')).toBeInTheDocument();
+      expect(screen.queryByTestId('trace-clock-drift-icon')).not.toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('button', {name: 'Trace Preferences'}));
+      await userEvent.click(screen.getByRole('option', {name: /Clock Drift Correction/}));
+
+      expect(await screen.findByTestId('trace-clock-drift-icon')).toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('option', {name: /Clock Drift Correction/}));
+
+      await waitFor(() => {
+        expect(screen.queryByTestId('trace-clock-drift-icon')).not.toBeInTheDocument();
+      });
+    });
+
+    it('is not available without the feature', async () => {
+      mockClockDriftTrace();
+      storeClockDriftCorrectionPreference();
+
+      render(<TraceView />, {
+        initialRouterConfig,
+        organization: OrganizationFixture({features: []}),
+      });
+
+      expect(await screen.findByText('server request')).toBeInTheDocument();
+      expect(screen.queryByTestId('trace-clock-drift-icon')).not.toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('button', {name: 'Trace Preferences'}));
+
+      expect(
+        screen.queryByRole('option', {name: /Clock Drift Correction/})
+      ).not.toBeInTheDocument();
+    });
+
+    it('explains the shift when hovering the duration label of a span that moved along with its parent', async () => {
+      mockClockDriftTrace();
+      storeClockDriftCorrectionPreference();
+
+      render(<TraceView />, {initialRouterConfig, organization});
+
+      // The child has no icon, its label still explains the shift
+      await userEvent.hover(await screen.findByText('50.00ms'));
+
+      expect(
+        await screen.findByText('Shifted by +2.00s to correct for clock drift')
+      ).toBeInTheDocument();
     });
   });
 

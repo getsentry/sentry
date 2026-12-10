@@ -1,5 +1,47 @@
 # Changelog
 
+## 0.9.0
+
+### Breaking Changes 🛠
+
+- (scraps) Require accessible names for SegmentedControl and Tabs by @TkDodo in [#133191](https://github.com/getsentry/sentry/pull/133191)
+
+### New Features ✨
+
+#### Scraps
+
+- Publish simple components in the shadcn registry by @priscilawebdev with @sentry-junior in [#133355](https://github.com/getsentry/sentry/pull/133355)
+- Export the props types of 10 components by @priscilawebdev in [#133369](https://github.com/getsentry/sentry/pull/133369)
+- Add a shadcn theme provider that keeps dark mode in sync by @natemoo-re with @sentry-junior in [#133311](https://github.com/getsentry/sentry/pull/133311)
+
+### Bug Fixes 🐛
+
+#### Scraps
+
+- Disallow non-searchable Selects and openMenuOnFocus by @TkDodo in [#133361](https://github.com/getsentry/sentry/pull/133361)
+- Preserve Select footer focus and blur by @TkDodo in [#133358](https://github.com/getsentry/sentry/pull/133358)
+- Keep Select option data out of the DOM by @TkDodo in [#133362](https://github.com/getsentry/sentry/pull/133362)
+- Require columns on Table by @priscilawebdev in [#133354](https://github.com/getsentry/sentry/pull/133354)
+- Match accented and non-ASCII labels in search by @TkDodo in [#133190](https://github.com/getsentry/sentry/pull/133190)
+- Wait for Select menu positioning before scrolling by @TkDodo in [#133230](https://github.com/getsentry/sentry/pull/133230)
+
+## 0.8.0
+
+### New Features ✨
+
+#### Scraps
+
+- Host the shadcn registry at scraps.sentry.dev by @natemoo-re with @sentry-junior in [#133298](https://github.com/getsentry/sentry/pull/133298)
+- Add ScrapsProvider and ThemeScope by @natemoo-re with @sentry-junior in [#133297](https://github.com/getsentry/sentry/pull/133297)
+- Ship theme.css with fonts, variables, and a reset by @natemoo-re with @sentry-junior in [#133293](https://github.com/getsentry/sentry/pull/133293)
+- Add a shadcn registry for Scraps theme tokens by @natemoo-re with @sentry-junior in [#133288](https://github.com/getsentry/sentry/pull/133288)
+- Invert light themes to the user's dark variant by @natemoo-re with @sentry-junior in [#133285](https://github.com/getsentry/sentry/pull/133285)
+- Add darkAshTheme and darkMidnightTheme by @natemoo-re with @sentry-junior in [#133137](https://github.com/getsentry/sentry/pull/133137)
+
+#### Other
+
+- (theme) Pass var() theme tokens to Emotion for theme variants by @natemoo-re with @sentry-junior in [#133139](https://github.com/getsentry/sentry/pull/133139)
+
 ## 0.7.0
 
 ### New Features ✨

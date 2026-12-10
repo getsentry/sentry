@@ -15,6 +15,7 @@ from sentry.integrations.jira.forge.client import CONNECT_CLIENT_KEY_PROPERTY
 from sentry.integrations.jira.forge.invocation_token import (
     ForgeInvocation,
     ForgeInvocationTokenError,
+    ForgeSigningKeysUnavailableError,
 )
 from sentry.integrations.jira.tasks import (
     FORGE_SYSTEM_TOKEN_MIN_TTL,
@@ -131,6 +132,8 @@ class JiraForgeInstallationWebhookTest(APITestCase):
         mock_verify.side_effect = ForgeInvocationTokenError("bad")
         assert self.client.post(self.url, headers=self.headers).status_code == 401
         assert self.client.post(self.url).status_code == 401
+        mock_verify.side_effect = ForgeSigningKeysUnavailableError("down")
+        assert self.client.post(self.url, headers=self.headers).status_code == 503
 
         mock_verify.side_effect = None
         # The system token is sent to api_base_url, so it must be Atlassian's API for the site.

@@ -1,5 +1,5 @@
+import type {To} from 'react-router';
 import {useQueryClient} from '@tanstack/react-query';
-import type {LocationDescriptor} from 'history';
 import {parseAsString, useQueryStates} from 'nuqs';
 
 import {LinkButton} from '@sentry/scraps/button';
@@ -45,7 +45,7 @@ export function OpenIssueButton({
   size = 'xs',
 }: {
   group: Group;
-  to: LocationDescriptor;
+  to: To;
   size?: 'xs' | 'sm';
 }) {
   return (

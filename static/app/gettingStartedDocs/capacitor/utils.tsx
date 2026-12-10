@@ -6,7 +6,7 @@ import type {
 } from 'sentry/components/onboarding/gettingStartedDoc/types';
 import {getFeedbackConfigOptions} from 'sentry/components/onboarding/gettingStartedDoc/utils/feedbackOnboarding';
 import {getReplayConfigOptions} from 'sentry/components/onboarding/gettingStartedDoc/utils/replayOnboarding';
-import {t, tct} from 'sentry/locale';
+import {t} from 'sentry/locale';
 
 export enum SiblingOption {
   ANGULARV14 = 'angularV14',
@@ -158,11 +158,9 @@ const angularNgModuleAlwaysProviders = `{
 export function getSetupConfiguration({
   params,
   showExtraStep,
-  showDescription,
 }: {
   params: Params;
   showExtraStep: boolean;
-  showDescription?: boolean;
 }): ContentBlock[] {
   const siblingOption = params.platformOptions.siblingOption;
 
@@ -174,16 +172,6 @@ export function getSetupConfiguration({
   });
 
   const configuration: ContentBlock[] = [];
-
-  if (showDescription) {
-    configuration.push({
-      type: 'text',
-      text: tct(
-        'You should init the Sentry capacitor SDK in your [code:main.ts] file as soon as possible during application load up, before initializing Sentry [siblingName:]',
-        {siblingName: getSiblingName(siblingOption), code: <code />}
-      ),
-    });
-  }
 
   configuration.push({
     type: 'code',

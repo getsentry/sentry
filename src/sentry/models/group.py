@@ -549,6 +549,12 @@ def _select_event_with_existing_replay(
 class GroupManager(BaseManager["Group"]):
     use_for_related_fields = True
 
+    def post_delete(self, instance: Group, **kwargs: Any) -> None:
+        # Deletion tasks depend on Group, so import after model initialization.
+        from sentry.seer.supergroups.deletion import schedule_seer_embedding_deletion
+
+        schedule_seer_embedding_deletion(instance, using=kwargs["using"])
+
     def get_queryset(self) -> BaseQuerySet[Group, Group]:
         return super().get_queryset().with_post_update_signal(True)
 
@@ -1176,18 +1182,6 @@ class Group(Model):
             start=start,
             end=end,
         )
-
-    def get_oldest_event_for_environments(
-        self, environments: Sequence[str] = ()
-    ) -> GroupEvent | None:
-        """
-        Legacy special case of `self.get_oldest_event` for environments and no date range.
-        Kept for compatability, but it's advised to use `self.get_oldest_event` directly.
-        """
-        conditions = (
-            [Condition(Column("environment"), Op.IN, environments)] if len(environments) > 0 else []
-        )
-        return self.get_oldest_event(conditions=conditions)
 
     def get_recommended_event(
         self,

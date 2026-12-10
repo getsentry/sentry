@@ -49,6 +49,7 @@ from sentry.anomaly_detection.contracts import (
     SeriesKey,
     Service,
     Signal,
+    as_minute,
 )
 from sentry.anomaly_detection.inputs.measurements import ERROR_USER, MAX_ENVIRONMENTS
 from sentry.anomaly_detection.inputs.query import (
@@ -693,11 +694,11 @@ def _collect_title_crossings(
                 str(window.lead.id),
             ),
             change_type=ChangeType.NEW_FAILURE_MODE,
-            start=first_minute,
+            start=as_minute(first_minute),
             actual=users,
             expected=threshold,
             confidence=0.9 if users >= threshold else 0.5,
-            detected_at=detected_at,
+            detected_at=as_minute(detected_at),
             peak_ratio=users / threshold,
             issue_ids=issue_ids,
         )

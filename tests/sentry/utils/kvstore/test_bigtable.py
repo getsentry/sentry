@@ -6,6 +6,7 @@ from collections.abc import Callable, Iterator
 from typing import Any
 from unittest import mock
 
+import grpc
 import pytest
 from google.api_core import exceptions
 from google.cloud.bigtable.table import Table
@@ -14,6 +15,7 @@ from google.rpc.status_pb2 import Status
 from sentry.utils.kvstore.bigtable import (
     BigtableError,
     BigtableKVStorage,
+    BigtableTransientError,
     cap_bigtable_operation_timeout,
 )
 
@@ -205,8 +207,39 @@ def test_set_raises_when_mutation_times_out() -> None:
     # The client reports a ``None`` status for rows that ran out of retry time.
     mock_table.mutate_rows.return_value = [None]
     with mock.patch.object(store, "_get_table", return_value=mock_table):
-        with cap_bigtable_operation_timeout(1.0), pytest.raises(BigtableError):
+        with cap_bigtable_operation_timeout(1.0), pytest.raises(BigtableTransientError) as e:
             store.set("some-key", b"value")
+
+    assert isinstance(e.value, BigtableError)
+    assert e.value.args == ("Timed out mutating row",)
+
+
+@pytest.mark.parametrize("code", [grpc.StatusCode.DEADLINE_EXCEEDED, grpc.StatusCode.UNAVAILABLE])
+def test_set_raises_transient_error_for_transient_status(code: grpc.StatusCode) -> None:
+    store = BigtableKVStorage("test", "test", "test")
+    mock_table = mock.Mock()
+    mock_table.direct_row.return_value.table = mock_table
+    mock_table.mutate_rows.return_value = [Status(code=code.value[0], message="try again")]
+    with mock.patch.object(store, "_get_table", return_value=mock_table):
+        with pytest.raises(BigtableTransientError) as e:
+            store.set("some-key", b"value")
+
+    assert e.value.args == (code.value[0], "try again")
+
+
+def test_set_raises_non_transient_error_for_other_status() -> None:
+    store = BigtableKVStorage("test", "test", "test")
+    mock_table = mock.Mock()
+    mock_table.direct_row.return_value.table = mock_table
+    mock_table.mutate_rows.return_value = [
+        Status(code=grpc.StatusCode.INVALID_ARGUMENT.value[0], message="mutation too large")
+    ]
+    with mock.patch.object(store, "_get_table", return_value=mock_table):
+        with pytest.raises(BigtableError) as e:
+            store.set("some-key", b"value")
+
+    assert not isinstance(e.value, BigtableTransientError)
+    assert e.value.args == (grpc.StatusCode.INVALID_ARGUMENT.value[0], "mutation too large")
 
 
 def test_delete_many_raises_when_mutation_times_out() -> None:
@@ -214,8 +247,11 @@ def test_delete_many_raises_when_mutation_times_out() -> None:
     mock_table = mock.Mock()
     mock_table.mutate_rows.return_value = [Status(code=0), None]
     with mock.patch.object(store, "_get_table", return_value=mock_table):
-        with cap_bigtable_operation_timeout(1.0), pytest.raises(BigtableError):
+        with cap_bigtable_operation_timeout(1.0), pytest.raises(BigtableError) as e:
             store.delete_many(["a", "b"])
+
+    [errors] = e.value.args
+    assert [type(error) for error in errors] == [BigtableTransientError]
 
 
 def test_nested_context_cannot_loosen_timeout() -> None:

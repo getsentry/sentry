@@ -5,7 +5,7 @@ import {ModuleName} from 'sentry/views/insights/types';
 
 import {MCPPageHeader} from './mcpPageHeader';
 
-function MCPLayout() {
+export default function MCPLayout() {
   const handle = useMatches().at(-1)?.handle as {module?: ModuleName} | undefined;
 
   return (
@@ -15,5 +15,3 @@ function MCPLayout() {
     </Fragment>
   );
 }
-
-export default MCPLayout;
