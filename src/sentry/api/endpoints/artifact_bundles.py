@@ -6,7 +6,7 @@ import sentry_sdk
 from django.db import router
 from django.db.models import Q
 from drf_spectacular.utils import OpenApiParameter, extend_schema
-from rest_framework import status
+from rest_framework import serializers, status
 from rest_framework.request import Request
 from rest_framework.response import Response
 
@@ -71,25 +71,23 @@ class _ArtifactBundleErrorResponse(TypedDict):
     error: str
 
 
-ARTIFACT_BUNDLE_QUERY_PARAM = OpenApiParameter(
-    name="query",
-    location="query",
-    required=False,
-    type=str,
-    description=(
-        "Exact release or dist name to match. A UUID also matches the bundle ID or a debug ID"
-        " in the bundle. Not a substring match."
-    ),
-)
+class ArtifactBundlesListQuerySerializer(serializers.Serializer[dict[str, object]]):
+    query = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        trim_whitespace=False,
+        help_text=(
+            "Exact release or dist name to match. A UUID also matches the bundle ID or a debug ID"
+            " in the bundle. Not a substring match."
+        ),
+    )
+    sortBy = serializers.ChoiceField(
+        choices=["date_added", "-date_added", "date_modified", "-date_modified"],
+        required=False,
+        default="-date_added",
+        help_text="Field to sort by. A leading `-` sorts in descending order.",
+    )
 
-ARTIFACT_BUNDLE_SORT_BY_PARAM = OpenApiParameter(
-    name="sortBy",
-    location="query",
-    required=False,
-    type=str,
-    enum=["date_added", "-date_added", "date_modified", "-date_modified"],
-    description="Field to sort by. A leading `-` sorts in descending order. Defaults to `-date_added`.",
-)
 
 ARTIFACT_BUNDLE_PER_PAGE_PARAM = OpenApiParameter(
     name="per_page",
@@ -99,13 +97,9 @@ ARTIFACT_BUNDLE_PER_PAGE_PARAM = OpenApiParameter(
     description="Maximum number of bundles per page, up to 100. Defaults to 10.",
 )
 
-ARTIFACT_BUNDLE_ID_PARAM = OpenApiParameter(
-    name="bundleId",
-    location="query",
-    required=True,
-    type=str,
-    description="The UUID of the artifact bundle to delete.",
-)
+
+class ArtifactBundleDeleteQuerySerializer(serializers.Serializer[dict[str, object]]):
+    bundleId = serializers.UUIDField(help_text="The UUID of the artifact bundle to delete.")
 
 
 @extend_schema(tags=["Projects"])
@@ -126,8 +120,7 @@ class ArtifactBundlesEndpoint(ProjectEndpoint, ArtifactBundlesMixin):
         parameters=[
             GlobalParams.ORG_ID_OR_SLUG,
             GlobalParams.PROJECT_ID_OR_SLUG,
-            ARTIFACT_BUNDLE_QUERY_PARAM,
-            ARTIFACT_BUNDLE_SORT_BY_PARAM,
+            ArtifactBundlesListQuerySerializer,
             ARTIFACT_BUNDLE_PER_PAGE_PARAM,
             CursorQueryParam,
         ],
@@ -151,7 +144,13 @@ class ArtifactBundlesEndpoint(ProjectEndpoint, ArtifactBundlesMixin):
 
         Returns 400 when `sortBy` isn't one of the allowed values.
         """
-        query = request.GET.get("query")
+        params = ArtifactBundlesListQuerySerializer(data=request.GET)
+        # sortBy is the only field that can fail validation.
+        if not params.is_valid():
+            raise InvalidSortByParameter
+        query = params.validated_data.get("query")
+        sort_by = params.validated_data["sortBy"]
+        assert isinstance(sort_by, str)
 
         try:
             queryset = (
@@ -199,7 +198,7 @@ class ArtifactBundlesEndpoint(ProjectEndpoint, ArtifactBundlesMixin):
         return self.paginate(
             request=request,
             queryset=queryset,
-            order_by=self.derive_order_by(sort_by=request.GET.get("sortBy", "-date_added")),
+            order_by=self.derive_order_by(sort_by=sort_by),
             paginator_cls=OffsetPaginator,
             default_per_page=10,
             on_results=lambda r: serialize(r, request.user, ArtifactBundlesSerializer()),
@@ -211,7 +210,7 @@ class ArtifactBundlesEndpoint(ProjectEndpoint, ArtifactBundlesMixin):
         parameters=[
             GlobalParams.ORG_ID_OR_SLUG,
             GlobalParams.PROJECT_ID_OR_SLUG,
-            ARTIFACT_BUNDLE_ID_PARAM,
+            ArtifactBundleDeleteQuerySerializer,
         ],
         responses={
             204: RESPONSE_NO_CONTENT,
@@ -232,9 +231,10 @@ class ArtifactBundlesEndpoint(ProjectEndpoint, ArtifactBundlesMixin):
         """
 
         project_id = project.id
-        bundle_id = request.GET.get("bundleId")
+        params = ArtifactBundleDeleteQuerySerializer(data=request.GET)
+        bundle_id = params.validated_data["bundleId"] if params.is_valid() else None
 
-        if bundle_id and self.is_valid_uuid(bundle_id):
+        if bundle_id is not None:
             error = None
 
             project_artifact_bundles_qs = ProjectArtifactBundle.objects.filter(
@@ -263,7 +263,7 @@ class ArtifactBundlesEndpoint(ProjectEndpoint, ArtifactBundlesMixin):
                 # it.
                 if len(found_project_ids) == 0:
                     with sentry_sdk.isolation_scope() as scope:
-                        scope.set_tag("bundle_id", bundle_id)
+                        scope.set_tag("bundle_id", str(bundle_id))
                         scope.set_tag("org_id", project.organization.id)
                         sentry_sdk.capture_message(
                             "An artifact bundle without project(s) has been detected."
@@ -301,4 +301,7 @@ class ArtifactBundlesEndpoint(ProjectEndpoint, ArtifactBundlesMixin):
             else:
                 return Response({"error": error}, status=404)
 
-        return Response({"error": f"Supplied an invalid bundle_id {bundle_id}"}, status=404)
+        return Response(
+            {"error": f"Supplied an invalid bundle_id {params.initial_data.get('bundleId')}"},
+            status=404,
+        )
