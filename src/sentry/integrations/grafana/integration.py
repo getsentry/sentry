@@ -235,6 +235,5 @@ class GrafanaOrgMonitoringProvider(OrgMonitoringProvider):
                 encrypted_auth_headers={"Authorization": encrypted_auth_header},
                 identity_id=None,
                 auth_method="service_account_token",
-                refreshable=False,
             )
         ]

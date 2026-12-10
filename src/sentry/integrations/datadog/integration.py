@@ -259,6 +259,5 @@ class DatadogOrgMonitoringProvider(OrgMonitoringProvider):
                 },
                 identity_id=None,
                 auth_method="api_key",
-                refreshable=False,
             )
         ]

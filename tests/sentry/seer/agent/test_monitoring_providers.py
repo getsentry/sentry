@@ -10,7 +10,7 @@ from django.utils import timezone
 from sentry.constants import ObjectStatus
 from sentry.hybridcloud.rpc.service import RpcException
 from sentry.integrations.linear.client import LINEAR_TOKEN_URL
-from sentry.integrations.types import REFRESHABLE_ORG_MONITORING_PROVIDERS
+from sentry.integrations.types import OAUTH_GRANT_ORG_MONITORING_PROVIDERS
 from sentry.models.organization import Organization
 from sentry.models.organizationmember import OrganizationMember
 from sentry.seer.agent.monitoring_providers import (
@@ -847,4 +847,4 @@ def test_oauth_grant_providers_match_control_silo_allowlist() -> None:
         key
         for key, provider_cls in org_monitoring_provider_registry.registrations.items()
         if issubclass(provider_cls, OAuthGrantOrgMonitoringProvider)
-    } == REFRESHABLE_ORG_MONITORING_PROVIDERS
+    } == OAUTH_GRANT_ORG_MONITORING_PROVIDERS

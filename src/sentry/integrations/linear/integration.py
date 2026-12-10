@@ -211,6 +211,5 @@ class LinearOrgMonitoringProvider(OAuthGrantOrgMonitoringProvider):
                 identity_id=None,
                 integration_id=integration.id,
                 auth_method="oauth",
-                refreshable=True,
             )
         ]

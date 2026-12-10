@@ -70,7 +70,7 @@ class OrgMonitoringProvider(abc.ABC):
 class OAuthGrantOrgMonitoringProvider(OrgMonitoringProvider):
     """A provider whose shared connection uses the access token of the integration's OAuth grant.
 
-    Add the provider key to `REFRESHABLE_ORG_MONITORING_PROVIDERS` too, or the control silo
+    Add the provider key to `OAUTH_GRANT_ORG_MONITORING_PROVIDERS` too, or the control silo
     returns no access token for it.
     """
 
@@ -139,8 +139,12 @@ def get_org_monitoring_connections(
                 exc_info=True,
             )
             continue
-        if result is not None:
-            connections.extend(result)
+        if result is None:
+            continue
+        for connection in result:
+            if isinstance(connection, HeaderAuthConnectionData):
+                connection.refreshable = provider.supports_refresh
+        connections.extend(result)
     return connections
 
 
