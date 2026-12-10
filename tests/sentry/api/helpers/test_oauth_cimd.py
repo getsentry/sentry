@@ -43,6 +43,13 @@ def test_rejects_invalid_client_id_urls(url: str) -> None:
         validate_client_id_url(url)
 
 
+def test_client_id_url_length_boundary() -> None:
+    prefix = "https://client.example.com/"
+    validate_client_id_url(prefix + "a" * (255 - len(prefix)))
+    with pytest.raises(CIMDError, match="Invalid client ID URL"):
+        validate_client_id_url(prefix + "a" * (256 - len(prefix)))
+
+
 def test_validates_public_client_document() -> None:
     metadata = validate_metadata(CLIENT_ID, DOCUMENT)
     assert metadata.client_id == CLIENT_ID

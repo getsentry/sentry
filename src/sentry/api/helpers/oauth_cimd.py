@@ -9,7 +9,8 @@ from sentry.exceptions import RestrictedIPAddress
 from sentry.http import safe_urlopen
 from sentry.utils import json
 
-MAX_CLIENT_ID_LENGTH = 2048
+# Match the storage limit for ApiApplication.client_id.
+MAX_CLIENT_ID_LENGTH = 255
 # Match the storage limit for ApiGrant.redirect_uri.
 MAX_REDIRECT_URI_LENGTH = 255
 MAX_DOCUMENT_SIZE = 64 * 1024
