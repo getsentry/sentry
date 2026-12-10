@@ -20,7 +20,11 @@ from sentry.issues.merge_tracking import (
     record_progress,
 )
 from sentry.issues.models.groupactionlogentry import GroupActionLogEntry
-from sentry.issues.models.issuemergeoperation import IssueMergeOperation, OperationStatus
+from sentry.issues.models.issuemergeoperation import (
+    IssueMergeOperation,
+    OperationFailureReason,
+    OperationStatus,
+)
 from sentry.killswitches import killswitch_matches_context
 from sentry.models.group import Group
 from sentry.seer.similarity.utils import project_uses_seer_similarity
@@ -165,6 +169,7 @@ def merge_groups(
                     project_id,
                     operation_id,
                     status=OperationStatus.NEEDS_ATTENTION,
+                    failure_reason=OperationFailureReason.DESTINATION_MISSING,
                 )
         return False
 
@@ -181,6 +186,7 @@ def merge_groups(
             new_group.project_id,
             operation_id,
             status=OperationStatus.NEEDS_ATTENTION,
+            failure_reason=OperationFailureReason.LEGACY_KILLSWITCH,
             historical_cutoff=cutoff,
         )
         return False

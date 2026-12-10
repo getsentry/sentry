@@ -5,7 +5,7 @@ from uuid import uuid4
 import pytest
 from snuba_sdk import Column, Condition, Function, Op
 
-from sentry.issues.models.issuemergeoperation import OperationStatus
+from sentry.issues.models.issuemergeoperation import OperationFailureReason, OperationStatus
 from sentry.models.grouphash import GroupHash
 from sentry.tasks.maintain_issue_merge_and_unmerge_operations import (
     advance_if_events_moved,
@@ -51,6 +51,7 @@ class MergeCompletionTest(TestCase, SnubaTestCase):
             poll_issue_merge_operation("merge", merge.id, merge.project_id)
         merge.refresh_from_db()
         assert merge.status == OperationStatus.WAITING_FOR_SNUBA
+        assert merge.failure_reason is None
 
         with self.options({"issues.merge-completion.poll-batch-size": 1}), self.tasks():
             maintain_issue_merge_and_unmerge_operations()
@@ -258,6 +259,7 @@ class MergeCompletionTest(TestCase, SnubaTestCase):
             poll_issue_merge_operation("unmerge", operation.id, operation.project_id)
         operation.refresh_from_db()
         assert operation.status == OperationStatus.NEEDS_ATTENTION
+        assert operation.failure_reason == OperationFailureReason.SNUBA_TIMEOUT
 
     def test_unmerge_uses_received_time_for_the_cutoff(self) -> None:
         with freeze_time(before_now(days=1)):

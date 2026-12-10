@@ -14,6 +14,7 @@ from sentry.issues.action_log import ActionSource, action_context_scope
 from sentry.issues.merge_logging import log_operation
 from sentry.issues.models.issuemergeoperation import (
     IssueUnmergeOperation,
+    OperationFailureReason,
     OperationStatus,
     StaleOperationBatch,
     release_claim,
@@ -137,7 +138,7 @@ def run_unmerge_operation(
             return
     if paused:
         # Keep the hashes locked and the cursor intact for the next worker.
-        if release_claim(operation, token, OperationStatus.QUEUED):
+        if release_claim(operation, token):
             log_operation(operation, "issue_unmerge.paused", reason="project_killswitch")
         return
     log_operation(operation, "issue_unmerge.worker_started", stage="move")
@@ -147,12 +148,12 @@ def run_unmerge_operation(
         except StaleOperationBatch:
             return
         except (Group.DoesNotExist, UnmergeHashesUnavailable) as exc:
-            if release_claim(operation, token, OperationStatus.NEEDS_ATTENTION):
-                reason = (
-                    "hashes_unavailable"
-                    if isinstance(exc, UnmergeHashesUnavailable)
-                    else "group_missing"
-                )
+            reason = (
+                OperationFailureReason.HASHES_UNAVAILABLE
+                if isinstance(exc, UnmergeHashesUnavailable)
+                else OperationFailureReason.GROUP_MISSING
+            )
+            if release_claim(operation, token, failure_reason=reason):
                 log_operation(
                     operation, "issue_unmerge.needs_attention", level=logging.WARNING, reason=reason
                 )
@@ -197,7 +198,10 @@ def apply_unmerge_batch(operation: IssueUnmergeOperation, token: UUID) -> bool:
                     state=GroupHash.State.LOCKED_IN_MIGRATION,
                 ).update(state=GroupHash.State.UNLOCKED)
                 locked.update(
-                    status=OperationStatus.NEEDS_ATTENTION, worker_token=None, lease_expires_at=None
+                    status=OperationStatus.NEEDS_ATTENTION,
+                    failure_reason=OperationFailureReason.DESTINATION_MISSING,
+                    worker_token=None,
+                    lease_expires_at=None,
                 )
                 log_operation(
                     operation,
@@ -225,12 +229,14 @@ def apply_unmerge_batch(operation: IssueUnmergeOperation, token: UUID) -> bool:
     caches = get_caches()
     if creating_destination:
         if not events:
-            if release_claim(operation, token, OperationStatus.NEEDS_ATTENTION):
+            if release_claim(
+                operation, token, failure_reason=OperationFailureReason.NO_MATCHING_EVENTS
+            ):
                 log_operation(
                     operation,
                     "issue_unmerge.needs_attention",
                     level=logging.WARNING,
-                    reason="no_matching_events",
+                    reason=OperationFailureReason.NO_MATCHING_EVENTS,
                 )
             return False
         if not events[0].data:
@@ -302,7 +308,10 @@ def apply_unmerge_batch(operation: IssueUnmergeOperation, token: UUID) -> bool:
         unlock_hashes(project_id, hashes)
         if not state:
             locked.update(
-                status=OperationStatus.NEEDS_ATTENTION, worker_token=None, lease_expires_at=None
+                status=OperationStatus.NEEDS_ATTENTION,
+                failure_reason=OperationFailureReason.EVENTSTREAM_STATE_MISSING,
+                worker_token=None,
+                lease_expires_at=None,
             )
             log_operation(
                 operation,

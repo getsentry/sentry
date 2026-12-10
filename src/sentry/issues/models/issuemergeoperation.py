@@ -28,6 +28,22 @@ class OperationStatus(models.TextChoices):
     NEEDS_ATTENTION = "needs_attention"
 
 
+class OperationFailureReason(models.TextChoices):
+    MOVE_RETRIES_EXHAUSTED = "move_retries_exhausted"
+    SOURCE_REFRESH_RETRIES_EXHAUSTED = "source_refresh_retries_exhausted"
+    SNUBA_TIMEOUT = "snuba_timeout"
+    GROUP_MISSING = "group_missing"
+    HASHES_UNAVAILABLE = "hashes_unavailable"
+    DESTINATION_MISSING = "destination_missing"
+    NO_MATCHING_EVENTS = "no_matching_events"
+    HISTORICAL_MOVE_UNSUPPORTED = "historical_move_unsupported"
+    EVENTSTREAM_STATE_MISSING = "eventstream_state_missing"
+    REFRESH_SOURCE_MISSING = "refresh_source_missing"
+    SOURCE_MISSING = "source_missing"
+    LEGACY_KILLSWITCH = "legacy_killswitch"
+    HISTORICAL_CUTOFF_MISSING = "historical_cutoff_missing"
+
+
 REFRESH_READY_TO_CLAIM = Q(status=OperationStatus.REFRESHING_SOURCE) & (
     Q(lease_expires_at__isnull=True) | Q(lease_expires_at__lte=Now())
 )
@@ -57,6 +73,8 @@ class BaseIssueOperation(DefaultFieldsModel):
     status = models.CharField(
         max_length=32, choices=OperationStatus, default=OperationStatus.QUEUED
     )
+    # An explicit retry must clear the reason when it moves the operation out of NEEDS_ATTENTION.
+    failure_reason = models.CharField(max_length=64, choices=OperationFailureReason, null=True)
     worker_token = models.UUIDField(null=True)
     lease_expires_at = models.DateTimeField(null=True, db_index=True)
     retries_without_progress = models.PositiveIntegerField(default=0)
@@ -229,9 +247,12 @@ class IssueUnmergeOperation(BaseIssueOperation):
 
 
 def release_claim(
-    operation: IssueMergeOperation | IssueUnmergeOperation, token: UUID, status: OperationStatus
+    operation: IssueMergeOperation | IssueUnmergeOperation,
+    token: UUID,
+    *,
+    failure_reason: OperationFailureReason | None = None,
 ) -> bool:
-    """Return whether this worker released its claim."""
+    """Requeue a paused move, or mark it as needing attention with the supplied reason."""
     owned = type(operation).objects.filter(
         project_id=operation.project_id,
         id=operation.id,
@@ -239,14 +260,21 @@ def release_claim(
         worker_token=token,
     )
     # Pausing just gives up ownership. A failure must still apply to the current batch.
-    if status != OperationStatus.QUEUED:
+    if failure_reason is None:
+        status = OperationStatus.QUEUED
+    else:
+        status = OperationStatus.NEEDS_ATTENTION
         owned = owned.filter(
             lease_expires_at__gt=Now(),
             batch_cursor=operation.batch_cursor,
             destination_group_id=operation.destination_group_id,
         )
     updated = owned.update(
-        status=status, worker_token=None, lease_expires_at=None, date_updated=Now()
+        status=status,
+        failure_reason=failure_reason,
+        worker_token=None,
+        lease_expires_at=None,
+        date_updated=Now(),
     )
     return updated == 1
 

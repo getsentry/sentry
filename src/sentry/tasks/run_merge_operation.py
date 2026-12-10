@@ -13,6 +13,7 @@ from sentry.issues.merge_logging import log_operation
 from sentry.issues.merge_tracking import get_merge_samples
 from sentry.issues.models.issuemergeoperation import (
     IssueMergeOperation,
+    OperationFailureReason,
     OperationStatus,
     StaleOperationBatch,
     release_claim,
@@ -59,9 +60,7 @@ def run_merge_operation(
     if operation is None:
         return True
     if killswitch_matches_context("merge.killswitch-projects", {"project_id": project_id}):
-        if worker_token is None or release_claim(
-            operation, UUID(worker_token), OperationStatus.QUEUED
-        ):
+        if worker_token is None or release_claim(operation, UUID(worker_token)):
             log_operation(operation, "issue_merge.paused", reason="project_killswitch")
         return True
 
@@ -84,13 +83,15 @@ def run_merge_operation(
     except StaleOperationBatch:
         return True
     except Group.DoesNotExist:
-        marked_failed = release_claim(operation, token, OperationStatus.NEEDS_ATTENTION)
+        marked_failed = release_claim(
+            operation, token, failure_reason=OperationFailureReason.GROUP_MISSING
+        )
         if marked_failed:
             log_operation(
                 operation,
                 "issue_merge.needs_attention",
                 level=logging.WARNING,
-                reason="group_missing",
+                reason=OperationFailureReason.GROUP_MISSING,
             )
         return not marked_failed
     run_merge_operation.delay(project_id, operation_id, str(token))
@@ -123,14 +124,15 @@ def send_end_merge(operation: IssueMergeOperation, token: UUID) -> bool:
     if eventstream.backend.end_merge(state, cutoff=cutoff) is None:
         # This backend does not issue a historical move.
         marked_failed = operation.update_if_waiting_for_snuba(
-            status=OperationStatus.NEEDS_ATTENTION
+            status=OperationStatus.NEEDS_ATTENTION,
+            failure_reason=OperationFailureReason.HISTORICAL_MOVE_UNSUPPORTED,
         )
         if marked_failed:
             log_operation(
                 operation,
                 "issue_merge.needs_attention",
                 level=logging.WARNING,
-                reason="historical_move_unsupported",
+                reason=OperationFailureReason.HISTORICAL_MOVE_UNSUPPORTED,
             )
         return not marked_failed
     return True

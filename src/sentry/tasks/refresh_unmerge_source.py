@@ -11,6 +11,7 @@ from sentry.db.models.fields.bounded import BoundedPositiveIntegerField
 from sentry.issues.merge_logging import log_operation
 from sentry.issues.models.issuemergeoperation import (
     IssueUnmergeOperation,
+    OperationFailureReason,
     OperationStatus,
 )
 from sentry.killswitches import killswitch_matches_context
@@ -69,6 +70,7 @@ def refresh_unmerge_source_group_records(project_id: int, operation_id: int) -> 
     if source_group is None:
         if owned.update(
             status=OperationStatus.NEEDS_ATTENTION,
+            failure_reason=OperationFailureReason.REFRESH_SOURCE_MISSING,
             worker_token=None,
             lease_expires_at=None,
             date_updated=Now(),
@@ -77,7 +79,7 @@ def refresh_unmerge_source_group_records(project_id: int, operation_id: int) -> 
                 operation,
                 "issue_unmerge.needs_attention",
                 level=logging.WARNING,
-                reason="refresh_source_missing",
+                reason=OperationFailureReason.REFRESH_SOURCE_MISSING,
             )
         return
     org_id = source_group.project.organization_id

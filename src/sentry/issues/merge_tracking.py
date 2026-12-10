@@ -11,6 +11,7 @@ from sentry.issues.merge_logging import log_operation
 from sentry.issues.models.issuemergeoperation import (
     IssueMergeOperation,
     IssueUnmergeOperation,
+    OperationFailureReason,
     OperationStatus,
 )
 from sentry.models.group import Group, bulk_get_latest_event_samples
@@ -110,7 +111,13 @@ def record_local_move_completion(
     Without it, the operation needs attention.
     """
     if cutoff is None:
-        record_progress(model, project_id, operation_id, status=OperationStatus.NEEDS_ATTENTION)
+        record_progress(
+            model,
+            project_id,
+            operation_id,
+            status=OperationStatus.NEEDS_ATTENTION,
+            failure_reason=OperationFailureReason.HISTORICAL_CUTOFF_MISSING,
+        )
     else:
         record_progress(
             model,
