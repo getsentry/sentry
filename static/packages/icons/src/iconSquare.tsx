@@ -1,6 +1,7 @@
 import type {SVGIconProps} from './svgIcon';
 import {SvgIcon} from './svgIcon';
 
+/** @tmpUnused */
 export function IconSquare(props: SVGIconProps) {
   return (
     <SvgIcon {...props}>
