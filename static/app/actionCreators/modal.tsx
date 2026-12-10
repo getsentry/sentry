@@ -28,9 +28,7 @@ import type {MissingMember, Organization, OrgRole} from 'sentry/types/organizati
 import type {Project} from 'sentry/types/project';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import type {AddToDashboardModalProps} from 'sentry/views/dashboards/modals/addToDashboardModal';
-import type {DashboardWidgetQuerySelectorModalOptions} from 'sentry/views/dashboards/modals/dashboardWidgetQuerySelectorModal';
 import type {DataWidgetViewerModalOptions} from 'sentry/views/dashboards/modals/dataWidgetViewerModal';
-import type {ImportDashboardFromFileModalProps} from 'sentry/views/dashboards/modals/importDashboardFromFileModal';
 import {DisplayType} from 'sentry/views/dashboards/types';
 import type {AttributeBreakdownViewerModalOptions} from 'sentry/views/explore/components/attributeBreakdowns/attributeBreakdownViewerModal';
 
@@ -240,18 +238,6 @@ export async function openAddToDashboardModal(options: AddToDashboardModalProps)
   });
 }
 
-export async function openImportDashboardFromFileModal(
-  options: ImportDashboardFromFileModalProps
-) {
-  const {ImportDashboardFromFileModal: Modal, modalCss} =
-    await import('sentry/views/dashboards/modals/importDashboardFromFileModal');
-
-  openModal(deps => <Modal {...deps} {...options} />, {
-    closeEvents: 'escape-key',
-    modalCss,
-  });
-}
-
 export async function openReprocessEventModal(options: ReprocessEventModalOptions) {
   const {ReprocessingEventModal} =
     await import('sentry/components/modals/reprocessEventModal');
@@ -273,18 +259,6 @@ export async function demoEndModal(options: DemoEndModalOptions) {
     await import('sentry/components/modals/demoEndModal');
 
   openModal(deps => <Modal {...deps} {...options} />, {modalCss});
-}
-
-export async function openDashboardWidgetQuerySelectorModal(
-  options: DashboardWidgetQuerySelectorModalOptions
-) {
-  const {DashboardWidgetQuerySelectorModal: Modal, modalCss} =
-    await import('sentry/views/dashboards/modals/dashboardWidgetQuerySelectorModal');
-
-  openModal(deps => <Modal {...deps} {...options} />, {
-    closeEvents: 'escape-key',
-    modalCss,
-  });
 }
 
 export async function openWidgetViewerModal({

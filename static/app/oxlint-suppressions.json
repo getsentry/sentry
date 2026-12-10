@@ -1442,20 +1442,16 @@
   "views/dashboards/globalFilter/numericFilterSelectorTrigger.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
+  "views/dashboards/manage/importDashboardFromFileModal.tsx": {
+    "@sentry/scraps/no-raw-values": {"count": 1},
+    "@sentry/scraps/prefer-primitives": {"count": 2}
+  },
   "views/dashboards/manage/index.tsx": {"@sentry/scraps/prefer-primitives": {"count": 1}},
   "views/dashboards/modals/addToDashboardModal.tsx": {
     "@sentry/scraps/no-raw-values": {"count": 1}
   },
-  "views/dashboards/modals/dashboardWidgetQuerySelectorModal.tsx": {
-    "@sentry/scraps/no-raw-values": {"count": 2},
-    "@sentry/scraps/prefer-primitives": {"count": 4}
-  },
   "views/dashboards/modals/dataWidgetViewerModal.tsx": {
     "@sentry/prefer-nuqs": {"count": 4},
-    "@sentry/scraps/prefer-primitives": {"count": 2}
-  },
-  "views/dashboards/modals/importDashboardFromFileModal.tsx": {
-    "@sentry/scraps/no-raw-values": {"count": 1},
     "@sentry/scraps/prefer-primitives": {"count": 2}
   },
   "views/dashboards/releasesSelectControl.spec.tsx": {
@@ -1530,6 +1526,10 @@
   "views/dashboards/widgetCard/chart.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 1},
     "@sentry/scraps/prefer-primitives": {"count": 2}
+  },
+  "views/dashboards/widgetCard/dashboardWidgetQuerySelectorModal.tsx": {
+    "@sentry/scraps/no-raw-values": {"count": 2},
+    "@sentry/scraps/prefer-primitives": {"count": 4}
   },
   "views/dashboards/widgetCard/toolbar.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 2}

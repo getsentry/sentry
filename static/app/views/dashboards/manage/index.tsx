@@ -9,10 +9,10 @@ import {Button} from '@sentry/scraps/button';
 import {CompactSelect} from '@sentry/scraps/compactSelect';
 import {DropdownMenu} from '@sentry/scraps/dropdownMenu';
 import {Flex, Grid, Stack} from '@sentry/scraps/layout';
+import {openModal} from '@sentry/scraps/modal';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Pagination} from '@sentry/scraps/pagination';
 
-import {openImportDashboardFromFileModal} from 'sentry/actionCreators/modal';
 import {Feature} from 'sentry/components/acl/feature';
 import {DocumentationHint} from 'sentry/components/documentationHint';
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
@@ -48,6 +48,7 @@ import {useAutoOpenSeerExplorer} from 'sentry/views/seerExplorer/hooks/useAutoOp
 
 import {getIsOnlyPrebuilt} from './utils/getIsOnlyPrebuilt';
 import {DashboardTable} from './dashboardTable';
+import {ImportDashboardFromFileModal, modalCss} from './importDashboardFromFileModal';
 import {DASHBOARD_TABLE_NUM_ROWS, DEFAULT_SORT} from './settings';
 
 function getSortOptions({isOnlyPrebuilt}: {isOnlyPrebuilt: boolean}) {
@@ -359,7 +360,17 @@ export default function ManageDashboards() {
                 <Feature features="dashboards-import">
                   <Button
                     onClick={() => {
-                      openImportDashboardFromFileModal({organization, api, location});
+                      openModal(
+                        props => (
+                          <ImportDashboardFromFileModal
+                            {...props}
+                            organization={organization}
+                            api={api}
+                            location={location}
+                          />
+                        ),
+                        {closeEvents: 'escape-key', modalCss}
+                      );
                     }}
                     variant="primary"
                     icon={<IconAdd />}
