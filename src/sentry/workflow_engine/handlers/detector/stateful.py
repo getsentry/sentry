@@ -200,8 +200,10 @@ class DetectorStateManager:
         return key
 
     def commit_state_updates(self) -> None:
-        self._bulk_commit_detector_state()
+        # Write Redis first. If Redis fails after the new priority is saved, the
+        # transition's occurrence is never sent and later packets see no change.
         self._bulk_commit_redis_state()
+        self._bulk_commit_detector_state()
 
     def _bulk_commit_dedupe_values(self, pipeline: Any) -> None:
         for group_key, dedupe_value in self.dedupe_updates.items():

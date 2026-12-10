@@ -4,6 +4,7 @@ from typing import Any
 
 import pytest
 from django.utils import timezone
+from redis.exceptions import ReadOnlyError
 
 from sentry.issues.issue_occurrence import IssueOccurrence
 from sentry.issues.status_change_message import StatusChangeMessage
@@ -188,6 +189,23 @@ class TestStatefulDetectorHandlerEvaluate(StatefulDetectorTestCase):
             Level.LOW: 2,
             Level.OK: None,
         }
+
+    def test_detector_triggers_after_a_failed_redis_commit(self) -> None:
+        self.handler._evaluate(self.packet(1, Level.HIGH))
+
+        with mock.patch.object(
+            self.handler.state_manager,
+            "_bulk_commit_redis_state",
+            side_effect=ReadOnlyError("You can't write against a read only replica."),
+        ):
+            with pytest.raises(ReadOnlyError):
+                self.handler._evaluate(self.packet(2, Level.HIGH))
+
+        assert self.state(self.handler).status == Level.OK
+
+        result = self.handler._evaluate(self.packet(3, Level.HIGH))
+        assert result[None].priority == Level.HIGH
+        assert isinstance(result[None].result, IssueOccurrence)
 
     def test_detector_high_evaluation_increments_all_counters(self) -> None:
         self.handler._evaluate(self.packet(1, Level.HIGH))
