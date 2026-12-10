@@ -22,7 +22,6 @@ from sentry.api.negotiation import PassthroughContentNegotiation
 from sentry.auth.exceptions import IdentityNotValid
 from sentry.constants import ObjectStatus
 from sentry.integrations.base import IntegrationInstallation
-from sentry.integrations.github.constants import RATE_LIMITED_MESSAGE
 from sentry.integrations.models import Integration
 from sentry.integrations.models.organization_integration import OrganizationIntegration
 from sentry.integrations.utils.metrics import IntegrationProxyEvent, IntegrationProxyEventType
@@ -115,7 +114,8 @@ def _is_refused_authorization(exc: Exception) -> bool:
     """
     if isinstance(exc, IdentityNotValid):
         return True
-    return isinstance(exc, ApiForbiddenError) and RATE_LIMITED_MESSAGE not in str(exc)
+    # Providers also answer rate limits with a 403, which aren't the owner's to fix.
+    return isinstance(exc, ApiForbiddenError) and "rate limit" not in str(exc).lower()
 
 
 class IntegrationProxyRequestValidationContext(TypedDict):
