@@ -170,6 +170,17 @@ class IndexerBatch:
             raise
 
         assert parsed_payload.get("name", None) is not None
+        # \x00 is valid in JSON but not in Postgres text; sanitize at parse time so
+        # extraction, the DB and reconstruct_messages all see the same clean string.
+        parsed_payload["name"] = parsed_payload["name"].replace("\x00", "")
+        raw_tags = parsed_payload.get("tags")
+        if raw_tags:
+            parsed_payload["tags"] = {
+                key.replace("\x00", ""): (
+                    value.replace("\x00", "") if isinstance(value, str) else value
+                )
+                for key, value in raw_tags.items()
+            }
         parsed_payload["use_case_id"] = use_case_id = extract_use_case_id(parsed_payload["name"])
 
         try:

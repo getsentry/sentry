@@ -236,6 +236,39 @@ def test_extract_strings() -> None:
 
 
 @pytest.mark.django_db
+def test_extract_strings_strips_nul_bytes() -> None:
+    """
+    Postgres text cannot store NUL bytes: a poisoned metric name or tag value
+    would make every string indexer insert fail and crash-loop the consumer.
+    Strings must be sanitized at parse time.
+    """
+    poisoned_payload = {
+        **counter_payload,
+        "name": "c:sessions/sess\x00ion@none",
+        "tags": {"environ\x00ment": "product\x00ion"},
+    }
+    outer_message = _construct_outer_message([(poisoned_payload, counter_headers)])
+    batch = IndexerBatch(
+        outer_message,
+        tags_validator=ReleaseHealthTagsValidator().is_allowed,
+        schema_validator=MetricsSchemaValidator(
+            INGEST_CODEC, RELEASE_HEALTH_SCHEMA_VALIDATION_RULES_OPTION_NAME
+        ).validate,
+    )
+
+    assert batch.extract_strings() == {
+        UseCaseID.SESSIONS: {
+            1: {
+                "c:sessions/session@none",
+                "environment",
+                "production",
+            }
+        }
+    }
+    assert not batch.invalid_msg_meta
+
+
+@pytest.mark.django_db
 @override_settings(SENTRY_METRICS_INDEXER_DEBUG_LOG_SAMPLE_RATE=1.0)
 def test_all_resolved(caplog: pytest.LogCaptureFixture) -> None:
     outer_message = _construct_outer_message(
