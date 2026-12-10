@@ -234,14 +234,13 @@ def apply_unmerge_batch(operation: IssueUnmergeOperation, token: UUID) -> bool:
                 )
             return False
         if not events[0].data:
-            if release_claim(operation, token, OperationStatus.NEEDS_ATTENTION):
-                log_operation(
-                    operation,
-                    "issue_unmerge.needs_attention",
-                    level=logging.WARNING,
-                    reason="destination_event_payload_missing",
-                    event_id=events[0].event_id,
-                )
+            # No destination or hash locks exist yet. When this lease expires,
+            # maintenance can retry the initial lookup with its usual retry limit.
+            log_operation(
+                operation,
+                "issue_unmerge.destination_event_payload_missing",
+                event_id=events[0].event_id,
+            )
             return False
         fields = get_group_creation_attributes(caches, source, events)
         # The first batch will count this event after the destination commits.
