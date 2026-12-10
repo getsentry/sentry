@@ -226,7 +226,7 @@ export function AggregatesTab({traceMetric, isMetricOptionsEmpty}: AggregatesTab
   );
 
   return (
-    <AggregatesSimpleTable header={header} style={tableStyle}>
+    <StyledSimpleTable header={header} style={tableStyle}>
       {isPending && (
         <LoadingMaskRow>
           <TransparentLoadingMask />
@@ -290,14 +290,9 @@ export function AggregatesTab({traceMetric, isMetricOptionsEmpty}: AggregatesTab
           />
         </Table.Empty>
       )}
-    </AggregatesSimpleTable>
+    </StyledSimpleTable>
   );
 }
-
-const AggregatesSimpleTable = styled(StyledSimpleTable)`
-  overflow-x: auto;
-  overflow-y: hidden;
-`;
 
 const AggregatesStyledHeader = styled(StyledSimpleTableHeader)`
   z-index: 2;

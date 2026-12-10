@@ -18,6 +18,8 @@ export const StyledSimpleTable = styled(Table)`
   height: 100%;
   min-height: 0;
   grid-template-rows: auto minmax(0, 1fr);
+  overflow-x: auto;
+  overflow-y: hidden;
 
   > tbody {
     overflow-x: hidden;
