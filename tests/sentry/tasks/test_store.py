@@ -25,8 +25,12 @@ from sentry.services.eventstore.processing import (
     transaction_processing_store,
 )
 from sentry.tasks.store import (
+    ERROR_PERSIST_RETRY_DISABLED_OPTION,
+    ERROR_PERSIST_RETRY_ROLLOUT_OPTION,
     PERSIST_RETRY_NODESTORE_TIMEOUT_SECONDS,
     SAVE_EVENT_NODESTORE_TIMEOUT_SECONDS,
+    TRANSACTION_PERSIST_RETRY_DISABLED_OPTION,
+    TRANSACTION_PERSIST_RETRY_ROLLOUT_OPTION,
     is_process_disabled,
     preprocess_event,
     process_event,
@@ -675,7 +679,7 @@ def _task_state(retries_remaining: bool) -> CurrentTaskState:
 
 
 @django_db_all
-@override_options({"store.save-event-error.persist-retry.rollout": 1.0})
+@override_options({ERROR_PERSIST_RETRY_ROLLOUT_OPTION: 1.0})
 @mock.patch("sentry.event_manager.eventstream.backend.insert")
 def test_save_event_retries_transient_nodestore_failure(
     mock_insert: MagicMock, default_project: Project
@@ -704,7 +708,7 @@ def test_save_event_retries_transient_nodestore_failure(
 
 
 @django_db_all
-@override_options({"store.save-event-error.persist-retry.rollout": 1.0})
+@override_options({ERROR_PERSIST_RETRY_ROLLOUT_OPTION: 1.0})
 @mock.patch("sentry.event_manager.eventstream.backend.insert")
 def test_retry_persist_error_event_follows_merged_group(
     mock_insert: MagicMock, default_project: Project
@@ -730,7 +734,7 @@ def test_retry_persist_error_event_follows_merged_group(
 
 
 @django_db_all
-@override_options({"store.save-event-error.persist-retry.rollout": 1.0})
+@override_options({ERROR_PERSIST_RETRY_ROLLOUT_OPTION: 1.0})
 @mock.patch("sentry.event_manager.eventstream.backend.insert")
 def test_retry_persist_error_event_drops_event_of_deleted_group(
     mock_insert: MagicMock, default_project: Project
@@ -753,7 +757,7 @@ def test_retry_persist_error_event_drops_event_of_deleted_group(
 
 
 @django_db_all
-@override_options({"store.save-event-error.persist-retry.rollout": 1.0})
+@override_options({ERROR_PERSIST_RETRY_ROLLOUT_OPTION: 1.0})
 @mock.patch("sentry.tasks.store.metrics.incr")
 @mock.patch("sentry.event_manager.eventstream.backend.insert")
 def test_retry_persist_error_event_drops_queued_event_when_killswitched(
@@ -766,7 +770,7 @@ def test_retry_persist_error_event_drops_queued_event_when_killswitched(
             save_event(cache_key=cache_key, start_time=time())
 
         # The killswitch is set after the retry was queued.
-        with override_options({"store.save-event-error.persist-retry.disabled": True}):
+        with override_options({ERROR_PERSIST_RETRY_DISABLED_OPTION: True}):
             burst()
 
     mock_insert.assert_not_called()
@@ -780,7 +784,7 @@ def test_retry_persist_error_event_drops_queued_event_when_killswitched(
 
 
 @django_db_all
-@override_options({"store.save-event-error.persist-retry.rollout": 1.0})
+@override_options({ERROR_PERSIST_RETRY_ROLLOUT_OPTION: 1.0})
 @mock.patch("sentry.tasks.store.current_task")
 @mock.patch("sentry.event_manager.eventstream.backend.insert")
 def test_retry_persist_error_event_retries_until_attempts_run_out(
@@ -824,7 +828,7 @@ def test_retry_persist_error_event_retries_until_attempts_run_out(
 
 
 @django_db_all
-@override_options({"store.save-event-error.persist-retry.rollout": 0.0})
+@override_options({ERROR_PERSIST_RETRY_ROLLOUT_OPTION: 0.0})
 @mock.patch("sentry.tasks.store.metrics.incr")
 def test_save_event_raises_nodestore_failure_outside_retry_rollout(
     mock_incr: MagicMock, default_project: Project
@@ -875,7 +879,7 @@ def _save_transaction(cache_key: str, project: Project) -> None:
 
 
 @django_db_all
-@override_options({"store.save-event-transaction.persist-retry.rollout": 1.0})
+@override_options({TRANSACTION_PERSIST_RETRY_ROLLOUT_OPTION: 1.0})
 @mock.patch("sentry.event_manager.eventstream.backend.insert")
 def test_save_event_transaction_retries_transient_nodestore_failure(
     mock_insert: MagicMock, default_project: Project
@@ -898,7 +902,7 @@ def test_save_event_transaction_retries_transient_nodestore_failure(
 
 
 @django_db_all
-@override_options({"store.save-event-transaction.persist-retry.rollout": 1.0})
+@override_options({TRANSACTION_PERSIST_RETRY_ROLLOUT_OPTION: 1.0})
 @mock.patch("sentry.tasks.store.metrics.incr")
 @mock.patch("sentry.event_manager.eventstream.backend.insert")
 def test_retry_persist_transaction_event_drops_queued_transaction_when_killswitched(
@@ -911,7 +915,7 @@ def test_retry_persist_transaction_event_drops_queued_transaction_when_killswitc
             _save_transaction(cache_key, default_project)
 
         # The killswitch is set after the retry was queued.
-        with override_options({"store.save-event-transaction.persist-retry.disabled": True}):
+        with override_options({TRANSACTION_PERSIST_RETRY_DISABLED_OPTION: True}):
             burst()
 
     mock_insert.assert_not_called()
@@ -924,7 +928,7 @@ def test_retry_persist_transaction_event_drops_queued_transaction_when_killswitc
 
 
 @django_db_all
-@override_options({"store.save-event-transaction.persist-retry.rollout": 1.0})
+@override_options({TRANSACTION_PERSIST_RETRY_ROLLOUT_OPTION: 1.0})
 @mock.patch("sentry.tasks.store.current_task")
 @mock.patch("sentry.event_manager.eventstream.backend.insert")
 def test_retry_persist_transaction_event_retries_until_attempts_run_out(
@@ -967,7 +971,7 @@ def test_retry_persist_transaction_event_retries_until_attempts_run_out(
 
 
 @django_db_all
-@override_options({"store.save-event-transaction.persist-retry.rollout": 0.0})
+@override_options({TRANSACTION_PERSIST_RETRY_ROLLOUT_OPTION: 0.0})
 @mock.patch("sentry.tasks.store.metrics.incr")
 def test_save_event_transaction_raises_nodestore_failure_outside_retry_rollout(
     mock_incr: MagicMock, default_project: Project

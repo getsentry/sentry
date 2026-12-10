@@ -3146,7 +3146,9 @@ def _persist_transaction_events(
     except BigtableTransientError:
         if persist_failure is not None:
             # Only `EventManager.save` passes `persist_failure`, and it saves one
-            # transaction at a time.
+            # transaction at a time, so `jobs[0]` is that transaction's job: the dict the
+            # preparation steps filled in, with its event, finalized payload, key, category
+            # and timestamps. The retry state copies what the retry needs out of it.
             persist_failure.state = _transaction_persist_retry_state(
                 jobs[0], skip_send_first_transaction
             )
