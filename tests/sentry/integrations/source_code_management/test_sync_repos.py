@@ -1977,6 +1977,16 @@ class GitHubIsBrokenIntegrationErrorTestCase(IntegrationTestCase):
         )
         assert self.installation.is_broken_integration_error(exc) == "installation_not_found"
 
+    def test_proxied_token_mint_not_found_returns_installation_not_found(
+        self, _: MagicMock
+    ) -> None:
+        exc = ProxiedApiAuthorizationError(
+            "Unable to authorize the request to host: api.github.com (via integration proxy)",
+            url="https://api.github.com/repos/org/repo/contents/README.md",
+            provider_status=404,
+        )
+        assert self.installation.is_broken_integration_error(exc) == "installation_not_found"
+
     def test_other_not_found_not_terminal(self, _: MagicMock) -> None:
         exc = ApiError(
             '{"message":"Not Found"}',
@@ -2043,6 +2053,22 @@ class GHEIsBrokenIntegrationErrorTestCase(TestCase):
             url="https://35.232.149.196/api/v3/app/installations/99999/access_tokens",
         )
         assert self.installation.is_broken_integration_error(exc) == "configuration_error"
+
+    def test_proxied_token_mint_method_not_allowed_returns_configuration_error(self) -> None:
+        exc = ProxiedApiAuthorizationError(
+            "Unable to authorize the request to host: 35.232.149.196 (via integration proxy)",
+            url="https://35.232.149.196/api/v3/repos/org/repo/contents/README.md",
+            provider_status=405,
+        )
+        assert self.installation.is_broken_integration_error(exc) == "configuration_error"
+
+    def test_proxied_token_mint_unprocessable_returns_authorization_failed(self) -> None:
+        exc = ProxiedApiAuthorizationError(
+            "Unable to authorize the request to host: 35.232.149.196 (via integration proxy)",
+            url="https://35.232.149.196/api/v3/repos/org/repo/contents/README.md",
+            provider_status=422,
+        )
+        assert self.installation.is_broken_integration_error(exc) == "authorization_failed"
 
     def test_html_login_page_returns_unsupported_response(self) -> None:
         exc = ValueError('Not a valid response type: <!doctype html><html lang="en-US">')

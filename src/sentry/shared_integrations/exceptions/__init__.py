@@ -10,7 +10,7 @@ from requests import Response
 from requests.adapters import RetryError
 from requests.exceptions import RequestException
 
-from sentry.silo.util import PROXY_ERROR_HEADER, ProxyErrorType
+from sentry.silo.util import PROXY_ERROR_HEADER, PROXY_PROVIDER_STATUS_HEADER, ProxyErrorType
 from sentry.utils import json
 
 __all__ = (
@@ -96,9 +96,11 @@ class ApiError(Exception):
                 f"Timed out attempting to reach host: {host} (via integration proxy)", url=url
             )
         elif proxy_error == ProxyErrorType.AUTHORIZATION_FAILED:
+            provider_status = response.headers.get(PROXY_PROVIDER_STATUS_HEADER, "")
             return ProxiedApiAuthorizationError(
                 f"Unable to authorize the request to host: {host} (via integration proxy)",
                 url=url,
+                provider_status=int(provider_status) if provider_status.isdigit() else None,
             )
 
         if response.status_code == 401:
@@ -180,6 +182,12 @@ class ProxiedApiAuthorizationError(ApiError):
     """
 
     code = 502
+
+    def __init__(
+        self, text: str, url: str | None = None, provider_status: int | None = None
+    ) -> None:
+        super().__init__(text, url=url)
+        self.provider_status = provider_status
 
 
 class ApiUnauthorized(ApiError):

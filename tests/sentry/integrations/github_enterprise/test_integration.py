@@ -33,7 +33,7 @@ from sentry.models.group import Group
 from sentry.models.repository import Repository
 from sentry.shared_integrations.exceptions import IntegrationError, ProxiedApiAuthorizationError
 from sentry.silo.base import SiloMode
-from sentry.silo.util import PROXY_ERROR_HEADER
+from sentry.silo.util import PROXY_ERROR_HEADER, PROXY_PROVIDER_STATUS_HEADER
 from sentry.testutils.asserts import assert_count_of_metric, assert_halt_metric
 from sentry.testutils.cases import APITestCase, IntegrationTestCase, TestCase
 from sentry.testutils.helpers import with_feature
@@ -355,7 +355,10 @@ class GitHubEnterpriseIntegrationTest(IntegrationTestCase):
             responses.HEAD,
             self.base_url + f"/repos/{repo.name}/contents/{path}?ref=master",
             status=502,
-            headers={PROXY_ERROR_HEADER: "authorization_failed"},
+            headers={
+                PROXY_ERROR_HEADER: "authorization_failed",
+                PROXY_PROVIDER_STATUS_HEADER: "404",
+            },
         )
         installation = get_installation_of_type(
             GitHubEnterpriseIntegration, self.integration, self.organization.id

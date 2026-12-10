@@ -26,6 +26,7 @@ from sentry.silo.util import (
     PROXY_ERROR_HEADER,
     PROXY_OI_HEADER,
     PROXY_PATH,
+    PROXY_PROVIDER_STATUS_HEADER,
     PROXY_SIGNATURE_HEADER,
     PROXY_TIMEOUT_HEADER,
 )
@@ -311,16 +312,20 @@ class IntegrationProxyClientTest(TestCase):
             responses.GET,
             proxy_url,
             status=502,
-            headers={PROXY_ERROR_HEADER: "authorization_failed"},
+            headers={
+                PROXY_ERROR_HEADER: "authorization_failed",
+                PROXY_PROVIDER_STATUS_HEADER: "404",
+            },
         )
         client = self.client_cls(org_integration_id=self.oi_id)
 
         with raises(
             ProxiedApiAuthorizationError,
             match=r"^Unable to authorize the request to host: example.com \(via integration proxy\)$",
-        ):
+        ) as excinfo:
             client.get("/some/endpoint")
 
+        assert excinfo.value.provider_status == 404
         assert len(responses.calls) == 1
 
     @responses.activate
