@@ -496,7 +496,7 @@ class SlackService:
                 "channel": channel,
                 "unfurl_links": False,
                 "unfurl_media": False,
-                "text": text if text else "",
+                "text": notification.get_notification_preview_text() or text or "",
                 "blocks": orjson.dumps(blocks).decode(),
             }
             callback_id = local_attachments.get("callback_id")

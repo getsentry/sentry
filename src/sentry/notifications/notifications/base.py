@@ -124,6 +124,10 @@ class BaseNotification(abc.ABC):
         """The subject line when sending this notifications as a chat notification."""
         raise NotImplementedError
 
+    def get_notification_preview_text(self) -> str | None:
+        """Plain text for chat push and desktop previews, when it should differ from the title."""
+        return None
+
     def get_title_link(self, recipient: Actor, provider: ExternalProviders) -> str | None:
         raise NotImplementedError
 

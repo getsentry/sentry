@@ -303,6 +303,13 @@ class AlertRuleNotification(ProjectNotification):
 
         return title_str
 
+    def get_notification_preview_text(self) -> str | None:
+        # The title names the alert rule, which is the same for every issue it fires on.
+        title = self.event.title
+        if isinstance(self.event, GroupEvent) and self.event.occurrence is not None:
+            title = self.event.occurrence.issue_title
+        return f"[{self.project.slug}] {title}"
+
     def send(self) -> None:
         from sentry.notifications.notify import notify
 
