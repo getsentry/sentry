@@ -232,6 +232,7 @@ export function EventDetailsContent({
         </ErrorBoundary>
       )}
       <EventStackTrace event={event} group={group} projectSlug={projectSlug} />
+      <EventFlamegraph event={event} project={project} />
       <ScreenshotDataSection event={event} projectSlug={project.slug} />
       {isANR && (
         <TraceStateProvider
@@ -342,7 +343,6 @@ export function EventDetailsContent({
         <EventFeatureFlagSection group={group} project={project} event={event} />
       </ErrorBoundary>
       <EventExtraData event={event} />
-      <EventFlamegraph event={event} project={project} />
       <EventViewHierarchy event={event} project={project} />
       {group.issueCategory === IssueCategory.PREPROD && (
         <Fragment>
