@@ -32,6 +32,7 @@ class InboxItem(DefaultFieldsModel):
     # Timestamp of the last time the user read the inbox item.
     last_read_at = models.DateTimeField(null=True)
 
+    is_archived = models.BooleanField(db_default=False)
     status = models.SmallIntegerField(db_default=ObjectStatus.ACTIVE)
 
     class Meta:

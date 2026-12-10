@@ -415,7 +415,9 @@ class InboxItemRetentionTest(TestCase):
 
     def test_cleanup_trims_only_the_target_inbox_in_batches(self) -> None:
         timestamp = before_now(days=1)
-        overflow = self.create_inbox_item(subject_id="overflow", last_activity_at=timestamp)
+        overflow = self.create_inbox_item(
+            subject_id="overflow", last_activity_at=timestamp, is_archived=True
+        )
         newest = self.create_inbox_item(subject_id="newest", last_activity_at=timestamp)
         oldest = self.create_inbox_item(subject_id="oldest", last_activity_at=before_now(days=2))
         event = self.create_inbox_item_event(overflow)
@@ -724,6 +726,7 @@ class RecordTest(TestCase):
             last_read_at=read_at,
             last_activity_at=before_now(days=2),
             status=ObjectStatus.PENDING_DELETION,
+            is_archived=True,
         )
         previous = self.create_inbox_item_event(item, data={})
         foreign = self.create_inbox_item(
@@ -747,6 +750,7 @@ class RecordTest(TestCase):
         assert item.last_read_at == read_at
         assert item.last_activity_at > read_at
         assert item.status == ObjectStatus.ACTIVE
+        assert not item.is_archived
         assert foreign.date_updated == foreign_updated_at
         assert not foreign.events.exists()
         assert event.actor_type == InboxActorType.SYSTEM
@@ -845,7 +849,7 @@ class RecordTest(TestCase):
             )
         item = InboxItem.objects.get()
         read_at = item.last_activity_at
-        item.update(status=ObjectStatus.PENDING_DELETION, last_read_at=read_at)
+        item.update(status=ObjectStatus.PENDING_DELETION, is_archived=True, last_read_at=read_at)
         before_event = InboxItemEvent.objects.values().get()
         other_actor = self.create_user()
 
@@ -859,6 +863,7 @@ class RecordTest(TestCase):
         assert recorded == []
         item.refresh_from_db()
         assert item.status == ObjectStatus.ACTIVE
+        assert item.is_archived
         assert item.last_read_at == read_at
         assert item.last_activity_at > read_at
         assert InboxItemEvent.objects.values().get() == before_event

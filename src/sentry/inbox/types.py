@@ -202,6 +202,7 @@ class InboxEventType[SubjectT, DataT: InboxEventData](ABC):
                 update_fields=["status", "last_activity_at", "date_updated"],
             )
             events = []
+            unarchived_ids = []
             for item in items:
                 event, created = InboxItemEvent.objects.get_or_create(
                     inbox_item=item,
@@ -215,6 +216,12 @@ class InboxEventType[SubjectT, DataT: InboxEventData](ABC):
                 )
                 if created:
                     events.append(event)
+                    if item.is_archived:
+                        item.is_archived = False
+                        unarchived_ids.append(item.id)
+
+            if unarchived_ids:
+                InboxItem.objects.filter(id__in=unarchived_ids).update(is_archived=False)
 
             transaction.on_commit(partial(_schedule_item_retention, items), using=using)
             transaction.on_commit(partial(_schedule_event_retention, items), using=using)
