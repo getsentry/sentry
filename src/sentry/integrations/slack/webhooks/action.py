@@ -123,6 +123,13 @@ ARCHIVE_OPTIONS = {
 }
 
 
+def has_project_write_access(user: RpcUser, group: Group) -> bool:
+    """Whether the user can act on the group's project (event:write or event:admin)."""
+    return from_user(user, group.organization).has_any_project_scope(
+        group.project, ("event:write", "event:admin")
+    )
+
+
 def update_group(
     group: Group,
     user: RpcUser,
@@ -133,7 +140,7 @@ def update_group(
         raise client.ApiError(
             status_code=403, body="The user does not have access to the organization."
         )
-    if not from_user(user, group.organization).has_project_access(group.project):
+    if not has_project_write_access(user, group):
         raise PermissionDenied(NO_PROJECT_ACCESS_MESSAGE)
 
     with action_context_scope(source=ActionSource.SLACK, actor=GroupActionActor.user(user.id)):
@@ -412,9 +419,8 @@ class SlackActionEndpoint(Endpoint):
 
         # Org membership is enforced per action (update_group, Seer's not-member prompt);
         # this only rejects members who can't act on the issue's project.
-        access = from_user(identity_user, group.organization)
-        if group.organization.has_access(identity_user) and not access.has_any_project_scope(
-            group.project, ("event:write", "event:admin")
+        if group.organization.has_access(identity_user) and not has_project_write_access(
+            identity_user, group
         ):
             for action in action_list:
                 if dialog := _DIALOGS.get(action.name):
