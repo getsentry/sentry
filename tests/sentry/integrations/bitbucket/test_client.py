@@ -356,3 +356,62 @@ def test_timeout_defaults_to_the_client_timeout() -> None:
 
 def test_timeout_can_be_shortened() -> None:
     assert BitbucketApiClient(ForgeTokenAuth("token"), timeout=10).timeout == 10
+
+
+WORKSPACE_UUID = "{b7ea02c9-0871-4858-a2a6-a190d7de977c}"
+
+
+@control_silo_test
+class BitbucketForgeClientTest(TestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.integration = self.create_integration(
+            organization=self.organization,
+            external_id=WORKSPACE_UUID,
+            provider="bitbucket",
+            name="acme",
+            metadata={
+                "domain_name": "bitbucket.org/acme",
+                "uuid": WORKSPACE_UUID,
+                "type": "team",
+                "forge": {
+                    "installation_id": "ari:cloud:ecosystem::installation/abc",
+                    "api_base_url": "https://api.bitbucket.org",
+                    "system_token": "forge-system-token",
+                    "system_token_expires_at": 2000000000,
+                },
+            },
+        )
+        install = self.integration.get_installation(self.organization.id)
+        assert isinstance(install, BitbucketIntegration)
+        self.install = install
+
+    def test_forge_integrations_sign_with_the_system_token(self) -> None:
+        client = self.install.get_client()
+        assert isinstance(client.auth, ForgeTokenAuth)
+        assert client.auth.token == "forge-system-token"
+        assert client.base_url == "https://api.bitbucket.org"
+
+    @responses.activate
+    def test_lists_repositories_with_the_system_token(self) -> None:
+        responses.add(
+            responses.GET,
+            f"https://api.bitbucket.org/2.0/repositories/{WORKSPACE_UUID}",
+            json={
+                "values": [{"uuid": "{repo-1}", "full_name": "acme/api"}],
+                "next": f"https://api.bitbucket.org/2.0/repositories/{WORKSPACE_UUID}?page=2",
+            },
+        )
+        responses.add(
+            responses.GET,
+            f"https://api.bitbucket.org/2.0/repositories/{WORKSPACE_UUID}?page=2",
+            json={"values": [{"uuid": "{repo-2}", "full_name": "acme/web"}]},
+        )
+
+        assert self.install.get_repositories() == [
+            {"identifier": "acme/api", "name": "acme/api", "external_id": "{repo-1}"},
+            {"identifier": "acme/web", "name": "acme/web", "external_id": "{repo-2}"},
+        ]
+        assert len(responses.calls) == 2
+        for call in responses.calls:
+            assert call.request.headers["Authorization"] == "Bearer forge-system-token"
