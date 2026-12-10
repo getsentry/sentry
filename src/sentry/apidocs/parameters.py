@@ -938,6 +938,23 @@ class SentryAppStatusParams:
     )
 
 
+def _cross_trace_query_param(name: str, item: str, example: str) -> OpenApiParameter:
+    """A filter on other items in the same trace, read by `get_additional_queries`."""
+    return OpenApiParameter(
+        name=name,
+        location="query",
+        required=False,
+        type=str,
+        many=True,
+        description=f"""Only return results from traces that also contain {item} matching this [query](/concepts/search/).
+Pass the parameter more than once to require more matches: a trace must match every `spanQuery`, `logQuery`, and `metricQuery`, each with any of its items.
+Aggregate conditions aren't supported. Ignored by the `errors` dataset.
+
+Example: `{name}={example}`
+""",
+    )
+
+
 class VisibilityParams:
     ALLOW_AGGREGATE_CONDITIONS = OpenApiParameter(
         name="allowAggregateConditions",
@@ -972,6 +989,11 @@ See [regular expressions](/concepts/search/#regular-expressions-logs-only) for m
 
 Example: `query=message://^Timeout after \\d+ms//`
 """,
+    )
+    SPAN_QUERY = _cross_trace_query_param("spanQuery", "a span", "span.op:db span.duration:>1s")
+    LOG_QUERY = _cross_trace_query_param("logQuery", "a log", "severity:error")
+    METRIC_QUERY = _cross_trace_query_param(
+        "metricQuery", "a metric sample", "metric.name:checkout.failed"
     )
     FIELD = OpenApiParameter(
         name="field",
