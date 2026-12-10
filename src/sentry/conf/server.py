@@ -14,7 +14,7 @@ from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any, Literal, NotRequired, TypedDict, Union, overload
 from urllib.parse import urlparse
 
-import orjson
+import meteorjson as orjson
 from taskbroker_client.scheduler.config import ScheduleConfigMap, crontab
 
 import sentry

@@ -2857,7 +2857,7 @@
   },
   "views/relocation/relocation.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 2},
-    "@sentry/scraps/no-raw-values": {"count": 3},
+    "@sentry/scraps/no-raw-values": {"count": 2},
     "@sentry/scraps/prefer-container-responsive-props": {"count": 1},
     "@sentry/scraps/prefer-primitives": {"count": 2}
   },

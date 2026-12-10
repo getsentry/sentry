@@ -1,6 +1,6 @@
 from typing import Any
 
-import orjson
+import meteorjson as orjson
 from rest_framework.request import Request
 from rest_framework.response import Response
 from sentry_relay.processing import pii_selector_suggestions_from_event

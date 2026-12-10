@@ -85,7 +85,10 @@ import type {MetricAlertType} from 'sentry/views/alerts/wizard/options';
 import {useGlobalAlerts, type AddAlert} from 'sentry/views/app/globalAlerts';
 import {DashboardWidgetSource} from 'sentry/views/dashboards/types';
 import {hasDatasetSelector} from 'sentry/views/dashboards/utils';
-import {ExploreFilterSection} from 'sentry/views/explore/components/styles';
+import {
+  ExploreBodySearch,
+  ExploreFilterSection,
+} from 'sentry/views/explore/components/styles';
 import {SavedQueryType} from 'sentry/views/explore/hooks/useGetSavedQueries';
 import {useStarQuery} from 'sentry/views/explore/hooks/useStarQuery';
 import {getExploreUrl} from 'sentry/views/explore/utils';
@@ -664,8 +667,8 @@ class ResultsContent extends Component<Props, State> {
             yAxis={yAxisArray}
             isHomepage={isHomepage}
           />
-          <Layout.Body>
-            <Top width="full">
+          <Layout.Body flexGrow={0} padding={{xl: '0 lg', '3xl': '0 xl'}}>
+            <Layout.Main width="full">
               {showUnparameterizedBanner ? <MetricsFallbackBanner /> : null}
               {error ? (
                 <Alert.Container>
@@ -687,7 +690,10 @@ class ResultsContent extends Component<Props, State> {
               />
 
               {!hasDatasetSelectorFeature && <SampleDataAlert query={query} />}
-
+            </Layout.Main>
+          </Layout.Body>
+          <ExploreBodySearch>
+            <Layout.Main width="full">
               <DiscoverQueryControls
                 eventView={eventView}
                 handleSearch={this.handleSearch}
@@ -699,6 +705,10 @@ class ResultsContent extends Component<Props, State> {
                 setSavedQuery={setSavedQuery}
                 errorCode={errorCode}
               />
+            </Layout.Main>
+          </ExploreBodySearch>
+          <Layout.Body>
+            <Top width="full">
               {!transactionsUnsupported && (
                 <ResultsChartContainer
                   organization={organization}
@@ -1409,7 +1419,6 @@ function DiscoverQueryControls({
         xl: 'auto minmax(0, 1fr) auto',
       }}
       align="center"
-      marginBottom="xl"
     >
       <Container area="filters" minWidth={0} justifySelf={{zero: 'stretch', sm: 'start'}}>
         <PageFilterBar>

@@ -244,7 +244,14 @@ function Graph({
   ]);
 
   const plottables = useChartVisualizationPlottables(chartInfo);
-  const {droppedData, layerControl, showConfidence} = useChartLayers({
+  const {
+    droppedData,
+    annotationCounts,
+    pinnedAnnotations,
+    layerControl,
+    onAnnotationClick,
+    showConfidence,
+  } = useChartLayers({
     dataset: DiscoverDatasets.OURLOGS,
     interval: chartInterval,
     plottables,
@@ -358,6 +365,9 @@ function Graph({
               droppedData={droppedData.band}
               plottables={plottables}
               isDroppedDataLoading={droppedData.isLoading}
+              annotationCounts={annotationCounts}
+              pinnedAnnotations={pinnedAnnotations}
+              onAnnotationClick={onAnnotationClick}
               showConfidence={showConfidence}
             />
           )

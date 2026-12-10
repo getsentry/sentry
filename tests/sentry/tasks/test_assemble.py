@@ -8,7 +8,7 @@ from typing import Any, cast
 from unittest import mock
 from unittest.mock import MagicMock, patch
 
-import orjson
+import meteorjson as orjson
 import psycopg2.errors
 import pytest
 from django.core.files.base import ContentFile

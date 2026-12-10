@@ -152,6 +152,8 @@ class SeerAutofixUpdate(NotificationData):
     summary: str | None = None
     handoff_target: CodingAgentProviderType | None = None
     hide_next_trigger: bool = False
+    earlier_stages: list[SeerAutofixUpdate] = Field(default_factory=list)
+    ending: SeerAutofixError | SeerAutofixStopped | SeerAutofixOutOfCredits | None = None
     source: NotificationSource = NotificationSource.SEER_AUTOFIX_UPDATE
 
     @property

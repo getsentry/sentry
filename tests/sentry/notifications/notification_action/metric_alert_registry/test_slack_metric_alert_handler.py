@@ -6,7 +6,7 @@ from datetime import timedelta
 from typing import Any
 from unittest.mock import patch
 
-import orjson
+import meteorjson as orjson
 from django.db import connections, router
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
