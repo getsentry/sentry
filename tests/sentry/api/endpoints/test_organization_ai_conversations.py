@@ -1432,6 +1432,41 @@ class OrganizationAIConversationsEndpointTest(BaseAIConversationsTestCase):
         assert conversation["firstInput"] == first_user_content
         assert conversation["lastOutput"] == last_response_text
 
+    def test_input_and_output_ordered_within_same_second(self) -> None:
+        now = before_now(days=16).replace(microsecond=0)
+        conversation_id = uuid4().hex
+        trace_id = uuid4().hex
+
+        for offset, content in [(100, "first"), (600, "second")]:
+            self.store_ai_span(
+                conversation_id=conversation_id,
+                timestamp=now - timedelta(seconds=1) + timedelta(milliseconds=offset),
+                op="gen_ai.chat",
+                operation_type="ai_client",
+                trace_id=trace_id,
+                input_messages=[
+                    {"role": "user", "parts": [{"type": "text", "content": f"{content} input"}]}
+                ],
+                output_messages=[
+                    {
+                        "role": "assistant",
+                        "parts": [{"type": "text", "content": f"{content} output"}],
+                    }
+                ],
+            )
+
+        response = self.do_request(
+            {
+                "project": [self.project.id],
+                "start": (now - timedelta(hours=1)).isoformat(),
+                "end": (now + timedelta(hours=1)).isoformat(),
+            }
+        )
+        assert response.status_code == 200
+        (conversation,) = response.data
+        assert conversation["firstInput"] == "first input"
+        assert conversation["lastOutput"] == "second output"
+
     def test_new_format_with_multiple_text_parts(self) -> None:
         """Test that multiple text parts are concatenated correctly"""
         now = before_now(days=17).replace(microsecond=0)
