@@ -1527,10 +1527,6 @@
     "@sentry/scraps/no-dom-coupling": {"count": 1},
     "@sentry/scraps/prefer-primitives": {"count": 2}
   },
-  "views/dashboards/widgetCard/dashboardWidgetQuerySelectorModal.tsx": {
-    "@sentry/scraps/no-raw-values": {"count": 2},
-    "@sentry/scraps/prefer-primitives": {"count": 4}
-  },
   "views/dashboards/widgetCard/toolbar.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 2}
   },
