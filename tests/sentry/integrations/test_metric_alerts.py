@@ -154,6 +154,10 @@ class GetIncidentStatusTextTest(TestCase, BaseIncidentsTest):
             "avg(tags[score.ratio.lcp,percentage],browser.web_vital.lcp,distribution,millisecond)",
             "avg(browser.web_vital.lcp.score)",
         ),
+        (
+            "avg(tags[score.ratio.lcp,percentage],my.metric,distribution,-)",
+            "avg(my.metric)",
+        ),
         ("count()", "count()"),
     ],
 )
