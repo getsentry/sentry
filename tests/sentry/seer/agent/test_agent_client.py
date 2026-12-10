@@ -263,7 +263,7 @@ class TestSeerAgentClient(TestCase):
         self, mock_post: MagicMock, mock_access: MagicMock
     ) -> None:
         mock_access.return_value = (True, None)
-        mock_post.return_value = self._mock_run_response()
+        mock_post.side_effect = [self._mock_run_response(1), self._mock_run_response(2)]
 
         for flags, expected in (
             (["organizations:seer-automations", "organizations:service-accounts"], True),
