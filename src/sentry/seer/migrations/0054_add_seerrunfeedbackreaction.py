@@ -43,6 +43,7 @@ class Migration(CheckedMigration):
                 ("external_id", sentry.db.models.fields.bounded.BoundedBigIntegerField()),
                 ("reaction", models.CharField(max_length=16, null=True)),
                 ("reaction_id", models.CharField(max_length=64, null=True)),
+                ("turn_failed", models.BooleanField(db_default=False, default=False)),
                 (
                     "seer_run",
                     sentry.db.models.fields.foreignkey.FlexibleForeignKey(

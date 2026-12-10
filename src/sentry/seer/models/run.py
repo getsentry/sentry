@@ -159,6 +159,10 @@ class SeerRunFeedbackReaction(DefaultFieldsModel):
     # GitHub's id for that reaction, to remove it without listing the comment's reactions.
     # Null for review bodies, whose reactions GitHub removes by content.
     reaction_id = models.CharField(max_length=64, null=True)
+    # Set when the turn that handled this feedback failed for a reason other than credits. A
+    # later push leaves it alone, since nothing will make its changes. A turn credits stopped
+    # isn't marked: the next turn finishes it.
+    turn_failed = models.BooleanField(db_default=False, default=False)
 
     class Meta:
         app_label = "seer"

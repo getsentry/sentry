@@ -3014,7 +3014,9 @@ class TestMaybeReactToCompletedIteration(TestCase):
         )
         self.seer_run = self.create_seer_run(organization=self.organization, seer_run_state_id=123)
 
-    def _seed(self, source: PrCommentSource, reaction: str = "eyes") -> None:
+    def _seed(
+        self, source: PrCommentSource, reaction: str = "eyes", *, turn_failed: bool = False
+    ) -> None:
         external_id = feedback_id(source)
         assert external_id is not None
         SeerRunFeedbackReaction.objects.create(
@@ -3023,6 +3025,7 @@ class TestMaybeReactToCompletedIteration(TestCase):
             external_id=external_id,
             reaction=reaction,
             reaction_id=None if source.type == "github-pr-review-body" else f"r{external_id}",
+            turn_failed=turn_failed,
         )
 
     def _feedback_metadata(self, sources: list[PrCommentSource]) -> dict[str, str]:
@@ -3483,7 +3486,8 @@ class TestMaybeReactToCompletedIteration(TestCase):
     def test_hooray_on_earlier_feedback_still_waiting(
         self, mock_react: MagicMock, mock_make_scm: MagicMock
     ) -> None:
-        # 999's iteration was stopped by credits; 888's pushed. 111's iteration pushes now.
+        # Credits stopped 999's turn, so this one finished it; 888's pushed. 111's iteration
+        # pushes now.
         state = self._state_with([self._top_level_source(111)])
         state.blocks = [
             self._synced_pr_iteration_block([self._top_level_source(888)]),
@@ -3496,6 +3500,62 @@ class TestMaybeReactToCompletedIteration(TestCase):
         self._run(state)
 
         assert {call.kwargs["comment_id"] for call in mock_react.call_args_list} == {111, 999}
+
+    @patch(f"{REACT_PATH}.make_scm")
+    @patch(f"{REACT_PATH}._add_comment_reaction", return_value="r-new")
+    def test_no_hooray_on_earlier_feedback_whose_turn_failed(
+        self, mock_react: MagicMock, mock_make_scm: MagicMock
+    ) -> None:
+        # 777's turn failed, so nothing made its changes. Credits stopped 999's, so a later
+        # turn finished it. 111's iteration pushes now.
+        state = self._state_with([self._top_level_source(111)])
+        state.blocks = [
+            self._synced_pr_iteration_block([self._top_level_source(777)]),
+            self._synced_pr_iteration_block([self._top_level_source(999)]),
+            *state.blocks,
+        ]
+        self._seed(self._top_level_source(777), "eyes", turn_failed=True)
+        self._seed(self._top_level_source(999), "confused")
+
+        self._run(state)
+
+        assert [call.kwargs["comment_id"] for call in mock_react.call_args_list] == [111, 999]
+
+    @patch(f"{REACT_PATH}.make_scm")
+    @patch(f"{REACT_PATH}._add_comment_reaction", return_value="r-new")
+    def test_a_failed_turn_marks_its_feedback(
+        self, mock_react: MagicMock, mock_make_scm: MagicMock
+    ) -> None:
+        state = self._state_with([self._top_level_source(111)], status="error")
+        state.failure_reason = "agent_crashed"
+
+        self._run(state)
+
+        mock_react.assert_not_called()
+        assert SeerRunFeedbackReaction.objects.get(external_id=111).turn_failed
+
+    @patch(f"{REACT_PATH}.make_scm")
+    @patch(f"{REACT_PATH}._add_comment_reaction", return_value="r-new")
+    def test_a_turn_credits_stopped_leaves_its_feedback_unmarked(
+        self, mock_react: MagicMock, mock_make_scm: MagicMock
+    ) -> None:
+        state = self._state_with([self._top_level_source(111)], status="error")
+        state.failure_reason = "out_of_credits"
+
+        self._run(state)
+
+        assert not SeerRunFeedbackReaction.objects.get(external_id=111).turn_failed
+
+    @patch(f"{REACT_PATH}.make_scm")
+    @patch(f"{REACT_PATH}._add_comment_reaction", return_value="r-new")
+    def test_a_finished_turn_leaves_its_feedback_unmarked(
+        self, mock_react: MagicMock, mock_make_scm: MagicMock
+    ) -> None:
+        state = self._state_with([self._top_level_source(111)])
+
+        self._run(state)
+
+        assert not SeerRunFeedbackReaction.objects.get(external_id=111).turn_failed
 
     @patch(f"{REACT_PATH}.make_scm")
     @patch(f"{REACT_PATH}._add_comment_reaction", return_value="r-new")

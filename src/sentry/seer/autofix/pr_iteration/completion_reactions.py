@@ -41,6 +41,7 @@ from sentry.seer.autofix.pr_iteration.out_of_credits import (
     pr_iteration_out_of_credits,
 )
 from sentry.seer.autofix.pr_iteration.run_markers import get_seer_run
+from sentry.seer.credits import OUT_OF_CREDITS
 from sentry.seer.models.run import SeerRun, SeerRunFeedbackReaction
 from sentry.utils import metrics
 
@@ -217,11 +218,13 @@ def _set_reaction(
     new: Reaction,
     *,
     replaces: tuple[Reaction | None, ...],
+    skip_failed_turns: bool = False,
 ) -> bool:
     """Swap Seer's reaction on ``source`` for ``new`` if it's one of ``replaces``.
 
     None in ``replaces`` means Seer hasn't reacted yet. Without it, feedback Seer has no
-    record of reacting to is left alone.
+    record of reacting to is left alone. With ``skip_failed_turns``, so is feedback whose turn
+    failed for a reason other than credits.
     """
     external_id = feedback_id(source)
     if external_id is None:
@@ -239,6 +242,8 @@ def _set_reaction(
             except SeerRunFeedbackReaction.DoesNotExist:
                 return False
         if row.reaction not in replaces:
+            return False
+        if skip_failed_turns and row.turn_failed:
             return False
         added, new_id = _add_reaction(scm, source, pr_number, new)
         if not added:
@@ -385,6 +390,8 @@ def _react(
     replaces: tuple[Reaction | None, ...],
     outcome: str,
     record: Callable[[str], None],
+    *,
+    skip_failed_turns: bool = False,
 ) -> None:
     """Swap each source's reaction for ``new``, recording ``outcome`` for each one changed."""
     if is_github_rate_limit_sensitive(organization.slug):
@@ -399,7 +406,15 @@ def _react(
             record("no_comment_id")
             continue
         try:
-            changed = _set_reaction(scm, seer_run, source, pr_number, new, replaces=replaces)
+            changed = _set_reaction(
+                scm,
+                seer_run,
+                source,
+                pr_number,
+                new,
+                replaces=replaces,
+                skip_failed_turns=skip_failed_turns,
+            )
         except Exception:
             # Reactions are best effort; failing here would retry the caller.
             logger.exception("autofix.pr_iteration.set_reaction_failed", extra={"run_id": run_id})
@@ -462,6 +477,26 @@ def resume_feedback_after_credits(
     return outcomes
 
 
+def _mark_turn_failed(
+    organization: Organization, run_id: int, sources: Iterable[PrCommentSource]
+) -> None:
+    """Record that the turn handling ``sources`` failed, so a later push leaves them alone."""
+    try:
+        seer_run = get_seer_run(run_id=run_id, organization_id=organization.id)
+        if seer_run is None:
+            return
+        for source in sources:
+            external_id = feedback_id(source)
+            if external_id is None:
+                continue
+            SeerRunFeedbackReaction.objects.filter(
+                seer_run=seer_run, source_type=source.type, external_id=external_id
+            ).update(turn_failed=True)
+    except Exception:
+        # Reactions are best effort; failing here would fail the completion hook.
+        logger.exception("autofix.pr_iteration.mark_turn_failed_failed", extra={"run_id": run_id})
+
+
 def _stopped_on_credits(organization: Organization, run_id: int, state: SeerRunState) -> bool:
     """Whether Seer credits stopped the latest iteration before its changes reached the PR."""
     out_of_credits = pr_iteration_out_of_credits(
@@ -478,9 +513,15 @@ def react_to_completed_iteration(
 ) -> Counter[str]:
     """React to PR comments once an iteration's turn ends: :tada: when its changes are
     pushed, or :confused: when Seer credits stopped it first. Comments from earlier
-    iterations still waiting on their changes get the same."""
+    iterations still waiting on their changes get the same, unless their turn failed for a
+    reason other than credits."""
     outcomes: Counter[str] = Counter()
     record = _recorder(outcomes)
+
+    iterations = get_iterations(state)
+    # A turn credits stopped gets finished by the next one; one that failed otherwise won't.
+    if state.status == "error" and state.failure_reason != OUT_OF_CREDITS and iterations:
+        _mark_turn_failed(organization, run_id, _iteration_sources(iterations[-1]))
 
     is_synced = state.status == "completed" and state.has_code_changes()[1]
     if not is_synced and not _stopped_on_credits(organization, run_id, state):
@@ -488,29 +529,31 @@ def react_to_completed_iteration(
             record("not_synced")
         return outcomes
 
-    iterations = get_iterations(state)
     if not any((it.blocks[0].message.metadata or {}).get("feedback") for it in iterations):
         record("no_feedback")
         return outcomes
 
-    sources = [source for it in reversed(iterations) for source in _iteration_sources(it)]
-    if not sources:
+    # This turn's feedback, then feedback from earlier iterations. Earlier feedback whose turn
+    # failed for a reason other than credits is left alone: nothing will make its changes.
+    latest = _iteration_sources(iterations[-1])
+    earlier = [source for it in reversed(iterations[:-1]) for source in _iteration_sources(it)]
+    if not latest and not earlier:
         record("no_pr_comment_sources")
         return outcomes
 
-    if is_synced:
-        _react(
-            organization, run_id, state, sources, "hooray", ("eyes", "confused"), "reacted", record
-        )
-    else:
-        _react(
-            organization,
-            run_id,
-            state,
-            sources,
-            "confused",
-            ("eyes",),
-            "reacted_out_of_credits",
-            record,
-        )
+    new: Reaction = "hooray" if is_synced else "confused"
+    replaces: tuple[Reaction | None, ...] = ("eyes", "confused") if is_synced else ("eyes",)
+    outcome = "reacted" if is_synced else "reacted_out_of_credits"
+    _react(organization, run_id, state, latest, new, replaces, outcome, record)
+    _react(
+        organization,
+        run_id,
+        state,
+        earlier,
+        new,
+        replaces,
+        outcome,
+        record,
+        skip_failed_turns=True,
+    )
     return outcomes
