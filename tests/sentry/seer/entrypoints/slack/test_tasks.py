@@ -44,6 +44,7 @@ from sentry.testutils.helpers.analytics import (
     assert_last_analytics_event,
     assert_not_analytics_event,
 )
+from sentry.testutils.helpers.features import with_feature
 
 TASK_KWARGS: dict[str, Any] = {
     "integration_id": 123,
@@ -109,6 +110,36 @@ class ProcessMentionForSlackTest(TestCase):
         assert call_kwargs["on_page_context"] is None
         assert call_kwargs["category_key"] == "slack_thread"
         assert call_kwargs["category_value"] == "C1234567890:1234567890.123456"
+
+    @with_feature("organizations:seer-automations")
+    @patch("sentry.analytics.record")
+    @patch("sentry.seer.entrypoints.slack.tasks._count_linked_users")
+    @patch("sentry.seer.entrypoints.slack.tasks.SeerAgentOperator")
+    @patch("sentry.seer.entrypoints.slack.tasks.SlackAgentEntrypoint")
+    @patch("sentry.seer.entrypoints.slack.tasks._resolve_user")
+    def test_passes_slack_channel_with_seer_automations(
+        self,
+        mock_resolve_user: MagicMock,
+        mock_agent_cls: MagicMock,
+        mock_operator_cls: MagicMock,
+        mock_count_linked: MagicMock,
+        mock_record: MagicMock,
+    ) -> None:
+        mock_resolve_user.return_value = MagicMock(id=self.user.id, username="alice")
+        mock_operator_cls.has_access.return_value = True
+        mock_entrypoint = MagicMock()
+        mock_entrypoint.thread_ts = "1234567890.123456"
+        mock_entrypoint.install.get_thread_history.return_value = []
+        mock_agent_cls.return_value = mock_entrypoint
+        mock_operator = MagicMock()
+        mock_operator.trigger_agent.return_value = 42
+        mock_operator_cls.return_value = mock_operator
+        mock_count_linked.return_value = 0
+
+        self._run_task()
+
+        on_page_context = mock_operator.trigger_agent.call_args[1]["on_page_context"]
+        assert '{"integrationId": 123, "channelId": "C1234567890"}' in on_page_context
 
         assert_last_analytics_event(
             mock_record,

@@ -220,7 +220,20 @@ def process_mention_for_slack(
                 thread_ts=thread_ts,
             )
 
-        parts = [p for p in (investigation_context, linked_result.block, thread_context) if p]
+        # Lets the agent point a Seer automation it creates at this channel.
+        channel_context: str | None = None
+        if features.has("organizations:seer-automations", organization, actor=user):
+            channel_context = (
+                f"This conversation is in Slack channel {channel_id} of Slack integration "
+                f"{integration_id}. To send a Seer automation's results here, set its "
+                f'slackChannel to {{"integrationId": {integration_id}, "channelId": "{channel_id}"}}.'
+            )
+
+        parts = [
+            p
+            for p in (channel_context, investigation_context, linked_result.block, thread_context)
+            if p
+        ]
         on_page_context = "\n\n".join(parts) if parts else None
 
         if linked_result.unresolved_channel_ids or linked_result.private_channel_ids:
