@@ -217,7 +217,7 @@ const StyledTextArea = styled(TextArea)`
 const InvalidOwners = styled('div')`
   color: ${p => p.theme.tokens.content.danger};
   font-weight: ${p => p.theme.font.weight.sans.medium};
-  margin-top: 12px;
+  margin-top: ${p => p.theme.space.lg};
 `;
 
 const SyncDate = styled('div')`

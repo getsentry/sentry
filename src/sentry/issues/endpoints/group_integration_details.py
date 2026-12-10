@@ -50,6 +50,7 @@ from sentry.integrations.project_management.metrics import (
 )
 from sentry.integrations.services.integration import RpcIntegration, integration_service
 from sentry.integrations.types import IntegrationIssueConfigField
+from sentry.integrations.utils.halt_reason import halt_if_integration_error
 from sentry.issues.action_log import (
     action_context_scope,
     publish_action,
@@ -539,7 +540,10 @@ class GroupIntegrationDetailsEndpoint(GroupEndpoint):
                 lifecycle.record_halt(exc)
                 return Response(dict(exc.field_errors or {}), status=400)
             except IntegrationError as e:
-                lifecycle.record_failure(e)
+                # The provider 404s when the issue the user typed doesn't exist or our
+                # installation can't see its repo.
+                if not halt_if_integration_error(lifecycle, installation, e, not_found_halts=True):
+                    lifecycle.record_failure(e)
                 return Response({"non_field_errors": [str(e)]}, status=400)
 
             defaults = {
@@ -623,7 +627,8 @@ class GroupIntegrationDetailsEndpoint(GroupEndpoint):
                 lifecycle.record_halt(exc)
                 return Response(dict(exc.field_errors or {}), status=400)
             except IntegrationError as e:
-                lifecycle.record_failure(e)
+                if not halt_if_integration_error(lifecycle, installation, e, not_found_halts=False):
+                    lifecycle.record_failure(e)
                 return Response({"non_field_errors": [str(e)]}, status=400)
 
         # TODO(jess): would be helpful to return serialized external issue

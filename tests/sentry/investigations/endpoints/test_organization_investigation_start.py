@@ -4,7 +4,7 @@ from typing import Any
 from unittest import mock
 from uuid import UUID, uuid5
 
-import orjson
+import meteorjson as orjson
 from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
@@ -93,7 +93,7 @@ class OrganizationInvestigationStartTest(APITestCase):
             return Response({"id": run_id, "notebook": True})
 
         with mock.patch(
-            "sentry.investigations.endpoints.organization_investigation_start.forward_workflow_request",
+            "sentry.investigations.services.workflow_client.forward_workflow_request",
             side_effect=accept,
         ):
             response = self.client.post(

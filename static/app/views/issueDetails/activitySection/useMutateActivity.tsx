@@ -106,6 +106,7 @@ export function useMutateActivity({organization, group}: Props) {
         }).queryKey,
       });
       void queryClient.invalidateQueries(activityFilter);
+      void queryClient.invalidateQueries(groupFilter);
     },
   });
 

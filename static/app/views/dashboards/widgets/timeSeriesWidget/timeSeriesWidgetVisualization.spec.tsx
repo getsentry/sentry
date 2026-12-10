@@ -164,7 +164,7 @@ describe('TimeSeriesWidgetVisualization', () => {
     const pinned: AnnotationItem = {
       id: 'timeseriesAnnotation:1',
       kind: 'timeseriesAnnotation',
-      category: 'sentry_outage',
+      category: 'infrastructure_change',
       start,
       title: 'Span ingestion outage',
       pinned: true,

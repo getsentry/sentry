@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 from typing import Any
 from uuid import uuid4
 
-import orjson
+import meteorjson as orjson
 from django.http.response import HttpResponseBase
 from django.test import override_settings
 
@@ -142,7 +142,7 @@ class GitHubWebhookTestCase(APITestCase):
 @override_settings(SENTRY_SELF_HOSTED=False)
 class GitHubWebhookCodeReviewTestCase(GitHubWebhookTestCase):
     # Code review features are org features as set in options automator
-    CODE_REVIEW_FEATURES = {"organizations:code-review-beta"}
+    CODE_REVIEW_FEATURES = {"organizations:seat-based-seer-enabled"}
     # Options to set are regional options as set in options automator
     OPTIONS_TO_SET: dict[str, Any] = {}
     # Org options are org options as set via OrganizationOption.objects.set_value

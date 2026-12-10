@@ -13,7 +13,7 @@ from datetime import datetime
 from types import TracebackType
 from typing import IO, TYPE_CHECKING, Any, NamedTuple
 
-import orjson
+import meteorjson as orjson
 import psycopg2.errors
 import sentry_sdk
 from django.conf import settings

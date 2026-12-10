@@ -55,7 +55,6 @@ import {
   type SettingsScope,
 } from 'sentry/views/settings/settingsScope';
 import {useSettingsScope} from 'sentry/views/settings/useSettingsScope';
-import {useSettingsV3} from 'sentry/views/settings/useSettingsV3';
 
 import {PrimaryNavigationCommandPalette} from './primary/commandPalette';
 import {PrimaryNavigation} from './primary/components';
@@ -79,6 +78,7 @@ import {
 import {
   NavigationTour,
   NavigationTourElement,
+  type NavigationTourElementProps,
   useNavigationTour,
   useNavigationTourModal,
 } from './navigationTour';
@@ -90,7 +90,6 @@ import {useSettingsNavigation} from './useSettingsNavigation';
 function NavigationImpl() {
   const organization = useOrganization({allowNull: true});
   const isSettingsNavigation = useSettingsNavigation();
-  const settingsV3 = useSettingsV3();
   const {layout, activeGroup, hoverBehavior} = usePrimaryNavigation();
   const {view} = useCollapsedNavigation({enabled: hoverBehavior === 'activate'});
 
@@ -125,7 +124,7 @@ function NavigationImpl() {
         'panel listing the settings pages of the active scope. Child nodes carry ' +
         "the secondary panel's own detail."
       : "The org's left-hand navigation sidebar — a primary icon rail (Issues, " +
-        `Explore, Dashboards, Insights, Monitors${settingsV3 ? '' : ', Settings'}, ...) ` +
+        'Explore, Dashboards, Insights, Monitors, ...) ' +
         'plus a secondary panel for whichever group is active. Child nodes carry ' +
         "each active secondary panel's own detail (starred views/queries/dashboards, " +
         'issue counts, settings categories, etc).',
@@ -236,7 +235,7 @@ export function SettingsNavigationBackButton({
   return (
     <LinkButton
       size="sm"
-      icon={<IconArrow direction="left" />}
+      icon={<IconArrow direction="left" aria-hidden="true" />}
       aria-label={t('Back to app')}
       analyticsEventKey="settings.back_to_app_clicked"
       analyticsEventName="Settings: Back to App Clicked"
@@ -300,18 +299,51 @@ export function SettingsPrimaryNavigationItems({
     {key: 'account', label: t('Account'), to: '/settings/account/'},
   ];
 
-  return items.map(({key, label, to}) => (
-    <PrimaryNavigation.ListItem key={to}>
+  return items.map(({key, label, to}) => {
+    const linkProps = {scope: key, label, to, isActive: key === activeScope};
+
+    // The tour's last step navigates to org settings, so it highlights the Org link.
+    return key === 'org' ? (
+      <NavigationTourElement
+        key={to}
+        id={NavigationTour.SETTINGS}
+        title={null}
+        description={null}
+      >
+        {tourProps => <SettingsScopeLink {...linkProps} tourProps={tourProps} />}
+      </NavigationTourElement>
+    ) : (
+      <SettingsScopeLink key={to} {...linkProps} />
+    );
+  });
+}
+
+function SettingsScopeLink({
+  scope,
+  label,
+  to,
+  isActive,
+  tourProps,
+}: {
+  isActive: boolean;
+  label: string;
+  scope: SettingsScope;
+  to: string;
+  tourProps?: Parameters<NavigationTourElementProps['children']>[0];
+}) {
+  return (
+    <PrimaryNavigation.ListItem>
       <PrimaryNavigation.Link
         to={to}
-        analyticsKey={`settings-${key}`}
+        analyticsKey={`settings-${scope}`}
         label={label}
-        aria-current={key === activeScope ? 'location' : undefined}
+        aria-current={isActive ? 'location' : undefined}
+        {...tourProps}
       >
-        {getSettingsScopeIcon(key)}
+        {getSettingsScopeIcon(scope)}
       </PrimaryNavigation.Link>
     </PrimaryNavigation.ListItem>
-  ));
+  );
 }
 
 interface PrimaryNavigationItemsProps {
@@ -329,7 +361,6 @@ export function PrimaryNavigationItems({
   const investigationsEnabled = useInvestigationsEnabled();
   const automationsEnabled = useAutomationsEnabled();
   const classifiersEnabled = useClassifiersEnabled();
-  const settingsV3 = useSettingsV3();
 
   const fallbackRef = useRef<HTMLUListElement>(null);
 
@@ -347,31 +378,19 @@ export function PrimaryNavigationItems({
   const makeNavigationItemProps =
     hoverBehavior === 'preview' ? makePreviewProps : makeActivateProps;
 
-  const settingsPath = organization
-    ? `/settings/${organization.slug}/`
-    : '/settings/account/';
-  const settingsItem = (
-    <NavigationTourElement id={NavigationTour.SETTINGS} title={null} description={null}>
-      {tourProps => (
-        <PrimaryNavigation.ListItem>
-          <PrimaryNavigation.Link
-            to={settingsPath}
-            analyticsKey="settings"
-            label={t('Settings')}
-            {...mergeProps(
-              makeNavigationItemProps('settings', settingsPath, '/settings/'),
-              tourProps
-            )}
-          >
-            <IconSettings />
-          </PrimaryNavigation.Link>
-        </PrimaryNavigation.ListItem>
-      )}
-    </NavigationTourElement>
-  );
-
   if (!organization) {
-    return settingsItem;
+    return (
+      <PrimaryNavigation.ListItem>
+        <PrimaryNavigation.Link
+          to="/settings/account/"
+          analyticsKey="settings"
+          label={t('Settings')}
+          {...makeNavigationItemProps('settings', '/settings/account/', '/settings/')}
+        >
+          <IconSettings />
+        </PrimaryNavigation.Link>
+      </PrimaryNavigation.ListItem>
+    );
   }
 
   const seerPath = automationsEnabled
@@ -516,7 +535,6 @@ export function PrimaryNavigationItems({
         </PrimaryNavigation.Link>
       </PrimaryNavigation.ListItem>
 
-      {settingsV3 ? null : settingsItem}
       {previewCard}
     </Fragment>
   );

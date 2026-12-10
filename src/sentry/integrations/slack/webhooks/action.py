@@ -5,7 +5,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Mapping, MutableMapping, Sequence
 from typing import Any
 
-import orjson
+import meteorjson as orjson
 import requests as requests_
 import sentry_sdk
 from django.urls import reverse

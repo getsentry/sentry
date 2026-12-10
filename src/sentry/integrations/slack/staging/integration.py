@@ -21,9 +21,6 @@ class SlackStagingIntegrationProvider(SlackIntegrationProvider):
     requires_feature_flag = True
     setup_url_path = "/extensions/slack-staging/setup/"
 
-    def _get_oauth_scopes(self) -> frozenset[str]:
-        return self.identity_oauth_scopes | self.staging_oauth_scopes
-
     def _make_identity_provider(self) -> SlackStagingIdentityProvider:
         return SlackStagingIdentityProvider(
             oauth_scopes=self._get_oauth_scopes(),

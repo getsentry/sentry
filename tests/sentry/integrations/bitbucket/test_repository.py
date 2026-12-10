@@ -16,11 +16,16 @@ from sentry.integrations.services.repository.serial import serialize_repository
 from sentry.models.repository import Repository
 from sentry.organizations.services.organization.serial import serialize_rpc_organization
 from sentry.shared_integrations.constants import ERR_UNAUTHORIZED
-from sentry.shared_integrations.exceptions import IntegrationError
+from sentry.shared_integrations.exceptions import (
+    ApiError,
+    IntegrationConfigurationError,
+    IntegrationError,
+)
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import IntegrationRepositoryTestCase, TestCase
 from sentry.testutils.helpers.features import with_feature
-from sentry.testutils.silo import assume_test_silo_mode
+from sentry.testutils.silo import assume_test_silo_mode, cell_silo_test
+from sentry.utils import json
 
 
 class BitbucketRepositoryProviderTest(TestCase):
@@ -94,7 +99,7 @@ class BitbucketRepositoryProviderTest(TestCase):
     ) -> None:
         def create(request: PreparedRequest) -> tuple[int, dict[str, str], str]:
             Repository.objects.filter(id=self.repo.id).update(status=ObjectStatus.DISABLED)
-            return 201, {}, '{"uuid": "hook-uuid"}'
+            return 201, {}, json.dumps(self.hook("hook-uuid"))
 
         responses.add_callback(
             responses.POST,
@@ -125,6 +130,114 @@ class BitbucketRepositoryProviderTest(TestCase):
         self,
     ) -> None:
         self._on_create_repository_discards_hook_when_repository_disabled(delete_status=500)
+
+    @with_feature("organizations:scm-platform-bitbucket")
+    @responses.activate
+    def test_on_create_repository_with_scm_discards_hook_when_repository_disabled(self) -> None:
+        self._on_create_repository_discards_hook_when_repository_disabled(delete_status=204)
+
+    @with_feature("organizations:scm-platform-bitbucket")
+    @responses.activate
+    def test_on_create_repository_with_scm_discards_hook_when_cleanup_fails(self) -> None:
+        self._on_create_repository_discards_hook_when_repository_disabled(delete_status=500)
+
+    def hook(self, uuid: str) -> dict[str, object]:
+        return {
+            "uuid": uuid,
+            "url": f"http://testserver/extensions/bitbucket/organizations/{self.organization.id}/webhook/",
+            "events": ["pullrequest:fulfilled", "repo:push"],
+            "active": True,
+        }
+
+    @with_feature("organizations:scm-platform-bitbucket")
+    @responses.activate
+    def test_on_create_repository_with_scm(self) -> None:
+        responses.add(
+            responses.POST,
+            self.hooks_url,
+            json=self.hook("{hook-uuid}"),
+            status=201,
+            match=[
+                matchers.json_params_matcher(
+                    {
+                        "description": "sentry-bitbucket-repo-hook",
+                        "url": f"http://testserver/extensions/bitbucket/organizations/{self.organization.id}/webhook/",
+                        "active": True,
+                        "secret": "",
+                        "events": ["repo:push", "pullrequest:fulfilled"],
+                    }
+                )
+            ],
+        )
+
+        self.provider.on_create_repository(
+            serialize_repository(self.repo), serialize_rpc_organization(self.organization)
+        )
+
+        self.repo.refresh_from_db()
+        assert self.repo.config == {"name": "sentryuser/newsdiffs", "webhook_id": "{hook-uuid}"}
+
+    @with_feature("organizations:scm-platform-bitbucket")
+    @responses.activate
+    def test_on_create_repository_with_scm_unauthorized(self) -> None:
+        responses.add(responses.POST, self.hooks_url, status=401, json={})
+
+        with pytest.raises(InvalidIdentity):
+            self.provider.on_create_repository(
+                serialize_repository(self.repo), serialize_rpc_organization(self.organization)
+            )
+
+        self.repo.refresh_from_db()
+        assert "webhook_id" not in self.repo.config
+
+    @with_feature("organizations:scm-platform-bitbucket")
+    @responses.activate
+    def test_on_create_repository_with_scm_error(self) -> None:
+        responses.add(responses.POST, self.hooks_url, status=403, json={})
+
+        with pytest.raises(IntegrationError):
+            self.provider.on_create_repository(
+                serialize_repository(self.repo), serialize_rpc_organization(self.organization)
+            )
+
+    def _on_delete_repository_with_scm(self, status: int) -> None:
+        self.repo.update(
+            config={**self.repo.config, "webhook_id": "{hook-uuid}"},
+            status=ObjectStatus.PENDING_DELETION,
+        )
+        responses.add(responses.DELETE, f"{self.hooks_url}/%7Bhook-uuid%7D", status=status)
+
+        self.provider.on_delete_repository(self.repo)
+
+    @with_feature("organizations:scm-platform-bitbucket")
+    @responses.activate
+    def test_on_delete_repository_with_scm(self) -> None:
+        self._on_delete_repository_with_scm(204)
+        assert len(responses.calls) == 1
+
+    @with_feature("organizations:scm-platform-bitbucket")
+    @responses.activate
+    def test_on_delete_repository_with_scm_missing_hook(self) -> None:
+        self._on_delete_repository_with_scm(404)
+
+    @with_feature("organizations:scm-platform-bitbucket")
+    @responses.activate
+    def test_on_delete_repository_with_scm_error(self) -> None:
+        with pytest.raises(ApiError) as e:
+            self._on_delete_repository_with_scm(500)
+        assert e.value.code == 500
+
+    @responses.activate
+    def test_on_delete_repository_without_webhook(self) -> None:
+        self.repo.update(status=ObjectStatus.PENDING_DELETION)
+
+        self.provider.on_delete_repository(self.repo)
+
+        assert len(responses.calls) == 0
+
+    @cached_property
+    def hooks_url(self) -> str:
+        return f"{self.base_url}/2.0/repositories/sentryuser/newsdiffs/hooks"
 
     @responses.activate
     def test_on_create_repository_preserves_concurrent_changes(self) -> None:
@@ -214,7 +327,7 @@ class BitbucketRepositoryProviderTest(TestCase):
         assert result == self.repo.name
 
     def test_get_repository_data_no_installation_id(self) -> None:
-        with pytest.raises(IntegrationError) as e:
+        with pytest.raises(IntegrationConfigurationError) as e:
             self.provider.get_repository_data(self.organization, {})
         assert "requires an integration id" in str(e.value)
 
@@ -237,9 +350,8 @@ class BitbucketRepositoryProviderTest(TestCase):
             },
         )
 
-    def add_changes_responses(self, sha: str, files: list[dict[str, object]]) -> None:
-        responses.add(responses.GET, f"{self.api_url}/diffstat/{sha}", json={"values": files})
-        responses.add(responses.GET, f"{self.api_url}/diff/{sha}", body=COMMIT_DIFF_PATCH)
+    def add_diff_response(self, sha: str, diff: bytes) -> None:
+        responses.add(responses.GET, f"{self.api_url}/diff/{sha}", body=diff)
 
     def commit_data(self, sha: str, patch_set: list[dict[str, str]]) -> dict[str, object]:
         return {
@@ -269,43 +381,33 @@ class BitbucketRepositoryProviderTest(TestCase):
     @responses.activate
     def test_compare_commits_with_scm_recent(self) -> None:
         self.add_commits_response("c2", ["c2", "c1"], pagelen=10)
-        self.add_changes_responses(
+        self.add_diff_response(
             "c2",
-            [
-                {
-                    "status": "modified",
-                    "old": {"path": "README.md"},
-                    "new": {"path": "README.md"},
-                    "lines_added": 1,
-                    "lines_removed": 1,
-                },
-                {
-                    "status": "renamed",
-                    "old": {"path": "a.py"},
-                    "new": {"path": "b.py"},
-                    "lines_added": 0,
-                    "lines_removed": 0,
-                },
-            ],
+            COMMIT_DIFF_PATCH
+            + b"""
+diff --git a/a.py b/b.py
+similarity index 100%
+rename from a.py
+rename to b.py
+""",
         )
-        self.add_changes_responses(
+        self.add_diff_response(
             "c1",
-            [
-                {
-                    "status": "added",
-                    "old": None,
-                    "new": {"path": "new.py"},
-                    "lines_added": 3,
-                    "lines_removed": 0,
-                },
-                {
-                    "status": "removed",
-                    "old": {"path": "old.py"},
-                    "new": None,
-                    "lines_added": 0,
-                    "lines_removed": 3,
-                },
-            ],
+            b"""diff --git a/new.py b/new.py
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/new.py
+@@ -0,0 +1 @@
++print("new")
+diff --git a/old.py b/old.py
+deleted file mode 100644
+index 2222222..0000000
+--- a/old.py
++++ /dev/null
+@@ -1 +0,0 @@
+-print("old")
+""",
         )
 
         res = self.provider.compare_commits(self.repo, None, "c2")
@@ -323,7 +425,7 @@ class BitbucketRepositoryProviderTest(TestCase):
     @responses.activate
     def test_compare_commits_with_scm_range(self) -> None:
         self.add_commits_response("c3", ["c3", "c2", "c1"], pagelen=90)
-        self.add_changes_responses("c3", [])
+        self.add_diff_response("c3", b"")
 
         res = self.provider.compare_commits(self.repo, "c2", "c3")
 
@@ -350,6 +452,8 @@ class BitbucketRepositoryProviderTest(TestCase):
         with pytest.raises(IntegrationError) as e:
             self.provider.compare_commits(self.repo, "c2", "c3")
         assert str(e.value) == "Error Communicating with Bitbucket (HTTP 429): Rate limit exceeded"
+        assert isinstance(e.value.__context__, ApiError)
+        assert e.value.__context__.code == 429
 
     @with_feature("organizations:scm-platform-bitbucket")
     @responses.activate
@@ -364,6 +468,78 @@ class BitbucketRepositoryProviderTest(TestCase):
         with pytest.raises(IntegrationError) as e:
             self.provider.compare_commits(self.repo, "c2", "c3")
         assert str(e.value) == "Error Communicating with Bitbucket (HTTP 404): Commit not found"
+        assert isinstance(e.value.__context__, ApiError)
+        assert e.value.__context__.code == 404
+
+
+WORKSPACE_UUID = "{c0ffee00-0000-0000-0000-000000000000}"
+
+
+@cell_silo_test
+@with_feature("organizations:scm-platform-bitbucket")
+class BitbucketRepositoryProviderScmTest(TestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.integration, _ = self.create_provider_integration_for(
+            self.organization,
+            self.user,
+            provider="bitbucket",
+            external_id="connect:1234567",
+            name="sentryuser",
+            metadata={
+                "base_url": "https://api.bitbucket.org",
+                "shared_secret": "234567890",
+                "uuid": WORKSPACE_UUID,
+            },
+        )
+        self.provider = BitbucketRepositoryProvider("bitbucket")
+        self.config = {"installation": self.integration.id, "identifier": "sentryuser/newsdiffs"}
+
+    def add_repo_response(self, workspace_uuid: str = WORKSPACE_UUID) -> None:
+        responses.add(
+            responses.GET,
+            "https://api.bitbucket.org/2.0/repositories/sentryuser/newsdiffs",
+            json={
+                "uuid": "{a1b2c3d4-0000-0000-0000-000000000000}",
+                "full_name": "sentryuser/newsdiffs",
+                "mainbranch": {"name": "main"},
+                "is_private": True,
+                "size": 1000,
+                "description": "",
+                "workspace": {"slug": "sentryuser", "uuid": workspace_uuid},
+            },
+        )
+
+    @responses.activate
+    def test_get_repository_data(self) -> None:
+        self.add_repo_response()
+
+        config = self.provider.get_repository_data(self.organization, dict(self.config))
+
+        assert config == {
+            **self.config,
+            "external_id": "{a1b2c3d4-0000-0000-0000-000000000000}",
+            "name": "sentryuser/newsdiffs",
+        }
+
+    @responses.activate
+    def test_get_repository_data_from_another_workspace(self) -> None:
+        self.add_repo_response(workspace_uuid="{0ther000-0000-0000-0000-000000000000}")
+
+        with pytest.raises(IntegrationError):
+            self.provider.get_repository_data(self.organization, dict(self.config))
+
+    @responses.activate
+    def test_get_repository_data_unauthorized(self) -> None:
+        responses.add(
+            responses.GET,
+            "https://api.bitbucket.org/2.0/repositories/sentryuser/newsdiffs",
+            status=401,
+            json={"type": "error", "error": {"message": "Unauthorized"}},
+        )
+
+        with pytest.raises(InvalidIdentity):
+            self.provider.get_repository_data(self.organization, dict(self.config))
 
 
 class BitbucketCreateRepositoryTestCase(IntegrationRepositoryTestCase):

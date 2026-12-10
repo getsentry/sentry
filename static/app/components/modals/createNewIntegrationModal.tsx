@@ -19,7 +19,12 @@ import {getSentryAppTemplates} from 'sentry/views/settings/organizationDeveloper
 
 const analyticsView = 'new_integration_modal';
 
-function CreateNewIntegrationModal({Body, Header, Footer, closeModal}: ModalRenderProps) {
+export function CreateNewIntegrationModal({
+  Body,
+  Header,
+  Footer,
+  closeModal,
+}: ModalRenderProps) {
   const organization = useOrganization();
   const templates = getSentryAppTemplates();
   const baseUrl = `/settings/${organization.slug}/developer-settings/`;
@@ -202,5 +207,3 @@ function ChoiceRow({
     </Flex>
   );
 }
-
-export default CreateNewIntegrationModal;

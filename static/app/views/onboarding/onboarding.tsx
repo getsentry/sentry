@@ -410,7 +410,7 @@ export function OnboardingWithoutContext() {
         flexGrow={1}
         position="relative"
         overflowX="hidden"
-        background="primary"
+        background="secondary"
         width="100%"
         margin="0 auto"
         paddingLeft="2xl"
@@ -486,7 +486,7 @@ function SyncFooterOffset({
   return null;
 }
 
-function Onboarding() {
+export default function Onboarding() {
   return (
     <OnboardingContextProvider>
       <OnboardingWithoutContext />
@@ -495,5 +495,3 @@ function Onboarding() {
 }
 
 const OnboardingStep = motion.create(Stack);
-
-export default Onboarding;

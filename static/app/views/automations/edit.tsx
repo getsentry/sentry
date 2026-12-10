@@ -24,6 +24,7 @@ import {
   type DataConditionGroup,
 } from 'sentry/types/workflowEngine/dataConditions';
 import {trackAnalytics} from 'sentry/utils/analytics';
+import {makeAutomationDetailsPathname} from 'sentry/utils/url/automationPathnames';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
@@ -55,7 +56,6 @@ import {dataConditionGroupToLLMContext} from './utils/automationLLMContext';
 import {mapAutomationFormErrors} from './utils/mapAutomationFormErrors';
 import {resolveDetectorIdsForProjects} from './utils/resolveDetectorIdsForProjects';
 import {useAutomationQuery, useUpdateAutomation} from './hooks';
-import {makeAutomationDetailsPathname} from './pathnames';
 
 function AutomationDocumentTitle() {
   const title = useFormField('name');

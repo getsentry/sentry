@@ -3,7 +3,6 @@ import type {Theme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconDownload} from '@sentry/icons/download';
 import type {Location} from 'history';
-import partial from 'lodash/partial';
 
 import {Tag} from '@sentry/scraps/badge';
 import {Button} from '@sentry/scraps/button';
@@ -45,7 +44,9 @@ import {toPercent} from 'sentry/utils/number/toPercent';
 import {generateProfileFlamechartRouteWithQuery} from 'sentry/utils/profiling/routes';
 import {Projects} from 'sentry/utils/projects';
 import {decodeScalar} from 'sentry/utils/queryString';
+import {makeReplaysPathname} from 'sentry/utils/replays/pathnames';
 import {isValidUrl} from 'sentry/utils/string/isValidUrl';
+import {makeProjectsPathname} from 'sentry/utils/url/projectPathnames';
 import type {ReactRouter3Navigate} from 'sentry/utils/useNavigate';
 import {type DashboardFilters, type Widget} from 'sentry/views/dashboards/types';
 import {
@@ -58,7 +59,6 @@ import {QuickContextHoverWrapper} from 'sentry/views/discover/table/quickContext
 import {ContextType} from 'sentry/views/discover/table/quickContext/utils';
 import type {TraceItemDetailsMeta} from 'sentry/views/explore/hooks/useTraceItemDetails';
 import {ADOPTION_STAGE_LABELS} from 'sentry/views/explore/releases/utils';
-import {makeReplaysPathname} from 'sentry/views/explore/replays/pathnames';
 import {PerformanceBadge} from 'sentry/views/insights/browser/webVitals/components/performanceBadge';
 import {CurrencyCell} from 'sentry/views/insights/common/components/tableCells/currencyCell';
 import {PercentChangeCell} from 'sentry/views/insights/common/components/tableCells/percentChangeCell';
@@ -74,7 +74,6 @@ import {
   SpanOperationBreakdownFilter,
   stringToFilter,
 } from 'sentry/views/performance/transactionSummary/filter';
-import {makeProjectsPathname} from 'sentry/views/projects/pathname';
 
 import {ArrayValue} from './arrayValue';
 import {emptyStringValue, emptyValue, nullableValue} from './emptyFieldValues';
@@ -124,6 +123,11 @@ export type RenderFunctionBaggage = {
    * eg. the code path field in logs requires a call to the stacktrace link api to render.
    */
   disableLazyLoad?: boolean;
+  /**
+   * Set when the cell is already wrapped in a link, such as a link to another
+   * dashboard. Renderers that add their own link skip it, so links do not nest.
+   */
+  disableLink?: boolean;
   eventView?: EventView;
   projectSlug?: string;
   projects?: Project[];
@@ -662,7 +666,7 @@ const SPECIAL_FIELDS: Record<string, SpecialField> = {
     },
   },
   project: {
-    renderFunc: (data, {organization}) => {
+    renderFunc: (data, {organization, disableLink}) => {
       let slugs: string[] | undefined;
       let projectIds: number[] | undefined;
       if (typeof data.project === 'number') {
@@ -689,6 +693,7 @@ const SPECIAL_FIELDS: Record<string, SpecialField> = {
                 <StyledProjectBadge
                   project={project ? project : {slug: data.project}}
                   avatarSize={16}
+                  disableLink={disableLink}
                 />
               );
             }}
@@ -1358,9 +1363,10 @@ function getFieldRendererBase(
   }
 
   if (isFieldFormatterType(fieldType)) {
-    return partial(FIELD_FORMATTERS[fieldType].renderFunc, fieldName);
+    return (data, baggage) =>
+      FIELD_FORMATTERS[fieldType].renderFunc(fieldName, data, baggage);
   }
-  return partial(FIELD_FORMATTERS.string.renderFunc, fieldName);
+  return (data, baggage) => FIELD_FORMATTERS.string.renderFunc(fieldName, data, baggage);
 }
 
 // TODO: Need to handle cases where a field already has a link in it's renderer
@@ -1373,7 +1379,9 @@ function wrapFieldRendererInDashboardLink(
   return function (data, baggage) {
     const dashboardUrl = getDashboardUrl(data, field, baggage, widget, dashboardFilters);
     if (dashboardUrl) {
-      return <Link to={dashboardUrl}>{renderer(data, baggage)}</Link>;
+      return (
+        <Link to={dashboardUrl}>{renderer(data, {...baggage, disableLink: true})}</Link>
+      );
     }
     return renderer(data, baggage);
   };
@@ -1399,7 +1407,10 @@ function getDashboardUrl(
   // Get project ID override from data if available
   let projectIdOverride: string | number | undefined;
   if ('project' in data) {
-    const projectId = projects?.find(project => project.slug === data.project)?.id;
+    // The sessions dataset returns project IDs, the other datasets return slugs.
+    const projectId = projects?.find(
+      project => project.slug === data.project || project.id === String(data.project)
+    )?.id;
     if (projectId) {
       projectIdOverride = projectId;
     }

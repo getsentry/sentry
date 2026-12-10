@@ -5,7 +5,6 @@ import {truncate} from '@sentry/core';
 import * as Sentry from '@sentry/react';
 import type {Location} from 'history';
 import cloneDeep from 'lodash/cloneDeep';
-import trimStart from 'lodash/trimStart';
 import moment from 'moment-timezone';
 
 import {Alert} from '@sentry/scraps/alert';
@@ -256,7 +255,7 @@ function QueryOptionLabel({option}: {option: QueryOption}) {
   );
 }
 
-function DataWidgetViewerModal(props: Props) {
+export function DataWidgetViewerModal(props: Props) {
   const {
     organization,
     widget,
@@ -396,7 +395,7 @@ function DataWidgetViewerModal(props: Props) {
   };
   const {aggregates, columns} = tableWidget.queries[0]!;
   const {orderby} = widget.queries[0]!;
-  const rawOrderby = trimStart(orderby, '-');
+  const rawOrderby = orderby.replace(/^-+/, '');
 
   const fields =
     widget.displayType === DisplayType.TABLE && defined(tableWidget.queries[0]!.fields)
@@ -639,6 +638,9 @@ function DataWidgetViewerModal(props: Props) {
               droppedData={chartLayers.droppedData.band}
               droppedDataFilterNote={droppedDataFilterNote}
               isDroppedDataLoading={chartLayers.droppedData.isLoading}
+              annotationCounts={chartLayers.annotationCounts}
+              pinnedAnnotations={chartLayers.pinnedAnnotations}
+              onAnnotationClick={chartLayers.onAnnotationClick}
               layerControl={chartLayers.layerControl}
             />
           ) : (
@@ -1173,5 +1175,3 @@ const HighlightContainer = styled('span')<{display?: 'block' | 'flex'}>`
 const EmptyQueryContainer = styled('span')`
   color: ${p => p.theme.tokens.content.disabled};
 `;
-
-export default DataWidgetViewerModal;
