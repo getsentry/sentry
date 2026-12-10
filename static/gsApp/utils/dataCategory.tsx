@@ -1,10 +1,9 @@
-import upperFirst from 'lodash/upperFirst';
-
 import {DATA_CATEGORY_INFO} from 'sentry/constants';
 import {t} from 'sentry/locale';
 import {DataCategory, DataCategoryExact} from 'sentry/types/core';
 import {oxfordizeArray} from 'sentry/utils/oxfordizeArray';
 import {toTitleCase} from 'sentry/utils/string/toTitleCase';
+import {upperFirst} from 'sentry/utils/string/upperFirst';
 
 import {
   BILLED_DATA_CATEGORY_INFO,
@@ -199,7 +198,7 @@ export function getReservedBudgetDisplayName({
     });
 
   if (capitalize) {
-    formattedCategories[0] = upperFirst(formattedCategories[0]);
+    formattedCategories[0] = upperFirst(formattedCategories[0] ?? '');
   }
 
   return oxfordizeArray(formattedCategories) + (shouldTitleCase ? ' Budget' : ' budget');

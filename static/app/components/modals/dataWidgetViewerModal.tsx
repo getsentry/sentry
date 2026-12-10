@@ -5,7 +5,6 @@ import {truncate} from '@sentry/core';
 import * as Sentry from '@sentry/react';
 import type {Location} from 'history';
 import cloneDeep from 'lodash/cloneDeep';
-import trimStart from 'lodash/trimStart';
 import moment from 'moment-timezone';
 
 import {Alert} from '@sentry/scraps/alert';
@@ -396,7 +395,7 @@ export function DataWidgetViewerModal(props: Props) {
   };
   const {aggregates, columns} = tableWidget.queries[0]!;
   const {orderby} = widget.queries[0]!;
-  const rawOrderby = trimStart(orderby, '-');
+  const rawOrderby = orderby.replace(/^-+/, '');
 
   const fields =
     widget.displayType === DisplayType.TABLE && defined(tableWidget.queries[0]!.fields)
