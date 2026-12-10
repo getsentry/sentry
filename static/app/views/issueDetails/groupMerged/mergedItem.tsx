@@ -34,7 +34,7 @@ export function MergedItem({
   const organization = useOrganization();
   const theme = useTheme();
   const stateForId = state.fingerprintState.get(fingerprint.id);
-  const busy = Boolean(stateForId?.busy);
+  const busy = Boolean(stateForId?.busy || fingerprint.pendingOperation);
   const collapsed = stateForId?.collapsed ?? state.unmergeLastCollapsed;
   const checked = Boolean(stateForId?.checked);
 
@@ -60,7 +60,7 @@ export function MergedItem({
   const latestEventTimestamp = latestEvent.dateCreated ?? latestEvent.dateReceived;
 
   return (
-    <MergedGroup busy={busy}>
+    <MergedGroup busy={busy && !fingerprint.pendingOperation}>
       <Grid
         columns="minmax(0, 1fr) auto"
         align="center"
@@ -95,6 +95,13 @@ export function MergedItem({
             <Text size="md" data-issue-title-primary>
               {latestEvent.title}
             </Text>
+            {fingerprint.pendingOperation && (
+              <Text as="span" size="sm" variant="muted">
+                {fingerprint.pendingOperation.kind === 'merge'
+                  ? t('Being merged')
+                  : t('Being unmerged')}
+              </Text>
+            )}
             {(latestEventTimestamp || fingerprint.mergedBySeer) && (
               <Flex as="span" align="center" gap="sm">
                 {latestEventTimestamp && (

@@ -5,7 +5,7 @@ from io import BytesIO
 from typing import Any, cast
 
 import jsonschema
-import orjson
+import meteorjson as orjson
 import pydantic
 import zstandard
 from django.db import IntegrityError, router, transaction

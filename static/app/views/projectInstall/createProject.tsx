@@ -644,7 +644,6 @@ export function CreateProject() {
             gap="xl"
             align="end"
             padding="2xl 0"
-            background="primary"
           >
             <div>
               <FormLabel>{t('Project slug')}</FormLabel>

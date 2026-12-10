@@ -1,4 +1,3 @@
-import invariant from 'invariant';
 import {EventFixture} from 'sentry-fixture/event';
 import {ReplayHydrationErrorFrameFixture} from 'sentry-fixture/replay/replayBreadcrumbFrameData';
 import {ReplayBreadcrumbFrameEventFixture} from 'sentry-fixture/replay/replayFrameEvents';
@@ -89,7 +88,9 @@ function getMockReplayWithCrumbFrame(
     attachments,
   });
 
-  invariant(isHydrationErrorFrame(hydrationErrorFrame!), '');
+  if (!isHydrationErrorFrame(hydrationErrorFrame!)) {
+    throw new Error('Expected a hydration error frame');
+  }
   return {hydrationErrorFrame, replay};
 }
 

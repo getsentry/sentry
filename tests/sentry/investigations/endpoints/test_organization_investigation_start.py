@@ -4,7 +4,7 @@ from typing import Any
 from unittest import mock
 from uuid import UUID, uuid5
 
-import orjson
+import meteorjson as orjson
 from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone

@@ -1,6 +1,6 @@
 from typing import Any
 
-import orjson
+import meteorjson as orjson
 
 
 def get_old_json_paths(filename: str) -> Any:

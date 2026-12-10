@@ -469,6 +469,7 @@ export function useStartManualInvestigationMutation(
         // A manual run can only read the investigation's own projects, so
         // without any it has nothing to query.
         data: {source, projectIds},
+        options: {query: {version: 2}},
       }),
     options
   );

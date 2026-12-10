@@ -3728,6 +3728,77 @@ class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpoint
             for row in values_between(first.data["timeSeries"][0]["values"], self.start, self.end)
         ] == event_counts
 
+    def test_cache_ttl_keeps_longest_window(self) -> None:
+        self.store_spans(
+            [
+                self.create_span(
+                    {"sentry_tags": {"transaction": "foo", "status": "success"}},
+                    start_ts=self.end - timedelta(minutes=30),
+                )
+            ]
+        )
+        data = {
+            "interval": "1m",
+            "yAxis": "count()",
+            "project": self.project.id,
+            "dataset": "spans",
+        }
+        features = {
+            "organizations:discover-basic": True,
+            "organizations:explore-incremental-timeseries": True,
+        }
+        timeouts = []
+        for period in ["1h", "3h", "1h"]:
+            with (
+                freeze_time(self.end),
+                mock.patch(
+                    "sentry.api.helpers.timeseries_cache.default_cache.set",
+                    wraps=default_cache.set,
+                ) as cache_set,
+            ):
+                response = self._do_request(data={**data, "statsPeriod": period}, features=features)
+            assert response.status_code == 200, response.content
+            timeouts.append(max(call.kwargs["timeout"] for call in cache_set.call_args_list))
+        assert timeouts[0] == 60 * 60
+        assert timeouts[1] >= 3 * 60 * 60
+        # A short window refreshing a longer series keeps the longer series' TTL
+        assert timeouts[2] == timeouts[1]
+
+    def test_cache_ttl_stays_with_window_while_refreshing(self) -> None:
+        self.store_spans(
+            [
+                self.create_span(
+                    {"sentry_tags": {"transaction": "foo", "status": "success"}},
+                    start_ts=self.end - timedelta(minutes=30),
+                )
+            ]
+        )
+        data = {
+            "statsPeriod": "1h",
+            "interval": "1m",
+            "yAxis": "count()",
+            "project": self.project.id,
+            "dataset": "spans",
+        }
+        features = {
+            "organizations:discover-basic": True,
+            "organizations:explore-incremental-timeseries": True,
+        }
+        timeouts = []
+        # Each refresh keeps the buckets before its window, so the stored series outgrows it
+        for minutes in [0, 40, 80, 120, 160, 200]:
+            with (
+                freeze_time(self.end + timedelta(minutes=minutes)),
+                mock.patch(
+                    "sentry.api.helpers.timeseries_cache.default_cache.set",
+                    wraps=default_cache.set,
+                ) as cache_set,
+            ):
+                response = self._do_request(data=data, features=features)
+            assert response.status_code == 200, response.content
+            timeouts.append(cache_set.call_args_list[0].kwargs["timeout"])
+        assert timeouts == [60 * 60] * 6
+
     def test_absolute_window_ending_now_uses_the_cache(self) -> None:
         event_counts = [6, 0, 6, 3, 0, 3]
         spans = []

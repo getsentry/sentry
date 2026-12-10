@@ -622,6 +622,7 @@ class SeerAgentOperator[CachePayloadT]:
         on_page_context: str | None = None,
         category_key: str,
         category_value: str,
+        enable_turn_queue: bool = False,
     ) -> int | None:
         """
         Start or continue a Seer Agent run and return the run_id.
@@ -715,6 +716,7 @@ class SeerAgentOperator[CachePayloadT]:
                     run_id = client.start_run(
                         prompt=prompt,
                         on_page_context=on_page_context,
+                        enable_turn_queue=enable_turn_queue,
                         billing_feature=(
                             SEER_BILLING_FEATURE_SEER_AGENT_SLACK
                             if self.entrypoint.key == SeerEntrypointKey.SLACK
