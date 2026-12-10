@@ -96,10 +96,6 @@ const CloseButton = styled('button')`
   outline: none;
   user-select: none;
   color: ${p => p.theme.tokens.content.secondary};
-
-  &:focus-visible {
-    box-shadow: 0 0 0 1px ${p => p.theme.tokens.focus.default};
-  }
 `;
 
 const Wrapper = styled('div')`
@@ -111,9 +107,14 @@ const Wrapper = styled('div')`
   padding-left: ${p => p.theme.space.xs};
   border: 1px solid ${p => p.theme.tokens.border.secondary};
   border-radius: ${p => p.theme.radius.md};
+  overflow: hidden;
 
   &:focus {
     outline: none;
+  }
+
+  &:focus-within {
+    border-color: ${p => p.theme.tokens.focus.default};
   }
 
   &[aria-selected='true'] {
