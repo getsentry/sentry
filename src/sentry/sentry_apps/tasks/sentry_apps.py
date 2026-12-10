@@ -12,7 +12,7 @@ from requests import HTTPError, Timeout
 from requests.exceptions import ChunkedEncodingError, ConnectionError, RequestException
 from sentry_sdk import traces
 from taskbroker_client.constants import CompressionType
-from taskbroker_client.retry import Retry, retry_task
+from taskbroker_client.retry import NoRetriesRemainingError, Retry, RetryTaskError, retry_task
 
 from sentry import analytics, nodestore, options
 from sentry.analytics.events.alert_rule_ui_component_webhook_sent import (
@@ -329,7 +329,7 @@ def _process_resource_change(
     with SentryAppInteractionEvent(
         operation_type=SentryAppInteractionType.PREPARE_WEBHOOK,
         event_type=event,
-    ).capture():
+    ).capture() as lifecycle:
         project_id: int | None = kwargs.get("project_id", None)
         group_id: int | None = kwargs.get("group_id", None)
 
@@ -351,8 +351,20 @@ def _process_resource_change(
                 instance = model.objects.get(id=instance_id)
             except model.DoesNotExist as e:
                 # Explicitly requeue the task, so we don't report this to Sentry until
-                # we hit the max number of retries.
-                retry_task(e)
+                # we hit the max number of retries. A pending retry is recorded as a halt
+                # rather than a failure; once retries are exhausted, retry_task raises
+                # NoRetriesRemainingError, which is still recorded as a failure.
+                try:
+                    retry_task(e)
+                except NoRetriesRemainingError:
+                    # Subclass of RetryTaskError; let the lifecycle record it as a failure.
+                    raise
+                except RetryTaskError:
+                    lifecycle.record_halt(
+                        halt_reason=e,
+                        extra={"sender": sender, "instance_id": instance_id},
+                    )
+                    raise
 
         org = None
 

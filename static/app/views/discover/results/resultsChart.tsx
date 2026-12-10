@@ -4,12 +4,17 @@ import type {Location} from 'history';
 import isEqual from 'lodash/isEqual';
 
 import type {Client} from 'sentry/api';
+import type {
+  AnnotationCount,
+  AnnotationItem,
+} from 'sentry/components/charts/annotations/types';
 import {AreaChart} from 'sentry/components/charts/areaChart';
+import type {BandBucket} from 'sentry/components/charts/bands/bandShapes';
 import {BarChart} from 'sentry/components/charts/barChart';
 import {EventsChart} from 'sentry/components/charts/eventsChart';
+import {useChartLayers} from 'sentry/components/charts/useChartLayers';
 import {getInterval, getPreviousSeriesName} from 'sentry/components/charts/utils';
 import type {DroppedDataProps} from 'sentry/components/droppedData/types';
-import {useDroppedDataLayer} from 'sentry/components/droppedData/useDroppedDataLayer';
 import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
 import {Panel} from 'sentry/components/panels/panel';
 import {Placeholder} from 'sentry/components/placeholder';
@@ -18,7 +23,6 @@ import type {Organization} from 'sentry/types/organization';
 import type {CustomMeasurementCollection} from 'sentry/utils/customMeasurements/customMeasurements';
 import {CustomMeasurementsContext} from 'sentry/utils/customMeasurements/customMeasurementsContext';
 import {getUtcToLocalDateObject} from 'sentry/utils/dates';
-import {defined} from 'sentry/utils/defined';
 import type {EventView} from 'sentry/utils/discover/eventView';
 import {getAggregateArg, stripEquationPrefix} from 'sentry/utils/discover/fields';
 import {
@@ -33,6 +37,7 @@ import {decodeScalar} from 'sentry/utils/queryString';
 import {useApi} from 'sentry/utils/useApi';
 import {usePrevious} from 'sentry/utils/usePrevious';
 import {isCustomMeasurement} from 'sentry/views/dashboards/utils';
+import type {Plottable} from 'sentry/views/dashboards/widgets/timeSeriesWidget/plottables/plottable';
 
 import {ChartFooter} from './chartFooter';
 
@@ -44,9 +49,12 @@ type ResultsChartProps = {
   location: Location;
   organization: Organization;
   yAxisValue: string[];
+  annotationCounts?: AnnotationCount[];
   customMeasurements?: CustomMeasurementCollection | undefined;
   droppedData?: DroppedDataProps;
   loadingDroppedData?: boolean;
+  onAnnotationClick?: (range: BandBucket) => void;
+  pinnedAnnotations?: AnnotationItem[];
   reloadingDroppedData?: boolean;
 };
 
@@ -91,6 +99,9 @@ const ResultsChart = memo(
     droppedData,
     loadingDroppedData,
     reloadingDroppedData,
+    annotationCounts,
+    pinnedAnnotations,
+    onAnnotationClick,
   }: ResultsChartProps) {
     const globalSelection = eventView.getPageFilters();
     const {start, end} = getChartDateRange(eventView);
@@ -157,6 +168,9 @@ const ResultsChart = memo(
               fromDiscover
               disableableSeries={disableableSeries}
               droppedData={droppedData}
+              annotationCounts={annotationCounts}
+              pinnedAnnotations={pinnedAnnotations}
+              onAnnotationClick={onAnnotationClick}
               loadingAdditionalSeries={loadingDroppedData}
               reloadingAdditionalSeries={reloadingDroppedData}
             />
@@ -175,6 +189,9 @@ const ResultsChart = memo(
     return isEqual(restPrev, restNext);
   }
 );
+
+// Only the Confidence layer reads plottables, and errors have no confidence.
+const NO_PLOTTABLES: Plottable[] = [];
 
 type ContainerProps = {
   confirmedQuery: boolean;
@@ -209,12 +226,15 @@ export const ResultsChartContainer = memo(
 
     const isErrorsDataset = eventView.dataset === DiscoverDatasets.ERRORS;
     const chartInterval = getResultsChartInterval(eventView, location);
-    const droppedData = useDroppedDataLayer(
-      {dataset: DiscoverDatasets.ERRORS, interval: chartInterval},
-      {enabled: isErrorsDataset}
-    );
-    const isDroppedDataLoaded = defined(droppedData.layerControl);
-    const hasLoadedDroppedData = usePrevious(isDroppedDataLoaded, !isDroppedDataLoaded);
+    const {droppedData, annotationCounts, pinnedAnnotations, onAnnotationClick} =
+      useChartLayers({
+        dataset: DiscoverDatasets.ERRORS,
+        interval: chartInterval,
+        plottables: NO_PLOTTABLES,
+        source: 'discover',
+        enabled: isErrorsDataset,
+      });
+    const hasLoadedDroppedData = usePrevious(droppedData.isLoaded, !droppedData.isLoaded);
 
     const yAxisOptions = useMemo(() => eventView.getYAxisOptions(), [eventView]);
 
@@ -265,10 +285,12 @@ export const ResultsChartContainer = memo(
             droppedData={droppedData.band}
             loadingDroppedData={droppedData.isLoading && !hasLoadedDroppedData}
             reloadingDroppedData={droppedData.isLoading && hasLoadedDroppedData}
+            annotationCounts={annotationCounts}
+            pinnedAnnotations={pinnedAnnotations}
+            onAnnotationClick={onAnnotationClick}
           />
         )) || <NoChartContainer>{t('No Y-Axis selected.')}</NoChartContainer>}
         <ChartFooter
-          droppedDataLayer={droppedData.layerControl}
           droppedDataFilterNote={droppedData.filterNote}
           total={total}
           yAxisValue={yAxis}

@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 from types import ModuleType
 from typing import TYPE_CHECKING, Annotated, Any, Final, NotRequired, Protocol, TypedDict, cast
 
-import orjson
+import meteorjson as orjson
 from django.conf import settings
 from django.contrib.auth.models import AnonymousUser
 from django.db import connection
@@ -15,13 +15,13 @@ from django.utils import timezone
 from sentry_sdk import traces
 from sentry_sdk.traces import StreamedSpan
 
-from sentry import features, options, projectoptions, quotas, release_health, roles
+from sentry import features, projectoptions, quotas, release_health, roles
 from sentry.api.serializers import Serializer, register, serialize
 from sentry.api.serializers.models.team import get_org_roles
 from sentry.apidocs.descriptions import ApiDescription
 from sentry.apidocs.formats import NumericId, Slug, numeric_id, slug
 from sentry.app import env
-from sentry.auth.access import Access
+from sentry.auth.access import Access, ServiceAccountAccess
 from sentry.auth.principal import has_user
 from sentry.auth.superuser import is_active_superuser
 from sentry.conf.types.sentry_config import SentryMode
@@ -35,7 +35,7 @@ from sentry.issues.highlights import HighlightPreset, get_highlight_preset_for_p
 from sentry.lang.native.sources import parse_sources, redact_source_secrets
 from sentry.lang.native.utils import convert_crashreport_count
 from sentry.models.environment import Environment, EnvironmentProject
-from sentry.models.options.project_option import OPTION_KEYS, ProjectOption
+from sentry.models.options.project_option import EXPOSED_OPTION_KEYS, OPTION_KEYS, ProjectOption
 from sentry.models.organizationmemberteam import OrganizationMemberTeam
 from sentry.models.project import Project
 from sentry.models.projectbookmark import ProjectBookmark
@@ -47,6 +47,7 @@ from sentry.release_health.base import CurrentAndPreviousCrashFreeRate
 from sentry.roles import organization_roles
 from sentry.search.eap.types import SearchResolverConfig
 from sentry.search.events.types import SnubaParams
+from sentry.service_accounts.principal import ServiceAccountPrincipal
 from sentry.services.eventstore.models import DEFAULT_SUBJECT_TEMPLATE
 from sentry.snuba import discover
 from sentry.snuba.spans_rpc import Spans
@@ -117,9 +118,29 @@ def _get_team_memberships(
     )
 
 
-def get_access_by_project(
-    projects: Sequence[Project], user: User | RpcUser | AnonymousUser
+def _get_service_account_access_by_project(
+    projects: Sequence[Project], access: Access | None
 ) -> dict[Project, dict[str, object]]:
+    # A service account has no team memberships and open membership doesn't apply to it,
+    # so its access comes only from its own project links. Without its access to check,
+    # report no access rather than fall back to the rules for people.
+    result: dict[Project, dict[str, object]] = {}
+    for project in projects:
+        if isinstance(access, ServiceAccountAccess) and access.has_project_access(project):
+            result[project] = {"is_member": False, "has_access": True, "access": set(access.scopes)}
+        else:
+            result[project] = {"is_member": False, "has_access": False, "access": set()}
+    return result
+
+
+def get_access_by_project(
+    projects: Sequence[Project],
+    user: User | RpcUser | AnonymousUser,
+    access: Access | None = None,
+) -> dict[Project, dict[str, object]]:
+    if isinstance(user, ServiceAccountPrincipal):
+        return _get_service_account_access_by_project(projects, access)
+
     request = env.request
 
     project_teams = ProjectTeam.objects.filter(project__in=projects).values_list(
@@ -387,6 +408,9 @@ class ProjectSerializerBaseResponse(_ProjectSerializerOptionalBaseResponse):
         bool,
         ApiDescription("Whether the project has sent trace metrics. Always true outside sentry.io"),
     ]
+    hasAiConversations: Annotated[
+        bool, ApiDescription("Whether the project has sent spans with an AI conversation ID")
+    ]
 
 
 class ProjectSerializerResponse(ProjectSerializerBaseResponse):
@@ -418,12 +442,13 @@ class ProjectSerializer(Serializer):
 
     def __init__(
         self,
-        environment_id: str | None = None,
+        environment_id: int | None = None,
         stats_period: str | None = None,
         expand: Iterable[str] | None = None,
         expand_context: Mapping[str, Any] | None = None,
         collapse: Iterable[str] | None = None,
         dataset: Any | None = None,
+        access: Access | None = None,
     ) -> None:
         if stats_period is not None:
             assert stats_period in STATS_PERIOD_CHOICES
@@ -438,6 +463,7 @@ class ProjectSerializer(Serializer):
         self.expand = expand
         self.expand_context = expand_context or {}
         self.collapse = collapse
+        self.access = access
 
     def _expand(self, key: str) -> bool:
         if self.expand is None:
@@ -501,7 +527,9 @@ class ProjectSerializer(Serializer):
             platforms_by_project[project_id].append(platform)
 
         with measure_span("access"):
-            result = get_access_by_project(item_list, user)
+            serialize_access = kwargs.get("access")
+            access = serialize_access if isinstance(serialize_access, Access) else self.access
+            result = get_access_by_project(item_list, user, access)
 
         with measure_span("features"):
             features_by_project = get_features_for_projects(
@@ -672,10 +700,10 @@ class ProjectSerializer(Serializer):
         # no options specified
         option_list: list[str] = []
 
-        # must be a safe key
+        # Internal option keys are not all safe to expose.
         if self.expand_context.get("options"):
             option_list = [
-                option for option in self.expand_context["options"] if option in OPTION_KEYS
+                option for option in self.expand_context["options"] if option in EXPOSED_OPTION_KEYS
             ]
 
         queryset = ProjectOption.objects.filter(project__in=projects, key__in=option_list)
@@ -729,6 +757,7 @@ class ProjectSerializer(Serializer):
             "hasInsightsMCP": bool(obj.flags.has_insights_mcp),
             "hasLogs": get_has_logs(obj),
             "hasTraceMetrics": get_has_trace_metrics(obj),
+            "hasAiConversations": bool(obj.flags.has_ai_conversations),
             "isInternal": obj.is_internal_project(),
             "isPublic": obj.public,
             # Projects don't have avatar uploads, but we need to maintain the payload shape for
@@ -754,7 +783,7 @@ class ProjectWithOrganizationSerializer(ProjectSerializer):
     def get_attrs(
         self, item_list: Sequence[Project], user: User | RpcUser | AnonymousUser, **kwargs: object
     ) -> dict[Project, dict[str, object]]:
-        attrs = super().get_attrs(item_list, user)
+        attrs = super().get_attrs(item_list, user, **kwargs)
 
         orgs = {d["id"]: d for d in serialize(list({i.organization for i in item_list}), user)}
         for item in item_list:
@@ -793,7 +822,7 @@ class ProjectWithTeamSerializer(ProjectSerializer):
     def get_attrs(
         self, item_list: Sequence[Project], user: User | RpcUser | AnonymousUser, **kwargs: object
     ) -> dict[Project, dict[str, object]]:
-        attrs = super().get_attrs(item_list, user)
+        attrs = super().get_attrs(item_list, user, **kwargs)
 
         project_teams = list(
             ProjectTeam.objects.filter(project__in=item_list).select_related("team")
@@ -873,10 +902,6 @@ class _DeployDict(TypedDict):
 
 
 class ProjectSummarySerializer(ProjectWithTeamSerializer):
-    def __init__(self, access: Access | None = None, **kwargs: Any) -> None:
-        self.access = access
-        super().__init__(**kwargs)
-
     def get_deploys_by_project(
         self, item_list: Sequence[Project]
     ) -> dict[int, dict[str, _DeployDict]]:
@@ -927,7 +952,7 @@ class ProjectSummarySerializer(ProjectWithTeamSerializer):
     def get_attrs(
         self, item_list: Sequence[Project], user: User | RpcUser | AnonymousUser, **kwargs: object
     ) -> dict[Project, dict[str, object]]:
-        attrs = super().get_attrs(item_list, user)
+        attrs = super().get_attrs(item_list, user, **kwargs)
 
         projects_with_user_reports = set(
             UserReport.objects.filter(project_id__in=[item.id for item in item_list]).values_list(
@@ -996,6 +1021,7 @@ class ProjectSummarySerializer(ProjectWithTeamSerializer):
             hasInsightsMCP=bool(obj.flags.has_insights_mcp),
             hasLogs=get_has_logs(obj),
             hasTraceMetrics=get_has_trace_metrics(obj),
+            hasAiConversations=bool(obj.flags.has_ai_conversations),
             platform=obj.platform,
             platforms=attrs["platforms"],
             latestRelease=attrs["latest_release"],
@@ -1172,13 +1198,13 @@ class DetailedProjectResponse(ProjectWithTeamResponseDict):
     securityToken: Annotated[
         str,
         ApiDescription(
-            "Token sent with security reports (CSP, Expect-CT, HPKP) so Sentry can verify their origin"
+            "Token sent with outbound source-scraping requests. Returns an empty string without project:write or project:admin access"
         ),
     ]
     securityTokenHeader: Annotated[
         str | None,
         ApiDescription(
-            "Name of the header carrying the security token on inbound security reports"
+            "Name of the header carrying the outbound source-scraping token. Defaults to X-Sentry-Token"
         ),
     ]
     verifySSL: Annotated[
@@ -1316,13 +1342,21 @@ class DetailedProjectResponse(ProjectWithTeamResponseDict):
             ),
         ]
     ]
+    impactAssessmentProjectContext: NotRequired[
+        Annotated[
+            str | None,
+            ApiDescription(
+                "Customer-provided guidance about the project's user-facing purpose. Only included when the organization has Impact Assessment access"
+            ),
+        ]
+    ]
 
 
 class DetailedProjectSerializer(ProjectWithTeamSerializer):
     def get_attrs(
         self, item_list: Sequence[Project], user: User | RpcUser | AnonymousUser, **kwargs: object
     ) -> dict[Project, dict[str, object]]:
-        attrs = super().get_attrs(item_list, user)
+        attrs = super().get_attrs(item_list, user, **kwargs)
 
         queryset = ProjectOption.objects.filter(project__in=item_list, key__in=OPTION_KEYS)
         options_by_project: dict[int, dict[str, object]] = defaultdict(dict)
@@ -1401,7 +1435,7 @@ class DetailedProjectSerializer(ProjectWithTeamSerializer):
                     "digests:mail:maximum_delay", digests.maximum_delay
                 ),
                 "subjectPrefix": attrs["options"].get(
-                    "mail:subject_prefix", options.get("mail.subject-prefix")
+                    "mail:subject_prefix", settings.EMAIL_SUBJECT_PREFIX
                 ),
                 "allowedDomains": attrs["options"].get("sentry:origins", ["*"]),
                 "resolveAge": int(attrs["options"].get("sentry:resolve_age", 0)),
@@ -1414,7 +1448,7 @@ class DetailedProjectSerializer(ProjectWithTeamSerializer):
                 "sensitiveFields": attrs["options"].get("sentry:sensitive_fields", []),
                 "subjectTemplate": attrs["options"].get("mail:subject_template")
                 or DEFAULT_SUBJECT_TEMPLATE.template,
-                "securityToken": attrs["options"].get("sentry:token") or obj.get_security_token(),
+                "securityToken": "",
                 "securityTokenHeader": attrs["options"].get("sentry:token_header"),
                 "verifySSL": bool(attrs["options"].get("sentry:verify_ssl", False)),
                 "scrubIPAddresses": bool(attrs["options"].get("sentry:scrub_ip_address", False)),
@@ -1479,9 +1513,18 @@ class DetailedProjectSerializer(ProjectWithTeamSerializer):
             },
         )
 
+        access: Access | None = kwargs.get("access")
+        if access and access.has_any_project_scope(obj, ["project:write", "project:admin"]):
+            data["securityToken"] = attrs["options"].get("sentry:token") or obj.get_security_token()
+
         if has_tempest_access(obj.organization):
             data["tempestFetchScreenshots"] = attrs["options"].get(
                 "sentry:tempest_fetch_screenshots", False
+            )
+
+        if features.has("organizations:seer-impact-assessment", obj.organization):
+            data["impactAssessmentProjectContext"] = attrs["options"].get(
+                "sentry:impact_assessment_project_context"
             )
 
         return data

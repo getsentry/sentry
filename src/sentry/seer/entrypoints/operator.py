@@ -1,6 +1,11 @@
 import logging
 from typing import Any, NotRequired, TypedDict
 
+from django.db.models import Q
+from sentry_protos.billing.v1.common.v1.seer_billing_feature_pb2 import (
+    SEER_BILLING_FEATURE_AUTOFIX_INTEGRATIONS,
+    SEER_BILLING_FEATURE_SEER_AGENT_SLACK,
+)
 from taskbroker_client.retry import Retry
 
 from sentry import features, options
@@ -8,7 +13,6 @@ from sentry.constants import ENABLE_SEER_CODING_DEFAULT
 from sentry.inbox.issue import ISSUE_PR_READY_FOR_REVIEW, IssuePRReadyForReviewData
 from sentry.inbox.types import SYSTEM_ACTOR as INBOX_SYSTEM_ACTOR
 from sentry.inbox.types import InboxActor
-from sentry.investigations.models import InvestigationOrchestrationRun
 from sentry.investigations.services import create_agentic_breached_metric_investigation
 from sentry.investigations.services.breached_metrics import BreachedMetricSource
 from sentry.issues.action_log.publish import action_context_scope
@@ -19,6 +23,7 @@ from sentry.models.group import Group
 from sentry.models.organization import Organization
 from sentry.notebooks.access import has_notebooks_access
 from sentry.notebooks.models import Notebook
+from sentry.notebooks.models.notebook import NotebookSourceType
 from sentry.notebooks.telemetry import record_notebook_started
 from sentry.notifications.platform.inbox import create_inbox_items
 from sentry.notifications.platform.strategies.issue_owners import IssueOwnersActivityAlertStrategy
@@ -26,11 +31,24 @@ from sentry.organizations.services.organization import RpcOrganization
 from sentry.seer.agent.client import SeerAgentClient
 from sentry.seer.agent.client_models import CodingAgentState, SeerRunState
 from sentry.seer.agent.client_utils import fetch_run_status
+from sentry.seer.agent.model_selection import (
+    CHAT_RUN_SOURCES,
+    ModelSelection,
+    can_pick_chat_model,
+    get_org_default_chat_model_selection,
+    get_seer_models,
+)
 from sentry.seer.agent.on_completion_hook import AgentOnCompletionHook
 from sentry.seer.autofix.commit_author import commit_author_for_user
 from sentry.seer.autofix.constants import AutofixReferrer
 from sentry.seer.autofix.exceptions import NoSeerQuotaException, SeerOutOfCreditsException
-from sentry.seer.autofix.feature.dispatch import check_autofix_billing
+from sentry.seer.autofix.feature.dispatch import (
+    check_autofix_billing,
+    get_run_billing_feature,
+    should_use_single_run,
+    single_run_writes_code,
+)
+from sentry.seer.autofix.steps import AutofixStep
 from sentry.seer.autofix.utils import (
     AutofixStoppingPoint,
     get_automation_handoff,
@@ -60,7 +78,7 @@ from sentry.seer.entrypoints.types import (
 )
 from sentry.seer.models import SeerPermissionError
 from sentry.seer.seer_setup import has_seer_access
-from sentry.sentry_apps.event_types import INTERNAL_SEER_EVENT_TYPES, SentryAppEventType
+from sentry.sentry_apps.event_types import SentryAppEventType
 from sentry.shared_integrations.exceptions import IntegrationError
 from sentry.tasks.base import instrumented_task
 from sentry.taskworker.namespaces import seer_tasks
@@ -104,6 +122,26 @@ ITERATION_REFERRER_TO_ACTION_SOURCE: dict[AutofixReferrer, ActionSource] = {
 }
 
 logger = logging.getLogger(__name__)
+
+
+def _get_replaced_thread_model(client: SeerAgentClient, run_id: int) -> ModelSelection | None:
+    """The model and effort that replaced the conversation's retired model, else None."""
+    seer_models = get_seer_models()
+    if not seer_models.successors:
+        # Nothing replaces a thread's model before the first retirement, so until then we skip
+        # reading it from Seer, and a thread keeps an effort its model dropped. Entries keep their
+        # retired aliases, so after the first retirement every reply reads it.
+        return None
+    try:
+        stored = client.get_run(run_id).model_selection
+    except Exception:
+        # The model only matters once retired, so we still send the message without it.
+        logger.exception(
+            "seer.operator.read_thread_model_failed",
+            extra={"organization_id": client.organization.id, "run_id": run_id},
+        )
+        return None
+    return seer_models.replacement(stored.dict() if stored is not None else None)
 
 
 # The cache here will not stop entrypoints from triggering autofixupdates, it only affects the
@@ -172,14 +210,22 @@ class SeerAutofixOperator[CachePayloadT]:
         """
         Checks if a group is permitted to trigger autofix.
         Validates Seer access for the organization, the issue category, and that the
-        organization can pay for the root cause step.
+        organization can pay for the run it would start.
         """
         if not has_seer_access(group.organization) or not is_issue_category_eligible(group):
             return False
+        writes_code = should_use_single_run(
+            group, AutofixStep.ROOT_CAUSE
+        ) and single_run_writes_code(group, None)
         try:
             check_autofix_billing(
                 group.organization,
-                SeerOperation.AUTOFIX_ROOT_CAUSE,
+                SEER_BILLING_FEATURE_AUTOFIX_INTEGRATIONS,
+                (
+                    SeerOperation.AUTOFIX_SINGLE_RUN
+                    if writes_code
+                    else SeerOperation.AUTOFIX_ROOT_CAUSE
+                ),
                 is_new_run=True,
                 # Free cohort orgs have no subscription, so the quota check always fails for them.
                 skip_quota_for_free_cohort=True,
@@ -216,10 +262,12 @@ class SeerAutofixOperator[CachePayloadT]:
     ) -> None:
         from sentry.seer.autofix.autofix_agent import (
             get_autofix_agent_state,
+            get_autofix_run_state,
             trigger_autofix_agent,
             trigger_push_changes,
         )
         from sentry.seer.autofix.feature.models import FEATURE_ID as AUTOFIX_FEATURE_ID
+        from sentry.seer.autofix.feature.models import SINGLE_RUN_FEATURE_ID
         from sentry.seer.autofix.steps import AutofixStep
 
         event_lifecyle = SeerOperatorEventLifecycleMetric(
@@ -240,6 +288,17 @@ class SeerAutofixOperator[CachePayloadT]:
                 existing_state = get_autofix_agent_state(
                     group.organization, group.id, sources=(AUTOFIX_FEATURE_ID,)
                 )
+                if run_id is not None and (
+                    existing_state is None or existing_state.run_id != run_id
+                ):
+                    existing_state = get_autofix_run_state(group, run_id)
+                single_run_state = (
+                    get_autofix_agent_state(
+                        group.organization, group.id, sources=(SINGLE_RUN_FEATURE_ID,)
+                    )
+                    if run_id is None
+                    else None
+                )
             except Exception as e:
                 with SeerOperatorEventLifecycleMetric(
                     interaction_type=SeerOperatorInteractionType.ENTRYPOINT_ON_TRIGGER_AUTOFIX_ERROR,
@@ -250,27 +309,39 @@ class SeerAutofixOperator[CachePayloadT]:
                     )
                 lifecycle.record_failure(failure_reason=e)
                 return
-            if existing_state:
-                has_complete_stage = get_autofix_explorer_status(stopping_point, existing_state)
+            blocking_state = existing_state
+            has_complete_stage = (
+                get_autofix_explorer_status(stopping_point, existing_state)
+                if existing_state
+                else None
+            )
+            if (
+                has_complete_stage is None
+                and single_run_state is not None
+                and single_run_state.status != "error"
+            ):
+                blocking_state = single_run_state
+                has_complete_stage = single_run_state.status != "processing"
+            if blocking_state:
                 lifecycle.add_extras(
                     {
-                        "existing_run_id": str(existing_state.run_id),
-                        "existing_run_status": str(existing_state.status),
+                        "existing_run_id": str(blocking_state.run_id),
+                        "existing_run_status": str(blocking_state.status),
                     }
                 )
 
-                # For now, we don't support re-runs over slack -- it causes a confusing UX without
-                # reliably being able to edit messages.
-                if has_complete_stage is not None:
-                    with SeerOperatorEventLifecycleMetric(
-                        interaction_type=SeerOperatorInteractionType.ENTRYPOINT_ON_TRIGGER_AUTOFIX_ALREADY_EXISTS,
-                        entrypoint_key=self.entrypoint.key,
-                    ).capture():
-                        self.entrypoint.on_trigger_autofix_already_exists(
-                            run_id=existing_state.run_id,
-                            has_complete_stage=has_complete_stage,
-                        )
-                    return
+            # For now, we don't support re-runs over slack -- it causes a confusing UX without
+            # reliably being able to edit messages.
+            if blocking_state and has_complete_stage is not None:
+                with SeerOperatorEventLifecycleMetric(
+                    interaction_type=SeerOperatorInteractionType.ENTRYPOINT_ON_TRIGGER_AUTOFIX_ALREADY_EXISTS,
+                    entrypoint_key=self.entrypoint.key,
+                ).capture():
+                    self.entrypoint.on_trigger_autofix_already_exists(
+                        run_id=blocking_state.run_id,
+                        has_complete_stage=has_complete_stage,
+                    )
+                return
 
             try:
                 if not run_id:
@@ -281,6 +352,7 @@ class SeerAutofixOperator[CachePayloadT]:
                             referrer=AutofixReferrer.SLACK,
                             run_id=None,
                             user=user,
+                            billing_feature=SEER_BILLING_FEATURE_AUTOFIX_INTEGRATIONS,
                         )
                         run_id = run.seer_run_state_id
                         Activity.objects.create_group_activity(
@@ -300,8 +372,10 @@ class SeerAutofixOperator[CachePayloadT]:
                             group.organization.id,
                             referrer="autofix_open_pr_slack",
                         ),
+                        state=existing_state,
                     )
                 else:
+                    assert existing_state is not None
                     # NOTE: Stopping point here is really just what
                     # step to run next. Not the same as the stopping_point
                     # argument supported by `trigger_autofix_agent` which allows one
@@ -311,6 +385,7 @@ class SeerAutofixOperator[CachePayloadT]:
                         step=AutofixStep.from_autofix_stopping_point(stopping_point),
                         referrer=AutofixReferrer.SLACK,
                         run_id=run_id,
+                        billing_feature=get_run_billing_feature(existing_state),
                         user=user,
                     )
             except NoSeerQuotaException:
@@ -322,13 +397,13 @@ class SeerAutofixOperator[CachePayloadT]:
                     self.entrypoint.on_trigger_autofix_error(error=error)
                 lifecycle.record_failure(failure_reason=error)
                 return
-            except SeerOutOfCreditsException:
+            except SeerOutOfCreditsException as e:
                 with SeerOperatorEventLifecycleMetric(
-                    interaction_type=SeerOperatorInteractionType.ENTRYPOINT_ON_TRIGGER_AUTOFIX_ERROR,
+                    interaction_type=SeerOperatorInteractionType.ENTRYPOINT_ON_TRIGGER_AUTOFIX_OUT_OF_CREDITS,
                     entrypoint_key=self.entrypoint.key,
                 ).capture():
-                    self.entrypoint.on_trigger_autofix_error(
-                        error="Your organization does not have enough Seer credits"
+                    self.entrypoint.on_trigger_autofix_out_of_credits(
+                        started=run_id is not None, denial_reason=e.denial_reason
                     )
                 lifecycle.record_halt(halt_reason="not_enough_seer_credits")
                 return
@@ -547,6 +622,7 @@ class SeerAgentOperator[CachePayloadT]:
         on_page_context: str | None = None,
         category_key: str,
         category_value: str,
+        enable_turn_queue: bool = False,
     ) -> int | None:
         """
         Start or continue a Seer Agent run and return the run_id.
@@ -567,15 +643,25 @@ class SeerAgentOperator[CachePayloadT]:
             )
 
             enable_code_mode_tools = "off"
+            enable_investigation_tools = False
             has_create_pr = False
             if category_key == "slack_thread":
                 enable_code_mode_tools = "only"
-                # Same gate as Ask Seer; Seer only exposes write_pull_request with coding and bash on.
+                # Same as Ask Seer; the client still checks the investigations feature and open membership.
+                enable_investigation_tools = True
+                # Same gate as Ask Seer. Seer only exposes write_pull_request when coding is also on.
                 has_create_pr = features.has(
                     "organizations:ask-seer-create-pr", organization, actor=user
                 )
             enable_coding = has_create_pr and organization.get_option(
                 "sentry:enable_seer_coding", ENABLE_SEER_CODING_DEFAULT
+            )
+            # Token-billed organizations pay for the model, so with the rollout flag their new
+            # conversations run on the model they set as default. A conversation on a retired model
+            # moves to its successor even without the flag. Other organizations, and runs that
+            # aren't chats, keep the model Seer or their feature chooses.
+            is_token_billed_chat = category_key in CHAT_RUN_SOURCES and features.has(
+                "organizations:token-billed-seer-enabled", organization, actor=user
             )
 
             try:
@@ -586,11 +672,13 @@ class SeerAgentOperator[CachePayloadT]:
                     category_key=category_key,
                     category_value=category_value,
                     on_completion_hook=SeerOperatorCompletionHook,
+                    # A failed run still owes the entrypoint a reply.
+                    hook_call_on_failure=True,
                     is_interactive=True,
                     enable_coding=enable_coding,
-                    enable_bash_mode=enable_coding,
                     enable_write_pull_request=enable_coding,
                     enable_code_mode_tools=enable_code_mode_tools,
+                    enable_investigation_tools=enable_investigation_tools,
                     # Entrypoints (e.g. Slack) render responses as plain markdown and
                     # can't display embed widgets, so the raw Markdoc tags would leak as
                     # text. Don't ask the agent to emit them in the first place.
@@ -609,17 +697,36 @@ class SeerAgentOperator[CachePayloadT]:
                 # Discovery uses the local run mirror; continue/start stays remote.
                 existing_run = client.latest_run(only_current_user=False)
 
+                # Seer keeps a continued conversation on the model it runs on, even after the
+                # organization changes its default, so we send one only to replace a retired one.
                 if existing_run is not None and existing_run.run.seer_run_state_id is not None:
+                    thread_run_id = existing_run.run.seer_run_state_id
                     run_id = client.continue_run(
-                        run_id=existing_run.run.seer_run_state_id,
+                        run_id=thread_run_id,
                         prompt=prompt,
                         on_page_context=on_page_context,
+                        model_selection=(
+                            _get_replaced_thread_model(client, thread_run_id)
+                            if is_token_billed_chat
+                            else None
+                        ),
                     ).seer_run_state_id
                     lifecycle.add_extra("continued", "true")
                 else:
                     run_id = client.start_run(
                         prompt=prompt,
                         on_page_context=on_page_context,
+                        enable_turn_queue=enable_turn_queue,
+                        billing_feature=(
+                            SEER_BILLING_FEATURE_SEER_AGENT_SLACK
+                            if self.entrypoint.key == SeerEntrypointKey.SLACK
+                            else None
+                        ),
+                        model_selection=(
+                            get_org_default_chat_model_selection(organization)
+                            if is_token_billed_chat and can_pick_chat_model(organization, user)
+                            else None
+                        ),
                     ).seer_run_state_id
                     lifecycle.add_extra("continued", "false")
             except Exception as e:
@@ -689,14 +796,18 @@ class SeerInvestigationOperator[CachePayloadT]:
                 {"organization_id": organization.id, "project_id": resolved_source.project_id}
             )
             try:
-                investigation, created = create_agentic_breached_metric_investigation(
-                    organization=organization,
-                    creator=ActorId(ActorType.USER, user_id),
-                    title=None,
-                    resolved_source=resolved_source,
-                    project_ids=[resolved_source.project_id],
-                    filters={},
-                )
+                with action_context_scope(
+                    self.entrypoint.action_source, GroupActionActor.user(user_id)
+                ):
+                    investigation, created = create_agentic_breached_metric_investigation(
+                        organization=organization,
+                        creator=ActorId(ActorType.USER, user_id),
+                        title=None,
+                        resolved_source=resolved_source,
+                        project_ids=[resolved_source.project_id],
+                        filters={},
+                        workflow_launch="background",
+                    )
             except Exception as e:
                 with SeerOperatorEventLifecycleMetric(
                     interaction_type=SeerOperatorInteractionType.ENTRYPOINT_ON_TRIGGER_INVESTIGATION,
@@ -792,7 +903,7 @@ def _create_seer_activity(
     elif event_type == SentryAppEventType.SEER_STOPPED:
         activity_data.update(event_payload.get("stop") or {})
 
-    Activity.objects.create_group_activity(
+    activity = Activity.objects.create_group_activity(
         group,
         activity_type,
         user_id=actor_user_id,
@@ -809,21 +920,62 @@ def _create_seer_activity(
             owner_user_ids, owner_team_ids = IssueOwnersActivityAlertStrategy(
                 group=group
             ).get_issue_owner_ids()
-            for pr_url in pr_urls:
-                safe_execute(
-                    create_inbox_items,
-                    event_type=ISSUE_PR_READY_FOR_REVIEW,
-                    subject=group,
-                    data=IssuePRReadyForReviewData(
-                        pr_url=pr_url,
-                        seer_run_id=event_payload["run_id"],
-                    ),
-                    user_ids=owner_user_ids,
-                    team_ids=owner_team_ids,
-                    actor=InboxActor.user(actor_user_id)
-                    if actor_user_id is not None
-                    else INBOX_SYSTEM_ACTOR,
-                )
+            safe_execute(
+                create_inbox_items,
+                event_type=ISSUE_PR_READY_FOR_REVIEW,
+                subject=group,
+                data=IssuePRReadyForReviewData(
+                    activity_id=activity.id,
+                    pr_urls=pr_urls,
+                    seer_run_id=event_payload["run_id"],
+                ),
+                user_ids=owner_user_ids,
+                team_ids=owner_team_ids,
+                actor=InboxActor.user(actor_user_id)
+                if actor_user_id is not None
+                else INBOX_SYSTEM_ACTOR,
+            )
+
+
+def _get_pr_url(pull_request: Any) -> str | None:
+    return get_path(pull_request, "pull_request", "pr_url")
+
+
+def _get_announced_pr_urls(group: Group, run_id: object) -> set[str]:
+    return {
+        pr_url
+        for data in Activity.objects.filter(
+            group=group, type=ActivityType.SEER_PR_READY_FOR_REVIEW.value
+        ).values_list("data", flat=True)
+        if data and data.get("run_id") == run_id
+        for pr in data.get("pull_requests") or []
+        if (pr_url := _get_pr_url(pr))
+    }
+
+
+def _create_pr_ready_activity(
+    group: Group,
+    event_payload: dict[str, Any],
+    activity_attribution: SeerActivityAttribution | None,
+) -> None:
+    """Records the reported pull requests that no earlier PR-ready activity for the run includes,
+    and nothing if every reported pull request was already recorded."""
+    run_id = event_payload.get("run_id")
+    lock = locks.get(
+        f"seer:pr_ready_activity:{group.id}:{run_id}", duration=30, name="seer_pr_ready_activity"
+    )
+    with lock.blocking_acquire(initial_delay=0.1, timeout=10):
+        pull_requests = event_payload.get("pull_requests") or []
+        announced = _get_announced_pr_urls(group, run_id)
+        unannounced = [pr for pr in pull_requests if _get_pr_url(pr) not in announced]
+        if pull_requests and not unannounced:
+            return
+        _create_seer_activity(
+            group,
+            SentryAppEventType.SEER_PR_READY_FOR_REVIEW,
+            {**event_payload, "pull_requests": unannounced},
+            activity_attribution,
+        )
 
 
 def record_seer_activity(
@@ -857,7 +1009,10 @@ def record_seer_activity(
 
     try:
         with action_context_scope(action_source, action_actor):
-            _create_seer_activity(group, event_type, event_payload, normalized_attribution)
+            if event_type == SentryAppEventType.SEER_PR_READY_FOR_REVIEW:
+                _create_pr_ready_activity(group, event_payload, normalized_attribution)
+            else:
+                _create_seer_activity(group, event_type, event_payload, normalized_attribution)
     except Exception:
         logger.exception(
             "seer.activity_creation_failed",
@@ -911,7 +1066,7 @@ def process_autofix_updates(
 
         if (
             event_type not in SEER_EVENT_TO_ACTIVITY_TYPE
-            and event_type not in INTERNAL_SEER_EVENT_TYPES
+            and event_type != SentryAppEventType.SEER_ERRORED
         ):
             lifecycle.record_halt(halt_reason="skipped")
             return
@@ -978,22 +1133,23 @@ def process_autofix_updates(
 )
 def process_investigation_updates(*, investigation_id: int) -> None:
     """
-    Sends the latest orchestration run to each entrypoint with a cache for it.
+    Sends investigation updates to each entrypoint with a cache for the notebook.
+    Metric open period runs go to each entrypoint, also without a cache.
     """
     with SeerOperatorEventLifecycleMetric(
         interaction_type=SeerOperatorInteractionType.OPERATOR_PROCESS_INVESTIGATION_UPDATE
     ).capture() as lifecycle:
-        try:
-            run = InvestigationOrchestrationRun.objects.select_related("investigation").get(
-                investigation_id=investigation_id
-            )
-        except InvestigationOrchestrationRun.DoesNotExist:
+        investigation = Notebook.objects.filter(
+            Q(orchestration_run__isnull=False) | Q(source_key__startswith="v2:metric_open_period:"),
+            pk=investigation_id,
+        ).get_or_none()
+        if investigation is None:
             lifecycle.add_extra("investigation_id", investigation_id)
             lifecycle.record_failure(failure_reason="run_not_found")
             return
 
         try:
-            organization = Organization.objects.get_from_cache(id=run.investigation.organization_id)
+            organization = Organization.objects.get_from_cache(id=investigation.organization_id)
         except Organization.DoesNotExist:
             lifecycle.add_extra("investigation_id", investigation_id)
             lifecycle.record_failure(failure_reason="organization_not_found")
@@ -1015,16 +1171,18 @@ def process_investigation_updates(*, investigation_id: int) -> None:
                 continue
 
             # TODO: Use a provider-agnostic payload type once there are more investigation entrypoints.
-            from sentry.seer.entrypoints.slack.entrypoint import SlackInvestigationCachePayload
+            from sentry.seer.entrypoints.slack.investigation import SlackInvestigationCachePayload
 
             cache_payload = SeerOperatorInvestigationCache[SlackInvestigationCachePayload].get(
                 entrypoint_key=str(entrypoint_key),
                 investigation_id=investigation_id,
             )
-            if not cache_payload:
-                continue
-
-            if cache_payload["organization_id"] != organization.id:
+            if cache_payload is None:
+                # Metric investigations started outside Slack have no entrypoint cache, but their
+                # conclusions still need to reach the Slack alert threads found via NotificationThread.
+                if investigation.source_type != NotebookSourceType.METRIC_OPEN_PERIOD:
+                    continue
+            elif cache_payload["organization_id"] != organization.id:
                 lifecycle.record_failure(failure_reason="org_mismatch")
                 return
 
@@ -1033,7 +1191,9 @@ def process_investigation_updates(*, investigation_id: int) -> None:
                 entrypoint_key=str(entrypoint_key),
             ).capture() as ept_lifecycle:
                 try:
-                    entrypoint_cls.on_investigation_update(cache_payload=cache_payload, run=run)
+                    entrypoint_cls.on_investigation_update(
+                        cache_payload=cache_payload, investigation=investigation
+                    )
                 except UnableToAcquireLock as e:
                     ept_lifecycle.record_halt(halt_reason=e)
                     lifecycle.record_halt(halt_reason=e)
@@ -1188,7 +1348,7 @@ def _refresh_agent_run(organization: Organization, run_id: int) -> None:
 class SeerOperatorCompletionHook(AgentOnCompletionHook):
     """Completion hook that queues a refresh of every entrypoint for a Seer Agent run.
 
-    Seer calls it when an invocation yields and when a PR push the agent queued finishes.
+    Seer calls it when an invocation yields or fails, and when a PR push the agent queued finishes.
     It only queues the work, so Seer gets a quick success; the task does the refresh and retries.
     """
 

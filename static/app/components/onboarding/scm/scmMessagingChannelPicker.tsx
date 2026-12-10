@@ -10,15 +10,15 @@ import {Text} from '@sentry/scraps/text';
 import {t} from 'sentry/locale';
 import type {OrganizationIntegration} from 'sentry/types/integrations';
 import {trackAnalytics} from 'sentry/utils/analytics';
+import {
+  providerDetails,
+  type IntegrationChannel,
+} from 'sentry/utils/integrations/messagingIntegrationTypes';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {
   ChannelField,
   ChannelSelect,
 } from 'sentry/views/projectInstall/messagingIntegrationAlertRule';
-import {
-  providerDetails,
-  type IntegrationChannel,
-} from 'sentry/views/projectInstall/messagingIntegrationTypes';
 import {useMessagingChannel} from 'sentry/views/projectInstall/useMessagingChannel';
 
 import type {ScmMessagingProviderKey} from './messagingProviders';
@@ -233,7 +233,7 @@ export function ScmMessagingChannelPicker({
         justify="end"
         padding="lg"
         background="secondary"
-        borderTop="primary"
+        borderTopColor="primary"
         style={{borderRadius: `0 0 ${theme.radius.xl} ${theme.radius.xl}`}}
       >
         {onCancel && (

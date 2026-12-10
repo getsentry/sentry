@@ -2,6 +2,7 @@
 import {existsSync, mkdirSync} from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import {fileURLToPath} from 'node:url';
 
 import {createElement, type ReactElement} from 'react';
 import {renderToString} from 'react-dom/server';
@@ -15,28 +16,17 @@ import type {
   SnapshotTestMetadata,
 } from 'sentry-test/snapshots/snapshot-image-metadata';
 
-const PROJECT_ROOT = path.resolve(__dirname, '../../../..');
-const FONTS_DIR = path.resolve(PROJECT_ROOT, 'static/fonts');
+import {APP_STYLESHEET, APP_STYLESHEET_DIR} from './appStylesheet';
 
-function getFontFaceCSS(): string {
-  return `
-    @font-face {
-      font-family: 'Rubik';
-      font-style: normal;
-      font-weight: 400 600;
-      src: url('file://${FONTS_DIR}/rubik-variable.woff2') format('woff2');
-    }
-    @font-face {
-      font-family: 'Roboto Mono';
-      font-style: normal;
-      font-weight: 425 600;
-      src: url('file://${FONTS_DIR}/roboto-mono-variable.woff2') format('woff2');
-    }
-  `;
-}
+const PROJECT_ROOT = path.resolve(import.meta.dirname, '../../../..');
+
+// Snapshot pages load from this origin so the built stylesheet and its assets
+// resolve the way they do in production. Requests to it are served from disk.
+const SNAPSHOT_ORIGIN = 'http://snapshots.test';
 
 function renderToHTML(
   element: ReactElement,
+  theme: 'light' | 'dark',
   rootDisplay: 'inline-block' | 'block' = 'inline-block'
 ): string {
   const cache = createCache({key: 'snap'});
@@ -52,15 +42,16 @@ function renderToHTML(
 <html>
 <head>
   <meta charset="utf-8" />
-  <style>${getFontFaceCSS()}</style>
+  <meta name="color-scheme" content="${theme}" />
+  <link rel="stylesheet" href="/${APP_STYLESHEET}" />
   ${styleTags}
   <style>
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; animation: none !important; transition: none !important; }
-    body { font-family: 'Rubik', sans-serif; background: transparent; container-type: inline-size; }
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+    body { background: transparent !important; container-type: inline-size; }
     #root { display: ${rootDisplay}; }
   </style>
 </head>
-<body>
+<body class="theme-${theme}">
   <div id="root">${html}</div>
 </body>
 </html>`;
@@ -78,9 +69,7 @@ let _browserPromise: Promise<Browser> | null = null;
 function getBrowser(): Promise<Browser> {
   if (!_browserPromise) {
     _browserPromise = chromium
-      .launch({
-        args: ['--font-render-hinting=none', '--disable-skia-runtime-opts'],
-      })
+      .launch({args: ['--font-render-hinting=none', '--disable-skia-runtime-opts']})
       .catch(err => {
         _browserPromise = null;
         throw err;
@@ -104,8 +93,8 @@ interface TakeSnapshotOptions {
   metadata: SnapshotTestMetadata;
   renderFn: () => ReactElement;
   testFilePath: string;
+  theme: 'light' | 'dark';
   interaction?: SnapshotInteraction;
-  theme?: 'light' | 'dark';
   viewport?: {width: number; height?: number};
   viewportLabel?: string;
 }
@@ -134,19 +123,28 @@ export async function takeSnapshot({
   interaction,
 }: TakeSnapshotOptions): Promise<void> {
   const element = renderFn();
-  const fullHTML = renderToHTML(element, viewport ? 'block' : 'inline-block');
+  const fullHTML = renderToHTML(element, theme, viewport ? 'block' : 'inline-block');
 
   const browser = await getBrowser();
   const context = await browser.newContext({
     deviceScaleFactor: 2,
-    ...(viewport && {
-      viewport: {width: viewport.width, height: viewport.height ?? 720},
-    }),
+    colorScheme: theme,
+    ...(viewport && {viewport: {width: viewport.width, height: viewport.height ?? 720}}),
   });
 
   try {
+    await context.route(`${SNAPSHOT_ORIGIN}/**`, route => {
+      const {pathname} = new URL(route.request().url());
+      if (pathname === '/') {
+        return route.fulfill({contentType: 'text/html', body: fullHTML});
+      }
+      const file = new URL(`.${pathname}`, APP_STYLESHEET_DIR);
+      return existsSync(file)
+        ? route.fulfill({path: fileURLToPath(file)})
+        : route.fulfill({status: 404});
+    });
     const page = await context.newPage();
-    await page.setContent(fullHTML, {waitUntil: 'load'});
+    await page.goto(`${SNAPSHOT_ORIGIN}/`, {waitUntil: 'load'});
 
     // Wait for fonts to load
     await page.evaluate(() => document.fonts.ready);
@@ -177,10 +175,7 @@ export async function takeSnapshot({
       mkdirSync(outputDir, {recursive: true});
     }
 
-    const autoTags: Record<string, string> = {};
-    if (theme) {
-      autoTags.theme = theme;
-    }
+    const autoTags: Record<string, string> = {theme};
     if (viewportLabel) {
       autoTags.viewport = viewportLabel;
     }

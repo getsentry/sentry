@@ -13,6 +13,7 @@ import {SeerEmbedBlock} from 'sentry/components/seer/markdown/embeds/components/
 import type {EmbedOutput} from 'sentry/components/seer/markdown/embeds/utils';
 import {t} from 'sentry/locale';
 import type {PageFilterDatetime} from 'sentry/types/core';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {toSplicedSorted} from 'sentry/utils/array/toSplicedSorted';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
@@ -39,7 +40,6 @@ import {
   getLogRowTimestampMillis,
   getLogSeverityLevel,
 } from 'sentry/views/explore/logs/utils';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 
 import {LogAttributesView} from './logAttributesView';
 import {LogAttributeView} from './logAttributeView';
@@ -124,11 +124,7 @@ function toLogAttributes(
 
   return toSplicedSorted(
     details.attributes,
-    {
-      name: OurLogKnownFieldKey.TIMESTAMP,
-      type: 'str',
-      value: details.timestamp,
-    },
+    {name: OurLogKnownFieldKey.TIMESTAMP, type: 'str', value: details.timestamp},
     (a, b) => a.name.localeCompare(b.name)
   );
 }
@@ -199,6 +195,7 @@ function LogBlockContent({
   }
 }
 
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
 export default function LogBlock(props: LogData) {
   const {id, traceId, timestamp, attribute} = props;
   const organization = useOrganization();

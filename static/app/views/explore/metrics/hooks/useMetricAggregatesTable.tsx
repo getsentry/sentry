@@ -6,6 +6,7 @@ import {defined} from 'sentry/utils/defined';
 import {EventView} from 'sentry/utils/discover/eventView';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {formatSort} from 'sentry/views/explore/contexts/pageParamsContext/sortBys';
+import {useExploreQuerySpeed} from 'sentry/views/explore/hooks/useExploreQuerySpeed';
 import {
   useProgressiveQuery,
   type RPCQueryExtras,
@@ -42,9 +43,10 @@ interface MetricAggregatesTableResult {
   result: ReturnType<typeof useSpansQuery<any[]>>;
 }
 
-function makeCountAggregate(traceMetric: TraceMetric): string {
+/** Ungrouped queries always return a row, this tells an empty one apart from real data. */
+function makeHasDataAggregate(traceMetric: TraceMetric): string {
   return makeMetricsAggregate({
-    aggregate: 'count',
+    aggregate: 'count_unique',
     traceMetric,
     attribute: TraceMetricKnownFieldKey.METRIC_NAME,
   });
@@ -72,8 +74,8 @@ function getMetricAggregatesGroupedFields(
 }
 
 /**
- * Every field the aggregates table queries, including the trailing count aggregate
- * that the grouped fields alone omit.
+ * Every field the aggregates table queries, including the trailing has-data
+ * aggregate that the grouped fields alone omit.
  */
 export function getMetricAggregatesFields(
   groupBys: readonly string[],
@@ -82,7 +84,7 @@ export function getMetricAggregatesFields(
 ): string[] {
   const fields = getMetricAggregatesGroupedFields(groupBys, visualizes);
   const isEquation = visualizes.every(isVisualizeEquation);
-  return [...fields, ...(isEquation ? [] : [makeCountAggregate(traceMetric)])];
+  return [...fields, ...(isEquation ? [] : [makeHasDataAggregate(traceMetric)])];
 }
 
 export function useMetricAggregatesTable({
@@ -92,18 +94,19 @@ export function useMetricAggregatesTable({
   queryExtras,
   staleTime,
 }: UseMetricAggregatesTableOptions) {
+  const {isReady: querySpeedReady, samplingMode} = useExploreQuerySpeed();
   const visualize = useMetricVisualize();
   const canTriggerHighAccuracy = useCallback(
     (result: ReturnType<typeof useMetricAggregatesTableImp>['result']) => {
       if (isVisualizeEquation(visualize)) {
         return false;
       }
-      const countAggregate = makeCountAggregate(traceMetric);
+      const hasDataAggregate = makeHasDataAggregate(traceMetric);
       const canGoToHigherAccuracyTier = result.meta?.dataScanned === 'partial';
       const hasData =
         defined(result.data) &&
         (result.data.length > 1 ||
-          (result.data.length === 1 && Boolean(result.data[0][countAggregate])));
+          (result.data.length === 1 && Boolean(result.data[0][hasDataAggregate])));
       return !hasData && canGoToHigherAccuracyTier;
     },
     [traceMetric, visualize]
@@ -111,15 +114,13 @@ export function useMetricAggregatesTable({
   return useProgressiveQuery<typeof useMetricAggregatesTableImp>({
     queryHookImplementation: useMetricAggregatesTableImp, // oxlint-disable-line react/hooks -- useProgressiveQuery takes the query hook as a value and calls it per accuracy tier.
     queryHookArgs: {
-      enabled,
+      enabled: enabled && querySpeedReady,
       limit,
       traceMetric,
       queryExtras,
       staleTime,
     },
-    queryOptions: {
-      canTriggerHighAccuracy,
-    },
+    queryOptions: {canTriggerHighAccuracy, samplingMode},
   });
 }
 

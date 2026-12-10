@@ -10,10 +10,13 @@ import type {TriggerProps} from '@sentry/scraps/overlayTrigger';
 import type {UseOverlayProps} from '@sentry/scraps/useOverlay';
 import {useOverlay} from '@sentry/scraps/useOverlay';
 
+import {ThemeScopePortalContents} from '../theme/themeScope';
+
 import {DropdownMenuContent} from './content';
 import {DropdownMenuContext} from './context';
 import type {MenuItemProps} from './item';
 import type {DropdownMenuContentProps, DropdownMenuListProps} from './list';
+import {useDropdownRootMenuState} from './useDropdownRootMenuState';
 
 export type {MenuItemProps};
 
@@ -21,7 +24,7 @@ interface BaseDropdownMenuProps
   extends
     Omit<
       DropdownMenuContentProps,
-      'overlayState' | 'overlayPositionProps' | 'items' | 'children' | 'menuTitle'
+      'menuLevel' | 'overlayPositionProps' | 'items' | 'children' | 'menuTitle'
     >,
     Pick<
       UseOverlayProps,
@@ -63,7 +66,7 @@ interface BaseDropdownMenuProps
   /**
    * Reference to the container element that the portal should be rendered into.
    */
-  portalContainerRef?: React.RefObject<HTMLElement | null>;
+  portalContainerRef?: React.RefObject<Element | DocumentFragment | null>;
   /**
    * Tag name for the outer wrap, defaults to `div`
    */
@@ -94,6 +97,16 @@ type DropdownMenuTriggerProps =
       trigger?: never;
     }
   | {
+      /**
+       * Replaces the default trigger button. Return `OverlayTrigger.Button` or
+       * `OverlayTrigger.IconButton` from `@sentry/scraps/overlayTrigger` and
+       * spread `props` onto it; other components fail type-checking.
+       *
+       * @example
+       * trigger={props => (
+       *   <OverlayTrigger.Button {...props}>Actions</OverlayTrigger.Button>
+       * )}
+       */
       trigger: (props: TriggerProps, isOpen: boolean) => React.ReactNode;
       triggerLabel?: never;
     };
@@ -136,7 +149,7 @@ function DropdownMenu({
   const size = explicitSize ?? 'md';
   const isDisabled = disabledProp ?? (!items || items.length === 0);
 
-  const {rootOverlayState} = useContext(DropdownMenuContext);
+  const {rootMenuState: parentRootMenuState} = useContext(DropdownMenuContext);
   const {
     isOpen,
     state: overlayState,
@@ -146,7 +159,7 @@ function DropdownMenu({
   } = useOverlay({
     type: 'menu',
     isOpen: isOpenProp,
-    onClose: rootOverlayState?.close,
+    onClose: parentRootMenuState?.close,
     offset,
     position,
     isDismissable,
@@ -161,6 +174,8 @@ function DropdownMenu({
     strategy,
   });
 
+  const rootMenuState = useDropdownRootMenuState(overlayState, parentRootMenuState);
+
   const {menuTriggerProps, menuProps} = useMenuTrigger(
     {type: 'menu', isDisabled},
     {...overlayState, focusStrategy: 'first'},
@@ -170,13 +185,7 @@ function DropdownMenu({
   // Avoids the menu from focusing before Floating UI has placed it in the correct position
   const resolvedMenuProps = {...menuProps, autoFocus: false as const};
 
-  const {buttonProps} = useButton(
-    {
-      isDisabled,
-      ...menuTriggerProps,
-    },
-    triggerRef
-  );
+  const {buttonProps} = useButton({isDisabled, ...menuTriggerProps}, triggerRef);
 
   function renderMenu() {
     if (!isOpen) {
@@ -196,13 +205,17 @@ function DropdownMenu({
             minWidth: minMenuWidth ?? overlayProps.style?.minWidth,
           },
         }}
-        overlayState={overlayState}
+        menuLevel={{type: 'root', state: rootMenuState}}
+        isDismissable={isDismissable}
         items={items}
       />
     );
 
     return usePortal
-      ? createPortal(menu, portalContainerRef?.current ?? document.body)
+      ? createPortal(
+          <ThemeScopePortalContents>{menu}</ThemeScopePortalContents>,
+          portalContainerRef?.current ?? document.body
+        )
       : menu;
   }
 

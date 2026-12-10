@@ -1,6 +1,5 @@
 import {useEffect, useMemo, useRef} from 'react';
 import cloneDeep from 'lodash/cloneDeep';
-import trimStart from 'lodash/trimStart';
 
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import type {PageFilters} from 'sentry/types/core';
@@ -24,6 +23,8 @@ import {withGlobalFilterFallback} from 'sentry/views/dashboards/utils/withGlobal
 import type {HeatMapSeries} from 'sentry/views/dashboards/widgets/common/types';
 import type {SamplingMode} from 'sentry/views/explore/hooks/useProgressiveQuery';
 
+import {createBreakdownTotalWidget, getBreakdownTotalValue} from './breakdownTotal';
+
 export function getReferrer(displayType: DisplayType) {
   let referrer = '';
 
@@ -39,6 +40,11 @@ export function getReferrer(displayType: DisplayType) {
 }
 
 export type OnDataFetchedProps = {
+  /**
+   * Ungrouped period total of a breakdown legend widget. `undefined` when the
+   * widget has no single total or it hasn't loaded yet.
+   */
+  breakdownTotal?: number | null;
   confidence?: Confidence;
   dataScanned?: 'full' | 'partial';
   heatmapResults?: HeatMapSeries;
@@ -120,7 +126,7 @@ function createBreakdownTableWidgetFromTimeSeriesWidget(widget: Widget): Widget 
     if (query.orderby) {
       // TODO: table requests uses `eventViewFromWidget`, which does not automatically add orderby's to the fields to prevent the error
       // `orderby must also be in the selected columns or groupby`
-      const orderbyField = trimStart(query.orderby, '-');
+      const orderbyField = query.orderby.replace(/^-+/, '');
       if (isAggregateField(orderbyField) && !aggregates.includes(orderbyField)) {
         aggregates.push(orderbyField);
       }
@@ -128,12 +134,7 @@ function createBreakdownTableWidgetFromTimeSeriesWidget(widget: Widget): Widget 
         columns.push(orderbyField);
       }
     }
-    return {
-      ...query,
-      fields: [...columns, ...aggregates],
-      aggregates,
-      columns,
-    };
+    return {...query, fields: [...columns, ...aggregates], aggregates, columns};
   });
 
   return {
@@ -189,6 +190,11 @@ export function useGenericWidgetQueries<SeriesResponse, TableResponse>(
     [needsBreakdownTable, widget]
   );
 
+  const breakdownTotalWidget = useMemo(
+    () => (needsBreakdownTable ? createBreakdownTotalWidget(widget) : null),
+    [needsBreakdownTable, widget]
+  );
+
   // oxlint-disable-next-line react/hooks -- Optional per-dataset query hook; the config prop must not change for a mounted card.
   const hookSeriesResults = config.useSeriesQuery?.({
     widget,
@@ -218,6 +224,26 @@ export function useGenericWidgetQueries<SeriesResponse, TableResponse>(
   });
 
   // oxlint-disable-next-line react/hooks -- Optional per-dataset query hook; the config prop must not change for a mounted card.
+  const hookBreakdownTotalResults = config.useTableQuery?.({
+    widget: breakdownTotalWidget ?? tableWidget,
+    organization,
+    pageFilters: selection,
+    dashboardFilters,
+    skipDashboardFilterParens,
+    samplingMode: dashboardSamplingMode,
+    enabled: enableSeriesHook && breakdownTotalWidget !== null,
+    limit: 1,
+    widgetInterval,
+  });
+
+  const breakdownTotal = breakdownTotalWidget
+    ? getBreakdownTotalValue(
+        breakdownTotalWidget,
+        hookBreakdownTotalResults?.tableResults
+      )
+    : undefined;
+
+  // oxlint-disable-next-line react/hooks -- Optional per-dataset query hook; the config prop must not change for a mounted card.
   const hookHeatmapResults = config.useHeatmapQuery?.({
     widget,
     organization,
@@ -238,6 +264,7 @@ export function useGenericWidgetQueries<SeriesResponse, TableResponse>(
 
   // Track previous raw data to detect when new data arrives
   const prevRawDataRef = useRef<any[] | undefined>(undefined);
+  const prevBreakdownTotalRef = useRef<number | null | undefined>(undefined);
   // Track previous loading state to detect when fetching starts
   const prevLoadingRef = useRef(false);
 
@@ -259,17 +286,20 @@ export function useGenericWidgetQueries<SeriesResponse, TableResponse>(
       return;
     }
 
-    // Only process if this is new data (not initial mount)
-    if (hookResults.rawData === prevRawDataRef.current) {
+    // Only process if this is new data (not initial mount). The breakdown total
+    // loads separately, so its arrival also re-reports the time series data.
+    if (
+      hookResults.rawData === prevRawDataRef.current &&
+      breakdownTotal === prevBreakdownTotalRef.current
+    ) {
       return;
     }
 
     prevRawDataRef.current = hookResults.rawData;
+    prevBreakdownTotalRef.current = breakdownTotal;
 
     if (isHeatmap) {
-      onDataFetched?.({
-        heatmapResults: (hookResults as any).heatmapResults,
-      });
+      onDataFetched?.({heatmapResults: (hookResults as any).heatmapResults});
     } else if (isTimeSeriesData) {
       // Call onDataFetched with transformed results
       onDataFetched?.({
@@ -278,6 +308,7 @@ export function useGenericWidgetQueries<SeriesResponse, TableResponse>(
         dataScanned: hookResults.dataScanned,
         isSampled: hookResults.isSampled,
         sampleCount: hookResults.sampleCount,
+        breakdownTotal,
       });
     } else {
       onDataFetched?.({
@@ -286,13 +317,10 @@ export function useGenericWidgetQueries<SeriesResponse, TableResponse>(
         totalCount: hookResults.totalCount,
       });
     }
-  }, [hookResults, isHeatmap, isTimeSeriesData, onDataFetched]);
+  }, [breakdownTotal, hookResults, isHeatmap, isTimeSeriesData, onDataFetched]);
 
   // Return hook results, with a fallback for the loading state
-  const baseResults = hookResults ?? {
-    loading: true,
-    rawData: [],
-  };
+  const baseResults = hookResults ?? {loading: true, rawData: []};
 
   if (!needsBreakdownTable) {
     return baseResults;

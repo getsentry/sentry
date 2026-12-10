@@ -1,3 +1,5 @@
+import {WildcardOperators} from 'sentry/components/searchSyntax/parser';
+
 import {MutableSearch, TokenType} from './tokenizeSearch';
 
 describe('utils/tokenizeSearch', () => {
@@ -20,9 +22,7 @@ describe('utils/tokenizeSearch', () => {
       {
         name: 'should convert a basic query string to a query object',
         string: 'is:unresolved',
-        object: {
-          tokens: [{type: TokenType.FILTER, key: 'is', value: 'unresolved'}],
-        },
+        object: {tokens: [{type: TokenType.FILTER, key: 'is', value: 'unresolved'}]},
       },
       {
         name: 'should convert quoted strings',
@@ -179,9 +179,7 @@ describe('utils/tokenizeSearch', () => {
       {
         name: 'correctly preserves leading/trailing escaped quotes',
         string: 'a:"\\"a\\""',
-        object: {
-          tokens: [{type: TokenType.FILTER, key: 'a', value: '\\"a\\"'}],
-        },
+        object: {tokens: [{type: TokenType.FILTER, key: 'a', value: '\\"a\\"'}]},
       },
       {
         name: 'correctly tokenizes escaped quotes',
@@ -506,6 +504,14 @@ describe('utils/tokenizeSearch', () => {
       search.addFilterValue('level', 'error');
 
       expect(search.formatString()).toBe('message://^ERROR.*// level:error');
+    });
+  });
+
+  describe('cross-attribute filters', () => {
+    it('round-trips values that start with an operator when the key is *', () => {
+      const query = `*:>5 *:!=foo !*:=foo *:${WildcardOperators.CONTAINS}<html>`;
+
+      expect(new MutableSearch(query).formatString()).toBe(query);
     });
   });
 

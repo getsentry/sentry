@@ -1,9 +1,13 @@
+import threading
 from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
 from django.test import override_settings
 from rest_framework.exceptions import PermissionDenied
+from sentry_protos.billing.v1.common.v1.seer_billing_feature_pb2 import (
+    SEER_BILLING_FEATURE_AUTOFIX_AGENTIC_TRIAGE,
+)
 from sentry_protos.billing.v1.services.seer_feature_billing.v1.endpoint_check_seer_credits_pb2 import (
     CheckSeerCreditsResponse,
 )
@@ -21,8 +25,10 @@ from sentry.seer.agent.client_models import (
 )
 from sentry.seer.autofix.analytics import record_autofix_event
 from sentry.seer.autofix.autofix_agent import (
+    _REPO_PIN_MAX_WORKERS,
     SEER_FIXES_SENTRY_ISSUE_MARKER,
     _build_repo_pins,
+    build_pr_description_suffix,
     generate_autofix_handoff_prompt,
     trigger_autofix_agent,
     trigger_coding_agent_handoff,
@@ -37,7 +43,11 @@ from sentry.seer.autofix.pr_iteration.feedback import Feedback
 from sentry.seer.autofix.pr_iteration.feedback_sources.user_ui import UserUIFeedbackSource
 from sentry.seer.autofix.pr_iteration.iterations import PrIterationNoPullRequestException
 from sentry.seer.autofix.steps import AutofixStep
-from sentry.seer.autofix.utils import MAX_SEER_REPOS_PER_PROJECT
+from sentry.seer.autofix.utils import (
+    AGENTIC_TRIAGE_COHORT_OPTION,
+    MAX_SEER_REPOS_PER_PROJECT,
+    AgenticTriageCohort,
+)
 from sentry.seer.models import SeerApiError, SeerPermissionError
 from sentry.seer.models.run import SeerAgentRun, SeerRun
 from sentry.sentry_apps.event_types import SentryAppEventType
@@ -47,6 +57,7 @@ from sentry.testutils.helpers.datetime import before_now
 from sentry.testutils.helpers.features import with_feature
 from sentry.types.activity import ActivityType
 from sentry.utils import json
+from sentry.utils.concurrent import ContextPropagatingThreadPoolExecutor
 
 
 def mirror_autofix_run(
@@ -247,6 +258,33 @@ class TestGenerateAutofixHandoffPrompt(TestCase):
         ) in prompt
         assert "Fixes [SENTRY-123](https://sentry.example/issues/123)" in prompt
         assert "Fixes [LINEAR-456](https://linear.app/example/issue/LINEAR-456)" in prompt
+
+    def test_prompt_with_issue_keys_for_branch_commits_and_title(self) -> None:
+        state = SeerRunState(
+            run_id=123,
+            blocks=[],
+            status="completed",
+            updated_at="2024-01-01T00:00:00Z",
+        )
+
+        prompt = generate_autofix_handoff_prompt(
+            state, issue_keys_for_branch_commits_and_title=("APP-1", "APP-2")
+        )
+
+        assert "linked to these external issues: APP-1, APP-2." in prompt
+        assert "in every commit message, and in the pull request title" in prompt
+
+    def test_prompt_without_issue_keys_for_branch_commits_and_title(self) -> None:
+        state = SeerRunState(
+            run_id=123,
+            blocks=[],
+            status="completed",
+            updated_at="2024-01-01T00:00:00Z",
+        )
+
+        prompt = generate_autofix_handoff_prompt(state)
+
+        assert "external issues" not in prompt
 
     def test_prompt_without_short_id(self) -> None:
         """Test that 'Fixes' is not in prompt when short_id is None."""
@@ -915,7 +953,12 @@ class TestTriggerAutofixAgentAttemptMetric(TestCase):
         )
 
         assert _trigger_attempts(mock_incr) == [
-            {"referrer": "api.group_ai_autofix", "step": "code_changes", "outcome": "success"}
+            {
+                "referrer": "api.group_ai_autofix",
+                "step": "code_changes",
+                "outcome": "success",
+                "reason": "none",
+            }
         ]
 
     def test_counts_declined_when_no_quota(
@@ -940,10 +983,11 @@ class TestTriggerAutofixAgentAttemptMetric(TestCase):
                 "referrer": "issue_summary.post_process_fixability",
                 "step": "root_cause",
                 "outcome": "declined",
+                "reason": "no_quota",
             }
         ]
 
-    @with_feature(["organizations:seer-credit-checks", "organizations:token-billed-seer-enabled"])
+    @with_feature("organizations:token-billed-seer-enabled")
     @patch(
         "sentry.seer_credit.backend.check_seer_credits",
         return_value=CheckSeerCreditsResponse(has_enough_credits=False),
@@ -969,6 +1013,7 @@ class TestTriggerAutofixAgentAttemptMetric(TestCase):
                 "referrer": "issue_summary.post_process_fixability",
                 "step": "root_cause",
                 "outcome": "declined",
+                "reason": "out_of_credits",
             }
         ]
 
@@ -992,7 +1037,7 @@ class TestTriggerAutofixAgentAttemptMetric(TestCase):
             )
 
         assert _trigger_attempts(mock_incr) == [
-            {"referrer": "slack", "step": "code_changes", "outcome": "error"}
+            {"referrer": "slack", "step": "code_changes", "outcome": "error", "reason": "none"}
         ]
 
 
@@ -1113,13 +1158,84 @@ class TestBuildRepoPins(TestCase):
             }
         }
 
+    @patch("sentry.scm.factory.new")
+    def test_resolves_repos_concurrently_in_preference_order(self, mock_scm_new: MagicMock) -> None:
+        for i in range(3):
+            self._make_repo_and_projectrepo(name=f"repo-{i}", external_id=str(i))
 
-@with_feature(
-    {
-        "organizations:seer-token-based-billing-onboarding": True,
-        "organizations:token-billed-seer-enabled": True,
-    }
-)
+        # The first repo's lookup only finishes once the last repo's has, which
+        # can't happen if the repos are resolved one after another.
+        last_resolved = threading.Event()
+
+        def first_branch(branch: str) -> dict[str, Any]:
+            if not last_resolved.wait(timeout=5):
+                raise TimeoutError("repos were resolved one after another")
+            return {"data": {"sha": "sha-0"}}
+
+        def last_branch(branch: str) -> dict[str, Any]:
+            last_resolved.set()
+            return {"data": {"sha": "sha-2"}}
+
+        scms = [
+            _make_scm_mock(get_repository={"data": {"default_branch": "main"}}) for _ in range(3)
+        ]
+        scms[0].get_branch.side_effect = first_branch
+        scms[1].get_branch.return_value = {"data": {"sha": "sha-1"}}
+        scms[2].get_branch.side_effect = last_branch
+        mock_scm_new.side_effect = scms
+
+        result = _build_repo_pins(self.group, AutofixReferrer.UNKNOWN)
+
+        assert result is not None
+        assert list(result) == ["owner/repo-0", "owner/repo-1", "owner/repo-2"]
+        assert [pin.sha for pin in result.values()] == ["sha-0", "sha-1", "sha-2"]
+
+    @patch(
+        "sentry.seer.autofix.autofix_agent.ContextPropagatingThreadPoolExecutor",
+        wraps=ContextPropagatingThreadPoolExecutor,
+    )
+    @patch("sentry.scm.factory.new")
+    def test_caps_the_pool_and_queues_the_other_repos(
+        self, mock_scm_new: MagicMock, mock_executor: MagicMock
+    ) -> None:
+        repo_count = _REPO_PIN_MAX_WORKERS + 2
+        for i in range(repo_count):
+            self._make_repo_and_projectrepo(name=f"repo-{i}", external_id=str(i))
+        mock_scm_new.return_value = _make_scm_mock(
+            get_repository={"data": {"default_branch": "main"}},
+            get_branch={"data": {"sha": "abc"}},
+        )
+
+        result = _build_repo_pins(self.group, AutofixReferrer.UNKNOWN)
+
+        assert mock_executor.call_args.kwargs["max_workers"] == _REPO_PIN_MAX_WORKERS
+        assert result is not None
+        assert list(result) == [f"owner/repo-{i}" for i in range(repo_count)]
+
+    @patch("sentry.seer.autofix.autofix_agent.logger")
+    @patch("sentry.scm.factory.new")
+    def test_skips_repo_when_branch_lookup_raises(
+        self, mock_scm_new: MagicMock, mock_logger: MagicMock
+    ) -> None:
+        self._make_repo_and_projectrepo(name="repo-ok", external_id="1")
+        self._make_repo_and_projectrepo(name="repo-bad", external_id="2")
+
+        ok_scm = _make_scm_mock(
+            get_repository={"data": {"default_branch": "main"}},
+            get_branch={"data": {"sha": "sha-ok"}},
+        )
+        bad_scm = _make_scm_mock(get_repository={"data": {"default_branch": "main"}})
+        bad_scm.get_branch.side_effect = Exception("boom")
+        mock_scm_new.side_effect = [ok_scm, bad_scm]
+
+        result = _build_repo_pins(self.group, AutofixReferrer.UNKNOWN)
+
+        assert result is not None
+        assert list(result) == ["owner/repo-ok"]
+        mock_logger.exception.assert_called_once()
+
+
+@with_feature("organizations:token-billed-seer-enabled")
 class TestBuildRepoPinsEventMatchedRepos(TestCase, SnubaTestCase):
     @patch("sentry.scm.factory.new")
     def test_pins_repo_matching_the_event_past_the_limit(self, mock_scm_new: MagicMock) -> None:
@@ -1298,6 +1414,48 @@ class TestTriggerCodingAgentHandoff(TestCase):
 
         prompt = mock_client.launch_coding_agents.call_args.kwargs["prompt"]
         assert "Fixes [PROJ-123](https://linear.app/proj/issue/PROJ-123)" in prompt
+
+    @patch("sentry.seer.autofix.autofix_agent.SeerAgentClient")
+    def test_trigger_coding_agent_handoff_includes_linked_jira_issues(
+        self, mock_client_class: MagicMock
+    ) -> None:
+        mock_client = MagicMock()
+        mock_client_class.return_value = mock_client
+        mock_client.get_run.return_value = self._make_run_state()
+        mock_client.launch_coding_agents.return_value = {"successes": [], "failures": []}
+        self._make_repo_and_projectrepo()
+        jira = self.create_integration(
+            organization=self.organization, external_id="jira:1", provider="jira"
+        )
+        jira_server = self.create_integration(
+            organization=self.organization, external_id="jira_server:1", provider="jira_server"
+        )
+        github = self.create_integration(
+            organization=self.organization, external_id="github:1", provider="github"
+        )
+        self.create_integration_external_issue(group=self.group, integration=jira, key="APP-123")
+        self.create_integration_external_issue(
+            group=self.group, integration=jira_server, key="OPS_2-7"
+        )
+        self.create_integration_external_issue(
+            group=self.group, integration=github, key="owner/repo#9"
+        )
+        self.create_integration_external_issue(
+            group=self.group, integration=jira, key="not a jira key"
+        )
+
+        trigger_coding_agent_handoff(
+            group=self.group,
+            run_id=123,
+            referrer=AutofixReferrer.UNKNOWN,
+            integration_id=456,
+        )
+
+        prompt = mock_client.launch_coding_agents.call_args.kwargs["prompt"]
+        assert "linked to these external issues: APP-123, OPS_2-7." in prompt
+        assert "owner/repo#9" not in prompt
+        assert "not a jira key" not in prompt
+        assert "Fixes APP-123" not in prompt
 
     @patch("sentry.seer.autofix.analytics.analytics.record")
     @patch("sentry.seer.autofix.autofix_agent.SeerAgentClient")
@@ -1537,6 +1695,83 @@ class TestTriggerCodingAgentHandoff(TestCase):
         assert len(repos) == 1
         assert repos[0].name == "relevant-repo"
 
+    @patch("sentry.seer.autofix.autofix_agent.SeerAgentClient")
+    def test_single_run_handoff_uses_first_relevant_repo_and_root_cause(
+        self, mock_client_class: MagicMock
+    ) -> None:
+        mock_client = MagicMock()
+        mock_client_class.return_value = mock_client
+        state = self._make_run_state(
+            [
+                Artifact(
+                    key="single_run_root_cause",
+                    data={
+                        "headline": "Checkout crashes on empty carts",
+                        "cause": "The total is read before the cart loads.",
+                        "details": "`get_total` in cart.py reads `items` before `load` sets it.",
+                        "relevant_repos": ["owner/relevant-repo", "owner/other-repo"],
+                    },
+                    reason="test",
+                )
+            ]
+        )
+        state.metadata = {"group_id": self.group.id, "feature_id": SINGLE_RUN_FEATURE_ID}
+        mock_client.get_run.return_value = state
+        mock_client.launch_coding_agents.return_value = {"successes": [], "failures": []}
+        self._make_repo_and_projectrepo(name="other-repo", external_id="1")
+        self._make_repo_and_projectrepo(name="relevant-repo", external_id="2")
+
+        trigger_coding_agent_handoff(
+            group=self.group,
+            run_id=123,
+            referrer=AutofixReferrer.UNKNOWN,
+            integration_id=456,
+        )
+
+        call_kwargs = mock_client.launch_coding_agents.call_args.kwargs
+        assert [repo.name for repo in call_kwargs["repos"]] == ["relevant-repo"]
+        assert "## Root Cause Analysis" in call_kwargs["prompt"]
+        assert "Checkout crashes on empty carts" in call_kwargs["prompt"]
+        assert "The total is read before the cart loads." in call_kwargs["prompt"]
+        assert (
+            "`get_total` in cart.py reads `items` before `load` sets it." in call_kwargs["prompt"]
+        )
+
+    @patch("sentry.seer.autofix.autofix_agent.SeerAgentClient")
+    def test_single_run_handoff_skips_relevant_repos_the_project_lacks(
+        self, mock_client_class: MagicMock
+    ) -> None:
+        mock_client = MagicMock()
+        mock_client_class.return_value = mock_client
+        state = self._make_run_state(
+            [
+                Artifact(
+                    key="single_run_root_cause",
+                    data={
+                        "headline": "Checkout crashes on empty carts",
+                        "cause": "The total is read before the cart loads.",
+                        "relevant_repos": ["owner/unconfigured-repo", "owner/relevant-repo"],
+                    },
+                    reason="test",
+                )
+            ]
+        )
+        state.metadata = {"group_id": self.group.id, "feature_id": SINGLE_RUN_FEATURE_ID}
+        mock_client.get_run.return_value = state
+        mock_client.launch_coding_agents.return_value = {"successes": [], "failures": []}
+        self._make_repo_and_projectrepo(name="other-repo", external_id="1")
+        self._make_repo_and_projectrepo(name="relevant-repo", external_id="2")
+
+        trigger_coding_agent_handoff(
+            group=self.group,
+            run_id=123,
+            referrer=AutofixReferrer.UNKNOWN,
+            integration_id=456,
+        )
+
+        repos = mock_client.launch_coding_agents.call_args.kwargs["repos"]
+        assert [repo.name for repo in repos] == ["relevant-repo"]
+
     @patch("sentry.seer.autofix.autofix_agent.logger")
     @patch("sentry.seer.autofix.autofix_agent.SeerAgentClient")
     def test_trigger_coding_agent_handoff_falls_back_to_first_repo_when_no_relevant_repo(
@@ -1608,7 +1843,7 @@ class TestTriggerCodingAgentHandoff(TestCase):
                 "organization_id": self.group.organization.id,
                 "run_id": 123,
                 "project_id": self.group.project_id,
-                "relevant_repo": "owner/nonexistent-repo",
+                "relevant_repos": ["owner/nonexistent-repo"],
             },
         )
 
@@ -1679,6 +1914,7 @@ class TestTriggerPushChanges(TestCase):
         self,
         mock_post: MagicMock,
         features: dict[str, bool] | None = None,
+        billing_feature: int | None = None,
         **kwargs: Any,
     ) -> dict[str, Any]:
         """Push with a minimal run state and return the payload sent to Seer."""
@@ -1691,6 +1927,7 @@ class TestTriggerPushChanges(TestCase):
             updated_at="2024-01-01T00:00:00Z",
             repo_pr_states={},
             metadata={"group_id": self.group.id},
+            billing_feature=billing_feature,
         )
 
         with self.feature(features or {}):
@@ -1728,7 +1965,7 @@ class TestTriggerPushChanges(TestCase):
                 referrer=AutofixReferrer.UNKNOWN,
             )
 
-    @with_feature(["organizations:seer-credit-checks", "organizations:token-billed-seer-enabled"])
+    @with_feature("organizations:token-billed-seer-enabled")
     @patch(
         "sentry.seer_credit.backend.check_seer_credits",
         return_value=CheckSeerCreditsResponse(has_enough_credits=False),
@@ -1738,13 +1975,26 @@ class TestTriggerPushChanges(TestCase):
         self, mock_post: MagicMock, mock_check_seer_credits: MagicMock
     ) -> None:
         with pytest.raises(SeerOutOfCreditsException):
-            trigger_push_changes(
-                group=self.group,
-                run_id=123,
-                referrer=AutofixReferrer.UNKNOWN,
-            )
+            self._push(mock_post)
 
         mock_post.assert_not_called()
+
+    @patch(
+        "sentry.seer_credit.backend.check_seer_credits",
+        return_value=CheckSeerCreditsResponse(has_enough_credits=True),
+    )
+    @patch("sentry.seer.agent.client.make_agent_update_request")
+    def test_checks_credits_under_the_run_billing_feature(
+        self, mock_post: MagicMock, mock_check_seer_credits: MagicMock
+    ) -> None:
+        self._push(
+            mock_post,
+            features={"organizations:token-billed-seer-enabled": True},
+            billing_feature=SEER_BILLING_FEATURE_AUTOFIX_AGENTIC_TRIAGE,
+        )
+
+        assert mock_check_seer_credits.call_args.args[0].feature_id == "autofix_agentic_triage"
+        mock_post.assert_called_once()
 
     @patch("sentry.seer.agent.client.make_agent_update_request")
     def test_passes_pr_description_suffix_ready_state_and_author(
@@ -1802,6 +2052,25 @@ class TestTriggerPushChanges(TestCase):
             f"\n{self._iteration_help()}"
         )
 
+    @patch("sentry.seer.agent.client.make_agent_update_request")
+    def test_pr_description_suffix_skips_branch_commits_and_title_issues(
+        self, mock_post: MagicMock
+    ) -> None:
+        jira = self.create_integration(
+            organization=self.organization, external_id="jira:1", provider="jira"
+        )
+        self.create_integration_external_issue(group=self.group, integration=jira, key="APP-123")
+
+        with patch(
+            "sentry.seer.autofix.autofix_agent.integration_service.get_integrations"
+        ) as mock_get_integrations:
+            payload = self._push(mock_post)
+
+        mock_get_integrations.assert_not_called()
+        assert payload["pr_description_suffix"] == (
+            f"{self._fixes_line()}\n{self._iteration_help()}"
+        )
+
     @patch("sentry.seer.autofix.autofix_agent.is_free_cohort_org", return_value=True)
     @patch("sentry.seer.agent.client.make_agent_update_request")
     def test_pr_description_suffix_automated_free_cohort_run(
@@ -1856,6 +2125,91 @@ class TestTriggerPushChanges(TestCase):
         payload = self._push(mock_post)
 
         assert payload["pr_description_suffix"] == f"{self._fixes_line()}\n{self._iteration_help()}"
+
+
+class TestBuildPrDescriptionSuffixAutomationNote(TestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.group = self.create_group(project=self.project)
+        settings_url = self.organization.absolute_url(
+            f"/settings/{self.organization.slug}/projects/{self.project.slug}/seer/"
+        )
+        self.paid_note = (
+            f"<sub>This PR was automatically generated by Sentry. "
+            f"You can [adjust this setting]({settings_url}) at any time.</sub>"
+        )
+        self.free_note = (
+            f"<sub>This PR was automatically generated by Sentry at no cost. "
+            f"You can [adjust this setting]({settings_url}) at any time.</sub>"
+        )
+
+    def _suffix(self, referrer: AutofixReferrer = AutofixReferrer.AGENTIC_TRIAGE) -> str:
+        suffix = build_pr_description_suffix(self.group, referrer.value)
+        assert suffix is not None
+        return suffix
+
+    def _set_cohort(self, cohort: AgenticTriageCohort) -> None:
+        self.organization.update_option(AGENTIC_TRIAGE_COHORT_OPTION, cohort.value)
+
+    @patch("sentry.seer.autofix.autofix_agent.is_free_cohort_org", return_value=True)
+    def test_gating_off_free_cohort(self, _mock_free_cohort: MagicMock) -> None:
+        assert self._suffix().endswith(self.free_note)
+
+    @with_feature("organizations:token-billed-seer-enabled")
+    def test_gating_off_ignores_cohort_option(self) -> None:
+        self._set_cohort(AgenticTriageCohort.LEGACY)
+        assert self._suffix().endswith(self.paid_note)
+
+    @with_feature(
+        {
+            "organizations:seer-agentic-triage-cohort-gating": True,
+            "organizations:token-billed-seer-enabled": True,
+        }
+    )
+    def test_gating_on_each_cohort_is_free(self) -> None:
+        for cohort in AgenticTriageCohort:
+            self._set_cohort(cohort)
+            assert self._suffix().endswith(self.free_note), cohort
+
+    @with_feature(
+        {
+            "organizations:seer-agentic-triage-cohort-gating": True,
+            "organizations:token-billed-seer-enabled": True,
+        }
+    )
+    def test_gating_on_without_cohort(self) -> None:
+        assert self._suffix().endswith(self.paid_note)
+
+    @with_feature("organizations:seer-agentic-triage-cohort-gating")
+    def test_gating_on_enterprise_legacy_post_process_pays(self) -> None:
+        # Not token-billed, so the legacy cohort doesn't apply.
+        self._set_cohort(AgenticTriageCohort.LEGACY)
+        suffix = self._suffix(AutofixReferrer.ISSUE_SUMMARY_POST_PROCESS_FIXABILITY)
+        assert suffix.endswith(self.paid_note)
+
+    @with_feature(
+        {
+            "organizations:seer-agentic-triage-cohort-gating": True,
+            "organizations:token-billed-seer-enabled": True,
+        }
+    )
+    def test_gating_on_cohort_non_agentic_triage_pays(self) -> None:
+        self._set_cohort(AgenticTriageCohort.LEGACY)
+        for referrer in (
+            AutofixReferrer.ISSUE_SUMMARY_POST_PROCESS_FIXABILITY,
+            AutofixReferrer.ADMIN_AUTOMATED,
+        ):
+            assert self._suffix(referrer).endswith(self.paid_note), referrer
+
+    @with_feature(
+        {
+            "organizations:seer-agentic-triage-cohort-gating": True,
+            "organizations:token-billed-seer-enabled": True,
+        }
+    )
+    def test_manual_run_has_no_automation_note(self) -> None:
+        self._set_cohort(AgenticTriageCohort.FREE)
+        assert "automatically generated" not in self._suffix(AutofixReferrer.WEB)
 
 
 class TestAutofixFunnelAnalytics:

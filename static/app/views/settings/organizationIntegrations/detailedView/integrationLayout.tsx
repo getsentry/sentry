@@ -14,7 +14,7 @@ import type {BreadcrumbTitleItem} from '@sentry/scraps/breadcrumbList';
 import {Flex, Stack, Grid, Container} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 import {singleLineRenderer} from '@sentry/scraps/markdown';
-import {TabList, Tabs} from '@sentry/scraps/tabs';
+import {Tabs} from '@sentry/scraps/tabs';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {Access} from 'sentry/components/acl/access';
@@ -89,9 +89,9 @@ function IntegrationTabs({
   getTabDisplay,
 }: {
   activeTab: IntegrationTab;
+  onTabChange: (tab: IntegrationTab) => void;
   tabs: readonly IntegrationTab[];
   getTabDisplay?: (tab: IntegrationTab) => string;
-  onTabChange?: (tab: IntegrationTab) => void;
 }) {
   // If getTabDisplay is not provided, use the tab as the display text
   const renderTab = useMemo(
@@ -104,14 +104,16 @@ function IntegrationTabs({
   }
 
   return (
-    <Tabs value={activeTab} onChange={onTabChange}>
-      <TabList>
-        {tabs.map(tab => (
-          <TabList.Item key={tab} textValue={getTabDisplay ? getTabDisplay(tab) : tab}>
-            <Capitalized>{renderTab(tab)}</Capitalized>
-          </TabList.Item>
-        ))}
-      </TabList>
+    <Tabs aria-label={t('Integration details')} value={activeTab} onChange={onTabChange}>
+      {({TabList}) => (
+        <TabList>
+          {tabs.map(tab => (
+            <TabList.Item key={tab} textValue={getTabDisplay ? getTabDisplay(tab) : tab}>
+              <Capitalized>{renderTab(tab)}</Capitalized>
+            </TabList.Item>
+          ))}
+        </TabList>
+      )}
     </Tabs>
   );
 }
@@ -160,13 +162,7 @@ function EmptyConfigurations({action}: {action: React.ReactElement}) {
 }
 
 const DisabledNotice = styled(({reason, ...p}: {reason: React.ReactNode}) => (
-  <div
-    style={{
-      display: 'flex',
-      alignItems: 'center',
-    }}
-    {...p}
-  >
+  <div style={{display: 'flex', alignItems: 'center'}} {...p}>
     <IconCloseCircle />
     <span>{reason}</span>
   </div>
@@ -337,7 +333,7 @@ const DisableWrapper = styled('div')`
 
 const Description = styled(MarkedText)`
   li {
-    margin-bottom: 6px;
+    margin-bottom: ${p => p.theme.space.sm};
   }
 `;
 
@@ -358,5 +354,5 @@ const CreatedContainer = styled('div')`
   padding-bottom: ${p => p.theme.space.md};
   color: ${p => p.theme.tokens.content.secondary};
   font-weight: ${p => p.theme.font.weight.sans.medium};
-  font-size: 12px;
+  font-size: ${p => p.theme.font.size.sm};
 `;

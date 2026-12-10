@@ -108,6 +108,12 @@ search_config = SearchConfig.create_from(
 )
 
 
+FILTERABLE_KEYS = frozenset(search_config.allowed_keys - {"has", "is"})
+
+ARRAY_ATTRIBUTE_KEY_ALIASES: dict[str, str] = {
+    "tags[install_groups,array]": "install_groups",
+}
+
 BYTE_FIELD_KEYS = frozenset({"download_size", "install_size"})
 
 
@@ -283,7 +289,7 @@ def apply_filters(
 
         assert isinstance(token, SearchFilter)
 
-        name = token.key.name
+        name = ARRAY_ATTRIBUTE_KEY_ALIASES.get(token.key.name, token.key.name)
 
         # Handle free text search
         if name == "text":
@@ -316,6 +322,9 @@ def apply_filters(
                     )
             queryset = queryset.filter(search_query)
             continue
+
+        if name not in FILTERABLE_KEYS:
+            raise InvalidSearchQuery(f"Invalid key for this search: {name}")
 
         db_field = FIELD_MAPPINGS.get(name, name)
 
@@ -421,7 +430,7 @@ def apply_filters(
                             Exists(
                                 approval_base_qs.filter(
                                     approval_status=PreprodComparisonApproval.ApprovalStatus.APPROVED,
-                                ).exclude(extras__auto_approval=True)
+                                ).exclude(extras__contains={"auto_approval": True})
                             )
                         )
                     )

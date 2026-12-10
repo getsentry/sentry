@@ -91,9 +91,7 @@ async function openPermissionsModal() {
 }
 
 describe('Dashboards > Detail', () => {
-  const organization = OrganizationFixture({
-    features: ['discover-query'],
-  });
+  const organization = OrganizationFixture({features: ['discover-query']});
   const projects = [ProjectFixture()];
   const DASHBOARD_ROUTE = '/organizations/:orgId/dashboard/:dashboardId/';
   const DASHBOARD_WIDGET_ROUTE =
@@ -119,11 +117,7 @@ describe('Dashboards > Detail', () => {
   }) {
     return {
       initialRouterConfig: {
-        location: {
-          pathname,
-          query,
-          ...(state ? {state} : {}),
-        },
+        location: {pathname, query, ...(state ? {state} : {})},
         ...(route ? {route} : {routes}),
       },
     };
@@ -141,17 +135,11 @@ describe('Dashboards > Detail', () => {
 
     beforeEach(() => {
       jest.spyOn(toast, 'loading').mockClear();
-      MockApiClient.addMockResponse({
-        url: '/organizations/org-slug/members/',
-        body: [],
-      });
+      MockApiClient.addMockResponse({url: '/organizations/org-slug/members/', body: []});
       act(() => ProjectsStore.loadInitialData(projects));
       initialData = initializeOrg({organization});
 
-      MockApiClient.addMockResponse({
-        url: '/organizations/org-slug/tags/',
-        body: [],
-      });
+      MockApiClient.addMockResponse({url: '/organizations/org-slug/tags/', body: []});
       MockApiClient.addMockResponse({
         url: '/organizations/org-slug/projects/',
         body: [ProjectFixture()],
@@ -165,10 +153,7 @@ describe('Dashboards > Detail', () => {
       });
       MockApiClient.addMockResponse({
         url: '/organizations/org-slug/dashboards/default-overview/',
-        body: DashboardFixture([], {
-          id: 'default-overview',
-          title: 'Default',
-        }),
+        body: DashboardFixture([], {id: 'default-overview', title: 'Default'}),
       });
       MockApiClient.addMockResponse({
         url: '/organizations/org-slug/dashboards/1/visit/',
@@ -203,10 +188,7 @@ describe('Dashboards > Detail', () => {
         url: '/organizations/org-slug/issues/',
         body: [],
       });
-      MockApiClient.addMockResponse({
-        url: '/organizations/org-slug/releases/',
-        body: [],
-      });
+      MockApiClient.addMockResponse({url: '/organizations/org-slug/releases/', body: []});
       MockApiClient.addMockResponse({
         url: '/organizations/org-slug/releases/stats/',
         body: [],
@@ -269,9 +251,7 @@ describe('Dashboards > Detail', () => {
         ),
       });
       initialData = initializeOrg({
-        organization: OrganizationFixture({
-          features: ['discover-query'],
-        }),
+        organization: OrganizationFixture({features: ['discover-query']}),
       });
 
       render(
@@ -313,20 +293,9 @@ describe('Dashboards > Detail', () => {
           }
       );
       window.confirm = jest.fn();
-      MockApiClient.addMockResponse({
-        url: '/organizations/org-slug/teams/',
-        body: [],
-      });
-      initialData = initializeOrg({
-        organization,
-        router: {
-          location: LocationFixture(),
-        },
-      });
-      MockApiClient.addMockResponse({
-        url: '/organizations/org-slug/members/',
-        body: [],
-      });
+      MockApiClient.addMockResponse({url: '/organizations/org-slug/teams/', body: []});
+      initialData = initializeOrg({organization, router: {location: LocationFixture()}});
+      MockApiClient.addMockResponse({url: '/organizations/org-slug/members/', body: []});
       PageFiltersStore.init();
       PageFiltersStore.onInitializeUrlState({
         projects: [],
@@ -388,10 +357,7 @@ describe('Dashboards > Detail', () => {
         body: [],
         statusCode: 200,
       });
-      MockApiClient.addMockResponse({
-        url: '/organizations/org-slug/tags/',
-        body: [],
-      });
+      MockApiClient.addMockResponse({url: '/organizations/org-slug/tags/', body: []});
       MockApiClient.addMockResponse({
         url: '/organizations/org-slug/projects/',
         body: [ProjectFixture()],
@@ -400,17 +366,11 @@ describe('Dashboards > Detail', () => {
         url: '/organizations/org-slug/dashboards/',
         body: [
           {
-            ...DashboardFixture([], {
-              id: 'default-overview',
-              title: 'Default',
-            }),
+            ...DashboardFixture([], {id: 'default-overview', title: 'Default'}),
             widgetDisplay: ['area'],
           },
           {
-            ...DashboardFixture([], {
-              id: '1',
-              title: 'Custom Errors',
-            }),
+            ...DashboardFixture([], {id: '1', title: 'Custom Errors'}),
             widgetDisplay: ['area'],
           },
         ],
@@ -462,10 +422,7 @@ describe('Dashboards > Detail', () => {
         method: 'GET',
         body: [],
       });
-      MockApiClient.addMockResponse({
-        url: '/organizations/org-slug/releases/',
-        body: [],
-      });
+      MockApiClient.addMockResponse({url: '/organizations/org-slug/releases/', body: []});
       MockApiClient.addMockResponse({
         url: '/organizations/org-slug/releases/stats/',
         body: [],
@@ -500,10 +457,7 @@ describe('Dashboards > Detail', () => {
       const updateMock = MockApiClient.addMockResponse({
         url: '/organizations/org-slug/dashboards/1/',
         method: 'PUT',
-        body: DashboardFixture([widgets[0]!], {
-          id: '1',
-          title: 'Custom Errors',
-        }),
+        body: DashboardFixture([widgets[0]!], {id: '1', title: 'Custom Errors'}),
       });
       render(
         <OrganizationContext value={initialData.organization}>
@@ -548,9 +502,8 @@ describe('Dashboards > Detail', () => {
 
     it('renames from the actions menu without touching widgets', async () => {
       MockApiClient.addMockResponse({
-        url: '/organizations/org-slug/dashboards/',
+        url: '/organizations/org-slug/dashboards/starred/',
         body: [DashboardFixture([], {id: '1', title: 'Custom Errors'})],
-        match: [MockApiClient.matchQuery({filter: 'onlyFavorites'})],
       });
 
       render(
@@ -579,9 +532,8 @@ describe('Dashboards > Detail', () => {
         body: DashboardFixture(widgets, {id: '1', title: 'Renamed Dashboard'}),
       });
       MockApiClient.addMockResponse({
-        url: '/organizations/org-slug/dashboards/',
+        url: '/organizations/org-slug/dashboards/starred/',
         body: [DashboardFixture([], {id: '1', title: 'Renamed Dashboard'})],
-        match: [MockApiClient.matchQuery({filter: 'onlyFavorites'})],
       });
 
       await userEvent.click(screen.getByRole('button', {name: 'Dashboard actions'}));
@@ -597,10 +549,7 @@ describe('Dashboards > Detail', () => {
       // Renaming never enters an edit session, so it must not carry widgets.
       expect(renameMock).toHaveBeenCalledWith(
         '/organizations/org-slug/dashboards/1/',
-        expect.objectContaining({
-          method: 'PUT',
-          data: {title: 'Renamed Dashboard'},
-        })
+        expect.objectContaining({method: 'PUT', data: {title: 'Renamed Dashboard'}})
       );
 
       // `onRename` feeds the new title back through `onDashboardUpdate`, so the
@@ -673,9 +622,7 @@ describe('Dashboards > Detail', () => {
       });
 
       initialData = initializeOrg({
-        organization: OrganizationFixture({
-          features: ['discover-query'],
-        }),
+        organization: OrganizationFixture({features: ['discover-query']}),
       });
 
       render(
@@ -706,16 +653,11 @@ describe('Dashboards > Detail', () => {
           <TopBar />
           <DashboardDetail
             initialState={DashboardState.VIEW}
-            dashboard={DashboardFixture([], {
-              id: '1',
-              title: 'Custom Errors',
-            })}
+            dashboard={DashboardFixture([], {id: '1', title: 'Custom Errors'})}
             onDashboardUpdate={jest.fn()}
           />
         </TopBar.Slot.Provider>,
-        {
-          organization: pageFrameOrganization,
-        }
+        {organization: pageFrameOrganization}
       );
 
       const breadcrumbs = await screen.findByRole('list');
@@ -751,9 +693,7 @@ describe('Dashboards > Detail', () => {
     });
 
     it('keeps supported breadcrumb actions on prebuilt dashboards', async () => {
-      const pageFrameOrganization = OrganizationFixture({
-        slug: 'org-slug',
-      });
+      const pageFrameOrganization = OrganizationFixture({slug: 'org-slug'});
 
       render(
         <TopBar.Slot.Provider>
@@ -768,9 +708,7 @@ describe('Dashboards > Detail', () => {
             onDashboardUpdate={jest.fn()}
           />
         </TopBar.Slot.Provider>,
-        {
-          organization: pageFrameOrganization,
-        }
+        {organization: pageFrameOrganization}
       );
 
       expect(await screen.findByRole('button', {name: 'Star'})).toBeVisible();
@@ -803,9 +741,7 @@ describe('Dashboards > Detail', () => {
               : children;
           }
       );
-      const pageFrameOrganization = OrganizationFixture({
-        slug: 'org-slug',
-      });
+      const pageFrameOrganization = OrganizationFixture({slug: 'org-slug'});
 
       render(
         <TopBar.Slot.Provider>
@@ -849,10 +785,7 @@ describe('Dashboards > Detail', () => {
             dashboard={DashboardFixture([], {
               id: '1',
               createdBy: UserFixture({id: 'another-user'}),
-              permissions: {
-                isEditableByEveryone: false,
-                teamsWithEditAccess: [],
-              },
+              permissions: {isEditableByEveryone: false, teamsWithEditAccess: []},
               title: 'Restricted Dashboard',
             })}
             onDashboardUpdate={jest.fn()}
@@ -869,9 +802,7 @@ describe('Dashboards > Detail', () => {
     });
 
     it('disables the edit action with unsaved filters', async () => {
-      const pageFrameOrganization = OrganizationFixture({
-        slug: 'org-slug',
-      });
+      const pageFrameOrganization = OrganizationFixture({slug: 'org-slug'});
 
       render(
         <TopBar.Slot.Provider>
@@ -904,19 +835,14 @@ describe('Dashboards > Detail', () => {
     });
 
     it('does not show breadcrumb actions in dashboard preview', async () => {
-      const pageFrameOrganization = OrganizationFixture({
-        slug: 'org-slug',
-      });
+      const pageFrameOrganization = OrganizationFixture({slug: 'org-slug'});
 
       render(
         <TopBar.Slot.Provider>
           <TopBar />
           <DashboardDetail
             initialState={DashboardState.PREVIEW}
-            dashboard={DashboardFixture([], {
-              id: '1',
-              title: 'Preview Dashboard',
-            })}
+            dashboard={DashboardFixture([], {id: '1', title: 'Preview Dashboard'})}
             onDashboardUpdate={jest.fn()}
           />
         </TopBar.Slot.Provider>,
@@ -934,25 +860,18 @@ describe('Dashboards > Detail', () => {
     });
 
     it('renders the dashboard breadcrumb in the top bar', async () => {
-      const pageFrameOrganization = OrganizationFixture({
-        slug: 'org-slug',
-      });
+      const pageFrameOrganization = OrganizationFixture({slug: 'org-slug'});
 
       render(
         <TopBar.Slot.Provider>
           <TopBar />
           <DashboardDetail
             initialState={DashboardState.VIEW}
-            dashboard={DashboardFixture([], {
-              id: '1',
-              title: 'Custom Errors',
-            })}
+            dashboard={DashboardFixture([], {id: '1', title: 'Custom Errors'})}
             onDashboardUpdate={jest.fn()}
           />
         </TopBar.Slot.Provider>,
-        {
-          organization: pageFrameOrganization,
-        }
+        {organization: pageFrameOrganization}
       );
 
       // The Dashboards link and view-only title are both present.
@@ -1245,11 +1164,7 @@ describe('Dashboards > Detail', () => {
         ...makeDashboardRouterConfig({
           pathname: '/organizations/org-slug/dashboards/new/',
           route: DASHBOARD_NEW_ROUTE,
-          query: {
-            statsPeriod: '7d',
-            project: ['2'],
-            environment: ['alpha', 'beta'],
-          },
+          query: {statsPeriod: '7d', project: ['2'], environment: ['alpha', 'beta']},
         }),
         organization: initialData.organization,
       });
@@ -1304,8 +1219,8 @@ describe('Dashboards > Detail', () => {
       MockApiClient.addMockResponse({
         url: '/organizations/org-slug/dashboards/',
         method: 'POST',
-        statusCode: 400,
-        body: {detail: 'Invalid dashboard'},
+        statusCode: 500,
+        body: {detail: 'Internal error'},
       });
       render(<CreateDashboard />, {
         ...makeDashboardRouterConfig({
@@ -1326,6 +1241,74 @@ describe('Dashboards > Detail', () => {
       });
       expect(setTagSpy).toHaveBeenCalledWith('seer.run_id', '123');
       setTagSpy.mockRestore();
+    });
+
+    it('logs instead of reporting an error when a generated dashboard save returns a 403', async () => {
+      MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/dashboards/',
+        method: 'POST',
+        statusCode: 403,
+        body: {detail: 'You do not have permission'},
+      });
+      render(<CreateDashboard />, {
+        ...makeDashboardRouterConfig({
+          pathname: '/organizations/org-slug/dashboards/new/',
+          route: DASHBOARD_NEW_ROUTE,
+          query: {seerRunId: '123'},
+        }),
+        organization: initialData.organization,
+      });
+
+      await userEvent.click(await screen.findByText('Save and Finish'));
+
+      await waitFor(() => {
+        expect(Sentry.logger.warn).toHaveBeenCalledWith(
+          'Generated dashboard failed to save',
+          {
+            seer_run_id: 123,
+            status: 403,
+            response: JSON.stringify({detail: 'You do not have permission'}),
+          }
+        );
+      });
+      expect(Sentry.captureMessage).not.toHaveBeenCalledWith(
+        'Generated dashboard failed to save',
+        expect.anything()
+      );
+    });
+
+    it('reports an error with the response body when a generated dashboard save returns a 400', async () => {
+      MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/dashboards/',
+        method: 'POST',
+        statusCode: 400,
+        body: {widgets: ['Invalid widget']},
+      });
+      render(<CreateDashboard />, {
+        ...makeDashboardRouterConfig({
+          pathname: '/organizations/org-slug/dashboards/new/',
+          route: DASHBOARD_NEW_ROUTE,
+          query: {seerRunId: '123'},
+        }),
+        organization: initialData.organization,
+      });
+
+      await userEvent.click(await screen.findByText('Save and Finish'));
+
+      await waitFor(() => {
+        expect(Sentry.captureMessage).toHaveBeenCalledWith(
+          'Generated dashboard failed to save',
+          {
+            extra: expect.objectContaining({
+              response: JSON.stringify({widgets: ['Invalid widget']}),
+            }),
+          }
+        );
+      });
+      expect(Sentry.logger.warn).not.toHaveBeenCalledWith(
+        'Generated dashboard failed to save',
+        expect.anything()
+      );
     });
 
     it('opens the widget viewer with saved dashboard filters', async () => {
@@ -1368,9 +1351,7 @@ describe('Dashboards > Detail', () => {
         ...makeDashboardRouterConfig({
           pathname: '/organizations/org-slug/dashboard/1/widget/1/',
           route: DASHBOARD_WIDGET_ROUTE,
-          query: {
-            release: ['unsaved-release-filter@1.2.0'],
-          },
+          query: {release: ['unsaved-release-filter@1.2.0']},
         }),
         organization: initialData.organization,
       });
@@ -1422,16 +1403,11 @@ describe('Dashboards > Detail', () => {
         ],
       });
       const testData = initializeOrg({
-        organization: OrganizationFixture({
-          features: ['discover-query'],
-        }),
+        organization: OrganizationFixture({features: ['discover-query']}),
         router: {
           location: {
             ...LocationFixture(),
-            query: {
-              statsPeriod: '7d',
-              release: ['sentry-android-shop@1.2.0'],
-            },
+            query: {statsPeriod: '7d', release: ['sentry-android-shop@1.2.0']},
           },
         },
       });
@@ -1439,10 +1415,7 @@ describe('Dashboards > Detail', () => {
         ...makeDashboardRouterConfig({
           pathname: '/organizations/org-slug/dashboard/1/',
           route: DASHBOARD_ROUTE,
-          query: {
-            statsPeriod: '7d',
-            release: ['sentry-android-shop@1.2.0'],
-          },
+          query: {statsPeriod: '7d', release: ['sentry-android-shop@1.2.0']},
         }),
         organization: testData.organization,
       });
@@ -1480,25 +1453,14 @@ describe('Dashboards > Detail', () => {
         ],
       });
       const testData = initializeOrg({
-        organization: OrganizationFixture({
-          features: ['discover-query'],
-        }),
-        router: {
-          location: {
-            ...LocationFixture(),
-            query: {
-              statsPeriod: '7d',
-            },
-          },
-        },
+        organization: OrganizationFixture({features: ['discover-query']}),
+        router: {location: {...LocationFixture(), query: {statsPeriod: '7d'}}},
       });
       const {router} = render(<ViewEditDashboard />, {
         ...makeDashboardRouterConfig({
           pathname: '/organizations/org-slug/dashboard/1/',
           route: DASHBOARD_ROUTE,
-          query: {
-            statsPeriod: '7d',
-          },
+          query: {statsPeriod: '7d'},
         }),
         organization: testData.organization,
       });
@@ -1510,10 +1472,7 @@ describe('Dashboards > Detail', () => {
 
       await waitFor(() => {
         expect(router.location.query).toEqual(
-          expect.objectContaining({
-            release: '',
-            globalFilter: '',
-          })
+          expect.objectContaining({release: '', globalFilter: ''})
         );
       });
     });
@@ -1561,9 +1520,7 @@ describe('Dashboards > Detail', () => {
 
     it('can save absolute time range in existing dashboard', async () => {
       const testData = initializeOrg({
-        organization: OrganizationFixture({
-          features: ['discover-query'],
-        }),
+        organization: OrganizationFixture({features: ['discover-query']}),
         router: {
           location: {
             ...LocationFixture(),
@@ -1579,11 +1536,7 @@ describe('Dashboards > Detail', () => {
         ...makeDashboardRouterConfig({
           pathname: '/organizations/org-slug/dashboard/1/',
           route: DASHBOARD_ROUTE,
-          query: {
-            start: '2022-07-14T07:00:00',
-            end: '2022-07-19T23:59:59',
-            utc: 'true',
-          },
+          query: {start: '2022-07-14T07:00:00', end: '2022-07-19T23:59:59', utc: 'true'},
         }),
         organization: testData.organization,
       });
@@ -1613,16 +1566,11 @@ describe('Dashboards > Detail', () => {
         ],
       });
       const testData = initializeOrg({
-        organization: OrganizationFixture({
-          features: ['discover-query'],
-        }),
+        organization: OrganizationFixture({features: ['discover-query']}),
         router: {
           location: {
             ...LocationFixture(),
-            query: {
-              statsPeriod: '7d',
-              environment: ['alpha', 'beta'],
-            },
+            query: {statsPeriod: '7d', environment: ['alpha', 'beta']},
           },
         },
       });
@@ -1630,10 +1578,7 @@ describe('Dashboards > Detail', () => {
         ...makeDashboardRouterConfig({
           pathname: '/organizations/org-slug/dashboard/1/',
           route: DASHBOARD_ROUTE,
-          query: {
-            statsPeriod: '7d',
-            environment: ['alpha', 'beta'],
-          },
+          query: {statsPeriod: '7d', environment: ['alpha', 'beta']},
         }),
         organization: testData.organization,
       });
@@ -1644,9 +1589,7 @@ describe('Dashboards > Detail', () => {
 
       await waitFor(() => {
         expect(router.location.query).toEqual(
-          expect.objectContaining({
-            release: 'sentry-android-shop@1.2.0',
-          })
+          expect.objectContaining({release: 'sentry-android-shop@1.2.0'})
         );
       });
 
@@ -1672,10 +1615,7 @@ describe('Dashboards > Detail', () => {
         router: {
           location: {
             ...LocationFixture(),
-            query: {
-              statsPeriod: '7d',
-              environment: ['alpha', 'beta'],
-            },
+            query: {statsPeriod: '7d', environment: ['alpha', 'beta']},
           },
         },
       });
@@ -1683,10 +1623,7 @@ describe('Dashboards > Detail', () => {
         ...makeDashboardRouterConfig({
           pathname: '/organizations/org-slug/dashboard/1/',
           route: DASHBOARD_ROUTE,
-          query: {
-            statsPeriod: '7d',
-            environment: ['alpha', 'beta'],
-          },
+          query: {statsPeriod: '7d', environment: ['alpha', 'beta']},
         }),
         organization: testData.organization,
       });
@@ -1701,16 +1638,8 @@ describe('Dashboards > Detail', () => {
 
     it('ignores the order of selection of page filters to render unsaved filters', async () => {
       const testProjects = [
-        ProjectFixture({
-          id: '1',
-          name: 'first',
-          environments: ['alpha', 'beta'],
-        }),
-        ProjectFixture({
-          id: '2',
-          name: 'second',
-          environments: ['alpha', 'beta'],
-        }),
+        ProjectFixture({id: '1', name: 'first', environments: ['alpha', 'beta']}),
+        ProjectFixture({id: '2', name: 'second', environments: ['alpha', 'beta']}),
       ];
 
       act(() => ProjectsStore.loadInitialData(testProjects));
@@ -1729,9 +1658,7 @@ describe('Dashboards > Detail', () => {
       });
 
       const testData = initializeOrg({
-        organization: OrganizationFixture({
-          features: ['discover-query'],
-        }),
+        organization: OrganizationFixture({features: ['discover-query']}),
         router: {
           location: {
             ...LocationFixture(),
@@ -1745,9 +1672,7 @@ describe('Dashboards > Detail', () => {
         ...makeDashboardRouterConfig({
           pathname: '/organizations/org-slug/dashboard/1/',
           route: DASHBOARD_ROUTE,
-          query: {
-            environment: ['beta', 'alpha'],
-          },
+          query: {environment: ['beta', 'alpha']},
         }),
         organization: testData.organization,
       });
@@ -1769,17 +1694,8 @@ describe('Dashboards > Detail', () => {
 
     it('uses releases from the URL query params', async () => {
       const testData = initializeOrg({
-        organization: OrganizationFixture({
-          features: ['discover-query'],
-        }),
-        router: {
-          location: {
-            ...LocationFixture(),
-            query: {
-              release: ['not-selected-1'],
-            },
-          },
-        },
+        organization: OrganizationFixture({features: ['discover-query']}),
+        router: {location: {...LocationFixture(), query: {release: ['not-selected-1']}}},
       });
       render(<ViewEditDashboard />, {
         ...makeDashboardRouterConfig({
@@ -1801,23 +1717,12 @@ describe('Dashboards > Detail', () => {
         body: DashboardFixture(widgets, {
           id: '1',
           title: 'Custom Errors',
-          filters: {
-            release: ['abc'],
-          },
+          filters: {release: ['abc']},
         }),
       });
       const testData = initializeOrg({
-        organization: OrganizationFixture({
-          features: ['discover-query'],
-        }),
-        router: {
-          location: {
-            ...LocationFixture(),
-            query: {
-              release: ['not-selected-1'],
-            },
-          },
-        },
+        organization: OrganizationFixture({features: ['discover-query']}),
+        router: {location: {...LocationFixture(), query: {release: ['not-selected-1']}}},
       });
       render(<ViewEditDashboard />, {
         ...makeDashboardRouterConfig({
@@ -1844,12 +1749,8 @@ describe('Dashboards > Detail', () => {
         ],
       });
       const testData = initializeOrg({
-        organization: OrganizationFixture({
-          features: ['discover-query'],
-        }),
-        router: {
-          location: LocationFixture(),
-        },
+        organization: OrganizationFixture({features: ['discover-query']}),
+        router: {location: LocationFixture()},
       });
       const {router} = render(<ViewEditDashboard />, {
         ...makeDashboardRouterConfig({
@@ -1866,9 +1767,7 @@ describe('Dashboards > Detail', () => {
 
       await waitFor(() => {
         expect(router.location.query).toEqual(
-          expect.objectContaining({
-            release: 'sentry-android-shop@1.2.0',
-          })
+          expect.objectContaining({release: 'sentry-android-shop@1.2.0'})
         );
       });
     });
@@ -1917,9 +1816,7 @@ describe('Dashboards > Detail', () => {
         organization: OrganizationFixture({
           features: ['discover-basic', 'discover-query'],
         }),
-        router: {
-          location: LocationFixture(),
-        },
+        router: {location: LocationFixture()},
       });
       render(<ViewEditDashboard />, {
         ...makeDashboardRouterConfig({
@@ -1994,10 +1891,7 @@ describe('Dashboards > Detail', () => {
         '/organizations/org-slug/dashboards/1/',
         expect.objectContaining({
           data: expect.objectContaining({
-            permissions: {
-              isEditableByEveryone: false,
-              teamsWithEditAccess: [],
-            },
+            permissions: {isEditableByEveryone: false, teamsWithEditAccess: []},
           }),
         })
       );
@@ -2047,10 +1941,7 @@ describe('Dashboards > Detail', () => {
         '/organizations/org-slug/dashboards/1/',
         expect.objectContaining({
           data: expect.objectContaining({
-            permissions: {
-              isEditableByEveryone: true,
-              teamsWithEditAccess: [],
-            },
+            permissions: {isEditableByEveryone: true, teamsWithEditAccess: []},
           }),
         })
       );
@@ -2076,29 +1967,14 @@ describe('Dashboards > Detail', () => {
       ConfigStore.set('user', currentUser);
 
       const teamData = [
-        {
-          id: '1',
-          slug: 'team1',
-          name: 'Team 1',
-        },
-        {
-          id: '2',
-          slug: 'team2',
-          name: 'Team 2',
-        },
-        {
-          id: '3',
-          slug: 'team3',
-          name: 'Team 3',
-        },
+        {id: '1', slug: 'team1', name: 'Team 1'},
+        {id: '2', slug: 'team2', name: 'Team 2'},
+        {id: '3', slug: 'team3', name: 'Team 3'},
       ];
       const teams = teamData.map(data => TeamFixture(data));
 
       TeamStore.loadInitialData(teams);
-      MockApiClient.addMockResponse({
-        url: '/organizations/org-slug/teams/',
-        body: teams,
-      });
+      MockApiClient.addMockResponse({url: '/organizations/org-slug/teams/', body: teams});
 
       render(<ViewEditDashboard />, {
         ...makeDashboardRouterConfig({
@@ -2123,10 +1999,7 @@ describe('Dashboards > Detail', () => {
         '/organizations/org-slug/dashboards/1/',
         expect.objectContaining({
           data: expect.objectContaining({
-            permissions: {
-              isEditableByEveryone: false,
-              teamsWithEditAccess: [1, 2],
-            },
+            permissions: {isEditableByEveryone: false, teamsWithEditAccess: [1, 2]},
           }),
         })
       );
@@ -2163,10 +2036,7 @@ describe('Dashboards > Detail', () => {
           route: DASHBOARD_ROUTE,
           query: {},
         }),
-        organization: {
-          features: initialData.organization.features,
-          access: ['org:read'],
-        },
+        organization: {features: initialData.organization.features, access: ['org:read']},
       });
 
       expect(
@@ -2221,10 +2091,7 @@ describe('Dashboards > Detail', () => {
           route: DASHBOARD_ROUTE,
           query: {},
         }),
-        organization: {
-          features: initialData.organization.features,
-          access: ['org:read'],
-        },
+        organization: {features: initialData.organization.features, access: ['org:read']},
       });
 
       expect(
@@ -2252,11 +2119,7 @@ describe('Dashboards > Detail', () => {
     it('renders favorite button in unstarred state', async () => {
       MockApiClient.addMockResponse({
         url: '/organizations/org-slug/dashboards/1/',
-        body: DashboardFixture([], {
-          id: '1',
-          title: 'Custom Errors',
-          isFavorited: false,
-        }),
+        body: DashboardFixture([], {id: '1', title: 'Custom Errors', isFavorited: false}),
       });
       render(<ViewEditDashboard />, {
         ...makeDashboardRouterConfig({
@@ -2264,9 +2127,7 @@ describe('Dashboards > Detail', () => {
           route: DASHBOARD_ROUTE,
           query: {},
         }),
-        organization: {
-          features: initialData.organization.features,
-        },
+        organization: {features: initialData.organization.features},
       });
 
       expect(await screen.findByRole('button', {name: 'Star'})).toBeVisible();
@@ -2275,11 +2136,7 @@ describe('Dashboards > Detail', () => {
     it('renders favorite button in favorited state', async () => {
       MockApiClient.addMockResponse({
         url: '/organizations/org-slug/dashboards/1/',
-        body: DashboardFixture([], {
-          id: '1',
-          title: 'Custom Errors',
-          isFavorited: true,
-        }),
+        body: DashboardFixture([], {id: '1', title: 'Custom Errors', isFavorited: true}),
       });
       render(<ViewEditDashboard />, {
         ...makeDashboardRouterConfig({
@@ -2287,9 +2144,7 @@ describe('Dashboards > Detail', () => {
           route: DASHBOARD_ROUTE,
           query: {},
         }),
-        organization: {
-          features: initialData.organization.features,
-        },
+        organization: {features: initialData.organization.features},
       });
 
       expect(await screen.findByRole('button', {name: 'Unstar'})).toBeVisible();
@@ -2298,11 +2153,7 @@ describe('Dashboards > Detail', () => {
     it('toggles favorite button', async () => {
       MockApiClient.addMockResponse({
         url: '/organizations/org-slug/dashboards/1/',
-        body: DashboardFixture([], {
-          id: '1',
-          title: 'Custom Errors',
-          isFavorited: true,
-        }),
+        body: DashboardFixture([], {id: '1', title: 'Custom Errors', isFavorited: true}),
       });
       MockApiClient.addMockResponse({
         url: '/organizations/org-slug/dashboards/1/favorite/',
@@ -2315,9 +2166,7 @@ describe('Dashboards > Detail', () => {
           route: DASHBOARD_ROUTE,
           query: {},
         }),
-        organization: {
-          features: initialData.organization.features,
-        },
+        organization: {features: initialData.organization.features},
       });
 
       await userEvent.click(await screen.findByRole('button', {name: 'Unstar'}));
@@ -2328,11 +2177,7 @@ describe('Dashboards > Detail', () => {
     it('keeps the starred state after entering and leaving edit mode', async () => {
       MockApiClient.addMockResponse({
         url: '/organizations/org-slug/dashboards/1/',
-        body: DashboardFixture([], {
-          id: '1',
-          title: 'Custom Errors',
-          isFavorited: false,
-        }),
+        body: DashboardFixture([], {id: '1', title: 'Custom Errors', isFavorited: false}),
       });
       MockApiClient.addMockResponse({
         url: '/organizations/org-slug/dashboards/1/favorite/',
@@ -2345,9 +2190,7 @@ describe('Dashboards > Detail', () => {
           route: DASHBOARD_ROUTE,
           query: {},
         }),
-        organization: {
-          features: initialData.organization.features,
-        },
+        organization: {features: initialData.organization.features},
       });
 
       await userEvent.click(await screen.findByRole('button', {name: 'Star'}));
@@ -2395,9 +2238,7 @@ describe('Dashboards > Detail', () => {
       beforeEach(() => {
         jest.spyOn(toast, 'loading').mockClear();
         initialData = initializeOrg({
-          organization: OrganizationFixture({
-            features: ['discover-query'],
-          }),
+          organization: OrganizationFixture({features: ['discover-query']}),
         });
 
         // Mock just the updateDashboard function
@@ -2407,10 +2248,9 @@ describe('Dashboards > Detail', () => {
             ...DashboardFixture([WidgetFixture({id: '1', title: 'Custom Widget'})]),
           });
 
-        jest.mocked(useWidgetBuilderState).mockReturnValue({
-          dispatch: jest.fn(),
-          state: {},
-        });
+        jest
+          .mocked(useWidgetBuilderState)
+          .mockReturnValue({dispatch: jest.fn(), state: {}});
       });
 
       afterEach(() => {
@@ -2424,15 +2264,11 @@ describe('Dashboards > Detail', () => {
             dashboard={DashboardFixture([])}
             onDashboardUpdate={jest.fn()}
           />,
-          {
-            organization: initialData.organization,
-          }
+          {organization: initialData.organization}
         );
         await userEvent.click(await screen.findByRole('button', {name: 'Add Widget'}));
         await userEvent.click(
-          await screen.findByRole('menuitemradio', {
-            name: 'Create Custom Widget',
-          })
+          await screen.findByRole('menuitemradio', {name: 'Create Custom Widget'})
         );
         expect(await screen.findByText('Custom Widget Builder')).toBeInTheDocument();
       });
@@ -2444,15 +2280,11 @@ describe('Dashboards > Detail', () => {
             dashboard={DashboardFixture([])}
             onDashboardUpdate={jest.fn()}
           />,
-          {
-            organization: initialData.organization,
-          }
+          {organization: initialData.organization}
         );
         await userEvent.click(await screen.findByRole('button', {name: 'Add Widget'}));
         await userEvent.click(
-          await screen.findByRole('menuitemradio', {
-            name: 'From Widget Library',
-          })
+          await screen.findByRole('menuitemradio', {name: 'From Widget Library'})
         );
         expect(await screen.findByText('Widget Library')).toBeInTheDocument();
       });
@@ -2510,15 +2342,11 @@ describe('Dashboards > Detail', () => {
             dashboard={DashboardFixture([])}
             onDashboardUpdate={jest.fn()}
           />,
-          {
-            organization: initialData.organization,
-          }
+          {organization: initialData.organization}
         );
         await userEvent.click(await screen.findByLabelText('Add Widget'));
         await userEvent.click(
-          await screen.findByRole('menuitemradio', {
-            name: 'Create Custom Widget',
-          })
+          await screen.findByRole('menuitemradio', {name: 'Create Custom Widget'})
         );
         expect(await screen.findByText('Custom Widget Builder')).toBeInTheDocument();
       });
@@ -2530,15 +2358,11 @@ describe('Dashboards > Detail', () => {
             dashboard={DashboardFixture([])}
             onDashboardUpdate={jest.fn()}
           />,
-          {
-            organization: initialData.organization,
-          }
+          {organization: initialData.organization}
         );
         await userEvent.click(await screen.findByLabelText('Add Widget'));
         await userEvent.click(
-          await screen.findByRole('menuitemradio', {
-            name: 'From Widget Library',
-          })
+          await screen.findByRole('menuitemradio', {name: 'From Widget Library'})
         );
         expect(await screen.findByText('Widget Library')).toBeInTheDocument();
       });
@@ -2549,12 +2373,9 @@ describe('Dashboards > Detail', () => {
           id: '1',
           title: 'Custom Errors',
         });
-        jest.mocked(useWidgetBuilderState).mockReturnValue({
-          dispatch: jest.fn(),
-          state: {
-            title: 'Updated Widget',
-          },
-        });
+        jest
+          .mocked(useWidgetBuilderState)
+          .mockReturnValue({dispatch: jest.fn(), state: {title: 'Updated Widget'}});
         render(
           <DashboardDetail
             initialState={DashboardState.EDIT}
@@ -2592,16 +2413,10 @@ describe('Dashboards > Detail', () => {
       });
 
       it('allows for creating a widget in edit mode', async () => {
-        const mockDashboard = DashboardFixture([], {
-          id: '1',
-          title: 'Custom Errors',
-        });
-        jest.mocked(useWidgetBuilderState).mockReturnValue({
-          dispatch: jest.fn(),
-          state: {
-            title: 'Totally new widget',
-          },
-        });
+        const mockDashboard = DashboardFixture([], {id: '1', title: 'Custom Errors'});
+        jest
+          .mocked(useWidgetBuilderState)
+          .mockReturnValue({dispatch: jest.fn(), state: {title: 'Totally new widget'}});
         render(
           <DashboardDetail
             initialState={DashboardState.EDIT}
@@ -2624,9 +2439,7 @@ describe('Dashboards > Detail', () => {
 
         await userEvent.click(await screen.findByLabelText('Add Widget'));
         await userEvent.click(
-          await screen.findByRole('menuitemradio', {
-            name: 'Create Custom Widget',
-          })
+          await screen.findByRole('menuitemradio', {name: 'Create Custom Widget'})
         );
 
         expect(await screen.findByText('Custom Widget Builder')).toBeInTheDocument();
@@ -2651,12 +2464,9 @@ describe('Dashboards > Detail', () => {
           id: '1',
           title: 'Custom Errors',
         });
-        jest.mocked(useWidgetBuilderState).mockReturnValue({
-          dispatch: jest.fn(),
-          state: {
-            title: 'Updated Widget Title',
-          },
-        });
+        jest
+          .mocked(useWidgetBuilderState)
+          .mockReturnValue({dispatch: jest.fn(), state: {title: 'Updated Widget Title'}});
         render(
           <DashboardDetail
             initialState={DashboardState.VIEW}
@@ -2703,17 +2513,359 @@ describe('Dashboards > Detail', () => {
         expect(mockScrollIntoView).toHaveBeenCalled();
       });
 
-      it('allows for creating a widget in view mode', async () => {
-        const mockDashboard = DashboardFixture([], {
+      it('enforces the chart minimum height when a big number widget becomes a chart', async () => {
+        const bigNumberWidget = WidgetFixture({
+          id: '1',
+          title: 'Big Number Widget',
+          displayType: types.DisplayType.BIG_NUMBER,
+          layout: {x: 0, y: 0, w: 2, h: 1, minH: 1},
+        });
+        const lineWidget = WidgetFixture({
+          id: '2',
+          title: 'Line Widget',
+          displayType: types.DisplayType.LINE,
+          layout: {x: 0, y: 1, w: 2, h: 2, minH: 2},
+        });
+        const mockDashboard = DashboardFixture([bigNumberWidget, lineWidget], {
           id: '1',
           title: 'Custom Errors',
         });
-        jest.mocked(useWidgetBuilderState).mockReturnValue({
-          dispatch: jest.fn(),
-          state: {
-            title: 'Totally new widget',
+        jest
+          .mocked(useWidgetBuilderState)
+          .mockReturnValue({
+            dispatch: jest.fn(),
+            state: {title: 'Big Number Widget', displayType: types.DisplayType.LINE},
+          });
+        render(
+          <DashboardDetail
+            initialState={DashboardState.VIEW}
+            dashboard={mockDashboard}
+            onDashboardUpdate={jest.fn()}
+          />,
+          {
+            organization: initialData.organization,
+            ...makeDashboardRouterConfig({
+              pathname: '/organizations/org-slug/dashboard/1/',
+              routes: [
+                DASHBOARD_ROUTE,
+                DASHBOARD_WIDGET_BUILDER_ROUTE,
+                DASHBOARD_NEW_WIDGET_BUILDER_ROUTE,
+              ],
+              query: {},
+            }),
+          }
+        );
+
+        await userEvent.click((await screen.findAllByLabelText('Widget actions'))[0]!);
+        await userEvent.click(
+          await screen.findByRole('menuitemradio', {name: 'Edit Widget'})
+        );
+        await userEvent.click(await screen.findByText('Update Widget'));
+
+        await waitFor(() => {
+          expect(mockUpdateDashboard).toHaveBeenCalledWith(
+            'org-slug',
+            expect.objectContaining({
+              widgets: [
+                expect.objectContaining({
+                  id: '1',
+                  displayType: types.DisplayType.LINE,
+                  layout: expect.objectContaining({x: 0, y: 0, h: 2, minH: 2}),
+                }),
+                expect.objectContaining({
+                  id: '2',
+                  layout: expect.objectContaining({x: 0, y: 2, h: 2, minH: 2}),
+                }),
+              ],
+            }),
+            {revisionSource: undefined}
+          );
+        });
+      });
+
+      it('leaves other undersized widgets alone when a big number widget becomes a chart', async () => {
+        const bigNumberWidget = WidgetFixture({
+          id: '1',
+          title: 'Big Number Widget',
+          displayType: types.DisplayType.BIG_NUMBER,
+          layout: {x: 0, y: 0, w: 2, h: 1, minH: 1},
+        });
+        const legacyLineWidget = WidgetFixture({
+          id: '2',
+          title: 'Legacy Line Widget',
+          displayType: types.DisplayType.LINE,
+          layout: {x: 2, y: 0, w: 2, h: 1, minH: 1},
+        });
+        const mockDashboard = DashboardFixture([bigNumberWidget, legacyLineWidget], {
+          id: '1',
+          title: 'Custom Errors',
+        });
+        jest
+          .mocked(useWidgetBuilderState)
+          .mockReturnValue({
+            dispatch: jest.fn(),
+            state: {title: 'Big Number Widget', displayType: types.DisplayType.LINE},
+          });
+        render(
+          <DashboardDetail
+            initialState={DashboardState.VIEW}
+            dashboard={mockDashboard}
+            onDashboardUpdate={jest.fn()}
+          />,
+          {
+            organization: initialData.organization,
+            ...makeDashboardRouterConfig({
+              pathname: '/organizations/org-slug/dashboard/1/',
+              routes: [
+                DASHBOARD_ROUTE,
+                DASHBOARD_WIDGET_BUILDER_ROUTE,
+                DASHBOARD_NEW_WIDGET_BUILDER_ROUTE,
+              ],
+              query: {},
+            }),
+          }
+        );
+
+        await userEvent.click((await screen.findAllByLabelText('Widget actions'))[0]!);
+        await userEvent.click(
+          await screen.findByRole('menuitemradio', {name: 'Edit Widget'})
+        );
+        await userEvent.click(await screen.findByText('Update Widget'));
+
+        await waitFor(() => {
+          expect(mockUpdateDashboard).toHaveBeenCalledWith(
+            'org-slug',
+            expect.objectContaining({
+              widgets: [
+                expect.objectContaining({
+                  id: '1',
+                  layout: expect.objectContaining({x: 0, y: 0, h: 2, minH: 2}),
+                }),
+                expect.objectContaining({
+                  id: '2',
+                  layout: expect.objectContaining({x: 2, y: 0, h: 1, minH: 1}),
+                }),
+              ],
+            }),
+            {revisionSource: undefined}
+          );
+        });
+      });
+
+      it('keeps the height and lowers the minimum when a chart widget becomes a big number', async () => {
+        const lineWidget = WidgetFixture({
+          id: '1',
+          title: 'Line Widget',
+          displayType: types.DisplayType.LINE,
+          layout: {x: 0, y: 0, w: 2, h: 2, minH: 2},
+        });
+        const bigNumberWidget = WidgetFixture({
+          id: '2',
+          title: 'Big Number Widget',
+          displayType: types.DisplayType.BIG_NUMBER,
+          layout: {x: 0, y: 2, w: 2, h: 1, minH: 1},
+        });
+        const mockDashboard = DashboardFixture([lineWidget, bigNumberWidget], {
+          id: '1',
+          title: 'Custom Errors',
+        });
+        jest
+          .mocked(useWidgetBuilderState)
+          .mockReturnValue({
+            dispatch: jest.fn(),
+            state: {title: 'Line Widget', displayType: types.DisplayType.BIG_NUMBER},
+          });
+        render(
+          <DashboardDetail
+            initialState={DashboardState.VIEW}
+            dashboard={mockDashboard}
+            onDashboardUpdate={jest.fn()}
+          />,
+          {
+            organization: initialData.organization,
+            ...makeDashboardRouterConfig({
+              pathname: '/organizations/org-slug/dashboard/1/',
+              routes: [
+                DASHBOARD_ROUTE,
+                DASHBOARD_WIDGET_BUILDER_ROUTE,
+                DASHBOARD_NEW_WIDGET_BUILDER_ROUTE,
+              ],
+              query: {},
+            }),
+          }
+        );
+
+        await userEvent.click((await screen.findAllByLabelText('Widget actions'))[0]!);
+        await userEvent.click(
+          await screen.findByRole('menuitemradio', {name: 'Edit Widget'})
+        );
+        await userEvent.click(await screen.findByText('Update Widget'));
+
+        await waitFor(() => {
+          expect(mockUpdateDashboard).toHaveBeenCalledWith(
+            'org-slug',
+            expect.objectContaining({
+              widgets: [
+                expect.objectContaining({
+                  id: '1',
+                  displayType: types.DisplayType.BIG_NUMBER,
+                  layout: expect.objectContaining({x: 0, y: 0, h: 2, minH: 1}),
+                }),
+                expect.objectContaining({
+                  id: '2',
+                  layout: expect.objectContaining({x: 0, y: 2, h: 1, minH: 1}),
+                }),
+              ],
+            }),
+            {revisionSource: undefined}
+          );
+        });
+      });
+
+      it('enforces the chart minimum height when Seer turns a big number widget into a chart', async () => {
+        const mockDashboard = DashboardFixture(
+          [
+            WidgetFixture({
+              id: '1',
+              title: 'Big Number Widget',
+              displayType: types.DisplayType.BIG_NUMBER,
+              layout: {x: 0, y: 0, w: 2, h: 1, minH: 1},
+            }),
+            WidgetFixture({
+              id: '2',
+              title: 'Line Widget',
+              displayType: types.DisplayType.LINE,
+              layout: {x: 0, y: 1, w: 2, h: 2, minH: 2},
+            }),
+          ],
+          {id: '1', title: 'Custom Errors'}
+        );
+        const seerWidget = (
+          title: string,
+          display_type: types.DisplayType,
+          layout: {h: number; min_h: number; w: number; x: number; y: number}
+        ) => ({
+          title,
+          display_type,
+          widget_type: types.WidgetType.ERRORS,
+          interval: '1h',
+          queries: [
+            {
+              name: '',
+              conditions: '',
+              fields: ['count()'],
+              columns: [],
+              aggregates: ['count()'],
+              orderby: '',
+            },
+          ],
+          layout,
+        });
+        MockApiClient.addMockResponse({
+          url: '/organizations/org-slug/dashboards/generate/',
+          method: 'POST',
+          body: {run_id: '42'},
+        });
+        MockApiClient.addMockResponse({
+          url: '/organizations/org-slug/dashboards/',
+          method: 'POST',
+          body: {},
+        });
+        MockApiClient.addMockResponse({
+          url: '/organizations/org-slug/seer/explorer-chat/42/',
+          body: {
+            session: {
+              run_id: 42,
+              status: 'completed',
+              updated_at: '2026-01-01T00:00:00Z',
+              blocks: [
+                {
+                  id: 'block-1',
+                  message: {content: 'Done', role: 'assistant'},
+                  timestamp: '2026-01-01T00:00:00Z',
+                  artifacts: [
+                    {
+                      key: 'dashboard',
+                      reason: 'edited',
+                      data: {
+                        title: 'Custom Errors',
+                        widgets: [
+                          seerWidget('Big Number Widget', types.DisplayType.BAR, {
+                            x: 0,
+                            y: 0,
+                            w: 2,
+                            h: 1,
+                            min_h: 1,
+                          }),
+                          seerWidget('Line Widget', types.DisplayType.LINE, {
+                            x: 0,
+                            y: 1,
+                            w: 2,
+                            h: 2,
+                            min_h: 2,
+                          }),
+                        ],
+                      },
+                    },
+                  ],
+                },
+              ],
+            },
           },
         });
+        render(
+          <DashboardDetail
+            initialState={DashboardState.EDIT}
+            dashboard={mockDashboard}
+            onDashboardUpdate={jest.fn()}
+          />,
+          {
+            organization: initialData.organization,
+            ...makeDashboardRouterConfig({
+              pathname: '/organizations/org-slug/dashboard/1/',
+              routes: [
+                DASHBOARD_ROUTE,
+                DASHBOARD_WIDGET_BUILDER_ROUTE,
+                DASHBOARD_NEW_WIDGET_BUILDER_ROUTE,
+              ],
+              query: {},
+            }),
+          }
+        );
+
+        await userEvent.type(
+          await screen.findByPlaceholderText('Ask Seer to modify this dashboard...'),
+          'Make the big number a bar chart{Enter}'
+        );
+        await screen.findByText(/Double check your whole dashboard before saving/);
+        await userEvent.click(screen.getByRole('button', {name: 'Save and Finish'}));
+
+        await waitFor(() => {
+          expect(mockUpdateDashboard).toHaveBeenCalledWith(
+            'org-slug',
+            expect.objectContaining({
+              widgets: [
+                expect.objectContaining({
+                  title: 'Big Number Widget',
+                  displayType: types.DisplayType.BAR,
+                  layout: expect.objectContaining({x: 0, y: 0, h: 2, minH: 2}),
+                }),
+                expect.objectContaining({
+                  title: 'Line Widget',
+                  layout: expect.objectContaining({x: 0, y: 2, h: 2, minH: 2}),
+                }),
+              ],
+            }),
+            {revisionSource: 'edit-with-agent'}
+          );
+        });
+      });
+
+      it('allows for creating a widget in view mode', async () => {
+        const mockDashboard = DashboardFixture([], {id: '1', title: 'Custom Errors'});
+        jest
+          .mocked(useWidgetBuilderState)
+          .mockReturnValue({dispatch: jest.fn(), state: {title: 'Totally new widget'}});
         render(
           <DashboardDetail
             initialState={DashboardState.VIEW}
@@ -2736,9 +2888,7 @@ describe('Dashboards > Detail', () => {
 
         await userEvent.click(await screen.findByRole('button', {name: 'Add Widget'}));
         await userEvent.click(
-          await screen.findByRole('menuitemradio', {
-            name: 'Create Custom Widget',
-          })
+          await screen.findByRole('menuitemradio', {name: 'Create Custom Widget'})
         );
 
         expect(await screen.findByText('Custom Widget Builder')).toBeInTheDocument();

@@ -1,7 +1,7 @@
 import {useEffect, useRef} from 'react';
 import {createLoader, parseAsString} from 'nuqs';
 
-import {parseAsRawList} from 'sentry/views/explore/queryParams/parsers';
+import {parseAsRawList} from 'sentry/utils/url/parseAsRawList';
 
 import type {TraceTree} from './traceModels/traceTree';
 
@@ -24,10 +24,7 @@ export function getScrollToPath(): UseTraceScrollToPath {
   };
 
   if (scrollToNode && (scrollToNode.path || scrollToNode.eventId)) {
-    return {
-      eventId: scrollToNode.eventId!,
-      path: scrollToNode.path,
-    };
+    return {eventId: scrollToNode.eventId!, path: scrollToNode.path};
   }
 
   return null;

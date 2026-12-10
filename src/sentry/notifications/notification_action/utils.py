@@ -188,13 +188,14 @@ def _get_metric_alert_investigation_url(
                 Notebook.objects.using(database)
                 .filter(
                     organization=organization,
-                    source_key=agentic_breached_metric_source_key(
+                    source_key="v2:"
+                    + agentic_breached_metric_source_key(
                         {"ref": {"groupId": group_id, "openPeriodId": open_period_id}}
                     ),
                     status=NotebookStatus.ACTIVE,
                 )
                 .select_related("organization")
-                .first()
+                .first()  # noqa: S035
             )
             return investigation.get_absolute_url() if investigation is not None else None
     except Exception:

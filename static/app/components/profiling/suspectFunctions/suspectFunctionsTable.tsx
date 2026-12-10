@@ -1,14 +1,13 @@
 import {Fragment, useCallback, useMemo, useState} from 'react';
 import {useTheme} from '@emotion/react';
 import {IconChevron} from '@sentry/icons/chevron';
-import clamp from 'lodash/clamp';
 
 import {Button, ButtonBar} from '@sentry/scraps/button';
 import {Flex} from '@sentry/scraps/layout';
+import {Table} from '@sentry/scraps/table';
 
 import {SectionHeading} from 'sentry/components/charts/styles';
 import {ArrayLinks} from 'sentry/components/profiling/arrayLinks';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
@@ -32,40 +31,16 @@ function sortFunctions(a: Profiling.FunctionMetric, b: Profiling.FunctionMetric)
   return b.sumSelfTime - a.sumSelfTime;
 }
 
-type Column = {
-  label: React.ReactNode;
-  value: keyof Profiling.FunctionMetric;
-};
+type Column = {label: React.ReactNode; value: keyof Profiling.FunctionMetric};
 
 const COLUMNS: Column[] = [
-  {
-    label: t('Function'),
-    value: 'name',
-  },
-  {
-    label: t('Package'),
-    value: 'package',
-  },
-  {
-    label: t('avg()'),
-    value: 'avg',
-  },
-  {
-    label: t('p75()'),
-    value: 'p75',
-  },
-  {
-    label: t('p95()'),
-    value: 'p95',
-  },
-  {
-    label: t('p99()'),
-    value: 'p99',
-  },
-  {
-    label: t('Examples'),
-    value: 'examples',
-  },
+  {label: t('Function'), value: 'name'},
+  {label: t('Package'), value: 'package'},
+  {label: t('avg()'), value: 'avg'},
+  {label: t('p75()'), value: 'p75'},
+  {label: t('p95()'), value: 'p95'},
+  {label: t('p99()'), value: 'p99'},
+  {label: t('Examples'), value: 'examples'},
 ];
 
 function shouldSkipFrame(
@@ -225,14 +200,14 @@ export function SuspectFunctionsTable({
           />
         </ButtonBar>
       </Flex>
-      <SimpleTable
+      <Table
         columns={COLUMNS.map(column => ({key: column.value}))}
         scrollable
         header={
-          <SimpleTable.HeaderRow>
+          <Table.HeaderRow>
             {COLUMNS.map((column, i) => {
               return (
-                <SimpleTable.HeaderCell
+                <Table.HeaderCell
                   key={i}
                   align={
                     column.value === 'package' || column.value === 'name'
@@ -241,16 +216,16 @@ export function SuspectFunctionsTable({
                   }
                 >
                   {column.label}
-                </SimpleTable.HeaderCell>
+                </Table.HeaderCell>
               );
             })}
-          </SimpleTable.HeaderRow>
+          </Table.HeaderRow>
         }
       >
         {flamegraphQuery.isPending ? (
-          <SimpleTable.Loading />
+          <Table.Loading />
         ) : flamegraphQuery.isError ? (
-          <SimpleTable.Error />
+          <Table.Error />
         ) : flamegraphQuery.isFetched && metrics.length > 0 ? (
           metrics.map((metric, i) => (
             <TableEntry
@@ -263,9 +238,9 @@ export function SuspectFunctionsTable({
             />
           ))
         ) : (
-          <SimpleTable.Empty>{t('No functions found')}</SimpleTable.Empty>
+          <Table.Empty>{t('No functions found')}</Table.Empty>
         )}
-      </SimpleTable>
+      </Table>
     </Fragment>
   );
 }
@@ -286,7 +261,7 @@ function TableEntry({
   project,
 }: TableEntryProps) {
   return (
-    <SimpleTable.Row>
+    <Table.Row>
       {COLUMNS.map(column => {
         if (column.value === 'examples') {
           const items = metric[column.value].map(example => {
@@ -314,9 +289,9 @@ function TableEntry({
             };
           });
           return (
-            <SimpleTable.RowCell key={column.value}>
+            <Table.RowCell key={column.value}>
               <ArrayLinks items={items} />
-            </SimpleTable.RowCell>
+            </Table.RowCell>
           );
         }
 
@@ -325,28 +300,25 @@ function TableEntry({
             ? FIELD_FORMATTERS.duration.renderFunc
             : FIELD_FORMATTERS.string.renderFunc;
         return (
-          <SimpleTable.RowCell key={column.value}>
+          <Table.RowCell key={column.value}>
             {formatter(column.value, metric, baggage)}
-          </SimpleTable.RowCell>
+          </Table.RowCell>
         );
       })}
-    </SimpleTable.Row>
+    </Table.Row>
   );
 }
 
 function useMemoryPagination(items: any[], size: number) {
-  const [pagination, setPagination] = useState({
-    start: 0,
-    end: size,
-  });
+  const [pagination, setPagination] = useState({start: 0, end: size});
 
   const page = Math.floor(pagination.start / size);
   const toPage = useCallback(
     (p: number) => {
-      const next = clamp(p, 0, Math.floor(items.length / size));
+      const next = Math.max(Math.min(p, Math.floor(items.length / size)), 0);
 
       setPagination({
-        start: clamp(next * size, 0, items.length - size),
+        start: Math.max(Math.min(next * size, items.length - size), 0),
         end: Math.min(next * size + size, items.length),
       });
     },

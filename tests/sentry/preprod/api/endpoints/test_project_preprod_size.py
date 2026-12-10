@@ -1,7 +1,6 @@
 from datetime import timedelta
-from typing import cast
 
-import orjson
+import meteorjson as orjson
 from django.http import HttpResponse
 from django.test import override_settings
 from django.utils import timezone
@@ -34,14 +33,11 @@ class ProjectPreprodSizeEndpointTest(TestCase):
         else:
             url = f"/api/0/internal/{self.organization.slug}/{self.project.slug}/files/preprodartifacts/{self.artifact.id}/size/"
         signature = generate_service_request_signature(url, data, [secret], "Launchpad")
-        return cast(
-            "HttpResponse",
-            self.client.put(
-                url,
-                data=data,
-                content_type="application/json",
-                HTTP_AUTHORIZATION=f"rpcsignature {signature}",
-            ),
+        return self.client.put(
+            url,
+            data=data,
+            content_type="application/json",
+            HTTP_AUTHORIZATION=f"rpcsignature {signature}",
         )
 
     @override_settings(LAUNCHPAD_RPC_SHARED_SECRET=[SHARED_SECRET_FOR_TESTS])

@@ -5,10 +5,22 @@ import type {OnboardingRecentCreatedProject} from 'sentry/types/onboarding';
 import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
+import {isRetryableRequestError} from 'sentry/utils/queryClientConfig';
 import {useProjects} from 'sentry/utils/useProjects';
 
-// Refetch the data every second
 const DEFAULT_POLL_INTERVAL_MS = 1000;
+// Most SDK setups send their first event within a few minutes. After that the
+// user has likely stepped away or hit a problem, so poll less often but keep
+// going: stopping outright would leave the page stuck if the event arrives later.
+const FAST_POLL_DURATION_MS = 5 * 60 * 1000;
+const SLOW_POLL_INTERVAL_MS = 10 * 1000;
+
+function firstEventPollInterval(project: Project) {
+  const msSinceCreated = Date.now() - new Date(project.dateCreated).getTime();
+  return msSinceCreated > FAST_POLL_DURATION_MS
+    ? SLOW_POLL_INTERVAL_MS
+    : DEFAULT_POLL_INTERVAL_MS;
+}
 
 type Props = {
   orgSlug: Organization['slug'];
@@ -49,37 +61,30 @@ export function useRecentCreatedProject({
   const {isPending: isProjectLoading, data: freshProject} = useQuery({
     ...apiOptions.as<Project>()(
       '/projects/$organizationIdOrSlug/$projectIdOrSlug/overview/',
-      {
-        path: {
-          organizationIdOrSlug: orgSlug,
-          projectIdOrSlug: projectSlug!,
-        },
-        staleTime: 0,
-      }
+      {path: {organizationIdOrSlug: orgSlug, projectIdOrSlug: projectSlug!}, staleTime: 0}
     ),
     enabled: !!projectSlug,
     refetchInterval: query => {
       if (!query.state.data) {
-        return false;
+        // A failed first fetch leaves no data. Keep polling through transient
+        // errors so the page still sees the first event; client errors fail
+        // the same way on every attempt, so stop on those.
+        return query.state.error && !isRetryableRequestError(query.state.error)
+          ? false
+          : DEFAULT_POLL_INTERVAL_MS;
       }
       const projectData = query.state.data.json;
 
       if (pollUntilFirstEvent) {
-        return projectData.firstEvent ? false : DEFAULT_POLL_INTERVAL_MS;
+        return projectData.firstEvent ? false : firstEventPollInterval(projectData);
       }
       return isProjectActive(projectData) ? false : DEFAULT_POLL_INTERVAL_MS;
     },
   });
 
   if (isProjectLoading || !freshProject) {
-    return {
-      isProjectActive: project ? isProjectActive(project) : false,
-      project,
-    };
+    return {isProjectActive: project ? isProjectActive(project) : false, project};
   }
 
-  return {
-    isProjectActive: isProjectActive(freshProject),
-    project: freshProject,
-  };
+  return {isProjectActive: isProjectActive(freshProject), project: freshProject};
 }

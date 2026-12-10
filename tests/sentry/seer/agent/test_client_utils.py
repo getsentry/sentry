@@ -1,8 +1,7 @@
 from typing import Any
 from unittest import mock
 
-import jwt
-import orjson
+import meteorjson as orjson
 import pytest
 from django.test import override_settings
 
@@ -16,7 +15,6 @@ from sentry.seer.agent.client_utils import (
     enqueue_seer_run,
     fetch_run_statuses,
     get_agent_state_from_pr_id,
-    get_proxy_headers,
     has_seer_agent_access_with_detail,
     snapshot_to_markdown,
 )
@@ -25,7 +23,6 @@ from sentry.seer.models.run import SeerRunType
 from sentry.silo.safety import unguarded_write
 from sentry.testutils.cases import TestCase
 from sentry.testutils.requests import make_request
-from sentry.viewer_context import Actor, ActorType, ViewerContext, viewer_context_scope
 
 
 @override_settings(SENTRY_SELF_HOSTED=False)
@@ -84,6 +81,7 @@ class CollectUserOrgContextTest(TestCase):
 
     def test_collect_context_with_member(self) -> None:
         """Test context collection for a user who is an organization member"""
+        self.user.name = "Alice"
         context = collect_user_org_context(self.user, self.organization)
 
         assert context is not None
@@ -110,6 +108,19 @@ class CollectUserOrgContextTest(TestCase):
         assert all_project_slugs == {"project-1", "project-2", "other-project"}
         all_project_ids = {p["id"] for p in context["all_org_projects"]}
         assert all_project_ids == {self.project1.id, self.project2.id, self.other_project.id}
+
+    @mock.patch("sentry.seer.agent.client_utils.user_option_service.get_many", return_value=[])
+    def test_skip_project_and_team_queries(self, mock_options: mock.MagicMock) -> None:
+        user = self.user
+        organization = self.organization
+        with self.assertNumQueries(0):
+            context = collect_user_org_context(user, organization, include_projects_and_teams=False)
+
+        mock_options.assert_called_once_with(filter={"user_ids": [user.id], "key": "timezone"})
+        assert context["user_id"] == user.id
+        assert "all_org_projects" not in context
+        assert "user_projects" not in context
+        assert "user_teams" not in context
 
     def test_collect_context_with_multiple_teams(self) -> None:
         """Test context collection for a user in multiple teams"""
@@ -461,61 +472,6 @@ class NormalizeWildcardOperatorsTest(TestCase):
         W = self.W
         text = f"a:{W}Contains{W}foo b:{W}EndsWith{W}.js"
         assert _normalize_wildcard_operators(text) == "a: contains foo b: ends with .js"
-
-
-_TEST_SECRET = "test-secret-must-be-at-least-32-bytes-long-for-hs256"
-
-
-@override_settings(SEER_API_SHARED_SECRET=_TEST_SECRET)
-class TestGetProxyHeaders(TestCase):
-    """Headers Seer echoes back to Sentry on Code Mode callbacks."""
-
-    def test_no_viewer_context_returns_none(self) -> None:
-        # Outside any viewer_context_scope — nothing to encode.
-        assert get_proxy_headers() is None
-
-    def test_system_viewer_context_propagates(self) -> None:
-        with viewer_context_scope(
-            ViewerContext(actor=Actor(type=ActorType.UNKNOWN), organization_id=42)
-        ):
-            assert get_proxy_headers() is not None
-
-    @override_settings(SEER_API_SHARED_SECRET="")
-    def test_no_shared_secret_returns_none(self) -> None:
-        with viewer_context_scope(
-            ViewerContext(actor=Actor(type=ActorType.USER, actor_id=7), organization_id=42)
-        ):
-            assert get_proxy_headers() is None
-
-    def test_returns_single_jwt_header(self) -> None:
-        with viewer_context_scope(
-            ViewerContext(actor=Actor(type=ActorType.USER, actor_id=7), organization_id=42)
-        ):
-            headers = get_proxy_headers()
-        assert headers is not None
-        # Single header — no separate signature header (legacy two-header
-        # format replaced with self-contained JWT).
-        assert set(headers.keys()) == {"X-Viewer-Context"}
-
-    def test_jwt_payload_carries_viewer_fields(self) -> None:
-        with viewer_context_scope(
-            ViewerContext(actor=Actor(type=ActorType.USER, actor_id=7), organization_id=42)
-        ):
-            headers = get_proxy_headers()
-        assert headers is not None
-        decoded = jwt.decode(
-            headers["X-Viewer-Context"],
-            _TEST_SECRET,
-            algorithms=["HS256"],
-            issuer="sentry",
-        )
-        assert decoded["organization_id"] == 42
-        assert decoded["actor"]["id"] == 7
-        assert decoded["actor"]["type"] == "user"
-        # Standard JWT claims present
-        assert "iat" in decoded
-        assert "exp" in decoded
-        assert decoded["iss"] == "sentry"
 
 
 class SanitizeJsonStringsTest(TestCase):

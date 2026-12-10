@@ -315,7 +315,10 @@ def _record_completed_inbox_event(run: InvestigationOrchestrationRun) -> None:
     create_inbox_items(
         event_type=NOTEBOOK_COMPLETED,
         subject=notebook,
-        data=NotebookCompletedData(seer_run_id=seer_run.seer_run_state_id),
+        data=NotebookCompletedData(
+            seer_run_id=seer_run.seer_run_state_id,
+            generation=run.generation,
+        ),
         user_ids=[notebook.created_by_id],
         actor=SYSTEM_ACTOR,
     )
@@ -681,7 +684,7 @@ def _remove_replaced_report_blocks(
     return bool(removed)
 
 
-def _complete_metadata(
+def complete_report_metadata(
     run: InvestigationOrchestrationRun,
     payload: dict[str, Any],
     *,
@@ -779,7 +782,7 @@ def _apply_snapshot(
     if metadata is not None:
         metadata = {**metadata, "reportRevision": revision}
         metadata = _validate_event_payload("metadata_completed", metadata)
-        _complete_metadata(run, metadata, bump=False)
+        complete_report_metadata(run, metadata, bump=False)
     # An older snapshot doesn't clear the report, so its list isn't the full current one.
     if "actionRequests" in payload and revision == _report_revision(run):
         _sync_snapshot_action_requests(run, payload["actionRequests"])
@@ -950,7 +953,7 @@ def _apply_generation_event(
                     metadata.update({"status": "generating", "title": title})
                 _bump_notebook(run, writes)
         elif event.type == "metadata_completed":
-            _complete_metadata(run, payload)
+            complete_report_metadata(run, payload)
     elif event.type == "action_requested":
         request = payload["request"]
         if request is None:
@@ -1024,24 +1027,13 @@ def _lock_run_after_investigation(
     )
 
 
-def schedule_investigation_updates(investigation_id: int, database: str) -> None:
-    from sentry.seer.entrypoints.operator import process_investigation_updates
-    from sentry.seer_workflow_outputs.tasks import finish_investigation_executions
-
-    transaction.on_commit(
-        lambda: process_investigation_updates.delay(investigation_id=investigation_id),
-        using=database,
-    )
-    transaction.on_commit(
-        lambda: finish_investigation_executions.delay(investigation_id=investigation_id),
-        using=database,
-    )
-
-
 def _apply_available_events(
     orchestration_run_id: int, delivered_event_id: int
 ) -> _OrchestrationEventApplication:
     """Consume contiguous events after rollback; only a valid terminal snapshot may skip a gap."""
+    # Imported here to avoid a circular import through the entrypoint and output tasks.
+    from sentry.seer.entrypoints.operator import process_investigation_updates
+    from sentry.seer_workflow_outputs.tasks import finish_investigation_executions
 
     database = router.db_for_write(InvestigationOrchestrationRun)
     projection_applied = False
@@ -1100,10 +1092,10 @@ def _apply_available_events(
             projection_applied = True
         else:
             while True:
-                next_event = InvestigationOrchestrationEvent.objects.filter(
+                next_event = InvestigationOrchestrationEvent.objects.get_or_none(
                     orchestration_run=run,
                     sequence=run.last_event_sequence + 1,
-                ).first()
+                )
                 if next_event is None:
                     break
                 if next_event.application_status != InvestigationOrchestrationEventStatus.PENDING:
@@ -1153,7 +1145,15 @@ def _apply_available_events(
             ]
         )
         if projection_applied:
-            schedule_investigation_updates(run.investigation_id, database)
+            investigation_id = run.investigation_id
+            transaction.on_commit(
+                lambda: process_investigation_updates.delay(investigation_id=investigation_id),
+                using=database,
+            )
+            transaction.on_commit(
+                lambda: finish_investigation_executions.delay(investigation_id=investigation_id),
+                using=database,
+            )
         delivered.refresh_from_db()
         return _OrchestrationEventApplication(
             event=delivered,
@@ -1240,9 +1240,9 @@ def deliver_orchestration_event(
                     "Run ID is already in use."
                 ) from error
 
-        existing = InvestigationOrchestrationEvent.objects.filter(
+        existing = InvestigationOrchestrationEvent.objects.get_or_none(
             orchestration_run=run, event_id=event["event_id"]
-        ).first()
+        )
         if existing is not None:
             if (
                 existing.sequence != event["sequence"]
@@ -1284,6 +1284,10 @@ def _synchronize_orchestration_projection(
     expected_last_event_sequence: int | None = None,
     expected_workflow_version: int | None = None,
 ) -> InvestigationOrchestrationRun:
+    # Imported here to avoid a circular import through the entrypoint and output tasks.
+    from sentry.seer.entrypoints.operator import process_investigation_updates
+    from sentry.seer_workflow_outputs.tasks import finish_investigation_executions
+
     if (
         isinstance(seer_run_id, bool)
         or not isinstance(seer_run_id, int)
@@ -1344,7 +1348,15 @@ def _synchronize_orchestration_projection(
                         _bump_notebook(run, writes)
             _record_completed_inbox_event(run)
             _schedule_issue_links(run)
-            schedule_investigation_updates(run.investigation_id, database)
+            investigation_id = run.investigation_id
+            transaction.on_commit(
+                lambda: process_investigation_updates.delay(investigation_id=investigation_id),
+                using=database,
+            )
+            transaction.on_commit(
+                lambda: finish_investigation_executions.delay(investigation_id=investigation_id),
+                using=database,
+            )
         run.date_updated = timezone.now()
         run.save(
             update_fields=[

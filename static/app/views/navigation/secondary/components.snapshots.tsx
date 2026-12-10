@@ -12,21 +12,11 @@ import {SecondaryNavigationContextProvider} from 'sentry/views/navigation/second
 
 import {SecondaryNavigation} from './components';
 
-type SettingsVersion = 'legacy' | 'settings-v3';
-
-const SETTINGS_VERSIONS: SettingsVersion[] = ['legacy', 'settings-v3'];
-
-function organizationFor(version: SettingsVersion) {
-  return OrganizationFixture({
-    slug: 'org-slug',
-    features: version === 'settings-v3' ? ['settings-v3'] : [],
-  });
-}
+const organization = OrganizationFixture({slug: 'org-slug'});
 
 interface SidebarFrameProps {
   children: ReactNode;
   pathname: string;
-  version: SettingsVersion;
 }
 
 // The app's global stylesheet (static/css/base.css) removes the default link
@@ -43,16 +33,16 @@ const linkReset = css`
  * Renders the secondary navigation pieces inside the same width and background
  * as the real sidebar, without the resize handle and tour wrapper.
  */
-function SidebarFrame({children, pathname, version}: SidebarFrameProps) {
+function SidebarFrame({children, pathname}: SidebarFrameProps) {
   return (
     <MemoryRouter initialEntries={[pathname]}>
-      <OrganizationContext value={organizationFor(version)}>
+      <OrganizationContext value={organization}>
         <SecondaryNavigationContextProvider>
           <Global styles={linkReset} />
           <Container
             width={`${SECONDARY_SIDEBAR_WIDTH}px`}
-            background="secondary"
-            borderRight="primary"
+            background="primary"
+            borderRightColor="primary"
           >
             {children}
           </Container>
@@ -160,29 +150,29 @@ function ProductNavigation() {
 describe('SecondaryNavigation', () => {
   // Settings is where collapsible section titles live, and where the title and
   // chevron once stacked onto two rows.
-  it.snapshot.each<SettingsVersion>(SETTINGS_VERSIONS)(
-    'settings-%s',
-    version => (
-      <SidebarFrame pathname="/settings/org-slug/members/" version={version}>
+  it.snapshot(
+    'settings',
+    () => (
+      <SidebarFrame pathname="/settings/org-slug/members/">
         <SecondaryNavigation.Header>
           <SecondaryNavigation.HeaderTitle>Settings</SecondaryNavigation.HeaderTitle>
         </SecondaryNavigation.Header>
         <SettingsNavigation />
       </SidebarFrame>
     ),
-    version => ({tags: {area: 'core', nav: 'settings', version}})
+    {tags: {area: 'core', nav: 'settings'}}
   );
 
-  it.snapshot.each<SettingsVersion>(SETTINGS_VERSIONS)(
-    'issues-%s',
-    version => (
-      <SidebarFrame pathname="/organizations/org-slug/issues/" version={version}>
+  it.snapshot(
+    'issues',
+    () => (
+      <SidebarFrame pathname="/organizations/org-slug/issues/">
         <SecondaryNavigation.Header>
           <SecondaryNavigation.HeaderTitle>Issues</SecondaryNavigation.HeaderTitle>
         </SecondaryNavigation.Header>
         <ProductNavigation />
       </SidebarFrame>
     ),
-    version => ({tags: {area: 'core', nav: 'issues', version}})
+    {tags: {area: 'core', nav: 'issues'}}
   );
 });

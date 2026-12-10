@@ -20,7 +20,7 @@ import {useGroupId} from './groupIdContext';
 import {groupUserFeedbackApiOptions} from './groupUserFeedbackApiOptions';
 import {useGroup} from './useGroup';
 
-function GroupUserFeedback() {
+export default function GroupUserFeedback() {
   const organization = useOrganization();
   const [cursor] = useQueryState('cursor', parseAsString);
   const groupId = useGroupId();
@@ -30,16 +30,12 @@ function GroupUserFeedback() {
     isPending: isPendingGroup,
     isError: isErrorGroup,
     refetch: refetchGroup,
-  } = useGroup({
-    groupId,
-  });
+  } = useGroup({groupId});
 
   const {data, isPending, isError, refetch} = useQuery({
     ...groupUserFeedbackApiOptions(organization, {
       groupId,
-      query: {
-        cursor: cursor ?? undefined,
-      },
+      query: {cursor: cursor ?? undefined},
     }),
     select: selectJsonWithHeaders,
   });
@@ -57,7 +53,12 @@ function GroupUserFeedback() {
 
   if (isPending || isPendingGroup) {
     return (
-      <Layout.Body border="primary" radius="md" padding={{zero: 'lg 0', '3xs': 'lg'}}>
+      <Layout.Body
+        background="primary"
+        borderColor="primary"
+        radius="md"
+        padding={{zero: 'lg 0', '3xs': 'lg'}}
+      >
         <Layout.Main width="full">
           <LoadingIndicator />
         </Layout.Main>
@@ -70,7 +71,12 @@ function GroupUserFeedback() {
   const hasUserFeedback = group.project.hasUserReports;
 
   return (
-    <Layout.Body border="primary" radius="md" padding={{zero: 'lg 0', '3xs': 'lg'}}>
+    <Layout.Body
+      background="primary"
+      borderColor="primary"
+      radius="md"
+      padding={{zero: 'lg 0', '3xs': 'lg'}}
+    >
       <Layout.Main width="full">
         {hasUserFeedback && (
           <Text as="div" variant="muted">
@@ -96,5 +102,3 @@ function GroupUserFeedback() {
     </Layout.Body>
   );
 }
-
-export default GroupUserFeedback;

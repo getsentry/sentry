@@ -2,14 +2,11 @@ import type {PropsWithChildren} from 'react';
 
 import {render, screen} from 'sentry-test/reactTestingLibrary';
 
-import EmailVerificationModal from './emailVerificationModal';
+import {EmailVerificationModal} from './emailVerificationModal';
 
 describe('Email Verification Modal', () => {
   it('renders', () => {
-    MockApiClient.addMockResponse({
-      url: '/users/me/emails/',
-      body: [],
-    });
+    MockApiClient.addMockResponse({url: '/users/me/emails/', body: []});
 
     render(
       <EmailVerificationModal
@@ -33,10 +30,7 @@ describe('Email Verification Modal', () => {
 
   it('renders with action param', () => {
     const actionMessage = 'accepting the tenet';
-    MockApiClient.addMockResponse({
-      url: '/users/me/emails/',
-      body: [],
-    });
+    MockApiClient.addMockResponse({url: '/users/me/emails/', body: []});
 
     render(
       <EmailVerificationModal

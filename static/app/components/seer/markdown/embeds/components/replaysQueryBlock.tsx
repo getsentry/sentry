@@ -9,10 +9,10 @@ import {ReplayBadge} from 'sentry/components/replays/replayBadge';
 import {ReplayErrorCount} from 'sentry/components/replays/replayErrorCount';
 import {ReplayPlatformIcons} from 'sentry/components/replays/replayPlatformIcon';
 import {t} from 'sentry/locale';
+import type {ReplayListRecord} from 'sentry/types/replay';
 import {mapResponseToReplayRecord} from 'sentry/utils/replays/replayDataUtils';
 import {replayListApiOptions} from 'sentry/utils/replays/replayListApiOptions';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import type {ReplayListRecord} from 'sentry/views/explore/replays/types';
 
 import {QueryEmbedCard} from './queryEmbed/queryEmbedCard';
 import {QUERY_EMBED_ROW_LIMIT} from './queryEmbed/queryEmbedConstants';
@@ -87,6 +87,7 @@ const COLUMNS: Array<QueryEmbedColumn<ReplayListRecord>> = [
   },
 ];
 
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
 export default function ReplaysQueryBlock({data}: {data: ReplaysQueryData}) {
   const organization = useOrganization();
 

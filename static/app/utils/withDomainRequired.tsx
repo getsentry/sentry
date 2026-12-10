@@ -1,6 +1,3 @@
-import trimEnd from 'lodash/trimEnd';
-import trimStart from 'lodash/trimStart';
-
 import {ConfigStore} from 'sentry/stores/configStore';
 
 import {testableWindowLocation} from './testableWindowLocation';
@@ -43,15 +40,12 @@ export function withDomainRequired(WrappedComponent: React.ComponentType<any>) {
       // This route should only be accessed if a customer domain is used.
       // We redirect the user to the sentryUrl.
       const redirectPath = `${window.location.pathname}${window.location.search}${window.location.hash}`;
-      const redirectURL = `${trimEnd(sentryUrl, '/')}/${trimStart(redirectPath, '/')}`;
+      const redirectURL = `${sentryUrl.replace(/\/+$/, '')}/${redirectPath.replace(/^\/+/, '')}`;
       testableWindowLocation.replace(redirectURL);
       return null;
     }
 
-    const newParams = {
-      ...params,
-      orgId: customerDomain.subdomain,
-    };
+    const newParams = {...params, orgId: customerDomain.subdomain};
 
     return <WrappedComponent {...props} params={newParams} />;
   };

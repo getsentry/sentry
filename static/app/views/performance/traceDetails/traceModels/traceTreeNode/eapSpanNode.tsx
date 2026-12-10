@@ -3,7 +3,7 @@ import type {Theme} from '@emotion/react';
 import {pickBarColor} from 'sentry/components/performance/waterfall/utils';
 import {t} from 'sentry/locale';
 import type {Measurement} from 'sentry/types/event';
-import {TraceItemDataset} from 'sentry/views/explore/types';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {isBrowserRequestNode} from 'sentry/views/performance/traceDetails/traceApi/utils';
 import {
   isEAPSpanNode,
@@ -255,14 +255,8 @@ export class EapSpanNode extends BaseNode<TraceTree.EAPSpan> {
       : this.findParentEapTransaction()?.transactionSpanId;
   }
 
-  get traceHeaderTitle(): {
-    title: string;
-    subtitle?: string;
-  } {
-    return {
-      title: this.op || t('Trace'),
-      subtitle: this.value.transaction,
-    };
+  get traceHeaderTitle(): {title: string; subtitle?: string} {
+    return {title: this.op || t('Trace'), subtitle: this.value.transaction};
   }
 
   get directVisibleChildren(): BaseNode[] {
@@ -367,8 +361,7 @@ export class EapSpanNode extends BaseNode<TraceTree.EAPSpan> {
     // and can be optimized later.
     const [maybeEntity, ...rest] = key.split('.');
     if (maybeEntity === 'span') {
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-      return this.value[rest.join('.')];
+      return this.value[rest.join('.') as keyof TraceTree.EAPSpan];
     }
 
     return null;

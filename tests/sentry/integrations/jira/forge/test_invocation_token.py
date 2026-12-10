@@ -3,7 +3,7 @@ from __future__ import annotations
 import time
 from typing import Any
 
-import orjson
+import meteorjson as orjson
 import pytest
 import responses
 from cryptography.hazmat.primitives.asymmetric import rsa
@@ -83,6 +83,11 @@ class VerifyForgeInvocationTokenTest(TestCase):
         # The key set is cached between requests.
         verify_forge_invocation_token(_token(_claims()))
         assert len(responses.calls) == 1
+
+    def test_reads_issue_key_from_signed_context(self) -> None:
+        context = {"cloudId": "cloud-123", "extension": {"issue": {"key": "APP-1", "id": "10001"}}}
+        invocation = verify_forge_invocation_token(_token(_claims(context=context)))
+        assert invocation.issue_key == "APP-1"
 
     def test_rejects_invalid_tokens(self) -> None:
         now = int(time.time())

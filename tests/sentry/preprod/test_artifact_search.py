@@ -355,6 +355,11 @@ class ArtifactMatchesQuerySnapshotStatusFilterTest(TestCase):
             )
         return artifact
 
+    def test_snapshot_status_approved_matches_manual_approval_with_saved_result(self) -> None:
+        artifact = self._create_artifact_with_approval(extras={"result": {"comparison_id": None}})
+
+        assert artifact_matches_query(artifact, "snapshot_status:approved", self.organization)
+
     def test_snapshot_status_approved_matches_manual_only(self) -> None:
         manual = self._create_artifact_with_approval()
         auto = self._create_artifact_with_approval(extras={"auto_approval": True})
@@ -655,6 +660,14 @@ class ArtifactMatchesQueryInstallGroupsFilterTest(TestCase):
         with pytest.raises(InvalidSearchQuery, match=r"Enter at least one install group\."):
             apply_filters(PreprodArtifact.objects.get_queryset(), [empty_filter], self.organization)
 
+    def test_array_attribute_key(self) -> None:
+        artifact = self._create_artifact_with_install_groups(["beta"])
+        key = "tags[install_groups[*],array]"
+
+        assert artifact_matches_query(artifact, f"{key}:beta", self.organization)
+        assert not artifact_matches_query(artifact, f"{key}:production", self.organization)
+        assert not artifact_matches_query(artifact, f"!{key}:beta", self.organization)
+
     def test_multiple_groups_on_artifact(self) -> None:
         artifact = self._create_artifact_with_install_groups(["beta", "internal", "qa"])
 
@@ -665,3 +678,20 @@ class ArtifactMatchesQueryInstallGroupsFilterTest(TestCase):
         assert not artifact_matches_query(
             artifact, "!install_groups:[beta, internal]", self.organization
         )
+
+
+class ArtifactSearchKeyValidationTest(TestCase):
+    def test_rejects_array_includes_key_outside_allowed_keys(self) -> None:
+        artifact = self.create_preprod_artifact(project=self.project)
+
+        with pytest.raises(InvalidSearchQuery, match="Invalid key for this search"):
+            artifact_matches_query(artifact, "project__organization__slug[*]:a*", self.organization)
+
+    def test_apply_filters_rejects_unknown_keys(self) -> None:
+        for key in ("project__organization__slug", "tags[other,array]", "has"):
+            search_filter = SearchFilter(key=SearchKey(key), operator="=", value=SearchValue("a*"))
+
+            with pytest.raises(InvalidSearchQuery, match="Invalid key for this search"):
+                apply_filters(
+                    PreprodArtifact.objects.get_queryset(), [search_filter], self.organization
+                )

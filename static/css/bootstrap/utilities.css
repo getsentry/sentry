@@ -9,25 +9,16 @@
 // -------------------------
 */
 
-/* .nav, .container, .row and .form-horizontal .form-group used Less's :extend(.clearfix all) */
-.clearfix:before,
-.clearfix:after,
+/* .nav and .container used Less's :extend(.clearfix all) */
 .nav:before,
 .nav:after,
 .container:before,
-.container:after,
-.row:before,
-.row:after,
-.form-horizontal .form-group:before,
-.form-horizontal .form-group:after {
+.container:after {
   display: table; /* 2 */
   content: ' '; /* 1 */
 }
-.clearfix:after,
 .nav:after,
-.container:after,
-.row:after,
-.form-horizontal .form-group:after {
+.container:after {
   clear: both;
 }
 .pull-right {
@@ -46,9 +37,6 @@
 .show {
   display: block !important;
 }
-.invisible {
-  visibility: hidden;
-}
 
 /*
 // Hide from screenreaders and browsers
@@ -58,13 +46,4 @@
 
 .hidden {
   display: none !important;
-}
-
-/*
-// For Affix plugin
-// -------------------------
-*/
-
-.affix {
-  position: fixed;
 }

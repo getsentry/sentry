@@ -21,7 +21,6 @@ class NotificationCategory(StrEnum):
     # TODO(ecosystem): Connect this to NotificationSettingEnum
     DEBUG = "debug"
     DATA_EXPORT = "data-export"
-    DYNAMIC_SAMPLING = "dynamic-sampling"
     REPOSITORY = "repository"
     SEER = "seer"
     ISSUE = "issue"
@@ -51,9 +50,6 @@ class NotificationSource(StrEnum):
     DATA_EXPORT_SUCCESS = "data-export-success"
     DATA_EXPORT_FAILURE = "data-export-failure"
 
-    # DYNAMIC_SAMPLING
-    CUSTOM_RULE_SAMPLES_FULFILLED = "custom-rule-samples-fulfilled"
-
     # REPOSITORY
     UNABLE_TO_DELETE_REPOSITORY = "unable-to-delete-repository"
 
@@ -75,10 +71,12 @@ class NotificationSource(StrEnum):
     SEER_AGENT_ERROR = "seer-agent-error"
     SEER_AGENT_WRITE_APPROVAL = "seer-agent-write-approval"
     SEER_AGENT_OUT_OF_CREDITS = "seer-agent-out-of-credits"
+    SEER_AUTOMATION_RUN_STARTED = "seer-automation-run-started"
     SEER_INVESTIGATION_STARTED = "seer-investigation-started"
     SEER_INVESTIGATION_ERROR = "seer-investigation-error"
     SEER_INVESTIGATION_STATUS = "seer-investigation-status"
     SEER_INVESTIGATION_CONCLUSION = "seer-investigation-conclusion"
+    SEER_INVESTIGATION_NEXT_STEPS = "seer-investigation-next-steps"
 
     # SENTRY_APP
     SENTRY_APP_WEBHOOK_DISABLED = "sentry-app-webhook-disabled"
@@ -123,9 +121,6 @@ NOTIFICATION_SOURCE_MAP: dict[NotificationCategory, list[NotificationSource]] = 
         NotificationSource.DATA_EXPORT_SUCCESS,
         NotificationSource.DATA_EXPORT_FAILURE,
     ],
-    NotificationCategory.DYNAMIC_SAMPLING: [
-        NotificationSource.CUSTOM_RULE_SAMPLES_FULFILLED,
-    ],
     NotificationCategory.REPOSITORY: [
         NotificationSource.UNABLE_TO_DELETE_REPOSITORY,
     ],
@@ -146,10 +141,12 @@ NOTIFICATION_SOURCE_MAP: dict[NotificationCategory, list[NotificationSource]] = 
         NotificationSource.SEER_AGENT_ERROR,
         NotificationSource.SEER_AGENT_WRITE_APPROVAL,
         NotificationSource.SEER_AGENT_OUT_OF_CREDITS,
+        NotificationSource.SEER_AUTOMATION_RUN_STARTED,
         NotificationSource.SEER_INVESTIGATION_STARTED,
         NotificationSource.SEER_INVESTIGATION_ERROR,
         NotificationSource.SEER_INVESTIGATION_STATUS,
         NotificationSource.SEER_INVESTIGATION_CONCLUSION,
+        NotificationSource.SEER_INVESTIGATION_NEXT_STEPS,
     ],
     NotificationCategory.SENTRY_APP: [
         NotificationSource.SENTRY_APP_WEBHOOK_DISABLED,
@@ -197,7 +194,7 @@ class NotificationProviderKey(StrEnum):
 
 SLACK_PROVIDERS = frozenset({NotificationProviderKey.SLACK, NotificationProviderKey.SLACK_STAGING})
 
-SHADOW_PROVIDERS: dict[str, NotificationProviderKey] = {
+ALERT_ACTION_PROVIDERS: dict[str, NotificationProviderKey] = {
     "slack": NotificationProviderKey.SLACK,
     "slack_staging": NotificationProviderKey.SLACK_STAGING,
     "discord": NotificationProviderKey.DISCORD,
@@ -425,6 +422,10 @@ class NotificationSectionType(StrEnum):
     """
     A quoted block of text, rendered as a blockquote.
     """
+    MARKDOWN = "markdown"
+    """
+    Markdown source, such as a user's comment, that each provider renders natively.
+    """
 
 
 class NotificationSection(Protocol):
@@ -473,6 +474,21 @@ class CodeSection(NotificationSection):
 class BlockQuoteSection(NotificationSection):
     blocks: list[NotificationTextBlock]
     type: Literal[NotificationSectionType.BLOCK_QUOTE] = NotificationSectionType.BLOCK_QUOTE
+
+
+@dataclass
+class MarkdownSection(NotificationSection):
+    """
+    The text of its blocks is Markdown source, joined with newlines. Formatting such as
+    BoldTextBlock is ignored; write it as Markdown instead.
+    """
+
+    blocks: list[NotificationTextBlock]
+    type: Literal[NotificationSectionType.MARKDOWN] = NotificationSectionType.MARKDOWN
+
+    @classmethod
+    def render_blocks(cls, blocks: list[NotificationTextBlock]) -> str:
+        return "\n".join(block.text for block in blocks)
 
 
 @dataclass

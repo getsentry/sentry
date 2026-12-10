@@ -8,12 +8,14 @@ import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {TimeSince} from 'sentry/components/timeSince';
 import {t, tct} from 'sentry/locale';
 import {useOrganization} from 'sentry/utils/useOrganization';
+import {formatTimeSeriesTransformations} from 'sentry/views/dashboards/widgets/timeSeriesWidget/formatters/formatTimeSeriesTransformations';
 import {useGetSavedQuery} from 'sentry/views/explore/hooks/useGetSavedQueries';
 import {getSavedQueryTraceItemUrl} from 'sentry/views/explore/utils';
 
 import {QueryEmbedCard} from './queryEmbed/queryEmbedCard';
 import {SavedQueryLink, type SavedQueryData} from './savedQueryLink';
 
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
 export default function SavedQueryBlock({data}: {data: SavedQueryData}) {
   const organization = useOrganization();
   const {data: savedQuery, isLoading} = useGetSavedQuery(data.id);
@@ -37,7 +39,13 @@ export default function SavedQueryBlock({data}: {data: SavedQueryData}) {
   // them; the saved-queries table shows the first and so does this. The link
   // still resolves to the compare view, which is what the URL builder does.
   const query = savedQuery.query[0];
-  const yAxes = query.visualize.flatMap(visualize => visualize.yAxes);
+  const yAxes = query.visualize.flatMap(visualize =>
+    visualize.yAxes.map(yAxis =>
+      [yAxis, formatTimeSeriesTransformations(visualize.transformations)]
+        .filter(Boolean)
+        .join(' · ')
+    )
+  );
 
   return (
     <QueryEmbedCard
@@ -67,8 +75,8 @@ export default function SavedQueryBlock({data}: {data: SavedQueryData}) {
               <Text size="sm" variant="muted">
                 {t('Visualize')}
               </Text>
-              {yAxes.map(yAxis => (
-                <Tag key={yAxis} variant="info">
+              {yAxes.map((yAxis, index) => (
+                <Tag key={`${index}-${yAxis}`} variant="info">
                   {yAxis}
                 </Tag>
               ))}
@@ -82,9 +90,7 @@ export default function SavedQueryBlock({data}: {data: SavedQueryData}) {
               time: <TimeSince date={savedQuery.dateUpdated} />,
               name: savedQuery.createdBy.name,
             })
-          : tct('Updated [time]', {
-              time: <TimeSince date={savedQuery.dateUpdated} />,
-            })}
+          : tct('Updated [time]', {time: <TimeSince date={savedQuery.dateUpdated} />})}
       </Text>
     </QueryEmbedCard>
   );

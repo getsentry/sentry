@@ -68,10 +68,7 @@ export function OwnerInput({
       getApiUrl('/projects/$organizationIdOrSlug/$projectIdOrSlug/ownership/', {
         path: {organizationIdOrSlug: organization.slug, projectIdOrSlug: project.slug},
       }),
-      {
-        method: 'PUT',
-        data: {raw: text || ''},
-      }
+      {method: 'PUT', data: {raw: text || ''}}
     );
 
     request
@@ -220,7 +217,7 @@ const StyledTextArea = styled(TextArea)`
 const InvalidOwners = styled('div')`
   color: ${p => p.theme.tokens.content.danger};
   font-weight: ${p => p.theme.font.weight.sans.medium};
-  margin-top: 12px;
+  margin-top: ${p => p.theme.space.lg};
 `;
 
 const SyncDate = styled('div')`

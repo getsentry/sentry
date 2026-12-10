@@ -1,20 +1,18 @@
-import styled from '@emotion/styled';
-
 import {Input} from '@sentry/scraps/input';
-import {Flex} from '@sentry/scraps/layout';
+import {Flex, Stack} from '@sentry/scraps/layout';
 import {Select} from '@sentry/scraps/select';
 
 import {RadioGroup} from 'sentry/components/forms/controls/radioGroup';
 import {t, tct} from 'sentry/locale';
 import type {IssueAlertRule} from 'sentry/types/alerts';
 import {IssueAlertActionType, IssueAlertConditionType} from 'sentry/types/alerts';
+import {type IssueAlertNotificationProps} from 'sentry/utils/integrations/messagingIntegrationTypes';
 import {
   INTERVAL_CHOICES,
   Interval,
 } from 'sentry/views/automations/components/actionFilters/constants';
 
 import {IssueAlertNotificationOptions} from './issueAlertNotificationOptions';
-import {type IssueAlertNotificationProps} from './messagingIntegrationTypes';
 
 enum MetricValues {
   ERRORS = 0,
@@ -39,6 +37,7 @@ function isRuleAction(val: number): val is RuleAction {
 }
 
 function parseRuleAction(val: number | string) {
+  // oxlint-disable-next-line unicorn/prefer-math-trunc -- Empty strings must fail validation.
   const ruleAction = parseInt(String(val), 10);
   if (isRuleAction(ruleAction)) {
     return ruleAction;
@@ -103,13 +102,7 @@ export function getRequestDataFragment({
     shouldCreateCustomRule: alertSetting === RuleAction.CUSTOMIZED_ALERTS,
     conditions:
       interval.length > 0 && threshold.length > 0
-        ? [
-            {
-              interval,
-              id: metricValueToConditionType(metric),
-              value: threshold,
-            },
-          ]
+        ? [{interval, id: metricValueToConditionType(metric), value: threshold}]
         : [],
     actions: [
       {
@@ -191,7 +184,7 @@ export function IssueAlertOptions({
   ];
 
   return (
-    <Content>
+    <Stack gap="3xl" paddingTop="xl" paddingBottom="3xl">
       <RadioGroup
         choices={issueAlertOptionsChoices.map(([choiceValue, node]) => [
           choiceValue.toString(),
@@ -216,14 +209,6 @@ export function IssueAlertOptions({
       {notificationProps && alertSetting !== RuleAction.CREATE_ALERT_LATER && (
         <IssueAlertNotificationOptions {...notificationProps} />
       )}
-    </Content>
+    </Stack>
   );
 }
-
-const Content = styled('div')`
-  padding-top: ${p => p.theme.space.xl};
-  padding-bottom: ${p => p.theme.space['3xl']};
-  display: flex;
-  flex-direction: column;
-  gap: ${p => p.theme.space['3xl']};
-`;

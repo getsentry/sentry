@@ -1,4 +1,5 @@
 import {IconAllProjects} from '@sentry/icons/allProjects';
+import {IconBot} from '@sentry/icons/bot';
 import {IconFlag} from '@sentry/icons/flag';
 import {IconGroup} from '@sentry/icons/group';
 import {IconLink} from '@sentry/icons/link';
@@ -18,44 +19,21 @@ import type {NavigationItem, NavigationSection} from 'sentry/views/settings/type
 const organizationSettingsPathPrefix = '/settings/:orgId';
 const userSettingsPathPrefix = '/settings/account';
 
-type ConfigParams = {
-  /**
-   * Whether the `settings-v3` navigation is enabled. Index items are titled
-   * "General" instead of "General Settings", and the organization
-   * configuration leaves out account pages, which move to the Account scope.
-   */
-  settingsV3?: boolean;
-};
-
-export function getUserOrgNavigationConfiguration({
-  settingsV3,
-}: ConfigParams = {}): NavigationSection[] {
-  if (settingsV3) {
-    return [
-      ...getOrganizationNavigationConfiguration({settingsV3}),
-      ...getDeveloperNavigationConfiguration({organization: true, account: false}),
-    ];
-  }
-
+export function getUserOrgNavigationConfiguration(): NavigationSection[] {
   return [
-    ...getAccountNavigationConfiguration({settingsV3}),
-    ...getOrganizationNavigationConfiguration({settingsV3}),
-    ...getDeveloperNavigationConfiguration({organization: true, account: true}),
+    ...getOrganizationNavigationConfiguration(),
+    ...getDeveloperNavigationConfiguration({organization: true, account: false}),
   ];
 }
 
-export function getUserNavigationConfiguration({
-  settingsV3,
-}: ConfigParams = {}): NavigationSection[] {
+export function getUserNavigationConfiguration(): NavigationSection[] {
   return [
-    ...getAccountNavigationConfiguration({settingsV3}),
+    ...getAccountNavigationConfiguration(),
     ...getDeveloperNavigationConfiguration({organization: false, account: true}),
   ];
 }
 
-function getAccountNavigationConfiguration({
-  settingsV3,
-}: ConfigParams): NavigationSection[] {
+function getAccountNavigationConfiguration(): NavigationSection[] {
   return [
     {
       id: 'settings-account',
@@ -65,11 +43,19 @@ function getAccountNavigationConfiguration({
           id: 'account_details',
           path: `${userSettingsPathPrefix}/details/`,
           icon: getSettingsScopeIcon('account'),
-          title: settingsV3 ? t('General') : t('Account Details'),
+          title: t('General'),
           keywords: [t('user settings'), t('account settings')],
           description: t(
             'Change your account details and preferences (e.g. timezone/clock, avatar, language)'
           ),
+        },
+        {
+          id: 'account_appearance',
+          path: `${userSettingsPathPrefix}/appearance/`,
+          title: t('Appearance'),
+          keywords: [t('theme'), t('dark mode'), t('light mode')],
+          description: t('Choose how Sentry looks, like light or dark mode'),
+          show: ({organization}) => !!organization?.features.includes('theme-variants'),
         },
         {
           id: 'account_security',
@@ -131,9 +117,7 @@ function getAccountNavigationConfiguration({
   ];
 }
 
-function getOrganizationNavigationConfiguration({
-  settingsV3,
-}: ConfigParams): NavigationSection[] {
+function getOrganizationNavigationConfiguration(): NavigationSection[] {
   return [
     {
       id: 'settings-organization',
@@ -142,7 +126,7 @@ function getOrganizationNavigationConfiguration({
         {
           path: `${organizationSettingsPathPrefix}/`,
           icon: getSettingsScopeIcon('org'),
-          title: settingsV3 ? t('General') : t('General Settings'),
+          title: t('General'),
           keywords: [t('slug'), t('org slug'), t('organization slug')],
           index: true,
           description: t('Configure general settings for an organization'),
@@ -175,6 +159,16 @@ function getOrganizationNavigationConfiguration({
           title: t('Members'),
           description: t('Manage user membership for an organization'),
           id: 'members',
+        },
+        {
+          path: `${organizationSettingsPathPrefix}/service-accounts/`,
+          icon: <IconBot />,
+          title: t('Service Accounts'),
+          keywords: [t('service account'), t('bot'), t('automation'), t('token')],
+          description: t('Manage non-human accounts for CI, scripts and agents'),
+          id: 'service-accounts',
+          show: ({organization}) =>
+            !!organization && organization.features.includes('service-accounts'),
         },
         {
           path: `${organizationSettingsPathPrefix}/security-and-privacy/`,
@@ -277,9 +271,7 @@ function getOrganizationNavigationConfiguration({
           description: t("Manage Seer's automated code review settings"),
           id: 'seer-code-review',
           show: ({organization}) =>
-            !!organization &&
-            (organization.features.includes('seat-based-seer-enabled') ||
-              organization.features.includes('code-review-beta')),
+            !!organization && organization.features.includes('seat-based-seer-enabled'),
         },
         {
           path: `${organizationSettingsPathPrefix}/seer/connectors/`,
@@ -435,11 +427,5 @@ function getDeveloperNavigationConfiguration({
     });
   }
 
-  return [
-    {
-      id: 'settings-developer',
-      name: t('Developer Settings'),
-      items,
-    },
-  ];
+  return [{id: 'settings-developer', name: t('Developer Settings'), items}];
 }

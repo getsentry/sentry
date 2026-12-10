@@ -24,25 +24,18 @@ import type {Project} from 'sentry/types/project';
 import {replaceRouterParams} from 'sentry/utils/replaceRouterParams';
 import {getSettingsScopeIcon} from 'sentry/views/settings/settingsScope';
 import type {NavigationGroupProps, NavigationItem} from 'sentry/views/settings/types';
-import {useSettingsV3} from 'sentry/views/settings/useSettingsV3';
 
 import {getNavigationConfiguration} from './navigationConfiguration';
 
 type ProjectSettingsCommandPaletteEntry = {
-  display: {
-    label: string;
-    icon?: ReactNode;
-  };
+  display: {label: string; icon?: ReactNode};
   keywords: string[];
   to: string;
 };
 
 type ProjectSettingsCommandPaletteGroup = {
   items: Array<{
-    display: {
-      label: string;
-      icon?: ReactNode;
-    };
+    display: {label: string; icon?: ReactNode};
     keywords: string[];
     to: string;
   }>;
@@ -88,11 +81,9 @@ function shouldShowItem(
 export function getProjectSettingsCommandPaletteSections({
   organization,
   project,
-  settingsV3,
 }: {
   organization: Organization;
   project: Project;
-  settingsV3?: boolean;
 }): ProjectSettingsCommandPaletteSection[] {
   const context = {
     access: new Set(organization.access),
@@ -111,7 +102,6 @@ export function getProjectSettingsCommandPaletteSections({
     debugFilesNeedsReview: false,
     organization,
     project,
-    settingsV3,
   })
     .map(section => {
       const label =
@@ -140,10 +130,7 @@ export function getProjectSettingsCommandPaletteSections({
           .map(item => {
             const suffix = item.path.replace('/settings/:orgId/projects/:projectId/', '');
             return {
-              display: {
-                label: item.title,
-                icon: PROJECT_SETTINGS_ICONS[suffix],
-              },
+              display: {label: item.title, icon: PROJECT_SETTINGS_ICONS[suffix]},
               keywords: [
                 section.name,
                 'project settings',
@@ -189,12 +176,7 @@ export function ProjectSettingsCommandPaletteActions({
   organization: Organization;
   project: Project;
 }) {
-  const settingsV3 = useSettingsV3();
-  const sections = getProjectSettingsCommandPaletteSections({
-    organization,
-    project,
-    settingsV3,
-  });
+  const sections = getProjectSettingsCommandPaletteSections({organization, project});
 
   return (
     <Fragment>

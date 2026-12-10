@@ -6,6 +6,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, TypedDict
 from urllib.parse import urlsplit
 
+from django.conf import settings
 from django.db import models, router, transaction
 from django.db.models.query_utils import DeferredAttribute
 from django.urls import reverse
@@ -16,12 +17,13 @@ from rest_framework.exceptions import PermissionDenied
 from sentry_sdk import capture_exception
 
 from bitfield.types import BitHandler
-from sentry import analytics, audit_log, options, roles
+from sentry import analytics, audit_log, features, roles
 from sentry.analytics.events.organization_removed import OrganizationRemoved
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import ONE_DAY, cell_silo_endpoint
 from sentry.api.bases.organization import OrganizationEndpoint
 from sentry.api.decorators import sudo_required
+from sentry.api.exceptions import UserRequired
 from sentry.api.fields import AvatarField
 from sentry.api.serializers import serialize
 from sentry.api.serializers.models import organization as org_serializers
@@ -43,6 +45,7 @@ from sentry.apidocs.constants import (
 from sentry.apidocs.examples.organization_examples import OrganizationExamples
 from sentry.apidocs.parameters import GlobalParams, OrganizationParams
 from sentry.apidocs.response_types import ValidationErrorResponse, as_validation_errors
+from sentry.apidocs.utils import inline_sentry_response_serializer
 from sentry.auth.principal import acting_user_id, require_user
 from sentry.auth.services.auth import auth_service
 from sentry.auth.staff import is_active_staff
@@ -75,6 +78,7 @@ from sentry.constants import (
 )
 from sentry.core.endpoints.project_details import MAX_SENSITIVE_FIELD_CHARS
 from sentry.deletions.models.scheduleddeletion import CellScheduledDeletion
+from sentry.hybridcloud.models.outbox import outbox_context
 from sentry.hybridcloud.rpc import IDEMPOTENCY_KEY_LENGTH
 from sentry.hybridcloud.rpc.service import RpcValidationException
 from sentry.integrations.services.integration import integration_service
@@ -95,8 +99,18 @@ from sentry.organizations.services.organization.model import (
 )
 from sentry.relay.datascrubbing import validate_pii_config_update, validate_pii_selectors
 from sentry.replays.models import OrganizationMemberReplayAccess
+from sentry.seer.agent.model_selection import (
+    ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION,
+    ModelSelection,
+    ModelSelectionSerializer,
+)
 from sentry.seer.autofix.constants import AutofixAutomationTuningSettings
-from sentry.seer.autofix.utils import get_valid_automated_run_stopping_points
+from sentry.seer.autofix.utils import (
+    AGENTIC_TRIAGE_COHORT_OPTION,
+    AgenticTriageCohort,
+    get_valid_automated_run_stopping_points,
+)
+from sentry.service_accounts.auth import is_service_account_auth
 from sentry.services.organization.provisioning import organization_provisioning_service
 from sentry.tasks.console_platform_cleanup import remove_inaccessible_console_platform_sources
 from sentry.users.services.user.serial import serialize_generic_user
@@ -232,10 +246,23 @@ ORG_OPTIONS = (
         SEER_AUTOMATED_RUN_STOPPING_POINT_DEFAULT,
     ),
     (
+        "defaultSeerChatModelSelection",
+        ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION,
+        dict,
+        # The default comes from an option, so the audit log records every first value.
+        None,
+    ),
+    (
         "autoEnableCodeReview",
         "sentry:auto_enable_code_review",
         bool,
         AUTO_ENABLE_CODE_REVIEW,
+    ),
+    (
+        "seerInvestigationSlackChannelId",
+        "sentry:first_class_slack_seer_channel",
+        str,
+        None,
     ),
     (
         "defaultCodeReviewTriggers",
@@ -267,6 +294,12 @@ ORG_OPTIONS = (
         "sentry:dashboards-async-queue-parallel-limit",
         int,
         DASHBOARDS_ASYNC_QUEUE_PARALLEL_LIMIT_DEFAULT,
+    ),
+    (
+        "storedAgenticTriageCohort",
+        AGENTIC_TRIAGE_COHORT_OPTION,
+        str,
+        None,
     ),
 )
 
@@ -336,6 +369,11 @@ class OrganizationSerializer(BaseOrganizationSerializer):
     )
     consoleSdkInviteQuota = serializers.IntegerField(required=False, min_value=0)
     dashboardsAsyncQueueParallelLimit = serializers.IntegerField(required=False, min_value=1)
+    storedAgenticTriageCohort = serializers.ChoiceField(
+        choices=[cohort.value for cohort in AgenticTriageCohort],
+        required=False,
+        allow_null=True,
+    )
     enableSeerCoding = serializers.BooleanField(required=False)
     defaultCodingAgent = serializers.ChoiceField(
         choices=["seer", "cursor", "claude_code", "cursor_background_agent", "claude_code_agent"],
@@ -343,7 +381,19 @@ class OrganizationSerializer(BaseOrganizationSerializer):
         allow_null=True,
     )
     defaultCodingAgentIntegrationId = serializers.IntegerField(required=False, allow_null=True)
+    seerInvestigationSlackChannelId = serializers.CharField(
+        required=False, allow_null=True, max_length=255
+    )
     defaultAutomatedRunStoppingPoint = serializers.CharField(required=False)
+    defaultSeerChatModelSelection = ModelSelectionSerializer(
+        required=False,
+        allow_null=True,
+        help_text=(
+            "The model and reasoning effort that Seer chats and Slack conversations run on when "
+            "nobody picked one. Null follows Sentry's default. Only organizations with "
+            "token-billed Seer can set it."
+        ),
+    )
     autoOpenPrs = serializers.BooleanField(required=False)
     autoEnableCodeReview = serializers.BooleanField(required=False)
     defaultCodeReviewTriggers = serializers.ListField(
@@ -391,11 +441,37 @@ class OrganizationSerializer(BaseOrganizationSerializer):
             raise serializers.ValidationError("Integration does not exist.")
         return value
 
+    def validate_seerInvestigationSlackChannelId(self, value: str | None) -> str | None:
+        # Clearing the channel always works, so only setting one needs the flag.
+        if value is not None and not features.has(
+            "organizations:investigations-first-class-slack",
+            self.context["organization"],
+            actor=self.context["user"],
+        ):
+            raise serializers.ValidationError("This organization can't choose a channel yet.")
+        return value
+
     def validate_defaultAutomatedRunStoppingPoint(self, value: str) -> str:
         organization = self.context["organization"]
         if value not in get_valid_automated_run_stopping_points(organization):
             raise serializers.ValidationError(f'"{value}" is not a valid choice.')
         return value
+
+    def validate_defaultSeerChatModelSelection(
+        self, value: dict[str, Any] | None
+    ) -> ModelSelection | None:
+        # Token-billed organizations pay for the model, so only they choose it.
+        if not features.has(
+            "organizations:token-billed-seer-enabled",
+            self.context["organization"],
+            actor=self.context["user"],
+        ):
+            raise serializers.ValidationError(
+                "This organization can't set the default Seer chat model."
+            )
+        if value is None:
+            return None
+        return {"model": value["model"], "reasoning_effort": value["reasoning_effort"]}
 
     def validate_sensitiveFields(self, value: list[str]) -> list[str]:
         if value and not all(value):
@@ -493,6 +569,13 @@ class OrganizationSerializer(BaseOrganizationSerializer):
                 "Only staff members can change console SDK invite quota limit."
             )
 
+        return value
+
+    def validate_storedAgenticTriageCohort(self, value: str | None) -> str | None:
+        if not is_active_staff(self.context["request"]):
+            raise serializers.ValidationError(
+                "Only staff members can change the agentic triage cohort."
+            )
         return value
 
     def validate_hasGranularReplayPermissions(self, value: bool) -> bool:
@@ -692,6 +775,7 @@ class OrganizationSerializer(BaseOrganizationSerializer):
             org.flags.enhanced_privacy = data["enhancedPrivacy"]
         if "isEarlyAdopter" in data:
             org.flags.early_adopter = data["isEarlyAdopter"]
+        require_2fa_before = org.flags.require_2fa.is_set
         if "require2FA" in data:
             org.flags.require_2fa = data["require2FA"]
         if "allowMemberProjectCreation" in data:
@@ -733,7 +817,12 @@ class OrganizationSerializer(BaseOrganizationSerializer):
                     if flag_has_changed(org, f):
                         changed_data[f] = f"to {v}"
 
-        org.save()
+        # Control reads require_2fa to stop members removing their last authenticator.
+        with outbox_context(
+            transaction.atomic(router.db_for_write(Organization)),
+            flush=True if org.flags.require_2fa.is_set != require_2fa_before else None,
+        ):
+            org.save()
 
         if "avatar" in data or "avatarType" in data:
             OrganizationAvatar.save_avatar(
@@ -1040,6 +1129,7 @@ class OrganizationDetailsEndpoint(OrganizationEndpoint):
         "GET": ApiPublishStatus.PUBLIC,
         "PUT": ApiPublishStatus.PUBLIC,
     }
+    project_scope = {"GET": "org-metadata"}
     idempotent_methods = frozenset()
 
     @extend_schema(
@@ -1048,7 +1138,13 @@ class OrganizationDetailsEndpoint(OrganizationEndpoint):
         parameters=[GlobalParams.ORG_ID_OR_SLUG, OrganizationParams.DETAILED],
         request=None,
         responses={
-            200: org_serializers.OrganizationSummarySerializer,
+            # what get() returns depends on the caller's scope and ?detailed=
+            200: inline_sentry_response_serializer(
+                "OrganizationSummary",
+                OrganizationWithProjectsAndTeamsSerializerResponse
+                | OrganizationSerializerResponse
+                | OrganizationSummarySerializerResponse,
+            ),
             401: RESPONSE_UNAUTHORIZED,
             403: RESPONSE_FORBIDDEN,
             404: RESPONSE_NOT_FOUND,
@@ -1057,11 +1153,11 @@ class OrganizationDetailsEndpoint(OrganizationEndpoint):
     )
     def get(
         self, request: Request, organization: Organization
-    ) -> (
-        Response[OrganizationSummarySerializerResponse]
-        | Response[OrganizationSerializerResponse]
-        | Response[OrganizationWithProjectsAndTeamsSerializerResponse]
-    ):
+    ) -> Response[
+        OrganizationWithProjectsAndTeamsSerializerResponse
+        | OrganizationSerializerResponse
+        | OrganizationSummarySerializerResponse
+    ]:
         """
         Return details on an individual organization, including various details
         such as membership access and teams.
@@ -1115,6 +1211,11 @@ class OrganizationDetailsEndpoint(OrganizationEndpoint):
         """
         Update various attributes and configurable settings for the given organization.
         """
+        # Org settings reach every project, including ones a service account isn't
+        # linked to, so only a person may change them.
+        if is_service_account_auth(request.auth):
+            raise UserRequired()
+
         # This param will be used to determine if we should include feature flags in the response
         include_feature_flags = request.GET.get("include_feature_flags", "0") != "0"
 
@@ -1329,7 +1430,7 @@ def send_delete_confirmation(delete_confirmation_args: DeleteConfirmationArgs) -
     }
 
     message = MessageBuilder(
-        subject="{}Organization Queued for Deletion".format(options.get("mail.subject-prefix")),
+        subject=f"{settings.EMAIL_SUBJECT_PREFIX}Organization Queued for Deletion",
         template="sentry/emails/org_delete_confirm.txt",
         html_template="sentry/emails/org_delete_confirm.html",
         type="org.confirm_delete",

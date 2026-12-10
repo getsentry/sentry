@@ -15,6 +15,7 @@ import {ErrorBoundary} from 'sentry/components/errorBoundary';
 import {Placeholder} from 'sentry/components/placeholder';
 import {ReplayController} from 'sentry/components/replays/replayController';
 import {ReplayView} from 'sentry/components/replays/replayView';
+import type {ReplayRecord} from 'sentry/types/replay';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {
   LayoutKey,
@@ -25,7 +26,6 @@ import {useDimensions} from 'sentry/utils/useDimensions';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useFullscreen} from 'sentry/utils/window/useFullscreen';
 import {ViewportConstrainedPage} from 'sentry/views/explore/components/viewportConstrainedPage';
-import type {ReplayRecord} from 'sentry/views/explore/replays/types';
 
 import {FocusArea} from './focusArea';
 import {FocusTabs} from './focusTabs';
@@ -62,12 +62,9 @@ function ReplayLayoutBody({
   const [layout, setLayout] = useReplayLayout();
 
   const fullscreenRef = useRef(null);
-  const {toggle: toggleFullscreen} = useFullscreen({
-    elementRef: fullscreenRef,
-  });
+  const {toggle: toggleFullscreen} = useFullscreen({elementRef: fullscreenRef});
 
-  const measureRef = useRef<HTMLDivElement>(null);
-  const {width, height} = useDimensions({elementRef: measureRef});
+  const {ref: measureRef, width, height} = useDimensions();
 
   const video = (
     <VideoSection ref={fullscreenRef}>
@@ -198,8 +195,6 @@ function ReplayLayoutBody({
 }
 
 const BodyGrid = styled('div')`
-  background: ${p => p.theme.tokens.background.primary};
-
   display: grid;
   grid-template-rows: 1fr auto;
   gap: ${p => p.theme.space.xl};
@@ -218,10 +213,10 @@ const VideoSection = styled('div')`
   flex-wrap: nowrap;
   flex-grow: 1;
 
-  background: ${p => p.theme.tokens.background.primary};
   gap: ${p => p.theme.space.md};
 
   :fullscreen {
+    background: ${p => p.theme.tokens.background.secondary};
     padding: ${p => p.theme.space.md};
   }
 `;

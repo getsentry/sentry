@@ -14,7 +14,8 @@ interface Props {
  * Downloads a list of replay JSONs, merges the resulting events within the
  * JSON and passes it to the replayer.
  */
-function RRWebReplayer({urls}: Props) {
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
+export default function RRWebReplayer({urls}: Props) {
   const [events, setEvents] = useState<RRWebEvents>();
 
   const loadEvents = async () => {
@@ -33,7 +34,7 @@ function RRWebReplayer({urls}: Props) {
       // list that has multiple "checkouts".
       const data: RRWebEvents[] = await Promise.all(
         urls.map(async url => {
-          const resp = await fetch(url);
+          const resp = await fetch(url, {credentials: 'include'});
           const json = await resp.json();
 
           return json.events;
@@ -46,10 +47,8 @@ function RRWebReplayer({urls}: Props) {
     }
   };
 
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+  // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies, react/set-state-in-effect
   useEffect(() => void loadEvents(), [urls]);
 
   return <BaseRRWebReplayer events={events} />;
 }
-
-export default RRWebReplayer;

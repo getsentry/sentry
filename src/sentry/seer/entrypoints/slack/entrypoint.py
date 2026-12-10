@@ -3,27 +3,15 @@ from __future__ import annotations
 import hashlib
 import logging
 from collections.abc import Mapping, Sequence
-from typing import TYPE_CHECKING, Any, NotRequired, TypedDict, cast
+from typing import TYPE_CHECKING, Any, NotRequired, TypedDict
 
-import orjson
+import meteorjson as orjson
 
-from sentry import features
-from sentry.auth.access import from_user
 from sentry.constants import ObjectStatus
 from sentry.integrations.services.integration.service import integration_service
-from sentry.integrations.utils.metrics import EventLifecycle
-from sentry.investigations.models import InvestigationOrchestrationRun
-from sentry.investigations.models.orchestration import InvestigationOrchestrationStatus
 from sentry.locks import locks
 from sentry.models.organization import Organization
 from sentry.models.project import Project
-from sentry.notebooks.models import Notebook
-from sentry.notifications.models.notificationthread import (
-    NotificationThread,
-    NotificationThreadObjectType,
-)
-from sentry.notifications.platform.registry import provider_registry
-from sentry.notifications.platform.service import NotificationService
 from sentry.notifications.platform.templates.seer import (
     SeerAgentError,
     SeerAgentOutOfCredits,
@@ -33,21 +21,6 @@ from sentry.notifications.platform.templates.seer import (
     SeerAutofixOutOfCredits,
     SeerAutofixStopped,
     SeerAutofixUpdate,
-    SeerInvestigationError,
-    SeerInvestigationStarted,
-    SeerInvestigationStatus,
-    SeerInvestigationStatusTemplate,
-)
-from sentry.notifications.platform.threading import ThreadingConfig, ThreadingService
-from sentry.notifications.platform.tracking import (
-    NotificationLink,
-    NotificationTrackingContext,
-    record_sent,
-)
-from sentry.notifications.platform.types import (
-    NotificationData,
-    NotificationProviderKey,
-    NotificationSource,
 )
 from sentry.notifications.utils.actions import BlockKitMessageAction
 from sentry.organizations.services.organization.model import RpcOrganization
@@ -56,46 +29,35 @@ from sentry.seer.agent.client_models import (
     RepoPRState,
     SeerRunState,
 )
+from sentry.seer.autofix.single_run import single_run_stopping_point
 from sentry.seer.autofix.utils import AutofixStoppingPoint, CodingAgentProviderType
-from sentry.seer.credits import OUT_OF_CREDITS
+from sentry.seer.credits import OUT_OF_CREDITS, SeerCreditDenialReason, get_run_denial_reason
 from sentry.seer.endpoints.agent_request import (
-    AgentApprovalRequestData,
     AgentApprovalRequestSerializer,
 )
-from sentry.seer.entrypoints.cache import (
-    SeerOperatorAutofixCache,
-    SeerOperatorInvestigationCache,
-)
-from sentry.seer.entrypoints.metrics import (
-    SlackEntrypointEventLifecycleMetric,
-    SlackEntrypointInteractionType,
-)
+from sentry.seer.entrypoints.cache import SeerOperatorAutofixCache
 from sentry.seer.entrypoints.registry import (
     agent_entrypoint_registry,
     autofix_entrypoint_registry,
     investigation_entrypoint_registry,
 )
 from sentry.seer.entrypoints.slack.cache import SlackSeerAgentReply, SlackSeerAgentReplyCache
-from sentry.seer.entrypoints.slack.investigation_status import (
-    build_investigation_conclusion,
-    build_investigation_status,
-)
+from sentry.seer.entrypoints.slack.investigation import SlackInvestigationEntrypoint
 from sentry.seer.entrypoints.slack.messaging import (
     edit_thread_message,
+    get_latest_thread_per_channel,
     schedule_all_thread_updates,
     send_thread_update,
     update_existing_message,
-    update_investigation_alert_message,
 )
+from sentry.seer.entrypoints.slack.types import SlackThreadDetails
 from sentry.seer.entrypoints.types import (
     SeerAgentEntrypoint,
     SeerAutofixEntrypoint,
     SeerEntrypointKey,
-    SeerInvestigationEntrypoint,
 )
 from sentry.sentry_apps.event_types import SentryAppEventType
-from sentry.shared_integrations.exceptions import IntegrationConfigurationError, IntegrationError
-from sentry.users.services.user.service import user_service
+from sentry.shared_integrations.exceptions import IntegrationError
 from sentry.utils import metrics
 from sentry.utils.cache import cache
 from sentry.utils.locking import UnableToAcquireLock
@@ -108,31 +70,14 @@ AUTOFIX_RUN_FAILED_MESSAGE = (
 )
 
 if TYPE_CHECKING:
-    from sentry.integrations.slack.integration import SlackIntegration
     from sentry.integrations.slack.requests.action import SlackActionRequest
     from sentry.models.group import Group
-
-
-def user_has_billing_access(*, organization_id: int, user_id: int | None) -> bool:
-    """Whether the user can manage the organization's billing."""
-    if user_id is None:
-        return False
-    organization = Organization.objects.filter(id=organization_id).first()
-    if not organization:
-        return False
-    user = user_service.get_user(user_id)
-    return from_user(user, organization).has_scope("org:billing")
 
 
 class EntrypointSetupError(Exception):
     """Raised when entrypoint construction fails during mention processing."""
 
     pass
-
-
-class SlackThreadDetails(TypedDict):
-    thread_ts: str
-    channel_id: str
 
 
 class SlackAutofixCachePayload(TypedDict):
@@ -145,8 +90,6 @@ class SlackAutofixCachePayload(TypedDict):
     # Captured at cache creation. When set, the Slack ROOT_CAUSE update swaps the
     # next-stage trigger button for a "Hand off to ..." button.
     handoff_target: CodingAgentProviderType | None
-    # The Sentry user who started the run from Slack. Unset for runs nobody started by hand.
-    user_id: NotRequired[int | None]
 
 
 class SlackAgentCachePayload(TypedDict):
@@ -154,25 +97,6 @@ class SlackAgentCachePayload(TypedDict):
     integration_id: int
     thread: SlackThreadDetails
     slack_user_id: NotRequired[str]
-    # The Sentry user linked to slack_user_id.
-    user_id: NotRequired[int | None]
-
-
-class SlackInvestigationCachePayload(TypedDict):
-    organization_id: int
-    integration_id: int
-    channel_id: str
-    thread_ts: str
-    alert_message_ts: str
-    slack_user_id: str
-
-
-class SlackInvestigationThreadState(TypedDict, total=False):
-    """What the investigation sent in a Slack thread, kept in its NotificationThread's provider_data."""
-
-    status_message_ts: str | None
-    last_sent_state: str | None
-    final_sent: bool
 
 
 class SlackPendingMentionPayload(TypedDict):
@@ -205,7 +129,7 @@ def _agent_write_approval(
     )
     if not pending_user_input.id or not approval.is_valid():
         return None
-    validated_data = cast(AgentApprovalRequestData, approval.validated_data)
+    validated_data = approval.validated_data
     scopes = validated_data["scopes"]
     if not scopes:
         return None
@@ -424,6 +348,19 @@ class SlackAutofixEntrypoint(
             ephemeral_user_id=self.slack_request.user_id,
         )
 
+    def on_trigger_autofix_out_of_credits(
+        self, *, started: bool, denial_reason: SeerCreditDenialReason | None
+    ) -> None:
+        send_thread_update(
+            install=self.install,
+            thread=self.thread,
+            data=SeerAutofixOutOfCredits(
+                organization_id=self.organization_id, denial_reason=denial_reason
+            ),
+            # An alert without replies hides an ephemeral notice until its thread is opened.
+            ephemeral_user_id=self.slack_request.user_id if started else None,
+        )
+
     def on_trigger_autofix_success(self, *, run_id: int) -> None:
         self._update_existing_message(run_id=run_id, has_complete_stage=False, include_user=True)
 
@@ -465,8 +402,6 @@ class SlackAutofixEntrypoint(
         )
 
     def create_autofix_cache_payload(self) -> SlackAutofixCachePayload:
-        # The action webhook already resolved who clicked, so this lookup is cached.
-        user = self.slack_request.get_identity_user()
         return SlackAutofixCachePayload(
             threads=[self.thread],
             organization_id=self.organization_id,
@@ -475,7 +410,6 @@ class SlackAutofixEntrypoint(
             group_id=self.group.id,
             group_link=self.get_group_link(self.group),
             handoff_target=_get_handoff_target(self.group.project),
-            user_id=user.id if user else None,
         )
 
     @staticmethod
@@ -489,15 +423,15 @@ class SlackAutofixEntrypoint(
             "cache_payload": cache_payload,
             "entrypoint_key": SeerEntrypointKey.SLACK.value,
         }
-        # Piecemeal assembly of frozen SeerAutofixUpdate dataclass
-        data_kwargs = {
-            "run_id": event_payload["run_id"],
-            "organization_id": cache_payload["organization_id"],
-            "project_id": cache_payload["project_id"],
-            "group_id": cache_payload["group_id"],
-            "group_link": cache_payload["group_link"],
-        }
-
+        earlier_stages = [
+            update
+            for stage in event_payload.get("earlier_stages", [])
+            if (
+                update := SlackAutofixEntrypoint._build_autofix_update(
+                    SentryAppEventType(stage["event_type"]), stage["event_payload"], cache_payload
+                )
+            )
+        ]
         match event_type:
             case SentryAppEventType.SEER_ERRORED | SentryAppEventType.SEER_STOPPED:
                 stopped = event_type == SentryAppEventType.SEER_STOPPED
@@ -512,13 +446,9 @@ class SlackAutofixEntrypoint(
                         suggestion=escape_slack_text(stop["suggestion"]),
                     )
                 elif event_payload.get("failure_reason") == OUT_OF_CREDITS:
-                    # The copy is written for whoever started the run.
                     message = SeerAutofixOutOfCredits(
                         organization_id=cache_payload["organization_id"],
-                        has_billing_access=user_has_billing_access(
-                            organization_id=cache_payload["organization_id"],
-                            user_id=cache_payload.get("user_id"),
-                        ),
+                        denial_reason=event_payload.get("denial_reason"),
                     )
                 else:
                     message = SeerAutofixError(
@@ -530,7 +460,18 @@ class SlackAutofixEntrypoint(
                     threads=cache_payload["threads"],
                     integration_id=cache_payload["integration_id"],
                     organization_id=cache_payload["organization_id"],
-                    data=message,
+                    data=(
+                        earlier_stages[-1].copy(
+                            update={
+                                "earlier_stages": earlier_stages[:-1],
+                                "ending": message,
+                                "handoff_target": None,
+                                "hide_next_trigger": True,
+                            }
+                        )
+                        if earlier_stages
+                        else message
+                    ),
                 )
                 logger.info(
                     "seer.entrypoint.slack.autofix_stop_scheduled"
@@ -546,12 +487,58 @@ class SlackAutofixEntrypoint(
                     },
                 )
                 return
+
+        data = SlackAutofixEntrypoint._build_autofix_update(
+            event_type, event_payload, cache_payload
+        )
+        if data is None:
+            return
+        data = data.copy(update={"earlier_stages": earlier_stages})
+        schedule_all_thread_updates(
+            threads=cache_payload["threads"],
+            integration_id=cache_payload["integration_id"],
+            organization_id=cache_payload["organization_id"],
+            data=data,
+        )
+        logger.info("seer.entrypoint.slack.autofix_update_scheduled", extra=logging_ctx)
+        metrics.incr(
+            "seer.entrypoint.slack.autofix_update_scheduled",
+            tags={
+                "event_type": str(event_type),
+                "current_point": str(data.current_point),
+                "thread_count": len(cache_payload["threads"]),
+            },
+        )
+
+    @staticmethod
+    def _build_autofix_update(
+        event_type: SentryAppEventType,
+        event_payload: dict[str, Any],
+        cache_payload: SlackAutofixCachePayload,
+    ) -> SeerAutofixUpdate | None:
+        logging_ctx = {
+            "event_type": event_type,
+            "cache_payload": cache_payload,
+            "entrypoint_key": SeerEntrypointKey.SLACK.value,
+        }
+        # Piecemeal assembly of frozen SeerAutofixUpdate dataclass
+        data_kwargs = {
+            "run_id": event_payload["run_id"],
+            "organization_id": cache_payload["organization_id"],
+            "project_id": cache_payload["project_id"],
+            "group_id": cache_payload["group_id"],
+            "group_link": cache_payload["group_link"],
+        }
+
+        match event_type:
             case SentryAppEventType.SEER_ROOT_CAUSE_COMPLETED:
                 root_cause = event_payload.get("root_cause", {})
 
                 if legacy_description := root_cause.get("description"):
                     summary = legacy_description
-                elif explorer_description := root_cause.get("one_line_description"):
+                elif explorer_description := root_cause.get("cause") or root_cause.get(
+                    "one_line_description"
+                ):
                     summary = explorer_description
                 else:
                     summary = ""
@@ -572,6 +559,10 @@ class SlackAutofixEntrypoint(
                         "reasoning_header": "Why did this happen?",
                         "steps_header": "Reproduction Steps",
                         "handoff_target": cache_payload.get("handoff_target"),
+                        "hide_next_trigger": single_run_stopping_point(
+                            cache_payload["organization_id"], event_payload["run_id"]
+                        )
+                        is not None,
                     }
                 )
             case SentryAppEventType.SEER_SOLUTION_COMPLETED:
@@ -623,13 +614,17 @@ class SlackAutofixEntrypoint(
                     {
                         "current_point": AutofixStoppingPoint.CODE_CHANGES,
                         "changes": changes_list,
+                        "hide_next_trigger": single_run_stopping_point(
+                            cache_payload["organization_id"], event_payload["run_id"]
+                        )
+                        == AutofixStoppingPoint.OPEN_PR,
                     }
                 )
             # Skipped for now, as it would repeat PR_CREATED's message. Seer will eventually always
             # mark PRs ready for review (after fixing CI in draft, or giving up on CI), and we plan
             # to post a separate "ready for a human to review" message in Slack at that point.
             case SentryAppEventType.SEER_PR_READY_FOR_REVIEW:
-                return
+                return None
             case SentryAppEventType.SEER_PR_CREATED:
                 pull_requests = [
                     pr_payload.get("pull_request", {})
@@ -649,24 +644,9 @@ class SlackAutofixEntrypoint(
             case _:
                 logging_ctx["event_type"] = event_type
                 logger.info("seer.entrypoint.slack.unsupported_event_type", extra=logging_ctx)
-                return
+                return None
 
-        data = SeerAutofixUpdate(**data_kwargs)
-        schedule_all_thread_updates(
-            threads=cache_payload["threads"],
-            integration_id=cache_payload["integration_id"],
-            organization_id=cache_payload["organization_id"],
-            data=data,
-        )
-        logger.info("seer.entrypoint.slack.autofix_update_scheduled", extra=logging_ctx)
-        metrics.incr(
-            "seer.entrypoint.slack.autofix_update_scheduled",
-            tags={
-                "event_type": str(event_type),
-                "current_point": str(data.current_point),
-                "thread_count": len(cache_payload["threads"]),
-            },
-        )
+        return SeerAutofixUpdate(**data_kwargs)
 
 
 class SlackAgentEntrypoint(
@@ -712,8 +692,6 @@ class SlackAgentEntrypoint(
         self.integration = integration
         self.install = SlackIntegration(model=integration, organization_id=organization_id)
         self.slack_user_id = slack_user_id
-        # Set by the caller once it has resolved the Slack user to a Sentry user.
-        self.user_id: int | None = None
 
     @staticmethod
     def has_access(organization: Organization | RpcOrganization) -> bool:
@@ -736,7 +714,6 @@ class SlackAgentEntrypoint(
             organization_id=self.organization_id,
             integration_id=self.install.model.id,
             slack_user_id=self.slack_user_id,
-            user_id=self.user_id,
         )
 
     @staticmethod
@@ -813,7 +790,10 @@ class SlackAgentEntrypoint(
                 else send_thread_update(
                     install=install,
                     thread=thread,
-                    data=_agent_out_of_credits(cache_payload),
+                    data=SeerAgentOutOfCredits(
+                        organization_id=organization_id,
+                        denial_reason=get_run_denial_reason(state),
+                    ),
                 )
             )
             if message_ts:
@@ -869,17 +849,6 @@ class SlackAgentEntrypoint(
 
 def _get_repo_pr_states(state: SeerRunState) -> list[RepoPRState]:
     return [state.repo_pr_states[repo] for repo in sorted(state.repo_pr_states)]
-
-
-def _agent_out_of_credits(cache_payload: SlackAgentCachePayload) -> SeerAgentOutOfCredits:
-    """The out-of-credits notice, written for whoever sent the message that started the run."""
-    return SeerAgentOutOfCredits(
-        organization_id=cache_payload["organization_id"],
-        has_billing_access=user_has_billing_access(
-            organization_id=cache_payload["organization_id"],
-            user_id=cache_payload.get("user_id"),
-        ),
-    )
 
 
 def _is_pr_out_of_credits(pr: RepoPRState) -> bool:
@@ -972,7 +941,9 @@ def _next_agent_reply(
         key = _out_of_credits_key(state)
         if key in replies:
             return None
-        return key, _agent_out_of_credits(cache_payload)
+        return key, SeerAgentOutOfCredits(
+            organization_id=organization_id, denial_reason=get_run_denial_reason(state)
+        )
     else:
         turn = next((turn for turn in reversed(state.get_turns()) if turn.answer), None)
         if turn is None or turn.answer is None:
@@ -999,272 +970,6 @@ def _next_agent_reply(
     )
 
 
-class SlackInvestigationEntrypoint(
-    SeerInvestigationEntrypoint[SlackInvestigationCachePayload],
-):
-    key = SeerEntrypointKey.SLACK
-
-    def __init__(
-        self,
-        *,
-        slack_request: SlackActionRequest,
-        organization: Organization,
-        channel_id: str,
-        message_ts: str,
-        slack_user_id: str,
-    ):
-        from sentry.integrations.slack.integration import SlackIntegration
-
-        self.slack_request = slack_request
-        self.organization = organization
-        self.channel_id = channel_id
-        self.message_ts = message_ts
-        self.thread_ts: str = slack_request.data.get("message", {}).get("thread_ts") or message_ts
-        self.slack_user_id = slack_user_id
-        self.install = SlackIntegration(
-            model=slack_request.integration, organization_id=organization.id
-        )
-
-    @staticmethod
-    def has_access(organization: Organization) -> bool:
-        return features.has("organizations:investigations-slack", organization)
-
-    def _send_thread_update(
-        self, data: NotificationData, ephemeral_user_id: str | None = None
-    ) -> None:
-        try:
-            send_thread_update(
-                install=self.install,
-                thread=SlackThreadDetails(thread_ts=self.thread_ts, channel_id=self.channel_id),
-                data=data,
-                ephemeral_user_id=ephemeral_user_id,
-            )
-        except IntegrationError:
-            # Already recorded by send_thread_update; it re-raises for task retries, which don't apply here.
-            pass
-
-    def on_trigger_investigation_error(self, *, error: str) -> None:
-        self._send_thread_update(
-            SeerInvestigationError(organization_id=self.organization.id, error_message=error),
-            ephemeral_user_id=self.slack_user_id,
-        )
-
-    def on_trigger_investigation_success(self, *, investigation: Notebook) -> None:
-        data = SeerInvestigationStarted(
-            organization_id=self.organization.id,
-            slack_user_id=self.slack_user_id,
-            investigation_url=investigation.get_absolute_url(),
-        )
-        update_investigation_alert_message(
-            request=self.slack_request,
-            install=self.install,
-            channel_id=self.channel_id,
-            message_ts=self.message_ts,
-            data=data,
-        )
-        self._send_thread_update(data)
-
-    def create_investigation_cache_payload(self) -> SlackInvestigationCachePayload:
-        return SlackInvestigationCachePayload(
-            organization_id=self.organization.id,
-            integration_id=self.install.model.id,
-            channel_id=self.channel_id,
-            thread_ts=self.thread_ts,
-            alert_message_ts=self.message_ts,
-            slack_user_id=self.slack_user_id,
-        )
-
-    @staticmethod
-    def on_investigation_update(
-        cache_payload: SlackInvestigationCachePayload, run: InvestigationOrchestrationRun
-    ) -> None:
-        investigation_id = run.investigation_id
-        with SlackEntrypointEventLifecycleMetric(
-            interaction_type=SlackEntrypointInteractionType.UPDATE_INVESTIGATION_STATUS,
-            integration_id=cache_payload["integration_id"],
-            organization_id=cache_payload["organization_id"],
-        ).capture() as lifecycle:
-            lifecycle.add_extras({"investigation_id": investigation_id})
-            lock = locks.get(
-                f"seer:investigation:slack:{investigation_id}",
-                duration=10,
-                name="investigation_entrypoint_slack",
-            )
-            try:
-                with lock.blocking_acquire(initial_delay=0.1, timeout=10):
-                    SlackInvestigationEntrypoint._update_investigation_status(
-                        run_id=run.id, lifecycle=lifecycle
-                    )
-            except UnableToAcquireLock as e:
-                lifecycle.record_halt(halt_reason=e)
-                # The holder may have read an older run, so retry once it lets go.
-                raise
-
-    @staticmethod
-    def _update_investigation_status(*, run_id: int, lifecycle: EventLifecycle) -> None:
-        from sentry.integrations.slack.integration import SlackIntegration
-
-        try:
-            run = InvestigationOrchestrationRun.objects.select_related("investigation").get(
-                id=run_id
-            )
-        except InvestigationOrchestrationRun.DoesNotExist:
-            lifecycle.record_halt(halt_reason="run_not_found")
-            return
-        cache_payload = SeerOperatorInvestigationCache[SlackInvestigationCachePayload].get(
-            entrypoint_key=str(SlackInvestigationEntrypoint.key),
-            investigation_id=run.investigation_id,
-        )
-        if cache_payload is None:
-            return
-        thread = _get_investigation_thread(
-            investigation_id=run.investigation_id,
-            integration_id=cache_payload["integration_id"],
-            channel_id=cache_payload["channel_id"],
-            thread_ts=cache_payload["thread_ts"],
-        )
-        state: SlackInvestigationThreadState = thread.provider_data
-
-        data, fingerprint = build_investigation_status(
-            investigation=run.investigation,
-            projection=run.projection,
-            phase=run.phase,
-            status=run.status,
-            updated_at=run.date_updated,
-        )
-        send_conclusion = (
-            run.status == InvestigationOrchestrationStatus.COMPLETED and not state.get("final_sent")
-        )
-        if fingerprint == state.get("last_sent_state") and not send_conclusion:
-            return
-
-        organization_id = cache_payload["organization_id"]
-        integration = integration_service.get_integration(
-            integration_id=cache_payload["integration_id"],
-            organization_id=organization_id,
-            status=ObjectStatus.ACTIVE,
-        )
-        if integration is None:
-            lifecycle.record_halt(halt_reason="integration_not_found")
-            return
-
-        install = SlackIntegration(model=integration, organization_id=organization_id)
-        new_state = state
-        if fingerprint != state.get("last_sent_state"):
-            renderable, links = NotificationService.render_template(
-                data=data,
-                template=SeerInvestigationStatusTemplate(),
-                provider=provider_registry.get(NotificationProviderKey.SLACK),
-            )
-            status_message_ts = state.get("status_message_ts")
-            try:
-                if status_message_ts:
-                    install.update_message(
-                        channel_id=cache_payload["channel_id"],
-                        message_ts=status_message_ts,
-                        renderable=renderable,
-                    )
-                else:
-                    response = install.send_threaded_message(
-                        channel_id=cache_payload["channel_id"],
-                        renderable=renderable,
-                        thread_ts=cache_payload["thread_ts"],
-                    )
-                    status_message_ts = response.get("ts") if response is not None else None
-            except (IntegrationError, IntegrationConfigurationError) as e:
-                lifecycle.record_halt(halt_reason=e)
-            else:
-                _record_status_sent(data=data, links=links)
-                new_state = {
-                    **new_state,
-                    "status_message_ts": status_message_ts,
-                    "last_sent_state": fingerprint,
-                }
-
-        if send_conclusion and SlackInvestigationEntrypoint._send_investigation_conclusion(
-            run=run, install=install, cache_payload=cache_payload
-        ):
-            new_state = {**new_state, "final_sent": True}
-
-        if new_state != state:
-            thread.update(provider_data=new_state)
-            # The cache is how updates find this thread, so keep it alive while the thread changes.
-            SeerOperatorInvestigationCache[SlackInvestigationCachePayload].set(
-                entrypoint_key=str(SlackInvestigationEntrypoint.key),
-                investigation_id=run.investigation_id,
-                cache_payload=cache_payload,
-            )
-
-    @staticmethod
-    def _send_investigation_conclusion(
-        *,
-        run: InvestigationOrchestrationRun,
-        install: SlackIntegration,
-        cache_payload: SlackInvestigationCachePayload,
-    ) -> bool:
-        """Posts the report text in the thread. Returns False if Slack did not accept the message."""
-        with SlackEntrypointEventLifecycleMetric(
-            interaction_type=SlackEntrypointInteractionType.SEND_INVESTIGATION_CONCLUSION,
-            integration_id=cache_payload["integration_id"],
-            organization_id=cache_payload["organization_id"],
-        ).capture() as lifecycle:
-            lifecycle.add_extras({"investigation_id": run.investigation_id})
-            data = build_investigation_conclusion(run)
-            if data is None:
-                return True
-            try:
-                message_ts = send_thread_update(
-                    install=install,
-                    thread=SlackThreadDetails(
-                        thread_ts=cache_payload["thread_ts"], channel_id=cache_payload["channel_id"]
-                    ),
-                    data=data,
-                )
-            except IntegrationError as e:
-                lifecycle.record_halt(halt_reason=e)
-                return False
-            if message_ts is None:
-                lifecycle.record_halt(halt_reason="conclusion_not_sent")
-                return False
-            return True
-
-
-def _get_investigation_thread(
-    *, investigation_id: int, integration_id: int, channel_id: str, thread_ts: str
-) -> NotificationThread:
-    """Returns the investigation's thread for a Slack thread, creating it if needed."""
-    return ThreadingService.get_or_create_thread(
-        threading_config=ThreadingConfig(
-            key_type=NotificationSource.SEER_INVESTIGATION_CONCLUSION,
-            key_data={
-                "investigation_id": investigation_id,
-                "integration_id": integration_id,
-                "thread_ts": thread_ts,
-            },
-            provider_key=NotificationProviderKey.SLACK,
-            target_id=channel_id,
-            thread_identifier=thread_ts,
-            provider_data=None,
-            object_type=NotificationThreadObjectType.INVESTIGATION,
-            object_id=investigation_id,
-            integration_id=integration_id,
-        )
-    )
-
-
-def _record_status_sent(*, data: SeerInvestigationStatus, links: set[NotificationLink]) -> None:
-    record_sent(
-        NotificationTrackingContext(
-            source=data.source,
-            provider=NotificationProviderKey.SLACK,
-            category=SeerInvestigationStatusTemplate.category,
-            notification_uuid=data.notification_uuid,
-            organization_id=data.organization_id,
-        ),
-        links=links,
-    )
-
-
 def prepare_slack_thread_for_autofix_updates(
     *,
     thread_ts: str,
@@ -1276,7 +981,7 @@ def prepare_slack_thread_for_autofix_updates(
     """
     Use parameters to create a payload for the operator to populate the pre-autofix cache.
     This will allow for a future migration of the cache to post-autofix for subsequent updates.
-    Merges threads if an existing cache entry exists for this group.
+    Merges threads if an existing cache entry exists for this group, keeping the latest per channel.
     """
     logging_ctx = {
         "entrypoint_key": SlackAutofixEntrypoint.key,
@@ -1302,8 +1007,7 @@ def prepare_slack_thread_for_autofix_updates(
             )
             if existing_cache:
                 threads = existing_cache["payload"].get("threads", [])
-            if incoming_thread not in threads:
-                threads.append(incoming_thread)
+            threads = get_latest_thread_per_channel([*threads, incoming_thread])
 
             cache_result = SeerOperatorAutofixCache[
                 SlackAutofixCachePayload

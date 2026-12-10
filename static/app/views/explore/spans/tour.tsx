@@ -1,9 +1,9 @@
 import {createContext, Fragment, useContext, useEffect, useRef} from 'react';
-import styled from '@emotion/styled';
 
 import exploreSpansTourSvg from 'sentry-images/spot/explore-spans-tour.svg';
 
 import {useModal} from '@sentry/scraps/modal';
+import {Text} from '@sentry/scraps/text';
 
 import {StartTourModal, startTourModalCss} from 'sentry/components/tours/startTour';
 import type {TourContextType} from 'sentry/components/tours/tourContext';
@@ -67,7 +67,9 @@ export function useExploreSpansTourModal() {
           <StartTourModal
             header={
               <Fragment>
-                <Title>How to Query</Title>
+                <Text as="div" size="sm" bold>
+                  How to Query
+                </Text>
                 {t('Debug Like a Pro')}
               </Fragment>
             }
@@ -77,10 +79,7 @@ export function useExploreSpansTourModal() {
             img={{src: exploreSpansTourSvg, alt: t('Explore Spans Tour')}}
             closeModal={props.closeModal}
             onDismissTour={() => {
-              mutateAssistant({
-                guide: EXPLORE_SPANS_TOUR_GUIDE_KEY,
-                status: 'dismissed',
-              });
+              mutateAssistant({guide: EXPLORE_SPANS_TOUR_GUIDE_KEY, status: 'dismissed'});
               endTour();
             }}
             onStartTour={startTour}
@@ -92,10 +91,7 @@ export function useExploreSpansTourModal() {
           // If user closes modal through other means, also prevent the modal from being shown again.
           onClose: reason => {
             if (reason) {
-              mutateAssistant({
-                guide: EXPLORE_SPANS_TOUR_GUIDE_KEY,
-                status: 'dismissed',
-              });
+              mutateAssistant({guide: EXPLORE_SPANS_TOUR_GUIDE_KEY, status: 'dismissed'});
               endTour();
             }
           },
@@ -112,9 +108,3 @@ export function useExploreSpansTourModal() {
     openModal,
   ]);
 }
-
-const Title = styled('div')`
-  color: ${p => p.theme.tokens.content.primary};
-  font-size: ${p => p.theme.font.size.sm};
-  font-weight: ${p => p.theme.font.weight.sans.medium};
-`;

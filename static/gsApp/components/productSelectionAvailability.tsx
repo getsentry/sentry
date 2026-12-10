@@ -11,9 +11,10 @@ import {ProductSelection} from 'sentry/components/onboarding/productSelection';
 import {t, tct} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 
-import {withSubscription} from 'getsentry/components/withSubscription';
+import {SubscriptionLoadingFallback} from 'getsentry/components/subscriptionLoadingFallback';
 import {useAM2ProfilingUpsellModal} from 'getsentry/hooks/useAM2ProfilingUpsellModal';
 import {useAM2UpsellModal} from 'getsentry/hooks/useAM2UpsellModal';
+import {useSubscription} from 'getsentry/hooks/useSubscription';
 import type {Subscription} from 'getsentry/types';
 
 import {
@@ -34,24 +35,12 @@ function getDisabledProducts({
 }): DisabledProducts {
   const disabledProducts: DisabledProducts = {};
   const hasSessionReplay = organization.features.includes('session-replay');
-  const hasPerformance = organization.features.includes('performance-view');
+
   const hasProfiling = organization.features.includes('profiling-view');
   const hasBillingAccess = organization.access?.includes('org:billing');
 
   // if performance is not available, it means that users are on a MM* plan and we don't have an upsell modal to show.
-  const shouldShowUpsellModals = hasPerformance && hasBillingAccess && canSelfServe;
-
-  if (!hasPerformance) {
-    const reason = hasBillingAccess
-      ? t("To use Performance, update your organization's plan to its latest version.")
-      : t(
-          'To use Performance, request an owner in your organization to update its plan to the latest version.'
-        );
-
-    disabledProducts[ProductSolution.PERFORMANCE_MONITORING] = {
-      reason,
-    };
-  }
+  const shouldShowUpsellModals = hasBillingAccess && canSelfServe;
 
   if (!hasSessionReplay) {
     const reason = canSelfServe
@@ -134,17 +123,25 @@ function getDisabledProducts({
   return disabledProducts;
 }
 
-type Props = {
-  subscription: Subscription;
-} & Omit<ProductSelectionProps, 'disabledProducts'>;
+type Props = Omit<ProductSelectionProps, 'disabledProducts'>;
 
-function ProductSelectionAvailabilityContainer({
+export function ProductSelectionAvailability(props: Props) {
+  const subscription = useSubscription({organization: props.organization});
+
+  if (!subscription) {
+    return <SubscriptionLoadingFallback organization={props.organization} />;
+  }
+
+  return <ProductSelectionAvailabilityContent {...props} subscription={subscription} />;
+}
+
+function ProductSelectionAvailabilityContent({
   organization,
   subscription,
   platform,
   onChange,
   onLoad,
-}: Props) {
+}: Props & {subscription: Subscription}) {
   // Disable requests for session replay upsell modal if the organization already has session replay
   const hasSessionReplay = organization.features.includes('session-replay');
   const sessionReplayUpsellModal = useAM2UpsellModal({
@@ -184,7 +181,3 @@ function ProductSelectionAvailabilityContainer({
     />
   );
 }
-
-export const ProductSelectionAvailability = withSubscription(
-  ProductSelectionAvailabilityContainer
-);

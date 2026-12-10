@@ -18,6 +18,7 @@
     "./fixtures/featureList": "./fixtures/featureList.ts",
     "./fixtures/invoice": "./fixtures/invoice.ts",
     "./fixtures/invoicePreview": "./fixtures/invoicePreview.ts",
+    "./fixtures/manualPause": "./fixtures/manualPause.ts",
     "./fixtures/metricHistory": "./fixtures/metricHistory.ts",
     "./fixtures/mm1Plans": "./fixtures/mm1Plans.ts",
     "./fixtures/mm2Plans": "./fixtures/mm2Plans.ts",

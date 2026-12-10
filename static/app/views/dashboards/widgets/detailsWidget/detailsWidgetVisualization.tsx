@@ -101,9 +101,7 @@ function HttpSpanVisualization(props: {
 
   const {data: httpSpan, isLoading} = useSpans(
     {
-      search: MutableSearch.fromQueryObject({
-        id: spanId,
-      }),
+      search: MutableSearch.fromQueryObject({id: spanId}),
       fields: [SpanFields.SPAN_DOMAIN],
     },
     'api.dashboards.details-widget.domain-status'
@@ -155,7 +153,7 @@ const AutoResizeParent = styled('div')`
   padding: ${p => p.theme.space.xl};
 
   * {
-    line-height: 1;
+    line-height: ${p => p.theme.font.lineHeight.compressed};
     text-align: left !important;
   }
 `;

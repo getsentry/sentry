@@ -1,6 +1,7 @@
 import {type MutableRefObject, useCallback, useEffect, useRef} from 'react';
-import {useTheme} from '@emotion/react';
 import type {ECharts} from 'echarts';
+
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import type {EChartChartReadyHandler} from 'sentry/types/echarts';
 import {clamp} from 'sentry/utils/number/clamp';
@@ -78,7 +79,7 @@ export function useChartBoxZoom({
   xAxisIndex = 0,
   yAxisIndex = 0,
 }: UseChartBoxZoomProps): BoxZoomOptions {
-  const theme = useTheme();
+  const theme = useResolvedTheme();
 
   // Store refs for anything invoked inside the `onChartReady` handler. This
   // allows us to read up-to-date values inside hooks without having to add them
@@ -318,10 +319,7 @@ function doBoundsContainPoint(bounds: RectangularBounds, {x, y}: Point): boolean
 }
 
 function clampPointToBounds({x, y}: Point, bounds: RectangularBounds): Point {
-  return {
-    x: clamp(x, bounds.left, bounds.right),
-    y: clamp(y, bounds.top, bounds.bottom),
-  };
+  return {x: clamp(x, bounds.left, bounds.right), y: clamp(y, bounds.top, bounds.bottom)};
 }
 
 function isDragAboveThreshold(a: Point, b: Point): boolean {

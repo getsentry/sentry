@@ -1,8 +1,8 @@
 import {Fragment, useEffect, useRef, useState} from 'react';
-import upperFirst from 'lodash/upperFirst';
 import moment from 'moment-timezone';
 
 import {NumberField} from 'sentry/components/forms/fields/numberField';
+import {upperFirst} from 'sentry/utils/string/upperFirst';
 
 import type {
   AdminConfirmParams,
@@ -32,6 +32,7 @@ export function ExtendProductTrialAction({
   // Use a ref to access the latest extendDays value in the callback
   // without causing re-renders when the callback is set
   const extendDaysRef = useRef(extendDays);
+  // oxlint-disable-next-line react/refs
   extendDaysRef.current = extendDays;
 
   useEffect(() => {
@@ -44,7 +45,7 @@ export function ExtendProductTrialAction({
       });
     });
     // Only set up the callback once on mount, using ref for latest value
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, []);
 
   const handleDaysChange = (value: string) => {

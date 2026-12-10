@@ -246,9 +246,7 @@ function DroppablePreviewContainer() {
 }
 
 function Droppable({id}: {id: string}) {
-  const {setNodeRef} = useDroppable({
-    id,
-  });
+  const {setNodeRef} = useDroppable({id});
 
   return <div ref={setNodeRef} id={id} />;
 }
@@ -256,6 +254,7 @@ function Droppable({id}: {id: string}) {
 const SampleWidgetCard = styled(motion.div)`
   width: 100%;
   min-width: 100%;
+  max-width: 100%;
   border: 1px dashed ${p => p.theme.colors.gray400};
   background-color: ${p => p.theme.tokens.background.primary};
   border-radius: ${p => p.theme.radius.md};
@@ -264,7 +263,7 @@ const SampleWidgetCard = styled(motion.div)`
 
   @media (min-width: ${p => p.theme.breakpoints.sm}) {
     width: 40vw;
-    min-width: 300px;
+    min-width: min(300px, 100%);
     z-index: ${p => p.theme.zIndex.modal};
     cursor: auto;
   }
@@ -280,6 +279,7 @@ const DraggableWidgetContainer = styled('div')`
   align-content: center;
   z-index: ${p => p.theme.zIndex.initial};
   position: relative;
+  max-width: 100%;
   margin: auto;
   cursor: auto;
 
@@ -319,13 +319,14 @@ const TemplateWidgetPreviewPlaceholder = styled('div')`
 `;
 
 const FilterBarContainer = styled(motion.div)`
+  max-width: 100%;
   margin-top: ${p => p.theme.space.md};
   background-color: ${p => p.theme.tokens.background.primary};
   border-radius: ${p => p.theme.radius.md};
 
   @media (min-width: ${p => p.theme.breakpoints.sm}) {
     width: 40vw;
-    min-width: 300px;
+    min-width: min(300px, 100%);
     z-index: ${p => p.theme.zIndex.modal};
     cursor: auto;
   }

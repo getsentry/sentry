@@ -29,9 +29,7 @@ describe('SharedGroupDetails', () => {
       url: `/organizations/${organization.slug}/shared/issues/a/`,
       body: GroupFixture({
         title: 'ZeroDivisionError',
-        latestEvent: EventFixture({
-          entries: [eventEntry, exception],
-        }),
+        latestEvent: EventFixture({entries: [eventEntry, exception]}),
         project,
       }),
     });
@@ -39,17 +37,13 @@ describe('SharedGroupDetails', () => {
       url: '/shared/issues/a/',
       body: GroupFixture({
         title: 'ZeroDivisionError',
-        latestEvent: EventFixture({
-          entries: [eventEntry, exception],
-        }),
+        latestEvent: EventFixture({entries: [eventEntry, exception]}),
         project,
       }),
     });
     MockApiClient.addMockResponse({
       url: `/projects/${organization.slug}/project-slug/events/1/actionable-items/`,
-      body: {
-        errors: [],
-      },
+      body: {errors: []},
     });
     MockApiClient.addMockResponse({
       url: `/projects/${organization.slug}/project-slug/events/1/committers/`,
@@ -64,9 +58,7 @@ describe('SharedGroupDetails', () => {
   it('renders', async () => {
     render(<SharedGroupDetails />, {
       initialRouterConfig: {
-        location: {
-          pathname: `/organizations/${organization.slug}/share/issue/a/`,
-        },
+        location: {pathname: `/organizations/${organization.slug}/share/issue/a/`},
         route: '/organizations/:orgId/share/issue/:shareId/',
       },
     });
@@ -114,7 +106,7 @@ describe('SharedGroupDetails', () => {
         project,
       }),
     });
-    MockApiClient.addMockResponse({
+    const projectDetails = MockApiClient.addMockResponse({
       url: `/projects/${organization.slug}/${project.slug}/`,
       body: project,
     });
@@ -129,14 +121,14 @@ describe('SharedGroupDetails', () => {
 
     render(<SharedGroupDetails />, {
       initialRouterConfig: {
-        location: {
-          pathname: `/organizations/${organization.slug}/share/issue/a/`,
-        },
+        location: {pathname: `/organizations/${organization.slug}/share/issue/a/`},
         route: '/organizations/:orgId/share/issue/:shareId/',
       },
     });
 
-    expect(await screen.findByText('Thread Stack Trace')).toBeInTheDocument();
+    expect(await screen.findByRole('region', {name: 'Stack Traces'})).toBeInTheDocument();
+    expect(screen.getByText('trigger_crash')).toBeInTheDocument();
+    expect(projectDetails).not.toHaveBeenCalled();
     expect(committers).not.toHaveBeenCalled();
     expect(sentryAppComponents).not.toHaveBeenCalled();
   });

@@ -5,19 +5,17 @@ import type {PageFilters} from 'sentry/types/core';
 import type {TagCollection} from 'sentry/types/group';
 import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
+import type {TraceItemDataset} from 'sentry/types/traceItem';
 import type {ApiResponse} from 'sentry/utils/api/apiFetch';
 import {apiOptions, selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
 import type {ApiQueryKey} from 'sentry/utils/api/apiQueryKey';
 import {defined} from 'sentry/utils/defined';
 import {FieldKind} from 'sentry/utils/fields';
-import type {TraceItemDataset} from 'sentry/views/explore/types';
 
 import {findFreshEmptyPrefixSearchCacheMatch} from './findFreshEmptyPrefixSearchCacheMatch';
 
 export type TraceItemAttribute = {
-  attributeSource: {
-    source_type: 'sentry' | 'user';
-  };
+  attributeSource: {source_type: 'sentry' | 'user'};
   attributeType: TraceItemAttributeType;
   key: string;
   name: string;
@@ -85,11 +83,7 @@ export function traceItemAttributeKeysOptions({
 
   const baseOptions = apiOptions.as<TraceItemAttribute[]>()(
     '/organizations/$organizationIdOrSlug/trace-items/attributes/',
-    {
-      path: {organizationIdOrSlug: organization.slug},
-      staleTime,
-      query: options,
-    }
+    {path: {organizationIdOrSlug: organization.slug}, staleTime, query: options}
   );
 
   const originalQueryFn = baseOptions.queryFn;
@@ -250,12 +244,7 @@ export function getTraceItemTagCollection(
     return arrayAttributes;
   }
 
-  return {
-    stringAttributes,
-    numberAttributes,
-    booleanAttributes,
-    arrayAttributes,
-  };
+  return {stringAttributes, numberAttributes, booleanAttributes, arrayAttributes};
 }
 
 function isKnownAttribute(attribute: {key: string}) {

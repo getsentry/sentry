@@ -6,13 +6,14 @@ import type {EventQuery} from 'sentry/actionCreators/events';
 import type {StatsPeriodRange} from 'sentry/components/pageFilters/types';
 import {t} from 'sentry/locale';
 import type {ApiResult, ResponseMeta} from 'sentry/types/api';
+import type {TraceItemDataset} from 'sentry/types/traceItem';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
+import {resolveHostname} from 'sentry/utils/api/resolveHostname';
 import type {LocationQuery} from 'sentry/utils/discover/eventView';
 import {downloadFromHref} from 'sentry/utils/downloadFromHref';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import type {TraceItemDataset} from 'sentry/views/explore/types';
 
 import {createExportFilename} from './createExportFilename';
 
@@ -112,7 +113,9 @@ function handleDataExportResponse(
   const filename = createExportFilename(data.fileName, format);
   downloadFromHref(
     filename,
-    `/api/0/organizations/${organizationSlug}/data-export/${data.id}/?download=true`
+    resolveHostname(
+      `/api/0/organizations/${organizationSlug}/data-export/${data.id}/?download=true`
+    )
   );
   toast.success(t("Downloading '%s' to your browser.", data.fileName));
 }
@@ -149,9 +152,7 @@ export function useDataExport() {
         url: getApiUrl('/organizations/$organizationIdOrSlug/data-export/', {
           path: {organizationIdOrSlug: organization.slug},
         }),
-        options: {
-          includeAllArgs: true,
-        },
+        options: {includeAllArgs: true},
         method: 'POST',
         data: {
           format,

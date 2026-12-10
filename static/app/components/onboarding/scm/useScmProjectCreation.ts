@@ -11,12 +11,12 @@ import type {OnboardingSelectedSDK} from 'sentry/types/onboarding';
 import type {Team} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import {trackAnalytics} from 'sentry/utils/analytics';
+import type {NotificationSelection} from 'sentry/utils/integrations/messagingIntegrationTypes';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import {useTeams} from 'sentry/utils/useTeams';
 import type {useCreateNotificationAction} from 'sentry/views/projectInstall/issueAlertNotificationOptions';
 import type {RequestDataFragment} from 'sentry/views/projectInstall/issueAlertOptions';
-import type {NotificationSelection} from 'sentry/views/projectInstall/messagingIntegrationTypes';
 
 import {linkProjectToRepository} from './linkProjectToRepository';
 import type {CreatedProject} from './scmMessagingSetup';
@@ -218,7 +218,6 @@ export function useScmProjectCreation({
       }
     },
     [
-      // oxlint-disable-next-line react/memo-dependencies
       createProjectAndRules,
       createdProject,
       onCreatedProjectChange,

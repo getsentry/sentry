@@ -11,6 +11,8 @@ The official, auto-generated TypeScript client for Sentry's public REST API.
 npm install @sentry/api
 ```
 
+Installed directly, the package supports Node.js 22 and later, as `engines.node` in `package.json` declares. A consumer that bundles it into its own build, like the [Sentry CLI](https://github.com/getsentry/toolkit/tree/main/packages/cli), ships its own runtime floor and tests the bundled copy itself. The CLI's packed-runtime CI covers its copy on Node.js 20.
+
 ## Usage
 
 Configure a client once, then call its typed operation methods:
@@ -85,6 +87,18 @@ const dataset: ListOrganizationTraceItemAttributesQueryDataset = "spans";
 const types: ListOrganizationTraceItemAttributesQueryAttributeType[] = ["string", "number"];
 ```
 
+### Types by path
+
+`ApiRoutes` maps each path, as written in the spec and relative to `API_BASE_PATH`, and HTTP method to its operation's name, `data` type, and status-keyed `responses` and `errors`. Use it when you build requests from a path rather than an operation function. It is type-only:
+
+```ts
+import type { ApiRoutes } from "@sentry/api";
+
+type ListProjects = ApiRoutes["/organizations/{organization_id_or_slug}/projects/"]["GET"];
+type Projects = ListProjects["responses"][200];
+type ProjectsQuery = ListProjects["data"]["query"];
+```
+
 ### Query defaults
 
 A few operations send a query parameter by default to skip expensive work most callers don't need. The operation's documentation states the default.
@@ -105,6 +119,20 @@ await sentry.getOrganizationIssueEvent({ path, query: { collapse: [] } }); // in
 
 Standalone operations, bound methods, and `narrowError_*` wrappers behave the same way. The operation catalog describes the API itself, so it does not list these defaults.
 
+### Query serialization
+
+The client writes the query string the way `query-string@7`'s `stringify` does with its default options. Keys are sorted, `null` becomes a bare key, `undefined` is omitted, and arrays repeat the key (`field=id&field=title`). Keys and values are percent-encoded, including `!'()*`. Objects, which query-string doesn't encode, are written in `deepObject` style (`filter[status]=open`):
+
+```ts
+import { createSentryClient } from "@sentry/api";
+
+const sentry = createSentryClient({ baseUrl: "https://sentry.example.com" });
+sentry.client.buildUrl({ url: "/organizations/", query: { sortBy: "date", query: null, cursor: undefined } });
+// https://sentry.example.com/api/0/organizations/?query&sortBy=date
+```
+
+Pass `querySerializer`, a function that takes the query object and returns the string after `?`, to write it some other way.
+
 ### Operation discovery
 
 `@sentry/api/operations` exports a readonly catalog for offline discovery, without importing the client, validators, or transport:
@@ -120,7 +148,7 @@ const logOperations = operations.filter(operation =>
 console.log(logOperations.map(({ functionName, method, path }) => ({ functionName, method, path })));
 ```
 
-Each `ApiOperation` records the actual exported `functionName`, original OpenAPI `operationId`, method, path (relative to `API_BASE_PATH`), summary, description, tags, path parameter names, query metadata, explicit deprecation flag, `experimental` flag, and `idempotent` flag. `ApiQueryParameter` includes the name, required flag, description, type, and declared enum values (item values for arrays). Operation parameters override inherited path parameters.
+Each `ApiOperation` records the actual exported `functionName`, original OpenAPI `operationId`, method, path (relative to `API_BASE_PATH`), summary, description, tags, path parameter names, query metadata, explicit deprecation flag, `experimental` flag, `idempotent` flag, `routing` declaration, and `projectScope` declaration when Sentry has one. `ApiQueryParameter` includes the name, required flag, description, type, and declared enum values (item values for arrays). Operation parameters override inherited path parameters.
 
 `experimental` is `true` when Sentry marks the operation with the `x-sentry-experimental` OpenAPI extension, which it sets for endpoints under active development that may change. Their SDK docs also start with an **Experimental:** note. To find or reject experimental operations, for example in a lint rule or build check:
 
@@ -133,7 +161,45 @@ const experimental = new Set(
 experimental.has("listOrganizationTraceMetrics"); // true
 ```
 
+`routing` copies Sentry's `x-sentry-routing` declaration: `silo` is where the operation is declared available (`control`, `cell`, `both`, or `unknown`), and `organizationParameter`, when present, names the path parameter that identifies the organization. `silo` is availability, not a preferred destination or a guarantee that a gateway forwards the request, and `both` operations can return different results in each context. Consumers keep their own routing policy:
+
+```ts
+import { operations } from "@sentry/api/operations";
+
+const listProjects = operations.find(operation => operation.functionName === "listOrganizationProjects");
+listProjects?.routing; // { silo: "cell", organizationParameter: "organization_id_or_slug" }
+```
+
+`matchOperation` finds the catalog operation for a method and a concrete path, such as one a raw request or a proxy sees, with its decoded path parameters:
+
+```ts
+import { matchOperation } from "@sentry/api/operations";
+
+const match = matchOperation("GET", "/api/0/organizations/acme/issues/?query=is:unresolved");
+match?.operation.operationId; // the operation's OpenAPI identifier
+match?.operation.routing; // { silo: "cell", organizationParameter: "organization_id_or_slug" }
+match?.params; // { organization_id_or_slug: "acme" }
+```
+
+The path may include `API_BASE_PATH`, an origin or a query string, and a missing trailing slash still matches. Where templates overlap, a literal segment wins over a parameter at the first segment where they differ, so `/snapshots/latest-base/` is not read as a `{snapshot_id}`. Only operations in the public catalog match; `matchOperation` returns `undefined` for others. To match a filtered catalog or your own templates, build a matcher with `createOperationMatcher`, which accepts any `{ method, path }` list and throws on first use if two templates for one method differ only in parameter names.
+
 `idempotent` tells retrying clients whether resending an identical request after a timeout or 5xx response is safe. It is always `true` for `GET`, `HEAD`, `OPTIONS`, and `TRACE`. Other methods are `true` only when Sentry marks the operation with the `x-sentry-idempotent` OpenAPI extension; `false` means not known to be idempotent, not known to be unsafe.
+
+`projectScope` copies Sentry's `x-sentry-project-scope` declaration, which says how a request names the projects whose data it returns or changes. Clients that limit a caller to some projects read it instead of keeping their own endpoint list. `ApiProjectScope` is one of:
+
+- `path`: the path names the project.
+- `filter`: an organization endpoint that takes the `project` query parameter (numeric project IDs) and returns or changes only those projects' data.
+- `org-metadata`: a read-only organization endpoint whose response holds no project's telemetry, such as settings, members, or integrations. Only on `GET`.
+- `response:<pointer>`: a `GET` that looks something up by ID alone. The numeric ID of the project it belongs to is at `<pointer>` in the response body. `<pointer>` is an RFC 6901 JSON pointer in which a `*` segment matches every element of an array, such as `response:/projects/*/id`.
+
+An operation without a declaration has no `projectScope`, which means it is not known to respect a project limit. The build fails on any other value, and on `org-metadata` or `response:` for a method other than `GET`:
+
+```ts
+import { matchOperation, type ApiProjectScope } from "@sentry/api/operations";
+
+const scope: ApiProjectScope | undefined = matchOperation("GET", "/api/0/projects/acme/backend/")?.operation.projectScope;
+scope; // "path"
+```
 
 The catalog is generated from the same schema and SDK output as each release. Consumers own search, grouping, ranking, and command aliases; the catalog does not fetch a live schema or infer undocumented API behavior.
 
@@ -214,28 +280,96 @@ const sentry = createSentryClient(
 const { data, error } = await sentry.listOrganizations();
 ```
 
+The CSRF token goes only on unsafe-method requests (not `GET`, `HEAD`, `OPTIONS` or `TRACE`) to the page's origin or a similar one: the same host, a parent or subdomain of it, or a sibling subdomain such as `us.sentry.io` from `acme.sentry.io`. Hosts are compared by whole DNS labels. From an `https:` page, only `https:` targets get the token; `http:` pages are not restricted by scheme. The page origin is `location.origin`; pass `origin` to set it, for example in tests. Without either, only relative URLs get the token.
+
 ### Routing requests by organization
 
-Set `resolveBaseUrl` to pick each request's base URL from its path before the
-URL is built, such as the region that serves the organization. It receives the
-configured `baseUrl` (`''` when unset), the path and query that follow it, and
-the organization and project the path targets (`parseApiPathScope` from
-`@sentry/api/client`; absent for unscoped paths). Its result replaces `baseUrl`
-for that request only; trailing slashes are removed.
+Set `resolveBaseUrl` to pick each request's base URL before the URL is built,
+such as the region that serves the organization. It receives the configured
+`baseUrl` (`''` when unset) and the path and query that follow it. For a
+generated operation it also receives `routing`, the operation's declaration
+from `@sentry/api/operations`, and `organization`, the value of the path
+parameter that `routing.organizationParameter` names. Raw requests have no
+`routing`. `scope` is the organization and project read from the path
+(`parseApiPathScope` from `@sentry/api/client`; absent for unscoped paths).
+Its result replaces `baseUrl` for that request only; trailing slashes are
+removed.
+
+`routeCellOperations` from `@sentry/api/client` builds a resolver from a lookup
+the host already has, such as cached `links.regionUrl` values from the
+organization listing. It sends operations declared `cell` to the region the
+lookup returns for their organization. Everything else keeps the configured
+base URL: `control` and `both` operations, `unknown` operations, raw requests,
+and organizations the lookup does not know. It never looks a region up itself,
+and it trusts the URLs the lookup returns.
 
 ```ts
+import { routeCellOperations } from "@sentry/api/client";
+
 const sentry = createSentryClient({
   baseUrl: "https://sentry.io",
-  resolveBaseUrl: async ({ baseUrl, scope }) =>
-    scope ? await regionUrlFor(scope.organization) : baseUrl,
+  resolveBaseUrl: routeCellOperations(organization => regionUrls.get(organization)),
 });
 // Sent to the organization's region, such as https://us.sentry.io.
 await sentry.listOrganizationIssues({ path: { organization_id_or_slug: "acme" } });
 ```
 
+Raw requests, such as `client.get` or `client.prepareRequest` with a
+hand-written path, keep the configured base URL by default. Pass
+`{ rawRequests: "lookup" }` to send those whose path names an organization
+through the lookup too, for example when the lookup also picks the account or
+server that knows the organization. Generated operations still follow their
+declarations.
+
+```ts
+import { routeCellOperations } from "@sentry/api/client";
+
+const sentry = createSentryClient({
+  baseUrl: "https://sentry.io",
+  resolveBaseUrl: routeCellOperations(organization => regionUrls.get(organization), {
+    rawRequests: "lookup",
+  }),
+});
+// Also sent to the organization's region.
+await sentry.client.get({ url: "/organizations/acme/issues/" });
+```
+
 It runs once per request, including `prepareRequest`, after `requestValidator`
 and before request interceptors. A per-call `resolveBaseUrl` replaces the
 configured one. A throw rejects the request unchanged, before `fetch` is called.
+
+### Renamed projects
+
+A request that uses a project's old slug gets a 302 to the same URL with the new slug, and fetch follows it. `getSentryProjectRename(request, response)` reports such a rename, from the followed redirect or from the 302's `Location` when redirects are not followed. It returns `{ organization, previousSlug, slug, url }`, or `undefined` for any other response, and never redirects. Use it in a response interceptor to update stored slugs or links:
+
+```ts
+import { getSentryProjectRename } from "@sentry/api";
+
+sentry.client.interceptors.response.use((response, request) => {
+  const rename = getSentryProjectRename(request, response);
+  if (rename) console.info(`Project ${rename.previousSlug} is now ${rename.slug}`);
+  return response;
+});
+```
+
+Browsers hide the target of an unfollowed (`redirect: "manual"`) redirect, so there only a followed redirect is reported.
+
+### Linking to Sentry
+
+To link to something in Sentry, use the URL the API returns instead of building one from the base URL and slugs. Those URLs account for how the deployment is set up, such as organization subdomains or a self-hosted URL prefix:
+
+- Issues have `permalink`, the issue's page in Sentry.
+- AI conversations have `webUrl`, the conversation's page in Sentry.
+- Organizations have `links.organizationUrl`, the organization's base URL, and `links.regionUrl`, the base URL of its region's API. `regionUrl` is what a `resolveBaseUrl` like the one above returns.
+- External issues also have a `webUrl`, but it links to the issue in the other tool, not to Sentry.
+
+```ts
+const { data: organization } = await sentry.getOrganization({
+  path: { organization_id_or_slug: "my-org" },
+  throwOnError: true,
+});
+console.log(organization.links.organizationUrl, organization.links.regionUrl);
+```
 
 ### Preparing a raw request
 
@@ -269,8 +403,8 @@ For endpoints with an existing query, serialized query keys replace all existing
 occurrences of those keys. Explicit `null` input keys also remove existing values,
 even with custom serializers; the serialized output can then add them back.
 Unrelated repeated parameters and their encoding are retained, as is custom
-query-serializer output. The default serializer omits `null` and `undefined`:
-`null` clears the original value, while `undefined` leaves it unchanged.
+query-serializer output. With the default serializer, `null` replaces the
+original values with a bare key, while `undefined` leaves them unchanged.
 Literal URL fragments are removed; encoded `%23` values are retained. These
 rules also apply to ordinary requests through the same URL builder.
 
@@ -338,7 +472,7 @@ Failures throw `ObjectstoreError`, an `ApiError` with the failing object or requ
 
 ## Runtime validation
 
-The root `@sentry/api` entry has no runtime dependencies. It provides the API client and pure TypeScript types without installing a validation library.
+The root `@sentry/api` entry imports no other package at runtime, and neither do `@sentry/api/browser`, `@sentry/api/operations`, and `@sentry/api/docs`. It provides the API client and pure TypeScript types without installing a validation library. Only `@sentry/api/client` imports a package, `p-limit`. It is a regular dependency, so npm installs it with `@sentry/api` even when you never import `/client`.
 
 Valibot 1 runtime schemas are available through a separate optional entry point:
 
@@ -388,6 +522,55 @@ if ("error" in result) {
 
 `error` is typed as `unknown`: a custom `fetch` or error interceptor can supply its own error. Fetch rejections, including cancellation, keep their original identity and have no HTTP response. They are returned or thrown according to `throwOnError`. Exceptions from serialization, validation, interceptors, or response body reading/decoding reject unchanged, even with `throwOnError: false`; that setting does not make a request exception-free.
 
+### Error codes
+
+Many Sentry errors have a `{"detail": {"code", "message", "extra"}}` body. For those, `SentryApiError` and its subclasses also have `code`, `detailMessage` (the body's `message`; `message` stays the error's own), and `extra`. Some endpoints put a string `code` at the top level instead, such as Seer's 402 `{"detail", "code", "denialReason"}`. Then `code` and `detailMessage` come from the body's `code` and `detail`, `extra` is empty, and the other fields stay on `body`. Other bodies leave the three fields unset. `code` is a `SentryErrorCode`: one of the `KnownSentryErrorCode` values, or any other string the server sends. The known codes come from the spec: the `SentryApiErrorBody` component, such as `sudo-required` or `sso-required`, and the `code` values operations document in their error responses, such as `seer_out_of_credits`. Map codes to your own copy with a `switch`, and fall back for codes you don't handle:
+
+```ts
+import { isSentryErrorCode, SentryApiError } from "@sentry/api";
+
+function describeError(error: unknown): string {
+  if (!(error instanceof SentryApiError)) return "Something went wrong.";
+  switch (error.code) {
+    case "sudo-required":
+      return "Confirm your password to continue.";
+    case "2fa-required":
+      return "This organization requires two-factor authentication.";
+    default:
+      return error.detailMessage || "The request failed.";
+  }
+}
+
+function loginUrlFor(error: unknown): unknown {
+  // Narrows `error` to a SentryApiError with that code, `detailMessage`, and `extra`.
+  return isSentryErrorCode(error, "sso-required") ? error.extra.loginUrl : undefined;
+}
+```
+
+### Auth challenges
+
+Some 401 and 403 responses ask the user to act in Sentry: `sso-required`, `sudo-required`, `superuser-required`, `staff-required`, `2fa-required`, `member-disabled-over-limit`, and `primary-email-verification-required`. The spec marks these codes with `x-sentry-auth-challenge`, and the SDK reads them from there. `getSentryAuthChallenge(error)` returns one as data, a `SentryAuthChallenge` with its `code`, `status`, `message`, and the code's string fields (`loginUrl` and `organizationSlug` for SSO, `orgSlug` for superuser, `username` for sudo and email verification, `next` for a disabled member). It returns `undefined` for any other error.
+
+To handle challenges where requests are sent, wrap `fetch` with `withAuthChallenges`. On a challenge it calls `onAuthChallenge(challenge, request)`. Re-authenticate however your app does, then return `"retry"` to send the request once more, or `"fail"` to keep the challenge response. The SDK opens no UI and never redirects or reloads. Without the wrapper, nothing is retried. The wrapper keeps a copy of each request body to replay.
+
+```ts
+import { createSentryClient, withAuthChallenges } from "@sentry/api";
+
+declare function confirmPassword(username: string | undefined): Promise<boolean>;
+
+const client = createSentryClient({
+  baseUrl: "https://sentry.example.com",
+  fetch: withAuthChallenges(fetch, {
+    async onAuthChallenge(challenge) {
+      if (challenge.code === "sudo-required") {
+        return (await confirmPassword(challenge.username)) ? "retry" : "fail";
+      }
+      return "fail";
+    },
+  }),
+});
+```
+
 ### Custom errors
 
 HTTP errors are normalized **before** error interceptors run. Interceptors run in registration order, each receiving the preceding interceptor's result. Their returned or thrown value is preserved by operations and pagination; there is no second normalization pass.
@@ -404,6 +587,32 @@ sentry.client.interceptors.error.use((error, response, request) => {
   return error;
 });
 ```
+
+To keep an existing error class, map to it in the interceptor. The SDK does not import your class. `getSentryApiErrorDetails` collects what such a class usually carries: `method`, `path`, `status`, `statusText`, the parsed `responseJSON` (only when the body was JSON), `responseText`, and a `summary` such as `GET /api/0/organizations/ 404`:
+
+```ts
+import { getSentryApiErrorDetails, SentryApiError, type SentryApiErrorDetails } from "@sentry/api";
+
+class RequestError extends Error {
+  readonly status?: number;
+  readonly responseJSON?: unknown;
+  readonly responseText?: string;
+
+  constructor(details: SentryApiErrorDetails, options?: ErrorOptions) {
+    super(details.summary, options);
+    this.name = "RequestError";
+    this.status = details.status;
+    this.responseJSON = details.responseJSON;
+    this.responseText = details.responseText;
+  }
+}
+
+sentry.client.interceptors.error.use((error, _response, request) =>
+  error instanceof SentryApiError ? new RequestError(getSentryApiErrorDetails(error, request), { cause: error }) : error,
+);
+```
+
+Operations then return or throw a `RequestError` for HTTP failures; cancellations and fetch rejections pass through unchanged.
 
 ### Opt-in status narrowing
 
@@ -482,6 +691,18 @@ if (page.nextCursor !== undefined) {
 ```
 
 Each page preserves its own raw `Response`, including status and headers. The transport has already read the body; use `page.data` for the parsed result. Code that constructs a `PaginatedResponse<T>` manually, such as test fixtures, must now supply its `response` field.
+
+`readSentryResponseHeaders` reads the other headers Sentry list endpoints send: `X-Hits` and `X-Max-Hits` as numbers (omitted when missing or malformed), `X-Sentry-Direct-Hit` as a boolean, and the raw `Link` header. `parseSentryLinks` parses `Link` by `rel`, keeping each target's `href` and `results` flag as well as its cursor:
+
+```ts
+import { parseSentryLinks, readSentryResponseHeaders } from "@sentry/api";
+
+const page = await sentry.fetchPage.listOrganizationIssues(options);
+const { link, hits, maxHits, directHit } = readSentryResponseHeaders(page.response.headers);
+const links = parseSentryLinks(link ?? null);
+links.previous?.results; // false on the first page
+links.next?.href; // the server's URL for the next page
+```
 
 ### Bounded collection
 
@@ -633,9 +854,9 @@ Generic helpers delegate cancellation to your fetcher. Pass its signal through t
 
 `@sentry/api/client` is the request layer the Sentry CLI and MCP servers share, built on the generated operations. It uses only web-standard APIs (`fetch`, `Request`, `Headers`, `URL`, `AbortSignal`, `crypto.subtle`), so it runs in Node, Cloudflare Workers, and browsers. Hosts inject what differs between them:
 
-- **Transport.** `createApiTransport` sets `Authorization` from a `CredentialProvider`, refreshes the credential once after a 401, times out each attempt, retries through the shared retry policy (429 for any method; 500, 502, 503, 504, timeouts, and network errors only for GET, HEAD, OPTIONS, or writes marked idempotent), follows redirects only to trusted origins, and serves and invalidates cached GETs. `CredentialProvider.current` receives the request URL and the organization and project its path targets (`parseApiPathScope`), so a host with several logins can pick the one that can reach that organization. The host passes credentials, a `TransportCache`, the request-scoped `fresh` hook, a logger, a span hook, and its error classes.
+- **Transport.** `createApiTransport` sets `Authorization` from a `CredentialProvider`, refreshes the credential once after a 401 and replays the request, times out each attempt, follows redirects only to trusted origins, serves and invalidates cached GETs, and retries failed attempts when the host passes a `retry` policy. Without one it sends each request once. `CredentialProvider.current` receives the request URL and the organization and project its path targets (`parseApiPathScope`), so a host with several logins can pick the one that can reach that organization. The host passes credentials, a `TransportCache`, a `retry` policy, the request-scoped `fresh` hook, a logger, a span hook, and its error classes.
 - **Request core.** `createApiClientCore` sends `<origin><API_BASE_PATH><path>` through the transport and throws the status's `ApiError` subclass for an error response. `sdkClient` gives a generated operation a client that sends through the same path.
-- **Response cache.** The cache policy (`lookupResponse`, `storeResponse`, tiers, identity-scoped keys, invalidation) works on any `CacheStore` and `BodyCodec`. `createMemoryStore` is a byte-budgeted in-memory store. Compressing codecs need host APIs such as `node:zlib`, so hosts supply them.
+- **Caching and retries.** The host owns its cache and retry policy and plugs them in through `TransportCache` and `retry`. The transport calls `retry(attempt, { method, url, idempotent, signal })` once per request, after the cache lookup and credential preparation. The hook calls `attempt()` as often as its policy allows and returns the final response. Each attempt keeps the transport's timeout, body buffering, and 401 refresh, and resolves with the response, failed or not, or throws, such as `ApiTimeoutError` for the transport's own timeout. The cache store, write invalidation, `errors.rateLimited`, and `errors.timeout` apply once, to the hook's result. `@sentry/http`'s `fetchWithRetry` fits it as is. The client gives them Sentry's rules: `classifyUrl` and `FALLBACK_TTL_MS` are the fallback TTL tiers for responses without freshness headers, `computeInvalidationPrefixes` lists the cached URL prefixes a write makes stale, `parseRetryDelayMs` reads the wait from `Retry-After` or `X-Sentry-Rate-Limit-Reset`, and `createIdempotentOperationMatcher` matches the writes Sentry marks safe to replay.
 - **Validation.** Endpoint wrappers validate responses with any [Standard Schema](https://standardschema.dev) validator the host passes in, such as the `@sentry/api/zod` or `@sentry/api/valibot` schemas. The client depends on neither.
 - **Pagination.** `paginate` and `fetchAllPages` walk list endpoints on top of `paginateUpTo` and `consumePage`. Their cursors are Sentry cursors that also record rows already returned from a page, so a resumed walk neither repeats nor skips rows.
 
@@ -651,11 +872,45 @@ import { createApiClientCore, createApiTransport } from "@sentry/api/client";
 
 const transport = createApiTransport({
   fetch: createBrowserFetch(),
-  retry: { maxRetries: 2, baseDelayMs: 500, maxDelayMs: 5000, maxTotalDelayMs: 10000 },
 });
 const core = createApiClientCore({ transport, headers: () => ({}), logger: console });
 const projects = await core.requestJson("https://sentry.example.com", "/organizations/acme/projects/");
 ```
+
+## Versions and upgrades
+
+The package follows [semver](https://semver.org) and releases from getsentry/sentry as `api@<version>` tags. Each release's notes are in [CHANGELOG.md](./CHANGELOG.md) and on its [GitHub release](https://github.com/getsentry/sentry/releases).
+
+- A merged change to Sentry's API spec releases a minor version automatically. Minor releases add operations, parameters and fields. They can also change a type to match what the API already returns.
+- A change to the package itself releases the bump its commits call for: a feature is a minor and a fix is a patch. Release a breaking change by hand, as a major, with the Release workflow.
+- Removing or renaming an export, including a generated operation, is a breaking change and waits for a major release.
+
+### Upgrading
+
+Within a major version, upgrading keeps your calls working. Rerun your typecheck anyway: since the types follow the API, a type that now matches the server can surface a mismatch in your code. For a new major, read the CHANGELOG's Breaking Changes for every major in between.
+
+Release candidates, when there are any, publish under the `next` tag: `npm install @sentry/api@next`. See [Release candidates](#release-candidates).
+
+### Deprecations
+
+When Sentry deprecates an API endpoint (`deprecated=True` in its `extend_schema`), the endpoint keeps working. Its operation function and client method get a `@deprecated` tag, so editors strike through the calls, and it has `deprecated: true` in `@sentry/api/operations` and `@sentry/api/docs`. To list the deprecated operations:
+
+```ts
+import { operations } from "@sentry/api/operations";
+
+const deprecated = operations.filter(operation => operation.deprecated).map(operation => operation.functionName);
+```
+
+Deprecate a package export with a `@deprecated` tag that says what to use instead. Deprecated operations and exports stay until the next major release.
+
+### Release candidates
+
+To ship a risky change, such as a new major version, as a release candidate first:
+
+1. Run getsentry/sentry's [Release workflow](https://github.com/getsentry/sentry/actions/workflows/release.yml) with workspace `static/packages/api` and an exact prerelease version, such as `3.0.0-rc.0`.
+2. It publishes to npm under the `next` tag, so `latest` stays on the last stable release, and the GitHub release is marked as a prerelease.
+3. While a prerelease is the latest `api@` release, merged spec changes don't release automatically. Cut the next candidate, such as `3.0.0-rc.1`, the same way.
+4. To release the stable version, run the workflow with it, such as `3.0.0`. Automatic releases resume after that.
 
 ## Spec files
 
@@ -680,6 +935,17 @@ pnpm --filter @sentry/api run test:vitest
 ```
 
 Tests import the generated `src/`, `dist/` and `spec/` output, so build before testing. The script is `test:vitest`, not `test`, because the repository's `test-ci` and `test-all` pass Jest options to every workspace's `test` script, and these tests need the spec build.
+
+Every `ts` example in this README is typechecked against the packed package by `test/readme.test.ts`, each as its own module. When an example uses a value it doesn't define, such as `sentry` or `options`, declare it in that test's `context`.
+
+To check the packed package the way an outside project uses it, pack it and run `test/consumers/check.mjs` with each runtime to check. CI runs it on Node.js 22 and Bun. It installs the tarball into fresh projects from the npm registry, with no optional peers and then with each validator peer:
+
+```sh
+pnpm --filter @sentry/api pack --out /tmp/sentry-api.tgz
+node static/packages/api/test/consumers/check.mjs /tmp/sentry-api.tgz
+```
+
+CI also runs `test/consumers/exports.mjs` on the same tarball. It fails when an entry point or export of the latest `@sentry/api` on npm is gone, since that breaks code written against the release. A renamed operation counts as a removed one. A breaking change, marked `type(scope)!:` in the PR title or a `BREAKING CHANGE:` footer, releases as a major, so the check lists its removals without failing.
 
 ## License
 

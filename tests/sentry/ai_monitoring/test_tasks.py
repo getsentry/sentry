@@ -2,7 +2,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 from unittest.mock import MagicMock, patch
 
-import orjson
+import meteorjson as orjson
 import pytest
 from django.db import IntegrityError, router, transaction
 from django.db.models.query import QuerySet
@@ -448,7 +448,6 @@ class SpawnConversationTitleGenerationTest(TestCase):
 
     @override_settings(
         SEER_API_SHARED_SECRET="viewer-context-test-secret",
-        SENTRY_VIEWER_CONTEXT_ENABLED=True,
     )
     @patch("sentry.seer.signed_seer_api.seer_autofix_default_connection_pool.urlopen")
     @patch(DELAY)

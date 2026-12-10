@@ -10,10 +10,7 @@ import type {Release} from 'sentry/types/release';
 import type {User} from 'sentry/types/user';
 import {uniqueId} from 'sentry/utils/guid';
 
-type Props = {
-  release: Release;
-  withHeading: boolean;
-};
+type Props = {release: Release; withHeading: boolean};
 
 export function ReleaseCardCommits({release, withHeading}: Props) {
   const commitCount = release.commitCount || 0;
@@ -23,11 +20,7 @@ export function ReleaseCardCommits({release, withHeading}: Props) {
     () =>
       release.authors.map<Actor | User>(author =>
         // Add a unique id if missing
-        ({
-          ...author,
-          type: 'user',
-          id: 'id' in author ? author.id : uniqueId(),
-        })
+        ({...author, type: 'user', id: 'id' in author ? author.id : uniqueId()})
       ),
     [release.authors]
   );
@@ -45,7 +38,7 @@ export function ReleaseCardCommits({release, withHeading}: Props) {
   return (
     <Flex className="release-stats" align="center">
       {withHeading && <ReleaseSummaryHeading>{releaseSummary}</ReleaseSummaryHeading>}
-      <AvatarList users={authors} avatarSize={25} typeAvatars="authors" />
+      <AvatarList users={authors} avatarSize={25} />
     </Flex>
   );
 }
@@ -53,7 +46,7 @@ export function ReleaseCardCommits({release, withHeading}: Props) {
 const ReleaseSummaryHeading = styled('div')`
   color: ${p => p.theme.tokens.content.secondary};
   font-size: ${p => p.theme.font.size.sm};
-  line-height: 1.2;
+  line-height: ${p => p.theme.font.lineHeight.default};
   font-weight: ${p => p.theme.font.weight.sans.medium};
   text-transform: uppercase;
   margin-bottom: ${p => p.theme.space.xs};

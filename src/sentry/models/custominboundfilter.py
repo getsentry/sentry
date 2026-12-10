@@ -6,6 +6,7 @@ from django.db import models
 
 from sentry.backup.scopes import RelocationScope
 from sentry.db.models import DefaultFieldsModel, FlexibleForeignKey, cell_silo_model, sane_repr
+from sentry.db.models.fields.hybrid_cloud_foreign_key import HybridCloudForeignKey
 
 
 class ConditionType(StrEnum):
@@ -17,6 +18,8 @@ class ConditionType(StrEnum):
     ENVIRONMENT = "environment"
     IP_ADDRESS = "ip_address"
     GEO_COUNTRY_CODE = "geo_country_code"
+    BROWSER_NAME = "browser_name"
+    BROWSER_VERSION = "browser_version"
 
 
 class ConditionOperator(StrEnum):
@@ -26,8 +29,8 @@ class ConditionOperator(StrEnum):
     value literally and match a field that equals, starts with, contains or ends with
     any value, or one that does none of that, case-insensitively. ``cidr`` matches an IP
     address against each value as an address or a CIDR range, and ``not_cidr`` matches
-    one that no value covers. The ordered operators compare one value as a release
-    version.
+    one that no value covers. The ordered operators compare one value as either a release or browser
+    version (depending on which one(s) were selected).
 
     A stored condition without an operator holds raw values, as with ``glob`` or ``cidr``:
     a row written before operators existed.
@@ -116,6 +119,10 @@ class CustomInboundFilter(DefaultFieldsModel):
         choices=[(legacy_filter, legacy_filter) for legacy_filter in LegacyFilter],
         null=True,
     )
+    notes = models.TextField(max_length=1500, null=True, blank=True)
+    # The user who last saved the filter. Null on rows not saved since this column was
+    # added, and once the editor's user is deleted.
+    updated_by_id = HybridCloudForeignKey("sentry.User", null=True, on_delete="SET_NULL")
 
     class Meta:
         app_label = "sentry"
@@ -124,7 +131,7 @@ class CustomInboundFilter(DefaultFieldsModel):
             models.UniqueConstraint(
                 fields=["project", "legacy_filter"],
                 name="sentry_custominboundfilter_legacy_filter_per_project",
-            )
+            ),
         ]
 
     __repr__ = sane_repr("project_id", "name")

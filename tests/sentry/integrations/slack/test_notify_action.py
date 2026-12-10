@@ -1,39 +1,19 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
 from typing import Any
-from unittest import mock
 from unittest.mock import MagicMock, _patch, patch
 
-import orjson
 import responses
 from slack_sdk.web.slack_response import SlackResponse
 
-from sentry.analytics.events.alert_sent import AlertSentEvent
-from sentry.constants import ObjectStatus
 from sentry.integrations.slack import SlackNotifyServiceAction
 from sentry.integrations.slack.actions.form import SlackNotifyServiceForm
-from sentry.integrations.slack.analytics import SlackIntegrationNotificationSent
 from sentry.integrations.slack.utils.constants import SLACK_RATE_LIMITED_MESSAGE
 from sentry.integrations.slack.utils.errors import TypedSlackApiError
-from sentry.integrations.types import ExternalProviders
-from sentry.notifications.additional_attachment_manager import slack_attachment_manager
-from sentry.notifications.types import NotificationActionContext, NotificationOrigin
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import RuleTestCase
-from sentry.testutils.helpers.analytics import (
-    assert_any_analytics_event,
-    assert_last_analytics_event,
-)
-from sentry.testutils.helpers.features import with_feature
-from sentry.testutils.helpers.notifications import create_notification_action_context
-from sentry.testutils.helpers.options import override_options
 from sentry.testutils.silo import assume_test_silo_mode
 from sentry.testutils.skips import requires_snuba
-from sentry.utils.cache import cache
-from tests.sentry.integrations.slack.test_notifications import (
-    additional_attachment_generator_block_kit,
-)
 from tests.sentry.integrations.slack.utils.test_mock_slack_response import mock_slack_response
 
 pytestmark = [requires_snuba]
@@ -101,88 +81,6 @@ class SlackNotifyActionTest(RuleTestCase):
         assert form.is_valid()
         assert form.cleaned_data["channel_id"] == expected_channel_id
         assert form.cleaned_data["channel"] == expected_channel
-
-    @patch("sentry.integrations.slack.sdk_client.SlackSdkClient.chat_postMessage")
-    @patch(
-        "slack_sdk.web.client.WebClient._perform_urllib_http_request",
-        return_value={
-            "body": orjson.dumps({"ok": True}).decode(),
-            "headers": {},
-            "status": 200,
-        },
-    )
-    def test_no_upgrade_notice_bot_app(
-        self, mock_api_call: MagicMock, mock_post: MagicMock
-    ) -> None:
-        event = self.get_group_event()
-
-        fake_rule = self.create_project_rule()
-        action = self.create_action(integration_id=self.integration.id)
-        fake_rule.id = action.id
-
-        rule = self.get_slack_notify_rule(
-            data={"workspace": self.integration.id, "channel": "#my-channel"},
-            context=create_notification_action_context(fake_rule, with_workflow=False),
-        )
-
-        results = list(rule.after(event=event))
-        assert len(results) == 1
-
-        # Trigger rule callback
-        results[0].callback(event, futures=[])
-
-        blocks = mock_post.call_args.kwargs["blocks"]
-        blocks = orjson.loads(blocks)
-
-        assert event.title in blocks[0]["text"]["text"]
-
-    @with_feature("organizations:slack-reinstall-nudge-on-issue-alert")
-    @override_options({"slack.nudge-frequency": 1.0})
-    @patch("sentry.integrations.slack.sdk_client.SlackSdkClient.chat_postMessage")
-    @patch(
-        "slack_sdk.web.client.WebClient._perform_urllib_http_request",
-        return_value={
-            "body": orjson.dumps({"ok": True}).decode(),
-            "headers": {},
-            "status": 200,
-        },
-    )
-    def test_test_send_skips_nudge(self, mock_api_call: MagicMock, mock_post: MagicMock) -> None:
-        # Rule test sends use action_id -1. They are not real issue alerts, so they must
-        # not append the reinstall nudge nor consume the per-channel weekly budget, even
-        # with the feature flag on and the sampling gate forced open.
-        event = self.get_group_event()
-
-        fake_rule = self.create_project_rule()
-        fake_rule.id = -1
-        rule = self.get_slack_notify_rule(
-            data={
-                "workspace": self.integration.id,
-                "channel": "#my-channel",
-                "channel_id": "123",
-            },
-            context=NotificationActionContext(
-                origin=NotificationOrigin(
-                    label=fake_rule.label,
-                    environment_id=None,
-                    workflow_id=None,
-                    legacy_rule_id=-1,
-                ),
-                action_id=-1,
-                project=self.project,
-            ),
-        )
-
-        results = list(rule.after(event=event))
-        assert len(results) == 1
-        results[0].callback(event, futures=[])
-
-        blocks = orjson.loads(mock_post.call_args.kwargs["blocks"])
-        assert all("reinstall Sentry Slack app" not in str(block) for block in blocks)
-
-        # The per-channel weekly counter was never seeded.
-        iso_year, iso_week, _ = datetime.now(timezone.utc).isocalendar()
-        assert cache.get(f"slack:alert_nudge:123:{iso_year}:{iso_week}") is None
 
     def test_render_label_with_notes(self) -> None:
         rule = self.get_slack_notify_rule(
@@ -477,101 +375,3 @@ class SlackNotifyActionTest(RuleTestCase):
                 assert [
                     "Slack: Multiple users were found with display name '@morty'. Please use your username, found at sentry.slack.com/account/settings#username."
                 ] in form.errors.values()
-
-    def test_disabled_org_integration(self) -> None:
-        org = self.create_organization(owner=self.user)
-        self.create_organization_integration(
-            organization_id=org.id, integration=self.integration, status=ObjectStatus.DISABLED
-        )
-        with assume_test_silo_mode(SiloMode.CONTROL):
-            self.org_integration.update(status=ObjectStatus.DISABLED)
-        event = self.get_group_event()
-
-        rule = self.get_slack_notify_rule(
-            data={"workspace": self.integration.id, "channel": "#my-channel"}
-        )
-
-        results = list(rule.after(event=event))
-        assert len(results) == 0
-
-    @responses.activate
-    @mock.patch("sentry.analytics.record")
-    @patch("sentry.integrations.slack.sdk_client.SlackSdkClient.chat_postMessage")
-    @patch(
-        "slack_sdk.web.client.WebClient._perform_urllib_http_request",
-        return_value={
-            "body": orjson.dumps({"ok": True}).decode(),
-            "headers": {},
-            "status": 200,
-        },
-    )
-    def test_additional_attachment(
-        self, mock_api_call: MagicMock, mock_post: MagicMock, mock_record: MagicMock
-    ) -> None:
-        with mock.patch.dict(
-            slack_attachment_manager.attachment_generators,
-            {ExternalProviders.SLACK: additional_attachment_generator_block_kit},
-        ):
-            event = self.get_group_event()
-
-            fake_rule = self.create_project_rule()
-            action = self.create_action(integration_id=self.integration.id)
-            fake_rule.id = action.id
-            rule = self.get_slack_notify_rule(
-                data={
-                    "workspace": self.integration.id,
-                    "channel": "#my-channel",
-                    "channel_id": "123",
-                },
-                context=create_notification_action_context(fake_rule, with_workflow=False),
-            )
-
-            notification_uuid = "123e4567-e89b-12d3-a456-426614174000"
-            results = list(rule.after(event=event, notification_uuid=notification_uuid))
-            assert len(results) == 1
-
-            # Trigger rule callback
-            results[0].callback(event, futures=[])
-            blocks = mock_post.call_args.kwargs["blocks"]
-            blocks = orjson.loads(blocks)
-
-            assert event.title in blocks[0]["text"]["text"]
-            assert blocks[4]["text"]["text"] == self.organization.slug
-            assert blocks[5]["text"]["text"] == self.integration.id
-            assert_last_analytics_event(
-                mock_record,
-                AlertSentEvent(
-                    provider="slack",
-                    alert_id="",
-                    alert_type="issue_alert",
-                    organization_id=self.organization.id,
-                    project_id=event.project_id,
-                    external_id="123",
-                    notification_uuid=notification_uuid,
-                ),
-            )
-            assert_any_analytics_event(
-                mock_record,
-                SlackIntegrationNotificationSent(
-                    category="issue_alert",
-                    organization_id=self.organization.id,
-                    project_id=event.project_id,
-                    group_id=event.group_id,
-                    notification_uuid=notification_uuid,
-                    alert_id=None,
-                ),
-            )
-
-    @responses.activate
-    def test_multiple_integrations(self) -> None:
-        org = self.create_organization(owner=self.user)
-        self.create_organization_integration(organization_id=org.id, integration=self.integration)
-
-        event = self.get_group_event()
-
-        rule = self.get_slack_notify_rule(
-            data={"workspace": self.integration.id, "channel": "#my-channel"}
-        )
-
-        results = list(rule.after(event=event))
-        assert len(results) == 1

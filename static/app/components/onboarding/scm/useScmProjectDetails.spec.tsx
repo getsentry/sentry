@@ -11,11 +11,11 @@ import {ProjectsStore} from 'sentry/stores/projectsStore';
 import {TeamStore} from 'sentry/stores/teamStore';
 import type {OnboardingSelectedSDK} from 'sentry/types/onboarding';
 import * as analytics from 'sentry/utils/analytics';
+import {MultipleCheckboxOptions} from 'sentry/utils/integrations/messagingIntegrationTypes';
 import {
   DEFAULT_ISSUE_ALERT_OPTIONS_VALUES,
   RuleAction,
 } from 'sentry/views/projectInstall/issueAlertOptions';
-import {MultipleCheckboxOptions} from 'sentry/views/projectInstall/messagingIntegrationTypes';
 
 import {useScmProjectDetails, getSubmitTooltipText} from './useScmProjectDetails';
 
@@ -247,10 +247,7 @@ describe('useScmProjectDetails', () => {
           MultipleCheckboxOptions.EMAIL,
           MultipleCheckboxOptions.INTEGRATION,
         ]);
-        result.current.notificationProps.setChannel({
-          label: '#eng',
-          value: '#eng',
-        });
+        result.current.notificationProps.setChannel({label: '#eng', value: '#eng'});
       });
 
       act(() => {
@@ -261,9 +258,7 @@ describe('useScmProjectDetails', () => {
 
       expect(projectRequest).toHaveBeenCalledWith(
         `/teams/${organization.slug}/${adminTeam.slug}/projects/`,
-        expect.objectContaining({
-          data: expect.objectContaining({default_rules: false}),
-        })
+        expect.objectContaining({data: expect.objectContaining({default_rules: false})})
       );
       expect(workflowRequest).toHaveBeenCalledTimes(1);
       expect(workflowRequest).toHaveBeenCalledWith(

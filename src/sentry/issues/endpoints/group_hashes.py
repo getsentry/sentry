@@ -1,16 +1,18 @@
+import logging
 from collections.abc import Sequence
 from functools import partial
-from typing import Annotated, TypedDict
+from typing import Annotated, NotRequired, TypedDict
 
 from django.contrib.auth.models import AnonymousUser
 from drf_spectacular.types import OpenApiTypes
-from drf_spectacular.utils import OpenApiParameter, extend_schema
+from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
 from rest_framework.request import Request
 from rest_framework.response import Response
 
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import DEFAULT_DURATION_BUDGET, cell_silo_endpoint
+from sentry.api.helpers.creator import get_creator_reference
 from sentry.api.helpers.deprecation import deprecated
 from sentry.api.paginator import GenericOffsetPaginator
 from sentry.api.serializers import EventSerializer, SimpleEventSerializer, serialize
@@ -31,18 +33,40 @@ from sentry.apidocs.utils import inline_sentry_response_serializer
 from sentry.auth.principal import acting_user_id
 from sentry.constants import CELL_API_DEPRECATION_DATE
 from sentry.issues.endpoints.bases.group import GroupEndpoint
+from sentry.issues.grouptype import GroupCategory
+from sentry.issues.merge_conflicts import (
+    OperationReceipt,
+    check_move_conflicts,
+    check_unmerge_selection,
+    merge_conflict_checks_enabled,
+    pending_fingerprints,
+)
+from sentry.issues.merge_tracking import (
+    create_unmerge_operation,
+    uses_resumable_merge,
+    uses_resumable_unmerge,
+)
 from sentry.models.group import Group
 from sentry.models.grouphash import GroupHash
 from sentry.service_accounts.principal import ServiceAccountPrincipal
 from sentry.services import eventstore
+from sentry.tasks.run_unmerge_operation import run_unmerge_operation
 from sentry.tasks.unmerge import start_unmerge
 from sentry.users.models.user import User
 from sentry.users.services.user.model import RpcUser
 from sentry.utils import metrics
 from sentry.utils.snuba import raw_query
 
+logger = logging.getLogger(__name__)
+
 
 class GroupHashesResult(TypedDict):
+    pendingOperation: NotRequired[
+        Annotated[
+            OperationReceipt,
+            ApiDescription("Unfinished move affecting this fingerprint on this issue"),
+        ]
+    ]
     id: Annotated[str, ApiDescription("Fingerprint hash")]
     latestEvent: Annotated[
         EventSerializerResponse | SimpleEventSerializerResponse | None,
@@ -129,8 +153,15 @@ class GroupHashesEndpoint(GroupEndpoint):
             tenant_ids={"organization_id": group.project.organization_id},
         )
 
+        pending = (
+            pending_fingerprints(group.project_id, group.id)
+            if group.issue_category == GroupCategory.ERROR
+            and (uses_resumable_merge(group.project) or uses_resumable_unmerge(group.project))
+            else {}
+        )
+
         handle_results = partial(
-            self.__handle_results, group.project_id, group.id, request.user, full
+            self.__handle_results, group.project_id, group.id, request.user, full, pending
         )
 
         return self.paginate(
@@ -139,6 +170,32 @@ class GroupHashesEndpoint(GroupEndpoint):
             paginator=GenericOffsetPaginator(data_fn=data_fn),
         )
 
+    @extend_schema(
+        operation_id="unmergeOrganizationIssueHashes",
+        summary="Unmerge Hashes From an Issue",
+        parameters=[
+            GlobalParams.ORG_ID_OR_SLUG,
+            IssueParams.ISSUES_OR_GROUPS,
+            IssueParams.ISSUE_ID,
+            OpenApiParameter(
+                name="id",
+                location=OpenApiParameter.QUERY,
+                required=True,
+                many=True,
+                type=OpenApiTypes.STR,
+                description="The hashes to split off, from the `id` field of the issue's hashes. When conflict checks are enabled, every selected hash must be available on the source and at least one must remain.",
+            ),
+        ],
+        responses={
+            202: OpenApiResponse(description="The unmerge was accepted."),
+            401: RESPONSE_UNAUTHORIZED,
+            403: RESPONSE_FORBIDDEN,
+            404: RESPONSE_NOT_FOUND,
+            409: OpenApiResponse(
+                description="The requested fingerprints are unavailable. With conflict checks enabled, this also covers a conflicting operation or a selection that would leave the source issue without a fingerprint."
+            ),
+        },
+    )
     @deprecated(
         CELL_API_DEPRECATION_DATE,
         suggested_api="sentry-api-0-organization-group-group-hashes",
@@ -146,35 +203,55 @@ class GroupHashesEndpoint(GroupEndpoint):
     )
     def put(self, request: Request, group: Group) -> Response:
         """
-        Perform an unmerge by reassigning events with hash values corresponding to the given
-        grouphash ids from being part of the given group to being part of a new group.
+        Split hashes off an issue into a new issue. All hashes in one request end up in the
+        same new issue, so send one request per issue you want to create.
 
-        Note that if multiple grouphash ids are given, all their corresponding events will end up in
-        a single new group together, rather than each hash's events ending in their own new group.
+        The new issue gets a new ID and short ID. Comments, assignee and linked tickets stay
+        on the original issue. Events move to the new issue in the background, so it can look
+        empty at first.
         """
         grouphash_ids = request.GET.getlist("id")
         if not grouphash_ids:
             return Response()
 
-        grouphashes = list(
-            GroupHash.objects.filter(
-                project_id=group.project_id, group=group.id, hash__in=grouphash_ids
+        if group.issue_category == GroupCategory.ERROR and merge_conflict_checks_enabled(
+            group.project
+        ):
+            check_move_conflicts(group.project_id, [group.id], unmerge_source=group.id)
+            hashes = set(grouphash_ids)
+            check_unmerge_selection(group.project_id, group.id, hashes)
+            grouphashes = sorted(hashes)
+        else:
+            grouphashes = list(
+                GroupHash.objects.filter(
+                    project_id=group.project_id, group=group.id, hash__in=grouphash_ids
+                )
+                .exclude(state=GroupHash.State.LOCKED_IN_MIGRATION)
+                .values_list("hash", flat=True)
             )
-            .exclude(state=GroupHash.State.LOCKED_IN_MIGRATION)
-            .values_list("hash", flat=True)
-        )
-        if not grouphashes:
-            return Response({"detail": "Already being unmerged"}, status=409)
+            if not grouphashes:
+                return Response({"detail": "Already being unmerged"}, status=409)
+
+        if group.issue_category == GroupCategory.ERROR and uses_resumable_unmerge(group.project):
+            operation = create_unmerge_operation(group, grouphashes, get_creator_reference(request))
+            try:
+                run_unmerge_operation.delay(group.project_id, operation.id)
+            except Exception:
+                # Maintenance retries queued operations if dispatch fails.
+                logger.exception(
+                    "issue_unmerge.dispatch_failed",
+                    extra={"project_id": group.project_id, "operation_id": operation.id},
+                )
+        else:
+            start_unmerge.delay(
+                group.project_id, group.id, None, grouphashes, acting_user_id(request.user)
+            )
 
         metrics.incr(
             "grouping.unmerge_issues",
             sample_rate=1.0,
             # We assume that if someone's merged groups, they were all from the same platform
             tags={"platform": group.platform or "unknown", "sdk": group.sdk or "unknown"},
-        )
-
-        start_unmerge.delay(
-            group.project_id, group.id, None, grouphashes, acting_user_id(request.user)
         )
 
         return Response(status=202)
@@ -185,6 +262,7 @@ class GroupHashesEndpoint(GroupEndpoint):
         group_id: int,
         user: User | RpcUser | AnonymousUser | ServiceAccountPrincipal | None,
         full: str | bool,
+        pending: dict[str, OperationReceipt],
         results: Sequence[dict[str, str]],
     ) -> list[GroupHashesResult]:
         primary_hashes = [result["primary_hash"] for result in results]
@@ -195,12 +273,17 @@ class GroupHashesEndpoint(GroupEndpoint):
             ).select_related("_metadata")
         }
 
-        return [
+        rows = [
             self.__handle_result(
                 user, project_id, group_id, full, result, grouphashes.get(result["primary_hash"])
             )
             for result in results
         ]
+
+        for row in rows:
+            if receipt := pending.get(row["id"]):
+                row["pendingOperation"] = receipt
+        return rows
 
     def __handle_result(
         self,

@@ -52,6 +52,7 @@ export const mobile: PlatformKey[] = [
   'javascript-capacitor',
   'javascript-cordova',
   'react-native',
+  'expo',
   'unity',
   'unreal',
   // Old platforms
@@ -105,6 +106,7 @@ export const backend: PlatformKey[] = [
   'node-cloudflare-workers',
   'perl',
   'php',
+  'php-bref',
   'php-laravel',
   'php-monolog',
   'php-symfony',
@@ -146,6 +148,7 @@ export const serverless: PlatformKey[] = [
   'node-gcpfunctions',
   'node-cloudflare-pages',
   'node-cloudflare-workers',
+  'php-bref',
   'python-awslambda',
   'python-azurefunctions',
   'python-gcpfunctions',
@@ -184,35 +187,9 @@ export const gaming: PlatformKey[] = ['godot', 'native', 'unity', 'unreal', ...c
 export const sourceMaps: PlatformKey[] = [
   ...frontend,
   'react-native',
+  'expo',
   'cordova',
   'electron',
-];
-
-export const performance: PlatformKey[] = [
-  'bun',
-  'deno',
-  'javascript',
-  'javascript-ember',
-  'javascript-react',
-  'javascript-vue',
-  'php',
-  'php-laravel',
-  'python',
-  'python-django',
-  'python-flask',
-  'python-fastapi',
-  'python-starlette',
-  'python-sanic',
-  'python-celery',
-  'python-bottle',
-  'python-pylons',
-  'python-pyramid',
-  'python-tornado',
-  'python-rq',
-  'node',
-  'node-express',
-  'node-koa',
-  'node-connect',
 ];
 
 // List of platforms that have tracing custom instrumentation guide docs for its nested frameworks
@@ -381,6 +358,7 @@ export const withLoggingOnboarding = new Set<PlatformKey>([
   'node-nestjs',
   'node-pi-durable',
   'php',
+  'php-bref',
   'php-laravel',
   'php-symfony',
   'python',
@@ -408,6 +386,7 @@ export const withLoggingOnboarding = new Set<PlatformKey>([
   'python-wsgi',
   'elixir',
   'react-native',
+  'expo',
   'ruby',
   'ruby-rack',
   'ruby-rails',
@@ -437,6 +416,7 @@ export const withMetricsOnboarding = new Set<PlatformKey>([
   'dotnet-winforms',
   'dotnet-wpf',
   'react-native',
+  'expo',
   'go',
   'go-echo',
   'go-fasthttp',
@@ -484,6 +464,7 @@ export const withMetricsOnboarding = new Set<PlatformKey>([
   'node-nestjs',
   'node-pi-durable',
   'php',
+  'php-bref',
   'php-laravel',
   'php-symfony',
   'python',
@@ -587,6 +568,7 @@ export const profiling: PlatformKey[] = [
   'python-tryton',
   'python-wsgi',
   'react-native',
+  'expo',
   'ruby-rack',
   'ruby-rails',
   'ruby',
@@ -616,6 +598,7 @@ export const releaseHealth: PlatformKey[] = [
   'cordova',
   'javascript-cordova',
   'react-native',
+  'expo',
   'flutter',
   'dart-flutter',
   'bun',
@@ -646,6 +629,7 @@ export const releaseHealth: PlatformKey[] = [
   'electron',
   'javascript-electron',
   'php',
+  'php-bref',
   'php-laravel',
   'php-symfony',
   'dotnet',
@@ -733,6 +717,7 @@ export const replayMobilePlatforms: PlatformKey[] = [
   'android',
   'apple-ios',
   'react-native',
+  'expo',
   'flutter',
   // Old platforms
   'java-android',
@@ -781,6 +766,7 @@ export const replayJsLoaderInstructionsPlatformList: readonly PlatformKey[] = [
 export const feedbackNpmPlatforms: readonly PlatformKey[] = [
   'ionic',
   'react-native',
+  'expo',
   'flutter',
   ...replayFrontendPlatforms,
 ];
@@ -877,6 +863,7 @@ export const featureFlagDrawerPlatforms: readonly PlatformKey[] = [
   'dart',
   'deno',
   'react-native',
+  'expo',
 ];
 
 const javascriptMetaFrameworks: readonly PlatformKey[] = [

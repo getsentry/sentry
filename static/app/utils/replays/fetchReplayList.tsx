@@ -5,12 +5,9 @@ import type {Client} from 'sentry/api';
 import {ALL_ACCESS_PROJECTS} from 'sentry/components/pageFilters/constants';
 import type {PageFilters} from 'sentry/types/core';
 import type {Organization} from 'sentry/types/organization';
+import type {ReplayListQueryReferrer, ReplayListRecord} from 'sentry/types/replay';
 import type {EventView} from 'sentry/utils/discover/eventView';
 import type {RequestError} from 'sentry/utils/requestError/requestError';
-import type {
-  ReplayListQueryReferrer,
-  ReplayListRecord,
-} from 'sentry/views/explore/replays/types';
 
 import {mapResponseToReplayRecord} from './replayDataUtils';
 
@@ -82,17 +79,9 @@ export async function fetchReplayList({
     };
   } catch (error: any) {
     if (error.responseJSON?.detail) {
-      return {
-        fetchError: error.responseJSON.detail,
-        pageLinks: null,
-        replays: [],
-      };
+      return {fetchError: error.responseJSON.detail, pageLinks: null, replays: []};
     }
     Sentry.captureException(error);
-    return {
-      fetchError: error,
-      pageLinks: null,
-      replays: [],
-    };
+    return {fetchError: error, pageLinks: null, replays: []};
   }
 }

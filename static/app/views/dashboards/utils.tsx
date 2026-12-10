@@ -2,9 +2,7 @@ import type {Location} from 'history';
 import cloneDeep from 'lodash/cloneDeep';
 import isEqual from 'lodash/isEqual';
 import omit from 'lodash/omit';
-import trimStart from 'lodash/trimStart';
 import {parseAsJson} from 'nuqs';
-import * as qs from 'query-string';
 import {z} from 'zod';
 
 import {parseArithmetic} from 'sentry/components/arithmeticInput/parser';
@@ -36,6 +34,7 @@ import {parsePeriodToHours} from 'sentry/utils/duration/parsePeriodToHours';
 import {FieldKind} from 'sentry/utils/fields';
 import {getMeasurements} from 'sentry/utils/measurements/measurements';
 import {decodeList} from 'sentry/utils/queryString';
+import * as qs from 'sentry/utils/url/qs';
 import type {ReactRouter3Navigate} from 'sentry/utils/useNavigate';
 
 import {DEFAULT_STATS_PERIOD} from './data';
@@ -80,7 +79,7 @@ export function eventViewFromWidget(
   const {orderby} = query;
   // Need to convert orderby to aggregate alias because eventView still uses aggregate alias format
   const aggregateAliasOrderBy = orderby
-    ? `${orderby.startsWith('-') ? '-' : ''}${getAggregateAlias(trimStart(orderby, '-'))}`
+    ? `${orderby.startsWith('-') ? '-' : ''}${getAggregateAlias(orderby.replace(/^-+/, ''))}`
     : orderby;
   return EventView.fromSavedQuery({
     id: undefined,
@@ -114,10 +113,7 @@ export function getThresholdUnitSelectOptions(
   }
 
   if (dataType === 'size') {
-    return Object.values(ABYTE_UNITS).map(unit => ({
-      label: unit,
-      value: unit,
-    }));
+    return Object.values(ABYTE_UNITS).map(unit => ({label: unit, value: unit}));
   }
 
   return [];
@@ -203,8 +199,7 @@ export function getWidgetDiscoverUrl(
     organization,
     false,
     hasDatasetSelector(organization) && widget.widgetType
-      ? // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-        WIDGET_TYPE_TO_SAVED_QUERY_DATASET[widget.widgetType]
+      ? WIDGET_TYPE_TO_SAVED_QUERY_DATASET[widget.widgetType]
       : undefined
   );
 
@@ -394,9 +389,7 @@ export function hasUnsavedFilterChanges(
     end: normalizeDateTimeString(initialDashboard.end),
     utc: initialDashboard.utc,
   };
-  let currentFilters = {
-    ...getCurrentPageFilters(location),
-  } as unknown as Filters;
+  let currentFilters = {...getCurrentPageFilters(location)} as unknown as Filters;
   currentFilters = {
     ...currentFilters,
     projects: new Set(currentFilters.projects),
@@ -451,13 +444,7 @@ export function resetPageFilters(
   location: Location,
   navigate: ReactRouter3Navigate
 ) {
-  navigate(
-    {
-      ...location,
-      query: getSavedPageFilters(dashboard),
-    },
-    {replace: true}
-  );
+  navigate({...location, query: getSavedPageFilters(dashboard)}, {replace: true});
 }
 
 export function getCurrentPageFilters(

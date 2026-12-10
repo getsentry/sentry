@@ -3,7 +3,7 @@ from typing import Any
 
 import sentry_sdk
 
-from sentry import analytics, features, options
+from sentry import analytics, features
 from sentry.analytics.events.alert_sent import AlertSentEvent
 from sentry.analytics.events.base_notification_sent import BaseNotificationSent
 from sentry.constants import ISSUE_ALERTS_THREAD_DEFAULT, METRIC_ALERTS_THREAD_DEFAULT
@@ -30,7 +30,6 @@ from sentry.notifications.platform.service import NotificationService
 from sentry.notifications.platform.target import IntegrationNotificationTarget
 from sentry.notifications.platform.threading import ThreadingOptions, ThreadKey
 from sentry.notifications.platform.types import (
-    SHADOW_PROVIDERS,
     SLACK_PROVIDERS,
     NotificationData,
     NotificationProviderKey,
@@ -48,8 +47,6 @@ from sentry.utils import metrics
 from sentry.workflow_engine.types import ActionInvocation
 
 logger = logging.getLogger(__name__)
-
-ALERT_PROVIDERS_OPTION = "notifications.platform.alert-providers"
 
 CHART_PROVIDERS = frozenset(
     {
@@ -84,27 +81,6 @@ LEGACY_ISSUE_ALERT_ANALYTICS: dict[
         "msteams.notification",
     ),
 }
-
-
-def get_platform_provider(
-    invocation: ActionInvocation, source: NotificationSource
-) -> NotificationProviderKey | None:
-    """
-    Returns the provider to send this alert through the notification platform, or None to keep the
-    legacy send. Call once per invocation: the platform and legacy paths store threads separately.
-    """
-    provider = SHADOW_PROVIDERS.get(invocation.action.type)
-    if (
-        provider is None
-        or invocation.workflow_id == TEST_NOTIFICATION_ID
-        or invocation.action.id == TEST_NOTIFICATION_ID
-        or provider not in options.get(ALERT_PROVIDERS_OPTION).get(source, [])
-        or not NotificationService.has_access(
-            invocation.detector.linked_project.organization, source
-        )
-    ):
-        return None
-    return provider
 
 
 def _build_target(
@@ -165,12 +141,17 @@ def _build_target(
 def _should_thread(
     provider: NotificationProviderKey,
     organization: Organization,
+    action_id: int,
     key: str,
     default: bool,
 ) -> bool:
-    # for notifications that have threads (just slack)
-    return provider in SLACK_PROVIDERS and OrganizationOption.objects.get_value(
-        organization=organization, key=key, default=default
+    # Only Slack threads. Test notifications always start a new message.
+    return (
+        provider in SLACK_PROVIDERS
+        and action_id != TEST_NOTIFICATION_ID
+        and OrganizationOption.objects.get_value(
+            organization=organization, key=key, default=default
+        )
     )
 
 
@@ -238,7 +219,11 @@ def send_metric_alert(context: IssueNotificationContext, provider: NotificationP
 
     threading_options = None
     if _should_thread(
-        provider, organization, "sentry:metric_alerts_thread_flag", METRIC_ALERTS_THREAD_DEFAULT
+        provider,
+        organization,
+        notification_context.id,
+        "sentry:metric_alerts_thread_flag",
+        METRIC_ALERTS_THREAD_DEFAULT,
     ):
         threading_options = ThreadingOptions(
             thread_key=ThreadKey(
@@ -271,7 +256,11 @@ def send_issue_alert(invocation: ActionInvocation, provider: NotificationProvide
     # and metric issues.
     threading_options = None
     if _should_thread(
-        provider, organization, "sentry:issue_alerts_thread_flag", ISSUE_ALERTS_THREAD_DEFAULT
+        provider,
+        organization,
+        invocation.action.id,
+        "sentry:issue_alerts_thread_flag",
+        ISSUE_ALERTS_THREAD_DEFAULT,
     ):
         key_data: dict[str, Any] = {"action_id": invocation.action.id, "group_id": group.id}
         if group.issue_type.type_id in (UptimeDomainCheckFailure.type_id, MetricIssue.type_id):
@@ -324,8 +313,8 @@ def _record_legacy_issue_alert_sent(
     invocation: ActionInvocation, provider: NotificationProviderKey, channel_id: str
 ) -> None:
     """
-    Keep the legacy issue alert analytics and metric during the migration, recorded whether or not
-    the send succeeded like the legacy sends. Remove with the legacy path.
+    Keep the legacy issue alert analytics and metric, recorded whether or not the send succeeded
+    like the legacy sends, until notification tracking covers issue alerts.
     """
     provider_name, sent_event_class, metric_instance = LEGACY_ISSUE_ALERT_ANALYTICS[provider]
     group = invocation.event_data.require_group()

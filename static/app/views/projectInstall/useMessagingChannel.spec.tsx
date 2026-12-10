@@ -10,7 +10,8 @@ import {
   waitFor,
 } from 'sentry-test/reactTestingLibrary';
 
-import type {IntegrationChannel} from './messagingIntegrationTypes';
+import type {IntegrationChannel} from 'sentry/utils/integrations/messagingIntegrationTypes';
+
 import {useMessagingChannel} from './useMessagingChannel';
 
 const organization = OrganizationFixture();
@@ -44,14 +45,7 @@ function renderChannel(
   {channel, setChannel = jest.fn(), options}: RenderChannelOpts = {}
 ) {
   return renderHookWithProviders(
-    () =>
-      useMessagingChannel({
-        channel,
-        integration,
-        provider,
-        setChannel,
-        options,
-      }),
+    () => useMessagingChannel({channel, integration, provider, setChannel, options}),
     {organization}
   );
 }

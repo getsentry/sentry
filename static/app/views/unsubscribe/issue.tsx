@@ -16,10 +16,10 @@ import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {testableWindowLocation} from 'sentry/utils/testableWindowLocation';
+import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
 import {useParams} from 'sentry/utils/useParams';
-import {parseAsScalar} from 'sentry/views/explore/queryParams/parsers';
 
-function UnsubscribeIssue() {
+export default function UnsubscribeIssue() {
   const [signature] = useQueryState('_', parseAsScalar);
   const params = useParams();
   return (
@@ -42,18 +42,12 @@ interface UnsubscribeResponse {
   viewUrl: string;
 }
 
-type BodyProps = {
-  issueId: string;
-  orgSlug: string;
-  signature?: string;
-};
+type BodyProps = {issueId: string; orgSlug: string; signature?: string};
 
 function UnsubscribeBody({orgSlug, issueId, signature}: BodyProps) {
   const endpoint = getApiUrl(
     '/organizations/$organizationIdOrSlug/unsubscribe/issue/$id/',
-    {
-      path: {organizationIdOrSlug: orgSlug, id: issueId},
-    }
+    {path: {organizationIdOrSlug: orgSlug, id: issueId}}
   );
   const {isPending, isError, data} = useQuery(
     apiOptions.as<UnsubscribeResponse>()(
@@ -127,5 +121,3 @@ function UnsubscribeBody({orgSlug, issueId, signature}: BodyProps) {
     </Fragment>
   );
 }
-
-export default UnsubscribeIssue;

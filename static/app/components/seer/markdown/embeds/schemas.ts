@@ -8,15 +8,23 @@ const isoTimestampSchema = z.iso.datetime({offset: true});
 // and every consumer reads them as UTC, so the agent copies that form back.
 const pageFilterTimestampSchema = z.iso.datetime({offset: true, local: true});
 
-const chartSeriesDataSchema = z
-  .array(
-    z.object({
-      x: z.union([z.string(), z.number()]),
-      y: z.number(),
-    })
-  )
-  .min(1)
-  .max(200);
+const chartPointSchema = z.object({
+  x: z.union([z.string(), z.number()]),
+  y: z
+    .number()
+    .nullable()
+    .describe('Value at x, or null when there is no data. Never use 0 for missing data.'),
+  filled: z
+    .boolean()
+    .optional()
+    .describe('Whether a fill transformation produced this value'),
+  smoothed: z
+    .boolean()
+    .optional()
+    .describe('Whether a smoothing transformation produced this value'),
+});
+
+const chartSeriesDataSchema = z.array(chartPointSchema).min(1).max(200);
 
 const chartSeriesSchema = z.union([
   z.object({
@@ -55,11 +63,6 @@ const pageFilterFields = {
   end: pageFilterTimestampSchema.optional(),
 };
 
-/**
- * Explore surfaces (spans, logs, metrics) share a samples/aggregate mode. In
- * aggregate mode `groupBy` and `yAxes` drive the chart and table; in samples
- * mode they are ignored in favour of `fields`.
- */
 const exploreQueryFields = {
   ...pageFilterFields,
   query: z.string().default(''),
@@ -69,10 +72,30 @@ const exploreQueryFields = {
     .array(z.string())
     .optional()
     .describe('Aggregate functions to chart, e.g. "count()" or "p95(span.duration)".'),
+  transformations: z
+    .array(z.array(z.string().min(1)))
+    .optional()
+    .describe(
+      'Ordered transformations indexed by yAxes, including duplicate axes. Use [] for a raw axis. ' +
+        'Steps use events-timeseries syntax, e.g. [[], ["fill(locf)", "smooth(sma,3)"]]. ' +
+        'With no yAxes, transformations apply to the default aggregate.'
+    ),
+  interval: z
+    .string()
+    .regex(/^[1-9]\d*[smhdw]$/)
+    .optional()
+    .describe('Bucket interval shared by all axes, e.g. "5m" or "1h".'),
   sort: z.string().optional(),
   fields: z.array(z.string()).optional(),
   title: z.string().min(1).optional(),
 };
+
+const exploreQuerySchema = z
+  .object(exploreQueryFields)
+  .refine(data => (data.transformations?.length ?? 0) <= (data.yAxes?.length || 1), {
+    path: ['transformations'],
+    message: 'Each transformation array must correspond to a y-axis.',
+  });
 
 type SeerEmbedLevel = 'inline' | 'block';
 
@@ -148,16 +171,8 @@ export const SEER_EMBED_SCHEMAS = {
       'the widget titles, queries, visualizations, or values as text. ' +
       'Never use a markdown link for dashboard references.',
     level: ['inline', 'block'],
-    schema: z.object({
-      id: idString,
-      title: z.string().min(1).optional(),
-    }),
-    examples: [
-      {
-        label: 'Dashboard',
-        data: {id: '123', title: 'Application health'},
-      },
-    ],
+    schema: z.object({id: idString, title: z.string().min(1).optional()}),
+    examples: [{label: 'Dashboard', data: {id: '123', title: 'Application health'}}],
   },
   dsn: {
     description:
@@ -166,10 +181,7 @@ export const SEER_EMBED_SCHEMAS = {
     level: ['block'],
     schema: z.object({value: z.string()}),
     examples: [
-      {
-        label: 'DSN',
-        data: {value: 'https://examplePublicKey@o0.ingest.sentry.io/0'},
-      },
+      {label: 'DSN', data: {value: 'https://examplePublicKey@o0.ingest.sentry.io/0'}},
     ],
   },
   user: {
@@ -177,11 +189,7 @@ export const SEER_EMBED_SCHEMAS = {
       'Mention a Sentry user or team inline. Renders an avatar and display name. ' +
       'Use the actor type ("user" or "team") and the actor\'s ID and name.',
     level: ['inline'],
-    schema: z.object({
-      id: z.string(),
-      type: z.enum(['user', 'team']),
-      name: z.string(),
-    }),
+    schema: z.object({id: z.string(), type: z.enum(['user', 'team']), name: z.string()}),
     examples: [
       {label: 'User', data: {id: '1', type: 'user', name: 'Jane Doe'}},
       {label: 'Team', data: {id: '2', type: 'team', name: 'platform'}},
@@ -190,12 +198,12 @@ export const SEER_EMBED_SCHEMAS = {
   issue: {
     description:
       'The ONLY way to reference a Sentry issue. ' +
-      'Pass BOTH ids the issues API returns for the issue: `id` is the numeric ' +
-      'group ID (e.g. "7716642857") and `shortId` is the short ID (e.g. ' +
-      '"JAVASCRIPT-22SP"). Copy each one from the field of the same name — never ' +
-      'put the numeric ID in `shortId`, and never invent a short ID you have not ' +
-      'seen. Omit `shortId` when you genuinely do not have it; the embed reads ' +
-      'better with it, since it labels the link. ' +
+      'An issue has two ids, and each has its own field: `id` takes only the ' +
+      'numeric group ID (e.g. "7716642857") and `shortId` takes only the short ID ' +
+      '(e.g. "JAVASCRIPT-22SP"). Pass both when you have both. Copy each from the ' +
+      'field of the same name in a tool result, and never write an id you have ' +
+      'not seen there: when you have only one of them, pass that one alone and ' +
+      'omit the other. Never put one kind of id in the other field. ' +
       'Inline: renders a compact link with the short id. ' +
       'Block: renders a full interactive issue row with title, events, ' +
       'assignee, and trend graph — do NOT duplicate any of that data as text. ' +
@@ -203,20 +211,32 @@ export const SEER_EMBED_SCHEMAS = {
       'e.g. `issue:[JAVASCRIPT-22SP,JAVASCRIPT-39HX]`. ' +
       'Never use `docs` or markdown links for issue references.',
     level: ['inline', 'block'],
-    schema: z.object({
-      id: idString.describe(
-        'The issue ID exactly as the issues API returns it in `id` — normally ' +
-          'the numeric group ID (e.g. "7716642857"). A short ID is accepted here ' +
-          'when that is the only id you have.'
-      ),
+    // The agent is told to keep the two ids apart, but older conversations and
+    // Seer's investigation summaries put a short ID in `id`, or the group ID in
+    // `shortId`, and those still have to render. So the shapes are not enforced.
+    // An embed with neither id still parses, so the embed can show its own
+    // error for it instead of rendering nothing. `seerEmbedsToJsonSchemas`
+    // requires one of the two, but only Seer's `embed()` and the notebook writer
+    // check against it: tags the agent writes straight into a reply reach this
+    // reader unchecked. Loose, so a body with neither id keeps the keys it did
+    // send, and the embed's report can show how the agent named them.
+    schema: z.looseObject({
+      id: idString
+        .optional()
+        .describe(
+          'The numeric group ID, copied from the `id` field of a tool result ' +
+            '(e.g. "7716642857"). Digits only: never a short ID. Omit it when ' +
+            "no tool result has shown you this issue's group ID."
+        ),
       shortId: z
         .string()
         .min(1)
         .optional()
         .describe(
-          'The issue short ID exactly as the issues API returns it in `shortId` ' +
+          'The short ID, copied from the `shortId` field of a tool result ' +
             '(e.g. "JAVASCRIPT-22SP"): a project slug, a hyphen, and a short ' +
-            'alphanumeric suffix. Omit it rather than guessing one.'
+            'alphanumeric suffix. Never a numeric ID. Omit it when no tool ' +
+            "result has shown you this issue's short ID."
         ),
     }),
     examples: [
@@ -252,18 +272,12 @@ export const SEER_EMBED_SCHEMAS = {
       {
         label: 'Inline',
         level: 'inline',
-        data: {
-          id: '4c1f2e3d1234567890',
-          eventTimestamp: '2026-08-25T16:37:12Z',
-        },
+        data: {id: '4c1f2e3d1234567890', eventTimestamp: '2026-08-25T16:37:12Z'},
       },
       {
         label: 'Block',
         level: 'block',
-        data: {
-          id: '4c1f2e3d1234567890',
-          eventTimestamp: '2026-08-25T16:37:12Z',
-        },
+        data: {id: '4c1f2e3d1234567890', eventTimestamp: '2026-08-25T16:37:12Z'},
       },
     ],
   },
@@ -277,23 +291,20 @@ export const SEER_EMBED_SCHEMAS = {
       'and recent deploys. Do not duplicate that data as text. ' +
       'Never use a markdown link for release references.',
     level: ['inline', 'block'],
-    schema: z.object({
-      version: z.string().min(1),
-      projectId: idString.optional(),
-    }),
-    examples: [
-      {
-        label: 'Release',
-        data: {version: 'example-app@1.2.3', projectId: '1'},
-      },
-    ],
+    schema: z.object({version: z.string().min(1), projectId: idString.optional()}),
+    examples: [{label: 'Release', data: {version: 'example-app@1.2.3', projectId: '1'}}],
   },
   chart: {
     description:
       'Display numeric data as a compact Sentry-style chart. For line, area, and bar charts, ' +
       'prefer at least three points. Use x_axis "time" with ISO 8601 timestamps; ' +
       'timestamps without an offset are read as UTC. Category axes always render as bars. ' +
-      'Duration values are milliseconds, percentage values are 0-100, and byte values are raw bytes.',
+      'Duration values are milliseconds, percentage values are 0-100, and byte values are raw bytes. ' +
+      'Use y null for a bucket with no data and copy a null value as null; never write 0 for ' +
+      'missing data. A count of 0 is data, so keep it as 0. When values come from a transformed ' +
+      "time series, copy each row's filled and smoothed flags onto its point (comparisonFilled and " +
+      'comparisonSmoothed for a comparison series) so the chart tooltip can say they were derived ' +
+      'rather than observed.',
     level: ['block'],
     schema: z
       .object({
@@ -343,6 +354,28 @@ export const SEER_EMBED_SCHEMAS = {
                 {x: '2026-07-30T15:00:00Z', y: 31},
                 {x: '2026-07-30T16:00:00Z', y: 46},
                 {x: '2026-07-30T17:00:00Z', y: 38},
+              ],
+            },
+          ],
+        },
+      },
+      {
+        label: 'Gaps and filled values',
+        data: {
+          title: 'p95 latency',
+          subtitle: 'Linear fill; the latest bucket has no data yet',
+          visualization: 'line',
+          x_axis: 'time',
+          y_axis_unit: 'duration',
+          series: [
+            {
+              label: 'p95(span.duration)',
+              data: [
+                {x: '2026-07-30T12:00:00Z', y: 120},
+                {x: '2026-07-30T13:00:00Z', y: 135, filled: true},
+                {x: '2026-07-30T14:00:00Z', y: 150},
+                {x: '2026-07-30T15:00:00Z', y: 142},
+                {x: '2026-07-30T16:00:00Z', y: null},
               ],
             },
           ],
@@ -495,16 +528,8 @@ export const SEER_EMBED_SCHEMAS = {
       'Block: loads the live Monitor and renders its type-specific configuration. ' +
       'Never use a markdown link for monitor references.',
     level: ['inline', 'block'],
-    schema: z.object({
-      id: z.string().min(1),
-      name: z.string().min(1).optional(),
-    }),
-    examples: [
-      {
-        label: 'Monitor',
-        data: {id: '9931', name: 'nightly-billing-sync'},
-      },
-    ],
+    schema: z.object({id: z.string().min(1), name: z.string().min(1).optional()}),
+    examples: [{label: 'Monitor', data: {id: '9931', name: 'nightly-billing-sync'}}],
   },
   savedIssueView: {
     description:
@@ -516,10 +541,7 @@ export const SEER_EMBED_SCHEMAS = {
       'Do not duplicate the issue titles, event counts, priorities, or assignees as text. ' +
       'Never use a markdown link for issue view references.',
     level: ['inline', 'block'],
-    schema: z.object({
-      id: z.string().min(1),
-      name: z.string().min(1).optional(),
-    }),
+    schema: z.object({id: z.string().min(1), name: z.string().min(1).optional()}),
     examples: [
       {label: 'Saved issue view', data: {id: '77', name: 'Unresolved in checkout'}},
     ],
@@ -619,10 +641,7 @@ export const SEER_EMBED_SCHEMAS = {
       'do NOT duplicate any of that data as text. ' +
       'Never use a markdown link for profile references.',
     level: ['inline', 'block'],
-    schema: z.object({
-      projectSlug: z.string().min(1),
-      profileId: z.string().min(1),
-    }),
+    schema: z.object({projectSlug: z.string().min(1), profileId: z.string().min(1)}),
     examples: [
       {
         label: 'Inline',
@@ -907,7 +926,7 @@ export const SEER_EMBED_SCHEMAS = {
       'The block already lists those rows and charts them, so do NOT repeat ' +
       'them as a markdown table or restate their values as text.',
     level: ['inline', 'block'],
-    schema: z.object(exploreQueryFields),
+    schema: exploreQuerySchema,
     examples: [
       {
         label: 'Slow HTTP spans',
@@ -959,7 +978,7 @@ export const SEER_EMBED_SCHEMAS = {
       'The block already lists those rows and charts them, so do NOT repeat ' +
       'them as a markdown table or restate their values as text.',
     level: ['inline', 'block'],
-    schema: z.object(exploreQueryFields),
+    schema: exploreQuerySchema,
     examples: [
       {
         label: 'Error logs',
@@ -988,7 +1007,6 @@ export const SEER_EMBED_SCHEMAS = {
       'Block: renders the conversation transcript with its LLM call, token, cost, ' +
       'and tool totals. Do not duplicate the messages or those totals as text. ' +
       'Never use a markdown link for conversation references.',
-    featureFlag: 'organizations:gen-ai-conversations',
     level: ['inline', 'block'],
     schema: z.object({
       id: z.string().min(1),
@@ -1020,7 +1038,6 @@ export const SEER_EMBED_SCHEMAS = {
       'Inline renders a link; block renders the first five matching conversations ' +
       'with their duration, message count, errors and cost — do NOT repeat ' +
       'those rows as a markdown table or restate their values as text.',
-    featureFlag: 'organizations:gen-ai-conversations',
     level: ['inline', 'block'],
     schema: z.object({
       ...pageFilterFields,
@@ -1080,8 +1097,7 @@ export const SEER_EMBED_SCHEMAS = {
       'The block already lists those rows and charts them, so do NOT repeat ' +
       'them as a markdown table or restate their values as text.',
     level: ['inline', 'block'],
-    schema: z.object({
-      ...exploreQueryFields,
+    schema: exploreQuerySchema.safeExtend({
       name: z.string().min(1),
       type: z.string().min(1),
       unit: z.string().min(1).nullish(),
@@ -1195,6 +1211,16 @@ export function seerEmbedsToJsonSchemas(): Array<{
           },
         },
       ];
+    }
+    if (name === 'issue') {
+      // Either id alone is enough, but not neither. The reader still parses a
+      // body with neither, so older conversations render; only Seer's
+      // `embed()` and the notebook writer, which validate against this, reject it.
+      body.anyOf = [{required: ['id']}, {required: ['shortId']}];
+      // The reader is loose only so its missing-id report keeps the keys it
+      // got. With `anyOf` set, Seer prints this body to the agent as raw JSON
+      // schema, so don't tell the agent that extra keys are welcome.
+      delete body.additionalProperties;
     }
     return {
       name,

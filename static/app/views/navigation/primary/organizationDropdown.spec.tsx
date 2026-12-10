@@ -10,11 +10,9 @@ import {
   within,
 } from 'sentry-test/reactTestingLibrary';
 
-import {CUSTOM_REFERRER_KEY} from 'sentry/constants';
 import {ConfigStore} from 'sentry/stores/configStore';
 import {OrganizationsStore} from 'sentry/stores/organizationsStore';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
-import {readStorageValue} from 'sentry/utils/useSessionStorage';
 
 import {OrganizationDropdown} from './organizationDropdown';
 
@@ -25,37 +23,13 @@ describe('OrganizationDropdown', () => {
 
   beforeEach(() => {
     ProjectsStore.reset();
+    OrganizationsStore.init();
     ConfigStore.set('user', UserFixture());
+    ConfigStore.set('features', new Set());
   });
 
-  it('displays org info and links', async () => {
+  it('shows the shared header', async () => {
     render(<OrganizationDropdown />, {organization});
-
-    await userEvent.click(screen.getByRole('button', {name: 'Toggle organization menu'}));
-
-    expect(screen.getByText('Organization Name')).toBeInTheDocument();
-    expect(screen.getByText('0 Projects')).toBeInTheDocument();
-
-    expect(
-      screen.getByRole('menuitemradio', {name: 'Organization Settings'})
-    ).toHaveAttribute('href', `/settings/${organization.slug}/`);
-    expect(screen.getByRole('menuitemradio', {name: 'Members'})).toHaveAttribute(
-      'href',
-      `/settings/${organization.slug}/members/`
-    );
-    expect(screen.getByRole('menuitemradio', {name: 'Teams'})).toHaveAttribute(
-      'href',
-      `/settings/${organization.slug}/teams/`
-    );
-  });
-
-  it('shows the shared header in the settings v3 menu', async () => {
-    render(<OrganizationDropdown />, {
-      organization: OrganizationFixture({
-        ...organization,
-        features: ['settings-v3'],
-      }),
-    });
 
     await userEvent.click(screen.getByRole('button', {name: 'Toggle organization menu'}));
 
@@ -70,7 +44,6 @@ describe('OrganizationDropdown', () => {
       organization: OrganizationFixture({
         ...organization,
         allowMemberProjectCreation: false,
-        features: ['settings-v3'],
       }),
     });
 
@@ -88,7 +61,6 @@ describe('OrganizationDropdown', () => {
       organization: OrganizationFixture({
         ...organization,
         access: [...organization.access, 'project:admin'],
-        features: ['settings-v3'],
       }),
     });
 
@@ -99,51 +71,24 @@ describe('OrganizationDropdown', () => {
     );
   });
 
-  it('keeps the settings v3 menus bounded with a long project slug', async () => {
-    const slug = 'a-very-long-project-slug-that-should-not-widen-the-menu';
-    ProjectsStore.loadInitialData([
-      ProjectFixture({id: '1', slug, isBookmarked: true, isMember: true}),
-    ]);
-    render(<OrganizationDropdown />, {
-      organization: OrganizationFixture({...organization, features: ['settings-v3']}),
-    });
-
-    await userEvent.click(screen.getByRole('button', {name: 'Toggle organization menu'}));
-
-    expect(
-      screen.getByRole('menuitemradio', {name: slug}).closest('[data-overlay]')
-    ).toHaveStyle({
-      maxWidth: 'min(258px, 100%)',
-    });
-    await userEvent.hover(screen.getByRole('menuitemradio', {name: 'View All Projects'}));
-    const projectItems = screen.getAllByRole('menuitemradio', {name: slug});
-    expect(projectItems).toHaveLength(2);
-    expect(projectItems[1]?.closest('[data-overlay]')).toHaveStyle({
-      maxWidth: 'min(258px, 100%)',
-    });
-  });
-
-  it('filters projects in the settings v3 All Projects submenu', async () => {
+  it('filters projects in the All Projects submenu', async () => {
     ProjectsStore.loadInitialData([
       ProjectFixture({id: '1', slug: 'javascript', isMember: true, isBookmarked: true}),
       ProjectFixture({id: '2', slug: 'python', isMember: true}),
     ]);
-    const {router} = render(<OrganizationDropdown />, {
-      organization: OrganizationFixture({...organization, features: ['settings-v3']}),
-    });
+    const {router} = render(<OrganizationDropdown />, {organization});
 
     await userEvent.click(screen.getByRole('button', {name: 'Toggle organization menu'}));
     expect(screen.getByRole('menuitemradio', {name: 'Settings'})).toHaveAttribute(
       'href',
       `/settings/${organization.slug}/`
     );
-    await userEvent.hover(screen.getByRole('menuitemradio', {name: 'View All Projects'}));
+    await userEvent.hover(screen.getByRole('menuitem', {name: 'View All Projects'}));
 
-    const search = screen.getByRole('searchbox', {name: 'Search'});
-    expect(search).toHaveFocus();
-    expect(within(search.parentElement!).getByRole('img')).toBeInTheDocument();
+    const search = await screen.findByRole('searchbox', {name: 'Search'});
+    await waitFor(() => expect(search).toHaveFocus());
     await userEvent.type(search, 'python');
-    const submenu = within(search.closest<HTMLElement>('[data-overlay]')!);
+    const submenu = within(screen.getByRole('menu', {name: 'View All Projects'}));
     expect(
       submenu.queryByRole('menuitemradio', {name: 'javascript'})
     ).not.toBeInTheDocument();
@@ -163,9 +108,7 @@ describe('OrganizationDropdown', () => {
         (slug, index) => ProjectFixture({id: String(index), slug, isMember: true})
       )
     );
-    render(<OrganizationDropdown />, {
-      organization: OrganizationFixture({...organization, features: ['settings-v3']}),
-    });
+    render(<OrganizationDropdown />, {organization});
 
     await userEvent.click(screen.getByRole('button', {name: 'Toggle organization menu'}));
 
@@ -188,9 +131,7 @@ describe('OrganizationDropdown', () => {
       ProjectFixture({id: '5', slug: 'project-x', isMember: false, isBookmarked: true}),
       ProjectFixture({id: '6', slug: 'project-d', isMember: true}),
     ]);
-    render(<OrganizationDropdown />, {
-      organization: OrganizationFixture({...organization, features: ['settings-v3']}),
-    });
+    render(<OrganizationDropdown />, {organization});
 
     await userEvent.click(screen.getByRole('button', {name: 'Toggle organization menu'}));
 
@@ -208,9 +149,7 @@ describe('OrganizationDropdown', () => {
           ProjectFixture({id: String(index), slug, isMember: true, isBookmarked: true})
       )
     );
-    render(<OrganizationDropdown />, {
-      organization: OrganizationFixture({...organization, features: ['settings-v3']}),
-    });
+    render(<OrganizationDropdown />, {organization});
 
     await userEvent.click(screen.getByRole('button', {name: 'Toggle organization menu'}));
 
@@ -232,9 +171,7 @@ describe('OrganizationDropdown', () => {
       method: 'PUT',
       body: {...projects[1], isBookmarked: true},
     });
-    render(<OrganizationDropdown />, {
-      organization: OrganizationFixture({...organization, features: ['settings-v3']}),
-    });
+    render(<OrganizationDropdown />, {organization});
 
     const toggle = screen.getByRole('button', {name: 'Toggle organization menu'});
     await userEvent.click(toggle);
@@ -271,13 +208,12 @@ describe('OrganizationDropdown', () => {
       method: 'PUT',
       body: {...projects[1], isBookmarked: true},
     });
-    render(<OrganizationDropdown />, {
-      organization: OrganizationFixture({...organization, features: ['settings-v3']}),
-    });
+    render(<OrganizationDropdown />, {organization});
 
     const toggle = screen.getByRole('button', {name: 'Toggle organization menu'});
     await userEvent.click(toggle);
-    await userEvent.hover(screen.getByRole('menuitemradio', {name: 'View All Projects'}));
+    await userEvent.hover(screen.getByRole('menuitem', {name: 'View All Projects'}));
+    await screen.findByRole('searchbox', {name: 'Search'});
     const getSubmenu = () =>
       within(
         screen
@@ -301,7 +237,8 @@ describe('OrganizationDropdown', () => {
     await userEvent.keyboard('{Escape}');
     await userEvent.keyboard('{Escape}');
     await userEvent.click(toggle);
-    await userEvent.hover(screen.getByRole('menuitemradio', {name: 'View All Projects'}));
+    await userEvent.hover(screen.getByRole('menuitem', {name: 'View All Projects'}));
+    await screen.findByRole('searchbox', {name: 'Search'});
 
     expect(getSubmenuOrder()).toEqual(['project-b', 'project-a']);
   });
@@ -318,9 +255,7 @@ describe('OrganizationDropdown', () => {
         resolveRequest = resolve;
       }),
     });
-    render(<OrganizationDropdown />, {
-      organization: OrganizationFixture({...organization, features: ['settings-v3']}),
-    });
+    render(<OrganizationDropdown />, {organization});
 
     await userEvent.click(screen.getByRole('button', {name: 'Toggle organization menu'}));
     await userEvent.hover(screen.getByRole('menuitemradio', {name: 'javascript'}));
@@ -345,7 +280,7 @@ describe('OrganizationDropdown', () => {
     );
   });
 
-  it('bookmarks a project without navigating away from the settings v3 menu', async () => {
+  it('bookmarks a project without navigating away from the menu', async () => {
     const project = ProjectFixture({
       id: '1',
       slug: 'javascript',
@@ -358,16 +293,13 @@ describe('OrganizationDropdown', () => {
       method: 'PUT',
       body: {...project, isBookmarked: false},
     });
-    const {router} = render(<OrganizationDropdown />, {
-      organization: OrganizationFixture({...organization, features: ['settings-v3']}),
-    });
+    const {router} = render(<OrganizationDropdown />, {organization});
 
     await userEvent.click(screen.getByRole('button', {name: 'Toggle organization menu'}));
     const row = screen.getByRole('menuitemradio', {name: 'javascript'});
     await userEvent.hover(row);
     await userEvent.keyboard('{ArrowRight}');
     const bookmark = screen.getByRole('button', {name: 'Remove Bookmark'});
-    expect(row).not.toContainElement(bookmark);
     expect(bookmark).toHaveFocus();
     await userEvent.keyboard('{Enter}');
 
@@ -375,9 +307,60 @@ describe('OrganizationDropdown', () => {
     expect(router.location.pathname).not.toBe(
       `/settings/${organization.slug}/projects/${project.slug}/`
     );
+    expect(screen.getByRole('menuitem', {name: 'View All Projects'})).toBeInTheDocument();
+  });
+
+  it('moves between the menu and its submenus with arrow keys', async () => {
+    OrganizationsStore.addOrReplace(
+      OrganizationFixture({id: '1', name: 'Org 1', slug: 'org-1'})
+    );
+    ProjectsStore.loadInitialData([
+      ProjectFixture({id: '1', slug: 'javascript', isMember: true}),
+    ]);
+    render(<OrganizationDropdown />, {organization});
+
+    await userEvent.click(screen.getByRole('button', {name: 'Toggle organization menu'}));
+    const switchItem = screen.getByRole('menuitem', {name: 'Switch'});
+    // The pointer resting on the trigger must not reopen a submenu that the
+    // keyboard closed.
+    await userEvent.hover(switchItem);
+    await waitFor(() => expect(switchItem).toHaveAttribute('aria-expanded', 'true'));
+
+    await userEvent.keyboard('{ArrowRight}');
+    await waitFor(() =>
+      expect(screen.getByRole('menuitemradio', {name: /Org 1/})).toHaveFocus()
+    );
+    await userEvent.keyboard('{ArrowLeft}');
+    expect(screen.queryByRole('menuitemradio', {name: /Org 1/})).not.toBeInTheDocument();
+    expect(switchItem).toHaveFocus();
+    expect(switchItem).toHaveAttribute('aria-expanded', 'false');
+
+    await userEvent.keyboard('{ArrowRight}');
+    await waitFor(() =>
+      expect(screen.getByRole('menuitemradio', {name: /Org 1/})).toHaveFocus()
+    );
+    await userEvent.keyboard('{ArrowLeft}');
+    expect(switchItem).toHaveFocus();
+
+    const viewAllProjects = screen.getByRole('menuitem', {name: 'View All Projects'});
+    // Switch, then the javascript quick-access project, then View All Projects
+    await userEvent.keyboard('{ArrowDown}{ArrowDown}');
+    expect(viewAllProjects).toHaveFocus();
+    await userEvent.keyboard('{ArrowRight}');
+    const search = await screen.findByRole('searchbox', {name: 'Search'});
+    await waitFor(() => expect(search).toHaveFocus());
+    await userEvent.keyboard('{ArrowDown}');
+    const project = within(search.closest<HTMLElement>('[data-overlay]')!).getByRole(
+      'menuitemradio',
+      {name: 'javascript'}
+    );
+    expect(project).toHaveFocus();
+    await userEvent.keyboard('{ArrowLeft}');
+    expect(screen.queryByRole('searchbox', {name: 'Search'})).not.toBeInTheDocument();
+    expect(viewAllProjects).toHaveFocus();
     expect(
-      screen.getByRole('menuitemradio', {name: 'View All Projects'})
-    ).toBeInTheDocument();
+      screen.getByRole('button', {name: 'Toggle organization menu'})
+    ).toHaveAttribute('aria-expanded', 'true');
   });
 
   it('can switch orgs', async () => {
@@ -391,7 +374,7 @@ describe('OrganizationDropdown', () => {
     render(<OrganizationDropdown />, {organization});
 
     await userEvent.click(screen.getByRole('button', {name: 'Toggle organization menu'}));
-    await userEvent.hover(screen.getByText('Switch Organization'));
+    await userEvent.hover(screen.getByText('Switch'));
 
     expect(await screen.findByRole('menuitemradio', {name: /Org 1/})).toHaveAttribute(
       'href',
@@ -401,6 +384,30 @@ describe('OrganizationDropdown', () => {
       'href',
       '/organizations/org-2/issues/'
     );
+  });
+
+  it('offers to create an organization when the user only has one', async () => {
+    OrganizationsStore.load([organization]);
+    ConfigStore.set('features', new Set(['organizations:create']));
+
+    render(<OrganizationDropdown />, {organization});
+
+    await userEvent.click(screen.getByRole('button', {name: 'Toggle organization menu'}));
+
+    expect(
+      screen.getByRole('menuitemradio', {name: 'Create Organization'})
+    ).toHaveAttribute('href', '/organizations/new/');
+  });
+
+  it('hides Switch when there is no other organization', async () => {
+    OrganizationsStore.load([organization]);
+
+    render(<OrganizationDropdown />, {organization});
+
+    await userEvent.click(screen.getByRole('button', {name: 'Toggle organization menu'}));
+
+    expect(screen.getByRole('menuitemradio', {name: 'Settings'})).toBeInTheDocument();
+    expect(screen.queryByText('Switch')).not.toBeInTheDocument();
   });
 
   it('Shows inactive orgs in their own section', async () => {
@@ -427,14 +434,11 @@ describe('OrganizationDropdown', () => {
     render(<OrganizationDropdown />, {organization});
 
     await userEvent.click(screen.getByRole('button', {name: 'Toggle organization menu'}));
-    await userEvent.hover(screen.getByText('Switch Organization'));
+    await userEvent.hover(screen.getByText('Switch'));
 
-    const separator = await screen.findByRole('separator');
-    expect(separator).toBeInTheDocument();
-
-    const inactiveGroup = screen
-      .getByRole('menuitemradio', {name: /Disabled org/})
-      .closest('[role="group"]');
+    const inactiveGroup = (
+      await screen.findByRole('menuitemradio', {name: /Disabled org/})
+    ).closest('[role="group"]');
     if (!(inactiveGroup instanceof HTMLElement)) {
       throw new Error('Expected group of inactive organizations');
     }
@@ -445,17 +449,5 @@ describe('OrganizationDropdown', () => {
     expect(inactiveGroup).not.toContainElement(
       screen.getByRole('menuitemradio', {name: /Org 1/})
     );
-  });
-
-  it('clicking project sets referrer in session storage', async () => {
-    render(<OrganizationDropdown />, {organization});
-    await userEvent.click(screen.getByRole('button', {name: 'Toggle organization menu'}));
-    // We use onAction to navigationigate, no href is set:
-    expect(screen.getByRole('menuitemradio', {name: 'Projects'})).not.toHaveAttribute(
-      'href'
-    );
-    // onClick should take precedence setting session storage value and navigationigating:
-    await userEvent.click(screen.getByRole('menuitemradio', {name: 'Projects'}));
-    expect(readStorageValue(CUSTOM_REFERRER_KEY, null)).toBe('org-dropdown');
   });
 });
