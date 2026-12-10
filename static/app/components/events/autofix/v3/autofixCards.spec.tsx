@@ -2,7 +2,13 @@ import {QueryClientProvider} from '@tanstack/react-query';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {makeTestQueryClient} from 'sentry-test/queryClient';
-import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
+import {
+  render,
+  screen,
+  userEvent,
+  waitFor,
+  within,
+} from 'sentry-test/reactTestingLibrary';
 
 import {CodingAgentProvider, DiffLineType} from 'sentry/components/events/autofix/types';
 import type {
@@ -28,10 +34,7 @@ import {SolutionCard} from './solutionCard';
 
 jest.mock('sentry/views/seerExplorer/useSeerExplorerContext', () => {
   const actual = jest.requireActual('sentry/views/seerExplorer/useSeerExplorerContext');
-  return {
-    ...actual,
-    useSeerExplorerContext: jest.fn(actual.useSeerExplorerContext),
-  };
+  return {...actual, useSeerExplorerContext: jest.fn(actual.useSeerExplorerContext)};
 });
 
 jest.mock('sentry/views/seerExplorer/components/fileDiffViewer', () => ({
@@ -92,6 +95,33 @@ function makePrIterationBlock(
   };
 }
 
+function makeToolUseBlock(
+  id: string,
+  content: string,
+  timestamp: string,
+  metadata?: Record<string, string>
+): AutofixSection['blocks'][number] {
+  return {
+    id,
+    timestamp,
+    message: {
+      role: 'tool_use',
+      content,
+      tool_calls: [{id: `${id}-call`, function: 'telemetry_live_search', args: '{}'}],
+      metadata,
+    },
+  };
+}
+
+function makeUserBlock(
+  id: string,
+  content: string,
+  timestamp: string,
+  metadata?: Record<string, string>
+): AutofixSection['blocks'][number] {
+  return {id, timestamp, message: {role: 'user', content, metadata}};
+}
+
 function makePatch(repoName: string, path: string): ExplorerFilePatch {
   return {
     repo_name: repoName,
@@ -150,19 +180,11 @@ const mockAutofixWithRunState: ReturnType<typeof useExplorerAutofix> = {
 };
 
 function makeRootCauseArtifact(data: RootCauseArtifact | null) {
-  return {
-    key: 'root-cause',
-    reason: 'Found root cause',
-    data,
-  };
+  return {key: 'root-cause', reason: 'Found root cause', data};
 }
 
 function makeSolutionArtifact(data: SolutionArtifact | null) {
-  return {
-    key: 'solution',
-    reason: 'Found solution',
-    data,
-  };
+  return {key: 'solution', reason: 'Found solution', data};
 }
 
 describe('ArtifactCard', () => {
@@ -187,10 +209,9 @@ describe('ArtifactCard', () => {
     );
 
     beforeEach(() => {
-      jest.mocked(useSeerExplorerContext).mockImplementation(() => ({
-        ...actualUseSeerExplorerContext(),
-        openChatPrompt,
-      }));
+      jest
+        .mocked(useSeerExplorerContext)
+        .mockImplementation(() => ({...actualUseSeerExplorerContext(), openChatPrompt}));
     });
 
     afterEach(() => {
@@ -341,6 +362,57 @@ describe('ArtifactCard', () => {
       expect(screen.queryByText('Thinking...')).not.toBeInTheDocument();
     });
 
+    it("ends a response at the user's message while a single run's root cause is still running", () => {
+      render(
+        <RootCauseCard
+          autofix={{
+            ...mockAutofix,
+            runState: {
+              run_id: 123,
+              blocks: [],
+              status: 'processing',
+              updated_at: '2026-01-01T00:00:00Z',
+              feature_id: 'autofix_single_run',
+            },
+          }}
+          groupId="1"
+          section={makeSection(
+            'root_cause',
+            'processing',
+            [],
+            [
+              makeToolUseBlock(
+                'block-1',
+                'Reading the cache module.',
+                '2026-01-01T00:00:00Z',
+                {step: 'single_run'}
+              ),
+              makeUserBlock(
+                'user-1',
+                'Also check the retry path.',
+                '2026-01-01T00:00:05Z',
+                {step: 'single_run'}
+              ),
+              {
+                ...makeToolUseBlock(
+                  'block-2',
+                  'Reading the retry module.',
+                  '2026-01-01T00:00:10Z'
+                ),
+                loading: true,
+              },
+            ]
+          )}
+        />
+      );
+
+      expect(screen.getByText('5.0s')).toBeInTheDocument();
+      // Only the replied-to response collapses to its summary.
+      expect(
+        screen.getAllByRole('button', {name: /See thinking and tool calls/})
+      ).toHaveLength(1);
+    });
+
     it('starts a new single run from Re-run', async () => {
       const startStepMock = jest.fn().mockResolvedValue({runId: 777, isSingleRun: true});
       render(
@@ -368,7 +440,7 @@ describe('ArtifactCard', () => {
 
     it('holds Re-run disabled when the org cannot afford a new single run', async () => {
       const creditsOrganization = OrganizationFixture({
-        features: ['seer-credit-checks', 'token-billed-seer-enabled'],
+        features: ['token-billed-seer-enabled'],
       });
       MockApiClient.addMockResponse({
         url: `/organizations/${creditsOrganization.slug}/seer/credit-check/`,
@@ -485,28 +557,6 @@ describe('ArtifactCard', () => {
       expect(screen.getByText('Reproduction Steps')).toBeInTheDocument();
       expect(screen.getByText('Open the page')).toBeInTheDocument();
       expect(screen.getByText('Click button')).toBeInTheDocument();
-    });
-
-    it('shows why a single run stopped instead of the failure text', () => {
-      const stop = {
-        key: 'stop',
-        reason: 'stop',
-        data: {reason: 'R', suggestion: 'N'},
-      };
-
-      render(
-        <RootCauseCard
-          autofix={mockAutofix}
-          groupId="1"
-          section={makeSection('root_cause', 'completed', [stop])}
-        />
-      );
-
-      expect(screen.getByText('R')).toBeInTheDocument();
-      expect(screen.getByText('N')).toBeInTheDocument();
-      expect(
-        screen.queryByText(/Seer failed to generate a root cause/)
-      ).not.toBeInTheDocument();
     });
 
     it('renders card shell when artifact data is null', () => {
@@ -714,7 +764,7 @@ describe('ArtifactCard', () => {
 
     it('holds Re-run disabled when the org cannot afford a new single run', async () => {
       const creditsOrganization = OrganizationFixture({
-        features: ['seer-credit-checks', 'token-billed-seer-enabled'],
+        features: ['token-billed-seer-enabled'],
       });
       MockApiClient.addMockResponse({
         url: `/organizations/${creditsOrganization.slug}/seer/credit-check/`,
@@ -1238,7 +1288,7 @@ describe('ArtifactCard', () => {
 
     it('holds the PR feedback form disabled when the org cannot afford another iteration', async () => {
       const creditsOrganization = OrganizationFixture({
-        features: ['seer-credit-checks', 'token-billed-seer-enabled'],
+        features: ['token-billed-seer-enabled'],
       });
       const creditCheck = MockApiClient.addMockResponse({
         url: `/organizations/${creditsOrganization.slug}/seer/credit-check/`,
@@ -1353,10 +1403,7 @@ describe('ArtifactCard', () => {
         />,
         {
           initialRouterConfig: {
-            location: {
-              pathname: '/',
-              query: {seerDrawerAction: 'retry_code_changes'},
-            },
+            location: {pathname: '/', query: {seerDrawerAction: 'retry_code_changes'}},
           },
         }
       );
@@ -1405,10 +1452,7 @@ describe('ArtifactCard', () => {
           metadata: {
             step: 'pr_iteration',
             iteration_index: '0',
-            feedback: JSON.stringify({
-              text: 'ignored',
-              source: {type: 'mystery'},
-            }),
+            feedback: JSON.stringify({text: 'ignored', source: {type: 'mystery'}}),
           },
         },
       };
@@ -2355,7 +2399,7 @@ describe('ArtifactCard', () => {
   });
 
   describe('PullRequestsCard', () => {
-    it('renders PR link buttons with correct text and href', () => {
+    it('renders each PR as a link with its title, repo#number and branch', () => {
       render(
         <PullRequestsCard
           autofix={mockAutofixWithRunState}
@@ -2364,39 +2408,49 @@ describe('ArtifactCard', () => {
       );
 
       expect(screen.getByText('Pull Requests')).toBeInTheDocument();
-      const button = screen.getByRole('button', {
-        name: 'View org/repo#42',
-      });
-      expect(button).toHaveAttribute('href', 'https://github.com/org/repo/pull/42');
+      const link = screen.getByRole('link', {name: /Fix issue/});
+      expect(link).toHaveAttribute('href', 'https://github.com/org/repo/pull/42');
+      expect(within(link).getByText('org/repo#42 · fix/issue')).toBeInTheDocument();
     });
 
-    it('renders multiple PR buttons', () => {
+    it('falls back to repo#number when the PR has no title', () => {
+      render(
+        <PullRequestsCard
+          autofix={mockAutofixWithRunState}
+          section={makeSection('pull_request', 'completed', [
+            [makePR({title: null, branch_name: null})],
+          ])}
+        />
+      );
+
+      expect(screen.getByRole('link', {name: 'org/repo#42'})).toHaveAttribute(
+        'href',
+        'https://github.com/org/repo/pull/42'
+      );
+      expect(screen.getAllByText('org/repo#42')).toHaveLength(1);
+    });
+
+    it('renders one row per PR', () => {
       render(
         <PullRequestsCard
           autofix={mockAutofixWithRunState}
           section={makeSection('pull_request', 'completed', [
             [
-              makePR({
-                repo_name: 'org/repo-a',
-                pr_number: 10,
-                pr_url: 'https://pr/10',
-              }),
-              makePR({
-                repo_name: 'org/repo-b',
-                pr_number: 20,
-                pr_url: 'https://pr/20',
-              }),
+              makePR({repo_name: 'org/repo-a', pr_number: 10, pr_url: 'https://pr/10'}),
+              makePR({repo_name: 'org/repo-b', pr_number: 20, pr_url: 'https://pr/20'}),
             ],
           ])}
         />
       );
 
-      expect(
-        screen.getByRole('button', {name: 'View org/repo-a#10'})
-      ).toBeInTheDocument();
-      expect(
-        screen.getByRole('button', {name: 'View org/repo-b#20'})
-      ).toBeInTheDocument();
+      expect(screen.getByRole('link', {name: /org\/repo-a#10/})).toHaveAttribute(
+        'href',
+        'https://pr/10'
+      );
+      expect(screen.getByRole('link', {name: /org\/repo-b#20/})).toHaveAttribute(
+        'href',
+        'https://pr/20'
+      );
     });
 
     it('skips PRs with missing pr_url or pr_number', () => {
@@ -2407,20 +2461,103 @@ describe('ArtifactCard', () => {
             [
               makePR({repo_name: 'org/repo-a', pr_url: null}),
               makePR({repo_name: 'org/repo-b', pr_number: null}),
+              makePR({repo_name: 'org/valid', pr_number: 55, pr_url: 'https://pr/55'}),
+            ],
+          ])}
+        />
+      );
+
+      const links = screen.getAllByRole('link');
+      expect(links).toHaveLength(1);
+      expect(links[0]).toHaveAttribute('href', 'https://pr/55');
+    });
+
+    it('copies the PR URL from a button outside the link', async () => {
+      render(
+        <PullRequestsCard
+          autofix={mockAutofixWithRunState}
+          section={makeSection('pull_request', 'completed', [[makePR()]])}
+        />
+      );
+
+      const link = screen.getByRole('link', {name: /Fix issue/});
+      expect(within(link).queryByRole('button')).not.toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('button', {name: 'Copy PR URL'}));
+
+      expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
+        'https://github.com/org/repo/pull/42'
+      );
+    });
+
+    it('shows a creating row and an updating row with its copy button', () => {
+      render(
+        <PullRequestsCard
+          autofix={mockAutofixWithRunState}
+          section={makeSection('pull_request', 'processing', [
+            [
               makePR({
-                repo_name: 'org/valid',
-                pr_number: 55,
-                pr_url: 'https://pr/55',
+                repo_name: 'org/api',
+                pr_creation_status: 'creating',
+                pr_number: null,
+                pr_url: null,
+                title: null,
+              }),
+              makePR({repo_name: 'org/web', pr_creation_status: 'creating'}),
+            ],
+          ])}
+        />
+      );
+
+      expect(screen.getByText('Creating PR in org/api')).toBeInTheDocument();
+      expect(screen.getByText('Updating PR in org/web')).toBeInTheDocument();
+      expect(screen.getAllByRole('button', {name: 'Copy PR URL'})).toHaveLength(1);
+      expect(screen.queryByRole('link')).not.toBeInTheDocument();
+    });
+
+    it('shows the error and a retry button for a failed PR', async () => {
+      const createPR = jest.fn();
+      render(
+        <PullRequestsCard
+          autofix={{...mockAutofixWithRunState, createPR}}
+          section={makeSection('pull_request', 'completed', [
+            [
+              makePR({
+                repo_name: 'org/web',
+                pr_creation_status: 'error',
+                pr_creation_error: 'Push rejected',
+                pr_number: null,
+                pr_url: null,
               }),
             ],
           ])}
         />
       );
 
-      expect(screen.getByRole('button', {name: /View org\/valid#55/})).toHaveAttribute(
-        'href',
-        'https://pr/55'
+      expect(screen.getByText('Push rejected')).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', {name: 'Retry PR in org/web'}));
+      expect(createPR).toHaveBeenCalledWith(123, 'org/web');
+    });
+
+    it('keeps the link to an existing PR when a push to it fails', () => {
+      render(
+        <PullRequestsCard
+          autofix={mockAutofixWithRunState}
+          section={makeSection('pull_request', 'completed', [
+            [makePR({pr_creation_status: 'error', pr_creation_error: 'Push rejected'})],
+          ])}
+        />
       );
+
+      expect(screen.getByRole('link', {name: /Fix issue/})).toHaveAttribute(
+        'href',
+        'https://github.com/org/repo/pull/42'
+      );
+      expect(screen.getByText('Push rejected')).toBeInTheDocument();
+      expect(screen.getByRole('button', {name: 'Copy PR URL'})).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', {name: 'Retry PR in org/repo'})
+      ).toBeInTheDocument();
     });
 
     it('copies markdown when copy button is clicked', async () => {
@@ -2523,11 +2660,7 @@ describe('ArtifactCard', () => {
         <CodingAgentsCard
           autofix={mockAutofix}
           section={makeSection('coding_agents', 'completed', [
-            [
-              makeCodingAgent({
-                provider: CodingAgentProvider.CURSOR_BACKGROUND_AGENT,
-              }),
-            ],
+            [makeCodingAgent({provider: CodingAgentProvider.CURSOR_BACKGROUND_AGENT})],
           ])}
         />
       );
@@ -2540,11 +2673,7 @@ describe('ArtifactCard', () => {
         <CodingAgentsCard
           autofix={mockAutofix}
           section={makeSection('coding_agents', 'completed', [
-            [
-              makeCodingAgent({
-                provider: CodingAgentProvider.CLAUDE_CODE_AGENT,
-              }),
-            ],
+            [makeCodingAgent({provider: CodingAgentProvider.CLAUDE_CODE_AGENT})],
           ])}
         />
       );
@@ -2557,11 +2686,7 @@ describe('ArtifactCard', () => {
         <CodingAgentsCard
           autofix={mockAutofix}
           section={makeSection('coding_agents', 'completed', [
-            [
-              makeCodingAgent({
-                provider: CodingAgentProvider.GITHUB_COPILOT_AGENT,
-              }),
-            ],
+            [makeCodingAgent({provider: CodingAgentProvider.GITHUB_COPILOT_AGENT})],
           ])}
         />
       );
@@ -2600,11 +2725,7 @@ describe('ArtifactCard', () => {
         <CodingAgentsCard
           autofix={mockAutofix}
           section={makeSection('coding_agents', 'completed', [
-            [
-              makeCodingAgent({
-                agent_url: 'https://cursor.com/agent/1',
-              }),
-            ],
+            [makeCodingAgent({agent_url: 'https://cursor.com/agent/1'})],
           ])}
         />
       );
@@ -2645,16 +2766,8 @@ describe('ArtifactCard', () => {
           autofix={mockAutofix}
           section={makeSection('coding_agents', 'completed', [
             [
-              makeCodingAgent({
-                id: 'agent-1',
-                name: 'Agent One',
-                status: 'completed',
-              }),
-              makeCodingAgent({
-                id: 'agent-2',
-                name: 'Agent Two',
-                status: 'running',
-              }),
+              makeCodingAgent({id: 'agent-1', name: 'Agent One', status: 'completed'}),
+              makeCodingAgent({id: 'agent-2', name: 'Agent Two', status: 'running'}),
             ],
           ])}
         />
@@ -2671,11 +2784,7 @@ describe('ArtifactCard', () => {
         <CodingAgentsCard
           autofix={mockAutofix}
           section={makeSection('coding_agents', 'completed', [
-            [
-              makeCodingAgent({
-                agent_url: 'https://cursor.com/agent/1',
-              }),
-            ],
+            [makeCodingAgent({agent_url: 'https://cursor.com/agent/1'})],
           ])}
         />
       );
@@ -2704,10 +2813,8 @@ describe('ArtifactCard', () => {
 });
 
 describe('out of credits', () => {
-  const organization = OrganizationFixture({
-    features: ['seer-credit-checks', 'token-billed-seer-enabled'],
-  });
-  const retryTooltip = 'Your organization does not have enough Seer credits for this.';
+  const organization = OrganizationFixture({features: ['token-billed-seer-enabled']});
+  const retryTooltip = 'Your organization does not have enough Seer credit for this.';
 
   function mockCreditCheck(operation: string, hasEnoughCredits: boolean) {
     return MockApiClient.addMockResponse({
@@ -2768,6 +2875,9 @@ describe('out of credits', () => {
     updated_at: '2026-01-01T00:00:00Z',
   };
 
+  // Only single runs take replies inside a step.
+  const singleRunStoppedState = {...stoppedRunState, feature_id: 'autofix_single_run'};
+
   const rootCauseSection = makeOutOfCreditsSection('root_cause', [
     makeBlock('block-1', 'The cache key omits the org slug.', {step: 'root_cause'}),
     seerErrorBlock,
@@ -2796,7 +2906,7 @@ describe('out of credits', () => {
     expect(screen.getByText('The cache key omits the org slug.')).toBeInTheDocument();
     expect(
       screen.getByText(
-        'Seer stopped before finishing the root cause because your organization is out of credits.'
+        'Seer stopped before finishing the root cause because your organization does not have enough credit.'
       )
     ).toBeInTheDocument();
     expect(screen.queryByText(/This one is on us/)).not.toBeInTheDocument();
@@ -2834,6 +2944,204 @@ describe('out of credits', () => {
     });
   });
 
+  it('does not open the rethink prompt when a re-run is rejected for credits', async () => {
+    mockCreditCheck('autofix_root_cause', true);
+    const startStep = jest.fn().mockRejectedValue(new Error('402'));
+    render(
+      <RootCauseCard
+        autofix={{...mockAutofix, startStep, runState: stoppedRunState}}
+        groupId="1"
+        section={rootCauseSection}
+      />,
+      {organization}
+    );
+
+    await waitFor(() =>
+      expect(screen.getByRole('button', {name: 'Re-run'})).toHaveAttribute(
+        'aria-disabled',
+        'false'
+      )
+    );
+    await userEvent.click(screen.getByRole('button', {name: 'Re-run'}));
+
+    expect(startStep).toHaveBeenCalled();
+    expect(await screen.findByRole('button', {name: 'Re-run'})).toBeInTheDocument();
+    expect(
+      screen.queryByText('How can this root cause be improved?')
+    ).not.toBeInTheDocument();
+  });
+
+  describe("a stopped step's transcript", () => {
+    it("ends the timer at Seer's error block when a PR iteration stopped", () => {
+      mockCreditCheck('autofix_pr_iteration', false);
+      render(
+        <CodeChangesCard
+          autofix={{
+            ...mockAutofix,
+            runState: {...stoppedRunState, repo_pr_states: {'org/repo': makePR()}},
+          }}
+          groupId="1"
+          section={makeOutOfCreditsSection(
+            'code_changes',
+            [
+              makeBlock('block-1', 'Applied the fix.', {step: 'code_changes'}),
+              {
+                ...makePrIterationBlock(0, {text: 'Please add a test'}),
+                timestamp: '2026-01-01T00:00:05Z',
+              },
+              makeToolUseBlock('block-2', 'Adding the test.', '2026-01-01T00:00:10Z'),
+              {...seerErrorBlock, timestamp: '2026-01-01T00:00:15Z'},
+            ],
+            [[makePatch('org/repo', 'src/cart.py')]]
+          )}
+        />,
+        {organization}
+      );
+
+      expect(screen.getByText('5.0s')).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', {name: /See thinking and tool calls/})
+      ).toHaveAttribute('aria-expanded', 'false');
+    });
+
+    it("ends the timer at Seer's error block when the plan stopped", () => {
+      mockCreditCheck('autofix_solution', false);
+      render(
+        <SolutionCard
+          autofix={{...mockAutofix, runState: stoppedRunState}}
+          section={makeOutOfCreditsSection('solution', [
+            makeToolUseBlock(
+              'block-1',
+              'Reading the cache module.',
+              '2026-01-01T00:00:00Z',
+              {step: 'solution'}
+            ),
+            {...seerErrorBlock, timestamp: '2026-01-01T00:00:05Z'},
+          ])}
+        />,
+        {organization}
+      );
+
+      expect(screen.getByText('5.0s')).toBeInTheDocument();
+    });
+
+    it("ends the timer at the user's message when a single run's root cause stopped right after it", () => {
+      mockCreditCheck('autofix_root_cause', false);
+      render(
+        <RootCauseCard
+          autofix={{...mockAutofix, runState: singleRunStoppedState}}
+          groupId="1"
+          section={makeOutOfCreditsSection('root_cause', [
+            makeToolUseBlock(
+              'block-1',
+              'Reading the cache module.',
+              '2026-01-01T00:00:00Z',
+              {step: 'single_run'}
+            ),
+            makeUserBlock(
+              'user-1',
+              'Also check the retry path.',
+              '2026-01-01T00:00:05Z',
+              {step: 'single_run'}
+            ),
+            {...seerErrorBlock, timestamp: '2026-01-01T00:00:10Z'},
+          ])}
+        />,
+        {organization}
+      );
+
+      expect(screen.getByText('5.0s')).toBeInTheDocument();
+    });
+
+    it("ends each response at the block after it when a single run's root cause stopped", () => {
+      mockCreditCheck('autofix_root_cause', false);
+      render(
+        <RootCauseCard
+          autofix={{...mockAutofix, runState: singleRunStoppedState}}
+          groupId="1"
+          section={makeOutOfCreditsSection('root_cause', [
+            makeToolUseBlock(
+              'block-1',
+              'Reading the cache module.',
+              '2026-01-01T00:00:00Z',
+              {step: 'single_run'}
+            ),
+            makeUserBlock(
+              'user-1',
+              'Also check the retry path.',
+              '2026-01-01T00:00:05Z',
+              {step: 'single_run'}
+            ),
+            makeToolUseBlock(
+              'block-2',
+              'Searching for the cache key.',
+              '2026-01-01T00:00:10Z'
+            ),
+            makeToolUseBlock(
+              'block-3',
+              'Reading the retry module.',
+              '2026-01-01T00:00:15Z'
+            ),
+            {...seerErrorBlock, timestamp: '2026-01-01T00:00:20Z'},
+          ])}
+        />,
+        {organization}
+      );
+
+      // The earlier response ends at the user's message, the last one at Seer's error block.
+      expect(screen.getByText('5.0s')).toBeInTheDocument();
+      expect(screen.getByText('10.0s')).toBeInTheDocument();
+      for (const button of screen.getAllByRole('button', {
+        name: /See thinking and tool calls/,
+      })) {
+        expect(button).toHaveAttribute('aria-expanded', 'false');
+      }
+    });
+
+    it("ends a response at a hidden earlier error block when a single run's root cause stopped", () => {
+      mockCreditCheck('autofix_root_cause', false);
+      render(
+        <RootCauseCard
+          autofix={{...mockAutofix, runState: singleRunStoppedState}}
+          groupId="1"
+          section={makeOutOfCreditsSection('root_cause', [
+            makeToolUseBlock(
+              'block-1',
+              'Reading the cache module.',
+              '2026-01-01T00:00:00Z',
+              {step: 'single_run'}
+            ),
+            {
+              ...makeBlock('error-0', 'Sorry, I encountered an unexpected error.'),
+              timestamp: '2026-01-01T00:00:05Z',
+            },
+            makeUserBlock('user-1', 'Try again.', '2026-01-01T00:00:10Z', {
+              step: 'single_run',
+            }),
+            makeToolUseBlock(
+              'block-2',
+              'Searching for the cache key.',
+              '2026-01-01T00:00:15Z'
+            ),
+            makeToolUseBlock(
+              'block-3',
+              'Reading the retry module.',
+              '2026-01-01T00:00:20Z'
+            ),
+            {...seerErrorBlock, timestamp: '2026-01-01T00:00:25Z'},
+          ])}
+        />,
+        {organization}
+      );
+
+      expect(
+        screen.queryByText('Sorry, I encountered an unexpected error.')
+      ).not.toBeInTheDocument();
+      // The earlier response ends at its error, not at the user's message after it.
+      expect(screen.getByText('5.0s')).toBeInTheDocument();
+    });
+  });
+
   it('keeps what the plan step wrote and disables Re-run while out of credits', async () => {
     mockCreditCheck('autofix_solution', false);
     render(
@@ -2850,7 +3158,7 @@ describe('out of credits', () => {
     expect(screen.getByText('Seed the reduction with zero.')).toBeInTheDocument();
     expect(
       screen.getByText(
-        'Seer stopped before finishing the plan because your organization is out of credits.'
+        'Seer stopped before finishing the plan because your organization does not have enough credit.'
       )
     ).toBeInTheDocument();
 
@@ -2872,7 +3180,7 @@ describe('out of credits', () => {
     expect(screen.getByTestId('file-diff-viewer')).toBeInTheDocument();
     expect(
       screen.getByText(
-        'Seer stopped before finishing the code changes because your organization is out of credits.'
+        'Seer stopped before finishing the code changes because your organization does not have enough credit.'
       )
     ).toBeInTheDocument();
     expect(
@@ -2915,6 +3223,12 @@ describe('out of credits', () => {
     });
   });
 
+  // Seer adds a user block for every message it takes, starting with the
+  // request that began the run.
+  const singleRunRequest = makeUserBlock('request', 'Fix issue', '2026-01-01T00:00:00Z', {
+    step: 'single_run',
+  });
+
   it.each([
     ['RootCauseCard', RootCauseCard, rootCauseSection],
     ['CodeChangesCard', CodeChangesCard, codeChangesSection],
@@ -2928,7 +3242,11 @@ describe('out of credits', () => {
           autofix={{
             ...mockAutofix,
             startStep,
-            runState: {...stoppedRunState, feature_id: 'autofix_single_run'},
+            runState: {
+              ...stoppedRunState,
+              feature_id: 'autofix_single_run',
+              blocks: [singleRunRequest],
+            },
           }}
           groupId="1"
           section={section}
@@ -2947,7 +3265,56 @@ describe('out of credits', () => {
     }
   );
 
-  it('leaves the retry to the backend without seer-credit-checks', () => {
+  describe('a single run whose reply stopped', () => {
+    // The reply is the run's second user block.
+    const blocks = [
+      singleRunRequest,
+      makeBlock('block-1', 'Guarded the handler.', {step: 'single_run'}),
+      makeUserBlock('reply', 'Also cover an empty cart', '2026-01-01T00:00:00Z', {
+        step: 'single_run',
+      }),
+      seerErrorBlock,
+    ];
+
+    it.each([
+      [
+        'RootCauseCard',
+        RootCauseCard,
+        makeOutOfCreditsSection('root_cause', blocks),
+        'Seer stopped before finishing the root cause because your organization does not have enough credit.',
+      ],
+      [
+        'CodeChangesCard',
+        CodeChangesCard,
+        makeOutOfCreditsSection('code_changes', blocks, [
+          [makePatch('org/repo', 'src/cart.py')],
+        ]),
+        'Seer stopped before finishing the code changes because your organization does not have enough credit.',
+      ],
+    ])(
+      '%s offers no Re-run, since the chat resends the reply',
+      (_name, Card, section, message) => {
+        const creditCheck = mockCreditCheck('autofix_root_cause', true);
+        render(
+          <Card
+            autofix={{
+              ...mockAutofix,
+              runState: {...stoppedRunState, feature_id: 'autofix_single_run', blocks},
+            }}
+            groupId="1"
+            section={section}
+          />,
+          {organization}
+        );
+
+        expect(screen.getByText(message)).toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: 'Re-run'})).not.toBeInTheDocument();
+        expect(creditCheck).not.toHaveBeenCalled();
+      }
+    );
+  });
+
+  it('leaves the retry to the backend without token-billed Seer', () => {
     const creditCheck = mockCreditCheck('autofix_code_changes', false);
     render(
       <CodeChangesCard
@@ -2965,28 +3332,201 @@ describe('out of credits', () => {
     expect(creditCheck).not.toHaveBeenCalled();
   });
 
+  it('says a PR iteration stopped for credits and disables Continue without credits', async () => {
+    const creditCheck = mockCreditCheck('autofix_pr_iteration', false);
+    render(
+      <CodeChangesCard
+        autofix={{
+          ...mockAutofix,
+          runState: {...stoppedRunState, repo_pr_states: {'org/repo': makePR()}},
+        }}
+        groupId="1"
+        section={makeOutOfCreditsSection(
+          'code_changes',
+          [
+            makeBlock('block-1', 'Applied the fix.', {step: 'code_changes'}),
+            makePrIterationBlock(0, {text: 'Please add a test'}),
+            seerErrorBlock,
+          ],
+          [[makePatch('org/repo', 'src/cart.py')]]
+        )}
+      />,
+      {organization}
+    );
+
+    expect(
+      screen.getByText(
+        'Seer stopped before updating the pull request because your organization does not have enough credit.'
+      )
+    ).toBeInTheDocument();
+    // Only the iteration that stopped is replayed, not the original step.
+    expect(screen.queryByText('Applied the fix.')).not.toBeInTheDocument();
+
+    await waitFor(() => expect(creditCheck).toHaveBeenCalled());
+    await waitFor(() =>
+      expect(screen.getByRole('button', {name: 'Continue'})).toHaveAttribute(
+        'aria-disabled',
+        'true'
+      )
+    );
+  });
+
+  it('continues a PR iteration that stopped for credits once the organization can afford it', async () => {
+    mockCreditCheck('autofix_pr_iteration', true);
+    const startStep = jest.fn();
+    render(
+      <CodeChangesCard
+        autofix={{
+          ...mockAutofix,
+          startStep,
+          runState: {...stoppedRunState, repo_pr_states: {'org/repo': makePR()}},
+        }}
+        groupId="1"
+        section={makeOutOfCreditsSection('code_changes', [
+          makePrIterationBlock(0, {text: 'Please add a test'}),
+          seerErrorBlock,
+        ])}
+      />,
+      {organization}
+    );
+
+    await waitFor(() =>
+      expect(screen.getByRole('button', {name: 'Continue'})).toHaveAttribute(
+        'aria-disabled',
+        'false'
+      )
+    );
+    await userEvent.click(screen.getByRole('button', {name: 'Continue'}));
+
+    expect(
+      screen.getByText(
+        'Seer can pick up where it stopped. Anything else you want to see on your PR?'
+      )
+    ).toBeInTheDocument();
+    await userEvent.type(screen.getByRole('textbox'), 'Keep going');
+    await userEvent.click(screen.getByRole('button', {name: 'Submit'}));
+
+    expect(startStep).toHaveBeenCalledWith('pr_iteration', {
+      runId: 123,
+      userContext: 'Keep going',
+    });
+  });
+
+  it('shows only the stop line when a stopped PR iteration has queued feedback too', () => {
+    mockCreditCheck('autofix_pr_iteration', false);
+    render(
+      <CodeChangesCard
+        autofix={{
+          ...mockAutofix,
+          runState: {
+            ...stoppedRunState,
+            repo_pr_states: {'org/repo': makePR()},
+            pr_iteration_out_of_credits: {
+              unfinished_action: 'agent_turn',
+              denial_reason: null,
+            },
+            queued_feedback: [{text: 'Also log it', source: {type: 'user-ui'}}],
+          },
+        }}
+        groupId="1"
+        section={makeOutOfCreditsSection('code_changes', [
+          makePrIterationBlock(0, {text: 'Please add a test'}),
+          seerErrorBlock,
+        ])}
+      />,
+      {organization}
+    );
+
+    expect(
+      screen.getByText(
+        'Seer stopped before updating the pull request because your organization does not have enough credit.'
+      )
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Seer couldn't start on/)).not.toBeInTheDocument();
+  });
+
   it.each([
-    [false, 'true'],
-    [true, 'false'],
-  ])(
-    'says a PR iteration stopped for credits and gates its retry (enough credits: %s)',
-    async (hasEnoughCredits, ariaDisabled) => {
-      const creditCheck = mockCreditCheck('autofix_pr_iteration', hasEnoughCredits);
-      render(
-        <CodeChangesCard
-          autofix={{
-            ...mockAutofix,
-            runState: {...stoppedRunState, repo_pr_states: {'org/repo': makePR()}},
-          }}
-          groupId="1"
-          section={makeOutOfCreditsSection(
-            'code_changes',
-            [
-              makeBlock('block-1', 'Applied the fix.', {step: 'code_changes'}),
-              makePrIterationBlock(0, {text: 'Please add a test'}),
-              seerErrorBlock,
+    [
+      null,
+      "Seer couldn't start on 2 feedback items because your organization does not have enough credit. Seer continues the next time it iterates on the pull request.",
+    ],
+    [
+      'daily_cap_exceeded' as const,
+      "Seer couldn't start on 2 feedback items because your organization hit its daily usage limit. Seer continues the next time it iterates on the pull request.",
+    ],
+  ])('says queued feedback is waiting when denied for %s', (denialReason, message) => {
+    render(
+      <CodeChangesCard
+        autofix={{
+          ...mockAutofix,
+          runState: {
+            run_id: 123,
+            blocks: [],
+            status: 'completed',
+            updated_at: '2026-01-01T00:00:00Z',
+            repo_pr_states: {'org/repo': makePR()},
+            pr_iteration_out_of_credits: {
+              unfinished_action: null,
+              denial_reason: denialReason,
+            },
+            queued_feedback: [
+              {text: 'Also log it', source: {type: 'user-ui'}},
+              {text: 'And rename it', source: {type: 'user-ui'}},
             ],
-            [[makePatch('org/repo', 'src/cart.py')]]
+          },
+        }}
+        groupId="1"
+        section={makeSection(
+          'code_changes',
+          'completed',
+          [[makePatch('org/repo', 'src/cart.py')]],
+          [makePrIterationBlock(0, {text: 'Please add a test'})]
+        )}
+      />,
+      {organization}
+    );
+
+    expect(screen.getByText(message)).toBeInTheDocument();
+  });
+
+  describe('at the daily usage limit', () => {
+    const dailyCapRunState = {
+      ...stoppedRunState,
+      credit_denial_reason: 'daily_cap_exceeded' as const,
+    };
+
+    function atDailyCap(section: AutofixSection): AutofixSection {
+      return {...section, creditDenialReason: 'daily_cap_exceeded'};
+    }
+
+    it('says the root cause stopped at the daily usage limit', () => {
+      mockCreditCheck('autofix_root_cause', false);
+      render(
+        <RootCauseCard
+          autofix={{...mockAutofix, runState: dailyCapRunState}}
+          groupId="1"
+          section={atDailyCap(rootCauseSection)}
+        />,
+        {organization}
+      );
+
+      expect(
+        screen.getByText(
+          'Seer stopped before finishing the root cause because your organization hit its daily usage limit.'
+        )
+      ).toBeInTheDocument();
+    });
+
+    it('says the plan stopped at the daily usage limit', () => {
+      mockCreditCheck('autofix_solution', false);
+      render(
+        <SolutionCard
+          autofix={{...mockAutofix, runState: dailyCapRunState}}
+          section={atDailyCap(
+            makeOutOfCreditsSection('solution', [
+              makeBlock('block-1', 'Seed the reduction with zero.', {step: 'solution'}),
+              seerErrorBlock,
+            ])
           )}
         />,
         {organization}
@@ -2994,21 +3534,123 @@ describe('out of credits', () => {
 
       expect(
         screen.getByText(
-          'Seer stopped before updating the pull request because your organization is out of credits.'
+          'Seer stopped before finishing the plan because your organization hit its daily usage limit.'
         )
       ).toBeInTheDocument();
-      // Only the iteration that stopped is replayed, not the original step.
-      expect(screen.queryByText('Applied the fix.')).not.toBeInTheDocument();
+    });
 
-      await waitFor(() => expect(creditCheck).toHaveBeenCalled());
-      await waitFor(() =>
-        expect(screen.getByRole('button', {name: 'Add context & retry'})).toHaveAttribute(
-          'aria-disabled',
-          ariaDisabled
-        )
+    it('says the code changes stopped at the daily usage limit', () => {
+      mockCreditCheck('autofix_code_changes', false);
+      render(
+        <CodeChangesCard
+          autofix={{...mockAutofix, runState: dailyCapRunState}}
+          groupId="1"
+          section={atDailyCap(codeChangesSection)}
+        />,
+        {organization}
       );
-    }
-  );
+
+      expect(
+        screen.getByText(
+          'Seer stopped before finishing the code changes because your organization hit its daily usage limit.'
+        )
+      ).toBeInTheDocument();
+    });
+
+    it('says a PR iteration stopped at the daily usage limit', () => {
+      mockCreditCheck('autofix_pr_iteration', false);
+      render(
+        <CodeChangesCard
+          autofix={{
+            ...mockAutofix,
+            runState: {...dailyCapRunState, repo_pr_states: {'org/repo': makePR()}},
+          }}
+          groupId="1"
+          section={atDailyCap(
+            makeOutOfCreditsSection('code_changes', [
+              makePrIterationBlock(0, {text: 'Please add a test'}),
+              seerErrorBlock,
+            ])
+          )}
+        />,
+        {organization}
+      );
+
+      expect(
+        screen.getByText(
+          'Seer stopped before updating the pull request because your organization hit its daily usage limit.'
+        )
+      ).toBeInTheDocument();
+    });
+
+    it('says a PR failed at the daily usage limit', () => {
+      mockCreditCheck('autofix_open_pr', true);
+      render(
+        <PullRequestsCard
+          autofix={mockAutofixWithRunState}
+          section={makeSection('pull_request', 'completed', [
+            [
+              makePR({
+                repo_name: 'org/api',
+                pr_creation_status: 'error',
+                pr_creation_error_code: 'out_of_credits',
+                credit_denial_reason: 'daily_cap_exceeded',
+                pr_number: null,
+                pr_url: null,
+              }),
+            ],
+          ])}
+        />,
+        {organization}
+      );
+
+      expect(
+        screen.getByText(
+          "Seer couldn't open a pull request in org/api because your organization hit its daily usage limit."
+        )
+      ).toBeInTheDocument();
+    });
+
+    it.each([
+      [
+        'daily_cap_exceeded' as const,
+        "Seer couldn't finish 2 pull requests because your organization hit its daily usage limit.",
+      ],
+      [
+        null,
+        "Seer couldn't finish 2 pull requests because your organization does not have enough credit.",
+      ],
+    ])('says why 2 PRs failed when one was denied for %s', (denialReason, message) => {
+      mockCreditCheck('autofix_open_pr', true);
+      render(
+        <PullRequestsCard
+          autofix={mockAutofixWithRunState}
+          section={makeSection('pull_request', 'completed', [
+            [
+              makePR({
+                repo_name: 'org/api',
+                pr_creation_status: 'error',
+                pr_creation_error_code: 'out_of_credits',
+                pr_number: null,
+                pr_url: null,
+              }),
+              makePR({
+                repo_name: 'org/web',
+                pr_creation_status: 'error',
+                pr_creation_error_code: 'out_of_credits',
+                credit_denial_reason: denialReason,
+                pr_number: null,
+                pr_url: null,
+              }),
+            ],
+          ])}
+        />,
+        {organization}
+      );
+
+      expect(screen.getByText(message)).toBeInTheDocument();
+    });
+  });
 
   describe('a PR that failed for credits', () => {
     const section = makeSection('pull_request', 'completed', [
@@ -3039,7 +3681,7 @@ describe('out of credits', () => {
 
       expect(
         screen.getByText(
-          "Seer couldn't open a pull request in org/api because your organization is out of credits."
+          "Seer couldn't open a pull request in org/api because your organization does not have enough credit."
         )
       ).toBeInTheDocument();
 

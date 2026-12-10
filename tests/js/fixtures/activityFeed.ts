@@ -3,11 +3,26 @@ import {ProjectFixture} from 'sentry-fixture/project';
 import {UserFixture} from 'sentry-fixture/user';
 
 import {EventOrGroupType} from 'sentry/types/event';
-import type {Activity} from 'sentry/types/group';
-import {GroupActivityType, IssueCategory, IssueType} from 'sentry/types/group';
+import type {Activity, GroupActivityNote} from 'sentry/types/group';
+import {
+  GroupActivityType,
+  GroupStatus,
+  IssueCategory,
+  IssueType,
+  PriorityLevel,
+} from 'sentry/types/group';
 
-export function ActivityFeedFixture(params: Partial<Activity> = {}): Activity {
-  return {
+/**
+ * Generic so the conditional distributes over the Activity union.
+ * The result is:
+ * - For GroupActivityNote, everything is optional
+ * - For other Activity constituents, their 'data' and 'type' are required; everything else is optional
+ */
+type ActivityFeedFixtureParams<T extends Activity = Activity> =
+  T extends GroupActivityNote ? Partial<T> : Partial<T> & Pick<T, 'data' | 'type'>;
+
+export function ActivityFeedFixture(params: ActivityFeedFixtureParams = {}): Activity {
+  const note: GroupActivityNote = {
     commentId: params.id ?? '42',
     data: {text: 'Very interesting comment'},
     dateCreated: '2019-04-29T21:43:32.280Z',
@@ -50,11 +65,7 @@ export function ActivityFeedFixture(params: Partial<Activity> = {}): Activity {
       culprit: '/organizations/:orgId/issues/:groupId/feedback/',
       title: 'Error: user efedback',
       id: '524',
-      assignedTo: {
-        id: '1',
-        name: 'actor',
-        type: 'user',
-      },
+      assignedTo: {id: '1', name: 'actor', type: 'user'},
       issueCategory: IssueCategory.ERROR,
       issueType: IssueType.ERROR,
       participants: [],
@@ -62,11 +73,12 @@ export function ActivityFeedFixture(params: Partial<Activity> = {}): Activity {
       isUnhandled: true,
       seenBy: [],
       filtered: null,
-      // there is a nasty type issue here where "reprocessing" cannot be assigned to
-      // resolution status | "reprocessing" and "reprocessing" cannot be assigned to resolution
-      // status (fails even if I as const it).
-      // @ts-expect-error - cannot be assigned to resolution
-      status: 'reprocessing' as const,
+      status: GroupStatus.REPROCESSING,
+      statusDetails: {info: null, pendingEvents: 0},
+      priority: PriorityLevel.MEDIUM,
+      priorityLockedAt: null,
+      stats: {},
+      userReportCount: 0,
       activity: [],
       logger: 'critical',
       type: EventOrGroupType.ERROR,
@@ -91,6 +103,7 @@ export function ActivityFeedFixture(params: Partial<Activity> = {}): Activity {
       }),
     },
     id: '48',
-    ...params,
   };
+
+  return {...note, ...params};
 }

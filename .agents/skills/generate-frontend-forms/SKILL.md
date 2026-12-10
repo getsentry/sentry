@@ -52,13 +52,8 @@ const schema = z.object({
 function MyForm() {
   const form = useScrapsForm({
     ...defaultFormOptions,
-    defaultValues: {
-      email: '',
-      name: '',
-    },
-    validators: {
-      onDynamic: schema,
-    },
+    defaultValues: {email: '', name: ''},
+    validators: {onDynamic: schema},
     onSubmit: ({value, formApi}) => {
       // Handle submission
       console.log(value);
@@ -429,6 +424,8 @@ Fields accept `disabled` as a boolean or string. When a string is provided, it d
 
 ## Validation with Zod
 
+Prefer built-in Zod validators (`.min()`, `.max()`, `.email()`, `z.enum()`, etc.). Most forms do not need `.refine()` or `.superRefine()`; use them only for constraints that built-in validators cannot express, such as matching two fields. Do not duplicate required, length, format, or range checks with refinements.
+
 ### Schema Definition
 
 ```tsx
@@ -449,7 +446,7 @@ const userSchema = z.object({
 
 ### Nullable Fields with Refine
 
-When a field starts as `null` (e.g., a required select with no initial selection), use `.nullable().refine()` in the schema. This creates a difference between the schema's _input_ type (which accepts `null`) and its _output_ type (which does not). To handle this correctly:
+Use `.nullable().refine()` only when a required field must start as `null` and its submitted type must exclude `null`. Do not add it for fields with valid non-null defaults or where `null` is an accepted value. This creates a difference between the schema's _input_ type (which accepts `null`) and its _output_ type (which does not). To handle this correctly:
 
 1. Type `defaultValues` explicitly as `z.input<typeof schema>` — this allows `null` as an initial value.
 2. Call `schema.parse(value)` inside `onSubmit` to narrow from `z.input` to `z.output`, stripping the `null` before passing to your mutation.
@@ -464,10 +461,7 @@ const schema = z.object({
 });
 
 // z.input allows null for the provider field
-const defaultValues: z.input<typeof schema> = {
-  provider: null,
-  name: '',
-};
+const defaultValues: z.input<typeof schema> = {provider: null, name: ''};
 
 // z.output<typeof schema> has provider as non-null after refine
 type FormOutput = z.output<typeof schema>;
@@ -493,10 +487,7 @@ only while it is displayed; put that validator on the conditional field instead.
 
 ```tsx
 const schema = z
-  .object({
-    password: z.string(),
-    confirmPassword: z.string(),
-  })
+  .object({password: z.string(), confirmPassword: z.string()})
   .refine(data => data.password === data.confirmPassword, {
     message: 'Passwords do not match',
     path: ['confirmPassword'],
@@ -520,9 +511,7 @@ const schema = z.object({
     showBilling ? (
       <form.AppField
         name="billingEmail"
-        validators={{
-          onDynamic: z.email('Enter a valid billing email'),
-        }}
+        validators={{onDynamic: z.email('Enter a valid billing email')}}
       >
         {field => (
           <field.Layout.Stack label="Billing Email" required>
@@ -560,11 +549,7 @@ import {requestErrorToFieldErrors} from 'sentry/utils/requestError/requestErrorT
 function MyForm() {
   const mutation = useMutation({
     mutationFn: (data: {email: string; username: string}) => {
-      return fetchMutation({
-        url: '/users/',
-        method: 'POST',
-        data,
-      });
+      return fetchMutation({url: '/users/', method: 'POST', data});
     },
   });
 
@@ -636,9 +621,7 @@ import {AutoSaveForm} from '@sentry/scraps/form';
 
 import {fetchMutation} from 'sentry/utils/queryClient';
 
-const schema = z.object({
-  displayName: z.string().min(1, 'Display name is required'),
-});
+const schema = z.object({displayName: z.string().min(1, 'Display name is required')});
 
 function SettingsForm() {
   return (
@@ -648,11 +631,7 @@ function SettingsForm() {
       initialValue={user.displayName}
       mutationOptions={{
         mutationFn: data => {
-          return fetchMutation({
-            url: '/user/',
-            method: 'PUT',
-            data,
-          });
+          return fetchMutation({url: '/user/', method: 'PUT', data});
         },
         onSuccess: data => {
           // Update React Query cache
@@ -828,10 +807,7 @@ onSubmit: ({value}) =>
 </Flex>
 ```
 
-The `SubmitButton` automatically:
-
-- Disables while submission is pending
-- Triggers form validation before submit
+Keep submit buttons enabled. Do not add `disabled` props or guards based on `canSubmit`, validity, dirty state, empty values, or pending state. Submit through `<form.SubmitButton>` and let Zod validation show field errors; do not duplicate validation in button state.
 
 ---
 
@@ -855,15 +831,10 @@ const form = useScrapsForm({
 
 ```tsx
 // ❌ Don't forget defaultFormOptions
-const form = useScrapsForm({
-  defaultValues: {name: ''},
-});
+const form = useScrapsForm({defaultValues: {name: ''}});
 
 // ✅ Always spread defaultFormOptions first
-const form = useScrapsForm({
-  ...defaultFormOptions,
-  defaultValues: {name: ''},
-});
+const form = useScrapsForm({...defaultFormOptions, defaultValues: {name: ''}});
 ```
 
 ### Nullable Default Values
@@ -1066,7 +1037,8 @@ When creating a new form:
 - [ ] Use `DisplayField.Row` or `DisplayField.Stack` for display-only information; keep it out of form state
 - [ ] Choose appropriate layout (Stack or Row)
 - [ ] Narrow unknown errors to `RequestError` at the call site, convert them with `requestErrorToFieldErrors`, then call `setFieldErrors`
-- [ ] Add `<form.SubmitButton>` for submission
+- [ ] Add `<form.SubmitButton>` for submission and keep it enabled; let Zod report invalid submissions
+- [ ] Prefer built-in Zod validators; justify any `.refine()` or `.superRefine()`
 - [ ] Call `form.reset()` after successful mutation if the form stays on the page
 
 When creating auto-save fields:

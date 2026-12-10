@@ -6,11 +6,11 @@ import {IconStack} from '@sentry/icons/stack';
 import {DropdownMenu, type MenuItemProps} from '@sentry/scraps/dropdownMenu';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Pagination} from '@sentry/scraps/pagination';
+import {Table} from '@sentry/scraps/table';
 
 import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {getNextDirection} from 'sentry/components/tables/getNextSort';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t} from 'sentry/locale';
 import type {TagCollection} from 'sentry/types/group';
 import {parseCursor} from 'sentry/utils/cursor';
@@ -101,11 +101,7 @@ export function AggregatesTable({
   );
 
   const meta = useMemo(
-    () =>
-      addValidatedFieldTypesToMeta({
-        meta: result.meta ?? {},
-        validatedFieldTypes,
-      }),
+    () => addValidatedFieldTypesToMeta({meta: result.meta ?? {}, validatedFieldTypes}),
     [result.meta, validatedFieldTypes]
   );
 
@@ -129,18 +125,18 @@ export function AggregatesTable({
 
   return (
     <Fragment>
-      <SimpleTable
+      <Table
         columns={visibleFields.map(field => ({key: field, resizable: true}))}
         minimumColumnWidth={50}
         prependColumnWidths={['min-content']}
         scrollable
         header={
-          <SimpleTable.HeaderRow>
-            <SimpleTable.HeaderCell />
+          <Table.HeaderRow>
+            <Table.HeaderCell />
             {visibleAggregateFields.map((aggregateField, i) => {
               // Hide column names before alignment is determined
               if (result.isPending) {
-                return <SimpleTable.HeaderCell key={i} />;
+                return <Table.HeaderCell key={i} />;
               }
 
               const field = isGroupBy(aggregateField)
@@ -158,7 +154,7 @@ export function AggregatesTable({
               }
 
               return (
-                <SimpleTable.HeaderCell
+                <Table.HeaderCell
                   align={align}
                   columnIndex={i}
                   key={i}
@@ -166,16 +162,16 @@ export function AggregatesTable({
                   sort={direction}
                 >
                   {label}
-                </SimpleTable.HeaderCell>
+                </Table.HeaderCell>
               );
             })}
-          </SimpleTable.HeaderRow>
+          </Table.HeaderRow>
         }
       >
         {result.isPending ? (
-          <SimpleTable.Loading />
+          <Table.Loading />
         ) : result.isError ? (
-          <SimpleTable.Error message={getQueryErrorMessage(result.error)} />
+          <Table.Error message={getQueryErrorMessage(result.error)} />
         ) : result.isFetched && result.data?.length ? (
           result.data?.map((row, i) => {
             const menuItems: MenuItemProps[] = [
@@ -215,8 +211,8 @@ export function AggregatesTable({
             }
 
             return (
-              <SimpleTable.Row key={i}>
-                <SimpleTable.RowCell>
+              <Table.Row key={i}>
+                <Table.RowCell>
                   {topEvents &&
                     i < topEvents &&
                     !parseCursor(aggregateCursor)?.offset && (
@@ -239,14 +235,14 @@ export function AggregatesTable({
                       />
                     )}
                   />
-                </SimpleTable.RowCell>
+                </Table.RowCell>
                 {visibleAggregateFields.map((aggregateField, j) => {
                   const field = isGroupBy(aggregateField)
                     ? aggregateField.groupBy
                     : aggregateField.yAxis;
 
                   return (
-                    <SimpleTable.RowCell key={j}>
+                    <Table.RowCell key={j}>
                       <FieldRenderer
                         column={columns[field]}
                         data={row}
@@ -254,16 +250,16 @@ export function AggregatesTable({
                         unit={meta?.units?.[field]}
                         meta={meta}
                       />
-                    </SimpleTable.RowCell>
+                    </Table.RowCell>
                   );
                 })}
-              </SimpleTable.Row>
+              </Table.Row>
             );
           })
         ) : (
-          <SimpleTable.Empty>{t('No spans found')}</SimpleTable.Empty>
+          <Table.Empty>{t('No spans found')}</Table.Empty>
         )}
-      </SimpleTable>
+      </Table>
       <Pagination
         {...getPaginationProps(result.pageLinks)}
         onPageChange={(_cursor, delta) =>
@@ -299,7 +295,7 @@ const TopResultsIndicator = styled('div')<{color: string}>`
   left: -1px;
   width: 9px;
   height: 16px;
-  border-radius: 0 3px 3px 0;
+  border-radius: 0 ${p => p.theme.radius['2xs']} ${p => p.theme.radius['2xs']} 0;
 
   background-color: ${p => p.color};
 `;

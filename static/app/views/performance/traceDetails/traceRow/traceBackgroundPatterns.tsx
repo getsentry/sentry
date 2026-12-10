@@ -82,20 +82,19 @@ export function TraceBackgroundPatterns(props: BackgroundPatternsProps) {
         <div
           data-test-id="trace-issue-pattern"
           className="TracePatternContainer"
-          style={{
-            left: 0,
-            width: '100%',
-          }}
+          style={{left: 0, width: '100%'}}
         >
           <div className={`TracePattern ${severity}`} />
         </div>
       ) : occurrences.length > 0 ? (
         <Fragment>
           {occurrences.map((occurrence, i) => {
+            // The node's space is shifted for clock drift, but its occurrences keep their recorded
+            // timestamps, so shift them by the same offset to place them on the bar.
             const timestamp =
-              'start_timestamp' in occurrence
+              ('start_timestamp' in occurrence
                 ? occurrence.start_timestamp * 1e3
-                : occurrence.start * 1e3;
+                : occurrence.start * 1e3) + props.node.clockDriftOffsetMs;
             // Clamp the issue timestamp to the span's timestamp
             const left = props.manager.computeRelativeLeftPositionFromOrigin(
               clamp(
@@ -111,10 +110,7 @@ export function TraceBackgroundPatterns(props: BackgroundPatternsProps) {
                 key={i}
                 data-test-id="trace-issue-pattern"
                 className="TracePatternContainer"
-                style={{
-                  left: left * 100 + '%',
-                  width: (1 - left) * 100 + '%',
-                }}
+                style={{left: left * 100 + '%', width: (1 - left) * 100 + '%'}}
               >
                 <div className={`TracePattern ${severity}`} />
               </div>

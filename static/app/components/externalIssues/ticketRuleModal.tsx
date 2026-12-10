@@ -69,10 +69,7 @@ function makeIntegrationIssueConfigTicketRuleApiOptions({
   return apiOptions.as<IntegrationIssueConfig>()(
     '/organizations/$organizationIdOrSlug/integrations/$integrationId/',
     {
-      path: {
-        organizationIdOrSlug: orgSlug,
-        integrationId,
-      },
+      path: {organizationIdOrSlug: orgSlug, integrationId},
       query: {ignored: IGNORED_FIELDS, ...query},
       staleTime: Infinity,
     }
@@ -122,21 +119,15 @@ export function TicketRuleModal({
 
   const endpointString = getApiUrl(
     '/organizations/$organizationIdOrSlug/integrations/$integrationId/',
-    {
-      path: {
-        organizationIdOrSlug: organization.slug,
-        integrationId: instance.integration,
-      },
-    }
+    {path: {organizationIdOrSlug: organization.slug, integrationId: instance.integration}}
   );
 
   const initialConfigQuery = useMemo(() => {
     return (instance.dynamic_form_fields || [])
       .filter(field => field.updatesForm)
       .filter(field => Object.hasOwn(instance, field.name))
-      .reduce(
+      .reduce<Record<string, string>>(
         (accumulator, {name}) => {
-          // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
           accumulator[name] = instance[name];
           return accumulator;
         },
@@ -234,10 +225,7 @@ export function TicketRuleModal({
    */
   const cleanData = useCallback(
     (data: Record<string, unknown>) => {
-      const formData: {
-        [key: string]: any;
-        integration?: string | number;
-      } = {};
+      const formData: {[key: string]: any; integration?: string | number} = {};
       if (instance && Object.hasOwn(instance, 'integration')) {
         formData.integration = instance.integration;
       }
@@ -312,10 +300,7 @@ export function TicketRuleModal({
           field.url &&
           cachedChoices
         ) {
-          return {
-            ...field,
-            choices: mergeChoices(field.choices ?? [], cachedChoices),
-          };
+          return {...field, choices: mergeChoices(field.choices ?? [], cachedChoices)};
         }
         return field;
       }

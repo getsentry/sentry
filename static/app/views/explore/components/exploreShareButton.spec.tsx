@@ -3,8 +3,8 @@ import {LocationFixture} from 'sentry-fixture/locationFixture';
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {trackAnalytics} from 'sentry/utils/analytics';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 
 import {ExploreShareButton, getExploreShareLink} from './exploreShareButton';
 
@@ -107,9 +107,7 @@ describe('ExploreShareButton', () => {
   });
 
   it('copies a link with a frozen time range when clicked', async () => {
-    Object.assign(navigator, {
-      clipboard: {writeText: jest.fn().mockResolvedValue('')},
-    });
+    Object.assign(navigator, {clipboard: {writeText: jest.fn().mockResolvedValue('')}});
     render(<ExploreShareButton traceItemDataset={TraceItemDataset.LOGS} />, {
       initialRouterConfig,
     });

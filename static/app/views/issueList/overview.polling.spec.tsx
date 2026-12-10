@@ -11,7 +11,7 @@ import {StreamGroup} from 'sentry/components/stream/group';
 import {TagStore} from 'sentry/stores/tagStore';
 import type {Group} from 'sentry/types/group';
 
-import IssueList from './overview';
+import {IssueListOverview} from './overview';
 
 jest.mock('sentry/views/issueList/filters', () => ({
   IssueListFilters: jest.fn(() => null),
@@ -22,10 +22,7 @@ jest.mock('sentry/components/stream/group', () => ({
   LoadingStreamGroup: jest.fn(() => <tr data-test-id="loading-group" />),
 }));
 
-jest.mock('js-cookie', () => ({
-  get: jest.fn(),
-  set: jest.fn(),
-}));
+jest.mock('js-cookie', () => ({get: jest.fn(), set: jest.fn()}));
 
 const PREVIOUS_PAGE_CURSOR = '1443575731';
 // The poller sends the previous page link with its query string still encoded.
@@ -49,7 +46,7 @@ describe('IssueList -> Polling', () => {
 
   /* helpers */
   const renderComponent = async () => {
-    render(<IssueList />, {
+    render(<IssueListOverview />, {
       initialRouterConfig: {
         location: {
           pathname: '/organizations/org-slug/issues/',
@@ -101,10 +98,7 @@ describe('IssueList -> Polling', () => {
     issuesRequest = MockApiClient.addMockResponse({
       url: '/organizations/org-slug/issues/',
       body: [group],
-      headers: {
-        Link: DEFAULT_LINKS_HEADER,
-        'X-Hits': '1',
-      },
+      headers: {Link: DEFAULT_LINKS_HEADER, 'X-Hits': '1'},
     });
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/issues-stats/',
@@ -113,10 +107,7 @@ describe('IssueList -> Polling', () => {
     pollRequest = MockApiClient.addMockResponse({
       url: POLL_URL,
       body: [],
-      headers: {
-        Link: DEFAULT_LINKS_HEADER,
-        'X-Hits': '1',
-      },
+      headers: {Link: DEFAULT_LINKS_HEADER, 'X-Hits': '1'},
     });
 
     jest.mocked(StreamGroup).mockClear();
@@ -161,10 +152,7 @@ describe('IssueList -> Polling', () => {
     pollRequest = MockApiClient.addMockResponse({
       url: POLL_URL,
       body: [group2],
-      headers: {
-        Link: DEFAULT_LINKS_HEADER,
-        'X-Hits': '2',
-      },
+      headers: {Link: DEFAULT_LINKS_HEADER, 'X-Hits': '2'},
     });
 
     await renderComponent();

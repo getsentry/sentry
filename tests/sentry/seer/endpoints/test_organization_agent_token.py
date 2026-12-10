@@ -16,11 +16,13 @@ from uuid import uuid4
 import pytest
 import requests
 from django.conf import settings
+from django.core import mail
 from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.db import transaction
+from django.db import connections, transaction
 from django.http import HttpResponse
 from django.test import override_settings
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from rest_framework.response import Response
 from rest_framework.test import APIClient
@@ -31,12 +33,14 @@ from sentry.attachments.base import CachedAttachment
 from sentry.auth import access
 from sentry.auth.superuser import SESSION_KEY, Superuser, get_superuser_access_expiry
 from sentry.flags.models import PROVIDER_MAP, ActionEnum, CreatedByTypeEnum, FlagAuditLogModel
+from sentry.hybridcloud.outbox.category import OutboxCategory
 from sentry.incidents.models.alert_rule import AlertRuleDetectionType
 from sentry.incidents.utils.subscription_limits import METRIC_SUBSCRIPTION_FEATURE_FLAGS
 from sentry.issues.endpoints.group_tags import GroupTagsEndpoint
 from sentry.models.custominboundfilter import CustomInboundFilter
 from sentry.models.dashboard import DashboardRevision
 from sentry.models.eventattachment import EventAttachment
+from sentry.models.groupowner import GroupOwner, GroupOwnerType
 from sentry.models.groupshare import GroupShare
 from sentry.models.organization import Organization
 from sentry.models.organizationmember import OrganizationMember
@@ -56,6 +60,7 @@ from sentry.snuba.dataset import Dataset
 from sentry.snuba.models import SnubaQuery, SnubaQueryEventType
 from sentry.testutils.cases import APITestCase, OurLogTestCase
 from sentry.testutils.helpers.datetime import freeze_time
+from sentry.testutils.helpers.task_runner import BurstTaskRunner
 from sentry.testutils.outbox import outbox_runner
 from sentry.testutils.silo import assume_test_silo_mode
 from sentry.testutils.skips import requires_snuba
@@ -376,6 +381,7 @@ class PublicMutationEndpoint:
     method: str
     allowed_scopes: frozenset[str]
     silo_mode: SiloMode | None
+    idempotent: bool = False
 
     @property
     def test_id(self) -> str:
@@ -504,6 +510,7 @@ def _public_mutation_endpoints() -> tuple[PublicMutationEndpoint, ...]:
             method,
             frozenset(allowed_scopes),
             silo_mode,
+            idempotent=method in (view.idempotent_methods or ()),
         )
         endpoints.setdefault((path, method), endpoint)
     assert endpoints
@@ -622,6 +629,20 @@ OUTER_BOUNDARY_MUTATION_STATUSES = {
 
 AGENT_SUDO_BOUNDARY_MUTATIONS = frozenset({("TeamDetailsEndpoint", "DELETE")})
 
+_OUTBOX_TABLES = frozenset({"sentry_controloutbox", "sentry_regionoutbox"})
+# A replayed idempotent write may enqueue these: they replicate the object's current
+# state, so a second message for an unchanged row is a no-op. Audit log entries,
+# signals, and other events are not.
+REPLAY_SAFE_OUTBOX_CATEGORIES = frozenset(
+    category for category in OutboxCategory if category.name.endswith("_UPDATE")
+)
+
+# Tasks that recompute derived state from the database, so running one again after an
+# unchanged write leaves the same result.
+REPLAY_CONVERGING_TASKS = frozenset({"sentry.tasks.update_code_owners_schema"})
+
+_INSERT_TABLE = re.compile(r'^\s*INSERT INTO "?([\w.]+)"?', re.IGNORECASE)
+
 # Public rows that are also user-global: agent tokens and service accounts must never read
 # a person's account, so those credentials are denied rather than matching the oracle.
 USER_GLOBAL_ENDPOINT_NAMES = frozenset(
@@ -668,14 +689,21 @@ SERVICE_ACCOUNT_KNOWN_GAPS: dict[str, ServiceAccountGap] = {
     "TeamProjects": ServiceAccountGap.NO_TEAM_ACCESS,
 }
 
-# Rows that act on the caller as a person (saved views, stars, a personal team, a Sentry
-# App request that names the acting user, deleting a Sentry App), manage members
-# (including SCIM) or create a project, which service accounts can't do for now. A service
-# account is denied with user-required instead of matching the oracle.
+# Rows that act on the caller as a person (saved views, stars, personal inbox or team, a
+# Sentry App request that names the acting user, editing or deleting a Sentry App), manage members
+# (including SCIM), create a project or change org-wide settings, which service accounts
+# can't do for now. A service account is denied with user-required instead of matching the
+# oracle.
 SERVICE_ACCOUNT_USER_REQUIRED = frozenset(
     {
         "OrganizationDashboardsStarred",
+        "OrganizationDetails_put",
         "OrganizationGroupSearchViews_post",
+        "OrganizationInboxCount",
+        "OrganizationInboxIndex",
+        "OrganizationInboxIndex_delete",
+        "OrganizationInboxIndex_put",
+        "OrganizationInboxItemEvents",
         "OrganizationMemberDetails",
         "OrganizationMemberDetails_delete",
         "OrganizationMemberDetails_put",
@@ -701,6 +729,7 @@ SERVICE_ACCOUNT_USER_REQUIRED = frozenset(
         "OrganizationStarredServiceSpans_delete",
         "OrganizationStarredServiceSpans_post",
         "SentryAppDetails_delete",
+        "SentryAppDetails_put",
         "SentryAppInstallationExternalIssueActions_post",
         "SentryAppInstallationExternalRequests",
         "TeamProjects_post",
@@ -1173,6 +1202,10 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
     Endpoint-specific tests remain responsible for response payload semantics; this
     matrix is the source of truth for authentication and permission outcomes.
 
+    The same fixtures also back ``test_idempotent_replay_*``: every write an endpoint
+    lists in ``idempotent_methods`` is sent twice, and the second request must succeed
+    without persisting rows, audit log entries, or other events, or queueing tasks.
+
     Run the complete matrix with ``-m seer_agent_token_matrix``. Use normal pytest
     name filtering for focused iteration (for example, ``-k private_helper``).
     """
@@ -1275,9 +1308,26 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
             )
         elif name == "group":
             resource = self._resource("event").group
+        elif name == "suspect_commit":
+            group = self._resource("group")
+            commit = self.create_commit(project=self.project, repo=self._resource("repository"))
+            resource = GroupOwner.objects.create(
+                group=group,
+                project=self.project,
+                organization=self.org,
+                type=GroupOwnerType.SUSPECT_COMMIT.value,
+                user_id=self.owner.id,
+                context={"commitId": commit.id},
+            )
         elif name == "group_share":
             group = self._resource("group")
             resource = GroupShare.objects.create(project_id=group.project_id, group=group)
+        elif name == "inbox_item":
+            group = self.create_group(project=self.project)
+            resource = self.create_inbox_item(subject_id=str(group.id))
+            self.create_inbox_item_event(
+                inbox_item=resource, data={"assignment_source": None, "activity_id": 1}
+            )
         elif name == "integration":
             resource = self.create_integration(
                 organization=self.org,
@@ -1669,12 +1719,17 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
         if placeholder == "block_id":
             return str(self._resource("notebook_block").id)
         if placeholder == "key":
+            if endpoint.endpoint_name == "OrganizationTraceItemAttributeContextEndpoint":
+                return "permission_matrix_attribute"
             return "environment"
         if placeholder == "filter_id":
             if endpoint.endpoint_name == "CustomInboundFilterDetailsEndpoint":
                 return str(self._resource("custom_inbound_filter").id)
             return "browser-extensions"
         if placeholder == "event_id":
+            if endpoint.endpoint_name == "EventFileCommittersEndpoint":
+                # Without a suspect commit the endpoint returns a 404.
+                self._resource("suspect_commit")
             return str(self._resource("event").event_id)
         if placeholder == "job_id":
             return str(self._resource("replay_deletion_job").id)
@@ -1695,6 +1750,8 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
             self._resource("preprod_snapshot")
             return "permission-matrix.png"
         if placeholder == "item_id":
+            if endpoint.endpoint_name == "OrganizationInboxItemEventsEndpoint":
+                return str(self._resource("inbox_item").id)
             return str(self._resource("trace_log")["item_id"])
         if placeholder == "resource_type_name":
             return "User"
@@ -1727,6 +1784,11 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
         return path
 
     def _query_params(self, endpoint: PublicGetEndpoint | PublicMutationEndpoint) -> dict[str, Any]:
+        if endpoint.endpoint_name in {
+            "OrganizationInboxCountEndpoint",
+            "OrganizationInboxIndexEndpoint",
+        }:
+            return {"id": self._resource("inbox_item").id}
         if endpoint.endpoint_name == "ProjectStacktraceLinkEndpoint":
             return {"file": "src/matrix.py", "platform": "python"}
         if endpoint.endpoint_name == "OrganizationIntegrationChannelValidateEndpoint":
@@ -1790,6 +1852,14 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
             return {"service_span": "permission-matrix-span", "project_id": self.project.id}
         if endpoint.endpoint_name == "OrganizationTraceItemAttributesEndpoint":
             return {"dataset": "spans", "project": [self.project.id]}
+        if (
+            endpoint.endpoint_name == "OrganizationTraceItemAttributeContextEndpoint"
+            and isinstance(endpoint, PublicMutationEndpoint)
+            and endpoint.method == "DELETE"
+        ):
+            return {"dataset": "spans", "attributeType": "string", "project": self.project.id}
+        if endpoint.endpoint_name == "OrganizationTraceItemAttributeContextEndpoint":
+            return {"project": self.project.id}
         if endpoint.endpoint_name == "OrganizationOpenPeriodsEndpoint":
             return {"groupId": self._resource("group").id}
         if endpoint.endpoint_name == "OrganizationGroupIndexStatsEndpoint":
@@ -1854,12 +1924,13 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
             "ExternalUserEndpoint": "organizations:integrations-codeowners",
             "EventAttachmentDetailsEndpoint": "organizations:event-attachments",
             "GroupIntegrationDetailsEndpoint": "organizations:integrations-issue-basic",
-            "OrganizationDashboardsStarredEndpoint": "organizations:dashboards-starred",
             "OrganizationEventsEndpoint": "organizations:discover-basic",
             "OrganizationGroupSearchViewsEndpoint": "organizations:issue-views",
             "OrganizationProfilingChunksEndpoint": "organizations:continuous-profiling",
             "OrganizationProfilingFlamegraphEndpoint": "organizations:profiling",
             "OrganizationStarredServiceSpansEndpoint": "organizations:insights-modules-use-eap",
+            "OrganizationTimeseriesAnnotationEndpoint": "organizations:timeseries-annotations",
+            "OrganizationTraceItemAttributeContextEndpoint": "organizations:visibility-explore-view",
             "OrganizationTraceItemAttributesEndpoint": "organizations:visibility-explore-view",
             "OrganizationTraceItemMetricsEndpoint": "organizations:visibility-explore-view",
             "ProjectProfilingProfileEndpoint": "organizations:profiling",
@@ -1874,6 +1945,8 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
             flags["projects:custom-inbound-filters"] = True
         if "Replay" in endpoint.endpoint_name:
             flags["organizations:session-replay"] = True
+        if endpoint.endpoint_name.startswith("OrganizationInbox"):
+            flags["organizations:universal-inbox"] = True
         if endpoint.endpoint_name.startswith("OrganizationNotebook"):
             flags[NOTEBOOKS_FEATURE] = True
         return flags
@@ -2195,6 +2268,7 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
                 "environments": [],
                 "timeFilters": {"period": "14d"},
             },
+            ("OrganizationInboxIndexEndpoint", "PUT"): {"isRead": True},
             ("OrganizationReleaseFileDetailsEndpoint", "PUT"): {"name": "updated-matrix.js"},
             ("OrganizationRepositorySettingsEndpoint", "PUT"): {
                 "repositoryIds": [self._resource("scm_repository").id],
@@ -2203,6 +2277,11 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
             ("OrganizationStarredServiceSpansEndpoint", "POST"): {
                 "service_span": "permission-matrix-span",
                 "project_id": self.project.id,
+            },
+            ("OrganizationTraceItemAttributeContextEndpoint", "PUT"): {
+                "dataset": "spans",
+                "attributeType": "string",
+                "brief": "A custom attribute set by the permission matrix test.",
             },
             ("ProjectReleaseFileDetailsEndpoint", "PUT"): {"name": "updated-matrix.js"},
             ("ProjectReleaseFilesEndpoint", "POST"): {
@@ -2217,6 +2296,7 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
             },
             ("GroupIntegrationDetailsEndpoint", "POST"): {"assignee": "matrix@example.com"},
             ("GroupIntegrationDetailsEndpoint", "PUT"): {"externalIssue": "MATRIX-456"},
+            ("GroupNotesEndpoint", "POST"): {"text": "Permission matrix comment"},
             ("OrganizationMemberDetailsEndpoint", "PUT"): {"role": "manager"},
             ("OrganizationMemberIndexEndpoint", "POST"): {
                 "email": f"matrix-{uuid4()}@example.com",
@@ -2345,6 +2425,7 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
                 "checksum": "a" * 40,
                 "chunks": [],
             },
+            ("OrganizationPreprodArtifactApproveEndpoint", "POST"): {"feature_type": "snapshots"},
             ("ProjectPreprodSizeAnalysisSkipStatusCheckEndpoint", "POST"): {
                 "sha": "a" * 40,
                 "repository": "owner/not-integrated",
@@ -2789,6 +2870,55 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
             response.content,
         )
 
+    def _downstream_scope(self, endpoint: PublicMutationEndpoint) -> Any:
+        """Stub services outside Sentry that a mutation would otherwise call."""
+        if endpoint.endpoint_name == "GroupAutofixEndpoint":
+            downstream_scope = ExitStack()
+            downstream_scope.enter_context(
+                patch(
+                    "sentry.seer.endpoints.group_ai_autofix.trigger_autofix_agent",
+                    return_value=SimpleNamespace(seer_run_state_id=1, uuid=uuid4()),
+                )
+            )
+            downstream_scope.enter_context(
+                patch(
+                    "sentry.seer.endpoints.group_ai_autofix.is_single_run_record",
+                    return_value=False,
+                )
+            )
+            # Kickoffs are gated on Seer setup (SCM integration + linked repos)
+            # mirroring the frontend; that gate is owned by test_group_ai_autofix,
+            # so assume a configured project and keep this matrix about auth.
+            downstream_scope.enter_context(
+                patch(
+                    "sentry.seer.endpoints.group_ai_autofix.has_supported_scm_integration",
+                    return_value=True,
+                )
+            )
+            downstream_scope.enter_context(
+                patch(
+                    "sentry.seer.endpoints.group_ai_autofix.has_project_connected_repos",
+                    return_value=True,
+                )
+            )
+            return downstream_scope
+        if endpoint.endpoint_name == "SentryAppInstallationExternalIssueActionsEndpoint":
+            return patch(
+                "sentry.sentry_apps.external_requests.issue_link_requester.IssueLinkRequester.run",
+                return_value={
+                    "project": "Matrix",
+                    "identifier": "1",
+                    "webUrl": "https://example.com/issues/1",
+                },
+            )
+        if endpoint.endpoint_name == "OrganizationTraceItemAttributeContextEndpoint":
+            return patch(
+                "sentry.api.endpoints.organization_trace_item_attribute_context."
+                "attribute_exists_in_storage",
+                return_value=True,
+            )
+        return nullcontext()
+
     def _assert_public_mutation_authentication(
         self,
         endpoint: PublicMutationEndpoint,
@@ -2832,47 +2962,11 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
             if endpoint.silo_mode is not None
             else nullcontext()
         )
-        if endpoint.endpoint_name == "GroupAutofixEndpoint":
-            downstream_scope: Any = ExitStack()
-            downstream_scope.enter_context(
-                patch(
-                    "sentry.seer.endpoints.group_ai_autofix.trigger_autofix_agent",
-                    return_value=SimpleNamespace(seer_run_state_id=1, uuid=uuid4()),
-                )
-            )
-            downstream_scope.enter_context(
-                patch(
-                    "sentry.seer.endpoints.group_ai_autofix.is_single_run_record",
-                    return_value=False,
-                )
-            )
-            # Kickoffs are gated on Seer setup (SCM integration + linked repos)
-            # mirroring the frontend; that gate is owned by test_group_ai_autofix,
-            # so assume a configured project and keep this matrix about auth.
-            downstream_scope.enter_context(
-                patch(
-                    "sentry.seer.endpoints.group_ai_autofix.has_supported_scm_integration",
-                    return_value=True,
-                )
-            )
-            downstream_scope.enter_context(
-                patch(
-                    "sentry.seer.endpoints.group_ai_autofix.has_project_connected_repos",
-                    return_value=True,
-                )
-            )
-        elif endpoint.endpoint_name == "SentryAppInstallationExternalIssueActionsEndpoint":
-            downstream_scope = patch(
-                "sentry.sentry_apps.external_requests.issue_link_requester.IssueLinkRequester.run",
-                return_value={
-                    "project": "Matrix",
-                    "identifier": "1",
-                    "webUrl": "https://example.com/issues/1",
-                },
-            )
-        else:
-            downstream_scope = nullcontext()
-        with silo_scope, downstream_scope, self.feature(self._feature_flags(endpoint)):
+        with (
+            silo_scope,
+            self._downstream_scope(endpoint),
+            self.feature(self._feature_flags(endpoint)),
+        ):
             # The session control proves the fixture can execute the operation. Roll it
             # back before replaying the same mutation with each matrix credential.
             baseline = self._rolled_back_mutation_request(
@@ -2978,6 +3072,89 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
             response.content,
         )
 
+    @staticmethod
+    def _table_rows(database: str, table: str) -> set[tuple[Any, ...]]:
+        columns = "id, category" if table in _OUTBOX_TABLES else "id"
+        with connections[database].cursor() as cursor:
+            cursor.execute(f'SELECT {columns} FROM "{table}"')
+            return set(cursor.fetchall())
+
+    def _assert_idempotent_replay(self, endpoint: PublicMutationEndpoint) -> None:
+        """Resend a write declared in `idempotent_methods` and check it changes nothing.
+
+        The declaration stays the source of truth: this only exercises one payload.
+        """
+        path = self._path(endpoint)
+        payload = self._mutation_payload(endpoint)
+        silo_scope = (
+            assume_test_silo_mode(endpoint.silo_mode)
+            if endpoint.silo_mode is not None
+            else nullcontext()
+        )
+        with (
+            silo_scope,
+            self._downstream_scope(endpoint),
+            self.feature(self._feature_flags(endpoint)),
+        ):
+            first = self._mutation_request(endpoint, path, payload, MatrixAuthentication.SESSION)
+            assert first.status_code < 400, (endpoint.endpoint_name, endpoint.method, first.content)
+
+            emails_sent = len(mail.outbox)
+            with assume_test_silo_mode(SiloMode.MONOLITH):
+                savepoints = {
+                    database: transaction.savepoint(using=database)
+                    for database in settings.DATABASES
+                }
+            with ExitStack() as stack:
+                captured = {
+                    database: stack.enter_context(CaptureQueriesContext(connections[database]))
+                    for database in settings.DATABASES
+                }
+                burst = stack.enter_context(BurstTaskRunner())
+                # Exits first, so callbacks run while queries and tasks are still captured.
+                for database in settings.DATABASES:
+                    stack.enter_context(self.captureOnCommitCallbacks(using=database, execute=True))
+                replay = self._mutation_request(
+                    endpoint, path, payload, MatrixAuthentication.SESSION
+                )
+
+            # An INSERT can fail and be swallowed, as get_or_create does. Compare rows
+            # with and without the replay to keep only inserts that persisted.
+            tables = {
+                (database, match.group(1))
+                for database, context in captured.items()
+                for query in context.captured_queries
+                if (match := _INSERT_TABLE.match(query["sql"]))
+            }
+            with assume_test_silo_mode(SiloMode.MONOLITH):
+                with_replay = {key: self._table_rows(*key) for key in tables}
+                for database, savepoint in reversed(savepoints.items()):
+                    transaction.savepoint_rollback(savepoint, using=database)
+                new_rows = {key: rows - self._table_rows(*key) for key, rows in with_replay.items()}
+
+        assert replay.status_code < 400, (endpoint.endpoint_name, endpoint.method, replay.content)
+        inserted = sorted(
+            table for (_db, table), rows in new_rows.items() if rows and table not in _OUTBOX_TABLES
+        )
+        assert not inserted, (endpoint.endpoint_name, endpoint.method, "inserted rows", inserted)
+        outbox_events = sorted(
+            {
+                OutboxCategory(category).name
+                for (_db, table), rows in new_rows.items()
+                if table in _OUTBOX_TABLES
+                for _id, category in rows
+                if category not in REPLAY_SAFE_OUTBOX_CATEGORIES
+            }
+        )
+        assert not outbox_events, (endpoint.endpoint_name, endpoint.method, "outbox", outbox_events)
+        queued = sorted(
+            task.name
+            for task, _args, _kwargs in burst.queue
+            if task.name not in REPLAY_CONVERGING_TASKS
+        )
+        assert not queued, (endpoint.endpoint_name, endpoint.method, "queued tasks", queued)
+        assert len(mail.outbox) == emails_sent, (endpoint.endpoint_name, endpoint.method)
+
 
 def _mark_service_account_gap[F: Callable[..., None]](test: F, test_id: str) -> F:
     gap = SERVICE_ACCOUNT_KNOWN_GAPS.get(test_id)
@@ -3064,6 +3241,27 @@ _install_matrix_row_tests(
         endpoint, authentication, require_actionable_scope_denial=True
     ),
 )
+
+
+def _install_idempotent_replay_tests() -> None:
+    """One test per write an endpoint declares in `idempotent_methods`."""
+    # Issue routes reach the same view and method under two paths.
+    endpoints = {
+        endpoint.test_id: endpoint for endpoint in PUBLIC_MUTATION_ENDPOINTS if endpoint.idempotent
+    }
+    for test_id, endpoint in endpoints.items():
+
+        def test_replay(
+            self: AgentTokenPublicGetMatrixTest,
+            endpoint: PublicMutationEndpoint = endpoint,
+        ) -> None:
+            self._assert_idempotent_replay(endpoint)
+
+        test_replay.__name__ = f"test_idempotent_replay_{test_id}"
+        setattr(AgentTokenPublicGetMatrixTest, test_replay.__name__, test_replay)
+
+
+_install_idempotent_replay_tests()
 
 
 def _install_disallowed_agent_token_boundary_matrix_tests() -> None:

@@ -47,9 +47,7 @@ const selectablePlatforms = platforms.filter(platform =>
 
 export type Category = (typeof categoryList)[number]['id'];
 
-export type Platform = PlatformIntegration & {
-  category: Category;
-};
+export type Platform = PlatformIntegration & {category: Category};
 
 interface PlatformPickerProps {
   setPlatform: (props: Platform | null) => void;
@@ -206,6 +204,7 @@ export function PlatformPicker({
       >
         <Container minWidth="0">
           <Tabs
+            aria-label={t('Platform category')}
             value={category}
             onChange={val => {
               trackAnalytics('growth.platformpicker_category', {

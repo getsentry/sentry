@@ -42,6 +42,7 @@ from sentry.web.frontend.home import HomeView
 from sentry.web.frontend.idp_email_verification import AccountConfirmationView
 from sentry.web.frontend.js_sdk_loader import JavaScriptSdkLoader
 from sentry.web.frontend.mailgun_inbound_webhook import MailgunInboundWebhookView
+from sentry.web.frontend.oauth_authorize import OAuthAuthorizePageView
 from sentry.web.frontend.oauth_device_authorization import OAuthDeviceAuthorizationView
 from sentry.web.frontend.oauth_token import OAuthTokenView
 from sentry.web.frontend.organization_auth_settings import OrganizationAuthSettingsView
@@ -52,7 +53,6 @@ from sentry.web.frontend.project_event import ProjectEventRedirect
 from sentry.web.frontend.react_page import GenericReactPageView, ReactPageView
 from sentry.web.frontend.reactivate_account import ReactivateAccountView
 from sentry.web.frontend.release_webhook import ReleaseWebhookView
-from sentry.web.frontend.setup_wizard import SetupWizardView
 from sentry.web.frontend.shared_group_details import SharedGroupDetailsView
 from sentry.web.frontend.signup_verification_pending import SignupVerificationPendingView
 from sentry.web.frontend.sso_signup_verification import SSOSignupVerificationView
@@ -174,8 +174,6 @@ urlpatterns += [
         name="sentry-js-sdk-loader",
     ),
     re_path(r"^agent-handoff\.md$", AgentHandoffView.as_view(), name="sentry-agent-handoff"),
-    # Prompts copied before the .md URL still point here.
-    re_path(r"^agent-handoff/$", AgentHandoffView.as_view(), name="sentry-agent-handoff-legacy"),
     # docs reference this for acquiring the sentry cli
     re_path(r"^get-cli/$", get_cli, name="get_cli_script"),
     re_path(
@@ -213,7 +211,7 @@ urlpatterns += [
             [
                 re_path(
                     r"^authorize/$",
-                    public_oauth_react_page_view,
+                    never_cache(require_safe(OAuthAuthorizePageView.as_view())),
                     name="sentry-oauth-authorize",
                 ),
                 re_path(
@@ -458,7 +456,7 @@ urlpatterns += [
                 # Project Wizard
                 re_path(
                     r"^settings/wizard/(?P<wizard_hash>[^/]+)/$",
-                    SetupWizardView.as_view(),
+                    GenericReactPageView.as_view(auth_required=False),
                     name="sentry-project-wizard-fetch",
                 ),
                 # Compatibility
@@ -739,6 +737,11 @@ urlpatterns += [
                     name="sentry-customer-domain-auth-token-settings",
                 ),
                 re_path(
+                    r"^service-accounts/",
+                    react_page_view,
+                    name="sentry-customer-domain-service-accounts-settings",
+                ),
+                re_path(
                     r"^document-integrations/",
                     react_page_view,
                     name="sentry-customer-domain-document-integrations-settings",
@@ -993,11 +996,6 @@ urlpatterns += [
         r"^releases/",
         react_page_view,
         name="releases",
-    ),
-    re_path(
-        r"^release-thresholds/",
-        react_page_view,
-        name="release-thresholds",
     ),
     # User Feedback
     re_path(

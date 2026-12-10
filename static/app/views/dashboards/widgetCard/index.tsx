@@ -1,11 +1,11 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import styled from '@emotion/styled';
-import type {LegendComponentOption} from 'echarts';
 import {parseAsString, useQueryStates} from 'nuqs';
+
+import {DateTime} from '@sentry/scraps/dateTime';
 
 import {openWidgetViewerModal} from 'sentry/actionCreators/modal';
 import {ChartLayersControl} from 'sentry/components/charts/chartLayersControl';
-import {DateTime} from 'sentry/components/dateTime';
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
 import {
   isWidgetViewerPath,
@@ -33,7 +33,6 @@ import {useLocation} from 'sentry/utils/useLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
-import {DASHBOARD_CHART_GROUP} from 'sentry/views/dashboards/constants';
 import {useDashboardQueryPriority} from 'sentry/views/dashboards/hooks/useDashboardQueryPriority';
 import type {DashboardFilters, Widget as TWidget} from 'sentry/views/dashboards/types';
 import {
@@ -54,6 +53,7 @@ import {useLLMContext} from 'sentry/views/seerExplorer/contexts/llmContext';
 import {registerLLMContext} from 'sentry/views/seerExplorer/contexts/registerLLMContext';
 import {useSeerExplorerContext} from 'sentry/views/seerExplorer/useSeerExplorerContext';
 
+import {BreakdownTotal} from './breakdownTotal';
 import {useWidgetChartLayers} from './useWidgetChartLayers';
 import {VisualizationWidget} from './visualizationWidget';
 import {WidgetCardChartContainer} from './widgetCardChartContainer';
@@ -78,7 +78,9 @@ const SESSION_DURATION_INGESTION_STOP_DATE = new Date('2023-01-12');
 const SESSION_DURATION_ALERT_TEXT = tct(
   'session.duration is no longer being recorded as of [date]. Data in this widget may be incomplete.',
   {
-    date: <DateTime dateOnly year date={SESSION_DURATION_INGESTION_STOP_DATE} />,
+    date: (
+      <DateTime date={SESSION_DURATION_INGESTION_STOP_DATE} mode="date" year="always" />
+    ),
   }
 );
 
@@ -94,14 +96,11 @@ type Props = {
   dashboardFilters?: DashboardFilters;
   disableFullscreen?: boolean;
   disableTableActions?: boolean;
-  disableZoom?: boolean;
   forceDescriptionTooltip?: boolean;
   hasEditAccess?: boolean;
   index?: string;
-  isMobile?: boolean;
   isPrebuiltDashboard?: boolean;
   isPreview?: boolean;
-  legendOptions?: LegendComponentOption;
   minTableColumnWidth?: number;
   /**
    * Called with the item key whenever a context menu item is selected.
@@ -115,7 +114,6 @@ type Props = {
   onWidgetTableResizeColumn?: (columns: TabularColumn[]) => void;
   onWidgetTableSort?: (sort: Sort) => void;
   selection?: PageFilters;
-  shouldResize?: boolean;
   showConfidenceWarning?: boolean;
   showContextMenu?: boolean;
   showLoadingText?: boolean;
@@ -129,6 +127,7 @@ const widgetViewerParsers = Object.fromEntries(
 );
 
 type Data = {
+  breakdownTotal?: number | null;
   confidence?: Confidence;
   dataScanned?: 'full' | 'partial';
   isSampled?: boolean | null;
@@ -194,18 +193,14 @@ function WidgetCard(props: Props) {
 
   const {
     widget,
-    isMobile,
     tableItemLimit,
     windowWidth,
     dashboardFilters,
-    shouldResize,
     onLegendSelectChanged,
-    legendOptions,
     widgetLegendState,
     disableFullscreen,
     showConfidenceWarning,
     minTableColumnWidth,
-    disableZoom,
     showLoadingText,
     onWidgetTableSort,
     onWidgetTableResizeColumn,
@@ -265,6 +260,9 @@ function WidgetCard(props: Props) {
   });
 
   const onDataFetchStart = useCallback(() => {
+    // Hide the previous period's total until the new one loads.
+    setData(prevData => prevData && {...prevData, breakdownTotal: undefined});
+
     if (timeoutRef.current) {
       clearTimeout(timeoutRef.current);
       timeoutRef.current = null;
@@ -330,7 +328,6 @@ function WidgetCard(props: Props) {
       openWidgetViewerModal({
         organization,
         widget,
-        widgetLegendState,
         dashboardFilters,
         queryPriority: dashboardQueryPriority,
         widgetInterval,
@@ -369,7 +366,8 @@ function WidgetCard(props: Props) {
         props.onDuplicate,
         props.onEdit,
         data?.timeseriesResults,
-        canAskSeer ? askSeer : undefined
+        canAskSeer ? askSeer : undefined,
+        dashboardQueryPriority
       )
     : [];
   const actions = props.onContextMenuAction
@@ -389,6 +387,20 @@ function WidgetCard(props: Props) {
       />
     );
   };
+
+  const breakdownTotalAggregate = widget.queries[0]?.aggregates[0];
+  const breakdownTotalMeta = data?.timeseriesResults?.[0]?.timeSeries.meta;
+  const breakdownTotal =
+    data?.breakdownTotal !== undefined &&
+    breakdownTotalAggregate &&
+    breakdownTotalMeta ? (
+      <BreakdownTotal
+        aggregate={breakdownTotalAggregate}
+        meta={breakdownTotalMeta}
+        selection={selection}
+        value={data.breakdownTotal}
+      />
+    ) : undefined;
 
   if (canUseTimeseriesVisualization) {
     // Legend state requires a stable widget ID to persist to the URL.
@@ -431,6 +443,7 @@ function WidgetCard(props: Props) {
                 <ChartLayersControl triggerLabel="icon" {...chartLayers.layerControl} />
               )
             }
+            titleSummary={breakdownTotal}
           >
             <VisualizationWidget
               widget={widget}
@@ -444,6 +457,7 @@ function WidgetCard(props: Props) {
               legendSelection={legendSelectionForWidget}
               onLegendSelectionChange={handleLegendSelectionChange}
               showReleases={chartLayers.showReleases}
+              showConfidence={chartLayers.showConfidence}
               droppedData={chartLayers.droppedData.band}
               isDroppedDataLoading={chartLayers.droppedData.isLoading}
             />
@@ -481,19 +495,11 @@ function WidgetCard(props: Props) {
           <WidgetCardChartContainer
             selection={selection}
             widget={widget}
-            isMobile={isMobile}
             tableItemLimit={tableItemLimit}
             windowWidth={windowWidth}
             onDataFetched={handleDataFetched}
             dashboardFilters={dashboardFilters}
-            chartGroup={DASHBOARD_CHART_GROUP}
-            shouldResize={shouldResize}
-            onLegendSelectChanged={onLegendSelectChanged}
-            legendOptions={legendOptions}
-            widgetLegendState={widgetLegendState}
-            showConfidenceWarning={showConfidenceWarning}
             minTableColumnWidth={minTableColumnWidth}
-            disableZoom={disableZoom}
             onDataFetchStart={onDataFetchStart}
             showLoadingText={showLoadingText && isLoadingTextVisible}
             onWidgetTableSort={onWidgetTableSort}
@@ -506,6 +512,7 @@ function WidgetCard(props: Props) {
   );
 }
 
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing wrapped default export.
 export default registerLLMContext('widget', WidgetCard);
 
 function useTimeRangeWarning({widget}: {widget: TWidget}) {
@@ -542,9 +549,7 @@ function useTimeRangeWarning({widget}: {widget: TWidget}) {
   ) {
     return tct(
       "You've selected a time range longer than the retention period for some datasets. Data older than [numDays] days may be unavailable.",
-      {
-        numDays: retentionLimitDays,
-      }
+      {numDays: retentionLimitDays}
     );
   }
 

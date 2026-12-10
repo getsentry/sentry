@@ -3,16 +3,11 @@ import isPlainObject from 'lodash/isPlainObject';
 import {duration} from 'moment-timezone';
 
 import {deviceNameMapper} from 'sentry/components/deviceName';
+import type {HydratedReplayRecord, ReplayRecord} from 'sentry/types/replay';
 import {isValidDate} from 'sentry/utils/date/isValidDate';
 import {getMinMax} from 'sentry/utils/getMinMax';
-import type {
-  HydratedReplayRecord,
-  ReplayRecord,
-} from 'sentry/views/explore/replays/types';
 
-const defaultValues = {
-  has_viewed: false,
-};
+const defaultValues = {has_viewed: false};
 
 function mapUser(user: any): ReplayRecord['tags'] {
   return Object.fromEntries(

@@ -1,17 +1,18 @@
 import {useMemo} from 'react';
 
-import {useSourceContext} from 'sentry/components/events/interfaces/frame/useSourceContext';
+import {FrameContent} from 'sentry/components/stackTrace/frame/frameContent';
 import {
   hasContextSource,
   hasPotentialSourceContext,
-} from 'sentry/components/events/interfaces/frame/utils';
-import {FrameContent} from 'sentry/components/stackTrace/frame/frameContent';
+} from 'sentry/components/stackTrace/frame/utils';
 import {
   useStackTraceContext,
   useStackTraceFrameContext,
 } from 'sentry/components/stackTrace/stackTraceContext';
 import {defined} from 'sentry/utils/defined';
 import {useOrganization} from 'sentry/utils/useOrganization';
+
+import {useSourceContext} from './useSourceContext';
 
 export function IssueStackTraceFrameContext() {
   const {event, frame, isExpanded} = useStackTraceFrameContext();
@@ -27,12 +28,7 @@ export function IssueStackTraceFrameContext() {
     hasPotentialSourceContext(frame);
 
   const {data: sourceContextData, isPending: isLoadingSourceContext} = useSourceContext(
-    {
-      event,
-      frame,
-      orgSlug: organization.slug,
-      projectSlug: project?.slug,
-    },
+    {event, frame, orgSlug: organization.slug, projectSlug: project?.slug},
     {enabled: shouldFetchSourceContext}
   );
 

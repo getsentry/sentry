@@ -48,6 +48,8 @@ import {LegacyGridContainLabel} from 'echarts/features';
 import {CanvasRenderer, SVGRenderer} from 'echarts/renderers';
 import type {CallbackDataParams} from 'echarts/types/dist/shared';
 
+import {useResolvedTheme} from '@sentry/scraps/theme';
+
 import type {
   EChartBrushEndHandler,
   EChartBrushSelectedHandler,
@@ -458,9 +460,14 @@ export function BaseChart({
   'data-test-id': dataTestId,
 }: BaseChartProps) {
   const theme = useTheme();
+  const resolvedTheme = useResolvedTheme();
 
   const resolveColors =
-    colors === undefined ? null : typeof colors === 'function' ? colors(theme) : colors;
+    colors === undefined
+      ? null
+      : typeof colors === 'function'
+        ? colors(resolvedTheme)
+        : colors;
 
   const color =
     resolveColors ||
@@ -495,14 +502,9 @@ export function BaseChart({
                   ? undefined
                   : markLine({
                       silent: true,
-                      lineStyle: {
-                        type: 'solid',
-                        width: 1.5,
-                      },
+                      lineStyle: {type: 'solid', width: 1.5},
                       data: [{yAxis: (s?.data?.[0] as any)?.[1]}],
-                      label: {
-                        show: false,
-                      },
+                      label: {show: false},
                     }),
             }))
           : series) ?? [];
@@ -515,13 +517,13 @@ export function BaseChart({
           lineStyle: {
             color: previousPeriodColors
               ? previousPeriodColors[seriesIndex]
-              : theme.tokens.dataviz.semantic.neutral,
+              : resolvedTheme.tokens.dataviz.semantic.neutral,
             type: 'dotted',
           },
           itemStyle: {
             color: previousPeriodColors
               ? previousPeriodColors[seriesIndex]
-              : theme.tokens.dataviz.semantic.neutral,
+              : resolvedTheme.tokens.dataviz.semantic.neutral,
           },
           stack: 'previous',
           animation: false,
@@ -538,7 +540,7 @@ export function BaseChart({
     transformSinglePointToLine,
     previousPeriod,
     additionalSeries,
-    theme,
+    resolvedTheme,
   ]);
 
   /**
@@ -878,6 +880,18 @@ const getTooltipStyles = (p: {theme: Theme}) => css`
     font-size: ${p.theme.font.size.xs};
     color: ${p.theme.tokens.content.primary};
   }
+  .tooltip-header {
+    /* The header is the only tooltip section with a background, so it has to
+       follow the ECharts container's corners */
+    border-top-left-radius: inherit;
+    border-top-right-radius: inherit;
+  }
+  /* A tooltip flipped below the cursor points its arrow out of the header,
+     so the arrow has to take the header's background */
+  .tooltip-header ~ .tooltip-arrow.arrow-top {
+    /* oxlint-disable-next-line @sentry/scraps/use-semantic-token */
+    border-bottom-color: ${p.theme.tokens.background.secondary};
+  }
   .tooltip-series {
     border-bottom: none;
     max-width: calc(100vw - 2 * ${CHART_TOOLTIP_VIEWPORT_OFFSET}px);
@@ -986,7 +1000,7 @@ const getTooltipStyles = (p: {theme: Theme}) => css`
     position: relative;
     font-weight: ${p.theme.font.weight.sans.medium};
     font-size: ${p.theme.font.size.sm};
-    line-height: 1.4;
+    line-height: ${p.theme.font.lineHeight.comfortable};
     font-family: ${p.theme.font.family.sans};
     max-width: 230px;
     min-width: 230px;
@@ -1001,6 +1015,7 @@ const getTooltipStyles = (p: {theme: Theme}) => css`
       height: 0;
       border-left: 5px solid transparent;
       border-right: 5px solid transparent;
+      /* oxlint-disable-next-line @sentry/scraps/prefer-tokens -- The arrow matches the tooltip's fixed black background. */
       border-top: 5px solid #000;
       transform: translateX(-50%);
     }

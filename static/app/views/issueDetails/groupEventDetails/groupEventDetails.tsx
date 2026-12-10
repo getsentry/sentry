@@ -34,7 +34,7 @@ import {
 
 import {GroupEventDetailsLoading} from './groupEventDetailsLoading';
 
-function GroupEventDetails() {
+export default function GroupEventDetails() {
   const navigate = useNavigate();
   const location = useLocation();
   const organization = useOrganization();
@@ -48,10 +48,7 @@ function GroupEventDetails() {
     isError: isEventError,
     error: eventError,
     refetch: refetchEvent,
-  } = useGroupEvent({
-    groupId,
-    eventId,
-  });
+  } = useGroupEvent({groupId, eventId});
 
   const {
     data: group,
@@ -178,5 +175,3 @@ function GroupEventDetails() {
     </AnalyticsArea>
   );
 }
-
-export default GroupEventDetails;

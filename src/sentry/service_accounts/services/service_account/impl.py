@@ -10,7 +10,9 @@ from sentry.hybridcloud.rpc.service import RpcValidationException
 from sentry.service_accounts.models import (
     InvalidScopeError,
     ServiceAccount,
+    ServiceAccountOwnerKind,
     ServiceAccountProject,
+    ServiceAccountToken,
     validate_grantable_scopes,
 )
 from sentry.service_accounts.services.service_account.model import RpcServiceAccount
@@ -62,6 +64,7 @@ class DatabaseBackedServiceAccountService(ServiceAccountService):
         all_projects: bool,
         created_by_id: int | None,
         idempotency_key: str | None = None,
+        owner_kind: str | None = None,
     ) -> RpcServiceAccount:
         if idempotency_key is not None:
             existing = self._get_by_idempotency_key(organization_id, idempotency_key)
@@ -76,6 +79,7 @@ class DatabaseBackedServiceAccountService(ServiceAccountService):
                 all_projects=all_projects,
                 created_by_id=created_by_id,
                 idempotency_key=idempotency_key,
+                owner_kind=None if owner_kind is None else ServiceAccountOwnerKind(owner_kind),
             )
         except InvalidScopeError as e:
             raise RpcValidationException(
@@ -106,7 +110,7 @@ class DatabaseBackedServiceAccountService(ServiceAccountService):
     ) -> RpcServiceAccount | None:
         service_account = ServiceAccount.objects.filter(
             organization_id=organization_id, idempotency_key=idempotency_key
-        ).first()
+        ).first()  # noqa: S035
         if service_account is None:
             return None
         return _serialize_with_projects(service_account)
@@ -151,6 +155,21 @@ class DatabaseBackedServiceAccountService(ServiceAccountService):
         )
         if service_account is not None:
             service_account.deactivate()
+
+    def record_token_used(
+        self, *, organization_id: int, token_id: int, date_last_used: datetime
+    ) -> None:
+        token = ServiceAccountToken.objects.get_or_none(
+            id=token_id, organization_id=organization_id
+        )
+        if token is None:
+            return
+        # Outbox deliveries can arrive late, so an older use must not overwrite a newer one.
+        if token.date_last_used is not None and token.date_last_used >= date_last_used:
+            return
+        # The cell replica has no `date_last_used`, so its replication doesn't need to flush now.
+        with outbox_context(flush=False):
+            token.update(date_last_used=date_last_used)
 
 
 def _serialize_with_projects(service_account: ServiceAccount) -> RpcServiceAccount:

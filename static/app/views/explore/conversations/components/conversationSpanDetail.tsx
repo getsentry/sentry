@@ -1,30 +1,36 @@
-import {Fragment, useEffect, useMemo, useRef} from 'react';
+import {Fragment, useEffect, useMemo, useRef, useState} from 'react';
 import {css, useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconClose} from '@sentry/icons/close';
 
 import {Tag} from '@sentry/scraps/badge';
 import {Button} from '@sentry/scraps/button';
+import {getDuration} from '@sentry/scraps/duration';
 import {InfoText} from '@sentry/scraps/info';
 import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
+import {stripAnnotations} from '@sentry/scraps/markdown/annotation';
 import {Tabs} from '@sentry/scraps/tabs';
 import {Text} from '@sentry/scraps/text';
 
 import {CodeModeDetails} from 'sentry/components/ai/toolDetails/codeModeDetails';
 import {ToolOutput} from 'sentry/components/ai/toolDetails/toolOutput';
+import {parseToolOutput} from 'sentry/components/ai/toolDetails/toolOutputData';
 import {Placeholder} from 'sentry/components/placeholder';
-import {t} from 'sentry/locale';
-import {getDuration} from 'sentry/utils/duration/getDuration';
+import {t, tn} from 'sentry/locale';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {capitalize} from 'sentry/utils/string/capitalize';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import {useTraceItemDetails} from 'sentry/views/explore/hooks/useTraceItemDetails';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 import {getNodeTimeBounds} from 'sentry/views/insights/pages/agents/components/aiSpanList';
 import {AiSpanStatusIcon} from 'sentry/views/insights/pages/agents/components/aiSpanStatusIcon';
 import {EvaluationResultSummary} from 'sentry/views/insights/pages/agents/components/evaluationContent';
 import {ExtractionResultSummary} from 'sentry/views/insights/pages/agents/components/extractionContent';
+import {
+  markScrubbedAttributes,
+  splitScrubbedJson,
+} from 'sentry/views/insights/pages/agents/components/scrubbedText';
 import {getTraceNodeAttribute} from 'sentry/views/insights/pages/agents/utils/aiTraceNodes';
 import {
   getCodeModeInput,
@@ -58,6 +64,7 @@ import {
   getAIToolOutput,
 } from 'sentry/views/performance/traceDetails/traceDrawer/details/span/eapSections/aiOutput';
 import {AttributesContent} from 'sentry/views/performance/traceDetails/traceDrawer/details/span/eapSections/attributes';
+import {AISpanErrorCard} from 'sentry/views/performance/traceDetails/traceDrawer/details/span/sections/aiSpanErrorCard';
 import {TraceDrawerComponents} from 'sentry/views/performance/traceDetails/traceDrawer/details/styles';
 import {isEAPSpanNode} from 'sentry/views/performance/traceDetails/traceGuards';
 import {traceGridCssVariables} from 'sentry/views/performance/traceDetails/traceWaterfallStyles';
@@ -69,8 +76,8 @@ import {MemoryInputTab, MemoryOutputTab} from './memorySpanTabs';
 import {
   EmptySpanTab,
   SPAN_TAB_JSON_AUTO_COLLAPSE_LIMIT,
-  SPAN_TAB_JSON_MAX_DEFAULT_DEPTH,
   SpanTabContent,
+  SpanTabJson,
 } from './spanTabContent';
 
 const AI_SPAN_OUTPUT_JSON_MAX_DEFAULT_DEPTH = 100;
@@ -178,6 +185,11 @@ export function ConversationSpanDetail({
     enabled: Boolean(eapValue),
   });
   const attributes = data?.attributes;
+  // Only the input and output show where PII scrubbing changed values.
+  const scrubbedAttributes = useMemo(
+    () => markScrubbedAttributes(attributes, data?.meta, node?.projectSlug),
+    [attributes, data?.meta, node?.projectSlug]
+  );
 
   // Memoized so the invalid-evaluation report fires once per span.
   const evaluation = useMemo(
@@ -240,7 +252,7 @@ export function ConversationSpanDetail({
 
       <Stack gap="lg" flexShrink={0}>
         <Flex align="center" gap="sm" wrap="wrap">
-          <Text size="lg">{getDuration(duration, 2, true, true)}</Text>
+          <Text size="lg">{getDuration(duration, {precision: 2, style: 'narrow'})}</Text>
           {duration > 0 &&
           comparison &&
           comparison.deltaPct >= MIN_PCT_DURATION_DIFFERENCE ? (
@@ -265,6 +277,11 @@ export function ConversationSpanDetail({
         organization={organization}
         traceSlug={traceId}
       />
+      {/* AI span errors (e.g. tool failures) aren't always application errors, so
+       * they rarely have an issue. Show them in the issue slot when there isn't one. */}
+      {node.uniqueIssues.length === 0 ? (
+        <AISpanErrorCard node={node} attributes={attributes} />
+      ) : null}
 
       {/*
        * The per-span fetch backs both the metadata and the tab content, and it
@@ -281,6 +298,7 @@ export function ConversationSpanDetail({
         <Container display="contents">
           {tabsRootProps => (
             <Tabs
+              aria-label={t('Span details')}
               value={getVisibleTab(activeTab, combinedTab)}
               onChange={onTabChange}
               {...tabsRootProps}
@@ -321,14 +339,14 @@ export function ConversationSpanDetail({
                         {memory ? (
                           <MemoryInputTab memory={memory} />
                         ) : (
-                          <InputTab node={node} attributes={attributes} />
+                          <InputTab node={node} attributes={scrubbedAttributes} />
                         )}
                       </TabPanels.Item>
                       <TabPanels.Item key="output">
                         {memory ? (
                           <MemoryOutputTab memory={memory} />
                         ) : (
-                          <OutputTab node={node} attributes={attributes} />
+                          <OutputTab node={node} attributes={scrubbedAttributes} />
                         )}
                       </TabPanels.Item>
                       <TabPanels.Item key="decision">
@@ -428,7 +446,11 @@ function InputTab({
 }) {
   const {messages} = getAIInputMessages(node, attributes);
   const toolArgs = getAIToolInput(node, attributes);
-  const codeInput = isCodeModeNode(node, attributes) ? getCodeModeInput(toolArgs) : null;
+  const codeInput = isCodeModeNode(node, attributes)
+    ? getCodeModeInput(
+        typeof toolArgs === 'string' ? stripAnnotations(toolArgs) : toolArgs
+      )
+    : null;
 
   if (codeInput) {
     return (
@@ -449,27 +471,10 @@ function InputTab({
 
   return (
     <Fragment>
-      {messages?.map((message, index) => (
-        <Fragment key={index}>
-          <TraceDrawerComponents.MultilineTextLabel>
-            {capitalize(message.role)}
-          </TraceDrawerComponents.MultilineTextLabel>
-          {/* System prompts are usually long, repetitive, and sit on top, so keep them clipped */}
-          <SpanTabContent
-            key={`${node.id}:message:${index}`}
-            content={message.content}
-            clip={message.role === 'system'}
-          />
-        </Fragment>
-      ))}
-      {toolArgs ? (
-        <TraceDrawerComponents.MultilineJSON
-          key={`${node.id}:tool-input`}
-          value={toolArgs}
-          maxDefaultDepth={SPAN_TAB_JSON_MAX_DEFAULT_DEPTH}
-          autoCollapseLimit={SPAN_TAB_JSON_AUTO_COLLAPSE_LIMIT}
-        />
+      {messages && messages.length > 0 ? (
+        <InputMessages key={node.id} nodeId={node.id} messages={messages} />
       ) : null}
+      {toolArgs ? <SpanTabJson key={`${node.id}:tool-input`} value={toolArgs} /> : null}
       {embeddingsInput ? (
         <TraceDrawerComponents.MultilineText clip={false}>
           {embeddingsInput.toString()}
@@ -478,6 +483,96 @@ function InputTab({
     </Fragment>
   );
 }
+
+type InputMessage = NonNullable<
+  ReturnType<typeof getAIInputMessages>['messages']
+>[number];
+
+/** Hiding fewer messages than this isn't worth the extra click. */
+const MIN_HIDDEN_MESSAGES = 2;
+
+/**
+ * Finds the messages to hide behind "Show previous messages": everything
+ * between the leading system prompts and the assistant reply the latest user
+ * message answers. Long conversations resend the whole history on every call,
+ * so the new input starts at the latest user message; the reply before it is
+ * kept for context.
+ */
+function getHiddenInputMessages(
+  messages: InputMessage[]
+): {end: number; start: number} | null {
+  let start = 0;
+  while (messages[start]?.role === 'system') {
+    start++;
+  }
+
+  const latestUser = messages.findLastIndex(message => message.role === 'user');
+  const previousAssistant = messages
+    .slice(0, Math.max(latestUser, 0))
+    .findLastIndex(message => message.role === 'assistant');
+  const end = previousAssistant === -1 ? latestUser : previousAssistant;
+  if (end - start < MIN_HIDDEN_MESSAGES) {
+    return null;
+  }
+  return {start, end};
+}
+
+function InputMessages({nodeId, messages}: {messages: InputMessage[]; nodeId: string}) {
+  const [isExpanded, setIsExpanded] = useState(false);
+  const hidden = isExpanded ? null : getHiddenInputMessages(messages);
+
+  if (!hidden) {
+    return (
+      <Fragment>
+        {messages.map((message, index) => (
+          <InputMessageItem key={`${nodeId}:message:${index}`} message={message} />
+        ))}
+      </Fragment>
+    );
+  }
+
+  return (
+    <Fragment>
+      {messages.slice(0, hidden.start).map((message, index) => (
+        <InputMessageItem key={`${nodeId}:message:${index}`} message={message} />
+      ))}
+      <PreviousMessagesDivider justify="center" align="center">
+        <Button size="xs" onClick={() => setIsExpanded(true)}>
+          {tn(
+            'Show %s previous message',
+            'Show %s previous messages',
+            hidden.end - hidden.start
+          )}
+        </Button>
+      </PreviousMessagesDivider>
+      {messages.slice(hidden.end).map((message, index) => (
+        <InputMessageItem
+          key={`${nodeId}:message:${hidden.end + index}`}
+          message={message}
+        />
+      ))}
+    </Fragment>
+  );
+}
+
+function InputMessageItem({message}: {message: InputMessage}) {
+  return (
+    <Fragment>
+      <TraceDrawerComponents.MultilineTextLabel>
+        {capitalize(message.role)}
+      </TraceDrawerComponents.MultilineTextLabel>
+      {/* System prompts are usually long, repetitive, and sit on top, so keep them clipped */}
+      <SpanTabContent content={message.content} clip={message.role === 'system'} />
+    </Fragment>
+  );
+}
+
+// A dashed rule with the button centered on it. Primitives have no dashed border.
+const PreviousMessagesDivider = styled(Flex)`
+  height: 1px;
+  border-bottom: 1px dashed ${p => p.theme.tokens.border.primary};
+  margin: ${p => p.theme.space.xl} 0;
+`;
 
 function OutputTab({
   node,
@@ -490,8 +585,13 @@ function OutputTab({
     node,
     attributes
   );
-  const toolOutput = getAIToolOutput(node, attributes);
-  const hasToolOutput = toolOutput !== undefined;
+  const markedToolOutput = getAIToolOutput(node, attributes);
+  const hasToolOutput = markedToolOutput !== undefined;
+  // Parsed here, like `ToolOutput` does, so the meta matches the parsed output.
+  const toolOutput = useMemo(
+    () => splitScrubbedJson(parseToolOutput(markedToolOutput).value),
+    [markedToolOutput]
+  );
 
   // Reasoning is supplementary to the actual output, so clip it when there is
   // other content; when it is the only output, show it in full.
@@ -558,16 +658,19 @@ function OutputTab({
           <TraceDrawerComponents.MultilineTextLabel>
             {t('Tool Calls')}
           </TraceDrawerComponents.MultilineTextLabel>
-          <TraceDrawerComponents.MultilineJSON
+          <SpanTabJson
             key={`${node.id}:tool-calls`}
             value={toolCalls}
             maxDefaultDepth={AI_SPAN_OUTPUT_JSON_MAX_DEFAULT_DEPTH}
-            autoCollapseLimit={SPAN_TAB_JSON_AUTO_COLLAPSE_LIMIT}
           />
         </Fragment>
       ) : null}
       {hasToolOutput ? (
-        <ToolOutput key={`${node.id}:tool-output`} value={toolOutput} />
+        <ToolOutput
+          key={`${node.id}:tool-output`}
+          value={toolOutput.value}
+          meta={toolOutput.meta}
+        />
       ) : null}
     </Fragment>
   );
@@ -614,13 +717,13 @@ const StyledIssueList = styled(IssueList)`
 function SpanDetailSkeleton({embedded}: {embedded?: boolean}) {
   return (
     <SpanDetailCard embedded={embedded}>
-      <Container flexShrink={0}>
+      <Stack gap="sm" flexShrink={0}>
         <Flex align="center" gap="lg">
           <Placeholder height="16px" width="16px" />
           <Placeholder height="16px" width="180px" />
         </Flex>
         <Placeholder height="14px" width="160px" />
-      </Container>
+      </Stack>
       <Stack gap="md" flexShrink={0}>
         <Placeholder height="16px" width="60px" />
         <SpanMetadataSkeleton />

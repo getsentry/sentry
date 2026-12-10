@@ -13,6 +13,9 @@ defaults:
     #      bash --noprofile --norc -eo pipefail {0}
     shell: bash --noprofile --norc -eo pipefail -ux {0}
 
+permissions:
+  contents: read
+
 jobs:
   did-migration-change:
     name: check if any migration changes
@@ -28,6 +31,8 @@ jobs:
     steps:
       - name: Checkout sentry
         uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 # v4.1.7
+        with:
+          persist-credentials: false
 
       - name: Match migration files
         uses: dorny/paths-filter@7b450fff21473bca461d4b92ce414b9d0420d706 # v4.0.2
@@ -43,19 +48,26 @@ jobs:
 
     needs: did-migration-change
     if: needs.did-migration-change.outputs.added == 'true'
+    permissions:
+      contents: read
+      # getsentry/action-migrations posts the generated SQL as a PR comment.
+      pull-requests: write
 
     steps:
       # Checkout master to run all merged migrations.
       - uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 # v4.1.7
         with:
           ref: master
+          persist-credentials: false
 
       - name: Setup sentry env
-        uses: ./.github/actions/setup-sentry
+        uses: $/.github/actions/setup-sentry
         with:
           mode: migrations
 
       - name: Apply migrations
+        env:
+          SENTRY_NO_CREATE_DEFAULT_PROJECT: 1
         run: |
           sentry upgrade --noinput
 
@@ -63,12 +75,13 @@ jobs:
       - uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 # v4.1.7
         with:
           clean: false
+          persist-credentials: false
 
       - name: Get changed migration files
         id: file
         run: |
           echo 'added<<EOF' >> "$GITHUB_OUTPUT"
-          git diff --diff-filter=A --name-only origin/master HEAD -- 'src/sentry/*/migrations/*' 'src/sentry/migrations/*' ':!*/__init__.py' >> "$GITHUB_OUTPUT"
+          git diff --no-renames --diff-filter=A --name-only origin/master HEAD -- 'src/sentry/*/migrations/*' 'src/sentry/migrations/*' ':!*/__init__.py' >> "$GITHUB_OUTPUT"
           echo 'EOF' >> "$GITHUB_OUTPUT"
 
       - name: Generate SQL for migration

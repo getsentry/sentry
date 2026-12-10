@@ -8,11 +8,7 @@ import {openInsightChartModal} from 'sentry/actionCreators/modal';
 import {Panel} from 'sentry/components/panels/panel';
 import {t} from 'sentry/locale';
 
-type Props = {
-  children: React.ReactNode;
-  className?: string;
-  title?: React.ReactNode;
-};
+type Props = {children: React.ReactNode; className?: string; title?: React.ReactNode};
 
 export function ChartPanel({title, children, className}: Props) {
   return (
@@ -65,7 +61,7 @@ const ChartLabel = styled('div')`
   /* @TODO(jonasbadalic) This should be a title component and not a div */
   font-size: 1rem;
   font-weight: ${p => p.theme.font.weight.sans.medium};
-  line-height: 1.2;
+  line-height: ${p => p.theme.font.lineHeight.default};
 `;
 
 const PanelBody = styled('div')`

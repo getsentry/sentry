@@ -1,15 +1,17 @@
-import type {Location, LocationDescriptorObject} from 'history';
+import type {Path} from 'react-router';
+import type {Location} from 'history';
 
 import {t} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
 import type {Group} from 'sentry/types/group';
 import type {Organization} from 'sentry/types/organization';
 import {localStorageWrapper} from 'sentry/utils/localStorage';
+import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
+import * as qs from 'sentry/utils/url/qs';
 
 export const DEFAULT_QUERY = 'is:unresolved issue.priority:[high, medium]';
 
 export enum Query {
-  FOR_REVIEW = 'is:unresolved is:for_review assigned_or_suggested:[me, my_teams, none]',
   PRIORITIZED = DEFAULT_QUERY, // eslint-disable-line @typescript-eslint/prefer-literal-enum-member
   UNRESOLVED = 'is:unresolved',
   IGNORED = 'is:ignored',
@@ -20,17 +22,12 @@ export enum Query {
   REPROCESSING = 'is:reprocessing',
 }
 
-export function isForReviewQuery(query: string | undefined) {
-  return !!query && /\bis:for_review\b/.test(query);
-}
-
 export enum IssueSortOptions {
   DATE = 'date',
   NEW = 'new',
   TRENDS = 'trends',
   FREQ = 'freq',
   USER = 'user',
-  INBOX = 'inbox',
   RECOMMENDED = 'recommended',
   // Escape hatches for comparing the two recommended scorers regardless of
   // which one the org's flag serves behind RECOMMENDED. Only reachable via the
@@ -52,8 +49,6 @@ export function getSortLabel(key: string) {
       return t('Events');
     case IssueSortOptions.USER:
       return t('Users');
-    case IssueSortOptions.INBOX:
-      return t('Date Added');
     case IssueSortOptions.RECOMMENDED:
     case IssueSortOptions.RECOMMENDED_V1:
     case IssueSortOptions.RECOMMENDED_EXPERIMENTAL:
@@ -88,8 +83,6 @@ export const DISCOVER_EXCLUSION_FIELDS: string[] = [
   'monitor',
 ];
 
-export const FOR_REVIEW_QUERIES: string[] = [Query.FOR_REVIEW];
-
 const ISSUE_STREAM_SORT_LOCALSTORAGE_KEY = 'issue-stream-sort';
 
 function makeSortStorageKey(orgSlug: string): string {
@@ -122,7 +115,7 @@ export function createIssueLink({
   eventId?: string;
   query?: string;
   referrer?: string;
-}): LocationDescriptorObject {
+}): Pick<Path, 'pathname' | 'search'> {
   const {id, project} = data as Group;
   const {eventID: latestEventId, groupID} = data as Event;
 
@@ -130,10 +123,12 @@ export function createIssueLink({
   const finalEventId = eventId ?? latestEventId;
 
   return {
-    pathname: `/organizations/${organization.slug}/issues/${
-      latestEventId ? groupID : id
-    }/${finalEventId ? `events/${finalEventId}/` : ''}`,
-    query: {
+    pathname: normalizeUrl(
+      `/organizations/${organization.slug}/issues/${latestEventId ? groupID : id}/${
+        finalEventId ? `events/${finalEventId}/` : ''
+      }`
+    ),
+    search: `?${qs.stringify({
       referrer: referrer || 'event-or-group-header',
       query,
       // Add environment to the query if it was selected
@@ -151,6 +146,6 @@ export function createIssueLink({
       // selected)
       ...(location.query.project === undefined ? {_allp: 1} : {}),
       ...(project ? {project: project.id} : {}),
-    },
+    })}`,
   };
 }

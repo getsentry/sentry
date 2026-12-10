@@ -119,7 +119,7 @@ export function FeatureFilter({
         </Flex>
       </PanelHeader>
       <PanelBody>
-        <Flex align="center" justify="between" padding="xl" borderBottom="primary">
+        <Flex align="center" justify="between" padding="xl" borderBottomColor="primary">
           <Stack gap="xs">
             <Text size="lg" bold>
               {t('%s Enabled', title)}
@@ -137,7 +137,7 @@ export function FeatureFilter({
         </Flex>
 
         {enabled ? (
-          <Stack gap="lg" style={{padding: '16px'}}>
+          <Stack gap="lg" padding="xl">
             <Text>
               {t(
                 'Builds matching this filter will process for %s. By default, all builds will process.',

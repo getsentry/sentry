@@ -1,6 +1,6 @@
-import {IconSiren} from '@sentry/icons/siren';
 import {useQuery} from '@tanstack/react-query';
 
+import {getDuration} from '@sentry/scraps/duration';
 import {Grid, Stack} from '@sentry/scraps/layout';
 import {Heading, Text} from '@sentry/scraps/text';
 
@@ -8,24 +8,21 @@ import {ErrorBoundary} from 'sentry/components/errorBoundary';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {EnabledStatusIndicator} from 'sentry/components/seer/markdown/embeds/components/enabledStatusIndicator';
 import {SeerEmbedBlock} from 'sentry/components/seer/markdown/embeds/components/seerEmbedBlock';
+import {SEER_EMBED_ICONS} from 'sentry/components/seer/markdown/embeds/embedIcons';
 import type {EmbedOutput} from 'sentry/components/seer/markdown/embeds/utils';
 import {TimeSince} from 'sentry/components/timeSince';
 import {t, tn} from 'sentry/locale';
 import type {Automation} from 'sentry/types/workflowEngine/automations';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
-import {getDuration} from 'sentry/utils/duration/getDuration';
+import {makeAutomationDetailsPathname} from 'sentry/utils/url/automationPathnames';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {ConditionsPanel} from 'sentry/views/automations/components/conditionsPanel';
-import {makeAutomationDetailsPathname} from 'sentry/views/automations/pathnames';
 
 function issueAlertApiOptions(organizationSlug: string, automationId: string) {
   return apiOptions.as<Automation>()(
     '/organizations/$organizationIdOrSlug/workflows/$workflowId/',
     {
-      path: {
-        organizationIdOrSlug: organizationSlug,
-        workflowId: automationId,
-      },
+      path: {organizationIdOrSlug: organizationSlug, workflowId: automationId},
       staleTime: 30_000,
     }
   );
@@ -93,15 +90,12 @@ export function IssueAlertBlock({id, name}: EmbedOutput<'alert'>) {
     data: automation,
     isError,
     isPending,
-  } = useQuery({
-    ...issueAlertApiOptions(organization.slug, id),
-    retry: false,
-  });
+  } = useQuery({...issueAlertApiOptions(organization.slug, id), retry: false});
 
   return (
     <SeerEmbedBlock
       href={href}
-      icon={IconSiren}
+      icon={SEER_EMBED_ICONS.alert}
       linkLabel={t('View Alert')}
       status={automation ? <EnabledStatusIndicator enabled={automation.enabled} /> : null}
       testId="seer-alert-embed"

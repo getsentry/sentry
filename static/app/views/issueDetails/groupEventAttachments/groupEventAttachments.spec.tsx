@@ -25,6 +25,11 @@ import {localStorageWrapper} from 'sentry/utils/localStorage';
 
 import {GroupEventAttachments} from './groupEventAttachments';
 
+const FIRST_PAGE_LINKS =
+  '<https://sentry.io>; rel="previous"; results="false"; cursor="1700000000000:0:1", <https://sentry.io>; rel="next"; results="true"; cursor="1700000000000:0:0"';
+const LAST_PAGE_LINKS =
+  '<https://sentry.io>; rel="previous"; results="true"; cursor="1700000000000:0:1", <https://sentry.io>; rel="next"; results="false"; cursor="1600000000000:0:0"';
+
 describe('GroupEventAttachments', () => {
   const groupId = 'group-id';
   const group = GroupFixture({id: groupId});
@@ -83,12 +88,7 @@ describe('GroupEventAttachments', () => {
     await userEvent.click(screen.getByRole('radio', {name: 'Screenshots'}));
     expect(getAttachmentsMock).toHaveBeenCalledWith(
       '/organizations/org-slug/issues/group-id/attachments/',
-      expect.objectContaining({
-        query: {
-          screenshot: '1',
-          environment: [],
-        },
-      })
+      expect.objectContaining({query: {screenshot: '1', environment: [], per_page: '25'}})
     );
   });
 
@@ -97,16 +97,14 @@ describe('GroupEventAttachments', () => {
     {
       label: 'Only Crash Reports',
       filter: 'onlyCrash',
-      filterQuery: {types: ['event.minidump', 'event.applecrashreport']},
+      filterQuery: {
+        types: ['event.minidump', 'event.applecrashreport', 'playstation.prosperodump'],
+      },
     },
   ])(
     'restarts pagination when switching to $label',
     async ({label, filter, filterQuery}) => {
-      const query = {
-        environment: 'production',
-        statsPeriod: '7d',
-        query: 'release:1.0',
-      };
+      const query = {environment: 'production', statsPeriod: '7d', query: 'release:1.0'};
       const {router} = render(<GroupEventAttachments project={project} group={group} />, {
         organization,
         initialRouterConfig: {
@@ -122,7 +120,12 @@ describe('GroupEventAttachments', () => {
         expect(getAttachmentsMock).toHaveBeenLastCalledWith(
           '/organizations/org-slug/issues/group-id/attachments/',
           expect.objectContaining({
-            query: {...query, environment: ['production'], cursor: '2:0:0'},
+            query: {
+              ...query,
+              environment: ['production'],
+              cursor: '2:0:0',
+              per_page: '25',
+            },
           })
         );
       });
@@ -132,7 +135,12 @@ describe('GroupEventAttachments', () => {
         expect(getAttachmentsMock).toHaveBeenLastCalledWith(
           '/organizations/org-slug/issues/group-id/attachments/',
           expect.objectContaining({
-            query: {...query, environment: ['production'], ...filterQuery},
+            query: {
+              ...query,
+              environment: ['production'],
+              per_page: '25',
+              ...filterQuery,
+            },
           })
         );
       });
@@ -258,6 +266,87 @@ describe('GroupEventAttachments', () => {
     expect(screen.queryByText('12345678')).not.toBeInTheDocument();
   });
 
+  it('hides pagination when there are 25 or fewer attachments', async () => {
+    MockApiClient.addMockResponse({
+      url: `/organizations/org-slug/issues/${groupId}/attachments/`,
+      body: [EventAttachmentFixture()],
+      headers: {'X-Hits': '25'},
+    });
+    render(<GroupEventAttachments project={project} group={group} />, {
+      organization,
+      initialRouterConfig,
+    });
+
+    expect(await screen.findByText('12345678')).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Next'})).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Previous'})).not.toBeInTheDocument();
+  });
+
+  it('pages through attachments when there are more than 25', async () => {
+    MockApiClient.addMockResponse({
+      url: `/organizations/org-slug/issues/${groupId}/attachments/`,
+      body: [EventAttachmentFixture()],
+      headers: {'X-Hits': '26', Link: FIRST_PAGE_LINKS},
+    });
+    const {router} = render(<GroupEventAttachments project={project} group={group} />, {
+      organization,
+      initialRouterConfig,
+    });
+
+    expect(await screen.findByRole('button', {name: 'Previous'})).toBeDisabled();
+    await userEvent.click(screen.getByRole('button', {name: 'Next'}));
+
+    expect(router.location.query.cursor).toBe('1700000000000:0:0');
+  });
+
+  it('keeps pagination on a later page when the total fits on one page', async () => {
+    MockApiClient.addMockResponse({
+      url: `/organizations/org-slug/issues/${groupId}/attachments/`,
+      body: [EventAttachmentFixture()],
+      headers: {'X-Hits': '26', Link: LAST_PAGE_LINKS},
+    });
+    const {router} = render(<GroupEventAttachments project={project} group={group} />, {
+      organization,
+      initialRouterConfig: {
+        ...initialRouterConfig,
+        location: {
+          pathname: `/organizations/${organization.slug}/issues/${groupId}/attachments/`,
+          query: {cursor: '1600000000000:0:0'},
+        },
+      },
+    });
+
+    expect(await screen.findByRole('button', {name: 'Next'})).toBeDisabled();
+    await userEvent.click(screen.getByRole('button', {name: 'Previous'}));
+
+    expect(router.location.query.cursor).toBe('1700000000000:0:1');
+  });
+
+  it('hides pagination after a delete brings the count down to 25', async () => {
+    MockApiClient.addMockResponse({
+      url: `/organizations/org-slug/issues/${groupId}/attachments/`,
+      body: [EventAttachmentFixture()],
+      headers: {'X-Hits': '26', Link: FIRST_PAGE_LINKS},
+    });
+    MockApiClient.addMockResponse({
+      url: '/projects/org-slug/project-slug/events/12345678901234567890123456789012/attachments/1/',
+      method: 'DELETE',
+    });
+    render(<GroupEventAttachments project={project} group={group} />, {
+      organization,
+      initialRouterConfig,
+    });
+    renderGlobalModal();
+
+    expect(await screen.findByRole('button', {name: 'Next'})).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', {name: 'Delete'}));
+    await userEvent.click(
+      within(await screen.findByRole('dialog')).getByRole('button', {name: 'Delete'})
+    );
+
+    expect(screen.queryByRole('button', {name: 'Next'})).not.toBeInTheDocument();
+  });
+
   it('filters by date/query on issue details', () => {
     ConfigStore.loadInitialData(ConfigFixture({user: UserFixture()}));
 
@@ -282,61 +371,9 @@ describe('GroupEventAttachments', () => {
           environment: ['staging'],
           query: 'user.email:leander.rodrigues@sentry.io',
           statsPeriod: '3d',
+          per_page: '25',
         },
       })
     );
-  });
-
-  describe('attachments quota exceeded', () => {
-    const quotaOrganization = OrganizationFixture({
-      ...organization,
-      features: [...organization.features, 'attachments-quota-exceeded-notice'],
-    });
-    const quotaExceededGroup = GroupFixture({
-      id: groupId,
-      metadata: {attachments_quota_exceeded: true},
-    });
-    const quotaExceededMessage =
-      'Some attachments may be missing from this list because your attachment quota was exceeded at the time the event was ingested.';
-
-    it('warns that attachments may be missing', async () => {
-      render(<GroupEventAttachments project={project} group={quotaExceededGroup} />, {
-        organization: quotaOrganization,
-        initialRouterConfig,
-      });
-
-      expect(await screen.findByText('12345678')).toBeInTheDocument();
-      expect(screen.getByText(quotaExceededMessage, {exact: false})).toBeInTheDocument();
-      expect(
-        screen.getByRole('link', {name: 'View your attachment usage'})
-      ).toHaveAttribute(
-        'href',
-        `/settings/org-slug/stats/?dataCategory=attachments&project=${project.id}`
-      );
-    });
-
-    it('does not warn on the screenshots tab', async () => {
-      render(<GroupEventAttachments project={project} group={quotaExceededGroup} />, {
-        organization: quotaOrganization,
-        initialRouterConfig: screenshotRouterConfig,
-      });
-
-      expect(await screen.findByRole('img')).toBeInTheDocument();
-      expect(
-        screen.queryByText(quotaExceededMessage, {exact: false})
-      ).not.toBeInTheDocument();
-    });
-
-    it('does not warn without the feature flag', async () => {
-      render(<GroupEventAttachments project={project} group={quotaExceededGroup} />, {
-        organization,
-        initialRouterConfig,
-      });
-
-      expect(await screen.findByText('12345678')).toBeInTheDocument();
-      expect(
-        screen.queryByText(quotaExceededMessage, {exact: false})
-      ).not.toBeInTheDocument();
-    });
   });
 });

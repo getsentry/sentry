@@ -11,7 +11,8 @@ import {
   useState,
 } from 'react';
 import {createPortal} from 'react-dom';
-import * as Sentry from '@sentry/react';
+
+import {useDiagnostics, type Diagnostics} from '../diagnostics/context';
 
 import {KNOWN_BRIDGED_CONTEXTS} from './knownContexts';
 
@@ -22,6 +23,7 @@ const NOOP_DISPATCH: React.Dispatch<SlotReducerAction<any>> = () => {};
 const reportedSlotWarnings = new Set<string>();
 
 function reportSlotWarning(
+  diagnostics: Diagnostics,
   type: 'missing-provider',
   component: string,
   slotName: string,
@@ -39,12 +41,10 @@ function reportSlotWarning(
     return;
   }
 
-  Sentry.withScope(scope => {
-    scope.setLevel('warning');
-    scope.setTag('slot.component', component);
-    scope.setTag('slot.name', slotName);
-    scope.setFingerprint([`slot-${type}`, component, slotName]);
-    Sentry.captureException(new Error(message));
+  diagnostics.captureException(new Error(message), {
+    level: 'warning',
+    tags: {'slot.component': component, 'slot.name': slotName},
+    fingerprint: [`slot-${type}`, component, slotName],
   });
 }
 
@@ -58,32 +58,12 @@ type SlotValue = {
 
 type SlotReducerState<T extends Slot> = Partial<Record<T, SlotValue>>;
 type SlotReducerAction<T extends Slot> =
-  | {
-      name: T;
-      type: 'increment counter';
-    }
-  | {
-      name: T;
-      type: 'decrement counter';
-    }
-  | {
-      element: HTMLElement | null;
-      name: T;
-      type: 'register';
-    }
-  | {
-      name: T;
-      type: 'unregister';
-    }
-  | {
-      contextBridges: ContextBridge[];
-      name: T;
-      type: 'set context bridges';
-    }
-  | {
-      name: T;
-      type: 'remove context bridges';
-    };
+  | {name: T; type: 'increment counter'}
+  | {name: T; type: 'decrement counter'}
+  | {element: HTMLElement | null; name: T; type: 'register'}
+  | {name: T; type: 'unregister'}
+  | {contextBridges: ContextBridge[]; name: T; type: 'set context bridges'}
+  | {name: T; type: 'remove context bridges'};
 
 type SlotReducer<T extends Slot> = React.Reducer<
   SlotReducerState<T>,
@@ -119,10 +99,7 @@ function makeSlotReducer<T extends Slot>(): SlotReducer<T> {
         }
         return {
           ...state,
-          [action.name]: {
-            ...currentSlot,
-            counter: currentSlot.counter - 1,
-          },
+          [action.name]: {...currentSlot, counter: currentSlot.counter - 1},
         };
       }
       case 'register':
@@ -232,6 +209,7 @@ function makeSlotConsumer<T extends Slot>(options: {
 
   function SlotConsumer(props: SlotConsumerProps<T>): React.ReactNode {
     const ctx = useContext(context);
+    const diagnostics = useDiagnostics();
     const [state, dispatch] = ctx ?? [EMPTY_STATE, NOOP_DISPATCH];
     const {name} = props;
     const element = state[name]?.element;
@@ -246,6 +224,7 @@ function makeSlotConsumer<T extends Slot>(options: {
 
     if (!ctx) {
       reportSlotWarning(
+        diagnostics,
         'missing-provider',
         'Consumer',
         name,
@@ -290,6 +269,7 @@ function makeSlotOutlet<T extends Slot>(
 ) {
   function SlotOutlet(props: SlotOutletProps<T>): React.ReactNode {
     const ctx = useContext(context);
+    const diagnostics = useDiagnostics();
     const [, dispatch] = ctx ?? [EMPTY_STATE, NOOP_DISPATCH];
     const {name} = props;
 
@@ -316,6 +296,7 @@ function makeSlotOutlet<T extends Slot>(
 
     if (!ctx) {
       reportSlotWarning(
+        diagnostics,
         'missing-provider',
         'Outlet',
         name,
@@ -341,10 +322,12 @@ function makeSlotFallback<T extends Slot>(
 ) {
   function SlotFallback({children}: SlotFallbackProps): React.ReactNode {
     const ctx = useContext(context);
+    const diagnostics = useDiagnostics();
     const name = useContext(outletNameContext);
 
     if (!ctx) {
       reportSlotWarning(
+        diagnostics,
         'missing-provider',
         'Fallback',
         name ?? 'unknown',
@@ -407,7 +390,7 @@ function makeUseSlotOutletRef<T extends Slot>(
   };
 }
 
-export function slot<T extends readonly Slot[]>(names: T): SlotModule<T[number]> {
+export function slot<T extends readonly Slot[]>(_names: T): SlotModule<T[number]> {
   type SlotName = T[number];
 
   const SlotContext = createContext<SlotContextValue<SlotName> | null>(null);
@@ -421,9 +404,5 @@ export function slot<T extends readonly Slot[]>(names: T): SlotModule<T[number]>
   Slot.Outlet = makeSlotOutlet<SlotName>(SlotContext, OutletNameContext);
   Slot.Fallback = makeSlotFallback<SlotName>(SlotContext, OutletNameContext);
   Slot.useSlotOutletRef = makeUseSlotOutletRef<SlotName>(SlotContext, OutletNameContext);
-
-  // Keep `names` reference to preserve the const-narrowed type T
-  void names;
-
   return Slot;
 }

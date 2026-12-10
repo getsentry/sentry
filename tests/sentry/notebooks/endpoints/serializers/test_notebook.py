@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Any, cast
+from typing import Any
 from uuid import uuid4
 
 from django.db import connection
@@ -57,7 +57,6 @@ class NotebookSerializerTest(TestCase):
             "version": 1,
             "blockCount": 0,
             "isFavorited": False,
-            "titleGeneration": {"status": None},
             "orchestration": None,
         }
 
@@ -180,13 +179,10 @@ class NotebookDetailsSerializerTest(TestCase):
         self.block = self.create_notebook_block(notebook=self.notebook, position=0)
 
     def serialize_detail(self) -> NotebookDetailsSerializerResponse:
-        return cast(
-            "NotebookDetailsSerializerResponse",
-            serialize(
-                self.notebook,
-                self.user,
-                NotebookDetailsSerializer(),
-            ),
+        return serialize(
+            self.notebook,
+            self.user,
+            NotebookDetailsSerializer(),
         )
 
     def test_extends_the_list_representation(self) -> None:
@@ -239,7 +235,6 @@ class NotebookDetailsSerializerTest(TestCase):
 
         assert detail["template"] is None
         assert detail["source"]["type"] == "manual"
-        assert detail["titleGeneration"] == {"status": None}
 
     def test_includes_block_output(self) -> None:
         execution = self.create_notebook_block_execution(
@@ -328,15 +323,12 @@ class NotebookActionRequestSerializationTest(TestCase):
 
     def serialize_requests(self) -> list[dict[str, Any]]:
         access = from_user(self.user, self.organization)
-        detail = cast(
-            "NotebookDetailsSerializerResponse",
-            serialize(
-                self.notebook,
-                self.user,
-                NotebookDetailsSerializer(access=access),
-            ),
+        detail = serialize(
+            self.notebook,
+            self.user,
+            NotebookDetailsSerializer(access=access),
         )
-        return cast("list[dict[str, Any]]", detail["actionRequests"])
+        return detail["actionRequests"]
 
     def test_serializes_an_action_request(self) -> None:
         action_request = self.add_request(
@@ -630,6 +622,9 @@ class NotebookActionRequestSerializationTest(TestCase):
             applied_details={"fields": ["highThreshold"]},
         )
         self.add_request("connect", action={"kind": "connect_telemetry", "provider": "datadog"})
+        # Warm per-organization caches, such as organization options, so both captures
+        # count only the queries that the serializer runs per request.
+        self.serialize_requests()
         with CaptureQueriesContext(connection) as one:
             self.serialize_requests()
 
@@ -678,15 +673,12 @@ class NotebookActionRequestSerializationTest(TestCase):
 
     def serialize_for(self, user: Any) -> list[dict[str, Any]]:
         access = from_user(user, self.organization)
-        detail = cast(
-            "NotebookDetailsSerializerResponse",
-            serialize(
-                self.notebook,
-                user,
-                NotebookDetailsSerializer(access=access),
-            ),
+        detail = serialize(
+            self.notebook,
+            user,
+            NotebookDetailsSerializer(access=access),
         )
-        return cast("list[dict[str, Any]]", detail["actionRequests"])
+        return detail["actionRequests"]
 
     def cannot_apply_reason(self, user: Any = None) -> str | None:
         reason = self.serialize_for(user or self.user)[0]["cannotApplyReason"]

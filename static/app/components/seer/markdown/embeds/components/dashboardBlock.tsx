@@ -110,7 +110,6 @@ function DashboardWidgetPreview({
         <WidgetCard
           disableFullscreen
           disableTableActions
-          disableZoom
           dashboardFilters={dashboard.filters}
           selection={selection}
           showContextMenu={false}
@@ -156,10 +155,7 @@ function DashboardPreview({
     () => getDashboardWidgetInterval(selection),
     [selection]
   );
-  const widgetLegendState = useLocalWidgetLegendSelectionState({
-    dashboard,
-    organization,
-  });
+  const widgetLegendState = useLocalWidgetLegendSelectionState({dashboard, organization});
 
   if (dashboard.widgets.length === 0) {
     return <Text variant="muted">{t('This dashboard has no widgets.')}</Text>;
@@ -170,10 +166,7 @@ function DashboardPreview({
       <WidgetQueryQueueProvider>
         <WidgetSyncContextProvider>
           <Grid
-            columns={{
-              '2xs': 'minmax(0, 1fr)',
-              md: 'repeat(2, minmax(0, 1fr))',
-            }}
+            columns={{'2xs': 'minmax(0, 1fr)', md: 'repeat(2, minmax(0, 1fr))'}}
             gap="md"
           >
             {previewWidgets.map((widget, index) => (
@@ -198,6 +191,7 @@ function DashboardPreview({
   );
 }
 
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
 export default function DashboardBlock({id, title}: EmbedOutput<'dashboard'>) {
   const organization = useOrganization();
   const href = normalizeUrl(`/organizations/${organization.slug}/dashboard/${id}/`);

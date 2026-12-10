@@ -45,7 +45,9 @@ import {toPercent} from 'sentry/utils/number/toPercent';
 import {generateProfileFlamechartRouteWithQuery} from 'sentry/utils/profiling/routes';
 import {Projects} from 'sentry/utils/projects';
 import {decodeScalar} from 'sentry/utils/queryString';
+import {makeReplaysPathname} from 'sentry/utils/replays/pathnames';
 import {isValidUrl} from 'sentry/utils/string/isValidUrl';
+import {makeProjectsPathname} from 'sentry/utils/url/projectPathnames';
 import type {ReactRouter3Navigate} from 'sentry/utils/useNavigate';
 import {type DashboardFilters, type Widget} from 'sentry/views/dashboards/types';
 import {
@@ -58,7 +60,6 @@ import {QuickContextHoverWrapper} from 'sentry/views/discover/table/quickContext
 import {ContextType} from 'sentry/views/discover/table/quickContext/utils';
 import type {TraceItemDetailsMeta} from 'sentry/views/explore/hooks/useTraceItemDetails';
 import {ADOPTION_STAGE_LABELS} from 'sentry/views/explore/releases/utils';
-import {makeReplaysPathname} from 'sentry/views/explore/replays/pathnames';
 import {PerformanceBadge} from 'sentry/views/insights/browser/webVitals/components/performanceBadge';
 import {CurrencyCell} from 'sentry/views/insights/common/components/tableCells/currencyCell';
 import {PercentChangeCell} from 'sentry/views/insights/common/components/tableCells/percentChangeCell';
@@ -74,7 +75,6 @@ import {
   SpanOperationBreakdownFilter,
   stringToFilter,
 } from 'sentry/views/performance/transactionSummary/filter';
-import {makeProjectsPathname} from 'sentry/views/projects/pathname';
 
 import {ArrayValue} from './arrayValue';
 import {emptyStringValue, emptyValue, nullableValue} from './emptyFieldValues';
@@ -124,6 +124,11 @@ export type RenderFunctionBaggage = {
    * eg. the code path field in logs requires a call to the stacktrace link api to render.
    */
   disableLazyLoad?: boolean;
+  /**
+   * Set when the cell is already wrapped in a link, such as a link to another
+   * dashboard. Renderers that add their own link skip it, so links do not nest.
+   */
+  disableLink?: boolean;
   eventView?: EventView;
   projectSlug?: string;
   projects?: Project[];
@@ -135,9 +140,7 @@ export type RenderFunctionBaggage = {
   unit?: string;
 };
 
-type RenderFunctionOptions = {
-  enableOnClick?: boolean;
-};
+type RenderFunctionOptions = {enableOnClick?: boolean};
 
 type FieldFormatterRenderFunction = (
   field: string,
@@ -150,9 +153,7 @@ export type FieldFormatterRenderFunctionPartial = (
   baggage: RenderFunctionBaggage
 ) => React.ReactNode;
 
-type FieldFormatter = {
-  renderFunc: FieldFormatterRenderFunction;
-};
+type FieldFormatter = {renderFunc: FieldFormatterRenderFunction};
 
 type FieldFormatters = Record<FieldFormatterType, FieldFormatter>;
 
@@ -215,10 +216,14 @@ export const FIELD_FORMATTERS: FieldFormatters = {
               value: (
                 <FieldDateTime
                   date={data[field]}
-                  year
-                  seconds
-                  timeZone
-                  utc={decodeScalar(baggage?.location?.query?.utc) === 'true'}
+                  year="always"
+                  precision="second"
+                  showTimezone
+                  timezone={
+                    decodeScalar(baggage?.location?.query?.utc) === 'true'
+                      ? 'UTC'
+                      : undefined
+                  }
                 />
               ),
               fixed: 'timestamp',
@@ -234,8 +239,7 @@ export const FIELD_FORMATTERS: FieldFormatters = {
         <NumberContainer>
           {typeof data[field] === 'number' ? (
             <Duration
-              // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-              seconds={(data[field] * ((unit && DURATION_UNITS[unit]) ?? 1)) / 1000}
+              seconds={(data[field] * Number((unit && DURATION_UNITS[unit]) ?? 1)) / 1000}
               fixedDigits={2}
               abbreviation
             />
@@ -296,11 +300,9 @@ export const FIELD_FORMATTERS: FieldFormatters = {
       const {unit} = baggage ?? {};
       return (
         <NumberContainer>
-          {unit &&
-          SIZE_UNITS[unit as keyof typeof SIZE_UNITS] &&
-          typeof data[field] === 'number' ? (
+          {unit && SIZE_UNITS[unit] && typeof data[field] === 'number' ? (
             <FileSize
-              bytes={data[field] * SIZE_UNITS[unit as keyof typeof SIZE_UNITS]}
+              bytes={data[field] * SIZE_UNITS[unit]}
               base={ABYTE_UNITS.includes(unit) ? 10 : 2}
             />
           ) : (
@@ -359,9 +361,7 @@ type SpecialFieldRenderFunc = (
   baggage: RenderFunctionBaggage
 ) => React.ReactNode;
 
-type SpecialField = {
-  renderFunc: SpecialFieldRenderFunc;
-};
+type SpecialField = {renderFunc: SpecialFieldRenderFunc};
 
 const RightAlignedContainer = styled('span')`
   margin-left: auto;
@@ -651,9 +651,7 @@ const SPECIAL_FIELDS: Record<string, SpecialField> = {
         );
       }
 
-      const target = {
-        pathname: `/organizations/${organization.slug}/issues/${issueID}/`,
-      };
+      const target = {pathname: `/organizations/${organization.slug}/issues/${issueID}/`};
 
       return (
         <QuickContextHoverWrapper
@@ -669,7 +667,7 @@ const SPECIAL_FIELDS: Record<string, SpecialField> = {
     },
   },
   project: {
-    renderFunc: (data, {organization}) => {
+    renderFunc: (data, {organization, disableLink}) => {
       let slugs: string[] | undefined;
       let projectIds: number[] | undefined;
       if (typeof data.project === 'number') {
@@ -696,6 +694,7 @@ const SPECIAL_FIELDS: Record<string, SpecialField> = {
                 <StyledProjectBadge
                   project={project ? project : {slug: data.project}}
                   avatarSize={16}
+                  disableLink={disableLink}
                 />
               );
             }}
@@ -727,9 +726,8 @@ const SPECIAL_FIELDS: Record<string, SpecialField> = {
           email: '',
           username: '',
           ip_address: '',
+          [key]: value,
         };
-        // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-        userObj[key] = value;
 
         const badge = <UserBadge user={userObj} hideEmail avatarSize={16} />;
         return <Container>{badge}</Container>;
@@ -864,7 +862,7 @@ const SPECIAL_FIELDS: Record<string, SpecialField> = {
       return (
         <Container>
           <Tooltip title={timestamp}>
-            <FieldDateTime date={date} seconds year timeZone />
+            <FieldDateTime date={date} year="always" precision="second" showTimezone />
           </Tooltip>
         </Container>
       );
@@ -874,7 +872,9 @@ const SPECIAL_FIELDS: Record<string, SpecialField> = {
     renderFunc: data => (
       <Container>
         {getDynamicText({
-          value: <FieldDateTime date={data['timestamp.to_hour']} year timeZone />,
+          value: (
+            <FieldDateTime date={data['timestamp.to_hour']} year="always" showTimezone />
+          ),
           fixed: 'timestamp.to_hour',
         })}
       </Container>
@@ -884,7 +884,15 @@ const SPECIAL_FIELDS: Record<string, SpecialField> = {
     renderFunc: data => (
       <Container>
         {getDynamicText({
-          value: <FieldDateTime date={data['timestamp.to_day']} dateOnly year utc />,
+          value: (
+            <FieldDateTime
+              date={data['timestamp.to_day']}
+              showTimezone={false}
+              year="always"
+              mode="date"
+              timezone="UTC"
+            />
+          ),
           fixed: 'timestamp.to_day',
         })}
       </Container>
@@ -1245,10 +1253,7 @@ export const spanOperationRelativeBreakdownRenderer = (
                   });
                   navigate({
                     pathname: location.pathname,
-                    query: {
-                      ...location.query,
-                      ...filterToLocationQuery(filter),
-                    },
+                    query: {...location.query, ...filterToLocationQuery(filter)},
                   });
                 }}
               />
@@ -1293,10 +1298,7 @@ const StyledTooltip = styled(Tooltip)`
 `;
 
 function renderReplayIdAsLink(replayId: string, {organization}: RenderFunctionBaggage) {
-  const target = makeReplaysPathname({
-    path: `/${replayId}/`,
-    organization,
-  });
+  const target = makeReplaysPathname({path: `/${replayId}/`, organization});
 
   return (
     <Container>
@@ -1318,6 +1320,10 @@ export function getFieldRenderer(
   return wrapFieldRendererInDashboardLink(baseRenderer, field, widget, dashboardFilters);
 }
 
+function isFieldFormatterType(type: string): type is FieldFormatterType {
+  return Object.hasOwn(FIELD_FORMATTERS, type);
+}
+
 /**
  * Get the field renderer for the named field and metadata
  *
@@ -1332,15 +1338,13 @@ function getFieldRendererBase(
   isAlias = true
 ): FieldFormatterRenderFunctionPartial {
   if (Object.hasOwn(SPECIAL_FIELDS, field)) {
-    // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-    return SPECIAL_FIELDS[field].renderFunc;
+    return SPECIAL_FIELDS[field]!.renderFunc;
   }
 
   if (isEquation(field)) {
     const strippedField = stripEquationPrefix(field);
     if (Object.hasOwn(SPECIAL_FIELDS, strippedField)) {
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-      const specialRenderer = SPECIAL_FIELDS[strippedField].renderFunc;
+      const specialRenderer = SPECIAL_FIELDS[strippedField]!.renderFunc;
       return (data: EventData, baggage: RenderFunctionBaggage) =>
         specialRenderer({...data, [strippedField]: data[field]}, baggage);
     }
@@ -1353,15 +1357,13 @@ function getFieldRendererBase(
   const fieldName = isAlias ? getAggregateAlias(field) : field;
   const fieldType = meta[fieldName] || meta.fields?.[fieldName];
 
-  for (const alias in SPECIAL_FUNCTIONS) {
+  for (const [alias, specialFunction] of Object.entries(SPECIAL_FUNCTIONS)) {
     if (fieldName.startsWith(alias)) {
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-      return SPECIAL_FUNCTIONS[alias](fieldName);
+      return specialFunction(fieldName);
     }
   }
 
-  if (Object.hasOwn(FIELD_FORMATTERS, fieldType)) {
-    // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
+  if (isFieldFormatterType(fieldType)) {
     return partial(FIELD_FORMATTERS[fieldType].renderFunc, fieldName);
   }
   return partial(FIELD_FORMATTERS.string.renderFunc, fieldName);
@@ -1377,7 +1379,9 @@ function wrapFieldRendererInDashboardLink(
   return function (data, baggage) {
     const dashboardUrl = getDashboardUrl(data, field, baggage, widget, dashboardFilters);
     if (dashboardUrl) {
-      return <Link to={dashboardUrl}>{renderer(data, baggage)}</Link>;
+      return (
+        <Link to={dashboardUrl}>{renderer(data, {...baggage, disableLink: true})}</Link>
+      );
     }
     return renderer(data, baggage);
   };
@@ -1403,7 +1407,10 @@ function getDashboardUrl(
   // Get project ID override from data if available
   let projectIdOverride: string | number | undefined;
   if ('project' in data) {
-    const projectId = projects?.find(project => project.slug === data.project)?.id;
+    // The sessions dataset returns project IDs, the other datasets return slugs.
+    const projectId = projects?.find(
+      project => project.slug === data.project || project.id === String(data.project)
+    )?.id;
     if (projectId) {
       projectIdOverride = projectId;
     }

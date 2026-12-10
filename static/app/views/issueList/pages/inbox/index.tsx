@@ -7,13 +7,14 @@ import {
   useRef,
   useState,
 } from 'react';
+import {useLocation} from 'react-router';
 import styled from '@emotion/styled';
 import {IconArrow} from '@sentry/icons/arrow';
 import {IconChevron} from '@sentry/icons/chevron';
 import {IconPullRequest} from '@sentry/icons/pullRequest';
 import {useInfiniteQuery, useQuery} from '@tanstack/react-query';
 import orderBy from 'lodash/orderBy';
-import {parseAsString, useQueryStates} from 'nuqs';
+import {createSerializer, parseAsString, useQueryStates} from 'nuqs';
 
 import {ActorAvatar, ProjectAvatar, UserAvatar} from '@sentry/scraps/avatar';
 import {FeatureBadge, Badge} from '@sentry/scraps/badge';
@@ -40,7 +41,7 @@ import {
   useLinkedPullRequests,
 } from 'sentry/components/group/externalIssuesList/linkedPullRequests';
 import {getPullRequestStatusLabel} from 'sentry/components/group/externalIssuesList/pullRequestStatusBadge';
-import InteractionStateLayer from 'sentry/components/interactionStateLayer';
+import {InteractionStateLayer} from 'sentry/components/interactionStateLayer';
 import {LoadingError} from 'sentry/components/loadingError';
 import {Placeholder} from 'sentry/components/placeholder';
 import {QueryCount} from 'sentry/components/queryCount';
@@ -58,7 +59,6 @@ import {useMembers} from 'sentry/utils/members/useMembers';
 import {parseActorString} from 'sentry/utils/parseActorString';
 import {useReplayForCriticalFlow} from 'sentry/utils/replays/useReplayForCriticalFlow';
 import {useRouteAnalyticsParams} from 'sentry/utils/routeAnalytics/useRouteAnalyticsParams';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useResizable} from 'sentry/utils/useResizable';
 import {useSyncedLocalStorageState} from 'sentry/utils/useSyncedLocalStorageState';
@@ -82,6 +82,11 @@ import {INBOX_AUTOFIX_CATEGORY_FILTER} from './utils';
 const TITLE = t('Inbox');
 const ISSUE_LIMIT = 10;
 const SELECTED_ISSUE_QUERY_PARAM = 'preview';
+const inboxQueryParsers = {
+  assignment: assignmentFilterParser,
+  [SELECTED_ISSUE_QUERY_PARAM]: parseAsString,
+};
+const serializeInboxQuery = createSerializer(inboxQueryParsers);
 const INBOX_SPLIT_SIZE_STORAGE_KEY = 'inbox-split-size';
 const INBOX_DEFAULT_SIZE = 480;
 const INBOX_MIN_SIZE = 320;
@@ -240,10 +245,7 @@ function useAssignmentCounts(): AssignmentCounts | null {
     return null;
   }
 
-  return {
-    my_teams: data[myTeamsQuery] ?? 0,
-    all: data[allQuery] ?? 0,
-  };
+  return {my_teams: data[myTeamsQuery] ?? 0, all: data[allQuery] ?? 0};
 }
 
 function getAlternateInbox(
@@ -273,9 +275,7 @@ function AssignmentTabs({
           count_my_teams: assignmentCounts.my_teams,
           count_all: assignmentCounts.all,
         }
-      : {
-          assignment_filter: assignmentFilter,
-        }
+      : {assignment_filter: assignmentFilter}
   );
 
   return (
@@ -311,13 +311,7 @@ function InboxContent() {
   const resizableContainerRef = useRef<HTMLDivElement>(null);
   const organization = useOrganization();
   const [{assignment: assignmentFilter, preview: selectedIssueId}, setInboxQueryState] =
-    useQueryStates(
-      {
-        assignment: assignmentFilterParser,
-        [SELECTED_ISSUE_QUERY_PARAM]: parseAsString,
-      },
-      {history: 'replace'}
-    );
+    useQueryStates(inboxQueryParsers, {history: 'replace'});
   const issueIdToRestoreScroll = useRef(selectedIssueId);
   const restoreSelectedIssueScroll = useCallback<RestoreSelectedIssueScroll>(
     (issueId, element) => {
@@ -411,7 +405,7 @@ function InboxContent() {
               <Container
                 display={isDesktop ? 'none' : 'block'}
                 padding="md"
-                borderBottom="muted"
+                borderBottomColor="secondary"
               >
                 <Button
                   size="xs"
@@ -640,11 +634,7 @@ function useIssueSuggestedAssignees(group: Group): Actor[] {
         email: owner.email,
         type: 'user',
       })),
-      ...ownerTeams.map<Actor>(team => ({
-        id: team.id,
-        name: team.name,
-        type: 'team',
-      })),
+      ...ownerTeams.map<Actor>(team => ({id: team.id, name: team.name, type: 'team'})),
     ],
     [
       // If the current user is in the list, sort it to the top
@@ -700,7 +690,7 @@ function InboxIssueCard({
         data-selected={selected}
         to={{
           pathname: location.pathname,
-          query: {...location.query, [SELECTED_ISSUE_QUERY_PARAM]: group.id},
+          search: serializeInboxQuery(location.search, {preview: group.id}),
         }}
         onClick={() =>
           trackAnalytics('issue_inbox.item_clicked', {

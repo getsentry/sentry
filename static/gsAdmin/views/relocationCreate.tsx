@@ -26,9 +26,7 @@ function RelocationForm() {
   const api = useApi({
     api: new Client({headers: {Accept: 'application/json; charset=utf-8'}}),
   });
-  const promoCodeApi = useApi({
-    api: new Client({baseUrl: ''}),
-  });
+  const promoCodeApi = useApi({api: new Client({baseUrl: ''})});
   const cells = getCells();
   const inputFileRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File>();
@@ -118,10 +116,7 @@ function RelocationForm() {
             <OverlayTrigger.Button {...triggerProps} prefix="Region" />
           )}
           value={cell.locality_url}
-          options={cells.map((r: any) => ({
-            label: r.name,
-            value: r.locality_url,
-          }))}
+          options={cells.map((r: any) => ({label: r.name, value: r.locality_url}))}
           onChange={opt => {
             const newCell = cells.find(c => c.locality_url === opt.value);
             if (newCell === undefined) {
@@ -179,7 +174,7 @@ const UploadWell = styled('div')`
   border: 1px solid ${p => p.theme.tokens.border.primary};
   background: ${p => p.theme.tokens.background.secondary};
   padding: ${p => p.theme.space.xl} ${p => p.theme.space['2xl']};
-  border-radius: 3px;
+  border-radius: ${p => p.theme.radius['2xs']};
   text-align: center;
 `;
 

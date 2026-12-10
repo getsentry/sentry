@@ -14,6 +14,7 @@ import {
   InvestigationQueryOutputFixture,
   InvestigationTranscriptBlockFixture,
 } from 'sentry/views/investigations/fixtures';
+import type {CallRecord} from 'sentry/views/seerExplorer/types';
 
 import {InvestigationNotebookBlock} from './block';
 
@@ -208,6 +209,78 @@ const commentButtonInvestigation = InvestigationDetailFixture({
   blocks: [uncommentedTextBlock, commentedTextBlock, commentedQueryBlock],
 });
 
+const toolActivityExecutionId = 'tool-activity-run';
+// Relative to when the story loads, so the running clocks read in seconds.
+const secondsAgo = (seconds: number) =>
+  new Date(Date.now() - seconds * 1000).toISOString();
+const toolActivityBlock = InvestigationBlockFixture({
+  id: 'tool-activity-block',
+  title: 'Which issue to fix first',
+  content: 'Both issues come from the checkout test suite.',
+  outputStatus: 'running',
+  currentExecution: InvestigationBlockExecutionFixture({
+    id: toolActivityExecutionId,
+    status: 'running',
+    startedAt: secondsAgo(42),
+    completedAt: null,
+  }),
+});
+const toolActivityInvestigation = InvestigationDetailFixture({
+  id: 'block-tool-activity',
+  blocks: [toolActivityBlock],
+});
+
+function issueCall(
+  id: number,
+  issueId: string,
+  title: string,
+  overrides: Partial<CallRecord> = {}
+): CallRecord {
+  return {
+    id,
+    kind: 'api',
+    method: 'GET',
+    // Seer's record of a request it made, not a URL anything here requests.
+    // eslint-disable-next-line @sentry/no-relative-api-url
+    path: '/api/0/organizations/{organization_id_or_slug}/issues/{issue_id}/',
+    // eslint-disable-next-line @sentry/no-relative-api-url
+    resolved_path: `/api/0/organizations/org-slug/issues/${issueId}/`,
+    path_params: {organization_id_or_slug: 'org-slug', issue_id: issueId},
+    status: 200,
+    title,
+    ...overrides,
+  };
+}
+
+function codeModeStep(
+  id: string,
+  timestamp: string,
+  thinking: string,
+  calls: CallRecord[] | null
+) {
+  return InvestigationTranscriptBlockFixture({
+    id,
+    timestamp,
+    loading: calls === null,
+    message: {
+      role: 'tool_use',
+      content: null,
+      thinking_content: thinking,
+      tool_calls: [{id: `${id}-execute`, function: 'sentry_api_execute', args: '{}'}],
+    },
+    toolResults: calls
+      ? [
+          {
+            tool_call_id: `${id}-execute`,
+            tool_call_function: 'sentry_api_execute',
+            content: '',
+            structuredContent: {calls},
+          },
+        ]
+      : null,
+  });
+}
+
 export default Storybook.story('Investigations — Blocks', story => {
   story('Pre-run and terminal output states', () => (
     <InvestigationFixtureApi
@@ -215,7 +288,7 @@ export default Storybook.story('Investigations — Blocks', story => {
       details={[preRunInvestigation]}
     >
       <Stack gap="2xl">
-        <Stack gap="sm" padding="lg" border="primary" radius="md">
+        <Stack gap="sm" padding="lg" borderColor="primary" radius="md">
           <Heading as="h3" size="md">
             Not run
           </Heading>
@@ -225,7 +298,7 @@ export default Storybook.story('Investigations — Blocks', story => {
             investigation={preRunInvestigation}
           />
         </Stack>
-        <Stack gap="sm" padding="lg" border="primary" radius="md">
+        <Stack gap="sm" padding="lg" borderColor="primary" radius="md">
           <Heading as="h3" size="md">
             Available
           </Heading>
@@ -235,7 +308,7 @@ export default Storybook.story('Investigations — Blocks', story => {
             investigation={preRunInvestigation}
           />
         </Stack>
-        <Stack gap="sm" padding="lg" border="primary" radius="md">
+        <Stack gap="sm" padding="lg" borderColor="primary" radius="md">
           <Heading as="h3" size="md">
             Restricted
           </Heading>
@@ -245,7 +318,7 @@ export default Storybook.story('Investigations — Blocks', story => {
             investigation={preRunInvestigation}
           />
         </Stack>
-        <Stack gap="sm" padding="lg" border="primary" radius="md">
+        <Stack gap="sm" padding="lg" borderColor="primary" radius="md">
           <Heading as="h3" size="md">
             Completed
           </Heading>
@@ -305,7 +378,7 @@ export default Storybook.story('Investigations — Blocks', story => {
       }}
     >
       <Stack gap="2xl">
-        <Stack gap="sm" padding="lg" border="primary" radius="md">
+        <Stack gap="sm" padding="lg" borderColor="primary" radius="md">
           <Heading as="h3" size="md">
             Pending
           </Heading>
@@ -315,7 +388,7 @@ export default Storybook.story('Investigations — Blocks', story => {
             investigation={activeInvestigation}
           />
         </Stack>
-        <Stack gap="sm" padding="lg" border="primary" radius="md">
+        <Stack gap="sm" padding="lg" borderColor="primary" radius="md">
           <Heading as="h3" size="md">
             Running
           </Heading>
@@ -325,7 +398,7 @@ export default Storybook.story('Investigations — Blocks', story => {
             investigation={activeInvestigation}
           />
         </Stack>
-        <Stack gap="sm" padding="lg" border="primary" radius="md">
+        <Stack gap="sm" padding="lg" borderColor="primary" radius="md">
           <Heading as="h3" size="md">
             Stopping
           </Heading>
@@ -444,13 +517,56 @@ export default Storybook.story('Investigations — Blocks', story => {
     </InvestigationFixtureApi>
   ));
 
+  story('Agent activity with tool calls', () => (
+    <InvestigationFixtureApi
+      organizationSlug="storybook-investigation-block-tool-activity"
+      details={[toolActivityInvestigation]}
+      executions={{
+        [investigationExecutionFixtureKey(toolActivityBlock.id, toolActivityExecutionId)]:
+          InvestigationExecutionDetailFixture({
+            id: toolActivityExecutionId,
+            status: 'running',
+            blocks: [
+              codeModeStep(
+                'look-at-both',
+                secondsAgo(40),
+                'The user wants to know which of two checkout test issues to fix first. I should look at both before comparing them.',
+                [
+                  issueCall(1, 'JEST-2ZD3', 'Retrieving issue JEST-2ZD3'),
+                  issueCall(
+                    2,
+                    'JEST-2ZD3',
+                    'Retrieving latest event for issue JEST-2ZD3'
+                  ),
+                  issueCall(3, 'JEST-2ZN8', 'Retrieving issue JEST-2ZN8', {status: 404}),
+                  issueCall(4, 'JEST-2Z8N', 'Retrieving issue JEST-2Z8N'),
+                ]
+              ),
+              codeModeStep(
+                'latest-events',
+                secondsAgo(9),
+                'The second short ID was a typo. Now I will compare the latest events of both issues.',
+                null
+              ),
+            ],
+          }),
+      }}
+    >
+      <InvestigationNotebookBlock
+        block={toolActivityBlock}
+        canRun
+        investigation={toolActivityInvestigation}
+      />
+    </InvestigationFixtureApi>
+  ));
+
   story('Comment button', () => (
     <InvestigationFixtureApi
       organizationSlug="storybook-investigation-block-comment-button"
       details={[commentButtonInvestigation]}
     >
       <Stack gap="2xl">
-        <Stack gap="sm" padding="lg" border="primary" radius="md">
+        <Stack gap="sm" padding="lg" borderColor="primary" radius="md">
           <Heading as="h3" size="md">
             No comments, shown on hover
           </Heading>
@@ -461,7 +577,7 @@ export default Storybook.story('Investigations — Blocks', story => {
             onComment={() => {}}
           />
         </Stack>
-        <Stack gap="sm" padding="lg" border="primary" radius="md">
+        <Stack gap="sm" padding="lg" borderColor="primary" radius="md">
           <Heading as="h3" size="md">
             Has comments, always shown
           </Heading>

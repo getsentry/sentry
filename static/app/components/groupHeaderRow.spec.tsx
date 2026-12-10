@@ -35,14 +35,7 @@ describe('GroupHeaderRow', () => {
   });
 
   it('renders with `type = csp`', () => {
-    render(
-      <GroupHeaderRow
-        data={{
-          ...group,
-          type: EventOrGroupType.CSP,
-        }}
-      />
-    );
+    render(<GroupHeaderRow data={{...group, type: EventOrGroupType.CSP}} />);
 
     expect(screen.getByText('metadata directive')).toBeInTheDocument();
   });
@@ -53,10 +46,7 @@ describe('GroupHeaderRow', () => {
         data={{
           ...group,
           type: EventOrGroupType.DEFAULT,
-          metadata: {
-            ...group.metadata,
-            title: 'metadata title',
-          },
+          metadata: {...group.metadata, title: 'metadata title'},
         }}
       />
     );
@@ -65,14 +55,7 @@ describe('GroupHeaderRow', () => {
   });
 
   it('renders metadata values in message for error events', () => {
-    render(
-      <GroupHeaderRow
-        data={{
-          ...group,
-          type: EventOrGroupType.ERROR,
-        }}
-      />
-    );
+    render(<GroupHeaderRow data={{...group, type: EventOrGroupType.ERROR}} />);
 
     expect(screen.getByText('metadata value')).toBeInTheDocument();
   });
@@ -97,32 +80,26 @@ describe('GroupHeaderRow', () => {
     expect(mockFetchGroup).toHaveBeenCalled();
   });
 
-  it('keeps sort in link when query has sort', () => {
-    const groupDefault = GroupFixture({
-      ...group,
-      type: EventOrGroupType.DEFAULT,
-    });
+  it('keeps the selected environments and sort in the issue link', () => {
+    const groupDefault = GroupFixture({...group, type: EventOrGroupType.DEFAULT});
 
     render(<GroupHeaderRow data={groupDefault} />, {
       initialRouterConfig: {
         location: {
           pathname: baseIssuesPath,
-          query: {sort: 'freq'},
+          query: {environment: ['prod', 'dev'], sort: 'freq'},
         },
       },
     });
 
     expect(screen.getByRole('link')).toHaveAttribute(
       'href',
-      `${baseIssuesPath}${groupDefault.id}/?_allp=1&project=2&referrer=event-or-group-header&sort=freq`
+      `${baseIssuesPath}${groupDefault.id}/?_allp=1&environment=prod&environment=dev&project=2&referrer=event-or-group-header&sort=freq`
     );
   });
 
   it('lack of project adds all parameter', () => {
-    const groupDefault = GroupFixture({
-      ...group,
-      type: EventOrGroupType.DEFAULT,
-    });
+    const groupDefault = GroupFixture({...group, type: EventOrGroupType.DEFAULT});
 
     render(<GroupHeaderRow data={groupDefault} />);
 

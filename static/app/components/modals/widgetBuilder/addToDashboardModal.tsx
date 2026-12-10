@@ -10,6 +10,7 @@ import {Container, Flex} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {Select} from '@sentry/scraps/select';
 import type {SelectValue} from '@sentry/scraps/select';
+import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {
@@ -61,7 +62,6 @@ import {
 } from 'sentry/views/dashboards/widgetBuilder/utils';
 import {convertWidgetToQueryParams} from 'sentry/views/dashboards/widgetBuilder/utils/convertWidgetToBuilderStateParams';
 import WidgetCard from 'sentry/views/dashboards/widgetCard';
-import {WidgetLegendNameEncoderDecoder} from 'sentry/views/dashboards/widgetLegendNameEncoderDecoder';
 import {WidgetLegendSelectionState} from 'sentry/views/dashboards/widgetLegendSelectionState';
 import {getDefaultWidgets} from 'sentry/views/dashboards/widgetLibrary/data';
 import type {TabularColumn} from 'sentry/views/dashboards/widgets/common/types';
@@ -99,7 +99,7 @@ function getFallbackWidgetTitle(widget: Widget): string {
     : widget.title;
 }
 
-function AddToDashboardModal({
+export function AddToDashboardModal({
   Header,
   Body,
   Footer,
@@ -219,10 +219,7 @@ function AddToDashboardModal({
         query: {
           // Static widgets don't forward widget configuration to the widget builder, instead they open the widget library
           ...(shouldOpenWidgetLibrary && widgetTemplate
-            ? {
-                openWidgetTemplates: 'true',
-                widgetTemplateId: widgetTemplate.id,
-              }
+            ? {openWidgetTemplates: 'true', widgetTemplateId: widgetTemplate.id}
             : {
                 ...widgetAsQueryParams,
                 title: newWidgetTitle,
@@ -249,13 +246,13 @@ function AddToDashboardModal({
       }
 
       let newOrderBy = orderBy ?? w.queries[0]!.orderby;
-      if (!(usesTimeSeriesData(w.displayType) && w.queries[0]!.columns.length)) {
-        newOrderBy = ''; // Clear orderby if its not a top n visualization.
+      const hasGroupBy = w.queries[0]!.columns.length > 0;
+      // A time series without group-bys has no top N to sort, but table-style widgets
+      // (tables, categorical bars, etc.) still need their sort.
+      if (usesTimeSeriesData(w.displayType) && !hasGroupBy) {
+        newOrderBy = '';
       }
-      const queries = w.queries.map(query => ({
-        ...query,
-        orderby: newOrderBy,
-      }));
+      const queries = w.queries.map(query => ({...query, orderby: newOrderBy}));
 
       return {
         ...w,
@@ -409,11 +406,6 @@ function AddToDashboardModal({
     dashboard: selectedDashboard,
   });
 
-  const unselectedReleasesForCharts = {
-    [WidgetLegendNameEncoderDecoder.encodeSeriesNameForLegend('Releases', widget.id)]:
-      false,
-  };
-
   // Used to refresh sort in table widgets
   const getUpdatedWidgetQueries = () => {
     if (orderBy && widget.queries[0]?.orderby) {
@@ -428,7 +420,9 @@ function AddToDashboardModal({
   return (
     <Fragment>
       <Header closeButton>
-        <h4>{t('Add to Dashboard')}</h4>
+        <Heading as="h4" size="xl">
+          {t('Add to Dashboard')}
+        </Heading>
       </Header>
       <Body>
         <Container marginBottom="xl">
@@ -491,14 +485,8 @@ function AddToDashboardModal({
                 tableWidths,
                 queries: getUpdatedWidgetQueries(),
               }}
-              shouldResize
               widgetLegendState={widgetLegendState}
               onLegendSelectChanged={() => {}}
-              legendOptions={
-                widgetLegendState.widgetRequiresLegendUnselection(widget)
-                  ? {selected: unselectedReleasesForCharts}
-                  : undefined
-              }
               disableFullscreen
               onWidgetTableResizeColumn={handleWidgetTableColumnResize}
               onWidgetTableSort={handleWidgetTableSort}
@@ -546,8 +534,6 @@ function AddToDashboardModal({
     </Fragment>
   );
 }
-
-export default AddToDashboardModal;
 
 const WidgetCardWrapper = styled('div')`
   height: ${WIDGET_PREVIEW_HEIGHT};

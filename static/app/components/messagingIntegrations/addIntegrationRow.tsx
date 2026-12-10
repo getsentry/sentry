@@ -11,9 +11,7 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {IntegrationButton} from 'sentry/views/settings/organizationIntegrations/integrationButton';
 import {IntegrationContext} from 'sentry/views/settings/organizationIntegrations/integrationContext';
 
-type Props = {
-  onClick: () => void;
-};
+type Props = {onClick: () => void};
 
 export function AddIntegrationRow({onClick}: Props) {
   const organization = useOrganization();
@@ -67,7 +65,7 @@ export function AddIntegrationRow({onClick}: Props) {
 
 const RowWrapper = styled('div')`
   display: flex;
-  border-radius: 4px;
+  border-radius: ${p => p.theme.radius.xs};
   border: 1px solid ${p => p.theme.tokens.border.primary};
   justify-content: space-between;
   align-items: center;

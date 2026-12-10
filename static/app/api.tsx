@@ -1,11 +1,9 @@
 import * as Sentry from '@sentry/react';
 import Cookies from 'js-cookie';
 
-import {redirectToProject} from './actionCreators/redirectToProject';
 import {openSudo} from './actionCreators/sudoModal';
 import {
   PRIMARY_EMAIL_VERIFICATION_REQUIRED,
-  PROJECT_MOVED,
   STAFF_REQUIRED,
   SUDO_REQUIRED,
   SUPERUSER_REQUIRED,
@@ -16,21 +14,18 @@ import {resolveHostname} from './utils/api/resolveHostname';
 import {isDemoModeActive} from './utils/demoMode';
 import {getCsrfToken} from './utils/getCsrfToken';
 import {uniqueId} from './utils/guid';
-import {RequestError} from './utils/requestError/requestError';
+import {RelativePathSegmentError, RequestError} from './utils/requestError/requestError';
 import {sanitizePath} from './utils/requestError/sanitizePath';
 import {testableWindowLocation} from './utils/testableWindowLocation';
 import * as qs from './utils/url/qs';
-import type {ReactRouter3Navigate} from './utils/useNavigate';
 import {EXPERIMENTAL_SPA} from './constants';
 
-/**
- * `api.tsx` is consumed outside React, so it can't use the `useNavigate` hook.
- * The app's bootstrap calls `setApiNavigate` once to install a navigate
- * function the auth-error handler can use.
- */
-let apiNavigate: ReactRouter3Navigate | null = null;
+type ApiNavigate = (to: string, options: {replace: boolean}) => void;
 
-export function setApiNavigate(navigate: ReactRouter3Navigate) {
+let apiNavigate: ApiNavigate | null = null;
+
+/** App bootstrap provides navigation for API auth redirects that run outside React. */
+export function setApiNavigate(navigate: ApiNavigate) {
   apiNavigate = navigate;
 }
 
@@ -164,10 +159,44 @@ export const initApiClientErrorHandling = () =>
     return true;
   });
 
+const DOT_SEGMENT = /^(?:\.|%2e){1,2}$/i;
+const ORIGIN = /^[a-z][a-z\d+.-]*:[/\\]{2}[^/\\]*/i;
+
+/**
+ * Whether the path part of a URL (before any query or fragment) has a `.` or
+ * `..` segment, plain or percent-encoded.
+ */
+function hasDotSegment(path: string): boolean {
+  // URL parsing trims C0 controls and spaces, and drops tabs and newlines, first
+  let start = 0;
+  let end = path.length;
+  while (start < end && path.charCodeAt(start) <= 0x20) {
+    start++;
+  }
+  while (end > start && path.charCodeAt(end - 1) <= 0x20) {
+    end--;
+  }
+  const normalized = path.slice(start, end).replace(/[\t\n\r]/g, '');
+  const pathname = (normalized.split(/[?#]/, 1)[0] ?? '').replace(ORIGIN, '');
+  return pathname.split(/[/\\]/).some(segment => DOT_SEGMENT.test(segment));
+}
+
 /**
  * Construct a full request URL
  */
 function buildRequestUrl(baseUrl: string, path: string, options: RequestOptions) {
+  if (hasDotSegment(path)) {
+    const err = new RelativePathSegmentError();
+    Sentry.withScope(scope => {
+      scope.setLevel('warning');
+      scope.setFingerprint(['api-relative-path-segment']);
+      scope.setTag('url', sanitizePath(path));
+      scope.setExtra('path', path);
+      Sentry.captureException(err);
+    });
+    throw err;
+  }
+
   let params: string;
   try {
     params = qs.stringify(options.query);
@@ -181,7 +210,10 @@ function buildRequestUrl(baseUrl: string, path: string, options: RequestOptions)
   }
 
   // Append the baseUrl if required
-  let fullUrl = path.includes(baseUrl) ? path : baseUrl + path;
+  let fullUrl =
+    path.startsWith(baseUrl) || (ORIGIN.test(path) && path.includes(baseUrl))
+      ? path
+      : baseUrl + path;
 
   // Apply path and domain transforms for hybrid-cloud
   fullUrl = resolveHostname(fullUrl, options.host);
@@ -192,29 +224,6 @@ function buildRequestUrl(baseUrl: string, path: string, options: RequestOptions)
   }
 
   return fullUrl;
-}
-
-/**
- * Check if the API response says project has been renamed.  If so, redirect
- * user to new project slug
- * @public used in __mocks__/api.tsx with jest.requireActual
- */
-// TODO(ts): refine this type later
-export function hasProjectBeenRenamed(response: ResponseMeta) {
-  const code = response?.responseJSON?.detail?.code;
-
-  // XXX(billy): This actually will never happen because we can't intercept the 302
-  // jQuery ajax will follow the redirect by default...
-  //
-  // TODO(epurkhiser): We use fetch now, is the above comment still true?
-  if (code !== PROJECT_MOVED) {
-    return false;
-  }
-
-  const slug = response?.responseJSON?.detail?.extra?.slug;
-
-  redirectToProject(slug);
-  return true;
 }
 
 type FunctionCallback<Args extends any[] = any[]> = (...args: Args) => void;
@@ -337,14 +346,6 @@ export class Client {
         return;
       }
 
-      // Check if API response is a 302 -- means project slug was renamed and user
-      // needs to be redirected
-      // @ts-expect-error TS(2556): A spread argument must either have a tuple type or... Remove this comment to see the full error message
-      if (hasProjectBeenRenamed(...args)) {
-        return;
-      }
-
-      // Call success callback
       return func?.apply(req, args);
     };
   }
@@ -385,10 +386,7 @@ export class Client {
             // prompt interrupts the original request.
             const [retryData, retryTextStatus, retryResponse] = await this.requestPromise(
               path,
-              {
-                ...requestOptions,
-                includeAllArgs: true,
-              }
+              {...requestOptions, includeAllArgs: true}
             );
             requestOptions.success?.(retryData, retryTextStatus, retryResponse);
             didSuccessfullyRetry = true;

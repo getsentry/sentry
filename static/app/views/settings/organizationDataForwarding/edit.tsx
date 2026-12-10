@@ -100,9 +100,7 @@ function OrganizationDataForwardingEdit({dataForwarder}: {dataForwarder: DataFor
             to={`/settings/${organization.slug}/data-forwarding/`}
             icon={<IconArrow direction="left" />}
             onClick={() => {
-              trackAnalytics('data_forwarding.back_button_clicked', {
-                organization,
-              });
+              trackAnalytics('data_forwarding.back_button_clicked', {organization});
             }}
           >
             {t('Back')}
@@ -124,7 +122,11 @@ function OrganizationDataForwardingEdit({dataForwarder}: {dataForwarder: DataFor
                   )}
                 />
               )}
-              <Tabs onChange={noop} value={dataForwarder.provider}>
+              <Tabs
+                aria-label={t('Data forwarding provider')}
+                onChange={noop}
+                value={dataForwarder.provider}
+              >
                 {({TabList}) => (
                   <TabList variant="floating">
                     {PROVIDER_TAB_ORDER.map(key => (

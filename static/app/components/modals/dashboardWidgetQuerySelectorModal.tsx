@@ -25,17 +25,14 @@ export type DashboardWidgetQuerySelectorModalOptions = {
 
 type Props = ModalRenderProps & DashboardWidgetQuerySelectorModalOptions;
 
-function DashboardWidgetQuerySelectorModal(props: Props) {
+export function DashboardWidgetQuerySelectorModal(props: Props) {
   const {organization, widget, Body, Header, dashboardFilters} = props;
   const {selection} = usePageFilters();
 
   const renderQueries = () => {
     const querySearchBars = widget.queries.map((query, index) => {
       const discoverLocation = getWidgetDiscoverUrl(
-        {
-          ...widget,
-          queries: [query],
-        },
+        {...widget, queries: [query]},
         dashboardFilters,
         selection,
         organization
@@ -125,5 +122,3 @@ export const modalCss = css`
   max-width: 700px;
   margin: 70px auto;
 `;
-
-export default DashboardWidgetQuerySelectorModal;

@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 from django.conf.urls import include
-from django.urls import URLPattern, URLResolver, re_path
+from django.urls import URLPattern, URLResolver, path, re_path
+from django.urls.converters import UUIDConverter
 
 from sentry.agent_handoff.endpoints.claim_agent_handoff import ClaimAgentHandoffEndpoint
 from sentry.agent_handoff.endpoints.organization_agent_handoff import (
@@ -80,17 +81,11 @@ from sentry.api.endpoints.organization_unsubscribe import (
 )
 from sentry.api.endpoints.project_overview import ProjectOverviewEndpoint
 from sentry.api.endpoints.project_statistical_detectors import ProjectStatisticalDetectors
-from sentry.api.endpoints.release_thresholds.release_threshold import ReleaseThresholdEndpoint
-from sentry.api.endpoints.release_thresholds.release_threshold_details import (
-    ReleaseThresholdDetailsEndpoint,
-)
-from sentry.api.endpoints.release_thresholds.release_threshold_index import (
-    ReleaseThresholdIndexEndpoint,
-)
 from sentry.api.endpoints.release_thresholds.release_threshold_status_index import (
     ReleaseThresholdStatusIndexEndpoint,
 )
 from sentry.api.endpoints.secret_scanning.github import SecretScanningGitHubEndpoint
+from sentry.api.endpoints.secret_scanning.partner import SecretScanningPartnerEndpoint
 from sentry.api.endpoints.source_map_debug import SourceMapDebugEndpoint
 from sentry.auth_v2.urls import AUTH_V2_URLS
 from sentry.conduit.endpoints.organization_conduit_demo import OrganizationConduitDemoEndpoint
@@ -318,6 +313,12 @@ from sentry.investigations.endpoints.organization_investigation_orchestration im
 from sentry.investigations.endpoints.organization_investigation_start import (
     OrganizationInvestigationStartEndpoint,
 )
+from sentry.investigations.endpoints.workflow_runs import (
+    OrganizationWorkflowCommandsEndpoint,
+    OrganizationWorkflowRunEndpoint,
+    OrganizationWorkflowRunsEndpoint,
+)
+from sentry.investigations.endpoints.workflow_storage import WorkflowStorageEndpoint
 from sentry.issues.endpoints import (
     ActionableItemsEndpoint,
     EventIdLookupEndpoint,
@@ -354,7 +355,6 @@ from sentry.issues.endpoints import (
     ProjectGroupStatsEndpoint,
     ProjectStacktraceLinkEndpoint,
     ProjectStacktraceSourceContextEndpoint,
-    RelatedIssuesEndpoint,
     SharedGroupDetailsEndpoint,
     ShortIdLookupEndpoint,
     TeamGroupsOldEndpoint,
@@ -494,8 +494,9 @@ from sentry.notebooks.endpoints.organization_notebook_index import (
 from sentry.notebooks.endpoints.organization_notebook_presence import (
     OrganizationNotebookPresenceEndpoint,
 )
-from sentry.notebooks.endpoints.organization_notebook_title_generation import (
-    OrganizationNotebookTitleGenerationEndpoint,
+from sentry.notebooks.endpoints.organization_notebook_workflow import (
+    OrganizationNotebookWorkflowEndpoint,
+    OrganizationNotebookWorkflowWriterEndpoint,
 )
 from sentry.notifications.api.endpoints.notification_actions_available import (
     NotificationActionsAvailableEndpoint,
@@ -523,6 +524,7 @@ from sentry.notifications.api.endpoints.user_notification_settings_providers imp
 from sentry.notifications.platform.api.endpoints import urls as notification_platform_urls
 from sentry.objectstore.endpoints.organization import ObjectstoreEndpoint
 from sentry.preprod.api.endpoints import urls as preprod_urls
+from sentry.releases.endpoints.organization_deploys import OrganizationDeploysEndpoint
 from sentry.releases.endpoints.organization_release_assemble import (
     OrganizationReleaseAssembleEndpoint,
 )
@@ -602,12 +604,24 @@ from sentry.seer.endpoints.organization_events_anomalies import OrganizationEven
 from sentry.seer.endpoints.organization_seer_agent_chat import (
     OrganizationSeerAgentChatEndpoint,
 )
+from sentry.seer.endpoints.organization_seer_agent_conversations import (
+    OrganizationSeerAgentConversationCancelEndpoint,
+    OrganizationSeerAgentConversationDetailsEndpoint,
+    OrganizationSeerAgentConversationMessagesEndpoint,
+    OrganizationSeerAgentConversationsEndpoint,
+)
 from sentry.seer.endpoints.organization_seer_agent_update import (
     OrganizationSeerAgentUpdateEndpoint,
 )
 from sentry.seer.endpoints.organization_seer_autofix_overview import (
     OrganizationSeerAutofixOverviewEndpoint,
     OrganizationSeerAutofixScmInfoEndpoint,
+)
+from sentry.seer.endpoints.organization_seer_chat_model_selection import (
+    OrganizationSeerChatModelSelectionEndpoint,
+)
+from sentry.seer.endpoints.organization_seer_chat_models import (
+    OrganizationSeerChatModelsEndpoint,
 )
 from sentry.seer.endpoints.organization_seer_chat_suggestions import (
     OrganizationSeerChatSuggestionsEndpoint,
@@ -631,11 +645,11 @@ from sentry.seer.endpoints.organization_seer_setup_check import OrganizationSeer
 from sentry.seer.endpoints.organization_seer_workflow_configs import (
     OrganizationSeerWorkflowConfigDetailsEndpoint,
     OrganizationSeerWorkflowConfigsEndpoint,
+    OrganizationSeerWorkflowManualRunEndpoint,
 )
 from sentry.seer.endpoints.organization_seer_workflow_runs import (
     OrganizationSeerWorkflowRunsEndpoint,
 )
-from sentry.seer.endpoints.project_seer_agentic_triage import ProjectSeerAgenticTriageEndpoint
 from sentry.seer.endpoints.project_seer_preferences import ProjectSeerPreferencesEndpoint
 from sentry.seer.endpoints.project_seer_repos import (
     ProjectSeerRepoEndpoint,
@@ -734,6 +748,12 @@ from sentry.telemetry_classifiers.endpoints.organization_telemetry_classifiers i
 from sentry.tempest.endpoints.tempest_credentials import TempestCredentialsEndpoint
 from sentry.tempest.endpoints.tempest_credentials_details import TempestCredentialsDetailsEndpoint
 from sentry.tempest.endpoints.tempest_ips import TempestIpsEndpoint
+from sentry.timeseries_annotations.endpoints.organization_timeseries_annotation_endpoint import (
+    OrganizationTimeseriesAnnotationEndpoint,
+)
+from sentry.timeseries_annotations.endpoints.organization_timeseries_annotation_stats_endpoint import (
+    OrganizationTimeseriesAnnotationStatsEndpoint,
+)
 from sentry.uptime.endpoints.organiation_uptime_alert_index import (
     OrganizationUptimeAlertIndexEndpoint,
 )
@@ -862,9 +882,6 @@ from .endpoints.organization_metrics_meta import (
     OrganizationMetricsCompatibility,
     OrganizationMetricsCompatibilitySums,
 )
-from .endpoints.organization_on_demand_metrics_estimation_stats import (
-    OrganizationOnDemandMetricsEstimationStatsEndpoint,
-)
 from .endpoints.organization_onboarding_continuation_email import (
     OrganizationOnboardingContinuationEmail,
 )
@@ -949,7 +966,7 @@ from .endpoints.relay import (
     RelayRegisterResponseEndpoint,
 )
 from .endpoints.seer_models import SeerModelsEndpoint
-from .endpoints.setup_wizard import SetupWizard
+from .endpoints.setup_wizard import SetupWizard, SetupWizardSession
 from .endpoints.system_health import SystemHealthEndpoint
 from .endpoints.system_options import SystemOptionsEndpoint
 from .endpoints.user_organizationintegrations import UserOrganizationIntegrationsEndpoint
@@ -1070,11 +1087,6 @@ def create_group_urls(
             r"^(?P<issue_id>[^/]+)/current-release/$",
             GroupCurrentReleaseEndpoint.as_view(),
             name=f"{name_prefix}-group-current-release",
-        ),
-        re_path(
-            r"^(?P<issue_id>[^/]+)/related-issues/$",
-            RelatedIssuesEndpoint.as_view(),
-            name=f"{name_prefix}-related-issues",
         ),
     ]
 
@@ -1934,7 +1946,7 @@ ORGANIZATION_URLS: list[URLPattern | URLResolver] = [
         name="sentry-api-0-organization-trace-item-attributes-validate",
     ),
     re_path(
-        r"^(?P<organization_id_or_slug>[^/]+)/trace-items/attributes/(?P<key>[^/]+)/context/$",
+        r"^(?P<organization_id_or_slug>[^/]+)/trace-items/attributes/(?P<key>.+)/context/$",
         OrganizationTraceItemAttributeContextEndpoint.as_view(),
         name="sentry-api-0-organization-trace-item-attribute-context",
     ),
@@ -1962,11 +1974,6 @@ ORGANIZATION_URLS: list[URLPattern | URLResolver] = [
         r"^(?P<organization_id_or_slug>[^/]+)/trace-items/stats/$",
         OrganizationTraceItemStatsEndpoint.as_view(),
         name="sentry-api-0-organization-trace-item-stats",
-    ),
-    re_path(
-        r"^(?P<organization_id_or_slug>[^/]+)/metrics-estimation-stats/$",
-        OrganizationOnDemandMetricsEstimationStatsEndpoint.as_view(),
-        name="sentry-api-0-organization-metrics-estimation-stats",
     ),
     re_path(
         r"^(?P<organization_id_or_slug>[^/]+)/events-facets/$",
@@ -2338,14 +2345,14 @@ ORGANIZATION_URLS: list[URLPattern | URLResolver] = [
         name="sentry-api-0-organization-legacy-webhooks",
     ),
     re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/deploys/$",
+        OrganizationDeploysEndpoint.as_view(),
+        name="sentry-api-0-organization-deploys",
+    ),
+    re_path(
         r"^(?P<organization_id_or_slug>[^/]+)/releases/$",
         OrganizationReleasesEndpoint.as_view(),
         name="sentry-api-0-organization-releases",
-    ),
-    re_path(
-        r"^(?P<organization_id_or_slug>[^/]+)/release-thresholds/$",
-        ReleaseThresholdIndexEndpoint.as_view(),
-        name="sentry-api-0-organization-release-thresholds",
     ),
     # TODO: also integrate release threshold status into the releases response?
     re_path(
@@ -2479,9 +2486,56 @@ ORGANIZATION_URLS: list[URLPattern | URLResolver] = [
         name="sentry-api-0-organization-investigation-orchestration-commands",
     ),
     re_path(
+        rf"^(?P<organization_id_or_slug>[^/]+)/investigation-workflows/storage/(?P<key>{UUIDConverter.regex})/$",
+        WorkflowStorageEndpoint.as_view(),
+        name="sentry-api-0-workflow-storage",
+    ),
+    re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/investigation-workflows/runs/$",
+        OrganizationWorkflowRunsEndpoint.as_view(),
+        name="sentry-api-0-organization-investigation-workflow-runs",
+    ),
+    re_path(
+        rf"^(?P<organization_id_or_slug>[^/]+)/investigation-workflows/runs/(?P<run_id>{UUIDConverter.regex})/$",
+        OrganizationWorkflowRunEndpoint.as_view(),
+        name="sentry-api-0-organization-investigation-workflow-run",
+    ),
+    re_path(
+        rf"^(?P<organization_id_or_slug>[^/]+)/investigation-workflows/runs/(?P<run_id>{UUIDConverter.regex})/commands/$",
+        OrganizationWorkflowCommandsEndpoint.as_view(),
+        name="sentry-api-0-organization-investigation-workflow-commands",
+    ),
+    re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/notebooks/workflow-runs/",
+        include(
+            [
+                path(
+                    "<uuid:workflow_run_id>/",
+                    OrganizationNotebookWorkflowEndpoint.as_view(),
+                    name="sentry-api-0-organization-notebook-workflow",
+                ),
+                path(
+                    "<uuid:workflow_run_id>/writer/",
+                    OrganizationNotebookWorkflowWriterEndpoint.as_view(),
+                    name="sentry-api-0-organization-notebook-workflow-writer",
+                ),
+            ]
+        ),
+    ),
+    re_path(
         r"^(?P<organization_id_or_slug>[^/]+)/notebooks/$",
         OrganizationNotebookIndexEndpoint.as_view(),
         name="sentry-api-0-organization-notebooks",
+    ),
+    re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/timeseries-annotations/$",
+        OrganizationTimeseriesAnnotationEndpoint.as_view(),
+        name="sentry-api-0-organization-timeseries-annotations",
+    ),
+    re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/timeseries-annotations/stats/$",
+        OrganizationTimeseriesAnnotationStatsEndpoint.as_view(),
+        name="sentry-api-0-organization-timeseries-annotations-stats",
     ),
     re_path(
         r"^(?P<organization_id_or_slug>[^/]+)/notebooks/(?P<notebook_id>[^/]+)/$",
@@ -2559,11 +2613,6 @@ ORGANIZATION_URLS: list[URLPattern | URLResolver] = [
         name="sentry-api-0-organization-notebook-presence",
     ),
     re_path(
-        r"^(?P<organization_id_or_slug>[^/]+)/notebooks/(?P<notebook_id>[^/]+)/title-generation/$",
-        OrganizationNotebookTitleGenerationEndpoint.as_view(),
-        name="sentry-api-0-organization-notebook-title-generation",
-    ),
-    re_path(
         r"^(?P<organization_id_or_slug>[^/]+)/issue-view-title/generate/$",
         IssueViewTitleGenerateEndpoint.as_view(),
         name="sentry-api-0-issue-view-title-generate",
@@ -2592,6 +2641,36 @@ ORGANIZATION_URLS: list[URLPattern | URLResolver] = [
         r"^(?P<organization_id_or_slug>[^/]+)/seer/explorer-chat/(?P<run_id>[^/]+)/$",
         OrganizationSeerAgentChatEndpoint.as_view(),
         name="sentry-api-0-organization-seer-explorer-chat-run-id",
+    ),
+    re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/agents/(?P<agent>[a-z0-9_]+)/conversations/$",
+        OrganizationSeerAgentConversationsEndpoint.as_view(),
+        name="sentry-api-0-organization-seer-agent-conversations",
+    ),
+    re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/agents/(?P<agent>[a-z0-9_]+)/conversations/(?P<conversation_id>[^/]+)/$",
+        OrganizationSeerAgentConversationDetailsEndpoint.as_view(),
+        name="sentry-api-0-organization-seer-agent-conversation-details",
+    ),
+    re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/agents/(?P<agent>[a-z0-9_]+)/conversations/(?P<conversation_id>[^/]+)/messages/$",
+        OrganizationSeerAgentConversationMessagesEndpoint.as_view(),
+        name="sentry-api-0-organization-seer-agent-conversation-messages",
+    ),
+    re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/agents/(?P<agent>[a-z0-9_]+)/conversations/(?P<conversation_id>[^/]+)/cancel/$",
+        OrganizationSeerAgentConversationCancelEndpoint.as_view(),
+        name="sentry-api-0-organization-seer-agent-conversation-cancel",
+    ),
+    re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/seer/chat-model-selection/$",
+        OrganizationSeerChatModelSelectionEndpoint.as_view(),
+        name="sentry-api-0-organization-seer-chat-model-selection",
+    ),
+    re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/seer/chat-models/$",
+        OrganizationSeerChatModelsEndpoint.as_view(),
+        name="sentry-api-0-organization-seer-chat-models",
     ),
     re_path(
         r"^(?P<organization_id_or_slug>[^/]+)/seer/chat-suggestions/$",
@@ -2632,6 +2711,11 @@ ORGANIZATION_URLS: list[URLPattern | URLResolver] = [
         r"^(?P<organization_id_or_slug>[^/]+)/seer/workflows/configs/(?P<config_id>[^/]+)/$",
         OrganizationSeerWorkflowConfigDetailsEndpoint.as_view(),
         name="sentry-api-0-organization-seer-workflow-config-details",
+    ),
+    re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/seer/workflows/manual-run/$",
+        OrganizationSeerWorkflowManualRunEndpoint.as_view(),
+        name="sentry-api-0-organization-seer-workflow-manual-run",
     ),
     re_path(
         r"^(?P<organization_id_or_slug>[^/]+)/seer/workflows/runs/$",
@@ -3212,16 +3296,6 @@ PROJECT_URLS: list[URLPattern | URLResolver] = [
         name="sentry-api-0-project-releases",
     ),
     re_path(
-        r"^(?P<organization_id_or_slug>[^/]+)/(?P<project_id_or_slug>[^/]+)/release-thresholds/$",
-        ReleaseThresholdEndpoint.as_view(),
-        name="sentry-api-0-project-release-thresholds",
-    ),
-    re_path(
-        r"^(?P<organization_id_or_slug>[^/]+)/(?P<project_id_or_slug>[^/]+)/release-thresholds/(?P<release_threshold>[^/]+)/$",
-        ReleaseThresholdDetailsEndpoint.as_view(),
-        name="sentry-api-0-project-release-thresholds-details",
-    ),
-    re_path(
         r"^(?P<organization_id_or_slug>[^/]+)/(?P<project_id_or_slug>[^/]+)/commits/$",
         ProjectCommitsEndpoint.as_view(),
         name="sentry-api-0-project-commits",
@@ -3579,11 +3653,6 @@ PROJECT_URLS: list[URLPattern | URLResolver] = [
         r"^(?P<organization_id_or_slug>[^/]+)/(?P<project_id_or_slug>[^/]+)/seer/repos/(?P<repo_id>\d+)/$",
         ProjectSeerRepoEndpoint.as_view(),
         name="sentry-api-0-project-seer-repo",
-    ),
-    re_path(
-        r"^(?P<organization_id_or_slug>[^/]+)/(?P<project_id_or_slug>[^/]+)/seer/night-shift/$",
-        ProjectSeerAgenticTriageEndpoint.as_view(),
-        name="sentry-api-0-project-seer-night-shift",
     ),
     # User Issue
     re_path(
@@ -4033,6 +4102,11 @@ urlpatterns = [
     ),
     # Project Wizard
     re_path(
+        r"^wizard/(?P<wizard_hash>[^/]+)/session/$",
+        SetupWizardSession.as_view(),
+        name="sentry-api-0-project-wizard-session",
+    ),
+    re_path(
         r"^wizard/$",
         SetupWizard.as_view(),
         name="sentry-api-0-project-wizard-new",
@@ -4074,6 +4148,11 @@ urlpatterns = [
         r"^secret-scanning/github/$",
         SecretScanningGitHubEndpoint.as_view(),
         name="sentry-api-0-secret-scanning-github",
+    ),
+    re_path(
+        r"^secret-scanning/(?P<partner>[\w-]+)/$",
+        SecretScanningPartnerEndpoint.as_view(),
+        name="sentry-api-0-secret-scanning-partner",
     ),
     # Catch all
     re_path(

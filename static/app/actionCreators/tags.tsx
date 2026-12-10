@@ -14,14 +14,14 @@ import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {Dataset} from 'sentry/views/alerts/rules/metric/types';
 import type {AddAlert} from 'sentry/views/app/globalAlerts';
 
-const MAX_TAGS = 1000;
+export const MAX_ORGANIZATION_TAGS = 1000;
 
 function tagFetchSuccess(tags: Tag[] | undefined, addAlert: AddAlert) {
   // We occasionally get undefined passed in when APIs are having a bad time.
   tags = tags || [];
-  const trimmedTags = tags.slice(0, MAX_TAGS);
+  const trimmedTags = tags.slice(0, MAX_ORGANIZATION_TAGS);
 
-  if (tags.length > MAX_TAGS) {
+  if (tags.length > MAX_ORGANIZATION_TAGS) {
     addAlert({
       message: t('You have too many unique tags and some have been truncated'),
       variant: 'warning',
@@ -55,10 +55,7 @@ export function loadOrganizationTags(
       getApiUrl('/organizations/$organizationIdOrSlug/tags/', {
         path: {organizationIdOrSlug: orgSlug},
       }),
-      {
-        method: 'GET',
-        query,
-      }
+      {method: 'GET', query}
     )
     .then(tags => tagFetchSuccess(tags, addAlert))
     .catch(() => {
@@ -196,10 +193,7 @@ export function fetchFeatureFlagValues({
 
   const url = `/organizations/${organization.slug}/tags/${strippedKey}/values/`;
 
-  const query: Query = {
-    dataset: Dataset.ERRORS,
-    useFlagsBackend: '1',
-  };
+  const query: Query = {dataset: Dataset.ERRORS, useFlagsBackend: '1'};
 
   if (search) {
     query.query = search;
@@ -222,10 +216,7 @@ export function fetchFeatureFlagValues({
     query.sort = sort;
   }
 
-  return api.requestPromise(url, {
-    method: 'GET',
-    query,
-  });
+  return api.requestPromise(url, {method: 'GET', query});
 }
 
 export type FetchOrganizationTagsParams = {

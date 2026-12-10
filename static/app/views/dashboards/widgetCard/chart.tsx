@@ -2,7 +2,6 @@ import React, {useMemo} from 'react';
 import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconWarning} from '@sentry/icons/warning';
-import type {LegendComponentOption} from 'echarts';
 import isEqual from 'lodash/isEqual';
 import omit from 'lodash/omit';
 
@@ -14,8 +13,6 @@ import type {PlaceholderProps} from 'sentry/components/placeholder';
 import {Placeholder} from 'sentry/components/placeholder';
 import {t} from 'sentry/locale';
 import type {PageFilters} from 'sentry/types/core';
-import type {EChartDataZoomHandler, EChartEventHandler} from 'sentry/types/echarts';
-import type {Confidence} from 'sentry/types/organization';
 import {transformTableToCategoricalSeries} from 'sentry/utils/categoricalTimeSeries/transformTableToCategoricalSeries';
 import {defined} from 'sentry/utils/defined';
 import {decodeColumnOrder} from 'sentry/utils/discover/decodeColumnOrder';
@@ -35,6 +32,7 @@ import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import {getDatasetConfig} from 'sentry/views/dashboards/datasetConfig/base';
+import {useDashboardQueryPriority} from 'sentry/views/dashboards/hooks/useDashboardQueryPriority';
 import {useTrackAnalyticsOnSpanMigrationError} from 'sentry/views/dashboards/hooks/useTrackAnalyticsOnSpanMigrationError';
 import type {DashboardFilters, Widget} from 'sentry/views/dashboards/types';
 import {
@@ -44,9 +42,7 @@ import {
 } from 'sentry/views/dashboards/types';
 import {eventViewFromWidget} from 'sentry/views/dashboards/utils';
 import {getWidgetTableRowExploreUrlFunction} from 'sentry/views/dashboards/utils/getWidgetExploreUrl';
-import type {WidgetTimeSeries} from 'sentry/views/dashboards/utils/transformTimeSeriesResponse';
 import {getSelectedAggregateIndex} from 'sentry/views/dashboards/widgetBuilder/utils/getSelectedAggregateIndex.ts';
-import type {WidgetLegendSelectionState} from 'sentry/views/dashboards/widgetLegendSelectionState';
 import {AgentsTracesTableWidgetVisualization} from 'sentry/views/dashboards/widgets/agentsTracesTableWidget/agentsTracesTableWidgetVisualization';
 import {BigNumberWidgetVisualization} from 'sentry/views/dashboards/widgets/bigNumberWidget/bigNumberWidgetVisualization';
 import {CategoricalSeriesWidgetVisualization} from 'sentry/views/dashboards/widgets/categoricalSeriesWidget/categoricalSeriesWidgetVisualization';
@@ -94,30 +90,11 @@ type TableComponentProps = Pick<
   onWidgetTableSort?: (sort: Sort) => void;
 };
 
-type WidgetCardChartProps = {
-  timeseriesResults?: WidgetTimeSeries[];
-} & TableComponentProps & {
-    widgetLegendState: WidgetLegendSelectionState;
-    chartGroup?: string;
-    confidence?: Confidence;
-    dataScanned?: 'full' | 'partial';
-    disableZoom?: boolean;
-    isMobile?: boolean;
-    isSampled?: boolean | null;
-    legendOptions?: LegendComponentOption;
-    noPadding?: boolean;
-    onLegendSelectChanged?: EChartEventHandler<{
-      name: string;
-      selected: Record<string, boolean>;
-      type: 'legendselectchanged';
-    }>;
-    onZoom?: EChartDataZoomHandler;
-    sampleCount?: number;
-    shouldResize?: boolean;
-    showConfidenceWarning?: boolean;
-    showLoadingText?: boolean;
-    windowWidth?: number;
-  };
+type WidgetCardChartProps = TableComponentProps & {
+  noPadding?: boolean;
+  showLoadingText?: boolean;
+  windowWidth?: number;
+};
 
 function WidgetCardChart(props: WidgetCardChartProps) {
   const {tableResults, errorMessage, loading, widget, noPadding, showLoadingText} = props;
@@ -239,6 +216,7 @@ function TableComponent({
   const navigate = useNavigate();
   const theme = useTheme();
   const {projects} = useProjects();
+  const {priority: dashboardQueryPriority} = useDashboardQueryPriority();
   if (loading || !tableResults?.[0]) {
     // Align height to other charts.
     return <LoadingPlaceholder />;
@@ -252,9 +230,7 @@ function TableComponent({
     const fieldHeaderMap = datasetConfig.getFieldHeaderMap?.() ?? {};
     const eventView = eventViewFromWidget(widget.title, widget.queries[0]!, selection);
     const columns = decodeColumnOrder(
-      fields.map(field => ({
-        field,
-      })),
+      fields.map(field => ({field})),
       tableResults[i]?.meta
     ).map((column, index) => {
       let sortable = false;
@@ -310,7 +286,8 @@ function TableComponent({
               meta as MetaType,
               widget,
               organization,
-              dashboardFilters
+              dashboardFilters,
+              dashboardQueryPriority
             )!;
 
             return customRenderer;
@@ -332,11 +309,14 @@ function TableComponent({
           allowedCellActions={cellActions}
           onTriggerCellAction={(action, _value, dataRow) => {
             if (action === Actions.OPEN_ROW_IN_EXPLORE) {
+              const selectedQueryIndex = 0;
               const getExploreUrl = getWidgetTableRowExploreUrlFunction(
                 selection,
                 widget,
                 organization,
-                dashboardFilters
+                dashboardFilters,
+                selectedQueryIndex,
+                dashboardQueryPriority
               );
               const exploreUrl = getExploreUrl(dataRow);
               if (exploreUrl) {
@@ -390,7 +370,7 @@ function BigNumberComponent({
       !result.data?.length ||
       selectedField === 'equation|' ||
       selectedField === '' ||
-      !defined(value) ||
+      typeof value !== 'number' ||
       !Number.isFinite(value) ||
       Number.isNaN(value)
     ) {
@@ -549,22 +529,14 @@ function shouldMemoizeWidgetCardChart(
   // Widget title changes should not update the WidgetCardChart component tree
   const currentProps = {
     ...omit(prevProps, ['windowWidth']),
-    widget: {
-      ...prevProps.widget,
-      title: '',
-    },
+    widget: {...prevProps.widget, title: ''},
   };
 
-  props = {
-    ...omit(props, ['windowWidth']),
-    widget: {
-      ...props.widget,
-      title: '',
-    },
-  };
+  props = {...omit(props, ['windowWidth']), widget: {...props.widget, title: ''}};
   return isEqual(currentProps, props);
 }
 
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing wrapped default export.
 export default React.memo(WidgetCardChart, shouldMemoizeWidgetCardChart);
 
 const StyledTransparentLoadingMask = styled((props: any) => (
@@ -616,12 +588,12 @@ const BigNumberResizeWrapper = styled('div')<{noPadding?: boolean}>`
 `;
 
 const BigNumber = styled('div')`
-  line-height: 1;
+  line-height: ${p => p.theme.font.lineHeight.compressed};
   display: inline-flex;
   flex: 1;
   width: 100%;
   min-height: 0;
-  font-size: 32px;
+  font-size: ${p => p.theme.font.size['3xl']};
   color: ${p => p.theme.tokens.content.primary};
 
   * {

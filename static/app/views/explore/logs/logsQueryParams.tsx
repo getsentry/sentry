@@ -6,6 +6,13 @@ import {defined} from 'sentry/utils/defined';
 import type {Sort} from 'sentry/utils/discover/fields';
 import {AggregationKey} from 'sentry/utils/fields';
 import {decodeList} from 'sentry/utils/queryString';
+import {parseAsRawList} from 'sentry/utils/url/parseAsRawList';
+import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
+import {
+  applyQueryParamsUpdates,
+  loadQueryParamsFromLocation,
+  type QueryParamsUpdates,
+} from 'sentry/utils/url/queryParamsFromLocation';
 import {LOGS_CURSOR_KEY} from 'sentry/views/explore/contexts/logs/constants';
 import {defaultLogFields} from 'sentry/views/explore/contexts/logs/fields';
 import {
@@ -32,15 +39,7 @@ import {
   isGroupBy,
 } from 'sentry/views/explore/queryParams/groupBy';
 import {defaultMode} from 'sentry/views/explore/queryParams/mode';
-import {
-  applyQueryParamsUpdates,
-  loadQueryParamsFromLocation,
-  parseAsFieldList,
-  parseAsMode,
-  parseAsRawList,
-  parseAsScalar,
-  type QueryParamsUpdates,
-} from 'sentry/views/explore/queryParams/parsers';
+import {parseAsFieldList, parseAsMode} from 'sentry/views/explore/queryParams/parsers';
 import {ReadableQueryParams} from 'sentry/views/explore/queryParams/readableQueryParams';
 import {ID_KEY, TITLE_KEY} from 'sentry/views/explore/queryParams/savedQuery';
 import {getSortBys} from 'sentry/views/explore/queryParams/sortBy';
@@ -196,21 +195,11 @@ export function getTargetWithReadableQueryParams(
 
 function defaultSortBys(fields: string[]) {
   if (fields.includes(OurLogKnownFieldKey.TIMESTAMP)) {
-    return [
-      {
-        field: OurLogKnownFieldKey.TIMESTAMP,
-        kind: 'desc' as const,
-      },
-    ];
+    return [{field: OurLogKnownFieldKey.TIMESTAMP, kind: 'desc' as const}];
   }
 
   if (fields.length) {
-    return [
-      {
-        field: fields[0]!,
-        kind: 'desc' as const,
-      },
-    ];
+    return [{field: fields[0]!, kind: 'desc' as const}];
   }
 
   return [];
@@ -277,23 +266,13 @@ function getLogsAggregateFields(values: LogsQueryValues): AggregateField[] {
 export function defaultAggregateSortBys(aggregateFields: AggregateField[]): Sort[] {
   for (const aggregateField of aggregateFields) {
     if (isVisualize(aggregateField)) {
-      return [
-        {
-          field: aggregateField.yAxis,
-          kind: 'desc' as const,
-        },
-      ];
+      return [{field: aggregateField.yAxis, kind: 'desc' as const}];
     }
   }
 
   for (const aggregateField of aggregateFields) {
     if (isGroupBy(aggregateField)) {
-      return [
-        {
-          field: aggregateField.groupBy,
-          kind: 'desc' as const,
-        },
-      ];
+      return [{field: aggregateField.groupBy, kind: 'desc' as const}];
     }
   }
 

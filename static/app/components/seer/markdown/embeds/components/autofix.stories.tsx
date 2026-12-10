@@ -32,6 +32,7 @@ import {SeerOutOfCreditsCta} from 'sentry/components/seer/outOfCredits/seerOutOf
 import * as Storybook from 'sentry/stories';
 import type {Group} from 'sentry/types/group';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
+import {safeParseQueryKey} from 'sentry/utils/api/apiQueryKey';
 import {OrganizationContext} from 'sentry/utils/organizationContext';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import type {
@@ -173,14 +174,14 @@ function ChatShell({children, notice}: {children: ReactNode; notice?: ReactNode}
         maxWidth="518px"
         height="640px"
         background="primary"
-        border="primary"
+        borderColor="primary"
         radius="md"
         overflow="hidden"
       >
         <Container flex="1" overflow="auto">
           {children}
         </Container>
-        <Stack gap="lg" borderTop="primary" background="primary" padding="lg xl">
+        <Stack gap="lg" borderTopColor="primary" background="primary" padding="lg xl">
           {notice}
           <InputGroup>
             <InputGroup.TextArea
@@ -390,7 +391,7 @@ function AutofixRefStory() {
       width="100%"
       minWidth="640px"
       background="primary"
-      border="primary"
+      borderColor="primary"
       radius="md"
       padding="xl"
       gap="xl"
@@ -402,7 +403,7 @@ function AutofixRefStory() {
 
       {issue && <Text>{issue.title}</Text>}
 
-      <Container borderTop="primary" paddingTop="xl">
+      <Container borderTopColor="primary" paddingTop="xl">
         {issue ? (
           <AutofixIssueDemo key={issue.id} group={issue} />
         ) : (
@@ -584,7 +585,7 @@ class CreditsQueryClient extends QueryClient {
       return defaulted;
     }
 
-    const url = String(defaulted.queryKey[0]);
+    const url = safeParseQueryKey(defaulted.queryKey)?.url ?? '';
     let json: unknown = [];
     if (url.includes('/seer/credit-check/')) {
       json = {hasEnoughCredits: this.hasEnoughCredits};
@@ -596,6 +597,43 @@ class CreditsQueryClient extends QueryClient {
     return {...defaulted, queryFn: queryFn as never};
   };
 }
+
+const STOPPED_SINGLE_RUN: ExplorerAutofixState = {
+  ...creditsRun([
+    {
+      id: 'single-run',
+      timestamp: '2026-10-07T12:00:00Z',
+      loading: false,
+      message: {
+        role: 'assistant',
+        content: 'Seer stopped before changing code.',
+        metadata: {step: 'single_run'},
+      },
+      artifacts: [
+        {
+          key: 'single_run_root_cause',
+          reason: 'found',
+          data: {
+            headline: 'The payments provider returned an empty body',
+            cause:
+              '`parseCharge()` reads `response.json()` on a 502 with no body, which throws `TypeError`.',
+          },
+        },
+        {
+          key: 'stop',
+          reason: 'stop',
+          data: {
+            reason:
+              'The `TypeError` comes from the payments provider returning an empty body during its outage window. Retries already succeed, and the checkout code handles the error correctly, so a code change would not prevent it.',
+            suggestion:
+              'Resolve the issue in Sentry and set an alert on the payments provider status instead.',
+          },
+        },
+      ],
+    },
+  ]),
+  feature_id: 'autofix_single_run',
+};
 
 /**
  * Autofix embeds ship collapsed. Open them so the state is visible without a
@@ -674,11 +712,7 @@ function CreditsChat({
           access: isBillingMember
             ? [...organization.access, 'org:billing']
             : organization.access.filter(scope => scope !== 'org:billing'),
-          features: [
-            ...organization.features,
-            'seer-credit-checks',
-            'token-billed-seer-enabled',
-          ],
+          features: [...organization.features, 'token-billed-seer-enabled'],
         }}
       >
         <QueryClientProvider client={queryClient}>
@@ -761,6 +795,19 @@ export default Storybook.story('Autofix', story => {
       <User>Fix {ISSUE.shortId} all the way.</User>
       <Seer
         raw={`I started on the code changes:\n\n${autofixRefTag(ISSUE, 'code_changes', CREDITS_RUN_ID)}`}
+      />
+    </CreditsChat>
+  ));
+
+  story('Single run stopped early', () => (
+    <CreditsChat
+      description="A single run wrote a root cause, then stopped before changing code. The root cause block stays collapsed, and a “Seer stopped here” card below it shows the next step and why Seer stopped."
+      run={STOPPED_SINGLE_RUN}
+      hasEnoughCredits
+    >
+      <User>Fix {ISSUE.shortId}.</User>
+      <Seer
+        raw={`I looked into it and stopped before changing code:\n\n${autofixRefTag(ISSUE, 'root_cause', CREDITS_RUN_ID)}`}
       />
     </CreditsChat>
   ));

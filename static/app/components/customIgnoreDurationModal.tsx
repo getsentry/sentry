@@ -1,20 +1,18 @@
 import {Fragment, useRef, useState} from 'react';
 import moment from 'moment-timezone';
-// @ts-expect-error TS(7016): Could not find a declaration file for module 'spri... Remove this comment to see the full error message
 import {sprintf} from 'sprintf-js';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
 import {Input} from '@sentry/scraps/input';
-import {Grid} from '@sentry/scraps/layout';
+import {Grid, Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
+import {Heading, Text} from '@sentry/scraps/text';
 
 import {t} from 'sentry/locale';
 import type {IgnoredStatusDetails} from 'sentry/types/group';
 
-type Props = ModalRenderProps & {
-  onSelected: (details: IgnoredStatusDetails) => void;
-};
+type Props = ModalRenderProps & {onSelected: (details: IgnoredStatusDetails) => void};
 
 export function CustomIgnoreDurationModal(props: Props) {
   const [dateWarning, setDateWarning] = useState(false);
@@ -41,7 +39,7 @@ export function CustomIgnoreDurationModal(props: Props) {
     const minutes = selectedIgnoreMinutes();
 
     if (minutes <= 0) {
-      setDateWarning(minutes <= 0);
+      setDateWarning(true);
       return;
     }
 
@@ -71,34 +69,54 @@ export function CustomIgnoreDurationModal(props: Props) {
   return (
     <Fragment>
       <Header>
-        <h4>{t('Archive this issue until\u2026')}</h4>
+        <Heading as="h4" size="xl">
+          {t('Archive this issue until\u2026')}
+        </Heading>
       </Header>
       <Body>
-        <form className="form-horizontal">
-          <div className="control-group">
-            <h6 className="nav-header">{t('Date')}</h6>
-            <Input
-              className="form-control"
-              type="date"
-              id="snooze-until-date"
-              defaultValue={defaultDateVal}
-              ref={snoozeDateInputRef}
-              required
-              style={{padding: '0 10px'}}
-            />
-          </div>
-          <div className="control-group m-b-1">
-            <h6 className="nav-header">{t('Time (UTC)')}</h6>
-            <Input
-              className="form-control"
-              type="time"
-              id="snooze-until-time"
-              defaultValue={defaultTimeVal}
-              ref={snoozeTimeInputRef}
-              style={{padding: '0 10px'}}
-              required
-            />
-          </div>
+        <form>
+          <Stack gap="xl">
+            <Stack gap="md">
+              <Text
+                as="label"
+                htmlFor="snooze-until-date"
+                size="xs"
+                variant="muted"
+                bold
+                uppercase
+              >
+                {t('Date')}
+              </Text>
+              <Input
+                type="date"
+                id="snooze-until-date"
+                defaultValue={defaultDateVal}
+                ref={snoozeDateInputRef}
+                required
+                style={{padding: '0 10px'}}
+              />
+            </Stack>
+            <Stack gap="md">
+              <Text
+                as="label"
+                htmlFor="snooze-until-time"
+                size="xs"
+                variant="muted"
+                bold
+                uppercase
+              >
+                {t('Time (UTC)')}
+              </Text>
+              <Input
+                type="time"
+                id="snooze-until-time"
+                defaultValue={defaultTimeVal}
+                ref={snoozeTimeInputRef}
+                style={{padding: '0 10px'}}
+                required
+              />
+            </Stack>
+          </Stack>
         </form>
       </Body>
       {dateWarning && (

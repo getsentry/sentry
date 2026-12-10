@@ -13,7 +13,7 @@ import {SeerCreditCheckStub} from 'sentry/components/seer/outOfCredits/__stories
 import * as Storybook from 'sentry/stories';
 import type {User} from 'sentry/types/user';
 import {useUser} from 'sentry/utils/useUser';
-import type {ExplorerFilePatch} from 'sentry/views/seerExplorer/types';
+import type {ExplorerFilePatch, RepoPRState} from 'sentry/views/seerExplorer/types';
 
 import {CodeChangesCard} from './codeChangesCard';
 
@@ -104,11 +104,7 @@ function makeAssistantBlock(
   id: string,
   content: string
 ): AutofixSection['blocks'][number] {
-  return {
-    id,
-    timestamp: '2026-07-20T00:00:00Z',
-    message: {role: 'assistant', content},
-  };
+  return {id, timestamp: '2026-07-20T00:00:00Z', message: {role: 'assistant', content}};
 }
 
 function makeStepBlock(
@@ -134,6 +130,28 @@ const SEER_OUT_OF_CREDITS_BLOCK: AutofixSection['blocks'][number] = {
   },
 };
 
+// The open PR Seer iterates on.
+const PULL_REQUEST: RepoPRState = {
+  repo_name: 'org/repo',
+  branch_name: 'seer/fix-null-user',
+  commit_sha: 'abc1234',
+  pr_number: 42,
+  pr_id: 42,
+  pr_url: 'https://github.com/org/repo/pull/42',
+  title: 'Guard against a null user',
+  pr_creation_status: 'completed',
+  pr_creation_error: null,
+};
+
+// Seer refused to push because newer commits landed on the PR branch.
+const BRANCH_MOVED_PULL_REQUEST: RepoPRState = {
+  ...PULL_REQUEST,
+  pr_creation_status: 'error',
+  pr_creation_error_code: 'branch_moved',
+  pr_creation_error:
+    "The pull request's branch has commits newer than the code Seer edited, so pushing would have to force-push over them.",
+};
+
 function makeSection(
   status: AutofixSection['status'],
   blocks: AutofixSection['blocks'],
@@ -141,12 +159,7 @@ function makeSection(
     [makePatch('org/repo', 'src/handlers/user.py')],
   ]
 ): AutofixSection {
-  return {
-    step: 'code_changes',
-    status,
-    blocks,
-    artifacts,
-  };
+  return {step: 'code_changes', status, blocks, artifacts};
 }
 
 function makeAutofix(
@@ -352,6 +365,26 @@ export default Storybook.story('CodeChangesCard Feedback', story => {
             section={makeSection('completed', [])}
           />
         </StatusExample>
+
+        <StatusExample label="Waiting for credits — runs the next time Seer iterates (warning clock + “Queued” label).">
+          <CodeChangesCard
+            groupId="1"
+            autofix={makeAutofix([userUiFeedback('Make the button blue', user)], {
+              pr_iteration_out_of_credits: {unfinished_action: null, denial_reason: null},
+            })}
+            section={makeSection('completed', [])}
+          />
+        </StatusExample>
+
+        <StatusExample label="Paused — queued, but iteration is paused, so it won't run (muted circle).">
+          <CodeChangesCard
+            groupId="1"
+            autofix={makeAutofix([userUiFeedback('Make the button blue', user)], {
+              pr_iteration_paused: true,
+            })}
+            section={makeSection('completed', [])}
+          />
+        </StatusExample>
       </Stack>
     );
   });
@@ -369,21 +402,7 @@ export default Storybook.story('CodeChangesCard Feedback', story => {
           groupId="1"
           autofix={makeAutofix([], {
             pr_iteration_paused: true,
-            repo_pr_states: {
-              'org/repo': {
-                repo_name: 'org/repo',
-                branch_name: 'seer/fix-null-user',
-                commit_sha: 'earlier-pushed-commit',
-                pr_number: 42,
-                pr_id: 42,
-                pr_url: 'https://github.com/org/repo/pull/42',
-                title: 'Guard against a null user',
-                pr_creation_status: 'error',
-                pr_creation_error_code: 'branch_moved',
-                pr_creation_error:
-                  "The pull request's branch has commits newer than the code Seer edited, so pushing would have to force-push over them.",
-              },
-            },
+            repo_pr_states: {'org/repo': BRANCH_MOVED_PULL_REQUEST},
           })}
           section={makeSection('completed', [
             makeFeedbackBlock(0, userUiFeedback('Please add a null check', user)),
@@ -411,21 +430,7 @@ export default Storybook.story('CodeChangesCard Feedback', story => {
         <StatusExample label="No change after PR iteration: the latest step is a PR iteration with no diff, so only the agent's reply shows.">
           <CodeChangesCard
             groupId="1"
-            autofix={makeAutofix([], {
-              repo_pr_states: {
-                'org/repo': {
-                  repo_name: 'org/repo',
-                  branch_name: 'seer/fix-null-user',
-                  commit_sha: 'abc1234',
-                  pr_number: 42,
-                  pr_id: 42,
-                  pr_url: 'https://github.com/org/repo/pull/42',
-                  title: 'Guard against a null user',
-                  pr_creation_status: 'completed',
-                  pr_creation_error: null,
-                },
-              },
-            })}
+            autofix={makeAutofix([], {repo_pr_states: {'org/repo': PULL_REQUEST}})}
             section={makeSection(
               'completed',
               [
@@ -490,54 +495,33 @@ export default Storybook.story('CodeChangesCard Feedback', story => {
     </Stack>
   ));
 
-  story('PR iteration stopped for credits', () => {
-    const user = useUser();
-    return (
-      <Fragment>
-        <Text size="sm" variant="muted">
-          The organization ran out of credits while Seer was working on feedback for an
-          open PR. The feedback item is marked failed (hover the red icon), the code
-          already pushed stays on screen, and a line says the PR update stopped. The
-          credit check for <code>autofix_pr_iteration</code> says the organization still
-          can't afford it, so “Add context & retry” and Re-run step are disabled.
-        </Text>
-        <SeerCreditCheckStub hasEnoughCredits={false}>
-          <CodeChangesCard
-            groupId="1"
-            autofix={makeAutofix([], {
-              status: 'error',
-              failure_reason: 'out_of_credits',
-              repo_pr_states: {
-                'org/repo': {
-                  repo_name: 'org/repo',
-                  branch_name: 'seer/fix-null-user',
-                  commit_sha: 'abc1234',
-                  pr_number: 42,
-                  pr_id: 42,
-                  pr_url: 'https://github.com/org/repo/pull/42',
-                  title: 'Guard against a null user',
-                  pr_creation_status: 'completed',
-                  pr_creation_error: null,
-                },
-              },
-            })}
-            section={{
-              ...makeSection('error', [
-                makeStepBlock('code_changes', 'Guarded the handler against a null user.'),
-                makeFeedbackBlock(0, userUiFeedback('Add a regression test', user)),
-                makeStepBlock(
-                  undefined,
-                  'Adding a test for an unauthenticated request in `test_handlers.py`.'
-                ),
-                SEER_OUT_OF_CREDITS_BLOCK,
-              ]),
-              failureReason: 'out_of_credits',
-            }}
-          />
-        </SeerCreditCheckStub>
-      </Fragment>
-    );
-  });
+  story('PR iteration stopped for credits', () => (
+    <Fragment>
+      <Text size="sm" variant="muted">
+        The organization ran out of credits while Seer was working on feedback for an open
+        PR. The feedback item is marked failed (hover the red icon), the code already
+        pushed stays on screen, and a line says the PR update stopped. The credit check
+        for <code>autofix_pr_iteration</code> says the organization still can't afford it,
+        so Continue and Re-run step are disabled.
+      </Text>
+      <SeerCreditCheckStub hasEnoughCredits={false}>
+        <PrIterationStoppedForCredits />
+      </SeerCreditCheckStub>
+    </Fragment>
+  ));
+
+  story('PR iteration stopped for credits, after a top-up', () => (
+    <Fragment>
+      <Text size="sm" variant="muted">
+        The same stopped iteration once the organization has added credits. Continue is
+        enabled and opens the feedback form, where the user can tell Seer to continue or
+        add more.
+      </Text>
+      <SeerCreditCheckStub hasEnoughCredits>
+        <PrIterationStoppedForCredits />
+      </SeerCreditCheckStub>
+    </Fragment>
+  ));
 
   story('PR reviews', () => {
     return (
@@ -665,6 +649,36 @@ function CodeChangesStoppedForCredits() {
           makeStepBlock(
             'code_changes',
             'Passing an initial accumulator to `reduce` so an empty cart totals to zero. Next I was going to add a regression test in `cartService.test.ts`.'
+          ),
+          SEER_OUT_OF_CREDITS_BLOCK,
+        ]),
+        failureReason: 'out_of_credits',
+      }}
+    />
+  );
+}
+
+/**
+ * A PR iteration that stopped partway because the organization ran out of
+ * credits.
+ */
+function PrIterationStoppedForCredits() {
+  const user = useUser();
+  return (
+    <CodeChangesCard
+      groupId="1"
+      autofix={makeAutofix([], {
+        status: 'error',
+        failure_reason: 'out_of_credits',
+        repo_pr_states: {'org/repo': PULL_REQUEST},
+      })}
+      section={{
+        ...makeSection('error', [
+          makeStepBlock('code_changes', 'Guarded the handler against a null user.'),
+          makeFeedbackBlock(0, userUiFeedback('Add a regression test', user)),
+          makeStepBlock(
+            undefined,
+            'Adding a test for an unauthenticated request in `test_handlers.py`.'
           ),
           SEER_OUT_OF_CREDITS_BLOCK,
         ]),

@@ -17,6 +17,7 @@ from sentry.search.events.types import SnubaParams
 from sentry.telemetry_classifiers.datasets import compile_filter
 from sentry.telemetry_classifiers.definitions import (
     InvalidClassifierDefinition,
+    resolve_classifier_definition,
     resolve_prebuilt_definition,
 )
 from sentry.telemetry_classifiers.models import TelemetryClassifier
@@ -24,6 +25,7 @@ from sentry.telemetry_classifiers.prebuilt import PREBUILT_CLASSIFIERS
 from sentry.telemetry_classifiers.types import (
     Dataset,
     PrebuiltClassifier,
+    TelemetryClassifierOutputType,
     TelemetryClassifierStatus,
 )
 from sentry.users.api.serializers.user import UserSerializerResponse
@@ -39,22 +41,16 @@ class TelemetryClassifierResponse(TypedDict):
     projectId: str
     name: str
     resultAttribute: str
-    dataset: str
+    dataset: Dataset
     filterQuery: str
-    status: str
+    status: TelemetryClassifierStatus
     prebuiltClassifierKey: str | None
     naturalLanguagePrompt: str | None
-    outputType: str | None
+    outputType: TelemetryClassifierOutputType
+    binaryThreshold: float | None
     createdBy: UserSerializerResponse | None
     dateAdded: datetime
     dateUpdated: datetime
-
-
-def _resolve_output_type(classifier: TelemetryClassifier) -> str | None:
-    if classifier.prebuilt_classifier_key is None:
-        return classifier.output_type
-    prebuilt = PREBUILT_CLASSIFIERS.get(classifier.prebuilt_classifier_key)
-    return prebuilt.output_type if prebuilt else None
 
 
 @register(TelemetryClassifier)
@@ -89,17 +85,19 @@ class TelemetryClassifierSerializer(Serializer[TelemetryClassifierResponse]):
         user: User | RpcUser | AnonymousUser,
         **kwargs: Any,
     ) -> TelemetryClassifierResponse:
+        definition = resolve_classifier_definition(obj)
         return {
             "id": str(obj.id),
             "projectId": str(obj.project_id),
             "name": obj.name,
             "resultAttribute": obj.result_attribute,
-            "dataset": obj.dataset,
+            "dataset": Dataset(obj.dataset),
             "filterQuery": obj.filter_query,
-            "status": obj.status,
+            "status": TelemetryClassifierStatus(obj.status),
             "prebuiltClassifierKey": obj.prebuilt_classifier_key,
             "naturalLanguagePrompt": obj.natural_language_prompt,
-            "outputType": _resolve_output_type(obj),
+            "outputType": definition.output_type,
+            "binaryThreshold": definition.binary_threshold,
             "createdBy": attrs["createdBy"],
             "dateAdded": obj.date_added,
             "dateUpdated": obj.date_updated,
@@ -108,8 +106,9 @@ class TelemetryClassifierSerializer(Serializer[TelemetryClassifierResponse]):
 
 class PrebuiltClassifierResponse(TypedDict):
     key: str
-    dataset: str
-    outputType: str
+    dataset: Dataset
+    outputType: TelemetryClassifierOutputType
+    binaryThreshold: float | None
     name: str
     description: str
     resultAttribute: str
@@ -127,6 +126,7 @@ class PrebuiltClassifierSerializer(Serializer[PrebuiltClassifierResponse]):
             "key": obj.key,
             "dataset": obj.dataset,
             "outputType": obj.output_type,
+            "binaryThreshold": obj.binary_threshold,
             "name": obj.name,
             "description": obj.description,
             "resultAttribute": obj.result_attribute,

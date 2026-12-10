@@ -14,6 +14,7 @@ import {Text} from '@sentry/scraps/text';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {EnabledStatusIndicator} from 'sentry/components/seer/markdown/embeds/components/enabledStatusIndicator';
 import {SeerEmbedBlock} from 'sentry/components/seer/markdown/embeds/components/seerEmbedBlock';
+import {SEER_EMBED_ICONS} from 'sentry/components/seer/markdown/embeds/embedIcons';
 import type {EmbedOutput} from 'sentry/components/seer/markdown/embeds/utils';
 import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
@@ -41,10 +42,7 @@ const MONITOR_TYPE_ICONS: Record<Detector['type'], ComponentType<SVGIconProps>> 
 function monitorDetailsApiOptions(organizationSlug: string, detectorId: string) {
   return apiOptions.as<Detector>()(
     '/organizations/$organizationIdOrSlug/detectors/$detectorId/',
-    {
-      path: {organizationIdOrSlug: organizationSlug, detectorId},
-      staleTime: 30_000,
-    }
+    {path: {organizationIdOrSlug: organizationSlug, detectorId}, staleTime: 30_000}
   );
 }
 
@@ -109,6 +107,7 @@ function MonitorBlockContent({
   }
 }
 
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
 export default function MonitorBlock({id, name}: EmbedOutput<'monitor'>) {
   const organization = useOrganization();
   const href = makeMonitorDetailsPathname(organization.slug, id);
@@ -116,11 +115,10 @@ export default function MonitorBlock({id, name}: EmbedOutput<'monitor'>) {
     data: detector,
     isError,
     isPending,
-  } = useQuery({
-    ...monitorDetailsApiOptions(organization.slug, id),
-    retry: false,
-  });
-  const icon = detector ? (MONITOR_TYPE_ICONS[detector.type] ?? IconTimer) : IconTimer;
+  } = useQuery({...monitorDetailsApiOptions(organization.slug, id), retry: false});
+  const icon = detector
+    ? (MONITOR_TYPE_ICONS[detector.type] ?? SEER_EMBED_ICONS.monitor)
+    : SEER_EMBED_ICONS.monitor;
 
   return (
     <SeerEmbedBlock

@@ -7,7 +7,7 @@ import {hasEveryAccess} from 'sentry/components/acl/access';
 import {URL_PARAM} from 'sentry/components/pageFilters/constants';
 import {t} from 'sentry/locale';
 import type {PageFilters} from 'sentry/types/core';
-import type {Event} from 'sentry/types/event';
+import type {Event, EventTag} from 'sentry/types/event';
 import type {NewQuery, Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import {toArray} from 'sentry/utils/array/toArray';
@@ -133,7 +133,7 @@ export function downloadAsCsv(tableData: any, columnOrder: any, filename: any) {
   return encodedDataUrl;
 }
 
-const ALIASED_AGGREGATES_COLUMN = {
+const ALIASED_AGGREGATES_COLUMN: Record<string, string> = {
   last_seen: 'timestamp',
   failure_count: 'transaction.status',
 };
@@ -146,14 +146,12 @@ function drilldownAggregate(
   func: Extract<Column, {kind: 'function'}>
 ): Extract<Column, {kind: 'field'}> | null {
   const key = func.function[0];
-  // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
   const aggregation = AGGREGATIONS[key];
-  let column = func.function[1];
+  let column: string | undefined = func.function[1];
 
   if (Object.hasOwn(ALIASED_AGGREGATES_COLUMN, key)) {
     // Some aggregates are just shortcuts to other aggregates with
     // predefined arguments so we can directly map them to the result.
-    // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
     column = ALIASED_AGGREGATES_COLUMN[key];
   } else if (aggregation?.parameters?.[0]) {
     const parameter = aggregation.parameters[0];
@@ -161,7 +159,7 @@ function drilldownAggregate(
       // The aggregation does not accept a column as a parameter,
       // so we clear the column.
       column = '';
-    } else if (!column && parameter.required === false) {
+    } else if (!column && !parameter.required) {
       // The parameter was not given for a non-required parameter,
       // so we fall back to the default.
       column = parameter.defaultValue;
@@ -300,14 +298,15 @@ function generateAdditionalConditions(
 
     // If we have an event, check tags as well.
     if (dataRow.tags && Array.isArray(dataRow.tags)) {
-      const tagIndex = dataRow.tags.findIndex(item => item.key === dataKey);
-      if (tagIndex > -1) {
+      const tag = dataRow.tags.find(
+        (item): item is EventTag => typeof item !== 'string' && item.key === dataKey
+      );
+      if (tag) {
         const key = specialKeys.includes(column.field)
           ? `tags[${column.field}]`
           : column.field;
 
-        const tagValue = dataRow.tags[tagIndex]!.value;
-        conditions[key] = tagValue;
+        conditions[key] = tag.value;
       }
     }
   });
@@ -407,21 +406,12 @@ export function generateFieldOptions({
       if (overrides === undefined) {
         return param;
       }
-      return {
-        ...param,
-        ...overrides({parameter: param}),
-      };
+      return {...param, ...overrides({parameter: param})};
     });
 
     fieldOptions[`function:${func}`] = {
       label: `${func}(${ellipsis})`,
-      value: {
-        kind: FieldValueKind.FUNCTION,
-        meta: {
-          name: func,
-          parameters,
-        },
-      },
+      value: {kind: FieldValueKind.FUNCTION, meta: {name: func, parameters}},
     };
   });
 
@@ -497,10 +487,7 @@ export function generateFieldOptions({
           : tag;
       fieldOptions[`tag:${tag}`] = {
         label: tag,
-        value: {
-          kind: FieldValueKind.TAG,
-          meta: {name: tagValue, dataType: 'string'},
-        },
+        value: {kind: FieldValueKind.TAG, meta: {name: tagValue, dataType: 'string'}},
       };
     });
   }
@@ -576,11 +563,7 @@ export function handleAddQueryToDashboard({
   yAxis?: string | string[];
 }) {
   const displayType = resolveDisplayType(widgetType, eventView.display);
-  const defaultWidgetQuery = eventViewToWidgetQuery({
-    eventView,
-    displayType,
-    yAxis,
-  });
+  const defaultWidgetQuery = eventViewToWidgetQuery({eventView, displayType, yAxis});
 
   const {query: widgetAsQueryParams} = constructAddQueryToDashboardLink({
     eventView,
@@ -601,9 +584,10 @@ export function handleAddQueryToDashboard({
         start: eventView.start!,
         end: eventView.end!,
         period: eventView.statsPeriod!,
-        // Previously undetected because the type used to rely on an implicit any value.
-        // @ts-expect-error TS(2322): Type 'string | boolean | undefined' is not assigna... Remove this comment to see the full error message
-        utc: eventView.utc,
+        utc:
+          eventView.utc === undefined
+            ? null
+            : eventView.utc === true || eventView.utc === 'true',
       },
     },
     widgets: [
@@ -684,9 +668,7 @@ export function handleAddMultipleQueriesToDashboard({
         {
           ...defaultWidgetQuery,
           ...(transformations &&
-            supportsWidgetTransformations(widgetType, displayType) && {
-              transformations,
-            }),
+            supportsWidgetTransformations(widgetType, displayType) && {transformations}),
           ...widgetQueryFieldsForDisplayType(
             displayType,
             toArray(yAxis ?? 'count()'),
@@ -786,11 +768,7 @@ export function constructAddQueryToDashboardLink({
   yAxis?: string | string[];
 }) {
   const displayType = resolveDisplayType(widgetType, eventView.display);
-  const defaultWidgetQuery = eventViewToWidgetQuery({
-    eventView,
-    displayType,
-    yAxis,
-  });
+  const defaultWidgetQuery = eventViewToWidgetQuery({eventView, displayType, yAxis});
 
   const defaultTitle =
     query?.name ?? (eventView.name === 'All Events' ? undefined : eventView.name);
@@ -835,7 +813,9 @@ export function constructAddQueryToDashboardLink({
   };
 }
 
-export const SAVED_QUERY_DATASET_TO_WIDGET_TYPE = {
+export const SAVED_QUERY_DATASET_TO_WIDGET_TYPE: Partial<
+  Record<SavedQueryDatasets, WidgetType>
+> = {
   [SavedQueryDatasets.ERRORS]: WidgetType.ERRORS,
   [SavedQueryDatasets.TRANSACTIONS]: WidgetType.TRANSACTIONS,
 };

@@ -2,13 +2,13 @@ import {Fragment} from 'react';
 import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 
+import {DateTime} from '@sentry/scraps/dateTime';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 import type {TooltipProps} from '@sentry/scraps/tooltip';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
-import {DateTime} from 'sentry/components/dateTime';
 import {t} from 'sentry/locale';
 
 import type {JobTickData, TickStyle, TimeWindowConfig} from './types';
@@ -49,7 +49,7 @@ export function CheckInTooltip<Status extends string>({
   ...props
 }: CheckInTooltipProps<Status>) {
   const {startTs, endTs, stats} = jobTick;
-  const {dateLabelFormat} = timeWindowConfig;
+  const {dateLabelOptions} = timeWindowConfig;
   const representsSingleJob =
     Object.values<number>(stats).reduce((sum, count) => sum + count, 0) === 1;
 
@@ -59,20 +59,20 @@ export function CheckInTooltip<Status extends string>({
   const tooltipTitle = (
     <Stack gap="md">
       <Flex justify="center">
-        <DateTime date={startTs * 1000} format={dateLabelFormat} />
+        <DateTime date={startTs * 1000} {...dateLabelOptions} />
         {!representsSingleJob && (
           <Fragment>
             <Text>{'\u2014'}</Text>
-            <DateTime date={endTs * 1000} format={dateLabelFormat} />
+            <DateTime date={endTs * 1000} {...dateLabelOptions} />
           </Fragment>
         )}
       </Flex>
-      <StatusCountTable columns={COLUMNS}>
+      <StatusCountTable columns={COLUMNS} customSections density="comfortable">
         <VisuallyHiddenHead>
           <Table.Row>
-            <Table.HeadCell>{t('Status')}</Table.HeadCell>
-            <Table.HeadCell>{t('Count')}</Table.HeadCell>
-            <Table.HeadCell>{t('Unit')}</Table.HeadCell>
+            <Table.CustomHeaderCell>{t('Status')}</Table.CustomHeaderCell>
+            <Table.CustomHeaderCell>{t('Count')}</Table.CustomHeaderCell>
+            <Table.CustomHeaderCell>{t('Unit')}</Table.CustomHeaderCell>
           </Table.Row>
         </VisuallyHiddenHead>
         <Table.Body>
@@ -80,20 +80,25 @@ export function CheckInTooltip<Status extends string>({
             ([status, count]) =>
               count > 0 && (
                 <Table.Row key={status}>
-                  <Table.Cell
+                  <Table.RowCell
+                    padding="0"
                     style={{
                       color:
                         labelColors[status]?.labelColor ?? theme.tokens.content.disabled,
                     }}
                   >
                     {statusLabel[status]}
-                  </Table.Cell>
-                  <Table.Cell>
-                    <Text tabular>{count}</Text>
-                  </Table.Cell>
-                  <Table.Cell>
-                    <Text variant="muted">{makeUnit(count)}</Text>
-                  </Table.Cell>
+                  </Table.RowCell>
+                  <Table.RowCell padding="0">
+                    <Text tabular trim={false}>
+                      {count}
+                    </Text>
+                  </Table.RowCell>
+                  <Table.RowCell padding="0">
+                    <Text trim={false} variant="muted">
+                      {makeUnit(count)}
+                    </Text>
+                  </Table.RowCell>
                 </Table.Row>
               )
           )}
@@ -110,8 +115,12 @@ export function CheckInTooltip<Status extends string>({
 }
 
 const StatusCountTable = styled(Table)`
+  background: none;
+  border: 0;
+  border-radius: 0;
   column-gap: ${p => p.theme.space.md};
   text-align: left;
+  width: auto;
 `;
 
 const VisuallyHiddenHead = styled(Table.Head)`

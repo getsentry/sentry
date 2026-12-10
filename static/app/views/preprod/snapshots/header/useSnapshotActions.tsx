@@ -49,11 +49,7 @@ export interface SnapshotActions {
    */
   buildMenuItems: (openDeleteModal: () => void) => MenuItemProps[];
   canApprove: boolean;
-  confirmDeleteProps: {
-    confirmInput: string;
-    message: string;
-    onConfirm: () => void;
-  };
+  confirmDeleteProps: {confirmInput: string; message: string; onConfirm: () => void};
   isApproving: boolean;
   onApprove: () => void;
 }
@@ -110,7 +106,7 @@ export function useSnapshotActions({
     },
     onSuccess: (_resp, {successMessage}) => {
       toast.success(successMessage);
-      queryClient.invalidateQueries({queryKey: snapshotApiOptions.queryKey});
+      return queryClient.invalidateQueries({queryKey: snapshotApiOptions.queryKey});
     },
     onError: error => handleRequestError(error, t('Failed to approve snapshot')),
   });

@@ -92,6 +92,7 @@ const server = new Set<PlatformKey>([
   'node-nestjs',
   'node-pi-durable',
   'php',
+  'php-bref',
   'php-laravel',
   'php-symfony',
   'powershell',
@@ -162,6 +163,7 @@ const serverless = new Set<PlatformKey>([
   'node-azurefunctions',
   'node-gcpfunctions',
   'node-cloudflare-workers',
+  'php-bref',
   'python-awslambda',
   'python-gcpfunctions',
   'python-serverless',
@@ -200,14 +202,6 @@ export const categoryList = [
   {id: 'mobile', name: t('Mobile'), platforms: mobile},
   {id: 'desktop', name: t('Desktop'), platforms: desktop},
   {id: 'serverless', name: t('Serverless'), platforms: serverless},
-  {
-    id: 'gaming',
-    name: t('Gaming'),
-    platforms: gaming,
-  },
-  {
-    id: 'all',
-    name: t('All'),
-    platforms: createablePlatforms,
-  },
+  {id: 'gaming', name: t('Gaming'), platforms: gaming},
+  {id: 'all', name: t('All'), platforms: createablePlatforms},
 ];

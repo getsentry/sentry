@@ -18,6 +18,11 @@ from taskbroker_client.retry import Retry
 
 from sentry import analytics
 from sentry.preprod.analytics import PreprodStatusCheckApprovalCreatedEvent
+from sentry.preprod.approvals import (
+    approval_matches,
+    get_approval_result,
+    snapshot_approval_result,
+)
 from sentry.preprod.models import PreprodArtifact, PreprodComparisonApproval
 from sentry.preprod.snapshots.categorize import categorize_image_diff
 from sentry.preprod.snapshots.constants import (
@@ -129,7 +134,10 @@ def _put_json(session: SnapshotStorage, key: str, model: BaseModel) -> None:
 
 
 def _put_diff_mask(session: SnapshotStorage, key: str, data: bytes) -> None:
-    _retry_objectstore(lambda: session.put(data, key=key, content_type="image/png"))
+    # PNG data is already compressed, so compressing it again would waste CPU for little gain.
+    _retry_objectstore(
+        lambda: session.put(data, key=key, content_type="image/png", compress="none")
+    )
 
 
 def _errored_result(candidate: ChunkCandidate, reason: str) -> ComparisonImageResult:
@@ -318,13 +326,27 @@ def _find_approved_sibling(
     sibling_comparison = (
         PreprodSnapshotComparison.objects.filter(
             head_snapshot_metrics__preprod_artifact=approved_sibling,
-            state=PreprodSnapshotComparison.State.SUCCESS,
         )
         .select_related("head_snapshot_metrics")
-        .order_by("-date_updated")
+        .order_by("-id")
         .first()
     )
-    if not sibling_comparison:
+    if (
+        not sibling_comparison
+        or sibling_comparison.state != PreprodSnapshotComparison.State.SUCCESS
+    ):
+        return None
+
+    sibling_result = snapshot_approval_result(sibling_comparison)
+    if not any(
+        approval_matches(approval, sibling_result)
+        for approval in PreprodComparisonApproval.objects.filter(
+            preprod_artifact=approved_sibling,
+            preprod_feature_type=PreprodComparisonApproval.FeatureType.SNAPSHOTS,
+            approval_status=PreprodComparisonApproval.ApprovalStatus.APPROVED,
+            extras__auto_approval__isnull=True,
+        )
+    ):
         return None
 
     comparison_key = (sibling_comparison.extras or {}).get("comparison_key")
@@ -429,6 +451,9 @@ def _try_auto_approve_snapshot(
             "auto_approval": True,
             "prev_approved_artifact_id": plan.sibling_artifact_id,
             "threshold_matched_image_count": len(diffs),
+            "result": get_approval_result(
+                head_artifact, PreprodComparisonApproval.FeatureType.SNAPSHOTS
+            ),
         },
     )
 

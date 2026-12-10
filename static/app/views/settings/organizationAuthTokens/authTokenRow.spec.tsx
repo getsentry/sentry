@@ -10,7 +10,8 @@ import {
 } from 'sentry-test/reactTestingLibrary';
 import {textWithMarkupMatcher} from 'sentry-test/utils';
 
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
+import {Table} from '@sentry/scraps/table';
+
 import {OrganizationsStore} from 'sentry/stores/organizationsStore';
 import type {OrgAuthToken} from 'sentry/types/user';
 
@@ -48,9 +49,9 @@ describe('OrganizationAuthTokensAuthTokenRow', () => {
 
   it('shows token without last used information', () => {
     render(
-      <SimpleTable>
+      <Table>
         <OrganizationAuthTokensAuthTokenRow {...defaultProps} />
-      </SimpleTable>
+      </Table>
     );
 
     expect(screen.getByLabelText('Token preview')).toHaveTextContent(
@@ -65,16 +66,13 @@ describe('OrganizationAuthTokensAuthTokenRow', () => {
       const props = {
         ...defaultProps,
         projectLastUsed: ProjectFixture(),
-        token: {
-          ...token,
-          dateLastUsed: new Date(),
-        },
+        token: {...token, dateLastUsed: new Date()},
       };
 
       render(
-        <SimpleTable>
+        <Table>
           <OrganizationAuthTokensAuthTokenRow {...props} />
-        </SimpleTable>
+        </Table>
       );
 
       expect(screen.getByLabelText('Token preview')).toHaveTextContent(
@@ -92,15 +90,13 @@ describe('OrganizationAuthTokensAuthTokenRow', () => {
       const props = {
         ...defaultProps,
         projectLastUsed: ProjectFixture(),
-        token: {
-          ...token,
-        },
+        token: {...token},
       };
 
       render(
-        <SimpleTable>
+        <Table>
           <OrganizationAuthTokensAuthTokenRow {...props} />
-        </SimpleTable>
+        </Table>
       );
 
       expect(screen.getByLabelText('Token preview')).toHaveTextContent(
@@ -113,18 +109,12 @@ describe('OrganizationAuthTokensAuthTokenRow', () => {
     });
 
     it('shows last used date only', () => {
-      const props = {
-        ...defaultProps,
-        token: {
-          ...token,
-          dateLastUsed: new Date(),
-        },
-      };
+      const props = {...defaultProps, token: {...token, dateLastUsed: new Date()}};
 
       render(
-        <SimpleTable>
+        <Table>
           <OrganizationAuthTokensAuthTokenRow {...props} />
-        </SimpleTable>
+        </Table>
       );
 
       expect(screen.getByLabelText('Token preview')).toHaveTextContent(
@@ -139,15 +129,12 @@ describe('OrganizationAuthTokensAuthTokenRow', () => {
 
   describe('revoking', () => {
     it('does not allow to revoke without access', () => {
-      const props = {
-        ...defaultProps,
-        revokeToken: undefined,
-      };
+      const props = {...defaultProps, revokeToken: undefined};
 
       render(
-        <SimpleTable>
+        <Table>
           <OrganizationAuthTokensAuthTokenRow {...props} />
-        </SimpleTable>
+        </Table>
       );
 
       expect(screen.getByRole('button', {name: 'Revoke My Token'})).toBeDisabled();
@@ -155,9 +142,9 @@ describe('OrganizationAuthTokensAuthTokenRow', () => {
 
     it('allows to revoke', async () => {
       render(
-        <SimpleTable>
+        <Table>
           <OrganizationAuthTokensAuthTokenRow {...defaultProps} />
-        </SimpleTable>
+        </Table>
       );
       renderGlobalModal();
 
@@ -171,15 +158,12 @@ describe('OrganizationAuthTokensAuthTokenRow', () => {
     });
 
     it('does not allow to revoke while revoking in progress', () => {
-      const props = {
-        ...defaultProps,
-        isRevoking: true,
-      };
+      const props = {...defaultProps, isRevoking: true};
 
       render(
-        <SimpleTable>
+        <Table>
           <OrganizationAuthTokensAuthTokenRow {...props} />
-        </SimpleTable>
+        </Table>
       );
 
       expect(screen.getByRole('button', {name: 'Revoke My Token'})).toBeDisabled();

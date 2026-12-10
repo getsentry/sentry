@@ -2,7 +2,7 @@ import {Fragment, useEffect, useMemo, useState} from 'react';
 import LazyLoad, {forceCheck} from 'react-lazyload';
 import {IconAdd} from '@sentry/icons/add';
 import {IconUser} from '@sentry/icons/user';
-import {withProfiler} from '@sentry/react';
+import * as Sentry from '@sentry/react';
 import {useDebouncedValue} from '@tanstack/react-pacer';
 import uniqBy from 'lodash/uniqBy';
 import {createMultiParser, useQueryState} from 'nuqs';
@@ -30,6 +30,7 @@ import {
 } from 'sentry/utils/performanceForSentry';
 import {sortProjects} from 'sentry/utils/project/sortProjects';
 import {useIsSeerExplorerSidebarEnabled} from 'sentry/utils/seer/isSeerExplorerEnabled';
+import {makeProjectsPathname} from 'sentry/utils/url/projectPathnames';
 import {useCanCreateProject} from 'sentry/utils/useCanCreateProject';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
@@ -37,7 +38,6 @@ import {useTeamsById} from 'sentry/utils/useTeamsById';
 import {useUser} from 'sentry/utils/useUser';
 import {useUserTeams} from 'sentry/utils/useUserTeams';
 import {TopBar} from 'sentry/views/navigation/topBar';
-import {makeProjectsPathname} from 'sentry/views/projects/pathname';
 
 import {ProjectCard} from './projectCard';
 import {Resources} from './resources';
@@ -239,10 +239,7 @@ function Dashboard() {
               ? undefined
               : t('You do not have permission to create projects'),
           }}
-          to={makeProjectsPathname({
-            path: '/new/',
-            organization,
-          })}
+          to={makeProjectsPathname({path: '/new/', organization})}
           icon={<IconAdd />}
           data-test-id="create-project"
         >
@@ -283,15 +280,15 @@ function Dashboard() {
   );
 }
 
-function OrganizationDashboard() {
+export default function OrganizationDashboard() {
   const organization = useOrganization();
   return (
-    <Stack flex={1}>
-      <NoProjectMessage organization={organization}>
-        <Dashboard />
-      </NoProjectMessage>
-    </Stack>
+    <Sentry.Profiler name="OrganizationDashboard" updateProps={{}}>
+      <Stack flex={1}>
+        <NoProjectMessage organization={organization}>
+          <Dashboard />
+        </NoProjectMessage>
+      </Stack>
+    </Sentry.Profiler>
   );
 }
-
-export default withProfiler(OrganizationDashboard);

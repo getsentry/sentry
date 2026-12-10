@@ -95,11 +95,7 @@ function useIntegrationPages<T>(
 
   const integrations = useMemo(() => data?.pages.flatMap(page => page.json), [data]);
 
-  return {
-    data: integrations,
-    isError,
-    isPending: isPending || (!isError && hasNextPage),
-  };
+  return {data: integrations, isError, isPending: isPending || (!isError && hasNextPage)};
 }
 
 function useIntegrationList() {
@@ -561,7 +557,7 @@ function IntegrationResultsEmpty({searchTerm}: {searchTerm: string}) {
 }
 
 const EmptyResultsBody = styled('div')`
-  font-size: 16px;
+  font-size: ${p => p.theme.font.size.lg};
   line-height: 28px;
   color: ${p => p.theme.tokens.content.secondary};
   padding-bottom: ${p => p.theme.space.xl};

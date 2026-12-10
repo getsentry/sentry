@@ -12,9 +12,7 @@ import type {ReplayFrame} from 'sentry/utils/replays/types';
 import {getFrameOpOrCategory} from 'sentry/utils/replays/types';
 import {filterItems} from 'sentry/views/explore/replays/detail/utils';
 
-type Options = {
-  frames: ReplayFrame[];
-};
+type Options = {frames: ReplayFrame[]};
 
 type Return = {
   clearAllFilters: () => void;
@@ -92,24 +90,20 @@ export function useBreadcrumbFilters({frames}: Options): Return {
 
   const items = useMemo(() => {
     // flips OPORCATERGORY_TO_TYPE and prevents overwriting nav entry, nav entry becomes nav: ['navigation','navigation.push']
-    const TYPE_TO_OPORCATEGORY = Object.entries(OPORCATEGORY_TO_TYPE).reduce(
+    const TYPE_TO_OPORCATEGORY = Object.entries(OPORCATEGORY_TO_TYPE).reduce<
+      Partial<Record<BreadcrumbType, string | string[]>>
+    >(
       (dict, [key, value]) =>
-        // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
         dict[value]
-          ? // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-            {...dict, [value]: [dict[value], key].flat()}
+          ? {...dict, [value]: [dict[value], key].flat()}
           : {...dict, [value]: key},
       {}
     );
-    // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
     const OpOrCategory = type.flatMap(theType => TYPE_TO_OPORCATEGORY[theType]);
     return filterItems({
       items: frames,
       filterFns: FILTERS,
-      filterVals: {
-        type: OpOrCategory,
-        searchTerm,
-      },
+      filterVals: {type: OpOrCategory, searchTerm},
     });
   }, [frames, type, searchTerm]);
 
@@ -121,10 +115,7 @@ export function useBreadcrumbFilters({frames}: Options): Return {
           .concat(type)
       )
         .sort()
-        .map(value => ({
-          value: value!,
-          label: TYPE_TO_LABEL[value!],
-        })),
+        .map(value => ({value: value!, label: TYPE_TO_LABEL[value!]})),
     [frames, type]
   );
 

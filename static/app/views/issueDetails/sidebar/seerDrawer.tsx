@@ -1,4 +1,5 @@
 import {useCallback} from 'react';
+import {useNavigate} from 'react-router';
 import {parseAsBoolean, parseAsString, useQueryStates} from 'nuqs';
 
 import {useDrawer} from '@sentry/scraps/drawer';
@@ -10,17 +11,13 @@ import type {Project} from 'sentry/types/project';
 import {areAiFeaturesAllowed} from 'sentry/utils/seer/areAiFeaturesAllowed';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {hasAutofixPage, makeSeerLocation} from 'sentry/views/issueDetails/autofix/utils';
 
 export const useOpenSeerDrawer = ({group, project}: {group: Group; project: Project}) => {
   const {openDrawer} = useDrawer();
   const [{seerDrawer}, setDrawerQuery] = useQueryStates(
-    {
-      seerDrawer: parseAsBoolean.withDefault(false),
-      seerDrawerAction: parseAsString,
-    },
+    {seerDrawer: parseAsBoolean.withDefault(false), seerDrawerAction: parseAsString},
     {shallow: false}
   );
   const organization = useOrganization();

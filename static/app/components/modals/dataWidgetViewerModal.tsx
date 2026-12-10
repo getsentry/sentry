@@ -5,7 +5,6 @@ import {truncate} from '@sentry/core';
 import * as Sentry from '@sentry/react';
 import type {Location} from 'history';
 import cloneDeep from 'lodash/cloneDeep';
-import isEqual from 'lodash/isEqual';
 import trimStart from 'lodash/trimStart';
 import moment from 'moment-timezone';
 
@@ -58,7 +57,10 @@ import {useProjects} from 'sentry/utils/useProjects';
 import {useUser} from 'sentry/utils/useUser';
 import {useUserTeams} from 'sentry/utils/useUserTeams';
 import {getDatasetConfig} from 'sentry/views/dashboards/datasetConfig/base';
-import {SavedDashboardQueryPriorityProvider} from 'sentry/views/dashboards/hooks/useDashboardQueryPriority';
+import {
+  SavedDashboardQueryPriorityProvider,
+  useDashboardQueryPriority,
+} from 'sentry/views/dashboards/hooks/useDashboardQueryPriority';
 import type {
   DashboardFilters,
   DashboardPermissions,
@@ -102,7 +104,6 @@ import {useWidgetChartLayers} from 'sentry/views/dashboards/widgetCard/useWidget
 import {VisualizationWidget} from 'sentry/views/dashboards/widgetCard/visualizationWidget';
 import {WidgetCardChartContainer} from 'sentry/views/dashboards/widgetCard/widgetCardChartContainer';
 import {WidgetQueries} from 'sentry/views/dashboards/widgetCard/widgetQueries';
-import type {WidgetLegendSelectionState} from 'sentry/views/dashboards/widgetLegendSelectionState';
 import {AgentsTracesTableWidgetVisualization} from 'sentry/views/dashboards/widgets/agentsTracesTableWidget/agentsTracesTableWidgetVisualization';
 import {ALLOWED_CELL_ACTIONS} from 'sentry/views/dashboards/widgets/common/settings';
 import {TableWidgetVisualization} from 'sentry/views/dashboards/widgets/tableWidget/tableWidgetVisualization';
@@ -119,7 +120,6 @@ import {WidgetViewerQueryField} from './widgetViewerModal/utils';
 export interface DataWidgetViewerModalOptions {
   organization: Organization;
   widget: Widget;
-  widgetLegendState: WidgetLegendSelectionState;
   dashboardCreator?: User;
   dashboardFilters?: DashboardFilters;
   dashboardPermissions?: DashboardPermissions;
@@ -141,8 +141,7 @@ const shouldWidgetCardChartMemo = (prevProps: any, props: any) => {
   const selectionMatches = props.selection === prevProps.selection;
   const isNotTopNWidget =
     props.widget.displayType !== DisplayType.TOP_N && !defined(props.widget.limit);
-  const legendMatches = isEqual(props.legendOptions, prevProps.legendOptions);
-  return selectionMatches && isNotTopNWidget && legendMatches;
+  return selectionMatches && isNotTopNWidget;
 };
 
 // WidgetCardChartContainer and WidgetCardChart rerenders if selection was changed.
@@ -257,7 +256,7 @@ function QueryOptionLabel({option}: {option: QueryOption}) {
   );
 }
 
-function DataWidgetViewerModal(props: Props) {
+export function DataWidgetViewerModal(props: Props) {
   const {
     organization,
     widget,
@@ -267,7 +266,6 @@ function DataWidgetViewerModal(props: Props) {
     closeModal,
     onEdit,
     dashboardFilters,
-    widgetLegendState,
     dashboardPermissions,
     dashboardCreator,
     isPrebuiltDashboard,
@@ -292,9 +290,7 @@ function DataWidgetViewerModal(props: Props) {
       Sentry.metrics.distribution(
         'dashboards.widget.onFullScreenView',
         measure.duration,
-        {
-          unit: 'millisecond',
-        }
+        {unit: 'millisecond'}
       );
       performance.clearMarks('dashboard.widget.fullScreenViewClick');
       performance.clearMeasures('dashboard.widget.onFullScreenView');
@@ -322,10 +318,7 @@ function DataWidgetViewerModal(props: Props) {
   const locationPageFilter = useMemo(
     () =>
       start && end
-        ? {
-            ...selection,
-            datetime: {start, end, period: null, utc: null},
-          }
+        ? {...selection, datetime: {start, end, period: null, utc: null}}
         : selection,
     [start, end, selection]
   );
@@ -383,6 +376,14 @@ function DataWidgetViewerModal(props: Props) {
     interval: widgetInterval,
     enabled: canUseTimeseriesVisualization,
   });
+  const hasUserQuery =
+    widget.queries.some(query => query.conditions) ||
+    dashboardFiltersToString(dashboardFilters, widget.widgetType).trim() !== '';
+  const {environments} = modalSelection;
+  const droppedDataFilterNote =
+    chartLayers.droppedData.filterNote && (hasUserQuery || environments.length > 0)
+      ? {...chartLayers.droppedData.filterNote, environments, hasUserQuery}
+      : undefined;
 
   // Create Table widget
   const tableWidget = {
@@ -502,21 +503,8 @@ function DataWidgetViewerModal(props: Props) {
       ) : null;
     };
 
-    return {
-      label: truncate(name || conditions, 120),
-      value: index,
-      getHighlightedQuery,
-    };
+    return {label: truncate(name || conditions, 120), value: index, getHighlightedQuery};
   });
-
-  function onLegendSelectChanged({selected}: {selected: Record<string, boolean>}) {
-    widgetLegendState.setWidgetSelectionState(selected, widget);
-    trackAnalytics('dashboards_views.widget_viewer.toggle_legend', {
-      organization,
-      widget_type: widget.widgetType ?? WidgetType.ERRORS,
-      display_type: widget.displayType,
-    });
-  }
 
   function renderTable({tableResults, loading, pageLinks}: GenericWidgetQueriesResult) {
     return (
@@ -583,12 +571,7 @@ function DataWidgetViewerModal(props: Props) {
     const newEnd = getUtcDateString(moment.utc(endValue));
     setModalSelection({
       ...modalSelection,
-      datetime: {
-        ...modalSelection.datetime,
-        start: newStart,
-        end: newEnd,
-        period: null,
-      },
+      datetime: {...modalSelection.datetime, start: newStart, end: newEnd, period: null},
     });
     navigate({
       pathname: location.pathname,
@@ -652,7 +635,9 @@ function DataWidgetViewerModal(props: Props) {
               }
               widgetInterval={widgetInterval}
               showReleases={chartLayers.showReleases}
+              showConfidence={chartLayers.showConfidence}
               droppedData={chartLayers.droppedData.band}
+              droppedDataFilterNote={droppedDataFilterNote}
               isDroppedDataLoading={chartLayers.droppedData.isLoading}
               layerControl={chartLayers.layerControl}
             />
@@ -663,18 +648,7 @@ function DataWidgetViewerModal(props: Props) {
               // Top N charts rely on the orderby of the table
               widget={primaryWidget}
               tableItemLimit={widget.limit ?? undefined}
-              onZoom={onZoom}
-              onLegendSelectChanged={onLegendSelectChanged}
-              legendOptions={{
-                selected: widgetLegendState.getWidgetSelectionState(widget),
-              }}
               noPadding
-              widgetLegendState={widgetLegendState}
-              showConfidenceWarning={
-                widget.widgetType === WidgetType.SPANS ||
-                widget.widgetType === WidgetType.TRACEMETRICS ||
-                widget.widgetType === WidgetType.LOGS
-              }
               widgetInterval={widgetInterval}
             />
           )}
@@ -694,7 +668,8 @@ function DataWidgetViewerModal(props: Props) {
           <Select
             value={selectedQueryIndex}
             options={queryOptions}
-            onChange={(option: SelectValue<number>) => {
+            dropdownIndicator={widget.queries.length < 2 ? null : undefined}
+            onChange={option => {
               navigate(
                 {
                   pathname: location.pathname,
@@ -714,16 +689,11 @@ function DataWidgetViewerModal(props: Props) {
                 display_type: widget.displayType,
               });
             }}
-            components={{
-              Value: QueryValue,
-              OptionLabel: QueryOptionLabel,
-              ...(widget.queries.length < 2 && {Indicators: null}),
-            }}
+            components={{Value: QueryValue, OptionLabel: QueryOptionLabel}}
             styles={{
-              singleValue: () => ({
+              singleValue: base => ({
+                ...base,
                 wordBreak: 'break-word',
-                flex: 1,
-                display: 'flex',
                 padding: `0 ${theme.space.xs}`,
               }),
             }}
@@ -842,6 +812,7 @@ function OpenButton({
   disabled,
   disabledTooltip,
 }: OpenButtonProps) {
+  const {priority: queryPriority} = useDashboardQueryPriority();
   let openLabel: string;
   let path: string;
   switch (widget.widgetType) {
@@ -868,12 +839,26 @@ function OpenButton({
           </Tooltip>
         );
       }
-      path = getWidgetExploreUrl(widget, dashboardFilters, selection, organization)!;
+      path = getWidgetExploreUrl(
+        widget,
+        dashboardFilters,
+        selection,
+        organization,
+        undefined,
+        undefined,
+        queryPriority
+      )!;
       break;
     }
     case WidgetType.TRACEMETRICS:
       openLabel = t('Open in Explore');
-      path = getWidgetMetricsUrl(widget, dashboardFilters, selection, organization);
+      path = getWidgetMetricsUrl(
+        widget,
+        dashboardFilters,
+        selection,
+        organization,
+        queryPriority
+      );
       break;
     case WidgetType.PREPROD_APP_SIZE:
       // Mobile app size widgets are not integrated with Explore or Discover
@@ -965,6 +950,7 @@ function ViewerTableV2({
   modalSelection,
   selectedQueryIndex,
 }: ViewerTableV2Props) {
+  const {priority: queryPriority} = useDashboardQueryPriority();
   const page = decodeInteger(location.query[WidgetViewerQueryField.PAGE]) ?? 0;
   const links = parseLinkHeader(pageLinks ?? null);
 
@@ -979,9 +965,7 @@ function ViewerTableV2({
   }
 
   const columnOrder = decodeColumnOrder(
-    fields.map(field => ({
-      field,
-    })),
+    fields.map(field => ({field})),
     tableResults?.[0]?.meta
   );
 
@@ -1060,7 +1044,8 @@ function ViewerTableV2({
             meta as MetaType,
             widget,
             organization,
-            dashboardFilters
+            dashboardFilters,
+            queryPriority
           )!;
 
           // For SPANS widgets, the customRenderer already returns a link, so we shouldn't wrap it
@@ -1109,7 +1094,8 @@ function ViewerTableV2({
               widget,
               organization,
               dashboardFilters,
-              selectedQueryIndex
+              selectedQueryIndex,
+              queryPriority
             );
             const exploreUrl = getExploreUrl(dataRow);
             if (exploreUrl) {
@@ -1187,5 +1173,3 @@ const HighlightContainer = styled('span')<{display?: 'block' | 'flex'}>`
 const EmptyQueryContainer = styled('span')`
   color: ${p => p.theme.tokens.content.disabled};
 `;
-
-export default DataWidgetViewerModal;

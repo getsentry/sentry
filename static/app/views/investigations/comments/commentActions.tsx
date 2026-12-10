@@ -16,15 +16,15 @@ export function CommentActions({
   investigationId,
   editing,
   onEdit,
-  onDeleted,
+  getFocusTargetAfterDelete,
   triggerRef,
 }: {
   comment: InvestigationComment;
   editing: boolean;
   investigationId: string;
   onEdit: () => void;
-  triggerRef: React.Ref<HTMLButtonElement>;
-  onDeleted?: () => void;
+  triggerRef: React.RefObject<HTMLButtonElement | null>;
+  getFocusTargetAfterDelete?: () => HTMLElement | null | undefined;
 }) {
   const organization = useOrganization();
   const {mutateAsync: deleteMutation} = useDeleteInvestigationCommentMutation(
@@ -49,12 +49,7 @@ export function CommentActions({
         />
       )}
       items={[
-        {
-          key: 'edit',
-          label: t('Edit'),
-          disabled: editing,
-          onAction: onEdit,
-        },
+        {key: 'edit', label: t('Edit'), disabled: editing, onAction: onEdit},
         {
           key: 'delete',
           label: t('Delete'),
@@ -66,21 +61,13 @@ export function CommentActions({
               priority: 'danger',
               confirmText: t('Delete'),
               errorMessage: t('Unable to delete comment.'),
-              onConfirm: () =>
-                deleteMutation(
-                  {commentId: comment.id},
-                  {
-                    onSuccess: () => {
-                      deleted = true;
-                      toast.success(t('Comment deleted.'));
-                    },
-                  }
-                ),
-              onClose: () => {
-                if (deleted) {
-                  onDeleted?.();
-                }
+              onConfirm: async () => {
+                await deleteMutation({commentId: comment.id});
+                deleted = true;
+                toast.success(t('Comment deleted.'));
               },
+              getReturnFocus: () =>
+                deleted ? getFocusTargetAfterDelete?.() : triggerRef.current,
             });
           },
         },
