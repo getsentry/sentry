@@ -20,6 +20,7 @@ import {t} from 'sentry/locale';
 import type {DateString} from 'sentry/types/core';
 import type {ReactEchartsRef, Series} from 'sentry/types/echarts';
 import type {OrganizationSummary} from 'sentry/types/organization';
+import {getUtcToLocalDateObject} from 'sentry/utils/dates';
 import {defined} from 'sentry/utils/defined';
 import {
   axisLabelFormatter,
@@ -43,8 +44,7 @@ import type {AreaChartProps} from './areaChart';
 import {AreaChart} from './areaChart';
 import type {BarChartProps} from './barChart';
 import {BarChart} from './barChart';
-import type {ZoomRenderProps} from './chartZoom';
-import {ChartZoom} from './chartZoom';
+import type {BaseChartProps} from './baseChart';
 import {ErrorPanel} from './errorPanel';
 import {EventsRequest} from './eventsRequest';
 import type {LineChartProps} from './lineChart';
@@ -52,6 +52,7 @@ import {LineChart} from './lineChart';
 import {useReleaseSeries} from './releaseSeries';
 import {TransitionChart} from './transitionChart';
 import {TransparentLoadingMask} from './transparentLoadingMask';
+import {useChartZoom} from './useChartZoom';
 import {getInterval, RELEASE_LINES_THRESHOLD} from './utils';
 
 type ChartComponent =
@@ -67,7 +68,8 @@ type ChartProps = {
   stacked: boolean;
   timeseriesData: Series[];
   yAxis: string;
-  zoomRenderProps: ZoomRenderProps;
+  zoomRenderProps: ReturnType<typeof useChartZoom> &
+    Pick<BaseChartProps, 'end' | 'period' | 'showTimeInTooltip' | 'start' | 'utc'>;
   additionalSeries?: LineSeriesOption[];
   chartComponent?: ChartComponent;
   chartOptions?: Omit<EChartsOption, 'xAxis' | 'yAxis'> & {
@@ -386,6 +388,7 @@ export type EventsChartProps = {
    * Whether or not the request for processed baseline data has been resolved/terminated
    */
   loadingAdditionalSeries?: boolean;
+  onZoom?: (range: {end: number; start: number}) => void;
   /**
    * Order condition when showing topEvents
    */
@@ -413,10 +416,6 @@ export type EventsChartProps = {
    * Fetch n top events as dictated by the field and orderby props.
    */
   topEvents?: number;
-  /**
-   * Chart zoom will change 'pageStart' instead of 'start'
-   */
-  usePageZoom?: boolean;
   /**
    * Should datetimes be formatted in UTC?
    */
@@ -473,7 +472,7 @@ export function EventsChart(props: EventsChartProps) {
     disableableSeries,
     droppedData,
     chartComponent,
-    usePageZoom,
+    onZoom,
     height,
     fromDiscover,
     additionalSeries,
@@ -517,109 +516,104 @@ export function EventsChart(props: EventsChartProps) {
     enabled: !disableReleases,
   });
 
+  const chartZoomProps = useChartZoom({onZoom});
+  const zoomRenderProps = {
+    ...chartZoomProps,
+    period,
+    start: start ? getUtcToLocalDateObject(start) : undefined,
+    end: end ? getUtcToLocalDateObject(end) : undefined,
+    utc: utc ?? undefined,
+    showTimeInTooltip: true,
+  };
+
   return (
-    <ChartZoom
+    <EventsRequest
+      {...restProps}
+      api={api}
+      organization={organization}
       period={period}
+      project={projects}
+      environment={environments}
       start={start}
       end={end}
-      utc={utc}
-      usePageDate={usePageZoom}
-      {...restProps}
+      interval={intervalVal}
+      query={query}
+      includePrevious={includePrevious}
+      currentSeriesNames={currentSeriesNames}
+      previousSeriesNames={previousSeriesNames}
+      yAxis={yAxis}
+      field={field}
+      orderby={orderby}
+      topEvents={topEvents}
+      confirmedQuery={confirmedQuery}
+      partial
+      dataset={dataset}
     >
-      {zoomRenderProps => {
+      {eventData => {
+        const {
+          errored,
+          loading,
+          reloading,
+          results,
+          timeseriesData,
+          previousTimeseriesData,
+          timeframe,
+          timeseriesResultsTypes,
+        } = eventData;
+
+        if (errored) {
+          return (
+            <ErrorPanel>
+              <IconWarning variant="muted" size="lg" />
+            </ErrorPanel>
+          );
+        }
+
+        const seriesData = results ?? timeseriesData;
+
         return (
-          <EventsRequest
-            {...restProps}
-            api={api}
-            organization={organization}
-            period={period}
-            project={projects}
-            environment={environments}
-            start={start}
-            end={end}
-            interval={intervalVal}
-            query={query}
-            includePrevious={includePrevious}
-            currentSeriesNames={currentSeriesNames}
-            previousSeriesNames={previousSeriesNames}
-            yAxis={yAxis}
-            field={field}
-            orderby={orderby}
-            topEvents={topEvents}
-            confirmedQuery={confirmedQuery}
-            partial
-            dataset={dataset}
+          <TransitionChart
+            loading={loading || !!loadingAdditionalSeries}
+            reloading={reloading || !!reloadingAdditionalSeries}
+            height={height ? `${height}px` : undefined}
           >
-            {eventData => {
-              const {
-                errored,
-                loading,
-                reloading,
-                results,
-                timeseriesData,
-                previousTimeseriesData,
-                timeframe,
-                timeseriesResultsTypes,
-              } = eventData;
+            <TransparentLoadingMask visible={reloading || !!reloadingAdditionalSeries} />
 
-              if (errored) {
-                return (
-                  <ErrorPanel>
-                    <IconWarning variant="muted" size="lg" />
-                  </ErrorPanel>
-                );
-              }
+            {isValidElement(chartHeader) && chartHeader}
 
-              const seriesData = results ?? timeseriesData;
-
-              return (
-                <TransitionChart
-                  loading={loading || !!loadingAdditionalSeries}
-                  reloading={reloading || !!reloadingAdditionalSeries}
-                  height={height ? `${height}px` : undefined}
-                >
-                  <TransparentLoadingMask
-                    visible={reloading || !!reloadingAdditionalSeries}
-                  />
-
-                  {isValidElement(chartHeader) && chartHeader}
-
-                  <MemoizedChart
-                    forceChartType={forceChartType}
-                    zoomRenderProps={zoomRenderProps}
-                    loading={loading || !!loadingAdditionalSeries}
-                    reloading={reloading || !!reloadingAdditionalSeries}
-                    showLegend={showLegend}
-                    minutesThresholdToDisplaySeconds={minutesThresholdToDisplaySeconds}
-                    releaseSeries={releaseSeries}
-                    timeseriesData={seriesData ?? []}
-                    previousTimeseriesData={previousTimeseriesData}
-                    currentSeriesNames={currentSeriesNames}
-                    previousSeriesNames={previousSeriesNames}
-                    seriesTransformer={seriesTransformer}
-                    additionalSeries={additionalSeries}
-                    previousSeriesTransformer={previousSeriesTransformer}
-                    stacked={isStacked}
-                    yAxis={yAxisArray[0]!}
-                    showDaily={showDaily}
-                    colors={colors}
-                    legendOptions={legendOptions}
-                    chartOptions={chartOptions}
-                    disableableSeries={disableableSeries}
-                    droppedData={droppedData}
-                    chartComponent={chartComponent}
-                    height={height}
-                    timeframe={timeframe}
-                    topEvents={topEvents}
-                    fromDiscover={fromDiscover}
-                    timeseriesResultsTypes={timeseriesResultsTypes}
-                  />
-                </TransitionChart>
-              );
-            }}
-          </EventsRequest>
+            <MemoizedChart
+              forceChartType={forceChartType}
+              zoomRenderProps={zoomRenderProps}
+              loading={loading || !!loadingAdditionalSeries}
+              reloading={reloading || !!reloadingAdditionalSeries}
+              showLegend={showLegend}
+              minutesThresholdToDisplaySeconds={minutesThresholdToDisplaySeconds}
+              releaseSeries={releaseSeries}
+              timeseriesData={seriesData ?? []}
+              previousTimeseriesData={previousTimeseriesData}
+              currentSeriesNames={currentSeriesNames}
+              previousSeriesNames={previousSeriesNames}
+              seriesTransformer={seriesTransformer}
+              additionalSeries={additionalSeries}
+              previousSeriesTransformer={previousSeriesTransformer}
+              stacked={isStacked}
+              yAxis={yAxisArray[0]!}
+              showDaily={showDaily}
+              colors={colors}
+              legendOptions={legendOptions}
+              chartOptions={chartOptions}
+              disableableSeries={disableableSeries}
+              droppedData={droppedData}
+              chartComponent={chartComponent}
+              height={height}
+              timeframe={timeframe}
+              topEvents={topEvents}
+              fromDiscover={fromDiscover}
+              timeseriesResultsTypes={timeseriesResultsTypes}
+            />
+          </TransitionChart>
         );
       }}
-    </ChartZoom>
+    </EventsRequest>
   );
 }

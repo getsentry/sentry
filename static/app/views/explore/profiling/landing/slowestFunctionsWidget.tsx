@@ -19,8 +19,8 @@ import {Pagination} from '@sentry/scraps/pagination';
 import {useResolvedTheme} from '@sentry/scraps/theme';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
-import {ChartZoom} from 'sentry/components/charts/chartZoom';
 import {LineChart} from 'sentry/components/charts/lineChart';
+import {useChartZoom} from 'sentry/components/charts/useChartZoom';
 import {Count} from 'sentry/components/count';
 import {EmptyStateWarning} from 'sentry/components/emptyStateWarning';
 import {IdBadge} from 'sentry/components/idBadge';
@@ -34,6 +34,7 @@ import {t, tct} from 'sentry/locale';
 import type {Series} from 'sentry/types/echarts';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
+import {getUtcToLocalDateObject} from 'sentry/utils/dates';
 import {defined} from 'sentry/utils/defined';
 import {axisLabelFormatter, tooltipFormatter} from 'sentry/utils/discover/charts';
 import {getShortEventId} from 'sentry/utils/events';
@@ -447,8 +448,9 @@ function FunctionChart<F extends BreakdownFunction>({
   func,
   stats,
 }: FunctionChartProps<F>) {
-  const {selection} = usePageFilters();
+  const {start, end, period, utc} = usePageFilters().selection.datetime;
   const theme = useResolvedTheme();
+  const zoomRenderProps = useChartZoom({});
 
   const series: Series[] = useMemo(() => {
     const timestamps = stats?.data?.timestamps ?? [];
@@ -502,16 +504,17 @@ function FunctionChart<F extends BreakdownFunction>({
   }
 
   return (
-    <ChartZoom {...selection.datetime}>
-      {zoomRenderProps => (
-        <LineChart
-          data-test-id="function-chart"
-          {...zoomRenderProps}
-          {...chartOptions}
-          series={series}
-        />
-      )}
-    </ChartZoom>
+    <LineChart
+      data-test-id="function-chart"
+      {...zoomRenderProps}
+      period={period}
+      start={start ? getUtcToLocalDateObject(start) : undefined}
+      end={end ? getUtcToLocalDateObject(end) : undefined}
+      utc={utc ?? undefined}
+      showTimeInTooltip
+      {...chartOptions}
+      series={series}
+    />
   );
 }
 

@@ -11,7 +11,6 @@ import moment from 'moment-timezone';
 import {Flex} from '@sentry/scraps/layout';
 import {toast} from '@sentry/scraps/toast';
 
-import {ChartZoom} from 'sentry/components/charts/chartZoom';
 import {LineChart} from 'sentry/components/charts/lineChart';
 import {
   HeaderTitleLegend,
@@ -21,6 +20,7 @@ import {
 } from 'sentry/components/charts/styles';
 import {TransitionChart} from 'sentry/components/charts/transitionChart';
 import {TransparentLoadingMask} from 'sentry/components/charts/transparentLoadingMask';
+import {useChartZoom} from 'sentry/components/charts/useChartZoom';
 import {useSessionsRequest} from 'sentry/components/charts/useSessionsRequest';
 import {
   getDiffInMinutes,
@@ -41,6 +41,7 @@ import {t, tct, tn} from 'sentry/locale';
 import type {PageFilters} from 'sentry/types/core';
 import type {EChartClickHandler} from 'sentry/types/echarts';
 import type {Organization, SessionApiResponse} from 'sentry/types/organization';
+import {getUtcToLocalDateObject} from 'sentry/utils/dates';
 import {getAdoptionSeries, getCount} from 'sentry/utils/sessions';
 import {pageFilterParsers} from 'sentry/utils/url/pageFilterParsers';
 import {loadQueryParamsFromLocation} from 'sentry/utils/url/queryParamsFromLocation';
@@ -91,6 +92,7 @@ export function ReleasesAdoptionChart({
   location,
 }: Props) {
   const navigate = useNavigate();
+  const zoomRenderProps = useChartZoom({});
 
   // needs to have different granularity, that's why we use custom getInterval instead of getSessionsInterval
   const interval = useMemo(() => {
@@ -226,92 +228,91 @@ export function ReleasesAdoptionChart({
         </ChartHeader>
         <TransitionChart loading={isPending} reloading={isFetching && !isPending}>
           <TransparentLoadingMask visible={isFetching && !isPending} />
-          <ChartZoom period={period} utc={utc} start={start} end={end}>
-            {zoomRenderProps => (
-              <LineChart
-                {...zoomRenderProps}
-                grid={{left: '10px', right: '10px', top: '40px', bottom: '0px'}}
-                series={releasesSeries.map(series => ({
-                  ...series,
-                  data: hideLastPoint ? series.data.slice(0, -1) : series.data,
-                }))}
-                yAxis={{
-                  min: 0,
-                  max: 100,
-                  type: 'value',
-                  interval: 10,
-                  splitNumber: 10,
-                  axisLabel: {formatter: '{value}%'},
-                }}
-                xAxis={{
-                  show: true,
-                  min: xAxisData[0],
-                  max: xAxisData[numDataPoints - 1],
-                  type: 'time',
-                }}
-                tooltip={{
-                  formatter: seriesParams => {
-                    const series = (
-                      Array.isArray(seriesParams) ? seriesParams : [seriesParams]
-                    ).flatMap(toTooltipSeries);
-                    const timestamp = series[0]!.data[0];
-                    const [first, second, third, ...rest] = series
-                      .filter(s => s.data[1] > 0)
-                      .sort((a, b) => b.data[1] - a.data[1]);
+          <LineChart
+            {...zoomRenderProps}
+            period={period}
+            utc={utc ?? undefined}
+            start={start ? getUtcToLocalDateObject(start) : undefined}
+            end={end ? getUtcToLocalDateObject(end) : undefined}
+            showTimeInTooltip
+            grid={{left: '10px', right: '10px', top: '40px', bottom: '0px'}}
+            series={releasesSeries.map(series => ({
+              ...series,
+              data: hideLastPoint ? series.data.slice(0, -1) : series.data,
+            }))}
+            yAxis={{
+              min: 0,
+              max: 100,
+              type: 'value',
+              interval: 10,
+              splitNumber: 10,
+              axisLabel: {formatter: '{value}%'},
+            }}
+            xAxis={{
+              show: true,
+              min: xAxisData[0],
+              max: xAxisData[numDataPoints - 1],
+              type: 'time',
+            }}
+            tooltip={{
+              formatter: seriesParams => {
+                const series = (
+                  Array.isArray(seriesParams) ? seriesParams : [seriesParams]
+                ).flatMap(toTooltipSeries);
+                const timestamp = series[0]!.data[0];
+                const [first, second, third, ...rest] = series
+                  .filter(s => s.data[1] > 0)
+                  .sort((a, b) => b.data[1] - a.data[1]);
 
-                    const restSum = rest.reduce((acc, s) => acc + s.data[1], 0);
+                const restSum = rest.reduce((acc, s) => acc + s.data[1], 0);
 
-                    const seriesToRender = compact([first, second, third]);
+                const seriesToRender = compact([first, second, third]);
 
-                    if (rest.length) {
-                      seriesToRender.push({
-                        seriesName: tn('%s Other', '%s Others', rest.length),
-                        data: [timestamp, restSum],
-                        marker:
-                          '<span style="display:inline-block;margin-right:5px;border-radius:10px;width:10px;height:10px;"></span>',
-                      });
-                    }
+                if (rest.length) {
+                  seriesToRender.push({
+                    seriesName: tn('%s Other', '%s Others', rest.length),
+                    data: [timestamp, restSum],
+                    marker:
+                      '<span style="display:inline-block;margin-right:5px;border-radius:10px;width:10px;height:10px;"></span>',
+                  });
+                }
 
-                    if (!seriesToRender.length) {
-                      return '<div/>';
-                    }
+                if (!seriesToRender.length) {
+                  return '<div/>';
+                }
 
-                    const periodObj = parseStatsPeriod(interval) || {
-                      periodLength: 'd',
-                      period: '1',
-                    };
-                    const intervalStart = moment(timestamp).format('MMM D LT');
-                    const intervalEnd = (
-                      series[0]?.dataIndex === numDataPoints - 1
-                        ? moment(response?.end)
-                        : moment(timestamp).add(
-                            parseInt(periodObj.period!, 10),
-                            periodObj.periodLength
-                          )
-                    ).format('MMM D LT');
+                const periodObj = parseStatsPeriod(interval) || {
+                  periodLength: 'd',
+                  period: '1',
+                };
+                const intervalStart = moment(timestamp).format('MMM D LT');
+                const intervalEnd = (
+                  series[0]?.dataIndex === numDataPoints - 1
+                    ? moment(response?.end)
+                    : moment(timestamp).add(
+                        parseInt(periodObj.period!, 10),
+                        periodObj.periodLength
+                      )
+                ).format('MMM D LT');
 
-                    return [
-                      '<div class="tooltip-series">',
-                      seriesToRender
-                        .map(
-                          s =>
-                            `<div><span class="tooltip-label">${
-                              s.marker as string
-                            }<strong>${
-                              s.seriesName && truncationFormatter(s.seriesName, 32)
-                            }</strong></span>${s.data[1].toFixed(2)}%</div>`
-                        )
-                        .join(''),
-                      '</div>',
-                      `<div class="tooltip-footer">${intervalStart} &mdash; ${intervalEnd}</div>`,
-                      '<div class="tooltip-arrow"></div>',
-                    ].join('');
-                  },
-                }}
-                onClick={handleClick}
-              />
-            )}
-          </ChartZoom>
+                return [
+                  '<div class="tooltip-series">',
+                  seriesToRender
+                    .map(
+                      s =>
+                        `<div><span class="tooltip-label">${s.marker as string}<strong>${
+                          s.seriesName && truncationFormatter(s.seriesName, 32)
+                        }</strong></span>${s.data[1].toFixed(2)}%</div>`
+                    )
+                    .join(''),
+                  '</div>',
+                  `<div class="tooltip-footer">${intervalStart} &mdash; ${intervalEnd}</div>`,
+                  '<div class="tooltip-arrow"></div>',
+                ].join('');
+              },
+            }}
+            onClick={handleClick}
+          />
         </TransitionChart>
       </PanelBody>
       <ChartFooter>
