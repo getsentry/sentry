@@ -9,8 +9,6 @@ import {
 } from 'react';
 import {IconAdd} from '@sentry/icons/add';
 import {useInfiniteQuery, useQuery, useQueryClient} from '@tanstack/react-query';
-import groupBy from 'lodash/groupBy';
-import mapValues from 'lodash/mapValues';
 import sortBy from 'lodash/sortBy';
 import uniq from 'lodash/uniq';
 
@@ -294,7 +292,7 @@ export default function OrganizationRepositories() {
     !reposQuery.data || reposQuery.hasNextPage || reposQuery.isFetchingNextPage;
 
   const reposByIntegrationId = useMemo(
-    () => groupBy(allRepos, r => r.integrationId),
+    () => Object.groupBy(allRepos, r => r.integrationId),
     [allRepos]
   );
 
@@ -305,8 +303,13 @@ export default function OrganizationRepositories() {
 
   const mappedProjectSlugsByRepoId = useMemo(() => {
     const mappings = codeMappingsQuery.data?.pages.flatMap(p => p.json) ?? [];
-    const byRepoId = groupBy(mappings, m => m.repoId);
-    return mapValues(byRepoId, ms => uniq(ms.map(m => m.projectSlug)));
+    const byRepoId = Object.groupBy(mappings, m => m.repoId);
+    return Object.fromEntries(
+      Object.entries(byRepoId).map(([repoId, ms]) => [
+        repoId,
+        uniq((ms ?? []).map(m => m.projectSlug)),
+      ])
+    );
   }, [codeMappingsQuery.data]);
 
   const allMappedSlugs = useMemo(
@@ -348,7 +351,7 @@ export default function OrganizationRepositories() {
           openModal,
         }),
     }));
-    return groupBy(installations, i => i.integration.provider.key);
+    return Object.groupBy(installations, i => i.integration.provider.key);
   }, [
     scmIntegrations,
     reposByIntegrationId,

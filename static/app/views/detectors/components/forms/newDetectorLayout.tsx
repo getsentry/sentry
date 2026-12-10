@@ -1,6 +1,5 @@
 import {useMemo, useState} from 'react';
 import {useTheme} from '@emotion/react';
-import omitBy from 'lodash/omitBy';
 import orderBy from 'lodash/orderBy';
 import {useQueryStates} from 'nuqs';
 
@@ -100,9 +99,10 @@ export function NewDetectorLayout<
       owner: '',
       workflowIds: [],
       ...initialFormData,
-      ...omitBy(
-        {...draftFormData, projectId: draftProjectId},
-        value => value === undefined
+      ...Object.fromEntries(
+        Object.entries({...draftFormData, projectId: draftProjectId}).filter(
+          ([, value]) => value !== undefined
+        )
       ),
     };
   }, [initialProjectId, initialEnvironment, initialFormData, draftFormData]);

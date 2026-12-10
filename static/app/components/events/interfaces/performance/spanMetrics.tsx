@@ -1,5 +1,3 @@
-import mapValues from 'lodash/mapValues';
-
 import {formatBytesBase2} from 'sentry/utils/bytes/formatBytesBase2';
 import {safeURL} from 'sentry/utils/url/safeURL';
 
@@ -81,9 +79,12 @@ export function extractQueryParameters(URLs: URL[]): ParameterLookup {
     }
   });
 
-  return mapValues(parameterValuesByKey, parameterList => {
-    return Array.from(new Set(parameterList));
-  });
+  return Object.fromEntries(
+    Object.entries(parameterValuesByKey).map(([key, parameterList]) => [
+      key,
+      Array.from(new Set(parameterList)),
+    ])
+  );
 }
 
 /**

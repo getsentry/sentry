@@ -1,7 +1,6 @@
 import type {Layout} from 'react-grid-layout';
 import {compact} from 'react-grid-layout/build/utils';
 import * as Sentry from '@sentry/react';
-import pickBy from 'lodash/pickBy';
 import sortBy from 'lodash/sortBy';
 import zip from 'lodash/zip';
 
@@ -82,9 +81,10 @@ export function getDashboardLayout(widgets: Widget[]): Array<Layout & WidgetLayo
 
 export function pickDefinedStoreKeys(layout: Layout): WidgetLayout {
   // TODO(nar): Fix the types here
-  return pickBy(
-    layout,
-    (value, key) => defined(value) && STORE_KEYS.includes(key)
+  return Object.fromEntries(
+    Object.entries(layout).filter(
+      ([key, value]) => defined(value) && STORE_KEYS.includes(key)
+    )
   ) as WidgetLayout;
 }
 
