@@ -788,13 +788,40 @@ def get_supported_operators(condition_type: ConditionType) -> list[ConditionOper
     return [operator for operator in ConditionOperator if operator in operators]
 
 
+# The Relay item types, as Relay reports them in `$datatype`, that a filter of each data
+# type applies to. A filter on all data types has no entry and applies to every item.
+#
+# Relay answers the `event.*` paths of an error filter for more than errors: for every
+# event type, and for some fields of replays, sessions, profiles and spans. Those types
+# are listed to keep what an error filter drops as it was.
+_RELAY_DATA_TYPES: Mapping[DataType, list[str]] = {
+    DataType.ERROR: [
+        "error",
+        "default",
+        "csp",
+        "feedback",
+        "transaction",
+        # An event that has no type yet.
+        "event",
+        "replay",
+        "session",
+        "profile",
+        "span",
+    ],
+    DataType.LOG: ["log"],
+    DataType.METRIC: ["trace_metric"],
+    DataType.SPAN: ["span"],
+}
+
+
 def _custom_filter_condition(
     conditions: list[dict[str, Any]], data_type: str | None
 ) -> RuleCondition | None:
     """
     Translates a custom inbound filter's conditions into a Relay rule condition.
 
-    Conditions are combined with AND. Returns None if the filter cannot be translated
+    Conditions are combined with AND, together with a condition that limits the filter
+    to the item types of its data type, see ``_RELAY_DATA_TYPES``. Returns None if the filter cannot be translated
     (a missing data type, a data type, condition type, operator, or value shape unknown
     to this revision, a condition type whose field the filter's data type does not
     carry, an operator the field does not take, or a version comparison that does not
@@ -807,11 +834,20 @@ def _custom_filter_condition(
         return None
 
     try:
-        matchers = _MATCHERS_BY_DATA_TYPE[DataType(data_type)]
+        filter_data_type = DataType(data_type)
     except ValueError:
         return None
+    matchers = _MATCHERS_BY_DATA_TYPE[filter_data_type]
 
     rule_conditions: list[RuleCondition] = []
+    relay_data_types = _RELAY_DATA_TYPES.get(filter_data_type)
+    # The client IP belongs to the envelope, so a filter of IP address conditions alone
+    # matches the items of every data type. It stays that way here.
+    if relay_data_types is not None and any(
+        condition.get("type") != ConditionType.IP_ADDRESS for condition in conditions
+    ):
+        rule_conditions.append({"op": "eq", "name": "$datatype", "value": relay_data_types})
+
     for condition in conditions:
         try:
             condition_type = ConditionType(condition.get("type", ""))
