@@ -1,4 +1,4 @@
-import {useCallback, useMemo} from 'react';
+import {useCallback, useMemo, useState} from 'react';
 import {useTheme} from '@emotion/react';
 import * as Sentry from '@sentry/react';
 import {useQueryClient} from '@tanstack/react-query';
@@ -29,6 +29,12 @@ import {
   useAutomationBuilderReducer,
 } from './components/automationBuilderContext';
 import {AutomationBuilderErrorContext} from './components/automationBuilderErrorContext';
+import {
+  getDraftBuilderState,
+  useInitialAutomationDraft,
+  useSyncAutomationDraft,
+  type AutomationDraft,
+} from './components/automationDraft';
 import {AutomationFeedbackButton} from './components/automationFeedbackButton';
 import {AutomationForm} from './components/automationForm';
 import type {AutomationFormData} from './components/automationFormData';
@@ -41,7 +47,10 @@ import {getAutomationAnalyticsPayload} from './components/forms/common/getAutoma
 import {AutomationFormProvider} from './components/forms/context';
 import {useAutomationBuilderErrors} from './hooks/useAutomationBuilderErrors';
 import {mapAutomationFormErrors} from './utils/mapAutomationFormErrors';
-import {hasAutomationWriteAccess} from './utils/permissions';
+import {
+  hasAllProjectsAutomationWriteAccess,
+  hasAutomationWriteAccess,
+} from './utils/permissions';
 import {resolveDetectorIdsForProjects} from './utils/resolveDetectorIdsForProjects';
 import {useCreateAutomation} from './hooks';
 import {makeAutomationBasePathname, makeAutomationDetailsPathname} from './pathnames';
@@ -63,7 +72,7 @@ const INITIAL_FORM_DATA_DEFAULTS = {
   detectorIds: [],
 };
 
-function useInitialFormData() {
+function useInitialFormData(draft: AutomationDraft | null) {
   const organization = useOrganization();
   const {selection} = usePageFilters();
   const [connectedIds] = useQueryState(
@@ -76,12 +85,27 @@ function useInitialFormData() {
     hasAutomationWriteAccess({organization, project})
   );
 
-  // If URL params are passed, use them
-  if (connectedIds.length > 0) {
-    return {...INITIAL_FORM_DATA_DEFAULTS, detectorIds: connectedIds};
+  const defaults = {
+    ...INITIAL_FORM_DATA_DEFAULTS,
+    environment: draft?.environment ?? null,
+    frequency: draft?.frequency ?? INITIAL_FORM_DATA_DEFAULTS.frequency,
+  };
+
+  // If URL params or a draft are passed, use them
+  const detectorIds = draft?.detectorIds?.length ? draft.detectorIds : connectedIds;
+  if (detectorIds.length > 0) {
+    return {...defaults, detectorIds};
   }
-  if (projectId && writableProjects.some(project => project.id === projectId)) {
-    return {...INITIAL_FORM_DATA_DEFAULTS, projectIds: [projectId]};
+  if (draft?.allProjects && hasAllProjectsAutomationWriteAccess(organization)) {
+    return {...defaults, allProjects: true};
+  }
+  // Anyone can share these links, so their projects still need write access.
+  const requestedProjectIds = [...(draft?.projectIds ?? []), projectId];
+  const urlProjectIds = writableProjects
+    .filter(project => requestedProjectIds.includes(project.id))
+    .map(project => project.id);
+  if (urlProjectIds.length > 0) {
+    return {...defaults, projectIds: urlProjectIds};
   }
 
   // If any specific projects are selected, use the first one
@@ -89,7 +113,7 @@ function useInitialFormData() {
     selection.projects.includes(Number(project.id))
   );
   if (initialSelectedProject) {
-    return {...INITIAL_FORM_DATA_DEFAULTS, projectIds: [initialSelectedProject.id]};
+    return {...defaults, projectIds: [initialSelectedProject.id]};
   }
 
   // Otherwise use the first project where the user can create an alert.
@@ -99,10 +123,7 @@ function useInitialFormData() {
     ['desc', 'desc']
   );
   const firstUserProject = sortedUserProjects[0];
-  return {
-    ...INITIAL_FORM_DATA_DEFAULTS,
-    projectIds: firstUserProject ? [firstUserProject.id] : [],
-  };
+  return {...defaults, projectIds: firstUserProject ? [firstUserProject.id] : []};
 }
 
 export default function AutomationNewSettings() {
@@ -110,10 +131,13 @@ export default function AutomationNewSettings() {
   const queryClient = useQueryClient();
   const organization = useOrganization();
   const model = useMemo(() => new FormModel(), []);
-  const {state, actions} = useAutomationBuilderReducer();
+  const draft = useInitialAutomationDraft();
+  const [initialBuilderState] = useState(() => getDraftBuilderState(draft));
+  const {state, actions} = useAutomationBuilderReducer(initialBuilderState);
+  const syncDraftToUrl = useSyncAutomationDraft(model, state);
   const theme = useTheme();
   const maxWidth = theme.breakpoints.lg;
-  const initialData = useInitialFormData();
+  const initialData = useInitialFormData(draft);
 
   const {
     errors: automationBuilderErrors,
@@ -219,6 +243,7 @@ export default function AutomationNewSettings() {
       initialData={initialData}
       onSubmit={handleSubmit}
       model={model}
+      onFieldChange={syncDraftToUrl}
       mapFormErrors={mapAutomationFormErrors}
     >
       <AutomationFormProvider>
