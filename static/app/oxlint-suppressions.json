@@ -756,6 +756,7 @@
   "components/projects/missingProjectMembership.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 1}
   },
+  "components/questionTooltip.tsx": {"@sentry/scraps/no-dom-coupling": {"count": 1}},
   "components/replays/breadcrumbs/breadcrumbIssueLink.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
