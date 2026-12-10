@@ -774,6 +774,28 @@ def test_aws_connection_requires_the_role_to_enforce_the_external_id(
     assert len(aws_signin.calls) == 0
 
 
+def test_aws_connection_rejects_a_role_that_accepts_any_sentry_external_id(
+    aws_sts: Stubber, aws_signin: responses.RequestsMock
+) -> None:
+    _aws_caller(aws_sts)
+    _aws_assume(aws_sts)
+    aws_sts.add_client_error("assume_role", "AccessDenied")
+    # A `sentry-org-*` trust condition lets another organization's ID through.
+    aws_sts.add_response(
+        "assume_role",
+        {},
+        {
+            "RoleArn": AWS_TEST_ROLE_ARN,
+            "RoleSessionName": "SentrySeerTelemetry",
+            "DurationSeconds": 900,
+            "ExternalId": f"{AWS_TEST_EXTERNAL_ID}0",
+            "Policy": SEER_SESSION_POLICY,
+        },
+    )
+    assert _aws_verify() == _aws_error(AWS_EXTERNAL_ID_MESSAGE)
+    assert len(aws_signin.calls) == 0
+
+
 @pytest.mark.parametrize("failed_call", ["get_caller_identity", "assume_role", "negative_check"])
 def test_aws_throttling_proves_nothing_about_the_role(aws_sts: Stubber, failed_call: str) -> None:
     if failed_call == "get_caller_identity":

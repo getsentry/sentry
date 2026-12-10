@@ -108,8 +108,9 @@ carries a botocore that has it, replace `_create_mcp_token`'s request with
 
 ## Verification
 
-Sentry assumes the role, then tests that it rejects a missing and an incorrect
-external ID. Only an explicit `AccessDenied` counts as enforcement. Sentry then
+Sentry assumes the role, then tests that it rejects a missing external ID and
+another organization's. Only an explicit `AccessDenied` counts as enforcement, so
+a trust policy that accepts any `sentry-org-*` ID fails. Sentry then
 exchanges the session for an MCP token and discards it. A `connected` status
 means the role enforces the external ID and can issue a token. Setup does not
 contact Seer or verify telemetry permissions; investigations exercise those

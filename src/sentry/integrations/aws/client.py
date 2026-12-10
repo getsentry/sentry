@@ -3,7 +3,6 @@ from __future__ import annotations
 import logging
 import re
 import time
-import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Any, TypedDict
@@ -305,9 +304,11 @@ def _assume_customer_role(client: Any, role_arn: str, external_id: str) -> dict[
         raise
 
 
-def _requires_external_id(client: Any, role_arn: str) -> bool:
+def _requires_external_id(client: Any, role_arn: str, external_id: str) -> bool:
     """Whether the role refuses assumption without this organization's external ID."""
-    for wrong_external_id in (None, str(uuid.uuid4())):
+    # The wrong ID is shaped like another organization's, so a trust policy that accepts
+    # any Sentry ID (`sentry-org-*`) does not pass.
+    for wrong_external_id in (None, f"{external_id}0"):
         try:
             _assume_role(client, role_arn, wrong_external_id)
         except ClientError as error:
@@ -434,7 +435,7 @@ def verify_aws_connection(
     try:
         with _sts_client(region, principal_arn) as client:
             credentials = _assume_customer_role(client, role_arn, external_id)
-            if not _requires_external_id(client, role_arn):
+            if not _requires_external_id(client, role_arn, external_id):
                 return result(AWS_EXTERNAL_ID_MESSAGE)
     except AwsRoleAccessError:
         return result(AWS_ROLE_ACCESS_MESSAGE)
