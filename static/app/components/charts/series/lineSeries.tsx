@@ -17,7 +17,7 @@ export function createLineSeries(props: LineSeriesOption): LineSeriesOption {
       scale: false,
       lineStyle: {
         // disable color highlight on hover
-        color: props.emphasis?.lineStyle?.color ?? (props.color as string),
+        color: props.color as string,
         width: undefined,
       },
       areaStyle: {

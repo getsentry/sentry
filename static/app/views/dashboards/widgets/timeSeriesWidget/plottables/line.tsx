@@ -1,6 +1,4 @@
-// eslint-disable-next-line no-restricted-imports
-import color from 'color';
-import type {LineSeriesOption} from 'echarts';
+import type {CustomSeriesOption, LineSeriesOption} from 'echarts';
 
 import {createLineSeries} from 'sentry/components/charts/series/lineSeries';
 import {scaleTimeSeriesData} from 'sentry/utils/timeSeries/scaleTimeSeriesData';
@@ -18,57 +16,45 @@ import {
 import type {Plottable} from './plottable';
 
 export class Line extends ContinuousTimeSeries implements Plottable {
-  toSeries(plottingOptions: ContinuousTimeSeriesPlottingOptions) {
+  toSeries(
+    plottingOptions: ContinuousTimeSeriesPlottingOptions
+  ): Array<LineSeriesOption | CustomSeriesOption> {
     const {config = {}} = this;
     const segmentBy = plottingOptions.segmentBy ?? DEFAULT_SEGMENT_BY;
 
-    const lineColor = plottingOptions.color ?? config.color ?? undefined;
+    const color = plottingOptions.color ?? config.color ?? undefined;
 
     const commonOptions: LineSeriesOption = {
       name: this.name,
-      color: lineColor,
+      color,
       animation: false,
       yAxisIndex: plottingOptions.yAxisPosition === 'left' ? 0 : 1,
     };
 
-    const styleOptions: Record<TimeSeriesDisplayStyle, Partial<LineSeriesOption>> = {
-      normal: {},
-      lowConfidence: lowConfidenceStyle(lineColor, plottingOptions.backgroundColor),
-      incomplete: {lineStyle: {type: 'dotted'}, silent: true},
-    };
-
     const segments = segmentTimeSeriesByDisplayStyle(this.timeSeries, {segmentBy});
 
-    return segments.map(([timeSeries, style]) =>
+    const lineSeries = segments.map(([timeSeries, style]) =>
       createLineSeries({
         ...commonOptions,
-        ...styleOptions[style],
+        ...STYLE_OPTIONS[style],
         data: scaleTimeSeriesData(timeSeries, plottingOptions.unit).values.map(item =>
           this.toDataPoint(item, segmentBy)
         ),
       })
     );
+
+    if (!plottingOptions.lowConfidenceStripes || !color) {
+      return lineSeries;
+    }
+
+    // The line stays solid, so crossing lines stay easy to follow. Lines in its
+    // own color under its low confidence stretches mark them instead
+    return [...lineSeries, this.lowConfidenceStripesSeries(plottingOptions, color)];
   }
 }
 
-// A translucent line lets the hatch under the data show through, so it reads
-// as a hatch drawn over the line. Blending into the background looks the same
-// over empty space, but keeps the line opaque
-function lowConfidenceStyle(
-  lineColor: string | undefined,
-  backgroundColor: string | undefined
-): Partial<LineSeriesOption> {
-  if (!lineColor || !backgroundColor) {
-    return {lineStyle: {opacity: LOW_CONFIDENCE_OPACITY}};
-  }
-
-  const fadedColor = color(backgroundColor)
-    .mix(color(lineColor), LOW_CONFIDENCE_OPACITY)
-    .hex();
-
-  return {
-    lineStyle: {color: fadedColor},
-    // Hover would otherwise redraw the stretch in the full line color
-    emphasis: {lineStyle: {color: fadedColor}},
-  };
-}
+const STYLE_OPTIONS: Record<TimeSeriesDisplayStyle, Partial<LineSeriesOption>> = {
+  normal: {},
+  lowConfidence: {lineStyle: {opacity: LOW_CONFIDENCE_OPACITY}},
+  incomplete: {lineStyle: {type: 'dotted'}, silent: true},
+};

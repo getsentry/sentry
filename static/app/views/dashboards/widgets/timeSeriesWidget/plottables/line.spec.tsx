@@ -1,3 +1,4 @@
+import type {CustomSeriesOption, LineSeriesOption} from 'echarts';
 import {TimeSeriesFixture} from 'sentry-fixture/timeSeries';
 
 import {defined} from 'sentry/utils/defined';
@@ -45,26 +46,28 @@ describe('Line', () => {
       ],
     },
   ] as const)('segments by $segmentBy', ({segmentBy, lineStyles}) => {
-    const series = new Line(timeSeries).toSeries({...plottingOptions, segmentBy});
+    const series = new Line(timeSeries).toSeries({
+      ...plottingOptions,
+      segmentBy,
+    }) as LineSeriesOption[];
 
     expect(series.map(s => [s.lineStyle?.type, s.lineStyle?.opacity])).toEqual(
       lineStyles
     );
   });
 
-  it('blends low confidence stretches into the background', () => {
+  it('stripes under low confidence stretches in its own color', () => {
     const series = new Line(timeSeries).toSeries({
       ...plottingOptions,
-      backgroundColor: '#FFFFFF',
-      segmentBy: ['confidence'],
+      lowConfidenceStripes: true,
     });
 
-    expect(series.map(s => s.lineStyle)).toEqual([
-      undefined,
-      {color: '#D6CBFF'},
-      undefined,
-    ]);
-    expect(series[1]?.emphasis?.lineStyle?.color).toBe('#D6CBFF');
+    const lines = series.filter(s => s.type === 'line') as LineSeriesOption[];
+    expect(lines.map(s => s.lineStyle?.opacity)).toEqual([undefined, undefined]);
+
+    const stripes = series.find(s => s.type === 'custom') as CustomSeriesOption;
+    expect(stripes).toEqual(expect.objectContaining({z: 3, encode: {x: [0, 1]}}));
+    expect(stripes.data).toHaveLength(1);
   });
 
   it.each([
@@ -75,7 +78,10 @@ describe('Line', () => {
     },
     {segmentBy: ['confidence'], flags: [{}, {confidence: 'low'}, {}]},
   ] as const)('attaches flags for $segmentBy to data points', ({segmentBy, flags}) => {
-    const series = new Line(timeSeries).toSeries({...plottingOptions, segmentBy});
+    const series = new Line(timeSeries).toSeries({
+      ...plottingOptions,
+      segmentBy,
+    }) as LineSeriesOption[];
     const dataPoints = series.flatMap(s => s.data as Array<Record<string, unknown>>);
 
     const flagsByTimestamp = new Map(

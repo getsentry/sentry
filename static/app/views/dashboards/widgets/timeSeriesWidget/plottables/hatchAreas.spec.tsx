@@ -7,7 +7,12 @@ import type {
 import {HatchAreas} from './hatchAreas';
 
 describe('HatchAreas', () => {
-  const config = {name: 'areas', color: '#dad9de', dataType: 'number' as const};
+  const config = {
+    name: 'areas',
+    color: '#dad9de',
+    fillColor: '#f6f5fa',
+    dataType: 'number' as const,
+  };
 
   it('clips areas to the bounds it is plotted with', () => {
     const areas = new HatchAreas(
@@ -45,7 +50,7 @@ describe('HatchAreas', () => {
     );
   }
 
-  it('draws lines under the data, in the gaps between mark stripes', () => {
+  it('draws hatched columns under the data and the grid lines', () => {
     const [series] = new HatchAreas([{start: 1_000, end: 3_000}], config).toSeries();
 
     expect(series).toEqual(
@@ -55,7 +60,7 @@ describe('HatchAreas', () => {
         encode: {x: [0, 1]},
         silent: true,
         tooltip: {show: false},
-        z: 1,
+        z: -1,
       })
     );
 
@@ -63,10 +68,10 @@ describe('HatchAreas', () => {
       expect.objectContaining({
         type: 'rect',
         shape: {x: 100, y: 10, width: 200, height: 200},
-        style: expect.objectContaining({
-          fill: 'transparent',
+        style: {
+          fill: '#f6f5fa',
           decal: expect.objectContaining({color: '#dad9de', dashArrayY: [1, 5]}),
-        }),
+        },
       })
     );
   });

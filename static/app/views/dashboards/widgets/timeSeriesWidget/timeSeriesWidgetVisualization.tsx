@@ -52,7 +52,6 @@ import {getUserTimezone} from 'sentry/utils/dates';
 import {defined} from 'sentry/utils/defined';
 import {RangeMap, type Range} from 'sentry/utils/number/rangeMap';
 import {mergeTimeRanges} from 'sentry/utils/timeSeries/mergeTimeRanges';
-import type {TimeSeriesSegmentField} from 'sentry/utils/timeSeries/segmentTimeSeriesByDisplayStyle';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useWidgetSyncContext} from 'sentry/views/dashboards/contexts/widgetSyncContext';
@@ -743,7 +742,16 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
         ),
         {
           name: LOW_CONFIDENCE_AREAS_NAME,
-          color: theme.tokens.graphics.neutral.muted,
+          // Muted graphics stand out over the dark theme's column, so the
+          // column there sits a step lighter and the lines a step above it
+          color:
+            theme.type === 'dark'
+              ? theme.tokens.background.primary
+              : theme.tokens.graphics.neutral.muted,
+          fillColor:
+            theme.type === 'dark'
+              ? theme.tokens.background.secondary
+              : theme.tokens.background.tertiary,
           // The first plottable's type always gets the left axis
           dataType: props.plottables[0]?.dataType ?? FALLBACK_TYPE,
         }
@@ -773,15 +781,13 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
 
   const lowConfidenceStripes = props.showConfidence;
 
-  // Where lines cross, fading their low confidence stretches shows which line
-  // is less certain
-  const lineSegmentBy =
-    props.showConfidence &&
+  // Where several lines share the chart, stripes under a line's low confidence
+  // stretches tell whose they are. A lone line's are told by the hatch behind it
+  const lineStripes =
+    lowConfidenceStripes &&
     plottables.filter(
       plottable => plottable instanceof Line && isShownInLegend(plottable)
-    ).length > 1
-      ? FADED_LINE_SEGMENT_BY
-      : undefined;
+    ).length > 1;
 
   // Areas on the same Y axis stack, and their low confidence stripes need the
   // top of the stack under them
@@ -817,10 +823,9 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
       theme,
       maxOffset: thresholdMaxOffset,
       bounds: dataBounds,
-      lowConfidenceStripes,
-      backgroundColor: theme.tokens.background.primary,
+      lowConfidenceStripes:
+        plottable instanceof Line ? lineStripes : lowConfidenceStripes,
       stackedOn,
-      segmentBy: plottable instanceof Line ? lineSegmentBy : undefined,
     });
 
     // ECharts leaves series hidden from the legend out of the stack
@@ -1077,8 +1082,3 @@ const HIDDEN_AXIS = {
 
 TimeSeriesWidgetVisualization.LoadingPlaceholder = WidgetLoadingPanel;
 TimeSeriesWidgetVisualization.NoData = WidgetNoDataPanel;
-
-const FADED_LINE_SEGMENT_BY: readonly TimeSeriesSegmentField[] = [
-  'completeness',
-  'confidence',
-];
