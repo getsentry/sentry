@@ -39,21 +39,20 @@ import {makeTracesPathname} from 'sentry/views/traces/pathnames';
 
 import type {ChartSelectionQueryParam} from './components/attributeBreakdowns/chartSelectionContext';
 import type {GroupBy} from './contexts/pageParamsContext/aggregateFields';
-import {isGroupBy} from './contexts/pageParamsContext/aggregateFields';
 import {Mode} from './contexts/pageParamsContext/mode';
-import type {BaseVisualize} from './contexts/pageParamsContext/visualizes';
+import {
+  DEFAULT_VISUALIZATION,
+  type BaseVisualize,
+} from './contexts/pageParamsContext/visualizes';
 import {EXPLORE_AGENTS_SUB_PATH} from './conversations/settings';
 import type {
   SavedQuery,
-  RawGroupBy,
-  RawVisualize,
   CombinedSavedQuery,
   DiscoverSavedQuery,
 } from './hooks/useGetSavedQueries';
 import {
   getSavedQueryTraceItemDataset,
   isExploreSavedQuery,
-  isRawVisualize,
 } from './hooks/useGetSavedQueries';
 import type {
   TraceItemAttributeMeta,
@@ -71,7 +70,12 @@ import {
 import type {CrossEvent} from './queryParams/crossEvent';
 import type {Visualize} from './queryParams/visualize';
 import {getTargetWithReadableQueryParams} from './spans/spansQueryParams';
-import {withReadableConditionalFilter} from './utils/conditionalAggregate';
+import {
+  applyConditionalFilter,
+  isConditionalAggregateFilterValid,
+  supportsConditionalAggregateFilter,
+  withReadableConditionalFilter,
+} from './utils/conditionalAggregate';
 import {parseConditionalAggregate} from './utils/parseConditionalAggregate';
 
 export interface GetExploreUrlArgs {
@@ -166,55 +170,19 @@ function getExploreUrlFromSavedQueryUrl({
   organization: Organization;
   savedQuery: SavedQuery;
 }) {
+  const selection: PageFilters = {
+    datetime: {
+      end: savedQuery.end ?? null,
+      period: savedQuery.statsPeriod ?? null,
+      start: savedQuery.start ?? null,
+      utc: null,
+    },
+    environments: savedQuery.environment ?? [],
+    projects: savedQuery.projects,
+  };
+
   if (savedQuery.query.length > 1) {
-    return getExploreMultiQueryUrl({
-      organization,
-      ...savedQuery,
-      // Compare does not apply query speed, so a saved priority stays off this URL.
-      queryPriority: undefined,
-      queries: savedQuery.query.map(q => {
-        const groupBys: string[] | undefined =
-          q.aggregateField
-            ?.filter<RawGroupBy>(isGroupBy)
-            ?.map(groupBy => groupBy.groupBy) ?? q.groupby;
-        const visualize =
-          q.aggregateField?.find<RawVisualize>(isRawVisualize) ?? q.visualize?.[0];
-        const chartType = isChartType(visualize?.chartType)
-          ? visualize.chartType
-          : undefined;
-
-        const normalized = normalizeCompareQueryParts({
-          chartType,
-          yAxes: (visualize?.yAxes ?? []).slice(),
-          groupBys: groupBys ?? [],
-          query: q.query ?? '',
-          sortBys: decodeSorts(q.orderby),
-          caseInsensitive: q.caseInsensitive ? '1' : '0',
-        });
-        const yAxes = normalized.yAxes ?? [];
-
-        return {
-          chartType: normalized.chartType,
-          yAxes,
-          groupBys: [...(normalized.groupBys ?? groupBys ?? [])],
-          query: normalized.query ?? '',
-          sortBys: [...(normalized.sortBys ?? decodeSorts(q.orderby))],
-          fields: getFieldsForConstructedQuery(yAxes),
-          caseInsensitive: normalized.caseInsensitive,
-        } satisfies ReadableExploreQueryParts;
-      }),
-      title: savedQuery.name,
-      selection: {
-        datetime: {
-          end: savedQuery.end ?? null,
-          period: savedQuery.statsPeriod ?? null,
-          start: savedQuery.start ?? null,
-          utc: null,
-        },
-        environments: savedQuery.environment ?? [],
-        projects: savedQuery.projects,
-      },
-    });
+    return getExploreUrlFromSavedCompareQuery({organization, savedQuery, selection});
   }
 
   return getExploreUrl({
@@ -231,17 +199,103 @@ function getExploreUrlFromSavedQueryUrl({
     title: savedQuery.name,
     mode: savedQuery.query[0].mode,
     field: savedQuery.query[0].fields,
-    selection: {
-      datetime: {
-        end: savedQuery.end ?? null,
-        period: savedQuery.statsPeriod ?? null,
-        start: savedQuery.start ?? null,
-        utc: null,
-      },
-      environments: savedQuery.environment ?? [],
-      projects: savedQuery.projects,
-    },
+    selection,
   });
+}
+
+function getExploreUrlFromSavedCompareQuery({
+  organization,
+  savedQuery,
+  selection,
+}: {
+  organization: Organization;
+  savedQuery: SavedQuery;
+  selection: PageFilters;
+}) {
+  const compareQueries = savedQuery.query.map(q => {
+    const visualize = q.visualize[0];
+    const chartType = isChartType(visualize?.chartType) ? visualize.chartType : undefined;
+
+    const normalized = normalizeCompareQueryParts({
+      chartType,
+      yAxes: (visualize?.yAxes ?? []).slice(),
+      groupBys: q.groupby,
+      query: q.query ?? '',
+      sortBys: decodeSorts(q.orderby),
+      caseInsensitive: q.caseInsensitive ? '1' : '0',
+    });
+    const yAxes = normalized.yAxes ?? [];
+
+    return {
+      chartType: normalized.chartType,
+      yAxes,
+      groupBys: [...(normalized.groupBys ?? q.groupby)],
+      query: normalized.query ?? '',
+      sortBys: [...(normalized.sortBys ?? decodeSorts(q.orderby))],
+      fields: getFieldsForConstructedQuery(yAxes),
+      caseInsensitive: normalized.caseInsensitive,
+    } satisfies ReadableExploreQueryParts;
+  });
+
+  const firstQuery = compareQueries[0]!.query.trim();
+  const sharedQuery = compareQueries.every(q => q.query.trim() === firstQuery)
+    ? firstQuery
+    : undefined;
+
+  const visualizes: BaseVisualize[] = [];
+  for (const compareQuery of compareQueries) {
+    const filter = sharedQuery === undefined ? compareQuery.query : '';
+    const yAxes = (
+      compareQuery.yAxes.length ? compareQuery.yAxes : [DEFAULT_VISUALIZATION]
+    ).map(yAxis => withConditionalFilter(yAxis, filter));
+
+    if (!yAxes.every(defined)) {
+      return getExploreMultiQueryUrl({
+        organization,
+        interval: savedQuery.interval,
+        id: savedQuery.id,
+        queries: compareQueries,
+        title: savedQuery.name,
+        selection,
+      });
+    }
+
+    visualizes.push({yAxes, chartType: compareQuery.chartType});
+  }
+
+  const groupBys = [...new Set(compareQueries.flatMap(q => q.groupBys))].filter(Boolean);
+
+  return getExploreUrl({
+    organization,
+    id: savedQuery.id,
+    interval: savedQuery.interval,
+    queryPriority: savedQuery.queryPriority,
+    title: savedQuery.name,
+    selection,
+    mode: groupBys.length ? Mode.AGGREGATE : Mode.SAMPLES,
+    query: sharedQuery ?? '',
+    aggregateField: [...groupBys.map(groupBy => ({groupBy})), ...visualizes],
+    caseInsensitive: compareQueries.every(q => q.caseInsensitive === '1'),
+  });
+}
+
+function withConditionalFilter(yAxis: string, filter: string): string | undefined {
+  if (!filter.trim()) {
+    return yAxis;
+  }
+
+  const conditional = parseConditionalAggregate(yAxis);
+  if (
+    !conditional ||
+    !supportsConditionalAggregateFilter(conditional.name) ||
+    // Series filters are backtick-wrapped, so backticks inside one would be lost.
+    filter.includes('`') ||
+    !isConditionalAggregateFilterValid(filter)
+  ) {
+    return undefined;
+  }
+
+  return applyConditionalFilter(yAxis, filter);
 }
 
 export function getExploreMultiQueryUrl({
