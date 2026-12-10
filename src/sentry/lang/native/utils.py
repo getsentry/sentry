@@ -4,10 +4,7 @@ from collections.abc import Mapping
 from typing import Any, overload
 
 from sentry.attachments import CachedAttachment, get_attachments_for_event
-from sentry.lang.native.gpu import (
-    CUDA_CORE_DUMP_ATTACHMENT_TYPE,
-    GPU_CRASH_DUMP_ATTACHMENT_TYPE,
-)
+from sentry.lang.native.gpu import GPU_CRASH_DUMP_TYPES
 from sentry.stacktraces.processing import StacktraceInfo
 from sentry.utils.safe import get_path
 
@@ -175,17 +172,13 @@ def is_applecrashreport_event(data: Mapping[str, object]) -> bool:
     return get_path(exceptions, 0, "mechanism", "type") == "applecrashreport"
 
 
-# The dumps teapot decodes: Aftermath `.nv-gpudmp` and CUDA `.nvcudmp`.
-_GPU_CRASH_DUMP_TYPES = (GPU_CRASH_DUMP_ATTACHMENT_TYPE, CUDA_CORE_DUMP_ATTACHMENT_TYPE)
-
-
 def find_gpu_crash_dump_attachment(data: Any) -> CachedAttachment | None:
     """Return the GPU crash dump attachment for this event, or None.
 
     Relay or the SDK sets the attachment type, so matching the type alone is enough.
     """
     return next(
-        (a for a in get_attachments_for_event(data) if a.type in _GPU_CRASH_DUMP_TYPES), None
+        (a for a in get_attachments_for_event(data) if a.type in GPU_CRASH_DUMP_TYPES), None
     )
 
 
