@@ -28,6 +28,8 @@ FEATURE_FLAG = "organizations:seer-fixability-training-data"
 MAX_REVIEWS_PER_ORG_PER_RUN = 20
 ISSUES_PER_JUDGE_TASK = 10
 ORG_STAGGER_SPREAD_DURATION = timedelta(hours=1)
+I64_MIN = -(2**63)
+I64_MAX = 2**63 - 1
 
 
 class JudgeResponse(BaseModel):
@@ -35,6 +37,24 @@ class JudgeResponse(BaseModel):
     confidence: Literal["high", "medium", "low"]
     reason: str = Field(min_length=1, max_length=2048)
     model: str = Field(min_length=1)
+
+
+def _stringify_big_ints(value: Any) -> Any:
+    """Convert ints outside the signed 64-bit range to strings.
+
+    ``raw_issue_data`` is stored via the stdlib JSON encoder and may contain
+    arbitrary-precision integers from event payloads, which orjson (used to
+    encode Seer requests) cannot serialize.
+    """
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, int):
+        return value if I64_MIN <= value <= I64_MAX else str(value)
+    if isinstance(value, dict):
+        return {k: _stringify_big_ints(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_stringify_big_ints(v) for v in value]
+    return value
 
 
 def _select_candidates(organization_id: int) -> list[SeerAutofixIssueData]:
@@ -163,7 +183,7 @@ def _judge_issue(issue_data_id: int, event_id: str) -> None:
         result = JudgeResponse.parse_obj(
             run_oneshot(
                 "autofix_issue_data_judge",
-                {"issue_data": issue_data.raw_issue_data},
+                {"issue_data": _stringify_big_ints(issue_data.raw_issue_data)},
                 issue_data.organization,
                 timeout=30,
             )

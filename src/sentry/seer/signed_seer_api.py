@@ -14,7 +14,7 @@ from sentry_sdk import traces
 from urllib3 import BaseHTTPResponse, HTTPConnectionPool, Retry, Timeout
 
 from sentry.net.http import connection_from_url
-from sentry.utils import metrics
+from sentry.utils import json, metrics
 from sentry.viewer_context import (
     Actor,
     ActorType,
@@ -424,10 +424,17 @@ def make_oneshot_request(
     timeout: int | float | None = None,
     viewer_context: SeerViewerContext | None = None,
 ) -> BaseHTTPResponse:
+    try:
+        encoded = orjson.dumps(body, option=orjson.OPT_NON_STR_KEYS)
+    except TypeError:
+        # orjson only supports 64-bit integers, but payloads built from stored
+        # event data can contain larger ones. Fall back to the arbitrary-precision
+        # encoder so those values are sent intact rather than failing the call.
+        encoded = json.dumps(body).encode("utf-8")
     return make_signed_seer_api_request(
         seer_autofix_default_connection_pool,
         "/v1/automation/oneshot/run",
-        body=orjson.dumps(body, option=orjson.OPT_NON_STR_KEYS),
+        body=encoded,
         timeout=timeout,
         viewer_context=viewer_context,
     )
