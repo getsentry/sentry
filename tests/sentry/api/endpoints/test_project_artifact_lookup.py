@@ -7,7 +7,7 @@ from typing import Any, cast
 from unittest import mock
 from uuid import uuid4
 
-import orjson
+import meteorjson as orjson
 import requests
 from django.core.files.base import ContentFile
 from django.urls import reverse

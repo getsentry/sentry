@@ -5,7 +5,7 @@ from collections import defaultdict
 from collections.abc import Mapping
 from typing import Any
 
-import orjson
+import meteorjson as orjson
 import sentry_sdk
 from django.http.request import QueryDict
 from rest_framework.request import Request
