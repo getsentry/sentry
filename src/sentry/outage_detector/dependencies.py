@@ -90,7 +90,8 @@ CURATED = CuratedList(
         "mailgun": ["api.mailgun.net", "api.eu.mailgun.net"],
         "postmark": ["api.postmarkapp.com"],
         "resend": ["api.resend.com"],
-        "slack": ["api.slack.com", "hooks.slack.com"],
+        # The Web API is `slack.com/api/*`, and we can't match on path.
+        "slack": ["slack.com"],
         "discord": ["discord.com"],
         "fcm": ["fcm.googleapis.com"],
         "apns": ["api.push.apple.com"],
@@ -113,6 +114,8 @@ AWS_REGIONS = frozenset(
 AWS_SERVICES = {
     "s3": "s3",
     "dynamodb": "dynamodb",
+    # Account-based endpoints, like `123456789012.ddb.us-east-1.amazonaws.com`.
+    "ddb": "dynamodb",
     "sqs": "sqs",
     "sns": "sns",
     "kinesis": "kinesis",
