@@ -158,14 +158,17 @@ export const OPTIONS_BY_TYPE: Record<string, Array<SelectOption<string>>> = {
   ],
 };
 
-// Metric monitors don't offer `last` yet, only dashboards and Explore do.
+// Aggregates that pick one value by timestamp. The backend doesn't allow them in
+// equations, and metric monitors don't offer them yet.
+export const ORDERED_AGGREGATES = new Set(['last']);
+
 export const DETECTOR_OPTIONS_BY_TYPE: Record<
   string,
   Array<SelectOption<string>>
 > = Object.fromEntries(
   Object.entries(OPTIONS_BY_TYPE).map(([type, options]) => [
     type,
-    options.filter(option => option.value !== 'last'),
+    options.filter(option => !ORDERED_AGGREGATES.has(option.value)),
   ])
 );
 

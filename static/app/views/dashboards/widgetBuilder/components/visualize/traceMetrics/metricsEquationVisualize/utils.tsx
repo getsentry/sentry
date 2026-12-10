@@ -8,6 +8,7 @@ import {getTraceMetricAggregateActionType} from 'sentry/views/dashboards/widgetB
 import {FieldValueKind} from 'sentry/views/discover/table/types';
 import {
   DEFAULT_YAXIS_BY_TYPE,
+  ORDERED_AGGREGATES,
   RATE_AGGREGATES,
 } from 'sentry/views/explore/metrics/constants';
 import type {BaseMetricQuery} from 'sentry/views/explore/metrics/metricQuery';
@@ -18,8 +19,8 @@ import {isVisualizeFunction} from 'sentry/views/explore/queryParams/visualize';
 
 /**
  * Prepares series-mode metric queries for use in equation mode by replacing
- * rate aggregates with defaults and removing duplicates that result from
- * the replacement.
+ * rate and ordered aggregates, which equations don't support, with defaults
+ * and removing duplicates that result from the replacement.
  */
 export function prepareQueriesForEquationMode(
   queries: BaseMetricQuery[]
@@ -33,7 +34,10 @@ export function prepareQueriesForEquationMode(
         return visualize;
       }
       const aggName = visualize.parsedFunction?.name;
-      if (!aggName || !RATE_AGGREGATES.has(aggName)) {
+      if (
+        !aggName ||
+        (!RATE_AGGREGATES.has(aggName) && !ORDERED_AGGREGATES.has(aggName))
+      ) {
         return visualize;
       }
       changed = true;
