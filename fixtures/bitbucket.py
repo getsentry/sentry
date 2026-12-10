@@ -344,3 +344,25 @@ REPO = {
     "updated_on": "2018-05-30T18:21:08.780363+00:00",
     "type": "repository",
 }
+
+PULL_REQUEST_EVENT_EXAMPLE = b"""{
+  "pullrequest": {
+    "id": 1,
+    "title": "Title of pull request",
+    "description": "Description of pull request",
+    "author": {
+      "nickname": "emmap1",
+      "display_name": "Emma",
+      "uuid": "{a54f16da-24e9-4d7f-a3a7-b1ba2cd98aa3}"
+    },
+    "source": {"branch": {"name": "branch2"}, "commit": {"hash": "d3022fc0ca3d"}},
+    "destination": {"branch": {"name": "master"}, "commit": {"hash": "ce5965ddd289"}},
+    "draft": false
+  },
+  "repository": {
+    "uuid": "{c78dfb25-7882-4550-97b1-4e0d38f32859}",
+    "full_name": "maxbittker/newsdiffs",
+    "is_private": true
+  }
+}
+"""

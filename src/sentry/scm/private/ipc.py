@@ -34,6 +34,7 @@ from sentry.scm.private.helpers import (
     record_distribution_metric,
     record_timer_metric,
 )
+from sentry.scm.private.webhooks.bitbucket import deserialize_bitbucket_event
 from sentry.scm.private.webhooks.github import deserialize_github_event
 from sentry.scm.types import (
     CheckRunEvent,
@@ -422,7 +423,7 @@ def deserialize_raw_event(event: SubscriptionEvent) -> EventType | None:
     elif event["type"] == "github_enterprise":
         return deserialize_github_event(event)
     elif event["type"] == "bitbucket":
-        raise SCMProviderNotSupported("Bitbucket has not been implemented.")
+        return deserialize_bitbucket_event(event)
     elif event["type"] == "gitlab":
         raise SCMProviderNotSupported("GitLab has not been implemented.")
     elif event["type"] == "cursor_origin":
