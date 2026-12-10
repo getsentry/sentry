@@ -1,5 +1,10 @@
 import {Fragment} from 'react';
+import {IconCopy} from '@sentry/icons/copy';
+import {IconDelete} from '@sentry/icons/delete';
 import {IconEllipsis} from '@sentry/icons/ellipsis';
+import {IconInput} from '@sentry/icons/input';
+import {IconLink} from '@sentry/icons/link';
+import {IconSeer} from '@sentry/icons/seer';
 import {IconStack} from '@sentry/icons/stack';
 import {useQueryClient} from '@tanstack/react-query';
 
@@ -92,6 +97,7 @@ function InvestigationDetailPageInner({
                     {
                       key: 'ask-seer',
                       label: t('Ask Seer'),
+                      leadingItems: <IconSeer />,
                       onAction: () =>
                         askSeer({
                           prompt: t(
@@ -107,6 +113,7 @@ function InvestigationDetailPageInner({
               {
                 key: 'copy-link',
                 label: t('Copy link'),
+                leadingItems: <IconLink />,
                 onAction: () =>
                   copy(
                     `${window.location.origin}${getInvestigationPath(
@@ -119,6 +126,7 @@ function InvestigationDetailPageInner({
               {
                 key: 'rename',
                 label: t('Rename'),
+                leadingItems: <IconInput />,
                 disabled: Boolean(renameDisabledReason),
                 tooltip: renameDisabledReason,
                 onAction: () =>
@@ -131,11 +139,13 @@ function InvestigationDetailPageInner({
               {
                 key: 'duplicate',
                 label: t('Duplicate'),
+                leadingItems: <IconCopy />,
                 onAction: () => duplicateMutation.mutate(investigation),
               },
               {
                 key: 'delete',
                 label: t('Delete'),
+                leadingItems: <IconDelete />,
                 priority: 'danger',
                 onAction: () =>
                   openConfirmModal({

@@ -1,5 +1,9 @@
 import styled from '@emotion/styled';
+import {IconCopy} from '@sentry/icons/copy';
+import {IconDelete} from '@sentry/icons/delete';
 import {IconEllipsis} from '@sentry/icons/ellipsis';
+import {IconInput} from '@sentry/icons/input';
+import {IconLink} from '@sentry/icons/link';
 import {IconStar} from '@sentry/icons/star';
 import {useQuery, useQueryClient} from '@tanstack/react-query';
 import {parseAsString, useQueryStates} from 'nuqs';
@@ -172,18 +176,30 @@ function InvestigationActions({
   return (
     <DropdownMenu
       items={[
-        {key: 'copy-link', label: t('Copy link'), onAction: onCopy},
+        {
+          key: 'copy-link',
+          label: t('Copy link'),
+          leadingItems: <IconLink />,
+          onAction: onCopy,
+        },
         {
           key: 'rename',
           label: t('Rename'),
+          leadingItems: <IconInput />,
           disabled: Boolean(renameDisabledReason),
           tooltip: renameDisabledReason,
           onAction: onRename,
         },
-        {key: 'duplicate', label: t('Duplicate'), onAction: onDuplicate},
+        {
+          key: 'duplicate',
+          label: t('Duplicate'),
+          leadingItems: <IconCopy />,
+          onAction: onDuplicate,
+        },
         {
           key: 'delete',
           label: t('Delete'),
+          leadingItems: <IconDelete />,
           priority: 'danger',
           onAction: () =>
             openConfirmModal({
