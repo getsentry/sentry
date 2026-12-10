@@ -291,7 +291,7 @@ describe('Onboarding', () => {
       expect(await screen.findByTestId('onboarding-welcome-start')).toBeInTheDocument();
     });
 
-    it('lets a Team Admin member continue when member project creation is off', async () => {
+    it('lets a Team Admin member continue with team-roles when member project creation is off', async () => {
       TeamStore.loadUserTeams([
         TeamFixture({teamRole: 'admin', access: ['team:read', 'team:admin']}),
       ]);
@@ -303,6 +303,7 @@ describe('Onboarding', () => {
         {
           organization: OrganizationFixture({
             access: memberAccess,
+            features: ['team-roles'],
             allowMemberProjectCreation: false,
           }),
           initialRouterConfig: {
@@ -325,6 +326,7 @@ describe('Onboarding', () => {
       });
       const organization = OrganizationFixture({
         access: memberAccess,
+        features: ['team-roles'],
         allowMemberProjectCreation: false,
       });
       // useUserTeams reads the org from the store, which the org route fills in the app.
