@@ -64,6 +64,7 @@ describe('getPollInterval', () => {
   const minutes = (n: number) => n * 60_000;
 
   afterEach(() => {
+    jest.runOnlyPendingTimers();
     jest.useRealTimers();
   });
 
