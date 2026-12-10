@@ -125,6 +125,9 @@ class UsecaseId(Enum):
                     self.value,
                     compression="none",
                     expiration_policy=TimeToIdle(artifact_bundle_retention()),
+                    # Resumable uploads retry transient failures and resume from the
+                    # last persisted offset, while regular uploads are sent only once.
+                    resumable_threshold_bytes=32 * 1024 * 1024,
                 )
             case UsecaseId.PREPROD | UsecaseId.PREPROD_SNAPSHOTS | UsecaseId.PREPROD_SIZE:
                 return ObjectstoreClientUsecase(
