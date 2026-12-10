@@ -3,11 +3,12 @@ import uuid
 import zipfile
 from collections.abc import Mapping, Sequence
 from datetime import datetime
-from typing import Protocol, TypedDict, cast
+from typing import Annotated, Protocol, TypedDict, cast
 
 from django.contrib.auth.models import AnonymousUser
 
 from sentry.api.serializers import Serializer
+from sentry.apidocs.descriptions import ApiDescription
 from sentry.models.artifactbundle import (
     ArtifactBundleArchive,
     ReleaseArtifactBundle,
@@ -22,16 +23,21 @@ type ArtifactBundleRow = tuple[int, uuid.UUID, int, datetime | None, datetime]
 
 
 class ArtifactBundleAssociationResponse(TypedDict):
-    release: str | None
-    dist: str | None
+    release: Annotated[str | None, ApiDescription("Release version the bundle is uploaded for")]
+    dist: Annotated[str | None, ApiDescription("Distribution of the release, if set")]
 
 
 class ArtifactBundlesSerializerResponse(TypedDict):
-    bundleId: str
-    associations: list[ArtifactBundleAssociationResponse]
-    fileCount: int
-    dateModified: str | None
-    date: str | None
+    bundleId: Annotated[str, ApiDescription("UUID of the artifact bundle")]
+    associations: Annotated[
+        list[ArtifactBundleAssociationResponse],
+        ApiDescription("Releases and dists the bundle is associated with, newest first"),
+    ]
+    fileCount: Annotated[int, ApiDescription("Number of files in the bundle")]
+    dateModified: Annotated[
+        str | None, ApiDescription("When the bundle was last modified, in ISO 8601 format")
+    ]
+    date: Annotated[str | None, ApiDescription("When the bundle was uploaded, in ISO 8601 format")]
 
 
 class ArtifactBundleFilesSerializerResponse(TypedDict):

@@ -37,6 +37,7 @@ from sentry.hybridcloud.outbox.category import OutboxCategory
 from sentry.incidents.models.alert_rule import AlertRuleDetectionType
 from sentry.incidents.utils.subscription_limits import METRIC_SUBSCRIPTION_FEATURE_FLAGS
 from sentry.issues.endpoints.group_tags import GroupTagsEndpoint
+from sentry.models.artifactbundle import ProjectArtifactBundle
 from sentry.models.custominboundfilter import CustomInboundFilter
 from sentry.models.dashboard import DashboardRevision
 from sentry.models.eventattachment import EventAttachment
@@ -1595,6 +1596,11 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
             self.project.update_option("sentry:symbol_sources", json.dumps([resource]))
         elif name == "workflow":
             resource = self.create_workflow(organization=self.org)
+        elif name == "artifact_bundle":
+            resource = self.create_artifact_bundle(self.org, artifact_count=1)
+            ProjectArtifactBundle.objects.create(
+                organization_id=self.org.id, project_id=self.project.id, artifact_bundle=resource
+            )
         elif name == "notebook":
             resource = self.create_notebook(
                 organization=self.org, created_by=self.owner, title="Permission matrix"
@@ -1793,6 +1799,12 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
             return {"file": "src/matrix.py", "platform": "python"}
         if endpoint.endpoint_name == "OrganizationIntegrationChannelValidateEndpoint":
             return {"channel": "permission-matrix"}
+        if (
+            endpoint.endpoint_name == "ArtifactBundlesEndpoint"
+            and isinstance(endpoint, PublicMutationEndpoint)
+            and endpoint.method == "DELETE"
+        ):
+            return {"bundleId": str(self._resource("artifact_bundle").bundle_id)}
         if endpoint.endpoint_name == "DsnLookupEndpoint":
             return {"dsn": self._resource("project_key").dsn_public}
         if endpoint.endpoint_name == "OrganizationEventsEndpoint":
