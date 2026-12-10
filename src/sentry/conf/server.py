@@ -2947,6 +2947,9 @@ if SENTRY_DEV_DSN:
     # This is used in case you want to report traces of your development set up to a project of your choice
     SENTRY_SDK_CONFIG["backend_dsn"] = SENTRY_DEV_DSN
 
+# Where each transaction that overflows Postgres's savepoint cache is reported; unset sends nothing.
+SENTRY_SAVEPOINT_OVERFLOW_DSN: str | None = os.environ.get("SENTRY_SAVEPOINT_OVERFLOW_DSN", None)
+
 SENTRY_SDK_THREADING_INTEGRATION = os.environ.get("SENTRY_SDK_DISABLE_THREADING") != "1"
 
 # The sample rate to use for profiles. This is conditional on the usage of
