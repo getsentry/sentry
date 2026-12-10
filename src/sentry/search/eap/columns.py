@@ -367,6 +367,8 @@ class ResolvedTraceMetricAggregate(ResolvedFunction):
     is_aggregate: bool = field(default=True, init=False)
     trace_metric: TraceMetric | None
     trace_filter: TraceItemFilter | None
+    # Only required for ordered aggregates such as `last`
+    ranked_by: RankedBy | None = None
 
     @property
     def proto_definition(
@@ -380,6 +382,7 @@ class ResolvedTraceMetricAggregate(ResolvedFunction):
                         key=self.key,
                         label=self.public_alias,
                         extrapolation_mode=self.extrapolation_mode,
+                        ranked_by=self.ranked_by,
                         default_value_int64=int(self.default_value),
                     )
                 else:
@@ -388,6 +391,7 @@ class ResolvedTraceMetricAggregate(ResolvedFunction):
                         key=self.key,
                         label=self.public_alias,
                         extrapolation_mode=self.extrapolation_mode,
+                        ranked_by=self.ranked_by,
                         default_value_double=self.default_value,
                     )
             else:
@@ -396,6 +400,7 @@ class ResolvedTraceMetricAggregate(ResolvedFunction):
                     key=self.key,
                     label=self.public_alias,
                     extrapolation_mode=self.extrapolation_mode,
+                    ranked_by=self.ranked_by,
                 )
 
         if self.trace_filter is None and self.trace_metric is not None:
@@ -415,6 +420,7 @@ class ResolvedTraceMetricAggregate(ResolvedFunction):
                     filter=trace_filter,
                     label=self.public_alias,
                     extrapolation_mode=self.extrapolation_mode,
+                    ranked_by=self.ranked_by,
                     default_value_int64=int(self.default_value),
                 )
             else:
@@ -424,6 +430,7 @@ class ResolvedTraceMetricAggregate(ResolvedFunction):
                     filter=trace_filter,
                     label=self.public_alias,
                     extrapolation_mode=self.extrapolation_mode,
+                    ranked_by=self.ranked_by,
                     default_value_double=self.default_value,
                 )
         else:
@@ -433,6 +440,7 @@ class ResolvedTraceMetricAggregate(ResolvedFunction):
                 filter=trace_filter,
                 label=self.public_alias,
                 extrapolation_mode=self.extrapolation_mode,
+                ranked_by=self.ranked_by,
             )
 
 
@@ -697,6 +705,8 @@ class OrderedAggregationDefinition(AggregateDefinition):
 class TraceMetricAggregateDefinition(AggregateDefinition):
     offset = 0
     expected_args = 4
+    # Ordered aggregates such as `last` pick the value at the max/min of this attribute
+    ranked_by: AttributeKey | None = None
 
     def __post_init__(self) -> None:
         validate_trace_metric_aggregate_arguments(self.arguments, self.offset, self.expected_args)
@@ -764,6 +774,7 @@ class TraceMetricAggregateDefinition(AggregateDefinition):
                 if isinstance(self, ConditionalTraceMetricAggregateDefinition)
                 else None
             ),
+            ranked_by=RankedBy(key=self.ranked_by) if self.ranked_by is not None else None,
             default_value=default_value,
             externally_scoped=externally_scoped,
         )
