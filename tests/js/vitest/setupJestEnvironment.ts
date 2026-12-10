@@ -5,6 +5,7 @@ import {
   matchJestEquality,
   matchJestGlobals,
   matchJestJsdomConsole,
+  matchJestJsdomGlobals,
   matchJestProcessListeners,
   matchJestThenables,
 } from './jestEnvironment.ts';
@@ -13,7 +14,10 @@ import {createJestGlobal} from './jestGlobal.ts';
 matchJestEnv();
 matchJestProcessListeners();
 matchJestGlobals();
-matchJestJsdomConsole();
+if (Reflect.has(globalThis, 'jsdom')) {
+  matchJestJsdomGlobals();
+  matchJestJsdomConsole();
+}
 Error.stackTraceLimit = 100;
 Object.assign(globalThis, {
   __zod_globalConfig: {jitless: true},
@@ -22,5 +26,3 @@ Object.assign(globalThis, {
 });
 matchJestEquality(expect);
 matchJestThenables(expect);
-
-await import('jest-canvas-mock');

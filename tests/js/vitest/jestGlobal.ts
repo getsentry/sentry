@@ -92,6 +92,47 @@ function timerOptions({
   };
 }
 
+// Jest warns and does nothing when these run without fake timers; Vitest throws,
+// or fakes Date for setSystemTime.
+const TIMER_CONTROLS = [
+  'advanceTimersByTime',
+  'advanceTimersByTimeAsync',
+  'advanceTimersToNextFrame',
+  'advanceTimersToNextTimer',
+  'advanceTimersToNextTimerAsync',
+  'getTimerCount',
+  'runAllTicks',
+  'runAllTimers',
+  'runAllTimersAsync',
+  'runOnlyPendingTimers',
+  'runOnlyPendingTimersAsync',
+  'setSystemTime',
+  'setTimerTickMode',
+] as const;
+
+const REAL_TIMERS_WARNING =
+  'A function to advance timers was called but the timers APIs are not replaced with fake timers. ' +
+  'Call `jest.useFakeTimers()` in this test file or enable fake timers for all tests by setting ' +
+  "'fakeTimers': {'enableGlobally': true} in Jest configuration file.";
+
+function realTimerControls(api: VitestUtils) {
+  return Object.fromEntries(
+    TIMER_CONTROLS.map(name => [
+      name,
+      (...args: unknown[]) => {
+        if (api.isFakeTimers()) {
+          return Reflect.apply(api[name], api, args);
+        }
+        globalThis.console.warn(REAL_TIMERS_WARNING);
+        if (name === 'getTimerCount') {
+          return 0;
+        }
+        return name.endsWith('Async') ? Promise.resolve() : undefined;
+      },
+    ])
+  );
+}
+
 interface ReplacedProperty {
   replaceValue: (value: unknown) => ReplacedProperty;
   restore: () => void;
@@ -206,6 +247,7 @@ export function createJestGlobal(api: VitestUtils): VitestUtils {
         ? mock
         : mock.mockImplementation(implementation);
     },
+    ...realTimerControls(api),
     spyOn,
     replaceProperty,
     restoreAllMocks() {

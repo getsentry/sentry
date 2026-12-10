@@ -71,9 +71,9 @@ export function jestModuleNameMapper(root: string): Plugin {
   return {name: 'sentry:jest-module-name-mapper', enforce: 'pre', resolveId: map};
 }
 
-// Vite and Vitest add `node` and `development`. Jest only uses `browser`, and
-// `development` selects different Emotion builds.
-export function jestConditions(): Plugin {
+// Vite and Vitest add `node` and `development` (which selects different Emotion
+// builds), so each project sets its conditions itself.
+export function jestConditions(conditions: string[]): Plugin {
   return {
     name: 'sentry:jest-conditions',
     enforce: 'post',
@@ -84,8 +84,8 @@ export function jestConditions(): Plugin {
         ...Object.values(config.environments).map(env => env.resolve),
       ]) {
         if (resolve) {
-          resolve.conditions = ['browser'];
-          resolve.externalConditions = ['browser'];
+          resolve.conditions = conditions;
+          resolve.externalConditions = conditions;
         }
       }
     },

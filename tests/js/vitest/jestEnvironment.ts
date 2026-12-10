@@ -122,13 +122,16 @@ function matchJestHooks() {
   }
 }
 
-export function matchJestGlobals() {
+export function matchJestJsdomGlobals() {
   for (const name of NODE_ONLY) {
     Reflect.deleteProperty(globalThis, name);
     if (Reflect.get(globalThis, name) !== undefined) {
       throw new Error(`Could not remove the Node-only global ${name}`);
     }
   }
+}
+
+export function matchJestGlobals() {
   matchJestHooks();
   matchJestEach();
   Object.assign(globalThis, {
