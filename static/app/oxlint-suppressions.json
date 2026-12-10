@@ -2591,12 +2591,6 @@
   "views/performance/traceDetails/traceDrawer/details/span/components/spanSummaryLink.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
-  "views/performance/traceDetails/traceDrawer/details/span/eapSections/aiInput.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 2}
-  },
-  "views/performance/traceDetails/traceDrawer/details/span/eapSections/aiIOAlert.tsx": {
-    "@sentry/scraps/no-legacy-colors": {"count": 1}
-  },
   "views/performance/traceDetails/traceDrawer/details/span/eapSections/attributes.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 1},
     "@sentry/scraps/prefer-primitives": {"count": 1}
