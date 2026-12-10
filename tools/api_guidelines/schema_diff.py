@@ -7,12 +7,17 @@ removed from every branch of an anyOf shows up there as the branches changing, n
 
 from __future__ import annotations
 
+import argparse
+import json
 import re
-from collections.abc import Mapping
+import sys
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from enum import StrEnum
+from pathlib import Path
 from typing import Any
 
-from tools.api_guidelines.check_new import FindingRow
+from tools.api_guidelines.check_new import FindingRow, write_rows
 from tools.api_guidelines.rules import RULES, ApiRule
 from tools.api_guidelines.signature import BaselineSignature
 from tools.flake8_plugin import PublishStatus
@@ -22,6 +27,15 @@ SPEC_PATH = "tests/apidocs/openapi-derefed.json"
 
 _HTTP_METHODS = ("get", "put", "post", "delete", "patch", "options", "head", "trace")
 _PATH_PARAM = re.compile(r"\{[^}]+\}")
+
+
+class BaselineKind(StrEnum):
+    """Where openapi-diff.sh baseline got the base spec, which it writes to DIR/kind"""
+
+    # the openapi workflow's artifact for the merge base
+    ARTIFACT = "artifact"
+    # the newest api@ release, which can be newer than the merge base
+    RELEASE = "release"
 
 
 @dataclass(frozen=True)
@@ -192,3 +206,39 @@ def _under_any(path: str, others: list[str]) -> bool:
         if path.startswith(f"{other}/"):
             return True
     return False
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """Diffs the base spec against the head spec and writes the removed fields for the comment step
+    `argv` the base spec, the head spec, the file to write the rows to, and --kind-file
+    Returns 1 when the base spec isn't the merge base's, so the comment shows the check as failed.
+    A spec that can't be read raises, which fails the step the same way
+    """
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("base", type=Path, help="the spec at the merge base")
+    parser.add_argument("head", type=Path, help="the spec at the PR's head")
+    parser.add_argument("out", type=Path, help="where to write the findings rows")
+    parser.add_argument(
+        "--kind-file",
+        type=Path,
+        required=True,
+        help="the baseline's kind, i.e artifact or release, from openapi-diff.sh baseline",
+    )
+    args = parser.parse_args(argv)
+
+    # a release can be newer than the merge base, so fields master added since would read as
+    # removed by this PR
+    if BaselineKind(args.kind_file.read_text().strip()) is not BaselineKind.ARTIFACT:
+        print("::error::No merge-base spec to compare with, so no response fields were checked")
+        return 1
+
+    rows = removed_fields(json.loads(args.base.read_text()), json.loads(args.head.read_text()))
+    for row in rows:
+        print(f"{row['rule']} {row['scope']} {row['key']}")
+    print(f"{len(rows)} response fields removed without a deprecation")
+    write_rows(args.out, rows)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

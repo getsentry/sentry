@@ -1,11 +1,19 @@
 from __future__ import annotations
 
+import json  # noqa: S003 - tools tests run without the sentry package
+from pathlib import Path
 from typing import Any
 
 import pytest
 
 from tools.api_guidelines.rules import ApiRule
-from tools.api_guidelines.schema_diff import SPEC_PATH, operations, removed_fields
+from tools.api_guidelines.schema_diff import (
+    SPEC_PATH,
+    BaselineKind,
+    main,
+    operations,
+    removed_fields,
+)
 from tools.api_guidelines.signature import BaselineSignature
 from tools.flake8_plugin import PublishStatus
 
@@ -215,3 +223,36 @@ def test_an_experimental_operation_reports_as_experimental() -> None:
 
     assert len(rows) == 1
     assert rows[0]["publish_status"] == PublishStatus.PUBLIC_EXPERIMENTAL
+
+
+def _main_args(tmp_path: Path, kind: BaselineKind) -> list[str]:
+    base = tmp_path / "base.json"
+    head = tmp_path / "head.json"
+    kind_file = tmp_path / "kind"
+    base.write_text(json.dumps(spec(obj(id=string(), role=string()))))
+    head.write_text(json.dumps(spec(obj(id=string()))))
+    kind_file.write_text(f"{kind}\n")
+    return [
+        str(base),
+        str(head),
+        str(tmp_path / "out" / "findings.json"),
+        "--kind-file",
+        str(kind_file),
+    ]
+
+
+def test_main_writes_the_rows_for_the_comment_step(tmp_path: Path) -> None:
+    out = tmp_path / "out" / "findings.json"
+
+    assert main(_main_args(tmp_path, BaselineKind.ARTIFACT)) == 0
+
+    rows = json.loads(out.read_text())
+    assert len(rows) == 1
+    assert rows[0]["key"] == "200:role"
+
+
+def test_main_fails_without_the_merge_base_spec(tmp_path: Path) -> None:
+    out = tmp_path / "out" / "findings.json"
+
+    assert main(_main_args(tmp_path, BaselineKind.RELEASE)) == 1
+    assert not out.exists()

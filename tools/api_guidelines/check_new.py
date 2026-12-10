@@ -234,8 +234,17 @@ def format_finding(path: str, violation: ApiInputViolation) -> str:
     return f"::warning {properties}::{_escape_data(message)}"
 
 
+def write_rows(file: Path, rows: list[FindingRow]) -> None:
+    """Writes findings rows as JSON for the step that comments them on the PR
+    `file` where to write them
+    `rows` the rows, from any tool
+    """
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_text(json.dumps(rows))
+
+
 def write_findings(file: Path, new: list[Finding]) -> None:
-    """Writes the new findings as JSON for the step that comments them on the PR
+    """Writes the new flake8 findings with write_rows
     `file` where to write them
     `new` the new findings
     """
@@ -260,8 +269,7 @@ def write_findings(file: Path, new: list[Finding]) -> None:
                 "publish_status": violation.publish_status,
             }
         )
-    file.parent.mkdir(parents=True, exist_ok=True)
-    file.write_text(json.dumps(rows))
+    write_rows(file, rows)
 
 
 def main(root: Path = _REPO_ROOT) -> int:
