@@ -37,7 +37,6 @@ import {toArray} from 'sentry/utils/array/toArray';
 import {defined} from 'sentry/utils/defined';
 import {getShortEventId} from 'sentry/utils/events';
 import {formatRate} from 'sentry/utils/formatters';
-import {getDynamicText} from 'sentry/utils/getDynamicText';
 import {formatApdex} from 'sentry/utils/number/formatApdex';
 import {formatNumber} from 'sentry/utils/number/formatNumber';
 import {formatPercentage} from 'sentry/utils/number/formatPercentage';
@@ -211,24 +210,19 @@ export const FIELD_FORMATTERS: FieldFormatters = {
   date: {
     renderFunc: (field, data, baggage) => (
       <Container>
-        {data[field]
-          ? getDynamicText({
-              value: (
-                <FieldDateTime
-                  date={data[field]}
-                  year="always"
-                  precision="second"
-                  showTimezone
-                  timezone={
-                    decodeScalar(baggage?.location?.query?.utc) === 'true'
-                      ? 'UTC'
-                      : undefined
-                  }
-                />
-              ),
-              fixed: 'timestamp',
-            })
-          : emptyValue}
+        {data[field] ? (
+          <FieldDateTime
+            date={data[field]}
+            year="always"
+            precision="second"
+            showTimezone
+            timezone={
+              decodeScalar(baggage?.location?.query?.utc) === 'true' ? 'UTC' : undefined
+            }
+          />
+        ) : (
+          emptyValue
+        )}
       </Container>
     ),
   },
@@ -871,30 +865,20 @@ const SPECIAL_FIELDS: Record<string, SpecialField> = {
   'timestamp.to_hour': {
     renderFunc: data => (
       <Container>
-        {getDynamicText({
-          value: (
-            <FieldDateTime date={data['timestamp.to_hour']} year="always" showTimezone />
-          ),
-          fixed: 'timestamp.to_hour',
-        })}
+        <FieldDateTime date={data['timestamp.to_hour']} year="always" showTimezone />
       </Container>
     ),
   },
   'timestamp.to_day': {
     renderFunc: data => (
       <Container>
-        {getDynamicText({
-          value: (
-            <FieldDateTime
-              date={data['timestamp.to_day']}
-              showTimezone={false}
-              year="always"
-              mode="date"
-              timezone="UTC"
-            />
-          ),
-          fixed: 'timestamp.to_day',
-        })}
+        <FieldDateTime
+          date={data['timestamp.to_day']}
+          showTimezone={false}
+          year="always"
+          mode="date"
+          timezone="UTC"
+        />
       </Container>
     ),
   },
