@@ -314,6 +314,37 @@ describe('WidgetCardChart', () => {
       expect(screen.getByText('—')).toBeInTheDocument();
     });
 
+    it('renders a placeholder when a score measurement has a null value', () => {
+      const widget = WidgetFixture({
+        displayType: DisplayType.BIG_NUMBER,
+        queries: [
+          WidgetQueryFixture({
+            columns: [],
+            aggregates: ['p75(measurements.score.lcp)'],
+            fields: ['p75(measurements.score.lcp)'],
+          }),
+        ],
+      });
+
+      render(
+        <WidgetCardChart
+          widget={widget}
+          tableResults={[
+            {
+              title: '',
+              data: [{id: '1', 'p75(measurements.score.lcp)': null}],
+              meta: {fields: {'p75(measurements.score.lcp)': 'number'}},
+            },
+          ]}
+          loading={false}
+          selection={PageFiltersFixture()}
+        />,
+        {organization}
+      );
+
+      expect(screen.getByText('—')).toBeInTheDocument();
+    });
+
     it('renders a placeholder when a non-numeric field has no value', () => {
       const widget = WidgetFixture({
         displayType: DisplayType.BIG_NUMBER,

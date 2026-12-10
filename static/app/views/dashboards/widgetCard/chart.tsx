@@ -335,7 +335,7 @@ function TableComponent({
 }
 
 const SCORE_AGGREGATE_PATTERN =
-  /\b(apdex|performance_score|opportunity_score|user_misery)\(/;
+  /\b(apdex|performance_score|opportunity_score|user_misery)\(|\bmeasurements\.score\./;
 
 function BigNumberComponent({
   loading,
