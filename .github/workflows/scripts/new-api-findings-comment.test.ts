@@ -514,6 +514,13 @@ describe('syncNewApiFindingsComment', () => {
     assert.equal(calls.update[0]!.comment_id, 98);
   });
 
+  it('rejects a tool it has no section for', async () => {
+    await assert.rejects(
+      run(writeFindings([FINDING]), {comments: [marked], tool: 'flake9' as Tool}),
+      /Unknown tool "flake9"/
+    );
+  });
+
   it("says the check couldn't run when it failed", async () => {
     const calls = await run(writeFindings([FINDING]), {
       comments: [marked],

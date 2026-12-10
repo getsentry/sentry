@@ -387,6 +387,11 @@ export async function syncNewApiFindingsComment({
   checkFailed,
   pingsEnabled = JUNIOR_PINGS_ENABLED,
 }: SyncArgs): Promise<void> {
+  // the shared workflow passes tool as a plain string, so a typo would write a section no run
+  // reads back
+  if (!TOOLS.includes(tool)) {
+    throw new Error(`Unknown tool "${tool}", expected one of: ${TOOLS.join(', ')}`);
+  }
   const {owner, repo} = context.repo;
   const pr = context.payload.pull_request;
 
