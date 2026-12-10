@@ -7,12 +7,11 @@ import {
   hasFlamegraphData,
   StacktraceFlamegraph,
 } from 'sentry/components/events/interfaces/crashContent/stackTrace/flamegraph';
+import {FoldSection} from 'sentry/components/foldSection/foldSection';
+import {SectionKey} from 'sentry/components/foldSection/sectionKey';
 import {t} from 'sentry/locale';
 import type {Event, Frame} from 'sentry/types/event';
 import {EntryType} from 'sentry/types/event';
-
-import {SectionKey} from './context';
-import {FoldSection} from './foldSection';
 
 export interface HangProfileData {
   exceptionValue: string;

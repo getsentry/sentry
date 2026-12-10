@@ -8,6 +8,7 @@ import {Flex} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
 import {IconCellSignal} from 'sentry/components/badge/iconCellSignal';
+import {FoldSection} from 'sentry/components/foldSection/foldSection';
 import {LoadingError} from 'sentry/components/loadingError';
 import {Placeholder} from 'sentry/components/placeholder';
 import {Timeline} from 'sentry/components/timeline';
@@ -15,7 +16,6 @@ import {t} from 'sentry/locale';
 import type {GroupOpenPeriod} from 'sentry/types/group';
 import {unreachable} from 'sentry/utils/unreachable';
 import {useEventOpenPeriod} from 'sentry/views/detectors/hooks/useOpenPeriods';
-import {FoldSection} from 'sentry/views/issueDetails/foldSection';
 
 type OpenPeriodTimelineSectionProps = {eventId: string; groupId: string};
 

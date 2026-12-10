@@ -10,6 +10,7 @@ import {InfoText} from '@sentry/scraps/info';
 import {Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
+import {FoldSection} from 'sentry/components/foldSection/foldSection';
 import {Placeholder} from 'sentry/components/placeholder';
 import {Timeline, type TimelineItemProps} from 'sentry/components/timeline';
 import {t} from 'sentry/locale';
@@ -23,7 +24,6 @@ import {
   type TraceItemResponseAttribute,
   type TraceItemResponseLink,
 } from 'sentry/views/explore/hooks/useTraceItemDetails';
-import {FoldSection} from 'sentry/views/issueDetails/foldSection';
 import {getSpanLinkType} from 'sentry/views/performance/traceDetails/getSpanLinkType';
 import {TraceDrawerComponents} from 'sentry/views/performance/traceDetails/traceDrawer/details/styles';
 import type {TraceTree} from 'sentry/views/performance/traceDetails/traceModels/traceTree';

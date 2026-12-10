@@ -1,3 +1,5 @@
+import {FoldSection} from 'sentry/components/foldSection/foldSection';
+import {SectionKey} from 'sentry/components/foldSection/sectionKey';
 import {FrameContent} from 'sentry/components/stackTrace/frame/frameContent';
 import {StackTraceViewStateProvider} from 'sentry/components/stackTrace/stackTraceContext';
 import {StackTraceFrames} from 'sentry/components/stackTrace/stackTraceFrames';
@@ -5,8 +7,6 @@ import {StackTraceProvider} from 'sentry/components/stackTrace/stackTraceProvide
 import {t} from 'sentry/locale';
 import type {Event, Frame} from 'sentry/types/event';
 import {EntryType} from 'sentry/types/event';
-import {SectionKey} from 'sentry/views/issueDetails/context';
-import {FoldSection} from 'sentry/views/issueDetails/foldSection';
 
 type Props = {data: Frame; event: Event};
 

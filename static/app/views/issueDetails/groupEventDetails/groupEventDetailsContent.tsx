@@ -35,6 +35,8 @@ import {isAndroidAnrMechanism} from 'sentry/components/events/interfaces/utils';
 import {EventPackageData} from 'sentry/components/events/packageData';
 import {EventRRWebIntegration} from 'sentry/components/events/rrwebIntegration';
 import {EventUserFeedback} from 'sentry/components/events/userFeedback';
+import {FoldSection} from 'sentry/components/foldSection/foldSection';
+import {SectionKey} from 'sentry/components/foldSection/sectionKey';
 import {LazyLoad} from 'sentry/components/lazyLoad';
 import {t} from 'sentry/locale';
 import type {Entry, EntryMap, Event, EventTransaction} from 'sentry/types/event';
@@ -50,8 +52,6 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {useInvestigationsEnabled} from 'sentry/views/investigations/utils';
 import {LowValueSpanProblemSection} from 'sentry/views/issueDetails/configurationIssues/lowValueSpanIssues/lowValueSpanProblemSection';
 import {LowValueSpanTroubleshootingSection} from 'sentry/views/issueDetails/configurationIssues/lowValueSpanIssues/lowValueSpanTroubleshootingSection';
-import {SectionKey} from 'sentry/views/issueDetails/context';
-import {FoldSection} from 'sentry/views/issueDetails/foldSection';
 import {useCopyIssueDetails} from 'sentry/views/issueDetails/hooks/useCopyIssueDetails';
 import {
   MetricKitHangFlamegraphBanner,

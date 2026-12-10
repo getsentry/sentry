@@ -2,12 +2,12 @@ import {Tag} from '@sentry/scraps/badge';
 
 import {analyzeFrameForRootCause} from 'sentry/components/events/interfaces/analyzeFrames';
 import {isAndroidAnrMechanism} from 'sentry/components/events/interfaces/utils';
+import {SectionKey} from 'sentry/components/foldSection/sectionKey';
 import {
   useStackTraceContext,
   useStackTraceFrameContext,
 } from 'sentry/components/stackTrace/stackTraceContext';
 import {t} from 'sentry/locale';
-import {SectionKey} from 'sentry/views/issueDetails/context';
 
 export function AnrFrameAction() {
   const {thread, lockAddress} = useStackTraceContext();

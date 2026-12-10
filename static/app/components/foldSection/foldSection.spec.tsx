@@ -8,29 +8,25 @@ import {Button} from '@sentry/scraps/button';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {localStorageWrapper} from 'sentry/utils/localStorage';
 
-import {SectionKey, useIssueDetails} from './context';
 import {FoldSection, getFoldSectionKey} from './foldSection';
+import {useFoldSectionContext} from './sectionContext';
+import {SectionKey} from './sectionKey';
 
 // Mock dependencies
-jest.mock('sentry/views/issueDetails/context');
+jest.mock('sentry/components/foldSection/sectionContext');
 jest.mock('sentry/utils/analytics', () => ({trackAnalytics: jest.fn()}));
 
 describe('FoldSection', () => {
-  const mockUseIssueDetails = {
+  const mockFoldSectionContext = {
     sectionData: {},
-    detectorDetails: {},
-    eventCount: 0,
-    eventNavigationHeight: 0,
-    isSidebarOpen: true,
     navScrollMargin: 64,
-    scrollContext: 'page' as const,
     dispatch: jest.fn(),
   };
 
   beforeEach(() => {
     jest.resetAllMocks();
     localStorageWrapper.clear();
-    jest.mocked(useIssueDetails).mockReturnValue(mockUseIssueDetails);
+    jest.mocked(useFoldSectionContext).mockReturnValue(mockFoldSectionContext);
   });
 
   describe('Basic rendering', () => {
@@ -398,7 +394,7 @@ describe('FoldSection', () => {
         {organization: OrganizationFixture()}
       );
 
-      expect(mockUseIssueDetails.dispatch).toHaveBeenCalledWith({
+      expect(mockFoldSectionContext.dispatch).toHaveBeenCalledWith({
         type: 'UPDATE_EVENT_SECTION',
         key: 'highlights',
         config: {initialCollapse: true},
@@ -407,9 +403,9 @@ describe('FoldSection', () => {
 
     it('does not update context if section already exists', () => {
       jest
-        .mocked(useIssueDetails)
+        .mocked(useFoldSectionContext)
         .mockReturnValue({
-          ...mockUseIssueDetails,
+          ...mockFoldSectionContext,
           sectionData: {[SectionKey.HIGHLIGHTS]: {key: SectionKey.HIGHLIGHTS}},
         });
 
@@ -420,7 +416,7 @@ describe('FoldSection', () => {
         {organization: OrganizationFixture()}
       );
 
-      expect(mockUseIssueDetails.dispatch).not.toHaveBeenCalled();
+      expect(mockFoldSectionContext.dispatch).not.toHaveBeenCalled();
     });
 
     it('uses correct initialCollapse value when preventCollapse is true', () => {
@@ -436,7 +432,7 @@ describe('FoldSection', () => {
         {organization: OrganizationFixture()}
       );
 
-      expect(mockUseIssueDetails.dispatch).toHaveBeenCalledWith({
+      expect(mockFoldSectionContext.dispatch).toHaveBeenCalledWith({
         type: 'UPDATE_EVENT_SECTION',
         key: 'highlights',
         config: {initialCollapse: false}, // Should override initialCollapse when preventCollapse is true

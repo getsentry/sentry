@@ -9,6 +9,8 @@ import {RevealOnHover} from '@sentry/scraps/revealOnHover';
 import {Text} from '@sentry/scraps/text';
 
 import {useActionableItemsWithProguardErrors} from 'sentry/components/events/interfaces/crashContent/exception/useActionableItems';
+import {getFoldSectionKey} from 'sentry/components/foldSection/foldSection';
+import {SectionKey} from 'sentry/components/foldSection/sectionKey';
 import {TimeSince} from 'sentry/components/timeSince';
 import {t} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
@@ -24,10 +26,8 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {useSyncedLocalStorageState} from 'sentry/utils/useSyncedLocalStorageState';
 
 import {IssueDetailsJumpTo} from './eventNavigation/issueDetailsJumpTo';
-import {SectionKey} from './context';
 import {Divider} from './divider';
 import {EventCreatedTooltip} from './eventCreatedTooltip';
-import {getFoldSectionKey} from './foldSection';
 
 type EventNavigationProps = {
   event: Event;

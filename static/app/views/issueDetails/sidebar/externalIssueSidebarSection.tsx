@@ -1,10 +1,10 @@
 import {Heading} from '@sentry/scraps/text';
 
+import {SidebarFoldSection} from 'sentry/components/foldSection/foldSection';
+import {SectionKey} from 'sentry/components/foldSection/sectionKey';
 import {t} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
 import type {Group} from 'sentry/types/group';
-import {SectionKey} from 'sentry/views/issueDetails/context';
-import {SidebarFoldSection} from 'sentry/views/issueDetails/foldSection';
 
 import {
   ExternalIssueListContent,

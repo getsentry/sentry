@@ -10,6 +10,8 @@ import {Text} from '@sentry/scraps/text';
 import {CopyAsDropdown} from 'sentry/components/copyAsDropdown';
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
 import {getCurlCommand, getFullUrl} from 'sentry/components/events/interfaces/utils';
+import {FoldSection} from 'sentry/components/foldSection/foldSection';
+import {SectionKey} from 'sentry/components/foldSection/sectionKey';
 import {StructuredEventData} from 'sentry/components/structuredEventData';
 import {JsonEventData} from 'sentry/components/structuredEventData/jsonEventData';
 import {
@@ -23,8 +25,6 @@ import {EntryType} from 'sentry/types/event';
 import {defined} from 'sentry/utils/defined';
 import {isValidUrl} from 'sentry/utils/string/isValidUrl';
 import {copyToClipboard} from 'sentry/utils/useCopyToClipboard';
-import {SectionKey} from 'sentry/views/issueDetails/context';
-import {FoldSection} from 'sentry/views/issueDetails/foldSection';
 
 import {getTransformedData} from './getTransformedData';
 import {GraphQlRequestBody} from './graphQlRequestBody';

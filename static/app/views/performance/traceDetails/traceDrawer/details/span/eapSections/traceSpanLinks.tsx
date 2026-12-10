@@ -3,6 +3,8 @@ import countBy from 'lodash/countBy';
 
 import type {Theme} from '@sentry/scraps/theme';
 
+import {FoldSection} from 'sentry/components/foldSection/foldSection';
+import {SectionKey} from 'sentry/components/foldSection/sectionKey';
 import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import {
@@ -19,8 +21,6 @@ import {
   type TraceItemResponseAttribute,
   type TraceItemResponseLink,
 } from 'sentry/views/explore/hooks/useTraceItemDetails';
-import {SectionKey} from 'sentry/views/issueDetails/context';
-import {FoldSection} from 'sentry/views/issueDetails/foldSection';
 import {
   getSpanLinkType,
   isSpanLinkTypeAttribute,

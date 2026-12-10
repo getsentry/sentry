@@ -16,6 +16,8 @@ import {Grid, Stack} from '@sentry/scraps/layout';
 import {Table} from '@sentry/scraps/table';
 
 import {ISSUE_DETAILS_LAZY_RENDER_OBSERVER_OPTIONS} from 'sentry/components/events/issueDetailsLazyRender';
+import {FoldSection} from 'sentry/components/foldSection/foldSection';
+import {SectionKey} from 'sentry/components/foldSection/sectionKey';
 import {LazyRender} from 'sentry/components/lazyRender';
 import {t} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
@@ -39,8 +41,6 @@ import {LogsQueryParamsProvider} from 'sentry/views/explore/logs/logsQueryParams
 import {LogRowContent} from 'sentry/views/explore/logs/tables/logsTableRow';
 import {getLogBodySearchTerms} from 'sentry/views/explore/logs/utils';
 import {useQueryParamsSearch} from 'sentry/views/explore/queryParams/context';
-import {SectionKey} from 'sentry/views/issueDetails/context';
-import {FoldSection} from 'sentry/views/issueDetails/foldSection';
 
 import {OurlogsDrawer} from './ourlogsDrawer';
 import {useEventLogsUrl} from './useEventLogsUrl';

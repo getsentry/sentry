@@ -2,12 +2,12 @@ import {useMemo} from 'react';
 
 import {Stack} from '@sentry/scraps/layout';
 
+import {FoldSection} from 'sentry/components/foldSection/foldSection';
+import {SectionKey} from 'sentry/components/foldSection/sectionKey';
 import {t, tn} from 'sentry/locale';
 import type {EntryThreads, Event} from 'sentry/types/event';
 import type {Group} from 'sentry/types/group';
 import type {Project} from 'sentry/types/project';
-import {SectionKey} from 'sentry/views/issueDetails/context';
-import {FoldSection} from 'sentry/views/issueDetails/foldSection';
 
 import {IssueThreadStackTraceActions} from './actions';
 import {

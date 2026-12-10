@@ -6,6 +6,7 @@ import emptyStateImg from 'sentry-images/spot/profiling-empty-state.svg';
 import {LinkButton} from '@sentry/scraps/button';
 import {Flex} from '@sentry/scraps/layout';
 
+import {SectionDivider, FoldSection} from 'sentry/components/foldSection/foldSection';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {Panel} from 'sentry/components/panels/panel';
 import {PanelBody} from 'sentry/components/panels/panelBody';
@@ -29,7 +30,6 @@ import {Rect} from 'sentry/utils/profiling/speedscope';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProfileGroup} from 'sentry/views/explore/profiling/profileGroupProvider';
 import {useProfiles} from 'sentry/views/explore/profiling/profilesProvider';
-import {SectionDivider, FoldSection} from 'sentry/views/issueDetails/foldSection';
 import type {NoInstrumentationNode} from 'sentry/views/performance/traceDetails/traceModels/traceTreeNode/noInstrumentationNode';
 
 interface SpanProfileProps {

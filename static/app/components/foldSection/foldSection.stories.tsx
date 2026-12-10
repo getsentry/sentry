@@ -8,15 +8,15 @@ import {CodeBlock} from '@sentry/scraps/codeBlock';
 
 import * as Storybook from 'sentry/stories';
 
-import {SectionKey} from './context';
 import {FoldSection} from './foldSection';
+import {SectionKey} from './sectionKey';
 
 export default Storybook.story('FoldSection', story => {
   story('Usage', () => (
     <Fragment>
       <CodeBlock language="jsx">
-        {`import {SectionKey} from 'sentry/views/issueDetails/context';
-import {FoldSection} from 'sentry/views/issueDetails/foldSection';
+        {`import {SectionKey} from 'sentry/components/foldSection/sectionKey';
+import {FoldSection} from 'sentry/components/foldSection/foldSection';
 
 <FoldSection title="My Section" sectionKey={SectionKey.MY_SECTION}>
   <MySectionComponent />

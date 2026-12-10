@@ -1,10 +1,10 @@
 import {Stack} from '@sentry/scraps/layout';
 
 import ReplayClipPreview from 'sentry/components/events/eventReplay/replayClipPreview';
+import {FoldSection} from 'sentry/components/foldSection/foldSection';
 import {ReplayAccess} from 'sentry/components/replays/replayAccess';
 import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
-import {FoldSection} from 'sentry/views/issueDetails/foldSection';
 
 const REPLAY_CLIP_OFFSETS = {durationAfterMs: 5_000, durationBeforeMs: 5_000};
 

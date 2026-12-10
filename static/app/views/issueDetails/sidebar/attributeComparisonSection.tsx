@@ -6,6 +6,7 @@ import {LinkButton} from '@sentry/scraps/button';
 import {Grid, Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
+import {FoldSection} from 'sentry/components/foldSection/foldSection';
 import {Placeholder} from 'sentry/components/placeholder';
 import {t} from 'sentry/locale';
 import type {SnubaQuery} from 'sentry/types/workflowEngine/detectors';
@@ -19,7 +20,6 @@ import {useFilteredRankedAttributes} from 'sentry/views/explore/hooks/useFiltere
 import {Mode} from 'sentry/views/explore/queryParams/mode';
 import {getExploreUrl} from 'sentry/views/explore/utils';
 import {ChartType} from 'sentry/views/insights/common/components/chart';
-import {FoldSection} from 'sentry/views/issueDetails/foldSection';
 
 const BASELINE_DAYS = 7;
 const CHARTS_PER_PAGE = 9; // 3 rows × 3 columns max

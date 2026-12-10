@@ -9,6 +9,8 @@ import {SegmentedControl} from '@sentry/scraps/segmentedControl';
 
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
 import {isAndroidAnrMechanism} from 'sentry/components/events/interfaces/utils';
+import {FoldSection} from 'sentry/components/foldSection/foldSection';
+import {SectionKey} from 'sentry/components/foldSection/sectionKey';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {FlamegraphPreview} from 'sentry/components/profiling/flamegraph/flamegraphPreview';
 import {allPlatforms as platforms} from 'sentry/data/platforms';
@@ -30,9 +32,6 @@ import {
   ProfilesProvider,
   useProfiles,
 } from 'sentry/views/explore/profiling/profilesProvider';
-
-import {SectionKey} from './context';
-import {FoldSection} from './foldSection';
 
 export function ProfilePreviewSection({
   event,

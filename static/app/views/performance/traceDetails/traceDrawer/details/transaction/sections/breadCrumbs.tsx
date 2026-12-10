@@ -24,10 +24,10 @@ import {
   BREADCRUMB_SORT_OPTIONS,
   BreadcrumbSort,
 } from 'sentry/components/events/interfaces/breadcrumbs';
+import {FoldSection} from 'sentry/components/foldSection/foldSection';
 import {t} from 'sentry/locale';
 import type {RawCrumb} from 'sentry/types/breadcrumbs';
 import {useLocalStorageState} from 'sentry/utils/useLocalStorageState';
-import {FoldSection} from 'sentry/views/issueDetails/foldSection';
 
 const MAX_BREADCRUMBS_HEIGHT = 400;
 

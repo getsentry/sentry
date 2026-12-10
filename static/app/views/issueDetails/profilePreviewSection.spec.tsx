@@ -4,11 +4,11 @@ import {ProjectFixture} from 'sentry-fixture/project';
 
 import {render, screen} from 'sentry-test/reactTestingLibrary';
 
+import {getFoldSectionKey} from 'sentry/components/foldSection/foldSection';
+import {SectionKey} from 'sentry/components/foldSection/sectionKey';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
 import type {ProfileGroup} from 'sentry/utils/profiling/profile/importProfile';
 
-import {SectionKey} from './context';
-import {getFoldSectionKey} from './foldSection';
 import {ProfilePreviewSection} from './profilePreviewSection';
 
 const mockImportProfile = jest.fn();

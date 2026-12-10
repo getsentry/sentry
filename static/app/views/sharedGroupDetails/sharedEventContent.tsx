@@ -9,6 +9,8 @@ import {Request} from 'sentry/components/events/interfaces/request';
 import {Template} from 'sentry/components/events/interfaces/template';
 import {EventPackageData} from 'sentry/components/events/packageData';
 import {EventUserFeedback} from 'sentry/components/events/userFeedback';
+import {FoldSection} from 'sentry/components/foldSection/foldSection';
+import {SectionKey} from 'sentry/components/foldSection/sectionKey';
 import {IssueStackTrace} from 'sentry/components/stackTrace/issueStackTrace';
 import {IssueThreadStackTrace} from 'sentry/components/stackTrace/issueThreadStackTrace';
 import {t} from 'sentry/locale';
@@ -17,8 +19,6 @@ import {EntryType} from 'sentry/types/event';
 import type {Group} from 'sentry/types/group';
 import type {SharedViewOrganization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
-import {SectionKey} from 'sentry/views/issueDetails/context';
-import {FoldSection} from 'sentry/views/issueDetails/foldSection';
 
 interface Props {
   event: Event | undefined;

@@ -4,6 +4,7 @@ import {Flex, Stack} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 import {Heading, Text} from '@sentry/scraps/text';
 
+import {SectionDivider} from 'sentry/components/foldSection/foldSection';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {TimeSince} from 'sentry/components/timeSince';
@@ -12,7 +13,6 @@ import {t, tn} from 'sentry/locale';
 import type {Project} from 'sentry/types/project';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {SectionDivider} from 'sentry/views/issueDetails/foldSection';
 
 import {useAffectedReleases} from './queries/useAffectedReleases';
 import {useImpactedEventsCount} from './queries/useImpactedEventsCount';

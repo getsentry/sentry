@@ -9,6 +9,8 @@ import {ExternalLink} from '@sentry/scraps/link';
 
 import {CodeModeDetails} from 'sentry/components/ai/toolDetails/codeModeDetails';
 import {ClippedBox} from 'sentry/components/clippedBox';
+import {FoldSection} from 'sentry/components/foldSection/foldSection';
+import {SectionKey} from 'sentry/components/foldSection/sectionKey';
 import {t, tct} from 'sentry/locale';
 import type {EventTransaction} from 'sentry/types/event';
 import {isRecord} from 'sentry/utils/object/isRecord';
@@ -24,8 +26,6 @@ import {
   getCodeModeInput,
   isCodeModeNode,
 } from 'sentry/views/insights/pages/agents/utils/codeMode';
-import {SectionKey} from 'sentry/views/issueDetails/context';
-import {FoldSection} from 'sentry/views/issueDetails/foldSection';
 import {TraceDrawerComponents} from 'sentry/views/performance/traceDetails/traceDrawer/details/styles';
 import type {EapSpanNode} from 'sentry/views/performance/traceDetails/traceModels/traceTreeNode/eapSpanNode';
 

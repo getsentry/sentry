@@ -13,8 +13,8 @@ import {localStorageWrapper} from 'sentry/utils/localStorage';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useSyncedLocalStorageState} from 'sentry/utils/useSyncedLocalStorageState';
 
-import type {FoldSectionKey} from './context';
-import {useIssueDetails} from './context';
+import {useFoldSectionContext} from './sectionContext';
+import type {FoldSectionKey} from './sectionKey';
 
 export function getFoldSectionKey(key: FoldSectionKey) {
   // Original key had a typo, this will migrate existing keys to the correct key
@@ -85,10 +85,10 @@ function useOptionalLocalStorageState(
 function useScrollToSection(
   sectionKey: FoldSectionKey,
   expanded: boolean,
-  setIsCollapsed: (value: boolean) => void
+  setIsCollapsed: (value: boolean) => void,
+  navScrollMargin: number
 ): React.RefCallback<HTMLDivElement | null> {
   const hasAttemptedScroll = useRef(false);
-  const {navScrollMargin} = useIssueDetails();
 
   const scrollToSection = useCallback(
     (element: HTMLDivElement | null) => {
@@ -133,7 +133,7 @@ export function FoldSection({
   dataTestId,
 }: FoldSectionProps) {
   const organization = useOrganization();
-  const {sectionData, navScrollMargin, dispatch} = useIssueDetails();
+  const {sectionData, navScrollMargin, dispatch} = useFoldSectionContext();
 
   const [isCollapsed, setIsCollapsed] = useOptionalLocalStorageState(
     sectionKey,
@@ -142,7 +142,12 @@ export function FoldSection({
   );
 
   const expanded = !isCollapsed;
-  const scrollToSection = useScrollToSection(sectionKey, expanded, setIsCollapsed);
+  const scrollToSection = useScrollToSection(
+    sectionKey,
+    expanded,
+    setIsCollapsed,
+    navScrollMargin
+  );
 
   // If the section is prevented from collapsing, we need to update the local storage state and open
   useLayoutEffect(() => {

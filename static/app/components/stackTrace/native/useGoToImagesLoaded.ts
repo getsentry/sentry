@@ -1,11 +1,12 @@
 import {useCallback} from 'react';
 
 import {useOptionalDebugMetaSearch} from 'sentry/components/events/interfaces/debugMeta/debugMetaSearchContext';
+import {getFoldSectionKey} from 'sentry/components/foldSection/foldSection';
+import {useFoldSectionContext} from 'sentry/components/foldSection/sectionContext';
+import {SectionKey} from 'sentry/components/foldSection/sectionKey';
 import type {Image} from 'sentry/types/debugImage';
 import type {Frame} from 'sentry/types/event';
 import {useSyncedLocalStorageState} from 'sentry/utils/useSyncedLocalStorageState';
-import {SectionKey, useIssueDetails} from 'sentry/views/issueDetails/context';
-import {getFoldSectionKey} from 'sentry/views/issueDetails/foldSection';
 
 /**
  * Images Loaded search term for a frame's address, scoped to its debug image
@@ -30,7 +31,7 @@ export function getImagesLoadedSearchTerm(frame: Frame, image: Image | null) {
  */
 export function useGoToImagesLoaded(isHoverPreviewed: boolean) {
   const setSearchTerm = useOptionalDebugMetaSearch()?.setSearchTerm;
-  const {sectionData} = useIssueDetails();
+  const {sectionData} = useFoldSectionContext();
   const debugSectionConfig = sectionData[SectionKey.DEBUGMETA];
   const [_isCollapsed, setIsCollapsed] = useSyncedLocalStorageState(
     getFoldSectionKey(SectionKey.DEBUGMETA),

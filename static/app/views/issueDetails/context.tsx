@@ -8,110 +8,15 @@ import {
   type Reducer,
 } from 'react';
 
+import {
+  FoldSectionContext,
+  type FoldSectionAction,
+  type FoldSectionState,
+  type SectionConfig,
+} from 'sentry/components/foldSection/sectionContext';
+import type {FoldSectionKey} from 'sentry/components/foldSection/sectionKey';
+
 import type {DetectorDetails} from './sidebar/detectorDetails';
-
-export const enum SectionKey {
-  /**
-   * Trace timeline or linked error
-   */
-  TRACE = 'trace',
-
-  USER_FEEDBACK = 'user-feedback',
-  SEER = 'seer',
-  EXTERNAL_ISSUES = 'external-issues',
-  PEOPLE = 'people',
-  ACTIVITY = 'activity',
-
-  UPTIME = 'uptime', // Only Uptime issues
-  ASSERTIONS = 'assertions', // Only Uptime issues
-  DOWNTIME = 'downtime',
-  CRON_TIMELINE = 'cron-timeline', // Only Cron issues
-  HIGHLIGHTS = 'highlights',
-  RESOURCES = 'resources', // Position controlled by flag
-
-  EXCEPTION = 'exception',
-  GPU_CRASH_REPORT = 'gpu-crash-report',
-  STACKTRACE = 'stacktrace',
-  CHAINED_EXCEPTION = 'chained-exception',
-  THREADS = 'threads',
-  SPANS = 'spans',
-  EVIDENCE = 'evidence',
-  MESSAGE = 'message',
-
-  SUSPECT_ROOT_CAUSE = 'suspect-root-cause',
-
-  SPAN_EVIDENCE = 'span-evidence',
-  HYDRATION_DIFF = 'hydration-diff',
-  REPLAY = 'replay',
-
-  CSP = 'csp',
-  TEMPLATE = 'template',
-
-  BREADCRUMBS = 'breadcrumbs',
-  LOGS = 'logs',
-  METRICS = 'metrics',
-  SPAN_ATTRIBUTES = 'span-attributes',
-  /**
-   * Also called images loaded
-   */
-  DEBUGMETA = 'debugmeta',
-  PROGUARD = 'proguard',
-  REQUEST = 'request',
-
-  TAGS = 'tags',
-  SCREENSHOT = 'screenshot',
-  FEATURE_FLAGS = 'feature-flags',
-
-  CONTEXTS = 'contexts',
-  EXTRA = 'extra',
-  PACKAGES = 'packages',
-  VIEW_HIERARCHY = 'view-hierarchy',
-  FLAMEGRAPH_ATTACHMENT = 'flamegraph-attachment',
-  ATTACHMENTS = 'attachments',
-  SDK = 'sdk',
-  GROUPING_INFO = 'grouping-info',
-  PROCESSING_ERROR = 'processing-error',
-  CONFIGURATION_PROBLEM = 'configuration-problem',
-  CONFIGURATION_TROUBLESHOOTING = 'configuration-troubleshooting',
-  RRWEB = 'rrweb', // Legacy integration prior to replays
-
-  MERGED_ISSUES = 'merged',
-  SIMILAR_ISSUES = 'similar',
-
-  REGRESSION_SUMMARY = 'regression-summary',
-  REGRESSION_BREAKPOINT_CHART = 'regression-breakpoint-chart',
-  REGRESSION_FLAMEGRAPH = 'regression-flamegraph',
-  REGRESSION_PROFILE_COMPARISON = 'regression-profile-comparison',
-  REGRESSION_EVENT_COMPARISON = 'regression-event-comparison',
-  REGRESSION_POTENTIAL_CAUSES = 'regression-potential-causes',
-  REGRESSION_AFFECTED_TRANSACTIONS = 'regression-affected-transactions',
-
-  AI_INPUT = 'ai-input',
-  AI_OUTPUT = 'ai-output',
-
-  MCP_INPUT = 'mcp-input',
-  MCP_OUTPUT = 'mcp-output',
-
-  SPAN_LINKS = 'span-links',
-
-  INSIGHT_DIFF = 'insight-diff',
-  XRAY_DIFF = 'xray-diff',
-
-  PROFILE_PREVIEW = 'profile-preview',
-  STACKTRACE_FLAMEGRAPH = 'stacktrace-flamegraph',
-}
-
-export type FoldSectionKey = SectionKey | string;
-
-/**
- * This can be extended to create shared state for each section.
- * For example, if we needed to know the number of context cards we're rendering,
- * the <ContextDataSection /> can update the config for other components to read from.
- */
-export interface SectionConfig {
-  key: FoldSectionKey;
-  initialCollapse?: boolean;
-}
 
 /**
  * Where issue details is scrolled. `page` scrolls with the page below the top
@@ -147,7 +52,7 @@ export function useIssueDetails() {
   return useContext(IssueDetailsContext);
 }
 
-interface IssueDetailsState {
+interface IssueDetailsState extends FoldSectionState {
   /**
    * Detector details for the current issue
    */
@@ -164,21 +69,7 @@ interface IssueDetailsState {
    * Controls whether the sidebar is open.
    */
   isSidebarOpen: boolean;
-  /**
-   * The margin to add to the 'Jump To' nav (accounts for the main app sidebar on small screen sizes).
-   */
-  navScrollMargin: number;
-  /**
-   * Controls the state of each section.
-   */
-  sectionData: Partial<Record<FoldSectionKey, SectionConfig>>;
 }
-
-type UpdateEventSectionAction = {
-  key: FoldSectionKey;
-  type: 'UPDATE_EVENT_SECTION';
-  config?: Partial<SectionConfig>;
-};
 
 type UpdateNavScrollMarginAction = {margin: number; type: 'UPDATE_NAV_SCROLL_MARGIN'};
 
@@ -196,16 +87,13 @@ type UpdateDetectorDetailsAction = {
   type: 'UPDATE_DETECTOR_DETAILS';
 };
 
-type RemoveEventSectionAction = {key: FoldSectionKey; type: 'REMOVE_EVENT_SECTION'};
-
 type IssueDetailsActions =
-  | UpdateEventSectionAction
+  | FoldSectionAction
   | UpdateNavScrollMarginAction
   | UpdateEventCountAction
   | UpdateEventNavigationHeightAction
   | UpdateSidebarAction
-  | UpdateDetectorDetailsAction
-  | RemoveEventSectionAction;
+  | UpdateDetectorDetailsAction;
 
 function updateEventSection(
   state: IssueDetailsState,
@@ -270,5 +158,9 @@ export function IssueDetailsContextProvider({
     [issueDetails, scrollContext, dispatch]
   );
 
-  return <IssueDetailsContext value={value}>{children}</IssueDetailsContext>;
+  return (
+    <IssueDetailsContext value={value}>
+      <FoldSectionContext value={value}>{children}</FoldSectionContext>
+    </IssueDetailsContext>
+  );
 }

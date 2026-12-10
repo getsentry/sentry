@@ -12,10 +12,11 @@ import {
   within,
 } from 'sentry-test/reactTestingLibrary';
 
+import {SectionKey} from 'sentry/components/foldSection/sectionKey';
 import {IssueCategory, IssueType} from 'sentry/types/group';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {AutofixPanelProvider} from 'sentry/views/issueDetails/autofix/context';
-import {SectionKey, useIssueDetails} from 'sentry/views/issueDetails/context';
+import {useIssueDetails} from 'sentry/views/issueDetails/context';
 import {GroupDataContextProvider} from 'sentry/views/issueDetails/groupDataContext';
 import {Tab, TabPaths} from 'sentry/views/issueDetails/types';
 

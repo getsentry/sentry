@@ -6,10 +6,10 @@ import {
   type SpanProfileDetailsMetadata,
   type SpanProfileDetailsProps,
 } from 'sentry/components/events/interfaces/spans/spanProfileDetails';
+import {FoldSection} from 'sentry/components/foldSection/foldSection';
 import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import {defined} from 'sentry/utils/defined';
-import {FoldSection} from 'sentry/views/issueDetails/foldSection';
 
 export function ProfileDetails({
   organization,

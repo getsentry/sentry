@@ -4,16 +4,14 @@ import styled from '@emotion/styled';
 
 import {LinkButton} from '@sentry/scraps/button';
 
+import {getFoldSectionKey} from 'sentry/components/foldSection/foldSection';
+import type {SectionConfig} from 'sentry/components/foldSection/sectionContext';
+import {SectionKey} from 'sentry/components/foldSection/sectionKey';
 import {ScrollCarousel} from 'sentry/components/scrollCarousel';
 import {t} from 'sentry/locale';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useSyncedLocalStorageState} from 'sentry/utils/useSyncedLocalStorageState';
-import {
-  SectionKey,
-  useIssueDetails,
-  type SectionConfig,
-} from 'sentry/views/issueDetails/context';
-import {getFoldSectionKey} from 'sentry/views/issueDetails/foldSection';
+import {useIssueDetails} from 'sentry/views/issueDetails/context';
 
 const sectionLabels: Partial<Record<SectionKey, string>> = {
   [SectionKey.HIGHLIGHTS]: t('Highlights'),

@@ -8,6 +8,7 @@ import {
   getSourceMapsDocLinks,
   projectPlatformToDocsMap,
 } from 'sentry/components/events/interfaces/sourceMapsDebuggerModal';
+import {SectionDivider} from 'sentry/components/foldSection/foldSection';
 import {t} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
 import type {Group} from 'sentry/types/group';
@@ -15,7 +16,6 @@ import type {Project} from 'sentry/types/project';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {StickyEventNav} from 'sentry/views/issueDetails/eventDetails';
-import {SectionDivider} from 'sentry/views/issueDetails/foldSection';
 import {useCopyIssueDetails} from 'sentry/views/issueDetails/hooks/useCopyIssueDetails';
 
 import {DiagnosisSection, type DiagnosisState} from './diagnosisSection';

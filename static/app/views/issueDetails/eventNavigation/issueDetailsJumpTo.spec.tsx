@@ -8,8 +8,9 @@ import {
   within,
 } from 'sentry-test/reactTestingLibrary';
 
-import {IssueDetailsContextProvider, SectionKey} from 'sentry/views/issueDetails/context';
-import {FoldSection} from 'sentry/views/issueDetails/foldSection';
+import {FoldSection} from 'sentry/components/foldSection/foldSection';
+import {SectionKey} from 'sentry/components/foldSection/sectionKey';
+import {IssueDetailsContextProvider} from 'sentry/views/issueDetails/context';
 
 import {IssueDetailsJumpTo} from './issueDetailsJumpTo';
 

@@ -6,6 +6,8 @@ import {InfoTip} from '@sentry/scraps/info';
 import {Flex} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 
+import {FoldSection} from 'sentry/components/foldSection/foldSection';
+import {SectionKey} from 'sentry/components/foldSection/sectionKey';
 import {
   KeyValueTableCard,
   KeyValueTableCardGrid,
@@ -13,8 +15,6 @@ import {
 import {t, tct} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
 import type {Project} from 'sentry/types/project';
-import {SectionKey} from 'sentry/views/issueDetails/context';
-import {FoldSection} from 'sentry/views/issueDetails/foldSection';
 
 import type {ErrorMessage} from './interfaces/crashContent/exception/actionableItems';
 import {useActionableItemsWithProguardErrors} from './interfaces/crashContent/exception/useActionableItems';

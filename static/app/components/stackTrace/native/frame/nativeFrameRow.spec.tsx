@@ -13,6 +13,9 @@ import {
   useDebugMetaSearch,
 } from 'sentry/components/events/interfaces/debugMeta/debugMetaSearchContext';
 import {SymbolicatorStatus} from 'sentry/components/events/interfaces/types';
+import {getFoldSectionKey} from 'sentry/components/foldSection/foldSection';
+import {FoldSectionContext} from 'sentry/components/foldSection/sectionContext';
+import {SectionKey} from 'sentry/components/foldSection/sectionKey';
 import {
   DISPLAY_OPTION,
   StackTraceDisplayOptionsProvider,
@@ -24,8 +27,6 @@ import {ImageStatus} from 'sentry/types/debugImage';
 import {EntryType, type Event, type Frame} from 'sentry/types/event';
 import type {StacktraceType} from 'sentry/types/stacktrace';
 import {localStorageWrapper} from 'sentry/utils/localStorage';
-import {IssueDetailsContext, SectionKey} from 'sentry/views/issueDetails/context';
-import {getFoldSectionKey} from 'sentry/views/issueDetails/foldSection';
 
 function makeFrame(overrides: Partial<Frame>): Frame {
   return {
@@ -129,15 +130,10 @@ function DebugMetaSearchProbe() {
 
 function renderFramesWithDebugMeta(stacktrace: StacktraceType, event: Event) {
   return render(
-    <IssueDetailsContext
+    <FoldSectionContext
       value={{
-        detectorDetails: {},
         dispatch: jest.fn(),
-        eventCount: 0,
-        eventNavigationHeight: 0,
-        isSidebarOpen: true,
         navScrollMargin: 0,
-        scrollContext: 'page',
         sectionData: {
           [SectionKey.DEBUGMETA]: {key: SectionKey.DEBUGMETA, initialCollapse: true},
         },
@@ -152,7 +148,7 @@ function renderFramesWithDebugMeta(stacktrace: StacktraceType, event: Event) {
         <DebugMetaSearchProbe />
         <div id={SectionKey.DEBUGMETA} />
       </DebugMetaSearchProvider>
-    </IssueDetailsContext>
+    </FoldSectionContext>
   );
 }
 

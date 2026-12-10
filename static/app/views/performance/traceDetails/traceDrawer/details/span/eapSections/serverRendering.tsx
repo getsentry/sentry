@@ -8,13 +8,13 @@ import {Flex, Stack} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 import {Text} from '@sentry/scraps/text';
 
+import {FoldSection} from 'sentry/components/foldSection/foldSection';
 import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import type {
   TraceItemResponseAttribute,
   TraceItemResponseLink,
 } from 'sentry/views/explore/hooks/useTraceItemDetails';
-import {FoldSection} from 'sentry/views/issueDetails/foldSection';
 import {
   getPageServerRendering,
   type ServerRender,

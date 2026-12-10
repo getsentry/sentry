@@ -1,6 +1,8 @@
 import {Fragment} from 'react';
 
 import {ToolOutput} from 'sentry/components/ai/toolDetails/toolOutput';
+import {FoldSection} from 'sentry/components/foldSection/foldSection';
+import {SectionKey} from 'sentry/components/foldSection/sectionKey';
 import {t} from 'sentry/locale';
 import type {EventTransaction} from 'sentry/types/event';
 import {isRecord} from 'sentry/utils/object/isRecord';
@@ -14,8 +16,6 @@ import {
   LEGACY_TOOL_OUTPUT_ATTRIBUTE,
   TOOL_CALL_RESULT_ATTRIBUTE,
 } from 'sentry/views/insights/pages/agents/utils/toolOutput';
-import {SectionKey} from 'sentry/views/issueDetails/context';
-import {FoldSection} from 'sentry/views/issueDetails/foldSection';
 import {TraceDrawerComponents} from 'sentry/views/performance/traceDetails/traceDrawer/details/styles';
 import type {EapSpanNode} from 'sentry/views/performance/traceDetails/traceModels/traceTreeNode/eapSpanNode';
 

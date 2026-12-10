@@ -6,6 +6,7 @@ import {getDuration} from '@sentry/scraps/duration';
 import {Flex, type Responsive, useResponsivePropValue} from '@sentry/scraps/layout';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
+import {SectionDivider} from 'sentry/components/foldSection/foldSection';
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {MobileVital, type WebVital} from 'sentry/utils/fields';
@@ -23,7 +24,6 @@ import {
   scoreToStatus,
   STATUS_TEXT,
 } from 'sentry/views/insights/browser/webVitals/utils/scoreToStatus';
-import {SectionDivider} from 'sentry/views/issueDetails/foldSection';
 
 import type {TraceRootEventQueryResults} from './traceApi/useTraceRootEvent';
 import type {TraceTree} from './traceModels/traceTree';
