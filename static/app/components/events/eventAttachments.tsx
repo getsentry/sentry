@@ -92,10 +92,7 @@ function EventAttachmentsContent({
   );
   const crashFileStripped = event.metadata.stripped_crash;
   // Wait for the stored attachments so we know whether some or all of them were dropped
-  const attachmentsQuotaExceeded =
-    !isPending &&
-    organization.features.includes('attachments-quota-exceeded-notice') &&
-    hasAttachmentsQuotaExceeded(event);
+  const attachmentsQuotaExceeded = !isPending && hasAttachmentsQuotaExceeded(event);
 
   if (isError) {
     return (
