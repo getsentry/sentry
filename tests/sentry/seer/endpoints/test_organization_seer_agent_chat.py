@@ -454,9 +454,8 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
         assert response.status_code == 200
         assert mock_client_class.call_args.kwargs["enable_code_mode_tools"] == "off"
 
-    @with_feature("organizations:ask-seer-create-pr")
     @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
-    def test_create_pr_flag_enables_pr_tools(self, mock_client_class: MagicMock) -> None:
+    def test_coding_option_turns_on_pull_requests(self, mock_client_class: MagicMock) -> None:
         self.organization.update_option("sentry:enable_seer_coding", True)
         mock_client = MagicMock()
         mock_client.start_run.return_value = MagicMock(seer_run_state_id=456, uuid=uuid.uuid4())
@@ -559,9 +558,8 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
         assert response.status_code == 403
         mock_client_class.assert_not_called()
 
-    @with_feature("organizations:ask-seer-create-pr")
     @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
-    def test_create_pr_flag_respects_seer_coding_option(self, mock_client_class: MagicMock) -> None:
+    def test_pull_requests_need_the_coding_option(self, mock_client_class: MagicMock) -> None:
         self.organization.update_option("sentry:enable_seer_coding", False)
         mock_client = MagicMock()
         mock_client.start_run.return_value = MagicMock(seer_run_state_id=456, uuid=uuid.uuid4())
@@ -571,12 +569,10 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
 
         assert response.status_code == 200
         assert mock_client_class.call_args.kwargs["enable_coding"] is False
+        assert mock_client_class.call_args.kwargs["enable_write_pull_request"] is False
 
-    @with_feature("organizations:ask-seer-create-pr")
     @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
-    def test_create_pr_flag_enables_coding_when_option_unset(
-        self, mock_client_class: MagicMock
-    ) -> None:
+    def test_coding_defaults_on_when_option_unset(self, mock_client_class: MagicMock) -> None:
         mock_client = MagicMock()
         mock_client.start_run.return_value = MagicMock(seer_run_state_id=456, uuid=uuid.uuid4())
         mock_client_class.return_value = mock_client
@@ -585,6 +581,7 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
 
         assert response.status_code == 200
         assert mock_client_class.call_args.kwargs["enable_coding"] is True
+        assert mock_client_class.call_args.kwargs["enable_write_pull_request"] is True
 
     @patch("sentry.seer.endpoints.utils.sentry_sdk.metrics.count")
     @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
@@ -608,8 +605,8 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
             self.organization,
             ANY,
             is_interactive=True,
-            enable_coding=False,
-            enable_write_pull_request=False,
+            enable_coding=True,
+            enable_write_pull_request=True,
             enable_code_mode_tools="only",
             enable_investigation_tools=True,
             enable_inbox_tools=True,
@@ -776,20 +773,6 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
 
         assert response.status_code == 400
 
-    @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
-    def test_post_new_conversation_coding_requires_create_pr_flag(
-        self, mock_client_class: MagicMock
-    ) -> None:
-        self.organization.update_option("sentry:enable_seer_coding", True)
-        mock_client = MagicMock()
-        mock_client.start_run.return_value = MagicMock(seer_run_state_id=456)
-        mock_client_class.return_value = mock_client
-
-        response = self.client.post(self.url, {"query": "What is this error about?"}, format="json")
-
-        assert response.status_code == 200
-        assert mock_client_class.call_args.kwargs["enable_coding"] is False
-
     @patch("sentry.seer.endpoints.utils.sentry_sdk.metrics.count")
     @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
     def test_post_continue_conversation_calls_client(
@@ -820,8 +803,8 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
             self.organization,
             ANY,
             is_interactive=True,
-            enable_coding=False,
-            enable_write_pull_request=False,
+            enable_coding=True,
+            enable_write_pull_request=True,
             enable_code_mode_tools="only",
             enable_investigation_tools=True,
             enable_inbox_tools=True,
@@ -1270,7 +1253,7 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
         mock_client.continue_run.assert_not_called()
 
     @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
-    def test_post_continue_conversation_coding_requires_create_pr_flag(
+    def test_post_continue_conversation_sends_coding_option(
         self, mock_client_class: MagicMock
     ) -> None:
         run = self.create_seer_run(
@@ -1288,7 +1271,8 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
         )
 
         assert response.status_code == 200
-        assert mock_client_class.call_args.kwargs["enable_coding"] is False
+        assert mock_client_class.call_args.kwargs["enable_coding"] is True
+        assert mock_client_class.call_args.kwargs["enable_write_pull_request"] is True
 
     @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
     def test_get_run_allowed_with_dashboards_ai_generate_flag(

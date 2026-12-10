@@ -1694,33 +1694,28 @@ class TestSeerAgentOperatorCodeMode(TestCase):
         )
 
     @patch("sentry.seer.entrypoints.operator.SeerAgentClient")
-    def test_slack_create_pr_turns_on_pull_requests(self, mock_client_cls: MagicMock) -> None:
+    def test_slack_turns_on_pull_requests(self, mock_client_cls: MagicMock) -> None:
         self.organization.update_option("sentry:enable_seer_coding", True)
 
-        with self.feature("organizations:ask-seer-create-pr"):
-            self._trigger_slack(mock_client_cls)
+        self._trigger_slack(mock_client_cls)
 
         kwargs = mock_client_cls.call_args.kwargs
         assert kwargs["enable_coding"] is True
         assert kwargs["enable_write_pull_request"] is True
 
     @patch("sentry.seer.entrypoints.operator.SeerAgentClient")
-    def test_slack_create_pr_defaults_coding_on_when_option_unset(
-        self, mock_client_cls: MagicMock
-    ) -> None:
-        with self.feature("organizations:ask-seer-create-pr"):
-            self._trigger_slack(mock_client_cls)
+    def test_slack_defaults_coding_on_when_option_unset(self, mock_client_cls: MagicMock) -> None:
+        self._trigger_slack(mock_client_cls)
 
         kwargs = mock_client_cls.call_args.kwargs
         assert kwargs["enable_coding"] is True
         assert kwargs["enable_write_pull_request"] is True
 
     @patch("sentry.seer.entrypoints.operator.SeerAgentClient")
-    def test_slack_create_pr_needs_the_coding_option(self, mock_client_cls: MagicMock) -> None:
+    def test_slack_pull_requests_need_the_coding_option(self, mock_client_cls: MagicMock) -> None:
         self.organization.update_option("sentry:enable_seer_coding", False)
 
-        with self.feature("organizations:ask-seer-create-pr"):
-            self._trigger_slack(mock_client_cls)
+        self._trigger_slack(mock_client_cls)
 
         kwargs = mock_client_cls.call_args.kwargs
         assert kwargs["enable_coding"] is False

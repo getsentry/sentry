@@ -11,7 +11,6 @@ import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
 import {t} from 'sentry/locale';
-import {useOrganization} from 'sentry/utils/useOrganization';
 import type {RepoPRState, SeerExplorerRunId} from 'sentry/views/seerExplorer/types';
 
 import {PRLinksBar} from './prLinksBar';
@@ -48,7 +47,6 @@ interface InputSectionProps {
   disabledPlaceholder?: string;
   fileApprovalActions?: FileApprovalActions;
   interruptState?: 'can-interrupt' | 'requested' | 'completed' | 'disabled';
-  isSingleRun?: boolean;
   leadingToolbarItems?: React.ReactNode;
   questionActions?: QuestionActions;
   runId?: SeerExplorerRunId | null;
@@ -75,18 +73,11 @@ export function InputSection({
   fileApprovalActions,
   questionActions,
   runId,
-  isSingleRun,
   toolbarItems,
   leadingToolbarItems,
 }: InputSectionProps) {
-  const organization = useOrganization({allowNull: true});
-  // Autofix single runs and ask-seer-create-pr runs open PRs, so show links to them.
-  const agentCreatesPRs =
-    isSingleRun || organization?.features.includes('ask-seer-create-pr');
   // Keyed by run so collapse state resets when switching conversations.
-  const prLinksBar = agentCreatesPRs ? (
-    <PRLinksBar key={runId ?? undefined} repoPRStates={repoPRStates} />
-  ) : null;
+  const prLinksBar = <PRLinksBar key={runId ?? undefined} repoPRStates={repoPRStates} />;
 
   // Handle keyboard shortcuts for file approval
   useEffect(() => {

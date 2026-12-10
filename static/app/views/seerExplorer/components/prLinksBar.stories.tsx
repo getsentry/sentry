@@ -7,8 +7,6 @@ import {Text} from '@sentry/scraps/text';
 
 import * as Storybook from 'sentry/stories';
 import {safeParseQueryKey} from 'sentry/utils/api/apiQueryKey';
-import {OrganizationContext} from 'sentry/utils/organizationContext';
-import {useOrganization} from 'sentry/utils/useOrganization';
 import {
   SeerExplorerChatStateProvider,
   useSeerExplorerChatDispatch,
@@ -205,26 +203,18 @@ function SelectSimulatedRun() {
 }
 
 function SimulatedPanel() {
-  const organization = useOrganization();
   const [queryClient] = useState(() => new SimulatedRunQueryClient());
 
   return (
-    <OrganizationContext.Provider
-      value={{
-        ...organization,
-        features: [...organization.features, 'ask-seer-create-pr'],
-      }}
-    >
-      <QueryClientProvider client={queryClient}>
-        <SeerExplorerChatStateProvider>
-          <SelectSimulatedRun />
-          <PictureInPictureProvider>
-            <SeerExplorerSessionsProvider>
-              <SeerExplorerContent getPageReferrer={() => '/'} onClose={() => {}} />
-            </SeerExplorerSessionsProvider>
-          </PictureInPictureProvider>
-        </SeerExplorerChatStateProvider>
-      </QueryClientProvider>
-    </OrganizationContext.Provider>
+    <QueryClientProvider client={queryClient}>
+      <SeerExplorerChatStateProvider>
+        <SelectSimulatedRun />
+        <PictureInPictureProvider>
+          <SeerExplorerSessionsProvider>
+            <SeerExplorerContent getPageReferrer={() => '/'} onClose={() => {}} />
+          </SeerExplorerSessionsProvider>
+        </PictureInPictureProvider>
+      </SeerExplorerChatStateProvider>
+    </QueryClientProvider>
   );
 }

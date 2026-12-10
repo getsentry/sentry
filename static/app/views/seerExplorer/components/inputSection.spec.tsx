@@ -1,5 +1,4 @@
 import {createRef} from 'react';
-import {OrganizationFixture} from 'sentry-fixture/organization';
 import {ThemeFixture} from 'sentry-fixture/theme';
 
 import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
@@ -145,30 +144,16 @@ describe('InputSection', () => {
     expect(screen.queryByText('Toolbar item')).not.toBeInTheDocument();
   });
 
-  describe('with ask-seer-create-pr', () => {
-    const organization = OrganizationFixture({features: ['ask-seer-create-pr']});
-
-    it('shows the pull requests on a read-only conversation', () => {
-      render(<InputSection {...makeProps({enabled: false})} />, {organization});
-
-      expect(screen.getByTestId('seer-explorer-input')).toBeDisabled();
-      expect(screen.getByRole('button', {name: 'acme/web#482'})).toBeInTheDocument();
-    });
-  });
-
-  it('shows the pull requests on an Autofix single run without ask-seer-create-pr', () => {
-    render(<InputSection {...makeProps({isSingleRun: true})} />, {
-      organization: OrganizationFixture({features: []}),
-    });
+  it('shows the pull requests', () => {
+    render(<InputSection {...makeProps()} />);
 
     expect(screen.getByRole('button', {name: 'acme/web#482'})).toBeInTheDocument();
   });
 
-  it('hides the pull requests on other runs without ask-seer-create-pr', () => {
-    render(<InputSection {...makeProps()} />, {
-      organization: OrganizationFixture({features: []}),
-    });
+  it('shows the pull requests on a read-only conversation', () => {
+    render(<InputSection {...makeProps({enabled: false})} />);
 
-    expect(screen.queryByRole('button', {name: 'acme/web#482'})).not.toBeInTheDocument();
+    expect(screen.getByTestId('seer-explorer-input')).toBeDisabled();
+    expect(screen.getByRole('button', {name: 'acme/web#482'})).toBeInTheDocument();
   });
 });

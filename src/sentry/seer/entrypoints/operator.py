@@ -643,18 +643,15 @@ class SeerAgentOperator[CachePayloadT]:
 
             enable_code_mode_tools = "off"
             enable_investigation_tools = False
-            has_create_pr = False
+            enable_coding = False
             if category_key == "slack_thread":
                 enable_code_mode_tools = "only"
                 # Same as Ask Seer; the client still checks the investigations feature and open membership.
                 enable_investigation_tools = True
-                # Same gate as Ask Seer. Seer only exposes write_pull_request when coding is also on.
-                has_create_pr = features.has(
-                    "organizations:ask-seer-create-pr", organization, actor=user
+                # Same as Ask Seer: Seer codes and opens PRs only in chats that clone with git.
+                enable_coding = organization.get_option(
+                    "sentry:enable_seer_coding", ENABLE_SEER_CODING_DEFAULT
                 )
-            enable_coding = has_create_pr and organization.get_option(
-                "sentry:enable_seer_coding", ENABLE_SEER_CODING_DEFAULT
-            )
             # Token-billed organizations pay for the model, so with the rollout flag their new
             # conversations run on the model they set as default. A conversation on a retired model
             # moves to its successor even without the flag. Other organizations, and runs that

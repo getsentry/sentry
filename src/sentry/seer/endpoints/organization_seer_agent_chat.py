@@ -625,11 +625,8 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
                 model_selection = requested_model_selection
 
         try:
-            # Seer only exposes write_pull_request when coding is also on.
-            has_create_pr = features.has(
-                "organizations:ask-seer-create-pr", organization, actor=request.user
-            )
-            enable_coding = has_create_pr and organization.get_option(
+            # Seer codes and opens PRs only in chats that clone with git, behind its git-proxy flag.
+            enable_coding = organization.get_option(
                 "sentry:enable_seer_coding", ENABLE_SEER_CODING_DEFAULT
             )
 
@@ -641,7 +638,7 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
                 request.user,
                 is_interactive=True,
                 enable_coding=enable_coding,
-                enable_write_pull_request=has_create_pr,
+                enable_write_pull_request=enable_coding,
                 enable_code_mode_tools=enable_code_mode_tools,
                 enable_investigation_tools=True,
                 enable_inbox_tools=True,
