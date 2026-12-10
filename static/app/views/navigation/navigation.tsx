@@ -78,6 +78,7 @@ import {
 import {
   NavigationTour,
   NavigationTourElement,
+  type NavigationTourElementProps,
   useNavigationTour,
   useNavigationTourModal,
 } from './navigationTour';
@@ -298,18 +299,51 @@ export function SettingsPrimaryNavigationItems({
     {key: 'account', label: t('Account'), to: '/settings/account/'},
   ];
 
-  return items.map(({key, label, to}) => (
-    <PrimaryNavigation.ListItem key={to}>
+  return items.map(({key, label, to}) => {
+    const linkProps = {scope: key, label, to, isActive: key === activeScope};
+
+    // The tour's last step navigates to org settings, so it highlights the Org link.
+    return key === 'org' ? (
+      <NavigationTourElement
+        key={to}
+        id={NavigationTour.SETTINGS}
+        title={null}
+        description={null}
+      >
+        {tourProps => <SettingsScopeLink {...linkProps} tourProps={tourProps} />}
+      </NavigationTourElement>
+    ) : (
+      <SettingsScopeLink key={to} {...linkProps} />
+    );
+  });
+}
+
+function SettingsScopeLink({
+  scope,
+  label,
+  to,
+  isActive,
+  tourProps,
+}: {
+  isActive: boolean;
+  label: string;
+  scope: SettingsScope;
+  to: string;
+  tourProps?: Parameters<NavigationTourElementProps['children']>[0];
+}) {
+  return (
+    <PrimaryNavigation.ListItem>
       <PrimaryNavigation.Link
         to={to}
-        analyticsKey={`settings-${key}`}
+        analyticsKey={`settings-${scope}`}
         label={label}
-        aria-current={key === activeScope ? 'location' : undefined}
+        aria-current={isActive ? 'location' : undefined}
+        {...tourProps}
       >
-        {getSettingsScopeIcon(key)}
+        {getSettingsScopeIcon(scope)}
       </PrimaryNavigation.Link>
     </PrimaryNavigation.ListItem>
-  ));
+  );
 }
 
 interface PrimaryNavigationItemsProps {
