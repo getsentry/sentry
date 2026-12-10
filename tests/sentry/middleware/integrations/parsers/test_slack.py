@@ -21,6 +21,7 @@ from sentry.integrations.middleware.hybrid_cloud.parser import create_async_requ
 from sentry.integrations.models.organization_integration import OrganizationIntegration
 from sentry.integrations.slack.message_builder.routing import encode_action_id
 from sentry.integrations.slack.message_builder.types import SlackAction
+from sentry.integrations.slack.requests.event import SeerResolutionResult
 from sentry.integrations.slack.utils.auth import _encode_data
 from sentry.integrations.slack.views import SALT
 from sentry.middleware.integrations.parsers.slack import SlackRequestParser
@@ -376,6 +377,43 @@ class SlackRequestParserTest(TestCase):
 
             assert len(organizations) == 1
             assert organizations[0].id == other_organization.id
+
+    def _parse_command_organizations(self, text: str) -> set[int]:
+        data = urlencode({"text": text, "team_id": self.integration.external_id}).encode("utf-8")
+        request = self.factory.post(
+            reverse("sentry-integration-slack-commands"),
+            data=data,
+            content_type="application/x-www-form-urlencoded",
+        )
+        parser = SlackRequestParser(request, self.get_response)
+        parser.get_integration_from_request()
+        return {org.id for org in parser.get_organizations_from_integration(self.integration)}
+
+    def test_model_command_targets_seer_org(self) -> None:
+        other_organization = self.create_organization()
+        self.integration.add_organization(other_organization)
+
+        with patch(
+            "sentry.integrations.slack.requests.command.SlackCommandRequest.resolve_seer_organization",
+            return_value=SeerResolutionResult(
+                organization_id=other_organization.id, halt_reason=None
+            ),
+        ):
+            organization_ids = self._parse_command_organizations("model opus-5.5")
+
+        assert organization_ids == {other_organization.id}
+
+    def test_model_command_targets_all_orgs_when_resolution_fails(self) -> None:
+        other_organization = self.create_organization()
+        self.integration.add_organization(other_organization)
+
+        with patch(
+            "sentry.integrations.slack.requests.command.SlackCommandRequest.resolve_seer_organization",
+            side_effect=RuntimeError("cell unavailable"),
+        ):
+            organization_ids = self._parse_command_organizations("model")
+
+        assert organization_ids == {self.organization.id, other_organization.id}
 
     def test_targeting_irrelevant_org(self) -> None:
         # Install the integration on two organizations

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import abc
 import logging
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
 from rest_framework import status
@@ -116,6 +116,9 @@ class SlackDMEndpoint(Endpoint, abc.ABC):
         raise NotImplementedError
 
     def unset_default_org(self, slack_request: SlackDMRequest) -> Response:
+        raise NotImplementedError
+
+    def seer_chat_model(self, slack_request: SlackDMRequest, args: Sequence[str]) -> Response:
         raise NotImplementedError
 
 
@@ -256,6 +259,36 @@ class SlackCommandDispatcher(MessagingIntegrationCommandDispatcher[Response]):
         )
 
     @property
+    def SEER_CHAT_MODEL_HALT_MAPPINGS(self) -> dict[str, MessageCommandHaltReason]:
+        from sentry.integrations.slack.webhooks.command import (
+            LINK_USER_FIRST_MESSAGE,
+            SEER_MODEL_INVALID_PREFIX,
+            SEER_MODEL_NO_ORG_MESSAGE,
+            SEER_MODEL_UNAVAILABLE_PREFIX,
+        )
+
+        return {
+            LINK_USER_FIRST_MESSAGE: MessageCommandHaltReason.LINK_USER_FIRST,
+            SEER_MODEL_NO_ORG_MESSAGE: MessageCommandHaltReason.NO_SEER_ORG,
+            SEER_MODEL_UNAVAILABLE_PREFIX: MessageCommandHaltReason.MODEL_SELECTION_UNAVAILABLE,
+            SEER_MODEL_INVALID_PREFIX: MessageCommandHaltReason.INVALID_MODEL_SELECTION,
+        }
+
+    def seer_chat_model_handler(self, input: CommandInput) -> IntegrationResponse[Response]:
+        response = self.endpoint.seer_chat_model(self.request, input.arg_values)
+        for message, reason in self.SEER_CHAT_MODEL_HALT_MAPPINGS.items():
+            if message in str(response.data):
+                return IntegrationResponse(
+                    interaction_result=EventLifecycleOutcome.HALTED,
+                    response=response,
+                    outcome_reason=str(reason),
+                )
+        return IntegrationResponse(
+            interaction_result=EventLifecycleOutcome.SUCCESS,
+            response=response,
+        )
+
+    @property
     def command_handlers(
         self,
     ) -> Iterable[tuple[MessagingIntegrationCommand, CommandHandler[Response]]]:
@@ -266,3 +299,4 @@ class SlackCommandDispatcher(MessagingIntegrationCommandDispatcher[Response]):
         yield commands.UNLINK_TEAM, self.unlink_team_handler
         yield commands.SET_DEFAULT_ORG, self.set_default_org_handler
         yield commands.UNSET_DEFAULT_ORG, self.unset_default_org_handler
+        yield commands.SEER_CHAT_MODEL, self.seer_chat_model_handler
