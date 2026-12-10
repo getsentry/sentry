@@ -1,7 +1,6 @@
 import {Fragment} from 'react';
 import {css} from '@emotion/react';
 import styled from '@emotion/styled';
-import pick from 'lodash/pick';
 
 import {getDuration} from '@sentry/scraps/duration';
 
@@ -258,7 +257,11 @@ export function DetectorLink({detector, className, openInNewTab}: DetectorLinkPr
       : detector.name;
 
   // Preserve page filters when navigating to detector details
-  const query = pick(location.query, ['start', 'end', 'statsPeriod', 'environment']);
+  const query = Object.fromEntries(
+    ['start', 'end', 'statsPeriod', 'environment']
+      .filter(key => key in location.query)
+      .map(key => [key, location.query[key]])
+  );
 
   const detectorLink =
     detector.type === 'issue_stream'

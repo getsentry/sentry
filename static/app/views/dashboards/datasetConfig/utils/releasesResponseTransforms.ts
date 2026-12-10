@@ -1,5 +1,3 @@
-import omit from 'lodash/omit';
-
 import type {SessionApiResponse} from 'sentry/types/organization';
 import type {TableData} from 'sentry/utils/discover/discoverQuery';
 import type {DatasetConfig} from 'sentry/views/dashboards/datasetConfig/base';
@@ -31,7 +29,11 @@ export function transformSessionsResponseToTable(
     // derived status metrics through the Sessions API,
     // they are injected into the payload and need to be
     // stripped.
-    ...omit(mapDerivedMetricsToFields(group.totals), injectedFields),
+    ...Object.fromEntries(
+      Object.entries(mapDerivedMetricsToFields(group.totals)).filter(
+        ([key]) => !injectedFields.includes(key)
+      )
+    ),
     // if session.status is a groupby, some post processing
     // is needed to calculate the status derived metrics
     // from grouped results of `sum(session)` or `count_unique(user)`
@@ -39,9 +41,12 @@ export function transformSessionsResponseToTable(
   }));
 
   const singleRow = rows[0];
+  const singleRowFields = singleRow
+    ? Object.fromEntries(Object.entries(singleRow).filter(([key]) => key !== 'id'))
+    : undefined;
   const meta = {
-    ...changeObjectValuesToTypes(omit(singleRow, 'id')),
-    fields: changeObjectValuesToTypes(omit(singleRow, 'id')),
+    ...changeObjectValuesToTypes(singleRowFields),
+    fields: changeObjectValuesToTypes(singleRowFields),
   };
   return {meta, data: rows};
 }

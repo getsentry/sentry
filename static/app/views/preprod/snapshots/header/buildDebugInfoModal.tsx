@@ -1,6 +1,5 @@
 import {Fragment, useMemo} from 'react';
 import {css} from '@emotion/react';
-import pick from 'lodash/pick';
 
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {openModal} from '@sentry/scraps/modal';
@@ -23,7 +22,13 @@ const VISIBLE_FIELDS: Array<keyof SnapshotDetailsApiResponse> = [
 type Props = ModalRenderProps & {data: SnapshotDetailsApiResponse};
 
 function BuildDebugInfoModal({Header, Body, data}: Props) {
-  const filteredData = useMemo(() => pick(data, VISIBLE_FIELDS), [data]);
+  const filteredData = useMemo(
+    () =>
+      Object.fromEntries(
+        VISIBLE_FIELDS.filter(key => key in data).map(key => [key, data[key]])
+      ),
+    [data]
+  );
 
   return (
     <Fragment>

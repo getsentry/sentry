@@ -4,7 +4,6 @@ import {mergeProps, mergeRefs} from '@react-aria/utils';
 import {IconAdd} from '@sentry/icons/add';
 import {IconBuilding} from '@sentry/icons/building';
 import {IconSettings} from '@sentry/icons/settings';
-import omit from 'lodash/omit';
 import orderBy from 'lodash/orderBy';
 import partition from 'lodash/partition';
 
@@ -98,7 +97,9 @@ export function OrganizationDropdown(props: OrganizationDropdownProps) {
       setPendingBookmarks(prev => ({...prev, [project.id]: isBookmarked}));
     },
     onSettled: ({project}) => {
-      setPendingBookmarks(prev => omit(prev, project.id));
+      setPendingBookmarks(prev =>
+        Object.fromEntries(Object.entries(prev).filter(([key]) => key !== project.id))
+      );
     },
   });
 

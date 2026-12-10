@@ -1,6 +1,5 @@
 import {useCallback, useMemo} from 'react';
 import {useQuery} from '@tanstack/react-query';
-import omit from 'lodash/omit';
 
 import {fetchFeatureFlagValues, fetchTagValues} from 'sentry/actionCreators/tags';
 import {makeFeatureFlagSearchKey} from 'sentry/components/events/featureFlags/utils';
@@ -210,7 +209,7 @@ export function ResultsSearchQueryBuilder(props: Props) {
   );
 }
 
-const EXCLUDED_FILTER_KEYS = [FieldKey.ENVIRONMENT, FieldKey.TOTAL_COUNT];
+const EXCLUDED_FILTER_KEYS: string[] = [FieldKey.ENVIRONMENT, FieldKey.TOTAL_COUNT];
 
 export function useResultsSearchBarDataProvider(props: DataProviderProps): SearchBarData {
   const {projectIds, dataset, fields, customMeasurements, includeTransactions} = props;
@@ -228,7 +227,13 @@ export function useResultsSearchBarDataProvider(props: DataProviderProps): Searc
   const includeFeatureFlags = !dataset || dataset === DiscoverDatasets.ERRORS;
 
   const tags = useTags();
-  const filteredTags = useMemo(() => omit(tags, EXCLUDED_FILTER_KEYS), [tags]);
+  const filteredTags = useMemo(
+    () =>
+      Object.fromEntries(
+        Object.entries(tags).filter(([key]) => !EXCLUDED_FILTER_KEYS.includes(key))
+      ),
+    [tags]
+  );
   const measurements = useMemo(() => getMeasurements(), []);
   const functionTags = useMemo(() => getFunctionTags(fields), [fields]);
 

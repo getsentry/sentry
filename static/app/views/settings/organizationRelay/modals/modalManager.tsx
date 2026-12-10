@@ -1,6 +1,5 @@
 import {useState} from 'react';
 import {useMutation} from '@tanstack/react-query';
-import omit from 'lodash/omit';
 
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {toast} from '@sentry/scraps/toast';
@@ -83,15 +82,17 @@ export function ModalManager({
   });
 
   const handleSave = () => {
-    const trustedRelays = getData(values, savedRelays).trustedRelays.map(relay =>
-      omit(relay, ['created', 'lastModified'])
+    const trustedRelays = getData(values, savedRelays).trustedRelays.map(
+      ({created: _created, lastModified: _lastModified, ...relay}) => relay
     );
     save(trustedRelays);
   };
 
   const handleChange = <F extends keyof Values>(field: F, value: Values[F]) => {
     setValues(prev => ({...prev, [field]: value}));
-    setErrors(prev => omit(prev, field) as FormProps['errors']);
+    setErrors(prev =>
+      Object.fromEntries(Object.entries(prev).filter(([key]) => key !== field))
+    );
   };
 
   const handleValidate = (field: keyof Values) => () => {
@@ -101,7 +102,9 @@ export function ModalManager({
     if (isEmpty && !hasError) {
       setErrors(prev => ({...prev, [field]: t('Field Required')}));
     } else if (!isEmpty && hasError) {
-      setErrors(prev => omit(prev, field) as FormProps['errors']);
+      setErrors(prev =>
+        Object.fromEntries(Object.entries(prev).filter(([key]) => key !== field))
+      );
     }
   };
 
@@ -114,7 +117,7 @@ export function ModalManager({
     }
 
     if (errors.publicKey) {
-      setErrors(prev => omit(prev, 'publicKey') as FormProps['errors']);
+      setErrors(({publicKey: _publicKey, ...prev}) => prev);
     }
 
     handleValidate('publicKey')();

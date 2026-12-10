@@ -1,6 +1,5 @@
 import {useState} from 'react';
 import {useDebouncedCallback} from '@tanstack/react-pacer';
-import omit from 'lodash/omit';
 import {parseAsJson, useQueryState} from 'nuqs';
 import {z} from 'zod';
 
@@ -60,7 +59,11 @@ export function useDetectorDraft<TFormData>(
   const writeDraft = useDebouncedCallback(
     (draftSchema: DetectorDraftSchema<TFormData>) => {
       const values = draftSchema.parse(formModel.getData());
-      setDraft(getHasSetDetectorName() ? values : omit(values, 'name'));
+      setDraft(
+        getHasSetDetectorName()
+          ? values
+          : Object.fromEntries(Object.entries(values).filter(([key]) => key !== 'name'))
+      );
     },
     {wait: DEFAULT_DEBOUNCE_DURATION}
   );

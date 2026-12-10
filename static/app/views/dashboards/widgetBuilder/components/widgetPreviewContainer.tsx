@@ -3,7 +3,6 @@ import {useDraggable, useDroppable} from '@dnd-kit/core';
 import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {motion, type MotionNodeAnimationOptions} from 'framer-motion';
-import omit from 'lodash/omit';
 
 import {Container} from '@sentry/scraps/layout';
 import {useMedia} from '@sentry/scraps/useMedia';
@@ -145,17 +144,10 @@ export function WidgetPreviewContainer({
   };
 
   // check if the state is in the url because the state variable has default values
-  const hasUrlParams =
-    Object.keys(
-      omit(location.query, [
-        'environment',
-        'project',
-        'release',
-        'start',
-        'end',
-        'statsPeriod',
-      ])
-    ).length > 0;
+  const hasUrlParams = Object.keys(location.query).some(
+    key =>
+      !['environment', 'project', 'release', 'start', 'end', 'statsPeriod'].includes(key)
+  );
 
   const getPreviewHeight = () => {
     if (isDragEnabled) {

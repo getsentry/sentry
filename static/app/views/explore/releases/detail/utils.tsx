@@ -1,6 +1,5 @@
 import type {Theme} from '@emotion/react';
 import type {Location} from 'history';
-import pick from 'lodash/pick';
 import moment from 'moment-timezone';
 import {parseAsString} from 'nuqs';
 
@@ -75,7 +74,14 @@ export function getCommitsByRepository(commitList: Commit[]): CommitsByRepositor
 type GetQueryProps = {location: Location};
 
 export function getQuery({location}: GetQueryProps) {
-  const query = {...pick(location.query, Object.values(URL_PARAM)), per_page: 40};
+  const query = {
+    ...Object.fromEntries(
+      Object.values(URL_PARAM)
+        .filter(key => key in location.query)
+        .map(key => [key, location.query[key]])
+    ),
+    per_page: 40,
+  };
 
   return query;
 }

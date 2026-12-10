@@ -1,6 +1,5 @@
 import {css, type Theme} from '@emotion/react';
 import styled from '@emotion/styled';
-import omit from 'lodash/omit';
 
 import {Flex} from '@sentry/scraps/layout';
 import type {LinkProps} from '@sentry/scraps/link';
@@ -82,17 +81,8 @@ export function MenuItem({
   children,
   ...props
 }: Props) {
-  const {
-    to,
-    href,
-    title,
-    withBorder,
-    disabled,
-    onSelect,
-    eventKey,
-    allowDefaultEvent,
-    stopPropagation,
-  } = props;
+  const {to, href, title, onSelect, eventKey, ...listItemProps} = props;
+  const {withBorder, disabled, allowDefaultEvent, stopPropagation} = listItemProps;
 
   const handleClick = (e: React.MouseEvent): void => {
     if (disabled) {
@@ -157,7 +147,7 @@ export function MenuItem({
       divider={divider}
       noAnchor={noAnchor}
       header={header}
-      {...omit(props, ['href', 'title', 'onSelect', 'eventKey', 'to', 'as'])}
+      {...listItemProps}
     >
       {renderChildren}
     </MenuListItem>

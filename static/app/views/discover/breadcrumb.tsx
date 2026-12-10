@@ -1,5 +1,4 @@
 import type {Location} from 'history';
-import omit from 'lodash/omit';
 
 import {t} from 'sentry/locale';
 import type {Organization, SavedQuery} from 'sentry/types/organization';
@@ -70,11 +69,12 @@ export function DiscoverBreadcrumb({
   }
 
   const value = eventView.name || NAME_DEFAULT;
+  const {homepage: _homepage, ...locationQuery} = location.query;
   const discoverTarget = organization.features.includes('discover-query')
     ? {
         pathname: getDiscoverLandingUrl(organization),
         query: {
-          ...omit(location.query, 'homepage'),
+          ...locationQuery,
           ...eventView.generateBlankQueryStringObject(),
           ...eventView.getPageFiltersQuery(),
         },

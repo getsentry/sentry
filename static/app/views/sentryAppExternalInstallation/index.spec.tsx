@@ -1,4 +1,3 @@
-import pick from 'lodash/pick';
 import {ConfigFixture} from 'sentry-fixture/config';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {SentryAppFixture} from 'sentry-fixture/sentryApp';
@@ -32,8 +31,8 @@ describe('SentryAppExternalInstallation', () => {
 
     org2 = OrganizationFixture({slug: 'org2', name: 'Organization 2'});
 
-    org1Lite = pick(org1, ['slug', 'name', 'id']);
-    org2Lite = pick(org2, ['slug', 'name', 'id']);
+    org1Lite = {slug: org1.slug, name: org1.name, id: org1.id};
+    org2Lite = {slug: org2.slug, name: org2.name, id: org2.id};
 
     sentryApp = SentryAppFixture({
       status: 'published',

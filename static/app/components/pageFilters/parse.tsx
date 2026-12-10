@@ -1,7 +1,4 @@
 import type {Location} from 'history';
-import identity from 'lodash/identity';
-import pick from 'lodash/pick';
-import pickBy from 'lodash/pickBy';
 import moment from 'moment-timezone';
 
 import {DEFAULT_STATS_PERIOD} from 'sentry/constants';
@@ -330,7 +327,11 @@ export function getStateFromQuery(
  * when building another URL.
  */
 export function extractSelectionParameters(query: Location['query']) {
-  return pickBy(pick(query, Object.values(URL_PARAM)), identity);
+  return Object.fromEntries(
+    Object.values(URL_PARAM)
+      .filter(key => query[key])
+      .map(key => [key, query[key]])
+  );
 }
 
 /**

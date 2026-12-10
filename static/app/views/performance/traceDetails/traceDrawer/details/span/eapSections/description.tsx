@@ -2,7 +2,6 @@ import {Fragment, useMemo, useState} from 'react';
 import styled from '@emotion/styled';
 import {IconGraph} from '@sentry/icons/graph';
 import type {Location} from 'history';
-import omit from 'lodash/omit';
 
 import {CopyToClipboardButton} from '@sentry/scraps/clipboard';
 import {CodeBlock} from '@sentry/scraps/codeBlock';
@@ -116,7 +115,11 @@ export function SpanDescription({
             // Omit the query from the target url, as we dont know where it may have came from
             // and if its syntax is supported on the target page. In this example, txn search does
             // not support is:filter type expressions (and possibly other expressions we dont know about)
-            query: omit(location.query, Object.values(PAGE_URL_PARAM).concat('query')),
+            query: Object.fromEntries(
+              Object.entries(location.query).filter(
+                ([key]) => !Object.values(PAGE_URL_PARAM).concat('query').includes(key)
+              )
+            ),
             projectID: String(node.value.project_id),
           })}
         >

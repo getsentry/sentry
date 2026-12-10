@@ -1,5 +1,3 @@
-import omit from 'lodash/omit';
-
 import {InputGroup} from '@sentry/scraps/input';
 import type {TextAreaProps} from '@sentry/scraps/textarea';
 
@@ -28,16 +26,18 @@ export function TextareaField({
         children: _children,
         model,
         name,
+        onKeyDown: _onKeyDown,
         ...fieldProps
       }: {
         children: React.ReactNode;
         model: FormModel;
         name: string;
+        onKeyDown?: React.KeyboardEventHandler;
       }) => (
         <InputGroup>
           <InputGroup.TextArea
             {...{monospace, rows, autosize, name}}
-            {...omit(fieldProps, ['onKeyDown', 'children'])}
+            {...fieldProps}
             // Do not forward required to avoid default browser behavior
             required={undefined}
           />

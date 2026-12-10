@@ -6,7 +6,6 @@ import {useQuery, useQueryClient} from '@tanstack/react-query';
 import type {Location} from 'history';
 import Cookies from 'js-cookie';
 import isEqual from 'lodash/isEqual';
-import omit from 'lodash/omit';
 import pickBy from 'lodash/pickBy';
 import {useStore} from 'zustand';
 
@@ -461,7 +460,11 @@ function IssueListOverviewInner(props: Props) {
               referrer: 'issue-list',
               // The issue list's date range may come from pinned filters, let
               // issue details fall back to its own default instead
-              ...omit(extractSelectionParameters(location.query), DATE_TIME_KEYS),
+              ...Object.fromEntries(
+                Object.entries(extractSelectionParameters(location.query)).filter(
+                  ([key]) => !DATE_TIME_KEYS.includes(key)
+                )
+              ),
             })}`,
           },
           {replace: true}
@@ -678,8 +681,9 @@ function IssueListOverviewInner(props: Props) {
   );
 
   const transitionTo = (newParams: Partial<EndpointParams> = {}) => {
+    const {page: _page, cursor: _cursor, ...locationQuery} = location.query;
     const queryData = {
-      ...omit(location.query, ['page', 'cursor']),
+      ...locationQuery,
       referrer: 'issue-list',
       ...getEndpointParams(),
       ...newParams,

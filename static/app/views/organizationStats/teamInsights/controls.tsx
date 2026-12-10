@@ -1,7 +1,6 @@
 import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import type {LocationDescriptorObject} from 'history';
-import pick from 'lodash/pick';
 import moment from 'moment-timezone';
 
 import {Container, Grid} from '@sentry/scraps/layout';
@@ -118,7 +117,9 @@ export function TeamStatsControls({
     pageUtc?: boolean | null;
     team?: string;
   }): LocationDescriptorObject {
-    const nextQueryParams = pick(nextState, PAGE_QUERY_PARAMS);
+    const nextQueryParams = Object.fromEntries(
+      Object.entries(nextState).filter(([key]) => PAGE_QUERY_PARAMS.includes(key))
+    );
 
     const nextLocation = {...location, query: {...query, ...nextQueryParams}};
 

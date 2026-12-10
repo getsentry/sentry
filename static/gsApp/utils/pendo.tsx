@@ -1,5 +1,3 @@
-import pick from 'lodash/pick';
-
 import {DataCategory} from 'sentry/types/core';
 import type {Organization} from 'sentry/types/organization';
 import {getDaysSinceDate} from 'sentry/utils/getDaysSinceDate';
@@ -98,17 +96,15 @@ export function getPendoAccountFields(
 ) {
   // add basic fields as-is
   const baseAccountFields = {
-    ...pick(subscription, [
-      'isFree',
-      'isManaged',
-      'isEnterpriseTrial',
-      'isSuspended',
-      'canTrial',
-      'canSelfServe',
-      'plan',
-    ]),
+    isFree: subscription.isFree,
+    isManaged: subscription.isManaged,
+    isEnterpriseTrial: subscription.isEnterpriseTrial,
+    isSuspended: subscription.isSuspended,
+    canTrial: subscription.canTrial,
+    canSelfServe: subscription.canSelfServe,
+    plan: subscription.plan,
     isTrial: isTrial(subscription),
-    ...pick(organization, ['isEarlyAdopter']),
+    isEarlyAdopter: organization.isEarlyAdopter,
   };
   const bucketedFields: Partial<Record<BucketField, Size>> = {};
   // for fields with bucketing, we need to encode the value so

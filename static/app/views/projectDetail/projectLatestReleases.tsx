@@ -3,7 +3,6 @@ import styled from '@emotion/styled';
 import {IconOpen} from '@sentry/icons/open';
 import {useQuery} from '@tanstack/react-query';
 import type {Location} from 'history';
-import pick from 'lodash/pick';
 
 import {DateTime} from '@sentry/scraps/dateTime';
 import {Link} from '@sentry/scraps/link';
@@ -164,7 +163,14 @@ export function ProjectLatestReleases({
       '/projects/$organizationIdOrSlug/$projectIdOrSlug/releases/',
       {
         path: {organizationIdOrSlug: organization.slug, projectIdOrSlug: projectSlug},
-        query: {...pick(location.query, Object.values(URL_PARAM)), per_page: 5},
+        query: {
+          ...Object.fromEntries(
+            Object.values(URL_PARAM)
+              .filter(key => key in location.query)
+              .map(key => [key, location.query[key]])
+          ),
+          per_page: 5,
+        },
         staleTime: 0,
       }
     ),

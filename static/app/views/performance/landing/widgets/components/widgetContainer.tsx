@@ -1,7 +1,5 @@
 import {useEffect, useState} from 'react';
 import styled from '@emotion/styled';
-import omit from 'lodash/omit';
-import pick from 'lodash/pick';
 
 import type {SelectOption} from '@sentry/scraps/compactSelect';
 import {CompactSelect} from '@sentry/scraps/compactSelect';
@@ -129,7 +127,10 @@ export function WidgetContainer(props: Props) {
   };
 
   const passedProps = {
-    ...pick(props, ['eventView', 'location', 'chartHeight', 'withStaticFilters']),
+    eventView: props.eventView,
+    location: props.location,
+    chartHeight,
+    withStaticFilters: props.withStaticFilters,
     organization,
   };
 
@@ -251,9 +252,9 @@ const getEventViewDiscoverPath = (
   // `EventView#getResultsViewUrlTarget` omits those! Get them manually
   discoverUrlTarget.query.query = eventView.getQueryWithAdditionalConditions();
 
-  return `${discoverUrlTarget.pathname}?${qs.stringify(
-    omit(discoverUrlTarget.query, ['widths']) // Column widths are not useful in this case
-  )}`;
+  // Column widths are not useful in this case
+  const {widths: _widths, ...query} = discoverUrlTarget.query;
+  return `${discoverUrlTarget.pathname}?${qs.stringify(query)}`;
 };
 
 /**

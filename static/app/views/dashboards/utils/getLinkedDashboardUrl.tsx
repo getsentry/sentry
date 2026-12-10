@@ -1,5 +1,4 @@
 import type {LocationDescriptor} from 'history';
-import pick from 'lodash/pick';
 
 import {MutableSearch} from 'sentry/components/searchSyntax/mutableSearch';
 import {FieldKind} from 'sentry/utils/fields';
@@ -78,16 +77,13 @@ export function getLinkedDashboardUrl({
   }
 
   // Preserve project, environment, and time range query params
-  const filterParams = locationQuery
-    ? pick(locationQuery, [
-        'release',
-        'environment',
-        'project',
-        'statsPeriod',
-        'start',
-        'end',
-      ])
-    : ({} as Record<string, unknown>);
+  const filterParams: Record<string, unknown> = locationQuery
+    ? Object.fromEntries(
+        ['release', 'environment', 'project', 'statsPeriod', 'start', 'end']
+          .filter(key => key in locationQuery)
+          .map(key => [key, locationQuery[key]])
+      )
+    : {};
 
   // Override project if provided (e.g., from table row data)
   if (projectIdOverride) {

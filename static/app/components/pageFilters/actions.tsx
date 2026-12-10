@@ -1,8 +1,6 @@
 import * as Sentry from '@sentry/react';
 import type {Location} from 'history';
 import isInteger from 'lodash/isInteger';
-import omit from 'lodash/omit';
-import pick from 'lodash/pick';
 
 import {OrganizationStore} from 'sentry/stores/organizationStore';
 import type {
@@ -219,9 +217,10 @@ export function initializeUrlState({
     pageFilters.datetime.period = null;
   }
 
-  const hasDatetimeInUrl = Object.keys(pick(queryParams, DATE_TIME_KEYS)).length > 0;
-  const hasProjectOrEnvironmentInUrl =
-    Object.keys(pick(queryParams, [URL_PARAM.PROJECT, URL_PARAM.ENVIRONMENT])).length > 0;
+  const hasDatetimeInUrl = DATE_TIME_KEYS.some(key => key in queryParams);
+  const hasProjectOrEnvironmentInUrl = [URL_PARAM.PROJECT, URL_PARAM.ENVIRONMENT].some(
+    key => key in queryParams
+  );
 
   const adjustments: PageFilterAdjustments = {};
 
@@ -568,7 +567,9 @@ function getNewQueryParams(
   const {resetParams, keepCursor} = options;
 
   const cleanCurrentQuery = resetParams?.length
-    ? omit(currentQuery, resetParams)
+    ? Object.fromEntries(
+        Object.entries(currentQuery).filter(([key]) => !resetParams.includes(key))
+      )
     : currentQuery;
 
   // Normalize existing query parameters
@@ -581,7 +582,9 @@ function getNewQueryParams(
   const cursorParam = keepCursor ? null : 'cursor';
   const omittedParameters = [...Object.values(URL_PARAM), cursorParam].filter(defined);
 
-  const extraParams = omit(cleanCurrentQuery, omittedParameters);
+  const extraParams = Object.fromEntries(
+    Object.entries(cleanCurrentQuery).filter(([key]) => !omittedParameters.includes(key))
+  );
 
   // Override parameters
   const {project, environment, start, end, utc} = {...currentQueryState, ...obj};

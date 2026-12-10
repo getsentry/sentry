@@ -1,7 +1,6 @@
 import {useMemo, useState} from 'react';
 import {IconAdd} from '@sentry/icons/add';
 import {IconArrow} from '@sentry/icons/arrow';
-import pick from 'lodash/pick';
 
 import {Tag as TagBadge} from '@sentry/scraps/badge';
 import {Button} from '@sentry/scraps/button';
@@ -187,7 +186,13 @@ export function AddFilter({
 
                       const newFilter: GlobalFilter = {
                         dataset: selectedDataset,
-                        tag: pick(selectedFilterKey, 'key', 'name', 'kind'),
+                        tag: {
+                          key: selectedFilterKey.key,
+                          name: selectedFilterKey.name,
+                          ...('kind' in selectedFilterKey
+                            ? {kind: selectedFilterKey.kind}
+                            : {}),
+                        },
                         value: defaultFilterValue,
                       };
                       onAddFilter(newFilter);

@@ -1,5 +1,4 @@
 import type {Location} from 'history';
-import omit from 'lodash/omit';
 import {parseAsString} from 'nuqs';
 
 import type {LinkProps} from '@sentry/scraps/link';
@@ -82,11 +81,16 @@ function getInsightsModuleName(source: string | null) {
 }
 
 function getBreadCrumbTarget(pathname: string, query: Location['query']) {
-  return {
-    pathname,
-    // Remove traceView specific query parameters that are not needed when navigating back.
-    query: {...omit(query, ['node', 'fov', 'timestamp', 'eventId', 'pinnedAttribute'])},
-  };
+  // Remove traceView specific query parameters that are not needed when navigating back.
+  const {
+    node: _node,
+    fov: _fov,
+    timestamp: _timestamp,
+    eventId: _eventId,
+    pinnedAttribute: _pinnedAttribute,
+    ...rest
+  } = query;
+  return {pathname, query: rest};
 }
 
 function getPerformanceBreadCrumbs(

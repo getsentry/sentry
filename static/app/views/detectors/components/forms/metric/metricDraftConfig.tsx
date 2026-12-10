@@ -1,4 +1,3 @@
-import omit from 'lodash/omit';
 import {z} from 'zod';
 
 import {
@@ -51,17 +50,23 @@ export const METRIC_DETECTOR_DRAFT_SCHEMA: DetectorDraftSchema<MetricDetectorFor
   })
   .transform(values => {
     if (values.dataset === undefined) {
-      return omit(values, [
-        'aggregateFunction',
-        'detectionType',
-        'extrapolationMode',
-        'query',
-      ]);
+      const {
+        aggregateFunction: _aggregateFunction,
+        detectionType: _detectionType,
+        extrapolationMode: _extrapolationMode,
+        query: _query,
+        ...rest
+      } = values;
+      return rest;
     }
-    return values.detectionType === undefined ||
+    if (
+      values.detectionType === undefined ||
       getDatasetConfig(values.dataset).supportedDetectionTypes.includes(
         values.detectionType
       )
-      ? values
-      : omit(values, ['detectionType']);
+    ) {
+      return values;
+    }
+    const {detectionType: _detectionType, ...rest} = values;
+    return rest;
   });

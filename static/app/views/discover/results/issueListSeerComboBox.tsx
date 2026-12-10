@@ -1,6 +1,5 @@
 import {useCallback} from 'react';
 import {mutationOptions} from '@tanstack/react-query';
-import omit from 'lodash/omit';
 
 import {useAnalyticsArea} from 'sentry/components/analyticsArea';
 import {ALL_DATE_TIME_QUERY_KEYS} from 'sentry/components/pageFilters/constants';
@@ -148,7 +147,11 @@ export function IssueListSeerComboBox({onSearch}: IssueListSeerComboBoxProps) {
       onSearch(queryToUse);
 
       const newQueryParams: Record<string, string | string[] | null | undefined> = {
-        ...omit(location.query, ALL_DATE_TIME_QUERY_KEYS),
+        ...Object.fromEntries(
+          Object.entries(location.query).filter(
+            ([key]) => !ALL_DATE_TIME_QUERY_KEYS.includes(key)
+          )
+        ),
         ...timeParams,
         query: queryToUse,
       };

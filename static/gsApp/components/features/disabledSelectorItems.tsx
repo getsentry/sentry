@@ -1,6 +1,5 @@
 import styled from '@emotion/styled';
 import {IconBusiness} from '@sentry/icons/business';
-import omit from 'lodash/omit';
 
 import {Flex} from '@sentry/scraps/layout';
 
@@ -44,7 +43,9 @@ export function DisabledSelectorItems({
   );
   const shouldOmitPremiumPeriods = !hasFeature && hasPremiumPeriods;
   const omittedRelativePeriods = shouldOmitPremiumPeriods
-    ? omit(relativePeriods, PREMIUM_PERIODS)
+    ? Object.fromEntries(
+        Object.entries(relativePeriods).filter(([key]) => !PREMIUM_PERIODS.includes(key))
+      )
     : relativePeriods;
   const omittedRelativeArr = Object.entries(omittedRelativePeriods);
 

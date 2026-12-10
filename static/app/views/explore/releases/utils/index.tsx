@@ -1,5 +1,4 @@
 import type {Location} from 'history';
-import pick from 'lodash/pick';
 import round from 'lodash/round';
 import moment from 'moment-timezone';
 
@@ -174,11 +173,11 @@ type GetReleaseParams = {location: Location; releaseBounds: ReleaseBounds};
 
 export function getReleaseParams({location, releaseBounds}: GetReleaseParams) {
   const params = normalizeDateTimeParams(
-    pick(location.query, [
-      ...Object.values(URL_PARAM),
-      ...Object.values(PAGE_URL_PARAM),
-      'cursor',
-    ]),
+    Object.fromEntries(
+      [...Object.values(URL_PARAM), ...Object.values(PAGE_URL_PARAM), 'cursor']
+        .filter(key => key in location.query)
+        .map(key => [key, location.query[key]])
+    ),
     {allowAbsolutePageDatetime: true, allowEmptyPeriod: true}
   );
   if (

@@ -5,7 +5,6 @@ import * as Sentry from '@sentry/react';
 import {skipToken, useInfiniteQuery} from '@tanstack/react-query';
 import type {Location, LocationDescriptor} from 'history';
 import isEqual from 'lodash/isEqual';
-import pick from 'lodash/pick';
 
 import {Button} from '@sentry/scraps/button';
 import {Stack} from '@sentry/scraps/layout';
@@ -44,7 +43,9 @@ export function Tags({
 }: Props) {
   const eventsPayload = eventView.getEventsAPIPayload(location);
   const query = {
-    ...pick(eventsPayload, PERFORMANCE_URL_PARAM),
+    ...Object.fromEntries(
+      Object.entries(eventsPayload).filter(([key]) => PERFORMANCE_URL_PARAM.includes(key))
+    ),
     query: eventsPayload.query,
   };
 

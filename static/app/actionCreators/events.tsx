@@ -1,7 +1,6 @@
 import type {UseMutationOptions, UseQueryOptions} from '@tanstack/react-query';
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 import type {LocationDescriptor} from 'history';
-import pick from 'lodash/pick';
 
 import {toast} from '@sentry/scraps/toast';
 
@@ -186,7 +185,9 @@ export function fetchTotalCount(
   orgSlug: string,
   query: EventQuery & LocationQuery
 ): Promise<number> {
-  const urlParams = pick(query, Object.values(PERFORMANCE_URL_PARAM));
+  const urlParams = Object.fromEntries(
+    Object.entries(query).filter(([key]) => PERFORMANCE_URL_PARAM.includes(key))
+  );
 
   const queryOption = {...urlParams, query: query.query};
 
@@ -215,7 +216,12 @@ export function eventsMetaApiOptions({
     '/organizations/$organizationIdOrSlug/events-meta/',
     {
       path: {organizationIdOrSlug: orgSlug},
-      query: {...pick(query, PERFORMANCE_URL_PARAM), query: query.query},
+      query: {
+        ...Object.fromEntries(
+          Object.entries(query).filter(([key]) => PERFORMANCE_URL_PARAM.includes(key))
+        ),
+        query: query.query,
+      },
       staleTime,
     }
   );

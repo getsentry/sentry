@@ -1,7 +1,6 @@
 import type {Location} from 'history';
 import cloneDeep from 'lodash/cloneDeep';
 import isEqual from 'lodash/isEqual';
-import omit from 'lodash/omit';
 import trimStart from 'lodash/trimStart';
 import {parseAsJson} from 'nuqs';
 import {z} from 'zod';
@@ -526,20 +525,19 @@ export function dashboardFiltersToString(
 ): string {
   let dashboardFilterConditions = '';
 
-  const pinnedFilters = omit(dashboardFilters, DashboardFilterKeys.GLOBAL_FILTER);
-  if (pinnedFilters) {
-    for (const [key, activeFilters] of Object.entries(pinnedFilters)) {
-      if (activeFilters.length === 1) {
-        dashboardFilterConditions += `${key}:"${activeFilters[0]}" `;
-      } else if (activeFilters.length > 1) {
-        dashboardFilterConditions += `${key}:[${activeFilters
-          .map(f => `"${f}"`)
-          .join(',')}] `;
-      }
+  const {
+    [DashboardFilterKeys.GLOBAL_FILTER]: globalFilters,
+    ...pinnedFilters
+  }: DashboardFilters = dashboardFilters ?? {};
+  for (const [key, activeFilters] of Object.entries(pinnedFilters)) {
+    if (activeFilters.length === 1) {
+      dashboardFilterConditions += `${key}:"${activeFilters[0]}" `;
+    } else if (activeFilters.length > 1) {
+      dashboardFilterConditions += `${key}:[${activeFilters
+        .map(f => `"${f}"`)
+        .join(',')}] `;
     }
   }
-
-  const globalFilters = dashboardFilters?.[DashboardFilterKeys.GLOBAL_FILTER];
 
   // If widgetType is provided, concatenate global filters that apply
   if (widgetType && globalFilters) {

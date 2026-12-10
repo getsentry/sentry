@@ -1,7 +1,6 @@
 import {Fragment} from 'react';
 import styled from '@emotion/styled';
 import type {Location} from 'history';
-import pick from 'lodash/pick';
 import {parseAsString} from 'nuqs';
 
 import {LinkButton} from '@sentry/scraps/button';
@@ -47,7 +46,11 @@ export function RelatedIssues({
       statsPeriod,
       limit: 5,
       sort: 'trends',
-      ...pick(location.query, [...Object.values(URL_PARAM), 'cursor']),
+      ...Object.fromEntries(
+        [...Object.values(URL_PARAM), 'cursor']
+          .filter(key => key in location.query)
+          .map(key => [key, location.query[key]])
+      ),
     };
     const currentFilter = new MutableSearch(
       loadQueryParamsFromLocation(relatedIssuesParsers, location).query

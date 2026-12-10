@@ -1,6 +1,5 @@
 import {useEffect, useRef} from 'react';
 import styled from '@emotion/styled';
-import omit from 'lodash/omit';
 import sortBy from 'lodash/sortBy';
 import Prism from 'prismjs';
 
@@ -131,14 +130,15 @@ export function GraphQlRequestBody({data, event}: GraphQlBodyProps) {
       </pre>
       <ErrorsAlert errors={errors} />
       <Grid columns="fit-content(50%) 1fr" gap="0 lg">
-        {sortBy(Object.entries(omit(data, 'query')), ([key]) => key.toLowerCase()).map(
-          ([key, value]) => (
-            <KeyValueTableDataRow
-              key={key}
-              item={{key, subject: key, value: value as React.ReactNode}}
-            />
-          )
-        )}
+        {sortBy(
+          Object.entries(data).filter(([key]) => key !== 'query'),
+          ([key]) => key.toLowerCase()
+        ).map(([key, value]) => (
+          <KeyValueTableDataRow
+            key={key}
+            item={{key, subject: key, value: value as React.ReactNode}}
+          />
+        ))}
       </Grid>
     </Stack>
   );

@@ -1,4 +1,3 @@
-import omit from 'lodash/omit';
 import {z} from 'zod';
 
 import {
@@ -28,8 +27,14 @@ export const PREPROD_DETECTOR_DRAFT_SCHEMA: DetectorDraftSchema<PreprodDetectorF
       thresholdType: draftField(z.enum(ALL_MEASUREMENTS)),
       workflowIds: draftField(z.array(z.string())),
     })
-    .transform(values =>
-      values.thresholdType === undefined
-        ? omit(values, ['highThreshold', 'lowThreshold'])
-        : values
-    );
+    .transform(values => {
+      if (values.thresholdType !== undefined) {
+        return values;
+      }
+      const {
+        highThreshold: _highThreshold,
+        lowThreshold: _lowThreshold,
+        ...rest
+      } = values;
+      return rest;
+    });

@@ -5,7 +5,6 @@ import type {LineSeriesOption} from 'echarts';
 import type {CallbackDataParams} from 'echarts/types/dist/shared';
 import type {Location} from 'history';
 import compact from 'lodash/compact';
-import pick from 'lodash/pick';
 import moment from 'moment-timezone';
 
 import {Flex} from '@sentry/scraps/layout';
@@ -191,7 +190,13 @@ export function ReleasesAdoptionChart({
     interval,
     groupBy: ['release'],
     field: [field],
-    ...normalizeDateTimeParams(pick(location.query, Object.values(URL_PARAM))),
+    ...normalizeDateTimeParams(
+      Object.fromEntries(
+        Object.values(URL_PARAM)
+          .filter(key => key in location.query)
+          .map(key => [key, location.query[key]])
+      )
+    ),
   });
 
   useEffect(() => {

@@ -1,5 +1,4 @@
 import type {QueryClient} from '@tanstack/react-query';
-import omit from 'lodash/omit';
 
 import {toast} from '@sentry/scraps/toast';
 
@@ -79,7 +78,9 @@ export function createDashboard(
       method: 'POST',
       data: {
         title,
-        widgets: widgets.map(widget => omit(widget, ['tempId'])).map(_enforceWidgetLimit),
+        widgets: widgets
+          .map(({tempId: _tempId, ...widget}) => widget)
+          .map(_enforceWidgetLimit),
         projects,
         environment,
         period,
@@ -124,7 +125,7 @@ export function validateDashboard(
     method: 'POST',
     data: {
       title,
-      widgets: widgets.map(widget => omit(widget, ['tempId'])),
+      widgets: widgets.map(({tempId: _tempId, ...widget}) => widget),
       projects,
       environment,
       period,
@@ -248,7 +249,7 @@ export function updateDashboard(
   }
   if (widgets) {
     data.widgets = widgets
-      .map(widget => omit(widget, ['tempId']))
+      .map(({tempId: _tempId, ...widget}) => widget)
       .map(_enforceWidgetLimit);
   }
 

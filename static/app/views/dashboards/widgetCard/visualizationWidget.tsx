@@ -2,7 +2,6 @@ import {Fragment, memo} from 'react';
 import {Link} from 'react-router';
 import {IconArrow} from '@sentry/icons/arrow';
 import isEqual from 'lodash/isEqual';
-import omit from 'lodash/omit';
 import trimStart from 'lodash/trimStart';
 
 import {InfoText} from '@sentry/scraps/info';
@@ -221,10 +220,13 @@ function shouldMemoizeVisualizationWidget(
   // Title and description are rendered by the surrounding frame, so editing them
   // (e.g. typing a name in the widget builder) shouldn't re-run the series
   // transforms and redraw the chart
-  return isEqual(
-    {...prevProps, widget: omit(prevProps.widget, ['title', 'description'])},
-    {...props, widget: omit(props.widget, ['title', 'description'])}
-  );
+  const {
+    title: _prevTitle,
+    description: _prevDescription,
+    ...prevWidget
+  } = prevProps.widget;
+  const {title: _nextTitle, description: _nextDescription, ...nextWidget} = props.widget;
+  return isEqual({...prevProps, widget: prevWidget}, {...props, widget: nextWidget});
 }
 
 export const VisualizationWidget = memo(

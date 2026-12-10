@@ -10,7 +10,6 @@ import {IconTerminal} from '@sentry/icons/terminal';
 import {IconWarning} from '@sentry/icons/warning';
 import {useMutation, type UseQueryResult} from '@tanstack/react-query';
 import classNames from 'classnames';
-import omit from 'lodash/omit';
 
 import {Button, LinkButton} from '@sentry/scraps/button';
 import type {MenuItemProps} from '@sentry/scraps/dropdownMenu';
@@ -694,7 +693,7 @@ export const LogRowContent = memo(function LogRowContentImpl({
         highlighted={isPseudoRow}
         error={isErrorRow}
         pinned={isPinned}
-        {...omit(rowInteractProps, 'className')}
+        {...rowInteractProps}
         className={classNames(rowInteractProps.className, replayTimeClasses)}
         onMouseEnter={e => {
           setShouldRenderHoverElements(true);

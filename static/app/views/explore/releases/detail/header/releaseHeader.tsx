@@ -3,7 +3,6 @@ import styled from '@emotion/styled';
 import {IconEllipsis} from '@sentry/icons/ellipsis';
 import {IconOpen} from '@sentry/icons/open';
 import type {Location} from 'history';
-import pick from 'lodash/pick';
 
 import {Badge, FeatureBadge} from '@sentry/scraps/badge';
 import {LinkButton} from '@sentry/scraps/button';
@@ -149,7 +148,11 @@ export function ReleaseHeader({
   const getTabUrl = (path: string) =>
     normalizeUrl({
       pathname: releasePath + path,
-      query: pick(location.query, Object.values(URL_PARAM)),
+      query: Object.fromEntries(
+        Object.values(URL_PARAM)
+          .filter(key => key in location.query)
+          .map(key => [key, location.query[key]])
+      ),
     });
 
   const getActiveTabTo = () => {

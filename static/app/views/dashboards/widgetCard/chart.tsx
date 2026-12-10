@@ -3,7 +3,6 @@ import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconWarning} from '@sentry/icons/warning';
 import isEqual from 'lodash/isEqual';
-import omit from 'lodash/omit';
 
 import {ErrorPanel} from 'sentry/components/charts/errorPanel';
 import {TransitionChart} from 'sentry/components/charts/transitionChart';
@@ -527,13 +526,12 @@ function shouldMemoizeWidgetCardChart(
   }
 
   // Widget title changes should not update the WidgetCardChart component tree
-  const currentProps = {
-    ...omit(prevProps, ['windowWidth']),
-    widget: {...prevProps.widget, title: ''},
-  };
-
-  props = {...omit(props, ['windowWidth']), widget: {...props.widget, title: ''}};
-  return isEqual(currentProps, props);
+  const {windowWidth: _prevWindowWidth, ...currentProps} = prevProps;
+  const {windowWidth: _nextWindowWidth, ...nextProps} = props;
+  return isEqual(
+    {...currentProps, widget: {...prevProps.widget, title: ''}},
+    {...nextProps, widget: {...props.widget, title: ''}}
+  );
 }
 
 // oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing wrapped default export.

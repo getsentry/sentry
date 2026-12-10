@@ -1,6 +1,5 @@
 import groupBy from 'lodash/groupBy';
 import invertBy from 'lodash/invertBy';
-import pick from 'lodash/pick';
 
 import {
   SPECIAL_SENTRY_APP_PERMISSIONS,
@@ -151,12 +150,14 @@ function toResourcePermissions(scopes: string[]): Permissions {
  *    }
  */
 function toPermissions(scopes: string[]): PermissionLevelResources {
-  const defaultPermissions = {read: [], write: [], admin: []};
-  const resourcePermissions = toResourcePermissions(scopes);
+  const permissions = invertBy(toResourcePermissions(scopes));
 
   // Filter out the 'no-access' permissions
-  const permissions = pick(invertBy(resourcePermissions), ['read', 'write', 'admin']);
-  return {...defaultPermissions, ...permissions};
+  return {
+    read: permissions.read ?? [],
+    write: permissions.write ?? [],
+    admin: permissions.admin ?? [],
+  };
 }
 
 function getSpecialPermissions(scopes: string[]): SpecialPermissionObj[] {

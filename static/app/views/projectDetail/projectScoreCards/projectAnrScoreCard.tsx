@@ -1,7 +1,6 @@
 import {useEffect, useState} from 'react';
 import {useQueryClient} from '@tanstack/react-query';
 import type {Location} from 'history';
-import pick from 'lodash/pick';
 
 import {LinkButton} from '@sentry/scraps/button';
 
@@ -143,7 +142,13 @@ export function ProjectAnrScoreCard({
   const issueQuery = [getANRIssueQueryText(platform), query].join(' ').trim();
 
   const queryParams = {
-    ...normalizeDateTimeParams(pick(location.query, [...Object.values(URL_PARAM)])),
+    ...normalizeDateTimeParams(
+      Object.fromEntries(
+        Object.values(URL_PARAM)
+          .filter(key => key in location.query)
+          .map(key => [key, location.query[key]])
+      )
+    ),
     query: issueQuery,
     sort: 'freq',
   };

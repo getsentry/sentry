@@ -6,8 +6,6 @@ import {QueryClient, useQueryClient} from '@tanstack/react-query';
 import type {Location} from 'history';
 import isEqual from 'lodash/isEqual';
 import isEqualWith from 'lodash/isEqualWith';
-import omit from 'lodash/omit';
-import pick from 'lodash/pick';
 import {parseAsBoolean, parseAsInteger, useQueryState} from 'nuqs';
 
 import {Stack} from '@sentry/scraps/layout';
@@ -163,16 +161,20 @@ function getDashboardLocation({
   dashboardId?: string;
 }) {
   // Preserve important filter params
-  const filterParams = pick(location.query, [
-    'release',
-    'environment',
-    'project',
-    'statsPeriod',
-    'start',
-    'end',
-    'interval',
-    'queryPriority',
-  ]);
+  const filterParams = Object.fromEntries(
+    [
+      'release',
+      'environment',
+      'project',
+      'statsPeriod',
+      'start',
+      'end',
+      'interval',
+      'queryPriority',
+    ]
+      .filter(key => key in location.query)
+      .map(key => [key, location.query[key]])
+  );
 
   const commonPath = defined(dashboardId)
     ? `/dashboard/${dashboardId}/`
@@ -285,7 +287,11 @@ class DashboardDetail extends Component<Props, State> {
   closeFullScreenView = () => {
     const {location, navigate} = this.props;
     // Filter out Widget Viewer Modal query params when exiting the Modal
-    const query = omit(location.query, Object.values(WidgetViewerQueryField));
+    const query = Object.fromEntries(
+      Object.entries(location.query).filter(
+        ([key]) => !Object.values<string>(WidgetViewerQueryField).includes(key)
+      )
+    );
     navigate(
       {pathname: location.pathname.replace(/widget\/\d+\/$/, ''), query},
       {preventScrollReset: true}
@@ -505,9 +511,14 @@ class DashboardDetail extends Component<Props, State> {
       hasDashboardChanged = !isEqual(
         {
           ...modifiedDashboard,
-          widgets: modifiedDashboard?.widgets.map(widget => omit(widget, 'layout')),
+          widgets: modifiedDashboard?.widgets.map(
+            ({layout: _layout, ...widget}) => widget
+          ),
         },
-        {...dashboard, widgets: dashboard.widgets.map(widget => omit(widget, 'layout'))}
+        {
+          ...dashboard,
+          widgets: dashboard.widgets.map(({layout: _layout, ...widget}) => widget),
+        }
       );
     }
 
@@ -888,7 +899,12 @@ class DashboardDetail extends Component<Props, State> {
                 navigate(
                   normalizeUrl({
                     pathname: `/organizations/${organization.slug}/dashboard/${newDashboard.id}/`,
-                    query: omit(location.query, Object.values(DashboardFilterKeys)),
+                    query: Object.fromEntries(
+                      Object.entries(location.query).filter(
+                        ([key]) =>
+                          !Object.values<string>(DashboardFilterKeys).includes(key)
+                      )
+                    ),
                   }),
                   {replace: true}
                 );
@@ -1165,9 +1181,13 @@ class DashboardDetail extends Component<Props, State> {
                               this.props.navigate(
                                 normalizeUrl({
                                   pathname: `/organizations/${organization.slug}/dashboard/${newDashboard.id}/`,
-                                  query: omit(
-                                    location.query,
-                                    Object.values(DashboardFilterKeys)
+                                  query: Object.fromEntries(
+                                    Object.entries(location.query).filter(
+                                      ([key]) =>
+                                        !Object.values<string>(
+                                          DashboardFilterKeys
+                                        ).includes(key)
+                                    )
                                   ),
                                 }),
                                 {replace: true}

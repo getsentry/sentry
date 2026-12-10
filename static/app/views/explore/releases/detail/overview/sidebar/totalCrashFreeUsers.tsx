@@ -1,7 +1,6 @@
 import styled from '@emotion/styled';
 import {useQuery} from '@tanstack/react-query';
 import type {Location} from 'history';
-import pick from 'lodash/pick';
 import moment from 'moment-timezone';
 
 import {Count} from 'sentry/components/count';
@@ -46,9 +45,10 @@ export function TotalCrashFreeUsers({
           version,
         },
         query: {
-          ...normalizeDateTimeParams(
-            pick(location.query, [URL_PARAM.PROJECT, URL_PARAM.ENVIRONMENT])
-          ),
+          ...normalizeDateTimeParams({
+            [URL_PARAM.PROJECT]: location.query[URL_PARAM.PROJECT],
+            [URL_PARAM.ENVIRONMENT]: location.query[URL_PARAM.ENVIRONMENT],
+          }),
           type: 'sessions',
         },
         staleTime: 0,

@@ -1,5 +1,4 @@
 import type {Path} from 'react-router';
-import omit from 'lodash/omit';
 
 import type {Organization} from 'sentry/types/organization';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
@@ -60,7 +59,9 @@ export function makeSeerLocation({
   query,
 }: SeerLocationOptions): Pick<Path, 'pathname' | 'search'> {
   const search = qs.stringify({
-    ...omit(query, SEER_QUERY_PARAMS),
+    ...Object.fromEntries(
+      Object.entries(query ?? {}).filter(([key]) => !SEER_QUERY_PARAMS.includes(key))
+    ),
     ...makeSeerQuery(organization, action),
   });
   return {

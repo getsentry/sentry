@@ -1,6 +1,5 @@
 import {useContext} from 'react';
 import {useInfiniteQuery} from '@tanstack/react-query';
-import omit from 'lodash/omit';
 
 import {Button} from '@sentry/scraps/button';
 import {Flex, Stack} from '@sentry/scraps/layout';
@@ -29,11 +28,15 @@ type Props = {organization: Organization; version: string};
 export function SdkVersions({organization, version}: Props) {
   const location = useLocation();
   const {releaseBounds} = useContext(ReleaseContext);
+  const {cursor: _cursor, ...pageFilterParams} = getReleaseParams({
+    location,
+    releaseBounds,
+  });
 
   const result = useInfiniteQuery({
     ...releaseSdkVersionsApiOptions({
       organization,
-      pageFilterParams: omit(getReleaseParams({location, releaseBounds}), 'cursor'),
+      pageFilterParams,
       referrer: 'api.releases.release-details-sdk-versions',
       versions: [version],
     }),

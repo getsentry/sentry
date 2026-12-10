@@ -6,7 +6,6 @@ import * as Sentry from '@sentry/react';
 import {useQuery, useQueryClient} from '@tanstack/react-query';
 import type {Location, LocationDescriptor} from 'history';
 import isEqual from 'lodash/isEqual';
-import omit from 'lodash/omit';
 import {
   createMultiParser,
   parseAsString,
@@ -473,7 +472,11 @@ class ResultsContent extends Component<Props, State> {
       ? (getSavedQueryWithDataset(DEFAULT_EVENT_VIEW_MAP[value]) as NewQuery)
       : DEFAULT_EVENT_VIEW;
 
-    const query = isHomepage && savedQuery ? omit(savedQuery, 'id') : defaultEventView;
+    let query: NewQuery = defaultEventView;
+    if (isHomepage && savedQuery) {
+      const {id: _id, ...savedQueryWithoutId} = savedQuery;
+      query = savedQueryWithoutId;
+    }
     const nextEventView = EventView.fromNewQueryWithLocation(query, location);
     if (nextEventView.project.length === 0 && selection.projects) {
       nextEventView.project = selection.projects;

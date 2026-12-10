@@ -1,7 +1,6 @@
 import {Fragment, useCallback, useMemo} from 'react';
 import styled from '@emotion/styled';
 import type {Location} from 'history';
-import omit from 'lodash/omit';
 
 import {Container, Grid} from '@sentry/scraps/layout';
 
@@ -70,7 +69,7 @@ export function EAPSummaryContent({
       const queryParams = normalizeDateTimeParams({...location.query, query});
 
       // do not propagate pagination when making a new search
-      const searchQueryParams = omit(queryParams, 'cursor');
+      const {cursor: _cursor, ...searchQueryParams} = queryParams;
 
       navigate({pathname: location.pathname, query: searchQueryParams});
     },

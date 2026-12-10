@@ -1,5 +1,4 @@
 import * as Sentry from '@sentry/react';
-import pick from 'lodash/pick';
 import {ConfigFixture} from 'sentry-fixture/config';
 import {IntegrationProviderFixture} from 'sentry-fixture/integrationProvider';
 import {OrganizationFixture} from 'sentry-fixture/organization';
@@ -86,8 +85,8 @@ describe('IntegrationOrganizationLink', () => {
 
   beforeEach(() => {
     MockApiClient.clearMockResponses();
-    const org1Lite = pick(org1, ['slug', 'name', 'id']);
-    const org2Lite = pick(org2, ['slug', 'name', 'id']);
+    const org1Lite = {slug: org1.slug, name: org1.name, id: org1.id};
+    const org2Lite = {slug: org2.slug, name: org2.name, id: org2.id};
     getOrgsMock = MockApiClient.addMockResponse({
       url: '/organizations/',
       body: [org1Lite, org2Lite],

@@ -1,7 +1,5 @@
 import {useCallback, type ReactNode} from 'react';
 import type {LocationDescriptorObject} from 'history';
-import omit from 'lodash/omit';
-import pick from 'lodash/pick';
 import moment from 'moment-timezone';
 import {parseAsString} from 'nuqs';
 
@@ -279,11 +277,13 @@ export function OrganizationStatsInner({
     (project: Project): Record<string, LocationDescriptorObject> => {
       const nextLocation: LocationDescriptorObject = {
         ...location,
-        query: {...location.query, project: project.id},
+        // Do not leak out page-specific keys
+        query: Object.fromEntries(
+          Object.entries({...location.query, project: project.id}).filter(
+            ([key]) => !PAGE_QUERY_PARAMS.includes(key)
+          )
+        ),
       };
-
-      // Do not leak out page-specific keys
-      nextLocation.query = omit(nextLocation.query, PAGE_QUERY_PARAMS);
 
       return {
         performance: {
@@ -309,7 +309,9 @@ export function OrganizationStatsInner({
    */
   const setStateOnUrl = useCallback<SetStateOnUrl>(
     (nextState, options = {willUpdateRouter: true}) => {
-      const nextQueryParams = pick(nextState, PAGE_QUERY_PARAMS);
+      const nextQueryParams = Object.fromEntries(
+        Object.entries(nextState).filter(([key]) => PAGE_QUERY_PARAMS.includes(key))
+      );
 
       const nextLocation = {...location, query: {...location?.query, ...nextQueryParams}};
 

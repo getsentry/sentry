@@ -2,7 +2,6 @@ import {Fragment, useState} from 'react';
 import styled from '@emotion/styled';
 import {useQuery} from '@tanstack/react-query';
 import type {Location} from 'history';
-import pick from 'lodash/pick';
 import {parseAsStringLiteral, useQueryState} from 'nuqs';
 
 import {LinkButton} from '@sentry/scraps/button';
@@ -119,7 +118,13 @@ export function ProjectIssues({organization, location, projectId, query = ''}: P
         sort: '-count',
         query: discoverQuery,
         display: 'top5',
-        ...normalizeDateTimeParams(pick(location.query, Object.values(URL_PARAM))),
+        ...normalizeDateTimeParams(
+          Object.fromEntries(
+            Object.values(URL_PARAM)
+              .filter(key => key in location.query)
+              .map(key => [key, location.query[key]])
+          )
+        ),
         ...appendQueryDatasetParam(organization, SavedQueryDatasets.ERRORS),
       },
     };
@@ -132,7 +137,11 @@ export function ProjectIssues({organization, location, projectId, query = ''}: P
   const queryParams = {
     limit: 5,
     ...normalizeDateTimeParams(
-      pick(location.query, [...Object.values(URL_PARAM), 'cursor'])
+      Object.fromEntries(
+        [...Object.values(URL_PARAM), 'cursor']
+          .filter(key => key in location.query)
+          .map(key => [key, location.query[key]])
+      )
     ),
     query: issueQuery,
     sort: 'freq',

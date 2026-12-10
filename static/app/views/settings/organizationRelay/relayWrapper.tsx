@@ -1,7 +1,6 @@
 import {useState} from 'react';
 import {IconAdd} from '@sentry/icons/add';
 import {useMutation, useQuery} from '@tanstack/react-query';
-import omit from 'lodash/omit';
 import {z} from 'zod';
 
 import {Button} from '@sentry/scraps/button';
@@ -241,7 +240,7 @@ function RelayUsageList({
     }) => {
       const trustedRelays = currentRelays
         .filter(relay => relay.publicKey !== publicKey)
-        .map(relay => omit(relay, ['created', 'lastModified']));
+        .map(({created: _created, lastModified: _lastModified, ...relay}) => relay);
       return fetchMutation<Organization>({
         url: getApiUrl('/organizations/$organizationIdOrSlug/', {
           path: {organizationIdOrSlug: orgSlug},

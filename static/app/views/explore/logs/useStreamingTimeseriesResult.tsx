@@ -1,7 +1,6 @@
 import type {RefObject} from 'react';
 import {useEffect, useMemo, useRef} from 'react';
 import isEqual from 'lodash/isEqual';
-import pick from 'lodash/pick';
 
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {defined} from 'sentry/utils/defined';
@@ -452,7 +451,11 @@ function createMergedDataFromBuffer(
       if (mergedData[aggregateKey] && originalGroupedTimeSeries[0]) {
         mergedData[aggregateKey].push({
           ...(originalSeries ?? {
-            ...pick(originalGroupedTimeSeries[0], ['dataScanned', 'confidence']),
+            ...Object.fromEntries(
+              Object.entries(originalGroupedTimeSeries[0]).filter(([key]) =>
+                ['dataScanned', 'confidence'].includes(key)
+              )
+            ),
             ...(groupedTimeSeries.some(
               series => series.requestedTransformations !== undefined
             )

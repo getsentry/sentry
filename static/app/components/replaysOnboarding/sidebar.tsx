@@ -1,7 +1,6 @@
 import type {ReactNode} from 'react';
 import {Fragment, useEffect, useMemo, useState} from 'react';
 import styled from '@emotion/styled';
-import omit from 'lodash/omit';
 import {parseAsStringLiteral, useQueryState} from 'nuqs';
 import {PlatformIcon} from 'platformicons';
 
@@ -259,6 +258,8 @@ function OnboardingContent({
     orgSlug: organization.slug,
     productType: 'replay',
   });
+  const {installationMode: _installationMode, ...jsFrameworkPlatformOptions} =
+    jsFrameworkDocs?.platformOptions ?? {};
 
   const showRadioButtons =
     currentProject.platform &&
@@ -295,10 +296,7 @@ function OnboardingContent({
                     })}
                     {jsFrameworkDocs?.platformOptions && (
                       <PlatformOptionDropdown
-                        platformOptions={omit(
-                          jsFrameworkDocs.platformOptions,
-                          'installationMode'
-                        )}
+                        platformOptions={jsFrameworkPlatformOptions}
                         disabled={setupMode === 'jsLoader'}
                       />
                     )}

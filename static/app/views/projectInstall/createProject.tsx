@@ -3,7 +3,6 @@ import styled from '@emotion/styled';
 import {useQuery} from '@tanstack/react-query';
 import debounce from 'lodash/debounce';
 import isEqual from 'lodash/isEqual';
-import omit from 'lodash/omit';
 import {parseAsString, useQueryStates} from 'nuqs';
 import {PlatformIcon} from 'platformicons';
 
@@ -548,9 +547,10 @@ export function CreateProject() {
         return;
       }
 
+      const {id: _id, ...platformDetails} = value;
       setFormData(prev => ({
         ...prev,
-        platform: {...omit(value, 'id'), key: value.id},
+        platform: {...platformDetails, key: value.id},
         projectName: hasUserModifiedProjectName.current ? prev.projectName : value.id,
       }));
     },

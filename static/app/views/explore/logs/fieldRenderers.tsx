@@ -4,7 +4,6 @@ import {IconPlay} from '@sentry/icons/play';
 import * as Sentry from '@sentry/react';
 import {useQuery} from '@tanstack/react-query';
 import type {Location} from 'history';
-import omit from 'lodash/omit';
 
 import {DateTime} from '@sentry/scraps/dateTime';
 import {Flex} from '@sentry/scraps/layout';
@@ -458,7 +457,14 @@ export function SpanIDRenderer(props: LogFieldRendererProps) {
 }
 
 function stripDateParamsFromLocation(location: Location): Location {
-  return {...location, query: omit(location.query, ALL_DATE_TIME_QUERY_KEYS)};
+  return {
+    ...location,
+    query: Object.fromEntries(
+      Object.entries(location.query).filter(
+        ([key]) => !ALL_DATE_TIME_QUERY_KEYS.includes(key)
+      )
+    ),
+  };
 }
 
 function ReleaseRenderer(props: LogFieldRendererProps) {

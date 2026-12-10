@@ -1,6 +1,5 @@
 import {useMemo} from 'react';
 import type {Location} from 'history';
-import omit from 'lodash/omit';
 
 import {LinkButton} from '@sentry/scraps/button';
 import {CompactSelect} from '@sentry/scraps/compactSelect';
@@ -145,7 +144,9 @@ function FilterBar(props: FilterBarProps) {
     const queryParams = normalizeDateTimeParams({...location.query, query});
 
     // do not propagate pagination when making a new search
-    const searchQueryParams = omit(queryParams, SEGMENT_SPANS_CURSOR);
+    const searchQueryParams = Object.fromEntries(
+      Object.entries(queryParams).filter(([key]) => key !== SEGMENT_SPANS_CURSOR)
+    );
 
     navigate({pathname: location.pathname, query: searchQueryParams});
   };
