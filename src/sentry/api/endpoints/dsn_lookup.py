@@ -34,7 +34,6 @@ class DsnLookupResponse(TypedDict):
     projectId: Annotated[str, ApiDescription("ID of the project the DSN belongs to")]
     projectName: Annotated[str, ApiDescription("Name of the project the DSN belongs to")]
     projectPlatform: Annotated[str | None, ApiDescription("Platform of the project, if set")]
-    keyLabel: Annotated[str | None, ApiDescription("Label of the client key")]
     keyId: Annotated[str, ApiDescription("ID of the client key")]
 
 
@@ -96,6 +95,7 @@ class DsnLookupEndpoint(OrganizationEndpoint):
         organization that you can access.
         """
         dsn = request.GET.get("dsn")
+        include_platform = request.GET.get("includePlatform") == "1"
         if not dsn:
             return Response({"detail": "Missing required parameter: dsn"}, status=400)
 
@@ -124,8 +124,7 @@ class DsnLookupEndpoint(OrganizationEndpoint):
             "projectSlug": project_key.project.slug,
             "projectId": str(project_key.project.id),
             "projectName": project_key.project.name,
-            "projectPlatform": project_key.project.platform,
-            "keyLabel": project_key.label,
+            "projectPlatform": project_key.project.platform if include_platform else None,
             "keyId": str(project_key.id),
         }
         return Response(data)
