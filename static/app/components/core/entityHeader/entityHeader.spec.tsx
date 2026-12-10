@@ -1879,6 +1879,44 @@ describe('EntityHeader', () => {
       expect(screen.getByRole('list', {name: 'Tools'})).toBeInTheDocument();
     });
 
+    it("keeps each entry's graphic beside its value, after the full mode label", () => {
+      render(
+        <EntityHeader
+          title={{type: 'text', label: 'Conversation', value: 'Trip planning'}}
+          metadata={{
+            label: 'Conversation properties',
+            items: [
+              {
+                label: 'Tools',
+                type: 'list',
+                mode: 'full',
+                items: ['search', 'fetch'].map(name => ({
+                  key: name,
+                  type: 'text',
+                  value: name,
+                  leadingGraphic: <IconStar data-test-id={`${name}-graphic`} />,
+                })),
+              },
+            ],
+          }}
+        />
+      );
+
+      const [first, second] = within(
+        screen.getByRole('list', {name: 'Tools'})
+      ).getAllByRole('listitem');
+      const label = within(first!).getByText('Tools');
+      const graphic = within(first!).getByTestId('search-graphic');
+      const value = within(first!).getByText('search');
+      expect(label.compareDocumentPosition(graphic)).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING
+      );
+      expect(graphic.compareDocumentPosition(value)).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING
+      );
+      expect(within(second!).getByTestId('fetch-graphic')).toBeInTheDocument();
+    });
+
     it.each([undefined, tools.length])(
       'shows every entry and no trigger when maxVisible is %s',
       maxVisible => {
