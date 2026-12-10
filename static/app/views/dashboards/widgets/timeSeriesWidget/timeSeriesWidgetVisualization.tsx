@@ -373,34 +373,6 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
     props.plottables.map(plottable => [plottable.name, plottable])
   );
 
-  // The anomaly area darkened while the tooltip shows it
-  const highlightedAnomalyRef = useRef<{dataIndex: number; seriesId: string} | null>(
-    null
-  );
-  const highlightAnomaly = useCallback(
-    (dataIndex: number | null) => {
-      const seriesId = props.anomalies?.areasSeriesId;
-      const previous = highlightedAnomalyRef.current;
-      if (previous?.dataIndex === dataIndex && previous?.seriesId === seriesId) {
-        return;
-      }
-      const chart = chartRef.current?.getEchartsInstance?.();
-      if (!chart || chart.isDisposed()) {
-        highlightedAnomalyRef.current = null;
-        return;
-      }
-      if (previous) {
-        chart.dispatchAction({type: 'downplay', ...previous});
-      }
-      highlightedAnomalyRef.current =
-        dataIndex !== null && seriesId ? {dataIndex, seriesId} : null;
-      if (highlightedAnomalyRef.current) {
-        chart.dispatchAction({type: 'highlight', ...highlightedAnomalyRef.current});
-      }
-    },
-    [props.anomalies]
-  );
-
   const formatValueOfType = (value: number, type: PlottableTimeSeriesValueType) =>
     formatTooltipValue(value, type, unitForType[type] ?? undefined);
 
@@ -412,18 +384,8 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
     // Only show the tooltip of the current chart. Otherwise, all tooltips
     // in the chart group appear.
     if (!isChartHovered(chartRef?.current)) {
-      highlightAnomaly(null);
       return '';
     }
-
-    const hoveredTimestamp = getParamTimestamp(
-      Array.isArray(params) ? params[0] : params
-    );
-    highlightAnomaly(
-      hoveredTimestamp !== undefined && props.anomalies
-        ? (props.anomalies.getAt(hoveredTimestamp)?.anomaly?.index ?? null)
-        : null
-    );
 
     let deDupedParams = params;
 
@@ -537,7 +499,7 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
           props.anomalies &&
           correspondingPlottable === props.plottables[0] &&
           pointTimestamp !== undefined
-            ? renderAnomalyDelta(value, props.anomalies.getAt(pointTimestamp), {
+            ? renderAnomalyDelta(value, props.anomalies.getThresholdAt(pointTimestamp), {
                 formatValue: delta => formatValueOfType(delta, fieldType),
                 renderToString,
               })
@@ -580,15 +542,19 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
           : '',
       renderSeriesDetails: props.anomalies
         ? (seriesNames, timestamp) =>
-            renderAnomalyDetails(props.anomalies?.getAt(timestamp) ?? null, {
-              formatValue: anomalyValue =>
-                formatValueOfType(
-                  anomalyValue,
-                  props.anomalies?.dataType ?? FALLBACK_TYPE
-                ),
-              renderToString,
-              utc: utc ?? false,
-            }) + (props.renderTooltipSeriesDetails?.(seriesNames, timestamp) ?? '')
+            renderAnomalyDetails(
+              props.anomalies?.getAnomalyAt(timestamp) ?? null,
+              props.anomalies?.getThresholdAt(timestamp) ?? null,
+              {
+                formatValue: anomalyValue =>
+                  formatValueOfType(
+                    anomalyValue,
+                    props.anomalies?.dataType ?? FALLBACK_TYPE
+                  ),
+                renderToString,
+                utc: utc ?? false,
+              }
+            ) + (props.renderTooltipSeriesDetails?.(seriesNames, timestamp) ?? '')
         : props.renderTooltipSeriesDetails,
       limit: props.tooltipLimit,
       truncate: false,
@@ -741,10 +707,8 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
         const zr = instance.getZr();
         zr.on('mousemove', () => zr.setCursorStyle(cursor));
       }
-      // The tooltip formatter stops running when the cursor leaves the chart
-      instance.on('globalout', () => highlightAnomaly(null));
     },
-    [onChartReadyZoom, registerWithWidgetSyncContext, cursor, highlightAnomaly]
+    [onChartReadyZoom, registerWithWidgetSyncContext, cursor]
   );
 
   const showXAxisProp = props.showXAxis ?? 'auto';
