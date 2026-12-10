@@ -568,10 +568,15 @@ def build_investigation_details(
             *hypothesis_fields,
             markdown_field(
                 key="metric_query",
-                label="Metric Query",
+                label="Query",
                 value=get_investigation_query(notebook) if chart_url else None,
             ),
-            image_field(key="chart", label="Metric Chart", image_url=chart_url),
+            image_field(
+                key="chart",
+                label="Chart",
+                image_url=chart_url,
+                alt_text=get_trigger_name(notebook),
+            ),
             markdown_field(key="monitor", label="Monitor", value=get_monitor_link(notebook)),
             text_field(
                 key="source",
@@ -636,13 +641,14 @@ def build_alert_details(
             ),
             markdown_field(
                 key="metric_query",
-                label="Metric Query",
+                label="Query",
                 value=get_investigation_query(notebook) if chart_url else None,
             ),
             image_field(
                 key="chart",
-                label=get_trigger_name(notebook) or "Chart",
+                label="Chart",
                 image_url=chart_url,
+                alt_text=get_trigger_name(notebook),
             ),
             markdown_field(key="monitor", label="Monitor", value=get_monitor_link(notebook)),
             users_field(

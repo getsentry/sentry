@@ -669,16 +669,17 @@ class BuildInvestigationDetailsTest(TestCase):
         )
         assert custom["metric_query"] == {
             "key": "metric_query",
-            "label": "Metric Query",
+            "label": "Query",
             "type": "string",
             "format": "markdown",
             "value": "`count() > 100` where `is:unresolved` in `production` "
             f"([View in Sentry]({discover}))",
         }
-        assert (custom["chart"]["label"], custom["chart"]["image_url"]) == (
-            "Metric Chart",
-            CHART_URL,
-        )
+        assert (
+            custom["chart"]["label"],
+            custom["chart"]["alt_text"],
+            custom["chart"]["image_url"],
+        ) == ("Chart", "Checkout errors", CHART_URL)
         detector_id = self.notebook.source["snapshot"]["monitor"]["id"]
         monitor_url = org.absolute_url(f"/organizations/{org.slug}/monitors/{detector_id}/")
         assert custom["monitor"]["label"] == "Monitor"
@@ -936,10 +937,12 @@ class BuildAlertDetailsTest(TestCase):
         payload = self.payload()
 
         custom = {field["key"]: field for field in payload["custom_fields"]}
-        assert (custom["chart"]["label"], custom["chart"]["image_url"]) == (
-            "Checkout errors",
-            CHART_URL,
-        )
+        assert (
+            custom["chart"]["label"],
+            custom["chart"]["alt_text"],
+            custom["chart"]["image_url"],
+        ) == ("Chart", "Checkout errors", CHART_URL)
+        assert custom["metric_query"]["label"] == "Query"
         # The chart keeps its query, a link to query the same data, and the monitor.
         assert custom["metric_query"]["value"].startswith(
             "`count() > 100` where `is:unresolved` in `production` ([View in Sentry]("

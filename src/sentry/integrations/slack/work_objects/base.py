@@ -289,12 +289,18 @@ def users_field(*, key: str, label: str, users: str | None) -> EntityCustomField
     return markdown_field(key=key, label=label, value=users)
 
 
-def image_field(*, key: str, label: str, image_url: str | None) -> EntityCustomField | None:
+def image_field(
+    *, key: str, label: str, image_url: str | None, alt_text: str | None = None
+) -> EntityCustomField | None:
     # Slack fetches the image itself, so the URL must be publicly reachable.
     if not image_url:
         return None
     return LabelledCustomField(
-        key=key, label=label, type="slack#/types/image", image_url=image_url, alt_text=label
+        key=key,
+        label=label,
+        type="slack#/types/image",
+        image_url=image_url,
+        alt_text=alt_text or label,
     )
 
 
