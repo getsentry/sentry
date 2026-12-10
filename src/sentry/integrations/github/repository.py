@@ -18,6 +18,7 @@ from sentry.models.repository import Repository
 from sentry.organizations.services.organization.model import RpcOrganization
 from sentry.plugins.providers import IntegrationRepositoryProvider
 from sentry.shared_integrations.exceptions import ApiError, IntegrationError
+from sentry.utils import metrics
 
 if TYPE_CHECKING:
     from sentry.integrations.github.integration import GitHubIntegration  # NOQA
@@ -28,16 +29,18 @@ logger = logging.getLogger(__name__)
 
 
 def _is_commit_diff_unavailable(exc: ApiError, sha: str) -> bool:
-    """Whether GitHub failed to give us this one commit's details.
+    """Whether GitHub itself answered that it can't give us this one commit's details.
 
     Only a plain ApiError counts: its subclasses are host, timeout, proxy, auth and rate
     limit failures, which say the integration can't be reached rather than this commit.
     The URL check keeps out failures of other requests made along the way, such as
-    minting the installation token.
+    minting the installation token. GitHub's error bodies carry a "message"; requiring it
+    keeps out errors from our own integration proxy, which answer with a "detail".
+    Other 5xx statuses (502, 503, 504) are left to the task's retries.
     """
-    if type(exc) is not ApiError or exc.code is None:
+    if type(exc) is not ApiError or exc.code not in (404, 422, 500):
         return False
-    if exc.code not in (404, 422) and exc.code < 500:
+    if not exc.json or "message" not in exc.json:
         return False
     return bool(exc.url) and urlparse(exc.url).path.endswith(f"/commits/{sha}")
 
@@ -194,8 +197,8 @@ class GitHubRepositoryProvider(IntegrationRepositoryProvider["GitHubIntegration"
         """Get the modified files for a commit, or none if GitHub can't give us its diff.
 
         GitHub lists every commit in a compare range but can fail to render one commit's
-        diff (500 "diff is temporarily unavailable", 422 when the diff is too large) or
-        answer 404 for it. Keep the commit without its files rather than losing every
+        diff (500 "diff is temporarily unavailable", 422 when generating it takes too long)
+        or answer 404 for it. Keep the commit without its files rather than losing every
         commit in the release. Errors that mean the integration itself is broken (auth,
         rate limits, unreachable host) still raise.
         """
@@ -204,9 +207,15 @@ class GitHubRepositoryProvider(IntegrationRepositoryProvider["GitHubIntegration"
         except ApiError as e:
             if not _is_commit_diff_unavailable(e, sha):
                 raise
+            metrics.incr("github.fetch_commits.patchset_unavailable", tags={"status_code": e.code})
             logger.warning(
                 "github.fetch_commits.patchset_unavailable",
-                extra={"repository_id": repo.id, "sha": sha, "status_code": e.code},
+                extra={
+                    "organization_id": repo.organization_id,
+                    "repository_id": repo.id,
+                    "sha": sha,
+                    "status_code": e.code,
+                },
             )
             return []
 

@@ -36,27 +36,33 @@ from sentry.testutils.silo import (
 SHA = "a" * 40
 COMMIT_URL = f"https://api.github.com/repos/getsentry/example-repo/commits/{SHA}"
 GHE_COMMIT_URL = f"https://github.example.com/api/v3/repos/getsentry/example-repo/commits/{SHA}"
+GITHUB_BODY = '{"message": "Server Error: Sorry, this diff is temporarily unavailable."}'
+PROXY_BODY = '{"detail": "Internal Error", "errorId": null}'
 
 
 @pytest.mark.parametrize(
     ("exc", "expected"),
     [
-        (ApiError("diff unavailable", code=500, url=COMMIT_URL), True),
-        (ApiError("diff not available", code=422, url=COMMIT_URL), True),
-        (ApiError("not found", code=404, url=COMMIT_URL), True),
-        (ApiError("diff unavailable", code=502, url=GHE_COMMIT_URL), True),
-        (ApiError("bad request", code=410, url=COMMIT_URL), False),
-        (ApiError("other commit", code=500, url=COMMIT_URL.replace(SHA, "b" * 40)), False),
+        (ApiError(GITHUB_BODY, code=500, url=COMMIT_URL), True),
+        (ApiError(GITHUB_BODY, code=422, url=COMMIT_URL), True),
+        (ApiError(GITHUB_BODY, code=404, url=COMMIT_URL), True),
+        (ApiError(GITHUB_BODY, code=500, url=GHE_COMMIT_URL), True),
+        (ApiError(GITHUB_BODY, code=502, url=COMMIT_URL), False),
+        (ApiError(GITHUB_BODY, code=503, url=COMMIT_URL), False),
+        (ApiError(GITHUB_BODY, code=410, url=COMMIT_URL), False),
+        (ApiError(PROXY_BODY, code=500, url=COMMIT_URL), False),
+        (ApiError("not json", code=500, url=COMMIT_URL), False),
+        (ApiError(GITHUB_BODY, code=500, url=COMMIT_URL.replace(SHA, "b" * 40)), False),
         (
             ApiError(
-                "no installation",
+                GITHUB_BODY,
                 code=404,
                 url="https://api.github.com/app/installations/1/access_tokens",
             ),
             False,
         ),
         (ApiHostError("unreachable", url=COMMIT_URL), False),
-        (ApiError("no url", code=500), False),
+        (ApiError(GITHUB_BODY, code=500), False),
     ],
 )
 def test_is_commit_diff_unavailable(exc: ApiError, expected: bool) -> None:
@@ -418,11 +424,7 @@ class GitHubAppsProviderTest(TestCase):
                 responses.GET,
                 f"https://api.github.com/repos/getsentry/example-repo/commits/{commit['sha']}",
                 status=status,
-                json=(
-                    orjson.loads(GET_COMMIT_EXAMPLE)
-                    if status == 200
-                    else {"message": "Server Error: Sorry, this diff is temporarily unavailable."}
-                ),
+                json=orjson.loads(GET_COMMIT_EXAMPLE if status == 200 else GITHUB_BODY),
             )
         return commits
 
@@ -440,9 +442,13 @@ class GitHubAppsProviderTest(TestCase):
         assert result[0]["patch_set"][0] == {"path": "file1.txt", "type": "M"}
         assert [c["patch_set"] for c in result[1:]] == [[], [], []]
         assert [call.kwargs["extra"] for call in log_warning.call_args_list] == [
-            {"repository_id": self.repository.id, "sha": commits[1]["sha"], "status_code": 500},
-            {"repository_id": self.repository.id, "sha": commits[2]["sha"], "status_code": 422},
-            {"repository_id": self.repository.id, "sha": commits[3]["sha"], "status_code": 404},
+            {
+                "organization_id": self.organization.id,
+                "repository_id": self.repository.id,
+                "sha": commit["sha"],
+                "status_code": status,
+            }
+            for commit, status in zip(commits[1:], [500, 422, 404])
         ]
 
     @mock.patch("sentry.integrations.github.client.get_jwt", return_value="jwt_token_1")
@@ -453,6 +459,22 @@ class GitHubAppsProviderTest(TestCase):
         self._add_compare_with_commit_statuses([200, 401])
 
         with pytest.raises(InvalidIdentity):
+            self.provider.compare_commits(self.repository, "xyz123", "abcdef")
+
+    @mock.patch("sentry.integrations.github.client.get_jwt", return_value="jwt_token_1")
+    @responses.activate
+    def test_compare_commits_proxy_error_on_commit_still_raises(
+        self, get_jwt: mock.MagicMock
+    ) -> None:
+        commits = self._add_compare_with_commit_statuses([200, 500])
+        responses.replace(
+            responses.GET,
+            f"https://api.github.com/repos/getsentry/example-repo/commits/{commits[1]['sha']}",
+            status=500,
+            body=PROXY_BODY,
+        )
+
+        with pytest.raises(IntegrationError):
             self.provider.compare_commits(self.repository, "xyz123", "abcdef")
 
     @mock.patch("sentry.integrations.github.client.get_jwt", return_value="jwt_token_1")
