@@ -453,9 +453,9 @@ describe('Onboarding', () => {
 
     render(<Onboarding />, {organization});
 
-    expect(await screen.findByText('Agent Monitoring in Sentry')).toBeInTheDocument();
+    expect(await screen.findByText('Agent Tracing in Sentry')).toBeInTheDocument();
     expect(screen.getByRole('radio', {name: 'Using my coding agent'})).toBeChecked();
-    expect(screen.getByText(/to set up AI agent monitoring/)).toBeInTheDocument();
+    expect(screen.getByText(/to set up AI agent tracing/)).toBeInTheDocument();
     expect(
       screen.getByText("Waiting for this project's first agent events")
     ).toBeInTheDocument();

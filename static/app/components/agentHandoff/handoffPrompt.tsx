@@ -14,7 +14,7 @@ import {
 // whichever client produced it.
 const ADD_FEATURE_PRODUCT_LABELS: Record<AddFeatureProduct, string> = {
   tracing: 'tracing',
-  agent_monitoring: 'AI agent monitoring',
+  agent_tracing: 'AI agent tracing',
 };
 
 interface HandoffPromptParts {

@@ -44,13 +44,13 @@ import {getHasAiSpansFilter} from './utils/query';
 import {Referrer} from './utils/referrers';
 import {useAgentOnboardingOptions} from './utils/useAgentOnboardingOptions';
 
-const AGENT_MONITORING_BENEFITS = [
+const AGENT_TRACING_BENEFITS = [
   t('Track token usage, costs, and latency across all your LLM calls'),
   t('Follow agent conversations, tool calls, and decisions step by step'),
   t('Debug failed requests and slow prompts with detailed traces'),
 ];
 
-export const AGENT_MONITORING_AGENT_STEPS = [
+export const AGENT_TRACING_AGENT_STEPS = [
   t('Install or update the Sentry SDK with tracing'),
   t('Add the integration for your AI library or agent framework'),
   t('Run an agent call and check its traces in Sentry'),
@@ -82,7 +82,7 @@ function FirstAgentEventFooter({project}: {project: Project}) {
         {t("We've received this project's first agent events!")}
       </Text>
       <Button variant="primary" busy={fetching} onClick={reloadProjects}>
-        {t('View Agent Monitoring')}
+        {t('View Agent Tracing')}
       </Button>
     </Flex>
   );
@@ -109,7 +109,7 @@ export interface AgentSetupStepsParams {
   selectedIntegration: string | undefined;
 }
 
-function getAgentMonitoringSteps({docs, docParams}: AgentSetupStepsParams) {
+function getAgentTracingSteps({docs, docParams}: AgentSetupStepsParams) {
   return [
     ...(docs.install?.(docParams) || []),
     ...(docs.configure?.(docParams) || []),
@@ -117,7 +117,7 @@ function getAgentMonitoringSteps({docs, docParams}: AgentSetupStepsParams) {
   ];
 }
 
-interface AgentMonitoringManualSetupProps {
+interface AgentTracingManualSetupProps {
   agentMonitoringDocs: OnboardingConfig | undefined;
   currentPlatform: PlatformIntegration | undefined;
   dsn: ProjectKey['dsn'] | undefined;
@@ -131,15 +131,15 @@ interface AgentMonitoringManualSetupProps {
   showConversationsNote?: boolean;
 }
 
-export function AgentMonitoringManualSetup({
+export function AgentTracingManualSetup({
   agentMonitoringDocs,
   currentPlatform,
   dsn,
-  getSteps = getAgentMonitoringSteps,
+  getSteps = getAgentTracingSteps,
   project,
   projectKeyId,
   showConversationsNote = true,
-}: AgentMonitoringManualSetupProps) {
+}: AgentTracingManualSetupProps) {
   const api = useApi();
   const organization = useOrganization();
   const {isSelfHosted, urlPrefix} = useStore(
@@ -183,7 +183,7 @@ export function AgentMonitoringManualSetup({
     return (
       <DocsFallback href={AI_AGENTS_GETTING_STARTED_DOCS_LINK}>
         {tct(
-          "The agent monitoring setup steps aren't available for your [project] project yet. Read the docs to set up the Sentry SDK.",
+          "The agent tracing setup steps aren't available for your [project] project yet. Read the docs to set up the Sentry SDK.",
           {project: project.slug}
         )}
       </DocsFallback>
@@ -288,20 +288,20 @@ export function Onboarding() {
 
   return (
     <ProductEmptyState
-      title={t('Agent Monitoring in Sentry')}
-      benefits={AGENT_MONITORING_BENEFITS}
+      title={t('Agent Tracing in Sentry')}
+      benefits={AGENT_TRACING_BENEFITS}
       media={
         <Container pointerEvents="none">
           <Image src={agentTracingEmptyStateImg} alt="" height="180px" width="auto" />
         </Container>
       }
-      agentSteps={AGENT_MONITORING_AGENT_STEPS}
-      product="agent_monitoring"
-      productName={t('Agent Monitoring')}
+      agentSteps={AGENT_TRACING_AGENT_STEPS}
+      product="agent_tracing"
+      productName={t('Agent Tracing')}
       project={project}
-      feedbackSource="agent-monitoring-onboarding"
+      feedbackSource="agent-tracing-onboarding"
       manualSetup={
-        <AgentMonitoringManualSetup
+        <AgentTracingManualSetup
           agentMonitoringDocs={docs?.agentMonitoringOnboarding}
           currentPlatform={currentPlatform}
           dsn={dsn}

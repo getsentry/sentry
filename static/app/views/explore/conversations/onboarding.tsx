@@ -16,8 +16,8 @@ import {t, tct} from 'sentry/locale';
 import type {Project} from 'sentry/types/project';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {
-  AGENT_MONITORING_AGENT_STEPS,
-  AgentMonitoringManualSetup,
+  AGENT_TRACING_AGENT_STEPS,
+  AgentTracingManualSetup,
   type AgentSetupStepsParams,
 } from 'sentry/views/insights/pages/agents/onboarding';
 import {AgentIntegration} from 'sentry/views/insights/pages/agents/utils/agentIntegrations';
@@ -290,13 +290,13 @@ export function ConversationOnboarding({onDismiss}: {onDismiss: () => void}) {
           <Image src={agentTracingEmptyStateImg} alt="" height="180px" width="auto" />
         </Container>
       }
-      agentSteps={AGENT_MONITORING_AGENT_STEPS}
-      product="agent_monitoring"
+      agentSteps={AGENT_TRACING_AGENT_STEPS}
+      product="agent_tracing"
       productName={t('Conversations')}
       project={project}
       feedbackSource="conversations-onboarding"
       manualSetup={
-        <AgentMonitoringManualSetup
+        <AgentTracingManualSetup
           agentMonitoringDocs={docs?.agentMonitoringOnboarding}
           currentPlatform={currentPlatform}
           dsn={dsn}
