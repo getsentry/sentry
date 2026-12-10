@@ -18,6 +18,7 @@ import type {AreaChartProps} from 'sentry/components/charts/areaChart';
 import {AreaChart} from 'sentry/components/charts/areaChart';
 import {BarChart} from 'sentry/components/charts/barChart';
 import {BaseChart} from 'sentry/components/charts/baseChart';
+import {ChartZoom, type ZoomRenderProps} from 'sentry/components/charts/chartZoom';
 import type {FormatterOptions} from 'sentry/components/charts/components/tooltip';
 import {getFormatter} from 'sentry/components/charts/components/tooltip';
 import {ErrorPanel} from 'sentry/components/charts/errorPanel';
@@ -25,7 +26,6 @@ import {useReleaseSeries} from 'sentry/components/charts/releaseSeries';
 import {createLineSeries} from 'sentry/components/charts/series/lineSeries';
 import {TransitionChart} from 'sentry/components/charts/transitionChart';
 import {TransparentLoadingMask} from 'sentry/components/charts/transparentLoadingMask';
-import {useChartZoom} from 'sentry/components/charts/useChartZoom';
 import {isChartHovered} from 'sentry/components/charts/utils';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {
@@ -34,7 +34,6 @@ import {
 } from 'sentry/components/metrics/chart/chart';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import type {ReactEchartsRef, Series} from 'sentry/types/echarts';
-import {getUtcToLocalDateObject} from 'sentry/utils/dates';
 import {
   axisLabelFormatter,
   getDurationUnit,
@@ -104,8 +103,7 @@ function ChartWithSeries({
   theme: ReturnType<typeof useTheme>;
   type: ChartType;
   xAxis: XAXisOption;
-  zoomRenderProps: ReturnType<typeof useChartZoom> &
-    Pick<AreaChartProps, 'end' | 'period' | 'showTimeInTooltip' | 'start' | 'utc'>;
+  zoomRenderProps: ZoomRenderProps;
   aggregateOutputFormat?: AggregationOutputType;
   dataMax?: number;
   grid?: AreaChartProps['grid'];
@@ -235,15 +233,6 @@ export function Chart({
   const pageFilters = usePageFilters();
   const {start, end, period, utc} = pageFilters.selection.datetime;
   const {projects, environments} = pageFilters.selection;
-  const chartZoomProps = useChartZoom({saveOnZoom: true});
-  const zoomRenderProps = {
-    ...chartZoomProps,
-    period,
-    start: start ? getUtcToLocalDateObject(start) : undefined,
-    end: end ? getUtcToLocalDateObject(end) : undefined,
-    utc: utc ?? undefined,
-    showTimeInTooltip: true,
-  };
 
   const renderingContext = useContext(ChartRenderingContext);
 
@@ -466,11 +455,19 @@ export function Chart({
       <IconWarning variant="muted" size="lg" />
     </ErrorPanel>
   ) : (
-    <ChartWithSeries
-      {...chartWithSeriesProps}
-      releaseSeries={renderingContext?.isFullscreen ? releaseSeries : undefined}
-      zoomRenderProps={zoomRenderProps}
-    />
+    <ChartZoom saveOnZoom period={period} start={start} end={end} utc={utc}>
+      {zoomRenderProps =>
+        renderingContext?.isFullscreen ? (
+          <ChartWithSeries
+            {...chartWithSeriesProps}
+            releaseSeries={releaseSeries}
+            zoomRenderProps={zoomRenderProps}
+          />
+        ) : (
+          <ChartWithSeries {...chartWithSeriesProps} zoomRenderProps={zoomRenderProps} />
+        )
+      }
+    </ChartZoom>
   );
 
   return (

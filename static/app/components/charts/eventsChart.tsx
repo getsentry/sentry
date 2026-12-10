@@ -37,6 +37,7 @@ import {
 import type {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {decodeList} from 'sentry/utils/queryString';
 import {ellipsize} from 'sentry/utils/string/ellipsize';
+import {useReleasePageDateZoom} from 'sentry/views/explore/releases/detail/utils';
 
 import {useBandTooltips} from './bands/bandTooltip';
 import {mergeChartBands} from './bands/mergeChartBands';
@@ -388,7 +389,6 @@ export type EventsChartProps = {
    * Whether or not the request for processed baseline data has been resolved/terminated
    */
   loadingAdditionalSeries?: boolean;
-  onZoom?: (range: {end: number; start: number}) => void;
   /**
    * Order condition when showing topEvents
    */
@@ -416,6 +416,10 @@ export type EventsChartProps = {
    * Fetch n top events as dictated by the field and orderby props.
    */
   topEvents?: number;
+  /**
+   * Chart zoom will change 'pageStart' instead of 'start'
+   */
+  usePageZoom?: boolean;
   /**
    * Should datetimes be formatted in UTC?
    */
@@ -472,7 +476,7 @@ export function EventsChart(props: EventsChartProps) {
     disableableSeries,
     droppedData,
     chartComponent,
-    onZoom,
+    usePageZoom,
     height,
     fromDiscover,
     additionalSeries,
@@ -516,7 +520,10 @@ export function EventsChart(props: EventsChartProps) {
     enabled: !disableReleases,
   });
 
-  const chartZoomProps = useChartZoom({onZoom});
+  const handlePageDateZoom = useReleasePageDateZoom();
+  const chartZoomProps = useChartZoom({
+    onZoom: usePageZoom ? handlePageDateZoom : undefined,
+  });
   const zoomRenderProps = {
     ...chartZoomProps,
     period,

@@ -23,7 +23,6 @@ import {
   generateReleaseMarkLines,
   releaseComparisonChartTitles,
   releaseMarkLinesLabels,
-  useReleasePageDateZoom,
 } from 'sentry/views/explore/releases/detail/utils';
 import {getTermHelp, PerformanceTerm} from 'sentry/views/performance/data';
 
@@ -54,7 +53,6 @@ export function ReleaseEventsChart({
   const location = useLocation();
   const api = useApi();
   const theme = useResolvedTheme();
-  const handlePageDateZoom = useReleasePageDateZoom();
 
   function getColors() {
     const colors = theme.chart.getColorPalette(14);
@@ -204,7 +202,7 @@ export function ReleaseEventsChart({
               },
             },
           }}
-          onZoom={handlePageDateZoom}
+          usePageZoom
           height={240}
           seriesTransformer={series => [...series, ...markLines]}
           previousSeriesTransformer={series => {
