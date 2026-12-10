@@ -53,18 +53,50 @@ function TokenScopes({
   accountScopes: string[];
   token: ServiceAccountToken;
 }) {
+  // Each request gets only the token scopes that the account still has.
+  const accountScopeSet = new Set(accountScopes);
+  const activeScopes = token.scopes.filter(scope => accountScopeSet.has(scope));
+  const removedScopes = token.scopes.filter(scope => !accountScopeSet.has(scope));
+
   const scopeList = (
-    <Stack gap="2xs">
-      {token.scopes.map(scope => (
-        <Text key={scope} size="sm" monospace>
-          {scope}
-        </Text>
-      ))}
+    <Stack gap="sm">
+      {activeScopes.length > 0 && (
+        <Stack gap="2xs">
+          {activeScopes.map(scope => (
+            <Text key={scope} size="sm" monospace>
+              {scope}
+            </Text>
+          ))}
+        </Stack>
+      )}
+      {removedScopes.length > 0 && (
+        <Stack gap="2xs">
+          <Text size="sm" bold>
+            {t('Removed from the account:')}
+          </Text>
+          {removedScopes.map(scope => (
+            <Text key={scope} size="sm" monospace variant="muted" strikethrough>
+              {scope}
+            </Text>
+          ))}
+          <Text size="sm" variant="muted">
+            {t(
+              'The token can’t use these now. It gets them back if you add them to the account again.'
+            )}
+          </Text>
+        </Stack>
+      )}
     </Stack>
   );
-  const hasAccountScopes =
-    accountScopes.length === token.scopes.length &&
-    accountScopes.every(scope => token.scopes.includes(scope));
+
+  if (removedScopes.length > 0) {
+    return (
+      <InfoText title={scopeList} variant="warning">
+        {t('%s of %s scopes', activeScopes.length, token.scopes.length)}
+      </InfoText>
+    );
+  }
+  const hasAccountScopes = accountScopes.length === token.scopes.length;
   return (
     <InfoText title={scopeList}>
       {hasAccountScopes

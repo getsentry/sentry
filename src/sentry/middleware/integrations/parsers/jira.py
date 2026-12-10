@@ -138,14 +138,21 @@ class JiraRequestParser(BaseRequestParser):
 
         return self.get_response_from_control_silo()
 
+    def drop_forge_event(self, reason: str) -> HttpResponse:
+        # A 202, since Forge retries any other status up to 4 times, multiplying a flood.
+        metrics.incr("jira.forge.issue_updated.dropped", tags={"reason": reason})
+        return HttpResponse(status=202)
+
     def get_forge_issue_updated_response(self) -> HttpResponseBase:
         """The Forge invocation token lives for under a minute, less than a queued event
         can wait, so it's verified here and the queued event is signed for the cell
         instead. The Forge OAuth tokens are dropped so they aren't stored with it.
         """
         # Checked first, since verifying the token is the expensive part.
-        if shed_response := self.get_shed_response():
-            return shed_response
+        if options.get("jira.forge.issue-events-dropped"):
+            return self.drop_forge_event("option")
+        if self.get_shed_response():
+            return self.drop_forge_event("shed")
 
         try:
             invocation, cloud_id = authenticate_forge_request(
@@ -166,6 +173,9 @@ class JiraRequestParser(BaseRequestParser):
         # Only the installation that owns the integration may update its issues.
         if integration is None or forge.get("installation_id") != invocation.installation_id:
             return HttpResponse(status=202)
+        # A shed aimed at this integration would otherwise get a 429 from the base class.
+        if self.get_shed_response(integration_id=integration.id):
+            return self.drop_forge_event("shed")
         applies = forge_applies_issue_changes(integration)
         metrics.incr(
             "jira.issue_updated.feed", tags={"source": "forge", "applied": str(applies).lower()}

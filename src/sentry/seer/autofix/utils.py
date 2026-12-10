@@ -693,6 +693,10 @@ def _get_repo_definitions_by_project(
             .prefetch_related(
                 "branch_overrides", "project_repository__repositoryprojectpathconfig_set"
             )
+            # Keep the order the repos were configured in. Without it Postgres returns
+            # the rows in whatever order the plan reads them, so "the first configured
+            # repo" changes between reads.
+            .order_by("id")
         ):
             repo_def = build_seer_repo_definition(
                 seer_project_repo.project_repository, seer_project_repo
