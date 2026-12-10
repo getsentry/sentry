@@ -1,28 +1,20 @@
 from __future__ import annotations
 
-import functools
-import threading
+import logging
 from typing import Any
 
 import sentry_sdk
 from django.conf import settings
 from sentry_sdk.scope import Scope, use_scope
 
+logger = logging.getLogger(__name__)
+
 OVERFLOW_MESSAGE = "Transaction overflowed the Postgres savepoint cache"
-_OVERFLOW_SCOPE_LOCK = threading.Lock()
+
+_overflow_scope: Scope | None = None
 
 
-def _overflow_scope() -> Scope | None:
-    # Two threads building at once would each start a client and leak one's transport thread.
-    with _OVERFLOW_SCOPE_LOCK:
-        return _build_overflow_scope()
-
-
-@functools.cache
-def _build_overflow_scope() -> Scope | None:
-    dsn = settings.SENTRY_SAVEPOINT_OVERFLOW_DSN
-    if not dsn:
-        return None
+def _build_overflow_scope(dsn: str) -> Scope:
     sdk_config = settings.SENTRY_SDK_CONFIG
     version = sdk_config.get("release")
     if version is None:
@@ -45,9 +37,19 @@ def _build_overflow_scope() -> Scope | None:
     return scope
 
 
+def setup_overflow_client() -> None:
+    global _overflow_scope
+    dsn = settings.SENTRY_SAVEPOINT_OVERFLOW_DSN
+    if not dsn:
+        return
+    try:
+        _overflow_scope = _build_overflow_scope(dsn)
+    except Exception:
+        logger.exception("savepoint_overflow.client_setup_failed")
+
+
 def report_savepoint_overflow(tags: dict[str, str]) -> None:
-    overflow_scope = _overflow_scope()
-    if overflow_scope is None:
+    if _overflow_scope is None:
         return
     event_tags = dict(tags)
     if settings.SENTRY_LOCAL_CELL:
@@ -62,5 +64,5 @@ def report_savepoint_overflow(tags: dict[str, str]) -> None:
     }
     # Capturing with no scope keeps the active request, user and breadcrumbs out of the event.
     # use_scope only makes stack frames follow this client's data_collection, so no local variables are sent.
-    with use_scope(overflow_scope):
-        overflow_scope.client.capture_event(event)
+    with use_scope(_overflow_scope):
+        _overflow_scope.client.capture_event(event)

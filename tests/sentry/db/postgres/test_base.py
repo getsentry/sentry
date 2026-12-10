@@ -86,15 +86,11 @@ def _request_resolved_to(path: str) -> HttpRequest:
 
 
 class SavepointMetricsTest(TransactionTestCase):
-    def setUp(self) -> None:
-        super().setUp()
-        savepoint_overflow._build_overflow_scope.cache_clear()
-        self.addCleanup(savepoint_overflow._build_overflow_scope.cache_clear)
-
     @override_settings(
         SENTRY_SAVEPOINT_OVERFLOW_DSN="https://public@o1.ingest.example.com/1",
         SENTRY_LOCAL_CELL="us",
     )
+    @mock.patch.object(savepoint_overflow, "_overflow_scope", None)
     @mock.patch("sentry.db.postgres.base.current_task")
     @mock.patch("sentry.db.postgres.base.metrics")
     def test_reports_savepoints_per_transaction(
@@ -110,7 +106,8 @@ class SavepointMetricsTest(TransactionTestCase):
             "/api/0/internal/rpc/organization/get_organization_by_id/"
         )
         overflow = mock.call("db.transaction.savepoint_overflow", tags=tags, sample_rate=1.0)
-        overflow_scope = savepoint_overflow._overflow_scope()
+        savepoint_overflow.setup_overflow_client()
+        overflow_scope = savepoint_overflow._overflow_scope
         assert overflow_scope is not None
         overflow_client = overflow_scope.client
         assert isinstance(overflow_client, sentry_sdk.Client)
