@@ -1,11 +1,11 @@
 import {lazy} from 'react';
-import ReactLazyLoad from 'react-lazyload';
 import styled from '@emotion/styled';
 
 import {NegativeSpaceContainer} from 'sentry/components/container/negativeSpaceContainer';
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
 import {REPLAY_LOADING_HEIGHT} from 'sentry/components/events/eventReplay/constants';
 import {LazyLoad} from 'sentry/components/lazyLoad';
+import {LazyRender} from 'sentry/components/lazyRender';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
@@ -27,7 +27,7 @@ export function ReplayDiffSection({event, group, replayId}: Props) {
 
   return (
     <ErrorBoundary mini>
-      <ReactLazyLoad debounce={50} height={448} offset={0} once>
+      <LazyRender containerHeight={448}>
         <LazyLoad
           event={event}
           group={group}
@@ -45,8 +45,8 @@ export function ReplayDiffSection({event, group, replayId}: Props) {
             </FoldSection>
           }
         />
-      </ReactLazyLoad>
-      {/* We have to manually add a section divider since LazyLoad puts the section in a wrapper */}
+      </LazyRender>
+      {/* We have to manually add a section divider since LazyRender puts the section in a wrapper */}
       <SectionDivider orientation="horizontal" />
     </ErrorBoundary>
   );
