@@ -218,7 +218,7 @@ class DashboardWidgetSerializer(Serializer[DashboardWidgetResponse]):
         data_sources = serialize(
             list(
                 DashboardWidgetQuery.objects.filter(widget_id__in=[i.id for i in item_list])
-                .prefetch_related("dashboardwidgetqueryondemand_set", "dashboardfieldlink_set")
+                .prefetch_related("dashboardfieldlink_set")
                 .order_by("order")
             )
         )

@@ -5,7 +5,6 @@ import pytest
 from sentry.api.event_search import ParenExpression, parse_search_query
 from sentry.models.project import Project
 from sentry.relay.types import RuleCondition
-from sentry.snuba.dataset import Dataset
 from sentry.snuba.metrics.extraction import (
     OnDemandMetricSpec,
     SearchQueryConverter,
@@ -13,21 +12,10 @@ from sentry.snuba.metrics.extraction import (
     cleanup_search_query,
     failure_tag_spec,
     query_tokens_to_string,
-    should_use_on_demand_metrics,
     to_standard_metrics_query,
 )
 from sentry.testutils.pytest.fixtures import django_db_all
 from sentry.utils.glob import glob_match
-
-
-def create_spec_if_needed(
-    dataset: str | Dataset | None, agg: str, query: str
-) -> OnDemandMetricSpec | None:
-    return (
-        OnDemandMetricSpec(agg, query)
-        if should_use_on_demand_metrics(dataset, agg, query)
-        else None
-    )
 
 
 @pytest.mark.parametrize(

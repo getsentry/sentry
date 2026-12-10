@@ -5,13 +5,12 @@ import logging
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from enum import Enum
-from typing import Any, Literal, NamedTuple, NotRequired, Optional, Self, TypedDict, TypeVar, cast
+from typing import Any, Literal, NamedTuple, NotRequired, Optional, TypedDict, TypeVar, cast
 
 from django.utils.functional import cached_property
 
 from sentry.api import event_search
 from sentry.api.event_search import (
-    AggregateFilter,
     ParenExpression,
     QueryOp,
     QueryToken,
@@ -19,9 +18,7 @@ from sentry.api.event_search import (
     SearchKey,
     SearchValue,
 )
-from sentry.discover.arithmetic import is_equation
 from sentry.exceptions import InvalidSearchQuery
-from sentry.models.organization import Organization
 from sentry.models.project import Project
 from sentry.models.transaction_threshold import ProjectTransactionThreshold, TransactionMetric
 from sentry.relay.types import RuleCondition
@@ -29,15 +26,11 @@ from sentry.search.events import fields
 from sentry.search.events.builder.discover import UnresolvedQuery
 from sentry.search.events.constants import VITAL_THRESHOLDS
 from sentry.snuba.dataset import Dataset
-from sentry.snuba.metrics.naming_layer.mri import ParsedMRI, parse_mri
 from sentry.snuba.metrics.utils import MetricOperationType
 from sentry.utils import metrics
-from sentry.utils.snuba import is_measurement, is_span_op_breakdown, resolve_column
+from sentry.utils.snuba import resolve_column
 
 logger = logging.getLogger(__name__)
-
-# Functions that are not allowed for on-demand metric querying.
-OPS_DISALLOWED: set[str] = {"count_unique", "user_misery"}
 
 
 # This helps us control the different spec versions
@@ -93,10 +86,6 @@ QUERY_HASH_KEY = "query_hash"
 
 # Comparison operators used by Relay.
 CompareOp = Literal["eq", "gt", "gte", "lt", "lte", "glob"]
-
-# There are some search tokens that are exclusive to searching errors, thus, we need
-# to treat the query as not on-demand.
-ERROR_RELATED_TOKENS = ["level", "assignee", "issue", "culprit"]
 
 # Maps from Discover's field names to event protocol paths. See Relay's
 # ``Getter`` implementation for ``Event`` for supported fields. All fields need to be prefixed
@@ -528,177 +517,6 @@ def _parse_function(aggregate: str) -> tuple[str, list[str], str]:
     return function, arguments, alias
 
 
-@dataclass(frozen=True)
-class SupportedBy:
-    """Result of a check for standard and on-demand metric support."""
-
-    standard_metrics: bool
-    on_demand_metrics: bool
-
-    @classmethod
-    def neither(cls) -> Self:
-        return cls(standard_metrics=False, on_demand_metrics=False)
-
-    @classmethod
-    def both(cls) -> Self:
-        return cls(standard_metrics=True, on_demand_metrics=True)
-
-    @classmethod
-    def combine(cls, *supported_by: Self) -> Self:
-        return cls(
-            standard_metrics=all(s.standard_metrics for s in supported_by),
-            on_demand_metrics=all(s.on_demand_metrics for s in supported_by),
-        )
-
-
-def should_use_on_demand_metrics_for_querying(organization: Organization, **kwargs: Any) -> bool:
-    """Helper function to check if an organization can query an specific on-demand function"""
-    components = _extract_aggregate_components(kwargs["aggregate"])
-    if components is None:
-        return False
-    function, _ = components
-
-    if function in OPS_DISALLOWED:
-        return False
-
-    return should_use_on_demand_metrics(**kwargs)
-
-
-def _query_supported_by(
-    dataset: str | Dataset | None,
-    aggregate: str,
-    query: str,
-    groupbys: Sequence[str] | None = None,
-    prefilling: bool = False,
-    prefilling_for_deprecation: bool = False,
-) -> SupportedBy:
-    """On-demand metrics are used if the aggregate and query are supported by on-demand metrics but not standard"""
-    groupbys = groupbys or []
-    supported_datasets = [Dataset.PerformanceMetrics]
-    # In case we are running a prefill, we want to support also transactions, since our goal is to start extracting
-    # metrics that will be needed after a query is converted from using transactions to metrics.
-    if prefilling or prefilling_for_deprecation:
-        supported_datasets.append(Dataset.Transactions)
-
-    if not dataset or Dataset(dataset) not in supported_datasets:
-        return SupportedBy(standard_metrics=False, on_demand_metrics=False)
-
-    components = _extract_aggregate_components(aggregate)
-    if components is None:
-        return SupportedBy(standard_metrics=False, on_demand_metrics=False)
-
-    function, args = components
-
-    mri_aggregate = _extract_mri(args)
-    if mri_aggregate is not None:
-        # For now, we do not support MRIs in on demand metrics.
-        return SupportedBy(standard_metrics=True, on_demand_metrics=False)
-
-    aggregate_supported_by = _get_aggregate_supported_by(function, args)
-    query_supported_by = _get_query_supported_by(query)
-    groupbys_supported_by = _get_groupbys_support(groupbys)
-
-    supported_by = SupportedBy.combine(
-        aggregate_supported_by, query_supported_by, groupbys_supported_by
-    )
-
-    return supported_by
-
-
-def _should_use_on_demand_metrics(
-    dataset: str | Dataset | None,
-    aggregate: str,
-    query: str,
-    groupbys: Sequence[str] | None = None,
-    prefilling: bool = False,
-    prefilling_for_deprecation: bool = False,
-) -> bool:
-    """On-demand metrics are used if the aggregate and query are supported by on-demand metrics but not standard"""
-    supported_by = _query_supported_by(
-        dataset,
-        aggregate,
-        query,
-        groupbys,
-        prefilling,
-        prefilling_for_deprecation=prefilling_for_deprecation,
-    )
-
-    if prefilling_for_deprecation:
-        return supported_by.on_demand_metrics
-
-    return not supported_by.standard_metrics and supported_by.on_demand_metrics
-
-
-@metrics.wraps("on_demand_metrics.should_use_on_demand_metrics")
-def should_use_on_demand_metrics(
-    dataset: str | Dataset | None,
-    aggregate: str,
-    query: str,
-    groupbys: Sequence[str] | None = None,
-    prefilling: bool = False,
-    prefilling_for_deprecation: bool = False,
-) -> bool:
-    return _should_use_on_demand_metrics(
-        dataset=dataset,
-        aggregate=aggregate,
-        query=query,
-        groupbys=groupbys,
-        prefilling=prefilling,
-        prefilling_for_deprecation=prefilling_for_deprecation,
-    )
-
-
-def _extract_aggregate_components(aggregate: str) -> tuple[str, list[str]] | None:
-    try:
-        if is_equation(aggregate):
-            return None
-
-        function, args, _ = _parse_function(aggregate)
-        return function, args
-    except InvalidSearchQuery:
-        logger.exception("Failed to parse aggregate: %s", aggregate)
-
-    return None
-
-
-def _extract_mri(args: list[str]) -> ParsedMRI | None:
-    if len(args) == 0:
-        return None
-
-    return parse_mri(args[0])
-
-
-def _get_aggregate_supported_by(function: str, args: list[str]) -> SupportedBy:
-    function_support = _get_function_support(function, args)
-    args_support = _get_args_support(args, function)
-
-    return SupportedBy.combine(function_support, args_support)
-
-
-def _get_function_support(function: str, args: Sequence[str]) -> SupportedBy:
-    if function == "percentile":
-        return _get_percentile_support(args)
-
-    return SupportedBy(
-        standard_metrics=True,
-        on_demand_metrics=(
-            function in _SEARCH_TO_METRIC_AGGREGATES
-            or function in _SEARCH_TO_DERIVED_METRIC_AGGREGATES
-        )
-        and function in _AGGREGATE_TO_METRIC_TYPE,
-    )
-
-
-def _get_percentile_support(args: Sequence[str]) -> SupportedBy:
-    if len(args) != 2:
-        return SupportedBy.neither()
-
-    if not _get_percentile_op(args):
-        return SupportedBy.neither()
-
-    return SupportedBy.both()
-
-
 def _get_percentile_op(args: Sequence[str]) -> MetricOperationType | None:
     if len(args) != 2:
         raise ValueError("Percentile function should have 2 arguments")
@@ -721,135 +539,8 @@ def _get_percentile_op(args: Sequence[str]) -> MetricOperationType | None:
     return None
 
 
-def _get_field_support(field: str) -> SupportedBy:
-    standard_metrics = _is_standard_metrics_field(field)
-    on_demand_metrics = _is_on_demand_supported_field(field)
-    return SupportedBy(standard_metrics=standard_metrics, on_demand_metrics=on_demand_metrics)
-
-
-def _get_args_support(fields: Sequence[str], used_in_function: str | None = None) -> SupportedBy:
-    if len(fields) == 0:
-        return SupportedBy.both()
-
-    if used_in_function == "apdex":
-        # apdex can have two variations, either apdex() or apdex(value).
-        return SupportedBy(on_demand_metrics=True, standard_metrics=False)
-
-    if used_in_function in ["epm", "eps"]:
-        return SupportedBy.both()
-
-    arg = fields[0]
-    return _get_field_support(arg)
-
-
-def _get_groupbys_support(groupbys: Sequence[str]) -> SupportedBy:
-    if len(groupbys) == 0:
-        return SupportedBy.both()
-
-    return SupportedBy.combine(*[_get_field_support(groupby) for groupby in groupbys])
-
-
-def _get_query_supported_by(query: str) -> SupportedBy:
-    try:
-        parsed_query = parse_search_query(query=query, removed_blacklisted=False)
-
-        standard_metrics = _is_standard_metrics_query(parsed_query)
-        on_demand_metrics = _is_on_demand_supported_query(parsed_query)
-
-        return SupportedBy(standard_metrics=standard_metrics, on_demand_metrics=on_demand_metrics)
-    except InvalidSearchQuery:
-        logger.exception("Failed to parse search query: %s", query)
-        return SupportedBy.neither()
-
-
-def _is_standard_metrics_query(tokens: Sequence[QueryToken]) -> bool:
-    """
-    Recursively checks if any of the supplied token contain search filters that can't be handled by standard metrics.
-    """
-    for token in tokens:
-        if not _is_standard_metrics_search_filter(token):
-            return False
-
-    return True
-
-
-def _is_standard_metrics_search_filter(token: QueryToken) -> bool:
-    if isinstance(token, SearchFilter):
-        return _is_standard_metrics_search_term(token.key.name)
-
-    if isinstance(token, ParenExpression):
-        return _is_standard_metrics_query(token.children)
-
-    return True
-
-
-def _is_on_demand_supported_query(tokens: Sequence[QueryToken]) -> bool:
-    """
-    Recursively checks if any of the supplied token contain search filters that can't be handled by standard metrics.
-    """
-    for token in tokens:
-        if not _is_on_demand_supported_search_filter(token):
-            return False
-
-    return True
-
-
-def _is_on_demand_supported_search_filter(token: QueryToken | AggregateFilter) -> bool:
-    if isinstance(token, AggregateFilter):
-        return False
-
-    if isinstance(token, SearchFilter):
-        if not _SEARCH_TO_RELAY_OPERATORS.get(token.operator):
-            return False
-
-        return (
-            not _is_excluding_transactions(token)
-            and not _is_error_field(token.key.name)
-            and _is_on_demand_supported_field(token.key.name)
-        )
-
-    if isinstance(token, ParenExpression):
-        return _is_on_demand_supported_query(token.children)
-
-    return True
-
-
-def _is_excluding_transactions(token: SearchFilter) -> bool:
-    if token.key.name != "event.type":
-        return False
-
-    is_not_transaction = token.operator == "!=" and token.value.raw_value == "transaction"
-    is_error_or_default = token.operator == "=" and token.value.raw_value in ["error", "default"]
-
-    return is_not_transaction or is_error_or_default
-
-
-def _is_standard_metrics_field(field: str) -> bool:
-    return (
-        _is_standard_metrics_search_term(field)
-        or is_measurement(field)
-        or is_span_op_breakdown(field)
-        or field == "transaction.duration"
-    )
-
-
-def _is_error_field(token: str) -> bool:
-    return token.startswith("error.") or token in ERROR_RELATED_TOKENS
-
-
 def _is_standard_metrics_search_term(field: str) -> bool:
     return field in _STANDARD_METRIC_FIELDS or field in _IGNORED_METRIC_FIELDS
-
-
-def _is_on_demand_supported_field(field: str) -> bool:
-    if field in _IGNORED_METRIC_FIELDS:
-        return True
-
-    try:
-        _map_field_name(field)
-        return True
-    except ValueError:
-        return False
 
 
 def to_standard_metrics_query(query: str) -> str:
@@ -909,7 +600,7 @@ def _remove_on_demand_search_filters(tokens: Sequence[QueryToken]) -> list[Query
     ret_val: list[QueryToken] = []
     for token in tokens:
         if isinstance(token, SearchFilter):
-            if _is_standard_metrics_search_filter(token):
+            if _is_standard_metrics_search_term(token.key.name):
                 ret_val.append(token)
         elif isinstance(token, ParenExpression):
             ret_val.append(ParenExpression(_remove_on_demand_search_filters(token.children)))
