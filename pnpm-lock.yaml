@@ -602,9 +602,6 @@ importers:
       cbor2:
         specifier: ^1.12.0
         version: 1.12.0
-      classnames:
-        specifier: 2.3.1
-        version: 2.3.1
       color:
         specifier: 5.0.2
         version: 5.0.2
@@ -1239,9 +1236,6 @@ importers:
       '@types/react':
         specifier: 19.3.0
         version: 19.3.0
-      classnames:
-        specifier: 2.3.1
-        version: 2.3.1
       framer-motion:
         specifier: 12.38.0
         version: 12.38.0(@emotion/is-prop-valid@1.4.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
