@@ -4304,6 +4304,28 @@ register(
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 
+# Secret-scanning partners. Each partner's endpoint stays off until its option is set.
+register(
+    "secret-scanning.partners.truffle.enabled",
+    type=Bool,
+    default=False,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+# While set, partner findings are checked but no token is revoked. Findings stay
+# pending, and the sweeper revokes them once this is turned off.
+register(
+    "secret-scanning.partners.dry-run",
+    type=Bool,
+    default=True,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+# Signed partner requests accepted per minute, across all partners.
+register(
+    "secret-scanning.partners.requests-per-minute",
+    type=Int,
+    default=600,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
 # Unresolved findings older than this many days show up in the daily deadline report.
 register(
     "secret-scanning.partners.deadline-report-days",
