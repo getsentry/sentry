@@ -1203,8 +1203,8 @@ export function getInputMessageStats(node: AITraceSpanNode): InputMessageStats {
 }
 
 /**
- * Returns the assistant text response, checking `gen_ai.output.messages`
- * (every supported shape, including plain strings) and falling back to
+ * Returns the assistant response, checking `gen_ai.output.messages` (every
+ * supported shape, including plain strings and structured objects) and falling back to
  * `gen_ai.response.text` then `gen_ai.response.object`.
  */
 export function parseAssistantContent(node: AITraceSpanNode): {
@@ -1220,6 +1220,11 @@ export function parseAssistantContent(node: AITraceSpanNode): {
     const extracted = extractAssistantOutput(outputMessages, {defaultRole: 'assistant'});
     if (extracted.responseText) {
       return {content: extracted.responseText, reasoning: extracted.reasoningText};
+    }
+    // Structured output (object content or `object` parts) has no text, but it
+    // is the response, so the transcript renders it as JSON.
+    if (extracted.responseObject) {
+      return {content: extracted.responseObject, reasoning: extracted.reasoningText};
     }
     // If tool calls or reasoning were found but no text, don't fall through to
     // response attributes — tool calls are rendered separately as badges and
