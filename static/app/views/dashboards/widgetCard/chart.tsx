@@ -366,7 +366,8 @@ function BigNumberComponent({
     const meta = result?.meta as EventsMetaType;
     const value =
       data?.[0]?.[selectedField] ??
-      (isAPlottableTimeSeriesValueType(result.meta?.fields?.[selectedField])
+      (widget.widgetType !== WidgetType.RELEASE &&
+      isAPlottableTimeSeriesValueType(result.meta?.fields?.[selectedField])
         ? 0
         : undefined);
 

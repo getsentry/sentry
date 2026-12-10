@@ -6,7 +6,7 @@ import {WidgetQueryFixture} from 'sentry-fixture/widgetQuery';
 import {render, screen} from 'sentry-test/reactTestingLibrary';
 
 import type {TableDataWithTitle} from 'sentry/utils/discover/discoverQuery';
-import {DisplayType} from 'sentry/views/dashboards/types';
+import {DisplayType, WidgetType} from 'sentry/views/dashboards/types';
 
 import WidgetCardChart from './chart';
 
@@ -137,6 +137,38 @@ describe('WidgetCardChart', () => {
               title: '',
               data: [{id: '1', 'any(transaction)': null}],
               meta: {fields: {'any(transaction)': 'string'}},
+            },
+          ]}
+          loading={false}
+          selection={PageFiltersFixture()}
+        />,
+        {organization}
+      );
+
+      expect(screen.getByText('—')).toBeInTheDocument();
+    });
+
+    it('renders a placeholder when a release health aggregate returns no rows', () => {
+      const widget = WidgetFixture({
+        displayType: DisplayType.BIG_NUMBER,
+        widgetType: WidgetType.RELEASE,
+        queries: [
+          WidgetQueryFixture({
+            columns: [],
+            aggregates: ['crash_free_rate(session)'],
+            fields: ['crash_free_rate(session)'],
+          }),
+        ],
+      });
+
+      render(
+        <WidgetCardChart
+          widget={widget}
+          tableResults={[
+            {
+              title: '',
+              data: [],
+              meta: {fields: {'crash_free_rate(session)': 'percentage'}},
             },
           ]}
           loading={false}
