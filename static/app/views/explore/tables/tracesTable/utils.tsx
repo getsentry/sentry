@@ -42,14 +42,15 @@ export function isPartialSpanOrTraceData(timestamp: string | number) {
 }
 
 /**
- * State of the current Explore query that similar spans and traces links keep.
+ * Table and chart setup that similar spans and traces links keep. The search
+ * query is left out so similar spans without the filtered attributes still show.
  */
 export type SimilarEventsQueryParams = Pick<
   GetExploreUrlArgs,
   'aggregateField' | 'field' | 'sort'
-> & {query: string};
+>;
 
-interface GetSimilarEventsUrlArgs extends Omit<SimilarEventsQueryParams, 'query'> {
+interface GetSimilarEventsUrlArgs extends SimilarEventsQueryParams {
   organization: Organization;
   projectIds: number[];
   queryString: string;

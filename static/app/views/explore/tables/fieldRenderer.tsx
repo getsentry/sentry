@@ -65,7 +65,7 @@ interface FieldProps {
   disableTraceLinks?: boolean;
   extraMenuItems?: MenuItemProps[];
   /**
-   * Query state that "View similar spans/traces" links on old rows keep.
+   * Table and chart setup that "View similar spans/traces" links on old rows keep.
    */
   similarEventsQueryParams?: SimilarEventsQueryParams;
   tooltipTitle?: React.ReactNode;
@@ -224,8 +224,6 @@ function ExploreFieldValue({
   const {selection} = usePageFilters();
   const [pageCaseInsensitive] = useCaseInsensitivity();
   const caseInsensitive = queryCaseInsensitive ?? pageCaseInsensitive;
-  const {query: similarEventsQuery = '', ...similarEventsUrlParams} =
-    similarEventsQueryParams ?? {};
   const dateSelection = EventView.fromLocation(location).normalizeDateSelection(location);
   const {projects} = useProjects();
   const projectsMap = useMemo(() => {
@@ -257,7 +255,7 @@ function ExploreFieldValue({
 
   if (field === 'trace' && !disableTraceLinks) {
     if (isPartialSpanOrTraceData(data.timestamp)) {
-      const queryString = new MutableSearch(similarEventsQuery);
+      const queryString = new MutableSearch('');
 
       if (data?.['span.name']) {
         queryString.addFilterValue('span.name', data['span.name']);
@@ -277,7 +275,7 @@ function ExploreFieldValue({
                     similarTraces: (
                       <Link
                         to={getSimilarEventsUrl({
-                          ...similarEventsUrlParams,
+                          ...similarEventsQueryParams,
                           caseInsensitive,
                           queryString: queryString.formatString(),
                           table: 'trace',
@@ -319,7 +317,7 @@ function ExploreFieldValue({
     const spanId = field === 'transaction.id' ? undefined : (data.span_id ?? data.id);
 
     if (isPartialSpanOrTraceData(data.timestamp)) {
-      const queryString = new MutableSearch(similarEventsQuery);
+      const queryString = new MutableSearch('');
 
       if (field === 'transaction.id') {
         queryString.addFilterValue('is_transaction', 'true');
@@ -342,7 +340,7 @@ function ExploreFieldValue({
                   similarSpans: (
                     <Link
                       to={getSimilarEventsUrl({
-                        ...similarEventsUrlParams,
+                        ...similarEventsQueryParams,
                         caseInsensitive,
                         queryString: queryString.formatString(),
                         organization,

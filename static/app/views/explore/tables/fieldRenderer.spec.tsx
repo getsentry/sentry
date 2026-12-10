@@ -187,7 +187,7 @@ describe('FieldRenderer tests', () => {
       );
     });
 
-    it('keeps the current query, fields, sort, and aggregates in the similar spans link', async () => {
+    it('keeps the current fields, sort, and aggregates in the similar spans link', async () => {
       render(
         <Wrapper>
           <FieldRenderer
@@ -195,7 +195,6 @@ describe('FieldRenderer tests', () => {
             data={mockedEventData}
             meta={{}}
             similarEventsQueryParams={{
-              query: 'span.op:http.server',
               field: ['id', 'span.duration'],
               sort: '-span.duration',
               aggregateField: [{groupBy: 'span.op'}],
@@ -210,7 +209,7 @@ describe('FieldRenderer tests', () => {
       const href = (await screen.findByRole('link')).getAttribute('href')!;
       const params = new URL(href, 'https://sentry.io').searchParams;
       expect(params.get('query')).toBe(
-        'span.op:http.server span.name:"HTTP GET /foo" span.description:"GET /foo"'
+        'span.name:"HTTP GET /foo" span.description:"GET /foo"'
       );
       expect(params.getAll('field')).toEqual(['id', 'span.duration']);
       expect(params.get('sort')).toBe('-span.duration');
