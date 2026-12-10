@@ -3,7 +3,12 @@ import {Fragment} from 'react';
 import type {BottomSheetProps} from '@sentry/scraps/bottomSheet';
 import {BottomSheetPanel} from '@sentry/scraps/bottomSheet/bottomSheet';
 import {Container} from '@sentry/scraps/layout';
-import {SelectControl} from '@sentry/scraps/select/select';
+import {Select} from '@sentry/scraps/select';
+
+// The snapshot renderer has no DOM for the bottom sheet's overlay portal.
+jest.mock('@sentry/scraps/bottomSheet', () => ({
+  BottomSheet: (props: BottomSheetProps) => <MockBottomSheet {...props} />,
+}));
 
 const options = [
   {label: 'Production', value: 'production'},
@@ -11,7 +16,7 @@ const options = [
   {label: 'Archived', value: 'archived', disabled: true},
 ];
 
-function InlineSheet({children, isOpen}: BottomSheetProps) {
+function MockBottomSheet({children, isOpen}: BottomSheetProps) {
   return isOpen ? (
     <Fragment>
       <Container aria-hidden position="absolute" inset="0" background="backdrop" />
@@ -23,6 +28,25 @@ function InlineSheet({children, isOpen}: BottomSheetProps) {
 }
 
 describe('Select bottom sheet', () => {
+  beforeEach(() => {
+    jest
+      .spyOn(window, 'matchMedia')
+      .mockImplementation((query: string): MediaQueryList => ({
+        matches: query === '(pointer: coarse)',
+        media: query,
+        onchange: null,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        addListener: () => {},
+        removeListener: () => {},
+        dispatchEvent: () => true,
+      }));
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
   it.snapshot.each([
     'searchable',
     'without search',
@@ -34,8 +58,7 @@ describe('Select bottom sheet', () => {
     '%s',
     state => (
       <Container height="360px" background="primary">
-        <SelectControl
-          Sheet={InlineSheet}
+        <Select
           styles={{container: base => ({...base, height: '100%', paddingTop: 8})}}
           aria-label="Environment"
           isOpen
@@ -62,8 +85,7 @@ describe('Select bottom sheet', () => {
     'multiple selections with a scrollable list',
     () => (
       <Container height="440px" background="primary">
-        <SelectControl
-          Sheet={InlineSheet}
+        <Select
           styles={{container: base => ({...base, height: '100%', paddingTop: 8})}}
           aria-label="Environments"
           isOpen

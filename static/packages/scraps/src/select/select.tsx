@@ -20,7 +20,7 @@ import {useListState} from '@react-stately/list';
 import {useOverlayTriggerState} from '@react-stately/overlays';
 import type {Key} from '@react-types/shared';
 
-import {BottomSheet, type BottomSheetProps} from '@sentry/scraps/bottomSheet';
+import {BottomSheet} from '@sentry/scraps/bottomSheet';
 import {Flex} from '@sentry/scraps/layout';
 import type {FormSize} from '@sentry/scraps/theme';
 import {useTranslation} from '@sentry/scraps/translation';
@@ -184,21 +184,7 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
   props: BaseSelectProps<TValue, TOption, ResolvedOption<TValue, TOption>> &
     SelectionProps<TValue, ResolvedOption<TValue, TOption>>
 ) {
-  const coarsePointer = useMedia('(pointer: coarse)');
-  return (
-    <SelectControl<TValue, TOption>
-      {...props}
-      Sheet={coarsePointer ? BottomSheet : undefined}
-    />
-  );
-}
-
-export function SelectControl<TValue, TOption extends SelectValue<TValue>>(
-  props: BaseSelectProps<TValue, TOption, ResolvedOption<TValue, TOption>> &
-    SelectionProps<TValue, ResolvedOption<TValue, TOption>> & {
-      Sheet?: React.ComponentType<BottomSheetProps>;
-    }
-) {
+  const Sheet = useMedia('(pointer: coarse)') ? BottomSheet : undefined;
   const {
     options,
     ref: selectHandleRef,
@@ -227,7 +213,6 @@ export function SelectControl<TValue, TOption extends SelectValue<TValue>>(
     openMenuOnFocus = false,
     menuPortalTarget,
     name,
-    Sheet,
   } = props;
   const controlSearchable = searchable && !Sheet;
   const {t} = useTranslation();
