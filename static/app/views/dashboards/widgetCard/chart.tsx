@@ -334,7 +334,8 @@ function TableComponent({
   });
 }
 
-const SCORE_AGGREGATE_PATTERN = /\b(apdex|performance_score|opportunity_score)\(/;
+const SCORE_AGGREGATE_PATTERN =
+  /\b(apdex|performance_score|opportunity_score|user_misery)\(/;
 
 function BigNumberComponent({
   loading,
@@ -377,6 +378,7 @@ function BigNumberComponent({
       widget.widgetType !== WidgetType.RELEASE &&
       !isEquation(selectedField) &&
       fieldType !== 'score' &&
+      fieldType !== 'percentage' &&
       !SCORE_AGGREGATE_PATTERN.test(selectedField) &&
       isAPlottableTimeSeriesValueType(fieldType);
 

@@ -221,6 +221,68 @@ describe('WidgetCardChart', () => {
       expect(screen.getByText('—')).toBeInTheDocument();
     });
 
+    it('renders a placeholder when a user misery aggregate has a null value', () => {
+      const widget = WidgetFixture({
+        displayType: DisplayType.BIG_NUMBER,
+        queries: [
+          WidgetQueryFixture({
+            columns: [],
+            aggregates: ['user_misery(300)'],
+            fields: ['user_misery(300)'],
+          }),
+        ],
+      });
+
+      render(
+        <WidgetCardChart
+          widget={widget}
+          tableResults={[
+            {
+              title: '',
+              data: [{id: '1', 'user_misery(300)': null}],
+              meta: {fields: {'user_misery(300)': 'number'}},
+            },
+          ]}
+          loading={false}
+          selection={PageFiltersFixture()}
+        />,
+        {organization}
+      );
+
+      expect(screen.getByText('—')).toBeInTheDocument();
+    });
+
+    it('renders a placeholder when a rate aggregate has a null value', () => {
+      const widget = WidgetFixture({
+        displayType: DisplayType.BIG_NUMBER,
+        queries: [
+          WidgetQueryFixture({
+            columns: [],
+            aggregates: ['failure_rate()'],
+            fields: ['failure_rate()'],
+          }),
+        ],
+      });
+
+      render(
+        <WidgetCardChart
+          widget={widget}
+          tableResults={[
+            {
+              title: '',
+              data: [{id: '1', 'failure_rate()': null}],
+              meta: {fields: {'failure_rate()': 'percentage'}},
+            },
+          ]}
+          loading={false}
+          selection={PageFiltersFixture()}
+        />,
+        {organization}
+      );
+
+      expect(screen.getByText('—')).toBeInTheDocument();
+    });
+
     it('renders a placeholder when a score field has a null value', () => {
       const widget = WidgetFixture({
         displayType: DisplayType.BIG_NUMBER,
