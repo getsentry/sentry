@@ -221,7 +221,7 @@ The embed system has four parts:
 | `embeds/schemas.ts`                   | Zod schemas + metadata (description, level, feature flag) per embed            |
 | `embeds/utils.tsx`                    | `defineSeerEmbed()` factory — creates components with automatic Zod validation |
 | `embeds/registry.tsx`                 | Runtime `Map` of name → component; queried by the `Tag` override               |
-| `views/seer/markdown/embeds/index.ts` | Registers shared and feature-owned embeds when the renderer loads              |
+| `views/seer/markdown/embeds/index.ts` | Registers the embed catalog when the renderer loads                            |
 
 **Data flow:**
 
@@ -250,7 +250,7 @@ export const SEER_EMBED_SCHEMAS = {
 } as const satisfies Record<string, SeerEmbedSchema>;
 ```
 
-**2. Create the component** in its owning view if it needs view code. For a shared embed, use `embeds/components/myWidget.tsx`.
+**2. Create the component** in `embeds/components/myWidget.tsx`.
 
 ```tsx
 import {defineSeerEmbed} from './embeds/utils';

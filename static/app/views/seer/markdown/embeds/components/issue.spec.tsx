@@ -2,15 +2,15 @@ import * as Sentry from '@sentry/react';
 import {GroupFixture} from 'sentry-fixture/group';
 
 import {screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
-import {
-  getEmbedLinkHref,
-  renderEmbed,
-  renderEmbedMarkdown,
-} from 'sentry-test/seerEmbedTestUtils';
 
 import {ALL_ACCESS_PROJECTS} from 'sentry/components/pageFilters/constants';
 
 import {Issue} from './issue';
+import {
+  getEmbedLinkHref,
+  renderEmbed,
+  renderEmbedMarkdown,
+} from './resourceEmbedTestUtils';
 
 describe('issue embed', () => {
   it('collapses the issue row behind the short id', async () => {

@@ -46,7 +46,7 @@ export const SEER_EMBED_SCHEMAS = {
 
 ## Step 2: Create the Component
 
-Create the embed in its owning view if it needs view code. For a shared embed, use `static/app/views/seer/markdown/embeds/components/<name>.tsx`:
+Create `static/app/views/seer/markdown/embeds/components/<name>.tsx`:
 
 ```tsx
 import {defineSeerEmbed} from 'sentry/views/seer/markdown/embeds/utils';
@@ -131,7 +131,7 @@ export const Monitor = defineSeerEmbed({
   file is what made the switches in the old monolith hard to keep in sync.
 - Colocate the spec as `<name>.spec.tsx` and use the shared `renderEmbed` /
   `getEmbedLinkHref` helpers from
-  `tests/js/sentry-test/seerEmbedTestUtils.tsx`. Do not add cases to a spec
+  `static/app/views/seer/markdown/embeds/components/resourceEmbedTestUtils.tsx`. Do not add cases to a spec
   shared by every embed -- one shared file conflicts constantly once block
   embeds start adding cases to it.
 

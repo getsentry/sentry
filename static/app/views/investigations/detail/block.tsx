@@ -27,7 +27,6 @@ import {Duration} from 'sentry/components/duration';
 import {COLUMN_ALIGN_JUSTIFY} from 'sentry/components/tables/sortableHeaderCell';
 import {t, tn} from 'sentry/locale';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {ChartContent} from 'sentry/views/dashboards/seerEmbeds/chart';
 import {
   getInvestigationDetailQueryOptions,
   investigationExecutionDetailQueryOptions,
@@ -51,6 +50,7 @@ import type {
   InvestigationTranscriptBlock,
 } from 'sentry/views/investigations/types';
 import {SeerMarkdown} from 'sentry/views/seer/markdown';
+import {ChartContent} from 'sentry/views/seer/markdown/embeds/components/chart';
 import {SeerEmbedBlock} from 'sentry/views/seer/markdown/embeds/components/seerEmbedBlock';
 import {ALL_SEER_EMBED_SCHEMAS} from 'sentry/views/seer/markdown/embeds/schemas';
 import {visibleCallRecords} from 'sentry/views/seerExplorer/callRecords';

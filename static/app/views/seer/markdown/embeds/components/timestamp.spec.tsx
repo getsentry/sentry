@@ -1,8 +1,8 @@
 import {render, screen} from 'sentry-test/reactTestingLibrary';
-import {renderEmbedMarkdown} from 'sentry-test/seerEmbedTestUtils';
 
 import {DateTimeProvider} from '@sentry/scraps/dateTime';
 
+import {renderEmbedMarkdown} from './resourceEmbedTestUtils';
 import {Timestamp} from './timestamp';
 
 describe('timestamp embed', () => {

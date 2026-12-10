@@ -130,7 +130,6 @@
     "./routeComponentPropsFixture": "./fixtures/routeComponentPropsFixture.ts",
     "./routerFixture": "./fixtures/routerFixture.ts",
     "./secret": "./fixtures/secret.ts",
-    "./seerEmbedTestUtils": "./sentry-test/seerEmbedTestUtils.tsx",
     "./seerModels": "./fixtures/seerModels.ts",
     "./seerWorkflowConfig": "./fixtures/seerWorkflowConfig.ts",
     "./selectEvent": "./sentry-test/selectEvent.tsx",
