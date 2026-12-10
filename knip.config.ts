@@ -144,6 +144,7 @@ const config: KnipConfig = {
   mdx: {config: 'tsconfig.mdx.json'},
   treatConfigHintsAsErrors: true,
   treatTagHintsAsErrors: true,
+  tags: ['-tmpUnused'],
 };
 
 export default config;
