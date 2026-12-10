@@ -12,9 +12,9 @@ import {
 } from 'sentry/components/seer/markdown/embeds/utils';
 import {t} from 'sentry/locale';
 import {getShortEventId} from 'sentry/utils/events';
+import {makeReplaysPathname} from 'sentry/utils/replays/pathnames';
 import * as qs from 'sentry/utils/url/qs';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {makeReplaysPathname} from 'sentry/views/explore/replays/pathnames';
 
 import {ResourceLink, type ResourceLinkFormatProps} from './resourceLink';
 import {SeerEmbedBlock} from './seerEmbedBlock';

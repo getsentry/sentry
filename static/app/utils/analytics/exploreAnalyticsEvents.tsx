@@ -1,6 +1,6 @@
 import type {Organization} from 'sentry/types/organization';
+import type {TraceItemDataset} from 'sentry/types/traceItem';
 import type {DiscoverDatasets} from 'sentry/utils/discover/types';
-import type {TraceItemDataset} from 'sentry/views/explore/types';
 
 export type TransformationAnalyticsSource = 'explore' | 'dashboards';
 

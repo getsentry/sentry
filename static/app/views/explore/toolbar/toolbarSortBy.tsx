@@ -6,6 +6,7 @@ import {CompactSelect} from '@sentry/scraps/compactSelect';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {t} from 'sentry/locale';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import type {Sort} from 'sentry/utils/discover/fields';
 import {
   ToolbarHeader,
@@ -26,7 +27,6 @@ import {
   useSetQueryParamsAggregateSortBys,
   useSetQueryParamsSortBys,
 } from 'sentry/views/explore/queryParams/context';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 import {isHeatMapAggregate} from 'sentry/views/explore/utils/heatMapAggregate';
 
 export function ToolbarSortBy() {

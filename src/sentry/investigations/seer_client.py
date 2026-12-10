@@ -4,7 +4,7 @@ import logging
 from typing import Any, Literal, TypedDict, cast
 from uuid import UUID, uuid5
 
-import orjson
+import meteorjson as orjson
 from django.conf import settings
 from pydantic import BaseModel, Field, StrictBool, StrictInt, ValidationError
 from urllib3 import BaseHTTPResponse
@@ -16,8 +16,8 @@ from sentry.investigations.models import (
     InvestigationOrchestrationRerun,
     InvestigationOrchestrationRun,
 )
+from sentry.models.organization import Organization
 from sentry.net.http import connection_from_url
-from sentry.notebooks.models import Notebook
 from sentry.seer.agent.client_utils import collect_user_org_context
 from sentry.seer.agent.monitoring_providers import get_monitoring_provider_connections
 from sentry.seer.models import SeerApiError
@@ -99,16 +99,15 @@ __all__ = [
 ]
 
 
-def _monitoring_providers(
-    investigation: Notebook, *, actor: ActorId | None
+def monitoring_providers(
+    organization: Organization, *, actor: ActorId | None, skip_rpc_errors: bool = False
 ) -> list[dict[str, Any]]:
     """Replace Seer's connections with this actor's personal and organization connections."""
 
-    organization = investigation.organization
     user_id = actor.id if actor is not None and actor.type == ActorType.USER else None
     try:
         connections = get_monitoring_provider_connections(
-            organization, user_id, skip_rpc_errors=False
+            organization, user_id, skip_rpc_errors=skip_rpc_errors
         )
     except RpcException as error:
         logger.warning(
@@ -241,8 +240,8 @@ def create_investigation_orchestration_run(
         "userOrgContext": user_org_context,
         "activeTimeBudgetSeconds": 1800,
     }
-    body["monitoringProviders"] = _monitoring_providers(
-        run.investigation, actor=run.investigation.creator_actor
+    body["monitoringProviders"] = monitoring_providers(
+        run.investigation.organization, actor=run.investigation.creator_actor
     )
     response = _post(
         "/v1/automation/investigations",
@@ -268,8 +267,8 @@ def dispatch_investigation_orchestration_command(
         "expectedWorkflowVersion": command.expected_workflow_version,
         "command": {"type": command.type, **command.payload},
     }
-    body["monitoringProviders"] = _monitoring_providers(
-        investigation, actor=command.requested_by_actor
+    body["monitoringProviders"] = monitoring_providers(
+        investigation.organization, actor=command.requested_by_actor
     )
     response = _post(
         f"/v1/automation/investigations/{seer_run_id}/commands",

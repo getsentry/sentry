@@ -22,10 +22,10 @@ import {DateTimeProvider} from '@sentry/scraps/dateTime';
 
 import type {ReplayPrefs} from 'sentry/components/replays/preferences/replayPreferences';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
+import type {HydratedReplayRecord} from 'sentry/types/replay';
 import {useLoadReplayReader} from 'sentry/utils/replays/hooks/useLoadReplayReader';
 import {ReplayPreferencesContextProvider} from 'sentry/utils/replays/playback/providers/replayPreferencesContext';
 import {ReplayReader} from 'sentry/utils/replays/replayReader';
-import type {HydratedReplayRecord} from 'sentry/views/explore/replays/types';
 
 import {ReplayDetailsEntityHeader} from './replayDetailsEntityHeader';
 

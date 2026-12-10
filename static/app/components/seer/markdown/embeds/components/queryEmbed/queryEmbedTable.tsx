@@ -196,7 +196,7 @@ export function QueryEmbedTable<Row>({
  * card's header band or the query above it.
  */
 const FlushTable = styled(Table)`
-  border-width: 1px 0 0;
+  border-width: ${p => p.theme.border.md} 0 0;
   border-radius: 0;
 
   > thead > tr {

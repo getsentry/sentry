@@ -13,11 +13,6 @@ import {IssueAlertActionType, type IssueAlertRuleAction} from 'sentry/types/aler
 import type {OrganizationIntegration} from 'sentry/types/integrations';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
-import {useRouteAnalyticsParams} from 'sentry/utils/routeAnalytics/useRouteAnalyticsParams';
-import {useOrganization} from 'sentry/utils/useOrganization';
-
-import type {RequestDataFragment} from './issueAlertOptions';
-import {MessagingIntegrationAlertRule} from './messagingIntegrationAlertRule';
 import {
   buildIntegrationAction,
   getChannelTarget,
@@ -26,7 +21,12 @@ import {
   MultipleCheckboxOptions,
   type NotificationSelection,
   providerDetails,
-} from './messagingIntegrationTypes';
+} from 'sentry/utils/integrations/messagingIntegrationTypes';
+import {useRouteAnalyticsParams} from 'sentry/utils/routeAnalytics/useRouteAnalyticsParams';
+import {useOrganization} from 'sentry/utils/useOrganization';
+
+import type {RequestDataFragment} from './issueAlertOptions';
+import {MessagingIntegrationAlertRule} from './messagingIntegrationAlertRule';
 
 /**
  * Result of resolving the initial notification-picker selection, computed

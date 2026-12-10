@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Any
 from unittest.mock import MagicMock, Mock, patch
 
-import orjson
+import meteorjson as orjson
 from django.test import override_settings
 from sentry_protos.billing.v1.services.seer_feature_billing.v1.endpoint_check_seer_credits_pb2 import (
     CheckSeerCreditsResponse,
@@ -938,6 +938,22 @@ class BuildGroupAttachmentTest(TestCase, PerformanceIssueTestCase, OccurrenceTes
         ret = SlackIssuesMessageBuilder(group, None).build()
         assert isinstance(ret, dict)
         assert "<https://example.com/|*Click Here*>" in ret["blocks"][1]["text"]["text"]
+
+    def test_multiline_title_collapsed_to_single_line(self) -> None:
+        group = self.create_group(
+            project=self.project,
+            data={
+                "type": "default",
+                "title": "User Feedback: first line\nsecond line",
+                # build_attachment_text() reads group.data["metadata"]
+                "metadata": {},
+            },
+        )
+        ret = SlackIssuesMessageBuilder(group, None).build()
+        assert isinstance(ret, dict)
+        title_text = ret["blocks"][0]["text"]["text"]
+        assert "\n" not in title_text
+        assert "User Feedback: first line second line" in title_text
 
     def test_compact_alerts_basic_layout(self) -> None:
         """

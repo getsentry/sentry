@@ -6,7 +6,7 @@ from datetime import timedelta
 from typing import Any
 from unittest.mock import patch
 
-import orjson
+import meteorjson as orjson
 from django.db import connections, router
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
@@ -305,7 +305,9 @@ class TestSlackMetricAlertHandlerSendAlert(MetricAlertHandlerBase):
         self.detector.update(workflow_condition_group=conditions)
         with outbox_runner():
             account = self.create_service_account(
-                organization=self.organization, project_ids=[self.project.id]
+                organization=self.organization,
+                project_ids=[self.project.id],
+                scope_list=["org:read", "seer:write"],
             )
         config = Factories.create_seer_workflow_config(
             self.organization,

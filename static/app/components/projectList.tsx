@@ -129,7 +129,7 @@ const ProjectListWrapper = styled('div')`
   align-items: center;
   flex-direction: row-reverse;
   justify-content: flex-end;
-  padding-right: 8px;
+  padding-right: ${p => p.theme.space.md};
 `;
 
 const AvatarStyle = (p: {theme: Theme; $clickable?: boolean}) => css`

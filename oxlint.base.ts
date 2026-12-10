@@ -600,7 +600,7 @@ const base = defineConfig({
     'no-array-constructor': 'error',
     'no-unused-expressions': ['error', {allowTernary: true}],
     'no-useless-constructor': 'error',
-    '@sentry/no-default-exports': 'error',
+    '@sentry/no-default-exports-outside-routes': 'error',
     '@sentry/sort-interface-keys': [
       'error',
       'asc',
@@ -1011,7 +1011,7 @@ export function createPackageConfig(
       {
         files: ['**/*.config.*'],
         rules: {
-          '@sentry/no-default-exports': 'off',
+          '@sentry/no-default-exports-outside-routes': 'off',
           'import/no-relative-parent-imports': 'off',
           'import-js/no-relative-packages': 'off',
         },

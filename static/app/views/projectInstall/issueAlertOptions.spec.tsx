@@ -2,9 +2,10 @@ import {OrganizationIntegrationsFixture} from 'sentry-fixture/organizationIntegr
 
 import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
+import type {IssueAlertNotificationProps} from 'sentry/utils/integrations/messagingIntegrationTypes';
+
 import type {IssueAlertOptionsProps} from './issueAlertOptions';
 import {IssueAlertOptions, RuleAction} from './issueAlertOptions';
-import type {IssueAlertNotificationProps} from './messagingIntegrationTypes';
 
 describe('IssueAlertOptions', () => {
   const notificationProps: IssueAlertNotificationProps = {
