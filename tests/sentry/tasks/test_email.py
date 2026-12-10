@@ -21,7 +21,6 @@ from sentry.tasks.email import (
     send_email_control,
 )
 from sentry.testutils.cases import TestCase
-from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.helpers.options import override_options
 from sentry.testutils.silo import assume_test_silo_mode
 from sentry.testutils.skips import requires_snuba
@@ -38,7 +37,6 @@ class ProcessInboundEmailTest(TestCase):
 
         assert not Activity.objects.filter(group=group, type=ActivityType.NOTE.value).exists()
 
-    @with_feature("projects:issue-action-log-write-to-db")
     def test_duplicate_delivery(self) -> None:
         group = self.create_group()
 

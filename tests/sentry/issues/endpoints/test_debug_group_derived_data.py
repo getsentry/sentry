@@ -5,10 +5,8 @@ from sentry.issues.action_log.types import (
 from sentry.issues.derived.processing import PIPELINE, process_group_log
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.action_log import publish_action_for_test as _publish
-from sentry.testutils.helpers.features import with_feature
 
 
-@with_feature("projects:issue-action-log-write-to-db")
 class DebugGroupDerivedDataEndpointTest(APITestCase):
     endpoint = "sentry-api-0-organization-group-derived-data-debug"
     method = "get"

@@ -12,7 +12,7 @@ from django.db.models.base import Model
 from sentry_sdk import traces
 from taskbroker_client.state import current_task
 
-from sentry import features, similarity
+from sentry import similarity
 from sentry.constants import DEFAULT_LOGGER_NAME, parse_log_level
 from sentry.culprit import generate_culprit
 from sentry.issues.action_log import SYSTEM_ACTOR, ActionSource, action_context_scope
@@ -401,8 +401,6 @@ def publish_destination_first_seen(project: Project, destination_ids: Collection
     # directly with date_added=first_seen to keep it the oldest in the log; the outbox
     # would date it at drain time. Destinations that already have the entry (e.g. one
     # passed in that came from ingest) are deduped by the key.
-    if not features.has("projects:issue-action-log-write-to-db", project):
-        return
     for group_id, first_seen in Group.objects.filter(
         project_id=project.id, id__in=destination_ids
     ).values_list("id", "first_seen"):

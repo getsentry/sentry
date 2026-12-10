@@ -3,7 +3,7 @@ from sentry.issues.models.groupactionlogentry import GroupActionLogEntry
 from sentry.models.activity import Activity
 from sentry.models.group import GroupStatus
 from sentry.testutils.cases import APITestCase
-from sentry.testutils.helpers.action_log import action_log_activity_enabled
+from sentry.testutils.helpers.action_log import action_log_activity_enabled, action_log_writes
 from sentry.types.activity import ActivityType
 
 
@@ -47,7 +47,7 @@ class GroupActivitiesEndpointTest(APITestCase):
     @action_log_activity_enabled()
     def test_endpoint_with_group_action_log_entries(self) -> None:
         group = self.create_group(status=GroupStatus.UNRESOLVED)
-        with self.feature({"projects:issue-action-log-write-to-db": False}):
+        with action_log_writes(False):
             note = self.create_group_activity(
                 group=group, type=ActivityType.NOTE.value, data={"text": "no GAL event"}
             )

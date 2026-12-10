@@ -13,7 +13,7 @@ from sentry.issues.comments import create_comment, delete_comment
 from sentry.models.activity import Activity
 from sentry.models.group import Group
 from sentry.testutils.cases import TestCase, TransactionTestCase
-from sentry.testutils.helpers.features import with_feature
+from sentry.testutils.helpers.action_log import action_log_writes
 from sentry.types.activity import ActivityType
 from sentry.types.group import GroupSubStatus, PriorityLevel
 from sentry.utils.concurrent import ContextPropagatingThreadPoolExecutor
@@ -559,7 +559,7 @@ class CommentCommitTest(TestCase):
         assert Group.objects.get_from_cache(id=group.id).substatus == GroupSubStatus.ONGOING
 
 
-@with_feature({"projects:issue-action-log-write-to-db": False})
+@action_log_writes(False)
 class CommentConcurrencyTest(TransactionTestCase):
     def test_duplicate_creates_are_serialized(self) -> None:
         group, user = self.group, self.user

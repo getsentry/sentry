@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 from typing import Any
-from unittest.mock import call as mock_call
 from unittest.mock import patch
 
 import pytest
@@ -25,14 +24,14 @@ from sentry.tasks.backfill_group_action_log import (
     reset_and_backfill_group_action_log,
 )
 from sentry.testutils.cases import TestCase
-from sentry.testutils.helpers.features import with_feature
+from sentry.testutils.helpers.action_log import action_log_writes
 from sentry.testutils.helpers.options import override_options
 from sentry.types.activity import ActivityType
 
 TEST_BATCH_SIZE = 5
 
 
-@with_feature({"projects:issue-action-log-write-to-db": False})
+@action_log_writes(False)
 class BackfillGroupActionLogForGroupTest(TestCase):
     def setUp(self) -> None:
         super().setUp()
@@ -157,7 +156,7 @@ class BackfillGroupActionLogForGroupTest(TestCase):
             backfill_group_action_log_for_group(self.group.id)
 
 
-@with_feature({"projects:issue-action-log-write-to-db": False})
+@action_log_writes(False)
 class ResetAndBackfillGroupActionLogTest(TestCase):
     def setUp(self) -> None:
         super().setUp()
@@ -609,16 +608,6 @@ class EnrollProjectsForGroupActionLogBackfillTest(TestCase):
             )
         )
 
-    def _project_feature_results(self, enabled_project_ids: set[int]) -> Any:
-        def has_feature(feature_name: str, project: Any) -> bool:
-            assert feature_name == "projects:issue-action-log-write-to-db"
-            return project.id in enabled_project_ids
-
-        return patch(
-            "sentry.tasks.backfill_group_action_log.features.has",
-            side_effect=has_feature,
-        )
-
     def test_dispatches_enrollment_for_active_organizations(self) -> None:
         first_organization = self.create_organization()
         second_organization = self.create_organization()
@@ -635,12 +624,11 @@ class EnrollProjectsForGroupActionLogBackfillTest(TestCase):
         assert dispatched_organization_ids == {first_organization.id, second_organization.id}
         assert inactive_organization.id not in dispatched_organization_ids
 
-    def test_enrolls_only_eligible_legacy_projects_without_state(self) -> None:
+    def test_enrolls_only_legacy_projects_without_state(self) -> None:
         organization = self.create_organization()
         legacy_project = self.create_project(organization=organization)
         missing_epoch_project = self.create_project(organization=organization)
         already_enrolled_project = self.create_project(organization=organization)
-        ineligible_project = self.create_project(organization=organization)
         completed_project = self.create_project(organization=organization)
         new_project = self.create_project(organization=organization)
         inactive_project = self.create_project(organization=organization)
@@ -651,25 +639,8 @@ class EnrollProjectsForGroupActionLogBackfillTest(TestCase):
         inactive_project.update(status=1)
         assert legacy_project.get_option(GROUP_ACTION_LOG_BACKFILL_COMPLETED_OPTION) is None
 
-        with self._project_feature_results(
-            {
-                legacy_project.id,
-                missing_epoch_project.id,
-                already_enrolled_project.id,
-                completed_project.id,
-                new_project.id,
-            }
-        ) as mock_has:
-            enroll_organization_projects_for_group_action_log_backfill(organization.id)
+        enroll_organization_projects_for_group_action_log_backfill(organization.id)
 
-        assert mock_has.call_args_list == [
-            mock_call("projects:issue-action-log-write-to-db", legacy_project),
-            mock_call("projects:issue-action-log-write-to-db", missing_epoch_project),
-            mock_call("projects:issue-action-log-write-to-db", already_enrolled_project),
-            mock_call("projects:issue-action-log-write-to-db", ineligible_project),
-            mock_call("projects:issue-action-log-write-to-db", completed_project),
-            mock_call("projects:issue-action-log-write-to-db", new_project),
-        ]
         assert legacy_project.get_option(GROUP_ACTION_LOG_BACKFILL_COMPLETED_OPTION) is False
         assert missing_epoch_project.get_option(GROUP_ACTION_LOG_BACKFILL_COMPLETED_OPTION) is False
         assert (
@@ -679,10 +650,6 @@ class EnrollProjectsForGroupActionLogBackfillTest(TestCase):
         assert new_project.get_option(GROUP_ACTION_LOG_BACKFILL_COMPLETED_OPTION) is True
         assert not ProjectOption.objects.filter(
             project=new_project,
-            key=GROUP_ACTION_LOG_BACKFILL_COMPLETED_OPTION,
-        ).exists()
-        assert not ProjectOption.objects.filter(
-            project=ineligible_project,
             key=GROUP_ACTION_LOG_BACKFILL_COMPLETED_OPTION,
         ).exists()
         assert not ProjectOption.objects.filter(
@@ -717,7 +684,6 @@ class EnrollProjectsForGroupActionLogBackfillTest(TestCase):
             patch.object(
                 enroll_organization_projects_for_group_action_log_backfill, "apply_async"
             ) as mock_apply,
-            self._project_feature_results(set()),
         ):
             enroll_organization_projects_for_group_action_log_backfill(organization.id)
 

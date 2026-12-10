@@ -32,7 +32,7 @@ def derived_should_be_correct(project: Project) -> bool:
 
     It may still be wrong, but checking it and surfacing it should be reasonable.
     """
-    return features.has("projects:issue-action-log-write-to-db", project) and is_backfilled(project)
+    return is_backfilled(project)
 
 
 def should_serve_action_log_activity(

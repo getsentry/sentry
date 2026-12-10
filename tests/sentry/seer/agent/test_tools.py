@@ -71,7 +71,7 @@ from sentry.testutils.cases import (
     TestCase,
     TraceMetricsTestCase,
 )
-from sentry.testutils.helpers.action_log import action_log_activity_enabled
+from sentry.testutils.helpers.action_log import action_log_activity_enabled, action_log_writes
 from sentry.testutils.helpers.datetime import before_now
 from sentry.testutils.helpers.features import with_feature
 from sentry.types.activity import ActivityType
@@ -4572,7 +4572,7 @@ class TestSeerActivityFeed(TestCase):
         assert result is not None
         return result["user_activity"]
 
-    @with_feature({"projects:issue-action-log-write-to-db": False})
+    @action_log_writes(False)
     def test_gal_context_and_live_comments(self) -> None:
         app = self.create_sentry_app(organization=self.organization)
         note = self.create_group_activity(
@@ -4644,7 +4644,7 @@ class TestSeerActivityFeed(TestCase):
 
         assert [item["id"] for item in items] == [str(entry.id) for entry in reversed(entries[1:])]
 
-    @with_feature({"projects:issue-action-log-write-to-db": False})
+    @action_log_writes(False)
     def test_legacy_fallback_only_when_gal_is_unavailable(self) -> None:
         self.create_group_activity(type=ActivityType.SET_RESOLVED.value)
         with action_log_activity_enabled():

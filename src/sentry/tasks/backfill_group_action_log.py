@@ -5,7 +5,7 @@ from datetime import datetime
 from django.utils import timezone
 from taskbroker_client.state import current_task
 
-from sentry import features, options, projectoptions
+from sentry import options, projectoptions
 from sentry.constants import ObjectStatus
 from sentry.issues.action_log.backfill import (
     BACKFILL_ACTIVITY_SOURCE,
@@ -34,7 +34,6 @@ _TASK_KEY = "backfill_group_action_log_for_project"
 _COORDINATOR_TASK_KEY = "backfill_group_action_log_coordinator"
 _ENROLLMENT_TASK_KEY = "enroll_projects_for_group_action_log_backfill"
 _ORGANIZATION_ENROLLMENT_TASK_KEY = "enroll_organization_projects_for_group_action_log_backfill"
-_GROUP_ACTION_LOG_WRITE_FEATURE = "projects:issue-action-log-write-to-db"
 
 
 @instrumented_task(
@@ -442,15 +441,11 @@ def enroll_organization_projects_for_group_action_log_backfill(
         )
         return
 
-    eligible_projects = [
-        project for project in projects if features.has(_GROUP_ACTION_LOG_WRITE_FEATURE, project)
-    ]
-
     backfill_states = ProjectOption.objects.get_value_bulk(
-        eligible_projects, GROUP_ACTION_LOG_BACKFILL_COMPLETED_OPTION
+        projects, GROUP_ACTION_LOG_BACKFILL_COMPLETED_OPTION
     )
     projects_to_enroll = []
-    for project in eligible_projects:
+    for project in projects:
         # Note that backfill_states[project] uses get_value_bulk, which will return None, ignoring the default
         # project option value of True. This is good for us here, since we want to only enroll projects that
         # explicitly have a None value.
@@ -486,7 +481,6 @@ def enroll_organization_projects_for_group_action_log_backfill(
         extra={
             "organization_id": organization_id,
             "batch_size": len(projects),
-            "eligible_projects": len(eligible_projects),
             "first_project_id": projects[0].id,
             "last_project_id": projects[-1].id,
         },

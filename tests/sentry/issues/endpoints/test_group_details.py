@@ -43,13 +43,16 @@ from sentry.models.release import Release
 from sentry.seer import agent_token
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import APITestCase, SnubaTestCase
-from sentry.testutils.helpers.action_log import action_log_activity_enabled, capture_action_log
+from sentry.testutils.helpers.action_log import (
+    action_log_activity_enabled,
+    action_log_writes,
+    capture_action_log,
+)
 from sentry.testutils.helpers.analytics import (
     assert_any_analytics_event,
     assert_not_analytics_event,
 )
 from sentry.testutils.helpers.datetime import freeze_time
-from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.helpers.options import override_options
 from sentry.testutils.outbox import outbox_runner
 from sentry.testutils.silo import assume_test_silo_mode
@@ -239,7 +242,7 @@ class GroupDetailsTest(APITestCase, SnubaTestCase):
     def test_group_action_log_served_when_enabled(self) -> None:
         self.login_as(user=self.user)
         group = self.create_group()
-        with self.feature({"projects:issue-action-log-write-to-db": False}):
+        with action_log_writes(False):
             note = self.create_group_activity(
                 group=group,
                 type=ActivityType.NOTE.value,
@@ -271,7 +274,7 @@ class GroupDetailsTest(APITestCase, SnubaTestCase):
     def test_group_action_log_empty_falls_back_to_activity(self) -> None:
         self.login_as(user=self.user)
         group = self.create_group()
-        with self.feature({"projects:issue-action-log-write-to-db": False}):
+        with action_log_writes(False):
             note = self.create_group_activity(
                 group=group,
                 type=ActivityType.NOTE.value,
@@ -675,16 +678,6 @@ class GroupDetailsReconcileStatusTest(APITestCase, SnubaTestCase):
 
     def test_no_derived_data_skips(self) -> None:
         group = self.create_group(status=GroupStatus.UNRESOLVED, substatus=GroupSubStatus.ONGOING)
-
-        with capture_action_log() as log:
-            self._get(group)
-
-        log.assert_not_logged(ReconcileStatusAction)
-
-    @with_feature({"projects:issue-action-log-write-to-db": False})
-    def test_feature_flag_off_skips(self) -> None:
-        group = self.create_group(status=GroupStatus.IGNORED, substatus=GroupSubStatus.FOREVER)
-        self.create_group_derived_data(group=group, data={"status": "open"})
 
         with capture_action_log() as log:
             self._get(group)

@@ -1550,11 +1550,3 @@ class PublishDestinationFirstSeenTest(TestCase):
         publish_destination_first_seen(self.project, [other_group.id])
 
         assert self._entries(other_group.id) == []
-
-    @with_feature({"projects:issue-action-log-write-to-db": False})
-    def test_skipped_when_write_disabled(self) -> None:
-        group = self.create_group(project=self.project)
-
-        publish_destination_first_seen(self.project, [group.id])
-
-        assert self._entries(group.id) == []

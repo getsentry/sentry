@@ -168,7 +168,6 @@ class InvestigationStartedActionTest(BreachedMetricInvestigationTestCase):
             self.feature(
                 {
                     "organizations:investigations-issue-links": issue_links,
-                    "projects:issue-action-log-write-to-db": True,
                 }
             ),
             action_context_scope(ActionSource.WEB, GroupActionActor.user(self.user.id)),

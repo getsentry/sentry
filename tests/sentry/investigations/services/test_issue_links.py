@@ -18,7 +18,6 @@ from sentry.testutils.outbox import outbox_runner
     {
         "organizations:investigations": True,
         "organizations:investigations-issue-links": True,
-        "projects:issue-action-log-write-to-db": True,
     }
 )
 class LinkInvestigationIssuesTest(TestCase):

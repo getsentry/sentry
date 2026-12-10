@@ -51,7 +51,6 @@ from sentry.issues.models.groupderiveddata import GroupDerivedData
 from sentry.models.group import Group, GroupStatus
 from sentry.taskworker.selfchain_idempotency import already_spawned, mark_spawned
 from sentry.testutils.cases import TestCase
-from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.helpers.options import override_options
 from sentry.testutils.outbox import outbox_runner
 from sentry.utils.db import statement_timeout
@@ -76,7 +75,6 @@ class DerivedDataTaskTestBase(TestCase):
         return groups
 
 
-@with_feature("projects:issue-action-log-write-to-db")
 class GenerateProjectDerivedDataStaleOnlyTest(DerivedDataTaskTestBase):
     def test_only_includes_stale_groups(self) -> None:
         groups = self.create_unprocessed_groups(3)
@@ -143,7 +141,6 @@ class GenerateProjectDerivedDataStaleOnlyTest(DerivedDataTaskTestBase):
         assert mock_delay.call_args[1]["group_id_end"] == group_ids[0] + 1
 
 
-@with_feature("projects:issue-action-log-write-to-db")
 class GenerateProjectDerivedDataBatchResumeTest(DerivedDataTaskTestBase):
     def test_failed_groups_are_counted_in_batch_metrics(self) -> None:
         bad, good = self.create_unprocessed_groups(2)
@@ -213,7 +210,6 @@ class GenerateProjectDerivedDataBatchResumeTest(DerivedDataTaskTestBase):
         assert call_kwargs["generation_id"] is None
 
 
-@with_feature("projects:issue-action-log-write-to-db")
 class GenerateProjectDerivedDataPaginationTest(DerivedDataTaskTestBase):
     def test_limits_page_to_max_tasks(self) -> None:
         groups = self.create_unprocessed_groups(3)
@@ -431,7 +427,6 @@ class HealSchedulerStateTest(TestCase):
             assert load_state() == state
 
 
-@with_feature("projects:issue-action-log-write-to-db")
 class HealStaleDerivedDataTest(DerivedDataTaskTestBase):
     def setUp(self) -> None:
         super().setUp()
@@ -1247,7 +1242,6 @@ class HealStaleDerivedDataTest(DerivedDataTaskTestBase):
         ]
 
 
-@with_feature("projects:issue-action-log-write-to-db")
 class CheckFreshDerivedDataBatchTest(DerivedDataTaskTestBase):
     @override_options({"issues.derived.status-consistency-check-enabled": False})
     def test_corrupt_row_does_not_abort_other_checks(self) -> None:
@@ -1507,7 +1501,6 @@ class CheckFreshDerivedDataBatchTest(DerivedDataTaskTestBase):
         mock_record_status.assert_called_once()
 
 
-@with_feature("projects:issue-action-log-write-to-db")
 class PickRandomFreshGroupRangesTest(DerivedDataTaskTestBase):
     def test_returns_contiguous_ranges_from_anchor(self) -> None:
         groups = self.create_unprocessed_groups(6)
@@ -1599,7 +1592,6 @@ class TestGroupIdRangeMath:
         ]
 
 
-@with_feature("projects:issue-action-log-write-to-db")
 class GroupIdRangesForHashTest(DerivedDataTaskTestBase):
     HASH = "a" * 16
     OTHER_HASH = "b" * 16
@@ -1740,7 +1732,6 @@ class GroupIdRangesForHashTest(DerivedDataTaskTestBase):
         assert result.ranges == [(group_ids[1], group_ids[2] + 1)]
 
 
-@with_feature("projects:issue-action-log-write-to-db")
 class RegenerateStaleDerivedDataBatchTest(DerivedDataTaskTestBase):
     def test_failed_groups_are_counted_in_batch_metrics(self) -> None:
         bad, good = self.create_unprocessed_groups(2)
@@ -2038,7 +2029,6 @@ class RegenerateStaleDerivedDataBatchTest(DerivedDataTaskTestBase):
         assert kwargs["target_hash"] == stale
 
 
-@with_feature("projects:issue-action-log-write-to-db")
 class DiscoverStalePipelineHashesTest(DerivedDataTaskTestBase):
     def _seed_hashes(self, hashes: Sequence[str | None], per_hash: int = 1) -> None:
         for h in hashes:

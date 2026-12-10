@@ -1825,7 +1825,6 @@ class GroupAutofixEndpointTest(APITestCase, SnubaTestCase):
 
     @with_feature(
         [
-            "projects:issue-action-log-write-to-db",
             "projects:issue-action-log-activity",
         ]
     )

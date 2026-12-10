@@ -109,7 +109,6 @@ def publish_action(
     # load time so it can be imported from models without creating cycles.
     from django.db import router, transaction
 
-    from sentry import features
     from sentry.hybridcloud.models.outbox import outbox_context
     from sentry.hybridcloud.outbox.category import OutboxCategory, OutboxScope
     from sentry.issues.models.groupactionlogoutbox import GroupActionLogOutbox
@@ -119,7 +118,6 @@ def publish_action(
         callback(action, source, group_id, project, actor)
 
     action_name = action.get_type().name.lower()
-    write_to_db = features.has("projects:issue-action-log-write-to-db", project)
 
     metrics.incr(
         "issues.action_log",
@@ -127,7 +125,6 @@ def publish_action(
             "action": action_name,
             "source": source,
             "actor_type": actor.actor_type.name.lower(),
-            "persisted": write_to_db,
         },
     )
     logger.info(
@@ -145,9 +142,6 @@ def publish_action(
             "metadata": action.dict(),
         },
     )
-
-    if not write_to_db:
-        return
 
     payload: GroupActionLogPayload = {
         "group_id": group_id,

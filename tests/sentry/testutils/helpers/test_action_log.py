@@ -20,11 +20,9 @@ from sentry.testutils.helpers.action_log import (
     capture_action_log,
     publish_action_for_test,
 )
-from sentry.testutils.helpers.features import with_feature
 
 
 class TestPublishActionForTest(TestCase):
-    @with_feature("projects:issue-action-log-write-to-db")
     def test_custom_source_and_payload(self) -> None:
         group = self.group
 

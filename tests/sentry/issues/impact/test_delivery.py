@@ -31,7 +31,7 @@ class DeliverImpactAssessmentTest(TestCase):
         assert DELIVERY_HANDLERS[IMPACT_FEATURE_ID] is deliver_impact_assessment
 
     def test_publishes_assessment(self) -> None:
-        with self.feature("projects:issue-action-log-write-to-db"), outbox_runner():
+        with outbox_runner():
             deliver_impact_assessment(
                 organization_id=self.organization.id,
                 run_uuid=self.agent_run.run.uuid,
@@ -67,7 +67,7 @@ class DeliverImpactAssessmentTest(TestCase):
 
     @patch("sentry.issues.impact.delivery.trigger_smart_assignment_for_impact")
     def test_triggers_smart_assignment_with_score(self, mock_trigger: MagicMock) -> None:
-        with self.feature("projects:issue-action-log-write-to-db"), outbox_runner():
+        with outbox_runner():
             deliver_impact_assessment(
                 organization_id=self.organization.id,
                 run_uuid=self.agent_run.run.uuid,
@@ -108,7 +108,7 @@ class DeliverImpactAssessmentTest(TestCase):
 
     def test_completed_delivery_is_idempotent(self) -> None:
         for _ in range(2):
-            with self.feature("projects:issue-action-log-write-to-db"), outbox_runner():
+            with outbox_runner():
                 deliver_impact_assessment(
                     organization_id=self.organization.id,
                     run_uuid=self.agent_run.run.uuid,
@@ -136,7 +136,7 @@ class DeliverImpactAssessmentTest(TestCase):
         )
 
     def test_unavailable_citation_is_not_published(self) -> None:
-        with self.feature("projects:issue-action-log-write-to-db"), outbox_runner():
+        with outbox_runner():
             deliver_impact_assessment(
                 organization_id=self.organization.id,
                 run_uuid=self.agent_run.run.uuid,

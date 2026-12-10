@@ -81,7 +81,6 @@ from sentry.issues.progress_state import IssueProgressState
 from sentry.models.group import Group
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.action_log import publish_action_for_test as _publish
-from sentry.testutils.helpers.features import with_feature
 from sentry.types.group import IssueAutofixStep, IssueBlocker
 from sentry.utils import json
 
@@ -156,7 +155,6 @@ def _age_action_log_entries(group_id: int) -> None:
     )
 
 
-@with_feature("projects:issue-action-log-write-to-db")
 class ProcessGroupLogTest(TestCase):
     def setUp(self) -> None:
         super().setUp()
@@ -1312,7 +1310,6 @@ class ProcessGroupLogTest(TestCase):
         assert derived.pipeline_hash == PIPELINE.pipeline_hash
 
 
-@with_feature("projects:issue-action-log-write-to-db")
 class DrainLogTest(TestCase):
     def test_drain_log_respects_time_limit(self) -> None:
         group = self.create_group()
@@ -1371,7 +1368,6 @@ def test_all_feature_defaults_round_trip_through_json() -> None:
 # --- Store tests (need DB) ---
 
 
-@with_feature("projects:issue-action-log-write-to-db")
 class GroupDerivedDataStoreTest(TestCase):
     def test_feature_default_matches_column_default(self) -> None:
         field = GroupDerivedData._meta.get_field("progress")
@@ -1503,7 +1499,6 @@ class _IntentionalRollback(Exception):
     pass
 
 
-@with_feature("projects:issue-action-log-write-to-db")
 class DerivedDataTransactionTest(TestCase):
     """Verify derived data processing respects transaction boundaries."""
 
@@ -1543,7 +1538,6 @@ class DerivedDataTransactionTest(TestCase):
         assert derived.view_count == 1
 
 
-@with_feature("projects:issue-action-log-write-to-db")
 class ProcessGroupLogTimeoutTest(TestCase):
     def test_raises_when_timeout_exceeded(self) -> None:
         group = self.create_group()

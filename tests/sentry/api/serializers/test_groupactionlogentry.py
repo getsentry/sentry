@@ -20,7 +20,7 @@ from sentry.models.pullrequest import PullRequest
 from sentry.notebooks.models import Notebook, NotebookActionRequestState
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import TestCase
-from sentry.testutils.helpers.action_log import action_log_activity_enabled
+from sentry.testutils.helpers.action_log import action_log_activity_enabled, action_log_writes
 from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.silo import assume_test_silo_mode
 from sentry.types.activity import ActivityType
@@ -847,7 +847,7 @@ class GroupActionLogEntrySerializerTestCase(TestCase):
             assert items[0]["type"] == type_name
             assert items[0]["data"] == data
 
-    @with_feature({"projects:issue-action-log-write-to-db": False})
+    @action_log_writes(False)
     def test_first_seen_only_log_serves_notes_without_fallback(self) -> None:
         note = self.create_group_activity(type=ActivityType.NOTE.value, data={"text": "live"})
         self.create_group_activity(type=ActivityType.SET_RESOLVED.value)
@@ -930,7 +930,7 @@ class GroupActionLogEntrySerializerTestCase(TestCase):
             str(own_first_seen.id),
         ]
 
-    @with_feature({"projects:issue-action-log-write-to-db": False})
+    @action_log_writes(False)
     def test_comments_use_current_activity_state(self) -> None:
         note = self.create_group_activity(
             type=ActivityType.NOTE.value, user_id=self.user.id, data={"text": "latest edit"}
@@ -958,7 +958,7 @@ class GroupActionLogEntrySerializerTestCase(TestCase):
         assert items[1]["user"]["id"] == str(self.user.id)
         assert items[1]["dateCreated"] == note.datetime
 
-    @with_feature({"projects:issue-action-log-write-to-db": False})
+    @action_log_writes(False)
     def test_mutations_do_not_displace_comments_or_require_refetching(self) -> None:
         note = self.create_group_activity(type=ActivityType.NOTE.value, data={"text": "edited"})
         logged = self._comment(note.id, "original")
@@ -991,7 +991,7 @@ class GroupActionLogEntrySerializerTestCase(TestCase):
         assert "LIMIT 3" in log_queries[1]
         assert "NOT" in log_queries[1]
 
-    @with_feature({"projects:issue-action-log-write-to-db": False})
+    @action_log_writes(False)
     def test_tied_timestamps_and_overlapping_ids(self) -> None:
         first_seen = self._first_seen()
         timestamp = first_seen.date_added + timedelta(seconds=1)
@@ -1020,7 +1020,7 @@ class GroupActionLogEntrySerializerTestCase(TestCase):
         ]
         assert [item["commentId"] for item in items] == ["10", "9", None, None, None]
 
-    @with_feature({"projects:issue-action-log-write-to-db": False})
+    @action_log_writes(False)
     def test_limit_is_applied_after_merging_both_sources(self) -> None:
         self._first_seen()
         timestamp = timezone.now()
@@ -1054,7 +1054,7 @@ class GroupActionLogEntrySerializerTestCase(TestCase):
         assert f"'activity:{older_note.id}'" not in source_queries[0]
         assert all(item["id"] != str(action.id) for item in items if item["type"] != "note")
 
-    @with_feature({"projects:issue-action-log-write-to-db": False})
+    @action_log_writes(False)
     def test_comment_only_log_does_not_fall_back(self) -> None:
         note = self.create_group_activity(type=ActivityType.NOTE.value, data={"text": "comment"})
         logged = self._comment(note.id, "stale")
@@ -1067,7 +1067,7 @@ class GroupActionLogEntrySerializerTestCase(TestCase):
         self._comment_mutation(GroupActionType.COMMENT_DELETE, logged)
         assert [item["type"] for item in self._activity_items()] == ["first_seen"]
 
-    @with_feature({"projects:issue-action-log-write-to-db": False})
+    @action_log_writes(False)
     def test_hidden_comment_events_do_not_cause_fallback_or_appear_in_feed(self) -> None:
         note = self.create_group_activity(type=ActivityType.NOTE.value, data={"text": "current"})
         self.create_group_action_log_entry(

@@ -96,9 +96,7 @@ class DispatchFirstAssignmentSummaryTest(TestCase):
         mock_derived_read.assert_not_called()
         mock_delay.assert_not_called()
 
-    @with_feature(
-        ["organizations:issue-summary-on-first-assignment", "projects:issue-action-log-write-to-db"]
-    )
+    @with_feature("organizations:issue-summary-on-first-assignment")
     @patch("sentry.tasks.seer.autofix.summarize_issue.delay")
     def test_does_not_dispatch_for_historical_assignment_with_stale_data(
         self, mock_delay: MagicMock
@@ -125,9 +123,7 @@ class DispatchFirstAssignmentSummaryTest(TestCase):
         )
         assert GroupDerivedData.objects.values().get(group_id=self.group.id) == before
 
-    @with_feature(
-        ["organizations:issue-summary-on-first-assignment", "projects:issue-action-log-write-to-db"]
-    )
+    @with_feature("organizations:issue-summary-on-first-assignment")
     @patch("sentry.tasks.seer.autofix.summarize_issue.delay")
     def test_does_not_dispatch_for_historical_assignment_with_missing_derived_data(
         self, mock_delay: MagicMock
@@ -150,9 +146,7 @@ class DispatchFirstAssignmentSummaryTest(TestCase):
         )
         assert not GroupDerivedData.objects.filter(group_id=self.group.id).exists()
 
-    @with_feature(
-        ["organizations:issue-summary-on-first-assignment", "projects:issue-action-log-write-to-db"]
-    )
+    @with_feature("organizations:issue-summary-on-first-assignment")
     @patch("sentry.tasks.seer.autofix.summarize_issue.delay")
     def test_dispatches_with_stale_derived_data_and_only_non_assignment_history(
         self, mock_delay: MagicMock

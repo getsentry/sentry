@@ -14,7 +14,6 @@ from sentry.models.group import Group
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.action_log import capture_action_log
 from sentry.testutils.helpers.datetime import before_now
-from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.helpers.options import override_options
 from sentry.testutils.outbox import outbox_runner
 from sentry.testutils.skips import requires_snuba
@@ -73,12 +72,6 @@ class FirstSeenActionLogTest(TestCase):
         assert entry.actor_type == GroupActorType.SYSTEM
         assert entry.source == ActionSource.SYSTEM
         assert entry.data == {"first_seen": Group.objects.get(id=group_id).first_seen.isoformat()}
-
-    @with_feature({"projects:issue-action-log-write-to-db": False})
-    def test_no_outbox_when_write_disabled(self) -> None:
-        group_id = self._store()
-
-        assert not GroupActionLogOutbox.objects.filter(shard_identifier=group_id).exists()
 
     @override_options({"issues.action_log.first_seen_on_create.killswitch": True})
     def test_not_published_when_killswitch_enabled(self) -> None:

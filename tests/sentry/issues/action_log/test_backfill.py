@@ -33,7 +33,7 @@ from sentry.models.group import Group
 from sentry.models.grouplink import GroupLink
 from sentry.models.pullrequest import PullRequest, PullRequestLifecycleState
 from sentry.testutils.cases import TestCase
-from sentry.testutils.helpers.features import with_feature
+from sentry.testutils.helpers.action_log import action_log_writes
 from sentry.types.activity import ActivityType
 
 
@@ -61,7 +61,7 @@ class BackfillActionsTest(TestCase):
         )
 
     def test_comment_backfill_is_body_free_and_preserves_legacy_identity(self) -> None:
-        with self.feature({"projects:issue-action-log-write-to-db": False}):
+        with action_log_writes(False):
             legacy = self.create_group_activity(
                 group=self.group, type=ActivityType.NOTE.value, data={"text": "legacy"}
             )
@@ -252,7 +252,7 @@ class BackfillFirstSeenActionsTest(TestCase):
         mock_invalidate.assert_not_called()
 
 
-@with_feature({"projects:issue-action-log-write-to-db": False})
+@action_log_writes(False)
 class BackfillGroupActivitiesTest(TestCase):
     def setUp(self) -> None:
         super().setUp()

@@ -20,7 +20,7 @@ from sentry.notifications.types import GroupSubscriptionReason
 from sentry.receivers.outbox.cell import process_group_action_log_event
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import APITestCase
-from sentry.testutils.helpers.action_log import action_log_activity_enabled
+from sentry.testutils.helpers.action_log import action_log_activity_enabled, action_log_writes
 from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.silo import assume_test_silo_mode
 from sentry.types.activity import ActivityType
@@ -29,7 +29,7 @@ from sentry.viewer_context import Actor, ActorType, ViewerContext, encode_viewer
 
 
 # The default Activity fixture represents a comment created before GALE dual writes.
-@with_feature({"projects:issue-action-log-write-to-db": False})
+@action_log_writes(False)
 class GroupNotesDetailsTest(APITestCase):
     def setUp(self) -> None:
         super().setUp()
@@ -78,7 +78,6 @@ class GroupNotesDetailsTest(APITestCase):
         )
         for method in (self.client.put, self.client.delete):
             with (
-                self.feature("projects:issue-action-log-write-to-db"),
                 patch(
                     "sentry.issues.models.groupactionlogoutbox.GroupActionLogOutbox.save",
                     side_effect=RuntimeError("enqueue failed"),
@@ -480,9 +479,9 @@ class GroupNotesDetailsTest(APITestCase):
         )
         assert deleted.data == {"comment_id": self.activity.id, "comment_id_kind": "comment"}
 
-    @with_feature("projects:issue-action-log-write-to-db")
+    @action_log_writes(True)
     def test_put_without_gale_entry_write_only(self) -> None:
-        # write flag on but activity flag off: the write flag must not change
+        # writes on but activity serving off: writing must not change
         # the response contract, so a PUT against an Activity that predates the
         # rollout (no mirror GALE) still edits the Activity and returns 200.
         del self.activity.data["external_id"]
@@ -496,9 +495,9 @@ class GroupNotesDetailsTest(APITestCase):
         assert response.data["commentId"] == str(self.activity.id)
         assert response.data["data"]["text"] == "updated"
 
-    @with_feature("projects:issue-action-log-write-to-db")
+    @action_log_writes(True)
     def test_delete_without_gale_entry_write_only(self) -> None:
-        # write flag on but activity flag off: the write flag must not change
+        # writes on but activity serving off: writing must not change
         # the response contract, so a DELETE against an Activity that predates
         # the rollout (no mirror GALE) still deletes the Activity and returns
         # 204.

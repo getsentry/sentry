@@ -15,6 +15,7 @@ Usage::
 from __future__ import annotations
 
 import dataclasses
+import functools
 from collections.abc import Generator
 from contextlib import contextmanager
 from typing import Any
@@ -28,6 +29,7 @@ from sentry.issues.action_log.types import (
     GroupActionActor,
     GroupActionType,
 )
+from sentry.issues.models.groupactionlogoutbox import GroupActionLogOutbox
 from sentry.models.group import Group
 from sentry.models.project import Project
 from sentry.testutils.helpers.features import Feature
@@ -57,9 +59,53 @@ def action_log_activity_enabled() -> Generator[None]:
     """Serve Activity-shaped responses from the action log."""
     with (
         mock.patch("sentry.issues.derived.gate.is_backfilled", return_value=True),
-        Feature(["projects:issue-action-log-write-to-db", "projects:issue-action-log-activity"]),
+        Feature("projects:issue-action-log-activity"),
+        action_log_writes(True),
     ):
         yield
+
+
+_original_outbox_save = GroupActionLogOutbox.save
+# A module global rather than a ContextVar so threads spawned by a test see it too.
+_writes_enabled_stack: list[bool] = []
+
+
+def _save_if_writes_enabled(self: GroupActionLogOutbox, *args: Any, **kwargs: Any) -> None:
+    if not _writes_enabled_stack or _writes_enabled_stack[-1]:
+        _original_outbox_save(self, *args, **kwargs)
+
+
+class action_log_writes:
+    """
+    Turn persisting published actions on or off, e.g. to build state that predates
+    action log writes. Works as a context manager and as a method or class decorator.
+    """
+
+    def __init__(self, enabled: bool) -> None:
+        self.enabled = enabled
+        self._patch = mock.patch.object(GroupActionLogOutbox, "save", _save_if_writes_enabled)
+
+    def __enter__(self) -> None:
+        _writes_enabled_stack.append(self.enabled)
+        self._patch.start()
+
+    def __exit__(self, *exc_info: object) -> None:
+        self._patch.stop()
+        _writes_enabled_stack.pop()
+
+    def __call__(self, func_or_cls: Any) -> Any:
+        if isinstance(func_or_cls, type):
+            for name, attr in list(vars(func_or_cls).items()):
+                if callable(attr) and (name.startswith("test_") or name in ("setUp", "tearDown")):
+                    setattr(func_or_cls, name, action_log_writes(self.enabled)(attr))
+            return func_or_cls
+
+        @functools.wraps(func_or_cls)
+        def wrapper(*args: Any, **kwargs: Any) -> Any:
+            with action_log_writes(self.enabled):
+                return func_or_cls(*args, **kwargs)
+
+        return wrapper
 
 
 @dataclasses.dataclass

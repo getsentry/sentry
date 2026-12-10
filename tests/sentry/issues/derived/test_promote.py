@@ -35,7 +35,6 @@ from sentry.issues.models.groupderiveddata import EPOCH, GroupDerivedData
 from sentry.models.group import Group
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.action_log import publish_action_for_test as _publish
-from sentry.testutils.helpers.features import with_feature
 
 SOURCE = ActionSource.API
 
@@ -58,7 +57,6 @@ def _hide_first_row_read() -> Generator[None]:
         yield
 
 
-@with_feature("projects:issue-action-log-write-to-db")
 class PromoteToLiveTest(TestCase):
     def test_promote_inserts_when_no_row(self) -> None:
         group = self.create_group()

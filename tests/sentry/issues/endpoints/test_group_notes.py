@@ -18,7 +18,7 @@ from sentry.silo.base import SiloMode
 from sentry.tasks.merge import merge_groups
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers import parse_link_header
-from sentry.testutils.helpers.action_log import action_log_activity_enabled
+from sentry.testutils.helpers.action_log import action_log_activity_enabled, action_log_writes
 from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.silo import assume_test_silo_mode
 from sentry.testutils.skips import requires_snuba
@@ -30,7 +30,7 @@ from sentry.viewer_context import Actor, ActorType, ViewerContext, encode_viewer
 pytestmark = [requires_snuba]
 
 
-@with_feature({"projects:issue-action-log-write-to-db": False})
+@action_log_writes(False)
 class GroupNoteTest(APITestCase):
     @with_feature({"projects:issue-action-log-activity": False})
     def test_simple(self) -> None:
@@ -427,7 +427,6 @@ class GroupNoteCreateTest(APITestCase):
         group = self.group
         initial_count = group.num_comments
         with (
-            self.feature("projects:issue-action-log-write-to-db"),
             patch("sentry.models.activity.in_test_environment", return_value=False),
             patch(
                 "sentry.issues.models.groupactionlogoutbox.GroupActionLogOutbox.save",
@@ -573,7 +572,7 @@ class GroupNoteCreateTest(APITestCase):
 
         assert entry.data == {"comment_id": activity.id, "text": None, "mentions": None}
 
-    @with_feature({"projects:issue-action-log-write-to-db": False})
+    @action_log_writes(False)
     def test_returns_null_source_without_action_log_entry(self) -> None:
         self.login_as(user=self.user)
         response = self.client.post(

@@ -55,7 +55,7 @@ from sentry.notifications.types import GroupSubscriptionReason
 from sentry.snuba.referrer import Referrer
 from sentry.testutils.cases import TestCase
 from sentry.testutils.factories import Factories
-from sentry.testutils.helpers.action_log import action_log_activity_enabled
+from sentry.testutils.helpers.action_log import action_log_activity_enabled, action_log_writes
 from sentry.testutils.helpers.analytics import assert_last_analytics_event
 from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.pytest.fixtures import django_db_all
@@ -850,7 +850,7 @@ class UpdateGroupsTest(TestCase):
     def test_resolve_in_next_release_activity_from_action_log(self) -> None:
         self.create_release(project=self.project, version="test@1.0.0.0")
         group = self.create_group(status=GroupStatus.UNRESOLVED)
-        with self.feature({"projects:issue-action-log-write-to-db": False}):
+        with action_log_writes(False):
             note = self.create_group_activity(
                 group=group, type=ActivityType.NOTE.value, data={"text": "no GAL event"}
             )

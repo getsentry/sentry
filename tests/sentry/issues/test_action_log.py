@@ -375,7 +375,7 @@ class TestPublishActionsFromContextBulk(TestCase):
         from sentry.issues.action_log import action_context_scope, publish_actions_from_context_bulk
 
         actor = GroupActionActor.user(42)
-        with self.feature("projects:issue-action-log-write-to-db"), outbox_runner():
+        with outbox_runner():
             with action_context_scope(source="web", actor=actor):
                 publish_actions_from_context_bulk(
                     [
@@ -671,7 +671,7 @@ class TestGroupActionLogOutboxRecovery(TestCase):
         self.group = self.create_group()
 
     def _seed_dedicated_outbox(self, action: GroupAction, group: Group) -> None:
-        with self.feature("projects:issue-action-log-write-to-db"), outbox_context(flush=False):
+        with outbox_context(flush=False):
             publish_action(
                 action,
                 source=ActionSource.API,
@@ -702,7 +702,7 @@ class TestPublishActionWrite(TestCase):
         self.group = self.create_group()
 
     def test_creates_log_entry(self) -> None:
-        with self.feature("projects:issue-action-log-write-to-db"), outbox_runner():
+        with outbox_runner():
             publish_action(
                 ViewAction(),
                 source=ActionSource.API,
@@ -721,7 +721,7 @@ class TestPublishActionWrite(TestCase):
 
     @patch("sentry.utils.metrics.timer")
     def test_uses_dedicated_outbox(self, mock_timer: MagicMock) -> None:
-        with self.feature("projects:issue-action-log-write-to-db"), outbox_context(flush=False):
+        with outbox_context(flush=False):
             publish_action(
                 ViewAction(),
                 source=ActionSource.API,
@@ -746,7 +746,6 @@ class TestPublishActionWrite(TestCase):
     @patch("sentry.issues.action_log.publish.secrets.randbelow", return_value=12344)
     def test_outbox_identifier_uses_secure_random_value(self, mock_randbelow: MagicMock) -> None:
         with (
-            self.feature("projects:issue-action-log-write-to-db"),
             outbox_context(flush=False),
         ):
             publish_action(
@@ -762,7 +761,6 @@ class TestPublishActionWrite(TestCase):
 
     def test_outbox_flushes_on_commit(self) -> None:
         with (
-            self.feature("projects:issue-action-log-write-to-db"),
             self.captureOnCommitCallbacks(execute=True),
         ):
             publish_action(
@@ -776,7 +774,7 @@ class TestPublishActionWrite(TestCase):
         assert GroupActionLogEntry.objects.filter(group_id=self.group.id).count() == 1
 
     def test_system_action(self) -> None:
-        with self.feature("projects:issue-action-log-write-to-db"), outbox_runner():
+        with outbox_runner():
             publish_action(
                 ViewAction(),
                 source=ActionSource.SYSTEM,
@@ -790,7 +788,7 @@ class TestPublishActionWrite(TestCase):
         assert entry.actor_id == 0
 
     def test_multiple_entries_ordered(self) -> None:
-        with self.feature("projects:issue-action-log-write-to-db"), outbox_runner():
+        with outbox_runner():
             for _ in range(3):
                 publish_action(
                     ViewAction(),
@@ -807,55 +805,8 @@ class TestPublishActionWrite(TestCase):
         assert entries[0].id < entries[1].id < entries[2].id
 
     def test_rolled_back_transaction_does_not_persist(self) -> None:
-        with self.feature("projects:issue-action-log-write-to-db"):
-            try:
-                with transaction.atomic(using=router.db_for_write(GroupActionLogOutbox)):
-                    publish_action(
-                        ViewAction(),
-                        source=ActionSource.API,
-                        group_id=self.group.id,
-                        project=self.group.project,
-                        actor=GroupActionActor.user(self.user.id),
-                    )
-                    assert GroupActionLogOutbox.objects.exists()
-                    raise IntentionalRollback()
-            except IntentionalRollback:
-                pass
-
-        assert not GroupActionLogOutbox.objects.exists()
-        assert GroupActionLogEntry.objects.filter(group_id=self.group.id).count() == 0
-
-    def test_savepoint_rollback_discards_only_inner(self) -> None:
-        with self.feature("projects:issue-action-log-write-to-db"):
-            with outbox_runner():
-                with transaction.atomic(using=router.db_for_write(GroupActionLogOutbox)):
-                    publish_action(
-                        ViewAction(),
-                        source=ActionSource.API,
-                        group_id=self.group.id,
-                        project=self.group.project,
-                        actor=GroupActionActor.user(self.user.id),
-                    )
-                    try:
-                        with transaction.atomic(using=router.db_for_write(GroupActionLogOutbox)):
-                            publish_action(
-                                ResolveAction(),
-                                source=ActionSource.API,
-                                group_id=self.group.id,
-                                project=self.group.project,
-                                actor=GroupActionActor.user(self.user.id),
-                            )
-                            raise IntentionalRollback()
-                    except IntentionalRollback:
-                        pass
-
-        entries = list(GroupActionLogEntry.objects.filter(group_id=self.group.id))
-        assert len(entries) == 1
-        assert entries[0].type == GroupActionType.VIEW
-
-    def test_flush_false_defers_drain(self) -> None:
-        with self.feature("projects:issue-action-log-write-to-db"):
-            with outbox_context(flush=False):
+        try:
+            with transaction.atomic(using=router.db_for_write(GroupActionLogOutbox)):
                 publish_action(
                     ViewAction(),
                     source=ActionSource.API,
@@ -863,18 +814,61 @@ class TestPublishActionWrite(TestCase):
                     project=self.group.project,
                     actor=GroupActionActor.user(self.user.id),
                 )
+                assert GroupActionLogOutbox.objects.exists()
+                raise IntentionalRollback()
+        except IntentionalRollback:
+            pass
 
-            assert GroupActionLogOutbox.objects.exists()
-            assert GroupActionLogEntry.objects.filter(group_id=self.group.id).count() == 0
+        assert not GroupActionLogOutbox.objects.exists()
+        assert GroupActionLogEntry.objects.filter(group_id=self.group.id).count() == 0
 
-            with outbox_runner():
-                pass
+    def test_savepoint_rollback_discards_only_inner(self) -> None:
+        with outbox_runner():
+            with transaction.atomic(using=router.db_for_write(GroupActionLogOutbox)):
+                publish_action(
+                    ViewAction(),
+                    source=ActionSource.API,
+                    group_id=self.group.id,
+                    project=self.group.project,
+                    actor=GroupActionActor.user(self.user.id),
+                )
+                try:
+                    with transaction.atomic(using=router.db_for_write(GroupActionLogOutbox)):
+                        publish_action(
+                            ResolveAction(),
+                            source=ActionSource.API,
+                            group_id=self.group.id,
+                            project=self.group.project,
+                            actor=GroupActionActor.user(self.user.id),
+                        )
+                        raise IntentionalRollback()
+                except IntentionalRollback:
+                    pass
+
+        entries = list(GroupActionLogEntry.objects.filter(group_id=self.group.id))
+        assert len(entries) == 1
+        assert entries[0].type == GroupActionType.VIEW
+
+    def test_flush_false_defers_drain(self) -> None:
+        with outbox_context(flush=False):
+            publish_action(
+                ViewAction(),
+                source=ActionSource.API,
+                group_id=self.group.id,
+                project=self.group.project,
+                actor=GroupActionActor.user(self.user.id),
+            )
+
+        assert GroupActionLogOutbox.objects.exists()
+        assert GroupActionLogEntry.objects.filter(group_id=self.group.id).count() == 0
+
+        with outbox_runner():
+            pass
 
         assert GroupActionLogEntry.objects.filter(group_id=self.group.id).count() == 1
 
     def test_bulk_publish_creates_one_dedicated_row_per_action(self) -> None:
         with (
-            self.feature("projects:issue-action-log-write-to-db"),
             action_context_scope(source=ActionSource.API),
             outbox_context(flush=False),
         ):
@@ -892,7 +886,7 @@ class TestPublishActionWrite(TestCase):
 
     @patch("sentry.issues.derived.processing.process_group_log_task")
     def test_force_async_derived_dispatches_task(self, mock_task: MagicMock) -> None:
-        with self.feature("projects:issue-action-log-write-to-db"), outbox_runner():
+        with outbox_runner():
             publish_action(
                 ViewAction(),
                 source=ActionSource.API,
@@ -911,7 +905,7 @@ class TestPublishActionWrite(TestCase):
 
     @patch("sentry.issues.derived.processing.process_group_log_task")
     def test_inline_derived_processes_without_task(self, mock_task: MagicMock) -> None:
-        with self.feature("projects:issue-action-log-write-to-db"), outbox_runner():
+        with outbox_runner():
             publish_action(
                 ViewAction(),
                 source=ActionSource.API,
@@ -929,7 +923,7 @@ class TestPublishActionWrite(TestCase):
 
     def test_idempotency_key_publish(self) -> None:
         idempotency_key = "test_idempotency_key_publish"
-        with self.feature("projects:issue-action-log-write-to-db"), outbox_runner():
+        with outbox_runner():
             publish_action(
                 ViewAction(),
                 source=ActionSource.API,
@@ -943,7 +937,6 @@ class TestPublishActionWrite(TestCase):
         assert entry.idempotency_key == idempotency_key
 
         with (
-            self.feature("projects:issue-action-log-write-to-db"),
             outbox_runner(),
         ):
             # Tacitly assert silent failure / no exception
@@ -1002,7 +995,7 @@ class TestActivitiesCreateActions(TestCase):
             "predicted_assignee_user_ids": [456, None],
         }
 
-        with self.feature("projects:issue-action-log-write-to-db"), outbox_runner():
+        with outbox_runner():
             Activity.objects.create(
                 group=self.group,
                 project=self.project,
