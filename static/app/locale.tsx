@@ -1,5 +1,4 @@
 import {cloneElement, Fragment, isValidElement} from 'react';
-import {sprintf} from 'sprintf-js';
 
 import type {Translation} from '@sentry/scraps/translation';
 
@@ -87,45 +86,54 @@ export function isStaticString(formatString: string): boolean {
   return staticTranslations.has(formatString);
 }
 
+const FORMAT_TOKEN =
+  /[^%]+|%%|%(?:([1-9]\d*)\$|\(([^)]+)\))?\+?(?:0|'[^$])?-?\d*(?:\.\d+)?([b-gijosuxX])|%/g;
+
+function mapPlaceholders<T>(
+  formatString: string,
+  args: FormatArg[],
+  render: (arg: FormatArg, conversion: string, idx: number) => T
+): Array<string | T> {
+  let cursor = 0;
+
+  return Array.from(formatString.matchAll(FORMAT_TOKEN), (token, idx) => {
+    const [text, position, name, conversion] = token;
+    if (conversion === undefined) {
+      return text === '%%' ? '%' : text;
+    }
+
+    const source = args[0];
+    const arg: FormatArg =
+      name === undefined
+        ? args[position === undefined ? cursor++ : Number(position) - 1]
+        : typeof source === 'object' && source !== null && Object.hasOwn(source, name)
+          ? Reflect.get(source, name)
+          : undefined;
+
+    return render(arg, conversion, idx);
+  });
+}
+
+function formatArg(arg: unknown, conversion: string): string {
+  const text = String(arg);
+  return conversion === 'd' || conversion === 'i' ? String(parseInt(text, 10)) : text;
+}
+
+function sprintf(formatString: string, args: FormatArg[]): string {
+  return mapPlaceholders(formatString, args, formatArg).join('');
+}
+
 /**
  * printf style string formatting which render as react nodes.
  */
 function formatForReact(formatString: string, args: FormatArg[]): React.ReactNode[] {
-  const nodes: React.ReactNode[] = [];
-  let cursor = 0;
-
-  // always re-parse, do not cache, because we change the match
-  sprintf.parse(formatString).forEach((match: any, idx: number) => {
-    if (typeof match === 'string') {
-      nodes.push(match);
-      return;
-    }
-
-    let arg: FormatArg = null;
-
-    if (match[2]) {
-      arg = (args[0] as ComponentMap)[match[2][0]];
-    } else if (match[1]) {
-      arg = args[parseInt(match[1], 10) - 1];
-    } else {
-      arg = args[cursor++];
-    }
-
-    // this points to a react element!
-    if (isValidElement(arg)) {
-      nodes.push(cloneElement(arg, {key: idx}));
-    } else {
-      // Not a react element, massage it so that sprintf.format can format it
-      // for us.  We make sure match[2] is null so that we do not go down the
-      // object path, and we set match[1] to the first index and then pass an
-      // array with two items in.
-      match[2] = null;
-      match[1] = 1;
-      nodes.push(<Fragment key={idx++}>{sprintf.format([match], [null, arg])}</Fragment>);
-    }
-  });
-
-  return nodes;
+  return mapPlaceholders(formatString, args, (arg, conversion, idx) =>
+    isValidElement(arg) ? (
+      cloneElement(arg, {key: idx})
+    ) : (
+      <Fragment key={idx}>{formatArg(arg, conversion)}</Fragment>
+    )
+  );
 }
 
 /**
@@ -307,28 +315,22 @@ function mark<T extends React.ReactNode>(node: T): T {
 }
 
 /**
- * sprintf style string formatting. Does not handle translations.
+ * printf style string formatting. Does not handle translations.
  *
- * See the sprintf-js library [0] for specifics on the argument
- * parameterization format.
- *
- * [0]: https://github.com/alexei/sprintf.js
+ * Supports `%s`, `%d`, positional `%1$s` and named `%(name)s` placeholders,
+ * and `%%` for a literal percent sign.
  */
 function format(formatString: string, args: FormatArg[]): React.ReactNode {
   if (argsInvolveReact(args)) {
     return formatForReact(formatString, args);
   }
 
-  return sprintf(formatString, ...args);
+  return sprintf(formatString, args);
 }
 
 /**
- * Translates a string to the current locale.
- *
- * See the sprintf-js library [0] for specifics on the argument
- * parameterization format.
- *
- * [0]: https://github.com/alexei/sprintf.js
+ * Translates a string to the current locale. See `format` for the supported
+ * placeholders.
  */
 function gettext(string: string, ...args: FormatArg[]): string {
   const val: string = i18n.gettext(string);
@@ -347,12 +349,7 @@ function gettext(string: string, ...args: FormatArg[]): string {
 /**
  * Translates a singular and plural string to the current locale. Supports
  * argument parameterization, and will use the first argument as the counter to
- * determine which message to use.
- *
- * See the sprintf-js library [0] for specifics on the argument
- * parameterization format.
- *
- * [0]: https://github.com/alexei/sprintf.js
+ * determine which message to use. See `format` for the supported placeholders.
  */
 function ngettext(singular: string, plural: string, ...args: FormatArg[]): string {
   return translatePlural(i18n, singular, plural, ...args);
@@ -379,9 +376,9 @@ function translatePlural(
     // This means that any call with `tn` or `ngettext` cannot use `%d` in the
     // codebase but has to use `%s`.
     //
-    // This means a string is always being passed in as an argument, but
-    // `sprintf-js` implicitly coerces strings that can be parsed as integers
-    // into an integer.
+    // This means a string is always being passed in as an argument, but `%d`
+    // implicitly coerces strings that can be parsed as integers into an
+    // integer.
     //
     // This would break under any locale that used different formatting and
     // other undesirable behaviors.

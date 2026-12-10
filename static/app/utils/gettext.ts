@@ -2,7 +2,7 @@
  * Gettext catalog lookups, in the spirit of Jed but without its formatter.
  *
  * This module only picks the translated string. Placeholders such as `%s` come
- * back untouched, because interpolation belongs to sprintf.
+ * back untouched, because interpolation belongs to `locale.tsx`.
  *
  * Plural-Forms expressions are compiled once per catalog into plain closures.
  * They never go through `eval` or `new Function`, which keeps them working

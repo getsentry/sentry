@@ -1,6 +1,5 @@
 import {Fragment, useRef, useState} from 'react';
 import moment from 'moment-timezone';
-import {sprintf} from 'sprintf-js';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
@@ -57,14 +56,13 @@ export function CustomIgnoreDurationModal(props: Props) {
     return date;
   });
 
-  const defaultDateVal = sprintf(
-    '%d-%02d-%02d',
+  const defaultDateVal = [
     defaultDate.getUTCFullYear(),
-    defaultDate.getUTCMonth() + 1,
-    defaultDate.getUTCDate()
-  );
+    String(defaultDate.getUTCMonth() + 1).padStart(2, '0'),
+    String(defaultDate.getUTCDate()).padStart(2, '0'),
+  ].join('-');
 
-  const defaultTimeVal = sprintf('%02d:00', defaultDate.getUTCHours());
+  const defaultTimeVal = `${String(defaultDate.getUTCHours()).padStart(2, '0')}:00`;
 
   return (
     <Fragment>

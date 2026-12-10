@@ -87,6 +87,68 @@ describe('locale.gettextComponentTemplate', () => {
   });
 });
 
+describe('locale.gettext formatting', () => {
+  afterEach(() => {
+    setLocale(DEFAULT_LOCALE_DATA);
+  });
+
+  it('should format %s placeholders in order', () => {
+    expect(t('%s of %s', 1, 'two')).toBe('1 of two');
+  });
+
+  it('should parse %d arguments as integers', () => {
+    expect(t('%d, %d, %d', 12.7, '-3', '9,999')).toBe('12, -3, 9');
+  });
+
+  it('should format positional placeholders alongside implicit ones', () => {
+    expect(t('Unable to %s alerts: %2$s', 'enable', 'oops')).toBe(
+      'Unable to enable alerts: oops'
+    );
+  });
+
+  it('should format named placeholders', () => {
+    expect(t('%(count)s by %(name)s', {count: 3, name: 'Jane'})).toBe('3 by Jane');
+  });
+
+  it('should render %% as a percent sign', () => {
+    expect(t('%s%% higher', 10)).toBe('10% higher');
+  });
+
+  it('should keep a stray percent sign instead of throwing', () => {
+    expect(t('100% of %s', 'events')).toBe('100% of events');
+  });
+
+  it('should render the argument for unsupported conversions', () => {
+    expect(t('%.2f and %05d', 1.5, 7)).toBe('1.5 and 7');
+  });
+
+  it('should let translations reorder positional arguments', () => {
+    setLocale({...DEFAULT_LOCALE_DATA, '%s by %s': ['%2$s: %1$s']});
+
+    expect(t('%s by %s', 'Issue', 'Jane')).toBe('Jane: Issue');
+  });
+
+  it('should format the count of tn alongside positional arguments', () => {
+    expect(tn('%2$s %s selected issue', '%2$s %s selected issues', 9999, 'Resolve')).toBe(
+      'Resolve 9,999 selected issues'
+    );
+  });
+
+  it('should render positional react element arguments', () => {
+    const {container} = render(<div>{t('%s and %s', <b>one</b>, 'two')}</div>);
+
+    expect(container.innerHTML).toBe('<div><b>one</b> and two</div>');
+  });
+
+  it('should render named react element arguments', () => {
+    const {container} = render(
+      <div>{t('%(count)d by %(name)s', {count: '3', name: <b>Jane</b>})}</div>
+    );
+
+    expect(container.innerHTML).toBe('<div>3 by <b>Jane</b></div>');
+  });
+});
+
 describe('locale snapshot contextual translations', () => {
   afterEach(() => {
     setLocale(DEFAULT_LOCALE_DATA);

@@ -88,8 +88,7 @@ export function getConfirm({
     const question = allInQuerySelected
       ? getBulkConfirmMessage(`${action}${append}`, queryCount)
       : tn(
-          // Use sprintf argument swapping since the number value must come
-          // first. See https://github.com/alexei/sprintf.js#argument-swapping
+          // Use argument swapping since the number value must come first.
           'Are you sure you want to %2$s this %s issue%3$s?',
           'Are you sure you want to %2$s these %s issues%3$s?',
           numIssues,
@@ -153,8 +152,7 @@ export function getLabel(numIssues: number, allInQuerySelected: boolean) {
     const capitalized = capitalize(action);
     const text = allInQuerySelected
       ? t('Bulk %s issues', action)
-      : // Use sprintf argument swapping to put the capitalized string first. See
-        // https://github.com/alexei/sprintf.js#argument-swapping
+      : // Use argument swapping to put the capitalized string first.
         tn('%2$s %s selected issue', '%2$s %s selected issues', numIssues, capitalized);
 
     return text + append;

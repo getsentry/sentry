@@ -728,9 +728,6 @@ importers:
       sentry:
         specifier: workspace:@sentry-internal/app@*
         version: 'link:'
-      sprintf-js:
-        specifier: 1.0.3
-        version: 1.0.3
       type-fest:
         specifier: ^5.10.0
         version: 5.10.0
