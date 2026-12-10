@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-import orjson
+import meteorjson as orjson
 
 from sentry.incidents.models.incident import IncidentStatus
 from sentry.models.group import Group

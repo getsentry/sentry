@@ -4,7 +4,7 @@ import logging
 from typing import Any, Literal, TypedDict, cast
 from uuid import UUID, uuid5
 
-import orjson
+import meteorjson as orjson
 from django.conf import settings
 from pydantic import BaseModel, Field, StrictBool, StrictInt, ValidationError
 from urllib3 import BaseHTTPResponse
