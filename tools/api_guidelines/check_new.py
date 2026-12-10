@@ -247,12 +247,7 @@ def write_findings(file: Path, new: list[Finding]) -> None:
         )
         rows.append(
             {
-                # compact and unescaped, to match JSON.stringify in case a TS test builds one
-                "signature": json.dumps(
-                    [signature.rule, signature.path, signature.scope, signature.key],
-                    separators=(",", ":"),
-                    ensure_ascii=False,
-                ),
+                "signature": signature.encoded(),
                 "path": path,
                 "line": violation.line,
                 # from the signature, so the text the comment shows matches what it compares
