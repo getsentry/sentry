@@ -1,4 +1,4 @@
-import {Fragment, useMemo} from 'react';
+import {Fragment, useMemo, useRef} from 'react';
 import {IconClock} from '@sentry/icons/clock';
 import {IconContract} from '@sentry/icons/contract';
 import {IconEllipsis} from '@sentry/icons/ellipsis';
@@ -17,6 +17,7 @@ import {DroppedDataFilterNote} from 'sentry/components/droppedData/droppedDataFi
 import {DroppedDataLLMContext} from 'sentry/components/droppedData/droppedDataLLMContext';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {t} from 'sentry/locale';
+import type {ReactEchartsRef} from 'sentry/types/echarts';
 import type {NewQuery} from 'sentry/types/organization';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {defined} from 'sentry/utils/defined';
@@ -185,6 +186,7 @@ function Graph({
   const groupBys = useQueryParamsGroupBys();
 
   const [chartInterval, setChartInterval, intervalOptions] = useChartInterval();
+  const chartRef = useRef<ReactEchartsRef>(null);
 
   // Invalid `_if` filters skip the backend request; surface that as a chart error
   // instead of an empty/no-data state.
@@ -253,6 +255,7 @@ function Graph({
   });
   const hasExtrapolationConfidenceFooter = useHasExtrapolationConfidenceFooter();
 
+  const title = prettifyAggregation(aggregate) ?? aggregate;
   const Title = (
     <Widget.WidgetTitle
       summary={
@@ -265,7 +268,7 @@ function Graph({
           />
         ) : null
       }
-      title={prettifyAggregation(aggregate) ?? aggregate}
+      title={title}
     />
   );
 
@@ -324,6 +327,7 @@ function Graph({
         menuTitle="Interval"
         options={intervalOptions}
       />
+      <Widget.WidgetShareMenu chartRef={chartRef} title={title} />
       <ContextMenu interval={chartInterval} visualize={visualize} />
       <Button
         aria-label={t('Collapse chart')}
@@ -355,6 +359,7 @@ function Graph({
             <ChartVisualization
               key={chartRemountKey}
               chartInfo={chartInfo}
+              chartRef={chartRef}
               droppedData={droppedData.band}
               plottables={plottables}
               isDroppedDataLoading={droppedData.isLoading}

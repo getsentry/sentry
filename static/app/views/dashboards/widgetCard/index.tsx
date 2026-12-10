@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {Fragment, useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import styled from '@emotion/styled';
 import {parseAsString, useQueryStates} from 'nuqs';
 
@@ -18,6 +18,7 @@ import {Token} from 'sentry/components/searchSyntax/parser';
 import {t, tct} from 'sentry/locale';
 import {getOverride} from 'sentry/overrideRegistry';
 import type {PageFilters} from 'sentry/types/core';
+import type {ReactEchartsRef} from 'sentry/types/echarts';
 import type {Confidence} from 'sentry/types/organization';
 import {CAN_MARK} from 'sentry/utils/analytics';
 import type {TableDataWithTitle} from 'sentry/utils/discover/discoverQuery';
@@ -251,6 +252,7 @@ function WidgetCard(props: Props) {
   });
 
   const canUseTimeseriesVisualization = widgetCanUseTimeSeriesVisualization(widget);
+  const chartRef = useRef<ReactEchartsRef>(null);
   const chartLayers = useWidgetChartLayers({
     widget,
     interval: widgetInterval,
@@ -439,13 +441,17 @@ function WidgetCard(props: Props) {
             borderless={props.borderless}
             revealTooltip={props.forceDescriptionTooltip ? 'always' : undefined}
             headerActions={
-              chartLayers.layerControl && (
-                <ChartLayersControl triggerLabel="icon" {...chartLayers.layerControl} />
-              )
+              <Fragment>
+                {chartLayers.layerControl && (
+                  <ChartLayersControl triggerLabel="icon" {...chartLayers.layerControl} />
+                )}
+                <Widget.WidgetShareMenu chartRef={chartRef} title={widget.title} />
+              </Fragment>
             }
             titleSummary={breakdownTotal}
           >
             <VisualizationWidget
+              chartRef={chartRef}
               widget={widget}
               selection={selection}
               dashboardFilters={dashboardFilters}

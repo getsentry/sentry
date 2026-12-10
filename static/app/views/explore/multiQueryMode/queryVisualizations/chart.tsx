@@ -1,4 +1,4 @@
-import {Fragment, useMemo} from 'react';
+import {Fragment, useMemo, useRef} from 'react';
 import {IconClock} from '@sentry/icons/clock';
 import {IconEllipsis} from '@sentry/icons/ellipsis';
 import {IconGraph} from '@sentry/icons/graph';
@@ -10,6 +10,7 @@ import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {t} from 'sentry/locale';
+import type {ReactEchartsRef} from 'sentry/types/echarts';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {defined} from 'sentry/utils/defined';
 import {parseFunction, prettifyParsedFunction} from 'sentry/utils/discover/fields';
@@ -67,6 +68,7 @@ export function MultiQueryModeChart({
   const isTopN = mode === Mode.AGGREGATE;
 
   const [chartInterval, setChartInterval, intervalOptions] = useChartInterval();
+  const chartRef = useRef<ReactEchartsRef>(null);
 
   const formattedYAxes = yAxes.map(yaxis => {
     const func = parseFunction(yaxis);
@@ -113,9 +115,10 @@ export function MultiQueryModeChart({
       caseInsensitive: queryParts.caseInsensitive === '1',
     });
 
+  const title = formattedYAxes.filter(Boolean).join(', ');
   const Title = (
     <Fragment>
-      <Widget.WidgetTitle title={formattedYAxes.filter(Boolean).join(', ')} />
+      <Widget.WidgetTitle title={title} />
     </Fragment>
   );
 
@@ -223,6 +226,7 @@ export function MultiQueryModeChart({
             options={intervalOptions}
           />
         </Tooltip>,
+        <Widget.WidgetShareMenu key="share" chartRef={chartRef} title={title} />,
         items && (
           <DropdownMenu
             key="contextMenu"
@@ -241,7 +245,13 @@ export function MultiQueryModeChart({
         ),
       ]}
       revealActions="always"
-      Visualization={<ChartVisualization chartInfo={chartInfo} plottables={plottables} />}
+      Visualization={
+        <ChartVisualization
+          chartInfo={chartInfo}
+          chartRef={chartRef}
+          plottables={plottables}
+        />
+      }
       Footer={
         hasExtrapolationConfidenceFooter ? (
           !chartInfo.timeseriesResult?.isPending &&

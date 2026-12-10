@@ -1,7 +1,16 @@
 import 'echarts/lib/chart/heatmap';
 
-import {Fragment, useCallback, useEffect, useRef, useState, type ReactNode} from 'react';
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import styled from '@emotion/styled';
+import {mergeRefs} from '@react-aria/utils';
 import type {ECharts} from 'echarts';
 import * as echarts from 'echarts/core';
 import type {
@@ -70,6 +79,7 @@ interface HeatMapWidgetVisualizationProps {
    * percentiles). Their value at the hovered bucket is shown in the tooltip.
    */
   overlayLines?: HeatMapOverlayLine[];
+  ref?: React.Ref<ReactEchartsRef>;
   /**
    * Renders a menu next to a drag-selected region. When provided, the selection
    * stays on the chart until cleared and `onZoom` is not called automatically,
@@ -104,6 +114,7 @@ export function HeatMapWidgetVisualization(props: HeatMapWidgetVisualizationProp
     renderSelectionMenu,
     onZoom,
     overlayLines,
+    ref: forwardedRef,
     showCursor,
   } = props;
   const theme = useResolvedTheme();
@@ -113,6 +124,7 @@ export function HeatMapWidgetVisualization(props: HeatMapWidgetVisualizationProp
   const {start, end, period, utc} = pageFilters.selection.datetime;
   const timezone = utc ? 'UTC' : getUserTimezone();
   const chartRef = useRef<ReactEchartsRef | null>(null);
+  const mergedChartRef = useMemo(() => mergeRefs(forwardedRef, chartRef), [forwardedRef]);
 
   // yes i am aware that this is UGLY but it's a hack so that we can use proper react routing.
   // Basically the way ECharts renders the tooltip is by creating a string out of the dom tree.
@@ -483,7 +495,7 @@ export function HeatMapWidgetVisualization(props: HeatMapWidgetVisualizationProp
         // TODO(nikki): eventually this might change and we'll pass in what kind of x-axis we have
         isGroupedByDate
         showTimeInTooltip
-        ref={chartRef}
+        ref={mergedChartRef}
         onChartReady={onChartReady}
         grid={{left: 4, top: 10, right: 8, bottom: 0, containLabel: true}}
         tooltip={{

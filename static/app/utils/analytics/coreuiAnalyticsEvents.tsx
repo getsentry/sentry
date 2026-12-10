@@ -5,6 +5,7 @@ interface DateSelector {
 }
 
 export type CoreUIEventParameters = {
+  'chart.copied_as_image': {path: string};
   'dateselector.time_changed': DateSelector;
   'dateselector.utc_changed': {path: string; utc: boolean};
   'deprecated_urls.redirect': {feature: string; url: string};
@@ -19,6 +20,7 @@ export type CoreUIEventParameters = {
 type CoreUIAnalyticsKey = keyof CoreUIEventParameters;
 
 export const coreUIEventMap: Record<CoreUIAnalyticsKey, string | null> = {
+  'chart.copied_as_image': 'Chart: Copied as Image',
   'user_feedback.dialog_opened': 'User Feedback Dialog Opened',
   'user_feedback.viewed': null, // volume high
   'dateselector.utc_changed': null, // volume high

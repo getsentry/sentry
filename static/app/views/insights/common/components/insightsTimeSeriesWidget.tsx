@@ -1,3 +1,4 @@
+import {useRef} from 'react';
 import type {Theme} from '@emotion/react';
 import {useTheme} from '@emotion/react';
 import {IconExpand} from '@sentry/icons/expand';
@@ -9,6 +10,7 @@ import {openInsightChartModal} from 'sentry/actionCreators/modal';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {t} from 'sentry/locale';
 import type {PageFilters} from 'sentry/types/core';
+import type {ReactEchartsRef} from 'sentry/types/echarts';
 import {markDelayedData} from 'sentry/utils/timeSeries/markDelayedData';
 import type {MutableSearch} from 'sentry/utils/tokenizeSearch';
 import {useReleaseStats} from 'sentry/utils/useReleaseStats';
@@ -92,6 +94,7 @@ export interface InsightsTimeSeriesWidgetProps
 
 export function InsightsTimeSeriesWidget(props: InsightsTimeSeriesWidgetProps) {
   const theme = useTheme();
+  const chartRef = useRef<ReactEchartsRef>(null);
   const pageFilters = usePageFilters();
   const pageFiltersSelection = props.pageFilters || pageFilters.selection;
   const {releases: releasesWithDate} = useReleaseStats(pageFiltersSelection, {
@@ -219,6 +222,7 @@ export function InsightsTimeSeriesWidget(props: InsightsTimeSeriesWidgetProps) {
         Title={Title}
         Visualization={
           <TimeSeriesWidgetVisualization
+            ref={chartRef}
             chartRef={props.chartRef}
             id={props.id}
             pageFilters={props.pageFilters}
@@ -248,6 +252,7 @@ export function InsightsTimeSeriesWidget(props: InsightsTimeSeriesWidgetProps) {
                 interval={props.queryInfo?.interval}
               />
             )}
+            <Widget.WidgetShareMenu chartRef={chartRef} title={props.title} />
             {props.loaderSource !== 'releases-drawer' && (
               <Button
                 size="xs"

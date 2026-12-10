@@ -1,10 +1,11 @@
-import {useMemo} from 'react';
+import {useMemo, useRef} from 'react';
 import {parseAsString, useQueryState} from 'nuqs';
 
 import {CompactSelect, type SelectOption} from '@sentry/scraps/compactSelect';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 
 import {t} from 'sentry/locale';
+import type {ReactEchartsRef} from 'sentry/types/echarts';
 import {Widget} from 'sentry/views/dashboards/widgets/widget/widget';
 import {SpanFields} from 'sentry/views/insights/types';
 
@@ -93,7 +94,9 @@ export function EAPChartsWidget({transactionName, query}: EAPChartsWidgetProps) 
 
   const {title, description} = getWidgetContents(selectedChart, spanCategoryUrlParam);
 
+  const chartRef = useRef<ReactEchartsRef>(null);
   const visualization = useWidgetChartVisualization({
+    chartRef,
     selectedWidget: selectedChart,
     transactionName,
     query,
@@ -118,6 +121,9 @@ export function EAPChartsWidget({transactionName, query}: EAPChartsWidgetProps) 
       }
       Actions={
         <Widget.WidgetToolbar>
+          {selectedChart === EAPWidgetType.DURATION_PERCENTILES ? null : (
+            <Widget.WidgetShareMenu chartRef={chartRef} title={title} />
+          )}
           <Widget.WidgetDescription title={title} description={description} />
         </Widget.WidgetToolbar>
       }

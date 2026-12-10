@@ -23,7 +23,7 @@ import type {DroppedDataProps} from 'sentry/components/droppedData/types';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {t} from 'sentry/locale';
 import type {PageFilters} from 'sentry/types/core';
-import type {EChartDataZoomHandler} from 'sentry/types/echarts';
+import type {EChartDataZoomHandler, ReactEchartsRef} from 'sentry/types/echarts';
 import type {Confidence} from 'sentry/types/organization';
 import {defined} from 'sentry/utils/defined';
 import type {TableDataWithTitle} from 'sentry/utils/discover/discoverQuery';
@@ -89,6 +89,7 @@ import {WidgetCardDataLoader} from './widgetCardDataLoader';
 interface VisualizationWidgetProps {
   selection: PageFilters;
   widget: TWidget;
+  chartRef?: React.Ref<ReactEchartsRef>;
   dashboardFilters?: DashboardFilters;
   droppedData?: DroppedDataProps;
   droppedDataFilterNote?: DroppedDataFilterNoteProps;
@@ -115,6 +116,7 @@ interface VisualizationWidgetProps {
 function VisualizationWidgetComponent({
   widget,
   selection,
+  chartRef,
   dashboardFilters,
   onDataFetched,
   onDataFetchStart,
@@ -184,6 +186,7 @@ function VisualizationWidgetComponent({
         return (
           <VisualizationWidgetContent
             widget={widget}
+            chartRef={chartRef}
             timeseriesResults={timeseriesResults ?? []}
             tableResults={tableResults}
             errorMessage={errorMessage}
@@ -221,9 +224,17 @@ function shouldMemoizeVisualizationWidget(
   // Title and description are rendered by the surrounding frame, so editing them
   // (e.g. typing a name in the widget builder) shouldn't re-run the series
   // transforms and redraw the chart
-  return isEqual(
-    {...prevProps, widget: omit(prevProps.widget, ['title', 'description'])},
-    {...props, widget: omit(props.widget, ['title', 'description'])}
+  // The chart ref holds the live ECharts instance, which is too large to
+  // deep-compare
+  return (
+    prevProps.chartRef === props.chartRef &&
+    isEqual(
+      {
+        ...omit(prevProps, 'chartRef'),
+        widget: omit(prevProps.widget, ['title', 'description']),
+      },
+      {...omit(props, 'chartRef'), widget: omit(props.widget, ['title', 'description'])}
+    )
   );
 }
 
@@ -238,6 +249,7 @@ interface VisualizationWidgetContentProps {
   showReleaseAs: LoadableChartWidgetProps['showReleaseAs'];
   timeseriesResults: WidgetTimeSeries[];
   widget: TWidget;
+  chartRef?: React.Ref<ReactEchartsRef>;
   confidence?: Confidence;
   dashboardFilters?: DashboardFilters;
   dataScanned?: 'full' | 'partial';
@@ -261,6 +273,7 @@ interface VisualizationWidgetContentProps {
 
 function VisualizationWidgetContent({
   widget,
+  chartRef,
   timeseriesResults,
   tableResults,
   errorMessage,
@@ -534,6 +547,7 @@ function VisualizationWidgetContent({
       <Stack height="100%">
         <Container overflow="hidden" flex={2} {...timeseriesContainerPadding}>
           <TimeSeriesWidgetVisualization
+            ref={chartRef}
             plottables={plottables}
             releases={releases}
             showReleaseAs={showReleaseAs}
@@ -584,6 +598,7 @@ function VisualizationWidgetContent({
     <Stack height="100%">
       <Container flex={1} {...timeseriesContainerPadding}>
         <TimeSeriesWidgetVisualization
+          ref={chartRef}
           plottables={plottables}
           releases={releases}
           showReleaseAs={showReleaseAs}

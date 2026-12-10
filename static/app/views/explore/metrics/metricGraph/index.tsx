@@ -1,4 +1,4 @@
-import {Fragment, useMemo} from 'react';
+import {Fragment, useMemo, useRef} from 'react';
 
 import {Container, Flex} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
@@ -8,6 +8,7 @@ import {useChartLayers} from 'sentry/components/charts/useChartLayers';
 import {DroppedDataFilterNote} from 'sentry/components/droppedData/droppedDataFilterNote';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {t, tct} from 'sentry/locale';
+import type {ReactEchartsRef} from 'sentry/types/echarts';
 import type {Organization} from 'sentry/types/organization';
 import {defined} from 'sentry/utils/defined';
 import {parseFunction} from 'sentry/utils/discover/fields';
@@ -183,6 +184,7 @@ function Graph({
     normalModeExtrapolated: true,
   });
   const [interval] = useChartInterval();
+  const chartRef = useRef<ReactEchartsRef>(null);
 
   const chartInfo = useMemo(() => {
     const isTopEvents = defined(topEventsLimit);
@@ -299,6 +301,9 @@ function Graph({
           <Fragment>
             {layerControl ? <ChartLayersControl {...layerControl} /> : null}
             {actions}
+            {showChart ? (
+              <Widget.WidgetShareMenu chartRef={chartRef} title={chartTitle} />
+            ) : null}
           </Fragment>
         }
         Visualization={
@@ -324,6 +329,7 @@ function Graph({
             <ChartVisualization
               key={chartRemountKey}
               chartInfo={chartInfo}
+              chartRef={chartRef}
               droppedData={droppedData.band}
               plottables={plottables}
               isDroppedDataLoading={droppedData.isLoading}

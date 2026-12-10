@@ -1,10 +1,11 @@
-import {useCallback, useMemo} from 'react';
+import {useCallback, useMemo, type Ref} from 'react';
 import {useQuery} from '@tanstack/react-query';
 import {parseAsString, useQueryStates} from 'nuqs';
 
 import {Container} from '@sentry/scraps/layout';
 
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
+import type {ReactEchartsRef} from 'sentry/types/echarts';
 import type {Organization} from 'sentry/types/organization';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import type {ApiResponse} from 'sentry/utils/api/apiFetch';
@@ -82,6 +83,7 @@ export function isSpansHeatMap(visualize: Visualize, organization: Organization)
 
 interface SpansHeatMapProps {
   chartIndex: number;
+  chartRef: Ref<ReactEchartsRef>;
   query: string;
   yAxis: SpansHeatMapYAxis;
   /**
@@ -95,6 +97,7 @@ interface SpansHeatMapProps {
 
 export function SpansHeatMap({
   chartIndex,
+  chartRef,
   query,
   yAxis,
   yBounds,
@@ -266,6 +269,7 @@ export function SpansHeatMap({
   } else if (plottablesCanBeVisualized(plottables)) {
     visualization = (
       <HeatMapWidgetVisualization
+        ref={chartRef}
         plottables={plottables}
         overlayLines={overlayLines}
         renderSelectionMenu={renderSelectionMenu}
