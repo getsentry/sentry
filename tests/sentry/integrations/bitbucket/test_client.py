@@ -5,6 +5,7 @@ import responses
 from requests import Request
 
 from sentry.constants import ObjectStatus
+from sentry.integrations.atlassian_forge.client import ForgeTokenAuth
 from sentry.integrations.bitbucket.client import BitbucketApiClient, BitbucketAPIPath
 from sentry.integrations.bitbucket.integration import BitbucketIntegration
 from sentry.integrations.utils.atlassian_connect import get_query_hash
@@ -347,3 +348,11 @@ class BitbucketApiClientScmFileTest(BitbucketFileTestCase):
         with pytest.raises(ApiError) as e:
             self.bitbucket_client.get_file(self.repo, "src/app.py", "master")
         assert e.value.code == 404
+
+
+def test_timeout_defaults_to_the_client_timeout() -> None:
+    assert BitbucketApiClient(ForgeTokenAuth("token")).timeout == BitbucketApiClient.timeout
+
+
+def test_timeout_can_be_shortened() -> None:
+    assert BitbucketApiClient(ForgeTokenAuth("token"), timeout=10).timeout == 10

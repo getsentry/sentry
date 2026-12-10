@@ -119,10 +119,13 @@ class BitbucketApiClient(ApiClient, RepositoryClient):
         *,
         base_url: str | None = None,
         integration_id: int | None = None,
+        timeout: int | None = None,
     ) -> None:
         self.auth = auth
         if base_url is not None:
             self.base_url = base_url
+        if timeout is not None:
+            self.timeout = timeout
         super().__init__(
             integration_id=integration_id,
             verify_ssl=True,
