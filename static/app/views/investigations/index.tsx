@@ -50,6 +50,7 @@ import {
   useSetInvestigationFavoriteMutation,
 } from './api';
 import {updateInvestigationCache} from './investigationCache';
+import {useOpenRenameInvestigationModal} from './renameInvestigationModal';
 import type {InvestigationListItem, InvestigationTrigger} from './types';
 import {getActorName, getInvestigationPath, useInvestigationsEnabled} from './utils';
 
@@ -148,21 +149,37 @@ const TriggerLink = styled(Link)`
   }
 `;
 
+/** A workflow overwrites the title when it finishes, so a rename would be lost. */
+function isWorkflowWritingTitle(investigation: InvestigationListItem) {
+  return ['pending', 'running'].includes(investigation.workflowStatus ?? '');
+}
+
 function InvestigationActions({
   investigation,
   onCopy,
   onDelete,
   onDuplicate,
+  onRename,
 }: {
   investigation: InvestigationListItem;
   onCopy: () => void;
   onDelete: () => void;
   onDuplicate: () => void;
+  onRename: () => void;
 }) {
+  const isWritingTitle = isWorkflowWritingTitle(investigation);
+
   return (
     <DropdownMenu
       items={[
         {key: 'copy-link', label: t('Copy link'), onAction: onCopy},
+        {
+          key: 'rename',
+          label: t('Rename'),
+          disabled: isWritingTitle,
+          tooltip: isWritingTitle ? t('Seer is still writing the title') : undefined,
+          onAction: onRename,
+        },
         {key: 'duplicate', label: t('Duplicate'), onAction: onDuplicate},
         {
           key: 'delete',
@@ -219,6 +236,7 @@ export function InvestigationsPage() {
   const organization = useOrganization();
   const queryClient = useQueryClient();
   const {copy} = useCopyToClipboard();
+  const openRenameModal = useOpenRenameInvestigationModal();
   const [{query, cursor}, setQueryParams] = useQueryStates({
     query: parseAsString,
     cursor: parseAsString,
@@ -313,6 +331,7 @@ export function InvestigationsPage() {
                 {successMessage: t('Investigation link copied.')}
               )
             }
+            onRename={() => openRenameModal(investigation)}
             onDuplicate={() => duplicateMutation.mutate(investigation)}
             onDelete={() => deleteMutation.mutate(investigation)}
           />

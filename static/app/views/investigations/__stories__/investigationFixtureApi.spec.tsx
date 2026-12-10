@@ -2,6 +2,7 @@ import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {
   render,
+  renderGlobalModal,
   screen,
   userEvent,
   waitFor,
@@ -92,21 +93,22 @@ describe('InvestigationFixtureApi', () => {
         },
       }
     );
+    renderGlobalModal();
 
-    expect(await screen.findByRole('textbox', {name: 'Investigation title'})).toHaveValue(
-      investigation.title
-    );
+    expect(
+      await screen.findByRole('heading', {level: 2, name: investigation.title})
+    ).toBeInTheDocument();
 
-    // Renaming is the detail mutation the page drives itself. Blurring the
-    // field cancels the debounce and writes immediately, so this needs no timer.
-    const titleField = screen.getByRole('textbox', {name: 'Investigation title'});
+    await userEvent.click(screen.getByRole('button', {name: 'Investigation actions'}));
+    await userEvent.click(await screen.findByRole('menuitemradio', {name: 'Rename'}));
+    const dialog = await screen.findByRole('dialog');
+    const titleField = within(dialog).getByRole('textbox', {name: 'Title'});
     await userEvent.clear(titleField);
     await userEvent.type(titleField, 'Invoice PDF timeouts everywhere');
-    await userEvent.tab();
+    await userEvent.click(within(dialog).getByRole('button', {name: 'Save'}));
 
-    // Read back through the fixture API rather than the field: the input would
-    // show the new title from the optimistic cache update either way, so only a
-    // fresh fetch proves the fixture backend actually stored it.
+    // Read back through the fixture API: only a fresh fetch proves the fixture
+    // backend actually stored it.
     await waitFor(async () => {
       const stored = await QUERY_API_CLIENT.requestPromise(
         `/organizations/storybook-investigation-detail-test/notebooks/${investigation.id}/`

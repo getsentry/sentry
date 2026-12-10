@@ -21,8 +21,10 @@ import {
   useDuplicateInvestigationMutation,
 } from 'sentry/views/investigations/api';
 import {useInvestigationAskSeer} from 'sentry/views/investigations/investigationLLMContext';
+import {useOpenRenameInvestigationModal} from 'sentry/views/investigations/renameInvestigationModal';
 import type {InvestigationDetail} from 'sentry/views/investigations/types';
 import {
+  getInvestigationDisplayTitle,
   getInvestigationPath,
   getInvestigationsPath,
 } from 'sentry/views/investigations/utils';
@@ -34,7 +36,6 @@ import {registerLLMContext} from 'sentry/views/seerExplorer/contexts/registerLLM
 import {InvestigationAccess} from './investigationAccess';
 import {InvestigationPageContent} from './investigationPageContent';
 import {useInvestigationDetail} from './useInvestigationDetail';
-import {useInvestigationTitle} from './useInvestigationTitle';
 
 function InvestigationDetailPageInner({
   investigation,
@@ -45,7 +46,10 @@ function InvestigationDetailPageInner({
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const {copy} = useCopyToClipboard();
-  const title = useInvestigationTitle(investigation);
+  const displayedTitle = getInvestigationDisplayTitle(investigation);
+  const openRenameModal = useOpenRenameInvestigationModal();
+  // A workflow overwrites the title when it finishes, so a rename would be lost.
+  const isWritingTitle = Boolean(investigation.workflowReport?.titlePreview);
   const {getLLMContext} = useLLMContext();
   const askSeer = useInvestigationAskSeer();
   const duplicateMutation = useDuplicateInvestigationMutation(organization.slug, {
@@ -56,7 +60,6 @@ function InvestigationDetailPageInner({
     onError: () => toast.error(t('Unable to duplicate investigation.')),
   });
   const deleteMutation = useDeleteInvestigationMutation(organization.slug, {
-    onMutate: () => title.cancelPendingRename(),
     onSuccess: () => {
       queryClient.removeQueries({
         queryKey: getInvestigationDetailQueryOptions(organization.slug, investigation.id)
@@ -71,12 +74,12 @@ function InvestigationDetailPageInner({
 
   return (
     <Fragment>
-      <SentryDocumentTitle title={title.displayedTitle} orgSlug={organization.slug} />
+      <SentryDocumentTitle title={displayedTitle} orgSlug={organization.slug} />
       <TopBar.Slot
         name="breadcrumbs"
         title={{
           type: 'page-title',
-          label: title.displayedTitle,
+          label: displayedTitle,
           trailingActions: {
             type: 'menu',
             items: [
@@ -110,6 +113,20 @@ function InvestigationDetailPageInner({
                   ),
               },
               {
+                key: 'rename',
+                label: t('Rename'),
+                disabled: isWritingTitle,
+                tooltip: isWritingTitle
+                  ? t('Seer is still writing the title')
+                  : undefined,
+                onAction: () =>
+                  openRenameModal({
+                    id: investigation.id,
+                    title: displayedTitle,
+                    version: investigation.version,
+                  }),
+              },
+              {
                 key: 'duplicate',
                 label: t('Duplicate'),
                 onAction: () => duplicateMutation.mutate(investigation),
@@ -140,7 +157,7 @@ function InvestigationDetailPageInner({
           },
         ]}
       />
-      <InvestigationPageContent investigation={investigation} title={title} />
+      <InvestigationPageContent investigation={investigation} />
     </Fragment>
   );
 }

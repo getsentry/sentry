@@ -2262,9 +2262,6 @@
     "@sentry/scraps/no-dom-coupling": {"count": 7},
     "@sentry/scraps/no-raw-values": {"count": 1}
   },
-  "views/investigations/detail/investigationPageContent.tsx": {
-    "@sentry/scraps/no-raw-values": {"count": 1}
-  },
   "views/investigations/detail/outline.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 2}
   },

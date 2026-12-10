@@ -6,7 +6,6 @@ import {useIsFetching, useQuery, useQueryClient} from '@tanstack/react-query';
 
 import {Button} from '@sentry/scraps/button';
 import {DateTime} from '@sentry/scraps/dateTime';
-import {Input} from '@sentry/scraps/input';
 import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 import {Separator} from '@sentry/scraps/separator';
@@ -64,6 +63,7 @@ import type {
   InvestigationHypothesis,
   InvestigationOrchestration,
 } from 'sentry/views/investigations/types';
+import {getInvestigationDisplayTitle} from 'sentry/views/investigations/utils';
 import {useLLMContext} from 'sentry/views/seerExplorer/contexts/llmContext';
 
 import {
@@ -86,7 +86,6 @@ import {
   InvestigationRunTimer,
   WorkflowRunTimer,
 } from './runTimer';
-import type {InvestigationTitle} from './useInvestigationTitle';
 
 /**
  * Action requests come with the investigation, which stops polling once the run is done
@@ -214,10 +213,8 @@ const NOTEBOOK_MAX_WIDTH = '768px';
  */
 export function InvestigationPageContent({
   investigation,
-  title,
 }: {
   investigation: InvestigationDetail;
-  title: InvestigationTitle;
 }) {
   const organization = useOrganization();
   const queryClient = useQueryClient();
@@ -408,14 +405,9 @@ export function InvestigationPageContent({
             align="center"
             gap="md"
           >
-            <NotebookTitleInput
-              aria-label={t('Investigation title')}
-              value={title.displayedTitle}
-              onChange={event => title.onChange(event.target.value)}
-              onBlur={title.onBlur}
-              maxLength={200}
-              aria-busy={title.isSaving}
-            />
+            <Heading as="h2" size="xl" wordBreak="break-word">
+              {getInvestigationDisplayTitle(investigation)}
+            </Heading>
             {runStatus ? (
               <InvestigationRunStatus
                 variant={runStatus.variant}
@@ -754,31 +746,6 @@ function formatSourceType(sourceType: string) {
   }
   return sourceType.replaceAll('_', ' ');
 }
-
-const NotebookTitleInput = styled(Input)`
-  width: 100%;
-  min-width: 0;
-  max-width: 100%;
-  height: auto;
-  margin: 0;
-  padding: 0;
-  color: ${p => p.theme.tokens.content.primary};
-  background: transparent;
-  border-color: transparent;
-  border-radius: ${p => p.theme.radius.sm};
-  box-shadow: none;
-  /* The base input's form min-height would pad the title out below its text. */
-  min-height: 0;
-  font-size: ${p => p.theme.font.size.xl};
-  font-weight: ${p => p.theme.font.weight.sans.medium};
-  line-height: 1.25;
-
-  &:hover,
-  &:focus {
-    background: ${p => p.theme.tokens.background.secondary};
-    border-color: ${p => p.theme.tokens.border.primary};
-  }
-`;
 
 /**
  * Hidden when empty (e.g. no hypotheses and no blocks), so it doesn't add a gap
