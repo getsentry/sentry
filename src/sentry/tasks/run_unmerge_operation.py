@@ -297,7 +297,7 @@ def apply_unmerge_batch(operation: IssueUnmergeOperation, token: UUID) -> bool:
     # Commit the local work before sending. If the worker is interrupted on either
     # side of the send, the poller can still check the same hashes and cutoff.
     state = cursor["eventstream_state"]
-    with advance(next_cursor={} if state else None) as locked:
+    with advance(next_cursor={"eventstream_state": state} if state else None) as locked:
         destination_id = destination_groups.select_for_update().values_list("id", flat=True).get()
         publish_destination_first_seen(project, [destination_id])
         unlock_hashes(project_id, hashes)
