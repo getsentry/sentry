@@ -87,6 +87,10 @@ class SlackRequest:
         return isinstance(path, str) and "/extensions/slack-staging/" in path
 
     @property
+    def slash_command(self) -> str:
+        return "/sentry-staging" if self._is_staging_request() else "/sentry"
+
+    @property
     def _provider_slug(self) -> str:
         return (
             IntegrationProviderSlug.SLACK_STAGING.value

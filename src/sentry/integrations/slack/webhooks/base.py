@@ -64,6 +64,7 @@ class SlackDMEndpoint(Endpoint, abc.ABC):
             SlackHelpMessageBuilder(
                 command=command,
                 integration_id=slack_request.integration.id if slack_request.integration else None,
+                slash_command=slack_request.slash_command,
             ).build()
         )
 

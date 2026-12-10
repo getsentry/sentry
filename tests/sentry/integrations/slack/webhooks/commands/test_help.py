@@ -110,3 +110,12 @@ class SlackCommandsHelpTest(SlackCommandsTest):
             )
         data = self.send_slack_message("docs")
         assert_is_docs_text(data)
+
+
+def test_help_message_uses_given_slash_command() -> None:
+    text = get_response_text(
+        SlackHelpMessageBuilder(command="help", slash_command="/sentry-staging").build()
+    )
+    assert "`/sentry-staging link team <organization_slug>`:" in text
+    assert "`/sentry-staging help`:" in text
+    assert "`/sentry link" not in text
