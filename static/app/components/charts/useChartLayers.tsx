@@ -17,6 +17,7 @@ import type {ChartLayer, ChartLayersControlProps} from './chartLayersControl';
 const CONFIDENCE_LAYER = 'confidence';
 
 const ANNOTATION_DATASETS = new Set<DiscoverDatasets>([
+  DiscoverDatasets.ERRORS,
   DiscoverDatasets.SPANS,
   DiscoverDatasets.OURLOGS,
   DiscoverDatasets.TRACEMETRICS,
