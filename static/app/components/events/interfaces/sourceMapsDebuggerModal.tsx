@@ -18,12 +18,11 @@ import {LinkButton} from '@sentry/scraps/button';
 import {CodeBlock} from '@sentry/scraps/codeBlock';
 import {Flex, Stack, Container} from '@sentry/scraps/layout';
 import {ExternalLink, Link} from '@sentry/scraps/link';
-import {useModal} from '@sentry/scraps/modal';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {Tabs} from '@sentry/scraps/tabs';
 
 import {ContentSliderDiff} from 'sentry/components/contentSliderDiff';
-import {FeedbackModal} from 'sentry/components/featureFeedback/feedbackModal';
+import {FeedbackButton} from 'sentry/components/feedbackButton/feedbackButton';
 import {ProgressRing} from 'sentry/components/progressRing';
 import {t, tct} from 'sentry/locale';
 import {ConfigStore} from 'sentry/stores/configStore';
@@ -505,8 +504,6 @@ export function SourceMapsDebuggerModal({
   organization,
   projectId,
 }: SourceMapsDebuggerModalProps) {
-  const {openModal} = useModal();
-
   const theme = useTheme();
 
   const {projects} = useProjects();
@@ -891,23 +888,20 @@ export function SourceMapsDebuggerModal({
         </DebuggerSection>
       </Body>
       <Footer>
-        <Link
-          to="#"
-          onClick={e => {
-            e.preventDefault();
-            e.stopPropagation();
-            openModal(modalProps => (
-              <FeedbackModal
-                featureName="sourcemaps-debugger"
-                feedbackTypes={[t('This was helpful'), t('This was not helpful')]}
-                useNewUserFeedback
-                {...modalProps}
-              />
-            ));
+        <FeedbackButton
+          variant="link"
+          size="zero"
+          icon={null}
+          feedbackOptions={{
+            messagePlaceholder: t('Was this helpful? What did you expect?'),
+            tags: {
+              'feedback.source': 'sourcemaps-debugger',
+              feature: 'sourcemaps-debugger',
+            },
           }}
         >
           {t('Was this helpful? Give us feedback!')} <IconMegaphone size="xs" />
-        </Link>
+        </FeedbackButton>
       </Footer>
     </Fragment>
   );
