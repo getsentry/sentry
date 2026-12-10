@@ -23,10 +23,10 @@ import {PageFiltersContainer} from 'sentry/components/pageFilters/container';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {t} from 'sentry/locale';
+import {makeAutomationCreatePathname} from 'sentry/utils/url/automationPathnames';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
-import {makeAutomationCreatePathname} from 'sentry/views/automations/pathnames';
 import {TopBar} from 'sentry/views/navigation/topBar';
 
 const userFeedbackFeedbackOptions = {

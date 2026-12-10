@@ -8,7 +8,6 @@ from django.db import models, router, transaction
 from django.db.models import Q, UniqueConstraint
 from django.utils import timezone
 
-from sentry import features
 from sentry.backup.scopes import RelocationScope
 from sentry.db.models import FlexibleForeignKey, Model, cell_silo_model, sane_repr
 from sentry.db.models.base import DefaultFieldsModel
@@ -18,8 +17,6 @@ from sentry.db.models.fields.hybrid_cloud_foreign_key import HybridCloudForeignK
 from sentry.db.models.manager.base import BaseManager
 from sentry.models.dashboard_widget import TypesClass
 from sentry.models.organization import Organization
-from sentry.models.projectteam import ProjectTeam
-from sentry.tasks.relay import schedule_invalidate_project_config
 
 MAX_KEY_TRANSACTIONS = 10
 MAX_TEAM_KEY_TRANSACTIONS = 100
@@ -151,55 +148,6 @@ class DiscoverSavedQuery(CreatorReferenceModel, Model):
             )
 
 
-class TeamKeyTransactionModelManager(BaseManager["TeamKeyTransaction"]):
-    @staticmethod
-    def __schedule_invalidate_project_config_transaction_commit(
-        instance: TeamKeyTransaction, trigger: str
-    ) -> None:
-        try:
-            project = getattr(instance.project_team, "project", None)
-        except ProjectTeam.DoesNotExist:
-            # During org deletions TeamKeyTransactions are cleaned up as a cascade
-            # of ProjectTeam being deleted so this read can fail.
-            return
-
-        if project is None:
-            return
-
-        if features.has("organizations:dynamic-sampling", project.organization):
-            from sentry.dynamic_sampling import RuleType, get_enabled_user_biases
-
-            # check if option is enabled
-            enabled_biases = get_enabled_user_biases(
-                project.get_option("sentry:dynamic_sampling_biases", None)
-            )
-            # invalidate project config only when the rule is enabled
-            if RuleType.BOOST_KEY_TRANSACTIONS_RULE.value in enabled_biases:
-                schedule_invalidate_project_config(project_id=project.id, trigger=trigger)
-
-    def post_save(self, *, instance: TeamKeyTransaction, created: bool, **kwargs: object) -> None:
-        # this hook may be called from model hooks during an
-        # open transaction. In that case, wait until the current transaction has
-        # been committed or rolled back to ensure we don't read stale data in the
-        # task.
-        #
-        # If there is no transaction open, on_commit should run immediately.
-        self.__schedule_invalidate_project_config_transaction_commit(
-            instance, "teamkeytransaction.post_save"
-        )
-
-    def post_delete(self, instance: TeamKeyTransaction, **kwargs: object) -> None:
-        # this hook may be called from model hooks during an
-        # open transaction. In that case, wait until the current transaction has
-        # been committed or rolled back to ensure we don't read stale data in the
-        # task.
-        #
-        # If there is no transaction open, on_commit should run immediately.
-        self.__schedule_invalidate_project_config_transaction_commit(
-            instance, "teamkeytransaction.post_delete"
-        )
-
-
 @cell_silo_model
 class TeamKeyTransaction(Model):
     __relocation_scope__ = RelocationScope.Excluded
@@ -208,9 +156,6 @@ class TeamKeyTransaction(Model):
     transaction = models.CharField(max_length=200)
     project_team = FlexibleForeignKey("sentry.ProjectTeam", db_constraint=False)
     organization = FlexibleForeignKey("sentry.Organization")
-
-    # Custom Model Manager required to override post_save/post_delete method
-    objects: ClassVar[TeamKeyTransactionModelManager] = TeamKeyTransactionModelManager()
 
     class Meta:
         app_label = "sentry"

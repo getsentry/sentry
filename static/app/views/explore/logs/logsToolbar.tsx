@@ -7,6 +7,7 @@ import type {SelectKey, SelectOption} from '@sentry/scraps/compactSelect';
 
 import {t} from 'sentry/locale';
 import type {TagCollection} from 'sentry/types/group';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {defined} from 'sentry/utils/defined';
 import {AggregationKey} from 'sentry/utils/fields';
 import {ConditionalAggregateFilterBar} from 'sentry/views/explore/components/conditionalAggregateFilterBar';
@@ -47,7 +48,6 @@ import {
   type Visualize,
 } from 'sentry/views/explore/queryParams/visualize';
 import {ToolbarQuerySpeed} from 'sentry/views/explore/toolbar/toolbarQuerySpeed';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 import {
   applyConditionalFilter,
   buildConditionalAggregate,

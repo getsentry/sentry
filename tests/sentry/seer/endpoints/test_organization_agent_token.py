@@ -40,6 +40,7 @@ from sentry.issues.endpoints.group_tags import GroupTagsEndpoint
 from sentry.models.custominboundfilter import CustomInboundFilter
 from sentry.models.dashboard import DashboardRevision
 from sentry.models.eventattachment import EventAttachment
+from sentry.models.groupowner import GroupOwner, GroupOwnerType
 from sentry.models.groupshare import GroupShare
 from sentry.models.organization import Organization
 from sentry.models.organizationmember import OrganizationMember
@@ -1307,6 +1308,17 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
             )
         elif name == "group":
             resource = self._resource("event").group
+        elif name == "suspect_commit":
+            group = self._resource("group")
+            commit = self.create_commit(project=self.project, repo=self._resource("repository"))
+            resource = GroupOwner.objects.create(
+                group=group,
+                project=self.project,
+                organization=self.org,
+                type=GroupOwnerType.SUSPECT_COMMIT.value,
+                user_id=self.owner.id,
+                context={"commitId": commit.id},
+            )
         elif name == "group_share":
             group = self._resource("group")
             resource = GroupShare.objects.create(project_id=group.project_id, group=group)
@@ -1713,6 +1725,9 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
                 return str(self._resource("custom_inbound_filter").id)
             return "browser-extensions"
         if placeholder == "event_id":
+            if endpoint.endpoint_name == "EventFileCommittersEndpoint":
+                # Without a suspect commit the endpoint returns a 404.
+                self._resource("suspect_commit")
             return str(self._resource("event").event_id)
         if placeholder == "job_id":
             return str(self._resource("replay_deletion_job").id)
@@ -1904,6 +1919,7 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
             "OrganizationProfilingChunksEndpoint": "organizations:continuous-profiling",
             "OrganizationProfilingFlamegraphEndpoint": "organizations:profiling",
             "OrganizationStarredServiceSpansEndpoint": "organizations:insights-modules-use-eap",
+            "OrganizationTimeseriesAnnotationEndpoint": "organizations:timeseries-annotations",
             "OrganizationTraceItemAttributesEndpoint": "organizations:visibility-explore-view",
             "OrganizationTraceItemMetricsEndpoint": "organizations:visibility-explore-view",
             "ProjectProfilingProfileEndpoint": "organizations:profiling",
@@ -2264,6 +2280,7 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
             },
             ("GroupIntegrationDetailsEndpoint", "POST"): {"assignee": "matrix@example.com"},
             ("GroupIntegrationDetailsEndpoint", "PUT"): {"externalIssue": "MATRIX-456"},
+            ("GroupNotesEndpoint", "POST"): {"text": "Permission matrix comment"},
             ("OrganizationMemberDetailsEndpoint", "PUT"): {"role": "manager"},
             ("OrganizationMemberIndexEndpoint", "POST"): {
                 "email": f"matrix-{uuid4()}@example.com",

@@ -91,8 +91,8 @@ export const ScoreWrapper = styled((props: FlexProps) => {
 
 export const Score = styled('span')`
   flex-shrink: 1;
-  font-size: 32px;
-  line-height: 1;
+  font-size: ${p => p.theme.font.size['3xl']};
+  line-height: ${p => p.theme.font.lineHeight.compressed};
   color: ${p => p.theme.tokens.content.primary};
   white-space: nowrap;
 `;
@@ -102,6 +102,6 @@ type TrendProps = {trendStatus: ScoreCardProps['trendStatus']};
 export const Trend = styled('div')<TrendProps>`
   color: ${getTrendColor};
   margin-left: ${p => p.theme.space.md};
-  line-height: 1;
+  line-height: ${p => p.theme.font.lineHeight.compressed};
   overflow: hidden;
 `;

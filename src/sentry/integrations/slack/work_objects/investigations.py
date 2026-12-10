@@ -1,9 +1,10 @@
 from __future__ import annotations
 
+import logging
 from collections.abc import Mapping
+from datetime import datetime, timedelta
 from typing import Any
 
-import sentry_sdk
 from django.core.cache import cache
 from slack_sdk.models.metadata import (
     EntityMetadata,
@@ -12,8 +13,14 @@ from slack_sdk.models.metadata import (
     IncidentEntityFields,
 )
 
+from sentry.api.helpers.error_upsampling import (
+    are_any_projects_error_upsampled,
+    transform_query_columns_for_error_upsampling,
+)
+from sentry.api.serializers.snuba import SnubaTSResultSerializer
 from sentry.charts import backend as charts
-from sentry.charts.types import ChartSize
+from sentry.charts.types import ChartSize, ChartType
+from sentry.constants import ObjectStatus
 from sentry.incidents.charts import build_metric_alert_chart
 from sentry.incidents.models.alert_rule import AlertRuleDetectionType
 from sentry.incidents.typings.metric_detector import AlertContext, OpenPeriodContext
@@ -30,8 +37,10 @@ from sentry.integrations.slack.work_objects.base import (
 )
 from sentry.investigations.models import WorkflowRun
 from sentry.investigations.services.workflow_report import get_participants, notebook_report
+from sentry.models.environment import Environment
 from sentry.models.groupopenperiod import GroupOpenPeriod
 from sentry.models.organization import Organization
+from sentry.models.project import Project
 from sentry.notebooks.access import has_notebooks_access
 from sentry.notebooks.models import Notebook, NotebookActionRequest, NotebookWorkflowRun
 from sentry.notebooks.models.notebook import NotebookSourceType, NotebookStatus
@@ -39,9 +48,20 @@ from sentry.notebooks.services.action_requests import LIVE_STATES
 from sentry.notifications.notification_action.metric_alert_registry.handlers.utils import (
     get_detector_serializer,
 )
+from sentry.search.eap.types import SearchResolverConfig
+from sentry.search.events.fields import get_function_alias
+from sentry.search.events.types import SnubaParams
+from sentry.snuba import errors
+from sentry.snuba.dataset import Dataset
 from sentry.snuba.models import QuerySubscription
+from sentry.snuba.query_sources import QuerySource
+from sentry.snuba.referrer import Referrer
+from sentry.snuba.spans_rpc import Spans
 from sentry.users.services.user.model import RpcUser
+from sentry.utils.dates import outside_retention_with_modified_start, validate_interval
 from sentry.workflow_engine.models import Detector
+
+logger = logging.getLogger(__name__)
 
 # The status of the latest v2 workflow run, from its checkpoint.
 RUN_STATUSES = {
@@ -63,6 +83,7 @@ ENTITY_TYPE = "slack#/entities/incident"
 DISPLAY_TYPE = "Investigation"
 # The flexpane has room for more people than the unfurl card.
 MAX_DETAIL_USERS = 10
+MAX_NEXT_STEPS = 5
 
 SOURCE_LABELS = {
     NotebookSourceType.MANUAL: "Manual",
@@ -125,14 +146,114 @@ def get_next_step(*, binding: NotebookWorkflowRun | None) -> NotebookActionReque
     )
 
 
-def get_breached_metric_chart(notebook: Notebook, size: ChartSize = CHART_SIZE) -> str | None:
-    """
-    The metric alert chart for the breach a notebook investigates, built the way metric alert
-    notifications build theirs. None when there's no breach, or the chart can't be made.
-    """
-    if notebook.source_type != NotebookSourceType.METRIC_OPEN_PERIOD or not charts.is_enabled():
+def get_next_steps(*, binding: NotebookWorkflowRun | None) -> list[NotebookActionRequest]:
+    if binding is None:
+        return []
+    requests = NotebookActionRequest.objects.filter(
+        notebook_id=binding.notebook_id, workflow_run=binding, state__in=LIVE_STATES
+    )
+    revision = (
+        requests.order_by("-producer_revision").values_list("producer_revision", flat=True).first()
+    )
+    if revision is None:
+        return []
+    return list(
+        requests.filter(producer_revision=revision).order_by("-primary", "id")[:MAX_NEXT_STEPS]
+    )
+
+
+def get_trigger_name(notebook: Notebook) -> str | None:
+    monitor = (notebook.source.get("snapshot") or {}).get("monitor") or {}
+    return (notebook.source.get("highlightQuery") or {}).get("title") or monitor.get("name")
+
+
+def _anomaly_chart(notebook: Notebook, highlight: dict[str, Any], size: ChartSize) -> str | None:
+    organization = notebook.organization
+    project = Project.objects.get_or_none(
+        id=highlight["projectId"],
+        organization=organization,
+        status=ObjectStatus.ACTIVE,
+        notebookevidenceproject__notebook=notebook,
+    )
+    end = datetime.fromisoformat(highlight["end"])
+    expired, start = outside_retention_with_modified_start(
+        datetime.fromisoformat(highlight["start"]), end, organization
+    )
+    if project is None or expired:
+        return None
+
+    query = highlight["snubaQuery"]
+    rollup = query["timeWindow"]
+    validate_interval(
+        timedelta(seconds=rollup),
+        ValueError("Invalid highlight interval"),
+        end - start,
+        top_events=0,
+        allow_interval_over_range=False,
+    )
+    params = SnubaParams(
+        organization=organization,
+        projects=[project],
+        start=start,
+        end=end,
+        granularity_secs=rollup,
+        environments=[Environment.get_for_organization_id(organization.id, query["environment"])]
+        if query["environment"]
+        else [],
+    )
+    column = query["aggregate"]
+    referrer = Referrer.EXPLORE_SLACK_UNFURL.value
+    if query["dataset"] == Dataset.Events.value:
+        columns = [column]
+        if are_any_projects_error_upsampled(params.project_ids):
+            columns = transform_query_columns_for_error_upsampling(columns)
+        result = errors.timeseries_query(
+            selected_columns=columns,
+            query=query["query"],
+            snuba_params=params,
+            rollup=rollup,
+            referrer=referrer,
+            query_source=QuerySource.SENTRY_BACKEND,
+        )
+        column = get_function_alias(column)
+    elif query["dataset"] == Dataset.EventsAnalyticsPlatform.value:
+        result = Spans.run_timeseries_query(
+            params=params,
+            query_string=query["query"],
+            y_axes=[column],
+            referrer=referrer,
+            sampling_mode=None,
+            config=SearchResolverConfig(zerofill_timeseries=False),
+        )
+    else:
+        return None
+    if not any(row.get(column) is not None for row in result.data["data"]):
+        return None
+    stats = SnubaTSResultSerializer(organization, None, None).serialize(result, column)
+    return charts.generate_chart(
+        ChartType.SLACK_DISCOVER_TOTAL_PERIOD,
+        {"seriesName": highlight["title"], "stats": stats},
+        size=size,
+    )
+
+
+def get_investigation_chart(notebook: Notebook, size: ChartSize = CHART_SIZE) -> str | None:
+    if not charts.is_enabled():
         return None
     try:
+        if notebook.source_type != NotebookSourceType.METRIC_OPEN_PERIOD:
+            if highlight := notebook.source.get("highlightQuery"):
+                chart_url = cache.get_or_set(
+                    f"slack-work-object:anomaly-chart:{notebook.id}:{size['width']}x{size['height']}",
+                    lambda: _anomaly_chart(notebook, highlight, size),
+                    OPEN_CHART_TTL,
+                )
+                logger.info(
+                    "slack.investigation.anomaly_chart",
+                    extra={"notebook_id": notebook.id, "has_image": bool(chart_url)},
+                )
+                return chart_url
+            return None
         ref = notebook.source.get("ref") or {}
         monitor = (notebook.source.get("snapshot") or {}).get("monitor") or {}
         organization = notebook.organization
@@ -199,9 +320,9 @@ def get_breached_metric_chart(notebook: Notebook, size: ChartSize = CHART_SIZE) 
             timeout=CLOSED_CHART_TTL if open_period.date_ended else OPEN_CHART_TTL,
         )
         return chart_url
-    except Exception as e:
+    except Exception:
         # A missing chart shouldn't stop the rest of the Work Object from rendering.
-        sentry_sdk.capture_exception(e)
+        logger.exception("slack.investigation.chart_failed", extra={"notebook_id": notebook.id})
         return None
 
 
@@ -251,7 +372,6 @@ def build_investigation_entity(
     """
     binding, run = _latest_workflow(notebook)
     next_step = get_next_step(binding=binding)
-    monitor = (notebook.source.get("snapshot") or {}).get("monitor") or {}
     return build_entity(
         organization=notebook.organization,
         object_id=str(notebook.id),
@@ -270,12 +390,11 @@ def build_investigation_entity(
         custom_fields=[
             # Slack labels the standard description field, so the summary is a custom field.
             text_field(key="summary", label="", value=summary or notebook.summary),
-            # Only breached metrics notebooks get a chart; the field is left out for the rest.
             image_field(
                 key="chart",
                 # Slack doesn't show image labels, but they're the image's alt text.
-                label=monitor.get("name") or "Breached metric",
-                image_url=get_breached_metric_chart(notebook),
+                label=get_trigger_name(notebook) or "Breached metric",
+                image_url=get_investigation_chart(notebook),
             ),
             text_field(
                 key="next_step",
@@ -300,6 +419,8 @@ def build_investigation_entity(
     )
 
 
+# Not called for now: build_alert_details replaces it while we try the Slack alert. Kept with
+# tasks.handle_card_events, so that going back to the card also brings back its side panel.
 def build_investigation_details(
     *, notebook: Notebook, integration: Integration | RpcIntegration
 ) -> EntityMetadata:
@@ -313,8 +434,7 @@ def build_investigation_details(
     report = notebook_report(notebook)
     description = notebook.summary_description or notebook.summary
     monitor = (notebook.source.get("snapshot") or {}).get("monitor") or {}
-    # Only breached metrics notebooks get a chart; the chart fields are left out for the rest.
-    chart_url = get_breached_metric_chart(notebook, size=DETAIL_CHART_SIZE)
+    chart_url = get_investigation_chart(notebook, size=DETAIL_CHART_SIZE)
 
     # Only the hypotheses Seer supported; the rest are left to the investigation page.
     supported = [
@@ -402,4 +522,50 @@ def build_investigation_details(
             "date_created",
             "participants",
         ],
+    )
+
+
+def build_alert_details(
+    *, notebook: Notebook, integration: Integration | RpcIntegration
+) -> EntityMetadata:
+    binding, run = _latest_workflow(notebook)
+    summary = notebook.summary_description or notebook.summary
+    next_steps = get_next_steps(binding=binding)
+    return build_entity(
+        organization=notebook.organization,
+        object_id=str(notebook.id),
+        link_type=SlackWorkObjectLinkType.INVESTIGATION,
+        entity_type=ENTITY_TYPE,
+        display_type=DISPLAY_TYPE,
+        url=notebook.get_absolute_url(),
+        app_unfurl_url=None,
+        title=notebook.title,
+        last_modified=max(notebook.date_updated, run.date_updated)
+        if run
+        else notebook.date_updated,
+        fields=IncidentEntityFields(),
+        custom_fields=[
+            text_field(key="summary", label="Summary", value=summary or None),
+            text_field(
+                key="next_steps",
+                label="Next steps",
+                value="\n".join(f"• {step.title}" for step in next_steps) or None,
+            ),
+            image_field(
+                key="chart",
+                label=get_trigger_name(notebook) or "Chart",
+                image_url=get_investigation_chart(notebook, size=DETAIL_CHART_SIZE),
+            ),
+            users_field(
+                key="participants",
+                label="Participants",
+                users=slack_users(
+                    integration=integration,
+                    organization_id=notebook.organization_id,
+                    people=get_participants(run),
+                    limit=MAX_DETAIL_USERS,
+                ),
+            ),
+        ],
+        display_order=["summary", "next_steps", "chart", "participants"],
     )

@@ -10,6 +10,7 @@ from django.utils import timezone as django_timezone
 from rest_framework.request import Request
 from sentry_sdk import traces
 
+from sentry import options
 from sentry.api.endpoints.timeseries import INGESTION_DELAY
 from sentry.cache import default_cache
 from sentry.ingestion_delay.status import IngestionDelayStatus
@@ -36,7 +37,6 @@ DASHBOARD_TIMESERIES_REFERRER_PREFIX = "api.dashboards.widget."
 CACHE_VERSION = 2
 # Snuba's error message for a routing hint it can't decode.
 REJECTED_ROUTING_HINT_MESSAGE = "invalid routing_hint"
-INCREMENTAL_CACHE_TTL = int(timedelta(hours=24).total_seconds())
 # We can only store 50mb in cache, a timestamp & 1 aggregate is about 52 bytes, so the actual max is closer to one
 # million, doing 500k so we have room to grow
 MAX_CACHE_LENGTH = 500_000
@@ -46,6 +46,10 @@ RECENT_END_BUCKETS = 2
 CACHEABLE_DATASETS = {Spans, OurLogs, TraceMetrics}
 
 logger = logging.getLogger(__name__)
+
+
+def incremental_cache_ttl() -> int:
+    return options.get("explore.incremental-timeseries.cache-ttl-seconds")
 
 
 def is_dashboard_chart_referrer(referrer: str) -> bool:
@@ -337,7 +341,7 @@ def update_result_with_cache(
         # Snuba sends an empty string when there is no hint.
         "routing_hint": loaded.routing_hint or result.data.get("routing_hint") or None,
     }
-    default_cache.set(cache_key, stored, timeout=INCREMENTAL_CACHE_TTL)
+    default_cache.set(cache_key, stored, timeout=incremental_cache_ttl())
     record_cache_write_size(stored, merged=bool(loaded.cached))
     result.data["data"] = final_result
     result.data["is_cached"] = bool(loaded.cached) and loaded.merge_from is not None
@@ -377,7 +381,7 @@ def update_complete_through_cache(loaded: TimeseriesCache, complete_through: flo
     if complete_through is None:
         default_cache.delete(key)
     else:
-        default_cache.set(key, complete_through, timeout=INCREMENTAL_CACHE_TTL)
+        default_cache.set(key, complete_through, timeout=incremental_cache_ttl())
 
 
 def store_complete_through(

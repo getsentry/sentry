@@ -380,6 +380,7 @@ ERROR_RELEASE_CUSTOM_INBOUND_FILTER = {
     "dateCreated": "2024-07-23T17:52:53.981206Z",
     "dateUpdated": "2024-07-23T17:52:53.981206Z",
     "legacyFilter": None,
+    "notes": "Known noise from the legacy 1.x clients, tracked in INC-123.",
     "updatedBy": {
         "type": "user",
         "id": "1",
