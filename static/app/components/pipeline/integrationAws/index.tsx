@@ -180,11 +180,14 @@ function AwsVerificationStep({
       }
     },
   });
-  const errorMessage = advanceError
-    ? getRequestErrorUserMessage(advanceError)
-    : verification.isError
-      ? t('Could not verify the AWS connection. Try again.')
-      : verification.data?.errorDetail;
+  // advanceError outlives a retry, so the latest verification result takes precedence.
+  const errorMessage = verification.isError
+    ? getRequestErrorUserMessage(
+        verification.error,
+        t('Could not verify the AWS connection. Try again.')
+      )
+    : (verification.data?.errorDetail ??
+      (advanceError ? getRequestErrorUserMessage(advanceError) : null));
 
   return (
     <Stack gap="lg">

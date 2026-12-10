@@ -1,6 +1,7 @@
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
 import {createMakeStepProps} from 'sentry/components/pipeline/testUtils';
+import {RequestError} from 'sentry/utils/requestError/requestError';
 
 import {awsIntegrationPipeline} from '.';
 
@@ -117,5 +118,29 @@ describe('AWS connection verification', () => {
     expect(await screen.findByText('Require the external ID.')).toBeInTheDocument();
     expect(advance).not.toHaveBeenCalled();
     expect(screen.getByRole('button', {name: 'Verify and connect'})).toBeEnabled();
+  });
+
+  it('shows why the latest check failed, over an earlier setup error', async () => {
+    MockApiClient.addMockResponse({
+      url: VERIFY_URL,
+      method: 'POST',
+      statusCode: 404,
+      body: {detail: 'AWS for Seer is not configured.'},
+    });
+    const advanceError = new RequestError('POST', '/', new Error('Request failed'));
+    advanceError.responseJSON = {detail: 'Verify the AWS role again.'};
+    render(
+      <AwsVerificationStep
+        {...makeStepProps({stepData: verificationInput, advanceError})}
+      />
+    );
+    expect(screen.getByText('Verify the AWS role again.')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', {name: 'Verify and connect'}));
+
+    expect(
+      await screen.findByText('AWS for Seer is not configured.')
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Verify the AWS role again.')).not.toBeInTheDocument();
   });
 });

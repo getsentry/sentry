@@ -43,6 +43,8 @@ export function AwsConnectionSettings({
     field => field.name === 'region'
   );
   const regions = regionField?.type === 'select' ? (regionField.choices ?? []) : [];
+  const hasChanges = ({roleArn, region}: AwsRoleInput) =>
+    roleArn.trim() !== defaultValues.roleArn || region !== defaultValues.region;
   const save = useMutation({
     mutationFn: ({roleArn, region}: AwsRoleInput) =>
       fetchMutation({url: endpoint, method: 'POST', data: {role_arn: roleArn, region}}),
@@ -57,23 +59,14 @@ export function AwsConnectionSettings({
     validators: {onDynamic: awsRoleSchema},
     onSubmit: async ({value, formApi}) => {
       const role = awsRoleSchema.parse(value);
+      save.reset();
       verification.reset();
-      if (
-        role.roleArn !== defaultValues.roleArn ||
-        role.region !== defaultValues.region
-      ) {
+      if (hasChanges(role)) {
         try {
           await save.mutateAsync(role);
         } catch (error) {
           if (error instanceof RequestError) {
-            const fieldErrors = requestErrorToFieldErrors(error, {
-              role_arn: role.roleArn,
-              region: role.region,
-            });
-            setFieldErrors(formApi, {
-              roleArn: fieldErrors.role_arn,
-              region: fieldErrors.region,
-            });
+            setFieldErrors(formApi, requestErrorToFieldErrors(error, role));
           }
           return;
         }
@@ -102,11 +95,19 @@ export function AwsConnectionSettings({
           </Text>
         </DisplayField.Stack>
         {save.isError && (
-          <Alert variant="danger">{getRequestErrorUserMessage(save.error)}</Alert>
+          <Alert variant="danger">
+            {getRequestErrorUserMessage(
+              save.error,
+              t('Could not save the AWS connection settings.')
+            )}
+          </Alert>
         )}
         {verification.isError ? (
           <Alert variant="danger">
-            {t('Could not verify the AWS connection. Try again.')}
+            {getRequestErrorUserMessage(
+              verification.error,
+              t('Could not verify the AWS connection. Try again.')
+            )}
           </Alert>
         ) : !busy && typeof config?.error_detail === 'string' ? (
           <Alert variant="danger">{config.error_detail}</Alert>
@@ -135,10 +136,10 @@ export function AwsConnectionSettings({
           )}
         </form.AppField>
         <Flex>
-          <form.Subscribe selector={state => state.isDirty}>
-            {dirty => (
+          <form.Subscribe selector={state => hasChanges(state.values)}>
+            {changed => (
               <form.SubmitButton busy={busy}>
-                {dirty ? t('Save and verify') : t('Verify connection')}
+                {changed ? t('Save and verify') : t('Verify connection')}
               </form.SubmitButton>
             )}
           </form.Subscribe>
