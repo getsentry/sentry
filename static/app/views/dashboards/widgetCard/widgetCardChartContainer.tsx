@@ -45,6 +45,7 @@ type Props = {
   }) => void;
   onWidgetTableResizeColumn?: (columns: TabularColumn[]) => void;
   onWidgetTableSort?: (sort: Sort) => void;
+  showEmptyNumberAsNoValue?: boolean;
   showLoadingText?: boolean;
   tableItemLimit?: number;
   widgetInterval?: string;
@@ -92,6 +93,7 @@ function WidgetCardDataLoaderView({
   minTableColumnWidth,
   onDataFetchStart,
   showLoadingText,
+  showEmptyNumberAsNoValue,
   onWidgetTableSort,
   onWidgetTableResizeColumn,
   disableTableActions,
@@ -150,6 +152,7 @@ function WidgetCardDataLoaderView({
               noPadding={noPadding}
               minTableColumnWidth={minTableColumnWidth}
               showLoadingText={showLoadingText}
+              showEmptyNumberAsNoValue={showEmptyNumberAsNoValue}
               onWidgetTableSort={onWidgetTableSort}
               onWidgetTableResizeColumn={onWidgetTableResizeColumn}
               disableTableActions={disableTableActions}
@@ -173,6 +176,7 @@ export function WidgetCardChartContainer({
   minTableColumnWidth,
   onDataFetchStart,
   showLoadingText,
+  showEmptyNumberAsNoValue,
   onWidgetTableSort,
   onWidgetTableResizeColumn,
   disableTableActions,
@@ -193,6 +197,7 @@ export function WidgetCardChartContainer({
     minTableColumnWidth,
     onDataFetchStart,
     showLoadingText,
+    showEmptyNumberAsNoValue,
     onWidgetTableSort,
     onWidgetTableResizeColumn,
     disableTableActions,

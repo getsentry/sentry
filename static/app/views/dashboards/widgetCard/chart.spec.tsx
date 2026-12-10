@@ -138,6 +138,89 @@ describe('WidgetCardChart', () => {
       expect(screen.getByText('0')).toBeInTheDocument();
     });
 
+    it('renders (no value) when a numeric aggregate has a null value in the widget viewer', () => {
+      render(
+        <WidgetCardChart
+          widget={bigNumberWidget}
+          tableResults={[
+            {
+              title: '',
+              data: [{id: '1', 'p50(span.duration)': null}],
+              meta: {fields: {'p50(span.duration)': 'number'}},
+            },
+          ]}
+          loading={false}
+          selection={PageFiltersFixture()}
+          showEmptyNumberAsNoValue
+        />,
+        {organization}
+      );
+
+      expect(screen.getByText('(no value)')).toBeInTheDocument();
+    });
+
+    it('renders a placeholder when an apdex aggregate has a null value', () => {
+      const widget = WidgetFixture({
+        displayType: DisplayType.BIG_NUMBER,
+        queries: [
+          WidgetQueryFixture({
+            columns: [],
+            aggregates: ['apdex(span.duration,300)'],
+            fields: ['apdex(span.duration,300)'],
+          }),
+        ],
+      });
+
+      render(
+        <WidgetCardChart
+          widget={widget}
+          tableResults={[
+            {
+              title: '',
+              data: [{id: '1', 'apdex(span.duration,300)': null}],
+              meta: {fields: {'apdex(span.duration,300)': 'number'}},
+            },
+          ]}
+          loading={false}
+          selection={PageFiltersFixture()}
+        />,
+        {organization}
+      );
+
+      expect(screen.getByText('—')).toBeInTheDocument();
+    });
+
+    it('renders a placeholder when a score field has a null value', () => {
+      const widget = WidgetFixture({
+        displayType: DisplayType.BIG_NUMBER,
+        queries: [
+          WidgetQueryFixture({
+            columns: [],
+            aggregates: ['avg(measurements.score.total)'],
+            fields: ['avg(measurements.score.total)'],
+          }),
+        ],
+      });
+
+      render(
+        <WidgetCardChart
+          widget={widget}
+          tableResults={[
+            {
+              title: '',
+              data: [{id: '1', 'avg(measurements.score.total)': null}],
+              meta: {fields: {'avg(measurements.score.total)': 'score'}},
+            },
+          ]}
+          loading={false}
+          selection={PageFiltersFixture()}
+        />,
+        {organization}
+      );
+
+      expect(screen.getByText('—')).toBeInTheDocument();
+    });
+
     it('renders a placeholder when a non-numeric field has no value', () => {
       const widget = WidgetFixture({
         displayType: DisplayType.BIG_NUMBER,
