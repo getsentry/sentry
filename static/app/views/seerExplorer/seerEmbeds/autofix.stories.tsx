@@ -26,8 +26,6 @@ import {
   AutofixChatProvider,
   useAutofixOutOfCreditsEmbeds,
 } from 'sentry/components/seer/autofixChatContext';
-import {SeerMarkdown} from 'sentry/components/seer/markdown';
-import type {EmbedOutput} from 'sentry/components/seer/markdown/embeds/utils';
 import {SeerOutOfCreditsCta} from 'sentry/components/seer/outOfCredits/seerOutOfCreditsCta';
 import * as Storybook from 'sentry/stories';
 import type {Group} from 'sentry/types/group';
@@ -35,6 +33,8 @@ import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {safeParseQueryKey} from 'sentry/utils/api/apiQueryKey';
 import {OrganizationContext} from 'sentry/utils/organizationContext';
 import {useOrganization} from 'sentry/utils/useOrganization';
+import {SeerMarkdown} from 'sentry/views/seer/markdown';
+import type {EmbedOutput} from 'sentry/views/seer/markdown/embeds/utils';
 import type {
   Block,
   ExplorerFilePatch,

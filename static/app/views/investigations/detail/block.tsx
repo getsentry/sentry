@@ -24,9 +24,6 @@ import {Heading, Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {Duration} from 'sentry/components/duration';
-import {SeerMarkdown} from 'sentry/components/seer/markdown';
-import {SeerEmbedBlock} from 'sentry/components/seer/markdown/embeds/components/seerEmbedBlock';
-import {ALL_SEER_EMBED_SCHEMAS} from 'sentry/components/seer/markdown/embeds/schemas';
 import {COLUMN_ALIGN_JUSTIFY} from 'sentry/components/tables/sortableHeaderCell';
 import {t, tn} from 'sentry/locale';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -53,6 +50,9 @@ import type {
   InvestigationQueryOutput,
   InvestigationTranscriptBlock,
 } from 'sentry/views/investigations/types';
+import {SeerMarkdown} from 'sentry/views/seer/markdown';
+import {SeerEmbedBlock} from 'sentry/views/seer/markdown/embeds/components/seerEmbedBlock';
+import {ALL_SEER_EMBED_SCHEMAS} from 'sentry/views/seer/markdown/embeds/schemas';
 import {visibleCallRecords} from 'sentry/views/seerExplorer/callRecords';
 import {AskUserQuestionBlock} from 'sentry/views/seerExplorer/components/askUserQuestionBlock';
 import {BlockComponent} from 'sentry/views/seerExplorer/components/chat';

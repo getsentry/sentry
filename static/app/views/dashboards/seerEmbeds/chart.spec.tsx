@@ -4,7 +4,7 @@ import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 import {renderEmbedMarkdown} from 'sentry-test/seerEmbedTestUtils';
 
 import {BaseChart} from 'sentry/components/charts/baseChart';
-import {SeerMarkdown} from 'sentry/components/seer/markdown';
+import {SeerMarkdown} from 'sentry/views/seer/markdown';
 
 import {seriesFromTimeSeries} from './queryEmbed/queryEmbedChart';
 import {Chart} from './chart';

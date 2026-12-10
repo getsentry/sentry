@@ -9,11 +9,6 @@ import {Flex, Stack} from '@sentry/scraps/layout';
 import {Heading, Text} from '@sentry/scraps/text';
 
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
-import {EnabledStatusIndicator} from 'sentry/components/seer/markdown/embeds/components/enabledStatusIndicator';
-import {ResourceLink} from 'sentry/components/seer/markdown/embeds/components/resourceLink';
-import {SeerEmbedBlock} from 'sentry/components/seer/markdown/embeds/components/seerEmbedBlock';
-import {SEER_EMBED_ICONS} from 'sentry/components/seer/markdown/embeds/embedIcons';
-import type {EmbedOutput} from 'sentry/components/seer/markdown/embeds/utils';
 import {t} from 'sentry/locale';
 import type {
   CronDetector,
@@ -32,6 +27,11 @@ import {makeMonitorDetailsPathname} from 'sentry/views/detectors/pathnames';
 import {CronMonitor} from 'sentry/views/detectors/seerEmbeds/monitor/monitorTypes/cron';
 import {MetricMonitor} from 'sentry/views/detectors/seerEmbeds/monitor/monitorTypes/metric';
 import {UptimeMonitor} from 'sentry/views/detectors/seerEmbeds/monitor/monitorTypes/uptime';
+import {EnabledStatusIndicator} from 'sentry/views/seer/markdown/embeds/components/enabledStatusIndicator';
+import {ResourceLink} from 'sentry/views/seer/markdown/embeds/components/resourceLink';
+import {SeerEmbedBlock} from 'sentry/views/seer/markdown/embeds/components/seerEmbedBlock';
+import {SEER_EMBED_ICONS} from 'sentry/views/seer/markdown/embeds/embedIcons';
+import type {EmbedOutput} from 'sentry/views/seer/markdown/embeds/utils';
 
 type DetectorAlertKind = Exclude<EmbedOutput<'alert'>['kind'], 'issue'>;
 

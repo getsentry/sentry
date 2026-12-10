@@ -1,16 +1,16 @@
 import {IconReleases} from '@sentry/icons/releases';
 
-import {
-  ResourceLink,
-  type ResourceLinkFormatProps,
-} from 'sentry/components/seer/markdown/embeds/components/resourceLink';
-import type {EmbedOutput} from 'sentry/components/seer/markdown/embeds/utils';
 import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import * as qs from 'sentry/utils/url/qs';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {formatVersion} from 'sentry/utils/versions/formatVersion';
 import {makeReleasesPathname} from 'sentry/views/explore/releases/utils/pathnames';
+import {
+  ResourceLink,
+  type ResourceLinkFormatProps,
+} from 'sentry/views/seer/markdown/embeds/components/resourceLink';
+import type {EmbedOutput} from 'sentry/views/seer/markdown/embeds/utils';
 
 export function getReleaseHref(
   {version, projectId}: Pick<EmbedOutput<'release'>, 'version' | 'projectId'>,

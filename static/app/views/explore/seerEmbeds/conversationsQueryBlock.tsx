@@ -7,8 +7,6 @@ import {markdownToPlainText} from '@sentry/scraps/markdown';
 import {Text} from '@sentry/scraps/text';
 
 import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
-import {QueryEmbedCard} from 'sentry/components/seer/markdown/embeds/components/queryEmbed/queryEmbedCard';
-import {QUERY_EMBED_ROW_LIMIT} from 'sentry/components/seer/markdown/embeds/components/queryEmbed/queryEmbedConstants';
 import {t} from 'sentry/locale';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {ellipsize} from 'sentry/utils/string/ellipsize';
@@ -23,6 +21,8 @@ import type {
   Conversation,
   ConversationUser,
 } from 'sentry/views/explore/conversations/hooks/useConversations';
+import {QueryEmbedCard} from 'sentry/views/seer/markdown/embeds/components/queryEmbed/queryEmbedCard';
+import {QUERY_EMBED_ROW_LIMIT} from 'sentry/views/seer/markdown/embeds/components/queryEmbed/queryEmbedConstants';
 
 import {
   CONVERSATION_METRIC_FIELDS,

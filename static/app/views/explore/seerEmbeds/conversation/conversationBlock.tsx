@@ -2,12 +2,12 @@ import {IconChat} from '@sentry/icons/chat';
 
 import {Text} from '@sentry/scraps/text';
 
-import {QueryEmbedCard} from 'sentry/components/seer/markdown/embeds/components/queryEmbed/queryEmbedCard';
 import {t} from 'sentry/locale';
 import {getConversationHref} from 'sentry/utils/url/conversationPathnames';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useConversation} from 'sentry/views/explore/conversations/hooks/useConversation';
 import {hasError} from 'sentry/views/insights/pages/agents/utils/aiTraceNodes';
+import {QueryEmbedCard} from 'sentry/views/seer/markdown/embeds/components/queryEmbed/queryEmbedCard';
 
 import {type ConversationData} from './conversationLink';
 import {ConversationMetricsBar} from './conversationMetrics';

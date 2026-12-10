@@ -4,11 +4,6 @@ import {useTheme} from '@emotion/react';
 import {Container} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
-import {EmbedSection} from 'sentry/components/seer/markdown/embeds/components/embedSection';
-import {
-  INERT_LOCATION,
-  INERT_NAVIGATE,
-} from 'sentry/components/seer/markdown/embeds/inertRouting';
 import {t} from 'sentry/locale';
 import type {PageFilterDatetime} from 'sentry/types/core';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -20,6 +15,11 @@ import {
   type RendererExtra,
 } from 'sentry/views/explore/logs/fieldRenderers';
 import {adjustAliases} from 'sentry/views/explore/logs/utils';
+import {EmbedSection} from 'sentry/views/seer/markdown/embeds/components/embedSection';
+import {
+  INERT_LOCATION,
+  INERT_NAVIGATE,
+} from 'sentry/views/seer/markdown/embeds/inertRouting';
 
 interface LogAttributesViewProps {
   attributeTypes: RendererExtra['attributeTypes'];

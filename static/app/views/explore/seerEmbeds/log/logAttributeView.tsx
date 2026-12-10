@@ -6,14 +6,14 @@ import {Container, Flex} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
-import {EmbedSection} from 'sentry/components/seer/markdown/embeds/components/embedSection';
-import {ResourceLink} from 'sentry/components/seer/markdown/embeds/components/resourceLink';
 import {t, tct} from 'sentry/locale';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {SAMPLING_MODE} from 'sentry/views/explore/hooks/useProgressiveQuery';
 import {TagDistributionPanel} from 'sentry/views/issueDetails/groupTags/tagDistribution';
+import {EmbedSection} from 'sentry/views/seer/markdown/embeds/components/embedSection';
+import {ResourceLink} from 'sentry/views/seer/markdown/embeds/components/resourceLink';
 
 import {
   getLogAttributeUrl,

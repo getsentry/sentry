@@ -2,7 +2,6 @@ import {Alert} from '@sentry/scraps/alert';
 import {Flex} from '@sentry/scraps/layout';
 
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
-import type {EmbedOutput} from 'sentry/components/seer/markdown/embeds/utils';
 import {t} from 'sentry/locale';
 import type {EventsStats, MultiSeriesEventsStats} from 'sentry/types/organization';
 import type {AggregationOutputType} from 'sentry/utils/discover/fields';
@@ -16,6 +15,7 @@ import {transformEventsStatsToSeries} from 'sentry/views/dashboards/utils/transf
 import type {TimeSeries} from 'sentry/views/dashboards/widgets/common/types';
 import {formatTimeSeriesName} from 'sentry/views/dashboards/widgets/timeSeriesWidget/formatters/formatTimeSeriesName';
 import {formatTimeSeriesTransformations} from 'sentry/views/dashboards/widgets/timeSeriesWidget/formatters/formatTimeSeriesTransformations';
+import type {EmbedOutput} from 'sentry/views/seer/markdown/embeds/utils';
 
 /**
  * Matches the height `ChartContent` renders into, so the chart's loading state

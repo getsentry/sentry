@@ -3,7 +3,7 @@ import {OrganizationFixture} from 'sentry-fixture/organization';
 import {render, screen, waitFor} from 'sentry-test/reactTestingLibrary';
 import {getEmbedLinkHref} from 'sentry-test/seerEmbedTestUtils';
 
-import {SeerMarkdown} from 'sentry/components/seer/markdown';
+import {SeerMarkdown} from 'sentry/views/seer/markdown';
 
 jest.mock('sentry/components/charts/baseChart', () => ({BaseChart: jest.fn(() => null)}));
 

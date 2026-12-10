@@ -1,16 +1,16 @@
 import {IconSpan} from '@sentry/icons/span';
 
-import {
-  ResourceLink,
-  type ResourceLinkFormatProps,
-} from 'sentry/components/seer/markdown/embeds/components/resourceLink';
-import type {EmbedOutput} from 'sentry/components/seer/markdown/embeds/utils';
 import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import {getTimeStampFromTableDateField} from 'sentry/utils/dates';
 import {getShortEventId} from 'sentry/utils/events';
 import * as qs from 'sentry/utils/url/qs';
 import {useOrganization} from 'sentry/utils/useOrganization';
+import {
+  ResourceLink,
+  type ResourceLinkFormatProps,
+} from 'sentry/views/seer/markdown/embeds/components/resourceLink';
+import type {EmbedOutput} from 'sentry/views/seer/markdown/embeds/utils';
 import {makeTracesPathname} from 'sentry/views/traces/pathnames';
 
 export function getTraceHref(

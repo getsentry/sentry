@@ -1,13 +1,13 @@
-import {
-  ResourceLink,
-  type ResourceLinkFormatProps,
-} from 'sentry/components/seer/markdown/embeds/components/resourceLink';
-import {SEER_EMBED_ICONS} from 'sentry/components/seer/markdown/embeds/embedIcons';
-import type {EmbedOutput} from 'sentry/components/seer/markdown/embeds/utils';
 import {t} from 'sentry/locale';
 import {makeAutomationDetailsPathname} from 'sentry/utils/url/automationPathnames';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {makeMonitorDetailsPathname} from 'sentry/views/detectors/pathnames';
+import {
+  ResourceLink,
+  type ResourceLinkFormatProps,
+} from 'sentry/views/seer/markdown/embeds/components/resourceLink';
+import {SEER_EMBED_ICONS} from 'sentry/views/seer/markdown/embeds/embedIcons';
+import type {EmbedOutput} from 'sentry/views/seer/markdown/embeds/utils';
 
 export function AlertLink({
   format,

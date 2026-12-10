@@ -1,8 +1,7 @@
-import 'sentry-test/seerEmbedTestUtils';
 import {dragHandle} from 'sentry-test/dragMove';
 import {render, screen, waitFor} from 'sentry-test/reactTestingLibrary';
 
-import {SeerMarkdown} from 'sentry/components/seer/markdown';
+import {SeerMarkdown} from 'sentry/views/seer/markdown';
 
 jest.mock('sentry/components/charts/baseChart', () => ({BaseChart: jest.fn(() => null)}));
 

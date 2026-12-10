@@ -1,10 +1,7 @@
 import {render, screen} from 'sentry-test/reactTestingLibrary';
 
-import {SeerMarkdown} from 'sentry/components/seer/markdown';
-import type {SeerEmbedComponent} from 'sentry/components/seer/markdown/embeds/registry';
-import {registerSeerEmbeds} from 'sentry/views/seerExplorer/registerSeerEmbeds';
-
-registerSeerEmbeds();
+import {SeerMarkdown} from 'sentry/views/seer/markdown';
+import type {SeerEmbedComponent} from 'sentry/views/seer/markdown/embeds/registry';
 
 interface RenderEmbedOptions {
   data: Record<string, unknown>;

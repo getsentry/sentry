@@ -1,7 +1,5 @@
 import {IconSpan} from '@sentry/icons/span';
 
-import {QueryEmbedCard} from 'sentry/components/seer/markdown/embeds/components/queryEmbed/queryEmbedCard';
-import {QUERY_EMBED_ROW_LIMIT} from 'sentry/components/seer/markdown/embeds/components/queryEmbed/queryEmbedConstants';
 import {t} from 'sentry/locale';
 import {aggregateOutputType} from 'sentry/utils/discover/fields';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
@@ -19,6 +17,8 @@ import {
   eventRowKey,
   QueryEmbedTable,
 } from 'sentry/views/dashboards/seerEmbeds/queryEmbed/queryEmbedTable';
+import {QueryEmbedCard} from 'sentry/views/seer/markdown/embeds/components/queryEmbed/queryEmbedCard';
+import {QUERY_EMBED_ROW_LIMIT} from 'sentry/views/seer/markdown/embeds/components/queryEmbed/queryEmbedConstants';
 
 import {
   useHasUnsupportedQueryTransformations,

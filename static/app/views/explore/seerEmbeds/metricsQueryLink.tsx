@@ -1,10 +1,10 @@
 import {IconGraph} from '@sentry/icons/graph';
 
+import {useOrganization} from 'sentry/utils/useOrganization';
 import {
   ResourceLink,
   type ResourceLinkFormatProps,
-} from 'sentry/components/seer/markdown/embeds/components/resourceLink';
-import {useOrganization} from 'sentry/utils/useOrganization';
+} from 'sentry/views/seer/markdown/embeds/components/resourceLink';
 
 import {getMetricsQueryHref, type MetricsQueryData} from './metricsQueryUtils';
 

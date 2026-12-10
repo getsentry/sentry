@@ -7,8 +7,6 @@ import {Text} from '@sentry/scraps/text';
 import {EventMessage} from 'sentry/components/events/eventMessage';
 import {HighlightsIconSummary} from 'sentry/components/events/highlights/highlightsIconSummary';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
-import {SeerEmbedBlock} from 'sentry/components/seer/markdown/embeds/components/seerEmbedBlock';
-import type {EmbedOutput} from 'sentry/components/seer/markdown/embeds/utils';
 import {TimeSince} from 'sentry/components/timeSince';
 import {t} from 'sentry/locale';
 import type {Event, Level} from 'sentry/types/event';
@@ -16,6 +14,8 @@ import type {Organization} from 'sentry/types/organization';
 import {getMessage, getTitle} from 'sentry/utils/events';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {groupEventApiOptions} from 'sentry/views/issueDetails/utils';
+import {SeerEmbedBlock} from 'sentry/views/seer/markdown/embeds/components/seerEmbedBlock';
+import type {EmbedOutput} from 'sentry/views/seer/markdown/embeds/utils';
 
 import {EventTagView} from './eventViews/tag';
 import {EventTagsView} from './eventViews/tags';

@@ -15,12 +15,9 @@ import {RouteConfigProvider} from './router/routeConfigContext';
 import {routes} from './router/routes';
 import {ServiceWorkerProvider} from './serviceWorker/client/serviceWorkerContext';
 import {useColorscheme} from './utils/useColorscheme';
-import {registerSeerEmbeds} from './views/seerExplorer/registerSeerEmbeds';
 import {setApiNavigate} from './api';
 import {AppQueryClientProvider} from './appQueryClient';
 import {USE_TANSTACK_DEVTOOL} from './constants';
-
-registerSeerEmbeds();
 
 // Keep the production check at the import site so DefinePlugin can remove the
 // dynamic import from Rspack's production module graph.

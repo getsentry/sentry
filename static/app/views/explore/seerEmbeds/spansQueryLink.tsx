@@ -1,11 +1,11 @@
 import {IconSpan} from '@sentry/icons/span';
 
+import {t} from 'sentry/locale';
+import {useOrganization} from 'sentry/utils/useOrganization';
 import {
   ResourceLink,
   type ResourceLinkFormatProps,
-} from 'sentry/components/seer/markdown/embeds/components/resourceLink';
-import {t} from 'sentry/locale';
-import {useOrganization} from 'sentry/utils/useOrganization';
+} from 'sentry/views/seer/markdown/embeds/components/resourceLink';
 
 import {getSpansQueryHref, type SpansQueryData} from './spansQueryUtils';
 

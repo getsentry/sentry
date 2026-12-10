@@ -1,7 +1,5 @@
 import {IconList} from '@sentry/icons/list';
 
-import {QueryEmbedCard} from 'sentry/components/seer/markdown/embeds/components/queryEmbed/queryEmbedCard';
-import {QUERY_EMBED_ROW_LIMIT} from 'sentry/components/seer/markdown/embeds/components/queryEmbed/queryEmbedConstants';
 import {t} from 'sentry/locale';
 import type {EventsMetaType} from 'sentry/utils/discover/eventView';
 import type {Sort} from 'sentry/utils/discover/fields';
@@ -20,6 +18,8 @@ import {
   type QueryEmbedColumn,
 } from 'sentry/views/dashboards/seerEmbeds/queryEmbed/queryEmbedTable';
 import {OurLogKnownFieldKey} from 'sentry/views/explore/logs/types';
+import {QueryEmbedCard} from 'sentry/views/seer/markdown/embeds/components/queryEmbed/queryEmbedCard';
+import {QUERY_EMBED_ROW_LIMIT} from 'sentry/views/seer/markdown/embeds/components/queryEmbed/queryEmbedConstants';
 
 import {LogSeverityDot, LogTimestamp} from './log/logRowParts';
 import {

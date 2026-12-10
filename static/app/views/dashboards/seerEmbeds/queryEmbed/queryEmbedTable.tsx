@@ -4,7 +4,6 @@ import styled from '@emotion/styled';
 import {Table} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
-import {QUERY_EMBED_ROW_LIMIT} from 'sentry/components/seer/markdown/embeds/components/queryEmbed/queryEmbedConstants';
 import type {EventsMetaType} from 'sentry/utils/discover/eventView';
 import type {ColumnType} from 'sentry/utils/discover/fields';
 import {
@@ -13,6 +12,7 @@ import {
   getAggregateAlias,
 } from 'sentry/utils/discover/fields';
 import {formatTooltipValue} from 'sentry/views/dashboards/widgets/timeSeriesWidget/formatters/formatTooltipValue';
+import {QUERY_EMBED_ROW_LIMIT} from 'sentry/views/seer/markdown/embeds/components/queryEmbed/queryEmbedConstants';
 
 /**
  * A raw `1234` is not a duration a reader can scan — `1.23s` is. The events

@@ -6,10 +6,6 @@ import {Heading, Text} from '@sentry/scraps/text';
 
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
-import {EnabledStatusIndicator} from 'sentry/components/seer/markdown/embeds/components/enabledStatusIndicator';
-import {SeerEmbedBlock} from 'sentry/components/seer/markdown/embeds/components/seerEmbedBlock';
-import {SEER_EMBED_ICONS} from 'sentry/components/seer/markdown/embeds/embedIcons';
-import type {EmbedOutput} from 'sentry/components/seer/markdown/embeds/utils';
 import {TimeSince} from 'sentry/components/timeSince';
 import {t, tn} from 'sentry/locale';
 import type {Automation} from 'sentry/types/workflowEngine/automations';
@@ -17,6 +13,10 @@ import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {makeAutomationDetailsPathname} from 'sentry/utils/url/automationPathnames';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {ConditionsPanel} from 'sentry/views/automations/components/conditionsPanel';
+import {EnabledStatusIndicator} from 'sentry/views/seer/markdown/embeds/components/enabledStatusIndicator';
+import {SeerEmbedBlock} from 'sentry/views/seer/markdown/embeds/components/seerEmbedBlock';
+import {SEER_EMBED_ICONS} from 'sentry/views/seer/markdown/embeds/embedIcons';
+import type {EmbedOutput} from 'sentry/views/seer/markdown/embeds/utils';
 
 function issueAlertApiOptions(organizationSlug: string, automationId: string) {
   return apiOptions.as<Automation>()(

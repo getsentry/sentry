@@ -1,10 +1,5 @@
 import {IconStar} from '@sentry/icons/star';
 
-import {
-  ResourceLink,
-  type ResourceLinkFormatProps,
-} from 'sentry/components/seer/markdown/embeds/components/resourceLink';
-import type {EmbedOutput} from 'sentry/components/seer/markdown/embeds/utils';
 import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import {makeReplaysPathname} from 'sentry/utils/replays/pathnames';
@@ -14,6 +9,11 @@ import * as qs from 'sentry/utils/url/qs';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {makeLogsPathname} from 'sentry/views/explore/logs/utils';
 import {makeMetricsPathname} from 'sentry/views/explore/metrics/utils';
+import {
+  ResourceLink,
+  type ResourceLinkFormatProps,
+} from 'sentry/views/seer/markdown/embeds/components/resourceLink';
+import type {EmbedOutput} from 'sentry/views/seer/markdown/embeds/utils';
 import {makeTracesPathname} from 'sentry/views/traces/pathnames';
 
 export type SavedQueryData = EmbedOutput<'savedQuery'>;

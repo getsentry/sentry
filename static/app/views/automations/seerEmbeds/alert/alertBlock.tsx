@@ -1,4 +1,4 @@
-import type {EmbedOutput} from 'sentry/components/seer/markdown/embeds/utils';
+import type {EmbedOutput} from 'sentry/views/seer/markdown/embeds/utils';
 
 import {DetectorAlertBlock} from './alertTypes/detector';
 import {IssueAlertBlock} from './alertTypes/issue';

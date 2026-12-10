@@ -8,8 +8,6 @@ import {ReplayActivityScore} from 'sentry/components/replays/replayActivityScore
 import {ReplayBadge} from 'sentry/components/replays/replayBadge';
 import {ReplayErrorCount} from 'sentry/components/replays/replayErrorCount';
 import {ReplayPlatformIcons} from 'sentry/components/replays/replayPlatformIcon';
-import {QueryEmbedCard} from 'sentry/components/seer/markdown/embeds/components/queryEmbed/queryEmbedCard';
-import {QUERY_EMBED_ROW_LIMIT} from 'sentry/components/seer/markdown/embeds/components/queryEmbed/queryEmbedConstants';
 import {t} from 'sentry/locale';
 import type {ReplayListRecord} from 'sentry/types/replay';
 import {mapResponseToReplayRecord} from 'sentry/utils/replays/replayDataUtils';
@@ -19,6 +17,8 @@ import {
   QueryEmbedTable,
   type QueryEmbedColumn,
 } from 'sentry/views/dashboards/seerEmbeds/queryEmbed/queryEmbedTable';
+import {QueryEmbedCard} from 'sentry/views/seer/markdown/embeds/components/queryEmbed/queryEmbedCard';
+import {QUERY_EMBED_ROW_LIMIT} from 'sentry/views/seer/markdown/embeds/components/queryEmbed/queryEmbedConstants';
 
 import {getReplaysQueryTitle} from './replaysQueryLink';
 import {getReplaysQueryHref, type ReplaysQueryData} from './replaysQueryUtils';

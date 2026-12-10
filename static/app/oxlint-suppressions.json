@@ -197,12 +197,6 @@
     "@sentry/scraps/prefer-primitives": {"count": 2}
   },
   "components/errors/notFound.tsx": {"@sentry/scraps/prefer-primitives": {"count": 1}},
-  "components/events/autofix/v3/autofixPreviews.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 1}
-  },
-  "components/events/autofix/v3/feedbackList.tsx": {
-    "@sentry/scraps/no-raw-values": {"count": 1}
-  },
   "components/events/breadcrumbs/breadcrumbsDataSection.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
@@ -1037,9 +1031,6 @@
   "components/seer/legacy/selectableRepoItem.tsx": {
     "@sentry/scraps/no-legacy-colors": {"count": 2},
     "@sentry/scraps/prefer-primitives": {"count": 2}
-  },
-  "components/seer/markdown/__stories__/savedIssueViewEmbedStory.spec.tsx": {
-    "@sentry/prefer-fake-timers": {"count": 1}
   },
   "components/seer/projectDetails/autofixRepositoriesList.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 1}
@@ -2850,6 +2841,10 @@
     "@sentry/scraps/prefer-primitives": {"count": 2}
   },
   "views/routeError.tsx": {"@sentry/scraps/prefer-primitives": {"count": 1}},
+  "views/seer/autofix/feedbackList.tsx": {"@sentry/scraps/no-raw-values": {"count": 1}},
+  "views/seer/markdown/__stories__/savedIssueViewEmbedStory.spec.tsx": {
+    "@sentry/prefer-fake-timers": {"count": 1}
+  },
   "views/seerExplorer/components/chat/responseGroup.spec.tsx": {
     "@sentry/require-fake-timer-cleanup": {"count": 1}
   },

@@ -2,17 +2,14 @@ import {lazy} from 'react';
 import {IconDashboard} from '@sentry/icons/dashboard';
 
 import {LazyLoad} from 'sentry/components/lazyLoad';
-import {
-  ResourceLink,
-  type ResourceLinkFormatProps,
-} from 'sentry/components/seer/markdown/embeds/components/resourceLink';
-import {
-  defineSeerEmbed,
-  type EmbedOutput,
-} from 'sentry/components/seer/markdown/embeds/utils';
 import {t} from 'sentry/locale';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {useOrganization} from 'sentry/utils/useOrganization';
+import {
+  ResourceLink,
+  type ResourceLinkFormatProps,
+} from 'sentry/views/seer/markdown/embeds/components/resourceLink';
+import {defineSeerEmbed, type EmbedOutput} from 'sentry/views/seer/markdown/embeds/utils';
 
 const LazyDashboardBlock = lazy(() => import('./dashboardBlock'));
 

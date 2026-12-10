@@ -3,8 +3,6 @@ import {IconSpan} from '@sentry/icons/span';
 
 import {Container} from '@sentry/scraps/layout';
 
-import {SeerEmbedBlock} from 'sentry/components/seer/markdown/embeds/components/seerEmbedBlock';
-import type {EmbedOutput} from 'sentry/components/seer/markdown/embeds/utils';
 import {t} from 'sentry/locale';
 import {getTimeStampFromTableDateField} from 'sentry/utils/dates';
 import {getShortEventId} from 'sentry/utils/events';
@@ -23,6 +21,8 @@ import {TraceWaterfall} from 'sentry/views/performance/traceDetails/traceWaterfa
 import {useTraceEventView} from 'sentry/views/performance/traceDetails/useTraceEventView';
 import type {TraceViewQueryParams} from 'sentry/views/performance/traceDetails/useTraceQueryParams';
 import type {UseTraceScrollToPath} from 'sentry/views/performance/traceDetails/useTraceScrollToPath';
+import {SeerEmbedBlock} from 'sentry/views/seer/markdown/embeds/components/seerEmbedBlock';
+import type {EmbedOutput} from 'sentry/views/seer/markdown/embeds/utils';
 
 import {getTraceHref} from './traceLink';
 

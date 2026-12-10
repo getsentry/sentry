@@ -1,11 +1,11 @@
 import {IconPlay} from '@sentry/icons/play';
 
+import {t} from 'sentry/locale';
+import {useOrganization} from 'sentry/utils/useOrganization';
 import {
   ResourceLink,
   type ResourceLinkFormatProps,
-} from 'sentry/components/seer/markdown/embeds/components/resourceLink';
-import {t} from 'sentry/locale';
-import {useOrganization} from 'sentry/utils/useOrganization';
+} from 'sentry/views/seer/markdown/embeds/components/resourceLink';
 
 import {getReplaysQueryHref, type ReplaysQueryData} from './replaysQueryUtils';
 

@@ -1,10 +1,5 @@
 import {IconChat} from '@sentry/icons/chat';
 
-import {
-  ResourceLink,
-  type ResourceLinkFormatProps,
-} from 'sentry/components/seer/markdown/embeds/components/resourceLink';
-import type {EmbedOutput} from 'sentry/components/seer/markdown/embeds/utils';
 import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import {EXPLORE_AGENTS_SUB_PATH} from 'sentry/utils/url/conversationPathnames';
@@ -12,6 +7,11 @@ import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import * as qs from 'sentry/utils/url/qs';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {getAgentNamesFilter} from 'sentry/views/insights/pages/agents/utils/query';
+import {
+  ResourceLink,
+  type ResourceLinkFormatProps,
+} from 'sentry/views/seer/markdown/embeds/components/resourceLink';
+import type {EmbedOutput} from 'sentry/views/seer/markdown/embeds/utils';
 
 export type ConversationsQueryData = EmbedOutput<'conversationsQuery'>;
 

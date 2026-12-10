@@ -38,16 +38,11 @@ import {
   type SolutionStep,
 } from 'sentry/components/events/autofix/useExplorerAutofix';
 import {useRefreshAutofixProgressQueries} from 'sentry/components/events/autofix/useRefreshAutofixProgressQueries';
-import {ArtifactDetails} from 'sentry/components/events/autofix/v3/artifactDetails';
-import {SingleRunStopNotice} from 'sentry/components/events/autofix/v3/singleRunStopNotice';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {
   useAutofixChat,
   useReportAutofixOutOfCredits,
 } from 'sentry/components/seer/autofixChatContext';
-import {resourceLinkMarkdown} from 'sentry/components/seer/markdown/embeds/components/resourceLink';
-import {SeerEmbedBlock} from 'sentry/components/seer/markdown/embeds/components/seerEmbedBlock';
-import {defineSeerEmbed} from 'sentry/components/seer/markdown/embeds/utils';
 import {
   getRefusedRetryTooltip,
   getStoppedPRsMessage,
@@ -61,6 +56,11 @@ import {defined} from 'sentry/utils/defined';
 import type {SeerCreditDenialReason} from 'sentry/utils/seer/useSeerCreditCheck';
 import {useAutoScroll} from 'sentry/utils/useAutoScroll';
 import {useOrganization} from 'sentry/utils/useOrganization';
+import {ArtifactDetails} from 'sentry/views/seer/autofix/artifactDetails';
+import {SingleRunStopNotice} from 'sentry/views/seer/autofix/singleRunStopNotice';
+import {resourceLinkMarkdown} from 'sentry/views/seer/markdown/embeds/components/resourceLink';
+import {SeerEmbedBlock} from 'sentry/views/seer/markdown/embeds/components/seerEmbedBlock';
+import {defineSeerEmbed} from 'sentry/views/seer/markdown/embeds/utils';
 import {FileDiffViewer} from 'sentry/views/seerExplorer/components/fileDiffViewer';
 import {isOutOfCreditsPRState, isSeerErrorBlock} from 'sentry/views/seerExplorer/types';
 

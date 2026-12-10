@@ -12,10 +12,6 @@ import {useQuery} from '@tanstack/react-query';
 import {Text} from '@sentry/scraps/text';
 
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
-import {EnabledStatusIndicator} from 'sentry/components/seer/markdown/embeds/components/enabledStatusIndicator';
-import {SeerEmbedBlock} from 'sentry/components/seer/markdown/embeds/components/seerEmbedBlock';
-import {SEER_EMBED_ICONS} from 'sentry/components/seer/markdown/embeds/embedIcons';
-import type {EmbedOutput} from 'sentry/components/seer/markdown/embeds/utils';
 import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import type {Detector} from 'sentry/types/workflowEngine/detectors';
@@ -23,6 +19,10 @@ import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {unreachable} from 'sentry/utils/unreachable';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {makeMonitorDetailsPathname} from 'sentry/views/detectors/pathnames';
+import {EnabledStatusIndicator} from 'sentry/views/seer/markdown/embeds/components/enabledStatusIndicator';
+import {SeerEmbedBlock} from 'sentry/views/seer/markdown/embeds/components/seerEmbedBlock';
+import {SEER_EMBED_ICONS} from 'sentry/views/seer/markdown/embeds/embedIcons';
+import type {EmbedOutput} from 'sentry/views/seer/markdown/embeds/utils';
 
 import {CronMonitor} from './monitorTypes/cron';
 import {ErrorMonitor} from './monitorTypes/error';

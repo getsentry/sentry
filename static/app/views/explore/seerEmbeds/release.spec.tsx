@@ -3,10 +3,9 @@ import {CommitAuthorFixture} from 'sentry-fixture/commitAuthor';
 import {DeployFixture} from 'sentry-fixture/deploy';
 import {ReleaseFixture} from 'sentry-fixture/release';
 
-import 'sentry-test/seerEmbedTestUtils';
 import {render, screen, waitFor} from 'sentry-test/reactTestingLibrary';
 
-import {SeerMarkdown} from 'sentry/components/seer/markdown';
+import {SeerMarkdown} from 'sentry/views/seer/markdown';
 
 const version = 'frontend@65318d61d370';
 const projectId = 4383603;

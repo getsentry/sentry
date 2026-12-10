@@ -2,7 +2,6 @@ import {Fragment, useState} from 'react';
 import {useInfiniteQuery} from '@tanstack/react-query';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 
-import 'sentry-test/seerEmbedTestUtils';
 import {
   act,
   cleanup,
@@ -18,13 +17,13 @@ import type {
   ExplorerAutofixState,
 } from 'sentry/components/events/autofix/useExplorerAutofix';
 import {AutofixChatProvider} from 'sentry/components/seer/autofixChatContext';
-import {SeerMarkdown} from 'sentry/components/seer/markdown';
 import type {SeerOutOfCreditsCtaProps} from 'sentry/components/seer/outOfCredits/seerOutOfCreditsCta';
 import {registerOverride} from 'sentry/overrideRegistry';
 import type {Group} from 'sentry/types/group';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import type {SeerCreditDenialReason} from 'sentry/utils/seer/useSeerCreditCheck';
 import {useOrganization} from 'sentry/utils/useOrganization';
+import {SeerMarkdown} from 'sentry/views/seer/markdown';
 import type {Artifact} from 'sentry/views/seerExplorer/types';
 
 import {AutofixRef} from './autofix';

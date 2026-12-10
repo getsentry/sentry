@@ -9,8 +9,6 @@ import {Text} from '@sentry/scraps/text';
 import {AnsiText} from 'sentry/components/ansiText';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {ALL_ACCESS_PROJECTS} from 'sentry/components/pageFilters/constants';
-import {SeerEmbedBlock} from 'sentry/components/seer/markdown/embeds/components/seerEmbedBlock';
-import type {EmbedOutput} from 'sentry/components/seer/markdown/embeds/utils';
 import {t} from 'sentry/locale';
 import type {PageFilterDatetime} from 'sentry/types/core';
 import {TraceItemDataset} from 'sentry/types/traceItem';
@@ -40,6 +38,8 @@ import {
   getLogRowTimestampMillis,
   getLogSeverityLevel,
 } from 'sentry/views/explore/logs/utils';
+import {SeerEmbedBlock} from 'sentry/views/seer/markdown/embeds/components/seerEmbedBlock';
+import type {EmbedOutput} from 'sentry/views/seer/markdown/embeds/utils';
 
 import {LogAttributesView} from './logAttributesView';
 import {LogAttributeView} from './logAttributeView';

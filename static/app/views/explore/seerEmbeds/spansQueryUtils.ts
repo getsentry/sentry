@@ -1,11 +1,11 @@
 import type {Query} from 'history';
 
-import type {EmbedOutput} from 'sentry/components/seer/markdown/embeds/utils';
 import type {Organization, NewQuery} from 'sentry/types/organization';
 import {EventView} from 'sentry/utils/discover/eventView';
 import {getAggregateAlias} from 'sentry/utils/discover/fields';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {getExploreUrl} from 'sentry/views/explore/utils';
+import type {EmbedOutput} from 'sentry/views/seer/markdown/embeds/utils';
 
 import {
   findSortedField,

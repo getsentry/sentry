@@ -5,12 +5,6 @@ import {IconIssues} from '@sentry/icons/issues';
 import {Container} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
-import {EmbedSection} from 'sentry/components/seer/markdown/embeds/components/embedSection';
-import {ResourceLink} from 'sentry/components/seer/markdown/embeds/components/resourceLink';
-import {
-  INERT_LOCATION,
-  INERT_NAVIGATE,
-} from 'sentry/components/seer/markdown/embeds/inertRouting';
 import {t} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
 import type {Meta} from 'sentry/types/group';
@@ -20,6 +14,12 @@ import type {
   TraceItemDetailsMeta,
   TraceItemResponseAttribute,
 } from 'sentry/views/explore/hooks/useTraceItemDetails';
+import {EmbedSection} from 'sentry/views/seer/markdown/embeds/components/embedSection';
+import {ResourceLink} from 'sentry/views/seer/markdown/embeds/components/resourceLink';
+import {
+  INERT_LOCATION,
+  INERT_NAVIGATE,
+} from 'sentry/views/seer/markdown/embeds/inertRouting';
 
 import {EventTagsRendererMap, type EventTagRendererExtra} from './eventTagRenderers';
 

@@ -3,11 +3,6 @@ import {useTheme, type Theme} from '@emotion/react';
 import {Container, Stack} from '@sentry/scraps/layout';
 import {Heading, Text} from '@sentry/scraps/text';
 
-import {SeerEmbedBlock} from 'sentry/components/seer/markdown/embeds/components/seerEmbedBlock';
-import {
-  defineSeerEmbed,
-  type EmbedOutput,
-} from 'sentry/components/seer/markdown/embeds/utils';
 import {t} from 'sentry/locale';
 import {escape} from 'sentry/utils';
 import {DurationUnit, SizeUnit} from 'sentry/utils/discover/fields';
@@ -21,6 +16,8 @@ import type {
 import {createPlottableFromTimeSeries} from 'sentry/views/dashboards/widgets/timeSeriesWidget/plottables/createPlottableFromTimeSeries';
 import type {Plottable} from 'sentry/views/dashboards/widgets/timeSeriesWidget/plottables/plottable';
 import {TimeSeriesWidgetVisualization} from 'sentry/views/dashboards/widgets/timeSeriesWidget/timeSeriesWidgetVisualization';
+import {SeerEmbedBlock} from 'sentry/views/seer/markdown/embeds/components/seerEmbedBlock';
+import {defineSeerEmbed, type EmbedOutput} from 'sentry/views/seer/markdown/embeds/utils';
 
 import type {ChartUnit} from './chartTypes';
 

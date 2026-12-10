@@ -1,12 +1,12 @@
 import {useMemo} from 'react';
 import {IconIssues} from '@sentry/icons/issues';
 
-import {QueryEmbedCard} from 'sentry/components/seer/markdown/embeds/components/queryEmbed/queryEmbedCard';
-import {QUERY_EMBED_ROW_LIMIT} from 'sentry/components/seer/markdown/embeds/components/queryEmbed/queryEmbedConstants';
-import {QueryEmbedIssueList} from 'sentry/components/seer/markdown/embeds/components/queryEmbed/queryEmbedIssueList';
-import type {EmbedOutput} from 'sentry/components/seer/markdown/embeds/utils';
 import {t} from 'sentry/locale';
 import {useOrganization} from 'sentry/utils/useOrganization';
+import {QueryEmbedCard} from 'sentry/views/seer/markdown/embeds/components/queryEmbed/queryEmbedCard';
+import {QUERY_EMBED_ROW_LIMIT} from 'sentry/views/seer/markdown/embeds/components/queryEmbed/queryEmbedConstants';
+import {QueryEmbedIssueList} from 'sentry/views/seer/markdown/embeds/components/queryEmbed/queryEmbedIssueList';
+import type {EmbedOutput} from 'sentry/views/seer/markdown/embeds/utils';
 
 import {getIssuesQueryHref} from './issuesQueryLink';
 

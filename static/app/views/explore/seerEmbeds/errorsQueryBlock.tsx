@@ -1,6 +1,5 @@
 import {IconSearch} from '@sentry/icons/search';
 
-import {QueryEmbedCard} from 'sentry/components/seer/markdown/embeds/components/queryEmbed/queryEmbedCard';
 import {t} from 'sentry/locale';
 import {aggregateOutputType} from 'sentry/utils/discover/fields';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -14,6 +13,7 @@ import {
   eventRowKey,
   QueryEmbedTable,
 } from 'sentry/views/dashboards/seerEmbeds/queryEmbed/queryEmbedTable';
+import {QueryEmbedCard} from 'sentry/views/seer/markdown/embeds/components/queryEmbed/queryEmbedCard';
 
 import {
   useQueryEmbedEventsStats,

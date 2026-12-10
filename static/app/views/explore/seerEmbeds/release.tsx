@@ -1,4 +1,4 @@
-import {defineSeerEmbed} from 'sentry/components/seer/markdown/embeds/utils';
+import {defineSeerEmbed} from 'sentry/views/seer/markdown/embeds/utils';
 
 import {ReleaseBlock} from './releaseBlock';
 import {ReleaseLink} from './releaseLink';

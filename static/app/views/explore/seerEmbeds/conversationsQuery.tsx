@@ -1,7 +1,7 @@
 import {lazy} from 'react';
 
 import {LazyLoad} from 'sentry/components/lazyLoad';
-import {defineSeerEmbed} from 'sentry/components/seer/markdown/embeds/utils';
+import {defineSeerEmbed} from 'sentry/views/seer/markdown/embeds/utils';
 
 import {ConversationsQueryLink} from './conversationsQueryLink';
 

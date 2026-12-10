@@ -4,11 +4,11 @@ import {OrganizationFixture} from 'sentry-fixture/organization';
 import {render, screen, waitFor} from 'sentry-test/reactTestingLibrary';
 import {renderEmbed, renderEmbedMarkdown} from 'sentry-test/seerEmbedTestUtils';
 
-import {SeerMarkdown} from 'sentry/components/seer/markdown';
 import {
   makeEAPSpan,
   makeEAPTrace,
 } from 'sentry/views/performance/traceDetails/traceModels/traceTreeTestUtils';
+import {SeerMarkdown} from 'sentry/views/seer/markdown';
 
 import {TraceWaterfall} from './traceWaterfall';
 

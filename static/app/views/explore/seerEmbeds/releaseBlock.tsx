@@ -11,8 +11,6 @@ import {Text} from '@sentry/scraps/text';
 
 import {CommitLink} from 'sentry/components/commitLink';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
-import {SeerEmbedBlock} from 'sentry/components/seer/markdown/embeds/components/seerEmbedBlock';
-import type {EmbedOutput} from 'sentry/components/seer/markdown/embeds/utils';
 import {TimeSince} from 'sentry/components/timeSince';
 import {t, tct} from 'sentry/locale';
 import type {Actor} from 'sentry/types/core';
@@ -23,6 +21,8 @@ import {deploysApiOptions} from 'sentry/utils/deploysApiOptions';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {formatVersion} from 'sentry/utils/versions/formatVersion';
 import {parseVersion} from 'sentry/utils/versions/parseVersion';
+import {SeerEmbedBlock} from 'sentry/views/seer/markdown/embeds/components/seerEmbedBlock';
+import type {EmbedOutput} from 'sentry/views/seer/markdown/embeds/utils';
 
 import {getReleaseHref} from './releaseLink';
 

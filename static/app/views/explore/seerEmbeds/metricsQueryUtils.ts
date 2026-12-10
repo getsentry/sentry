@@ -1,4 +1,3 @@
-import type {EmbedOutput} from 'sentry/components/seer/markdown/embeds/utils';
 import type {NewQuery, Organization} from 'sentry/types/organization';
 import {EventView} from 'sentry/utils/discover/eventView';
 import {getAggregateAlias, type Sort} from 'sentry/utils/discover/fields';
@@ -16,6 +15,7 @@ import {
   getMetricYAxis,
   makeMetricsPathname,
 } from 'sentry/views/explore/metrics/utils';
+import type {EmbedOutput} from 'sentry/views/seer/markdown/embeds/utils';
 
 import {toAggregateFields, toMode, toPageFilters} from './queryEmbedParams';
 
