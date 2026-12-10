@@ -11,15 +11,11 @@ import type {
   CommandPaletteDispatch,
 } from 'sentry/components/commandPalette/ui/commandPaletteStateContext';
 import type {CreateReleaseIntegrationModalOptions} from 'sentry/components/modals/createReleaseIntegrationModal';
-import type {DashboardWidgetQuerySelectorModalOptions} from 'sentry/components/modals/dashboardWidgetQuerySelectorModal';
-import type {DataWidgetViewerModalOptions} from 'sentry/components/modals/dataWidgetViewerModal';
 import type {SaveQueryModalProps} from 'sentry/components/modals/explore/saveQueryModal';
-import type {ImportDashboardFromFileModalProps} from 'sentry/components/modals/importDashboardFromFileModal';
 import type {InsightChartModalOptions} from 'sentry/components/modals/insightChartModal';
 import type {InviteRow} from 'sentry/components/modals/inviteMembersModal/types';
 import type {PrivateGamingSdkAccessModalProps} from 'sentry/components/modals/privateGamingSdkAccessModal';
 import type {ReprocessEventModalOptions} from 'sentry/components/modals/reprocessEventModal';
-import type {AddToDashboardModalProps} from 'sentry/components/modals/widgetBuilder/addToDashboardModal';
 import type {ConsoleModalProps} from 'sentry/components/onboarding/consoleModal';
 import type {
   CustomRepo,
@@ -31,6 +27,10 @@ import type {IssueOwnership} from 'sentry/types/group';
 import type {MissingMember, Organization, OrgRole} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import {trackAnalytics} from 'sentry/utils/analytics';
+import type {AddToDashboardModalProps} from 'sentry/views/dashboards/modals/addToDashboardModal';
+import type {DashboardWidgetQuerySelectorModalOptions} from 'sentry/views/dashboards/modals/dashboardWidgetQuerySelectorModal';
+import type {DataWidgetViewerModalOptions} from 'sentry/views/dashboards/modals/dataWidgetViewerModal';
+import type {ImportDashboardFromFileModalProps} from 'sentry/views/dashboards/modals/importDashboardFromFileModal';
 import {DisplayType} from 'sentry/views/dashboards/types';
 import type {AttributeBreakdownViewerModalOptions} from 'sentry/views/explore/components/attributeBreakdowns/attributeBreakdownViewerModal';
 
@@ -232,7 +232,7 @@ export async function openInviteMissingMembersModal({
 
 export async function openAddToDashboardModal(options: AddToDashboardModalProps) {
   const {AddToDashboardModal: Modal, modalCss} =
-    await import('sentry/components/modals/widgetBuilder/addToDashboardModal');
+    await import('sentry/views/dashboards/modals/addToDashboardModal');
 
   openModal(deps => <Modal {...deps} {...options} />, {
     closeEvents: 'escape-key',
@@ -244,7 +244,7 @@ export async function openImportDashboardFromFileModal(
   options: ImportDashboardFromFileModalProps
 ) {
   const {ImportDashboardFromFileModal: Modal, modalCss} =
-    await import('sentry/components/modals/importDashboardFromFileModal');
+    await import('sentry/views/dashboards/modals/importDashboardFromFileModal');
 
   openModal(deps => <Modal {...deps} {...options} />, {
     closeEvents: 'escape-key',
@@ -279,7 +279,7 @@ export async function openDashboardWidgetQuerySelectorModal(
   options: DashboardWidgetQuerySelectorModalOptions
 ) {
   const {DashboardWidgetQuerySelectorModal: Modal, modalCss} =
-    await import('sentry/components/modals/dashboardWidgetQuerySelectorModal');
+    await import('sentry/views/dashboards/modals/dashboardWidgetQuerySelectorModal');
 
   openModal(deps => <Modal {...deps} {...options} />, {
     closeEvents: 'escape-key',
@@ -293,7 +293,7 @@ export async function openWidgetViewerModal({
 }: DataWidgetViewerModalOptions & {onClose?: () => void}) {
   if (options.widget.displayType === DisplayType.TEXT) {
     const {TextWidgetViewerModal: Modal, modalCss} =
-      await import('sentry/components/modals/textWidgetViewerModal');
+      await import('sentry/views/dashboards/modals/textWidgetViewerModal');
     openModal(deps => <Modal {...deps} {...options} />, {
       closeEvents: 'none',
       modalCss,
@@ -302,7 +302,7 @@ export async function openWidgetViewerModal({
     });
   } else {
     const {DataWidgetViewerModal: Modal, modalCss} =
-      await import('sentry/components/modals/dataWidgetViewerModal');
+      await import('sentry/views/dashboards/modals/dataWidgetViewerModal');
     openModal(deps => <Modal {...deps} {...options} />, {
       closeEvents: 'none',
       modalCss,

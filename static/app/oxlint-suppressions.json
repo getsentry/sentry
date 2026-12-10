@@ -540,14 +540,6 @@
   "components/messagingIntegrations/addIntegrationRow.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 3}
   },
-  "components/modals/dashboardWidgetQuerySelectorModal.tsx": {
-    "@sentry/scraps/no-raw-values": {"count": 2},
-    "@sentry/scraps/prefer-primitives": {"count": 4}
-  },
-  "components/modals/dataWidgetViewerModal.tsx": {
-    "@sentry/prefer-nuqs": {"count": 4},
-    "@sentry/scraps/prefer-primitives": {"count": 2}
-  },
   "components/modals/demoEndModal.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 2},
     "@sentry/scraps/no-raw-values": {"count": 5},
@@ -567,10 +559,6 @@
     "@sentry/scraps/prefer-primitives": {"count": 3}
   },
   "components/modals/featureTourModal.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 2}
-  },
-  "components/modals/importDashboardFromFileModal.tsx": {
-    "@sentry/scraps/no-raw-values": {"count": 1},
     "@sentry/scraps/prefer-primitives": {"count": 2}
   },
   "components/modals/insightChartModal.tsx": {
@@ -593,9 +581,6 @@
   "components/modals/sentryAppDetailsModal.tsx": {
     "@sentry/scraps/no-raw-values": {"count": 3},
     "@sentry/scraps/prefer-primitives": {"count": 2}
-  },
-  "components/modals/widgetBuilder/addToDashboardModal.tsx": {
-    "@sentry/scraps/no-raw-values": {"count": 1}
   },
   "components/notAvailable.tsx": {"@sentry/scraps/no-legacy-colors": {"count": 1}},
   "components/onboarding/agenticProgress/useAgenticSetupRun.spec.tsx": {
@@ -1458,6 +1443,21 @@
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
   "views/dashboards/manage/index.tsx": {"@sentry/scraps/prefer-primitives": {"count": 1}},
+  "views/dashboards/modals/addToDashboardModal.tsx": {
+    "@sentry/scraps/no-raw-values": {"count": 1}
+  },
+  "views/dashboards/modals/dashboardWidgetQuerySelectorModal.tsx": {
+    "@sentry/scraps/no-raw-values": {"count": 2},
+    "@sentry/scraps/prefer-primitives": {"count": 4}
+  },
+  "views/dashboards/modals/dataWidgetViewerModal.tsx": {
+    "@sentry/prefer-nuqs": {"count": 4},
+    "@sentry/scraps/prefer-primitives": {"count": 2}
+  },
+  "views/dashboards/modals/importDashboardFromFileModal.tsx": {
+    "@sentry/scraps/no-raw-values": {"count": 1},
+    "@sentry/scraps/prefer-primitives": {"count": 2}
+  },
   "views/dashboards/releasesSelectControl.spec.tsx": {
     "@sentry/require-fake-timer-cleanup": {"count": 2}
   },
