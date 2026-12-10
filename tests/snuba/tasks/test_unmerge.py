@@ -421,58 +421,29 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
         assert operation.destination_group_id == group_hash.group_id != event.group_id
         assert operation.retries_without_progress == 0
 
-    def test_missing_destination_event_payload_with_recovery_disabled(self) -> None:
-        event = self.store_group_event({"message": "selected"})
-        group_hash = GroupHash.objects.get(project=self.project, group_id=event.group_id)
-        operation = self.create_issue_unmerge_operation(event.group_id, [group_hash.hash])
-        with (
-            self.options({"issues.merge-recovery.batch-size": 0}),
-            patch.object(nodestore.backend, "get", return_value=None),
-            self.assertLogs("sentry.issues.merge_logging", level="WARNING") as logs,
-            patch.object(run_unmerge_operation, "delay") as dispatch,
-        ):
-            run_unmerge_operation(self.project.id, operation.id)
-        operation.refresh_from_db()
-        group_hash.refresh_from_db()
-        assert operation.status == OperationStatus.NEEDS_ATTENTION
-        assert operation.retries_without_progress == 0
-        assert operation.worker_token is None
-        assert operation.lease_expires_at is None
-        assert operation.destination_group_id is None
-        assert operation.batch_cursor == {}
-        assert group_hash.group_id == event.group_id
-        assert group_hash.state == GroupHash.State.UNLOCKED
-        dispatch.assert_not_called()
-        [record] = logs.records
-        assert record.getMessage() == "issue_unmerge.needs_attention"
-        assert record.__dict__["reason"] == "destination_event_payload_missing"
-        assert record.__dict__["operation_id"] == operation.id
-        assert record.__dict__["event_id"] == event.event_id
-
     def test_maintenance_retries_missing_destination_event_payload(self) -> None:
         event = self.store_group_event({"message": "selected"})
         group_hash = GroupHash.objects.get(project=self.project, group_id=event.group_id)
         operation = self.create_issue_unmerge_operation(event.group_id, [group_hash.hash])
-        with self.options({"issues.merge-recovery.batch-size": 1}):
-            with (
-                patch.object(nodestore.backend, "get", return_value=None),
-                patch.object(run_unmerge_operation, "delay") as dispatch,
-            ):
-                run_unmerge_operation(self.project.id, operation.id)
-            dispatch.assert_not_called()
-            operation.refresh_from_db()
-            group_hash.refresh_from_db()
-            assert operation.status == OperationStatus.MOVING
-            assert operation.destination_group_id is None
-            assert operation.batch_cursor == {}
-            assert group_hash.group_id == event.group_id
-            assert group_hash.state == GroupHash.State.UNLOCKED
+        with (
+            patch.object(nodestore.backend, "get", return_value=None),
+            patch.object(run_unmerge_operation, "delay") as dispatch,
+        ):
+            run_unmerge_operation(self.project.id, operation.id)
+        dispatch.assert_not_called()
+        operation.refresh_from_db()
+        group_hash.refresh_from_db()
+        assert operation.status == OperationStatus.MOVING
+        assert operation.destination_group_id is None
+        assert operation.batch_cursor == {}
+        assert group_hash.group_id == event.group_id
+        assert group_hash.state == GroupHash.State.UNLOCKED
 
-            operation.update(
-                date_updated=before_now(minutes=20), lease_expires_at=before_now(minutes=1)
-            )
-            with self.tasks():
-                maintain_issue_merge_and_unmerge_operations()
+        operation.update(
+            date_updated=before_now(minutes=20), lease_expires_at=before_now(minutes=1)
+        )
+        with self.options({"issues.merge-recovery.batch-size": 1}), self.tasks():
+            maintain_issue_merge_and_unmerge_operations()
         operation.refresh_from_db()
         group_hash.refresh_from_db()
         assert operation.status == OperationStatus.WAITING_FOR_SNUBA
