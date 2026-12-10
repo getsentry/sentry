@@ -87,6 +87,8 @@ const METRIC_TEMPLATE_OPTIONS: TemplateOption[] = [
 /**
  * Orgs that read web vitals from trace metrics get the LCP template on the
  * web vital metric.
+ *
+ * TODO: Remove the spans path once web vitals are fully migrated to metrics.
  */
 export function getMetricTemplateOptions(
   webVitalsDataset: WebVitalsDataset
