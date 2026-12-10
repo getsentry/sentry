@@ -68,4 +68,84 @@ describe('WidgetCardChart', () => {
 
     expect(screen.getByRole('heading', {name: 'No data to plot.'})).toBeInTheDocument();
   });
+
+  describe('big number', () => {
+    const bigNumberWidget = WidgetFixture({
+      displayType: DisplayType.BIG_NUMBER,
+      queries: [
+        WidgetQueryFixture({
+          columns: [],
+          aggregates: ['p50(span.duration)'],
+          fields: ['p50(span.duration)'],
+        }),
+      ],
+    });
+
+    it('renders 0 when a numeric aggregate has a null value', () => {
+      render(
+        <WidgetCardChart
+          widget={bigNumberWidget}
+          tableResults={[
+            {
+              title: '',
+              data: [{id: '1', 'p50(span.duration)': null}],
+              meta: {fields: {'p50(span.duration)': 'number'}},
+            },
+          ]}
+          loading={false}
+          selection={PageFiltersFixture()}
+        />,
+        {organization}
+      );
+
+      expect(screen.getByText('0')).toBeInTheDocument();
+    });
+
+    it('renders 0 when a numeric aggregate returns no rows', () => {
+      render(
+        <WidgetCardChart
+          widget={bigNumberWidget}
+          tableResults={[
+            {title: '', data: [], meta: {fields: {'p50(span.duration)': 'number'}}},
+          ]}
+          loading={false}
+          selection={PageFiltersFixture()}
+        />,
+        {organization}
+      );
+
+      expect(screen.getByText('0')).toBeInTheDocument();
+    });
+
+    it('renders a placeholder when a non-numeric field has no value', () => {
+      const widget = WidgetFixture({
+        displayType: DisplayType.BIG_NUMBER,
+        queries: [
+          WidgetQueryFixture({
+            columns: [],
+            aggregates: ['any(transaction)'],
+            fields: ['any(transaction)'],
+          }),
+        ],
+      });
+
+      render(
+        <WidgetCardChart
+          widget={widget}
+          tableResults={[
+            {
+              title: '',
+              data: [{id: '1', 'any(transaction)': null}],
+              meta: {fields: {'any(transaction)': 'string'}},
+            },
+          ]}
+          loading={false}
+          selection={PageFiltersFixture()}
+        />,
+        {organization}
+      );
+
+      expect(screen.getByText('—')).toBeInTheDocument();
+    });
+  });
 });

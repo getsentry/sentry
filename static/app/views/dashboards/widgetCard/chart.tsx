@@ -51,6 +51,7 @@ import {
   ALLOWED_CELL_ACTIONS,
   MISSING_DATA_MESSAGE,
 } from 'sentry/views/dashboards/widgets/common/settings';
+import {isAPlottableTimeSeriesValueType} from 'sentry/views/dashboards/widgets/common/typePredicates';
 import type {
   TabularColumn,
   TabularData,
@@ -363,11 +364,14 @@ function BigNumberComponent({
 
     const data = result?.data;
     const meta = result?.meta as EventsMetaType;
-    const value = data?.[0]?.[selectedField];
+    const value =
+      data?.[0]?.[selectedField] ??
+      (isAPlottableTimeSeriesValueType(result.meta?.fields?.[selectedField])
+        ? 0
+        : undefined);
 
     if (
       !field ||
-      !result.data?.length ||
       selectedField === 'equation|' ||
       selectedField === '' ||
       typeof value !== 'number' ||
