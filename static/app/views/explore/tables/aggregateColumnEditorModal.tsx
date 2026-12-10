@@ -774,5 +774,5 @@ const TriggerLabel = styled('span')`
   text-align: left;
   line-height: normal;
   position: relative;
-  font-weight: normal;
+  font-weight: ${p => p.theme.font.weight.sans.regular};
 `;

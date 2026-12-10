@@ -124,6 +124,11 @@ export type RenderFunctionBaggage = {
    * eg. the code path field in logs requires a call to the stacktrace link api to render.
    */
   disableLazyLoad?: boolean;
+  /**
+   * Set when the cell is already wrapped in a link, such as a link to another
+   * dashboard. Renderers that add their own link skip it, so links do not nest.
+   */
+  disableLink?: boolean;
   eventView?: EventView;
   projectSlug?: string;
   projects?: Project[];
@@ -662,7 +667,7 @@ const SPECIAL_FIELDS: Record<string, SpecialField> = {
     },
   },
   project: {
-    renderFunc: (data, {organization}) => {
+    renderFunc: (data, {organization, disableLink}) => {
       let slugs: string[] | undefined;
       let projectIds: number[] | undefined;
       if (typeof data.project === 'number') {
@@ -689,6 +694,7 @@ const SPECIAL_FIELDS: Record<string, SpecialField> = {
                 <StyledProjectBadge
                   project={project ? project : {slug: data.project}}
                   avatarSize={16}
+                  disableLink={disableLink}
                 />
               );
             }}
@@ -1373,7 +1379,9 @@ function wrapFieldRendererInDashboardLink(
   return function (data, baggage) {
     const dashboardUrl = getDashboardUrl(data, field, baggage, widget, dashboardFilters);
     if (dashboardUrl) {
-      return <Link to={dashboardUrl}>{renderer(data, baggage)}</Link>;
+      return (
+        <Link to={dashboardUrl}>{renderer(data, {...baggage, disableLink: true})}</Link>
+      );
     }
     return renderer(data, baggage);
   };
@@ -1399,7 +1407,10 @@ function getDashboardUrl(
   // Get project ID override from data if available
   let projectIdOverride: string | number | undefined;
   if ('project' in data) {
-    const projectId = projects?.find(project => project.slug === data.project)?.id;
+    // The sessions dataset returns project IDs, the other datasets return slugs.
+    const projectId = projects?.find(
+      project => project.slug === data.project || project.id === String(data.project)
+    )?.id;
     if (projectId) {
       projectIdOverride = projectId;
     }

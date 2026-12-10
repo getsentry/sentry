@@ -168,6 +168,22 @@ describe('getLinkedDashboardUrl', () => {
     );
   });
 
+  it('scopes a linked project by page filter instead of a global filter', () => {
+    const result = getLinkedDashboardUrl({
+      linkedDashboard: {dashboardId: '123', field: 'project'},
+      organizationSlug,
+      field: 'project',
+      value: 'backend',
+      widgetType: WidgetType.ERRORS,
+      locationQuery: {project: '-1', statsPeriod: '7d'},
+      projectIdOverride: '42',
+    });
+
+    expect(result).toBe(
+      '/organizations/test-org/dashboard/123/?project=42&statsPeriod=7d'
+    );
+  });
+
   it('applies filters to additional dataset targets', () => {
     const linkedDashboardWithTargets: LinkedDashboard = {
       dashboardId: '123',

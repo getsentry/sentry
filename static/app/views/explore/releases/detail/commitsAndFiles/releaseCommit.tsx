@@ -134,7 +134,7 @@ const StyledLink = styled(Link)`
 
 const Message = styled(TextOverflow)`
   font-size: ${p => p.theme.font.size.lg};
-  line-height: 1.2;
+  line-height: ${p => p.theme.font.lineHeight.default};
 `;
 
 const Meta = styled(TextOverflow)`
@@ -169,7 +169,7 @@ const MetaWrapper = styled('div')`
   gap: ${p => p.theme.space.xs};
   color: ${p => p.theme.tokens.content.secondary};
   font-size: ${p => p.theme.font.size.md};
-  line-height: 1.2;
+  line-height: ${p => p.theme.font.lineHeight.default};
 `;
 
 const AuthorWrapper = styled('span')`

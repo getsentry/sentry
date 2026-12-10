@@ -87,7 +87,16 @@ class OrganizationWorkflowRunsTest(APITestCase):
             assert viewer.organization_id == self.organization.id
             assert viewer.actor.actor_id == self.user.id
             # Connections come from Sentry, never from the caller.
-            assert orjson.loads(kwargs["body"]) == {**draft, "monitoringProviders": []}
+            body = orjson.loads(kwargs["body"])
+            assert body == {
+                **draft,
+                "monitoringProviders": [],
+                "userOrgContext": body["userOrgContext"],
+            }
+            # The agents are told the organization and who started the run.
+            assert body["userOrgContext"]["org_slug"] == self.organization.slug
+            assert body["userOrgContext"]["user_id"] == self.user.id
+            assert "all_org_projects" not in body["userOrgContext"]
             url = reverse(
                 "sentry-api-0-organization-investigation-workflow-run",
                 args=[self.organization.slug, run_id],

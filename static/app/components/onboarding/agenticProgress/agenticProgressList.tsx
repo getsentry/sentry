@@ -164,7 +164,7 @@ const ActiveLoadingIndicator = styled(LoadingIndicator)`
   }
 
   && .scraps-spinner-ring {
-    border-width: 2px !important;
+    border-width: ${p => p.theme.border.xl} !important;
   }
 `;
 

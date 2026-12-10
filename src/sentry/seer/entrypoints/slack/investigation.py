@@ -94,6 +94,7 @@ class SlackInvestigationThreadState(TypedDict, total=False):
     final_sent: bool
     announced_run_id: str
     next_steps_sent: bool
+    participants_sent: bool
     alert_headline: str
     alert_summary: str
 

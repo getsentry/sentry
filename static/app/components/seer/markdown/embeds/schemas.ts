@@ -24,14 +24,6 @@ const chartPointSchema = z.object({
     .describe('Whether a smoothing transformation produced this value'),
 });
 
-// The point Seer is told to produce. Readers accept `chartPointSchema`, which
-// is wider, so every deployed frontend reads nulls and transformation flags
-// before the agent contract lets Seer send them.
-const chartGenerationPointSchema = z.object({
-  x: z.union([z.string(), z.number()]),
-  y: z.number(),
-});
-
 const chartSeriesDataSchema = z.array(chartPointSchema).min(1).max(200);
 
 const chartSeriesSchema = z.union([
@@ -206,12 +198,12 @@ export const SEER_EMBED_SCHEMAS = {
   issue: {
     description:
       'The ONLY way to reference a Sentry issue. ' +
-      'Pass BOTH ids the issues API returns for the issue: `id` is the numeric ' +
-      'group ID (e.g. "7716642857") and `shortId` is the short ID (e.g. ' +
-      '"JAVASCRIPT-22SP"). Copy each one from the field of the same name — never ' +
-      'put the numeric ID in `shortId`, and never invent a short ID you have not ' +
-      'seen. Omit `shortId` when you genuinely do not have it; the embed reads ' +
-      'better with it, since it labels the link. ' +
+      'An issue has two ids, and each has its own field: `id` takes only the ' +
+      'numeric group ID (e.g. "7716642857") and `shortId` takes only the short ID ' +
+      '(e.g. "JAVASCRIPT-22SP"). Pass both when you have both. Copy each from the ' +
+      'field of the same name in a tool result, and never write an id you have ' +
+      'not seen there: when you have only one of them, pass that one alone and ' +
+      'omit the other. Never put one kind of id in the other field. ' +
       'Inline: renders a compact link with the short id. ' +
       'Block: renders a full interactive issue row with title, events, ' +
       'assignee, and trend graph — do NOT duplicate any of that data as text. ' +
@@ -219,20 +211,32 @@ export const SEER_EMBED_SCHEMAS = {
       'e.g. `issue:[JAVASCRIPT-22SP,JAVASCRIPT-39HX]`. ' +
       'Never use `docs` or markdown links for issue references.',
     level: ['inline', 'block'],
-    schema: z.object({
-      id: idString.describe(
-        'The issue ID exactly as the issues API returns it in `id` — normally ' +
-          'the numeric group ID (e.g. "7716642857"). A short ID is accepted here ' +
-          'when that is the only id you have.'
-      ),
+    // The agent is told to keep the two ids apart, but older conversations and
+    // Seer's investigation summaries put a short ID in `id`, or the group ID in
+    // `shortId`, and those still have to render. So the shapes are not enforced.
+    // An embed with neither id still parses, so the embed can show its own
+    // error for it instead of rendering nothing. `seerEmbedsToJsonSchemas`
+    // requires one of the two, but only Seer's `embed()` and the notebook writer
+    // check against it: tags the agent writes straight into a reply reach this
+    // reader unchecked. Loose, so a body with neither id keeps the keys it did
+    // send, and the embed's report can show how the agent named them.
+    schema: z.looseObject({
+      id: idString
+        .optional()
+        .describe(
+          'The numeric group ID, copied from the `id` field of a tool result ' +
+            '(e.g. "7716642857"). Digits only: never a short ID. Omit it when ' +
+            "no tool result has shown you this issue's group ID."
+        ),
       shortId: z
         .string()
         .min(1)
         .optional()
         .describe(
-          'The issue short ID exactly as the issues API returns it in `shortId` ' +
+          'The short ID, copied from the `shortId` field of a tool result ' +
             '(e.g. "JAVASCRIPT-22SP"): a project slug, a hyphen, and a short ' +
-            'alphanumeric suffix. Omit it rather than guessing one.'
+            'alphanumeric suffix. Never a numeric ID. Omit it when no tool ' +
+            "result has shown you this issue's short ID."
         ),
     }),
     examples: [
@@ -295,7 +299,12 @@ export const SEER_EMBED_SCHEMAS = {
       'Display numeric data as a compact Sentry-style chart. For line, area, and bar charts, ' +
       'prefer at least three points. Use x_axis "time" with ISO 8601 timestamps; ' +
       'timestamps without an offset are read as UTC. Category axes always render as bars. ' +
-      'Duration values are milliseconds, percentage values are 0-100, and byte values are raw bytes.',
+      'Duration values are milliseconds, percentage values are 0-100, and byte values are raw bytes. ' +
+      'Use y null for a bucket with no data and copy a null value as null; never write 0 for ' +
+      'missing data. A count of 0 is data, so keep it as 0. When values come from a transformed ' +
+      "time series, copy each row's filled and smoothed flags onto its point (comparisonFilled and " +
+      'comparisonSmoothed for a comparison series) so the chart tooltip can say they were derived ' +
+      'rather than observed.',
     level: ['block'],
     schema: z
       .object({
@@ -345,6 +354,28 @@ export const SEER_EMBED_SCHEMAS = {
                 {x: '2026-07-30T15:00:00Z', y: 31},
                 {x: '2026-07-30T16:00:00Z', y: 46},
                 {x: '2026-07-30T17:00:00Z', y: 38},
+              ],
+            },
+          ],
+        },
+      },
+      {
+        label: 'Gaps and filled values',
+        data: {
+          title: 'p95 latency',
+          subtitle: 'Linear fill; the latest bucket has no data yet',
+          visualization: 'line',
+          x_axis: 'time',
+          y_axis_unit: 'duration',
+          series: [
+            {
+              label: 'p95(span.duration)',
+              data: [
+                {x: '2026-07-30T12:00:00Z', y: 120},
+                {x: '2026-07-30T13:00:00Z', y: 135, filled: true},
+                {x: '2026-07-30T14:00:00Z', y: 150},
+                {x: '2026-07-30T15:00:00Z', y: 142},
+                {x: '2026-07-30T16:00:00Z', y: null},
               ],
             },
           ],
@@ -1150,23 +1181,7 @@ export function seerEmbedsToJsonSchemas(): Array<{
 }> {
   return Object.entries(SEER_EMBED_SCHEMAS).map(([name, entry]) => {
     const def: SeerEmbedSchema = entry;
-    const body = z.toJSONSchema(def.schema, {
-      io: 'input',
-      override: ({zodSchema, jsonSchema}) => {
-        if (zodSchema !== chartPointSchema) {
-          return;
-        }
-        // The override edits this node in place; its parent already holds it.
-        for (const key of Object.keys(jsonSchema)) {
-          delete jsonSchema[key];
-        }
-        const {$schema: _, ...generationPoint} = z.toJSONSchema(
-          chartGenerationPointSchema,
-          {io: 'input'}
-        );
-        Object.assign(jsonSchema, generationPoint);
-      },
-    });
+    const body = z.toJSONSchema(def.schema, {io: 'input'});
     if (name === 'chart') {
       // superRefine is not exported. Apply its rules to new generation without
       // changing the reader used by historical conversations.
@@ -1196,6 +1211,16 @@ export function seerEmbedsToJsonSchemas(): Array<{
           },
         },
       ];
+    }
+    if (name === 'issue') {
+      // Either id alone is enough, but not neither. The reader still parses a
+      // body with neither, so older conversations render; only Seer's
+      // `embed()` and the notebook writer, which validate against this, reject it.
+      body.anyOf = [{required: ['id']}, {required: ['shortId']}];
+      // The reader is loose only so its missing-id report keeps the keys it
+      // got. With `anyOf` set, Seer prints this body to the agent as raw JSON
+      // schema, so don't tell the agent that extra keys are welcome.
+      delete body.additionalProperties;
     }
     return {
       name,

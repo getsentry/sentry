@@ -991,7 +991,10 @@ class InternalIntegrationProxyEndpointTest(APITestCase):
         )
 
         assert proxy_response.status_code == 200
-        assert b"".join(proxy_response.streaming_content) == first_chunk
+        content = iter(proxy_response.streaming_content)
+        assert next(content) == first_chunk
+        with pytest.raises(ChunkedEncodingError):
+            next(content)
 
         self.assert_failure_metric_count(
             failure_type=IntegrationProxyFailureMetricType.STREAM_INTERRUPTED,
@@ -1034,7 +1037,8 @@ class InternalIntegrationProxyEndpointTest(APITestCase):
         proxy_response = self.client.get(self.path, **headers)
 
         assert proxy_response.status_code == 200
-        assert b"".join(proxy_response.streaming_content) == b""
+        with pytest.raises(ConnectionResetError):
+            b"".join(proxy_response.streaming_content)
 
         self.assert_failure_metric_count(
             failure_type=IntegrationProxyFailureMetricType.STREAM_INTERRUPTED,
