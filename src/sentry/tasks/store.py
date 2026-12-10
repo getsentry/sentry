@@ -77,6 +77,13 @@ PERSIST_RETRY_DELAY_SECONDS = 5 * 60
 # waits for the next retry.
 PERSIST_RETRY_NODESTORE_TIMEOUT_SECONDS = 5.0
 
+# Errors and transactions each have a rollout for the retry and a kill switch that makes
+# queued retries drop their event.
+ERROR_PERSIST_RETRY_ROLLOUT_OPTION = "store.save-event-error.persist-retry.rollout"
+ERROR_PERSIST_RETRY_DISABLED_OPTION = "store.save-event-error.persist-retry.disabled"
+TRANSACTION_PERSIST_RETRY_ROLLOUT_OPTION = "store.save-event-transaction.persist-retry.rollout"
+TRANSACTION_PERSIST_RETRY_DISABLED_OPTION = "store.save-event-transaction.persist-retry.disabled"
+
 
 class RetryProcessing(Exception):
     pass
@@ -709,9 +716,9 @@ def _do_save_event(
                         if persist_failure.state is None:
                             raise
                         if event_type == "transaction":
-                            rollout_option = "store.save-event-transaction.persist-retry.rollout"
+                            rollout_option = TRANSACTION_PERSIST_RETRY_ROLLOUT_OPTION
                         else:
-                            rollout_option = "store.save-event-error.persist-retry.rollout"
+                            rollout_option = ERROR_PERSIST_RETRY_ROLLOUT_OPTION
                         # The retry doesn't carry attachments. Events outside the rollout
                         # would be retried once it reaches 100%.
                         if all_attachments or not in_rollout_group(
@@ -817,7 +824,7 @@ def retry_persist_error_event(state: PersistRetryState, **kwargs: Any) -> None:
     _run_persist_retry(
         state,
         resume_persist_error_event,
-        killswitch_option="store.save-event-error.persist-retry.disabled",
+        killswitch_option=ERROR_PERSIST_RETRY_DISABLED_OPTION,
         consumer_type=ConsumerType.Events,
     )
 
@@ -845,7 +852,7 @@ def retry_persist_transaction_event(state: TransactionPersistRetryState, **kwarg
     _run_persist_retry(
         state,
         resume_persist_transaction_event,
-        killswitch_option="store.save-event-transaction.persist-retry.disabled",
+        killswitch_option=TRANSACTION_PERSIST_RETRY_DISABLED_OPTION,
         consumer_type=ConsumerType.Transactions,
     )
 
