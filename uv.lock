@@ -2,10 +2,10 @@ version = 1
 revision = 5
 requires-python = ">=3.13"
 resolution-markers = [
-    "(python_full_version < '3.14' and sys_platform == 'darwin') or (python_full_version < '3.14' and sys_platform == 'linux')",
+    "python_full_version < '3.14' and (sys_platform == 'darwin' or sys_platform == 'linux')",
 ]
 supported-markers = [
-    "(python_full_version < '3.14' and sys_platform == 'darwin') or (python_full_version < '3.14' and sys_platform == 'linux')",
+    "python_full_version < '3.14' and (sys_platform == 'darwin' or sys_platform == 'linux')",
 ]
 
 [[package]]
@@ -1671,13 +1671,13 @@ wheels = [
 
 [[package]]
 name = "punkreq"
-version = "0.4.0"
+version = "0.4.1"
 source = { registry = "https://pypi.devinfra.sentry.io/simple" }
 dependencies = [
     { name = "httpunk" },
 ]
 wheels = [
-    { url = "https://pypi.devinfra.sentry.io/wheels/punkreq-0.4.0-py3-none-any.whl", hash = "sha256:fdb14e11da0e2a5d6924e717b55799942b5641d06b84699d949f625cf7d06e00" },
+    { url = "https://pypi.devinfra.sentry.io/wheels/punkreq-0.4.1-py3-none-any.whl", hash = "sha256:ed16d6bb905755f52617d23beef6a463fa6da3d6661263cbaed640197771d94c" },
 ]
 
 [[package]]
