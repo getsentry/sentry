@@ -1,4 +1,5 @@
-import {renderEmbedMarkdown} from './resourceEmbedTestUtils';
+import {renderEmbedMarkdown} from 'sentry-test/seerEmbedTestUtils';
+
 import {User} from './user';
 
 describe('user embed', () => {

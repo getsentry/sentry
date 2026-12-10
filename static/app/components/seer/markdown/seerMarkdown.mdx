@@ -216,12 +216,12 @@ card, give the tag a line of its own.
 
 The embed system has four parts:
 
-| File                  | Role                                                                           |
-| --------------------- | ------------------------------------------------------------------------------ |
-| `embeds/schemas.ts`   | Zod schemas + metadata (description, level, feature flag) per embed            |
-| `embeds/utils.tsx`    | `defineSeerEmbed()` factory — creates components with automatic Zod validation |
-| `embeds/registry.tsx` | Runtime `Map` of name → component; queried by the `Tag` override               |
-| `embeds/index.ts`     | Imports all embed components and registers them                                |
+| File                                       | Role                                                                           |
+| ------------------------------------------ | ------------------------------------------------------------------------------ |
+| `embeds/schemas.ts`                        | Zod schemas + metadata (description, level, feature flag) per embed            |
+| `embeds/utils.tsx`                         | `defineSeerEmbed()` factory — creates components with automatic Zod validation |
+| `embeds/registry.tsx`                      | Runtime `Map` of name → component; queried by the `Tag` override               |
+| `views/seerExplorer/registerSeerEmbeds.ts` | Registers shared and feature-owned embeds at app startup                       |
 
 **Data flow:**
 
@@ -250,7 +250,7 @@ export const SEER_EMBED_SCHEMAS = {
 } as const satisfies Record<string, SeerEmbedSchema>;
 ```
 
-**2. Create the component** in `embeds/components/myWidget.tsx`:
+**2. Create the component** in its owning view if it needs view code. For a shared embed, use `embeds/components/myWidget.tsx`.
 
 ```tsx
 import {defineSeerEmbed} from 'sentry/components/seer/markdown/embeds/utils';
@@ -267,10 +267,10 @@ export const MyWidget = defineSeerEmbed({
 });
 ```
 
-**3. Register it** in `embeds/index.ts`:
+**3. Add it** to the catalog in `views/seerExplorer/registerSeerEmbeds.ts`:
 
 ```ts
-import {MyWidget} from './components/myWidget';
+import {MyWidget} from 'sentry/components/seer/markdown/embeds/components/myWidget';
 
 const embeds = [Timestamp, MyWidget];
 ```

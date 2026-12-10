@@ -1,5 +1,6 @@
 import * as Sentry from '@sentry/react';
 
+import 'sentry-test/seerEmbedTestUtils';
 import {render, screen, within} from 'sentry-test/reactTestingLibrary';
 
 import {Button} from '@sentry/scraps/button';
@@ -10,8 +11,8 @@ import {RouteConfigProvider} from 'sentry/router/routeConfigContext';
 import {buildRoutes} from 'sentry/router/routes';
 import {ConfigStore} from 'sentry/stores/configStore';
 
+import {SeerEmbedRegistry} from './embeds/registry';
 import {seerEmbedsToJsonSchemas} from './embeds/schemas';
-import {SeerEmbedRegistry} from './embeds';
 
 // Replace USING_CUSTOMER_DOMAIN with a getter so it can be toggled per test.
 jest.mock('sentry/constants', () => {

@@ -1,3 +1,4 @@
+import 'sentry-test/seerEmbedTestUtils';
 import {render, screen} from 'sentry-test/reactTestingLibrary';
 
 import {useSeerMarkdownText} from './markdownText';

@@ -2,6 +2,7 @@ import {AutomationFixture} from 'sentry-fixture/automations';
 import {IssueStreamDetectorFixture} from 'sentry-fixture/detectors';
 import {ActionHandlerFixture} from 'sentry-fixture/workflowEngine';
 
+import 'sentry-test/seerEmbedTestUtils';
 import {render, screen} from 'sentry-test/reactTestingLibrary';
 
 import {AlertEmbedStory} from './alertEmbedStory';

@@ -1,9 +1,6 @@
 import {screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
+import {getEmbedLinkHref, renderEmbed} from 'sentry-test/seerEmbedTestUtils';
 
-import {
-  getEmbedLinkHref,
-  renderEmbed,
-} from 'sentry/components/seer/markdown/embeds/components/resourceEmbedTestUtils';
 import {Flamegraph} from 'sentry/utils/profiling/flamegraph';
 import * as importProfileModule from 'sentry/utils/profiling/profile/importProfile';
 

@@ -25,12 +25,12 @@ import {toast} from '@sentry/scraps/toast';
 
 import {Duration} from 'sentry/components/duration';
 import {SeerMarkdown} from 'sentry/components/seer/markdown';
-import {ChartContent} from 'sentry/components/seer/markdown/embeds/components/chart';
 import {SeerEmbedBlock} from 'sentry/components/seer/markdown/embeds/components/seerEmbedBlock';
 import {ALL_SEER_EMBED_SCHEMAS} from 'sentry/components/seer/markdown/embeds/schemas';
 import {COLUMN_ALIGN_JUSTIFY} from 'sentry/components/tables/sortableHeaderCell';
 import {t, tn} from 'sentry/locale';
 import {useOrganization} from 'sentry/utils/useOrganization';
+import {ChartContent} from 'sentry/views/dashboards/seerEmbeds/chart';
 import {
   getInvestigationDetailQueryOptions,
   investigationExecutionDetailQueryOptions,

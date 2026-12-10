@@ -7,6 +7,7 @@ import {ProjectFixture} from 'sentry-fixture/project';
 import {SeerModelsFixture} from 'sentry-fixture/seerModels';
 import {UserFixture} from 'sentry-fixture/user';
 
+import 'sentry-test/seerEmbedTestUtils';
 import {makeTestQueryClient} from 'sentry-test/queryClient';
 import {
   act,

@@ -6,9 +6,9 @@ import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 
 import {getAutofixRunId} from 'sentry/components/events/autofix/autofixRunId';
 import type {ExplorerAutofixState} from 'sentry/components/events/autofix/useExplorerAutofix';
-import {getConversationHref} from 'sentry/components/seer/markdown/embeds/components/conversation/conversationLink';
 import {SEER_AGENTS_PROJECT_ID} from 'sentry/constants';
 import {t} from 'sentry/locale';
+import {getConversationHref} from 'sentry/utils/url/conversationPathnames';
 import {useIsSentryEmployee} from 'sentry/utils/useIsSentryEmployee';
 import {useOrganization} from 'sentry/utils/useOrganization';
 

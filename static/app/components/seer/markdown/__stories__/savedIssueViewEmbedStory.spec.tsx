@@ -1,5 +1,6 @@
 import {GroupSearchViewFixture} from 'sentry-fixture/groupSearchView';
 
+import 'sentry-test/seerEmbedTestUtils';
 import {render, screen, waitFor} from 'sentry-test/reactTestingLibrary';
 
 import {SavedIssueViewEmbedStory} from './savedIssueViewEmbedStory';

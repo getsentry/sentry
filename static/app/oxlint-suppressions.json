@@ -1041,24 +1041,6 @@
   "components/seer/markdown/__stories__/savedIssueViewEmbedStory.spec.tsx": {
     "@sentry/prefer-fake-timers": {"count": 1}
   },
-  "components/seer/markdown/embeds/components/alert/alert.spec.tsx": {
-    "@sentry/prefer-fake-timers": {"count": 4}
-  },
-  "components/seer/markdown/embeds/components/dashboard.spec.tsx": {
-    "@sentry/prefer-fake-timers": {"count": 1}
-  },
-  "components/seer/markdown/embeds/components/issuesQuery.spec.tsx": {
-    "@sentry/prefer-fake-timers": {"count": 2}
-  },
-  "components/seer/markdown/embeds/components/queryEmbed/queryEmbedTable.tsx": {
-    "@sentry/scraps/no-dom-coupling": {"count": 1}
-  },
-  "components/seer/markdown/embeds/components/savedIssueView.spec.tsx": {
-    "@sentry/prefer-fake-timers": {"count": 2}
-  },
-  "components/seer/markdown/embeds/components/traceWaterfall.spec.tsx": {
-    "@sentry/prefer-fake-timers": {"count": 2}
-  },
   "components/seer/projectDetails/autofixRepositoriesList.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },

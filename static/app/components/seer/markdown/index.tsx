@@ -17,9 +17,9 @@ import {
   type SeerEmbedBlockHostActions,
   SeerEmbedBlockHostActionsContext,
 } from './embeds/components/seerEmbedBlock';
+import {SeerEmbedRegistry} from './embeds/registry';
 import {type SeerEmbedScope, SeerEmbedScopeContext} from './embeds/renderTracking';
 import {STRUCTURED_SEER_EMBED_SCHEMAS} from './embeds/schemas';
-import {SeerEmbedRegistry} from './embeds';
 
 const ISSUE_SHORT_ID_PATTERN =
   /\b((?:[A-Z][A-Z0-9_]+|[0-9_]+[A-Z][A-Z0-9_]*)(?:-[A-Z0-9]+)*-[0-9A-HJKMNP-TV-Z]+)\b/;

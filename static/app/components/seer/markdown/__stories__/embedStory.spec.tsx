@@ -1,3 +1,4 @@
+import 'sentry-test/seerEmbedTestUtils';
 import {render, screen, within} from 'sentry-test/reactTestingLibrary';
 
 import {EmbedStory} from './embedStory';

@@ -4,7 +4,7 @@ import {createPortal} from 'react-dom';
 
 import {splitTags} from '@sentry/scraps/markdown';
 
-import {SeerEmbedRegistry} from './embeds';
+import {SeerEmbedRegistry} from './embeds/registry';
 
 /**
  * A Seer reply as text, with each embed tag replaced by what that embed

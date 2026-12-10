@@ -1,6 +1,7 @@
 import {QueryClientProvider} from '@tanstack/react-query';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 
+import 'sentry-test/seerEmbedTestUtils';
 import {makeTestQueryClient} from 'sentry-test/queryClient';
 import {
   render,
