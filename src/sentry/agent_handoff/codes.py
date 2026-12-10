@@ -40,7 +40,7 @@ class HandoffFlow(StrEnum):
 
 class AddFeatureProduct(StrEnum):
     TRACING = "tracing"
-    AGENT_MONITORING = "agent_monitoring"
+    AGENT_TRACING = "agent_tracing"
 
     @property
     def label(self) -> str:
@@ -50,7 +50,7 @@ class AddFeatureProduct(StrEnum):
 
 _ADD_FEATURE_PRODUCT_LABELS = {
     AddFeatureProduct.TRACING: "tracing",
-    AddFeatureProduct.AGENT_MONITORING: "AI agent monitoring",
+    AddFeatureProduct.AGENT_TRACING: "AI agent tracing",
 }
 
 

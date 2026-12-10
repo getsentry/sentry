@@ -310,7 +310,7 @@ class OrganizationAgentHandoffTest(APITestCase):
     def test_select_add_feature_flow(self) -> None:
         for product, label in (
             (AddFeatureProduct.TRACING, "tracing"),
-            (AddFeatureProduct.AGENT_MONITORING, "AI agent monitoring"),
+            (AddFeatureProduct.AGENT_TRACING, "AI agent tracing"),
         ):
             with (
                 self.subTest(product=product),

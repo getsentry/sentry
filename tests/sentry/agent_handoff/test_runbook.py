@@ -150,7 +150,7 @@ def test_onboarding_context_serializer_validates_run_without_issuing_code() -> N
     ("product", "label"),
     [
         (AddFeatureProduct.TRACING, "tracing"),
-        (AddFeatureProduct.AGENT_MONITORING, "AI agent monitoring"),
+        (AddFeatureProduct.AGENT_TRACING, "AI agent tracing"),
     ],
 )
 def test_add_feature_claim_renders_product_and_project(
