@@ -5,6 +5,7 @@ import {GroupFixture} from 'sentry-fixture/group';
 import {InboxItemFixture} from 'sentry-fixture/inboxItem';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {ProjectFixture} from 'sentry-fixture/project';
+import {UserFixture} from 'sentry-fixture/user';
 
 import {
   act,
@@ -169,6 +170,7 @@ describe('Inbox', () => {
   });
 
   beforeEach(() => {
+    localStorage.clear();
     jest.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1024);
     ProjectsStore.reset();
     MockApiClient.addMockResponse({
@@ -1176,14 +1178,14 @@ describe('Inbox', () => {
   });
 
   describe('filters', () => {
-    it('filters by team recipient and removes the filter', async () => {
+    it('remembers the team recipient across visits until the filter is removed', async () => {
       const filteredRequest = MockApiClient.addMockResponse({
         url: '/organizations/org-slug/inbox/',
         match: [MockApiClient.matchQuery({recipient: ['team']})],
         body: [notebookItem],
       });
 
-      const {router} = render(<Inbox />, {
+      const firstVisit = render(<Inbox />, {
         organization,
         initialRouterConfig: INBOX_ROUTER_CONFIG,
       });
@@ -1202,54 +1204,67 @@ describe('Inbox', () => {
         await screen.findByRole('link', {name: notebookItem.subject.title})
       ).toBeInTheDocument();
       expect(filteredRequest).toHaveBeenCalled();
-      expect(router.location.query).toEqual({recipient: 'team'});
+      expect(firstVisit.router.location.query).toEqual({recipient: 'team'});
       expect(
         screen.queryByRole('link', {name: /TypeError: Cannot read properties/})
       ).not.toBeInTheDocument();
 
+      firstVisit.unmount();
+      const {router, unmount} = render(<Inbox />, {
+        organization,
+        initialRouterConfig: INBOX_ROUTER_CONFIG,
+      });
+
       await userEvent.click(
-        screen.getByRole('button', {name: 'Remove Recipient filter'})
+        await screen.findByRole('button', {name: 'Remove Recipient filter'})
       );
 
       expect(
         await screen.findByRole('link', {name: /TypeError: Cannot read properties/})
       ).toBeInTheDocument();
       expect(router.location.query).toEqual({});
+
+      unmount();
+      render(<Inbox />, {organization, initialRouterConfig: INBOX_ROUTER_CONFIG});
+      expect(
+        await screen.findByRole('link', {name: issueItem.subject.title})
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', {name: 'Remove Recipient filter'})
+      ).not.toBeInTheDocument();
     });
 
-    it('filters by subject', async () => {
-      const filteredRequest = MockApiClient.addMockResponse({
-        url: '/organizations/org-slug/inbox/',
-        match: [MockApiClient.matchQuery({subject_type: ['notebook']})],
-        body: [notebookItem, readNotebookItem],
-      });
+    it('keeps the saved subject filter when opening a link with different filters', async () => {
+      localStorage.setItem(
+        `universal-inbox-filters:${organization.id}:${UserFixture().id}`,
+        JSON.stringify('?subjectType=notebook')
+      );
 
       const {router} = render(<Inbox />, {
         organization,
-        initialRouterConfig: INBOX_ROUTER_CONFIG,
+        initialRouterConfig: {
+          ...INBOX_ROUTER_CONFIG,
+          location: {pathname: inboxPath, query: {recipient: 'user'}},
+        },
       });
 
       expect(
-        await screen.findByRole('link', {name: /TypeError: Cannot read properties/})
-      ).toBeInTheDocument();
-
-      await userEvent.click(screen.getByRole('button', {name: 'Filter'}));
-      await userEvent.hover(screen.getByRole('menuitem', {name: 'Subject'}));
-      await userEvent.click(
-        await screen.findByRole('menuitemradio', {name: 'Investigation'})
-      );
-
-      await waitFor(() => expect(filteredRequest).toHaveBeenCalled());
-      expect(
-        await screen.findByRole('link', {name: /Checkout latency regression/})
+        await screen.findByRole('button', {name: 'Remove Recipient filter'})
       ).toBeInTheDocument();
       expect(
-        screen.queryByRole('link', {name: /TypeError: Cannot read properties/})
+        screen.queryByRole('button', {name: 'Remove Subject filter'})
       ).not.toBeInTheDocument();
-      expect(router.location.query).toEqual({subjectType: 'notebook'});
+
+      router.navigate(`${inboxPath}?referrer=sidebar#activity`);
       expect(
-        screen.getByRole('button', {name: 'Remove Subject filter'})
+        await screen.findByRole('button', {name: 'Remove Subject filter'})
       ).toBeInTheDocument();
+      expect(router.location.query).toEqual({
+        subjectType: 'notebook',
+        referrer: 'sidebar',
+      });
+      expect(router.location.hash).toBe('#activity');
+      expect(router.historyAction).toBe('REPLACE');
     });
 
     it('selects and removes notification types as groups', async () => {
