@@ -1638,12 +1638,14 @@ class TestSeerAgentOperatorCodeMode(TestCase):
             prompt="hi",
             category_key="slack_thread",
             category_value="thread-123",
+            enable_turn_queue=True,
         )
 
         mock_client_cls.assert_called_once()
         assert mock_client_cls.call_args.kwargs["enable_code_mode_tools"] == "only"
         assert mock_client_cls.call_args.kwargs["enable_investigation_tools"] is True
         mock_client.latest_run.assert_called_once_with(only_current_user=False)
+        assert mock_client.start_run.call_args.kwargs["enable_turn_queue"] is True
 
     @patch("sentry.seer.entrypoints.operator.SeerAgentClient")
     def test_non_slack_category_does_not_use_code_mode(self, mock_client_cls: MagicMock) -> None:
