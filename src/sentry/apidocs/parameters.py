@@ -1123,7 +1123,8 @@ number returned may be less than the actual values sent to Sentry""",
         location="query",
         required=False,
         type=str,
-        description="Whether to throw an error when aggregates are passed in the query or groupBy",
+        deprecated=True,
+        description="The API ignores this parameter.",
         enum=["0", "1"],
     )
     EXCLUDE_OTHER = OpenApiParameter(

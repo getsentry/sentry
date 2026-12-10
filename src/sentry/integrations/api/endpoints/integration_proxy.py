@@ -28,6 +28,7 @@ from sentry.integrations.utils.metrics import IntegrationProxyEvent, Integration
 from sentry.metrics.base import Tags
 from sentry.shared_integrations.client.proxy import IntegrationProxyClient
 from sentry.shared_integrations.exceptions import (
+    ApiError,
     ApiForbiddenError,
     ApiHostError,
     ApiInvalidRequestError,
@@ -42,6 +43,7 @@ from sentry.silo.util import (
     PROXY_KEYID_HEADER,
     PROXY_OI_HEADER,
     PROXY_PATH,
+    PROXY_PROVIDER_STATUS_HEADER,
     PROXY_SIGNATURE_HEADER,
     PROXY_TIMEOUT_HEADER,
     ProxyErrorType,
@@ -81,7 +83,28 @@ class IntegrationProxyFailureMetricType(StrEnum):
     UNAUTHORIZED_ERROR = "unauthorized_error"
     RATE_LIMITED_ERROR = "rate_limited_error"
     FORBIDDEN_ERROR = "forbidden_error"
+    AUTHORIZATION_ERROR = "authorization_error"
     UNKNOWN_ERROR = "unknown_error"
+
+
+AUTHORIZATION_ERROR_CODES = frozenset({404, 405, 422})
+"""
+Statuses that a provider answers the proxy's authorization request with when the integration's
+owner has to fix it: the app was uninstalled (404), the host isn't the provider's API (405), or
+the tenant no longer exists (422). A 5xx is left to fail, since it's the provider's outage.
+"""
+
+
+def _is_authorization_error(exc: Exception) -> bool:
+    """
+    The proxied request is sent with raw_response, so the provider's error statuses for it come
+    back as a response, not an exception. An ApiError with a status, or a response the parser
+    rejected, comes from a request the client made to authorize it, such as minting a GitHub
+    App installation token. An HTML response is a login page in front of the provider.
+    """
+    if isinstance(exc, ApiError):
+        return exc.code in AUTHORIZATION_ERROR_CODES
+    return isinstance(exc, ValueError) and "not a valid response type" in str(exc).lower()
 
 
 class IntegrationProxyRequestValidationContext(TypedDict):
@@ -406,7 +429,9 @@ class InternalIntegrationProxyEndpoint(Endpoint):
                         },
                     )
                     self._add_failure_metric(IntegrationProxyFailureMetricType.STREAM_INTERRUPTED)
-                    return
+                    # Re-raise so the server aborts the response. Ending it cleanly would hand the
+                    # caller a truncated body that looks complete.
+                    raise
 
         return StreamingHttpResponse(
             iter_response(resp),
@@ -484,6 +509,11 @@ class InternalIntegrationProxyEndpoint(Endpoint):
             except ApiInvalidRequestError as error:
                 lifecycle.record_halt(error)
                 raise
+            except Exception as error:
+                # The integration's owner has to fix these, e.g. by reinstalling the app.
+                if _is_authorization_error(error):
+                    lifecycle.record_halt(error)
+                raise
 
         self._add_metric(
             metric_name=IntegrationProxySuccessMetricType.COMPLETE_RESPONSE_CODE,
@@ -537,6 +567,22 @@ class InternalIntegrationProxyEndpoint(Endpoint):
             logger.info("hybrid_cloud.integration_proxy.forbidden_error", extra=self.log_extra)
             self._add_failure_metric(IntegrationProxyFailureMetricType.FORBIDDEN_ERROR)
             return self.respond(status=exc.code)
+        elif _is_authorization_error(exc):
+            logger.info(
+                "hybrid_cloud.integration_proxy.authorization_error",
+                extra={
+                    **self.log_extra,
+                    "exception_class": type(exc).__name__,
+                    "provider_status": getattr(exc, "code", None),
+                },
+            )
+            self._add_failure_metric(IntegrationProxyFailureMetricType.AUTHORIZATION_ERROR)
+            # Without the header, the cell sees a 500 for the request it made and records a
+            # failure, even though the integration's owner has to fix it.
+            headers = {PROXY_ERROR_HEADER: ProxyErrorType.AUTHORIZATION_FAILED.value}
+            if isinstance(exc, ApiError) and exc.code is not None:
+                headers[PROXY_PROVIDER_STATUS_HEADER] = str(exc.code)
+            return self.respond(status=502, headers=headers)
 
         logger.warning(
             "hybrid_cloud.integration_proxy.unknown_error",

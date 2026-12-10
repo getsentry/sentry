@@ -19,7 +19,7 @@ import type {OrganizationSummary, Team} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {replaceRouterParams} from 'sentry/utils/replaceRouterParams';
-import {makeProjectsPathname} from 'sentry/views/projects/pathname';
+import {makeProjectsPathname} from 'sentry/utils/url/projectPathnames';
 
 import {LoadingIndicator} from './loadingIndicator';
 

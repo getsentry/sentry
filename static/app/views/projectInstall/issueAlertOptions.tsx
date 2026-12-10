@@ -6,13 +6,13 @@ import {RadioGroup} from 'sentry/components/forms/controls/radioGroup';
 import {t, tct} from 'sentry/locale';
 import type {IssueAlertRule} from 'sentry/types/alerts';
 import {IssueAlertActionType, IssueAlertConditionType} from 'sentry/types/alerts';
+import {type IssueAlertNotificationProps} from 'sentry/utils/integrations/messagingIntegrationTypes';
 import {
   INTERVAL_CHOICES,
   Interval,
 } from 'sentry/views/automations/components/actionFilters/constants';
 
 import {IssueAlertNotificationOptions} from './issueAlertNotificationOptions';
-import {type IssueAlertNotificationProps} from './messagingIntegrationTypes';
 
 enum MetricValues {
   ERRORS = 0,

@@ -5,11 +5,11 @@ import type {Location} from 'history';
 import type {Client} from 'sentry/api';
 import type {Level, Measurement} from 'sentry/types/event';
 import type {Organization} from 'sentry/types/organization';
+import type {HydratedReplayRecord} from 'sentry/types/replay';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import * as qs from 'sentry/utils/url/qs';
 import type {OurLogsResponseItem} from 'sentry/views/explore/logs/types';
 import type {ReplayTrace} from 'sentry/views/explore/replays/detail/trace/useReplayTraces';
-import type {HydratedReplayRecord} from 'sentry/views/explore/replays/types';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 import {
   getServerRenderingType,
   getStaticPart,

@@ -7,11 +7,15 @@ from django.utils import timezone
 from sentry.incidents.grouptype import MetricIssue
 from sentry.incidents.utils.types import DATA_SOURCE_SNUBA_QUERY_SUBSCRIPTION
 from sentry.integrations.slack.work_objects.investigations import (
+    DETAIL_CHART_SIZE,
     RUN_STATUSES,
     STATUS_COLORS,
+    _anomaly_chart,
+    build_alert_details,
     build_investigation_details,
     build_investigation_entity,
     get_breached_metric_query,
+    get_investigation_chart,
     get_notebook,
     get_status,
 )
@@ -26,6 +30,7 @@ from sentry.snuba.subscriptions import create_snuba_query, create_snuba_subscrip
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.silo import cell_silo_test
+from sentry.utils.snuba import SnubaTSResult
 
 CHART_URL = "https://charts.example.com/breach.png"
 
@@ -214,7 +219,7 @@ class BuildInvestigationEntityTest(TestCase):
         assert entity["url"] == self.notebook.get_absolute_url()
         assert entity["is_refreshable"] is False
 
-    def test_next_step_is_the_live_primary_of_the_latest_run(self) -> None:
+    def test_unfurl_shows_the_live_primary_next_step_of_the_latest_run(self) -> None:
         self.start_run(status="succeeded")
         old_binding = self.notebook.notebookworkflowrun_set.get()
         self.start_run(status="succeeded")
@@ -233,12 +238,16 @@ class BuildInvestigationEntityTest(TestCase):
             state=NotebookActionRequestState.SUPERSEDED,
             title="Superseded",
         )
-        assert "next_step" not in self.payload()["display_order"]
+        url = self.notebook.get_absolute_url()
+        assert "next_step" not in self.build(url)["entity_payload"]["display_order"]
 
         self.create_notebook_action_request(
             self.notebook, workflow_run=binding, key="current", primary=True, title="Roll back"
         )
-        custom = {field["key"]: field for field in self.payload()["custom_fields"]}
+        assert "next_step" not in self.payload()["display_order"]
+        custom = {
+            field["key"]: field for field in self.build(url)["entity_payload"]["custom_fields"]
+        }
         assert custom["next_step"]["value"] == "Roll back"
 
     def test_participants_are_the_people_seer_found_in_the_latest_run(self) -> None:
@@ -300,6 +309,93 @@ class BuildInvestigationEntityTest(TestCase):
         run.update(date_updated=later)
 
         assert self.payload()["attributes"]["metadata_last_modified"] == int(later.timestamp())
+
+    @patch(
+        "sentry.integrations.slack.work_objects.investigations.charts.is_enabled", return_value=True
+    )
+    @patch(
+        "sentry.integrations.slack.work_objects.investigations.charts.generate_chart",
+        return_value=CHART_URL,
+    )
+    @patch("sentry.integrations.slack.work_objects.investigations.Spans.run_timeseries_query")
+    def test_detector_highlight_uses_one_cached_chart(
+        self, get: MagicMock, render: MagicMock, enabled: MagicMock
+    ) -> None:
+        end = timezone.now().replace(second=0, microsecond=0)
+        start = end - timedelta(hours=1)
+        environment = self.create_environment(name="production")
+        self.notebook.evidence_project_links.create(project=self.project)
+        self.notebook.update(
+            source={
+                "highlightQuery": {
+                    "projectId": str(self.project.id),
+                    "title": "Failed requests",
+                    "start": start.isoformat(),
+                    "end": end.isoformat(),
+                    "snubaQuery": {
+                        "dataset": Dataset.EventsAnalyticsPlatform.value,
+                        "query": "is_transaction:true",
+                        "aggregate": "count()",
+                        "timeWindow": 60,
+                        "environment": "production",
+                    },
+                }
+            }
+        )
+        get.return_value = SnubaTSResult(
+            {"data": [{"time": start.timestamp(), "count()": 0}]}, start, end, 60
+        )
+        for _ in range(2):
+            chart = next(
+                field for field in self.payload()["custom_fields"] if field["key"] == "chart"
+            )
+            assert chart["image_url"] == CHART_URL
+            assert chart["alt_text"] == "Failed requests"
+        get.assert_called_once()
+        params = get.call_args.kwargs["params"]
+        assert params.project_ids == [self.project.id]
+        assert params.environments == [environment]
+        assert params.date_range == end - start
+        assert render.call_args.args[1]["stats"]["data"][0] == (start.timestamp(), [{"count": 0}])
+        get.return_value = SnubaTSResult(
+            {"data": [{"time": start.timestamp(), "count()": None}]}, start, end, 60
+        )
+        assert get_investigation_chart(self.notebook, size=DETAIL_CHART_SIZE) is None
+        render.assert_called_once()
+
+    @patch(
+        "sentry.integrations.slack.work_objects.investigations.charts.generate_chart",
+        return_value=CHART_URL,
+    )
+    @patch("sentry.snuba.errors.bulk_snuba_queries")
+    def test_error_chart_only_queries_the_notebooks_evidence_project(
+        self, fetch: MagicMock, render: MagicMock
+    ) -> None:
+        end = timezone.now().replace(second=0, microsecond=0)
+        start = end - timedelta(hours=1)
+        query = {
+            "title": "Affected users",
+            "projectId": str(self.project.id),
+            "start": start.isoformat(),
+            "end": end.isoformat(),
+            "snubaQuery": {
+                "dataset": Dataset.Events.value,
+                "aggregate": "count_unique(user)",
+                "query": "issue.id:42",
+                "timeWindow": 60,
+                "environment": "",
+            },
+        }
+        assert _anomaly_chart(self.notebook, query, DETAIL_CHART_SIZE) is None
+        fetch.assert_not_called()
+
+        self.notebook.evidence_project_links.create(project=self.project)
+        fetch.return_value = [
+            {"data": [{"events.time": start.isoformat(), "count_unique_user": 3}], "meta": []}
+        ]
+        assert _anomaly_chart(self.notebook, query, DETAIL_CHART_SIZE) == CHART_URL
+        fetch.assert_called_once()
+        assert render.call_args.args[1]["stats"]["data"][0] == (start.timestamp(), [{"count": 3}])
 
     @patch("sentry.integrations.slack.work_objects.investigations.charts.is_enabled")
     @patch(
@@ -598,6 +694,129 @@ class BuildInvestigationDetailsTest(TestCase):
             )
             == "count() ≥ 80"
         )
+
+
+@cell_silo_test
+@with_feature("organizations:investigations")
+class BuildAlertDetailsTest(TestCase):
+    def setUp(self) -> None:
+        self.organization.flags.allow_joinleave = True
+        self.organization.save()
+        self.integration = self.create_slack_integration(self.organization, user=self.user)
+        self.notebook = self.create_notebook(
+            organization=self.organization,
+            created_by=self.user,
+            title="Checkout latency spike",
+            summary="A deploy slowed checkout.",
+            summary_description="Latency rose 4x right after release 1.2.",
+        )
+
+    def payload(self) -> dict[str, Any]:
+        return build_alert_details(notebook=self.notebook, integration=self.integration).to_dict()[
+            "entity_payload"
+        ]
+
+    def test_details(self) -> None:
+        run = self.create_workflow_run(
+            organization=self.organization, user=self.user, status="succeeded"
+        )
+        binding = self.create_notebook_workflow_run(self.notebook, run)
+        self.create_notebook_action_request(
+            self.notebook,
+            workflow_run=binding,
+            key="add-index",
+            title="Add an index",
+            rationale="The query scans the table.",
+        )
+        self.create_notebook_action_request(
+            self.notebook,
+            workflow_run=binding,
+            key="roll-back",
+            primary=True,
+            title="Roll back release 1.2",
+            rationale="It's the only change in the window.",
+        )
+        self.create_notebook_action_request(
+            self.notebook,
+            workflow_run=binding,
+            key="withdrawn",
+            title="Restart the database",
+            state=NotebookActionRequestState.WITHDRAWN,
+        )
+        tag_participants(self, run, [{"name": "Helly R.", "email": self.user.email}])
+
+        details = build_alert_details(
+            notebook=self.notebook, integration=self.integration
+        ).to_dict()
+
+        assert details["external_ref"] == {
+            "id": f"{self.organization.id}:{self.notebook.id}",
+            "type": "investigation",
+        }
+        payload = details["entity_payload"]
+        assert payload["attributes"]["title"] == {"text": "Checkout latency spike"}
+        assert payload["fields"] == {}
+        custom = {field["key"]: field for field in payload["custom_fields"]}
+        assert (custom["summary"]["label"], custom["summary"]["value"]) == (
+            "Summary",
+            "Latency rose 4x right after release 1.2.",
+        )
+        assert (custom["next_steps"]["label"], custom["next_steps"]["value"]) == (
+            "Next steps",
+            "• Roll back release 1.2\n• Add an index",
+        )
+        assert custom["participants"]["value"] == [
+            {"type": "slack#/types/user", "user": {"user_id": "UXXXXXXX1"}}
+        ]
+        assert payload["display_order"] == ["summary", "next_steps", "participants"]
+
+    def test_only_the_latest_next_steps_show(self) -> None:
+        run = self.create_workflow_run(
+            organization=self.organization, user=self.user, status="succeeded"
+        )
+        binding = self.create_notebook_workflow_run(self.notebook, run)
+        self.create_notebook_action_request(
+            self.notebook, workflow_run=binding, key="old", title="Old advice"
+        )
+        self.create_notebook_action_request(
+            self.notebook,
+            workflow_run=binding,
+            producer_revision=1,
+            key="new",
+            title="New advice",
+        )
+
+        custom = {field["key"]: field for field in self.payload()["custom_fields"]}
+
+        assert custom["next_steps"]["value"] == "• New advice"
+
+    def test_draft(self) -> None:
+        self.notebook.update(summary_description=None)
+
+        payload = self.payload()
+
+        (summary,) = payload["custom_fields"]
+        assert summary["value"] == "A deploy slowed checkout."
+        assert payload["display_order"] == ["summary"]
+
+    @patch("sentry.integrations.slack.work_objects.investigations.charts.is_enabled")
+    @patch(
+        "sentry.integrations.slack.work_objects.investigations.build_metric_alert_chart",
+        return_value=CHART_URL,
+    )
+    def test_breached_metric_chart(self, mock_chart: MagicMock, mock_enabled: MagicMock) -> None:
+        mock_enabled.return_value = True
+        self.notebook, _ = create_breached_metric_notebook(self)
+
+        payload = self.payload()
+
+        custom = {field["key"]: field for field in payload["custom_fields"]}
+        assert (custom["chart"]["label"], custom["chart"]["image_url"]) == (
+            "Checkout errors",
+            CHART_URL,
+        )
+        assert payload["display_order"] == ["summary", "chart"]
+        assert mock_chart.call_args.kwargs["size"] == {"width": 1200, "height": 400}
 
 
 @cell_silo_test

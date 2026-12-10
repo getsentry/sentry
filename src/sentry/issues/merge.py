@@ -11,6 +11,7 @@ from sentry import eventstream
 from sentry.api.helpers.creator import CreatorReference
 from sentry.apidocs.descriptions import ApiDescription
 from sentry.issues.grouptype import GroupCategory
+from sentry.issues.merge_logging import log_operation
 from sentry.issues.merge_tracking import record_merge_request
 from sentry.models.activity import Activity
 from sentry.models.group import Group, GroupStatus
@@ -68,6 +69,7 @@ def handle_merge(
         )
 
     if operation is not None:
+        log_operation(operation, "issue_merge.operation_created")
         run_merge_operation.delay(primary_group.project_id, operation.id)
     else:
         start_merge_groups.delay(

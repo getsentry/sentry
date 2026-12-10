@@ -1,6 +1,6 @@
+import type {ReplayRecord} from 'sentry/types/replay';
 import {safeURL} from 'sentry/utils/url/safeURL';
 import {stripURLOrigin} from 'sentry/utils/url/stripURLOrigin';
-import type {ReplayRecord} from 'sentry/views/explore/replays/types';
 
 import type {BreadcrumbFrame, NavigationFrame, SpanFrame} from './types';
 import {isSpanFrame} from './types';

@@ -458,6 +458,11 @@ describe('MetricsTabContent', () => {
       },
     });
 
+    expect(
+      await within(screen.getAllByTestId('metric-toolbar')[1]!).findByRole('button', {
+        name: 'bar',
+      })
+    ).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', {name: 'Save as'}));
     expect(screen.getByRole('menuitemradio', {name: 'New Query'})).not.toHaveAttribute(
       'aria-disabled',
@@ -472,14 +477,9 @@ describe('MetricsTabContent', () => {
       'true'
     );
     await userEvent.click(screen.getByRole('menuitemradio', {name: 'New Query'}));
-    await waitFor(() =>
-      expect(screen.getByPlaceholderText('Enter a name for your new query')).toBeVisible()
-    );
     expect(
-      await within(screen.getAllByTestId('metric-toolbar')[1]!).findByRole('button', {
-        name: 'bar',
-      })
-    ).toBeInTheDocument();
+      await screen.findByPlaceholderText('Enter a name for your new query')
+    ).toBeVisible();
   });
 
   it.each(['Add Metric', 'Add Equation'])(

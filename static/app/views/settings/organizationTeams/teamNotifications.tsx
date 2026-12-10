@@ -261,7 +261,7 @@ const NotDisabledText = styled('div')`
 const NotDisabledSubText = styled('div')`
   color: ${p => p.theme.tokens.content.secondary};
   font-size: ${p => p.theme.font.size.sm};
-  line-height: 1.4;
+  line-height: ${p => p.theme.font.lineHeight.comfortable};
   margin-top: ${p => p.theme.space.md};
 `;
 const StyledFormField = styled(TextField)`

@@ -8,7 +8,7 @@ export const SidebarSection = styled('section')`
   margin-bottom: ${p => p.theme.space.xl};
 
   ${SectionHeading} {
-    line-height: 1;
+    line-height: ${p => p.theme.font.lineHeight.compressed};
   }
 `;
 

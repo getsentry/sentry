@@ -5,7 +5,7 @@ import logging
 from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Any, NotRequired, TypedDict
 
-import orjson
+import meteorjson as orjson
 
 from sentry.constants import ObjectStatus
 from sentry.integrations.services.integration.service import integration_service

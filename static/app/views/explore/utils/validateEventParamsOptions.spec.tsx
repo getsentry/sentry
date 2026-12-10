@@ -1,8 +1,8 @@
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {PageFiltersFixture} from 'sentry-fixture/pageFilters';
 
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {parseQueryKey} from 'sentry/utils/api/apiQueryKey';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 
 import {validateEventParamsOptions} from './validateEventParamsOptions';
 
