@@ -158,7 +158,9 @@ class ProcessMentionForSlackTest(TestCase):
         self._run_task()
 
         on_page_context = mock_operator.trigger_agent.call_args[1]["on_page_context"]
-        assert '{"integrationId": 123, "channelId": "C1234567890"}' in on_page_context
+        assert "This conversation is in Slack channel C1234567890 of Slack integration 123." in (
+            on_page_context
+        )
 
     @patch("sentry.integrations.utils.metrics.EventLifecycle.record_event")
     @patch("sentry.seer.entrypoints.slack.tasks.SeerAgentOperator")
