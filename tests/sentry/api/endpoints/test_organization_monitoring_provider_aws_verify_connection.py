@@ -129,6 +129,17 @@ class OrganizationMonitoringProviderAwsVerifyConnectionTest(APITestCase):
         self.verify.side_effect = IntegrationConfigurationError("missing workload identity")
         assert "not configured" in self._verify_role(status_code=404)["detail"]
 
+    def test_result_that_cannot_be_saved_returns_503(self) -> None:
+        self._install()
+        with patch.object(
+            integration_service,
+            "update_organization_integration",
+            side_effect=RuntimeError("private diagnostic"),
+        ):
+            response = self._verify_role(status_code=503)
+        # No receipt and no internal error text.
+        assert response == {"detail": "Could not save the AWS verification result. Try again."}
+
     def test_records_result_on_the_installed_integration(self) -> None:
         self._install()
         self._verify_role()
