@@ -259,33 +259,22 @@ class TestSeerAgentClient(TestCase):
 
     @patch("sentry.seer.agent.client.has_seer_access_with_detail")
     @patch("sentry.receivers.outbox.cell.make_agent_chat_request")
-    @with_feature(["organizations:seer-automations", "organizations:service-accounts"])
-    def test_start_run_enables_automation_tools(
+    def test_start_run_gates_automation_tools(
         self, mock_post: MagicMock, mock_access: MagicMock
     ) -> None:
         mock_access.return_value = (True, None)
         mock_post.return_value = self._mock_run_response()
 
-        client = SeerAgentClient(self.organization, self.user, enable_automation_tools=True)
-        client.start_run("Test query")
+        for flags, expected in (
+            (["organizations:seer-automations", "organizations:service-accounts"], True),
+            (["organizations:seer-automations"], False),
+        ):
+            with self.feature(flags):
+                client = SeerAgentClient(self.organization, self.user, enable_automation_tools=True)
+                client.start_run("Test query")
 
-        body = mock_post.call_args[0][0]
-        assert body["agent_run_options"]["enable_automation_tools"] is True
-
-    @patch("sentry.seer.agent.client.has_seer_access_with_detail")
-    @patch("sentry.receivers.outbox.cell.make_agent_chat_request")
-    @with_feature("organizations:seer-automations")
-    def test_start_run_withholds_automation_tools_without_service_accounts(
-        self, mock_post: MagicMock, mock_access: MagicMock
-    ) -> None:
-        mock_access.return_value = (True, None)
-        mock_post.return_value = self._mock_run_response()
-
-        client = SeerAgentClient(self.organization, self.user, enable_automation_tools=True)
-        client.start_run("Test query")
-
-        body = mock_post.call_args[0][0]
-        assert body["agent_run_options"]["enable_automation_tools"] is False
+            body = mock_post.call_args[0][0]
+            assert body["agent_run_options"]["enable_automation_tools"] is expected
 
     @patch("sentry.seer.agent.client.has_seer_access_with_detail")
     @patch("sentry.receivers.outbox.cell.make_agent_chat_request")
