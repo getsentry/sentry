@@ -141,19 +141,6 @@ def _resolve_organization_from_preference(
     return None
 
 
-def _get_thread_messages(
-    *, integration: RpcIntegration, channel_id: str, thread_ts: str
-) -> list[dict[str, Any]]:
-    if not channel_id or not thread_ts:
-        return []
-    return get_thread_history(
-        integration_id=integration.id,
-        channel_id=channel_id,
-        thread_ts=thread_ts,
-        scopes=integration.metadata.get("scopes"),
-    )
-
-
 def _resolve_organization_from_work_object(
     *,
     message: Mapping[str, Any],
@@ -265,8 +252,15 @@ def resolve_seer_organization(
         )
 
     # If multiple organization are available, we follow a staged resolution approach:
-    thread_messages = _get_thread_messages(
-        integration=integration, channel_id=channel_id, thread_ts=thread_ts
+    thread_messages = (
+        get_thread_history(
+            integration_id=integration.id,
+            channel_id=channel_id,
+            thread_ts=thread_ts,
+            scopes=integration.metadata.get("scopes"),
+        )
+        if channel_id and thread_ts
+        else []
     )
 
     # 1. Replies under a Work Object, like an investigation alert, use the object's organization
