@@ -61,7 +61,7 @@ export default function GroupCheckIns() {
   const nextDisabled = links?.next?.results === false;
   const pageCount = checkIns.length;
 
-  const hasMultiEnv = uniq(checkIns.map(checkIn => checkIn.environment)).length > 0;
+  const hasMultiEnv = uniq(checkIns.map(checkIn => checkIn.environment)).length > 1;
 
   return (
     <EventListTable

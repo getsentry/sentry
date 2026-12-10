@@ -83,6 +83,29 @@ describe('GroupCheckIns', () => {
 
     expect(screen.getByText(statusToText[check.status])).toBeInTheDocument();
     expect(screen.getByText('9 seconds')).toBeInTheDocument();
-    expect(screen.getByText(check.environment)).toBeInTheDocument();
+    expect(screen.queryByText('Environment')).not.toBeInTheDocument();
+    expect(screen.queryByText(check.environment)).not.toBeInTheDocument();
+  });
+
+  it('renders the environment column when check-ins span multiple environments', async () => {
+    MockApiClient.addMockResponse({
+      url: `/projects/${organization.slug}/${project.slug}/monitors/${monitorId}/checkins/`,
+      body: [
+        CheckInFixture({id: 'production-check', environment: 'production'}),
+        CheckInFixture({id: 'staging-check', environment: 'staging'}),
+      ],
+    });
+
+    render(
+      <GroupIdProvider groupId={group.id}>
+        <GroupCheckIns />
+      </GroupIdProvider>,
+      {organization, initialRouterConfig}
+    );
+
+    expect(await screen.findByText('Showing 1-2 matching check-ins')).toBeInTheDocument();
+    expect(screen.getByText('Environment')).toBeInTheDocument();
+    expect(screen.getByText('production')).toBeInTheDocument();
+    expect(screen.getByText('staging')).toBeInTheDocument();
   });
 });
