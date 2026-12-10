@@ -20,7 +20,6 @@ def hands_off_to_coding_agent(agent_run: SeerAgentRun) -> bool:
 
 
 def single_run_had_coding(agent_run: SeerAgentRun | None) -> bool:
-    # Runs started before the key was recorded count as coding.
     if agent_run is None:
         return True
     return bool((agent_run.extras or {}).get(SINGLE_RUN_ENABLE_CODING_KEY, True))
