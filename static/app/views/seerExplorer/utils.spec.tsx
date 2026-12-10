@@ -64,11 +64,17 @@ describe('parseRunIdParam', () => {
     expect(parseRunIdParam(uuid)).toBe(uuid);
   });
 
-  it('rejects values that are neither numeric nor a UUID', () => {
+  it('accepts a harness conversation ID as a string', () => {
+    expect(parseRunIdParam('conv_4fT9kQ2xLmP8rZ1a')).toBe('conv_4fT9kQ2xLmP8rZ1a');
+  });
+
+  it('rejects values that are not a run or conversation ID', () => {
     expect(parseRunIdParam('../../foo')).toBeNull();
     expect(parseRunIdParam('not-a-uuid')).toBeNull();
     expect(parseRunIdParam('')).toBeNull();
     expect(parseRunIdParam('12.5')).toBeNull();
+    expect(parseRunIdParam('conv_')).toBeNull();
+    expect(parseRunIdParam('conv_../../foo')).toBeNull();
   });
 });
 
