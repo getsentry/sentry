@@ -1034,8 +1034,10 @@ describe('MetricSelector', () => {
         );
         await userEvent.type(search, name);
 
-        const invalidOption = await screen.findByRole('option', {name});
-        expect(invalidOption).toHaveTextContent(`Invalid metric name "${name}"`);
+        const invalidOption = await screen.findByRole('option', {
+          name: 'Invalid metric name: use only letters, numbers, _ and .',
+        });
+        expect(invalidOption).not.toHaveTextContent(name);
         expect(invalidOption).toHaveAttribute('aria-disabled', 'true');
         expect(screen.queryByText(/Use freeform metric/)).not.toBeInTheDocument();
 

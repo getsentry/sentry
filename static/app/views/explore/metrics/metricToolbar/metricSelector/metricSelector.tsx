@@ -46,8 +46,7 @@ import {
   FreeformOptionLabel,
   FreeformTypeDescription,
   getFreeformName,
-  INVALID_FREEFORM_METRIC_NAME_REASON,
-  InvalidFreeformOptionLabel,
+  INVALID_FREEFORM_METRIC_NAME_MESSAGE,
   isValidFreeformMetricName,
 } from 'sentry/views/explore/components/freeform';
 import {useMetricOptions} from 'sentry/views/explore/hooks/useMetricOptions';
@@ -570,20 +569,9 @@ export function MetricSelector({
           kind: 'freeform',
           metricName: freeformName,
           isInvalid: true,
-          label: (
-            <InvalidFreeformOptionLabel>
-              {tct('Invalid metric name [name]', {
-                name: <FreeformName name={freeformName} />,
-              })}
-            </InvalidFreeformOptionLabel>
-          ),
-          textValue: freeformName,
+          label: INVALID_FREEFORM_METRIC_NAME_MESSAGE,
+          textValue: INVALID_FREEFORM_METRIC_NAME_MESSAGE,
           value: FREEFORM_OPTION_VALUE,
-          trailingItems: () => (
-            <FreeformTypeDescription>
-              {t('Use only letters, numbers, _ and .')}
-            </FreeformTypeDescription>
-          ),
         },
         ...options,
       ];
@@ -634,9 +622,6 @@ export function MetricSelector({
   // Some freeform metric types are invalid, e.g., heatmaps don't support counters
   const getOptionDisabledReason = useCallback(
     (option: MetricSelectorItem): string | undefined => {
-      if (option.kind === 'freeform' && option.isInvalid) {
-        return INVALID_FREEFORM_METRIC_NAME_REASON;
-      }
       if (!getDisabledOptionReason) {
         return undefined;
       }
@@ -672,11 +657,15 @@ export function MetricSelector({
   const disabledOptionKeys = useMemo(() => {
     return new Set(
       displayedOptions
-        .filter(option =>
-          option.kind === 'field'
-            ? Boolean(fieldOption?.disabledReason)
-            : Boolean(getOptionDisabledReason(option))
-        )
+        .filter(option => {
+          if (option.kind === 'field') {
+            return Boolean(fieldOption?.disabledReason);
+          }
+          if (option.kind === 'freeform' && option.isInvalid) {
+            return true;
+          }
+          return Boolean(getOptionDisabledReason(option));
+        })
         .map(option => option.value)
     );
   }, [displayedOptions, fieldOption?.disabledReason, getOptionDisabledReason]);
