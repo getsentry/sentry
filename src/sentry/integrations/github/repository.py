@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Mapping, MutableMapping, Sequence
 from typing import TYPE_CHECKING, Any
+from urllib.parse import urlparse
 
 from sentry import options
 from sentry.constants import ObjectStatus
@@ -24,6 +25,21 @@ if TYPE_CHECKING:
 WEBHOOK_EVENTS = ["push", "pull_request"]
 MAX_COMPARE_COMMITS_OPTION_KEY = "github-app.fetch-commits.max-compare-commits"
 logger = logging.getLogger(__name__)
+
+
+def _is_commit_diff_unavailable(exc: ApiError, sha: str) -> bool:
+    """Whether GitHub failed to give us this one commit's details.
+
+    Only a plain ApiError counts: its subclasses are host, timeout, proxy, auth and rate
+    limit failures, which say the integration can't be reached rather than this commit.
+    The URL check keeps out failures of other requests made along the way, such as
+    minting the installation token.
+    """
+    if type(exc) is not ApiError or exc.code is None:
+        return False
+    if exc.code not in (404, 422) and exc.code < 500:
+        return False
+    return bool(exc.url) and urlparse(exc.url).path.endswith(f"/commits/{sha}")
 
 
 class GitHubRepositoryProvider(IntegrationRepositoryProvider["GitHubIntegration"]):
@@ -99,7 +115,7 @@ class GitHubRepositoryProvider(IntegrationRepositoryProvider["GitHubIntegration"
 
         try:
             commits = client.get_last_commits(name, end_sha, per_page=20)
-            return self._format_commits(client, name, commits)
+            return self._format_commits(client, repo, commits)
         except Exception as e:
             installation.raise_error(e)
 
@@ -131,7 +147,7 @@ class GitHubRepositoryProvider(IntegrationRepositoryProvider["GitHubIntegration"
                     },
                 )
                 commits = commits[-max_compare_commits:]
-            return self._format_commits(client, name, commits)
+            return self._format_commits(client, repo, commits)
         except Exception as e:
             installation.raise_error(e)
 
@@ -145,7 +161,7 @@ class GitHubRepositoryProvider(IntegrationRepositoryProvider["GitHubIntegration"
     def _format_commits(
         self,
         client: Any,
-        repo_name: str,
+        repo: Repository,
         commit_list: Any,
     ) -> Sequence[Mapping[str, Any]]:
         """Convert GitHub commits into our internal format
@@ -157,6 +173,8 @@ class GitHubRepositoryProvider(IntegrationRepositoryProvider["GitHubIntegration"
 
         See sentry.models.Release.set_commits
         """
+        # use config name because that is kept in sync via webhooks
+        repo_name = repo.config["name"]
         return [
             {
                 "id": c["sha"],
@@ -165,10 +183,32 @@ class GitHubRepositoryProvider(IntegrationRepositoryProvider["GitHubIntegration"
                 "author_name": c["commit"]["author"].get("name"),
                 "message": c["commit"]["message"],
                 "timestamp": self.format_date(c["commit"]["author"].get("date")),
-                "patch_set": self._get_patchset(client, repo_name, c["sha"]),
+                "patch_set": self._get_patchset_if_available(client, repo, repo_name, c["sha"]),
             }
             for c in commit_list
         ]
+
+    def _get_patchset_if_available(
+        self, client: Any, repo: Repository, repo_name: str, sha: str
+    ) -> Sequence[Mapping[str, Any]]:
+        """Get the modified files for a commit, or none if GitHub can't give us its diff.
+
+        GitHub lists every commit in a compare range but can fail to render one commit's
+        diff (500 "diff is temporarily unavailable", 422 when the diff is too large) or
+        answer 404 for it. Keep the commit without its files rather than losing every
+        commit in the release. Errors that mean the integration itself is broken (auth,
+        rate limits, unreachable host) still raise.
+        """
+        try:
+            return self._get_patchset(client, repo_name, sha)
+        except ApiError as e:
+            if not _is_commit_diff_unavailable(e, sha):
+                raise
+            logger.warning(
+                "github.fetch_commits.patchset_unavailable",
+                extra={"repository_id": repo.id, "sha": sha, "status_code": e.code},
+            )
+            return []
 
     def _get_patchset(self, client: Any, repo_name: str, sha: str) -> Sequence[Mapping[str, Any]]:
         """Get the modified files for a commit"""
