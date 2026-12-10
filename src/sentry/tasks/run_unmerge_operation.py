@@ -282,8 +282,8 @@ def apply_unmerge_batch(operation: IssueUnmergeOperation, token: UUID) -> bool:
         )
         return True
 
-    # If the worker exits during end_unmerge, Kafka may already have accepted the command.
-    # The saved transaction ID identifies that move, and the cutoff tells us which events it covers.
+    # Commit the local work before sending. If the worker is interrupted on either
+    # side of the send, the poller can still check the same hashes and cutoff.
     state = cursor["eventstream_state"]
     with advance(next_cursor={"eventstream_state": state} if state else None) as locked:
         destination_id = destination_groups.select_for_update().values_list("id", flat=True).get()
