@@ -186,6 +186,39 @@ describe('FieldRenderer tests', () => {
         `/organizations/org-slug/explore/traces/?mode=samples&project=1&query=${queryString}&referrer=partial-trace&statsPeriod=24h`
       );
     });
+
+    it('keeps the current query, fields, sort, and aggregates in the similar spans link', async () => {
+      render(
+        <Wrapper>
+          <FieldRenderer
+            column={eventView.getColumns()[0]}
+            data={mockedEventData}
+            meta={{}}
+            similarEventsQueryParams={{
+              query: 'span.op:http.server',
+              field: ['id', 'span.duration'],
+              sort: '-span.duration',
+              aggregateField: [{groupBy: 'span.op'}],
+            }}
+          />
+        </Wrapper>,
+        {organization}
+      );
+
+      await userEvent.hover(screen.getByText('spanId'));
+
+      const href = (await screen.findByRole('link')).getAttribute('href')!;
+      const params = new URL(href, 'https://sentry.io').searchParams;
+      expect(params.get('query')).toBe(
+        'span.op:http.server span.name:"HTTP GET /foo" span.description:"GET /foo"'
+      );
+      expect(params.getAll('field')).toEqual(['id', 'span.duration']);
+      expect(params.get('sort')).toBe('-span.duration');
+      expect(params.getAll('aggregateField')).toEqual([
+        JSON.stringify({groupBy: 'span.op'}),
+      ]);
+      expect(params.get('statsPeriod')).toBe('24h');
+    });
   });
 
   describe('transaction timestamp is less than 30 days', () => {

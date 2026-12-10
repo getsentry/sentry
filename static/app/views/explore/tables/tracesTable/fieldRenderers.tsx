@@ -30,6 +30,7 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import type {TraceResult} from 'sentry/views/explore/hooks/useTraces';
 import {BREAKDOWN_SLICES} from 'sentry/views/explore/hooks/useTraces';
+import {useQueryParamsQuery} from 'sentry/views/explore/queryParams/context';
 import type {SpanFields, SpanResponse} from 'sentry/views/insights/types';
 import {TraceViewSources} from 'sentry/views/performance/traceDetails/traceHeader/traceViewSources';
 import {getTraceDetailsUrl} from 'sentry/views/performance/traceDetails/traceUrl';
@@ -445,6 +446,7 @@ export function SpanIdRenderer({
   const organization = useOrganization();
   const {selection} = usePageFilters();
   const [caseInsensitive] = useCaseInsensitivity();
+  const userQuery = useQueryParamsQuery();
 
   const shortSpanId = getShortEventId(spanId);
 
@@ -454,7 +456,7 @@ export function SpanIdRenderer({
     .map(project => parseInt(project.id, 10));
 
   if (isPartialSpanOrTraceData(timestamp)) {
-    const search = new MutableSearch('');
+    const search = new MutableSearch(userQuery);
     if (spanOp) {
       search.addFilterValue('span.op', spanOp);
     }
@@ -532,6 +534,7 @@ export function TraceIdRenderer({
   const organization = useOrganization();
   const {selection} = usePageFilters();
   const [caseInsensitive] = useCaseInsensitivity();
+  const userQuery = useQueryParamsQuery();
 
   const shortId = getShortEventId(traceId);
 
@@ -541,7 +544,7 @@ export function TraceIdRenderer({
     .map(project => parseInt(project.id, 10));
 
   if (isPartialSpanOrTraceData(timestamp)) {
-    const search = new MutableSearch('');
+    const search = new MutableSearch(userQuery);
     if (traceName) {
       search.addOp('(');
       search.addFilterValue('transaction', traceName);
