@@ -9,7 +9,7 @@ from django.db.models import F
 from django.utils import timezone
 from taskbroker_client.state import current_task
 
-from sentry import eventstream
+from sentry import eventstream, options
 from sentry.issues.action_log import ActionSource, action_context_scope
 from sentry.issues.merge_logging import log_operation
 from sentry.issues.models.issuemergeoperation import (
@@ -234,7 +234,15 @@ def apply_unmerge_batch(operation: IssueUnmergeOperation, token: UUID) -> bool:
                 )
             return False
         if not events[0].data:
-            if release_claim(operation, token, OperationStatus.NEEDS_ATTENTION):
+            if options.get("issues.merge-recovery.batch-size") > 0:
+                # No destination or hash locks exist yet. When this lease expires,
+                # maintenance can retry the initial lookup with its usual retry limit.
+                log_operation(
+                    operation,
+                    "issue_unmerge.destination_event_payload_missing",
+                    event_id=events[0].event_id,
+                )
+            elif release_claim(operation, token, OperationStatus.NEEDS_ATTENTION):
                 log_operation(
                     operation,
                     "issue_unmerge.needs_attention",
