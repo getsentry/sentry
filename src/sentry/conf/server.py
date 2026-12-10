@@ -1405,6 +1405,14 @@ TASKWORKER_CONTROL_SCHEDULES: ScheduleConfigMap = {
         "task": "auth.control:sentry.security.secret_scanning.tasks.requeue_stale_partner_findings",
         "schedule": crontab("*/10", "*", "*", "*", "*"),
     },
+    "report-overdue-partner-findings": {
+        "task": "auth.control:sentry.security.secret_scanning.tasks.report_overdue_partner_findings",
+        "schedule": crontab("0", "14", "*", "*", "*"),
+    },
+    "cleanup-partner-findings": {
+        "task": "auth.control:sentry.security.secret_scanning.tasks.cleanup_partner_findings",
+        "schedule": crontab("30", "3", "*", "*", "*"),
+    },
 }
 
 if SILO_MODE == "CONTROL":
