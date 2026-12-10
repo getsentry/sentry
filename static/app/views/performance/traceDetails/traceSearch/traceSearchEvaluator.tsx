@@ -64,15 +64,11 @@ export function searchInTraceTreeTokens(
 
   let i = 0;
   let matchCount = 0;
+  let singleTokenMatches: Set<BaseNode> | null = null;
   const resultsForSingleToken: TraceSearchResult[] = [];
 
   function searchSingleToken() {
-    // TODO Abdullah Khan: This implementation can be optimized;
-    // it should be possible to achieve the desired outcome in a single traversal.
-    // Currently, we first enforce that any matching node is visible, then we compute the results.
-    // Just have to figure out how to track the indices of the nodes as enforceVisibility adds new nodes
-    // to the visible list.s
-    enforceVisibilityForAllMatches(tree, node =>
+    singleTokenMatches ??= enforceVisibilityForAllMatches(tree, node =>
       evaluateTokenForValue(postfix[0]!, resolveValueFromKey(node, postfix[0]!))
     );
 
@@ -80,7 +76,7 @@ export function searchInTraceTreeTokens(
     const ts = performance.now();
     while (i < count && performance.now() - ts < 12) {
       const node = tree.list[i]!;
-      if (evaluateTokenForValue(postfix[0]!, resolveValueFromKey(node, postfix[0]!))) {
+      if (singleTokenMatches.has(node)) {
         resultsForSingleToken.push({index: i, value: node});
         resultLookup.set(node, matchCount);
 
@@ -116,6 +112,8 @@ export function searchInTraceTreeTokens(
 
   const left = new Map<BaseNode, number>();
   const right = new Map<BaseNode, number>();
+  let leftMatches: Set<BaseNode> | null = null;
+  let rightMatches: Set<BaseNode> | null = null;
 
   const stack: Array<ProcessedTokenResult | Map<BaseNode, number>> = [];
 
@@ -170,13 +168,13 @@ export function searchInTraceTreeTokens(
 
     if (li < tree.list.length && !(leftToken instanceof Map)) {
       const token = leftToken;
-      enforceVisibilityForAllMatches(tree, node =>
+      leftMatches ??= enforceVisibilityForAllMatches(tree, node =>
         evaluateTokenForValue(token, resolveValueFromKey(node, token))
       );
 
       while (li < tree.list.length && performance.now() - ts < 12) {
         const node = tree.list[li]!;
-        if (evaluateTokenForValue(token, resolveValueFromKey(node, token))) {
+        if (leftMatches.has(node)) {
           left.set(node, li);
         }
         li++;
@@ -184,13 +182,13 @@ export function searchInTraceTreeTokens(
       handle.id = requestAnimationFrame(search);
     } else if (ri < tree.list.length && !(rightToken instanceof Map)) {
       const token = rightToken;
-      enforceVisibilityForAllMatches(tree, node =>
+      rightMatches ??= enforceVisibilityForAllMatches(tree, node =>
         evaluateTokenForValue(token, resolveValueFromKey(node, token))
       );
 
       while (ri < tree.list.length && performance.now() - ts < 12) {
         const node = tree.list[ri]!;
-        if (evaluateTokenForValue(token, resolveValueFromKey(node, token))) {
+        if (rightMatches.has(node)) {
           right.set(node, ri);
         }
         ri++;
@@ -213,6 +211,8 @@ export function searchInTraceTreeTokens(
         rightToken = null;
         left.clear();
         right.clear();
+        leftMatches = null;
+        rightMatches = null;
         li = 0;
         ri = 0;
 
@@ -265,16 +265,19 @@ export function searchInTraceTreeText(
 
   let i = 0;
   let matchCount = 0;
+  let matches: Set<BaseNode> | null = null;
 
   function search() {
-    enforceVisibilityForAllMatches(tree, node => node.matchWithFreeText(query));
+    matches ??= enforceVisibilityForAllMatches(tree, node =>
+      node.matchWithFreeText(query)
+    );
 
     const count = tree.list.length;
     const ts = performance.now();
     while (i < count && performance.now() - ts < 12) {
       const node = tree.list[i]!;
 
-      if (node.matchWithFreeText(query)) {
+      if (matches.has(node)) {
         results.push({index: i, value: node});
         resultLookup.set(node, matchCount);
 
@@ -512,11 +515,14 @@ function resolveValueFromKey(node: BaseNode, token: ProcessedTokenResult): any |
 function enforceVisibilityForAllMatches(
   tree: TraceTree,
   predicate: (node: BaseNode) => boolean
-): void {
+): Set<BaseNode> {
+  const matches = new Set<BaseNode>();
   tree.root.forEachChild(node => {
     if (predicate(node)) {
+      matches.add(node);
       TraceTree.EnforceVisibility(tree, node);
     }
   });
   tree.build();
+  return matches;
 }
