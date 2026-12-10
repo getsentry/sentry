@@ -6,11 +6,11 @@ import type {LinkProps} from '@sentry/scraps/link';
 
 import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
+import {makeFeedbackPathname} from 'sentry/utils/url/feedbackPathnames';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {parseAsSingleScalar} from 'sentry/utils/url/parseAsSingleScalar';
 import {loadQueryParamsFromLocation} from 'sentry/utils/url/queryParamsFromLocation';
 import {makeDiscoverPathname} from 'sentry/views/discover/pathnames';
-import {makeFeedbackPathname} from 'sentry/views/feedback/pathnames';
 import type {
   RoutableModuleNames,
   URLBuilder,

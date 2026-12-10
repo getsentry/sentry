@@ -7,7 +7,6 @@ import {
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
 } from 'react';
 import {css} from '@emotion/react';
 import styled from '@emotion/styled';
@@ -23,7 +22,7 @@ import {SlideOverPanel} from '@sentry/scraps/slideOverPanel';
 import {TooltipContext} from '@sentry/scraps/tooltip';
 import {useTranslation} from '@sentry/scraps/translation/useTranslation';
 
-import {isModalOpen, subscribeToModalOpen} from '../modal/state';
+import {isModalOpen} from '../modal/state';
 
 import type {DrawerOptions} from './globalDrawer';
 import {
@@ -84,7 +83,6 @@ export function DrawerPanel({
   const [tooltipContainer, setTooltipContainer] = useState<HTMLDivElement | null>(null);
   const isBlocking = mode === 'blocking';
   const isPresent = useIsPresent();
-  const isDialogOpen = useSyncExternalStore(subscribeToModalOpen, isModalOpen);
 
   // Calculate actual drawer width in pixels
   const actualDrawerWidth =
@@ -93,10 +91,7 @@ export function DrawerPanel({
   return (
     <DrawerContainer mode={mode}>
       <DrawerWidthContext.Provider value={actualDrawerWidth}>
-        <FocusScope
-          contain={isBlocking && isPresent && !isDialogOpen}
-          restoreFocus={isBlocking}
-        >
+        <FocusScope contain={isBlocking && isPresent} restoreFocus={isBlocking}>
           <DrawerSlidePanel
             mode={mode}
             tabIndex={isBlocking ? -1 : undefined}

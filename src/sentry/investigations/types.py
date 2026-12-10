@@ -4,6 +4,12 @@ from typing import Any, Final, NotRequired, TypedDict
 
 ANOMALY_INVESTIGATION_WORKFLOW: Final = "anomaly_verification_then_full"
 PARTICIPANTS_NODE = "participants"
+REPORT_READY_NODE = "notebook/metadata"
+NEXT_STEPS_NODE = "notebook/next_steps"
+JUDGE_NODE = "judge"
+BROAD_SCAN_NODE = "broad_scan"
+# Anomaly verification's last step. Its final_verdict is the verdict after the skeptic's attack.
+SKEPTIC_NODE = "verdict_skeptic"
 
 
 class InvestigationParticipant(TypedDict):

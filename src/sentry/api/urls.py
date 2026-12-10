@@ -85,6 +85,7 @@ from sentry.api.endpoints.release_thresholds.release_threshold_status_index impo
     ReleaseThresholdStatusIndexEndpoint,
 )
 from sentry.api.endpoints.secret_scanning.github import SecretScanningGitHubEndpoint
+from sentry.api.endpoints.secret_scanning.partner import SecretScanningPartnerEndpoint
 from sentry.api.endpoints.source_map_debug import SourceMapDebugEndpoint
 from sentry.auth_v2.urls import AUTH_V2_URLS
 from sentry.conduit.endpoints.organization_conduit_demo import OrganizationConduitDemoEndpoint
@@ -4147,6 +4148,11 @@ urlpatterns = [
         r"^secret-scanning/github/$",
         SecretScanningGitHubEndpoint.as_view(),
         name="sentry-api-0-secret-scanning-github",
+    ),
+    re_path(
+        r"^secret-scanning/(?P<partner>[\w-]+)/$",
+        SecretScanningPartnerEndpoint.as_view(),
+        name="sentry-api-0-secret-scanning-partner",
     ),
     # Catch all
     re_path(

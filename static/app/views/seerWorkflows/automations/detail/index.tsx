@@ -323,7 +323,7 @@ export default function AutomationDetail() {
         <Stack
           gap="lg"
           padding="xl xl 0 xl"
-          background="secondary"
+          background="primary"
           borderBottomColor="primary"
           position="sticky"
           top={pageContentTop}

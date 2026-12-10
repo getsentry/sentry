@@ -73,7 +73,7 @@ function SettingsNavBadge({badge}: {badge: string | number | null | ReactElement
 const StyledBadge = styled(Badge)`
   font-weight: ${p => p.theme.font.weight.sans.regular};
   height: auto;
-  line-height: 1;
+  line-height: ${p => p.theme.font.lineHeight.compressed};
   font-size: ${p => p.theme.font.size.xs};
   padding: 3px ${p => p.theme.space.sm};
   vertical-align: middle;

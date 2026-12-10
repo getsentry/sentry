@@ -1,4 +1,4 @@
-import orjson
+import meteorjson as orjson
 from sentry_relay.processing import parse_release
 
 from sentry.notifications.platform.registry import template_registry

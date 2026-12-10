@@ -7,6 +7,7 @@ from django.contrib.auth.models import AnonymousUser
 from sentry.api.serializers import Serializer, register
 from sentry.apidocs.descriptions import ApiDescription
 from sentry.constants import ObjectStatusName
+from sentry.integrations.models.repository_project_path_config import RepositoryProjectPathConfig
 from sentry.models.projectrepository import (
     SOURCE_PRIORITY,
     ProjectRepository,
@@ -37,6 +38,12 @@ class RepositoryProjectSerializerResponse(TypedDict):
         str,
         ApiDescription(
             "How the link was made: manual, scm_onboarding, auto_event, auto_name_match or seer_preference"
+        ),
+    ]
+    sourceRoots: Annotated[
+        list[str],
+        ApiDescription(
+            "Source roots of the project's code mappings for the repository, such as packages/web/. An empty string is the repository root. Empty when the project has no code mapping"
         ),
     ]
 
@@ -131,14 +138,22 @@ class RepositorySerializer(Serializer[RepositorySerializerResponse]):
                 result[repo]["settings"] = settings_by_repo.get(repo.id)
 
         if self._expand("projects"):
-            links = ProjectRepository.objects.filter(
-                repository_id__in=[repo.id for repo in item_list],
-                project_id__in=self.visible_project_ids,
-            ).select_related("project")
+            links = list(
+                ProjectRepository.objects.filter(
+                    repository_id__in=[repo.id for repo in item_list],
+                    project_id__in=self.visible_project_ids,
+                ).select_related("project")
+            )
             projects_by_repo: dict[int, list[ProjectRepository]] = {}
             for link in links:
                 projects_by_repo.setdefault(link.repository_id, []).append(link)
+            source_roots: dict[int, set[str]] = {}
+            for link_id, source_root in RepositoryProjectPathConfig.objects.filter(
+                project_repository__in=links
+            ).values_list("project_repository_id", "source_root"):
+                source_roots.setdefault(link_id, set()).add(source_root)
             for repo in item_list:
+                result[repo]["source_roots"] = source_roots
                 result[repo]["projects"] = sorted(
                     projects_by_repo.get(repo.id, []),
                     key=lambda link: (
@@ -188,11 +203,13 @@ class RepositorySerializer(Serializer[RepositorySerializerResponse]):
 
         if self._expand("projects"):
             links = cast(list[ProjectRepository], attrs["projects"])
+            source_roots = cast(dict[int, set[str]], attrs["source_roots"])
             data["projects"] = [
                 {
                     "id": str(link.project_id),
                     "slug": link.project.slug,
                     "source": link.get_source_display(),
+                    "sourceRoots": sorted(source_roots.get(link.id, ())),
                 }
                 for link in links
             ]

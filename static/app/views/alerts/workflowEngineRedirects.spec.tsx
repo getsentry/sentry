@@ -13,7 +13,7 @@ import {
   makeAutomationBasePathname,
   makeAutomationDetailsPathname,
   makeAutomationEditPathname,
-} from 'sentry/views/automations/pathnames';
+} from 'sentry/utils/url/automationPathnames';
 import {
   makeMonitorBasePathname,
   makeMonitorCreatePathname,

@@ -1,3 +1,4 @@
+import {useTheme, type Theme} from '@emotion/react';
 import {IconNot} from '@sentry/icons/not';
 import moment from 'moment-timezone';
 
@@ -26,12 +27,12 @@ type Props = {
   user: User;
 };
 
-function identityLabel(identity: UserIdentityConfig) {
+function identityLabel(identity: UserIdentityConfig, theme: Theme) {
   if (identity.category === UserIdentityCategory.ORG_IDENTITY) {
     return (
       <Link
         to={`/_admin/customers/${identity.organization!.slug}/`}
-        style={{fontWeight: 'normal'}}
+        style={{fontWeight: theme.font.weight.sans.regular}}
       >
         {identity.organization!.slug}
       </Link>
@@ -60,6 +61,7 @@ export function UserOverview({
   onIdentityDisconnect,
   revokeToken,
 }: Props) {
+  const theme = useTheme();
   const sendgridFilters = [
     {val: [user.email], selectedFieldName: 'to_email', comparisonType: 'Is'},
   ];
@@ -109,7 +111,7 @@ export function UserOverview({
             {identities.map(identity => (
               <DetailLabel key={identity.id} title={identity.provider.name}>
                 <Flex justify="between">
-                  <div>{identityLabel(identity)}</div>
+                  <div>{identityLabel(identity, theme)}</div>
                   <Button
                     icon={<IconNot />}
                     variant="danger"

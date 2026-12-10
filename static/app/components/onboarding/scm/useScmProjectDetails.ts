@@ -11,6 +11,11 @@ import type {OnboardingSelectedSDK} from 'sentry/types/onboarding';
 import type {Team} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import {trackAnalytics} from 'sentry/utils/analytics';
+import {
+  buildNotificationSelection,
+  type IssueAlertNotificationProps,
+  MultipleCheckboxOptions,
+} from 'sentry/utils/integrations/messagingIntegrationTypes';
 import type {RequestError} from 'sentry/utils/requestError/requestError';
 import {slugify} from 'sentry/utils/slugify';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -23,11 +28,6 @@ import {
   type AlertRuleOptions,
   RuleAction,
 } from 'sentry/views/projectInstall/issueAlertOptions';
-import {
-  buildNotificationSelection,
-  type IssueAlertNotificationProps,
-  MultipleCheckboxOptions,
-} from 'sentry/views/projectInstall/messagingIntegrationTypes';
 
 import {linkProjectToRepository} from './linkProjectToRepository';
 import type {ProjectDetailsFormState} from './scmProjectDetailsTypes';

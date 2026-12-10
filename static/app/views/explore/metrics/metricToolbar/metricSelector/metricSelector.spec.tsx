@@ -1015,6 +1015,38 @@ describe('MetricSelector', () => {
       expect(onChange).not.toHaveBeenCalled();
     });
 
+    it.each(['checkout-latency', 'checkout latency', 'checkout/latency'])(
+      'shows an invalid name message instead of a freeform option for %s',
+      async name => {
+        const onChange = jest.fn();
+        render(
+          <MetricSelector
+            traceMetric={DEFAULT_TRACE_METRIC}
+            onChange={onChange}
+            allowFreeformMetric
+          />,
+          {organization}
+        );
+
+        await userEvent.click(screen.getByRole('button', {name: 'bar'}));
+        const search = await screen.findByPlaceholderText(
+          'Search application metrics\u2026'
+        );
+        await userEvent.type(search, name);
+
+        const invalidOption = await screen.findByRole('option', {
+          name: 'Invalid metric name: use only letters, numbers, _ and .',
+        });
+        expect(invalidOption).not.toHaveTextContent(name);
+        expect(invalidOption).toHaveAttribute('aria-disabled', 'true');
+        expect(screen.queryByText(/Use freeform metric/)).not.toBeInTheDocument();
+
+        await userEvent.click(invalidOption, {pointerEventsCheck: 0});
+        expect(screen.queryByText(/Choose a metric type for/)).not.toBeInTheDocument();
+        expect(onChange).not.toHaveBeenCalled();
+      }
+    );
+
     it('adds a freeform metric using only the keyboard', async () => {
       const onChange = jest.fn();
       render(

@@ -187,6 +187,7 @@
     "@jest/environment-jsdom-abstract": "30.5.1",
     "@jest/test-result": "30.5.1",
     "@jest/types": "30.5.1",
+    "@rsbuild/core": "^2.3.4",
     "@sentry-internal/global-search": "^1.0.0",
     "@sentry/core": "11.25.0",
     "@sentry/jest-environment": "8.1.0",
