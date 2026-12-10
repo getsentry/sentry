@@ -1,7 +1,7 @@
 import base64
 import hashlib
 
-import orjson
+import meteorjson as orjson
 import responses
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec

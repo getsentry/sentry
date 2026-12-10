@@ -7,7 +7,7 @@ from time import time
 from typing import Any, cast
 from urllib.parse import parse_qsl, urlencode
 
-import orjson
+import meteorjson as orjson
 import sentry_sdk
 from django.http import HttpResponseRedirect
 from django.http.request import HttpRequest
