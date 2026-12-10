@@ -13,14 +13,13 @@ interface TemplateOption {
   key: MetricAlertType;
   label: string;
   query?: string;
-  webVitalsDataset?: WebVitalsDataset;
 }
 
 /**
  * Template options for metric detectors.
  * These define the available metric templates that users can select.
  */
-export const METRIC_TEMPLATE_OPTIONS: TemplateOption[] = [
+const METRIC_TEMPLATE_OPTIONS: TemplateOption[] = [
   {
     key: 'num_errors',
     label: t('Number of Errors'),
@@ -58,17 +57,6 @@ export const METRIC_TEMPLATE_OPTIONS: TemplateOption[] = [
     label: t('Largest Contentful Paint'),
     detectorDataset: DetectorDataset.SPANS,
     aggregate: 'p95(measurements.lcp)',
-    webVitalsDataset: DiscoverDatasets.SPANS,
-  },
-  {
-    key: 'trace_item_lcp',
-    label: t('Largest Contentful Paint'),
-    detectorDataset: DetectorDataset.METRICS,
-    aggregate: makeMetricsAggregate({
-      aggregate: 'p95',
-      traceMetric: webVitalMetric('lcp'),
-    }),
-    webVitalsDataset: DiscoverDatasets.TRACEMETRICS,
   },
   {
     key: 'trace_item_logs',
@@ -95,3 +83,27 @@ export const METRIC_TEMPLATE_OPTIONS: TemplateOption[] = [
     aggregate: SessionsAggregate.CRASH_FREE_USERS,
   },
 ];
+
+/**
+ * Orgs that read web vitals from trace metrics get the LCP template on the
+ * web vital metric.
+ */
+export function getMetricTemplateOptions(
+  webVitalsDataset: WebVitalsDataset
+): TemplateOption[] {
+  if (webVitalsDataset === DiscoverDatasets.SPANS) {
+    return METRIC_TEMPLATE_OPTIONS;
+  }
+  return METRIC_TEMPLATE_OPTIONS.map(option =>
+    option.key === 'trace_item_lcp'
+      ? {
+          ...option,
+          detectorDataset: DetectorDataset.METRICS,
+          aggregate: makeMetricsAggregate({
+            aggregate: 'p95',
+            traceMetric: webVitalMetric('lcp'),
+          }),
+        }
+      : option
+  );
+}

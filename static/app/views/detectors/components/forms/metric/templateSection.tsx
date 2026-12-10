@@ -17,7 +17,7 @@ import {
   METRIC_DETECTOR_FORM_FIELDS,
   useMetricDetectorFormField,
 } from './metricFormFields';
-import {METRIC_TEMPLATE_OPTIONS} from './metricTemplateOptions';
+import {getMetricTemplateOptions} from './metricTemplateOptions';
 import {sanitizeDetectorQuery} from './sanitizeDetectorQuery';
 import {useDatasetChoices} from './useDatasetChoices';
 
@@ -52,10 +52,8 @@ export function TemplateSection({step}: {step?: number}) {
 
   // Filter templates to allowed datasets
   const templateMetaByKey = useMemo(() => {
-    const filtered = METRIC_TEMPLATE_OPTIONS.filter(
-      opt =>
-        allowedDatasets.has(opt.detectorDataset) &&
-        (!opt.webVitalsDataset || opt.webVitalsDataset === webVitalsDataset)
+    const filtered = getMetricTemplateOptions(webVitalsDataset).filter(opt =>
+      allowedDatasets.has(opt.detectorDataset)
     );
     return Object.fromEntries(filtered.map(m => [m.key, m]));
   }, [allowedDatasets, webVitalsDataset]);
