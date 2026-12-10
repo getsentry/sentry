@@ -42,6 +42,13 @@ export const FORM_FIELD_REGISTRY: Record<string, FormFieldDefinition> = {
       "Select your theme preference. It can be synced to your system's theme, always light mode, or always dark mode."
     ),
   },
+  'account-details.experimentalDarkMode': {
+    name: 'experimentalDarkMode',
+    formId: 'account-details',
+    route: '/settings/account/details/',
+    label: t('Use experimental dark mode'),
+    hintText: t('Switches dark mode to the new Midnight theme.'),
+  },
   'account-details.language': {
     name: 'language',
     formId: 'account-details',
