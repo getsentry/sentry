@@ -60,7 +60,7 @@ class OrgMonitoringProvider(abc.ABC):
         RefreshMonitoringProviderTokenSuccessResponse | RefreshMonitoringProviderTokenErrorResponse
     ):
         """
-        Replace credentials that the MCP server rejected, without a user identity.
+        Replace credentials that the provider rejected, without a user identity.
 
         Providers that implement this must set `supports_refresh`.
         """
@@ -235,7 +235,7 @@ def get_monitoring_provider_connections(
 def refresh_monitoring_provider_integration_token(
     *, organization_id: int, integration_id: int
 ) -> RefreshMonitoringProviderTokenSuccessResponse | RefreshMonitoringProviderTokenErrorResponse:
-    """Replace an org integration's rejected MCP credentials without a user identity."""
+    """Replace an org integration's rejected credentials without a user identity."""
     if not settings.SEER_GHE_ENCRYPT_KEY:
         return RefreshMonitoringProviderTokenErrorResponse(error="encryption_failed")
     integrations = integration_service.get_integrations(
