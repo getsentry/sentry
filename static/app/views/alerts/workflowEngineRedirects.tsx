@@ -7,6 +7,11 @@ import {Redirect} from 'sentry/components/redirect';
 import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
+import {
+  makeAutomationBasePathname,
+  makeAutomationDetailsPathname,
+  makeAutomationEditPathname,
+} from 'sentry/utils/url/automationPathnames';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
 import {parseAsStringArray} from 'sentry/utils/url/parseAsStringArray';
@@ -15,11 +20,6 @@ import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {useProjects} from 'sentry/utils/useProjects';
-import {
-  makeAutomationBasePathname,
-  makeAutomationDetailsPathname,
-  makeAutomationEditPathname,
-} from 'sentry/views/automations/pathnames';
 import {
   makeMonitorBasePathname,
   makeMonitorCreatePathname,

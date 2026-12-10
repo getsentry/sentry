@@ -15,6 +15,7 @@ import {ErrorBoundary} from 'sentry/components/errorBoundary';
 import {Placeholder} from 'sentry/components/placeholder';
 import {ReplayController} from 'sentry/components/replays/replayController';
 import {ReplayView} from 'sentry/components/replays/replayView';
+import type {ReplayRecord} from 'sentry/types/replay';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {
   LayoutKey,
@@ -25,7 +26,6 @@ import {useDimensions} from 'sentry/utils/useDimensions';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useFullscreen} from 'sentry/utils/window/useFullscreen';
 import {ViewportConstrainedPage} from 'sentry/views/explore/components/viewportConstrainedPage';
-import type {ReplayRecord} from 'sentry/views/explore/replays/types';
 
 import {FocusArea} from './focusArea';
 import {FocusTabs} from './focusTabs';
