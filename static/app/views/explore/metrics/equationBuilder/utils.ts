@@ -60,10 +60,7 @@ export function resolveExpression(
       if (referenceMap && isTokenReference(token) && token.text in referenceMap) {
         return referenceMap[token.text];
       }
-      if (!isTokenFreeText(token)) {
-        return token.text;
-      }
-      return null;
+      return isTokenFreeText(token) ? token.text.trim() : token.text;
     })
     .filter(Boolean);
 

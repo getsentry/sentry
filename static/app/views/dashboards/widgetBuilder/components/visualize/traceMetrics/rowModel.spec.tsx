@@ -184,6 +184,15 @@ describe('rowModel', () => {
       ]);
     });
 
+    it('keeps text that names no row when the equation is saved', () => {
+      let rows = rowsFromFields([fn(SUM_FOO), eq('')]);
+      rows = setEquationExpression(rows, rows[1]!.id, 'A + typo');
+
+      const fields = fieldsFromRows(rows);
+
+      expect(fields).toEqual([fn(SUM_FOO), eq(`${SUM_FOO} + typo`)]);
+    });
+
     it('gives a column a label when it becomes an aggregate', () => {
       const rows = rowsFromFields([col('transaction'), fn(SUM_FOO)]);
 

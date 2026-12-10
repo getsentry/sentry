@@ -1,4 +1,13 @@
-import {useCallback, useEffect, useMemo, useTransition} from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  type FocusEvent,
+  type KeyboardEvent,
+} from 'react';
+
+import {Container} from '@sentry/scraps/layout';
 
 import {ArithmeticBuilder} from 'sentry/components/arithmeticBuilder';
 import {Expression} from 'sentry/components/arithmeticBuilder/expression';
@@ -28,7 +37,9 @@ export function EquationBuilder({
   referenceMap?: Record<string, string>;
   storedInternalExpression?: string;
 }) {
-  const [_, startTransition] = useTransition();
+  const containerRef = useRef<HTMLDivElement>(null);
+  const commitOnEditRef = useRef(false);
+  const pendingExpressionRef = useRef<Expression | null>(null);
   const references = useMemo(
     () => new Set(Object.keys(referenceMap ?? {})),
     [referenceMap]
@@ -47,29 +58,82 @@ export function EquationBuilder({
     };
   }, [internalExpression, references, onReferenceLabelsChange]);
 
+  const commitPendingExpression = useCallback(() => {
+    const pendingExpression = pendingExpressionRef.current;
+    if (!pendingExpression) {
+      return;
+    }
+
+    pendingExpressionRef.current = null;
+    handleExpressionChange(
+      resolveExpression(pendingExpression, referenceMap),
+      pendingExpression.text
+    );
+  }, [handleExpressionChange, referenceMap]);
+
   const handleInternalExpressionChange = useCallback(
     (newExpression: Expression) => {
-      startTransition(() => {
-        if (newExpression.isValid || newExpression.text.trim() === '') {
-          handleExpressionChange(
-            resolveExpression(newExpression, referenceMap),
-            newExpression.text
-          );
+      pendingExpressionRef.current = newExpression;
+
+      if (commitOnEditRef.current) {
+        commitPendingExpression();
+        return;
+      }
+
+      // Some edits happen after a blur or unmount the focused token without firing one.
+      window.setTimeout(() => {
+        const container = containerRef.current;
+        if (container && !container.contains(document.activeElement)) {
+          commitPendingExpression();
         }
       });
     },
-    [handleExpressionChange, referenceMap]
+    [commitPendingExpression]
   );
 
+  const handleBlur = (event: FocusEvent<HTMLDivElement>) => {
+    if (
+      event.relatedTarget instanceof Node &&
+      event.currentTarget.contains(event.relatedTarget)
+    ) {
+      return;
+    }
+
+    commitPendingExpression();
+  };
+
+  // Enter can implicitly submit a surrounding form, and token handlers stop its propagation.
+  const handleKeyDownCapture = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (
+      event.key !== 'Enter' ||
+      (event.target instanceof Element &&
+        event.target.hasAttribute('aria-activedescendant'))
+    ) {
+      return;
+    }
+
+    commitOnEditRef.current = true;
+    window.setTimeout(() => {
+      commitOnEditRef.current = false;
+    });
+  };
+
   return (
-    <ArithmeticBuilder
-      aggregations={[]}
-      expression={internalExpression}
-      functionArguments={[]}
-      getFieldDefinition={() => null}
-      references={references}
-      setExpression={handleInternalExpressionChange}
-      disabled={disabled}
-    />
+    <Container
+      ref={containerRef}
+      display="contents"
+      onBlur={handleBlur}
+      onKeyDownCapture={handleKeyDownCapture}
+    >
+      <ArithmeticBuilder
+        aggregations={[]}
+        expression={internalExpression}
+        functionArguments={[]}
+        getFieldDefinition={() => null}
+        references={references}
+        setExpression={handleInternalExpressionChange}
+        disabled={disabled}
+      />
+    </Container>
   );
 }
