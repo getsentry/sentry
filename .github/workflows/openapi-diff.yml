@@ -16,6 +16,8 @@ env:
   DIFF_ARTIFACT: openapi-diff
   RPC_SCHEMA: .artifacts/rpc_method_schema.json
   BASELINE_DIR: .artifacts/openapi-baseline
+  # merge commit's workflow scripts
+  MERGE_SCRIPTS: .artifacts/merge-scripts
   # S039 rows, from api-breaking to api-breaking-comment
   SCHEMA_DIFF_ARTIFACT: schema-diff-findings
   SCHEMA_DIFF_FINDINGS: .artifacts/schema-diff-findings.json
@@ -66,13 +68,24 @@ jobs:
         if: steps.changes.outputs.api_docs == 'true'
         run: make build-rpc-schema
 
+      # later jobs read the baseline with the merge commit's scripts, so write it with them too.
+      # the schemas still build from the PR head
+      - uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 # v4.1.7
+        if: steps.changes.outputs.api_docs == 'true'
+        with:
+          ref: ${{ github.sha }}
+          path: ${{ env.MERGE_SCRIPTS }}
+          sparse-checkout: .github/workflows/scripts
+          persist-credentials: false
+
       - name: Fetch the merge-base's schemas
         if: steps.changes.outputs.api_docs == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: .github/workflows/scripts/openapi-diff.sh baseline "$BASELINE_DIR"
+        run: |
+          "$MERGE_SCRIPTS/.github/workflows/scripts/openapi-diff.sh" baseline "$BASELINE_DIR"
 
       - name: Upload the schemas to compare
         if: steps.changes.outputs.api_docs == 'true'
