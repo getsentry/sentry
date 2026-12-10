@@ -524,6 +524,7 @@ class SeerAgentClient:
                     project=self.project,
                     group=self.group,
                     extras=({"category_value": self.category_value} if self.category_value else {}),
+                    model_selection=model_selection,
                 )
             if on_run_created is not None:
                 on_run_created(run)
@@ -881,6 +882,8 @@ class SeerAgentClient:
             raise SeerApiError("Seer request failed", response.status)
 
         run.update(last_triggered_at=now())
+        if model_selection is not None:
+            SeerAgentRun.objects.filter(run=run).update(model_selection=model_selection)
 
         return run
 

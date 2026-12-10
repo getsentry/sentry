@@ -305,6 +305,8 @@ class SeerAgentRun(DefaultFieldsModel):
     #   source="slack_thread" -> {"thread_ts": "..."}
     #   source="dashboard_generate" -> {"dashboard_id": "..."}
     extras = models.JSONField(db_default={}, default=dict)
+    # The ModelSelection a chat runs on. Null for chats on Seer's default model and older chats.
+    model_selection = models.JSONField(null=True)
 
     class Meta:
         app_label = "seer"
