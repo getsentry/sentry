@@ -207,3 +207,25 @@ it('restores focus on dismiss without reopening a sheet that opens on focus', as
   await waitFor(() => expect(trigger).toHaveFocus());
   expect(onOpenChange.mock.calls).toEqual([[true], [false]]);
 });
+
+it('keeps an editable input for a select that never opens', async () => {
+  const onInputChange = jest.fn();
+  render(
+    <Select
+      aria-label="Emails"
+      multiple
+      creatable
+      isOpen={false}
+      options={[]}
+      value={[]}
+      onChange={jest.fn()}
+      onInputChange={onInputChange}
+    />,
+    {wrapper: ThemeWrapper}
+  );
+
+  const input = screen.getByRole('combobox', {name: 'Emails'});
+  await userEvent.type(input, 'a');
+  expect(onInputChange).toHaveBeenCalledWith('a', 'input');
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+});
