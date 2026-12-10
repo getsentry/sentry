@@ -117,10 +117,13 @@ class RequestTimingMiddlewareTest(TestCase):
         )
 
     @patch("sentry.utils.metrics.distribution")
-    @patch("sentry.middleware.stats.time.monotonic", side_effect=[10.0, 14.0])
+    # Patch the module's own `time` reference. Patching `time.monotonic` would also count the calls
+    # of every other thread in the test process and let them use up the mocked readings.
+    @patch("sentry.middleware.stats.time")
     def test_records_duration_over_budget(
         self, mock_time: MagicMock, distribution: MagicMock
     ) -> None:
+        mock_time.monotonic.side_effect = [10.0, 14.0]
         view = BudgetedEndpoint.as_view()
         request = self.factory.get("/")
         request.resolver_match = resolve("/")
@@ -130,7 +133,7 @@ class RequestTimingMiddlewareTest(TestCase):
             self.middleware.process_view(request, view, [], {})
         self.middleware.process_response(request, response)
 
-        assert mock_time.call_count == 2
+        assert mock_time.monotonic.call_count == 2
         distribution.assert_has_calls(
             [
                 call(
@@ -152,10 +155,11 @@ class RequestTimingMiddlewareTest(TestCase):
         )
 
     @patch("sentry.utils.metrics.distribution")
-    @patch("sentry.middleware.stats.time.monotonic", side_effect=[10.0, 13.0])
+    @patch("sentry.middleware.stats.time")
     def test_does_not_record_duration_at_budget(
         self, mock_time: MagicMock, distribution: MagicMock
     ) -> None:
+        mock_time.monotonic.side_effect = [10.0, 13.0]
         view = BudgetedEndpoint.as_view()
         request = self.factory.get("/")
         request.resolver_match = resolve("/")
@@ -165,7 +169,7 @@ class RequestTimingMiddlewareTest(TestCase):
             self.middleware.process_view(request, view, [], {})
         self.middleware.process_response(request, response)
 
-        assert mock_time.call_count == 2
+        assert mock_time.monotonic.call_count == 2
         distribution.assert_called_once_with(
             "view.duration",
             3000,
