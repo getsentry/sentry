@@ -626,7 +626,7 @@ table {
   border-spacing: 0;
 
   thead {
-    background-color: var(--scraps-background-secondary, var(--legacy-table-header-bg));
+    background-color: var(--scraps-background-primary, var(--legacy-table-bg));
   }
 }
 

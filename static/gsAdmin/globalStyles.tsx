@@ -4,7 +4,6 @@ import {css, Global} from '@emotion/react';
 const styles = (theme: Theme) => css`
   body {
     --legacy-table-bg: ${theme.tokens.background.primary};
-    --legacy-table-header-bg: ${theme.tokens.background.secondary};
 
     color: ${theme.tokens.content.primary};
     background: ${theme.tokens.background.secondary};

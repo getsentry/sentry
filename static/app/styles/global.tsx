@@ -163,7 +163,6 @@ const styles = (theme: Theme, darkTheme: Theme) => css`
 
   body {
     --legacy-table-bg: ${theme.tokens.background.primary};
-    --legacy-table-header-bg: ${theme.tokens.background.secondary};
 
     .sentry-error-embed-wrapper {
       z-index: ${theme.zIndex.sentryErrorEmbed};

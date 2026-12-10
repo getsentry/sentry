@@ -41,7 +41,7 @@ const subgrid = css`
 
 export const TableHead = styled('thead')<{sticky?: boolean}>`
   ${subgrid}
-  background: ${p => p.theme.tokens.background.secondary};
+  background: ${p => p.theme.tokens.background.primary};
 
   &:first-child {
     border-top-left-radius: inherit;
