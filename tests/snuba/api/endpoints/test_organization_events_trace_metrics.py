@@ -1,3 +1,4 @@
+from datetime import timedelta
 from unittest import mock
 from unittest.mock import MagicMock
 
@@ -7,6 +8,7 @@ from rest_framework.exceptions import ErrorDetail
 from sentry_protos.snuba.v1.trace_item_pb2 import TraceItem
 
 from sentry.conf.types.sentry_config import SentryMode
+from sentry.testutils.helpers.datetime import before_now
 from sentry.utils.snuba_rpc import table_rpc
 from tests.snuba.api.endpoints.test_organization_events import OrganizationEventsEndpointTestBase
 
@@ -310,6 +312,104 @@ class OrganizationEventsTraceMetricsEndpointTest(OrganizationEventsEndpointTestB
         assert data[0] == {
             "per_second(value, cpu_usage, gauge, -)": pytest.approx(2 / 600, abs=0.001)
         }
+
+    def test_last_with_gauge_metric_type(self) -> None:
+        now = before_now()
+        self.store_eap_items(
+            [
+                self.create_trace_metric(
+                    "queue_depth", 12.0, "gauge", timestamp=now - timedelta(minutes=5)
+                ),
+                self.create_trace_metric(
+                    "queue_depth", 4.0, "gauge", timestamp=now - timedelta(minutes=1)
+                ),
+                self.create_trace_metric(
+                    "queue_depth", 7.0, "gauge", timestamp=now - timedelta(minutes=3)
+                ),
+                self.create_trace_metric(
+                    "other_gauge", 99.0, "gauge", timestamp=now - timedelta(seconds=30)
+                ),
+            ]
+        )
+
+        response = self.do_request(
+            {
+                "field": ["last(value,queue_depth,gauge,-)"],
+                "project": self.project.id,
+                "dataset": self.dataset,
+                "statsPeriod": "10m",
+            }
+        )
+        assert response.status_code == 200, response.content
+        assert response.data["data"] == [{"last(value,queue_depth,gauge,-)": 4.0}]
+        assert response.data["meta"]["fields"]["last(value,queue_depth,gauge,-)"] == "number"
+
+    def test_last_grouped_by_attribute(self) -> None:
+        now = before_now()
+        self.store_eap_items(
+            [
+                self.create_trace_metric(
+                    "queue_depth",
+                    value,
+                    "gauge",
+                    timestamp=now - timedelta(minutes=minutes),
+                    attributes={"queue": queue},
+                )
+                for queue, value, minutes in [
+                    ("a", 1.0, 5),
+                    ("a", 2.0, 1),
+                    ("b", 30.0, 2),
+                    ("b", 10.0, 4),
+                ]
+            ]
+        )
+
+        response = self.do_request(
+            {
+                "field": ["queue", "last(value,queue_depth,gauge,-)"],
+                "orderby": "queue",
+                "project": self.project.id,
+                "dataset": self.dataset,
+                "statsPeriod": "10m",
+            }
+        )
+        assert response.status_code == 200, response.content
+        assert response.data["data"] == [
+            {"queue": "a", "last(value,queue_depth,gauge,-)": 2.0},
+            {"queue": "b", "last(value,queue_depth,gauge,-)": 30.0},
+        ]
+
+    def test_last_if(self) -> None:
+        now = before_now()
+        self.store_eap_items(
+            [
+                self.create_trace_metric(
+                    "queue_depth",
+                    5.0,
+                    "gauge",
+                    timestamp=now - timedelta(minutes=3),
+                    attributes={"release": "abcdef"},
+                ),
+                self.create_trace_metric(
+                    "queue_depth",
+                    8.0,
+                    "gauge",
+                    timestamp=now - timedelta(minutes=1),
+                ),
+            ]
+        )
+
+        field = "last_if(`release:abcdef`,value,queue_depth,gauge,-)"
+        response = self.do_request(
+            {
+                "field": [field],
+                "project": self.project.id,
+                "dataset": self.dataset,
+                "statsPeriod": "10m",
+            }
+        )
+        assert response.status_code == 200, response.content
+        assert response.data["data"] == [{field: 5.0}]
 
     def test_list_metrics(self) -> None:
         trace_metrics = [

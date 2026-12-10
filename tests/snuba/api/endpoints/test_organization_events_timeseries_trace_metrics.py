@@ -180,6 +180,41 @@ class OrganizationEventsStatsTraceMetricsEndpointTest(OrganizationEventsEndpoint
             "order": 1,
         }
 
+    def test_last(self) -> None:
+        readings = [
+            # (value, minutes after start); the latest reading in each hour wins
+            (10, 5),
+            (1, 50),
+            (20, 30),
+            (2, 100),
+            (9, 70),
+        ]
+        self.store_eap_items(
+            [
+                self.create_trace_metric(
+                    "queue_depth",
+                    value,
+                    "gauge",
+                    timestamp=self.start + timedelta(minutes=minutes),
+                )
+                for value, minutes in readings
+            ]
+        )
+
+        response = self._do_request(
+            data={
+                "start": self.start,
+                "end": self.start + timedelta(hours=2),
+                "interval": "1h",
+                "yAxis": "last(value,queue_depth,gauge,-)",
+                "project": self.project.id,
+                "dataset": "tracemetrics",
+            },
+        )
+        assert response.status_code == 200, response.content
+        timeseries = response.data["timeSeries"][0]
+        assert [row["value"] for row in timeseries["values"]] == [1, 2]
+
     def test_timeseries_with_unit_returns_unit_in_meta(self) -> None:
         """Test that when a unit is specified in the aggregate, valueUnit is populated in the timeseries meta."""
         metric_values = [100, 0, 200, 150, 0, 50]
