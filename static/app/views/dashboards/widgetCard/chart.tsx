@@ -16,11 +16,13 @@ import type {PageFilters} from 'sentry/types/core';
 import {transformTableToCategoricalSeries} from 'sentry/utils/categoricalTimeSeries/transformTableToCategoricalSeries';
 import {defined} from 'sentry/utils/defined';
 import {decodeColumnOrder} from 'sentry/utils/discover/decodeColumnOrder';
+import {EMPTY_VALUE_LABEL} from 'sentry/utils/discover/emptyFieldValues';
 import type {EventsMetaType, MetaType} from 'sentry/utils/discover/eventView';
 import type {RenderFunctionBaggage} from 'sentry/utils/discover/fieldRenderers';
 import type {DataUnit, Sort} from 'sentry/utils/discover/fields';
 import {
   isAggregateField,
+  isEquation,
   parseFunction,
   prettifyParsedFunction,
   stripDerivedMetricsPrefix,
@@ -51,6 +53,7 @@ import {
   ALLOWED_CELL_ACTIONS,
   MISSING_DATA_MESSAGE,
 } from 'sentry/views/dashboards/widgets/common/settings';
+import {isAPlottableTimeSeriesValueType} from 'sentry/views/dashboards/widgets/common/typePredicates';
 import type {
   TabularColumn,
   TabularData,
@@ -88,6 +91,7 @@ type TableComponentProps = Pick<
   minTableColumnWidth?: number;
   onWidgetTableResizeColumn?: (columns: TabularColumn[]) => void;
   onWidgetTableSort?: (sort: Sort) => void;
+  showEmptyNumberAsNoValue?: boolean;
 };
 
 type WidgetCardChartProps = TableComponentProps & {
@@ -330,11 +334,15 @@ function TableComponent({
   });
 }
 
+const SCORE_AGGREGATE_PATTERN =
+  /\b(apdex|performance_score|opportunity_score|user_misery)\(|\bmeasurements\.score\./;
+
 function BigNumberComponent({
   loading,
   tableResults,
   widget,
   dashboardFilters,
+  showEmptyNumberAsNoValue,
 }: TableComponentProps): React.ReactNode {
   const organization = useOrganization({allowNull: true});
   // Page load thresholds don't transfer to the other navigation types.
@@ -363,11 +371,27 @@ function BigNumberComponent({
 
     const data = result?.data;
     const meta = result?.meta as EventsMetaType;
-    const value = data?.[0]?.[selectedField];
+    const rawValue = data?.[0]?.[selectedField];
+    const fieldType = meta?.fields?.[selectedField];
+    const isEmptyNumeric =
+      !defined(rawValue) &&
+      widget.widgetType !== WidgetType.RELEASE &&
+      !isEquation(selectedField) &&
+      fieldType !== 'score' &&
+      fieldType !== 'percentage' &&
+      !SCORE_AGGREGATE_PATTERN.test(selectedField) &&
+      isAPlottableTimeSeriesValueType(fieldType);
+
+    if (isEmptyNumeric && showEmptyNumberAsNoValue) {
+      return (
+        <BigNumber key={`big_number:${result.title}`}>{EMPTY_VALUE_LABEL}</BigNumber>
+      );
+    }
+
+    const value = isEmptyNumeric ? 0 : rawValue;
 
     if (
       !field ||
-      !result.data?.length ||
       selectedField === 'equation|' ||
       selectedField === '' ||
       typeof value !== 'number' ||
@@ -384,7 +408,7 @@ function BigNumberComponent({
         value={value}
         type={meta.fields?.[field] ?? null}
         unit={(meta.units?.[field] as DataUnit) ?? null}
-        thresholds={thresholds}
+        thresholds={isEmptyNumeric ? undefined : thresholds}
         // TODO: preferredPolarity has been added to ThresholdsConfig as a property,
         // we should remove this prop fromBigNumberWidgetVisualization
         preferredPolarity={thresholds?.preferredPolarity ?? '-'}

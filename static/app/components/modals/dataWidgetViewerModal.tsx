@@ -651,6 +651,7 @@ export function DataWidgetViewerModal(props: Props) {
               widget={primaryWidget}
               tableItemLimit={widget.limit ?? undefined}
               noPadding
+              showEmptyNumberAsNoValue
               widgetInterval={widgetInterval}
             />
           )}
