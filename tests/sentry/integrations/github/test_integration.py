@@ -8,7 +8,7 @@ from unittest import mock
 from unittest.mock import patch
 from urllib.parse import urlencode
 
-import orjson
+import meteorjson as orjson
 import pytest
 import responses
 from django.urls import reverse

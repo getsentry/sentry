@@ -4,6 +4,7 @@ import logging
 from collections.abc import Mapping
 from datetime import datetime, timedelta
 from typing import Any
+from urllib.parse import urlencode
 
 from django.core.cache import cache
 from slack_sdk.models.metadata import (
@@ -27,10 +28,12 @@ from sentry.incidents.typings.metric_detector import AlertContext, OpenPeriodCon
 from sentry.incidents.utils.types import DATA_SOURCE_SNUBA_QUERY_SUBSCRIPTION
 from sentry.integrations.models.integration import Integration
 from sentry.integrations.services.integration import RpcIntegration
+from sentry.integrations.slack.utils.escape import escape_slack_text
 from sentry.integrations.slack.work_objects.base import (
     SlackWorkObjectLinkType,
     build_entity,
     image_field,
+    markdown_field,
     slack_users,
     text_field,
     users_field,
@@ -58,6 +61,7 @@ from sentry.snuba.query_sources import QuerySource
 from sentry.snuba.referrer import Referrer
 from sentry.snuba.spans_rpc import Spans
 from sentry.users.services.user.model import RpcUser
+from sentry.utils import json
 from sentry.utils.dates import outside_retention_with_modified_start, validate_interval
 from sentry.workflow_engine.models import Detector
 
@@ -326,10 +330,56 @@ def get_investigation_chart(notebook: Notebook, size: ChartSize = CHART_SIZE) ->
         return None
 
 
+def _code(value: Any) -> str:
+    # Code spans show their text as is, so only a backtick, which would close one early, changes.
+    return f"`{str(value).replace('`', "'")}`"
+
+
+def _query_line(measure: Any, query: Any, environment: Any) -> str:
+    return "".join(
+        [
+            _code(measure),
+            f" where {_code(query)}" if query else "",
+            f" in {_code(environment)}" if environment else "",
+        ]
+    )
+
+
+def get_query_url(highlight: Mapping[str, Any], organization: Organization) -> str | None:
+    """Explore (spans) or Discover (errors), showing the data the chart does, to query further."""
+    query = highlight.get("snubaQuery") or {}
+    aggregate = query.get("aggregate")
+    if not aggregate:
+        return None
+    # An empty environment means events without one; the query already filters for that.
+    params = {
+        "project": highlight.get("projectId"),
+        "environment": query.get("environment"),
+        "start": highlight.get("start"),
+        "end": highlight.get("end"),
+        "query": query.get("query"),
+    }
+    if query.get("dataset") == Dataset.EventsAnalyticsPlatform.value:
+        path = "explore/traces"
+        params["visualize"] = json.dumps({"yAxes": [aggregate]})
+    else:
+        path = "discover/results"
+        params |= {
+            "dataset": "errors",
+            "queryDataset": "error-events",
+            "yAxis": aggregate,
+            "field": aggregate,
+        }
+    return organization.absolute_url(
+        f"/organizations/{organization.slug}/{path}/",
+        query=urlencode({key: value for key, value in params.items() if value}),
+    )
+
+
 def get_breached_metric_query(monitor: Mapping[str, Any]) -> str | None:
     """
-    What the chart measures, from the breach snapshot, e.g.
-    "count() > 100 where is:unresolved in production".
+    What the chart measures, from the breach snapshot, as markdown, e.g.
+    "`count() > 100` where `is:unresolved` in `production`".
     """
     # shortcut: anomaly detection monitors have no threshold, so only the aggregate shows.
     thresholds = [
@@ -347,14 +397,44 @@ def get_breached_metric_query(monitor: Mapping[str, Any]) -> str | None:
     )
     if not measure:
         return None
-    query, environment = monitor.get("query"), monitor.get("environment")
-    return "".join(
-        [
-            str(measure),
-            f" where {query}" if query else "",
-            f" in {environment}" if environment else "",
-        ]
-    )
+    return _query_line(measure, monitor.get("query"), monitor.get("environment"))
+
+
+def get_investigation_query(notebook: Notebook) -> str | None:
+    """
+    What the investigation's chart measures, as markdown, then a link to query the same data.
+    """
+    highlight = notebook.source.get("highlightQuery") or {}
+    if notebook.source_type == NotebookSourceType.METRIC_OPEN_PERIOD:
+        monitor = (notebook.source.get("snapshot") or {}).get("monitor") or {}
+        line = get_breached_metric_query(monitor)
+    else:
+        query = highlight.get("snubaQuery") or {}
+        aggregate = query.get("aggregate")
+        line = (
+            _query_line(aggregate, query.get("query"), query.get("environment"))
+            if aggregate
+            else None
+        )
+    if not line:
+        return None
+    url = get_query_url(highlight, notebook.organization)
+    return f"{line} ([View in Sentry]({url}))" if url else line
+
+
+def get_monitor_link(notebook: Notebook) -> str | None:
+    """The breached monitor, linked to its page, as markdown."""
+    if notebook.source_type != NotebookSourceType.METRIC_OPEN_PERIOD:
+        return None
+    monitor = (notebook.source.get("snapshot") or {}).get("monitor") or {}
+    detector_id, name = str(monitor.get("id") or ""), monitor.get("name")
+    if not detector_id.isdigit() or not name:
+        return None
+    organization = notebook.organization
+    url = organization.absolute_url(f"/organizations/{organization.slug}/monitors/{detector_id}/")
+    # Brackets would end the link text early; escaping keeps the name from mentioning anyone.
+    text = escape_slack_text(str(name)).replace("[", "(").replace("]", ")")
+    return f"[{text}]({url})"
 
 
 def build_investigation_entity(
@@ -372,6 +452,7 @@ def build_investigation_entity(
     """
     binding, run = _latest_workflow(notebook)
     next_step = get_next_step(binding=binding) if app_unfurl_url else None
+    status = get_status(notebook=notebook, run=run)
     return build_entity(
         organization=notebook.organization,
         object_id=str(notebook.id),
@@ -385,7 +466,7 @@ def build_investigation_entity(
         if run
         else notebook.date_updated,
         fields=IncidentEntityFields(
-            status=EntityStringField(value=get_status(notebook=notebook, run=run))
+            status=EntityStringField(value=status, tag_color=STATUS_COLORS[status])
         ),
         custom_fields=[
             # Slack labels the standard description field, so the summary is a custom field.
@@ -432,8 +513,7 @@ def build_investigation_details(
     next_step = get_next_step(binding=binding)
     status = get_status(notebook=notebook, run=run)
     report = notebook_report(notebook)
-    description = notebook.summary_description or notebook.summary
-    monitor = (notebook.source.get("snapshot") or {}).get("monitor") or {}
+    description = notebook.summary or notebook.summary_description
     chart_url = get_investigation_chart(notebook, size=DETAIL_CHART_SIZE)
 
     # Only the hypotheses Seer supported; the rest are left to the investigation page.
@@ -486,12 +566,18 @@ def build_investigation_details(
                 value=next_step.rationale if next_step else None,
             ),
             *hypothesis_fields,
-            text_field(
+            markdown_field(
                 key="metric_query",
-                label="Metric Query",
-                value=get_breached_metric_query(monitor) if chart_url else None,
+                label="Query",
+                value=get_investigation_query(notebook) if chart_url else None,
             ),
-            image_field(key="chart", label="Metric Chart", image_url=chart_url),
+            image_field(
+                key="chart",
+                label="Chart",
+                image_url=chart_url,
+                alt_text=get_trigger_name(notebook),
+            ),
+            markdown_field(key="monitor", label="Monitor", value=get_monitor_link(notebook)),
             text_field(
                 key="source",
                 label="Origin",
@@ -518,6 +604,7 @@ def build_investigation_details(
             *(field.key for field in hypothesis_fields if field is not None),
             "metric_query",
             "chart",
+            "monitor",
             "source",
             "date_created",
             "participants",
@@ -531,6 +618,7 @@ def build_alert_details(
     binding, run = _latest_workflow(notebook)
     summary = notebook.summary_description or notebook.summary
     next_steps = get_next_steps(binding=binding)
+    chart_url = get_investigation_chart(notebook, size=DETAIL_CHART_SIZE)
     return build_entity(
         organization=notebook.organization,
         object_id=str(notebook.id),
@@ -551,11 +639,18 @@ def build_alert_details(
                 label="Next steps",
                 value="\n".join(f"• {step.title}" for step in next_steps) or None,
             ),
+            markdown_field(
+                key="metric_query",
+                label="Query",
+                value=get_investigation_query(notebook) if chart_url else None,
+            ),
             image_field(
                 key="chart",
-                label=get_trigger_name(notebook) or "Chart",
-                image_url=get_investigation_chart(notebook, size=DETAIL_CHART_SIZE),
+                label="Chart",
+                image_url=chart_url,
+                alt_text=get_trigger_name(notebook),
             ),
+            markdown_field(key="monitor", label="Monitor", value=get_monitor_link(notebook)),
             users_field(
                 key="participants",
                 label="Participants",
@@ -567,5 +662,12 @@ def build_alert_details(
                 ),
             ),
         ],
-        display_order=["summary", "next_steps", "chart", "participants"],
+        display_order=[
+            "summary",
+            "next_steps",
+            "metric_query",
+            "chart",
+            "monitor",
+            "participants",
+        ],
     )

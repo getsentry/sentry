@@ -3,7 +3,6 @@ import type {Theme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconDownload} from '@sentry/icons/download';
 import type {Location} from 'history';
-import partial from 'lodash/partial';
 
 import {Tag} from '@sentry/scraps/badge';
 import {Button} from '@sentry/scraps/button';
@@ -1348,9 +1347,10 @@ function getFieldRendererBase(
   }
 
   if (isFieldFormatterType(fieldType)) {
-    return partial(FIELD_FORMATTERS[fieldType].renderFunc, fieldName);
+    return (data, baggage) =>
+      FIELD_FORMATTERS[fieldType].renderFunc(fieldName, data, baggage);
   }
-  return partial(FIELD_FORMATTERS.string.renderFunc, fieldName);
+  return (data, baggage) => FIELD_FORMATTERS.string.renderFunc(fieldName, data, baggage);
 }
 
 // TODO: Need to handle cases where a field already has a link in it's renderer

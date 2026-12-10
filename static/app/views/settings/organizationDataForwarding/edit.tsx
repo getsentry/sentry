@@ -1,6 +1,5 @@
 import {Fragment, useMemo} from 'react';
 import {IconArrow} from '@sentry/icons/arrow';
-import noop from 'lodash/noop';
 
 import {Alert} from '@sentry/scraps/alert';
 import {LinkButton} from '@sentry/scraps/button';
@@ -124,7 +123,7 @@ function OrganizationDataForwardingEdit({dataForwarder}: {dataForwarder: DataFor
               )}
               <Tabs
                 aria-label={t('Data forwarding provider')}
-                onChange={noop}
+                onChange={() => {}}
                 value={dataForwarder.provider}
               >
                 {({TabList}) => (

@@ -1,7 +1,7 @@
 from functools import cached_property
 from urllib.parse import parse_qs, urlparse
 
-import orjson
+import meteorjson as orjson
 from django.core import mail
 from django.test import override_settings
 from django.urls import reverse

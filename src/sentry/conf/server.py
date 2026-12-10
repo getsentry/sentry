@@ -14,7 +14,7 @@ from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any, Literal, NotRequired, TypedDict, Union, overload
 from urllib.parse import urlparse
 
-import orjson
+import meteorjson as orjson
 from taskbroker_client.scheduler.config import ScheduleConfigMap, crontab
 
 import sentry
@@ -2946,6 +2946,9 @@ if SENTRY_DEV_DSN:
     # https://github.com/getsentry/getsentry/blob/16a07f72853104b911a368cc8ae2b4b49dbf7408/getsentry/conf/settings/prod.py#L604-L606
     # This is used in case you want to report traces of your development set up to a project of your choice
     SENTRY_SDK_CONFIG["backend_dsn"] = SENTRY_DEV_DSN
+
+# Where each transaction that overflows Postgres's savepoint cache is reported; unset sends nothing.
+SENTRY_SAVEPOINT_OVERFLOW_DSN: str | None = os.environ.get("SENTRY_SAVEPOINT_OVERFLOW_DSN", None)
 
 SENTRY_SDK_THREADING_INTEGRATION = os.environ.get("SENTRY_SDK_DISABLE_THREADING") != "1"
 

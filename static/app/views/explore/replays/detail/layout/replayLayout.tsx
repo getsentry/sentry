@@ -195,8 +195,6 @@ function ReplayLayoutBody({
 }
 
 const BodyGrid = styled('div')`
-  background: ${p => p.theme.tokens.background.primary};
-
   display: grid;
   grid-template-rows: 1fr auto;
   gap: ${p => p.theme.space.xl};
@@ -215,10 +213,10 @@ const VideoSection = styled('div')`
   flex-wrap: nowrap;
   flex-grow: 1;
 
-  background: ${p => p.theme.tokens.background.primary};
   gap: ${p => p.theme.space.md};
 
   :fullscreen {
+    background: ${p => p.theme.tokens.background.secondary};
     padding: ${p => p.theme.space.md};
   }
 `;
