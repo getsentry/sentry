@@ -432,7 +432,7 @@ const BaseSampleRateWrapper = styled(Alert)`
 
 const DSRulesTable = styled(Table)`
   border: none;
-  border-radius: 0 0 4px 4px;
+  border-radius: 0 0 ${p => p.theme.radius.xs} ${p => p.theme.radius.xs};
   margin-bottom: 0;
 `;
 

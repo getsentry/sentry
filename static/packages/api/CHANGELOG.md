@@ -1,3 +1,27 @@
+## 3.21.0
+
+- No documented changes.
+
+## 3.20.0
+
+- No documented changes.
+
+## 3.19.0
+
+- No documented changes.
+
+## 3.18.0
+
+- No documented changes.
+
+## 3.17.0
+
+- deps(ui): Upgrade tsrs to 7.1.0-beta.tsrs9 by @scttcper and @claude in [#132606](https://github.com/getsentry/sentry/pull/132606)
+
+## 3.16.0
+
+- No documented changes.
+
 ## 3.15.0
 
 - deps(ui): Upgrade Oxlint and Oxfmt by @scttcper and @codex in [#132976](https://github.com/getsentry/sentry/pull/132976)

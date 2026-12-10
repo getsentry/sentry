@@ -56,5 +56,5 @@ const FileIconWrapper = styled('div')`
   display: flex;
   align-items: center;
   color: ${p => p.theme.colors.gray200};
-  border-radius: 3px;
+  border-radius: ${p => p.theme.radius['2xs']};
 `;

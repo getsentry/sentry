@@ -219,7 +219,7 @@ const TrialInfo = styled('div')<{status?: string}>`
   align-items: center;
   font-size: ${p => p.theme.font.size.md};
   background: ${p => p.theme.tokens.background.secondary};
-  border-radius: 3px;
+  border-radius: ${p => p.theme.radius['2xs']};
   ${p => p.status === 'error' && `color: ${p.theme.colors.red400}`};
 
   > :first-child {

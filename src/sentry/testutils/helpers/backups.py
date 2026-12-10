@@ -558,6 +558,7 @@ class ExhaustiveFixtures(Fixtures):
             name=f"custom-inbound-filter-{slug}",
             data_type=DataType.ALL,
             conditions=[{"type": "release", "value": ["1.0.0"]}],
+            notes=f"Notes for custom-inbound-filter-{slug}",
             updated_by_id=owner_id,
         )
         CustomInboundFilter.objects.create(

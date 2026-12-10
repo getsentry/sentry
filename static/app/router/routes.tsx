@@ -542,10 +542,6 @@ function buildRoutes(): RouteObject[] {
     routeHook('routes:project-settings'),
     {
       handle: {
-        settingsBreadcrumb: {
-          type: 'project',
-          to: '/settings/:orgId/projects/:projectId/',
-        },
         settingsProjectSwitch: {switchTo: '/settings/:orgId/projects/:projectId/'},
       },
       index: true,
@@ -555,10 +551,6 @@ function buildRoutes(): RouteObject[] {
     {path: 'install/', redirectTo: '/projects/:projectId/getting-started/'},
     {
       handle: {
-        settingsBreadcrumb: {
-          type: 'project',
-          to: '/settings/:orgId/projects/:projectId/',
-        },
         settingsProjectSwitch: {switchTo: '/settings/:orgId/projects/:projectId/teams/'},
       },
       path: 'teams/',
@@ -567,10 +559,6 @@ function buildRoutes(): RouteObject[] {
     },
     {
       handle: {
-        settingsBreadcrumb: {
-          type: 'project',
-          to: '/settings/:orgId/projects/:projectId/',
-        },
         settingsProjectSwitch: {switchTo: '/settings/:orgId/projects/:projectId/alerts/'},
       },
       path: 'alerts/',
@@ -600,10 +588,6 @@ function buildRoutes(): RouteObject[] {
     },
     {
       handle: {
-        settingsBreadcrumb: {
-          type: 'project',
-          to: '/settings/:orgId/projects/:projectId/',
-        },
         settingsProjectSwitch: {
           switchTo: '/settings/:orgId/projects/:projectId/attributes/',
         },
@@ -635,10 +619,6 @@ function buildRoutes(): RouteObject[] {
     },
     {
       handle: {
-        settingsBreadcrumb: {
-          type: 'project',
-          to: '/settings/:orgId/projects/:projectId/',
-        },
         settingsProjectSwitch: {switchTo: '/settings/:orgId/projects/:projectId/tags/'},
       },
       path: 'tags/',
@@ -647,10 +627,6 @@ function buildRoutes(): RouteObject[] {
     },
     {
       handle: {
-        settingsBreadcrumb: {
-          type: 'project',
-          to: '/settings/:orgId/projects/:projectId/',
-        },
         settingsProjectSwitch: {
           switchTo: '/settings/:orgId/projects/:projectId/environments/',
         },
@@ -662,10 +638,6 @@ function buildRoutes(): RouteObject[] {
     },
     {
       handle: {
-        settingsBreadcrumb: {
-          type: 'project',
-          to: '/settings/:orgId/projects/:projectId/',
-        },
         settingsProjectSwitch: {
           switchTo: '/settings/:orgId/projects/:projectId/ownership/',
         },
@@ -677,10 +649,6 @@ function buildRoutes(): RouteObject[] {
     {path: 'data-forwarding/', redirectTo: '/settings/:orgId/data-forwarding/'},
     {
       handle: {
-        settingsBreadcrumb: {
-          type: 'project',
-          to: '/settings/:orgId/projects/:projectId/',
-        },
         settingsProjectSwitch: {
           switchTo: '/settings/:orgId/projects/:projectId/user-feedback/',
         },
@@ -691,10 +659,6 @@ function buildRoutes(): RouteObject[] {
     },
     {
       handle: {
-        settingsBreadcrumb: {
-          type: 'project',
-          to: '/settings/:orgId/projects/:projectId/',
-        },
         settingsProjectSwitch: {
           switchTo: '/settings/:orgId/projects/:projectId/toolbar/',
         },
@@ -705,10 +669,6 @@ function buildRoutes(): RouteObject[] {
     },
     {
       handle: {
-        settingsBreadcrumb: {
-          type: 'project',
-          to: '/settings/:orgId/projects/:projectId/',
-        },
         settingsProjectSwitch: {
           switchTo: '/settings/:orgId/projects/:projectId/filters/',
         },
@@ -720,10 +680,6 @@ function buildRoutes(): RouteObject[] {
     },
     {
       handle: {
-        settingsBreadcrumb: {
-          type: 'project',
-          to: '/settings/:orgId/projects/:projectId/',
-        },
         settingsProjectSwitch: {
           switchTo: '/settings/:orgId/projects/:projectId/security-and-privacy/',
         },
@@ -747,10 +703,6 @@ function buildRoutes(): RouteObject[] {
     },
     {
       handle: {
-        settingsBreadcrumb: {
-          type: 'project',
-          to: '/settings/:orgId/projects/:projectId/',
-        },
         settingsProjectSwitch: {
           switchTo: '/settings/:orgId/projects/:projectId/issue-grouping/',
         },
@@ -761,10 +713,6 @@ function buildRoutes(): RouteObject[] {
     },
     {
       handle: {
-        settingsBreadcrumb: {
-          type: 'project',
-          to: '/settings/:orgId/projects/:projectId/',
-        },
         settingsProjectSwitch: {
           switchTo: '/settings/:orgId/projects/:projectId/debug-symbols/',
         },
@@ -775,10 +723,6 @@ function buildRoutes(): RouteObject[] {
     },
     {
       handle: {
-        settingsBreadcrumb: {
-          type: 'project',
-          to: '/settings/:orgId/projects/:projectId/',
-        },
         settingsProjectSwitch: {
           switchTo: '/settings/:orgId/projects/:projectId/symbolication-errors/',
         },
@@ -789,10 +733,6 @@ function buildRoutes(): RouteObject[] {
     },
     {
       handle: {
-        settingsBreadcrumb: {
-          type: 'project',
-          to: '/settings/:orgId/projects/:projectId/',
-        },
         settingsProjectSwitch: {
           switchTo: '/settings/:orgId/projects/:projectId/proguard/',
         },
@@ -803,10 +743,6 @@ function buildRoutes(): RouteObject[] {
     },
     {
       handle: {
-        settingsBreadcrumb: {
-          type: 'project',
-          to: '/settings/:orgId/projects/:projectId/',
-        },
         settingsProjectSwitch: {
           switchTo: '/settings/:orgId/projects/:projectId/source-maps/',
         },
@@ -836,10 +772,6 @@ function buildRoutes(): RouteObject[] {
     },
     {
       handle: {
-        settingsBreadcrumb: {
-          type: 'project',
-          to: '/settings/:orgId/projects/:projectId/',
-        },
         settingsProjectSwitch: {
           switchTo: '/settings/:orgId/projects/:projectId/performance/',
         },
@@ -851,10 +783,6 @@ function buildRoutes(): RouteObject[] {
     {path: 'dynamic-sampling/', redirectTo: 'performance/'},
     {
       handle: {
-        settingsBreadcrumb: {
-          type: 'project',
-          to: '/settings/:orgId/projects/:projectId/',
-        },
         settingsProjectSwitch: {
           switchTo: '/settings/:orgId/projects/:projectId/replays/',
         },
@@ -865,10 +793,6 @@ function buildRoutes(): RouteObject[] {
     },
     {
       handle: {
-        settingsBreadcrumb: {
-          type: 'project',
-          to: '/settings/:orgId/projects/:projectId/',
-        },
         settingsProjectSwitch: {switchTo: '/settings/:orgId/projects/:projectId/logs/'},
       },
       path: 'logs/',
@@ -877,10 +801,6 @@ function buildRoutes(): RouteObject[] {
     },
     {
       handle: {
-        settingsBreadcrumb: {
-          type: 'project',
-          to: '/settings/:orgId/projects/:projectId/',
-        },
         settingsProjectSwitch: {
           switchTo: '/settings/:orgId/projects/:projectId/playstation/',
         },
@@ -891,10 +811,6 @@ function buildRoutes(): RouteObject[] {
     },
     {
       handle: {
-        settingsBreadcrumb: {
-          type: 'project',
-          to: '/settings/:orgId/projects/:projectId/',
-        },
         settingsProjectSwitch: {
           switchTo: '/settings/:orgId/projects/:projectId/mobile-builds/',
         },
@@ -905,10 +821,6 @@ function buildRoutes(): RouteObject[] {
     },
     {
       handle: {
-        settingsBreadcrumb: {
-          type: 'project',
-          to: '/settings/:orgId/projects/:projectId/',
-        },
         settingsProjectSwitch: {
           switchTo: '/settings/:orgId/projects/:projectId/snapshots/',
         },
@@ -919,10 +831,6 @@ function buildRoutes(): RouteObject[] {
     },
     {
       handle: {
-        settingsBreadcrumb: {
-          type: 'project',
-          to: '/settings/:orgId/projects/:projectId/',
-        },
         settingsProjectSwitch: {switchTo: '/settings/:orgId/projects/:projectId/keys/'},
       },
       path: 'keys/',
@@ -950,10 +858,6 @@ function buildRoutes(): RouteObject[] {
     },
     {
       handle: {
-        settingsBreadcrumb: {
-          type: 'project',
-          to: '/settings/:orgId/projects/:projectId/',
-        },
         settingsProjectSwitch: {
           switchTo: '/settings/:orgId/projects/:projectId/loader-script/',
         },
@@ -964,10 +868,6 @@ function buildRoutes(): RouteObject[] {
     },
     {
       handle: {
-        settingsBreadcrumb: {
-          type: 'project',
-          to: '/settings/:orgId/projects/:projectId/',
-        },
         settingsProjectSwitch: {
           switchTo: '/settings/:orgId/projects/:projectId/release-tracking/',
         },
@@ -980,10 +880,6 @@ function buildRoutes(): RouteObject[] {
     },
     {
       handle: {
-        settingsBreadcrumb: {
-          type: 'project',
-          to: '/settings/:orgId/projects/:projectId/',
-        },
         settingsProjectSwitch: {
           switchTo: '/settings/:orgId/projects/:projectId/security-headers/',
         },
@@ -1017,10 +913,6 @@ function buildRoutes(): RouteObject[] {
     },
     {
       handle: {
-        settingsBreadcrumb: {
-          type: 'project',
-          to: '/settings/:orgId/projects/:projectId/',
-        },
         settingsProjectSwitch: {
           switchTo: '/settings/:orgId/projects/:projectId/legacy-webhooks/',
         },
