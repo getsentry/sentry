@@ -25,7 +25,10 @@ import {AccountAuthentication} from './components/accountAuthentication';
 import {OrganizationSwitcher} from './components/organizationSwitcher';
 import {RequiredOrganizationSso} from './components/requiredOrganizationSso';
 import {authConfigQueryOptions} from './hooks/useAuthConfig';
-import {authOrganizationQueryOptions} from './hooks/useAuthOrganization';
+import {
+  authOrganizationQueryOptions,
+  type AuthOrganization,
+} from './hooks/useAuthOrganization';
 import {useDemoLogin} from './hooks/useDemoLogin';
 import type {EmailAuthResult} from './hooks/useEmailAuth';
 import {useSingleOrganizationLogin} from './hooks/useSingleOrganizationLogin';
@@ -65,6 +68,36 @@ function useTrackLoginRendered({
       startSession ? {startSession: true} : undefined
     );
   }, [isLoginRenderable, mainState, orgSlug]);
+}
+
+/**
+ * An authenticated user has nothing left to do on this page once their session
+ * covers the organization in the route, or the organization does not exist.
+ */
+function useRedirectAuthenticatedUserToNextUri({
+  authOrganization,
+  isAuthOrganizationNotFound,
+  nextUri,
+  orgSlug,
+}: {
+  authOrganization: AuthOrganization | undefined;
+  isAuthOrganizationNotFound: boolean;
+  nextUri: string | undefined;
+  orgSlug: string | undefined;
+}) {
+  useEffect(() => {
+    if (
+      nextUri &&
+      (!orgSlug || authOrganization?.memberAuthenticated || isAuthOrganizationNotFound)
+    ) {
+      testableWindowLocation.assign(nextUri);
+    }
+  }, [
+    authOrganization?.memberAuthenticated,
+    isAuthOrganizationNotFound,
+    nextUri,
+    orgSlug,
+  ]);
 }
 
 export default function AuthLogin() {
@@ -114,19 +147,12 @@ export default function AuthLogin() {
   );
   const hasInitialAuthConfigError = Boolean(authConfigError && !authConfig);
 
-  useEffect(() => {
-    if (
-      nextUri &&
-      (!orgSlug || authOrganization?.memberAuthenticated || isAuthOrganizationNotFound)
-    ) {
-      testableWindowLocation.assign(nextUri);
-    }
-  }, [
-    authOrganization?.memberAuthenticated,
+  useRedirectAuthenticatedUserToNextUri({
+    authOrganization,
     isAuthOrganizationNotFound,
     nextUri,
     orgSlug,
-  ]);
+  });
 
   const navigate = useNavigate();
   const [mfaMethods, setMfaMethods] = useState<MfaMethod[]>();
