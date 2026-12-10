@@ -1,8 +1,7 @@
 from unittest.mock import patch
 
-from sentry.investigations.models import WorkflowRun, WorkflowRunEvent
-from sentry.investigations.tasks import handle_workflow_run_events
-from sentry.models.groupopenperiod import GroupOpenPeriod
+from sentry.investigations.models import WorkflowNodeRun, WorkflowRun
+from sentry.investigations.services.workflow_runtime import update_checkpoint
 from sentry.notifications.models.notificationthread import NotificationThread
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.features import with_feature
@@ -12,7 +11,7 @@ from tests.sentry.integrations.slack.work_objects.test_investigations import (
     create_breached_metric_notebook,
 )
 
-CHART = "sentry.seer.entrypoints.slack.investigation_alert.get_investigation_chart"
+CHART = "sentry.integrations.slack.work_objects.investigations.get_investigation_chart"
 CHART_URL = "https://charts.example.com/breach.png"
 CHANNEL_ID = "CXXXXXXXXX3"
 ALERT_TS = "1712345678.111111"
@@ -21,24 +20,30 @@ ALERT_TS = "1712345678.111111"
 @cell_silo_test
 @with_feature("organizations:investigations-first-class-slack")
 class InvestigationAlertTest(TestCase):
-    def finish_node(self, run: WorkflowRun, node_id: str) -> None:
-        WorkflowRunEvent.objects.create(
-            run=run,
-            version=2,
-            kind=WorkflowRunEvent.Kind.NODE_STATUS_CHANGED,
-            payload={"node_id": node_id, "status": "succeeded"},
-        )
-        handle_workflow_run_events(run.id)
+    def finish_node(self, run: WorkflowRun, node: WorkflowNodeRun) -> None:
+        with self.captureOnCommitCallbacks(execute=True):
+            update_checkpoint(
+                run,
+                {
+                    "version": run.version,
+                    "run": {},
+                    "nodes": [{**node.checkpoint, "status": "succeeded"}],
+                },
+            )
+        run.refresh_from_db()
 
     def test_alert_is_posted_once_judged_then_gets_replies_in_its_thread(self) -> None:
         investigation, _ = create_breached_metric_notebook(self)
-        open_period = GroupOpenPeriod.objects.get(id=investigation.source["ref"]["openPeriodId"])
         run = self.create_workflow_run(
             organization=self.organization,
             user=self.user,
-            checkpoint={"input": {"type": "anomaly"}},
+            checkpoint={
+                "input": {"type": "anomaly"},
+                "status": "running",
+                "notebook_id": investigation.id,
+            },
         )
-        self.create_notebook_workflow_run(investigation, run)
+        binding = self.create_notebook_workflow_run(investigation, run)
         self.create_integration(
             organization=self.organization,
             external_id="TXXXXXXXXX",
@@ -63,7 +68,7 @@ class InvestigationAlertTest(TestCase):
                 },
             },
         )
-        self.create_workflow_node_run(
+        judge = self.create_workflow_node_run(
             run,
             "judge",
             {
@@ -79,6 +84,7 @@ class InvestigationAlertTest(TestCase):
                     },
                 },
             },
+            status="running",
         )
         self.create_workflow_node_run(
             run,
@@ -107,24 +113,24 @@ class InvestigationAlertTest(TestCase):
                 },
             },
         )
-        judged_text = [
-            f"*Checkout errors 3x higher* · since {open_period.date_started:%H:%M} UTC",
-            "*What happened:* checkout fails for 4% of carts",
-            "*Likely cause:* release 1.2's new payment client; traffic is flat",
-        ]
+        judged_summary = (
+            "What happened: checkout fails for 4% of carts\n"
+            "Likely cause: release 1.2's new payment client; traffic is flat"
+        )
 
         with (
             patch(CHART, return_value=CHART_URL),
             mock_slack_response("chat_postMessage", body={"ok": True, "ts": ALERT_TS}) as post,
+            mock_slack_response("chat_update", body={"ok": True}) as update,
             self.tasks(),
         ):
-            self.finish_node(run, "judge")
+            self.finish_node(run, judge)
 
             (alert,) = post.call_args_list
             thread = NotificationThread.objects.get(object_id=investigation.id)
             assert thread.provider_data["announced_run_id"] == str(run.uuid)
 
-            self.create_workflow_node_run(
+            participants_node = self.create_workflow_node_run(
                 run,
                 "participants",
                 {
@@ -135,9 +141,18 @@ class InvestigationAlertTest(TestCase):
                         ]
                     }
                 },
+                status="running",
             )
-            self.finish_node(run, "participants")
-            self.create_workflow_node_run(
+            self.finish_node(run, participants_node)
+            update.assert_called_once()
+            (updated_card,) = update.call_args.kwargs["metadata"]["entities"]
+            updated_fields = {f["key"]: f for f in updated_card["entity_payload"]["custom_fields"]}
+            assert updated_fields["summary"]["value"] == judged_summary
+            assert [p["user"]["text"] for p in updated_fields["participants"]["value"]] == [
+                "Jane Doe",
+                "Sam Lee",
+            ]
+            next_steps_node = self.create_workflow_node_run(
                 run,
                 "notebook/next_steps",
                 {
@@ -146,21 +161,51 @@ class InvestigationAlertTest(TestCase):
                         "alertText": "Roll back release 1.2 to stop the checkout errors",
                     }
                 },
+                status="running",
             )
-            self.finish_node(run, "notebook/next_steps")
+            self.finish_node(run, next_steps_node)
+
+            metadata_node = self.create_workflow_node_run(
+                run, "notebook/metadata", {}, status="running"
+            )
+            binding.update(delivered={"metadata": "revision"})
+            self.finish_node(run, metadata_node)
+            (report_card,) = update.call_args.kwargs["metadata"]["entities"]
+            report = report_card["entity_payload"]
+            assert report["custom_fields"][0]["value"] == investigation.summary
+            assert report["fields"]["status"]["value"] == "Investigating"
+
+            with self.captureOnCommitCallbacks(execute=True):
+                update_checkpoint(
+                    run, {"version": run.version, "run": {"status": "succeeded"}, "nodes": []}
+                )
 
         assert alert.kwargs["channel"] == CHANNEL_ID
-        assert alert.kwargs["text"] == "Checkout errors 3x higher"
+        assert alert.kwargs["text"] == ""
+        assert alert.kwargs["blocks"] is None
         assert "thread_ts" not in alert.kwargs
-        section, image, footer = (block.to_dict() for block in alert.kwargs["blocks"])
-        assert section["text"]["text"].splitlines() == judged_text
-        assert (image["image_url"], image["title"]["text"]) == (CHART_URL, "Checkout errors")
-        (project,) = footer["elements"]
-        assert project["text"] == f"Project: {self.project.slug}"
         (card,) = alert.kwargs["metadata"].entities
         payload = card.to_dict()["entity_payload"]
         assert payload["attributes"]["title"]["text"] == "Checkout errors 3x higher"
-        assert payload.get("custom_fields", []) == []
+        assert payload["display_order"] == ["summary", "chart", "status"]
+        assert payload["fields"]["status"]["value"] == "Investigating"
+        summary, chart = payload["custom_fields"]
+        assert summary["value"] == judged_summary
+        assert chart["image_url"] == CHART_URL
+
+        final = update.call_args.kwargs
+        assert (final["channel"], final["ts"], final["text"], final["blocks"]) == (
+            CHANNEL_ID,
+            ALERT_TS,
+            "",
+            [],
+        )
+        (final_card,) = final["metadata"]["entities"]
+        payload = final_card["entity_payload"]
+        assert payload["display_order"] == ["summary", "chart", "status", "participants"]
+        assert payload["attributes"]["title"]["text"] == investigation.title
+        assert payload["custom_fields"][0]["value"] == investigation.summary
+        assert payload["fields"]["status"]["value"] == "Complete"
 
         _, participants, next_steps = post.call_args_list
         assert (participants.kwargs["channel"], participants.kwargs["thread_ts"]) == (

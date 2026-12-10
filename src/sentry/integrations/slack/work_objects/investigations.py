@@ -371,7 +371,7 @@ def build_investigation_entity(
     button. Messages posted before the notebook is written pass their own `title` and `summary`.
     """
     binding, run = _latest_workflow(notebook)
-    next_step = get_next_step(binding=binding)
+    next_step = get_next_step(binding=binding) if app_unfurl_url else None
     return build_entity(
         organization=notebook.organization,
         object_id=str(notebook.id),

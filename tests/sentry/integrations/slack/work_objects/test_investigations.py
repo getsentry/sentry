@@ -219,7 +219,7 @@ class BuildInvestigationEntityTest(TestCase):
         assert entity["url"] == self.notebook.get_absolute_url()
         assert entity["is_refreshable"] is False
 
-    def test_next_step_is_the_live_primary_of_the_latest_run(self) -> None:
+    def test_unfurl_shows_the_live_primary_next_step_of_the_latest_run(self) -> None:
         self.start_run(status="succeeded")
         old_binding = self.notebook.notebookworkflowrun_set.get()
         self.start_run(status="succeeded")
@@ -238,12 +238,16 @@ class BuildInvestigationEntityTest(TestCase):
             state=NotebookActionRequestState.SUPERSEDED,
             title="Superseded",
         )
-        assert "next_step" not in self.payload()["display_order"]
+        url = self.notebook.get_absolute_url()
+        assert "next_step" not in self.build(url)["entity_payload"]["display_order"]
 
         self.create_notebook_action_request(
             self.notebook, workflow_run=binding, key="current", primary=True, title="Roll back"
         )
-        custom = {field["key"]: field for field in self.payload()["custom_fields"]}
+        assert "next_step" not in self.payload()["display_order"]
+        custom = {
+            field["key"]: field for field in self.build(url)["entity_payload"]["custom_fields"]
+        }
         assert custom["next_step"]["value"] == "Roll back"
 
     def test_participants_are_the_people_seer_found_in_the_latest_run(self) -> None:

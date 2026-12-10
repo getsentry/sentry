@@ -145,6 +145,22 @@ def _get_alert_channel(run: WorkflowRun) -> str | None:
     return run.organization.get_option("sentry:first_class_slack_seer_channel")
 
 
+def enqueue_work_object_update(
+    run: WorkflowRun, events: list[WorkflowRunEvent], *, status_changed: bool
+) -> None:
+    if not status_changed and _get_succeeded_nodes(events).isdisjoint(
+        {PARTICIPANTS_NODE, REPORT_READY_NODE}
+    ):
+        return
+    try:
+        if _get_alert_channel(run):
+            update_workflow_work_objects.delay(run_id=run.id)
+    except Exception:
+        logger.exception(
+            "investigations.work_object_update.enqueue_failed", extra={"run_id": run.id}
+        )
+
+
 def _get_investigation(run_id: int) -> tuple[WorkflowRun, Notebook] | None:
     run = WorkflowRun.objects.select_related("organization").get_or_none(id=run_id)
     if run is None or not features.has(
@@ -353,9 +369,8 @@ def update_workflow_work_objects(run_id: int) -> None:
     """
     Refreshes the Work Object on each Slack announcement of the run's investigation.
 
-    This edits every announcement on each batch of run events, even ones that don't change the
-    card. chat.update is rate limited to Tier 3 (50+ per minute, per app and workspace), so busy
-    investigations with many announcements may need these debounced.
+    Each announcement has its own copy of the card. chat.update is rate limited to Tier 3
+    (50+ per minute, per app and workspace).
     See https://docs.slack.dev/reference/methods/chat.update
     and https://docs.slack.dev/apis/web-api/rate-limits
     """
