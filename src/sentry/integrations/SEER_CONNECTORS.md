@@ -146,17 +146,10 @@ problems below.
 
    Register `https://dev.getsentry.net/extensions/<slug>/setup/` as the OAuth app's redirect URI.
 
-2. **A separate Sentry config.** Keep the connector's settings out of your everyday
-   `~/.sentry/sentry.conf.py` by giving them the same directory, and export `SENTRY_CONF` wherever
-   you run the devserver or setup:
-
-   ```bash
-   mkdir -p ~/.sentry/<slug>
-   cp ~/.sentry/sentry.conf.py ~/.sentry/config.yml ~/.sentry/<slug>/
-   export SENTRY_CONF=~/.sentry/<slug>
-   ```
-
-   Add the HTTPS settings to that copy:
+2. **HTTPS settings.** Add these to `~/.sentry/sentry.conf.py`. They only work while Caddy runs,
+   so put them in a block such as `if os.environ.get("<SLUG>_LOCAL") == "1":`, and export that
+   variable wherever you run the devserver. Keep the connector's own settings from step 5 outside
+   the block, because the sandbox setup refuses to run when they are inside one.
 
    | Setting                                                                                                                    | Why                                                                                   |
    | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
@@ -164,7 +157,7 @@ problems below.
    | `CSRF_TRUSTED_ORIGINS = ["https://dev.getsentry.net"]` and `SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")` | Requests come through the proxy                                                       |
    | `SENTRY_SDK_CONFIG["ca_certs"]` set to the mkcert root (`mkcert -CAROOT`)                                                  | The backend's own SDK reports to the HTTPS URL, and Python ignores the macOS keychain |
 
-3. **Run the devserver from your worktree,** with `SENTRY_CONF` exported. `devserver` starts its
+3. **Run the devserver from your worktree,** with `<SLUG>_LOCAL=1` exported. `devserver` starts its
    other processes by looking up `sentry` on `PATH`, so put the worktree's `.venv/bin` first.
    Otherwise the server and task worker can run another checkout's code. Check with `ps` that every
    process uses the worktree. If you run getsentry, note that it imports `../sentry`, not your
@@ -175,7 +168,7 @@ problems below.
 
 5. **Connect Sentry and Seer** with [seer-test-sandbox](https://github.com/getsentry/seer-test-sandbox).
    Put the OAuth app's `CLIENT_ID` and `CLIENT_SECRET` in a `KEY=value` file in the same directory,
-   then, from a sandbox checkout, with the devserver running and the same `SENTRY_CONF`:
+   then, from a sandbox checkout, with the devserver running:
 
    ```bash
    SENTRY_REPO=<sentry worktree> SEER_REPO=<seer worktree> \
@@ -217,7 +210,7 @@ problems below.
 
 7. **Check both directions** before chatting. A failure here otherwise surfaces as "There was an
    error sending your message". The sandbox only compares the configured values; these send real
-   requests. From Sentry (`sentry django shell`, with the same `SENTRY_CONF` as the devserver):
+   requests. From Sentry (`sentry django shell`, with the same `<SLUG>_LOCAL` as the devserver):
 
    ```python
    from django.conf import settings
