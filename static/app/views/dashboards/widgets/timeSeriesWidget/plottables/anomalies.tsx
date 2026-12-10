@@ -5,7 +5,9 @@ import type {CartesianCoordSys} from 'sentry/components/charts/bands/bandShapes'
 import {defined} from 'sentry/utils/defined';
 import {
   ANOMALY_AREA_COLOR,
+  ANOMALY_AREA_MIN_WIDTH_PX,
   ANOMALY_AREA_OPACITY,
+  ANOMALY_HIGHLIGHTED_AREA_OPACITY,
   ANOMALY_THRESHOLD_AREA_OPACITY,
 } from 'sentry/utils/timeSeries/anomalyDetection/anomalyStyles';
 import {mergeTimeRanges, type TimeRange} from 'sentry/utils/timeSeries/mergeTimeRanges';
@@ -16,38 +18,37 @@ import type {
   PlottableTimeSeriesValueType,
 } from './plottable';
 
+/**
+ * What Seer returned for one bucket. A bucket is defined by the chart's selected time interval.
+ * E.g., if 5 minutes is selected, each bucket is 5 minutes long.
+ *
+ * A bucket is anomalous if Seer thinks the value is outside the expected range for that time
+ * interval.
+ */
 interface AnomalyBucket {
+  /**
+   * Whether Seer flagged the bucket as anomalous
+   */
   isAnomaly: boolean;
   /**
    * Bucket start, in milliseconds
    */
   timestamp: number;
   /**
-   * The top of Prophet's expected range for the bucket, if it has one
+   * The top of Prophet's expected range for the bucket, if it has one.
    */
   yhatUpper?: number | null;
 }
 
-export interface AnomalyAtTimestamp {
+/**
+ * Consecutive AnomalyBuckets which have isAnomaly set to true, turned into one time range to be plotted
+ */
+export interface Anomaly {
   /**
-   * The anomaly the bucket is part of, if it's anomalous
+   * Whether the anomaly runs to the last bucket, so it may not have ended
    */
-  anomaly: {
-    /**
-     * Index of the anomaly's area in the series `areasSeriesId` names, for
-     * highlighting it
-     */
-    index: number;
-    /**
-     * Whether the anomaly runs to the last bucket, so it may not have ended
-     */
-    isOngoing: boolean;
-    range: TimeRange;
-  } | null;
-  /**
-   * The upper bound as drawn, so smoothed
-   */
-  threshold: number | null;
+  isOngoing: boolean;
+  range: TimeRange;
 }
 
 type AnomaliesConfig = {
@@ -71,66 +72,10 @@ type AnomaliesPlottingOptions = {
   bounds?: TimeRange;
 };
 
-/**
- * Alerts don't highlight anomalies, so this has no counterpart there
- */
-const HIGHLIGHTED_ANOMALY_AREA_OPACITY = 0.6;
-
-/**
- * Used for smoothing bounds
- */
-const SMOOTHING_HALF_WINDOW_MS = 30 * 60_000;
-
-/**
- * Anomaly areas are at least this wide, so a single bucket stays visible.
- */
-const MIN_AREA_WIDTH_PX = 4;
-
-/**
- * Anomaly series are decoration only: the tooltip reads them via `getAt`
- */
-const NON_INTERACTIVE = {
-  silent: true,
-  animation: false,
-  legendHoverLink: false,
-  tooltip: {show: false},
-} as const;
-
-/**
- * Seer's Prophet bounds have a lot jitter the smaller the interval, so
- * the bounds are smoothed using a moving average of neighbours within
- * half buckets. Missing values are skipped.
- */
-export function smoothBound(
-  values: ReadonlyArray<number | null>,
-  halfWindow: number
-): Array<number | null> {
-  if (halfWindow < 1) {
-    return [...values];
-  }
-  return values.map((value, index) => {
-    if (value === null) {
-      return null;
-    }
-    let total = 0;
-    let count = 0;
-    const end = Math.min(values.length - 1, index + halfWindow);
-    for (let i = Math.max(0, index - halfWindow); i <= end; i++) {
-      const neighbour = values[i];
-      if (neighbour !== null && neighbour !== undefined) {
-        total += neighbour;
-        count += 1;
-      }
-    }
-    return total / count;
-  });
-}
-
 export class Anomalies implements Plottable {
   buckets: readonly AnomalyBucket[];
   config: Readonly<AnomaliesConfig>;
   anomalyRanges: TimeRange[];
-  private smoothedUpper: Array<number | null>;
   private indexByTimestamp: Map<number, number>;
 
   // Required by `Plottable`. Anomaly detection runs on the plotted data, so
@@ -150,46 +95,35 @@ export class Anomalies implements Plottable {
           end: bucket.timestamp + config.interval,
         }))
     );
-    this.smoothedUpper = smoothBound(
-      this.buckets.map(bucket => bucket.yhatUpper ?? null),
-      Math.floor(SMOOTHING_HALF_WINDOW_MS / config.interval)
-    );
     this.indexByTimestamp = new Map(
       this.buckets.map((bucket, index) => [bucket.timestamp, index])
     );
   }
 
   /**
-   * The threshold at a bucket, and the anomaly it's part of. `null` if there's
-   * no bucket at that timestamp.
+   * The red dashed line's value at a bucket. `null` if there's no bucket at
+   * that timestamp, or Seer gave it no bound
    */
-  getAt(timestamp: number): AnomalyAtTimestamp | null {
+  getThresholdAt(timestamp: number): number | null {
     const index = this.indexByTimestamp.get(timestamp);
-    if (index === undefined) {
-      return null;
-    }
-    const lastTimestamp = this.end ?? -Infinity;
+    return index === undefined ? null : (this.buckets[index]?.yhatUpper ?? null);
+  }
+
+  /**
+   * The anomaly a timestamp falls in, or `null` if it isn't in one
+   */
+  getAnomalyAt(timestamp: number): Anomaly | null {
     const range = this.anomalyRanges.find(
       ({start, end}) => start <= timestamp && timestamp < end
     );
-    return {
-      threshold: this.smoothedUpper[index] ?? null,
-      anomaly: range
-        ? {
-            range,
-            index: this.anomalyRanges.indexOf(range),
-            isOngoing: range.end > lastTimestamp,
-          }
-        : null,
-    };
+    if (!range) {
+      return null;
+    }
+    return {range, isOngoing: range.end > (this.end ?? -Infinity)};
   }
 
   get name(): string {
     return this.config.name;
-  }
-
-  get areasSeriesId(): string {
-    return `${this.name}-areas`;
   }
 
   get dataType(): PlottableTimeSeriesValueType {
@@ -214,12 +148,19 @@ export class Anomalies implements Plottable {
 
   toSeries({theme, bounds}: AnomaliesPlottingOptions): SeriesOption[] {
     const color = theme.colors.red400;
-    const upperData = this.buckets.map((bucket, index): [number, number | null] => [
+    const upperData = this.buckets.map((bucket): [number, number | null] => [
       bucket.timestamp,
-      this.smoothedUpper[index] ?? null,
+      bucket.yhatUpper ?? null,
     ]);
 
-    const shared: LineSeriesOption = {...NON_INTERACTIVE, type: 'line', symbol: 'none'};
+    // The lines are decoration only, so they're silent: the tooltip reads
+    // them via `getThresholdAt` and `getAnomalyAt`
+    const lineSeriesBase: LineSeriesOption = {
+      type: 'line',
+      symbol: 'none',
+      silent: true,
+      animation: false,
+    };
 
     // Each value is drawn at its bucket's start, so an area runs from half a
     // bucket before its first point to half a bucket after its last
@@ -228,38 +169,35 @@ export class Anomalies implements Plottable {
       start: start - halfBucket,
       end: end - halfBucket,
     }));
-    // Ranges outside the bounds are kept, and not drawn, so each data item's
-    // index stays the anomaly's index for highlighting
     const anomalyRanges = bounds
-      ? centeredRanges.map(({start, end}) => ({
-          start: Math.max(start, bounds.start),
-          end: Math.min(end, bounds.end),
-        }))
+      ? centeredRanges
+          .map(({start, end}) => ({
+            start: Math.max(start, bounds.start),
+            end: Math.min(end, bounds.end),
+          }))
+          .filter(({start, end}) => start < end)
       : centeredRanges;
 
     const renderAnomalyArea: CustomSeriesRenderItem = (params, api) => {
-      if (Number(api.value(0)) >= Number(api.value(1))) {
-        return null;
-      }
       const [left] = api.coord([api.value(0), 0]);
       const [right] = api.coord([api.value(1), 0]);
       if (!defined(left) || !defined(right)) {
         return null;
       }
       const {y, height} = params.coordSys as CartesianCoordSys;
-      const width = Math.max(right - left, MIN_AREA_WIDTH_PX);
+      const width = Math.max(right - left, ANOMALY_AREA_MIN_WIDTH_PX);
       const x = (left + right - width) / 2;
       return {
         type: 'rect',
         shape: {x, y, width, height},
         style: {fill: ANOMALY_AREA_COLOR, opacity: ANOMALY_AREA_OPACITY},
-        emphasis: {style: {opacity: HIGHLIGHTED_ANOMALY_AREA_OPACITY}},
+        emphasis: {style: {opacity: ANOMALY_HIGHLIGHTED_AREA_OPACITY}},
       };
     };
 
     return [
       {
-        ...shared,
+        ...lineSeriesBase,
         id: `${this.name}-above`,
         name: `${this.name}-above`,
         data: upperData,
@@ -268,7 +206,7 @@ export class Anomalies implements Plottable {
         z: 1,
       },
       {
-        ...shared,
+        ...lineSeriesBase,
         id: `${this.name}-upper`,
         name: `${this.name}-upper`,
         data: upperData,
@@ -276,15 +214,17 @@ export class Anomalies implements Plottable {
         lineStyle: {color, type: 'dashed', width: 1},
       },
       {
-        id: this.areasSeriesId,
-        name: this.areasSeriesId,
+        id: `${this.name}-areas`,
+        name: `${this.name}-areas`,
         type: 'custom',
         data: anomalyRanges.map(({start, end}) => [start, end]),
         // Mapping only `x` keeps the timestamps out of the Y axis extent
         encode: {x: [0, 1]},
         renderItem: renderAnomalyArea,
         clip: true,
-        ...NON_INTERACTIVE,
+        z: 1,
+        cursor: 'default',
+        animation: false,
       },
     ];
   }

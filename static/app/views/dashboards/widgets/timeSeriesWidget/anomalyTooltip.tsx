@@ -1,16 +1,15 @@
 import {Fragment, type ReactNode} from 'react';
 import styled from '@emotion/styled';
 import {IconClock} from '@sentry/icons/clock';
-import moment from 'moment-timezone';
 
+import {formatDateTime} from '@sentry/scraps/dateTime';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
 import {t} from 'sentry/locale';
-import {getUserTimezone, shouldUse24Hours} from 'sentry/utils/dates';
 import {smartRound} from 'sentry/views/detectors/hooks/useMetricDetectorAnomalyThresholds';
 
-import type {AnomalyAtTimestamp} from './plottables/anomalies';
+import type {Anomaly} from './plottables/anomalies';
 
 interface AnomalyTooltipOptions {
   formatValue: (value: number) => string;
@@ -21,9 +20,15 @@ interface AnomalyTooltipOptions {
   utc: boolean;
 }
 
+/**
+ * Formatted like the chart tooltip's header. The header already shows the
+ * timezone, so it's left out here
+ */
 function formatTime(timestamp: number, utc: boolean): string {
-  const date = utc ? moment.utc(timestamp) : moment.tz(timestamp, getUserTimezone());
-  return date.format(shouldUse24Hours() ? 'MMM DD HH:mm' : 'MMM DD h:mma');
+  return formatDateTime(timestamp, {
+    timezone: utc ? 'UTC' : undefined,
+    showTimezone: false,
+  });
 }
 
 /**
@@ -32,17 +37,17 @@ function formatTime(timestamp: number, utc: boolean): string {
  */
 export function renderAnomalyDelta(
   value: number,
-  at: AnomalyAtTimestamp | null,
+  threshold: number | null,
   {formatValue, renderToString}: Omit<AnomalyTooltipOptions, 'utc'>
 ): string {
-  if (!at || at.threshold === null || value <= at.threshold) {
+  if (threshold === null || value <= threshold) {
     return '';
   }
   return renderToString(
     <Container as="span" paddingRight="md">
       <Text variant="danger" trim={false}>
         {/* Prophet's bounds aren't whole numbers, so round them like detector charts do */}
-        +{formatValue(smartRound(value - at.threshold))}
+        +{formatValue(smartRound(value - threshold))}
       </Text>
     </Container>
   );
@@ -65,19 +70,20 @@ function PeriodRow({label, time}: {label: string; time: string}) {
  * anomaly. Empty outside anomalies.
  */
 export function renderAnomalyDetails(
-  at: AnomalyAtTimestamp | null,
+  anomaly: Anomaly | null,
+  threshold: number | null,
   {formatValue, renderToString, utc}: AnomalyTooltipOptions
 ): string {
-  if (!at?.anomaly) {
+  if (!anomaly) {
     return '';
   }
-  const {range, isOngoing} = at.anomaly;
+  const {range, isOngoing} = anomaly;
 
   // Each top level row is laid out by the tooltip's `.tooltip-series > div` rule,
   // the same as the series rows above it
   return renderToString(
     <Fragment>
-      {at.threshold === null ? null : (
+      {threshold === null ? null : (
         <Flex justify="between" align="baseline">
           <Flex as="span" align="center" gap="xs">
             <Container
@@ -90,7 +96,7 @@ export function renderAnomalyDetails(
             />
             <Text>{t('threshold')}</Text>
           </Flex>
-          <Text>{formatValue(smartRound(at.threshold))}</Text>
+          <Text>{formatValue(smartRound(threshold))}</Text>
         </Flex>
       )}
       <PeriodSection>

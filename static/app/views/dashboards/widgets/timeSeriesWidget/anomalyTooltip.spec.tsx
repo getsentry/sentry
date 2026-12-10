@@ -6,16 +6,13 @@ import {useRenderToString} from '@sentry/scraps/renderToString';
 
 import {renderAnomalyDelta, renderAnomalyDetails} from './anomalyTooltip';
 
+const threshold = 5.2;
 const anomaly = {
-  threshold: 5.2,
-  anomaly: {
-    range: {
-      start: new Date('2026-12-02T11:05:00Z').getTime(),
-      end: new Date('2026-12-02T14:05:00Z').getTime(),
-    },
-    index: 0,
-    isOngoing: false,
+  range: {
+    start: new Date('2026-12-02T11:05:00Z').getTime(),
+    end: new Date('2026-12-02T14:05:00Z').getTime(),
   },
+  isOngoing: false,
 };
 
 function getOptions(formatValue = (value: number) => `${value}M`) {
@@ -41,33 +38,30 @@ function textOf(html: string): string {
 }
 
 describe('renderAnomalyDelta', () => {
-  it('shows how far any value is above the threshold, anomalous or not', () => {
-    const options = getOptions();
-    expect(textOf(renderAnomalyDelta(7.2, anomaly, options))).toBe('+2M');
-    expect(textOf(renderAnomalyDelta(7.2, {...anomaly, anomaly: null}, options))).toBe(
-      '+2M'
-    );
+  it('shows how far a value is above the threshold', () => {
+    expect(textOf(renderAnomalyDelta(7.2, threshold, getOptions()))).toBe('+2M');
   });
 
   it('shows nothing at or below the threshold, or without one', () => {
     const options = getOptions();
-    expect(renderAnomalyDelta(4, anomaly, options)).toBe('');
-    expect(renderAnomalyDelta(5.2, anomaly, options)).toBe('');
-    expect(renderAnomalyDelta(7.2, {...anomaly, threshold: null}, options)).toBe('');
-    expect(renderAnomalyDelta(6.5, null, options)).toBe('');
+    expect(renderAnomalyDelta(4, threshold, options)).toBe('');
+    expect(renderAnomalyDelta(5.2, threshold, options)).toBe('');
+    expect(renderAnomalyDelta(7.2, null, options)).toBe('');
   });
 });
 
 describe('renderAnomalyDetails', () => {
   it('shows the threshold and when the anomaly started and ended', () => {
-    expect(textOf(renderAnomalyDetails(anomaly, getOptions()))).toBe(
-      'threshold5.2MStartedDec 02 11:05amEndedDec 02 2:05pm'
-    );
+    // Intl may separate the time from AM/PM with a narrow no-break space
+    expect(
+      textOf(renderAnomalyDetails(anomaly, threshold, getOptions())).replace(/\s/g, ' ')
+    ).toBe('threshold5.2MStartedDec 2, 2026 11:05 AMEndedDec 2, 2026 2:05 PM');
   });
 
   it('marks an anomaly that runs to the last bucket as ongoing', () => {
     const html = renderAnomalyDetails(
-      {...anomaly, anomaly: {...anomaly.anomaly, isOngoing: true}},
+      {...anomaly, isOngoing: true},
+      threshold,
       getOptions()
     );
 
@@ -75,7 +69,7 @@ describe('renderAnomalyDetails', () => {
   });
 
   it('shows nothing outside anomalies', () => {
-    expect(renderAnomalyDetails({...anomaly, anomaly: null}, getOptions())).toBe('');
+    expect(renderAnomalyDetails(null, threshold, getOptions())).toBe('');
   });
 });
 
@@ -84,12 +78,14 @@ describe('anomaly tooltip rounding', () => {
     const options = getOptions(value =>
       value.toLocaleString(undefined, {maximumFractionDigits: 4})
     );
-    const counts = {...anomaly, threshold: 5_123_456.7891};
+    const largeThreshold = 5_123_456.7891;
 
-    expect(textOf(renderAnomalyDelta(6_500_000, counts, options))).toBe('+1,376,543');
-    expect(textOf(renderAnomalyDetails(counts, options))).toContain('threshold5,123,457');
-    expect(
-      textOf(renderAnomalyDelta(0.0123, {...counts, threshold: 0.004567}, options))
-    ).toBe('+0.0077');
+    expect(textOf(renderAnomalyDelta(6_500_000, largeThreshold, options))).toBe(
+      '+1,376,543'
+    );
+    expect(textOf(renderAnomalyDetails(anomaly, largeThreshold, options))).toContain(
+      'threshold5,123,457'
+    );
+    expect(textOf(renderAnomalyDelta(0.0123, 0.004567, options))).toBe('+0.0077');
   });
 });

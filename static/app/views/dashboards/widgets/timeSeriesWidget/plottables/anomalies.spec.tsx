@@ -1,7 +1,7 @@
 import type {CustomSeriesRenderItemAPI, CustomSeriesRenderItemParams} from 'echarts';
 import {ThemeFixture} from 'sentry-fixture/theme';
 
-import {Anomalies, smoothBound} from './anomalies';
+import {Anomalies} from './anomalies';
 
 const theme = ThemeFixture();
 const HOUR_MS = 60 * 60_000;
@@ -24,7 +24,7 @@ describe('Anomalies', () => {
     ]);
   });
 
-  it('draws the upper bound and anomaly areas without tooltips', () => {
+  it('draws the upper bound as silent lines, under hoverable anomaly areas', () => {
     const series = new Anomalies([bucket(0), bucket(1, true)], config).toSeries({theme});
 
     expect(series.map(s => s.id)).toEqual([
@@ -32,10 +32,13 @@ describe('Anomalies', () => {
       'anomalies-upper',
       'anomalies-areas',
     ]);
-    for (const s of series) {
-      expect(s.tooltip).toEqual({show: false});
-      expect(s.silent).toBe(true);
-    }
+    const [above, upper, areas] = series;
+    expect(above?.silent).toBe(true);
+    expect(upper?.silent).toBe(true);
+    expect(areas?.silent).toBeUndefined();
+    // Under line (3) and bar (2) series, so the data keeps its hovers and clicks
+    expect(areas?.z).toBe(1);
+    expect(areas?.cursor).toBe('default');
 
     expect(series[1]).toEqual(
       expect.objectContaining({
@@ -53,20 +56,16 @@ describe('Anomalies', () => {
     expect(series[2]?.data).toEqual([[HOUR_MS / 2, 1.5 * HOUR_MS]]);
   });
 
-  it('clips anomaly areas to the bounds, keeping those outside so indexes match', () => {
+  it('clips anomaly areas to the bounds, dropping those outside', () => {
     const [, , areas] = new Anomalies(
       [bucket(0, true), bucket(1), bucket(2, true)],
       config
     ).toSeries({theme, bounds: {start: HOUR_MS, end: 2 * HOUR_MS}});
 
-    expect(areas?.data).toEqual([
-      // Entirely outside, so empty and not drawn
-      [HOUR_MS, HOUR_MS / 2],
-      [1.5 * HOUR_MS, 2 * HOUR_MS],
-    ]);
+    expect(areas?.data).toEqual([[1.5 * HOUR_MS, 2 * HOUR_MS]]);
   });
 
-  it('draws each anomaly area over the full plot height, darker when highlighted', () => {
+  it('draws each anomaly area over the full plot height, darker when hovered', () => {
     const [, , areas] = new Anomalies([bucket(1, true)], config).toSeries({theme});
     const values = [HOUR_MS, 2 * HOUR_MS];
     const renderItem = (areas as {renderItem: (...args: unknown[]) => unknown})
@@ -92,7 +91,7 @@ describe('Anomalies', () => {
     expect(item.emphasis.style.opacity).toBeGreaterThan(item.style.opacity);
   });
 
-  it('smooths the upper bound over an hour of 5 minute buckets', () => {
+  it('draws the upper bound as Seer returns it, without smoothing', () => {
     const FIVE_MINUTES = 5 * 60_000;
     const buckets = Array.from({length: 13}, (_, index) => ({
       timestamp: index * FIVE_MINUTES,
@@ -105,43 +104,34 @@ describe('Anomalies', () => {
     }).toSeries({theme});
 
     const middle = (upper!.data as Array<[number, number]>)[6]!;
-    expect(middle[1]).toBeCloseTo((7 * 10 + 6 * 20) / 13);
+    expect(middle[1]).toBe(10);
   });
 
-  describe('getAt', () => {
+  describe('lookups', () => {
     const anomalies = new Anomalies(
       [bucket(0), bucket(1, true), bucket(2, true)],
       config
     );
 
-    it('finds the anomaly a bucket is part of, and the threshold drawn there', () => {
-      expect(anomalies.getAt(HOUR_MS)).toEqual({
-        threshold: 11,
-        anomaly: {range: {start: HOUR_MS, end: 3 * HOUR_MS}, index: 0, isOngoing: true},
+    it('finds the threshold drawn at each bucket', () => {
+      expect(anomalies.getThresholdAt(0)).toBe(10);
+      expect(anomalies.getThresholdAt(HOUR_MS)).toBe(11);
+    });
+
+    it('has no threshold between buckets', () => {
+      expect(anomalies.getThresholdAt(HOUR_MS / 2)).toBeNull();
+    });
+
+    it('finds the anomaly a timestamp falls in', () => {
+      expect(anomalies.getAnomalyAt(HOUR_MS)).toEqual({
+        range: {start: HOUR_MS, end: 3 * HOUR_MS},
+        isOngoing: true,
       });
     });
 
-    it('has a threshold but no anomaly for a normal bucket', () => {
-      expect(anomalies.getAt(0)).toEqual({threshold: 10, anomaly: null});
+    it('has no anomaly outside the anomalous ranges', () => {
+      expect(anomalies.getAnomalyAt(0)).toBeNull();
+      expect(anomalies.getAnomalyAt(3 * HOUR_MS)).toBeNull();
     });
-
-    it('knows nothing about timestamps without a bucket', () => {
-      expect(anomalies.getAt(HOUR_MS / 2)).toBeNull();
-      expect(anomalies.getAt(3 * HOUR_MS)).toBeNull();
-    });
-  });
-});
-
-describe('smoothBound', () => {
-  it('averages each value with its neighbours, narrowing at the edges', () => {
-    expect(smoothBound([1, 3, 5, 7], 1)).toEqual([2, 3, 5, 6]);
-  });
-
-  it('skips missing values and keeps them missing', () => {
-    expect(smoothBound([1, null, 5], 1)).toEqual([1, null, 5]);
-  });
-
-  it('leaves values alone without a window', () => {
-    expect(smoothBound([1, 9, 1], 0)).toEqual([1, 9, 1]);
   });
 });
