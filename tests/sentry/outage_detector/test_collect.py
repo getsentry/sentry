@@ -487,13 +487,21 @@ def test_process_batch_counts_calls(collect_on: bool) -> None:
 
 
 @pytest.mark.parametrize("collect_on", [True, False])
-def test_process_batch_decodes_as_master_when_collect_is_off(collect_on: bool) -> None:
-    # The master decoder ignores our attributes, so a bad type only drops the span when collect
-    # is on.
+def test_process_batch_falls_back_when_our_attributes_are_invalid(
+    collect_on: bool, caplog: pytest.LogCaptureFixture
+) -> None:
+    end = _recent_end()
     buffer, _ = _run_batch(
-        _span({"url.full": 1}, end=_recent_end()), **{"outage_detector.collect": collect_on}
+        _span({"url.full": 1}, end=end), _span(end=end), **{"outage_detector.collect": collect_on}
     )
-    assert len(buffer.spans) == (0 if collect_on else 1)
+    assert len(buffer.spans) == 2
+    assert ("outage_detector.collect.decode_fallback" in caplog.messages) == collect_on
+
+    bucket = int(end) // 30 * 30
+    client = redis.redis_clusters.get("default")
+    assert client.get(f"outage-detector:30:backend:_volume:{bucket}") == (
+        "1" if collect_on else None
+    )
 
 
 def test_process_batch_skips_killswitched_spans() -> None:

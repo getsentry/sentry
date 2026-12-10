@@ -196,8 +196,18 @@ def _process_batch(
             # and types); malformed spans raise here and are dropped below. See also:
             # INC-1453, INC-1458.
             decode_start = time.monotonic()
-            span_event = decoder.decode(payload.value)
-            decode_time += time.monotonic() - decode_start
+            try:
+                span_event = decoder.decode(payload.value)
+            except msgspec.ValidationError:
+                if collect is None:
+                    raise
+                # Our attributes are stricter than the buffer needs, so don't drop the span.
+                span_event = _PROCESS_SPAN_DECODER.decode(payload.value)
+                decode_time += time.monotonic() - decode_start
+                logger.exception("outage_detector.collect.decode_fallback")
+                metrics.incr("outage_detector.collect.decode_fallback")
+            else:
+                decode_time += time.monotonic() - decode_start
 
             if killswitches.value_matches(
                 "spans.drop-in-buffer",
