@@ -1,15 +1,9 @@
 import {Fragment, useCallback, useEffect, useRef, useState} from 'react';
-import {useTheme} from '@emotion/react';
 import {useQuery} from '@tanstack/react-query';
-import {AnimatePresence, motion} from 'framer-motion';
 
 import {Alert} from '@sentry/scraps/alert';
-import {Button} from '@sentry/scraps/button';
 import {Stack} from '@sentry/scraps/layout';
-import {Link} from '@sentry/scraps/link';
-import {Heading, Text} from '@sentry/scraps/text';
 
-import {t, tct} from 'sentry/locale';
 import type {AuthConfig} from 'sentry/types/auth';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {MarkedText} from 'sentry/utils/marked/markedText';
@@ -18,13 +12,10 @@ import {testableWindowLocation} from 'sentry/utils/testableWindowLocation';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useParams} from 'sentry/utils/useParams';
-import {AuthCritter} from 'sentry/views/authV2/authCritter';
 import {getSignupPreviewCaptcha} from 'sentry/views/authV2/authRegister/getSignupPreviewCaptcha';
 import {useAuthPageLoading} from 'sentry/views/authV2/useAuthPageLoading';
 
-import {AccountAuthentication} from './components/accountAuthentication';
-import {OrganizationSwitcher} from './components/organizationSwitcher';
-import {RequiredOrganizationSso} from './components/requiredOrganizationSso';
+import {AuthLoginContent, type AuthLoginState} from './components/authLoginContent';
 import {authConfigQueryOptions} from './hooks/useAuthConfig';
 import {
   authOrganizationQueryOptions,
@@ -104,13 +95,6 @@ function useOrganizationSwitching() {
   };
 }
 
-type AuthLoginState =
-  | 'auth_config_error'
-  | 'login'
-  | 'mfa'
-  | 'organization_error'
-  | 'organization_sso';
-
 /** One analytics session per mount, one render event per visible state. */
 function useTrackLoginRendered({
   isLoginRenderable,
@@ -170,157 +154,6 @@ function useRedirectAuthenticatedUserToNextUri({
     nextUri,
     orgSlug,
   ]);
-}
-
-function AuthLoginContent({
-  accountAuthConfig,
-  authOrganization,
-  canRegister,
-  hasAuthOrganizationError,
-  hasInitialAuthConfigError,
-  isAuthConfigFetching,
-  isAuthOrganizationFetching,
-  isOrganizationSlugInputVisible,
-  loginConfig,
-  mainState,
-  onAuthenticated,
-  onCancelMfa,
-  onCancelPendingMfa,
-  onClearOrganization,
-  onClearOrganizationSso,
-  onCloseOrganizationSlugInput,
-  onMfaRequired,
-  onOpenOrganizationSlugInput,
-  onRetryAuthConfig,
-  onRetryAuthOrganization,
-  onSelectOrganization,
-  organizationSlug,
-  organizationSsoOnly,
-  pendingMfaMethods,
-  showEmailAuth,
-}: {
-  accountAuthConfig: AuthConfig | undefined;
-  authOrganization: AuthOrganization | undefined;
-  canRegister: boolean;
-  hasAuthOrganizationError: boolean;
-  hasInitialAuthConfigError: boolean;
-  isAuthConfigFetching: boolean;
-  isAuthOrganizationFetching: boolean;
-  isOrganizationSlugInputVisible: boolean;
-  loginConfig: AuthConfig | undefined;
-  mainState: AuthLoginState;
-  onAuthenticated: (result: AuthenticatedResult) => void;
-  onCancelMfa: () => void;
-  onCancelPendingMfa: () => void;
-  onClearOrganization: (() => void) | undefined;
-  onClearOrganizationSso: (() => void) | undefined;
-  onCloseOrganizationSlugInput: () => void;
-  onMfaRequired: (methods: MfaMethod[]) => void;
-  onOpenOrganizationSlugInput: () => void;
-  onRetryAuthConfig: () => void;
-  onRetryAuthOrganization: () => void;
-  onSelectOrganization: (organizationSlug: string) => void;
-  organizationSlug: string | undefined;
-  organizationSsoOnly: AuthOrganization | null;
-  pendingMfaMethods: MfaMethod[] | undefined;
-  showEmailAuth: boolean;
-}) {
-  const theme = useTheme();
-
-  return (
-    <Stack position="relative" width="100%" maxWidth="360px" gap="2xl">
-      <Heading as="h1" size="3xl" align="center">
-        {t('Sign in to Sentry')}
-      </Heading>
-
-      <AnimatePresence initial={false} mode="wait">
-        <MotionStack
-          key={mainState}
-          width="100%"
-          gap="lg"
-          initial={{opacity: 0, y: -10}}
-          animate={{opacity: 1, y: 0}}
-          exit={{opacity: 0, y: 10}}
-          transition={theme.motion.framer.smooth.moderate}
-        >
-          {hasInitialAuthConfigError ? (
-            <Stack gap="md">
-              <Alert variant="danger">
-                {t('Unable to load the login page. Try again.')}
-              </Alert>
-              <Button
-                analyticsEventKey="auth.login.retry_clicked"
-                analyticsEventName="Auth: Login Retry Clicked"
-                analyticsParams={{stage: 'auth_config'}}
-                busy={isAuthConfigFetching}
-                onClick={onRetryAuthConfig}
-              >
-                {t('Retry')}
-              </Button>
-            </Stack>
-          ) : hasAuthOrganizationError ? (
-            <Stack gap="md">
-              <Alert variant="danger">
-                {t('Unable to load organization authentication. Please try again.')}
-              </Alert>
-              <Button
-                analyticsEventKey="auth.login.retry_clicked"
-                analyticsEventName="Auth: Login Retry Clicked"
-                analyticsParams={{stage: 'organization_config'}}
-                busy={isAuthOrganizationFetching}
-                onClick={onRetryAuthOrganization}
-              >
-                {t('Retry')}
-              </Button>
-            </Stack>
-          ) : pendingMfaMethods ? (
-            <AccountAuthentication
-              authConfig={loginConfig}
-              mfaMethods={pendingMfaMethods}
-              onCancelMfa={onCancelPendingMfa}
-              onAuthenticated={onAuthenticated}
-              onMfaRequired={onMfaRequired}
-            />
-          ) : organizationSsoOnly ? (
-            <RequiredOrganizationSso
-              authOrganization={organizationSsoOnly}
-              onClear={onClearOrganizationSso}
-            />
-          ) : (
-            <Fragment>
-              <AccountAuthentication
-                authConfig={accountAuthConfig}
-                organizationSlug={organizationSlug}
-                showEmailAuth={showEmailAuth}
-                onAuthenticated={onAuthenticated}
-                onCancelMfa={onCancelMfa}
-                onMfaRequired={onMfaRequired}
-              >
-                <AccountAuthentication.Context>
-                  <OrganizationSwitcher
-                    authOrganization={authOrganization}
-                    isInputVisible={isOrganizationSlugInputVisible}
-                    onCancel={onCloseOrganizationSlugInput}
-                    onClear={onClearOrganization}
-                    onOpen={onOpenOrganizationSlugInput}
-                    onSelect={onSelectOrganization}
-                  />
-                </AccountAuthentication.Context>
-              </AccountAuthentication>
-              {canRegister && (
-                <Text as="div" align="center" size="sm">
-                  {tct('New to Sentry? [register:Create an account]', {
-                    register: <Link to="/auth/register/" />,
-                  })}
-                </Text>
-              )}
-            </Fragment>
-          )}
-        </MotionStack>
-      </AnimatePresence>
-      <AuthCritter />
-    </Stack>
-  );
 }
 
 export default function AuthLogin() {
@@ -489,5 +322,3 @@ export default function AuthLogin() {
     </Fragment>
   );
 }
-
-const MotionStack = motion.create(Stack);
