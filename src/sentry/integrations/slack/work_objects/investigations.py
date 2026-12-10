@@ -613,6 +613,7 @@ def build_alert_details(
     binding, run = _latest_workflow(notebook)
     summary = notebook.summary_description or notebook.summary
     next_steps = get_next_steps(binding=binding)
+    chart_url = get_investigation_chart(notebook, size=DETAIL_CHART_SIZE)
     return build_entity(
         organization=notebook.organization,
         object_id=str(notebook.id),
@@ -633,11 +634,17 @@ def build_alert_details(
                 label="Next steps",
                 value="\n".join(f"• {step.title}" for step in next_steps) or None,
             ),
+            markdown_field(
+                key="metric_query",
+                label="Metric Query",
+                value=get_investigation_query(notebook) if chart_url else None,
+            ),
             image_field(
                 key="chart",
                 label=get_trigger_name(notebook) or "Chart",
-                image_url=get_investigation_chart(notebook, size=DETAIL_CHART_SIZE),
+                image_url=chart_url,
             ),
+            markdown_field(key="monitor", label="Monitor", value=get_monitor_link(notebook)),
             users_field(
                 key="participants",
                 label="Participants",
@@ -649,5 +656,12 @@ def build_alert_details(
                 ),
             ),
         ],
-        display_order=["summary", "next_steps", "chart", "participants"],
+        display_order=[
+            "summary",
+            "next_steps",
+            "metric_query",
+            "chart",
+            "monitor",
+            "participants",
+        ],
     )

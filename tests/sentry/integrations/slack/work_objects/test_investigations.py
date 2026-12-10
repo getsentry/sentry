@@ -892,9 +892,7 @@ class BuildAlertDetailsTest(TestCase):
             "Next steps",
             "• Roll back release 1.2\n• Add an index",
         )
-        assert custom["participants"]["value"] == [
-            {"type": "slack#/types/user", "user": {"user_id": "UXXXXXXX1"}}
-        ]
+        assert custom["participants"]["value"] == "<@UXXXXXXX1>"
         assert payload["display_order"] == ["summary", "next_steps", "participants"]
 
     def test_only_the_latest_next_steps_show(self) -> None:
@@ -942,7 +940,14 @@ class BuildAlertDetailsTest(TestCase):
             "Checkout errors",
             CHART_URL,
         )
-        assert payload["display_order"] == ["summary", "chart"]
+        # The chart keeps its query, a link to query the same data, and the monitor.
+        assert custom["metric_query"]["value"].startswith(
+            "`count() > 100` where `is:unresolved` in `production` ([View in Sentry]("
+        )
+        detector_id = self.notebook.source["snapshot"]["monitor"]["id"]
+        assert custom["monitor"]["value"] == get_monitor_link(self.notebook)
+        assert f"/monitors/{detector_id}/" in custom["monitor"]["value"]
+        assert payload["display_order"] == ["summary", "metric_query", "chart", "monitor"]
         assert mock_chart.call_args.kwargs["size"] == {"width": 1200, "height": 400}
 
 
