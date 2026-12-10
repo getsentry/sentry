@@ -176,7 +176,7 @@ export function BreadCrumbs({
         disableCollapsePersistence
       >
         {outsideTraceCount > 0 ? (
-          <Flex align="center" gap="sm" paddingBottom="md">
+          <Flex align="center" gap="sm" paddingBottom="lg">
             <Text variant="muted">
               {showOutsideTrace
                 ? tn(
