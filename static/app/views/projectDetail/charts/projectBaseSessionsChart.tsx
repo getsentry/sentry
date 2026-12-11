@@ -1,8 +1,7 @@
-import {Component, Fragment} from 'react';
+import {Fragment, memo, useState} from 'react';
 import type {Theme} from '@emotion/react';
 import {IconWarning} from '@sentry/icons/warning';
 import type {LegendComponentOption, LineSeriesOption} from 'echarts';
-import isEqual from 'lodash/isEqual';
 
 import {InfoTip} from '@sentry/scraps/info';
 import {useResolvedTheme} from '@sentry/scraps/theme';
@@ -162,183 +161,147 @@ type ChartProps = {
   previousTimeSeries?: Series[];
 };
 
-type ChartState = {forceUpdate: boolean; seriesSelection: Record<string, boolean>};
-
-class Chart extends Component<ChartProps, ChartState> {
-  state: ChartState = {seriesSelection: {}, forceUpdate: false};
-
-  shouldComponentUpdate(nextProps: ChartProps, nextState: ChartState) {
-    if (nextState.forceUpdate) {
-      return true;
-    }
-
-    if (!isEqual(this.state.seriesSelection, nextState.seriesSelection)) {
-      return true;
-    }
-
-    if (
-      nextProps.releaseSeries !== this.props.releaseSeries &&
-      !nextProps.reloading &&
-      !this.props.reloading
-    ) {
-      return true;
-    }
-
-    if (this.props.reloading && !nextProps.reloading) {
-      return true;
-    }
-
-    if (nextProps.timeSeries !== this.props.timeSeries) {
-      return true;
-    }
-
+function shouldSkipRender(prevProps: ChartProps, nextProps: ChartProps) {
+  if (
+    nextProps.releaseSeries !== prevProps.releaseSeries &&
+    !nextProps.reloading &&
+    !prevProps.reloading
+  ) {
     return false;
   }
 
+  if (prevProps.reloading && !nextProps.reloading) {
+    return false;
+  }
+
+  if (nextProps.timeSeries !== prevProps.timeSeries) {
+    return false;
+  }
+
+  return true;
+}
+
+const Chart = memo(function Chart({
+  theme,
+  displayMode,
+  zoomRenderProps,
+  timeSeries,
+  previousTimeSeries,
+  releaseSeries,
+  additionalSeries,
+}: ChartProps) {
+  const [seriesSelection, setSeriesSelection] = useState<Record<string, boolean>>({});
+
   // inspired by app/components/charts/eventsChart.tsx@handleLegendSelectChanged
-  handleLegendSelectChanged: EChartEventHandler<{
+  const handleLegendSelectChanged: EChartEventHandler<{
     name: string;
     selected: Record<string, boolean>;
     type: 'legendselectchanged';
   }> = ({selected}) => {
-    const seriesSelection = {...selected};
-
-    // we have to force an update here otherwise ECharts will
-    // update its internal state and disable the series
-    this.setState({seriesSelection, forceUpdate: true}, () =>
-      this.setState({forceUpdate: false})
-    );
+    setSeriesSelection(selected);
   };
 
-  get isCrashFree() {
-    const {displayMode} = this.props;
+  const isCrashFree = [DisplayModes.STABILITY, DisplayModes.STABILITY_USERS].includes(
+    displayMode
+  );
+  const isAnr = [DisplayModes.ANR_RATE, DisplayModes.FOREGROUND_ANR_RATE].includes(
+    displayMode
+  );
 
-    return [DisplayModes.STABILITY, DisplayModes.STABILITY_USERS].includes(displayMode);
-  }
+  const hideReleasesByDefault =
+    (releaseSeries[0] as any)?.markLine?.data.length >= RELEASE_LINES_THRESHOLD;
 
-  get isAnr() {
-    const {displayMode} = this.props;
+  const hideHealthyByDefault = timeSeries
+    .filter(s => sessionTerm.healthy !== s.seriesName)
+    .some(s => s.data.some(d => d.value > 0));
 
-    return [DisplayModes.ANR_RATE, DisplayModes.FOREGROUND_ANR_RATE].includes(
-      displayMode
-    );
-  }
-
-  get legend(): LegendComponentOption {
-    const {theme, timeSeries, previousTimeSeries, releaseSeries, additionalSeries} =
-      this.props;
-    const {seriesSelection} = this.state;
-
-    const hideReleasesByDefault =
-      (releaseSeries[0] as any)?.markLine?.data.length >= RELEASE_LINES_THRESHOLD;
-
-    const hideHealthyByDefault = timeSeries
-      .filter(s => sessionTerm.healthy !== s.seriesName)
-      .some(s => s.data.some(d => d.value > 0));
-
-    const selected =
-      Object.keys(seriesSelection).length === 0 &&
-      (hideReleasesByDefault || hideHealthyByDefault)
-        ? {
-            [t('Releases')]: !hideReleasesByDefault,
-            [sessionTerm.healthy]: !hideHealthyByDefault,
-          }
-        : seriesSelection;
-
-    return {
-      right: 10,
-      top: 0,
-      icon: 'circle',
-      itemHeight: 8,
-      itemWidth: 8,
-      itemGap: 12,
-      align: 'left' as const,
-      textStyle: {
-        color: theme.tokens.content.primary,
-        verticalAlign: 'top',
-        fontSize: 11,
-        fontFamily: theme.font.family.sans,
-      },
-      data: [
-        ...timeSeries.map(s => s.seriesName),
-        ...(previousTimeSeries ?? []).map(s => s.seriesName),
-        ...(additionalSeries ?? []).map(s => s.name?.toString() ?? ''),
-        ...releaseSeries.map(s => s.seriesName),
-      ],
-      selected,
-    };
-  }
-
-  get chartOptions(): Omit<LineChartProps, 'series'> {
-    return {
-      grid: {left: '10px', right: '10px', top: '40px', bottom: '0px'},
-      seriesOptions: {showSymbol: false},
-      tooltip: {
-        trigger: 'axis',
-        truncate: 80,
-        valueFormatter: (value: number | null) => {
-          if (value === null) {
-            return '\u2014';
-          }
-
-          if (this.isCrashFree) {
-            return displayCrashFreePercent(value, 0);
-          }
-
-          if (this.isAnr) {
-            return displayCrashFreePercent(value, 0, 3, false);
-          }
-
-          return typeof value === 'number' ? value.toLocaleString() : value;
-        },
-      },
-      yAxis: this.isCrashFree
-        ? {
-            axisLabel: {formatter: (value: number) => displayCrashFreePercent(value)},
-            scale: true,
-            max: 100,
-          }
-        : this.isAnr
-          ? {
-              axisLabel: {
-                formatter: (value: number) => displayCrashFreePercent(value, 0, 3, false),
-              },
-              scale: true,
-            }
-          : {min: 0},
-    };
-  }
-
-  render() {
-    const {
-      zoomRenderProps,
-      timeSeries,
-      previousTimeSeries,
-      releaseSeries,
-      additionalSeries,
-    } = this.props;
-
-    const ChartComponent = this.isCrashFree
-      ? LineChart
-      : this.isAnr
-        ? BarChart
-        : StackedAreaChart;
-    return (
-      <ChartComponent
-        {...zoomRenderProps}
-        {...this.chartOptions}
-        legend={this.legend}
-        series={
-          Array.isArray(releaseSeries) && !this.isAnr
-            ? [...timeSeries, ...releaseSeries]
-            : timeSeries
+  const selected =
+    Object.keys(seriesSelection).length === 0 &&
+    (hideReleasesByDefault || hideHealthyByDefault)
+      ? {
+          [t('Releases')]: !hideReleasesByDefault,
+          [sessionTerm.healthy]: !hideHealthyByDefault,
         }
-        additionalSeries={additionalSeries}
-        previousPeriod={previousTimeSeries}
-        onLegendSelectChanged={this.handleLegendSelectChanged}
-        minutesThresholdToDisplaySeconds={MINUTES_THRESHOLD_TO_DISPLAY_SECONDS}
-        transformSinglePointToBar
-      />
-    );
-  }
-}
+      : seriesSelection;
+
+  const legend: LegendComponentOption = {
+    right: 10,
+    top: 0,
+    icon: 'circle',
+    itemHeight: 8,
+    itemWidth: 8,
+    itemGap: 12,
+    align: 'left' as const,
+    textStyle: {
+      color: theme.tokens.content.primary,
+      verticalAlign: 'top',
+      fontSize: 11,
+      fontFamily: theme.font.family.sans,
+    },
+    data: [
+      ...timeSeries.map(s => s.seriesName),
+      ...(previousTimeSeries ?? []).map(s => s.seriesName),
+      ...(additionalSeries ?? []).map(s => s.name?.toString() ?? ''),
+      ...releaseSeries.map(s => s.seriesName),
+    ],
+    selected,
+  };
+
+  const chartOptions: Omit<LineChartProps, 'series'> = {
+    grid: {left: '10px', right: '10px', top: '40px', bottom: '0px'},
+    seriesOptions: {showSymbol: false},
+    tooltip: {
+      trigger: 'axis',
+      truncate: 80,
+      valueFormatter: (value: number | null) => {
+        if (value === null) {
+          return '\u2014';
+        }
+
+        if (isCrashFree) {
+          return displayCrashFreePercent(value, 0);
+        }
+
+        if (isAnr) {
+          return displayCrashFreePercent(value, 0, 3, false);
+        }
+
+        return typeof value === 'number' ? value.toLocaleString() : value;
+      },
+    },
+    yAxis: isCrashFree
+      ? {
+          axisLabel: {formatter: (value: number) => displayCrashFreePercent(value)},
+          scale: true,
+          max: 100,
+        }
+      : isAnr
+        ? {
+            axisLabel: {
+              formatter: (value: number) => displayCrashFreePercent(value, 0, 3, false),
+            },
+            scale: true,
+          }
+        : {min: 0},
+  };
+
+  const ChartComponent = isCrashFree ? LineChart : isAnr ? BarChart : StackedAreaChart;
+
+  return (
+    <ChartComponent
+      {...zoomRenderProps}
+      {...chartOptions}
+      legend={legend}
+      series={
+        Array.isArray(releaseSeries) && !isAnr
+          ? [...timeSeries, ...releaseSeries]
+          : timeSeries
+      }
+      additionalSeries={additionalSeries}
+      previousPeriod={previousTimeSeries}
+      onLegendSelectChanged={handleLegendSelectChanged}
+      minutesThresholdToDisplaySeconds={MINUTES_THRESHOLD_TO_DISPLAY_SECONDS}
+      transformSinglePointToBar
+    />
+  );
+}, shouldSkipRender);
