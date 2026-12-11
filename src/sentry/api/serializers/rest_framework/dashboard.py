@@ -134,6 +134,8 @@ NO_LIMIT_DISPLAY_TYPES = frozenset(
 # The most series a chart with group-by columns shows, across its queries and
 # aggregates. More groups than this can stop the chart from loading.
 MAX_GROUPED_CHART_SERIES = 10
+# The groups a chart shows by default, like the widget builder's
+# DEFAULT_RESULTS_LIMIT.
 DEFAULT_GROUPED_CHART_LIMIT = 5
 
 
@@ -141,15 +143,18 @@ def get_default_widget_limit(
     display_type: int | None, queries: Sequence[Mapping[str, Any]]
 ) -> int | None:
     """
-    The limit for a widget that has none: the most groups a chart with group-by
-    columns can show, or None when the widget needs no limit.
+    The limit for a widget that has none, as the widget builder sets it: 5
+    groups, or fewer so a chart with group-by columns shows at most 10 series.
+    None when the widget needs no limit.
     """
     if display_type in NO_LIMIT_DISPLAY_TYPES or not any(query.get("columns") for query in queries):
         return None
     series_per_group = len(queries) * len(queries[0].get("aggregates") or [])
     if series_per_group == 0:
         return DEFAULT_GROUPED_CHART_LIMIT
-    return max(1, floor(MAX_GROUPED_CHART_SERIES / series_per_group))
+    return max(
+        1, min(DEFAULT_GROUPED_CHART_LIMIT, floor(MAX_GROUPED_CHART_SERIES / series_per_group))
+    )
 
 
 def is_table_display_type(display_type: object) -> bool:
@@ -674,8 +679,8 @@ class DashboardWidgetSerializer(CamelSnakeSerializer[Dashboard]):
         allow_null=True,
         help_text=(
             "Maximum number of series or rows the widget shows. Charts with group-by columns "
-            "default to the most groups they can show: 10 series across their queries and "
-            f"aggregates. At most {get_max_widget_limit(DashboardWidgetDisplayTypes.TABLE)} for "
+            f"default to {DEFAULT_GROUPED_CHART_LIMIT} groups, or fewer so they show at most "
+            f"{MAX_GROUPED_CHART_SERIES} series across their queries and aggregates. At most {get_max_widget_limit(DashboardWidgetDisplayTypes.TABLE)} for "
             "tables, "
             f"{get_max_widget_limit(DashboardWidgetDisplayTypes.CATEGORICAL_BAR_CHART)} for "
             "categorical bar charts, and "

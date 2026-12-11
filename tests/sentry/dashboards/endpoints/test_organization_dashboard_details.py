@@ -1718,8 +1718,8 @@ class OrganizationDashboardDetailsPutTest(OrganizationDashboardDetailsTestCase):
 
         assert response.status_code == 200, response.data
         limits = {widget["title"]: widget["limit"] for widget in response.data["widgets"]}
-        # 10 series across the aggregates, or 5 when there are none.
-        assert limits["One aggregate"] == 10
+        # 5 groups, or fewer so the chart shows at most 10 series.
+        assert limits["One aggregate"] == 5
         assert limits["Three aggregates"] == 3
         assert limits["No aggregates"] == 5
 
@@ -1756,7 +1756,7 @@ class OrganizationDashboardDetailsPutTest(OrganizationDashboardDetailsTestCase):
                 "widgets": [
                     {
                         "id": self.widget_1.id,
-                        "queries": [self.grouped_query(["count()", "epm()"])],
+                        "queries": [self.grouped_query(["count()", "epm()", "count_unique(user)"])],
                     }
                 ]
             },
@@ -1764,7 +1764,7 @@ class OrganizationDashboardDetailsPutTest(OrganizationDashboardDetailsTestCase):
 
         assert response.status_code == 200, response.data
         self.widget_1.refresh_from_db()
-        assert self.widget_1.limit == 5
+        assert self.widget_1.limit == 3
 
     def test_update_widget_display_type_lowers_saved_limit_to_its_maximum(self) -> None:
         self.widget_2.limit = 20
