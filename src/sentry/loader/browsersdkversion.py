@@ -1,8 +1,6 @@
 import functools
 import logging
 import os
-import re
-from collections.abc import Sequence
 from typing import TYPE_CHECKING, TypedDict
 
 import meteorjson as orjson
@@ -18,29 +16,18 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger("sentry")
 
-_version_regexp = re.compile(r"^\d+\.\d+\.\d+$")  # We really only want stable releases
 LOADER_FOLDER = os.path.abspath(os.path.join(os.path.dirname(sentry.__file__), "loader"))
 
 
-class _SDKRegistry(TypedDict, total=False):
-    versions: list[str]
+class _Release(TypedDict):
+    version: str
+    # Bundle file name -> base64 sha384 of the file
+    bundles: dict[str, str]
 
 
 class _BundleManifest(TypedDict):
-    # SDK version -> bundle file name -> base64 sha384 of the file
-    versions: dict[str, dict[str, str]]
-
-
-@functools.lru_cache(maxsize=10)
-def load_registry(path: str) -> _SDKRegistry | None:
-    if "/" in path:
-        return None
-    fn = os.path.join(LOADER_FOLDER, path + ".json")
-    try:
-        with open(fn, "rb") as f:
-            return orjson.loads(f.read())
-    except OSError:
-        return None
+    # SDK major -> its newest stable release, written by `sentry.build._js_sdk_registry`
+    versions: dict[str, _Release]
 
 
 @functools.lru_cache(maxsize=1)
@@ -52,17 +39,17 @@ def load_bundle_manifest() -> _BundleManifest | None:
         return None
 
 
+def _get_release(major: int | str) -> _Release | None:
+    manifest = load_bundle_manifest()
+    return manifest["versions"].get(str(major)) if manifest else None
+
+
 def get_available_bundles(version: Version) -> dict[str, str] | None:
     """Returns the CDN bundles published for `version` with their hashes, or None if unknown"""
-    manifest = load_bundle_manifest()
-    if manifest is None:
+    release = _get_release(version.major)
+    if release is None or release["version"] != str(version):
         return None
-    return manifest["versions"].get(str(version)) or None
-
-
-def get_highest_browser_sdk_version(versions: Sequence[str]) -> Version | None:
-    full_versions = [x for x in versions if _version_regexp.match(x)]
-    return max(map(Version, full_versions)) if full_versions else None
+    return release["bundles"] or None
 
 
 def get_all_browser_sdk_version_versions() -> list[str]:
@@ -87,19 +74,10 @@ def get_browser_sdk_version_choices(project: "Project") -> tuple[tuple[str, str]
     return tuple(rv)
 
 
-def load_version_from_file() -> list[str]:
-    data = load_registry("_registry")
-    if data:
-        return data.get("versions", [])
-    return []
-
-
 def match_selected_version_to_browser_sdk_version(selected_version: str) -> Version | None:
     # "latest" was phased out before the v8 release of the JS SDK, so it stays pinned to v7.
-    major = "7" if selected_version == "latest" else selected_version.split(".")[0]
-    return get_highest_browser_sdk_version(
-        [x for x in load_version_from_file() if x.split(".")[0] == major]
-    )
+    release = _get_release("7" if selected_version == "latest" else selected_version.split(".")[0])
+    return Version(release["version"]) if release else None
 
 
 def get_browser_sdk_version(project_key: "ProjectKey") -> Version | None:
@@ -109,7 +87,7 @@ def get_browser_sdk_version(project_key: "ProjectKey") -> Version | None:
     try:
         version = match_selected_version_to_browser_sdk_version(selected_version)
     except Exception:
-        logger.exception("error occurred while trying to read js sdk information from the registry")
+        logger.exception("error occurred while trying to read the js sdk bundle manifest")
         version = None
 
     if version is None:

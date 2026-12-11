@@ -16,8 +16,7 @@ _BUNDLE_RE = re.compile(r"^bundle(\.[a-z0-9]+)*\.min\.js$")
 
 
 def _newest_version_per_major(versions: object) -> list[str]:
-    # The loader always serves the newest release of the selected major, so those are the
-    # only versions whose bundles it needs to know.
+    # The loader serves the newest stable release of the selected major.
     newest: dict[int, tuple[int, ...]] = {}
     if isinstance(versions, list):
         for version in versions:
@@ -48,14 +47,15 @@ def _download(dest: str) -> None:
     with open(os.path.join(dest, "_registry.json"), "w", encoding="UTF-8") as f:
         json.dump(data, f, indent=2)
 
-    bundles: dict[str, dict[str, str]] = {}
+    releases: dict[str, dict[str, object]] = {}
     for version in _newest_version_per_major(data.get("versions")):
         release = json.load(urlopen_with_retries(f"{_REGISTRY_URL}/{version}"))
-        hashes = _bundle_hashes(release.get("files"))
-        if hashes:
-            bundles[version] = hashes
+        releases[version.split(".")[0]] = {
+            "version": version,
+            "bundles": _bundle_hashes(release.get("files")),
+        }
     with open(os.path.join(dest, "_bundles.json"), "w", encoding="UTF-8") as f:
-        json.dump({"versions": bundles}, f, indent=2, sort_keys=True)
+        json.dump({"versions": releases}, f, indent=2, sort_keys=True)
 
 
 def main() -> int:  # convenience to debug with `python -m ...`

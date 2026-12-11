@@ -36,9 +36,7 @@ def _urlopen(url: str) -> io.BytesIO:
 
 
 @mock.patch("sentry.build._js_sdk_registry.urlopen_with_retries", side_effect=_urlopen)
-def test_download_writes_bundles_of_newest_version_per_major(
-    urlopen: mock.MagicMock, tmp_path: Path
-) -> None:
+def test_download_writes_newest_release_per_major(urlopen: mock.MagicMock, tmp_path: Path) -> None:
     _js_sdk_registry._download(str(tmp_path))
 
     assert (
@@ -47,10 +45,14 @@ def test_download_writes_bundles_of_newest_version_per_major(
     )
     assert json.loads((tmp_path / "_bundles.json").read_text()) == {
         "versions": {
-            "7.120.4": {"bundle.es5.min.js": "es5hash"},
-            "11.26.0": {
-                "bundle.min.js": "basehash",
-                "bundle.tracing.replay.debug.min.js": "fullhash",
+            "4": {"version": "4.6.6", "bundles": {}},
+            "7": {"version": "7.120.4", "bundles": {"bundle.es5.min.js": "es5hash"}},
+            "11": {
+                "version": "11.26.0",
+                "bundles": {
+                    "bundle.min.js": "basehash",
+                    "bundle.tracing.replay.debug.min.js": "fullhash",
+                },
             },
         }
     }
