@@ -27,10 +27,7 @@ import type {Project} from 'sentry/types/project';
 import {TraceItemDataset} from 'sentry/types/traceItem';
 import {escapeDoubleQuotes} from 'sentry/utils';
 import {trackAnalytics} from 'sentry/utils/analytics';
-import {getApiUrl} from 'sentry/utils/api/getApiUrl';
-import {resolveHostname} from 'sentry/utils/api/resolveHostname';
 import {toSplicedSorted} from 'sentry/utils/array/toSplicedSorted';
-import {normalizeTimestampToSeconds} from 'sentry/utils/dates';
 import {defined} from 'sentry/utils/defined';
 import type {EventsMetaType} from 'sentry/utils/discover/eventView';
 import {FieldValueType} from 'sentry/utils/fields';
@@ -66,6 +63,7 @@ import {logsTimestampDescendingSortBy} from 'sentry/views/explore/contexts/logs/
 import {Mode} from 'sentry/views/explore/contexts/pageParamsContext/mode';
 import {
   getScalarAttributeValue,
+  getTraceItemDetailsJsonUrl,
   usePrefetchTraceItemDetailsOnHover,
   usePrefetchTraceItemDetailsOnMount,
   type TraceItemAttributeScalarValue,
@@ -1179,40 +1177,22 @@ function LogRowDetailsActions({
     () => ourlogToJson(data, useRawAttributeNames),
     [data, useRawAttributeNames]
   );
-  let logDebugEndpoint: string | undefined;
-
-  if (user.isSuperuser && projectSlug && isRegularLogResponseItem(tableDataRow)) {
-    const logId = tableDataRow[OurLogKnownFieldKey.ID] ?? '';
-    const traceId = tableDataRow[OurLogKnownFieldKey.TRACE_ID] ?? '';
-
-    if (logId && traceId) {
-      const query = new URLSearchParams({
-        item_type: TraceItemDataset.LOGS,
-        trace_id: traceId,
-        debug: 'true',
-        timestamp: String(
-          normalizeTimestampToSeconds(getLogRowTimestampMillis(tableDataRow))
-        ),
-      });
-
-      if (routingHint) {
-        query.set('routing_hint', routingHint);
+  const jsonUrlParams = isRegularLogResponseItem(tableDataRow)
+    ? {
+        organizationSlug: organization.slug,
+        projectSlug,
+        traceItemId: tableDataRow[OurLogKnownFieldKey.ID] ?? '',
+        traceItemType: TraceItemDataset.LOGS,
+        traceId: tableDataRow[OurLogKnownFieldKey.TRACE_ID] ?? '',
+        timestamp: getLogRowTimestampMillis(tableDataRow),
+        routingHint,
       }
-
-      logDebugEndpoint = resolveHostname(
-        `/api/0${getApiUrl(
-          '/projects/$organizationIdOrSlug/$projectIdOrSlug/trace-items/$itemId/',
-          {
-            path: {
-              organizationIdOrSlug: organization.slug,
-              projectIdOrSlug: projectSlug,
-              itemId: logId,
-            },
-          }
-        )}?${query}`
-      );
-    }
-  }
+    : undefined;
+  const logJsonUrl = jsonUrlParams && getTraceItemDetailsJsonUrl(jsonUrlParams);
+  const logDebugJsonUrl =
+    user.isSuperuser && jsonUrlParams
+      ? getTraceItemDetailsJsonUrl({...jsonUrlParams, debug: true})
+      : undefined;
 
   const betterCopyToClipboard = () => {
     if (!json) {
@@ -1245,11 +1225,27 @@ function LogRowDetailsActions({
         >
           {t('Copy as JSON')}
         </Button>
-        {logDebugEndpoint ? (
+        {logJsonUrl ? (
           <LinkButton
             variant="transparent"
             size="sm"
-            href={logDebugEndpoint}
+            href={logJsonUrl}
+            icon={<IconJson />}
+            onClick={() =>
+              trackAnalytics('logs.table.row_json_viewed', {
+                log_id: String(tableDataRow[OurLogKnownFieldKey.ID]),
+                organization,
+              })
+            }
+          >
+            {t('JSON')}
+          </LinkButton>
+        ) : null}
+        {logDebugJsonUrl ? (
+          <LinkButton
+            variant="transparent"
+            size="sm"
+            href={logDebugJsonUrl}
             icon={<IconTerminal />}
           >
             {t('Debug JSON')}

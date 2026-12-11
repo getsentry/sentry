@@ -1,7 +1,9 @@
 import {Fragment} from 'react';
 import {useTheme} from '@emotion/react';
+import {IconJson} from '@sentry/icons/json';
 import {IconWarning} from '@sentry/icons/warning';
 
+import {LinkButton} from '@sentry/scraps/button';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {Separator} from '@sentry/scraps/separator';
 import {Text} from '@sentry/scraps/text';
@@ -10,6 +12,7 @@ import {EmptyStreamWrapper} from 'sentry/components/emptyStateWarning';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {t, tct} from 'sentry/locale';
+import {trackAnalytics} from 'sentry/utils/analytics';
 import {getTimeStampFromTableDateField} from 'sentry/utils/dates';
 import {defined} from 'sentry/utils/defined';
 import {useLocation} from 'sentry/utils/useLocation';
@@ -19,6 +22,7 @@ import {useProjectFromId} from 'sentry/utils/useProjectFromId';
 import {AttributesTree} from 'sentry/views/explore/components/traceItemAttributes/attributesTree';
 import {
   getScalarAttributeValue,
+  getTraceItemDetailsJsonUrl,
   type TraceItemAttributeScalarValue,
   type TraceItemResponseAttribute,
 } from 'sentry/views/explore/hooks/useTraceItemDetails';
@@ -29,6 +33,7 @@ import {
 import {
   getLogColors,
   LogAttributeTreeWrapper,
+  LogDetailTableActionsCell,
   LogDetailTableBodyCell,
 } from 'sentry/views/explore/logs/styles';
 import {SeverityLevel} from 'sentry/views/explore/logs/utils';
@@ -39,6 +44,7 @@ import {
   type TraceMetricEventsResponseItem,
 } from 'sentry/views/explore/metrics/types';
 import {useMetricAttributesTreeActions} from 'sentry/views/explore/metrics/useMetricAttributesTreeActions';
+import {TraceItemDataset} from 'sentry/views/explore/types';
 import type {EAPTraceMeta} from 'sentry/views/performance/traceDetails/traceApi/types';
 import {useTraceMeta} from 'sentry/views/performance/traceDetails/traceApi/useTraceMeta';
 import {TraceViewSources} from 'sentry/views/performance/traceDetails/traceHeader/traceViewSources';
@@ -130,6 +136,18 @@ export function MetricDetails({
     );
   }
 
+  const jsonUrl = traceDetailsData
+    ? getTraceItemDetailsJsonUrl({
+        organizationSlug: organization.slug,
+        projectSlug,
+        traceItemId: String(dataRow[TraceMetricKnownFieldKey.ID] ?? ''),
+        traceItemType: TraceItemDataset.TRACEMETRICS,
+        traceId: traceSlug,
+        timestamp,
+        routingHint,
+      })
+    : undefined;
+
   const attributes: Record<string, TraceItemAttributeScalarValue> = {
     [TraceMetricKnownFieldKey.TIMESTAMP]: dataRow[TraceMetricKnownFieldKey.TIMESTAMP],
   };
@@ -188,6 +206,24 @@ export function MetricDetails({
           </LogAttributeTreeWrapper>
         </DetailsContent>
       </LogDetailTableBodyCell>
+      {jsonUrl ? (
+        <LogDetailTableActionsCell style={{justifyContent: 'flex-end'}}>
+          <LinkButton
+            variant="transparent"
+            size="sm"
+            href={jsonUrl}
+            icon={<IconJson />}
+            onClick={() =>
+              trackAnalytics('metrics.table.row_json_viewed', {
+                metric_id: String(dataRow[TraceMetricKnownFieldKey.ID]),
+                organization,
+              })
+            }
+          >
+            {t('JSON')}
+          </LinkButton>
+        </LogDetailTableActionsCell>
+      ) : null}
     </MetricsDetailsWrapper>
   );
 }

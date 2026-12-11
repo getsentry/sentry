@@ -772,6 +772,18 @@ describe('MetricPanel', () => {
         timestamp: new Date(row.timestamp).getTime() / 1000,
         routing_hint: 'metric-hint',
       });
+
+      const link = screen.getByRole('button', {name: 'JSON'});
+      const url = new URL(link.getAttribute('href')!, 'https://sentry.io');
+      expect(url.pathname).toBe(
+        `/api/0/projects/${organization.slug}/${project.slug}/trace-items/${row.id}/`
+      );
+      expect(Object.fromEntries(url.searchParams)).toEqual({
+        item_type: 'tracemetrics',
+        trace_id: row.trace,
+        timestamp: String(Math.trunc(new Date(row.timestamp).getTime() / 1000)),
+        routing_hint: 'metric-hint',
+      });
     }
   );
 

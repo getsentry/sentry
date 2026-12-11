@@ -304,6 +304,33 @@ describe('logsTableRow', () => {
     }
   });
 
+  it('links to the JSON of the log', async () => {
+    render(
+      <LogRowContent
+        dataRow={rowData}
+        highlightTerms={[]}
+        meta={LogFixtureMeta(rowData)}
+        routingHint=" opaque+/== "
+        isExpanded
+        sharedHoverTimeoutRef={{current: null}}
+      />,
+      {organization, initialRouterConfig, additionalWrapper: ProviderWrapper}
+    );
+
+    const link = await screen.findByRole('button', {name: 'JSON'});
+    const url = new URL(link.getAttribute('href')!, 'https://sentry.io');
+    expect(url.pathname).toBe(
+      `/api/0/projects/${organization.slug}/${project.slug}/trace-items/${rowData[OurLogKnownFieldKey.ID]}/`
+    );
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      item_type: 'logs',
+      trace_id: rowData[OurLogKnownFieldKey.TRACE_ID],
+      timestamp: String(Math.trunc(rowDataTimestamp)),
+      routing_hint: ' opaque+/== ',
+    });
+    expect(screen.queryByRole('button', {name: 'Debug JSON'})).not.toBeInTheDocument();
+  });
+
   it('hovering the row causes prefetching of the row details', async () => {
     jest.useFakeTimers();
     expect(rowDetailsMock).toHaveBeenCalledTimes(0);
