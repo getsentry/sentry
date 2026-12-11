@@ -209,5 +209,4 @@ export {
   countryHasSalesTax,
   getRegionChoiceCode,
   getTaxFieldInfo,
-  type TaxFieldInfo,
 };

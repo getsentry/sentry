@@ -5,10 +5,6 @@
   "components/billingDetails/form.spec.tsx": {
     "@sentry/require-fake-timer-cleanup": {"count": 1}
   },
-  "components/billingDetails/form.tsx": {
-    "@sentry/scraps/no-dom-coupling": {"count": 1},
-    "@sentry/scraps/prefer-primitives": {"count": 1}
-  },
   "components/creditCardEdit/intentForms/innerIntentForm.spec.tsx": {
     "@sentry/require-fake-timer-cleanup": {"count": 1}
   },
