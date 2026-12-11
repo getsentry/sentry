@@ -1,6 +1,7 @@
 import {Container, Stack} from '@sentry/scraps/layout';
 
 import * as Storybook from 'sentry/stories';
+import {commentStoryAuthors} from 'sentry/views/investigations/__stories__/commentStoryFixtures';
 import {CrashReportPreviewButton} from 'sentry/views/investigations/__stories__/crashReportPreviewButton';
 import {
   InvestigationFixtureApi,
@@ -524,6 +525,72 @@ const gatheringContextOrchestration = InvestigationOrchestrationFixture({
   hypotheses: [],
 });
 
+const peopleInvestigation = InvestigationDetailFixture({
+  id: 'workflow-checkout-people',
+  title: 'Checkout error rate breach in eu-west-1',
+  status: 'active',
+  sourceType: 'metric_open_period',
+  source: InvestigationMetricSourceFixture(),
+  dateCreated: '2026-08-27T14:02:00Z',
+  dateUpdated: '2026-08-27T14:19:42Z',
+  blocks: [],
+  workflowReport: {
+    runId: 'workflow-checkout-people',
+    status: 'succeeded',
+    phase: 'reporting',
+    active: false,
+    clockRunning: false,
+    activeSeconds: 754.3,
+    elapsedSeconds: 1062,
+    activity: [],
+    hypotheses: [],
+    hypothesisBlockKeys: [],
+    summary: null,
+    participants: [
+      {name: 'Grace Hopper', email: 'grace@example.com'},
+      {name: 'Katherine Johnson', email: 'katherine@example.com'},
+      {name: 'Dorothy Vaughan'},
+      {name: '', email: 'oncall-payments@example.com'},
+    ],
+  },
+});
+
+const runningWorkflowInvestigation = InvestigationDetailFixture({
+  ...peopleInvestigation,
+  id: 'workflow-checkout-running',
+  workflowReport: {
+    ...peopleInvestigation.workflowReport!,
+    runId: 'workflow-checkout-running',
+    status: 'running',
+    phase: 'investigating',
+    active: true,
+    clockRunning: true,
+    activeSeconds: 4,
+    elapsedSeconds: 4,
+  },
+});
+
+const HOUR_MS = 60 * 60 * 1000;
+
+const peoplePresence = {
+  [peopleInvestigation.id]: {
+    total: 6,
+    viewers: [
+      {user: commentStoryAuthors.GRACE, active: true, lastSeen: new Date().toISOString()},
+      {
+        user: commentStoryAuthors.KATHERINE,
+        active: false,
+        lastSeen: new Date(Date.now() - 2 * HOUR_MS).toISOString(),
+      },
+      {
+        user: commentStoryAuthors.ADA,
+        active: false,
+        lastSeen: new Date(Date.now() - 26 * HOUR_MS).toISOString(),
+      },
+    ],
+  },
+};
+
 export default Storybook.story('Investigations — Detail', story => {
   story('Completed report with an outline', () => (
     <InvestigationFixtureApi
@@ -555,6 +622,32 @@ export default Storybook.story('Investigations — Detail', story => {
     >
       <Container minHeight="720px" borderColor="primary" radius="md" overflow="hidden">
         <InvestigationBootstrapPage investigationId={agenticReportInvestigation.id} />
+      </Container>
+    </InvestigationFixtureApi>
+  ));
+
+  story('Completed workflow with viewers and participants', () => (
+    <InvestigationFixtureApi
+      organizationSlug="storybook-investigation-people"
+      details={[peopleInvestigation]}
+      presence={peoplePresence}
+    >
+      <Container minHeight="480px" borderColor="primary" radius="md" overflow="hidden">
+        <InvestigationBootstrapPage investigationId={peopleInvestigation.id} />
+      </Container>
+    </InvestigationFixtureApi>
+  ));
+
+  story('Running workflow', () => (
+    <InvestigationFixtureApi
+      organizationSlug="storybook-investigation-running-workflow"
+      details={[runningWorkflowInvestigation]}
+      presence={{
+        [runningWorkflowInvestigation.id]: peoplePresence[peopleInvestigation.id]!,
+      }}
+    >
+      <Container minHeight="480px" borderColor="primary" radius="md" overflow="hidden">
+        <InvestigationBootstrapPage investigationId={runningWorkflowInvestigation.id} />
       </Container>
     </InvestigationFixtureApi>
   ));

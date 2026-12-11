@@ -1,21 +1,17 @@
-import {Fragment, useEffect, useRef, useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import styled from '@emotion/styled';
-import {IconChat} from '@sentry/icons/chat';
-import {IconIssues} from '@sentry/icons/issues';
 import {useIsFetching, useQuery, useQueryClient} from '@tanstack/react-query';
 
 import {Button} from '@sentry/scraps/button';
-import {DateTime} from '@sentry/scraps/dateTime';
-import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
-import {Link} from '@sentry/scraps/link';
+import {Container, Grid, Stack} from '@sentry/scraps/layout';
+import type {LinkProps} from '@sentry/scraps/link';
 import {Separator} from '@sentry/scraps/separator';
 import {Heading, Text} from '@sentry/scraps/text';
 
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
 import * as Layout from 'sentry/components/layouts/thirds';
-import {t, tct, tn} from 'sentry/locale';
+import {t, tct} from 'sentry/locale';
 import {parseLinkHeader} from 'sentry/utils/parseLinkHeader';
-import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {
   AnchoredActionRequests,
@@ -52,10 +48,7 @@ import {
   getInvestigationSource,
   parseMetricOpenPeriodSource,
 } from 'sentry/views/investigations/source';
-import {
-  getSeerStatusBlock,
-  getWorkflowStatusBlock,
-} from 'sentry/views/investigations/statusBlock/getSeerStatusBlock';
+import {getWorkflowStatusBlock} from 'sentry/views/investigations/statusBlock/getSeerStatusBlock';
 import type {
   InvestigationActionRequest,
   InvestigationBlock,
@@ -63,7 +56,6 @@ import type {
   InvestigationHypothesis,
   InvestigationOrchestration,
 } from 'sentry/views/investigations/types';
-import {getInvestigationDisplayTitle} from 'sentry/views/investigations/utils';
 import {useLLMContext} from 'sentry/views/seerExplorer/contexts/llmContext';
 
 import {
@@ -72,6 +64,7 @@ import {
   shouldDisplayInvestigationBlock,
 } from './block';
 import {InvestigationBlockPlaceholder} from './blockPlaceholder';
+import {InvestigationEntityHeader} from './investigationEntityHeader';
 import {InvestigationHighlight} from './investigationHighlight';
 import {
   ACTIVITY_ELEMENT_ID,
@@ -80,12 +73,7 @@ import {
   InvestigationOutline,
   SUMMARY_ELEMENT_ID,
 } from './outline';
-import {InvestigationPeople} from './presence';
-import {
-  InvestigationRunStatus,
-  InvestigationRunTimer,
-  WorkflowRunTimer,
-} from './runTimer';
+import {useInvestigationRun} from './runTimer';
 
 /**
  * Action requests come with the investigation, which stops polling once the run is done
@@ -213,24 +201,23 @@ const NOTEBOOK_MAX_WIDTH = '768px';
  */
 export function InvestigationPageContent({
   investigation,
+  titleTo,
 }: {
   investigation: InvestigationDetail;
+  /** Links the title, e.g. to the investigation's own page from the Inbox preview. */
+  titleTo?: LinkProps['to'];
 }) {
   const organization = useOrganization();
   const queryClient = useQueryClient();
   const composerRef = useRef<HTMLDivElement>(null);
   const activityRef = useRef<HTMLElement>(null);
-  const {data: comments} = useInvestigationComments(investigation.id, {
-    shouldPoll: investigation.status !== 'archived',
-  });
+  const {data: comments, isPending: commentsPending} = useInvestigationComments(
+    investigation.id,
+    {shouldPoll: investigation.status !== 'archived'}
+  );
   const commentCount = comments?.json.length ?? 0;
   const hasMoreComments =
     parseLinkHeader(comments?.headers.Link ?? null).next?.results === true;
-  const commentsLabel = hasMoreComments
-    ? t('%s+ comments', commentCount)
-    : commentCount > 0
-      ? tn('%s comment', '%s comments', commentCount)
-      : t('Comment');
   const isArchived = investigation.status === 'archived';
   const {data: commentCounts} = useQuery({
     ...investigationCommentCountsQueryOptions(organization.slug, investigation.id),
@@ -281,11 +268,12 @@ export function InvestigationPageContent({
         getInvestigationDetailQueryOptions(organization.slug, investigation.id).queryKey
       )?.dataUpdatedAt
     );
-  const runStatus =
-    workflowStatus ??
-    (investigation.orchestration && orchestration
-      ? getSeerStatusBlock(orchestration)
-      : null);
+  const run = useInvestigationRun({
+    investigation,
+    orchestration,
+    orchestrationPending,
+    workflowStatus,
+  });
 
   const visibleBlocks = (investigation.blocks ?? []).filter(
     block =>
@@ -398,85 +386,31 @@ export function InvestigationPageContent({
 
   return (
     <Stack flex={1}>
-      <Container as="header" width="100%" padding="xl xl 2xl">
-        <Stack gap="xs" width="100%" maxWidth={NOTEBOOK_MAX_WIDTH} margin="0 auto">
-          <Grid
-            columns={runStatus ? 'minmax(0, 1fr) auto' : 'minmax(0, 1fr)'}
-            align="center"
-            gap="md"
-          >
-            <Heading as="h2" size="xl" wordBreak="break-word">
-              {getInvestigationDisplayTitle(investigation)}
-            </Heading>
-            {runStatus ? (
-              <InvestigationRunStatus
-                variant={runStatus.variant}
-                label={runStatus.statusLabel}
-              >
-                {workflow ? (
-                  <WorkflowRunTimer report={workflow} />
-                ) : (
-                  orchestration && <InvestigationRunTimer orchestration={orchestration} />
-                )}
-              </InvestigationRunStatus>
-            ) : null}
-          </Grid>
-          <Flex minWidth={0} align="center" gap="sm" wrap="wrap">
-            {source.groupId ? (
-              <Link
-                to={normalizeUrl(
-                  `/organizations/${organization.slug}/issues/${source.groupId}/`
-                )}
-              >
-                <Flex as="span" align="center" gap="xs">
-                  <IconIssues size="xs" />
-                  {source.monitorName ?? t('View issue')}
-                </Flex>
-              </Link>
-            ) : (
-              <Text variant="muted">{formatSourceType(investigation.sourceType)}</Text>
-            )}
-            <MetaDivider />
-            <Text variant="muted">
-              {tct('Last update: [date]', {
-                date: <DateTime date={investigation.dateUpdated} year="always" />,
-              })}
-            </Text>
-            {!showActivity ||
-            (investigation.status === 'archived' && commentCount === 0) ? null : (
-              <Fragment>
-                <MetaDivider />
-                <Button
-                  size="sm"
-                  variant="link"
-                  icon={<IconChat size="xs" />}
-                  aria-label={commentsLabel}
-                  onClick={() => {
-                    if (investigation.status === 'archived') {
-                      activityRef.current?.scrollIntoView?.({behavior: 'smooth'});
-                      return;
-                    }
-                    composerRef.current?.scrollIntoView?.({
-                      block: 'center',
-                      behavior: 'smooth',
-                    });
-                    composerRef.current?.focus({preventScroll: true});
-                  }}
-                >
-                  <CommentCount>
-                    {hasMoreComments ? `${commentCount}+` : commentCount}
-                  </CommentCount>
-                </Button>
-              </Fragment>
-            )}
-            <InvestigationPeople
-              investigationId={investigation.id}
-              participants={workflow?.participants}
-              separator={<MetaDivider />}
-            />
-          </Flex>
-        </Stack>
-      </Container>
+      <InvestigationEntityHeader
+        investigation={investigation}
+        run={run}
+        comments={
+          showActivity && !(isArchived && commentCount === 0)
+            ? {
+                count: comments ? commentCount : null,
+                hasMore: hasMoreComments,
+                isLoading: commentsPending,
+                onClick: () => {
+                  if (isArchived) {
+                    activityRef.current?.scrollIntoView?.({behavior: 'smooth'});
+                    return;
+                  }
+                  composerRef.current?.scrollIntoView?.({
+                    block: 'center',
+                    behavior: 'smooth',
+                  });
+                  composerRef.current?.focus({preventScroll: true});
+                },
+              }
+            : null
+        }
+        titleTo={titleTo}
+      />
       <Layout.Body padding={{xl: '0 lg lg', '3xl': '0 xl lg'}}>
         <Layout.Main width="full">
           {/*
@@ -485,6 +419,7 @@ export function InvestigationPageContent({
            */}
           <Grid
             columns={`minmax(0, 1fr) min(${NOTEBOOK_MAX_WIDTH}, 100%) minmax(0, 1fr)`}
+            paddingTop="3xl"
           >
             {outline.length > 0 ? (
               <Container
@@ -737,16 +672,6 @@ function isInvestigationRunDone(investigation: InvestigationDetail) {
 
 const RUN_DONE_STATUSES = new Set<string>(['completed', 'failed', 'cancelled']);
 
-function formatSourceType(sourceType: string) {
-  if (sourceType === 'metric_open_period') {
-    return t('Breached metric');
-  }
-  if (sourceType === 'manual') {
-    return t('Manual investigation');
-  }
-  return sourceType.replaceAll('_', ' ');
-}
-
 /**
  * Hidden when empty (e.g. no hypotheses and no blocks), so it doesn't add a gap
  * below the heading.
@@ -755,19 +680,4 @@ const DetailsBody = styled(Stack)`
   &:empty {
     display: none;
   }
-`;
-
-const MetaDivider = styled('span')`
-  height: 16px;
-  border-left: 1px solid ${p => p.theme.tokens.border.primary};
-`;
-
-/**
- * Digits have no descenders, so the line box's descender room pushes a
- * centered number above the icon. Trimming to the cap height and baseline
- * centers the glyphs themselves.
- */
-const CommentCount = styled('span')`
-  text-box-edge: cap alphabetic;
-  text-box-trim: trim-both;
 `;
