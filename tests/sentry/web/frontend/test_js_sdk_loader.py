@@ -1,3 +1,5 @@
+import base64
+import hashlib
 from collections.abc import Generator
 from functools import cached_property
 from typing import TYPE_CHECKING
@@ -1018,9 +1020,12 @@ class JavaScriptSdkLoaderBundleManifestTest(TestCase):
         }
 
     def test_sets_integrity_of_bundle_from_manifest(self) -> None:
-        resp = self.get_loader("10.78.0", DynamicSdkLoaderOption.HAS_REPLAY)
-        assert resp.context["sdkIntegrity"] == "sha384-hash.replay"
-        assert b'"sha384-hash.replay"' in resp.content
+        sha384 = base64.b64encode(hashlib.sha384(b"bundle").digest()).decode()
+        resp = self.get_loader(
+            "10.78.0", DynamicSdkLoaderOption.HAS_REPLAY, bundles={"bundle.replay.min.js": sha384}
+        )
+        assert resp.context["sdkIntegrity"] == f"sha384-{sha384}"
+        assert f'"sha384-{sha384}"'.encode() in resp.content
 
     def test_integrity_is_escaped(self) -> None:
         payload = "x';alert(1);'</script>"
