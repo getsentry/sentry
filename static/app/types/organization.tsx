@@ -114,6 +114,7 @@ export interface Organization extends OrganizationSummary {
   enabledConsolePlatforms?: string[];
   experiments?: Record<string, string>;
   ingestThroughTrustedRelaysOnly?: 'enabled' | 'disabled';
+  isTest?: boolean;
   orgRole?: string;
   planSampleRate?: number | null;
   relayDsnEndpoint?: string | null;
