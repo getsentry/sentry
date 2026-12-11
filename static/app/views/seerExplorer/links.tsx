@@ -4,12 +4,14 @@ import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import {isAggregateField, type Sort} from 'sentry/utils/discover/fields';
 import {SavedQueryDatasets} from 'sentry/utils/discover/types';
-import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
-import * as qs from 'sentry/utils/url/qs';
+import {makeReplaysPathname} from 'sentry/utils/replays/pathnames';
 import {
   makeAutomationBasePathname,
   makeAutomationDetailsPathname,
-} from 'sentry/views/automations/pathnames';
+} from 'sentry/utils/url/automationPathnames';
+import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
+import {makeProjectsPathname} from 'sentry/utils/url/projectPathnames';
+import * as qs from 'sentry/utils/url/qs';
 import {
   makeMonitorBasePathname,
   makeMonitorDetailsPathname,
@@ -36,8 +38,6 @@ import type {AggregateField} from 'sentry/views/explore/queryParams/aggregateFie
 import {Mode} from 'sentry/views/explore/queryParams/mode';
 import {VisualizeFunction} from 'sentry/views/explore/queryParams/visualize';
 import {makeReleasesPathname} from 'sentry/views/explore/releases/utils/pathnames';
-import {makeReplaysPathname} from 'sentry/views/explore/replays/pathnames';
-import {makeProjectsPathname} from 'sentry/views/projects/pathname';
 
 import {callRecordLabel} from './callRecords';
 import type {CallRecord, ToolCall, ToolLink, ToolResult} from './types';

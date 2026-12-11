@@ -8,6 +8,7 @@ import {Panel} from 'sentry/components/panels/panel';
 import {SearchQueryBuilderProvider} from 'sentry/components/searchQueryBuilder/context';
 import {t} from 'sentry/locale';
 import type {TagCollection} from 'sentry/types/group';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {FieldKind} from 'sentry/utils/fields';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
 import {
@@ -29,7 +30,6 @@ import {
 } from 'sentry/views/explore/queryParams/context';
 import {Mode} from 'sentry/views/explore/queryParams/mode';
 import {ReadableQueryParams} from 'sentry/views/explore/queryParams/readableQueryParams';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 
 import {EXCLUDE_SPAN_METRICS_QUERY} from './traceMetricsSearch';
 import {useTraceQueryParams} from './useTraceQueryParams';

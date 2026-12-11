@@ -26,7 +26,7 @@ export function PopoverSelect<TValue, TOption extends SelectValue<TValue>>(
     maxMenuHeight = 300,
     maxMenuWidth,
     menuAlign = 'start',
-    menuPortalTarget,
+    menuPortalTarget: portalTarget,
     minMenuHeight,
     openMenuOnClick = true,
     openMenuOnFocus = false,
@@ -35,6 +35,8 @@ export function PopoverSelect<TValue, TOption extends SelectValue<TValue>>(
     styles,
   } = props;
   const blurInputOnSelect = props.blurInputOnSelect ?? !props.multiple;
+  const isInline = props.mode === 'inline';
+  const menuPortalTarget = isInline ? null : portalTarget;
   const theme = useTheme();
   const inputRef = useObjectRef(props.inputRef);
   const selectRef = useRef<HTMLDivElement>(null);
@@ -61,14 +63,16 @@ export function PopoverSelect<TValue, TOption extends SelectValue<TValue>>(
     overlayProps: {ref: setOverlayElement, style: overlayStyle},
     triggerProps: {ref: setTriggerElement},
   } = useOverlay({
-    isOpen: disabled ? false : props.isOpen,
+    isOpen: disabled ? false : isInline || props.isOpen,
     onOpenChange: open => {
       if (open) {
         cancelSelectionBlur();
       } else {
         updateQuery('', 'reset');
       }
-      props.onOpenChange?.(open);
+      if (!isInline) {
+        props.onOpenChange?.(open);
+      }
     },
     position: `bottom-${menuAlign}`,
     offset: MENU_GAP,
@@ -99,6 +103,7 @@ export function PopoverSelect<TValue, TOption extends SelectValue<TValue>>(
     'menu',
     {
       ...getSelectMenuStyle(theme),
+      ...(isInline && {position: 'initial'}),
       maxWidth:
         maxMenuWidth === '100%' ? (overlayStyle?.minWidth ?? '100%') : maxMenuWidth,
     },

@@ -3,7 +3,6 @@ import {closestCenter, DndContext, DragOverlay} from '@dnd-kit/core';
 import {arrayMove, SortableContext, verticalListSortingStrategy} from '@dnd-kit/sortable';
 import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
-import cloneDeep from 'lodash/cloneDeep';
 
 import {Button} from '@sentry/scraps/button';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
@@ -14,6 +13,7 @@ import type {SelectValue} from '@sentry/scraps/select';
 import {RadioLineItem} from 'sentry/components/forms/controls/radioGroup';
 import {FieldGroup} from 'sentry/components/forms/fieldGroup';
 import {t, tct} from 'sentry/locale';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {WidgetBuilderVersion} from 'sentry/utils/analytics/dashboardsAnalyticsEvents';
 import {generateFieldAsString, type QueryFieldValue} from 'sentry/utils/discover/fields';
@@ -47,7 +47,6 @@ import {TypeBadge} from 'sentry/views/explore/components/typeBadge';
 import {useTraceItemDatasetAttributes} from 'sentry/views/explore/hooks/useTraceItemAttributes';
 import {HiddenTraceMetricSearchFields} from 'sentry/views/explore/metrics/constants';
 import {MAX_METRICS_ALLOWED} from 'sentry/views/explore/metrics/multiMetricsQueryParams';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 import {
   supportsConditionalAggregateFilter,
   withBaseConditionalAggregateField,
@@ -737,7 +736,7 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
                         value={field.alias ?? ''}
                         disabled={disableTransactionWidget}
                         onChange={e => {
-                          const newFields = cloneDeep(fields);
+                          const newFields = structuredClone(fields);
                           newFields[index]!.alias = e.target.value;
                           dispatch(
                             {type: updateAction, payload: newFields},
@@ -745,7 +744,7 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
                           );
                         }}
                         onBlur={e => {
-                          const newFields = cloneDeep(fields);
+                          const newFields = structuredClone(fields);
                           newFields[index]!.alias = e.target.value;
                           dispatch({type: updateAction, payload: newFields});
                           trackAnalytics('dashboards_views.widget_builder.change', {
@@ -991,7 +990,8 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
                                                   fieldValue={field}
                                                   currentValue={currentValue}
                                                   onChange={value => {
-                                                    const newFields = cloneDeep(fields);
+                                                    const newFields =
+                                                      structuredClone(fields);
                                                     if (
                                                       newFields[index]!.kind !==
                                                       FieldValueKind.FUNCTION
@@ -1022,7 +1022,7 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
                                           fieldValue={field}
                                           currentValue={field.function[1]}
                                           onChange={value => {
-                                            const newFields = cloneDeep(fields);
+                                            const newFields = structuredClone(fields);
                                             if (
                                               newFields[index]!.kind !==
                                               FieldValueKind.FUNCTION
@@ -1171,7 +1171,7 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
                     type: updateAction,
                     payload: [
                       ...(fields ?? []),
-                      cloneDeep(lastMetricField ?? defaultField),
+                      structuredClone(lastMetricField ?? defaultField),
                     ],
                   });
 

@@ -164,6 +164,23 @@ class CustomerDomainMiddlewareTest(TestCase):
         assert response["Location"] == "/organizations/sentry/issues/"
 
     @with_feature("system:multi-region")
+    def test_service_accounts_settings_routes(self) -> None:
+        self.create_organization(name="test")
+
+        for path in (
+            "/settings/service-accounts/",
+            "/settings/service-accounts/new/",
+            "/settings/service-accounts/42/",
+            "/settings/service-accounts/42/edit/",
+        ):
+            request = RequestFactory().get(path)
+            request.subdomain = "test"
+            request.session = _session({"activeorg": "test"})
+            response = CustomerDomainMiddleware(lambda request: mock.sentinel.response)(request)
+
+            assert response == mock.sentinel.response, path
+
+    @with_feature("system:multi-region")
     def test_billing_route(self) -> None:
         non_staff_user = self.create_user(is_staff=False)
         self.login_as(user=non_staff_user)

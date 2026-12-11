@@ -959,8 +959,9 @@ class OrganizationUpdateWorkflowTest(OrganizationWorkflowDetailsBaseTest, BaseWo
                 actor=self.user,
             )
             assert audit_entries.count() == 2
-            assert audit_entries[0].target_object == detector_workflows[0].id
-            assert audit_entries[1].target_object == detector_workflows[1].id
+            assert {entry.target_object for entry in audit_entries} == {
+                dw.id for dw in detector_workflows
+            }
 
     def test_update_detectors_replace_detectors(self) -> None:
         """Test replacing existing detectors with new ones"""

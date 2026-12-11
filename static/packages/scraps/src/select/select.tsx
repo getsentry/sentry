@@ -22,9 +22,9 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
   props: SelectProps<TValue, TOption>
 ) {
   // Touch devices show the options in a bottom sheet instead of a popover.
-  // A select that never opens is a text input with chips, so it keeps the editable input.
+  // Inline options and a select that never opens keep the editable input.
   const isTouch = useMedia('(pointer: coarse)');
-  const showsSheet = isTouch && props.isOpen !== false;
+  const showsSheet = isTouch && props.mode !== 'inline' && props.isOpen !== false;
   return showsSheet ? (
     <SheetSelect<TValue, TOption> {...props} />
   ) : (

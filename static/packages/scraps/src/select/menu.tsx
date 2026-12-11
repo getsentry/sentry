@@ -4,7 +4,9 @@ import {createPortal} from 'react-dom';
 import {type CSSObject, useTheme} from '@emotion/react';
 import type {Key} from '@react-types/shared';
 
+import {Container} from '@sentry/scraps/layout';
 import {PanelProvider} from '@sentry/scraps/panelProvider';
+import {TooltipContext} from '@sentry/scraps/tooltip';
 import {
   useVirtualMenuWidth,
   type VirtualCollection,
@@ -47,6 +49,7 @@ export function SelectMenu({
 }) {
   const theme = useTheme();
   const [lockedMenuWidth, setLockedMenuWidth] = useState<number>();
+  const [tooltipContainer, setTooltipContainer] = useState<HTMLDivElement | null>(null);
   const shouldLockMenuWidth = virtualized && menuStyle.width === 'max-content';
   useVirtualMenuWidth({
     enabled: shouldLockMenuWidth,
@@ -85,11 +88,14 @@ export function SelectMenu({
         }
       }}
     >
-      <PanelProvider>
-        <div ref={menuRef} css={[menuStyle, lockedMenuStyle]}>
-          {children}
-        </div>
-      </PanelProvider>
+      <TooltipContext value={{container: tooltipContainer, focusable: true}}>
+        <PanelProvider>
+          <div ref={menuRef} css={[menuStyle, lockedMenuStyle]}>
+            {children}
+          </div>
+        </PanelProvider>
+      </TooltipContext>
+      <Container display="contents" ref={setTooltipContainer} />
     </div>
   );
 

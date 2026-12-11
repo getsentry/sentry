@@ -1,4 +1,5 @@
 import {useEffect} from 'react';
+import {useNavigate} from 'react-router';
 import {createLoader, parseAsString} from 'nuqs';
 
 import {AnalyticsArea} from 'sentry/components/analyticsArea';
@@ -12,15 +13,13 @@ import {AiQueryProvider} from 'sentry/components/searchQueryBuilder/askSeerCombo
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {t} from 'sentry/locale';
 import {useRouteAnalyticsHookSetup} from 'sentry/utils/routeAnalytics/useRouteAnalyticsHookSetup';
-import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import * as qs from 'sentry/utils/url/qs';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {usePrevious} from 'sentry/utils/usePrevious';
 import {useUpdateGroupSearchViewLastVisited} from 'sentry/views/navigation/secondary/sections/issues/issueViews/useUpdateGroupSearchViewLastVisited';
 
-import {getIssueViewQueryParams} from './issueViews/getIssueViewQueryParams';
+import {makeIssueViewLocation} from './issueViews/getIssueViewQueryParams';
 import {useSelectedGroupSearchView} from './issueViews/useSelectedGroupSeachView';
 import type {GroupSearchView} from './types';
 
@@ -59,12 +58,10 @@ function useHydrateIssueViewQueryParams({view}: {view: GroupSearchView | undefin
       !Object.values(loadViewOverrideParams(window.location.search)).some(Boolean)
     ) {
       navigate(
-        normalizeUrl({
-          pathname: `/organizations/${organization.slug}/issues/views/${view.id}/`,
-          query: {
-            ...getIssueViewQueryParams({view}),
-            ...qs.parse(window.location.search),
-          },
+        makeIssueViewLocation({
+          orgSlug: organization.slug,
+          view,
+          queryOverrides: qs.parse(window.location.search),
         }),
         {replace: true}
       );

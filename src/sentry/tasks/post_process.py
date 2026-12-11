@@ -26,6 +26,7 @@ from sentry.killswitches import (
     killswitch_matches_context,
     value_matches,
 )
+from sentry.outage_detector.errors import count_error_event
 from sentry.replays.lib.event_linking import transform_event_for_linking_payload
 from sentry.replays.lib.kafka import publish_replay_event
 from sentry.signals import event_processed, issue_unignored
@@ -1688,11 +1689,20 @@ def process_siem_security_logging(job: PostProcessJob) -> None:
     _siem_security_log_hook(job)
 
 
+def count_dependency_errors(job: PostProcessJob) -> None:
+    # We counted a reprocessed event the first time, if it was recent enough to matter.
+    if job["is_reprocessed"]:
+        return
+    count_error_event(job["event"])
+
+
 GROUP_CATEGORY_POST_PROCESS_PIPELINE: dict[
     GroupCategory, list[Callable[[PostProcessJob], None]]
 ] = {
     GroupCategory.ERROR: [
         _capture_group_stats,
+        # Run this early so a step that stops the pipeline doesn't skip it.
+        count_dependency_errors,
         process_snoozes,
         process_issue_regression,
         process_malicious_issue_detection,

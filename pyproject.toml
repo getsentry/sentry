@@ -65,6 +65,7 @@ dependencies = [
   "jsonschema>=4.20.0",
   "lxml>=6.1.0",
   "maxminddb>=2.3.0",
+  "meteorjson>=3.13.0",
   "mistune>=3.3.4",
   "mmh3>=4.0.0",
   "msgspec>=0.19.0",
@@ -103,11 +104,11 @@ dependencies = [
   "sentry-ophio>=1.3.1",
   # sentry-options is only used in getsentry for now
   "sentry-options>=1.2.15",
-  "sentry-protos>=0.135.0",
+  "sentry-protos>=0.137.0",
   "sentry-redis-tools>=0.5.0",
   "sentry-viewercontext>=0.2.0",
   "sentry-relay>=0.10.3",
-  "sentry-scm>=4.3.0",
+  "sentry-scm>=4.6.0",
   "sentry-sdk[http2]>=3.1.0b3",
   "sentry-usage-accountant>=0.0.10",
   "simplejson>=3.17.6",
@@ -255,6 +256,7 @@ select = [
   "I", # isort
   "T20", # flake8-print (replaces S002)
   "UP", # pyupgrade
+  "INP001", # implicit namespace package (directory missing __init__.py)
 ]
 ignore = [
   "E203", # whitespace before ':' (black compatibility)
@@ -294,11 +296,14 @@ ignore = [
 
 [tool.ruff.lint.per-file-ignores]
 # Allow print statements in specific files (matches S002 ignores)
-".github/*" = ["T20"]
-"devenv/*.py" = ["T20"]
+".github/*" = ["T20", "INP001"]
+"devenv/*.py" = ["T20", "INP001"]
 "src/sentry/build/*" = ["T20"]
 "tools/*" = ["T20"]
 "**/migrations/*" = ["I"]
+# Standalone scripts, not importable packages.
+"self-hosted/*" = ["INP001"]
+"src/sentry/replays/_case_studies/*" = ["INP001"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["sentry"]

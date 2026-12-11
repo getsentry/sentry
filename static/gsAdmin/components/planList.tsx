@@ -172,7 +172,7 @@ const PlanLabel = styled('label')`
 `;
 
 const SubText = styled('small')`
-  font-weight: normal;
+  font-weight: ${p => p.theme.font.weight.sans.regular};
   color: #999;
 `;
 

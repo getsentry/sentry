@@ -9,6 +9,7 @@ import {toast} from '@sentry/scraps/toast';
 
 import {SearchQueryBuilderProvider} from 'sentry/components/searchQueryBuilder/context';
 import {t} from 'sentry/locale';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {TraceItemSearchQueryBuilder} from 'sentry/views/explore/components/traceItemSearchQueryBuilder';
@@ -19,7 +20,6 @@ import {
 } from 'sentry/views/explore/queryParams/context';
 import type {CrossEvent} from 'sentry/views/explore/queryParams/crossEvent';
 import {isCrossEventType} from 'sentry/views/explore/queryParams/crossEvent';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 
 import {SpansTabCrossEventMetricsSearchBar} from './crossEventMetricsSearchBar';
 import {SpansTabCrossEventSearchBar} from './crossEventSearchBar';

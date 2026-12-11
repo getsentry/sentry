@@ -16,6 +16,7 @@ from types import GenericAlias
 from typing import Any, get_args, get_origin, get_type_hints
 
 import msgspec
+from sentry_sdk import traces
 
 from sentry.anomaly_detection.contracts import Episode, Minute, SeriesKey, as_minute
 from sentry.anomaly_detection.evaluation.organization import Checkpoint, EvaluatorState
@@ -66,23 +67,29 @@ def encode(checkpoint: Checkpoint) -> bytes:
             return obj.maxlen, list(obj)
         raise NotImplementedError(f"Cannot checkpoint {type(obj).__name__}")
 
-    payload = msgspec.msgpack.encode(
-        _Payload(
-            series={key: _dense(points) for key, points in checkpoint.series.items()},
-            shapes=checkpoint.shapes,
-            state=checkpoint.state,
-        ),
-        enc_hook=enc_hook,
-    )
-    # Episodes don't reference other episodes, so this adds no table entries.
-    rows = msgspec.msgpack.encode(
-        [tuple(getattr(episode, name) for name in _EPISODE_FIELDS) for episode in episodes],
-        enc_hook=enc_hook,
-    )
-    envelope = _Envelope(CHECKPOINT_VERSION, msgspec.Raw(rows), msgspec.Raw(payload))
-    return zlib.compress(msgspec.msgpack.encode(envelope), 1)
+    with traces.start_span(name="sentry.anomaly_detection.checkpoint.codec.encode") as span:
+        payload = msgspec.msgpack.encode(
+            _Payload(
+                series={key: _dense(points) for key, points in checkpoint.series.items()},
+                shapes=checkpoint.shapes,
+                state=checkpoint.state,
+            ),
+            enc_hook=enc_hook,
+        )
+        # Episodes don't reference other episodes, so this adds no table entries.
+        rows = msgspec.msgpack.encode(
+            [tuple(getattr(episode, name) for name in _EPISODE_FIELDS) for episode in episodes],
+            enc_hook=enc_hook,
+        )
+        envelope = _Envelope(CHECKPOINT_VERSION, msgspec.Raw(rows), msgspec.Raw(payload))
+        packed = msgspec.msgpack.encode(envelope)
+        blob = zlib.compress(packed, 1)
+        span.set_attribute("anomaly_detection.checkpoint.uncompressed_bytes", len(packed))
+        span.set_attribute("anomaly_detection.checkpoint.compressed_bytes", len(blob))
+    return blob
 
 
+@traces.trace
 def decode(blob: bytes) -> Checkpoint | None:
     """Restore a checkpoint, or None if it is from another version or unreadable."""
     try:

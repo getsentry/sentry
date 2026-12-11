@@ -416,7 +416,7 @@ const EventSelector = styled(Select)`
 const UserInfo = styled(Table.RowCell)`
   display: flex;
   align-items: center;
-  line-height: 1.2;
+  line-height: ${p => p.theme.font.lineHeight.default};
   font-size: ${p => p.theme.font.size.sm};
   min-width: 250px;
 `;

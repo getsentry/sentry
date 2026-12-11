@@ -1,7 +1,7 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import styled from '@emotion/styled';
+import {useDebouncedCallback} from '@tanstack/react-pacer';
 import {useQuery} from '@tanstack/react-query';
-import debounce from 'lodash/debounce';
 import isEqual from 'lodash/isEqual';
 import omit from 'lodash/omit';
 import {parseAsString, useQueryStates} from 'nuqs';
@@ -32,6 +32,12 @@ import type {OnboardingSelectedSDK} from 'sentry/types/onboarding';
 import type {Team} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import {trackAnalytics} from 'sentry/utils/analytics';
+import {
+  buildNotificationSelection,
+  MultipleCheckboxOptions,
+  type IntegrationChannel,
+  type NotificationSelection,
+} from 'sentry/utils/integrations/messagingIntegrationTypes';
 import {isDisabledGamingPlatform} from 'sentry/utils/platform';
 import {useDetailedProject} from 'sentry/utils/project/useDetailedProject';
 import {useRouteAnalyticsEventNames} from 'sentry/utils/routeAnalytics/useRouteAnalyticsEventNames';
@@ -39,13 +45,13 @@ import {useRouteAnalyticsParams} from 'sentry/utils/routeAnalytics/useRouteAnaly
 import {slugify} from 'sentry/utils/slugify';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
+import {makeProjectsPathname} from 'sentry/utils/url/projectPathnames';
 import {useCanCreateProject} from 'sentry/utils/useCanCreateProject';
 import {useLocalStorageState} from 'sentry/utils/useLocalStorageState';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useTeams} from 'sentry/utils/useTeams';
 import {TopBar} from 'sentry/views/navigation/topBar';
-import {makeProjectsPathname} from 'sentry/views/projects/pathname';
 
 import {FROM_PROJECT_CREATION_STATE} from './gettingStartedLocationState';
 import {useCreateNotificationAction} from './issueAlertNotificationOptions';
@@ -56,12 +62,6 @@ import {
   IssueAlertOptions,
   RuleAction,
 } from './issueAlertOptions';
-import {
-  buildNotificationSelection,
-  MultipleCheckboxOptions,
-  type IntegrationChannel,
-  type NotificationSelection,
-} from './messagingIntegrationTypes';
 import {useProjectCreationPageOrigin} from './projectCreationOrigin';
 import {validateChannelQueryOptions} from './useValidateChannel';
 
@@ -278,8 +278,7 @@ export function CreateProject() {
   const isNotifyingViaIntegration =
     alertRuleConfig.shouldCreateRule &&
     notificationProps.actions?.includes(MultipleCheckboxOptions.INTEGRATION);
-  // Memoized so the creation callbacks, and the debounce built on them, stay
-  // stable across renders.
+  // Memoized so the creation callbacks stay stable across renders.
   const {provider, integration, channel} = notificationProps;
   const notificationSelection = useMemo(
     () =>
@@ -514,11 +513,11 @@ export function CreateProject() {
     ]
   );
 
-  const debounceHandleProjectCreation = useMemo(
-    // oxlint-disable-next-line react/refs
-    () => debounce(handleProjectCreation, 2000, {leading: true, trailing: false}),
-    [handleProjectCreation]
-  );
+  const debounceHandleProjectCreation = useDebouncedCallback(handleProjectCreation, {
+    wait: 2000,
+    leading: true,
+    trailing: false,
+  });
 
   const handlePlatformChange = useCallback(
     (value: Platform | null) => {
@@ -645,7 +644,6 @@ export function CreateProject() {
             gap="xl"
             align="end"
             padding="2xl 0"
-            background="primary"
           >
             <div>
               <FormLabel>{t('Project slug')}</FormLabel>

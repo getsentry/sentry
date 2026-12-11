@@ -45,8 +45,6 @@ export type BaseSelectProps<
   inputValue?: string;
   isInsideModal?: boolean;
   isLoading?: boolean;
-  /** Controlled menu state. */
-  isOpen?: boolean;
   /** Compare object values. Values are compared with === by default. */
   isValueEqual?: (a: TValue, b: TValue) => boolean;
   /** Centered content inside the control, before the selected value and input. */
@@ -81,13 +79,25 @@ export type BaseSelectProps<
   /** Virtualize when the number of options, including grouped options, exceeds this threshold. Defaults to 150. */
   virtualizeThreshold?: number;
 } & (
-  | {openMenuOnFocus?: never; searchable?: boolean}
   | {
-      searchable: true;
-      /** Open the menu when the search input gets focus. */
-      openMenuOnFocus?: boolean;
+      /** Inline mode keeps the options visible below the control whenever it is enabled. */
+      mode: 'inline';
+      isOpen?: never;
+    }
+  | {
+      /** Controlled menu state. */
+      isOpen?: boolean;
+      mode?: never;
     }
 ) &
+  (
+    | {openMenuOnFocus?: never; searchable?: boolean}
+    | {
+        searchable: true;
+        /** Open the menu when the search input gets focus. */
+        openMenuOnFocus?: boolean;
+      }
+  ) &
   (
     | {
         /** Content after the options in an inline menu, outside the scroll container. */
