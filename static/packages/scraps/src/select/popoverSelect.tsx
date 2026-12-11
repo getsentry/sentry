@@ -36,6 +36,7 @@ export function PopoverSelect<TValue, TOption extends SelectValue<TValue>>(
   } = props;
   const blurInputOnSelect = props.blurInputOnSelect ?? !props.multiple;
   const isInline = props.mode === 'inline';
+  const isClosed = props.mode === 'closed';
   const menuPortalTarget = isInline ? null : portalTarget;
   const theme = useTheme();
   const inputRef = useObjectRef(props.inputRef);
@@ -63,14 +64,14 @@ export function PopoverSelect<TValue, TOption extends SelectValue<TValue>>(
     overlayProps: {ref: setOverlayElement, style: overlayStyle},
     triggerProps: {ref: setTriggerElement},
   } = useOverlay({
-    isOpen: disabled ? false : isInline || props.isOpen,
+    isOpen: disabled || isClosed ? false : isInline || props.isOpen,
     onOpenChange: open => {
       if (open) {
         cancelSelectionBlur();
       } else {
         updateQuery('', 'reset');
       }
-      if (!isInline) {
+      if (props.mode === undefined) {
         props.onOpenChange?.(open);
       }
     },

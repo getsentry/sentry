@@ -80,8 +80,12 @@ export type BaseSelectProps<
   virtualizeThreshold?: number;
 } & (
   | {
-      /** Inline mode keeps the options visible below the control whenever it is enabled. */
-      mode: 'inline';
+      /**
+       * `inline` keeps the options visible below the control whenever it is enabled.
+       * `closed` never shows the options, for a text input that adds chips.
+       * Both keep the editable input on touch devices instead of opening a bottom sheet.
+       */
+      mode: 'inline' | 'closed';
       isOpen?: never;
     }
   | {

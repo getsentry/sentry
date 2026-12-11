@@ -17,13 +17,15 @@ import {Select} from './select';
 import type {ControlProps} from './select';
 import type {SelectComponents, SelectValue, StylesConfig} from './types';
 
-it('allows controlling the menu only outside inline mode', () => {
+it('allows controlling the menu only without a mode', () => {
   type MenuMode = DistributedPick<ControlProps<string>, 'mode' | 'isOpen'>;
 
   expectTypeOf<{mode: 'inline'}>().toExtend<MenuMode>();
+  expectTypeOf<{mode: 'closed'}>().toExtend<MenuMode>();
   expectTypeOf<{isOpen: boolean}>().toExtend<MenuMode>();
   expectTypeOf<{mode: 'auto'}>().not.toExtend<MenuMode>();
   expectTypeOf<{isOpen: boolean; mode: 'inline'}>().not.toExtend<MenuMode>();
+  expectTypeOf<{isOpen: boolean; mode: 'closed'}>().not.toExtend<MenuMode>();
 });
 
 it('allows a menu footer only when the menu renders inline', () => {

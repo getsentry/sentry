@@ -208,14 +208,14 @@ it('restores focus on dismiss without reopening a sheet that opens on focus', as
   expect(onOpenChange.mock.calls).toEqual([[true], [false]]);
 });
 
-it('keeps an editable input for a select that never opens', async () => {
+it('keeps an editable input in closed mode', async () => {
   const onInputChange = jest.fn();
   render(
     <Select
       aria-label="Emails"
       multiple
       creatable
-      isOpen={false}
+      mode="closed"
       options={[]}
       value={[]}
       onChange={jest.fn()}
@@ -227,5 +227,35 @@ it('keeps an editable input for a select that never opens', async () => {
   const input = screen.getByRole('combobox', {name: 'Emails'});
   await userEvent.type(input, 'a');
   expect(onInputChange).toHaveBeenCalledWith('a', 'input');
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+});
+
+it('keeps the trigger when a controlled sheet opens', () => {
+  const props = {'aria-label': 'Fruit', options, value: null, onChange: jest.fn()};
+  const {rerender} = render(<Select {...props} isOpen={false} />, {
+    wrapper: ThemeWrapper,
+  });
+
+  const trigger = screen.getByRole('button', {name: 'Fruit'});
+  rerender(<Select {...props} isOpen />);
+
+  expect(screen.getByRole('dialog', {name: 'Fruit'})).toBeInTheDocument();
+  expect(trigger).toBeInTheDocument();
+});
+
+it('keeps inline options below an editable input', () => {
+  render(
+    <Select
+      aria-label="Fruit"
+      mode="inline"
+      options={options}
+      value={null}
+      onChange={jest.fn()}
+    />,
+    {wrapper: ThemeWrapper}
+  );
+
+  expect(screen.getByRole('combobox', {name: 'Fruit'})).toBeInTheDocument();
+  expect(screen.getByRole('listbox')).toBeInTheDocument();
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 });
