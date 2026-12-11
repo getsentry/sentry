@@ -63,11 +63,14 @@ export function useSaveAsMetricItems(options: UseSaveAsMetricItemsOptions) {
 
   const alertableMetricQueries = useMemo(
     () =>
-      metricQueries.filter(
-        metricQuery =>
-          canUseMetricsEquationsInAlerts(organization) ||
-          isVisualizeFunction(metricQuery.queryParams.visualizes[0]!)
-      ),
+      metricQueries
+        // Alerts don't support histogram metrics yet
+        .filter(metricQuery => metricQuery.metric.type !== 'histogram')
+        .filter(
+          metricQuery =>
+            canUseMetricsEquationsInAlerts(organization) ||
+            isVisualizeFunction(metricQuery.queryParams.visualizes[0]!)
+        ),
     [metricQueries, organization]
   );
 

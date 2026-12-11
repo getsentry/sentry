@@ -8,7 +8,7 @@ from functools import partial
 from random import random
 from typing import TYPE_CHECKING, Literal
 
-import orjson
+import meteorjson as orjson
 from django.db import router, transaction
 from django.utils import timezone
 

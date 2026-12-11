@@ -3,7 +3,6 @@ import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconWarning} from '@sentry/icons/warning';
 import isEqual from 'lodash/isEqual';
-import omit from 'lodash/omit';
 
 import {ErrorPanel} from 'sentry/components/charts/errorPanel';
 import {TransitionChart} from 'sentry/components/charts/transitionChart';
@@ -25,7 +24,7 @@ import {
   prettifyParsedFunction,
   stripDerivedMetricsPrefix,
 } from 'sentry/utils/discover/fields';
-import {getDynamicText} from 'sentry/utils/getDynamicText';
+import {omit} from 'sentry/utils/object/omit';
 import {decodeSorts} from 'sentry/utils/queryString';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';
@@ -110,15 +109,12 @@ function WidgetCardChart(props: WidgetCardChartProps) {
   }
 
   if (widget.displayType === 'table') {
-    return getDynamicText({
-      value: (
-        <TransitionChart loading={loading} reloading={loading}>
-          <LoadingScreen loading={loading} showLoadingText={showLoadingText} />
-          <TableComponent tableResults={tableResults} {...props} />
-        </TransitionChart>
-      ),
-      fixed: <Placeholder height="200px" testId="skeleton-ui" />,
-    });
+    return (
+      <TransitionChart loading={loading} reloading={loading}>
+        <LoadingScreen loading={loading} showLoadingText={showLoadingText} />
+        <TableComponent tableResults={tableResults} {...props} />
+      </TransitionChart>
+    );
   }
 
   if (widget.displayType === 'big_number') {

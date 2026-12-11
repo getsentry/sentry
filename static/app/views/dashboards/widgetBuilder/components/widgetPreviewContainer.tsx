@@ -2,13 +2,13 @@ import {Fragment, type CSSProperties} from 'react';
 import {useDraggable, useDroppable} from '@dnd-kit/core';
 import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
-import {motion, type MotionNodeAnimationOptions} from 'framer-motion';
-import omit from 'lodash/omit';
+import {motion, type MotionNodeAnimationOptions} from 'motion/react';
 
 import {Container} from '@sentry/scraps/layout';
 import {useMedia} from '@sentry/scraps/useMedia';
 
 import {t} from 'sentry/locale';
+import {omit} from 'sentry/utils/object/omit';
 import {useLocation} from 'sentry/utils/useLocation';
 import {
   DisplayType,

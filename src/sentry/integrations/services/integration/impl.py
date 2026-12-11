@@ -427,10 +427,22 @@ class DatabaseBackedIntegrationService(IntegrationService):
         *,
         org_integration_id: int,
         config: dict[str, Any] | None = None,
+        expected_config: dict[str, Any] | None = None,
         status: int | None = None,
         grace_period_end: datetime | None = None,
         set_grace_period_end_null: bool | None = None,
     ) -> RpcOrganizationIntegration | None:
+        if expected_config is not None:
+            oi = OrganizationIntegration.update_if_config_matches(
+                org_integration_id=org_integration_id,
+                expected_config=expected_config,
+                config=config,
+                status=status,
+                grace_period_end=grace_period_end,
+                set_grace_period_end_null=set_grace_period_end_null,
+            )
+            return serialize_organization_integration(oi) if oi is not None else None
+
         ois = self.update_organization_integrations(
             org_integration_ids=[org_integration_id],
             config=config,
@@ -438,7 +450,7 @@ class DatabaseBackedIntegrationService(IntegrationService):
             grace_period_end=grace_period_end,
             set_grace_period_end_null=set_grace_period_end_null,
         )
-        return ois[0] if len(ois) > 0 else None
+        return ois[0] if ois else None
 
     def start_grace_period_for_provider(
         self,
