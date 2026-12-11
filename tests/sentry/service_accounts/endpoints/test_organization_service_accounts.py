@@ -297,6 +297,25 @@ class OrganizationServiceAccountIndexTest(APITestCase):
         assert "event:read" in str(response.data["detail"])
         assert not ServiceAccount.objects.exists()
 
+    def test_create_rejects_attachment_write_below_attachments_role(self) -> None:
+        manager = self.create_user()
+        self.create_member(organization=self.organization, user=manager, role="manager")
+        with assume_test_silo_mode(SiloMode.CELL):
+            self.organization.update_option("sentry:attachments_role", "owner")
+        self.login_as(manager)
+        url = reverse(self.endpoint, args=[self.organization.slug])
+
+        with self.feature(FEATURE_FLAG):
+            response = self.client.post(
+                url,
+                data={"name": "nightly-triage", "scopes": ["attachment:write"]},
+                format="json",
+            )
+
+        assert response.status_code == 400
+        assert "attachment:write" in str(response.data["detail"])
+        assert not ServiceAccount.objects.exists()
+
     def test_create_rejects_projects_from_other_orgs(self) -> None:
         with assume_test_silo_mode(SiloMode.CELL):
             other_project = self.create_project(organization=self.create_organization())

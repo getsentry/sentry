@@ -51,6 +51,8 @@ if TYPE_CHECKING:
     from sentry.users.models.user import User
 
 NON_MEMBER_SCOPES = frozenset(["org:write", "project:write", "team:write"])
+# Held only by roles that meet the organization's attachments role.
+ATTACHMENT_SCOPES = frozenset(["attachment:read", "attachment:write"])
 ORGANIZATION_NAME_MAX_LENGTH = 64
 ORGANIZATION_DEFAULT_OWNER_CACHE_KEY = "org.default_owner_id:{org_id}"
 
@@ -584,10 +586,10 @@ class Organization(ReplicatedCellModel):
         # Before the NON_MEMBER_SCOPES shortcut, because the attachments role can be above admin.
         if (
             isinstance(role, OrganizationRole)
-            and "attachment:read" in role_scopes
+            and role_scopes & ATTACHMENT_SCOPES
             and not self.can_role_read_attachments(role.id)
         ):
-            role_scopes = role_scopes - {"attachment:read"}
+            role_scopes = role_scopes - ATTACHMENT_SCOPES
         if bool(NON_MEMBER_SCOPES & role_scopes):
             return role_scopes
 

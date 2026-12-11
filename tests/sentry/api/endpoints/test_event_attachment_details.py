@@ -492,23 +492,32 @@ class EventAttachmentDetailsPermissionTest(PermissionTestCase, CreateAttachmentM
         response = self.client.delete(self.path, HTTP_AUTHORIZATION=f"Bearer {token}")
         assert response.status_code == 204, response.content
 
-    @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
-    @with_feature(["organizations:event-attachments", "organizations:service-accounts"])
-    def test_service_account_with_attachment_write_can_delete_for_owner_role(self) -> None:
-        # A service account has no role, so its scopes alone decide.
-        self.organization.update_option("sentry:attachments_role", "owner")
+    def attachment_write_service_account_viewer_context(self) -> str:
         service_account = self.create_service_account(
             organization=self.organization, scope_list=["attachment:write"], all_projects=True
         )
-        viewer_context = encode_viewer_context(
+        return encode_viewer_context(
             ViewerContext(
                 actor=Actor(type=ActorType.SERVICE_ACCOUNT, actor_id=service_account.id),
                 organization_id=self.organization.id,
             ),
             key="service-account-secret",
         )
+
+    @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
+    @with_feature(["organizations:event-attachments", "organizations:service-accounts"])
+    def test_service_account_with_attachment_write_can_delete(self) -> None:
+        viewer_context = self.attachment_write_service_account_viewer_context()
         response = self.client.delete(self.path, HTTP_X_VIEWER_CONTEXT=viewer_context)
         assert response.status_code == 204, response.content
+
+    @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
+    @with_feature(["organizations:event-attachments", "organizations:service-accounts"])
+    def test_service_account_with_attachment_write_cannot_delete_for_owner_role(self) -> None:
+        self.organization.update_option("sentry:attachments_role", "owner")
+        viewer_context = self.attachment_write_service_account_viewer_context()
+        response = self.client.delete(self.path, HTTP_X_VIEWER_CONTEXT=viewer_context)
+        assert response.status_code == 403, response.content
 
     @with_feature("organizations:event-attachments")
     def test_attachment_read_token_cannot_delete(self) -> None:
