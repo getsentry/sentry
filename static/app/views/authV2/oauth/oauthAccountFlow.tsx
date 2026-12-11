@@ -91,11 +91,11 @@ export function OAuthAccountFlow({
         </Stack>
       )}
       {step === 'verify-email' && (
-        <Stack gap="lg" align="start">
-          <Heading as="h2" size="lg">
+        <Stack gap="lg" align="center">
+          <Heading as="h2" size="lg" align="center">
             {t('Check your email')}
           </Heading>
-          <Text as="p" role="status" textWrap="balance">
+          <Text as="p" role="status" align="center" textWrap="balance">
             {tct('Confirm your email to finish authorizing [application].', {
               application: <strong>{applicationName}</strong>,
             })}
@@ -107,7 +107,7 @@ export function OAuthAccountFlow({
           >
             {t('Use a different email')}
           </Button>
-          <Text as="p" size="sm" variant="muted" textWrap="balance">
+          <Text as="p" size="sm" variant="muted" align="center" textWrap="balance">
             {t(
               'The link in your email brings you back to this authorization request. You can close this page now.'
             )}
