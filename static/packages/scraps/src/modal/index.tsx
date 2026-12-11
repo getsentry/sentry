@@ -2,13 +2,7 @@ import type * as React from 'react';
 import {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {css, useTheme} from '@emotion/react';
 import {getFocusableTreeWalker} from '@react-aria/focus';
-import {
-  ariaHideOutside,
-  Overlay,
-  UNSAFE_PortalProvider,
-  useOverlay,
-  usePreventScroll,
-} from '@react-aria/overlays';
+import {Overlay, UNSAFE_PortalProvider} from '@react-aria/overlays';
 import {mergeRefs} from '@react-aria/utils';
 import {useOverlayTriggerState} from '@react-stately/overlays';
 import {AnimatePresence, motion, useIsPresent} from 'framer-motion';
@@ -29,6 +23,7 @@ import {TooltipContext} from '@sentry/scraps/tooltip';
 import {useTranslation} from '@sentry/scraps/translation/useTranslation';
 
 import {useRegisterOverlayHost} from '../overlayHosts';
+import {useModalOverlay} from '../useModalOverlay';
 
 import {makeClosableHeader, makeCloseButton, ModalBody, ModalFooter} from './components';
 import {DefaultModalBoundary} from './errorBoundary';
@@ -254,7 +249,7 @@ function ModalOverlay({
   const isPresent = useIsPresent();
 
   return (
-    <Overlay portalContainer={portal} isExiting={!isPresent} shouldContainFocus>
+    <Overlay portalContainer={portal} isExiting={!isPresent}>
       {children}
     </Overlay>
   );
@@ -282,28 +277,11 @@ function ModalUnderlay({
       }
     },
   });
-  // useModalOverlay would make everything outside the modal inert, including
-  // nodes added later. Browser extensions such as password managers inject
-  // their prompts into the body, and inert makes them unclickable. Hide the
-  // page from assistive tech with aria-hidden instead. FocusScope in Overlay
-  // still keeps focus inside the modal.
-  const {overlayProps: modalProps} = useOverlay(
-    {
-      isOpen: state.isOpen,
-      onClose: state.close,
-      isKeyboardDismissDisabled: !isPresent || !dismissOnEscape,
-    },
+  const {modalProps} = useModalOverlay(
+    {isKeyboardDismissDisabled: !isPresent || !dismissOnEscape},
+    state,
     underlayRef
   );
-  usePreventScroll({isDisabled: !state.isOpen});
-
-  useEffect(() => {
-    const underlay = underlayRef.current;
-    if (!state.isOpen || !underlay) {
-      return;
-    }
-    return ariaHideOutside([underlay]);
-  }, [state.isOpen]);
 
   useEffect(() => {
     const container = underlayRef.current;

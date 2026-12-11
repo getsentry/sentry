@@ -22,7 +22,7 @@ export const documentation = import('!!type-loader!@sentry/scraps/modal');
 
 Mount `GlobalModal` once, below the theme provider and any React contexts that modal content needs. Import `openModal`, `closeModal`, `useModal`, and the modal types from `@sentry/scraps/modal`. These APIs share one store.
 
-`OverlayContextProvider` supplies optional location data, an app-root getter, and a modal error boundary. Sentry provides these through `SentryOverlayProvider`. Without app configuration, the modal uses its own body portal, background accessibility handling, and error fallback. Configuration providers can be nested without mounting another modal.
+`OverlayContextProvider` supplies optional location data, an app-root getter, and a modal error boundary. Sentry provides these through `SentryOverlayProvider`. With the app-root getter (`getAppElement`), an open modal makes only the app inert, so browser extension prompts, such as a password manager's, stay usable. Without app configuration, the modal uses its own body portal, background accessibility handling, and error fallback. Configuration providers can be nested without mounting another modal.
 
 <Storybook.Demo>
   <BasicDemo />
