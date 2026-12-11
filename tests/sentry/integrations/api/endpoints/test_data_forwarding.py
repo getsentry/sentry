@@ -4,6 +4,8 @@ from rest_framework.response import Response
 from sentry.integrations.models.data_forwarder import DataForwarder
 from sentry.integrations.types import DataForwarderProviderSlug
 from sentry.testutils.cases import APITestCase
+from sentry.testutils.helpers.features import with_feature
+from sentry.testutils.helpers.service_accounts import authenticate_as_service_account
 from sentry.testutils.silo import cell_silo_test
 
 
@@ -210,6 +212,35 @@ class DataForwardingIndexGetTest(DataForwardingIndexEndpointTest):
         assert response.data[0]["id"] == str(data_forwarder.id)
         assert response.data[0]["isEnabled"] is False
 
+    @with_feature("organizations:service-accounts")
+    def test_get_redacts_config_for_project_limited_service_account(self) -> None:
+        data_forwarder = self.create_data_forwarder(
+            provider=DataForwarderProviderSlug.SEGMENT, config={"write_key": "test_key"}
+        )
+        linked = self.create_project(organization=self.organization)
+        self.create_data_forwarder_project(
+            data_forwarder=data_forwarder, project=linked, overrides={"write_key": "override"}
+        )
+        authenticate_as_service_account(self, project_ids=[linked.id])
+
+        response = self.get_success_response(self.organization.slug)
+        assert response.data[0]["config"] is None
+        assert response.data[0]["projectConfigs"][0]["overrides"] == {}
+        assert response.data[0]["projectConfigs"][0]["effectiveConfig"] == {}
+
+    @with_feature("organizations:service-accounts")
+    def test_get_includes_config_for_all_projects_service_account(self) -> None:
+        data_forwarder = self.create_data_forwarder(
+            provider=DataForwarderProviderSlug.SEGMENT, config={"write_key": "test_key"}
+        )
+        project = self.create_project(organization=self.organization)
+        self.create_data_forwarder_project(data_forwarder=data_forwarder, project=project)
+        authenticate_as_service_account(self, project_ids=None)
+
+        response = self.get_success_response(self.organization.slug)
+        assert response.data[0]["config"] == {"write_key": "test_key"}
+        assert response.data[0]["projectConfigs"][0]["effectiveConfig"] == {"write_key": "test_key"}
+
 
 @cell_silo_test
 class DataForwardingIndexPostTest(DataForwardingIndexEndpointTest):
@@ -414,3 +445,32 @@ class DataForwardingIndexPostTest(DataForwardingIndexEndpointTest):
 
         response = self.get_error_response(self.organization.slug, status_code=400, **payload)
         assert "message_group_id" in str(response.data).lower()
+
+    @with_feature("organizations:service-accounts")
+    def test_project_limited_service_account_cannot_create(self) -> None:
+        linked = self.create_project(organization=self.organization)
+        authenticate_as_service_account(self, project_ids=[linked.id])
+
+        self.get_error_response(
+            self.organization.slug,
+            status_code=403,
+            provider=DataForwarderProviderSlug.SEGMENT,
+            config={"write_key": "test_key"},
+            project_ids=[linked.id],
+        )
+        assert not DataForwarder.objects.filter(organization=self.organization).exists()
+
+    @with_feature("organizations:service-accounts")
+    def test_all_projects_service_account_creates_for_any_project(self) -> None:
+        project = self.create_project(organization=self.organization)
+        authenticate_as_service_account(self, project_ids=None)
+
+        response = self.get_success_response(
+            self.organization.slug,
+            status_code=201,
+            provider=DataForwarderProviderSlug.SEGMENT,
+            config={"write_key": "test_key"},
+            enroll_new_projects=True,
+            project_ids=[project.id],
+        )
+        assert response.data["enrollNewProjects"] is True

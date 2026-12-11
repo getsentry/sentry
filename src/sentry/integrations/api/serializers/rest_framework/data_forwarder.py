@@ -7,6 +7,7 @@ from rest_framework import serializers
 from rest_framework.serializers import Serializer, ValidationError
 
 from sentry.api.serializers.rest_framework.project import ProjectField
+from sentry.integrations.api.serializers.models.data_forwarder import has_forwarder_config_access
 from sentry.integrations.models.data_forwarder import DataForwarder
 from sentry.integrations.models.data_forwarder_project import DataForwarderProject
 from sentry.integrations.types import DataForwarderProviderSlug
@@ -18,7 +19,8 @@ SPLUNK_REQUIRED_KEYS = ["instance_url", "index", "source", "token"]
 
 # Overrides merge on top of the organization config, so changing where events are sent
 # while inheriting the organization's credentials would hand those credentials to the new
-# destination. Callers without org:write must bring their own credentials along.
+# destination. Callers who can't read the organization config must bring their own
+# credentials along.
 DESTINATION_OVERRIDE_CREDENTIAL_KEYS: dict[str, tuple[frozenset[str], frozenset[str]]] = {
     DataForwarderProviderSlug.SPLUNK: (frozenset({"instance_url"}), frozenset({"token"})),
     DataForwarderProviderSlug.SQS: (
@@ -320,8 +322,7 @@ class DataForwarderProjectSerializer(Serializer):
     def _validate_destination_overrides(
         self, data_forwarder: DataForwarder, overrides: Mapping[str, Any]
     ) -> None:
-        access = self.context.get("access")
-        if access is not None and access.has_scope("org:write"):
+        if has_forwarder_config_access(self.context.get("access")):
             return
 
         keys = DESTINATION_OVERRIDE_CREDENTIAL_KEYS.get(data_forwarder.provider)

@@ -7,7 +7,7 @@ from django.contrib.auth.models import AnonymousUser
 
 from sentry.api.serializers import Serializer, register, serialize
 from sentry.apidocs.descriptions import ApiDescription
-from sentry.auth.access import Access
+from sentry.auth.access import Access, ServiceAccountAccess
 from sentry.integrations.models.data_forwarder import DataForwarder
 from sentry.integrations.models.data_forwarder_project import DataForwarderProject
 from sentry.users.models.user import User
@@ -73,6 +73,18 @@ class DataForwarderResponse(TypedDict):
     ]
 
 
+def has_forwarder_config_access(access: Access | None) -> bool:
+    """
+    Whether `access` may read and change forwarder provider configs. A config and its
+    credentials belong to the organization rather than to a project, so a service account
+    limited to its linked projects doesn't get this from org:write. It manages only its
+    projects' enrollment and overrides.
+    """
+    if access is None or not access.has_scope("org:write"):
+        return False
+    return not (isinstance(access, ServiceAccountAccess) and not access.has_all_projects)
+
+
 @register(DataForwarder)
 class DataForwarderSerializer(Serializer[DataForwarderResponse]):
     def get_attrs(
@@ -101,8 +113,8 @@ class DataForwarderSerializer(Serializer[DataForwarderResponse]):
         **kwargs: Any,
     ) -> DataForwarderResponse:
         access: Access | None = kwargs.get("access")
-        has_config_access = access.has_scope("org:write") if access else False
         project_configs = attrs.get("project_configs", set())
+        has_config_access = has_forwarder_config_access(access)
 
         return {
             "id": str(obj.id),
@@ -138,13 +150,10 @@ class DataForwarderProjectSerializer(Serializer[DataForwarderProjectResponse]):
         **kwargs: Any,
     ) -> DataForwarderProjectResponse:
         access: Access | None = kwargs.get("access")
-        has_config_access = False
-        has_override_access = False
-        if access:
-            has_config_access = access.has_scope("org:write")
-            has_override_access = has_config_access or access.has_project_scope(
-                obj.project, "project:write"
-            )
+        has_config_access = has_forwarder_config_access(access)
+        has_override_access = has_config_access or (
+            access is not None and access.has_project_scope(obj.project, "project:write")
+        )
         return {
             "id": str(obj.id),
             "isEnabled": obj.is_enabled,
