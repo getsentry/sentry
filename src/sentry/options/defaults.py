@@ -976,6 +976,9 @@ register(
 register("discord.debug-server", flags=FLAG_AUTOMATOR_MODIFIABLE)
 register("discord.debug-channel", flags=FLAG_AUTOMATOR_MODIFIABLE)
 
+# AWS MCP Integration
+register("aws-seer.principal-arn", default="", flags=FLAG_AUTOMATOR_MODIFIABLE)
+
 # AWS Lambda Integration
 register(
     "aws-lambda.node.layer-name",
