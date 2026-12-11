@@ -2,7 +2,15 @@ import {LocationFixture} from 'sentry-fixture/locationFixture';
 import {ProjectFixture} from 'sentry-fixture/project';
 
 import {initializeData as _initializeData} from 'sentry-test/performance/initializePerformanceData';
-import {render, screen, userEvent, within} from 'sentry-test/reactTestingLibrary';
+import {
+  render,
+  renderGlobalModal,
+  screen,
+  userEvent,
+  waitFor,
+  within,
+} from 'sentry-test/reactTestingLibrary';
+import {selectEvent} from 'sentry-test/selectEvent';
 
 import {ProjectsStore} from 'sentry/stores/projectsStore';
 import {EventView} from 'sentry/utils/discover/eventView';
@@ -298,6 +306,65 @@ describe('Performance > Table', () => {
       expect(await screen.findByTestId('grid-editable')).toBeInTheDocument();
       const indicatorContainer = screen.queryByTestId('unparameterized-indicator');
       expect(indicatorContainer).not.toBeInTheDocument();
+    });
+
+    it('refetches events when only the threshold metric changes after an earlier edit', async () => {
+      const data = initializeData({query: 'event.type:transaction transaction:/api*'});
+      ProjectsStore.loadInitialData(data.projects);
+      MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/project-transaction-threshold-override/',
+        method: 'POST',
+        body: {},
+      });
+
+      render(
+        <WrappedComponent
+          data={data}
+          eventView={mockEventView(data)}
+          setError={jest.fn()}
+          summaryConditions=""
+          projects={data.projects}
+        />
+      );
+      renderGlobalModal();
+      await screen.findAllByTestId('grid-body-row');
+      await userEvent.click(screen.getAllByRole('button', {name: 'Actions'})[8]!);
+      await userEvent.click(
+        screen.getByRole('menuitemradio', {name: 'Edit threshold (300ms)'})
+      );
+      await selectEvent.select(
+        await screen.findByText('Transaction Duration'),
+        'Largest Contentful Paint'
+      );
+      const updatedEventsMock = MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/events/',
+        body: {
+          meta: {
+            fields: {transaction: 'string', project: 'string', user_misery: 'number'},
+          },
+          data: [
+            {
+              transaction: '/apple/cart',
+              project: '2',
+              user_misery: 0.114,
+              project_threshold_config: ['lcp', 300],
+            },
+          ],
+        },
+      });
+      await userEvent.click(screen.getByTestId('apply-threshold'));
+      await waitFor(() => expect(updatedEventsMock).toHaveBeenCalledTimes(1));
+      await userEvent.click(screen.getAllByRole('button', {name: 'Actions'})[8]!);
+      await userEvent.click(
+        screen.getByRole('menuitemradio', {name: 'Edit threshold (300ms)'})
+      );
+      await selectEvent.select(
+        await screen.findByText('Largest Contentful Paint'),
+        'Transaction Duration'
+      );
+      await userEvent.click(screen.getByTestId('apply-threshold'));
+
+      await waitFor(() => expect(updatedEventsMock).toHaveBeenCalledTimes(2));
     });
 
     it('sends MEP param when setting enabled', async () => {
