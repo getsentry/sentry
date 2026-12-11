@@ -1,11 +1,21 @@
 from __future__ import annotations
 
 import json
+from enum import StrEnum
 from pathlib import Path
 from typing import TypedDict
 
 from tools.api_guidelines.rules import ApiRule
 from tools.flake8_plugin import PublishStatus
+
+
+class Tool(StrEnum):
+    """The tools whose findings the PR comment posts, one section each. Keep in sync with Tool in
+    new-api-findings-comment.ts
+    """
+
+    FLAKE8 = "flake8"
+    SCHEMA_DIFF = "schema-diff"
 
 
 class FindingRow(TypedDict):
