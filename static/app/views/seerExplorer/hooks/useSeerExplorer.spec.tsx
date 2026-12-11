@@ -711,6 +711,98 @@ describe('useSeerExplorer', () => {
       expect(followUpOnScreen.slice(followUpOnScreen.indexOf(true))).not.toContain(false);
     });
 
+    it('keeps the prompt a message answers closed when a poll returns the old session mid-send', async () => {
+      const runId = 'run-stale-prompt';
+      const url = `/organizations/${organization.slug}/seer/explorer-chat/${runId}/`;
+      const queryKey = seerExplorerUtils.makeSeerExplorerQueryKey(
+        organization.slug,
+        runId
+      );
+      const block = (id: string, role: Block['message']['role'], content: string) => ({
+        id,
+        message: {role, content},
+        timestamp: '2024-01-01T00:00:00Z',
+        loading: role === 'assistant',
+      });
+      const question = block('user-1', 'user', 'Question');
+      MockApiClient.addMockResponse({
+        url,
+        method: 'GET',
+        body: {
+          session: {
+            blocks: [question],
+            status: 'awaiting_user_input',
+            pending_user_input: {
+              id: 'input-1',
+              input_type: 'connect_scm',
+              data: {repo_name: 'acme/app', failure_reason: 'repo_not_in_sentry'},
+            },
+          },
+        },
+      });
+      let finishSend!: () => void;
+      MockApiClient.addMockResponse({
+        url,
+        method: 'POST',
+        asyncDelay: new Promise<void>(resolve => {
+          finishSend = resolve;
+        }),
+        body: {run_id: 1},
+      });
+
+      let queryClient!: QueryClient;
+      const promptOnScreen: boolean[] = []; // One entry per render.
+      const {result} = renderHookWithProviders(
+        () => {
+          queryClient = useQueryClient();
+          const explorer = useSeerExplorer();
+          promptOnScreen.push(
+            explorer.sessionData?.status === 'awaiting_user_input' &&
+              !!explorer.sessionData.pending_user_input
+          );
+          return explorer;
+        },
+        {organization, additionalWrapper: SeerExplorerChatStateProvider}
+      );
+      act(() => result.current.switchToRun(runId));
+      await waitFor(() =>
+        expect(result.current.sessionData?.status).toBe('awaiting_user_input')
+      );
+
+      act(() => result.current.sendMessage('Use acme/web instead'));
+      await waitFor(() => expect(result.current.sessionData?.status).toBe('processing'));
+      const sentAt = promptOnScreen.length;
+      // A poll during the slow send still gets the session waiting on the prompt.
+      await act(() => queryClient.refetchQueries({queryKey}));
+      expect(queryClient.getQueryData(queryKey)?.json.session?.status).toBe(
+        'awaiting_user_input'
+      );
+
+      // The server saves the message, then the send finishes.
+      MockApiClient.addMockResponse({
+        url,
+        method: 'GET',
+        asyncDelay: 10,
+        body: {
+          session: {
+            blocks: [
+              question,
+              block('user-2', 'user', 'Use acme/web instead'),
+              block('loading-3', 'assistant', 'Thinking...'),
+            ],
+            status: 'processing',
+            updated_at: new Date().toISOString(),
+          },
+        },
+      });
+      act(() => finishSend());
+      await waitFor(() =>
+        expect(result.current.sessionData?.blocks.map(b => b.id)).toContain('user-2')
+      );
+
+      expect(promptOnScreen.slice(sentAt)).not.toContain(true);
+    });
+
     it('stays busy when a poll returns the old session mid-send', async () => {
       const runId = 'run-busy-stale-poll';
       const url = `/organizations/${organization.slug}/seer/explorer-chat/${runId}/`;
