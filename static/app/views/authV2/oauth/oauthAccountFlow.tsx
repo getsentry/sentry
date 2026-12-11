@@ -1,6 +1,16 @@
-import {useEffect, useId, useRef, useState, type ComponentProps} from 'react';
+import {
+  Activity,
+  Fragment,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ComponentProps,
+} from 'react';
+import {useTheme} from '@emotion/react';
 import {IconArrow} from '@sentry/icons/arrow';
 import {useQuery} from '@tanstack/react-query';
+import {AnimatePresence, motion, type Variants} from 'motion/react';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
@@ -10,7 +20,7 @@ import {Heading, Text} from '@sentry/scraps/text';
 import {OverrideOrDefault} from 'sentry/components/overrideOrDefault';
 import {t, tct} from 'sentry/locale';
 import {getOverride} from 'sentry/overrideRegistry';
-import type {AuthConfig} from 'sentry/types/auth';
+import type {AuthConfig, SignupResult} from 'sentry/types/auth';
 import type {User} from 'sentry/types/user';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import type {ApiQueryKey} from 'sentry/utils/api/apiQueryKey';
@@ -43,7 +53,8 @@ export function OAuthAccountFlow({
 
   return (
     <OAuthFlowTransition
-      step={step}
+      // The email confirmation animates within the signup step so the form keeps its values.
+      step={step === 'verify-email' ? 'register' : step}
       direction={step === 'sign-in' ? 'left' : 'right'}
       onEntered={() => setEnteredStep(step)}
     >
@@ -69,50 +80,18 @@ export function OAuthAccountFlow({
           />
         </Stack>
       )}
-      {step === 'register' && (
-        <Stack gap="lg">
-          <Heading as="h2" size="lg">
-            {t('Create your account')}
-          </Heading>
-          <SignupForm
-            authConfig={authConfig}
-            onComplete={result =>
-              setStep(
-                'pendingVerification' in result ? 'verify-email' : 'signup-complete'
-              )
-            }
-            returnTo={returnTo}
-            secondaryAction={
-              <Button variant="link" size="zero" onClick={() => setStep('sign-in')}>
-                {t('Back to sign in')}
-              </Button>
-            }
-          />
-        </Stack>
-      )}
-      {step === 'verify-email' && (
-        <Stack gap="lg" align="center">
-          <Heading as="h2" size="lg" align="center">
-            {t('Check your email')}
-          </Heading>
-          <Text as="p" role="status" align="center" textWrap="balance">
-            {tct('Confirm your email to finish authorizing [application].', {
-              application: <strong>{applicationName}</strong>,
-            })}
-          </Text>
-          <Button
-            variant="transparent"
-            icon={<IconArrow direction="left" />}
-            onClick={() => setStep('register')}
-          >
-            {t('Use a different email')}
-          </Button>
-          <Text as="p" size="sm" variant="muted" align="center" textWrap="balance">
-            {t(
-              'The link in your email brings you back to this authorization request. You can close this page now.'
-            )}
-          </Text>
-        </Stack>
+      {(step === 'register' || step === 'verify-email') && (
+        <SignupStep
+          applicationName={applicationName}
+          authConfig={authConfig}
+          isPendingVerification={step === 'verify-email'}
+          onBackToSignIn={() => setStep('sign-in')}
+          onComplete={result =>
+            setStep('pendingVerification' in result ? 'verify-email' : 'signup-complete')
+          }
+          onUseDifferentEmail={() => setStep('register')}
+          returnTo={returnTo}
+        />
       )}
       {step === 'signup-complete' && (
         <SignupComplete
@@ -124,6 +103,106 @@ export function OAuthAccountFlow({
     </OAuthFlowTransition>
   );
 }
+
+/**
+ * Hides the signup form instead of unmounting it while the person confirms their
+ * email, so "Use a different email" brings back what they entered.
+ */
+function SignupStep({
+  applicationName,
+  authConfig,
+  isPendingVerification,
+  onBackToSignIn,
+  onComplete,
+  onUseDifferentEmail,
+  returnTo,
+}: {
+  applicationName: string;
+  authConfig: AuthConfig;
+  isPendingVerification: boolean;
+  onBackToSignIn: () => void;
+  onComplete: (result: SignupResult) => void;
+  onUseDifferentEmail: () => void;
+  returnTo: string;
+}) {
+  const theme = useTheme();
+  // Trails `isPendingVerification` so each panel finishes leaving before the next one enters.
+  const [isFormHidden, setFormHidden] = useState(false);
+
+  return (
+    <Fragment>
+      <Activity mode={isFormHidden ? 'hidden' : 'visible'}>
+        <MotionStack
+          gap="lg"
+          inert={isPendingVerification}
+          initial={false}
+          animate={isPendingVerification || isFormHidden ? 'hidden' : 'visible'}
+          variants={signupPanelVariants}
+          transition={theme.motion.framer.smooth.moderate}
+          onAnimationComplete={definition =>
+            definition === 'hidden' && setFormHidden(true)
+          }
+        >
+          <Heading as="h2" size="lg">
+            {t('Create your account')}
+          </Heading>
+          <SignupForm
+            authConfig={authConfig}
+            onComplete={onComplete}
+            returnTo={returnTo}
+            secondaryAction={
+              <Button variant="link" size="zero" onClick={onBackToSignIn}>
+                {t('Back to sign in')}
+              </Button>
+            }
+          />
+        </MotionStack>
+      </Activity>
+      <AnimatePresence initial={false} onExitComplete={() => setFormHidden(false)}>
+        {isPendingVerification && isFormHidden && (
+          <MotionStack
+            key="pending-verification"
+            gap="lg"
+            align="center"
+            initial={{opacity: 0, y: 12}}
+            animate={{opacity: 1, y: 0}}
+            exit={{opacity: 0, y: -12}}
+            transition={theme.motion.framer.smooth.moderate}
+          >
+            <Heading as="h2" size="lg" align="center">
+              {t('Check your email')}
+            </Heading>
+            <Text as="p" role="status" align="center" textWrap="balance">
+              {tct('Confirm your email to finish authorizing [application].', {
+                application: <strong>{applicationName}</strong>,
+              })}
+            </Text>
+            <Button
+              variant="transparent"
+              icon={<IconArrow direction="left" />}
+              onClick={onUseDifferentEmail}
+            >
+              {t('Use a different email')}
+            </Button>
+            <Text as="p" size="sm" variant="muted" align="center" textWrap="balance">
+              {t(
+                'The link in your email brings you back to this authorization request. You can close this page now.'
+              )}
+            </Text>
+          </MotionStack>
+        )}
+      </AnimatePresence>
+    </Fragment>
+  );
+}
+
+// The panel waits below its resting position after leaving, so it enters upward like the confirmation.
+const signupPanelVariants = {
+  visible: {opacity: 1, y: 0},
+  hidden: {opacity: 0, y: -12, transitionEnd: {y: 12}},
+} satisfies Variants;
+
+const MotionStack = motion.create(Stack);
 
 /**
  * Signup without email verification signs the browser in, so resume consent with

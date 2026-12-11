@@ -78,22 +78,28 @@ it('returns to sign in from the signup form', async () => {
   expect(await screen.findByRole('button', {name: 'Create an account'})).toBeVisible();
 });
 
-it('asks the person to confirm their email to finish authorizing', async () => {
+it('confirms the email and restores the signup form to change it', async () => {
   const onAuthenticated = jest.fn();
   renderFlow(onAuthenticated);
-  await submitSignup();
-
-  await waitFor(() =>
-    expect(screen.getByRole('status')).toHaveTextContent(
-      'Confirm your email to finish authorizing Example Application.'
-    )
+  await userEvent.click(await screen.findByRole('button', {name: 'Create an account'}));
+  await userEvent.type(
+    await screen.findByRole('textbox', {name: 'Organization Name'}),
+    'Example Co'
   );
+  await userEvent.click(screen.getByRole('button', {name: 'Create account'}));
+
+  expect(await screen.findByRole('status')).toHaveTextContent(
+    'Confirm your email to finish authorizing Example Application.'
+  );
+  expect(
+    screen.queryByRole('textbox', {name: 'Organization Name'})
+  ).not.toBeInTheDocument();
   expect(onAuthenticated).not.toHaveBeenCalled();
 
   await userEvent.click(screen.getByRole('button', {name: 'Use a different email'}));
-  expect(
-    await screen.findByRole('textbox', {name: 'Organization Name'})
-  ).toBeInTheDocument();
+  expect(await screen.findByRole('textbox', {name: 'Organization Name'})).toHaveValue(
+    'Example Co'
+  );
 });
 
 it('resumes authorization after a signup that needs no verification', async () => {
