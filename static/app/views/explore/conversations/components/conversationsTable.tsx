@@ -313,11 +313,13 @@ export function ConversationsTable({
       ) {
         return;
       }
-      const url = getConversationDetailUrl(
-        organization.slug,
-        dataRow,
-        selection.projects
-      );
+      const url = getConversationDetailUrl(organization.slug, {
+        conversationId: dataRow.conversationId,
+        start: dataRow.startTimestamp,
+        end: dataRow.endTimestamp,
+        projects: selection.projects,
+        referrer: 'conversations-table',
+      });
       // Mirror native link behavior instead of navigating in place: Cmd/Ctrl+click
       // opens a new tab (no features string) and Shift+click opens a new window
       // (a features string makes browsers open a window rather than a tab).

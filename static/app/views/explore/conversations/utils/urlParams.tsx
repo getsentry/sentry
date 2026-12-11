@@ -1,41 +1,81 @@
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
-import type {Conversation} from 'sentry/views/explore/conversations/hooks/useConversations';
 import {
   EXPLORE_AGENTS_SUB_PATH,
   CONVERSATIONS_DETAIL_SUB_PATH,
 } from 'sentry/views/explore/conversations/settings';
 
-interface ConversationsUrlOptions {
-  end?: string;
-  project?: number | string;
+type Timestamp = number | string | null | undefined;
+
+interface ConversationUrlParams {
+  /**
+   * End of the conversation's time window, as epoch millis or a parseable date
+   * string. The detail view pads the window itself.
+   */
+  end?: Timestamp;
+  projects?: ReadonlyArray<number | string>;
   referrer?: string;
-  start?: string;
+  /**
+   * Span to select in the transcript.
+   */
+  spanId?: string;
+  start?: Timestamp;
+}
+
+interface ConversationDetailUrlOptions extends ConversationUrlParams {
+  conversationId: number | string;
+}
+
+function getConversationDetailPath(
+  organizationSlug: string,
+  conversationId: number | string
+): string {
+  return `/organizations/${organizationSlug}/explore/${EXPLORE_AGENTS_SUB_PATH}/${CONVERSATIONS_DETAIL_SUB_PATH}/${encodeURIComponent(conversationId)}/`;
+}
+
+function toIsoString(timestamp: Timestamp): string | undefined {
+  if (!timestamp) {
+    return undefined;
+  }
+  const date = new Date(timestamp);
+  return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
+}
+
+function withQuery(
+  path: string,
+  {start, end, projects, referrer, spanId}: ConversationUrlParams = {}
+): string {
+  const params = new URLSearchParams();
+  const startIso = toIsoString(start);
+  if (startIso) {
+    params.set('start', startIso);
+  }
+  const endIso = toIsoString(end);
+  if (endIso) {
+    params.set('end', endIso);
+  }
+  for (const project of projects ?? []) {
+    params.append('project', String(project));
+  }
+  if (referrer) {
+    params.set('referrer', referrer);
+  }
+  if (spanId) {
+    params.set('spanId', spanId);
+  }
+  const qs = params.toString();
+  return qs ? `${path}?${qs}` : path;
 }
 
 /**
- * Returns the in-app path to a conversation's detail view, scoped to the
- * conversation's time window and the given projects. The detail view pads the
- * window itself.
+ * Returns the in-app path to a conversation's detail view.
  */
 export function getConversationDetailUrl(
-  orgSlug: string,
-  conversation: Conversation,
-  projects: number[]
+  organizationSlug: string,
+  {conversationId, ...params}: ConversationDetailUrlOptions
 ): string {
-  const basePath = `/organizations/${orgSlug}/explore/${EXPLORE_AGENTS_SUB_PATH}/${CONVERSATIONS_DETAIL_SUB_PATH}/${encodeURIComponent(conversation.conversationId)}/`;
-  const params = new URLSearchParams();
-  if (conversation.startTimestamp) {
-    params.set('start', new Date(conversation.startTimestamp).toISOString());
-  }
-  if (conversation.endTimestamp) {
-    params.set('end', new Date(conversation.endTimestamp).toISOString());
-  }
-  for (const project of projects) {
-    params.append('project', String(project));
-  }
-  params.set('referrer', 'conversations-table');
-  const qs = params.toString();
-  return normalizeUrl(qs ? `${basePath}?${qs}` : basePath);
+  return normalizeUrl(
+    withQuery(getConversationDetailPath(organizationSlug, conversationId), params)
+  );
 }
 
 /**
@@ -46,22 +86,7 @@ export function getConversationDetailUrl(
 export function getConversationsUrlForExternalUse(
   organizationSlug: string,
   conversationId: number | string,
-  options?: ConversationsUrlOptions
+  params?: ConversationUrlParams
 ): string {
-  const base = `https://sentry.io/organizations/${organizationSlug}/explore/${EXPLORE_AGENTS_SUB_PATH}/${CONVERSATIONS_DETAIL_SUB_PATH}/${encodeURIComponent(conversationId)}/`;
-  const params = new URLSearchParams();
-  if (options?.start) {
-    params.set('start', options.start);
-  }
-  if (options?.end) {
-    params.set('end', options.end);
-  }
-  if (options?.project !== undefined) {
-    params.set('project', String(options.project));
-  }
-  if (options?.referrer) {
-    params.set('referrer', options.referrer);
-  }
-  const qs = params.toString();
-  return qs ? `${base}?${qs}` : base;
+  return `https://sentry.io${withQuery(getConversationDetailPath(organizationSlug, conversationId), params)}`;
 }
