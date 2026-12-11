@@ -230,4 +230,22 @@ describe('AdminSettings', () => {
       )
     );
   });
+
+  it('disables options defined in config.yml', async () => {
+    MockApiClient.addMockResponse({
+      url: '/internal/options/',
+      body: {
+        'system.url-prefix': {
+          field: {disabled: true, disabledReason: 'diskPriority'},
+          value: 'https://sentry.example.com',
+        },
+        'system.admin-email': {field: {disabled: false}, value: 'admin@example.com'},
+      },
+    });
+
+    render(<AdminSettings />);
+
+    expect(await screen.findByRole('textbox', {name: 'Root URL'})).toBeDisabled();
+    expect(screen.getByRole('textbox', {name: 'Admin Email'})).toBeEnabled();
+  });
 });

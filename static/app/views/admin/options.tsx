@@ -1,4 +1,5 @@
 import {mutationOptions, type QueryClient} from '@tanstack/react-query';
+import {z} from 'zod';
 
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
@@ -30,11 +31,15 @@ export const optionsQueryOptions = apiOptions.as<Record<string, OptionResponse>>
   {staleTime: 0}
 );
 
+type ToFieldName<TKey extends string> = TKey extends `${infer Head}.${infer Rest}`
+  ? `${Head}_${ToFieldName<Rest>}`
+  : TKey;
+
 /**
  * Option keys contain dots, which the form treats as nested paths.
  */
-export function toFieldName(key: string) {
-  return key.replaceAll('.', '_');
+export function toFieldName<TKey extends string>(key: TKey) {
+  return key.replaceAll('.', '_') as ToFieldName<TKey>;
 }
 
 /**
@@ -62,4 +67,25 @@ export function updateOptionMutationOptions(queryClient: QueryClient, key: strin
       });
     },
   });
+}
+
+/**
+ * The `name`, `schema` and `mutationOptions` of an `AutoSaveForm` that saves
+ * one option, all derived from the option key so they can't drift apart.
+ */
+export function optionFormProps<TKey extends string, TSchema extends z.ZodType>(
+  queryClient: QueryClient,
+  key: TKey,
+  schema: TSchema
+): {
+  mutationOptions: ReturnType<typeof updateOptionMutationOptions>;
+  name: ToFieldName<TKey>;
+  schema: z.ZodObject<Record<ToFieldName<TKey>, TSchema>>;
+} {
+  const name = toFieldName(key);
+  return {
+    name,
+    schema: z.object({[name]: schema} as Record<ToFieldName<TKey>, TSchema>),
+    mutationOptions: updateOptionMutationOptions(queryClient, key),
+  };
 }
