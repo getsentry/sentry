@@ -79,7 +79,7 @@ class GroupOpenPeriodSerializer(Serializer[GroupOpenPeriodResponse]):
 
         if query_start:
             first_activity = (
-                activities.filter(date_added__lt=query_start).order_by("-date_added").first()
+                activities.filter(date_added__lt=query_start).order_by("-date_added", "-id").first()
             )
 
             if first_activity:
@@ -90,7 +90,9 @@ class GroupOpenPeriodSerializer(Serializer[GroupOpenPeriodResponse]):
         if query_end:
             activities = activities.filter(date_added__lte=query_end)
 
-        activities = first_activity_qs.union(activities).order_by("date_added")
+        # Activities written in one request can share a date_added, so break ties by
+        # insertion order.
+        activities = first_activity_qs.union(activities).order_by("date_added", "id")
 
         gopas = defaultdict(list)
         for activity, serialized_activity in zip(
