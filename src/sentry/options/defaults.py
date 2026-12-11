@@ -810,9 +810,10 @@ register(
     default=15,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
-# The models Seer chat offers, as {alias, label, efforts, default_effort, replaces}. A model
-# goes here only after Seer accepts its alias. `replaces` lists the retired aliases a model
-# takes over, including the ones a retired model took over, because we don't chain them.
+# The models Seer chat offers, as {alias, label, efforts, default_effort, replaces,
+# credit_estimate}. A model goes here only after Seer accepts its alias. `replaces` lists the
+# retired aliases a model takes over, including the ones a retired model took over, because we
+# don't chain them.
 # sentry-options-automator sets the list, and without one nobody picks the chat model.
 # src/sentry/seer/agent/model_selection.py reads and checks it.
 register(

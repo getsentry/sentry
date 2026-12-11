@@ -43,6 +43,9 @@ class SeerModel:
     default_effort: str
     # Retired aliases this model took over. Selections stored with one of them run on it.
     replaces: tuple[str, ...]
+    # Credits a chat message on this model is expected to use, about the p90.
+    # None uses FALLBACK_CHAT_MESSAGE_ESTIMATE.
+    credit_estimate: int | None = None
 
 
 @dataclass(frozen=True)
@@ -108,12 +111,24 @@ def _parse_seer_model(entry: object) -> SeerModel | None:
     # This also rejects an entry without efforts.
     if not isinstance(default_effort, str) or default_effort not in efforts:
         return None
+    credit_estimate = entry.get("credit_estimate")
+    if credit_estimate is not None and (
+        isinstance(credit_estimate, bool)
+        or not isinstance(credit_estimate, int)
+        or credit_estimate <= 0
+    ):
+        logger.error(
+            "seer.chat_models.invalid_credit_estimate",
+            extra={"alias": alias, "option": CHAT_MODELS_OPTION},
+        )
+        credit_estimate = None
     return SeerModel(
         alias=alias,
         label=label,
         efforts=tuple(efforts),
         default_effort=default_effort,
         replaces=tuple(replaces),
+        credit_estimate=credit_estimate,
     )
 
 
@@ -330,3 +345,20 @@ def get_chat_model_selection(organization: Organization, user_id: int) -> ModelS
     pick there, else the organization's default. None when chat offers no models."""
     last_pick = get_last_chat_model_selection(organization.id, user_id)
     return last_pick or get_org_default_chat_model_selection(organization)
+
+
+def get_starting_chat_model_selection(
+    organization: Organization, user_id: int | None
+) -> ModelSelection | None:
+    """What a new chat starts on: the user's last pick, else the organization's default."""
+    if user_id is not None:
+        try:
+            return get_chat_model_selection(organization, user_id)
+        except Exception:
+            # The pick only chooses the model, so a control silo outage shouldn't fail the
+            # message.
+            logger.exception(
+                "seer.agent_chat.read_model_selection_failed",
+                extra={"organization_id": organization.id, "user_id": user_id},
+            )
+    return get_org_default_chat_model_selection(organization)

@@ -77,6 +77,7 @@ from sentry.seer.entrypoints.types import (
     SeerOperatorCacheResult,
 )
 from sentry.seer.models import SeerPermissionError
+from sentry.seer.models.run import SeerAgentRun
 from sentry.seer.seer_setup import has_seer_access
 from sentry.sentry_apps.event_types import SentryAppEventType
 from sentry.shared_integrations.exceptions import IntegrationError
@@ -124,24 +125,23 @@ ITERATION_REFERRER_TO_ACTION_SOURCE: dict[AutofixReferrer, ActionSource] = {
 logger = logging.getLogger(__name__)
 
 
-def _get_replaced_thread_model(client: SeerAgentClient, run_id: int) -> ModelSelection | None:
-    """The model and effort that replaced the conversation's retired model, else None."""
-    seer_models = get_seer_models()
-    if not seer_models.successors:
-        # Nothing replaces a thread's model before the first retirement, so until then we skip
-        # reading it from Seer, and a thread keeps an effort its model dropped. Entries keep their
-        # retired aliases, so after the first retirement every reply reads it.
-        return None
-    try:
-        stored = client.get_run(run_id).model_selection
-    except Exception:
-        # The model only matters once retired, so we still send the message without it.
-        logger.exception(
-            "seer.operator.read_thread_model_failed",
-            extra={"organization_id": client.organization.id, "run_id": run_id},
-        )
-        return None
-    return seer_models.replacement(stored.dict() if stored is not None else None)
+def get_new_thread_model(
+    organization: Organization, user: User | RpcUser | None
+) -> ModelSelection | None:
+    """What a new conversation starts on: the organization's default, when it picks models."""
+    if can_pick_chat_model(organization, user):
+        return get_org_default_chat_model_selection(organization)
+    return None
+
+
+def get_thread_model(
+    organization: Organization, user: User | RpcUser | None, thread: SeerAgentRun | None
+) -> ModelSelection | None:
+    """What a message in this conversation runs on: its stored model, else what a new one starts
+    on. None when it runs on Seer's default."""
+    if thread is None:
+        return get_new_thread_model(organization, user)
+    return get_seer_models().resolve(thread.model_selection)
 
 
 # The cache here will not stop entrypoints from triggering autofixupdates, it only affects the
@@ -706,7 +706,7 @@ class SeerAgentOperator[CachePayloadT]:
                         prompt=prompt,
                         on_page_context=on_page_context,
                         model_selection=(
-                            _get_replaced_thread_model(client, thread_run_id)
+                            get_seer_models().replacement(existing_run.model_selection)
                             if is_token_billed_chat
                             else None
                         ),
@@ -723,8 +723,8 @@ class SeerAgentOperator[CachePayloadT]:
                             else None
                         ),
                         model_selection=(
-                            get_org_default_chat_model_selection(organization)
-                            if is_token_billed_chat and can_pick_chat_model(organization, user)
+                            get_new_thread_model(organization, user)
+                            if is_token_billed_chat
                             else None
                         ),
                     ).seer_run_state_id

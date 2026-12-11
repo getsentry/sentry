@@ -39,9 +39,8 @@ from sentry.seer.agent.model_selection import (
     ModelSelection,
     ModelSelectionSerializer,
     can_pick_chat_model,
-    get_chat_model_selection,
-    get_org_default_chat_model_selection,
     get_seer_models,
+    get_starting_chat_model_selection,
     offers_chat_models,
 )
 from sentry.seer.agent.scm_connect_analytics import (
@@ -313,23 +312,6 @@ def _with_current_chat_model(session: SeerRunState) -> tuple[SeerRunState, bool]
     if current is None:
         return session, False
     return session.copy(update={"model_selection": RunModelSelection(**current)}), True
-
-
-def _get_starting_model_selection(
-    organization: Organization, user_id: int | None
-) -> ModelSelection | None:
-    """What a new chat starts on: the user's last pick, else the organization's default."""
-    if user_id is not None:
-        try:
-            return get_chat_model_selection(organization, user_id)
-        except Exception:
-            # The pick only chooses the model, so a control silo outage shouldn't fail the
-            # message.
-            logger.exception(
-                "seer.agent_chat.read_model_selection_failed",
-                extra={"organization_id": organization.id, "user_id": user_id},
-            )
-    return get_org_default_chat_model_selection(organization)
 
 
 def _maybe_reply_to_single_run(
@@ -604,25 +586,32 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
         )
         if not has_access and not is_dashboard_generate_run:
             raise PermissionDenied(error)
-        # Do not bill for dashboard generation.
-        if not is_dashboard_generate_run:
-            credits = check_seer_operation(
-                organization, SEER_BILLING_FEATURE_SEER_AGENT, SeerOperation.AGENT_CHAT_MESSAGE
-            )
-            if not credits.has_enough_credits:
-                return seer_out_of_credits_response(
-                    SEER_AGENT_CHAT_OUT_OF_CREDITS_DETAIL, get_denial_reason(credits)
-                )
 
         model_selection: ModelSelection | None = None
         if can_pick_model:
             if resolved is None:
-                model_selection = requested_model_selection or _get_starting_model_selection(
+                model_selection = requested_model_selection or get_starting_chat_model_selection(
                     organization, acting_user_id(request.user)
                 )
             elif _is_chat_run(resolved):
                 # Without a pick we send none, so Seer keeps the chat's model.
                 model_selection = requested_model_selection
+
+        # Do not bill for dashboard generation.
+        if not is_dashboard_generate_run:
+            credits = check_seer_operation(
+                organization,
+                SEER_BILLING_FEATURE_SEER_AGENT,
+                SeerOperation.AGENT_CHAT_MESSAGE,
+                # Without a pick, the message runs on the chat's stored model.
+                model_selection=(
+                    model_selection or (resolved.model_selection if resolved is not None else None)
+                ),
+            )
+            if not credits.has_enough_credits:
+                return seer_out_of_credits_response(
+                    SEER_AGENT_CHAT_OUT_OF_CREDITS_DETAIL, get_denial_reason(credits)
+                )
 
         try:
             # Seer only exposes write_pull_request when coding is also on.

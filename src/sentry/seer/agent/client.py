@@ -165,6 +165,29 @@ def get_available_monitoring_providers(
     return available_providers
 
 
+def latest_agent_run(
+    organization_id: int,
+    *,
+    sources: tuple[str, ...],
+    user_id: int | None = None,
+    group_id: int | None = None,
+    category_value: str | None = None,
+) -> SeerAgentRun | None:
+    qs = SeerAgentRun.objects.filter(run__organization_id=organization_id, source__in=sources)
+    if user_id is not None:
+        qs = qs.filter(run__user_id=user_id)
+    if group_id is not None:
+        qs = qs.filter(group_id=group_id)
+    elif category_value is not None:
+        qs = qs.filter(extras__category_value=category_value)
+    return (
+        qs.select_related("run")
+        .filter(run__seer_run_state_id__isnull=False)
+        .order_by("-run__last_triggered_at")
+        .first()
+    )
+
+
 class SeerAgentClient:
     """
     A simple client for the Seer Agent, our general debugging agent.
@@ -950,21 +973,12 @@ class SeerAgentClient:
         sources: tuple[str, ...] | None = None,
     ) -> SeerAgentRun | None:
         """Most recent run for this source; ordering by last_triggered_at keeps a continued run current."""
-        qs = SeerAgentRun.objects.filter(
-            run__organization_id=self.organization.id,
-            source__in=sources or (self.category_key or "",),
-        )
-        if only_current_user and self._user_id is not None:
-            qs = qs.filter(run__user_id=self._user_id)
-        if group_id is not None:
-            qs = qs.filter(group_id=group_id)
-        elif self.category_value is not None:
-            qs = qs.filter(extras__category_value=self.category_value)
-        return (
-            qs.select_related("run")
-            .filter(run__seer_run_state_id__isnull=False)
-            .order_by("-run__last_triggered_at")
-            .first()
+        return latest_agent_run(
+            self.organization.id,
+            sources=sources or (self.category_key or "",),
+            user_id=self._user_id if only_current_user else None,
+            group_id=group_id,
+            category_value=self.category_value,
         )
 
     def fetch_latest_run_state(

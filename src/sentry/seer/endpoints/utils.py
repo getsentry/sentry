@@ -14,6 +14,7 @@ from sentry.api.bases.organization import OrganizationPermission
 from sentry.api.exceptions import UserRequired
 from sentry.issues.action_log.request import resolve_action_source
 from sentry.issues.action_log.types import ActionSource
+from sentry.seer.agent.model_selection import ModelSelection, get_seer_models
 from sentry.seer.autofix.constants import AUTOFIX_RUN_SCOPES, PUBLISH_SCOPES
 from sentry.seer.credits import SeerCreditDenialReason
 from sentry.seer.models.run import SeerAgentRun, SeerRun, SeerRunMirrorStatus
@@ -93,6 +94,8 @@ class ResolvedSeerRun(NamedTuple):
     owner_only: bool
     # The feature that started the run, as SeerAgentRun.source. None without that row.
     source: str | None = None
+    # The chat's model, or its successor if retired. None if not stored or no longer offered.
+    model_selection: ModelSelection | None = None
 
 
 def get_seer_run(seer_run_state_id: int, organization: Organization) -> SeerRun | None:
@@ -116,6 +119,13 @@ def _no_access_response() -> Response:
 def _agent_source(run: SeerRun | None) -> str | None:
     agent: SeerAgentRun | None = getattr(run, "agent", None)
     return agent.source if agent is not None else None
+
+
+def _agent_model_selection(run: SeerRun | None) -> ModelSelection | None:
+    agent: SeerAgentRun | None = getattr(run, "agent", None)
+    if agent is None or agent.model_selection is None:
+        return None
+    return get_seer_models().resolve(agent.model_selection)
 
 
 def _is_owner_only(run: SeerRun) -> bool:
@@ -182,6 +192,7 @@ def resolve_seer_run(
             str(run.uuid) if run else None,
             owner_only=run is None or _is_owner_only(run),
             source=_agent_source(run),
+            model_selection=_agent_model_selection(run),
         )
 
     try:
@@ -213,6 +224,7 @@ def resolve_seer_run(
         str(run.uuid),
         owner_only=_is_owner_only(run),
         source=_agent_source(run),
+        model_selection=_agent_model_selection(run),
     )
 
 

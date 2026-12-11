@@ -18,6 +18,7 @@ from sentry.integrations.services.integration.service import integration_service
 from sentry.models.organization import Organization
 from sentry.notifications.platform.slack.provider import SlackRenderable
 from sentry.notifications.platform.templates.seer import SeerAgentOutOfCredits
+from sentry.seer.agent.client import latest_agent_run
 from sentry.seer.credits import (
     SeerCreditDenialReason,
     SeerOperation,
@@ -28,7 +29,7 @@ from sentry.seer.entrypoints.metrics import (
     SlackEntrypointEventLifecycleMetric,
     SlackEntrypointInteractionType,
 )
-from sentry.seer.entrypoints.operator import SeerAgentOperator
+from sentry.seer.entrypoints.operator import SeerAgentOperator, get_thread_model
 from sentry.seer.entrypoints.slack.analytics import (
     SlackSeerAgentConversation,
     SlackSeerAgentResponded,
@@ -176,9 +177,21 @@ def process_mention_for_slack(
             )
             return
 
+        category_key = "slack_thread"
+        category_value = f"{channel_id}:{entrypoint.thread_ts}"
+
         # Check credits up front so an org without them gets an answer right away.
         credits = check_seer_operation(
-            organization, SEER_BILLING_FEATURE_SEER_AGENT_SLACK, SeerOperation.AGENT_CHAT_MESSAGE
+            organization,
+            SEER_BILLING_FEATURE_SEER_AGENT_SLACK,
+            SeerOperation.AGENT_CHAT_MESSAGE,
+            model_selection=get_thread_model(
+                organization,
+                user,
+                latest_agent_run(
+                    organization.id, sources=(category_key,), category_value=category_value
+                ),
+            ),
         )
         if not credits.has_enough_credits:
             lifecycle.record_halt(ProcessMentionHaltReason.OUT_OF_SEER_CREDITS)
@@ -237,8 +250,8 @@ def process_mention_for_slack(
             user=user,
             prompt=prompt,
             on_page_context=on_page_context,
-            category_key="slack_thread",
-            category_value=f"{channel_id}:{entrypoint.thread_ts}",
+            category_key=category_key,
+            category_value=category_value,
             enable_turn_queue=(
                 investigation_context is not None
                 and features.has("organizations:seer-slack-turn-queue", organization, actor=user)

@@ -16,6 +16,7 @@ from sentry_protos.billing.v1.services.seer_feature_billing.v1.endpoint_check_se
 from sentry import features, seer_credit
 from sentry.models.organization import Organization
 from sentry.seer.agent.client_models import RepoPRState, SeerRunState
+from sentry.seer.agent.model_selection import ModelSelection, get_seer_models
 
 # Seer's failure_reason and pr_creation_error_code when the org ran out of credits.
 OUT_OF_CREDITS = "out_of_credits"
@@ -61,43 +62,66 @@ def billing_feature_label(feature: int) -> str:
     )
 
 
+# The current p90 on sonnet-4-6 (Seer's default model when this was set).
+FALLBACK_CHAT_MESSAGE_ESTIMATE = 40
+
+
+def _estimate_chat_message(model_selection: ModelSelection | None) -> int:
+    """A chat message's estimate: its model's from seer.chat.models, else the fallback."""
+    # We don't know the chat's model, so it runs on Seer's default model.
+    if model_selection is None:
+        return FALLBACK_CHAT_MESSAGE_ESTIMATE
+    model = get_seer_models().get(model_selection["model"])
+    # The model has no credit estimate set.
+    if model is None or model.credit_estimate is None:
+        return FALLBACK_CHAT_MESSAGE_ESTIMATE
+    return model.credit_estimate
+
+
 # Credits an operation is expected to use, about the p90 of what one costs. A credit is one cent.
-# The operation sets the estimate. Callers pass the feature, since an operation can run under
-# more than one feature.
-SEER_OPERATION_ESTIMATES: dict[SeerOperation, Callable[[], int]] = {
-    SeerOperation.AGENT_CHAT_MESSAGE: lambda: 40,
-    SeerOperation.AUTOFIX_ROOT_CAUSE: lambda: 75,
-    SeerOperation.AUTOFIX_SOLUTION: lambda: 45,
-    SeerOperation.AUTOFIX_CODE_CHANGES: lambda: 75,
-    SeerOperation.AUTOFIX_OPEN_PR: lambda: 15,
-    SeerOperation.AUTOFIX_PR_ITERATION: lambda: 90,
+# The operation and its inputs set the estimate.
+# Callers pass the feature, since an operation can run under more than one feature.
+SEER_OPERATION_ESTIMATES: dict[SeerOperation, Callable[[ModelSelection | None], int]] = {
+    SeerOperation.AGENT_CHAT_MESSAGE: _estimate_chat_message,
+    SeerOperation.AUTOFIX_ROOT_CAUSE: lambda _: 75,
+    SeerOperation.AUTOFIX_SOLUTION: lambda _: 45,
+    SeerOperation.AUTOFIX_CODE_CHANGES: lambda _: 75,
+    SeerOperation.AUTOFIX_OPEN_PR: lambda _: 15,
+    SeerOperation.AUTOFIX_PR_ITERATION: lambda _: 90,
     # TODO(CW-3067): Single-run estimates are guesses until we have real cost data. A run sums
     # root cause, code changes and open PR; a reply is one more turn, like a PR iteration.
-    SeerOperation.AUTOFIX_SINGLE_RUN: lambda: 165,
-    SeerOperation.AUTOFIX_SINGLE_RUN_REPLY: lambda: 90,
+    SeerOperation.AUTOFIX_SINGLE_RUN: lambda _: 165,
+    SeerOperation.AUTOFIX_SINGLE_RUN_REPLY: lambda _: 90,
 }
 
 
 def _check_seer_credits(
-    organization: Organization, feature: int, operation: SeerOperation
+    organization: Organization,
+    feature: int,
+    operation: SeerOperation,
+    model_selection: ModelSelection | None,
 ) -> CheckSeerCreditsResponse:
     return seer_credit.backend.check_seer_credits(
         CheckSeerCreditsRequest(
             organization_id=organization.id,
             feature_id=billing_feature_label(feature),
-            predicted_credit_usage=SEER_OPERATION_ESTIMATES[operation](),
+            predicted_credit_usage=SEER_OPERATION_ESTIMATES[operation](model_selection),
             take_lease=False,
         )
     )
 
 
 def check_seer_operation(
-    organization: Organization, feature: int, operation: SeerOperation
+    organization: Organization,
+    feature: int,
+    operation: SeerOperation,
+    *,
+    model_selection: ModelSelection | None = None,
 ) -> CheckSeerCreditsResponse:
     """Checks whether the organization is token-billed and has enough Seer credits to run the operation."""
     if not features.has("organizations:token-billed-seer-enabled", organization):
         return CheckSeerCreditsResponse(has_enough_credits=True)
-    return _check_seer_credits(organization, feature, operation)
+    return _check_seer_credits(organization, feature, operation, model_selection)
 
 
 def get_denial_reason(response: CheckSeerCreditsResponse) -> SeerCreditDenialReason | None:
