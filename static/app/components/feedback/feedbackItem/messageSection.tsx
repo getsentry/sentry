@@ -1,6 +1,6 @@
 import styled from '@emotion/styled';
 
-import {useRole} from 'sentry/components/acl/useRole';
+import {hasEveryAccess} from 'sentry/components/acl/access';
 import type {Event} from 'sentry/types/event';
 import type {FeedbackIssue} from 'sentry/utils/feedback/types';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -14,7 +14,7 @@ interface Props {
 
 export function MessageSection({eventData, feedbackItem}: Props) {
   const organization = useOrganization();
-  const {hasRole} = useRole({role: 'attachmentsRole'});
+  const hasRole = hasEveryAccess(['attachment:read'], {organization});
   const project = feedbackItem.project;
 
   return (

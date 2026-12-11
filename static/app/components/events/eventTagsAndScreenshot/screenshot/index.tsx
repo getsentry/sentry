@@ -11,7 +11,7 @@ import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {PanelProvider} from '@sentry/scraps/panelProvider';
 import {Text} from '@sentry/scraps/text';
 
-import {useRole} from 'sentry/components/acl/useRole';
+import {hasEveryAccess} from 'sentry/components/acl/access';
 import {ImageViewer} from 'sentry/components/events/attachmentViewers/imageViewer';
 import {
   imageMimeTypes,
@@ -26,6 +26,7 @@ import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {resolveHostname} from 'sentry/utils/api/resolveHostname';
+import {useProjectFromSlug} from 'sentry/utils/useProjectFromSlug';
 
 type Props = {
   eventId: Event['id'];
@@ -57,7 +58,11 @@ export function Screenshot({
       webmMimeTypes.includes(screenshot.mimetype)
   );
 
-  const {hasRole} = useRole({role: 'attachmentsRole'});
+  const project = useProjectFromSlug({organization, projectSlug});
+  const hasRole = hasEveryAccess(['attachment:read'], {organization});
+  // Team admins hold attachment:write through their team role, so check the project too.
+  const canDelete =
+    hasRole && hasEveryAccess(['attachment:write'], {organization, project});
   if (!hasRole) {
     return null;
   }
@@ -193,6 +198,7 @@ export function Screenshot({
                     {
                       key: 'delete',
                       label: t('Delete'),
+                      hidden: !canDelete,
                       onAction: () =>
                         openConfirmModal({
                           header: t('Delete this image?'),

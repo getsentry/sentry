@@ -6,9 +6,11 @@ import {openConfirmModal} from '@sentry/scraps/confirm';
 import {useModal} from '@sentry/scraps/modal';
 
 import {useDeleteEventAttachmentOptimistic} from 'sentry/actionCreators/events';
+import {hasEveryAccess} from 'sentry/components/acl/access';
 import {t} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
 import type {Organization} from 'sentry/types/organization';
+import {useProjectFromSlug} from 'sentry/utils/useProjectFromSlug';
 
 import {FeedbackScreenshot} from './feedbackScreenshot';
 import {modalCss, ScreenshotsModal} from './screenshotsModal';
@@ -21,6 +23,11 @@ export function ScreenshotSection({event, organization, projectSlug}: Props) {
 
   const {screenshots} = useFeedbackScreenshot({projectSlug, event});
   const {mutate: deleteAttachment} = useDeleteEventAttachmentOptimistic();
+  const project = useProjectFromSlug({organization, projectSlug});
+  // Team admins hold attachment:write through their team role, so check the project too.
+  const canDelete =
+    hasEveryAccess(['attachment:read'], {organization}) &&
+    hasEveryAccess(['attachment:write'], {organization, project});
 
   return screenshots.length ? (
     <ScreenshotWrapper>
@@ -45,27 +52,29 @@ export function ScreenshotSection({event, organization, projectSlug}: Props) {
               );
             }}
           />
-          <Button
-            icon={<IconDelete />}
-            variant="transparent"
-            size="xs"
-            onClick={() => {
-              openConfirmModal({
-                header: t('Delete screenshot?'),
-                message: t('This action cannot be undone.'),
-                confirmText: t('Delete screenshot'),
-                onConfirm: () =>
-                  deleteAttachment({
-                    orgSlug: organization.slug,
-                    projectSlug,
-                    eventId: screenshot.event_id,
-                    attachmentId: screenshot.id,
-                  }),
-                priority: 'danger',
-              });
-            }}
-            aria-label={t('Delete screenshot')}
-          />
+          {canDelete ? (
+            <Button
+              icon={<IconDelete />}
+              variant="transparent"
+              size="xs"
+              onClick={() => {
+                openConfirmModal({
+                  header: t('Delete screenshot?'),
+                  message: t('This action cannot be undone.'),
+                  confirmText: t('Delete screenshot'),
+                  onConfirm: () =>
+                    deleteAttachment({
+                      orgSlug: organization.slug,
+                      projectSlug,
+                      eventId: screenshot.event_id,
+                      attachmentId: screenshot.id,
+                    }),
+                  priority: 'danger',
+                });
+              }}
+              aria-label={t('Delete screenshot')}
+            />
+          ) : null}
         </li>
       ))}
     </ScreenshotWrapper>

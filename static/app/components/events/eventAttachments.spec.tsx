@@ -14,6 +14,7 @@ import {
 } from 'sentry-test/reactTestingLibrary';
 
 import {ConfigStore} from 'sentry/stores/configStore';
+import {ProjectsStore} from 'sentry/stores/projectsStore';
 
 import {EventAttachments} from './eventAttachments';
 
@@ -33,6 +34,7 @@ describe('EventAttachments', () => {
 
   beforeEach(() => {
     ConfigStore.loadInitialData(ConfigFixture());
+    ProjectsStore.loadInitialData([project]);
     MockApiClient.clearMockResponses();
     fetchMock.resetMocks();
   });
@@ -172,11 +174,7 @@ describe('EventAttachments', () => {
 
   it('displays message when user lacks permission to preview an attachment', async () => {
     const {organization: orgWithWrongAttachmentRole} = initializeOrg({
-      organization: {
-        features: ['event-attachments'],
-        orgRole: 'member',
-        attachmentsRole: 'admin',
-      },
+      organization: {features: ['event-attachments'], orgRole: 'member', access: []},
     });
     const attachment = EventAttachmentFixture({
       name: 'some_file.txt',
@@ -269,5 +267,61 @@ describe('EventAttachments', () => {
       expect(deleteMock).toHaveBeenCalled();
     });
     expect(screen.queryByTestId('pic_1.png')).not.toBeInTheDocument();
+  });
+
+  it('disables delete without attachment:write', async () => {
+    const {organization: orgWithoutWrite} = initializeOrg({
+      organization: {features: ['event-attachments'], access: ['attachment:read']},
+    });
+    MockApiClient.addMockResponse({
+      url: attachmentsUrl,
+      body: [EventAttachmentFixture({id: '1', name: 'pic_1.png'})],
+    });
+
+    render(<EventAttachments {...props} />, {organization: orgWithoutWrite});
+
+    expect(await screen.findByText('Attachments (1)')).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Delete'})).toHaveAttribute(
+      'aria-disabled',
+      'true'
+    );
+    expect(screen.getByRole('button', {name: 'Download'})).toBeEnabled();
+  });
+
+  it('enables delete with attachment:write on the project', async () => {
+    const {organization: orgWithRead} = initializeOrg({
+      organization: {features: ['event-attachments'], access: ['attachment:read']},
+    });
+    ProjectsStore.loadInitialData([{...project, access: ['attachment:write']}]);
+    MockApiClient.addMockResponse({
+      url: attachmentsUrl,
+      body: [EventAttachmentFixture({id: '1', name: 'pic_1.png'})],
+    });
+
+    render(<EventAttachments {...props} />, {organization: orgWithRead});
+
+    expect(await screen.findByText('Attachments (1)')).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Delete'})).not.toHaveAttribute(
+      'aria-disabled',
+      'true'
+    );
+  });
+
+  it('disables delete without attachment:read', async () => {
+    const {organization: orgWithWrite} = initializeOrg({
+      organization: {features: ['event-attachments'], access: ['attachment:write']},
+    });
+    MockApiClient.addMockResponse({
+      url: attachmentsUrl,
+      body: [EventAttachmentFixture({id: '1', name: 'pic_1.png'})],
+    });
+
+    render(<EventAttachments {...props} />, {organization: orgWithWrite});
+
+    expect(await screen.findByText('Attachments (1)')).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Delete'})).toHaveAttribute(
+      'aria-disabled',
+      'true'
+    );
   });
 });
