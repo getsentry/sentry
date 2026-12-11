@@ -7,16 +7,16 @@ import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
-import {
-  AgentWriteApprovalResult,
-  getScopeDetails,
-  isApiAccessScope,
-} from 'sentry/components/seer/markdown/embeds/components/agentWriteApproval';
 import type {ApiAccessScope} from 'sentry/constants/scopes';
 import {t} from 'sentry/locale';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {useOrganization} from 'sentry/utils/useOrganization';
+import {
+  AgentWriteApprovalResult,
+  getScopeDetails,
+  isApiAccessScope,
+} from 'sentry/views/seer/markdown/embeds/components/agentWriteApproval';
 import type {
   PendingUserInput,
   RespondToUserInputOptions,
