@@ -1,7 +1,9 @@
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, Mock, patch
 
+import meteorjson as orjson
 from django.test import override_settings
 from rest_framework import status
+from urllib3 import HTTPResponse
 
 from sentry.models.apitoken import ApiToken
 from sentry.silo.base import SiloMode
@@ -125,6 +127,45 @@ class SearchAgentTranslateEndpointTest(APITestCase):
         _, kwargs = mock_send_request.call_args
         assert kwargs["strategy"] == "Metrics"
         assert kwargs["metric_context"] == metric_context
+
+    @override_settings(SEER_AUTOFIX_URL="https://seer.example.com")
+    @with_feature("organizations:seer-assisted-query-codemode")
+    @patch(
+        "sentry.seer.endpoints.trace_explorer_ai_translate_agentic.make_translate_agentic_request"
+    )
+    def test_translate_returns_transformed_code_mode_suggestion(self, seer_request: Mock) -> None:
+        suggestion = {
+            "query": "metric.name:request.duration metric.type:distribution",
+            "group_by": [],
+            "sort": "",
+            "stats_period": "24h",
+            "mode": "aggregates",
+            "visualization": [
+                {
+                    "chart_type": 0,
+                    "y_axes": ["p95(value,request.duration,distribution,none)"],
+                    "interval": "1h",
+                    "transformations": ["fill(linear)", "smooth(ema,5,0.25)"],
+                },
+            ],
+        }
+        final_response = {"responses": [suggestion], "unsupported_reason": None}
+        seer_request.return_value = HTTPResponse(body=orjson.dumps(final_response), status=200)
+
+        response = self.client.post(
+            self.url,
+            data={
+                "project_ids": [self.project.id],
+                "natural_language_query": "Show smoothed p95 request duration",
+                "strategy": "Metrics",
+                "options": {"code_mode": True},
+            },
+            format="json",
+        )
+
+        assert response.status_code == status.HTTP_200_OK
+        assert response.json() == final_response
+        assert seer_request.call_args.args[0]["options"]["code_mode"] is True
 
     def test_translate_missing_parameters(self) -> None:
         response = self.client.post(
