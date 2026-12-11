@@ -57,6 +57,12 @@ def test_validates_public_client_document() -> None:
     assert metadata.redirect_uris == ("https://client.example.com/callback",)
 
 
+def test_accepts_document_without_client_name() -> None:
+    document = DOCUMENT.copy()
+    del document["client_name"]
+    assert validate_metadata(CLIENT_ID, document).client_name == ""
+
+
 def test_selects_none_when_client_also_offers_private_key_jwt() -> None:
     metadata = validate_metadata(
         CLIENT_ID,
@@ -75,6 +81,8 @@ def test_selects_none_when_client_also_offers_private_key_jwt() -> None:
     [
         {"client_id": "https://other.example.com/client.json"},
         {"client_name": None},
+        {"client_name": ""},
+        {"client_name": "a" * 65},
         {"redirect_uris": ["https://client.example.com/" + "a" * 256]},
         {"redirect_uris": []},
         {"redirect_uris": ["http://other.example.com/callback"]},

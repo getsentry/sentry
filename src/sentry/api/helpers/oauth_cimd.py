@@ -130,12 +130,15 @@ def validate_metadata(
         raise CIMDError("Invalid redirect URIs")
     for uri in redirects:
         parse_cimd_redirect_uri(uri)
-    name = document.get("client_name")
-    if not isinstance(name, str) or not name or len(name) > 64:
-        raise CIMDError("Invalid client name")
+    if "client_name" in document:
+        name = document["client_name"]
+        if not isinstance(name, str) or not 0 < len(name) <= 64:
+            raise CIMDError("Invalid client name")
+    else:
+        name = ""
     return CIMDMetadata(
         client_id=client_id,
-        client_name=name or urlsplit(client_id).hostname or client_id,
+        client_name=name,
         redirect_uris=tuple(redirects),
         cache_control=cache_control,
     )
