@@ -124,6 +124,18 @@ def test_collect_config() -> None:
             {},
         ),
         (
+            _span({"http.response.status_code": True, "sentry.status_code": "502"}),
+            {(STRIPE_KEY, "1:12:5xx:1")},
+            {BACKEND_VOLUME},
+            {},
+        ),
+        (
+            _span({"http.response.status_code": 200.5, "sentry.status_code": 200.5}),
+            {(STRIPE_KEY, "1:12:no_resp:1")},
+            {BACKEND_VOLUME},
+            {},
+        ),
+        (
             _span({"sentry.client_sample_rate": 0.1}),
             {(STRIPE_KEY, "1:12:ok:10")},
             {BACKEND_VOLUME},
@@ -586,6 +598,25 @@ def test_process_batch_falls_back_when_our_attributes_are_invalid(
     assert client.get(f"outage-detector:30:backend:_volume:{bucket}") == (
         "1" if collect_on else None
     )
+
+
+@pytest.mark.parametrize("status_code", [True, False, 200.5, [200], {"code": 200}])
+def test_process_batch_counts_spans_with_an_unusable_status_code(
+    status_code: object, caplog: pytest.LogCaptureFixture
+) -> None:
+    end = _recent_end()
+    buffer, _ = _run_batch(
+        _span({"http.response.status_code": status_code}, end=end),
+        _span({"http.response.status_code": status_code, "sentry.status_code": 503}, end=end),
+    )
+    assert len(buffer.spans) == 2
+    assert "outage_detector.collect.decode_fallback" not in caplog.messages
+
+    bucket = int(end) // 30 * 30
+    stored = redis.redis_clusters.get("default").hgetall(
+        f"outage-detector:30:backend:stripe:{bucket}"
+    )
+    assert stored == {"1:12:no_resp:1": "1", "1:12:5xx:1": "1"}
 
 
 def test_process_batch_skips_killswitched_spans() -> None:
