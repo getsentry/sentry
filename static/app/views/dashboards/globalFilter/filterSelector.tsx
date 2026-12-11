@@ -16,6 +16,7 @@ import {DropdownMenu} from '@sentry/scraps/dropdownMenu';
 import {InfoTip} from '@sentry/scraps/info';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
+import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
@@ -448,11 +449,7 @@ export function FilterSelector({
           setStagedFilterValues([]);
         }}
         menuFooter={loadingFooter}
-        menuTitle={
-          <FilterSelectorMenuTitle globalFilter={globalFilter}>
-            {t('%s Filter', getDatasetLabel(globalFilter.dataset))}
-          </FilterSelectorMenuTitle>
-        }
+        menuTitle={<FilterSelectorMenuTitle globalFilter={globalFilter} />}
         menuHeaderTrailingItems={({closeOverlay}) => (
           <Flex gap="lg">
             {activeFilterValues.length > 0 && (
@@ -534,22 +531,13 @@ export function FilterSelector({
         ) : null
       }
       menuTitle={
-        <FilterSelectorMenuTitle globalFilter={globalFilter}>
+        <MenuTitleWrapper>
           <OperatorFlex>
             <DropdownMenu
               usePortal
               trigger={(triggerProps, isOpen) => (
                 <WildcardButton gap="xs" align="center">
-                  <Tooltip
-                    title={prettifyTagKey(globalFilter.tag.key)}
-                    maxWidth={FILTER_SELECTOR_TOOLTIP_MAX_WIDTH}
-                    showOnlyOnOverflow
-                    skipWrapper
-                  >
-                    <FilterValueTruncated>
-                      {prettifyTagKey(globalFilter.tag.key)}
-                    </FilterValueTruncated>
-                  </Tooltip>
+                  <FilterKeyLabel globalFilter={globalFilter} />
                   <OverlayTrigger.Button
                     showChevron={false}
                     {...triggerProps}
@@ -566,7 +554,7 @@ export function FilterSelector({
               items={operatorDropdownItems}
             />
           </OperatorFlex>
-        </FilterSelectorMenuTitle>
+        </MenuTitleWrapper>
       }
       menuHeaderTrailingItems={({closeOverlay}) => (
         <Flex gap="lg">
@@ -629,25 +617,38 @@ const translateKnownFilterOptions = (
   return options;
 };
 
-export function FilterSelectorMenuTitle({
-  children,
-  globalFilter,
-}: {
-  children: React.ReactNode;
-  globalFilter: GlobalFilter;
-}) {
+export function FilterSelectorMenuTitle({globalFilter}: {globalFilter: GlobalFilter}) {
+  return (
+    <MenuTitleWrapper>
+      <Flex gap="sm" align="center">
+        <Text variant="muted" bold={false}>
+          {getDatasetLabel(globalFilter.dataset)}
+        </Text>
+        <FilterKeyLabel globalFilter={globalFilter} />
+      </Flex>
+    </MenuTitleWrapper>
+  );
+}
+
+function FilterKeyLabel({globalFilter}: {globalFilter: GlobalFilter}) {
+  const key = prettifyTagKey(globalFilter.tag.key);
   const description = getFieldDefinitionForDataset(
     globalFilter.tag,
     globalFilter.dataset
   )?.desc;
 
   return (
-    <MenuTitleWrapper>
-      <Flex gap="xs" align="center">
-        {children}
-        {description && <InfoTip size="xs" title={description} />}
-      </Flex>
-    </MenuTitleWrapper>
+    <Flex gap="xs" align="center">
+      <Tooltip
+        title={key}
+        maxWidth={FILTER_SELECTOR_TOOLTIP_MAX_WIDTH}
+        showOnlyOnOverflow
+        skipWrapper
+      >
+        <FilterValueTruncated>{key}</FilterValueTruncated>
+      </Tooltip>
+      {description && <InfoTip size="xs" title={description} />}
+    </Flex>
   );
 }
 
