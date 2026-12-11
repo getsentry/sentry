@@ -24,13 +24,14 @@ from sentry.models.organization import Organization, OrganizationStatus
 from sentry.models.organizationmember import InviteStatus, OrganizationMember
 from sentry.models.organizationmemberteam import OrganizationMemberTeam
 from sentry.seer.agent.model_selection import (
-    ModelSelection,
-    ModelSelectionSerializer,
     can_pick_chat_model,
-    get_last_chat_model_selection,
     get_org_default_chat_model_selection,
-    get_seer_models,
     set_last_chat_model_selection,
+)
+from sentry.seer.agent.slack_model_picker import (
+    describe_seer_models,
+    describe_selection,
+    parse_selection,
 )
 
 _logger = logging.getLogger("sentry.integration.slack.bot-commands")
@@ -67,11 +68,6 @@ SEER_MODEL_NO_ORG_MESSAGE = (
 SEER_MODEL_UNAVAILABLE_MESSAGE = "Seer in Slack can't change models for this organization."
 SEER_MODEL_INVALID_MESSAGE = (
     "Seer can't run that model. Type `/sentry model` to see the models you can use."
-)
-SEER_MODEL_CURRENT_MESSAGE = "New Seer threads in `{slug}` run on {current}, {source}."
-SEER_MODEL_USAGE_MESSAGE = (
-    "Type `/sentry model <model> [effort]` to choose one, or `/sentry model default` to "
-    "use the org default. Your choice also applies to new Seer chats in Sentry."
 )
 SEER_MODEL_SAVED_MESSAGE = (
     "New Seer Agent threads in `{slug}` will run on {current}. New Seer chats in Sentry will "
@@ -288,7 +284,7 @@ class SlackCommandsEndpoint(SlackDMEndpoint):
             return self.reply(slack_request, SEER_MODEL_UNAVAILABLE_MESSAGE)
 
         if not args:
-            return self.reply(slack_request, _describe_seer_models(organization, identity_user.id))
+            return self.reply(slack_request, describe_seer_models(organization, identity_user.id))
 
         if len(args) == 1 and args[0] in SEER_MODEL_DEFAULT_ARGS:
             set_last_chat_model_selection(organization.id, identity_user.id, None)
@@ -296,18 +292,18 @@ class SlackCommandsEndpoint(SlackDMEndpoint):
                 slack_request,
                 SEER_MODEL_SAVED_MESSAGE.format(
                     slug=organization.slug,
-                    current=_describe_selection(get_org_default_chat_model_selection(organization)),
+                    current=describe_selection(get_org_default_chat_model_selection(organization)),
                 ),
             )
 
-        selection = _parse_selection(args)
+        selection = parse_selection(args)
         if selection is None:
             return self.reply(slack_request, SEER_MODEL_INVALID_MESSAGE)
         set_last_chat_model_selection(organization.id, identity_user.id, selection)
         return self.reply(
             slack_request,
             SEER_MODEL_SAVED_MESSAGE.format(
-                slug=organization.slug, current=_describe_selection(selection)
+                slug=organization.slug, current=describe_selection(selection)
             ),
         )
 
@@ -321,48 +317,3 @@ class SlackCommandsEndpoint(SlackDMEndpoint):
             return self.respond(status=e.status)
 
         return super().post_dispatcher(slack_request)
-
-
-def _parse_selection(args: Sequence[str]) -> ModelSelection | None:
-    """The model and effort `/sentry model <model> [effort]` names, or None when Seer chat doesn't
-    offer them. Without an effort, the model's default effort."""
-    if len(args) > 2:
-        return None
-    seer_model = get_seer_models().get(args[0])
-    if seer_model is None:
-        return None
-    effort = args[1] if len(args) == 2 else seer_model.default_effort
-    serializer = ModelSelectionSerializer(data={"model": args[0], "reasoning_effort": effort})
-    if not serializer.is_valid():
-        return None
-    return {"model": seer_model.alias, "reasoning_effort": effort}
-
-
-def _describe_selection(selection: ModelSelection | None) -> str:
-    if selection is None:
-        return "Seer's default model"
-    seer_model = get_seer_models().get(selection["model"])
-    label = seer_model.label if seer_model is not None else selection["model"]
-    return f"*{label}* at {selection['reasoning_effort']} effort"
-
-
-def _describe_seer_models(organization: Organization, user_id: int) -> str:
-    """The reply to `/sentry model`: what new threads run on, and the models to choose from."""
-    last_pick = get_last_chat_model_selection(organization.id, user_id)
-    current = last_pick or get_org_default_chat_model_selection(organization)
-    lines = [
-        SEER_MODEL_CURRENT_MESSAGE.format(
-            slug=organization.slug,
-            current=_describe_selection(current),
-            source="your choice" if last_pick is not None else "the org default",
-        ),
-        "",
-    ]
-    for seer_model in get_seer_models().models:
-        efforts = ", ".join(
-            f"{effort} (default)" if effort == seer_model.default_effort else effort
-            for effort in seer_model.efforts
-        )
-        lines.append(f"• `{seer_model.alias}` {seer_model.label}: {efforts}")
-    lines += ["", SEER_MODEL_USAGE_MESSAGE]
-    return "\n".join(lines)
