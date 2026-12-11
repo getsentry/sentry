@@ -19,7 +19,7 @@ export function useFetchFeedbackData({feedbackId}: Props) {
   const issueResult = useQuery(issueApiOptions);
   const issueData = issueResult.data;
 
-  const {data: eventData} = useQuery(eventApiOptions);
+  const {data: eventData, isPending: isEventPending} = useQuery(eventApiOptions);
 
   const {markAsRead} = useMutateFeedback({
     feedbackIds: [feedbackId],
@@ -40,5 +40,5 @@ export function useFetchFeedbackData({feedbackId}: Props) {
     }
   }, [project?.isMember, issueData, issueResult.isFetched, markAsRead]);
 
-  return {eventData, issueData, issueResult};
+  return {eventData, isEventPending, issueData, issueResult};
 }

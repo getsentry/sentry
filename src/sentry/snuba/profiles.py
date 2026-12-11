@@ -9,7 +9,6 @@ from sentry.search.events.builder.profiles import (
 from sentry.search.events.types import QueryBuilderConfig, SnubaParams
 from sentry.snuba.dataset import Dataset
 from sentry.snuba.discover import transform_tips, zerofill
-from sentry.snuba.metrics.extraction import MetricSpecType
 from sentry.snuba.query_sources import QuerySource
 from sentry.utils.snuba import SnubaTSResult
 
@@ -26,13 +25,8 @@ def query(
     auto_fields: bool = False,
     auto_aggregations: bool = False,
     use_aggregate_conditions: bool = False,
-    allow_metric_aggregates: bool = False,
     transform_alias_to_input_format: bool = False,
-    has_metrics: bool = False,
     functions_acl: list[str] | None = None,
-    on_demand_metrics_enabled: bool = False,
-    on_demand_metrics_type: MetricSpecType | None = None,
-    fallback_to_transactions: bool = False,
     query_source: QuerySource | None = None,
 ) -> Any:
     if not selected_columns:
@@ -71,12 +65,7 @@ def timeseries_query(
     zerofill_results: bool = True,
     comparison_delta: timedelta | None = None,
     functions_acl: list[str] | None = None,
-    allow_metric_aggregates: bool = False,
-    has_metrics: bool = False,
-    on_demand_metrics_enabled: bool = False,
-    on_demand_metrics_type: MetricSpecType | None = None,
     query_source: QuerySource | None = None,
-    fallback_to_transactions: bool = False,
     transform_alias_to_input_format: bool = False,
 ) -> Any:
     builder = ProfilesTimeseriesQueryBuilder(

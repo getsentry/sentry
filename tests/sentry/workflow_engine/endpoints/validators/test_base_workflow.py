@@ -34,8 +34,11 @@ from sentry.workflow_engine.models import (
     Workflow,
     WorkflowDataConditionGroup,
 )
-from sentry.workflow_engine.types import WorkflowSettings, WorkflowType
-from tests.sentry.workflow_engine.endpoints.test_helpers import override_workflow_api_availability
+from sentry.workflow_engine.types import NoWorkflowCreationLimit, WorkflowSettings, WorkflowType
+from tests.sentry.workflow_engine.endpoints.test_helpers import (
+    override_workflow_api_availability,
+    override_workflow_creation_limit,
+)
 from tests.sentry.workflow_engine.test_base import MockActionHandler, MockActionValidatorTranslator
 
 
@@ -743,35 +746,7 @@ class TestWorkflowValidatorCreate(TestCase):
         assert action_group.action.type == Action.Type.SLACK
         assert action_group.condition_group.logic_type == "any"
 
-    def test_create_workflow_ignores_type_field(self) -> None:
-        validator = WorkflowValidator(
-            data={**self.valid_data, "type": WorkflowType.INBOX}, context=self.context
-        )
-
-        assert validator.is_valid() is True
-
-        workflow = validator.create(validator.validated_data)
-
-        assert workflow.type == WorkflowType.ALERT
-
-    def test_create_workflow_limit_only_counts_alerts(self) -> None:
-        self.create_workflow(organization=self.organization, type=WorkflowType.INBOX)
-
-        with (
-            override_workflow_api_availability(
-                WorkflowType.INBOX, WorkflowSettings.DEFAULT_API_AVAILABILITY
-            ),
-            self.options({"workflow_engine.max_workflows_per_org": 1}),
-        ):
-            validator = WorkflowValidator(data=self.valid_data, context=self.context)
-
-            assert validator.is_valid() is True
-
-            workflow = validator.create(validator.validated_data)
-
-        assert workflow.id is not None
-
-    def test_create__exceeds_workflow_limit(self) -> None:
+    def test_create_enforces_alert_limit_option(self) -> None:
         REGULAR_LIMIT = 2
         with self.options({"workflow_engine.max_workflows_per_org": REGULAR_LIMIT}):
             # Create first workflow - should succeed
@@ -795,13 +770,15 @@ class TestWorkflowValidatorCreate(TestCase):
                 validator.create(validator.validated_data)
             assert excinfo.value.detail == [
                 ErrorDetail(
-                    string=f"You may not exceed {REGULAR_LIMIT} workflows per organization.",
+                    string=f"You may not exceed {REGULAR_LIMIT} alert workflows per organization.",
                     code="invalid",
                 )
             ]
 
     @mock.patch("sentry.workflow_engine.endpoints.validators.base.workflow.log_alerting_quota_hit")
-    def test_create__exceeds_workflow_limit_calls_log(self, mock_log: mock.MagicMock) -> None:
+    def test_create_logs_when_workflow_creation_limit_is_hit(
+        self, mock_log: mock.MagicMock
+    ) -> None:
         with self.options({"workflow_engine.max_workflows_per_org": 0}):
             validator = WorkflowValidator(data=self.valid_data, context=self.context)
             validator.is_valid(raise_exception=True)
@@ -809,7 +786,7 @@ class TestWorkflowValidatorCreate(TestCase):
                 validator.create(validator.validated_data)
         mock_log.assert_called_once()
 
-    def test_create__exceeds_more_workflow_limit(self) -> None:
+    def test_create_enforces_higher_alert_limit_with_more_workflows_feature(self) -> None:
         REGULAR_LIMIT = 2
         MORE_LIMIT = 4
         with self.options(
@@ -835,7 +812,7 @@ class TestWorkflowValidatorCreate(TestCase):
                 validator.create(validator.validated_data)
             assert excinfo.value.detail == [
                 ErrorDetail(
-                    string=f"You may not exceed {REGULAR_LIMIT} workflows per organization.",
+                    string=f"You may not exceed {REGULAR_LIMIT} alert workflows per organization.",
                     code="invalid",
                 )
             ]
@@ -858,10 +835,80 @@ class TestWorkflowValidatorCreate(TestCase):
                     validator.create(validator.validated_data)
                 assert excinfo.value.detail == [
                     ErrorDetail(
-                        string=f"You may not exceed {MORE_LIMIT} workflows per organization.",
+                        string=f"You may not exceed {MORE_LIMIT} alert workflows per organization.",
                         code="invalid",
                     )
                 ]
+
+    def test_create_enforces_integer_creation_limit(self) -> None:
+        with override_workflow_creation_limit(WorkflowType.ALERT, 1):
+            validator = WorkflowValidator(data=self.valid_data, context=self.context)
+
+            validator.is_valid(raise_exception=True)
+
+            workflow = validator.create(validator.validated_data)
+
+            assert workflow.id is not None
+
+            validator = WorkflowValidator(data=self.valid_data, context=self.context)
+
+            validator.is_valid(raise_exception=True)
+
+            with pytest.raises(ValidationError) as excinfo:
+                validator.create(validator.validated_data)
+
+        assert excinfo.value.detail == [
+            ErrorDetail(
+                string="You may not exceed 1 alert workflows per organization.",
+                code="invalid",
+            )
+        ]
+
+    def test_create_succeeds_with_no_workflow_creation_limit(self) -> None:
+        self.create_workflow(organization=self.organization)
+
+        validator = WorkflowValidator(data=self.valid_data, context=self.context)
+
+        validator.is_valid(raise_exception=True)
+
+        with override_workflow_creation_limit(WorkflowType.ALERT, NoWorkflowCreationLimit()):
+            workflow = validator.create(validator.validated_data)
+
+        assert workflow.id is not None
+
+    def test_create_counts_only_workflows_of_the_created_type(self) -> None:
+        self.create_workflow(organization=self.organization, type=WorkflowType.INBOX)
+
+        inbox_data = {**self.valid_data, "type": WorkflowType.INBOX}
+
+        with (
+            override_workflow_api_availability(
+                WorkflowType.INBOX, WorkflowSettings.DEFAULT_API_AVAILABILITY
+            ),
+            override_workflow_creation_limit(WorkflowType.ALERT, 1),
+            override_workflow_creation_limit(WorkflowType.INBOX, 1),
+        ):
+            alert_validator = WorkflowValidator(data=self.valid_data, context=self.context)
+
+            alert_validator.is_valid(raise_exception=True)
+
+            alert_workflow = alert_validator.create(alert_validator.validated_data)
+
+            inbox_validator = WorkflowValidator(data=inbox_data, context=self.context)
+
+            inbox_validator.is_valid(raise_exception=True)
+
+            with pytest.raises(ValidationError) as excinfo:
+                inbox_validator.create(inbox_validator.validated_data)
+
+        assert alert_workflow.type == WorkflowType.ALERT
+
+        assert excinfo.value.detail == [
+            ErrorDetail(
+                string="You may not exceed 1 inbox workflows per organization.",
+                code="invalid",
+            )
+        ]
 
 
 @mock.patch(
@@ -950,16 +997,16 @@ class TestWorkflowValidatorUpdate(TestCase):
         assert workflow.id == self.workflow.id
         assert workflow.name == "Update Test"
 
-    def test_update_workflow_ignores_type_field(
-        self, mock_action_validator: mock.MagicMock
-    ) -> None:
-        self.valid_data["type"] = WorkflowType.INBOX
-
+    def test_update_never_writes_type(self, mock_action_validator: mock.MagicMock) -> None:
         validator = WorkflowValidator(data=self.valid_data, context=self.context)
 
         assert validator.is_valid() is True
 
-        workflow = validator.update(self.workflow, validator.validated_data)
+        workflow = validator.update(
+            self.workflow, {**validator.validated_data, "type": WorkflowType.INBOX}
+        )
+
+        workflow.refresh_from_db()
 
         assert workflow.type == WorkflowType.ALERT
 

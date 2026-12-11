@@ -1,6 +1,7 @@
 from unittest.mock import MagicMock, patch
 
 from django.core.cache import cache
+from django.db import router, transaction
 
 from sentry.grouping.ingest.caching import (
     get_grouphash_existence_cache_key,
@@ -144,7 +145,10 @@ class CacheInvalidationTest(TestCase):
         assert charlie_key in cache
         assert dogs_key in cache
 
-        GroupHash.objects.filter(hash__in=["maisey", "charlie"]).update(group=group2)
+        with transaction.atomic(using=router.db_for_write(GroupHash)):
+            GroupHash.objects.filter(hash__in=["maisey", "charlie"]).update(group=group2)
+            # Ingestion on another connection can still read and cache the old group until commit.
+            cache.set(maisey_key, grouphash1, cache_expiry_seconds)
 
         # The updated grouphashes have been removed from the cache, but the one we didn't update is
         # still there

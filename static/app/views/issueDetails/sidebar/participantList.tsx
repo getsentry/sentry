@@ -5,22 +5,32 @@ import styled from '@emotion/styled';
 import {AvatarList, TeamAvatar, UserAvatar} from '@sentry/scraps/avatar';
 import {Button} from '@sentry/scraps/button';
 import {DateTime} from '@sentry/scraps/dateTime';
-import {Flex} from '@sentry/scraps/layout';
+import {Container, Flex} from '@sentry/scraps/layout';
 import {Overlay, PositionWrapper} from '@sentry/scraps/overlay';
+import {Text} from '@sentry/scraps/text';
 import {useOverlay} from '@sentry/scraps/useOverlay';
 
 import {t, tn} from 'sentry/locale';
+import type {Actor} from 'sentry/types/core';
 import type {Team} from 'sentry/types/organization';
-import type {AvatarUser, User} from 'sentry/types/user';
+import type {AvatarUser} from 'sentry/types/user';
 import {userDisplayName} from 'sentry/utils/formatters';
 
 interface DropdownListProps {
-  users: User[];
+  users: Array<AvatarUser | Actor>;
   hideTimestamp?: boolean;
+  label?: string;
   teams?: Team[];
+  totalUsers?: number;
 }
 
-export function ParticipantList({users, teams, hideTimestamp}: DropdownListProps) {
+export function ParticipantList({
+  users,
+  teams,
+  hideTimestamp,
+  label,
+  totalUsers,
+}: DropdownListProps) {
   const {overlayProps, isOpen, triggerProps} = useOverlay({
     position: 'bottom-start',
     shouldCloseOnBlur: true,
@@ -31,15 +41,16 @@ export function ParticipantList({users, teams, hideTimestamp}: DropdownListProps
   const showHeaders = users.length > 0 && teams && teams.length > 0;
 
   return (
-    <Flex>
-      <Button variant="transparent" size="zero" {...triggerProps}>
+    <Flex align="center" gap="xs">
+      <Button aria-label={label} variant="transparent" size="zero" {...triggerProps}>
         <StyledAvatarList
           teams={teams}
           users={users}
+          totalUsers={totalUsers}
           avatarSize={24}
           maxVisibleAvatars={3}
           renderTooltip={user => {
-            const lastSeen = (user as AvatarUser).lastSeen;
+            const lastSeen = 'lastSeen' in user ? user.lastSeen : undefined;
             return (
               <Fragment>
                 {userDisplayName(user)}
@@ -54,6 +65,7 @@ export function ParticipantList({users, teams, hideTimestamp}: DropdownListProps
           }}
         />
       </Button>
+      {label}
       {isOpen && (
         <PositionWrapper zIndex={theme.zIndex.dropdown} {...overlayProps}>
           <StyledOverlay>
@@ -76,13 +88,13 @@ export function ParticipantList({users, teams, hideTimestamp}: DropdownListProps
                 <ListTitle>{t('Individuals (%s)', users.length)}</ListTitle>
               )}
               {users.map(user => {
-                const lastSeen = (user as AvatarUser).lastSeen;
+                const lastSeen = 'lastSeen' in user ? user.lastSeen : undefined;
                 return (
                   <UserRow key={user.id}>
                     <UserAvatar user={user} size={20} />
                     <NameWrapper>
                       <div>{user.name}</div>
-                      {user.email === user.name ? null : (
+                      {user.email && user.email !== user.name && (
                         <SmallText>{user.email}</SmallText>
                       )}
                       {!hideTimestamp && lastSeen && <LastSeen date={lastSeen} />}
@@ -90,6 +102,13 @@ export function ParticipantList({users, teams, hideTimestamp}: DropdownListProps
                   </UserRow>
                 );
               })}
+              {totalUsers !== undefined && totalUsers > users.length && (
+                <Container padding="md lg">
+                  <Text size="sm" variant="muted">
+                    {t('Showing %s of %s', users.length, totalUsers)}
+                  </Text>
+                </Container>
+              )}
             </ParticipantListWrapper>
           </StyledOverlay>
         </PositionWrapper>
@@ -130,7 +149,7 @@ const UserRow = styled('div')`
   align-items: center;
   padding: ${p => p.theme.space.md} ${p => p.theme.space.lg};
   gap: ${p => p.theme.space.md};
-  line-height: 1.2;
+  line-height: ${p => p.theme.font.lineHeight.default};
   font-size: ${p => p.theme.font.size.sm};
   min-height: 45px;
 `;

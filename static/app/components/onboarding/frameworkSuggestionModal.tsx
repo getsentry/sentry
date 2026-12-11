@@ -1,7 +1,7 @@
-import {Fragment, useCallback, useEffect, useMemo} from 'react';
+import {Fragment, useCallback, useEffect} from 'react';
 import {css} from '@emotion/react';
 import styled from '@emotion/styled';
-import debounce from 'lodash/debounce';
+import {useDebouncedCallback} from '@tanstack/react-pacer';
 import partition from 'lodash/partition';
 import sortBy from 'lodash/sortBy';
 import {PlatformIcon} from 'platformicons';
@@ -302,12 +302,11 @@ export function FrameworkSuggestionModal({
     [handleSkip, handleConfigure, selectedPlatform]
   );
 
-  const debouncedSubmit = useMemo(
-    () => debounce(handleSubmit, 2000, {leading: true, trailing: false}),
-    [handleSubmit]
-  );
-
-  useEffect(() => () => debouncedSubmit.cancel(), [debouncedSubmit]);
+  const debouncedSubmit = useDebouncedCallback(handleSubmit, {
+    wait: 2000,
+    leading: true,
+    trailing: false,
+  });
 
   const listEntries: PlatformIntegration[] = [
     ...topFrameworksOrdered,

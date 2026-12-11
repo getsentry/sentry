@@ -3,7 +3,7 @@ import {css} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconClose} from '@sentry/icons/close';
 import {IconProject} from '@sentry/icons/project';
-import debounce from 'lodash/debounce';
+import {useDebouncedCallback} from '@tanstack/react-pacer';
 import {PlatformIcon} from 'platformicons';
 import {useStore} from 'zustand';
 
@@ -155,9 +155,8 @@ export function PlatformPicker({
     };
   });
 
-  const debounceSearch = useRef(
-    // oxlint-disable-next-line react/refs
-    debounce(() => {
+  const debounceSearch = useDebouncedCallback(
+    () => {
       const {
         filter: currentFilter,
         platformList: currentPlatformList,
@@ -191,8 +190,9 @@ export function PlatformPicker({
       }
 
       setPlatform({...fullPlatformMatch, category: currentCategory});
-    }, DEFAULT_DEBOUNCE_DURATION)
-  ).current;
+    },
+    {wait: DEFAULT_DEBOUNCE_DURATION}
+  );
 
   return (
     <Fragment>
@@ -204,6 +204,7 @@ export function PlatformPicker({
       >
         <Container minWidth="0">
           <Tabs
+            aria-label={t('Platform category')}
             value={category}
             onChange={val => {
               trackAnalytics('growth.platformpicker_category', {

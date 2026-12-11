@@ -302,6 +302,7 @@ class OrganizationExamples:
                 "autoOpenPrs": False,
                 "defaultCodingAgent": "seer",
                 "defaultCodingAgentIntegrationId": None,
+                "seerInvestigationSlackChannelId": None,
                 "defaultAutomatedRunStoppingPoint": "code_changes",
                 "agenticTriageCohort": None,
                 "issueAlertsThreadFlag": True,
@@ -395,6 +396,7 @@ class OrganizationExamples:
                         "hasInsightsMCP": False,
                         "hasLogs": False,
                         "hasTraceMetrics": False,
+                        "hasAiConversations": False,
                         "platform": "node",
                         "platforms": [],
                         "latestRelease": None,
@@ -460,6 +462,7 @@ class OrganizationExamples:
                     "hasInsightsMCP": False,
                     "hasLogs": False,
                     "hasTraceMetrics": False,
+                    "hasAiConversations": False,
                     "latestRelease": None,
                 }
             ],
@@ -569,9 +572,7 @@ class OrganizationExamples:
                     "authenticators": [],
                     "canReset2fa": True,
                 },
-                "role": "member",
                 "orgRole": "member",
-                "roleName": "Member",
                 "pending": False,
                 "expired": False,
                 "flags": {

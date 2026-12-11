@@ -9,11 +9,11 @@ import {Container, Flex, Grid} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {Select} from '@sentry/scraps/select';
 import {Switch} from '@sentry/scraps/switch';
+import {Table} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t, tct} from 'sentry/locale';
 import {DataCategory} from 'sentry/types/core';
 import type {RequestMethod} from 'sentry/utils/api/apiQueryKey';
@@ -362,17 +362,15 @@ export function AllocationForm({
         </Container>
       </Container>
       <Container marginTop="xl">
-        <SimpleTable
+        <Table
           header={
-            <SimpleTable.HeaderRow>
-              <SimpleTable.HeaderCell>
-                {t('Allocation Pool Summary')}
-              </SimpleTable.HeaderCell>
-            </SimpleTable.HeaderRow>
+            <Table.HeaderRow>
+              <Table.HeaderCell>{t('Allocation Pool Summary')}</Table.HeaderCell>
+            </Table.HeaderRow>
           }
         >
-          <SimpleTable.Row>
-            <SimpleTable.RowCell direction="column" align="stretch">
+          <Table.Row>
+            <Table.RowCell direction="column" align="stretch">
               {showPrice ? (
                 <div>
                   <HalvedGrid>
@@ -470,9 +468,9 @@ export function AllocationForm({
                   </HalvedGrid>
                 </Fragment>
               )}
-            </SimpleTable.RowCell>
-          </SimpleTable.Row>
-        </SimpleTable>
+            </Table.RowCell>
+          </Table.Row>
+        </Table>
       </Container>
       <Footer>
         <Grid flow="column" align="center" gap="md">
@@ -527,7 +525,7 @@ export function AllocationForm({
 }
 
 const FancyInput = styled('input')`
-  line-height: 1.4;
+  line-height: ${p => p.theme.font.lineHeight.comfortable};
   font-size: ${p => p.theme.font.size.md};
   border-radius: ${p => p.theme.radius.md};
   border: 1px ${p => 'solid ' + p.theme.tokens.border.primary};
