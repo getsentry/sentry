@@ -541,22 +541,23 @@ class JavaScriptSdkLoaderTest(TestCase):
         assert "Set-Cookie" not in resp
         assert "Vary" not in resp, f"Found Vary header: {resp['Vary']}"
 
-    @mock.patch("sentry.loader.browsersdkversion.metrics")
+    @mock.patch("sentry.loader.browsersdkversion.logger")
     @mock.patch(
         "sentry.loader.browsersdkversion.load_bundle_manifest",
         return_value=_manifest(),
     )
     def test_noop_without_registry(
-        self, load_bundle_manifest: MagicMock, mock_metrics: MagicMock
+        self, load_bundle_manifest: MagicMock, mock_logger: MagicMock
     ) -> None:
         resp = self.client.get(self.path)
         assert resp.status_code == 200
         self.assertTemplateUsed(resp, "sentry/js-sdk-loader-noop.js.tmpl")
-        mock_metrics.incr.assert_any_call(
-            "js-sdk-loader.registry-miss", tags={"fallback": "none"}, skip_internal=False
+        mock_logger.error.assert_called_once_with(
+            "js-sdk-loader.registry-miss",
+            extra={"selected_version": "11.x", "fallback": "none"},
         )
 
-    @mock.patch("sentry.loader.browsersdkversion.metrics")
+    @mock.patch("sentry.loader.browsersdkversion.logger")
     @mock.patch(
         "sentry.loader.browsersdkversion.load_bundle_manifest",
         return_value=_manifest(),
@@ -566,14 +567,15 @@ class JavaScriptSdkLoaderTest(TestCase):
         JS_SDK_LOADER_DEFAULT_SDK_URL="https://browser.sentry-cdn.com/%s/bundle%s.min.js",
     )
     def test_configured_sdk_version_without_registry(
-        self, load_bundle_manifest: MagicMock, mock_metrics: MagicMock
+        self, load_bundle_manifest: MagicMock, mock_logger: MagicMock
     ) -> None:
         resp = self.client.get(self.path)
         assert resp.status_code == 200
         self.assertTemplateUsed(resp, "sentry/js-sdk-loader.js.tmpl")
         assert resp.context["jsSdkUrl"].startswith("https://browser.sentry-cdn.com/7.37.0/bundle")
-        mock_metrics.incr.assert_any_call(
-            "js-sdk-loader.registry-miss", tags={"fallback": "setting"}, skip_internal=False
+        mock_logger.error.assert_called_once_with(
+            "js-sdk-loader.registry-miss",
+            extra={"selected_version": "11.x", "fallback": "setting"},
         )
 
     @mock.patch("sentry.web.frontend.js_sdk_loader.metrics")

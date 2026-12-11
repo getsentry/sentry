@@ -8,7 +8,6 @@ from django.conf import settings
 from packaging.version import InvalidVersion, Version
 
 import sentry
-from sentry.utils import metrics
 
 if TYPE_CHECKING:
     from sentry.models.project import Project
@@ -92,10 +91,13 @@ def get_browser_sdk_version(project_key: "ProjectKey") -> Version | None:
 
     if version is None:
         version = get_configured_sdk_version()
-        metrics.incr(
+        # Every selectable major is in a correctly built manifest, so this means a broken build.
+        logger.error(
             "js-sdk-loader.registry-miss",
-            tags={"fallback": "setting" if version else "none"},
-            skip_internal=False,
+            extra={
+                "selected_version": selected_version,
+                "fallback": "setting" if version else "none",
+            },
         )
     return version
 
