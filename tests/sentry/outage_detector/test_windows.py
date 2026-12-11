@@ -230,3 +230,9 @@ def test_read_windows(client: Client) -> None:
         span_failures=2,
         real_failed_spans=2,
     )
+
+
+def test_read_windows_leaves_out_a_bucket_it_cant_read(client: Client) -> None:
+    write_bucket(client, bucket_key(30, "backend", "stripe", BUCKET), {"garbage": "1"})
+
+    assert read_windows(client, 30, "backend", ["stripe"], BUCKET, FAILURES) == {}

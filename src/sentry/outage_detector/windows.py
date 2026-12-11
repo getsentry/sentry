@@ -173,8 +173,8 @@ def read_windows(
     pipeline = client.pipeline(transaction=False)
     for dependency in names:
         pipeline.hgetall(bucket_key(window_seconds, client_class, dependency, bucket))
-    return {
-        dependency: window_from_fields(dependency, bucket, fields, failure_outcomes)
+    windows = (
+        window_from_fields(dependency, bucket, fields, failure_outcomes)
         for dependency, fields in zip(names, pipeline.execute())
-        if fields
-    }
+    )
+    return {window.dependency: window for window in windows if window.orgs}
