@@ -210,29 +210,22 @@ export function useChartZoom({
   const location = useLocation();
   const navigate = useNavigate();
 
-  // Memoized charts can hold on to an old onDataZoom, which must not write a stale query.
-  const locationRef = useRef(location);
-  useEffect(() => {
-    locationRef.current = location;
-  }, [location]);
-
   const commitZoomPeriod = useCallback(
     (formattedPeriod: FormattedPeriod) => {
-      const currentLocation = locationRef.current;
       if (usePageDate) {
         const newQuery = {
-          ...currentLocation.query,
+          ...location.query,
           start: formattedPeriod.start,
           end: formattedPeriod.end,
           statsPeriod: formattedPeriod.period ?? undefined,
         };
 
-        navigateIfQueryChanged(navigate, currentLocation, {query: newQuery});
+        navigateIfQueryChanged(navigate, location, {query: newQuery});
       } else {
-        updateDateTime(formattedPeriod, currentLocation, navigate, {save: saveOnZoom});
+        updateDateTime(formattedPeriod, location, navigate, {save: saveOnZoom});
       }
     },
-    [navigate, saveOnZoom, usePageDate]
+    [location, navigate, saveOnZoom, usePageDate]
   );
 
   const setPeriod = useCallback(

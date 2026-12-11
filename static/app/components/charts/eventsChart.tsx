@@ -69,8 +69,10 @@ type ChartProps = {
   stacked: boolean;
   timeseriesData: Series[];
   yAxis: string;
-  zoomRenderProps: ReturnType<typeof useChartZoom> &
-    Pick<BaseChartProps, 'end' | 'period' | 'showTimeInTooltip' | 'start' | 'utc'>;
+  zoomRenderProps: Pick<
+    BaseChartProps,
+    'end' | 'period' | 'showTimeInTooltip' | 'start' | 'utc'
+  >;
   additionalSeries?: LineSeriesOption[];
   chartComponent?: ChartComponent;
   chartOptions?: Omit<EChartsOption, 'xAxis' | 'yAxis'> & {
@@ -104,6 +106,7 @@ type ChartProps = {
   timeframe?: {end: number; start: number};
   timeseriesResultsTypes?: Record<string, AggregationOutputType>;
   topEvents?: number;
+  usePageZoom?: boolean;
 };
 
 function Chart({
@@ -132,8 +135,13 @@ function Chart({
   forceChartType,
   disableableSeries = [],
   droppedData,
+  usePageZoom,
   ...props
 }: ChartProps) {
+  const handlePageDateZoom = useReleasePageDateZoom();
+  const chartZoomProps = useChartZoom({
+    onZoom: usePageZoom ? handlePageDateZoom : undefined,
+  });
   const theme = useResolvedTheme();
   const [seriesSelection, setSeriesSelection] = useState<Record<string, boolean>>({});
   const chartRef = useRef<ReactEchartsRef>(null);
@@ -286,6 +294,7 @@ function Chart({
   return (
     <ChartComponent
       {...props}
+      {...chartZoomProps}
       {...zoomRenderProps}
       {...chartOptions}
       ref={chartRef}
@@ -520,12 +529,7 @@ export function EventsChart(props: EventsChartProps) {
     enabled: !disableReleases,
   });
 
-  const handlePageDateZoom = useReleasePageDateZoom();
-  const chartZoomProps = useChartZoom({
-    onZoom: usePageZoom ? handlePageDateZoom : undefined,
-  });
   const zoomRenderProps = {
-    ...chartZoomProps,
     period,
     start: start ? getUtcToLocalDateObject(start) : undefined,
     end: end ? getUtcToLocalDateObject(end) : undefined,
@@ -617,6 +621,7 @@ export function EventsChart(props: EventsChartProps) {
               topEvents={topEvents}
               fromDiscover={fromDiscover}
               timeseriesResultsTypes={timeseriesResultsTypes}
+              usePageZoom={usePageZoom}
             />
           </TransitionChart>
         );
