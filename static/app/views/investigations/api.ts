@@ -2,6 +2,7 @@ import {
   queryOptions,
   useMutation,
   useQueryClient,
+  type QueryClient,
   type UseMutationOptions,
 } from '@tanstack/react-query';
 import {z} from 'zod';
@@ -64,6 +65,31 @@ export function getInvestigationDetailQueryOptions(
       path: {organizationIdOrSlug: organizationSlug, notebookId: investigationId},
       staleTime: 30_000,
     }
+  );
+}
+
+/** Updates the investigation in the detail cache and in every cached list page. */
+export function updateInvestigationCache(
+  queryClient: QueryClient,
+  organizationSlug: string,
+  investigationId: string,
+  update: <T extends InvestigationListItem>(current: T) => T
+) {
+  queryClient.setQueryData(
+    getInvestigationDetailQueryOptions(organizationSlug, investigationId).queryKey,
+    previous => previous && {...previous, json: update(previous.json)}
+  );
+  queryClient.setQueriesData(
+    apiOptions.queryFilter('/organizations/$organizationIdOrSlug/notebooks/', {
+      path: {organizationIdOrSlug: organizationSlug},
+    }),
+    (previous: ApiResponse<InvestigationListItem[]> | undefined) =>
+      previous && {
+        ...previous,
+        json: previous.json.map(item =>
+          item.id === investigationId ? update(item) : item
+        ),
+      }
   );
 }
 
@@ -427,57 +453,50 @@ export function useStartManualInvestigationMutation(
   );
 }
 
+type RenameVariables = {
+  investigation: Pick<InvestigationListItem, 'id' | 'version'>;
+  title: string;
+};
+
 export function useRenameInvestigationMutation(
   organizationSlug: string,
-  investigationId: string,
-  options?: MutationOptions<InvestigationDetail, string>
+  options?: MutationOptions<InvestigationDetail, RenameVariables>
 ) {
   const queryClient = useQueryClient();
-  const detailOptions = getInvestigationDetailQueryOptions(
-    organizationSlug,
-    investigationId
-  );
 
   return useMutation({
     ...options,
-    scope: {id: `rename-investigation-${investigationId}`},
-    mutationFn: title => {
-      const current = queryClient.getQueryData(detailOptions.queryKey)?.json;
-      if (!current) {
-        throw new Error('Investigation detail is not cached.');
-      }
-
-      return fetchMutation<InvestigationDetail>({
+    mutationFn: ({investigation, title}) =>
+      fetchMutation<InvestigationDetail>({
         url: getApiUrl('/organizations/$organizationIdOrSlug/notebooks/$notebookId/', {
-          path: {organizationIdOrSlug: organizationSlug, notebookId: investigationId},
+          path: {organizationIdOrSlug: organizationSlug, notebookId: investigation.id},
         }),
         method: 'PUT',
-        data: {title, notebookVersion: current.version},
-      });
-    },
-    onSuccess: async (updated, savedTitle, onMutateResult, context) => {
-      queryClient.setQueryData(detailOptions.queryKey, current => {
-        if (!current) {
-          return current;
-        }
-
-        return {
+        data: {
+          title,
+          // The page may have saved other changes since the modal opened.
+          notebookVersion: Math.max(
+            investigation.version,
+            queryClient.getQueryData(
+              getInvestigationDetailQueryOptions(organizationSlug, investigation.id)
+                .queryKey
+            )?.json.version ?? 0
+          ),
+        },
+      }),
+    onSuccess: async (updated, variables, onMutateResult, context) => {
+      // Only the title and version change, so newer block state stays put.
+      updateInvestigationCache(
+        queryClient,
+        organizationSlug,
+        variables.investigation.id,
+        current => ({
           ...current,
-          json: {
-            ...updated,
-            // Preserve newer optimistic block state while the rename was in flight.
-            blocks: current.json.blocks,
-            blockCount: current.json.blockCount,
-            version: Math.max(current.json.version, updated.version),
-            // Keep a newer optimistic title while this save was in flight.
-            title: current.json.title === savedTitle ? updated.title : current.json.title,
-          },
-        };
-      });
-      await queryClient.invalidateQueries({
-        queryKey: investigationListQueryOptions({organizationSlug}).queryKey,
-      });
-      await options?.onSuccess?.(updated, savedTitle, onMutateResult, context);
+          title: updated.title,
+          version: Math.max(current.version, updated.version),
+        })
+      );
+      await options?.onSuccess?.(updated, variables, onMutateResult, context);
     },
   });
 }

@@ -456,9 +456,12 @@ describe('Inbox', () => {
       screen.getByRole('link', {name: /OperationalError: could not connect to server/})
     );
 
-    expect(await screen.findByRole('textbox', {name: 'Investigation title'})).toHaveValue(
-      'OperationalError: could not connect to server'
-    );
+    expect(
+      await screen.findByRole('heading', {
+        level: 2,
+        name: 'OperationalError: could not connect to server',
+      })
+    ).toBeInTheDocument();
     expect(screen.getByRole('checkbox', issueCheckbox)).toBeChecked();
 
     router.navigate(-1);
