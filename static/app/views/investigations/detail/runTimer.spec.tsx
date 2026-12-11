@@ -30,6 +30,7 @@ function useShownRunTime({orchestration}: {orchestration: InvestigationOrchestra
   const seconds = useInvestigationRun({
     investigation: agenticInvestigation,
     orchestration,
+    orchestrationPending: false,
     workflowStatus: undefined,
   })?.seconds;
   return typeof seconds === 'number' ? formatElapsedDuration(seconds * 1000) : null;
@@ -43,6 +44,7 @@ function useWorkflowSeconds({investigation}: {investigation: InvestigationDetail
   return useInvestigationRun({
     investigation,
     orchestration: undefined,
+    orchestrationPending: false,
     workflowStatus: undefined,
   })?.seconds;
 }
@@ -65,6 +67,7 @@ describe('useInvestigationRun', () => {
       useInvestigationRun({
         investigation: InvestigationDetailFixture(),
         orchestration: undefined,
+        orchestrationPending: false,
         workflowStatus: undefined,
       })
     );
@@ -78,6 +81,7 @@ describe('useInvestigationRun', () => {
           workflowReport: workflowReport({activeSeconds: 72, clockRunning: false}),
         }),
         orchestration: InvestigationOrchestrationFixture(timing),
+        orchestrationPending: false,
         workflowStatus: {statusLabel: 'Complete', variant: 'complete'},
       })
     );
@@ -94,6 +98,7 @@ describe('useInvestigationRun', () => {
       useInvestigationRun({
         investigation: agenticInvestigation,
         orchestration,
+        orchestrationPending: false,
         workflowStatus: undefined,
       })
     );
@@ -101,15 +106,28 @@ describe('useInvestigationRun', () => {
     expect(result.current?.isLoading).toBe(false);
   });
 
-  it('loads until the orchestration arrives', () => {
+  it('loads while the orchestration request is pending', () => {
     const {result} = renderHook(() =>
       useInvestigationRun({
         investigation: agenticInvestigation,
         orchestration: undefined,
+        orchestrationPending: true,
         workflowStatus: undefined,
       })
     );
     expect(result.current).toEqual({status: null, seconds: null, isLoading: true});
+  });
+
+  it('stops loading once the orchestration request settles without data', () => {
+    const {result} = renderHook(() =>
+      useInvestigationRun({
+        investigation: agenticInvestigation,
+        orchestration: undefined,
+        orchestrationPending: false,
+        workflowStatus: undefined,
+      })
+    );
+    expect(result.current).toEqual({status: null, seconds: null, isLoading: false});
   });
 
   describe('with an orchestration', () => {
