@@ -261,6 +261,37 @@ class BitbucketRepositoryProviderTest(TestCase):
         assert self.repo.name == "renamed"
         assert self.repo.config == {"name": "sentryuser/newsdiffs", "webhook_id": "hook-uuid"}
 
+    def _use_forge(self) -> None:
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            self.integration.update(
+                metadata={
+                    "forge": {
+                        "api_base_url": "https://api.atlassian.com/ex/bitbucket/cloud-id",
+                        "system_token": "system-token",
+                    }
+                }
+            )
+
+    @responses.activate
+    def test_on_create_repository_skips_hook_for_forge(self) -> None:
+        self._use_forge()
+
+        self.provider.on_create_repository(
+            serialize_repository(self.repo), serialize_rpc_organization(self.organization)
+        )
+
+        assert len(responses.calls) == 0
+        self.repo.refresh_from_db()
+        assert "webhook_id" not in self.repo.config
+
+    @responses.activate
+    def test_on_delete_repository_skips_hook_for_forge(self) -> None:
+        self._use_forge()
+
+        self.provider.on_delete_repository(self.repo)
+
+        assert len(responses.calls) == 0
+
     @responses.activate
     def test_build_repository_config(self) -> None:
         full_repo_name = "laurynsentry/helloworld"

@@ -291,7 +291,11 @@ class BitbucketIntegration(RepositoryIntegration[BitbucketApiClient], BitbucketI
 
         client = self.get_client()
         try:
-            client.get_hooks(repo.config["name"])
+            if self.model.metadata.get("forge") is not None:
+                # The Forge token can't read webhooks.
+                client.get_repo(repo.config["name"])
+            else:
+                client.get_hooks(repo.config["name"])
         except ApiError:
             return False
         return True
