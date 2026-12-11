@@ -1,4 +1,4 @@
-import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
+import {act, render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
 import type {AuthOrganization} from 'sentry/views/authV2/authLogin/hooks/useAuthOrganization';
 
@@ -82,6 +82,27 @@ describe('OrganizationAuth', () => {
     await userEvent.click(screen.getByRole('button', {name: 'Request to join'}));
     await userEvent.type(screen.getByRole('textbox', {name: 'Email'}), ' {Enter}');
 
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['Enter', '{Enter}'],
+    ['Space', ' '],
+  ])('leaves %s to a focused button', async (_name, key) => {
+    render(
+      <OrganizationAuth authOrganization={authOrganization} submitSsoWithKeyboard />
+    );
+
+    const onSubmit = jest.fn((event: SubmitEvent) => event.preventDefault());
+    screen
+      .getByRole('button', {name: 'SSO'})
+      .closest('form')!
+      .addEventListener('submit', onSubmit);
+
+    act(() => screen.getByRole('button', {name: 'Request to join'}).focus());
+    await userEvent.keyboard(key);
+
+    expect(screen.getByRole('textbox', {name: 'Email'})).toBeInTheDocument();
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
