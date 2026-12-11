@@ -134,6 +134,72 @@ type AddOns = Partial<Record<AddOnCategory, AddOn>>;
 
 type RetentionSettings = {downsampled: number | null; standard: number | null};
 
+/**
+ * A billing platform package's line item. Only present for billing platform plans.
+ */
+export type PlanLineItem = {
+  /**
+   * The data category the line item bills, or null for line items without one
+   * (Seer credits, shared pools)
+   */
+  category: DataCategory | null;
+  /**
+   * The package's reserved amount in display units (cents for pools); null for
+   * pool members
+   */
+  defaultReserved: number | null;
+  /**
+   * Whether the line item has a pay-as-you-go rate
+   */
+  hasPayg: boolean;
+  /**
+   * Whether usage draws from a ledger of credits (e.g. Seer credits) rather
+   * than the pay-as-you-go budget
+   */
+  isCreditOnly: boolean;
+  /**
+   * Whether this is a shared pool, whose reserved amount is a monthly budget
+   * in cents
+   */
+  isPool: boolean;
+  name: string;
+  plural: string;
+  /**
+   * The pool a member of a shared pool belongs to. Members are reserved and
+   * priced through their pool and take a reserved cost-per-event.
+   */
+  poolUid: string | null;
+  uid: string;
+  /**
+   * Display unit of the reserved amount (e.g. "gigabytes"), or null for counts
+   */
+  unitName: string | null;
+};
+
+/**
+ * A line item's values on a billing platform contract.
+ */
+export type ContractLineItem = {
+  /**
+   * Annual price in cents
+   */
+  customPrice: number | null;
+  /**
+   * Pay-as-you-go cost-per-event in 0.000001 cents
+   */
+  paygCpe: number | null;
+  /**
+   * Display units, or cents for pools; null for pool members
+   */
+  reserved: number | null;
+  /**
+   * Reserved cost-per-event in 0.000001 cents, for pool members
+   */
+  reservedCpe: number | null;
+  softCapType: 'ON_DEMAND' | 'TRUE_FORWARD' | null;
+  uid: string;
+};
+
 export type Plan = {
   addOnCategories: Partial<Record<AddOnCategory, AddOnCategoryInfo>>;
   allowOnDemand: boolean;
@@ -171,6 +237,10 @@ export type Plan = {
       {plural: string; singular: string; unitType?: 'microCents'}
     >
   >;
+  /**
+   * The package's line items, in display order. Only on billing platform plans.
+   */
+  lineItems?: PlanLineItem[];
 };
 
 type PendingChanges = {
@@ -360,6 +430,10 @@ export type Subscription = {
   /** Admin-only marker; unavailable until the backend supports it. */
   isTest?: boolean;
   isTrialStarted?: boolean;
+  /**
+   * The contract's line items. Only for billing platform orgs, with billing access.
+   */
+  lineItems?: ContractLineItem[];
   msaUpdatedForDataConsent?: boolean;
   onDemandBudgets?: SubscriptionOnDemandBudgets;
   onDemandInvoicedManual?: boolean | null;

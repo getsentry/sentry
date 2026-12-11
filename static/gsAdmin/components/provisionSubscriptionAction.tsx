@@ -16,12 +16,22 @@ import {fetchMutation} from 'sentry/utils/queryClient';
 import {toTitleCase} from 'sentry/utils/string/toTitleCase';
 import {upperFirst} from 'sentry/utils/string/upperFirst';
 
-import {prettyDate} from 'admin/utils';
+import {ProvisionSubscriptionPlatformModal} from 'admin/components/provisionSubscriptionPlatformModal';
 import {
-  CPE_MULTIPLIER_TO_CENTS,
-  MONTHLY,
-  RESERVED_BUDGET_QUOTA,
-} from 'getsentry/constants';
+  CPE_DECIMAL_PRECISION,
+  findExistingPlanId,
+  FormFieldWrapper,
+  getOnDemandInvoicedManual,
+  getProvisionablePlans,
+  SelectFieldWrapper,
+  SOFT_CAP_TYPE_OPTIONS,
+  toAnnualDollars,
+  toCents,
+  toCpeCents,
+  toDollars,
+} from 'admin/components/provisionSubscriptionUtils';
+import {prettyDate} from 'admin/utils';
+import {RESERVED_BUDGET_QUOTA} from 'getsentry/constants';
 import {
   ReservedBudgetCategoryType,
   type BillingConfig,
@@ -29,23 +39,12 @@ import {
   type ReservedBudgetMetricHistory,
   type Subscription,
 } from 'getsentry/types';
-import {displayBudgetName, hasPerformance} from 'getsentry/utils/billing';
+import {displayBudgetName} from 'getsentry/utils/billing';
 import {
   getCategoryInfoFromPlural,
   getPlanCategoryName,
   isByteCategory,
 } from 'getsentry/utils/dataCategory';
-
-const CPE_DECIMAL_PRECISION = 8;
-
-/**
- * The plan id without its billing interval, so the monthly and annual variants
- * of a plan match: the package uid for billing platform plans (`<uuid>-12`),
- * the base plan for legacy plans (`am3_business_ent_auf`).
- */
-function getIntervalAgnosticPlanId(planId: string): string {
-  return planId.replace(/(-\d+|_auf|_ac)$/, '');
-}
 
 type Props = {
   billingConfig: BillingConfig | null;
@@ -63,117 +62,6 @@ type ModalState = {
   errorMessage: string | null;
   provisionablePlans: Record<string, Plan>;
 };
-
-/**
- * Convert cents to dollars
- * @param cents - cents to convert
- * @returns dollars
- */
-function toDollars(cents: number | null | undefined, decimals = 0) {
-  if (typeof cents !== 'number') {
-    return cents;
-  }
-  return parseFloat((cents / 100).toFixed(decimals));
-}
-
-/**
- * Convert cents to annual dollars
- * @param cents - cents to convert
- * @param billingInterval - billing interval
- * @returns annual dollars
- */
-function toAnnualDollars(
-  cents: number | null | undefined,
-  billingInterval: string | null | undefined
-) {
-  if (typeof cents !== 'number') {
-    return cents;
-  }
-  if (billingInterval === 'monthly') {
-    return toDollars(cents * 12);
-  }
-  return toDollars(cents);
-}
-
-/**
- * Convert dollars to 0.000001 cents
- * @param dollars - dollars to convert
- * @returns dollars in units of 0.000001 cents
- */
-function toCpeCents(dollars: number | null | undefined) {
-  if (typeof dollars !== 'number') {
-    return dollars;
-  }
-  return parseInt(((dollars * 100) / CPE_MULTIPLIER_TO_CENTS).toFixed(0), 10);
-}
-
-function toCents(dollars: number | null | undefined) {
-  if (typeof dollars !== 'number') {
-    return dollars;
-  }
-  return parseFloat((dollars * 100).toFixed(0));
-}
-
-/**
- * Minimal field wrapper that replicates the deprecated FormField's DOM structure.
- * Renders: label[htmlFor] -> input[id] association for accessibility.
- */
-function FormFieldWrapper({
-  label,
-  name,
-  help,
-  children,
-}: {
-  children: React.ReactNode;
-  label: string;
-  name: string;
-  help?: string;
-}) {
-  return (
-    <div className="control-group">
-      <div className="controls">
-        <label htmlFor={`id-${name}`} className="control-label">
-          {label}
-        </label>
-        {children}
-        {help ? <p className="help-block">{help}</p> : null}
-      </div>
-    </div>
-  );
-}
-
-/**
- * Select field wrapper - does NOT use htmlFor since react-select has its own
- * labeling via aria-label on the internal input.
- */
-function SelectFieldWrapper({
-  label,
-  name,
-  help,
-  children,
-}: {
-  children: React.ReactNode;
-  label: string;
-  name: string;
-  help?: string;
-}) {
-  return (
-    <div className="control-group">
-      <div className="controls">
-        <label htmlFor={`id-${name}`} className="control-label">
-          {label}
-        </label>
-        {children}
-        {help ? <p className="help-block">{help}</p> : null}
-      </div>
-    </div>
-  );
-}
-
-const SOFT_CAP_TYPE_OPTIONS = [
-  {value: 'ON_DEMAND', label: 'On Demand'},
-  {value: 'TRUE_FORWARD', label: 'True Forward'},
-];
 
 /**
  * The modal keeps every field in one state object, so without memo each change
@@ -215,25 +103,8 @@ function getInitialData(
   subscription: Subscription,
   billingConfig: BillingConfig | null
 ): Pick<ModalState, 'data' | 'provisionablePlans'> {
-  const provisionablePlans = billingConfig
-    ? billingConfig.planList.reduce<Record<string, Plan>>((acc, plan) => {
-        if (
-          plan.isEnterprise &&
-          // Legacy errors-only enterprise plans (e1, mm2) can no longer be
-          // provisioned.
-          hasPerformance(plan) &&
-          plan.billingInterval === MONTHLY
-        ) {
-          acc[plan.id] = plan;
-        }
-        return acc;
-      }, {})
-    : {};
-
-  const existingPlanId = Object.keys(provisionablePlans).find(
-    planId =>
-      getIntervalAgnosticPlanId(planId) === getIntervalAgnosticPlanId(subscription.plan)
-  );
+  const provisionablePlans = getProvisionablePlans(billingConfig);
+  const existingPlanId = findExistingPlanId(provisionablePlans, subscription);
   const existingPlanIsEnterprise = existingPlanId !== undefined;
 
   const reservedBudgets = subscription.reservedBudgets;
@@ -273,11 +144,7 @@ function getInitialData(
         billingInterval: subscription.billingInterval,
         retainOnDemandBudget: false,
         type: subscription.type,
-        onDemandInvoicedManual: subscription.onDemandInvoicedManual
-          ? subscription.onDemandBudgets?.budgetMode.toString().toUpperCase()
-          : subscription.onDemandInvoicedManual === null
-            ? null
-            : 'DISABLE',
+        onDemandInvoicedManual: getOnDemandInvoicedManual(subscription),
         managed: subscription.isManaged,
         customPricePcss: toAnnualDollars(
           subscription.customPricePcss,
@@ -396,11 +263,7 @@ function ProvisionSubscriptionModal({
       // don't show the toggle if there is no ondemand type
       return true;
     }
-    const original = subscription.onDemandInvoicedManual
-      ? subscription.onDemandBudgets?.budgetMode.toString().toUpperCase()
-      : subscription.onDemandInvoicedManual === null
-        ? null
-        : 'DISABLE';
+    const original = getOnDemandInvoicedManual(subscription);
     return (
       state.data.onDemandInvoicedManual !== original ||
       state.data.onDemandInvoicedManual === 'DISABLE'
@@ -1196,5 +1059,24 @@ const DollarsAndCentsContainer = styled('div')`
 
 type Options = Pick<Props, 'orgId' | 'subscription' | 'onSuccess' | 'billingConfig'>;
 
+/**
+ * Billing platform orgs provision through the package's line items, once the
+ * billing config carries them.
+ */
+function usesLineItems({subscription, billingConfig}: Options) {
+  return (
+    subscription.hasMigratedToBillingPlatform &&
+    Boolean(billingConfig?.planList.some(plan => plan.lineItems))
+  );
+}
+
 export const triggerProvisionSubscription = (opts: Options) =>
-  openModal(deps => <ProvisionSubscriptionModal {...deps} {...opts} />, {modalCss});
+  openModal(
+    deps =>
+      usesLineItems(opts) ? (
+        <ProvisionSubscriptionPlatformModal {...deps} {...opts} />
+      ) : (
+        <ProvisionSubscriptionModal {...deps} {...opts} />
+      ),
+    {modalCss}
+  );
