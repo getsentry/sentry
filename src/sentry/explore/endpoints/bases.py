@@ -3,6 +3,7 @@ from rest_framework.request import Request
 from rest_framework.views import APIView
 
 from sentry.api.bases.organization import OrganizationPermission
+from sentry.auth.access import ServiceAccountAccess
 from sentry.auth.principal import is_acting_user, is_owned_by_acting_user
 from sentry.explore.models import ExploreSavedQuery, ExploreSavedQueryProject
 from sentry.models.organization import Organization
@@ -37,6 +38,13 @@ class ExploreSavedQueryPermission(OrganizationPermission):
                 return request.access.has_projects_access(obj.projects.all())
 
             # 2. Saved Query covers all projects or all my projects
+
+            # A service account limited to some projects can't reach a query over all of them.
+            if (
+                isinstance(request.access, ServiceAccountAccess)
+                and not request.access.has_all_projects
+            ):
+                return False
 
             # allow when Open Membership
             if obj.organization.flags.allow_joinleave:
@@ -81,8 +89,12 @@ def filter_to_accessible_explore_queries(
     """
     access = request.access
 
-    # Open Membership and Managers/Owners can see every saved query in the org.
-    if access.has_global_access or access.has_scope("org:write"):
+    # Open Membership and Managers/Owners can see every saved query in the org, except a
+    # service account limited to some projects, which sees only queries over those.
+    limited_service_account = (
+        isinstance(access, ServiceAccountAccess) and not access.has_all_projects
+    )
+    if not limited_service_account and (access.has_global_access or access.has_scope("org:write")):
         return queryset
 
     accessible_project_ids = access.accessible_project_ids
