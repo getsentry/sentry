@@ -275,6 +275,16 @@ class OrganizationSerializerTest(TestCase):
 
         assert result["experiments"] == {}
 
+    def test_is_test(self) -> None:
+        user = self.create_user()
+        organization = self.create_organization(owner=user, is_test=True)
+        acc = access.from_user(user, organization)
+
+        serializer = OrganizationSerializer()
+        result = _serialize_organization(organization, user, serializer, acc)
+
+        assert result["isTest"] is True
+
     def test_experiments_field_populated_from_entity_handler(self) -> None:
         user = self.create_user()
         organization = self.create_organization(owner=user)
