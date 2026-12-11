@@ -31,6 +31,12 @@ const schema = z.object({
     ),
 });
 
+function getRenameErrorMessage(error: unknown) {
+  return error instanceof RequestError && error.status === 409
+    ? t('This investigation changed since you opened it. Refresh and try again.')
+    : t('Unable to rename investigation.');
+}
+
 export function useOpenRenameInvestigationModal() {
   const {openModal} = useModal();
   const organization = useOrganization();
@@ -75,23 +81,15 @@ function RenameInvestigationModal({
         return;
       }
 
-      try {
-        await onRename(title);
-      } catch (error) {
-        setFieldErrors(formApi, {
-          title: {
-            message:
-              error instanceof RequestError && error.status === 409
-                ? t(
-                    'This investigation changed since you opened it. Refresh and try again.'
-                  )
-                : t('Unable to rename investigation.'),
-          },
-        });
-        return;
-      }
-      toast.success(t('Investigation renamed.'));
-      closeModal();
+      await onRename(title).then(
+        () => {
+          toast.success(t('Investigation renamed.'));
+          closeModal();
+        },
+        error => {
+          setFieldErrors(formApi, {title: {message: getRenameErrorMessage(error)}});
+        }
+      );
     },
   });
 
