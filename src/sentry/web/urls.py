@@ -357,7 +357,7 @@ urlpatterns += [
                 ),
                 re_path(
                     r"^confirm-email/(?P<user_id>[^/]+)/(?P<hash>[0-9a-zA-Z]+)/$",
-                    accounts.confirm_email,
+                    generic_react_page_view,
                     name="sentry-account-confirm-email",
                 ),
                 re_path(
