@@ -8,7 +8,6 @@ export const AuthLayoutContext = createContext<
   ((topPadding: AuthLayoutOptions['topPadding']) => void) | null
 >(null);
 
-/** @tmpUnused */
 export function useAuthLayout({topPadding}: AuthLayoutOptions) {
   const setTopPadding = useContext(AuthLayoutContext);
 

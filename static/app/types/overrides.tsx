@@ -158,6 +158,7 @@ type SignupFormProps = {
   authConfig: AuthConfig;
   onComplete: (result: SignupResult) => void;
   secondaryAction: React.ReactNode;
+  returnTo?: string;
 };
 
 type DashboardLimitProviderProps = {

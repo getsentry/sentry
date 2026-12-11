@@ -12,7 +12,7 @@ import {getRequestErrorUserMessage} from 'sentry/utils/requestError/getRequestEr
 import {AccountBadge} from 'sentry/views/authV2/components/accountBadge';
 import {ApplicationSummary} from 'sentry/views/authV2/oauth/applicationSummary';
 import {ConsentActions} from 'sentry/views/authV2/oauth/consentActions';
-import {OAuthAuthentication} from 'sentry/views/authV2/oauth/oauthAuthentication';
+import {OAuthAccountFlow} from 'sentry/views/authV2/oauth/oauthAccountFlow';
 import {OAuthFlowTransition} from 'sentry/views/authV2/oauth/oauthFlowTransition';
 import {OAuthLayout} from 'sentry/views/authV2/oauth/oauthLayout';
 import {OrganizationConsentCard} from 'sentry/views/authV2/oauth/organizationConsentCard';
@@ -95,17 +95,12 @@ export default function OAuthDevice() {
             </Alert>
           )}
           {state.status === 'authentication' && (
-            <Stack gap="lg">
-              <Text as="p" size="sm" variant="muted" align="left">
-                {t('Sign in to authorize this application…')}
-              </Text>
-              <OAuthAuthentication
-                authConfig={state.authConfig}
-                isPreparingConsent={state.isPreparingConsent}
-                onAuthenticated={actions.onAuthenticated}
-                returnTo={state.returnTo}
-              />
-            </Stack>
+            <OAuthAccountFlow
+              authConfig={state.authConfig}
+              isPreparingConsent={state.isPreparingConsent}
+              onAuthenticated={actions.onAuthenticated}
+              returnTo={state.returnTo}
+            />
           )}
           {state.status === 'consent' && (
             <form

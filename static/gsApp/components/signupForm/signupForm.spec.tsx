@@ -273,6 +273,45 @@ it('shows the reCAPTCHA load error and lets the user retry the challenge', async
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 });
 
+it.each([
+  '/oauth/device/?user_code=ABCD-EFGH',
+  '/oauth/authorize/?client_id=example&response_type=code&state=original-state',
+])('passes %s to signup as the post-verification destination', async returnTo => {
+  ConfigStore.set('signupLocalities', ['de']);
+  ConfigStore.set('localities', [{name: 'de', url: 'https://de.example.com'}]);
+  jest
+    .spyOn(recaptcha, 'loadRecaptcha')
+    .mockResolvedValue({
+      execute: () => Promise.resolve('v3-token'),
+      ready: callback => callback(),
+      render: () => 42,
+    });
+  const onComplete = jest.fn();
+  const result = {pendingVerification: true, verifyUrl: '/auth/signup/verify-email/'};
+  const signup = MockApiClient.addMockResponse({
+    url: '/signup/',
+    method: 'POST',
+    body: result,
+  });
+
+  render(
+    <SignupForm
+      onComplete={onComplete}
+      returnTo={returnTo}
+      signupCaptcha={signupCaptcha}
+    />
+  );
+  await fillSignup();
+  await selectDataResidency('European Union (EU)');
+  await userEvent.click(screen.getByRole('button', {name: 'Create account'}));
+
+  await waitFor(() => expect(onComplete).toHaveBeenCalledWith(result));
+  expect(signup).toHaveBeenCalledWith(
+    '/signup/',
+    expect.objectContaining({query: {next: returnTo}})
+  );
+});
+
 it('prepares v3 when the form opens and gets a fresh token at submission', async () => {
   ConfigStore.set('signupLocalities', ['de']);
   ConfigStore.set('localities', [

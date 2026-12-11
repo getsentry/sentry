@@ -34,10 +34,11 @@ type Props = {
   onComplete: (result: SignupResult) => void;
   signupCaptcha: SignupCaptcha;
   initialCaptchaChallenge?: boolean;
+  returnTo?: string;
   secondaryAction?: ReactNode;
 };
 
-async function submitSignup(value: SignupValues) {
+async function submitSignup(value: SignupValues, returnTo?: string) {
   const {captchaProof} = value;
   if (!captchaProof?.token) {
     return;
@@ -52,6 +53,7 @@ async function submitSignup(value: SignupValues) {
   return fetchMutation<SignupResult>({
     method: 'POST',
     url: getApiUrl('/signup/'),
+    options: returnTo ? {query: {next: returnTo}} : undefined,
     data: {
       ...signupData,
       ...captchaData,
@@ -63,6 +65,7 @@ async function submitSignup(value: SignupValues) {
 
 export function SignupForm({
   onComplete,
+  returnTo,
   signupCaptcha,
   initialCaptchaChallenge,
   secondaryAction,
@@ -87,7 +90,7 @@ export function SignupForm({
     onSubmit: async ({value, formApi}) => {
       setErrorMessage(null);
       try {
-        const result = await submitSignup(value);
+        const result = await submitSignup(value, returnTo);
 
         if (result) {
           // The server consumed the v2 answer, so signing up with a different email needs a new challenge.

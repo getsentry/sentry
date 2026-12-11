@@ -1,4 +1,4 @@
-import {useCallback, useState} from 'react';
+import {useCallback, useState, type ReactNode} from 'react';
 import {css} from '@emotion/react';
 
 import {Alert} from '@sentry/scraps/alert';
@@ -36,11 +36,13 @@ interface OAuthAuthenticationProps {
   authConfig: AuthConfig;
   onAuthenticated: (result: AuthenticatedResult, config: AuthConfig) => void;
   returnTo: string;
+  footer?: (signupLink: ReactNode) => ReactNode;
   isPreparingConsent?: boolean;
 }
 
 export function OAuthAuthentication({
   authConfig,
+  footer,
   isPreparingConsent = false,
   onAuthenticated,
   returnTo,
@@ -58,6 +60,11 @@ export function OAuthAuthentication({
   const organization = organizationQuery.data;
   const requiresSso = organization?.ssoRequired && !organization.authenticated;
   const signupHref = getSignupHref(authConfig, returnTo);
+  const signupLink = signupHref ? (
+    <ExternalLink href={signupHref} openInNewTab={false}>
+      {t('Create an account')}
+    </ExternalLink>
+  ) : null;
   const pendingMfa =
     mfaMethods === undefined
       ? authConfig.pendingMfa?.mfaMethods
@@ -137,11 +144,11 @@ export function OAuthAuthentication({
                 }
               )}
             </Text>
+          ) : footer ? (
+            footer(signupLink)
           ) : signupHref ? (
             <Text as="p" align="center" size="sm">
               {tct('New to Sentry? [register:Create an account]', {
-                // ExternalLink covers both targets: the SaaS signup is on another
-                // site, and a full page load into /auth/register/ works too.
                 register: <ExternalLink href={signupHref} openInNewTab={false} />,
               })}
             </Text>
