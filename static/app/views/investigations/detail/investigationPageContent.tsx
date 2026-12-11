@@ -47,10 +47,7 @@ import {
   getInvestigationSource,
   parseMetricOpenPeriodSource,
 } from 'sentry/views/investigations/source';
-import {
-  getSeerStatusBlock,
-  getWorkflowStatusBlock,
-} from 'sentry/views/investigations/statusBlock/getSeerStatusBlock';
+import {getWorkflowStatusBlock} from 'sentry/views/investigations/statusBlock/getSeerStatusBlock';
 import type {
   InvestigationActionRequest,
   InvestigationBlock,
@@ -75,6 +72,7 @@ import {
   InvestigationOutline,
   SUMMARY_ELEMENT_ID,
 } from './outline';
+import {useInvestigationRun} from './runTimer';
 
 /**
  * Action requests come with the investigation, which stops polling once the run is done
@@ -268,11 +266,7 @@ export function InvestigationPageContent({
         getInvestigationDetailQueryOptions(organization.slug, investigation.id).queryKey
       )?.dataUpdatedAt
     );
-  const runStatus =
-    workflowStatus ??
-    (investigation.orchestration && orchestration
-      ? getSeerStatusBlock(orchestration)
-      : null);
+  const run = useInvestigationRun({investigation, orchestration, workflowStatus});
 
   const visibleBlocks = (investigation.blocks ?? []).filter(
     block =>
@@ -387,8 +381,7 @@ export function InvestigationPageContent({
     <Stack flex={1}>
       <InvestigationEntityHeader
         investigation={investigation}
-        orchestration={orchestration}
-        runStatus={runStatus}
+        run={run}
         comments={{
           count: commentCount,
           hasMore: hasMoreComments,

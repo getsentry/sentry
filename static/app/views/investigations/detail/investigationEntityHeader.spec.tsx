@@ -6,7 +6,6 @@ import {render, screen, userEvent, within} from 'sentry-test/reactTestingLibrary
 import {
   InvestigationDetailFixture,
   InvestigationMetricSourceFixture,
-  InvestigationOrchestrationFixture,
 } from 'sentry/views/investigations/fixtures';
 import type {WorkflowReport} from 'sentry/views/investigations/types';
 
@@ -52,8 +51,7 @@ const hiddenComments = {count: 0, hasMore: false, show: false};
 
 const commonProps = {
   investigation: InvestigationDetailFixture(),
-  orchestration: undefined,
-  runStatus: null,
+  run: null,
   comments: hiddenComments,
   composerRef: {current: null},
   activityRef: {current: null},
@@ -106,9 +104,14 @@ describe('InvestigationEntityHeader', () => {
       {variant: 'failed', statusLabel: 'Failed'},
       {variant: 'complete', statusLabel: 'Complete'},
       {variant: 'cancelled', statusLabel: 'Cancelled'},
-    ] as const)('tags the $variant run status', runStatus => {
-      render(<InvestigationEntityHeader {...commonProps} runStatus={runStatus} />);
-      expect(screen.getByText(runStatus.statusLabel)).toBeInTheDocument();
+    ] as const)('tags the $variant run status', status => {
+      render(
+        <InvestigationEntityHeader
+          {...commonProps}
+          run={{status, seconds: null, isLoading: false}}
+        />
+      );
+      expect(screen.getByText(status.statusLabel)).toBeInTheDocument();
     });
   });
 
@@ -118,13 +121,11 @@ describe('InvestigationEntityHeader', () => {
       expect(screen.queryByText('Run time')).not.toBeInTheDocument();
     });
 
-    it('shows the duration of a finished workflow', () => {
+    it('shows the run duration', () => {
       render(
         <InvestigationEntityHeader
           {...commonProps}
-          investigation={InvestigationDetailFixture({
-            workflowReport: workflowReport({activeSeconds: 72, clockRunning: false}),
-          })}
+          run={{status: null, seconds: 72, isLoading: false}}
         />
       );
       const stats = screen.getByRole('list', {name: 'Investigation stats'});
@@ -136,9 +137,7 @@ describe('InvestigationEntityHeader', () => {
       render(
         <InvestigationEntityHeader
           {...commonProps}
-          investigation={InvestigationDetailFixture({
-            workflowReport: workflowReport({queued: true, elapsedSeconds: null}),
-          })}
+          run={{status: null, seconds: null, isLoading: false}}
         />
       );
       const stats = screen.getByRole('list', {name: 'Investigation stats'});
@@ -146,30 +145,15 @@ describe('InvestigationEntityHeader', () => {
       expect(within(stats).getByText('No data')).toBeInTheDocument();
     });
 
-    it('shows the active time of an orchestration', () => {
-      const orchestration = InvestigationOrchestrationFixture({
-        status: 'completed',
-        startedAt: '2025-01-01T00:00:00Z',
-        finishedAt: '2025-01-01T00:06:00Z',
-        activeSince: null,
-        activeTimeElapsedSeconds: 34.5,
-        serverTime: '2025-01-01T00:06:10Z',
-      });
+    it('holds a skeleton while the run loads', () => {
       render(
         <InvestigationEntityHeader
           {...commonProps}
-          investigation={InvestigationDetailFixture({
-            orchestration: {
-              phase: 'complete',
-              status: 'completed',
-              heartbeatAt: '2025-01-01T00:06:00Z',
-              notebookRevision: 5,
-            },
-          })}
-          orchestration={orchestration}
+          run={{status: null, seconds: null, isLoading: true}}
         />
       );
-      expect(screen.getByText('34.5s')).toBeInTheDocument();
+      expect(screen.queryByText('Run time')).not.toBeInTheDocument();
+      expect(screen.queryByText('No data')).not.toBeInTheDocument();
     });
   });
 

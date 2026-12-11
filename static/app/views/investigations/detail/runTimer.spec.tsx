@@ -2,13 +2,19 @@ import {act, cleanup, renderHook} from 'sentry-test/reactTestingLibrary';
 
 import {formatElapsedDuration} from '@sentry/scraps/duration';
 
-import {InvestigationOrchestrationFixture} from 'sentry/views/investigations/fixtures';
+import {
+  InvestigationAgenticDetailFixture,
+  InvestigationDetailFixture,
+  InvestigationOrchestrationFixture,
+} from 'sentry/views/investigations/fixtures';
+import {getSeerStatusBlock} from 'sentry/views/investigations/statusBlock/getSeerStatusBlock';
 import type {
+  InvestigationDetail,
   InvestigationOrchestration,
   WorkflowReport,
 } from 'sentry/views/investigations/types';
 
-import {useRunElapsedSeconds} from './runTimer';
+import {useInvestigationRun} from './runTimer';
 
 const timing = {
   startedAt: '2025-01-01T00:00:00Z',
@@ -18,9 +24,27 @@ const timing = {
   serverTime: '2025-01-01T00:05:10Z',
 };
 
+const agenticInvestigation = InvestigationAgenticDetailFixture();
+
 function useShownRunTime({orchestration}: {orchestration: InvestigationOrchestration}) {
-  const seconds = useRunElapsedSeconds({orchestration});
-  return seconds === null ? null : formatElapsedDuration(seconds * 1000);
+  const seconds = useInvestigationRun({
+    investigation: agenticInvestigation,
+    orchestration,
+    workflowStatus: undefined,
+  })?.seconds;
+  return typeof seconds === 'number' ? formatElapsedDuration(seconds * 1000) : null;
+}
+
+function withWorkflow(report: WorkflowReport) {
+  return InvestigationDetailFixture({workflowReport: report});
+}
+
+function useWorkflowSeconds({investigation}: {investigation: InvestigationDetail}) {
+  return useInvestigationRun({
+    investigation,
+    orchestration: undefined,
+    workflowStatus: undefined,
+  })?.seconds;
 }
 
 function workflowReport(overrides: Partial<WorkflowReport>): WorkflowReport {
@@ -35,10 +59,57 @@ function workflowReport(overrides: Partial<WorkflowReport>): WorkflowReport {
   };
 }
 
-describe('useRunElapsedSeconds', () => {
+describe('useInvestigationRun', () => {
   it('returns null without a run', () => {
-    const {result} = renderHook(() => useRunElapsedSeconds({}));
+    const {result} = renderHook(() =>
+      useInvestigationRun({
+        investigation: InvestigationDetailFixture(),
+        orchestration: undefined,
+        workflowStatus: undefined,
+      })
+    );
     expect(result.current).toBeNull();
+  });
+
+  it('prefers the workflow report over the orchestration', () => {
+    const {result} = renderHook(() =>
+      useInvestigationRun({
+        investigation: InvestigationAgenticDetailFixture({
+          workflowReport: workflowReport({activeSeconds: 72, clockRunning: false}),
+        }),
+        orchestration: InvestigationOrchestrationFixture(timing),
+        workflowStatus: {statusLabel: 'Complete', variant: 'complete'},
+      })
+    );
+    expect(result.current).toEqual({
+      status: {statusLabel: 'Complete', variant: 'complete'},
+      seconds: 72,
+      isLoading: false,
+    });
+  });
+
+  it("takes the orchestration's status without a workflow report", () => {
+    const orchestration = InvestigationOrchestrationFixture(timing);
+    const {result} = renderHook(() =>
+      useInvestigationRun({
+        investigation: agenticInvestigation,
+        orchestration,
+        workflowStatus: undefined,
+      })
+    );
+    expect(result.current?.status).toEqual(getSeerStatusBlock(orchestration));
+    expect(result.current?.isLoading).toBe(false);
+  });
+
+  it('loads until the orchestration arrives', () => {
+    const {result} = renderHook(() =>
+      useInvestigationRun({
+        investigation: agenticInvestigation,
+        orchestration: undefined,
+        workflowStatus: undefined,
+      })
+    );
+    expect(result.current).toEqual({status: null, seconds: null, isLoading: true});
   });
 
   describe('with an orchestration', () => {
@@ -249,15 +320,22 @@ describe('useRunElapsedSeconds', () => {
     });
 
     it('ticks while its clock runs and stops when it does not', () => {
-      const {result, rerender} = renderHook(
-        ({report}: {report: WorkflowReport}) => useRunElapsedSeconds({report}),
-        {initialProps: {report: workflowReport({activeSeconds: 10, clockRunning: true})}}
-      );
+      const {result, rerender} = renderHook(useWorkflowSeconds, {
+        initialProps: {
+          investigation: withWorkflow(
+            workflowReport({activeSeconds: 10, clockRunning: true})
+          ),
+        },
+      });
       expect(result.current).toBeCloseTo(10);
       act(() => jest.advanceTimersByTime(1000));
       expect(result.current).toBeCloseTo(11);
 
-      rerender({report: workflowReport({activeSeconds: 12, clockRunning: false})});
+      rerender({
+        investigation: withWorkflow(
+          workflowReport({activeSeconds: 12, clockRunning: false})
+        ),
+      });
       expect(result.current).toBe(12);
       act(() => jest.advanceTimersByTime(5000));
       expect(result.current).toBe(12);
@@ -265,8 +343,10 @@ describe('useRunElapsedSeconds', () => {
 
     it('updates every tenth under a minute and every second after', () => {
       const {result} = renderHook(() =>
-        useRunElapsedSeconds({
-          report: workflowReport({activeSeconds: 59.5, clockRunning: true}),
+        useWorkflowSeconds({
+          investigation: withWorkflow(
+            workflowReport({activeSeconds: 59.5, clockRunning: true})
+          ),
         })
       );
       act(() => jest.advanceTimersByTime(400));
@@ -281,8 +361,10 @@ describe('useRunElapsedSeconds', () => {
 
     it('counts elapsed time while queued', () => {
       const {result} = renderHook(() =>
-        useRunElapsedSeconds({
-          report: workflowReport({queued: true, elapsedSeconds: 3, activeSeconds: 0}),
+        useWorkflowSeconds({
+          investigation: withWorkflow(
+            workflowReport({queued: true, elapsedSeconds: 3, activeSeconds: 0})
+          ),
         })
       );
       expect(result.current).toBeCloseTo(3);
@@ -292,8 +374,10 @@ describe('useRunElapsedSeconds', () => {
 
     it('returns null while queued with no elapsed time yet', () => {
       const {result} = renderHook(() =>
-        useRunElapsedSeconds({
-          report: workflowReport({queued: true, elapsedSeconds: null}),
+        useWorkflowSeconds({
+          investigation: withWorkflow(
+            workflowReport({queued: true, elapsedSeconds: null})
+          ),
         })
       );
       expect(result.current).toBeNull();
