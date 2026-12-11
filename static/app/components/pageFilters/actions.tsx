@@ -1,5 +1,5 @@
+import type {Location as RouterLocation} from 'react-router';
 import * as Sentry from '@sentry/react';
-import type {Location} from 'history';
 
 import {OrganizationStore} from 'sentry/stores/organizationStore';
 import type {
@@ -18,7 +18,7 @@ import {isActiveSuperuser} from 'sentry/utils/isActiveSuperuser';
 import {navigateIfQueryChanged} from 'sentry/utils/navigateIfQueryChanged';
 import {omit} from 'sentry/utils/object/omit';
 import {pick} from 'sentry/utils/object/pick';
-import type {ReactRouter3Navigate} from 'sentry/utils/useNavigate';
+import * as qs from 'sentry/utils/url/qs';
 
 import type {PageFilterAdjustments} from './adjustments';
 import {PageFilterAdjustmentReason} from './adjustments';
@@ -31,6 +31,9 @@ import {
 import {getDatetimeFromState, getStateFromQuery} from './parse';
 import {getPageFilterStorage, setPageFiltersStorage} from './persistence';
 import {PageFiltersStore} from './store';
+
+type FilterLocation = Pick<RouterLocation, 'pathname' | 'search'>;
+type Navigate = Parameters<typeof navigateIfQueryChanged>[0];
 
 type EnvironmentId = Environment['id'];
 
@@ -126,9 +129,9 @@ function mergeDatetime(base: PageFilterDatetime, fallback?: Partial<PageFilterDa
 }
 
 export type InitializeUrlStateParams = {
-  location: Location;
+  location: FilterLocation;
   memberProjects: Project[];
-  navigate: ReactRouter3Navigate;
+  navigate: Navigate;
   nonMemberProjects: Project[];
   organization: Organization;
   defaultSelection?: Partial<PageFilters>;
@@ -194,7 +197,7 @@ export function initializeUrlState({
   storageNamespace,
 }: InitializeUrlStateParams) {
   const orgSlug = organization.slug;
-  const queryParams = location.query;
+  const queryParams = qs.parse(location.search);
 
   const parsed = getStateFromQuery(queryParams, {
     allowAbsoluteDatetime: showAbsolute,
@@ -435,8 +438,8 @@ function isProjectsValid(projects: number[]) {
  */
 export function updateProjects(
   projects: number[],
-  location?: Location,
-  navigate?: ReactRouter3Navigate,
+  location?: FilterLocation,
+  navigate?: Navigate,
   options?: Options & {environments?: EnvironmentId[]}
 ) {
   if (!isProjectsValid(projects)) {
@@ -466,8 +469,8 @@ export function updateProjects(
  */
 export function updateEnvironments(
   environment: EnvironmentId[] | null,
-  location?: Location,
-  navigate?: ReactRouter3Navigate,
+  location?: FilterLocation,
+  navigate?: Navigate,
   options?: Options
 ) {
   PageFiltersStore.updateEnvironments(environment);
@@ -480,8 +483,8 @@ export function updateEnvironments(
  */
 export function updateDateTime(
   datetime: DateTimeUpdate,
-  location?: Location,
-  navigate?: ReactRouter3Navigate,
+  location?: FilterLocation,
+  navigate?: Navigate,
   options?: Options
 ) {
   const {selection} = PageFiltersStore.getState();
@@ -502,8 +505,8 @@ export function updatePersistence(shouldPersist: boolean) {
  */
 function updateParams(
   obj: PageFiltersUpdate,
-  location?: Location,
-  navigate?: ReactRouter3Navigate,
+  location?: FilterLocation,
+  navigate?: Navigate,
   options?: Options
 ) {
   // Allow another component to handle routing
@@ -511,7 +514,7 @@ function updateParams(
     return;
   }
 
-  const newQuery = getNewQueryParams(obj, location.query, options);
+  const newQuery = getNewQueryParams(obj, qs.parse(location.search), options);
 
   navigateIfQueryChanged(
     navigate,
@@ -561,7 +564,7 @@ async function persistPageFilters(filter: PinnedPageFilter | null, options?: Opt
  */
 function getNewQueryParams(
   obj: PageFiltersUpdate,
-  currentQuery: Location['query'],
+  currentQuery: qs.ParsedQuery,
   options: Options = {}
 ) {
   const {resetParams, keepCursor} = options;

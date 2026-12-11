@@ -1,5 +1,5 @@
 import {Fragment, useCallback, useMemo, useRef, useState} from 'react';
-import {useMatches} from 'react-router';
+import {useNavigate, useMatches} from 'react-router';
 import {isAppleDevice} from '@react-aria/utils';
 import {IconAdd} from '@sentry/icons/add';
 import {IconAllProjects} from '@sentry/icons/allProjects';
@@ -32,7 +32,6 @@ import {sortProjectsByBookmarkAndMembership} from 'sentry/utils/project/sortProj
 import {makeProjectsPathname} from 'sentry/utils/url/projectPathnames';
 import {useCanCreateProject} from 'sentry/utils/useCanCreateProject';
 import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 

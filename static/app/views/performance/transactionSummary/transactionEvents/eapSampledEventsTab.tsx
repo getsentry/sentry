@@ -35,7 +35,7 @@ import {useSpans} from 'sentry/views/insights/common/queries/useDiscover';
 import {QueryParameterNames} from 'sentry/views/insights/common/views/queryParameters';
 import {SEGMENT_SPANS_CURSOR} from 'sentry/views/performance/eap/utils';
 import {
-  decodeFilterFromLocation,
+  decodeBreakdownFilter,
   SpanOperationBreakdownFilter,
 } from 'sentry/views/performance/transactionSummary/filter';
 import {
@@ -50,7 +50,7 @@ import {
 
 import {SampledEventsTable} from './eapSampledEventsTable';
 import {
-  decodeEventsDisplayFilterFromLocation,
+  decodeEventsDisplayFilter,
   EventsDisplayFilterName,
   generateTransactionEventsEventView,
   getEventsFilterOptions,
@@ -67,14 +67,16 @@ export function EAPSampledEventsTab() {
   );
   const {selection} = usePageFilters();
 
-  const eventsDisplayFilterName = decodeEventsDisplayFilterFromLocation(location);
+  const eventsDisplayFilterName = decodeEventsDisplayFilter(
+    location.query.showTransactions
+  );
   const {maxDuration, isLoading: isMaxDurationLoading} = useMaxDuration(
     transactionName,
     selection,
     eventsDisplayFilterName
   );
 
-  const spanOperationBreakdownFilter = decodeFilterFromLocation(location);
+  const spanOperationBreakdownFilter = decodeBreakdownFilter(location.query.breakdown);
 
   const cursor = decodeScalar(location.query?.[SEGMENT_SPANS_CURSOR]);
   const onCursor: CursorHandler = newCursor => {
@@ -89,7 +91,7 @@ export function EAPSampledEventsTab() {
     );
 
     const nextQuery: Location['query'] = {
-      ...removeHistogramQueryStrings(location, [ZOOM_START, ZOOM_END]),
+      ...removeHistogramQueryStrings(location.query, [ZOOM_START, ZOOM_END]),
       ...filterEventsDisplayToEAPLocationQuery(newFilterName),
       [SEGMENT_SPANS_CURSOR]: undefined,
     };

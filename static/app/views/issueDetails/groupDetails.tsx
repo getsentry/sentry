@@ -47,7 +47,7 @@ import {useDisableRouteAnalytics} from 'sentry/utils/routeAnalytics/useDisableRo
 import {useRouteAnalyticsEventNames} from 'sentry/utils/routeAnalytics/useRouteAnalyticsEventNames';
 import {useRouteAnalyticsParams} from 'sentry/utils/routeAnalytics/useRouteAnalyticsParams';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
-import {loadQueryParamsFromLocation} from 'sentry/utils/url/queryParamsFromLocation';
+import {loadQueryParams} from 'sentry/utils/url/queryParamsFromLocation';
 import {useApi} from 'sentry/utils/useApi';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useMemoWithPrevious} from 'sentry/utils/useMemoWithPrevious';
@@ -496,7 +496,7 @@ function useTrackView({
 }) {
   const location = useLocation();
   const {alert_date, alert_rule_id, alert_type, ref_fallback, query, notification_uuid} =
-    loadQueryParamsFromLocation(trackViewQueryParsers, location);
+    loadQueryParams(trackViewQueryParsers, location.query);
   const groupEventType = useLoadedEventType();
   const user = useUser();
 
@@ -648,10 +648,7 @@ function GroupDetailsContentInner({
   // Autofix has its own tab behind the flag, so legacy `?seerDrawer=true` links
   // are redirected there instead of opening the drawer. This reads the router
   // location, which updates with the redirect, so it renders only once.
-  const seerRedirectQuery = loadQueryParamsFromLocation(
-    seerRedirectQueryParsers,
-    location
-  );
+  const seerRedirectQuery = loadQueryParams(seerRedirectQueryParsers, location.query);
   const redirectToAutofixTab = autofixPage && seerRedirectQuery.seerDrawer === 'true';
 
   const {hasAutofixQuota} = useAiConfig(group, project);

@@ -1,9 +1,9 @@
 import type {Theme} from '@emotion/react';
-import type {Location} from 'history';
 import {parseAsStringEnum} from 'nuqs';
 
 import {pickBarColor} from 'sentry/components/performance/waterfall/utils';
-import {loadQueryParamsFromLocation} from 'sentry/utils/url/queryParamsFromLocation';
+import type {QueryValue} from 'sentry/utils/queryString';
+import {loadQueryParams} from 'sentry/utils/url/queryParamsFromLocation';
 
 import {decodeHistogramZoom} from './transactionOverview/latencyChart/utils';
 
@@ -29,7 +29,7 @@ export function filterToField(option: SpanOperationBreakdownFilter) {
 
 export function filterToSearchConditions(
   option: SpanOperationBreakdownFilter,
-  location: Location
+  zoomQuery: Parameters<typeof decodeHistogramZoom>[0]
 ) {
   let field = filterToField(option);
   if (!field) {
@@ -38,7 +38,7 @@ export function filterToSearchConditions(
 
   // Add duration search conditions implicitly
 
-  const {min, max} = decodeHistogramZoom(location);
+  const {min, max} = decodeHistogramZoom(zoomQuery);
   let query = '';
   if (typeof min === 'number') {
     query = `${query} ${field}:>${min}ms`;
@@ -83,8 +83,8 @@ const breakdownParsers = {
   ),
 };
 
-export function decodeFilterFromLocation(location: Location) {
-  return loadQueryParamsFromLocation(breakdownParsers, location).breakdown;
+export function decodeBreakdownFilter(breakdown: QueryValue) {
+  return loadQueryParams(breakdownParsers, {breakdown}).breakdown;
 }
 
 export function filterToLocationQuery(option: SpanOperationBreakdownFilter | undefined) {

@@ -1,4 +1,5 @@
 import {Component, Fragment} from 'react';
+import {useNavigate, type NavigateFunction} from 'react-router';
 import type {Theme} from '@emotion/react';
 import {useTheme} from '@emotion/react';
 import * as Sentry from '@sentry/react';
@@ -33,10 +34,9 @@ import {pick} from 'sentry/utils/object/pick';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {scheduleMicroTask} from 'sentry/utils/scheduleMicroTask';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
+import * as qs from 'sentry/utils/url/qs';
 import {useApi} from 'sentry/utils/useApi';
 import {useLocation} from 'sentry/utils/useLocation';
-import type {ReactRouter3Navigate} from 'sentry/utils/useNavigate';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {useProjects} from 'sentry/utils/useProjects';
@@ -126,7 +126,7 @@ type Props = {
   initialState: DashboardState;
   isReleasesDrawerOpen: boolean;
   location: Location;
-  navigate: ReactRouter3Navigate;
+  navigate: NavigateFunction;
   openWidgetTemplatesParam: boolean;
   organization: Organization;
   params: RouteParams;
@@ -184,7 +184,7 @@ function getDashboardLocation({
     ? commonPath
     : `/organizations/${organization.slug}${commonPath}`;
 
-  return normalizeUrl({pathname: dashboardUrl, query: filterParams});
+  return {pathname: normalizeUrl(dashboardUrl), search: qs.stringifySearch(filterParams)};
 }
 
 const EXPECTED_GENERATED_DASHBOARD_SAVE_STATUSES = new Set([401, 403, 429]);
@@ -289,7 +289,10 @@ class DashboardDetail extends Component<Props, State> {
     // Filter out Widget Viewer Modal query params when exiting the Modal
     const query = omit(location.query, Object.values(WidgetViewerQueryField));
     navigate(
-      {pathname: location.pathname.replace(/widget\/\d+\/$/, ''), query},
+      {
+        pathname: location.pathname.replace(/widget\/\d+\/$/, ''),
+        search: qs.stringifySearch(query),
+      },
       {preventScrollReset: true}
     );
   };
@@ -321,7 +324,7 @@ class DashboardDetail extends Component<Props, State> {
         openWidgetViewerModal({
           organization,
           widget,
-          dashboardFilters: getMergedDashboardFilters(dashboard.filters, location),
+          dashboardFilters: getMergedDashboardFilters(dashboard.filters, location.query),
           dashboardPermissions: dashboard.permissions,
           dashboardCreator: dashboard.createdBy,
           isPrebuiltDashboard: defined(dashboard.prebuiltId),
@@ -359,7 +362,7 @@ class DashboardDetail extends Component<Props, State> {
         navigate(
           normalizeUrl({
             pathname: `/organizations/${organization.slug}/dashboard/${dashboard.id}/`,
-            query: location.query,
+            search: qs.stringifySearch(location.query),
           }),
           {replace: true}
         );
@@ -483,7 +486,7 @@ class DashboardDetail extends Component<Props, State> {
           navigate(
             {
               pathname: `/organizations/${organization.slug}/dashboards/`,
-              query: location.query,
+              search: qs.stringifySearch(location.query),
             },
             {replace: true}
           );
@@ -530,7 +533,7 @@ class DashboardDetail extends Component<Props, State> {
     navigate(
       normalizeUrl({
         pathname: `/organizations/${organization.slug}/dashboards/`,
-        query: location.query,
+        search: qs.stringifySearch(location.query),
       }),
       {replace: true}
     );
@@ -563,7 +566,11 @@ class DashboardDetail extends Component<Props, State> {
       })
     ) {
       // Not nuqs: it would carry location.state (the optimistic dashboard snapshot) into the new entry.
-      navigate({...location, query: {...location.query, ...filterParams}});
+      navigate({
+        pathname: location.pathname,
+        hash: location.hash,
+        search: qs.stringifySearch({...location.query, ...filterParams}),
+      });
     }
   };
 
@@ -601,7 +608,10 @@ class DashboardDetail extends Component<Props, State> {
           this.props.navigate(
             normalizeUrl({
               pathname: `/organizations/${organization.slug}/dashboard/${newDashboard.id}/`,
-              query: {...location.query, unselectedSeries: legendQuery},
+              search: qs.stringifySearch({
+                ...location.query,
+                unselectedSeries: legendQuery,
+              }),
             }),
             {replace: true}
           );
@@ -652,7 +662,7 @@ class DashboardDetail extends Component<Props, State> {
           normalizeUrl({
             // TODO: Replace with the old widget builder path when swapping over
             pathname,
-            query: {
+            search: qs.stringifySearch({
               ...location.query,
               ...(openWidgetTemplates
                 ? defaultLibraryWidget
@@ -661,7 +671,7 @@ class DashboardDetail extends Component<Props, State> {
                 : convertWidgetToQueryParams(
                     getDefaultWidget(DATA_SET_TO_WIDGET_TYPE[dataset ?? DataSet.ERRORS])
                   )),
-            },
+            }),
           }),
           {preventScrollReset: true}
         );
@@ -703,7 +713,10 @@ class DashboardDetail extends Component<Props, State> {
     navigate(
       normalizeUrl({
         pathname: path,
-        query: {...location.query, ...convertWidgetToQueryParams(widget)},
+        search: qs.stringifySearch({
+          ...location.query,
+          ...convertWidgetToQueryParams(widget),
+        }),
       }),
       {preventScrollReset: true}
     );
@@ -875,8 +888,8 @@ class DashboardDetail extends Component<Props, State> {
             : modifiedDashboard.queryPriority;
           const newModifiedDashboard = {
             ...cloneDashboard(modifiedDashboard),
-            ...getCurrentPageFilters(location),
-            filters: getMergedDashboardFilters(modifiedDashboard.filters, location),
+            ...getCurrentPageFilters(location.query),
+            filters: getMergedDashboardFilters(modifiedDashboard.filters, location.query),
             ...(queryPriority ? {queryPriority} : {}),
           };
           createDashboard(api, organization.slug, newModifiedDashboard).then(
@@ -897,7 +910,9 @@ class DashboardDetail extends Component<Props, State> {
                 navigate(
                   normalizeUrl({
                     pathname: `/organizations/${organization.slug}/dashboard/${newDashboard.id}/`,
-                    query: omit(location.query, Object.values(DashboardFilterKeys)),
+                    search: qs.stringifySearch(
+                      omit(location.query, Object.values(DashboardFilterKeys))
+                    ),
                   }),
                   {replace: true}
                 );
@@ -987,7 +1002,7 @@ class DashboardDetail extends Component<Props, State> {
                     navigate(
                       normalizeUrl({
                         pathname: `/organizations/${organization.slug}/dashboard/${newDashboard.id}/`,
-                        query: {...location.query},
+                        search: qs.stringifySearch({...location.query}),
                       }),
                       {replace: true}
                     );
@@ -1090,7 +1105,7 @@ class DashboardDetail extends Component<Props, State> {
 
     const hasUnsavedFilters =
       dashboardState !== DashboardState.CREATE &&
-      hasUnsavedFilterChanges(dashboard, location);
+      hasUnsavedFilterChanges(dashboard, location.query);
 
     const pageContent = (
       <Stack flex={1}>
@@ -1144,7 +1159,12 @@ class DashboardDetail extends Component<Props, State> {
                       widgetLimitReached={widgetLimitReached}
                       onDashboardQueryPrioritySaved={this.handleQueryPrioritySaved}
                       onCancel={() => {
-                        resetPageFilters(dashboard, location, navigate);
+                        resetPageFilters(dashboard, search =>
+                          navigate(
+                            {pathname: location.pathname, hash: location.hash, search},
+                            {replace: true}
+                          )
+                        );
                         trackAnalytics('dashboards2.filter.cancel', {organization});
 
                         this.setState({
@@ -1157,10 +1177,10 @@ class DashboardDetail extends Component<Props, State> {
                       onSave={async () => {
                         const newModifiedDashboard = {
                           ...cloneDashboard(modifiedDashboard ?? dashboard),
-                          ...getCurrentPageFilters(location),
+                          ...getCurrentPageFilters(location.query),
                           filters: getMergedDashboardFilters(
                             (modifiedDashboard ?? dashboard).filters,
-                            location
+                            location.query
                           ),
                           ...(defined(dashboard.prebuiltId) && {widgets: undefined}),
                         };
@@ -1175,9 +1195,11 @@ class DashboardDetail extends Component<Props, State> {
                               this.props.navigate(
                                 normalizeUrl({
                                   pathname: `/organizations/${organization.slug}/dashboard/${newDashboard.id}/`,
-                                  query: omit(
-                                    location.query,
-                                    Object.values(DashboardFilterKeys)
+                                  search: qs.stringifySearch(
+                                    omit(
+                                      location.query,
+                                      Object.values(DashboardFilterKeys)
+                                    )
                                   ),
                                 }),
                                 {replace: true}
@@ -1258,7 +1280,7 @@ class DashboardDetail extends Component<Props, State> {
                     onClose={this.handleCloseWidgetBuilder}
                     dashboardFilters={getMergedDashboardFilters(
                       dashboard.filters,
-                      location
+                      location.query
                     )}
                     dashboard={modifiedDashboard ?? dashboard}
                     onSave={this.handleSaveWidget}

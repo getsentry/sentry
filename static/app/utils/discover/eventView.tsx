@@ -24,16 +24,16 @@ import {AggregationKey} from 'sentry/utils/fields';
 import {omit} from 'sentry/utils/object/omit';
 import {pick} from 'sentry/utils/object/pick';
 import {
+  type QueryValue,
   decodeList,
   decodeScalar,
   decodeSorts,
   encodeSort,
-  type QueryValue,
 } from 'sentry/utils/queryString';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
 import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
 import {parseAsStringArray} from 'sentry/utils/url/parseAsStringArray';
-import {loadQueryParamsFromLocation} from 'sentry/utils/url/queryParamsFromLocation';
+import {loadQueryParams} from 'sentry/utils/url/queryParamsFromLocation';
 import type {WidgetType} from 'sentry/views/dashboards/types';
 import {makeDiscoverPathname} from 'sentry/views/discover/pathnames';
 import {
@@ -365,7 +365,7 @@ export class EventView {
 
   static fromLocation(location: Location): EventView {
     const {start, end, statsPeriod} = normalizeDateTimeParams(location.query);
-    const params = loadQueryParamsFromLocation(eventViewQueryParsers, location);
+    const params = loadQueryParams(eventViewQueryParsers, location.query);
 
     return new EventView({
       id: params.id ?? undefined,
@@ -390,7 +390,7 @@ export class EventView {
   }
 
   static fromNewQueryWithLocation(newQuery: NewQuery, location: Location): EventView {
-    const params = loadQueryParamsFromLocation(eventViewQueryParsers, location);
+    const params = loadQueryParams(eventViewQueryParsers, location.query);
 
     // apply global selection header values from location whenever possible
     const environment: string[] =
@@ -483,7 +483,7 @@ export class EventView {
     location: Location
   ): EventView {
     if (saved) {
-      const params = loadQueryParamsFromLocation(eventViewQueryParsers, location);
+      const params = loadQueryParams(eventViewQueryParsers, location.query);
       const urlFields = decodeFields(params);
       const fields = urlFields.length === 0 ? EventView.getFields(saved) : urlFields;
       const sorts = decodeSorts(params.sort);
@@ -1023,13 +1023,10 @@ export class EventView {
   }
 
   normalizeDateSelection(location: Location) {
-    const {period, utc} = loadQueryParamsFromLocation(
-      dateSelectionQueryParsers,
-      location
-    );
+    const {period, utc} = loadQueryParams(dateSelectionQueryParsers, location.query);
 
     // pick only the query strings that we care about
-    const picked = pickRelevantLocationQueryStrings(location);
+    const picked = pickRelevantLocationQueryStrings(location.query);
 
     const hasDateSelection = this.statsPeriod || (this.start && this.end);
 
@@ -1050,7 +1047,7 @@ export class EventView {
   // Takes an EventView instance and converts it into the format required for the events API
   getEventsAPIPayload(location: Location): EventQuery & LocationQuery {
     // pick only the query strings that we care about
-    const picked = pickRelevantLocationQueryStrings(location);
+    const picked = pickRelevantLocationQueryStrings(location.query);
 
     // normalize datetime selection
     const normalizedTimeWindowParams = this.normalizeDateSelection(location);
@@ -1380,9 +1377,8 @@ export const isAPIPayloadSimilar = (
   return true;
 };
 
-export function pickRelevantLocationQueryStrings(location: Location) {
-  const query = location.query || {};
-  const picked = pick(query || {}, EXTERNAL_QUERY_STRING_KEYS);
-
-  return picked;
+export function pickRelevantLocationQueryStrings(
+  query: Readonly<Record<string, QueryValue>>
+) {
+  return pick(query, EXTERNAL_QUERY_STRING_KEYS);
 }

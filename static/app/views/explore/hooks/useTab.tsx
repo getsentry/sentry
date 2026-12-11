@@ -3,7 +3,7 @@ import {useCallback, useMemo} from 'react';
 import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
 import {
   applyQueryParamsUpdates,
-  loadQueryParamsFromLocation,
+  loadQueryParams,
 } from 'sentry/utils/url/queryParamsFromLocation';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';
@@ -24,7 +24,7 @@ export function useTab(): [Mode | Tab, (tab: Mode | Tab) => void] {
   const navigate = useNavigate();
   const mode = useQueryParamsMode();
 
-  const {table} = loadQueryParamsFromLocation(TAB_QUERY_PARSERS, location);
+  const {table} = loadQueryParams(TAB_QUERY_PARSERS, location.query);
 
   const tab: Mode | Tab = useMemo(() => {
     // HACK: This is pretty gross but to not break anything in the

@@ -140,7 +140,7 @@ export function FiltersBar({
   );
 
   const invalidateStarredDashboards = useInvalidateStarredDashboards();
-  const dashboardFiltersFromURL = getDashboardFiltersFromURL(location);
+  const dashboardFiltersFromURL = getDashboardFiltersFromURL(location.query);
 
   const selectedReleases =
     dashboardFiltersFromURL?.[DashboardFilterKeys.RELEASE] ??

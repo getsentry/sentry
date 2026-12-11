@@ -1,4 +1,5 @@
 import {createContext, useCallback, useContext, useRef, useState} from 'react';
+import {useNavigate} from 'react-router';
 import {useQueryClient} from '@tanstack/react-query';
 import {parseAsInteger} from 'nuqs';
 
@@ -6,10 +7,9 @@ import {navigateIfQueryChanged} from 'sentry/utils/navigateIfQueryChanged';
 import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
 import {
   applyQueryParamsUpdates,
-  loadQueryParamsFromLocation,
+  loadQueryParams,
 } from 'sentry/utils/url/queryParamsFromLocation';
 import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useLogsApiOptionsWithInfinite} from 'sentry/views/explore/logs/useLogsApiOptions';
 
 import {LOGS_ANCHOR_TIMESTAMP_KEY} from './logsPageParams';
@@ -79,7 +79,7 @@ export function LogsAutoRefreshProvider({
     allowedStates.push('paused');
   }
 
-  const queryParams = loadQueryParamsFromLocation(LOGS_AUTO_REFRESH_PARSERS, location);
+  const queryParams = loadQueryParams(LOGS_AUTO_REFRESH_PARSERS, location.query);
   const rawState = queryParams[LOGS_AUTO_REFRESH_KEY];
   const autoRefresh =
     rawState && allowedStates.includes(rawState as AutoRefreshState)

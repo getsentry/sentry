@@ -614,7 +614,7 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
             function onReleaseClick(release: Release) {
               navigate(
                 makeReleaseDrawerPathname({
-                  location,
+                  query: location.query,
                   release: release.version,
                   source: 'time-series-widget',
                 })

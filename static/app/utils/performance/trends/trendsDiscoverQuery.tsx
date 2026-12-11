@@ -39,9 +39,12 @@ type EventProps = RequestProps & {
 function getTrendsRequestPayload(props: RequestProps) {
   const {eventView, projects} = props;
   const apiPayload: TrendsQuery = eventView?.getEventsAPIPayload(props.location);
-  const trendFunction = getCurrentTrendFunction(props.location, props.trendFunctionField);
+  const trendFunction = getCurrentTrendFunction(
+    props.location.query,
+    props.trendFunctionField
+  );
   const trendParameter = getCurrentTrendParameter(
-    props.location,
+    props.location.query,
     projects,
     eventView.project
   );
@@ -56,7 +59,7 @@ function getTrendsRequestPayload(props: RequestProps) {
   // This enables configuring the top event count for trend analysis
   // It's not necessary to set top event count unless
   // it's done for experimentation
-  const topEventsCountAsString = getTopTrendingEvents(props.location);
+  const topEventsCountAsString = getTopTrendingEvents(props.location.query);
   if (topEventsCountAsString) {
     apiPayload.topEvents = parseInt(topEventsCountAsString, 10);
   }

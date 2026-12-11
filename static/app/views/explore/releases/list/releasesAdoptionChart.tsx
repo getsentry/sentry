@@ -43,7 +43,7 @@ import {defined} from 'sentry/utils/defined';
 import {pick} from 'sentry/utils/object/pick';
 import {getAdoptionSeries, getCount} from 'sentry/utils/sessions';
 import {pageFilterParsers} from 'sentry/utils/url/pageFilterParsers';
-import {loadQueryParamsFromLocation} from 'sentry/utils/url/queryParamsFromLocation';
+import {loadQueryParams} from 'sentry/utils/url/queryParamsFromLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {formatVersion} from 'sentry/utils/versions/formatVersion';
 import {makeReleasesPathname} from 'sentry/views/explore/releases/utils/pathnames';
@@ -94,10 +94,7 @@ export function ReleasesAdoptionChart({
 
   // needs to have different granularity, that's why we use custom getInterval instead of getSessionsInterval
   const interval = useMemo(() => {
-    const {start, end, statsPeriod} = loadQueryParamsFromLocation(
-      pageFilterParsers,
-      location
-    );
+    const {start, end, statsPeriod} = loadQueryParams(pageFilterParsers, location.query);
     const diffInMinutes = getDiffInMinutes({
       start,
       end,

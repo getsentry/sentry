@@ -1,3 +1,4 @@
+import {useNavigate} from 'react-router';
 import {useTheme, type Theme} from '@emotion/react';
 import {IconStar} from '@sentry/icons/star';
 import type {Location} from 'history';
@@ -12,13 +13,15 @@ import {useQueryBasedColumnResize} from 'sentry/components/tables/dataGrid/useQu
 import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import type {EventsMetaType} from 'sentry/utils/discover/eventView';
-import {getFieldRenderer} from 'sentry/utils/discover/fieldRenderers';
+import {
+  getFieldRenderer,
+  type RenderFunctionBaggage,
+} from 'sentry/utils/discover/fieldRenderers';
 import type {Sort} from 'sentry/utils/discover/fields';
 import {getPaginationProps} from 'sentry/utils/pagination';
 import {VisuallyCompleteWithData} from 'sentry/utils/performanceForSentry';
+import * as qs from 'sentry/utils/url/qs';
 import {useLocation} from 'sentry/utils/useLocation';
-import type {ReactRouter3Navigate} from 'sentry/utils/useNavigate';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {SPAN_HEADER_TOOLTIPS} from 'sentry/views/insights/common/components/headerTooltips/headerTooltips';
 import {getColumnSort} from 'sentry/views/insights/common/components/tableCells/renderHeadCell';
@@ -121,7 +124,10 @@ export function MobileOverviewTable({response, sort}: Props) {
     const {pathname, query} = location;
     navigate({
       pathname,
-      query: {...query, [QueryParameterNames.PAGES_CURSOR]: newCursor},
+      search: qs.stringifySearch({
+        ...query,
+        [QueryParameterNames.PAGES_CURSOR]: newCursor,
+      }),
     });
   };
   const {columns, handleResizeColumn} = useQueryBasedColumnResize({
@@ -179,7 +185,7 @@ function renderBodyCell(
   row: Row,
   meta: EventsMetaType | undefined,
   location: Location,
-  navigate: ReactRouter3Navigate,
+  navigate: RenderFunctionBaggage['navigate'],
   organization: Organization,
   theme: Theme
 ) {

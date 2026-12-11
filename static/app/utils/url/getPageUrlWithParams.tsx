@@ -1,4 +1,4 @@
-import type {Location} from 'history';
+import type {Location} from 'react-router';
 
 export function getPageUrlWithParams(
   location: Location,

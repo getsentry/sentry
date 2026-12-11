@@ -31,6 +31,6 @@ describe('LocalWidgetLegendSelectionState', () => {
     expect(result.current).toBe(legendState);
     expect(result.current.getWidgetSelectionState(widget)).toEqual(selection);
     expect(renderSpy).toHaveBeenCalledTimes(initialRenderCount + 1);
-    expect(legendState.location.query).toEqual({});
+    expect(legendState.location.search).toBe('');
   });
 });

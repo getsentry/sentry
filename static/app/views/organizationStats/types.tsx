@@ -1,12 +1,12 @@
+import type {To} from 'react-router';
 import type {Location} from 'history';
 
 import type {PageFilters} from 'sentry/types/core';
 import type {Organization, SeriesApi} from 'sentry/types/organization';
-import type {ReactRouter3Navigate} from 'sentry/utils/useNavigate';
 
 export type OrganizationStatsProps = {
   location: Location;
-  navigate: ReactRouter3Navigate;
+  navigate: (to: To) => void;
   organization: Organization;
   selection: PageFilters;
 };

@@ -1,4 +1,5 @@
 import {useCallback, useEffect, useMemo} from 'react';
+import {useLocation, useNavigate} from 'react-router';
 
 import {ProjectAvatar} from '@sentry/scraps/avatar';
 import {CompactSelect} from '@sentry/scraps/compactSelect';
@@ -12,8 +13,6 @@ import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {t} from 'sentry/locale';
 import type {Project} from 'sentry/types/project';
 import {sortProjectsByBookmarkAndMembership} from 'sentry/utils/project/sortProjects';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 

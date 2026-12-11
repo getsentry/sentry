@@ -450,7 +450,7 @@ function AgentTags({
   );
   const parsedGlobalFilters =
     filterMode === 'dashboard-global'
-      ? (getDashboardFiltersFromURL(location)?.globalFilter ?? [])
+      ? (getDashboardFiltersFromURL(location.query)?.globalFilter ?? [])
       : [];
   const pageAgentFilterValues = filterMode === 'page-agent' ? (urlAgents ?? []) : [];
 

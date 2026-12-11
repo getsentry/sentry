@@ -88,7 +88,7 @@ describe('getSearchInExploreTarget', () => {
   it('quotes JSON array values as a single literal in the generated explore query', () => {
     const target = getSearchInExploreTarget(
       organization,
-      location,
+      location.query,
       '1',
       'gen_ai.system_instructions',
       '[{"type": "text", "content": "hello"}]',
@@ -103,7 +103,7 @@ describe('getSearchInExploreTarget', () => {
   it('escapes already escaped quotes in JSON string values for the query layer', () => {
     const target = getSearchInExploreTarget(
       organization,
-      location,
+      location.query,
       '1',
       'gen_ai.system_instructions',
       '[{"type": "text", "content": "say \\"backend\\""}]',
@@ -118,7 +118,7 @@ describe('getSearchInExploreTarget', () => {
   it('quotes values that are already wrapped in quotes as a single literal', () => {
     const target = getSearchInExploreTarget(
       organization,
-      location,
+      location.query,
       '1',
       'span.description',
       '"hello"',
@@ -131,7 +131,7 @@ describe('getSearchInExploreTarget', () => {
   it('handles null values', () => {
     const target = getSearchInExploreTarget(
       organization,
-      location,
+      location.query,
       '1',
       'app.device',
       null,
@@ -144,7 +144,7 @@ describe('getSearchInExploreTarget', () => {
   it('quotes negated attribute keys containing colons', () => {
     const target = getSearchInExploreTarget(
       organization,
-      location,
+      location.query,
       '1',
       'imaginary.attribute:made_up_key',
       'asdf',

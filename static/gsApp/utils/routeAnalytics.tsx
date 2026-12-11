@@ -1,5 +1,4 @@
-import type {UIMatch} from 'react-router';
-import type {Location} from 'history';
+import type {Location, UIMatch} from 'react-router';
 import snakeCase from 'lodash/snakeCase';
 
 import {getRouteStringFromRoutes} from 'sentry/utils/getRouteStringFromRoutes';

@@ -3,7 +3,6 @@ import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {IconRefresh} from '@sentry/icons/refresh';
 import * as Sentry from '@sentry/react';
 import {useQuery, useQueryClient} from '@tanstack/react-query';
-import type {Location} from 'history';
 import Cookies from 'js-cookie';
 import isEqual from 'lodash/isEqual';
 import pickBy from 'lodash/pickBy';
@@ -41,7 +40,7 @@ import {omit} from 'sentry/utils/object/omit';
 import {parseApiError} from 'sentry/utils/parseApiError';
 import {parseLinkHeader} from 'sentry/utils/parseLinkHeader';
 import {makeIssuesINPObserver} from 'sentry/utils/performanceForSentry';
-import {decodeScalar} from 'sentry/utils/queryString';
+import {type QueryValue, decodeScalar} from 'sentry/utils/queryString';
 import type {RequestError} from 'sentry/utils/requestError/requestError';
 import {useDisableRouteAnalytics} from 'sentry/utils/routeAnalytics/useDisableRouteAnalytics';
 import {useRouteAnalyticsEventNames} from 'sentry/utils/routeAnalytics/useRouteAnalyticsEventNames';
@@ -155,8 +154,8 @@ function useIssuesINPObserver() {
   }, []);
 }
 
-const parsePageQueryParam = (location: Location, defaultPage = 0) => {
-  const pageInt = parseInt(decodeScalar(location.query.page, ''), 10);
+const parsePageQueryParam = (page: QueryValue, defaultPage = 0) => {
+  const pageInt = parseInt(decodeScalar(page, ''), 10);
 
   if (isNaN(pageInt)) {
     return defaultPage;
@@ -568,7 +567,7 @@ function IssueListOverviewInner(props: Props) {
   useDisableRouteAnalytics(issuesLoading);
   useRouteAnalyticsEventNames('issues.viewed', 'Issues: Viewed');
   useRouteAnalyticsParams({
-    page: parsePageQueryParam(location),
+    page: parsePageQueryParam(location.query.page),
     query,
     num_issues: groups.length,
     group_ids: groups.map(group => group.id),
@@ -649,7 +648,7 @@ function IssueListOverviewInner(props: Props) {
 
   const getPageCounts = useCallback(() => {
     const links = parseLinkHeader(pageLinks);
-    const queryPageInt = parsePageQueryParam(location);
+    const queryPageInt = parsePageQueryParam(location.query.page);
     // Cursor must be present for the page number to be used
     const page = location.query.cursor ? queryPageInt : 0;
 
@@ -705,7 +704,7 @@ function IssueListOverviewInner(props: Props) {
   };
 
   const onCursorChange: CursorHandler = (nextCursor, delta) => {
-    const queryPageInt = parsePageQueryParam(location, NaN);
+    const queryPageInt = parsePageQueryParam(location.query.page, NaN);
     let nextPage: number | undefined = isNaN(queryPageInt) ? delta : queryPageInt + delta;
 
     let cursor = nextCursor;
@@ -724,7 +723,7 @@ function IssueListOverviewInner(props: Props) {
   const onSelectStatsPeriod = (period: string) => {
     if (period !== getGroupStatsPeriod()) {
       const cursor = decodeScalar(location.query.cursor);
-      const queryPageInt = parsePageQueryParam(location);
+      const queryPageInt = parsePageQueryParam(location.query.page);
       const page = cursor ? queryPageInt : 0;
       transitionTo({cursor, page, groupStatsPeriod: period});
     }

@@ -13,7 +13,7 @@ import type {ReleaseProject, ReleaseWithHealth} from 'sentry/types/release';
 import {ReleaseComparisonChartType} from 'sentry/types/release';
 import {pick} from 'sentry/utils/object/pick';
 import {parseAsStringArray} from 'sentry/utils/url/parseAsStringArray';
-import {loadQueryParamsFromLocation} from 'sentry/utils/url/queryParamsFromLocation';
+import {loadQueryParams} from 'sentry/utils/url/queryParamsFromLocation';
 import {
   getReleaseBounds,
   getReleaseParams,
@@ -185,14 +185,14 @@ export function generateReleaseMarkLines(
 ) {
   const markLines: Series[] = [];
   const adoptionStages = release.adoptionStages?.[project.slug];
-  const {environment, pageStart, pageEnd, pageStatsPeriod} = loadQueryParamsFromLocation(
+  const {environment, pageStart, pageEnd, pageStatsPeriod} = loadQueryParams(
     {
       environment: parseAsStringArray,
       pageStart: parseAsString,
       pageEnd: parseAsString,
       pageStatsPeriod: parseAsString,
     },
-    location
+    location.query
   );
   const isSingleEnv = environment.length === 1;
   const releaseBounds = getReleaseBounds(release);

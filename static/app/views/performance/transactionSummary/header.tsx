@@ -110,7 +110,10 @@ export function TransactionHeader({
       if (analyticsKey) {
         trackAnalytics(analyticsKey, {
           organization,
-          project_platforms: getSelectedProjectPlatforms(location, projects),
+          project_platforms: getSelectedProjectPlatforms(
+            location.query.project,
+            projects
+          ),
         });
       }
 

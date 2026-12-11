@@ -1,11 +1,11 @@
-import type {Location} from 'history';
+import type {Location} from 'react-router';
 
 import {t} from 'sentry/locale';
 import type {TableDataRow} from 'sentry/utils/discover/discoverQuery';
 import type {EventView} from 'sentry/utils/discover/eventView';
-import {decodeScalar} from 'sentry/utils/queryString';
+import {decodeScalar, type QueryValue} from 'sentry/utils/queryString';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
-import type {ReactRouter3Navigate} from 'sentry/utils/useNavigate';
+import * as qs from 'sentry/utils/url/qs';
 
 export enum LandingDisplayField {
   ALL = 'all',
@@ -25,7 +25,11 @@ const LANDING_DISPLAYS = [
 
 export function excludeTransaction(
   transaction: TableDataRow[string],
-  props: {eventView: EventView; location: Location; navigate: ReactRouter3Navigate}
+  props: {
+    eventView: EventView;
+    location: Pick<Location, 'pathname' | 'search'>;
+    navigate: (to: {pathname: string; search: string}) => void;
+  }
 ) {
   const {eventView, location, navigate} = props;
 
@@ -34,12 +38,16 @@ export function excludeTransaction(
 
   navigate({
     pathname: location.pathname,
-    query: {...location.query, cursor: undefined, query: searchConditions.formatString()},
+    search: qs.stringifySearch({
+      ...qs.parse(location.search),
+      cursor: undefined,
+      query: searchConditions.formatString(),
+    }),
   });
 }
 
-export function getLandingDisplayFromParam(location: Location) {
-  const landingField = decodeScalar(location?.query?.landingDisplay);
+export function getLandingDisplayFromParam(landingDisplay: QueryValue) {
+  const landingField = decodeScalar(landingDisplay);
 
   const display = LANDING_DISPLAYS.find(({field}) => field === landingField);
   return display;

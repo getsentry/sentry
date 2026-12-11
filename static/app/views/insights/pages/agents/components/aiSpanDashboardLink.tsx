@@ -38,7 +38,7 @@ export function AiSpanDashboardLink({field, value}: Props) {
     organizationSlug: organization.slug,
     field,
     value,
-    dashboardFilters: getDashboardFiltersFromURL(location) ?? undefined,
+    dashboardFilters: getDashboardFiltersFromURL(location.query) ?? undefined,
     locationQuery: {
       project: location.query.project ?? selection.projects,
       environment: location.query.environment ?? selection.environments,

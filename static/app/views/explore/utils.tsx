@@ -357,7 +357,7 @@ export function viewSamplesTarget({
   } = generateTargetQuery({
     fields,
     groupBys,
-    location,
+    urlQuery: location.query,
     projects,
     search,
     row,
