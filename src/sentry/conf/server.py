@@ -837,11 +837,6 @@ LAUNCHPAD_RPC_SHARED_SECRET: list[str] | None = None
 if (val := os.environ.get("LAUNCHPAD_RPC_SHARED_SECRET")) is not None:
     LAUNCHPAD_RPC_SHARED_SECRET = [s.strip() for s in val.split(",") if s.strip()]
 
-# Shared secret used to sign requests from Firetower that create outage annotations.
-FIRETOWER_RPC_SHARED_SECRET: list[str] | None = None
-if (val := os.environ.get("FIRETOWER_RPC_SHARED_SECRET")) is not None:
-    FIRETOWER_RPC_SHARED_SECRET = [s.strip() for s in val.split(",") if s.strip()]
-
 # The protocol, host and port for control silo
 # Usecases include sending requests to the Integration Proxy Endpoint and RPC requests.
 SENTRY_CONTROL_ADDRESS: str | None = os.environ.get("SENTRY_CONTROL_ADDRESS", None)
@@ -3984,7 +3979,6 @@ if ngrok_host:
 
 if SILO_DEVSERVER or IS_DEV:
     LAUNCHPAD_RPC_SHARED_SECRET = ["launchpad-also-very-long-value-haha"]
-    FIRETOWER_RPC_SHARED_SECRET = ["firetower-also-very-long-value-haha"]
     # Dev only: verifies the grants a local Seer signs. Its private half is committed to Seer's
     # .envrc, in a public repository, so anyone can sign grants this key accepts.
     SCM_GIT_GRANT_PUBLIC_KEYS = [
