@@ -70,6 +70,7 @@ AUTOFIX_RUN_FAILED_MESSAGE = (
 )
 
 if TYPE_CHECKING:
+    from sentry.integrations.slack.integration import SlackIntegration
     from sentry.integrations.slack.requests.action import SlackActionRequest
     from sentry.models.group import Group
 
@@ -95,6 +96,9 @@ class SlackAutofixCachePayload(TypedDict):
 # Each Slack prompt's own message and sender, kept with its turn in the Seer Agent run.
 SLACK_MESSAGE_TS_KEY = "slack_message_ts"
 SLACK_USER_ID_KEY = "slack_user_id"
+
+# Shown on a Seer Agent prompt until its reply is posted.
+WORKING_REACTION = "eyes"
 
 
 def build_slack_prompt_metadata(*, message_ts: str, slack_user_id: str) -> dict[str, str]:
@@ -671,6 +675,7 @@ class SlackAgentEntrypoint(
         channel_id: str,
         thread_ts: str,
         slack_user_id: str,
+        prompt_ts: str | None = None,
     ):
         from sentry.integrations.services.integration import integration_service
         from sentry.integrations.slack.integration import SlackIntegration
@@ -701,12 +706,23 @@ class SlackAgentEntrypoint(
         self.integration = integration
         self.install = SlackIntegration(model=integration, organization_id=organization_id)
         self.slack_user_id = slack_user_id
+        self.prompt_ts = prompt_ts
 
     @staticmethod
     def has_access(organization: Organization | RpcOrganization) -> bool:
         return True
 
+    def add_working_reaction(self) -> None:
+        if self.prompt_ts:
+            self.install.add_reaction(
+                channel_id=self.channel_id, message_ts=self.prompt_ts, name=WORKING_REACTION
+            )
+
     def on_trigger_agent_error(self, *, error: str) -> None:
+        if self.prompt_ts:
+            self.install.remove_reaction(
+                channel_id=self.channel_id, message_ts=self.prompt_ts, name=WORKING_REACTION
+            )
         send_thread_update(
             install=self.install,
             thread=self.thread,
@@ -761,6 +777,9 @@ class SlackAgentEntrypoint(
             )
         if next_reply:
             key, data = next_reply
+            _remove_working_reactions(
+                install=install, thread=thread, state=state, replies=replies, reply_key=key
+            )
             message_ts = send_thread_update(install=install, thread=thread, data=data)
             if message_ts:
                 reply = SlackSeerAgentReply(message_ts=message_ts)
@@ -854,6 +873,33 @@ class SlackAgentEntrypoint(
             )
         if edit_error:
             raise edit_error
+
+
+def _remove_working_reactions(
+    *,
+    install: SlackIntegration,
+    thread: SlackThreadDetails,
+    state: SeerRunState,
+    replies: Mapping[str, SlackSeerAgentReply],
+    reply_key: str,
+) -> None:
+    """Take the working reaction off the prompts this reply answers."""
+    turns = state.get_turns()
+    # An answer covers its own turn and earlier ones; other replies are about the latest turn.
+    end = next(
+        (i for i, turn in enumerate(turns) if turn.answer and turn.answer.id == reply_key),
+        len(turns) - 1,
+    )
+    # Prompts up to the last posted answer lost their reaction when it was posted.
+    start = next(
+        (i + 1 for i in range(end, -1, -1) if (answer := turns[i].answer) and answer.id in replies),
+        0,
+    )
+    for turn in turns[start : end + 1]:
+        if message_ts := turn.prompt_metadata.get(SLACK_MESSAGE_TS_KEY):
+            install.remove_reaction(
+                channel_id=thread["channel_id"], message_ts=message_ts, name=WORKING_REACTION
+            )
 
 
 def _get_repo_pr_states(state: SeerRunState) -> list[RepoPRState]:

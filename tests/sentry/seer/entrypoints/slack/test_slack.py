@@ -1219,6 +1219,28 @@ def _agent_state(
     )
 
 
+def _prompt_block(block_id: str, message_ts: str) -> MemoryBlock:
+    return MemoryBlock(
+        id=block_id,
+        message=Message(role="user", content="hi", metadata={"slack_message_ts": message_ts}),
+        timestamp="2024-01-01T00:00:00Z",
+    )
+
+
+def _answer_block(block_id: str) -> MemoryBlock:
+    return MemoryBlock(
+        id=block_id,
+        message=Message(role="assistant", content=f"Answer {block_id}"),
+        timestamp="2024-01-01T00:00:01Z",
+    )
+
+
+def _completed_state(*blocks: MemoryBlock) -> SeerRunState:
+    return SeerRunState(
+        run_id=12345, blocks=list(blocks), status="completed", updated_at="2024-01-01T00:00:00Z"
+    )
+
+
 class SlackAgentEntrypointTest(TestCase):
     def setUp(self) -> None:
         self.slack_user_id = "UXXXXXXXXX2"
@@ -1231,13 +1253,16 @@ class SlackAgentEntrypointTest(TestCase):
             metadata={"access_token": "xoxb-test-token"},
         )
 
-    def _get_entrypoint(self, thread_ts: str | None = None) -> SlackAgentEntrypoint:
+    def _get_entrypoint(
+        self, thread_ts: str | None = None, prompt_ts: str | None = None
+    ) -> SlackAgentEntrypoint:
         return SlackAgentEntrypoint(
             integration_id=self.integration.id,
             organization_id=self.organization.id,
             channel_id=self.channel_id,
             thread_ts=thread_ts if thread_ts is not None else self.thread_ts,
             slack_user_id=self.slack_user_id,
+            prompt_ts=prompt_ts,
         )
 
     def test_init_success(self) -> None:
@@ -1301,6 +1326,124 @@ class SlackAgentEntrypointTest(TestCase):
         assert payload["thread"]["thread_ts"] == self.thread_ts
         assert payload["thread"]["channel_id"] == self.channel_id
         assert payload["slack_user_id"] == self.slack_user_id
+
+    @patch("sentry.integrations.slack.integration.SlackIntegration.add_reaction")
+    def test_add_working_reaction(self, mock_add_reaction: MagicMock) -> None:
+        self._get_entrypoint(prompt_ts="1712345678.333333").add_working_reaction()
+        mock_add_reaction.assert_called_once_with(
+            channel_id=self.channel_id, message_ts="1712345678.333333", name="eyes"
+        )
+
+    @patch("sentry.integrations.slack.integration.SlackIntegration.add_reaction")
+    def test_add_working_reaction_without_prompt_ts(self, mock_add_reaction: MagicMock) -> None:
+        self._get_entrypoint().add_working_reaction()
+        mock_add_reaction.assert_not_called()
+
+    @patch("sentry.integrations.slack.integration.SlackIntegration.send_threaded_ephemeral_message")
+    @patch("sentry.integrations.slack.integration.SlackIntegration.remove_reaction")
+    def test_on_trigger_agent_error_removes_working_reaction(
+        self, mock_remove_reaction: MagicMock, mock_send_ephemeral: MagicMock
+    ) -> None:
+        self._get_entrypoint(prompt_ts="1712345678.333333").on_trigger_agent_error(error="Oops")
+        mock_remove_reaction.assert_called_once_with(
+            channel_id=self.channel_id, message_ts="1712345678.333333", name="eyes"
+        )
+        mock_send_ephemeral.assert_called_once()
+
+    @patch("sentry.seer.entrypoints.slack.entrypoint.send_thread_update", return_value="1.1")
+    @patch("sentry.integrations.slack.integration.SlackIntegration.remove_reaction")
+    def test_on_agent_update_removes_working_reaction_with_the_reply(
+        self, mock_remove_reaction: MagicMock, mock_send: MagicMock
+    ) -> None:
+        cache_payload = self._get_entrypoint().create_agent_cache_payload()
+        state = _agent_state("Test summary", prompt_metadata={"slack_message_ts": "1.0"})
+
+        SlackAgentEntrypoint.on_agent_update(cache_payload=cache_payload, run_id=12345, state=state)
+        # A later refresh of the same answer posts nothing, so it leaves reactions alone.
+        SlackAgentEntrypoint.on_agent_update(cache_payload=cache_payload, run_id=12345, state=state)
+
+        mock_send.assert_called_once()
+        mock_remove_reaction.assert_called_once_with(
+            channel_id=self.channel_id, message_ts="1.0", name="eyes"
+        )
+
+    @patch("sentry.seer.entrypoints.slack.entrypoint.send_thread_update", return_value="1.1")
+    @patch("sentry.integrations.slack.integration.SlackIntegration.remove_reaction")
+    def test_on_agent_update_keeps_working_reaction_while_processing(
+        self, mock_remove_reaction: MagicMock, mock_send: MagicMock
+    ) -> None:
+        cache_payload = self._get_entrypoint().create_agent_cache_payload()
+        state = _agent_state(None, prompt_metadata={"slack_message_ts": "1.0"}).copy(
+            update={"status": "processing"}
+        )
+
+        SlackAgentEntrypoint.on_agent_update(cache_payload=cache_payload, run_id=12345, state=state)
+
+        mock_send.assert_not_called()
+        mock_remove_reaction.assert_not_called()
+
+    @patch("sentry.seer.entrypoints.slack.entrypoint.send_thread_update", return_value="1.1")
+    @patch("sentry.integrations.slack.integration.SlackIntegration.remove_reaction")
+    def test_on_agent_update_skips_working_reaction_for_turns_without_metadata(
+        self, mock_remove_reaction: MagicMock, mock_send: MagicMock
+    ) -> None:
+        cache_payload = self._get_entrypoint().create_agent_cache_payload()
+
+        SlackAgentEntrypoint.on_agent_update(
+            cache_payload=cache_payload, run_id=12345, state=_agent_state("Test summary")
+        )
+
+        mock_send.assert_called_once()
+        mock_remove_reaction.assert_not_called()
+
+    @patch("sentry.seer.entrypoints.slack.entrypoint.send_thread_update", return_value="1.1")
+    @patch("sentry.integrations.slack.integration.SlackIntegration.remove_reaction")
+    def test_on_agent_update_overlapping_prompts_each_lose_their_own_reaction(
+        self, mock_remove_reaction: MagicMock, mock_send: MagicMock
+    ) -> None:
+        cache_payload = self._get_entrypoint().create_agent_cache_payload()
+        user, answer, state = _prompt_block, _answer_block, _completed_state
+
+        # The first prompt is answered while the second still waits for its own answer.
+        SlackAgentEntrypoint.on_agent_update(
+            cache_payload=cache_payload,
+            run_id=12345,
+            state=state(user("u1", "1.0"), answer("a1"), user("u2", "2.0")),
+        )
+        assert [c.kwargs["message_ts"] for c in mock_remove_reaction.call_args_list] == ["1.0"]
+
+        SlackAgentEntrypoint.on_agent_update(
+            cache_payload=cache_payload,
+            run_id=12345,
+            state=state(user("u1", "1.0"), answer("a1"), user("u2", "2.0"), answer("a2")),
+        )
+        assert [c.kwargs["message_ts"] for c in mock_remove_reaction.call_args_list] == [
+            "1.0",
+            "2.0",
+        ]
+        assert mock_send.call_count == 2
+
+    @patch("sentry.seer.entrypoints.slack.entrypoint.send_thread_update", return_value="1.1")
+    @patch("sentry.integrations.slack.integration.SlackIntegration.remove_reaction")
+    def test_on_agent_update_clears_a_skipped_prompt_with_the_next_answer(
+        self, mock_remove_reaction: MagicMock, mock_send: MagicMock
+    ) -> None:
+        cache_payload = self._get_entrypoint().create_agent_cache_payload()
+
+        # Seer answered only the second of two quick prompts.
+        SlackAgentEntrypoint.on_agent_update(
+            cache_payload=cache_payload,
+            run_id=12345,
+            state=_completed_state(
+                _prompt_block("u1", "1.0"), _prompt_block("u2", "2.0"), _answer_block("a2")
+            ),
+        )
+
+        mock_send.assert_called_once()
+        assert [c.kwargs["message_ts"] for c in mock_remove_reaction.call_args_list] == [
+            "1.0",
+            "2.0",
+        ]
 
     @override_options({"notifications.tracking.sources": [NotificationSource.SEER_AGENT_RESPONSE]})
     @patch("sentry.seer.entrypoints.slack.messaging.record_sent")

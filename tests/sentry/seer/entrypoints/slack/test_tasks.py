@@ -101,6 +101,8 @@ class ProcessMentionForSlackTest(TestCase):
 
         self._run_task()
 
+        assert mock_agent_cls.call_args.kwargs["prompt_ts"] == "1234567890.654321"
+        mock_entrypoint.add_working_reaction.assert_called_once_with()
         mock_operator.trigger_agent.assert_called_once()
         call_kwargs = mock_operator.trigger_agent.call_args[1]
         assert call_kwargs["organization"] == self.organization
@@ -230,6 +232,7 @@ class ProcessMentionForSlackTest(TestCase):
         self._run_task(organization_id=other_org.id)
 
         mock_operator_cls.assert_not_called()
+        mock_entrypoint.add_working_reaction.assert_not_called()
         mock_send_not_member.assert_called_once_with(
             integration_id=mock_entrypoint.integration.id,
             slack_user_id=mock_entrypoint.slack_user_id,

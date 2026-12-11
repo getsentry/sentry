@@ -135,6 +135,7 @@ def process_mention_for_slack(
                 channel_id=channel_id,
                 thread_ts=thread_ts or ts,
                 slack_user_id=slack_user_id,
+                prompt_ts=ts,
             )
         except (ValueError, EntrypointSetupError) as e:
             lifecycle.record_failure(failure_reason=e)
@@ -232,6 +233,7 @@ def process_mention_for_slack(
                 private_channel_ids=linked_result.private_channel_ids,
             )
 
+        entrypoint.add_working_reaction()
         operator = SeerAgentOperator(entrypoint=entrypoint)
         run_id = operator.trigger_agent(
             organization=organization,
