@@ -7,7 +7,11 @@ from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases import NoProjects
-from sentry.api.bases.organization import OrganizationReleasesBaseEndpoint
+from sentry.api.bases.organization import (
+    FilterParams,
+    FilterParamsDateNotNull,
+    OrganizationReleasesBaseEndpoint,
+)
 from sentry.api.paginator import ChainPaginator, DateTimePaginator
 from sentry.api.serializers import serialize
 from sentry.api.serializers.models.deploy import (
@@ -83,6 +87,7 @@ class OrganizationDeploysEndpoint(OrganizationReleasesBaseEndpoint):
             GlobalParams.ORG_ID_OR_SLUG,
             OrganizationParams.PROJECT,
             GlobalParams.ENVIRONMENT,
+            DeployParams.URL,
             DeployParams.START,
             DeployParams.END,
             DeployParams.STATS_PERIOD,
@@ -110,14 +115,24 @@ class OrganizationDeploysEndpoint(OrganizationReleasesBaseEndpoint):
         environment, so redeploys and rollbacks are visible. To list the latest deploy of a
         single release per environment, use "List a Release's Deploys" instead.
 
+        Filter by `url` to find the deploys that were created with exactly that URL. Without
+        a time window, a `url` filter covers deploys from any time, not only the last 90 days.
+
         A deploy belongs to a release and is not stored per project. Filtering by `project`
         returns the deploys of every release that includes one of those projects, even if a
         deploy was created for only some of its release's projects. A `project` that does not
         exist, or that the requesting user cannot access, returns a 403. An `environment` that
         does not exist returns a 404.
         """
+        url = request.GET.get("url")
         try:
-            filter_params = self.get_filter_params(request, organization)
+            # A deploy with a given URL can be older than the default window, so only apply
+            # a window to a URL filter when the request sends one.
+            filter_params: FilterParams | FilterParamsDateNotNull = (
+                self.get_filter_params(request, organization, date_filter_optional=True)
+                if url
+                else self.get_filter_params(request, organization)
+            )
         except NoProjects:
             return self.paginate(request=request, paginator=ChainPaginator([]))
 
@@ -131,9 +146,14 @@ class OrganizationDeploysEndpoint(OrganizationReleasesBaseEndpoint):
                 )
             ),
             organization_id=organization.id,
-            date_finished__gte=filter_params["start"],
-            date_finished__lt=filter_params["end"],
         )
+        if filter_params["start"] is not None and filter_params["end"] is not None:
+            queryset = queryset.filter(
+                date_finished__gte=filter_params["start"],
+                date_finished__lt=filter_params["end"],
+            )
+        if url:
+            queryset = queryset.filter(url=url)
         if "environment_objects" in filter_params:
             queryset = queryset.filter(
                 environment_id__in=[

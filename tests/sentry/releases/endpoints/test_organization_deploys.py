@@ -16,6 +16,7 @@ from sentry.silo.base import SiloMode
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.datetime import before_now
 from sentry.testutils.silo import assume_test_silo_mode
+from sentry.utils import json
 from sentry.utils.security.orgauthtoken_token import generate_token, hash_token
 
 
@@ -61,6 +62,7 @@ class OrganizationDeploysTest(APITestCase):
             date_started=before_now(hours=2, minutes=5),
             name="Deploy 2",
             url="https://ci.example.com/2",
+            user_agent="sentry-cli/2.58.2",
         )
         # A rollback: v1 is deployed to the same environment again.
         rollback = self.create_deploy(v1, self.production, before_now(hours=1))
@@ -86,7 +88,11 @@ class OrganizationDeploysTest(APITestCase):
             "url": "https://ci.example.com/2",
             "release": "backend@2.0.0",
             "projects": [{"id": str(self.backend.id), "slug": "backend"}],
+            "userAgent": "sentry-cli/2.58.2",
         }
+        # Deploys created before the user agent was recorded have none.
+        assert response.data[0]["userAgent"] is None
+        assert response.data[2]["userAgent"] is None
 
     def test_time_window(self) -> None:
         release = self.create_release_for("backend@1.0.0", self.backend)
@@ -165,6 +171,144 @@ class OrganizationDeploysTest(APITestCase):
         assert [d["id"] for d in response.data] == [str(to_production.id), str(to_staging.id)]
 
         self.get_error_response(self.organization.slug, environment="nope", status_code=404)
+
+    def test_filter_by_url(self) -> None:
+        release = self.create_release_for("backend@1.0.0", self.backend)
+        other_release = self.create_release_for("backend@2.0.0", self.backend)
+        url = "https://backend-abc123.example.app"
+        now = datetime.now(UTC)
+        # Older than the default 90-day window.
+        old = self.create_deploy(release, self.production, now - timedelta(days=120), url=url)
+        recent = self.create_deploy(other_release, self.staging, now - timedelta(hours=1), url=url)
+        self.create_deploy(
+            release, self.production, now - timedelta(hours=2), url="https://other.example.app"
+        )
+        self.create_deploy(release, self.production, now - timedelta(hours=3))
+
+        # Without a window, deploys from any time are returned, across releases and
+        # environments.
+        response = self.get_success_response(self.organization.slug, url=url)
+        assert [d["id"] for d in response.data] == [str(recent.id), str(old.id)]
+        assert [d["url"] for d in response.data] == [url, url]
+
+        # A window that the request sends still applies.
+        response = self.get_success_response(self.organization.slug, url=url, statsPeriod="1d")
+        assert [d["id"] for d in response.data] == [str(recent.id)]
+
+        response = self.get_success_response(
+            self.organization.slug,
+            url=url,
+            start=(now - timedelta(days=121)).isoformat(),
+            end=(now - timedelta(days=119)).isoformat(),
+        )
+        assert [d["id"] for d in response.data] == [str(old.id)]
+
+        response = self.get_success_response(
+            self.organization.slug, url=url, environment="production"
+        )
+        assert [d["id"] for d in response.data] == [str(old.id)]
+
+    def test_filter_by_url_is_an_exact_match(self) -> None:
+        release = self.create_release_for("backend@1.0.0", self.backend)
+        url = "https://backend-abc123.example.app"
+        self.create_deploy(release, self.production, before_now(hours=1), url=url)
+
+        for other_url in (
+            "https://backend-abc123.example.app/",
+            "https://BACKEND-abc123.example.app",
+            "http://backend-abc123.example.app",
+            "https://backend-abc123.example",
+            "backend-abc123.example.app",
+        ):
+            response = self.get_success_response(self.organization.slug, url=other_url)
+            assert response.data == [], other_url
+
+    def test_blank_url_is_no_url_filter(self) -> None:
+        release = self.create_release_for("backend@1.0.0", self.backend)
+        self.create_deploy(
+            release, self.production, before_now(days=120), url="https://ci.example.com/1"
+        )
+        recent = self.create_deploy(release, self.production, before_now(hours=1))
+
+        # Every deploy is returned, and the default window still applies.
+        response = self.get_success_response(self.organization.slug, url="")
+        assert [d["id"] for d in response.data] == [str(recent.id)]
+
+    def test_filter_by_url_and_project(self) -> None:
+        url = "https://shared.example.app"
+        backend_deploy = self.create_deploy(
+            self.create_release_for("backend@1.0.0", self.backend),
+            self.production,
+            before_now(days=120),
+            url=url,
+        )
+        frontend_deploy = self.create_deploy(
+            self.create_release_for("frontend@1.0.0", self.frontend),
+            self.production,
+            before_now(hours=1),
+            url=url,
+        )
+
+        response = self.get_success_response(self.organization.slug, url=url)
+        assert [d["id"] for d in response.data] == [
+            str(frontend_deploy.id),
+            str(backend_deploy.id),
+        ]
+
+        response = self.get_success_response(
+            self.organization.slug, url=url, project=self.backend.slug
+        )
+        assert [d["id"] for d in response.data] == [str(backend_deploy.id)]
+
+        self.get_error_response(
+            self.organization.slug, url=url, project="no-such-project", status_code=403
+        )
+
+    def test_filter_by_url_does_not_return_other_organizations_deploys(self) -> None:
+        url = "https://shared.example.app"
+        other_org = self.create_organization()
+        other_project = self.create_project(organization=other_org)
+        other_env = self.create_environment(name="production", project=other_project)
+        self.create_deploy(
+            self.create_release(project=other_project, version="backend@1.0.0"),
+            other_env,
+            before_now(days=120),
+            url=url,
+        )
+
+        response = self.get_success_response(self.organization.slug, url=url)
+        assert response.data == []
+
+    def test_user_agent(self) -> None:
+        release = self.create_release_for("backend@1.0.0", self.backend)
+        self.create_deploy(release, self.production, before_now(hours=3))
+        self.create_deploy(release, self.production, before_now(hours=2), user_agent="")
+        self.create_deploy(
+            release,
+            self.production,
+            before_now(hours=1),
+            user_agent="sentry-cli/2.58.2 vite-plugin/4.6.1",
+        )
+
+        response = self.get_success_response(self.organization.slug)
+        assert [d["userAgent"] for d in response.data] == [
+            "sentry-cli/2.58.2 vite-plugin/4.6.1",
+            "",
+            None,
+        ]
+
+    def test_date_finished_keeps_sub_second_precision(self) -> None:
+        release = self.create_release_for("backend@1.0.0", self.backend)
+        url = "https://backend-abc123.example.app"
+        finished = before_now(days=120).replace(microsecond=123000)
+        self.create_deploy(release, self.production, finished, url=url)
+
+        response = self.get_success_response(self.organization.slug, url=url)
+        assert response.data[0]["dateFinished"] == finished
+        # The rendered timestamp keeps the microseconds, so a caller can compare times exactly.
+        assert json.loads(response.content)[0]["dateFinished"] == finished.strftime(
+            "%Y-%m-%dT%H:%M:%S.123000Z"
+        )
 
     def test_filter_by_project(self) -> None:
         backend_release = self.create_release_for("backend@1.0.0", self.backend)
