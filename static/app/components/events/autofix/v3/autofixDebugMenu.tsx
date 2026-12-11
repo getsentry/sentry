@@ -6,11 +6,11 @@ import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 
 import {getAutofixRunId} from 'sentry/components/events/autofix/autofixRunId';
 import type {ExplorerAutofixState} from 'sentry/components/events/autofix/useExplorerAutofix';
-import {getConversationHref} from 'sentry/components/seer/markdown/embeds/components/conversation/conversationLink';
 import {SEER_AGENTS_PROJECT_ID} from 'sentry/constants';
 import {t} from 'sentry/locale';
 import {useIsSentryEmployee} from 'sentry/utils/useIsSentryEmployee';
 import {useOrganization} from 'sentry/utils/useOrganization';
+import {getConversationDetailUrl} from 'sentry/views/explore/conversations/utils/urlParams';
 
 interface AutofixDebugMenuProps {
   autofixState: ExplorerAutofixState | null | undefined;
@@ -72,18 +72,12 @@ function getConversationHrefForState(
     .map(block => Date.parse(block.timestamp))
     .filter(timestamp => !Number.isNaN(timestamp));
 
-  return getConversationHref(
-    {
-      id: String(runId),
-      projects: [String(SEER_AGENTS_PROJECT_ID)],
-      ...(timestamps.length
-        ? {
-            start: new Date(Math.min(...timestamps)).toISOString(),
-            end: new Date(Math.max(...timestamps)).toISOString(),
-          }
-        : {}),
-    },
-    orgSlug,
-    'issue-details-autofix-debug'
-  );
+  return getConversationDetailUrl(orgSlug, {
+    conversationId: runId,
+    projects: [SEER_AGENTS_PROJECT_ID],
+    ...(timestamps.length
+      ? {start: Math.min(...timestamps), end: Math.max(...timestamps)}
+      : {}),
+    referrer: 'issue-details-autofix-debug',
+  });
 }

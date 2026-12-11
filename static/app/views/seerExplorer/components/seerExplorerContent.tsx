@@ -549,9 +549,9 @@ export function SeerExplorerContent({
       }
     }
     return getConversationsUrlForExternalUse('sentry', runId, {
-      start: minTs === Infinity ? undefined : new Date(minTs).toISOString(),
-      end: maxTs === -Infinity ? undefined : new Date(maxTs).toISOString(),
-      project: SEER_AGENTS_PROJECT_ID,
+      start: minTs === Infinity ? undefined : minTs,
+      end: maxTs === -Infinity ? undefined : maxTs,
+      projects: [SEER_AGENTS_PROJECT_ID],
       referrer: 'seer.agent.in-chat-link',
     });
   }, [runId, blocks]);

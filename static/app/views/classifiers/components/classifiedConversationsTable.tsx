@@ -160,7 +160,13 @@ export function ClassifiedConversationsTable({
 
   const handleRowClick = useCallback(
     (row: ClassifiedConversation, _key: number, event: React.MouseEvent) => {
-      const url = getConversationDetailUrl(organization.slug, row.conversation, projects);
+      const url = getConversationDetailUrl(organization.slug, {
+        conversationId: row.conversation.conversationId,
+        start: row.conversation.startTimestamp,
+        end: row.conversation.endTimestamp,
+        projects,
+        referrer: 'conversations-table',
+      });
       if (event.shiftKey) {
         window.open(url, '_blank', 'noopener,noreferrer');
         return;

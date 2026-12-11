@@ -6,9 +6,10 @@ import {QueryEmbedCard} from 'sentry/components/seer/markdown/embeds/components/
 import {t} from 'sentry/locale';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useConversation} from 'sentry/views/explore/conversations/hooks/useConversation';
+import {getConversationDetailUrl} from 'sentry/views/explore/conversations/utils/urlParams';
 import {hasError} from 'sentry/views/insights/pages/agents/utils/aiTraceNodes';
 
-import {getConversationHref, type ConversationData} from './conversationLink';
+import type {ConversationData} from './conversationLink';
 import {ConversationMetricsBar} from './conversationMetrics';
 
 function toTimestampMs(isoTimestamp: string | undefined): number | undefined {
@@ -61,7 +62,13 @@ export default function ConversationBlock({data}: {data: ConversationData}) {
 
   return (
     <QueryEmbedCard
-      href={getConversationHref(data, organization.slug)}
+      href={getConversationDetailUrl(organization.slug, {
+        conversationId: data.id,
+        start: data.start,
+        end: data.end,
+        projects: data.projects,
+        referrer: 'seer-conversation-embed',
+      })}
       icon={IconChat}
       linkLabel={t('View Conversation')}
       testId="seer-conversation-embed"

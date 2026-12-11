@@ -8,8 +8,6 @@ import {Tabs} from '@sentry/scraps/tabs';
 
 import {EmptyMessage} from 'sentry/components/emptyMessage';
 import {t} from 'sentry/locale';
-import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
-import * as qs from 'sentry/utils/url/qs';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {
   ConversationLeftPanel,
@@ -26,12 +24,9 @@ import {
 } from 'sentry/views/explore/conversations/components/messagesPanel';
 import {useConversation} from 'sentry/views/explore/conversations/hooks/useConversation';
 import {useConversationSelection} from 'sentry/views/explore/conversations/hooks/useConversationSelection';
-import {
-  EXPLORE_AGENTS_SUB_PATH,
-  CONVERSATIONS_DETAIL_SUB_PATH,
-} from 'sentry/views/explore/conversations/settings';
 import {getConversationDisplayId} from 'sentry/views/explore/conversations/utils/conversationDisplayId';
 import {getTimeBoundsFromNodes} from 'sentry/views/explore/conversations/utils/timeBounds';
+import {getConversationDetailUrl} from 'sentry/views/explore/conversations/utils/urlParams';
 import {getStringAttr} from 'sentry/views/insights/pages/agents/utils/aiTraceNodes';
 import type {AITraceSpanNode} from 'sentry/views/insights/pages/agents/utils/types';
 import {SpanFields} from 'sentry/views/insights/types';
@@ -147,16 +142,11 @@ function TraceAiConversationsContent({
   const timelineOptions = [{value: 0, label: t('All AI spans')}, ...conversationOptions];
 
   const conversationUrl = isConversationScoped
-    ? normalizeUrl(
-        `/organizations/${organization.slug}/explore/${EXPLORE_AGENTS_SUB_PATH}/${CONVERSATIONS_DETAIL_SUB_PATH}/${encodeURIComponent(activeConversationId)}/?${qs.stringify(
-          {
-            referrer: 'trace-view',
-            ...(selectedSpanId && activeSubTab === 'transcript'
-              ? {spanId: selectedSpanId}
-              : {}),
-          }
-        )}`
-      )
+    ? getConversationDetailUrl(organization.slug, {
+        conversationId: activeConversationId,
+        referrer: 'trace-view',
+        spanId: activeSubTab === 'transcript' ? (selectedSpanId ?? undefined) : undefined,
+      })
     : null;
 
   return (

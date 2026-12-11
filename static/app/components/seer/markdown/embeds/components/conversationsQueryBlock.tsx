@@ -16,8 +16,8 @@ import type {
   Conversation,
   ConversationUser,
 } from 'sentry/views/explore/conversations/hooks/useConversations';
+import {getConversationDetailUrl} from 'sentry/views/explore/conversations/utils/urlParams';
 
-import {getConversationHref} from './conversation/conversationLink';
 import {
   CONVERSATION_METRIC_FIELDS,
   type ConversationMetrics,
@@ -76,10 +76,6 @@ function getUserLabel(user: ConversationUser | null): string | null {
 }
 
 /** A row carries epoch milliseconds; the detail URL wants ISO timestamps. */
-function toIsoTimestamp(timestamp: number | null | undefined): string | undefined {
-  return timestamp ? new Date(timestamp).toISOString() : undefined;
-}
-
 function getConversationIdLabel(conversationId: string): string {
   // UUIDs are long and opaque, so show a short prefix; other id formats
   // (e.g. `resp_...`, `slack:1234`) are already short enough.
@@ -88,8 +84,7 @@ function getConversationIdLabel(conversationId: string): string {
 
 /**
  * Opens in a new tab so following a row cannot replace the page the embed is
- * rendered into -- the answer above it would be lost. `getConversationHref`
- * builds the same detail URL the `conversation` embed links to.
+ * rendered into -- the answer above it would be lost.
  */
 function ConversationCell({row}: {row: ConversationApiRow}) {
   const organization = useOrganization();
@@ -100,16 +95,13 @@ function ConversationCell({row}: {row: ConversationApiRow}) {
     <Stack gap="xs" minWidth={0}>
       <Text ellipsis>
         <ExternalLink
-          href={getConversationHref(
-            {
-              id: row.conversationId,
-              start: toIsoTimestamp(row.startTimestamp),
-              end: toIsoTimestamp(row.endTimestamp),
-              projects: row.projectId === null ? undefined : [String(row.projectId)],
-            },
-            organization.slug,
-            'seer-conversations-query-embed'
-          )}
+          href={getConversationDetailUrl(organization.slug, {
+            conversationId: row.conversationId,
+            start: row.startTimestamp,
+            end: row.endTimestamp,
+            projects: row.projectId === null ? undefined : [row.projectId],
+            referrer: 'seer-conversations-query-embed',
+          })}
         >
           {label ?? t('Untitled conversation')}
         </ExternalLink>
