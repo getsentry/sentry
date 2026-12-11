@@ -18,6 +18,10 @@ export const authV2Routes: SentryRouteObject = {
           path: 'auth/logout/',
           component: make(() => import('sentry/views/authV2/authLogout')),
         },
+        {
+          path: 'account/confirm-email/:userId/:token/',
+          component: make(() => import('sentry/views/authV2/confirmEmail')),
+        },
       ],
     },
     {
