@@ -7,7 +7,7 @@ import responses
 from django.urls import reverse
 
 from sentry.constants import ObjectStatus
-from sentry.integrations.jira.forge.invocation_token import (
+from sentry.integrations.atlassian_forge.invocation_token import (
     ForgeInvocation,
     ForgeInvocationTokenError,
     ForgeSigningKeysUnavailableError,
@@ -48,7 +48,7 @@ def _invocation(**overrides: str | None) -> ForgeInvocation:
 
 
 @control_silo_test
-@patch("sentry.integrations.jira.forge.invocation_token.verify_forge_invocation_token")
+@patch("sentry.integrations.atlassian_forge.invocation_token.verify_forge_invocation_token")
 class JiraForgeConfigureLinkWebhookTest(APITestCase):
     def setUp(self) -> None:
         super().setUp()

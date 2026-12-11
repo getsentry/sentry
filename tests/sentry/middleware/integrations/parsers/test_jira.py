@@ -12,7 +12,7 @@ from rest_framework import status
 
 from sentry.hybridcloud.models.webhookpayload import WebhookPayload
 from sentry.hybridcloud.tasks.deliver_webhooks import perform_cell_request
-from sentry.integrations.jira.forge.invocation_token import (
+from sentry.integrations.atlassian_forge.invocation_token import (
     ForgeInvocation,
     ForgeInvocationTokenError,
 )
@@ -332,7 +332,7 @@ STATUS_EVENT = {"issue": {"id": "10425"}, "changelog": {"items": [{"field": "sta
 
 @control_silo_test
 @override_settings(SENTRY_SUBNET_SECRET="secret")
-@patch("sentry.integrations.jira.forge.invocation_token.verify_forge_invocation_token")
+@patch("sentry.integrations.atlassian_forge.invocation_token.verify_forge_invocation_token")
 class JiraForgeIssueUpdatedParserTest(TestCase):
     factory = RequestFactory()
     path = f"{IntegrationClassification.integration_prefix}jira/forge/issue-updated/"
