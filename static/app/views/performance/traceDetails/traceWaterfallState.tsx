@@ -171,8 +171,8 @@ const LoadingContainer = styled('div')<{animate: boolean; error?: boolean}>`
   top: 50%;
   position: absolute;
   gap: 10px;
-  max-width: 450px;
-  max-height: 150px;
+  width: max-content;
+  max-width: min(450px, calc(100% - 32px));
   text-align: center;
   height: auto;
   font-size: ${p => p.theme.font.size.md};
