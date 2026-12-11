@@ -1,3 +1,5 @@
+import base64
+import hashlib
 import io
 from pathlib import Path
 from unittest import mock
@@ -6,6 +8,15 @@ from sentry.build import _js_sdk_registry
 from sentry.utils import json
 
 _REGISTRY_URL = "https://release-registry.services.sentry.io/sdks/sentry.javascript.browser"
+
+
+def _sha384(content: bytes) -> str:
+    return base64.b64encode(hashlib.sha384(content).digest()).decode()
+
+
+_ES5_HASH = _sha384(b"es5")
+_BASE_HASH = _sha384(b"base")
+_FULL_HASH = _sha384(b"full")
 
 _RESPONSES: dict[str, object] = {
     f"{_REGISTRY_URL}/versions": {
@@ -16,16 +27,18 @@ _RESPONSES: dict[str, object] = {
     f"{_REGISTRY_URL}/4.6.6": {"version": "4.6.6"},
     f"{_REGISTRY_URL}/7.120.4": {
         "files": {
-            "bundle.es5.min.js": {"checksums": {"sha384-base64": "es5hash"}},
-            "bundle.es5.min.js.map": {"checksums": {"sha384-base64": "maphash"}},
-            "bundle.js": {"checksums": {"sha384-base64": "unminifiedhash"}},
+            "bundle.es5.min.js": {"checksums": {"sha384-base64": _ES5_HASH}},
+            "bundle.es5.min.js.map": {"checksums": {"sha384-base64": _sha384(b"map")}},
+            "bundle.js": {"checksums": {"sha384-base64": _sha384(b"unminified")}},
         }
     },
     f"{_REGISTRY_URL}/11.26.0": {
         "files": {
-            "bundle.min.js": {"checksums": {"sha384-base64": "basehash"}},
-            "bundle.tracing.replay.debug.min.js": {"checksums": {"sha384-base64": "fullhash"}},
+            "bundle.min.js": {"checksums": {"sha384-base64": _BASE_HASH}},
+            "bundle.tracing.replay.debug.min.js": {"checksums": {"sha384-base64": _FULL_HASH}},
             "bundle.feedback.min.js": {"checksums": {}},
+            "bundle.replay.min.js": {"checksums": {"sha384-base64": "x';alert(1);'"}},
+            "bundle.tracing.min.js": {"checksums": {"sha384-base64": _BASE_HASH[:-1]}},
         }
     },
 }
@@ -46,12 +59,12 @@ def test_download_writes_newest_release_per_major(urlopen: mock.MagicMock, tmp_p
     assert json.loads((tmp_path / "_bundles.json").read_text()) == {
         "versions": {
             "4": {"version": "4.6.6", "bundles": {}},
-            "7": {"version": "7.120.4", "bundles": {"bundle.es5.min.js": "es5hash"}},
+            "7": {"version": "7.120.4", "bundles": {"bundle.es5.min.js": _ES5_HASH}},
             "11": {
                 "version": "11.26.0",
                 "bundles": {
-                    "bundle.min.js": "basehash",
-                    "bundle.tracing.replay.debug.min.js": "fullhash",
+                    "bundle.min.js": _BASE_HASH,
+                    "bundle.tracing.replay.debug.min.js": _FULL_HASH,
                 },
             },
         }
