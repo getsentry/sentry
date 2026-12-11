@@ -1,6 +1,4 @@
-import styled from '@emotion/styled';
-
-import {Container, Flex} from '@sentry/scraps/layout';
+import {Flex, Surface} from '@sentry/scraps/layout';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {DatePageFilter} from 'sentry/components/pageFilters/date/datePageFilter';
@@ -18,27 +16,21 @@ export function WidgetBuilderFilterBar({releases}: {releases: string[]}) {
       skipWrapper
     >
       <Flex wrap="wrap" gap="lg" containerType="inline-size">
-        <Container background="primary" radius="md" minWidth={0}>
-          <StyledPageFilterBar condensed>
+        <Surface variant="primary" radius="md" minWidth={0}>
+          <PageFilterBar condensed>
             <ProjectPageFilter disabled />
             <EnvironmentPageFilter disabled />
             <DatePageFilter disabled />
-          </StyledPageFilterBar>
-        </Container>
-        <Flex background="primary" radius="md" minWidth={0}>
+          </PageFilterBar>
+        </Surface>
+        <Surface variant="primary" radius="md" display="flex" minWidth={0}>
           <ReleasesSelectControl
             isDisabled
             selectedReleases={releases}
             sortBy={ReleasesSortOption.DATE}
           />
-        </Flex>
+        </Surface>
       </Flex>
     </Tooltip>
   );
 }
-
-const StyledPageFilterBar = styled(PageFilterBar)`
-  & > div:last-child > button {
-    min-width: calc(100% + 2px);
-  }
-`;
