@@ -41,6 +41,7 @@ from sentry.lang.native.flamegraphs import (
     FlamegraphExpansionLimitExceeded,
     Flamegraphs,
     _is_valid_flamegraph,
+    apply_stack_trace_rules,
     expand_inline_frames,
 )
 from sentry.lang.native.processing import (
@@ -281,6 +282,164 @@ def test_process_native_flamegraph(cached_flamegraph: CachedFlamegraph) -> None:
     ]
     assert processed["debug_meta"] == original["debug_meta"]
     assert processed["custom"] == "retained"
+
+
+def unity_flamegraph_frames() -> list[dict[str, Any]]:
+    # A Unity IL2CPP build: game and IL2CPP runtime code share GameAssembly, the engine is
+    # UnityPlayer, and the executable is only a launcher. The SDK marked its executable in-app.
+    return [
+        {
+            "instruction_addr": "0x1000",
+            "function": "EnemyRouter_RerouteAll",
+            "package": "/opt/game/GameAssembly.so",
+            "abs_path": "/build/game/Assets/Scripts/EnemyRouter.cs",
+            "in_app": False,
+        },
+        {
+            "instruction_addr": "0x2000",
+            "function": "il2cpp::vm::Runtime::Invoke",
+            "package": "/opt/game/GameAssembly.so",
+            "abs_path": "/build/game/Library/Il2cppBuildCache/il2cppOutput/cpp/Runtime.cpp",
+            "in_app": False,
+        },
+        {
+            "instruction_addr": "0x3000",
+            "function": "PlayerMain",
+            "package": "/opt/game/UnityPlayer.so",
+            "abs_path": "/build/unity/Runtime/Player.cpp",
+            "in_app": False,
+        },
+    ]
+
+
+@django_db_all
+def test_flamegraph_frames_get_built_in_stack_trace_rules(default_project: Project) -> None:
+    payload: dict[str, Any] = {"platform": "native", "frames": unity_flamegraph_frames()}
+    apply_stack_trace_rules(default_project, payload)
+    # As in event stack traces: only GameAssembly frames from the project's `Assets/` are the
+    # developer's; the IL2CPP runtime and the engine are not.
+    assert [frame["in_app"] for frame in payload["frames"]] == [True, False, False]
+    assert [frame["data"]["category"] for frame in payload["frames"]] == [
+        "il2cpp",
+        "il2cpp",
+        "framework",
+    ]
+
+
+@django_db_all
+def test_flamegraph_frames_get_project_stack_trace_rules(default_project: Project) -> None:
+    default_project.update_option("sentry:grouping_enhancements", "stack.function:PlayerMain +app")
+    payload: dict[str, Any] = {"platform": "native", "frames": unity_flamegraph_frames()}
+    apply_stack_trace_rules(default_project, payload)
+    assert [frame["in_app"] for frame in payload["frames"]] == [True, False, True]
+
+
+@django_db_all
+def test_flamegraph_frames_keep_sdk_in_app_without_a_matching_rule(
+    default_project: Project,
+) -> None:
+    # The SDK marks its executable in-app; no rule matches it, so that stays, as in events.
+    frames = [
+        {
+            "instruction_addr": "0x1000",
+            "function": "update_world",
+            "package": "/opt/game/game",
+            "abs_path": "/build/game/src/world.c",
+            "in_app": True,
+        },
+        {
+            "instruction_addr": "0x2000",
+            "function": "nanosleep",
+            "package": "/opt/game/libhelper.so",
+            "in_app": False,
+        },
+    ]
+    payload: dict[str, Any] = {"platform": "native", "frames": frames}
+    apply_stack_trace_rules(default_project, payload)
+    assert [frame["in_app"] for frame in payload["frames"]] == [True, False]
+
+
+@django_db_all
+@pytest.mark.parametrize("rules_fail", [False, True])
+def test_process_native_flamegraph_applies_stack_trace_rules(
+    cached_flamegraph: CachedFlamegraph, rules_fail: bool
+) -> None:
+    data, _, symbolicator = cached_flamegraph
+    frames = unity_flamegraph_frames()
+    payload: dict[str, Any] = {
+        "version": "1",
+        "platform": "native",
+        "debug_meta": {
+            "images": [
+                {
+                    "type": "elf",
+                    "debug_id": "84a04d24-0e60-3810-a8c0-90a65e2df61a",
+                    "image_addr": "0x0",
+                    "image_size": 65536,
+                }
+            ]
+        },
+        "frames": [
+            {"instruction_addr": frame["instruction_addr"], "in_app": False} for frame in frames
+        ],
+        "nodes": [
+            {"frame_id": 2, "sample_count": 5, "children": [1]},
+            {"frame_id": 1, "sample_count": 5, "children": [2]},
+            {"frame_id": 0, "sample_count": 5},
+        ],
+        "trees": [{"thread_attributed": True, "roots": [0]}],
+    }
+    store_attachments_for_event(
+        symbolicator.project,
+        data,
+        [
+            CachedAttachment(
+                type="event.flamegraph",
+                name="flamegraph.json",
+                content_type="application/json",
+                data=orjson.dumps(payload),
+            )
+        ],
+        timeout=60,
+    )
+    symbolicator.process_payload.return_value = {
+        "status": "completed",
+        "stacktraces": [
+            {
+                "frames": [
+                    {
+                        "status": "symbolicated",
+                        "function": frame["function"],
+                        "package": frame["package"],
+                        "abs_path": frame["abs_path"],
+                        "instruction_addr": frame["instruction_addr"],
+                    }
+                ]
+            }
+            for frame in frames
+        ],
+    }
+    with (
+        Feature({"organizations:flamegraph-attachments": True}),
+        mock.patch(
+            "sentry.lang.native.processing.apply_stack_trace_rules",
+            side_effect=RuntimeError("rules") if rules_fail else apply_stack_trace_rules,
+        ),
+        mock.patch("sentry.utils.metrics.incr") as incr,
+    ):
+        process_native_stacktraces(symbolicator, data)
+    processed = orjson.loads(next(get_attachments_for_event(data)).load_data(symbolicator.project))
+    # A failure in the rules still saves the symbolicated frames, with the SDK's `in_app`.
+    assert [frame["function"] for frame in processed["frames"]] == [
+        "EnemyRouter_RerouteAll",
+        "il2cpp::vm::Runtime::Invoke",
+        "PlayerMain",
+    ]
+    expected_in_app = [False, False, False] if rules_fail else [True, False, False]
+    assert [frame["in_app"] for frame in processed["frames"]] == expected_in_app
+    assert (
+        mock.call("process.native.flamegraph.stack_trace_rules_error") in incr.call_args_list
+    ) == rules_fail
 
 
 @django_db_all

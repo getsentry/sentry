@@ -131,6 +131,23 @@ def _is_valid_flamegraph(payload: Any) -> bool:
     return _FlamegraphSerializer(data=payload).is_valid()
 
 
+def apply_stack_trace_rules(project: Project, payload: dict[str, Any]) -> None:
+    """
+    Updates `in_app` (and the frame category) of the symbolicated flamegraph frames with the
+    project's grouping enhancements: the built-in rules and the project's stack trace rules.
+
+    Event stack traces get these when the event is saved (`normalize_stacktraces_for_grouping`),
+    but flamegraph frames are only symbolicated, so without this the flame graph only shows the
+    SDK's `in_app`. Runs after symbolication: some rules match on the resolved source path.
+    """
+    from sentry.grouping.api import get_grouping_config_dict_for_project, load_grouping_config
+
+    enhancements = load_grouping_config(get_grouping_config_dict_for_project(project)).enhancements
+    enhancements.apply_category_and_updated_in_app_to_frames(
+        payload["frames"], payload["platform"], {}
+    )
+
+
 def expand_inline_frames(
     nodes: list[dict[str, Any]], chains: dict[int, list[int]]
 ) -> list[dict[str, Any]]:
