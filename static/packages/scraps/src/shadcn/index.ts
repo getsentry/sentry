@@ -23,7 +23,10 @@ function colors() {
     'muted-foreground': content.secondary,
     accent: background.tertiary,
     'accent-foreground': content.primary,
-    destructive: button.danger.background,
+    // shadcn uses `destructive` as text too (`text-destructive`, form errors,
+    // destructive menu items), and dims it for dark buttons, so it needs the
+    // text token: the danger fill is under 4.5:1 as text on dark surfaces.
+    destructive: content.danger,
     'destructive-foreground': button.danger.content,
     border: border.primary,
     input: border.primary,
@@ -54,8 +57,11 @@ function colors() {
  * `@sentry/scraps`, imports `theme.css`, and points shadcn's variables at the
  * `--scraps-*` variables, so `data-color-scheme` and `data-theme-dark` pick the
  * colors for shadcn and Scraps components alike.
+ *
+ * Every file in `src/shadcn/ui/` except tests, passed in as `uiFiles`, becomes
+ * a component item.
  */
-export function generateShadcnRegistry() {
+export function generateShadcnRegistry(uiFiles: UiFile[]) {
   const shadcnColors = colors();
   const radii = Object.keys(baseTheme.radius).filter(
     name => name !== '0' && name !== 'full'
@@ -63,13 +69,18 @@ export function generateShadcnRegistry() {
   // shadcn writes `light` to `:root` and `dark` to `.dark`. Both get the same
   // references, so the `.dark` block from `shadcn init` doesn't override them.
   const cssVars = {radius: 'var(--scraps-radius-lg)', ...shadcnColors};
+  // Tailwind reads breakpoints in media queries, where `var()` doesn't work, so
+  // these are the values. `2xs` is 0px, which no breakpoint needs.
+  const breakpoints = Object.entries(baseTheme.breakpoints).filter(
+    ([, value]) => value !== '0px'
+  );
 
   const item = {
     name: 'scraps',
     type: 'registry:theme',
     title: 'Scraps',
     description:
-      "Sentry's Scraps design tokens for shadcn/ui: colors, status colors, chart colors, radii, and fonts from @sentry/scraps/theme.css.",
+      "Sentry's Scraps design tokens for shadcn/ui: colors, status colors, chart colors, radii, breakpoints, and fonts from @sentry/scraps/theme.css.",
     // 0.8.0 is the first release whose `theme.css` loads the fonts.
     dependencies: ['@sentry/scraps@>=0.8.0'],
     // shadcn writes this after `@import "tailwindcss"`, so without `layer(base)`
@@ -81,6 +92,9 @@ export function generateShadcnRegistry() {
         'font-mono': 'var(--scraps-font-family-mono)',
         ...Object.fromEntries(
           radii.map(name => [`radius-${name}`, `var(--scraps-radius-${name})`])
+        ),
+        ...Object.fromEntries(
+          breakpoints.map(([name, value]) => [`breakpoint-${name}`, value])
         ),
         // Utilities read the Scraps variables directly, so a nested
         // `data-color-scheme` switches them too.
@@ -103,7 +117,7 @@ export function generateShadcnRegistry() {
     dependencies: ['@sentry/scraps@>=0.8.0', '@emotion/react@^11.14.0'],
     files: [
       {
-        path: 'src/shadcn/ui/themeProvider.tsx',
+        path: 'src/shadcn/themeProvider.tsx',
         type: 'registry:component',
         // The path from shadcn's Vite dark mode guide, so its ModeToggle keeps
         // working.
@@ -112,25 +126,54 @@ export function generateShadcnRegistry() {
     ],
   };
 
-  const button = {
-    name: 'scraps/button',
-    type: 'registry:ui',
-    title: 'Scraps Button',
-    description:
-      "The Button from Sentry's Scraps design system. Render it inside ScrapsProvider from @sentry/scraps/provider.",
-    dependencies: ['@sentry/scraps@>=0.7.0', '@emotion/react@^11.14.0'],
-    files: [
-      {
-        path: 'src/shadcn/ui/button.tsx',
-        type: 'registry:ui',
-        // Without a target it would overwrite shadcn's own `ui/button.tsx`.
-        target: 'components/ui/scraps/button.tsx',
-      },
-    ],
-  };
-
   return {
     $schema: 'https://ui.shadcn.com/schema/registry.json',
-    items: [item, button, themeProvider] as const,
+    items: [
+      item,
+      ...uiFiles.filter(({name}) => !name.includes('.spec.')).map(componentItem),
+      themeProvider,
+    ] as const,
+  };
+}
+
+interface UiFile {
+  /** The file name in `src/shadcn/ui/`. */
+  name: string;
+  source: string;
+}
+
+/**
+ * A summary comment, then one export of the component and its props type. The
+ * whitespace allows for oxfmt wrapping a long export.
+ */
+const COMPONENT_FILE =
+  /^\/\/ (?<summary>.+\.)\nexport \{\s*(?<component>\w+),\s*type \k<component>Props,?\s*\} from '@sentry\/scraps\/[\w/]+';\n$/;
+
+function componentItem({name, source}: UiFile) {
+  const {summary, component} = source.match(COMPONENT_FILE)?.groups ?? {};
+  if (!summary || !component) {
+    throw new Error(
+      `src/shadcn/ui/${name} must be a summary comment ending in a period and an export of a Scraps component and its props type.`
+    );
+  }
+  const itemName = component
+    .replace(/(?<=.)[A-Z]/g, letter => `-${letter}`)
+    .toLowerCase();
+
+  return {
+    name: `scraps/${itemName}`,
+    type: 'registry:ui',
+    title: `Scraps ${component}`,
+    description: `The ${component} component from Sentry's Scraps design system. ${summary} Render it inside ScrapsProvider from @sentry/scraps/provider.`,
+    // 0.9.0 is the first release that exports every component's props type.
+    dependencies: ['@sentry/scraps@>=0.9.0', '@emotion/react@^11.14.0'],
+    files: [
+      {
+        path: `src/shadcn/ui/${name}`,
+        type: 'registry:ui',
+        // Under `scraps/`, so it doesn't overwrite shadcn's own `ui/<name>.tsx`.
+        target: `components/ui/scraps/${itemName}.tsx`,
+      },
+    ],
   };
 }

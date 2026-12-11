@@ -301,7 +301,7 @@ class OrganizationTraceItemMetricContextEndpointTest(
                 self.create_trace_metric(
                     "weird.metric",
                     1,
-                    "histogram",  # type: ignore[arg-type]
+                    "histogram",
                     timestamp=before_now(minutes=10),
                 )
             ]

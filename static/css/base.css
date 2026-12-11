@@ -22,7 +22,7 @@ body {
   font-size: 87.5%;
   line-height: 1.4;
   color: #3e3b46;
-  background: #fff;
+  background: #f8f8f9;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   overflow-x: hidden;
@@ -34,24 +34,24 @@ body {
 */
 body.theme-dark {
   /*
-  // theme.tokens.background.primary
+  // theme.tokens.background.secondary
   */
-  background: #2f2937;
+  background: #232125;
   /*
   // theme.tokens.content.primary
   */
-  color: #e9e5eb;
+  color: #e6e5e7;
 }
 body.theme-system {
   @media (prefers-color-scheme: dark) {
     /*
-    // theme.tokens.background.primary
+    // theme.tokens.background.secondary
     */
-    background: #2f2937;
+    background: #232125;
     /*
     // theme.content.primary
     */
-    color: #e9e5eb;
+    color: #e6e5e7;
   }
 }
 
@@ -625,19 +625,8 @@ table {
   border-collapse: collapse;
   border-spacing: 0;
 
-  col[class*='col-'] {
-    position: static; /* Prevent border hiding in Firefox and IE9-11 (see https://github.com/twbs/bootstrap/issues/11623) */
-    display: table-column;
-    float: none;
-  }
-
-  td,
-  th {
-    &[class*='col-'] {
-      position: static; /* Prevent border hiding in Firefox and IE9-11 (see https://github.com/twbs/bootstrap/issues/11623) */
-      display: table-cell;
-      float: none;
-    }
+  thead {
+    background-color: var(--scraps-background-primary, var(--legacy-table-bg));
   }
 }
 

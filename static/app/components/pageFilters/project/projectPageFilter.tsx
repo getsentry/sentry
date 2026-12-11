@@ -31,12 +31,12 @@ import {trackAnalytics} from 'sentry/utils/analytics';
 import type {SettingsEntryPoint} from 'sentry/utils/analytics/settingsAnalyticsEvents';
 import {getRouteStringFromRoutes} from 'sentry/utils/getRouteStringFromRoutes';
 import {sortProjectsByBookmarkAndMembership} from 'sentry/utils/project/sortProjects';
+import {makeProjectsPathname} from 'sentry/utils/url/projectPathnames';
 import {useCanCreateProject} from 'sentry/utils/useCanCreateProject';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
-import {makeProjectsPathname} from 'sentry/views/projects/pathname';
 
 import {ProjectPageFilterTrigger} from './projectPageFilterTrigger';
 
@@ -164,9 +164,7 @@ export function ProjectPageFilter({
         ),
         trailingItems: (props: {isFocused: boolean}) => {
           return (
-            // This is nasty, but because CompactSelect's Menu.ListItem has padding around the entire item and a height
-            // that is smaller than the height of an xs button, they end up being misaligned and we need to manually adjust them.
-            <Flex align="center" style={{marginTop: '-4px'}}>
+            <Flex align="center">
               {props.isFocused ? (
                 <Fragment>
                   <LinkButton

@@ -222,9 +222,10 @@ class OrganizationTraceItemAttributeContextPermission(OrganizationEventPermissio
 @cell_silo_endpoint
 class OrganizationTraceItemAttributeContextEndpoint(OrganizationTraceItemAttributesEndpointBase):
     publish_status = {
-        "DELETE": ApiPublishStatus.PRIVATE,
-        "PUT": ApiPublishStatus.PRIVATE,
+        "DELETE": ApiPublishStatus.PUBLIC_EXPERIMENTAL,
+        "PUT": ApiPublishStatus.PUBLIC_EXPERIMENTAL,
     }
+    idempotent_methods = frozenset()
     owner = ApiOwner.DATA_BROWSING
     permission_classes = (OrganizationTraceItemAttributeContextPermission,)
 

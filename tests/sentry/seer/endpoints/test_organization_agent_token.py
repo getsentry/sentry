@@ -40,6 +40,7 @@ from sentry.issues.endpoints.group_tags import GroupTagsEndpoint
 from sentry.models.custominboundfilter import CustomInboundFilter
 from sentry.models.dashboard import DashboardRevision
 from sentry.models.eventattachment import EventAttachment
+from sentry.models.groupowner import GroupOwner, GroupOwnerType
 from sentry.models.groupshare import GroupShare
 from sentry.models.organization import Organization
 from sentry.models.organizationmember import OrganizationMember
@@ -688,8 +689,8 @@ SERVICE_ACCOUNT_KNOWN_GAPS: dict[str, ServiceAccountGap] = {
     "TeamProjects": ServiceAccountGap.NO_TEAM_ACCESS,
 }
 
-# Rows that act on the caller as a person (saved views, stars, a personal team, a Sentry
-# App request that names the acting user, editing or deleting a Sentry App), manage members
+# Rows that act on the caller as a person (saved views, stars, personal inbox or team, a
+# Sentry App request that names the acting user, editing or deleting a Sentry App), manage members
 # (including SCIM), create a project or change org-wide settings, which service accounts
 # can't do for now. A service account is denied with user-required instead of matching the
 # oracle.
@@ -698,6 +699,11 @@ SERVICE_ACCOUNT_USER_REQUIRED = frozenset(
         "OrganizationDashboardsStarred",
         "OrganizationDetails_put",
         "OrganizationGroupSearchViews_post",
+        "OrganizationInboxCount",
+        "OrganizationInboxIndex",
+        "OrganizationInboxIndex_delete",
+        "OrganizationInboxIndex_put",
+        "OrganizationInboxItemEvents",
         "OrganizationMemberDetails",
         "OrganizationMemberDetails_delete",
         "OrganizationMemberDetails_put",
@@ -1302,9 +1308,26 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
             )
         elif name == "group":
             resource = self._resource("event").group
+        elif name == "suspect_commit":
+            group = self._resource("group")
+            commit = self.create_commit(project=self.project, repo=self._resource("repository"))
+            resource = GroupOwner.objects.create(
+                group=group,
+                project=self.project,
+                organization=self.org,
+                type=GroupOwnerType.SUSPECT_COMMIT.value,
+                user_id=self.owner.id,
+                context={"commitId": commit.id},
+            )
         elif name == "group_share":
             group = self._resource("group")
             resource = GroupShare.objects.create(project_id=group.project_id, group=group)
+        elif name == "inbox_item":
+            group = self.create_group(project=self.project)
+            resource = self.create_inbox_item(subject_id=str(group.id))
+            self.create_inbox_item_event(
+                inbox_item=resource, data={"assignment_source": None, "activity_id": 1}
+            )
         elif name == "integration":
             resource = self.create_integration(
                 organization=self.org,
@@ -1696,12 +1719,17 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
         if placeholder == "block_id":
             return str(self._resource("notebook_block").id)
         if placeholder == "key":
+            if endpoint.endpoint_name == "OrganizationTraceItemAttributeContextEndpoint":
+                return "permission_matrix_attribute"
             return "environment"
         if placeholder == "filter_id":
             if endpoint.endpoint_name == "CustomInboundFilterDetailsEndpoint":
                 return str(self._resource("custom_inbound_filter").id)
             return "browser-extensions"
         if placeholder == "event_id":
+            if endpoint.endpoint_name == "EventFileCommittersEndpoint":
+                # Without a suspect commit the endpoint returns a 404.
+                self._resource("suspect_commit")
             return str(self._resource("event").event_id)
         if placeholder == "job_id":
             return str(self._resource("replay_deletion_job").id)
@@ -1722,6 +1750,8 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
             self._resource("preprod_snapshot")
             return "permission-matrix.png"
         if placeholder == "item_id":
+            if endpoint.endpoint_name == "OrganizationInboxItemEventsEndpoint":
+                return str(self._resource("inbox_item").id)
             return str(self._resource("trace_log")["item_id"])
         if placeholder == "resource_type_name":
             return "User"
@@ -1754,6 +1784,11 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
         return path
 
     def _query_params(self, endpoint: PublicGetEndpoint | PublicMutationEndpoint) -> dict[str, Any]:
+        if endpoint.endpoint_name in {
+            "OrganizationInboxCountEndpoint",
+            "OrganizationInboxIndexEndpoint",
+        }:
+            return {"id": self._resource("inbox_item").id}
         if endpoint.endpoint_name == "ProjectStacktraceLinkEndpoint":
             return {"file": "src/matrix.py", "platform": "python"}
         if endpoint.endpoint_name == "OrganizationIntegrationChannelValidateEndpoint":
@@ -1817,6 +1852,14 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
             return {"service_span": "permission-matrix-span", "project_id": self.project.id}
         if endpoint.endpoint_name == "OrganizationTraceItemAttributesEndpoint":
             return {"dataset": "spans", "project": [self.project.id]}
+        if (
+            endpoint.endpoint_name == "OrganizationTraceItemAttributeContextEndpoint"
+            and isinstance(endpoint, PublicMutationEndpoint)
+            and endpoint.method == "DELETE"
+        ):
+            return {"dataset": "spans", "attributeType": "string", "project": self.project.id}
+        if endpoint.endpoint_name == "OrganizationTraceItemAttributeContextEndpoint":
+            return {"project": self.project.id}
         if endpoint.endpoint_name == "OrganizationOpenPeriodsEndpoint":
             return {"groupId": self._resource("group").id}
         if endpoint.endpoint_name == "OrganizationGroupIndexStatsEndpoint":
@@ -1886,6 +1929,8 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
             "OrganizationProfilingChunksEndpoint": "organizations:continuous-profiling",
             "OrganizationProfilingFlamegraphEndpoint": "organizations:profiling",
             "OrganizationStarredServiceSpansEndpoint": "organizations:insights-modules-use-eap",
+            "OrganizationTimeseriesAnnotationEndpoint": "organizations:timeseries-annotations",
+            "OrganizationTraceItemAttributeContextEndpoint": "organizations:visibility-explore-view",
             "OrganizationTraceItemAttributesEndpoint": "organizations:visibility-explore-view",
             "OrganizationTraceItemMetricsEndpoint": "organizations:visibility-explore-view",
             "ProjectProfilingProfileEndpoint": "organizations:profiling",
@@ -1900,6 +1945,8 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
             flags["projects:custom-inbound-filters"] = True
         if "Replay" in endpoint.endpoint_name:
             flags["organizations:session-replay"] = True
+        if endpoint.endpoint_name.startswith("OrganizationInbox"):
+            flags["organizations:universal-inbox"] = True
         if endpoint.endpoint_name.startswith("OrganizationNotebook"):
             flags[NOTEBOOKS_FEATURE] = True
         return flags
@@ -2221,6 +2268,7 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
                 "environments": [],
                 "timeFilters": {"period": "14d"},
             },
+            ("OrganizationInboxIndexEndpoint", "PUT"): {"isRead": True},
             ("OrganizationReleaseFileDetailsEndpoint", "PUT"): {"name": "updated-matrix.js"},
             ("OrganizationRepositorySettingsEndpoint", "PUT"): {
                 "repositoryIds": [self._resource("scm_repository").id],
@@ -2229,6 +2277,11 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
             ("OrganizationStarredServiceSpansEndpoint", "POST"): {
                 "service_span": "permission-matrix-span",
                 "project_id": self.project.id,
+            },
+            ("OrganizationTraceItemAttributeContextEndpoint", "PUT"): {
+                "dataset": "spans",
+                "attributeType": "string",
+                "brief": "A custom attribute set by the permission matrix test.",
             },
             ("ProjectReleaseFileDetailsEndpoint", "PUT"): {"name": "updated-matrix.js"},
             ("ProjectReleaseFilesEndpoint", "POST"): {
@@ -2243,6 +2296,7 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
             },
             ("GroupIntegrationDetailsEndpoint", "POST"): {"assignee": "matrix@example.com"},
             ("GroupIntegrationDetailsEndpoint", "PUT"): {"externalIssue": "MATRIX-456"},
+            ("GroupNotesEndpoint", "POST"): {"text": "Permission matrix comment"},
             ("OrganizationMemberDetailsEndpoint", "PUT"): {"role": "manager"},
             ("OrganizationMemberIndexEndpoint", "POST"): {
                 "email": f"matrix-{uuid4()}@example.com",
@@ -2371,6 +2425,7 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
                 "checksum": "a" * 40,
                 "chunks": [],
             },
+            ("OrganizationPreprodArtifactApproveEndpoint", "POST"): {"feature_type": "snapshots"},
             ("ProjectPreprodSizeAnalysisSkipStatusCheckEndpoint", "POST"): {
                 "sha": "a" * 40,
                 "repository": "owner/not-integrated",
@@ -2855,6 +2910,12 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
                     "identifier": "1",
                     "webUrl": "https://example.com/issues/1",
                 },
+            )
+        if endpoint.endpoint_name == "OrganizationTraceItemAttributeContextEndpoint":
+            return patch(
+                "sentry.api.endpoints.organization_trace_item_attribute_context."
+                "attribute_exists_in_storage",
+                return_value=True,
             )
         return nullcontext()
 

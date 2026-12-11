@@ -411,6 +411,7 @@ function InstallWizardForm({
   );
 }
 
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
 export default function InstallWizard({onConfigured}: InstallWizardProps) {
   const {
     data: options,

@@ -4,7 +4,7 @@ from collections.abc import Callable, Generator, Sequence
 from typing import Any, TypedDict
 from unittest.mock import patch
 
-import orjson
+import meteorjson as orjson
 import pytest
 
 from sentry.auth.access import Access

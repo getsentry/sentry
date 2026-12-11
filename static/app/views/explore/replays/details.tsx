@@ -1,5 +1,4 @@
 import {Fragment} from 'react';
-import invariant from 'invariant';
 import {parseAsString, useQueryStates} from 'nuqs';
 
 import {EntityHeader} from '@sentry/scraps/entityHeader';
@@ -17,10 +16,10 @@ import {useLoadReplayReader} from 'sentry/utils/replays/hooks/useLoadReplayReade
 import {useReplayPageview} from 'sentry/utils/replays/hooks/useReplayPageview';
 import {useRouteAnalyticsEventNames} from 'sentry/utils/routeAnalytics/useRouteAnalyticsEventNames';
 import {useRouteAnalyticsParams} from 'sentry/utils/routeAnalytics/useRouteAnalyticsParams';
+import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {useUser} from 'sentry/utils/useUser';
-import {parseAsScalar} from 'sentry/views/explore/queryParams/parsers';
 import {useLLMContext} from 'sentry/views/seerExplorer/contexts/llmContext';
 import {registerLLMContext} from 'sentry/views/seerExplorer/contexts/registerLLMContext';
 
@@ -58,7 +57,9 @@ function ReplayDetailsContent() {
   });
   const organization = useOrganization();
   const {replaySlug} = useParams();
-  invariant(replaySlug, '`replaySlug` is required as part of the route params');
+  if (!replaySlug) {
+    throw new Error('`replaySlug` is required as part of the route params');
+  }
 
   const {slug: orgSlug} = organization;
 

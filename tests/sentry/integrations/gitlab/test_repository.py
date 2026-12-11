@@ -3,7 +3,7 @@ from functools import cached_property
 from typing import Any, cast
 from unittest.mock import MagicMock, patch
 
-import orjson
+import meteorjson as orjson
 import pytest
 import responses
 from requests import PreparedRequest

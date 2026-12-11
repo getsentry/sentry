@@ -8,7 +8,7 @@ import type {WorkflowReport} from 'sentry/views/investigations/types';
 
 import {HypothesisList, HypothesisListPlaceholder} from './hypothesisList';
 import {HypothesesPanel} from './investigationHypotheses';
-import {WorkflowControls} from './workflowControls';
+import {WorkflowInputForm} from './workflowInputForm';
 
 export function WorkflowInvestigationReport({
   notebookId,
@@ -26,7 +26,9 @@ export function WorkflowInvestigationReport({
   return (
     <Stack gap="3xl">
       {statusBlock.variant !== 'complete' && <SeerStatusBlock {...statusBlock} />}
-      {report.canCommand && <WorkflowControls report={report} notebookId={notebookId} />}
+      {report.canCommand && !!report.pendingInputs?.length && (
+        <WorkflowInputForm report={report} notebookId={notebookId} />
+      )}
       {(report.hypotheses.length > 0 || report.awaitingHypotheses) && (
         <section id={HYPOTHESES_ELEMENT_ID}>
           <HypothesesPanel

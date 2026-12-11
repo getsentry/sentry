@@ -7,6 +7,7 @@ import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {t} from 'sentry/locale';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {Mode} from 'sentry/views/explore/contexts/pageParamsContext/mode';
 import {useGroupByFields} from 'sentry/views/explore/hooks/useGroupByFields';
@@ -19,7 +20,6 @@ import {
   useQueryParamsGroupBys,
   useSetQueryParamsGroupBys,
 } from 'sentry/views/explore/queryParams/context';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 import {mergeValidatedGroupByTags} from 'sentry/views/explore/utils/groupByValidation';
 import {sortSearchedAttributes} from 'sentry/views/explore/utils/sortSearchedAttributes';
 import {

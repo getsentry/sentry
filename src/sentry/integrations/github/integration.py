@@ -76,6 +76,7 @@ from sentry.shared_integrations.exceptions import (
     ApiInvalidRequestError,
     ApiPaginationTruncated,
     IntegrationError,
+    ProxiedApiAuthorizationError,
 )
 from sentry.snuba.referrer import Referrer
 from sentry.utils import metrics
@@ -187,6 +188,18 @@ class GithubInstallationInfo(TypedDict):
     count: NotRequired[int]
 
 
+def token_mint_status(exc: Exception) -> int | None:
+    """
+    The status GitHub answered a failed installation token mint with. In a cell, the mint runs
+    in the integration proxy, which passes the status along with the error.
+    """
+    if isinstance(exc, ProxiedApiAuthorizationError):
+        return exc.provider_status
+    if isinstance(exc, ApiError) and exc.url and exc.url.endswith("/access_tokens"):
+        return exc.code
+    return None
+
+
 def build_repository_query(metadata: Mapping[str, Any], name: str, query: str) -> bytes:
     """
     Builds a query for the GitHub Search API. Always includes both forks and original repositories.
@@ -244,12 +257,7 @@ class GitHubIntegration(
     def is_broken_integration_error(self, exc: Exception) -> HaltReason | None:
         # The app was uninstalled on GitHub's side, so the installation token
         # can't be minted anymore.
-        if (
-            isinstance(exc, ApiError)
-            and exc.code == 404
-            and exc.url
-            and exc.url.endswith("/access_tokens")
-        ):
+        if token_mint_status(exc) == 404:
             return "installation_not_found"
         if isinstance(exc, ApiForbiddenError):
             if self.is_rate_limited_error(exc):

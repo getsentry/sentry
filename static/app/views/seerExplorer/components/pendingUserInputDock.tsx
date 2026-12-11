@@ -64,6 +64,7 @@ interface GetPendingUserInputPromptOptions {
   /** From `isReauthEnabled`. */
   canReauth: boolean;
   isAwaitingUserInput: boolean;
+  ownedByOther: boolean;
   pendingInput: PendingUserInput | null;
   pendingUserInputState: PendingUserInputState;
   readOnly: boolean;
@@ -76,6 +77,7 @@ interface GetPendingUserInputPromptOptions {
 export function getPendingUserInputPrompt({
   canReauth,
   isAwaitingUserInput,
+  ownedByOther,
   pendingInput,
   pendingUserInputState: state,
   readOnly,
@@ -100,19 +102,19 @@ export function getPendingUserInputPrompt({
         ? {type: 'ask_user_question', currentQuestion: state.currentQuestion}
         : null;
     case 'connect_scm':
-      return {type: 'connect_scm', pendingInput};
+      return ownedByOther ? null : {type: 'connect_scm', pendingInput};
     case 'reauth_monitoring_provider':
-      return canReauth && state.reauthData
+      return !ownedByOther && canReauth && state.reauthData
         ? {type: 'reauth_monitoring_provider', reauthData: state.reauthData}
         : null;
   }
 }
 
 interface PendingUserInputPickerProps {
+  ownedByOther: boolean;
   /** From `usePendingUserInput`, which the composer shares for its question and diff controls. */
   pendingUserInputState: PendingUserInputState;
   prompt: PendingUserInputPrompt;
-  readOnly: boolean;
   respondToUserInput: (
     inputId: string,
     responseData?: Record<string, unknown>,
@@ -123,9 +125,9 @@ interface PendingUserInputPickerProps {
 
 /** Renders the prompt from `getPendingUserInputPrompt`. */
 export function PendingUserInputPicker({
+  ownedByOther,
   prompt,
   pendingUserInputState: state,
-  readOnly,
   respondToUserInput,
   runId,
 }: PendingUserInputPickerProps) {
@@ -135,7 +137,7 @@ export function PendingUserInputPicker({
         <AgentWriteApprovalBlock
           key={prompt.pendingInput.id}
           pendingInput={prompt.pendingInput}
-          readOnly={readOnly}
+          readOnly={ownedByOther}
           respondToUserInput={respondToUserInput}
         />
       );

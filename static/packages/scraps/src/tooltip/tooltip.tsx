@@ -20,6 +20,8 @@ interface TooltipContextProps {
    * such as inside a modal. By default the tooltip is rendered in the 'document.body'.
    */
   container: Element | DocumentFragment | null;
+  /** Let a pointer press on the tooltip surface move focus into its container. */
+  focusable?: boolean;
 }
 
 export const TooltipContext = createContext<TooltipContextProps>({container: null});
@@ -49,7 +51,7 @@ function TooltipComponent({
   ...hoverOverlayProps
 }: TooltipProps) {
   const theme = useTheme();
-  const {container} = useContext(TooltipContext);
+  const {container, focusable} = useContext(TooltipContext);
   const {
     wrapTrigger,
     isOpen,
@@ -72,10 +74,15 @@ function TooltipComponent({
     return children;
   }
 
+  // document.body can briefly be null (e.g. while the document is being torn
+  // down or replaced), and createPortal throws when given a non-DOM target.
+  const portalTarget =
+    typeof document === 'undefined' ? null : (container ?? document.body);
+
   return (
     <Fragment>
       {wrapTrigger(children)}
-      {typeof document !== 'undefined' &&
+      {portalTarget &&
         createPortal(
           // Unmounting AnimatePresence (rather than toggling its child) skips
           // the exit animation entirely. snapClosed is set when another overlay
@@ -105,6 +112,7 @@ function TooltipComponent({
                       arrowProps={arrowProps}
                       originPoint={arrowData}
                       placement={placement}
+                      tabIndex={focusable ? -1 : undefined}
                       data-tooltip
                     >
                       {title}
@@ -114,7 +122,7 @@ function TooltipComponent({
               </AnimatePresence>
             </ThemeScopePortalContents>
           ),
-          container ?? document.body
+          portalTarget
         )}
     </Fragment>
   );
