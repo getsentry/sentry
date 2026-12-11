@@ -555,6 +555,21 @@ const peopleInvestigation = InvestigationDetailFixture({
   },
 });
 
+const runningWorkflowInvestigation = InvestigationDetailFixture({
+  ...peopleInvestigation,
+  id: 'workflow-checkout-running',
+  workflowReport: {
+    ...peopleInvestigation.workflowReport!,
+    runId: 'workflow-checkout-running',
+    status: 'running',
+    phase: 'investigating',
+    active: true,
+    clockRunning: true,
+    activeSeconds: 4,
+    elapsedSeconds: 4,
+  },
+});
+
 const HOUR_MS = 60 * 60 * 1000;
 
 const peoplePresence = {
@@ -619,6 +634,20 @@ export default Storybook.story('Investigations — Detail', story => {
     >
       <Container minHeight="480px" borderColor="primary" radius="md" overflow="hidden">
         <InvestigationBootstrapPage investigationId={peopleInvestigation.id} />
+      </Container>
+    </InvestigationFixtureApi>
+  ));
+
+  story('Running workflow', () => (
+    <InvestigationFixtureApi
+      organizationSlug="storybook-investigation-running-workflow"
+      details={[runningWorkflowInvestigation]}
+      presence={{
+        [runningWorkflowInvestigation.id]: peoplePresence[peopleInvestigation.id]!,
+      }}
+    >
+      <Container minHeight="480px" borderColor="primary" radius="md" overflow="hidden">
+        <InvestigationBootstrapPage investigationId={runningWorkflowInvestigation.id} />
       </Container>
     </InvestigationFixtureApi>
   ));
