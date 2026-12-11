@@ -496,6 +496,14 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
       const hasScrollComponent = !!(path || eventId);
       if (hasScrollComponent) {
         Sentry.logger.warn('Failed to scroll to node in trace tree');
+        const metaSpansCount = props.meta.data?.spansCount;
+        toast.error(
+          metaSpansCount && props.tree.eap_spans_count < metaSpansCount
+            ? t(
+                'Could not find the selected span. This trace is too large to load all of its spans.'
+              )
+            : t('Could not find the selected span in this trace.')
+        );
       }
 
       return;
@@ -535,6 +543,7 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
     traceScheduler,
     scrollQueueRef,
     props.tree,
+    props.meta.data?.spansCount,
     focusTargetOnLoad,
   ]);
 
