@@ -500,8 +500,11 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
                 "sentry:enable_seer_coding", ENABLE_SEER_CODING_DEFAULT
             )
 
-            # The frontend override can still turn Code Mode off to compare with the classic tools.
-            enable_code_mode_tools = override_code_mode_enable or "only"
+            # The frontend override can still turn Code Mode off to compare with the classic tools,
+            # except on dashboard generation runs, which stay on read-only Code Mode.
+            enable_code_mode_tools = (
+                "only" if is_dashboard_generate_run else override_code_mode_enable or "only"
+            )
 
             client = SeerAgentClient(
                 organization,

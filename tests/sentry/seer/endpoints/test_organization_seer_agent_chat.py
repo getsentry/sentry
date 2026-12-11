@@ -1088,6 +1088,27 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
         assert mock_client_class.call_args.kwargs["code_mode_read_only"] is True
 
     @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
+    def test_continue_dashboard_run_ignores_code_mode_override(
+        self, mock_client_class: MagicMock
+    ) -> None:
+        run = self.create_seer_run(
+            organization=self.organization, seer_run_state_id=789, user_id=self.user.id
+        )
+        self.create_seer_agent_run(run=run, source="dashboard_generate")
+        mock_client_class.return_value.continue_run.return_value = 789
+
+        response = self.client.post(
+            f"{self.url}{run.seer_run_state_id}/",
+            {"query": "Follow up question", "override_code_mode_enable": "off"},
+            format="json",
+        )
+
+        assert response.status_code == 200
+        kwargs = mock_client_class.call_args.kwargs
+        assert kwargs["enable_code_mode_tools"] == "only"
+        assert kwargs["code_mode_read_only"] is True
+
+    @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
     def test_continue_explorer_run_denied_without_seer_explorer_flag(
         self, mock_client_class: MagicMock
     ) -> None:
