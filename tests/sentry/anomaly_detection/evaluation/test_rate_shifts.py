@@ -83,9 +83,11 @@ def test_change_point_expires_at_hold_while_traffic_is_too_low_to_measure() -> N
     assert opened == "open"
     hold_until = detector.state[ERROR_RATE].hold_until
     assert hold_until is not None
-    # The whole window at hold expiry is below min_requests, so recovery cannot be measured.
+    # The shift grows to a new peak, then the whole window at hold expiry is below
+    # min_requests, so recovery cannot be measured.
     assert [action for i in range(200, 400) for action in detector.step(minute(i))] == [
-        ("expire", episode)
+        ("update", episode),
+        ("expire", episode),
     ]
     assert episode.ended_at == hold_until
 
