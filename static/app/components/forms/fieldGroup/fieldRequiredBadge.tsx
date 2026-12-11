@@ -6,7 +6,7 @@ export const FieldRequiredBadge = styled('div')`
   opacity: 0.6;
   width: 5px;
   height: 5px;
-  border-radius: 5px;
+  border-radius: ${p => p.theme.radius.sm};
   text-indent: -9999em;
   vertical-align: super;
   margin-left: ${p => p.theme.space.xs};

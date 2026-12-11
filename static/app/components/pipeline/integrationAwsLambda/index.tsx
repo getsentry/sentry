@@ -4,7 +4,7 @@ import {IconCheckmark} from '@sentry/icons/checkmark';
 import {IconCode} from '@sentry/icons/code';
 import {IconFatal} from '@sentry/icons/fatal';
 import {IconOpen} from '@sentry/icons/open';
-import debounce from 'lodash/debounce';
+import {debounce} from '@tanstack/react-pacer';
 import {z} from 'zod';
 
 import {Tag} from '@sentry/scraps/badge';
@@ -25,7 +25,7 @@ import {pipelineComplete} from 'sentry/components/pipeline/types';
 import {t, tct, tn} from 'sentry/locale';
 import type {IntegrationWithConfig} from 'sentry/types/integrations';
 import type {Organization} from 'sentry/types/organization';
-import {trackIntegrationAnalytics} from 'sentry/utils/integrationUtil';
+import {trackAnalytics} from 'sentry/utils/analytics';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {requestErrorToFieldErrors} from 'sentry/utils/requestError/requestErrorToFieldErrors';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -128,14 +128,14 @@ interface CloudFormationAdvanceData {
 
 const debouncedTrackInputChange = debounce(
   (fieldName: string, organization: Organization) => {
-    trackIntegrationAnalytics('integrations.installation_input_value_changed', {
+    trackAnalytics('integrations.installation_input_value_changed', {
       integration: 'aws_lambda',
       integration_type: 'first_party',
       field_name: fieldName,
       organization,
     });
   },
-  200
+  {wait: 200}
 );
 
 const cloudFormationSchema = z.object({
@@ -183,7 +183,7 @@ function CloudFormationStep({
   const regionOptions = stepData.regionList.map(r => ({value: r, label: r}));
 
   const trackCloudFormationClick = () => {
-    trackIntegrationAnalytics('integrations.cloudformation_link_clicked', {
+    trackAnalytics('integrations.cloudformation_link_clicked', {
       integration: 'aws_lambda',
       integration_type: 'first_party',
       organization,

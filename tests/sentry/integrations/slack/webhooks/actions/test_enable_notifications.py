@@ -1,4 +1,4 @@
-import orjson
+import meteorjson as orjson
 
 from sentry.integrations.slack.webhooks.action import (
     ENABLE_SLACK_SUCCESS_MESSAGE,

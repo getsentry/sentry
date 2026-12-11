@@ -97,6 +97,7 @@ const config: Config.InitialOptions = {
     },
   },
 
+  globalSetup: '<rootDir>/tests/js/sentry-test/snapshots/buildAppStylesheet.ts',
   setupFiles: ['<rootDir>/tests/js/sentry-test/snapshots/snapshot-setup.ts'],
   setupFilesAfterEnv: ['<rootDir>/tests/js/sentry-test/snapshots/snapshot-framework.ts'],
 

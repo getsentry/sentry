@@ -1,7 +1,6 @@
 import {Fragment} from 'react';
 import styled from '@emotion/styled';
 import {useQuery, useMutation, useQueryClient} from '@tanstack/react-query';
-import trimEnd from 'lodash/trimEnd';
 import {z} from 'zod';
 
 import {Alert} from '@sentry/scraps/alert';
@@ -62,7 +61,7 @@ export default function ApiApplicationsDetails() {
   const queryClient = useQueryClient();
 
   const urlPrefix = ConfigStore.get('urlPrefix');
-  const oauthBaseUrl = `${trimEnd(urlPrefix, '/')}/oauth`;
+  const oauthBaseUrl = `${urlPrefix.replace(/\/+$/, '')}/oauth`;
 
   const {data: app, isPending, isError, refetch} = useQuery(appOptions(appId));
 

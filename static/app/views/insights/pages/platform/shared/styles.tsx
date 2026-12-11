@@ -46,5 +46,5 @@ export const SeriesColorIndicator = styled('div')`
   left: -1px;
   width: 8px;
   height: 16px;
-  border-radius: 0 3px 3px 0;
+  border-radius: 0 ${p => p.theme.radius['2xs']} ${p => p.theme.radius['2xs']} 0;
 `;

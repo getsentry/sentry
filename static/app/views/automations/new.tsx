@@ -20,6 +20,10 @@ import {useFormField} from 'sentry/components/workflowEngine/form/useFormField';
 import {StickyFooter} from 'sentry/components/workflowEngine/ui/footer';
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
+import {
+  makeAutomationBasePathname,
+  makeAutomationDetailsPathname,
+} from 'sentry/utils/url/automationPathnames';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
@@ -44,7 +48,6 @@ import {mapAutomationFormErrors} from './utils/mapAutomationFormErrors';
 import {hasAutomationWriteAccess} from './utils/permissions';
 import {resolveDetectorIdsForProjects} from './utils/resolveDetectorIdsForProjects';
 import {useCreateAutomation} from './hooks';
-import {makeAutomationBasePathname, makeAutomationDetailsPathname} from './pathnames';
 
 function AutomationDocumentTitle() {
   const title = useFormField('name');

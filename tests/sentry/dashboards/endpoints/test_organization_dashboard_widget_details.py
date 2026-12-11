@@ -736,8 +736,7 @@ class OrganizationDashboardWidgetDetailsTestCase(OrganizationDashboardWidgetTest
             "limit": 5,
             "queries": [query, {**query, "onDemandExtractionDisabled": True}],
         }
-        with self.feature("organizations:on-demand-metrics-extraction-widgets"):
-            response = self.client.post(self.url(), data)
+        response = self.client.post(self.url(), data)
         assert response.status_code == 200, response.data
         assert response.data == {"warnings": {"columns": {}, "queries": [None, None]}}
 

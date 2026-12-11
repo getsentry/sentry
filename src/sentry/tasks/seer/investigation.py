@@ -5,7 +5,7 @@ from contextlib import AbstractContextManager, nullcontext
 from datetime import timedelta
 from typing import Any, Literal
 
-import orjson
+import meteorjson as orjson
 from django.db import OperationalError, router, transaction
 from django.db.models import Count, Min
 from django.utils import timezone
@@ -713,6 +713,7 @@ def mark_investigation_telemetry_connected(
     provider: TelemetryProvider,
     user_id: int | None = None,
     retry: bool = True,
+    action_request_id: int | None = None,
 ) -> None:
     """Apply open connect requests when the organization connects a provider.
 
@@ -722,6 +723,8 @@ def mark_investigation_telemetry_connected(
     connect_requests = open_connect_requests(organization_id, provider).filter(
         date_added__gte=timezone.now() - AUTO_CONNECT_MAX_AGE
     )
+    if action_request_id is not None:
+        connect_requests = connect_requests.filter(id=action_request_id)
     if not connect_requests.exists():
         return
     organization = Organization.objects.get_or_none(id=organization_id)

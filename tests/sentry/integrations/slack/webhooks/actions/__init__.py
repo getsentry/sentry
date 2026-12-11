@@ -2,7 +2,7 @@ from collections.abc import Iterator
 from typing import Any
 from unittest.mock import MagicMock, patch
 
-import orjson
+import meteorjson as orjson
 import pytest
 from rest_framework.response import Response
 from slack_sdk.web import SlackResponse

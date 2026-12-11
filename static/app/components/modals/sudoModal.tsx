@@ -1,6 +1,5 @@
 import {Fragment, useCallback, useEffect, useRef, useState} from 'react';
 import {useMutation, useQuery} from '@tanstack/react-query';
-import trimEnd from 'lodash/trimEnd';
 import {z} from 'zod';
 
 import {Alert} from '@sentry/scraps/alert';
@@ -289,7 +288,7 @@ export function SudoModal({
     const authLoginPath = `/auth/login/?next=${encodeURIComponent(window.location.href)}`;
     const {superuserUrl} = window.__initialData.links;
     if (window.__initialData?.customerDomain && superuserUrl) {
-      return `${trimEnd(superuserUrl, '/')}${authLoginPath}`;
+      return `${superuserUrl.replace(/\/+$/, '')}${authLoginPath}`;
     }
     return authLoginPath;
   };
