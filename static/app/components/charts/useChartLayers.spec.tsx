@@ -413,3 +413,60 @@ describe('useChartLayers', () => {
     });
   });
 });
+
+describe('useChartLayers anomalies', () => {
+  const anomaliesOrganization = OrganizationFixture({features: []});
+
+  beforeEach(() => {
+    PageFiltersStore.onInitializeUrlState(PageFiltersFixture());
+  });
+
+  function renderAnomaliesHook(disabledReason?: string) {
+    return renderHookWithProviders(
+      () =>
+        useChartLayers({
+          anomalies: {disabledReason},
+          dataset: DiscoverDatasets.SPANS,
+          interval: '1h',
+          plottables: [],
+          source: 'explore',
+        }),
+      {organization: anomaliesOrganization}
+    );
+  }
+
+  it('offers an Anomalies layer that is off until selected', () => {
+    const {result} = renderAnomaliesHook();
+
+    expect(result.current.layerControl?.layers).toEqual([
+      {
+        value: 'anomalies',
+        label: 'Anomalies',
+        selected: false,
+        disabled: false,
+        tooltip: undefined,
+      },
+    ]);
+    expect(result.current.showAnomalies).toBe(false);
+
+    act(() => result.current.layerControl!.onChange('anomalies', true));
+
+    expect(result.current.showAnomalies).toBe(true);
+    expect(result.current.layerControl?.layers[0]?.selected).toBe(true);
+  });
+
+  it('disables the Anomalies layer with the reason detection cannot run', () => {
+    const {result} = renderAnomaliesHook('Remove the group by to detect anomalies');
+
+    act(() => result.current.layerControl!.onChange('anomalies', true));
+
+    expect(result.current.layerControl?.layers[0]).toEqual(
+      expect.objectContaining({
+        disabled: true,
+        selected: false,
+        tooltip: 'Remove the group by to detect anomalies',
+      })
+    );
+    expect(result.current.showAnomalies).toBe(false);
+  });
+});
