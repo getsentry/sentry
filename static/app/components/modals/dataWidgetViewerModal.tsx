@@ -4,8 +4,6 @@ import styled from '@emotion/styled';
 import {truncate} from '@sentry/core';
 import * as Sentry from '@sentry/react';
 import type {Location} from 'history';
-import cloneDeep from 'lodash/cloneDeep';
-import trimStart from 'lodash/trimStart';
 import moment from 'moment-timezone';
 
 import {Alert} from '@sentry/scraps/alert';
@@ -345,7 +343,7 @@ export function DataWidgetViewerModal(props: Props) {
   // Get table sort settings from location
   const sort = decodeScalar(location.query[WidgetViewerQueryField.SORT]);
 
-  const sortedQueries = cloneDeep(
+  const sortedQueries = structuredClone(
     sort ? widget.queries.map(query => ({...query, orderby: sort})) : widget.queries
   );
 
@@ -387,7 +385,7 @@ export function DataWidgetViewerModal(props: Props) {
 
   // Create Table widget
   const tableWidget = {
-    ...cloneDeep({...widget, queries: [sortedQueries[selectedQueryIndex]!]}),
+    ...structuredClone({...widget, queries: [sortedQueries[selectedQueryIndex]!]}),
     displayType: DisplayType.TABLE,
     // Strip `limit` for Table widgets to avoid stale values from previous display types
     // (e.g., a widget that was previously a chart with limit 3). The viewer's own
@@ -396,7 +394,7 @@ export function DataWidgetViewerModal(props: Props) {
   };
   const {aggregates, columns} = tableWidget.queries[0]!;
   const {orderby} = widget.queries[0]!;
-  const rawOrderby = trimStart(orderby, '-');
+  const rawOrderby = orderby.replace(/^-+/, '');
 
   const fields =
     widget.displayType === DisplayType.TABLE && defined(tableWidget.queries[0]!.fields)
@@ -639,6 +637,9 @@ export function DataWidgetViewerModal(props: Props) {
               droppedData={chartLayers.droppedData.band}
               droppedDataFilterNote={droppedDataFilterNote}
               isDroppedDataLoading={chartLayers.droppedData.isLoading}
+              annotationCounts={chartLayers.annotationCounts}
+              pinnedAnnotations={chartLayers.pinnedAnnotations}
+              onAnnotationClick={chartLayers.onAnnotationClick}
               layerControl={chartLayers.layerControl}
             />
           ) : (

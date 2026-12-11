@@ -4,7 +4,7 @@ from typing import Any
 from unittest import mock
 from unittest.mock import MagicMock
 
-import orjson
+import meteorjson as orjson
 import pytest
 from django.test import override_settings
 from taskbroker_client.state import CurrentTaskState

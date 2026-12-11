@@ -1,6 +1,6 @@
 from unittest.mock import MagicMock, patch
 
-import orjson
+import meteorjson as orjson
 from django.test import override_settings
 from rest_framework.response import Response
 from urllib3.response import HTTPResponse

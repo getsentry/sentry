@@ -1,6 +1,6 @@
 from typing import Any, Self
 
-import orjson
+import meteorjson as orjson
 from django.utils.functional import cached_property
 
 from sentry.interfaces.base import Interface

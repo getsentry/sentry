@@ -322,9 +322,6 @@
   "components/events/meta/annotatedText/annotatedTextErrors.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
-  "components/events/ourlogs/ourlogsSection.tsx": {
-    "@sentry/scraps/no-manual-table": {"count": 1}
-  },
   "components/events/rrwebReplayer/baseRRWebReplayer.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 13},
     "@sentry/scraps/no-legacy-colors": {"count": 1},
@@ -585,9 +582,6 @@
   },
   "components/modals/inviteMembersModal/inviteRowControl.tsx": {
     "@sentry/scraps/no-legacy-colors": {"count": 7}
-  },
-  "components/modals/inviteMissingMembersModal/index.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 1}
   },
   "components/modals/navigateToExternalLinkModal.tsx": {
     "@sentry/scraps/no-raw-values": {"count": 2},
@@ -2149,7 +2143,7 @@
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
   "views/insights/browser/webVitals/utils/performanceScoreColors.tsx": {
-    "@sentry/scraps/no-legacy-colors": {"count": 4}
+    "@sentry/scraps/no-legacy-colors": {"count": 3}
   },
   "views/insights/common/components/chartPanel.tsx": {
     "@sentry/scraps/no-raw-values": {"count": 2},
@@ -2187,11 +2181,6 @@
     "@sentry/scraps/no-dom-coupling": {"count": 1}
   },
   "views/insights/crons/components/detailsTimelineLegend.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 1}
-  },
-  "views/insights/crons/components/monitorForm.tsx": {
-    "@sentry/scraps/no-dom-coupling": {"count": 2},
-    "@sentry/scraps/no-raw-values": {"count": 1},
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
   "views/insights/crons/components/onboarding.tsx": {
@@ -2348,6 +2337,9 @@
   },
   "views/issueDetails/groupEventDetails/groupEventDetailsLoading.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 1}
+  },
+  "views/issueDetails/groupEventDetails/ourlogs/ourlogsSection.tsx": {
+    "@sentry/scraps/no-manual-table": {"count": 1}
   },
   "views/issueDetails/groupRelatedIssues/index.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 1},
@@ -2857,7 +2849,7 @@
   },
   "views/relocation/relocation.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 2},
-    "@sentry/scraps/no-raw-values": {"count": 3},
+    "@sentry/scraps/no-raw-values": {"count": 2},
     "@sentry/scraps/prefer-container-responsive-props": {"count": 1},
     "@sentry/scraps/prefer-primitives": {"count": 2}
   },
