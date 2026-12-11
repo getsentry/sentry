@@ -18,7 +18,7 @@ import {useLocation} from 'sentry/utils/useLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useParams} from 'sentry/utils/useParams';
 import {AuthCritter} from 'sentry/views/authV2/authCritter';
-import {getSignupPreviewCaptcha} from 'sentry/views/authV2/authRegister/getSignupPreviewCaptcha';
+import {getSignupCaptcha} from 'sentry/views/authV2/authRegister/getSignupCaptcha';
 import {useAuthPageLoading} from 'sentry/views/authV2/useAuthPageLoading';
 
 import {AccountAuthentication} from './components/accountAuthentication';
@@ -57,8 +57,7 @@ export default function AuthLogin() {
   const nextUri = authConfig && 'nextUri' in authConfig ? authConfig.nextUri : undefined;
   const loginConfig = authConfig && !('nextUri' in authConfig) ? authConfig : undefined;
   const canRegister =
-    loginConfig?.canRegister ||
-    getSignupPreviewCaptcha(loginConfig?.signupCaptcha) !== null;
+    loginConfig?.canRegister || getSignupCaptcha(loginConfig?.signupCaptcha) !== null;
   const singleOrganizationSlug = loginConfig?.singleOrganizationSlug;
   const isSingleOrganization = useSingleOrganizationLogin({
     organizationSlug: orgSlug,

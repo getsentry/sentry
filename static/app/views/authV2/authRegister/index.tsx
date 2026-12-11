@@ -16,7 +16,7 @@ import {AuthCritter} from 'sentry/views/authV2/authCritter';
 import {useAuthConfig} from 'sentry/views/authV2/authLogin/hooks/useAuthConfig';
 import {useAuthPageLoading} from 'sentry/views/authV2/useAuthPageLoading';
 
-import {getSignupPreviewCaptcha} from './getSignupPreviewCaptcha';
+import {getSignupCaptcha} from './getSignupCaptcha';
 import {RegistrationForm} from './registrationForm';
 
 const SignupForm = OverrideOrDefault({overrideName: 'component:signup-form'});
@@ -54,7 +54,7 @@ export default function AuthRegister() {
     return null;
   }
 
-  const signupCaptcha = getSignupPreviewCaptcha(loginConfig?.signupCaptcha);
+  const signupCaptcha = getSignupCaptcha(loginConfig?.signupCaptcha);
   const secondaryAction = (
     <Text as="div" size="sm">
       {tct('Already have an account? [login:Sign in]', {

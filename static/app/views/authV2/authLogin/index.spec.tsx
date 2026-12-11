@@ -701,7 +701,7 @@ describe('AuthLogin', () => {
     registerOverride(
       'component:signup-form',
       () =>
-        function SignupPreview() {
+        function MockSignupForm() {
           return null;
         }
     );
