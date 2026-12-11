@@ -324,26 +324,33 @@ class OrganizationAgentHandoffTest(APITestCase):
         assert "disableIpPinning" in response.data
 
     def test_select_add_feature_flow(self) -> None:
-        with patch(
-            "sentry.agent_handoff.flows.add_feature.get_accessible_project",
-            return_value=RpcProject(id=42, slug="my-app", organization_id=self.organization.id),
+        for product, label in (
+            (AddFeatureProduct.TRACING, "tracing"),
+            (AddFeatureProduct.AGENT_TRACING, "AI agent tracing"),
         ):
-            response = self.get_success_response(
-                self.organization.slug,
-                flow="add_feature",
-                context={"product": "tracing", "projectId": str(42)},
-                status_code=201,
-            )
-        handoff = consume_handoff(response.data["code"])
-        assert handoff is not None
-        assert handoff.flow is HandoffFlow.ADD_FEATURE
-        assert handoff.context == AddFeatureContext(
-            product=AddFeatureProduct.TRACING, project_id=42
-        )
-        assert response.data["prompt"] == (
-            f"Read and follow {response.data['guideUrl']} verbatim to set up tracing. "
-            f"Your handoff code is `{response.data['code']}`."
-        )
+            with (
+                self.subTest(product=product),
+                patch(
+                    "sentry.agent_handoff.flows.add_feature.get_accessible_project",
+                    return_value=RpcProject(
+                        id=42, slug="my-app", organization_id=self.organization.id
+                    ),
+                ),
+            ):
+                response = self.get_success_response(
+                    self.organization.slug,
+                    flow="add_feature",
+                    context={"product": product.value, "projectId": str(42)},
+                    status_code=201,
+                )
+                handoff = consume_handoff(response.data["code"])
+                assert handoff is not None
+                assert handoff.flow is HandoffFlow.ADD_FEATURE
+                assert handoff.context == AddFeatureContext(product=product, project_id=42)
+                assert response.data["prompt"] == (
+                    f"Read and follow {response.data['guideUrl']} verbatim to set up {label}. "
+                    f"Your handoff code is `{response.data['code']}`."
+                )
 
     def test_add_feature_rejects_unavailable_project(self) -> None:
         with patch(
