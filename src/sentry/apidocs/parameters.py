@@ -472,7 +472,14 @@ class DeployParams:
 - `s` for seconds
 - `w` for weeks
 
-For example, `24h` returns deploys that finished in the last 24 hours. Defaults to `90d` when neither `statsPeriod` nor `start` and `end` are sent.""",
+For example, `24h` returns deploys that finished in the last 24 hours. Defaults to `90d` when neither `statsPeriod` nor `start` and `end` are sent, unless `url` is sent.""",
+    )
+    URL = OpenApiParameter(
+        name="url",
+        location="query",
+        required=False,
+        type=str,
+        description="Only return deploys that were created with exactly this URL. The match is case-sensitive and does not normalize the URL, so a trailing slash or a different scheme does not match. When `url` is sent without `statsPeriod` or `start` and `end`, deploys from any time are returned instead of the last 90 days.",
     )
 
 

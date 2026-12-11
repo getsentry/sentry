@@ -20,6 +20,7 @@ class OrganizationDeploysDocs(APIDocsTestCase):
             date_finished=before_now(days=1),
             name="Deploy 1",
             url="https://ci.example.com/deploys/1",
+            user_agent="sentry-cli/2.58.2",
         )
         Deploy.objects.create(
             organization_id=project.organization_id,
