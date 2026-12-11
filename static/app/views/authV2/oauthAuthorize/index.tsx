@@ -59,6 +59,7 @@ export default function OAuthAuthorize() {
         )}
         {state.status === 'authentication' && (
           <OAuthAccountFlow
+            applicationName={state.context.application.name}
             authConfig={state.authConfig}
             isPreparingConsent={state.isPreparingConsent}
             onAuthenticated={actions.onAuthenticated}

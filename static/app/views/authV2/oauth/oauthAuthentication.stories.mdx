@@ -8,10 +8,11 @@ source: sentry/views/authV2/oauth/oauthAccountFlow
 import {OAuthAccountFlow} from 'sentry/views/authV2/oauth/oauthAccountFlow';
 import * as Storybook from 'sentry/stories';
 
-The shared account flow handles password sign-in, external providers, and MFA. Organization SSO returns to the original OAuth location. On SaaS, users can register and verify their email before resuming consent. The parent keeps application context visible and prepares fresh consent after `onAuthenticated`.
+The shared account flow handles password sign-in, external providers, and MFA. Organization SSO returns to the original OAuth location. On SaaS, users can create an account inline; the email verification link returns them to the authorization request. The parent keeps application context visible and prepares fresh consent after `onAuthenticated`.
 
 <Storybook.Demo>
   <OAuthAccountFlow
+    applicationName="Example Application"
     authConfig={{
       canRegister: false,
       hasNewsletter: false,

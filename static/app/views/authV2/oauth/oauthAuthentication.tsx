@@ -17,10 +17,7 @@ import {OrganizationSsoButton} from 'sentry/views/authV2/authLogin/components/or
 import {useAuthOrganization} from 'sentry/views/authV2/authLogin/hooks/useAuthOrganization';
 import type {AuthenticatedResult, MfaMethod} from 'sentry/views/authV2/authLogin/types';
 
-export function getSignupHref(
-  authConfig: AuthConfig,
-  returnTo: string
-): string | undefined {
+function getSignupHref(authConfig: AuthConfig, returnTo: string): string | undefined {
   if (authConfig.canRegister) {
     // Registration reads the post-login destination from the session that this
     // flow's auth config request set, so it needs no `next` param.

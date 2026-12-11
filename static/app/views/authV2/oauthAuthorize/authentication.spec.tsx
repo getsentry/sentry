@@ -64,7 +64,7 @@ describe('OAuth account authentication', () => {
       prepared: {stage: 'consent', userCode: 'ABCD-EFGH', organizationOptions: []},
     },
   ])(
-    'returns to $name consent after signup and email verification',
+    'returns to $name consent after signup without email verification',
     async ({Component, contextUrl, consentUrl, route, context, prepared}) => {
       ConfigStore.set('user', UserFixture({id: '', isAuthenticated: false}));
       registerOverride('auth:has-signup-form', () => true);
@@ -72,12 +72,7 @@ describe('OAuth account authentication', () => {
         return (
           <button
             type="button"
-            onClick={() =>
-              onComplete({
-                pendingVerification: true,
-                verifyUrl: '/auth/signup/verify-email/',
-              })
-            }
+            onClick={() => onComplete({nextUrl: '/organizations/new-org/'})}
           >
             Create account
           </button>
@@ -88,7 +83,6 @@ describe('OAuth account authentication', () => {
       MockApiClient.addMockResponse({url: contextUrl, body: context});
       MockApiClient.addMockResponse({url: consentUrl, statusCode: 403});
       MockApiClient.addMockResponse({url: '/auth/config/', body: loginConfig});
-      MockApiClient.addMockResponse({url: '/auth/', statusCode: 400});
       const approve = MockApiClient.addMockResponse({url: consentUrl, method: 'POST'});
 
       render(<Component />, {initialRouterConfig: {location: route}});
@@ -97,18 +91,13 @@ describe('OAuth account authentication', () => {
       );
       const createAccount = await screen.findByRole('button', {name: 'Create account'});
       await waitFor(() => expect(createAccount).toBeVisible());
-      await userEvent.click(createAccount);
-      await waitFor(() =>
-        expect(screen.getByText(/Verify your email to complete/)).toBeVisible()
-      );
-      expect(screen.getByText('Example Application')).toBeVisible();
 
       MockApiClient.addMockResponse({
         url: '/auth/',
         body: UserFixture({name: 'New Account'}),
       });
       MockApiClient.addMockResponse({url: consentUrl, body: prepared});
-      act(() => window.dispatchEvent(new Event('visibilitychange')));
+      await userEvent.click(createAccount);
 
       expect(await waitForAuthorization()).toBeEnabled();
       await waitFor(() => expect(screen.getByText('New Account')).toBeVisible());

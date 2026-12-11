@@ -96,6 +96,7 @@ export default function OAuthDevice() {
           )}
           {state.status === 'authentication' && (
             <OAuthAccountFlow
+              applicationName={state.context.application.name}
               authConfig={state.authConfig}
               isPreparingConsent={state.isPreparingConsent}
               onAuthenticated={actions.onAuthenticated}

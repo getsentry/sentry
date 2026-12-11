@@ -178,7 +178,7 @@ export function useOAuthDeviceFlow() {
   }
 
   if (authentication.status !== 'ready') {
-    return {state: {...shared, ...authentication}, actions};
+    return {state: {...shared, context, ...authentication}, actions};
   }
 
   if (consentQuery.isError || decision.isError) {
