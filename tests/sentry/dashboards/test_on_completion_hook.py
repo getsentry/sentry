@@ -357,7 +357,15 @@ class DryRunWidgetQueriesTest(TestCase, SnubaTestCase):
             queries=[{"conditions": "is:unresolved issue.category:anr", "orderby": "freq"}],
         )
 
-        assert _validate_with_serializer(artifact, self.organization) is None
+        assert _validate_with_serializer(artifact, self.organization) == {
+            "widgets": [
+                {
+                    "queries": [
+                        {"conditions": ["Invalid conditions: Invalid category value of 'anr'"]}
+                    ]
+                }
+            ]
+        }
         assert _dry_run_widget_queries(artifact, self.organization, self.owner) == [
             "Widget 0, query 0: Error parsing search query: Invalid category value of 'anr'"
         ]

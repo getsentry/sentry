@@ -7,7 +7,7 @@ from sentry.api.serializers.models.groupsearchview import GroupSearchViewTimeFil
 from sentry.api.serializers.rest_framework import ValidationError
 from sentry.apidocs.omissions import sentry_schema_serializer
 from sentry.exceptions import InvalidSearchQuery
-from sentry.issues.issue_search import parse_search_query
+from sentry.issues.issue_search import validate_issue_search_query
 from sentry.models.project import Project
 from sentry.models.savedsearch import SORT_LITERALS, SortOptions
 
@@ -65,7 +65,8 @@ class ViewValidator(serializers.Serializer):
         help_text=(
             "The issue search query. Issue search does not support the `AND`/`OR` boolean "
             "operators or parenthesized boolean groups. To match any of several values, use "
-            "the list form instead: `issue:[PROJ-AB1, PROJ-CD2]`, `issue.priority:[high, medium]`."
+            "the list form instead: `issue:[PROJ-AB1, PROJ-CD2]`, `issue.priority:[high, medium]`. "
+            "`issue.priority` accepts only `high`, `medium`, and `low`."
         ),
     )
     querySort = serializers.ChoiceField(
@@ -97,10 +98,10 @@ class ViewValidator(serializers.Serializer):
 
     def validate_query(self, value: str) -> str:
         # The view is stored verbatim and only parsed when someone opens it, so an
-        # unparseable query saves fine and then 400s at read time. Parse here so the
-        # write fails during validation instead.
+        # invalid query saves fine and then 400s at read time. Validate here so the
+        # write fails instead.
         try:
-            parse_search_query(value)
+            validate_issue_search_query(value)
         except InvalidSearchQuery as e:
             # `InvalidSearchQuery` carries authored, user-facing copy built from the
             # query itself, never a traceback, so it is safe to return -- same as

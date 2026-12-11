@@ -23,6 +23,7 @@ from sentry.issues.issue_search import (
     convert_type_value,
     convert_user_value,
     parse_search_query,
+    validate_issue_search_query,
     value_converters,
 )
 from sentry.issues.progress_state import IssueProgressState
@@ -159,6 +160,27 @@ class ParseSearchQueryTest(unittest.TestCase):
                 ),
             ),
         ]
+
+
+class ValidateIssueSearchQueryTest(unittest.TestCase):
+    def test_valid_fixed_choice_values(self) -> None:
+        validate_issue_search_query(
+            "is:unresolved issue.priority:[high, medium] issue.category:error"
+        )
+
+    def test_invalid_fixed_choice_values(self) -> None:
+        cases = {
+            "is:unresolved issue.priority:[critical, high]": "Invalid priority value of 'critical'",
+            "!issue.priority:urgent": "Invalid priority value of 'urgent'",
+            "issue.category:nope": "Invalid category value of 'nope'",
+            "issue.type:nope": "Invalid type value of 'nope'",
+        }
+        for query, message in cases.items():
+            with pytest.raises(InvalidSearchQuery, match=message):
+                validate_issue_search_query(query)
+
+    def test_database_backed_values_not_checked(self) -> None:
+        validate_issue_search_query("assigned:nobody@example.com release:1.0.0")
 
 
 class ConvertQueryValuesTest(TestCase):

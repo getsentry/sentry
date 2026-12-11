@@ -506,6 +506,31 @@ class OrganizationDashboardWidgetDetailsTestCase(OrganizationDashboardWidgetTest
         assert "queries" in response.data, response.data
         assert response.data["queries"][0]["conditions"], response.data
 
+    def test_invalid_issue_query_priority_value(self) -> None:
+        data = {
+            "title": "High Priority Issues",
+            "displayType": "table",
+            "widgetType": "issue",
+            "queries": [
+                {
+                    "name": "high priority",
+                    "conditions": "is:unresolved issue.priority:[critical, high]",
+                    "fields": [],
+                    "columns": [],
+                    "aggregates": [],
+                }
+            ],
+        }
+        response = self.do_request(
+            "post",
+            self.url(),
+            data=data,
+        )
+        assert response.status_code == 400, response.data
+        assert response.data["queries"][0]["conditions"] == [
+            "Invalid conditions: Invalid priority value of 'critical'"
+        ], response.data
+
     @pytest.mark.skip("Flaky - utc bug")
     def test_timestamp_query_with_timezone(self) -> None:
         data = {
