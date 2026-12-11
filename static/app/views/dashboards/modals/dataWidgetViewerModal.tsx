@@ -9,6 +9,7 @@ import moment from 'moment-timezone';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Button, LinkButton} from '@sentry/scraps/button';
+import {InfoTip} from '@sentry/scraps/info';
 import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {Pagination} from '@sentry/scraps/pagination';
@@ -18,7 +19,6 @@ import type {Theme} from '@sentry/scraps/theme';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
-import {QuestionTooltip} from 'sentry/components/questionTooltip';
 import {ProvidedFormattedQuery} from 'sentry/components/searchQueryBuilder/formattedQuery';
 import {t, tct} from 'sentry/locale';
 import {legacyLocationDescriptorToTo} from 'sentry/router/legacy/location';
@@ -703,10 +703,12 @@ export function DataWidgetViewerModal(props: Props) {
             disabled={widget.queries.length < 2}
           />
           {widget.queries.length === 1 && (
-            <StyledQuestionTooltip
-              title={t('To edit this query, you must edit the widget.')}
-              size="sm"
-            />
+            <Flex position="absolute" top={theme.space.lg} right={theme.space.xl}>
+              <InfoTip
+                title={t('To edit this query, you must edit the widget.')}
+                size="sm"
+              />
+            </Flex>
           )}
         </Container>
       )}
@@ -1159,12 +1161,6 @@ const ChartContainer = styled('div')<{height?: number | null}>`
   height: ${p => (p.height ? `${p.height}px` : 'auto')};
   position: relative;
   padding-bottom: ${p => p.theme.space['2xl']};
-`;
-
-const StyledQuestionTooltip = styled(QuestionTooltip)`
-  position: absolute;
-  top: ${p => p.theme.space.lg};
-  right: ${p => p.theme.space.xl};
 `;
 
 const HighlightContainer = styled('span')<{display?: 'block' | 'flex'}>`

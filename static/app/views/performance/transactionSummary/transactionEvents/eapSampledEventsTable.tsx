@@ -7,6 +7,7 @@ import {IconProfiling} from '@sentry/icons/profiling';
 import type {Location} from 'history';
 
 import {LinkButton} from '@sentry/scraps/button';
+import {InfoTip} from '@sentry/scraps/info';
 import {Container, Flex} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 import {Pagination, type CursorHandler} from '@sentry/scraps/pagination';
@@ -19,7 +20,6 @@ import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {RowRectangle} from 'sentry/components/performance/waterfall/rowBar';
 import {pickBarColor} from 'sentry/components/performance/waterfall/utils';
-import {QuestionTooltip} from 'sentry/components/questionTooltip';
 import {ColumnLabel} from 'sentry/components/tables/columnLabel';
 import {DataGrid, type GridColumnHeader} from 'sentry/components/tables/dataGrid';
 import {t, tct} from 'sentry/locale';
@@ -238,7 +238,7 @@ export function SampledEventsTable({
               return (
                 <Fragment>
                   <span>{column.name}</span>
-                  <StyledQuestionTooltip
+                  <StyledInfoTip
                     size="xs"
                     position="top"
                     title={t(
@@ -448,7 +448,7 @@ function renderOperationDurationCell(row: Record<string, any>, theme: Theme) {
   );
 }
 
-const StyledQuestionTooltip = styled(QuestionTooltip)`
+const StyledInfoTip = styled(InfoTip)`
   position: relative;
   top: 1px;
   left: 4px;

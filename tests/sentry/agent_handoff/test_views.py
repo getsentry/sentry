@@ -193,7 +193,7 @@ class AgentHandoffViewTest(TestCase):
             "detail": {
                 "code": "agent-handoff-expired",
                 "message": (
-                    "The handoff code expired. Codes must be used within 5 minutes; ask the "
+                    "The handoff code expired. Codes must be used within 15 minutes; ask the "
                     "user to copy a new handoff prompt from Sentry."
                 ),
                 "extra": {},

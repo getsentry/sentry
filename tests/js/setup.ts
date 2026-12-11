@@ -7,8 +7,8 @@ import {TextDecoder, TextEncoder} from 'node:util';
 
 import React, {type ReactElement} from 'react';
 import {act, configure as configureRtl} from '@testing-library/react'; // eslint-disable-line no-restricted-imports
-import {MotionGlobalConfig} from 'framer-motion';
 import {enableFetchMocks} from 'jest-fetch-mock';
+import {MotionGlobalConfig} from 'motion/react';
 import {ConfigFixture} from 'sentry-fixture/config';
 
 import {MockResizeObserver, resetResizeObservers} from 'sentry-test/resizeObserver';

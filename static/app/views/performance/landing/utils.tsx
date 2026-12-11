@@ -9,7 +9,6 @@ import * as qs from 'sentry/utils/url/qs';
 
 export enum LandingDisplayField {
   ALL = 'all',
-  FRONTEND_PAGELOAD = 'frontend_pageload',
   FRONTEND_OTHER = 'frontend_other',
   BACKEND = 'backend',
   MOBILE = 'mobile',

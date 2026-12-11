@@ -1,6 +1,5 @@
 import type {Theme} from '@emotion/react';
 import type {Location} from 'history';
-import pick from 'lodash/pick';
 import moment from 'moment-timezone';
 import {parseAsString} from 'nuqs';
 
@@ -12,6 +11,7 @@ import type {Series} from 'sentry/types/echarts';
 import type {Commit, CommitFile, FilesByRepository} from 'sentry/types/integrations';
 import type {ReleaseProject, ReleaseWithHealth} from 'sentry/types/release';
 import {ReleaseComparisonChartType} from 'sentry/types/release';
+import {pick} from 'sentry/utils/object/pick';
 import {parseAsStringArray} from 'sentry/utils/url/parseAsStringArray';
 import {loadQueryParams} from 'sentry/utils/url/queryParamsFromLocation';
 import {

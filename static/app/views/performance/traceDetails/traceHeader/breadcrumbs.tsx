@@ -1,11 +1,11 @@
 import type {Location} from 'history';
-import omit from 'lodash/omit';
 import {parseAsString} from 'nuqs';
 
 import type {LinkProps} from '@sentry/scraps/link';
 
 import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
+import {omit} from 'sentry/utils/object/omit';
 import {makeFeedbackPathname} from 'sentry/utils/url/feedbackPathnames';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {parseAsSingleScalar} from 'sentry/utils/url/parseAsSingleScalar';

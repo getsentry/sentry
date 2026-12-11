@@ -7,8 +7,6 @@ import {QueryClient, useQueryClient} from '@tanstack/react-query';
 import type {Location} from 'history';
 import isEqual from 'lodash/isEqual';
 import isEqualWith from 'lodash/isEqualWith';
-import omit from 'lodash/omit';
-import pick from 'lodash/pick';
 import {parseAsBoolean, parseAsInteger, useQueryState} from 'nuqs';
 
 import {Stack} from '@sentry/scraps/layout';
@@ -31,6 +29,8 @@ import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {defined} from 'sentry/utils/defined';
+import {omit} from 'sentry/utils/object/omit';
+import {pick} from 'sentry/utils/object/pick';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {scheduleMicroTask} from 'sentry/utils/scheduleMicroTask';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
@@ -510,9 +510,9 @@ class DashboardDetail extends Component<Props, State> {
       hasDashboardChanged = !isEqual(
         {
           ...modifiedDashboard,
-          widgets: modifiedDashboard?.widgets.map(widget => omit(widget, 'layout')),
+          widgets: modifiedDashboard?.widgets.map(widget => omit(widget, ['layout'])),
         },
-        {...dashboard, widgets: dashboard.widgets.map(widget => omit(widget, 'layout'))}
+        {...dashboard, widgets: dashboard.widgets.map(widget => omit(widget, ['layout']))}
       );
     }
 

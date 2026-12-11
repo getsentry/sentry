@@ -2,7 +2,6 @@ import {Fragment, useState} from 'react';
 import styled from '@emotion/styled';
 import {useQuery} from '@tanstack/react-query';
 import type {Location} from 'history';
-import pick from 'lodash/pick';
 import {parseAsStringLiteral, useQueryState} from 'nuqs';
 
 import {LinkButton} from '@sentry/scraps/button';
@@ -24,6 +23,7 @@ import type {Organization} from 'sentry/types/organization';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {SavedQueryDatasets} from 'sentry/utils/discover/types';
+import {pick} from 'sentry/utils/object/pick';
 import {getPaginationProps} from 'sentry/utils/pagination';
 import {pageFilterParsers} from 'sentry/utils/url/pageFilterParsers';
 import {loadQueryParams} from 'sentry/utils/url/queryParamsFromLocation';

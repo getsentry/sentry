@@ -503,13 +503,6 @@ register(
     default=False,
     flags=FLAG_ALLOW_EMPTY | FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
 )
-# Disables replay-video for a specific organization.
-register(
-    "replay.replay-video.slug-denylist",
-    type=Sequence,
-    default=[],
-    flags=FLAG_ALLOW_EMPTY | FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
-)
 # Disables viewed by queries for a list of project ids.
 register(
     "replay.viewed-by.project-denylist",
@@ -678,6 +671,14 @@ register(
     "relay.upload-max-chunk.size",
     type=Int,
     default=0,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+
+# Maximum amount of non-empty buckets Relay stores for a histogram converted from OTLP metrics.
+register(
+    "relay.otel-metrics.max-histogram-buckets",
+    type=Int,
+    default=32,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 
@@ -967,6 +968,9 @@ register(
 # Debug values are used for the Notification Debug CLI
 register("discord.debug-server", flags=FLAG_AUTOMATOR_MODIFIABLE)
 register("discord.debug-channel", flags=FLAG_AUTOMATOR_MODIFIABLE)
+
+# AWS MCP Integration
+register("aws-seer.principal-arn", default="", flags=FLAG_AUTOMATOR_MODIFIABLE)
 
 # AWS Lambda Integration
 register(

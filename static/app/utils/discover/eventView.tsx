@@ -1,7 +1,5 @@
 import type {Location, Query} from 'history';
 import isEqual from 'lodash/isEqual';
-import omit from 'lodash/omit';
-import pick from 'lodash/pick';
 import uniqBy from 'lodash/uniqBy';
 import moment from 'moment-timezone';
 import {createMultiParser, parseAsString} from 'nuqs';
@@ -23,6 +21,8 @@ import type {Project} from 'sentry/types/project';
 import type {User} from 'sentry/types/user';
 import {statsPeriodToDays} from 'sentry/utils/duration/statsPeriodToDays';
 import {AggregationKey} from 'sentry/utils/fields';
+import {omit} from 'sentry/utils/object/omit';
+import {pick} from 'sentry/utils/object/pick';
 import {
   type QueryValue,
   decodeList,

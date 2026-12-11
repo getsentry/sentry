@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from django.contrib.auth.models import AnonymousUser
+from django.db import router, transaction
 from django.db.models import Q, QuerySet
 from sentry_protos.billing.v1.common.v1 import seer_billing_feature_pb2 as billing
 
@@ -42,10 +43,13 @@ from sentry.seer.autofix.feature.models import (
 from sentry.seer.autofix.open_prs import get_open_prs
 from sentry.seer.autofix.pr_iteration.feedback import (
     Feedback,
-    feedback_text,
     serialize_feedback,
 )
-from sentry.seer.autofix.single_run import CODING_AGENT_HANDOFF_KEY, hands_off_to_coding_agent
+from sentry.seer.autofix.single_run import (
+    CODING_AGENT_HANDOFF_KEY,
+    SINGLE_RUN_ENABLE_CODING_KEY,
+    hands_off_to_coding_agent,
+)
 from sentry.seer.autofix.steps import AutofixStep
 from sentry.seer.autofix.utils import (
     AgenticTriageCohort,
@@ -279,6 +283,7 @@ def continue_single_run_from_pr_feedback(
     agent_run: SeerAgentRun,
     group: Group,
     *,
+    reply: str,
     feedback: Sequence[Feedback],
     iteration_index: int,
     iteration_id: int | None,
@@ -290,7 +295,7 @@ def continue_single_run_from_pr_feedback(
     return _continue_single_run(
         agent_run,
         group,
-        reply=feedback_text(feedback),
+        reply=reply,
         user=None,
         enable_coding=enable_coding,
         pr_internal_settings=(
@@ -342,6 +347,13 @@ def _continue_single_run(
             },
         )
         raise
+
+    if enable_coding and agent_run.extras.get(SINGLE_RUN_ENABLE_CODING_KEY) is not True:
+        with transaction.atomic(router.db_for_write(SeerAgentRun)):
+            locked = SeerAgentRun.objects.select_for_update().get(id=agent_run.id)
+            extras = {**locked.extras, SINGLE_RUN_ENABLE_CODING_KEY: True}
+            locked.update(extras=extras)
+        agent_run.extras = extras
 
     payload = AutofixSingleRunFeaturePayload(
         group_id=group.id,
@@ -544,6 +556,8 @@ def trigger_autofix_feature(
     # even if the project's handoff settings change mid-run.
     if hand_off:
         extras[CODING_AGENT_HANDOFF_KEY] = True
+    if single_run:
+        extras[SINGLE_RUN_ENABLE_CODING_KEY] = enable_coding
 
     user_org_context = collect_user_org_context(
         args.user,

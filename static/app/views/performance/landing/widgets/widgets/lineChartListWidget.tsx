@@ -1,7 +1,6 @@
 import {Fragment, useMemo, useState} from 'react';
 import {useNavigate} from 'react-router';
 import styled from '@emotion/styled';
-import pick from 'lodash/pick';
 
 import {LinkButton} from '@sentry/scraps/button';
 import {Link} from '@sentry/scraps/link';
@@ -17,6 +16,7 @@ import {DiscoverQuery} from 'sentry/utils/discover/discoverQuery';
 import type {EventView} from 'sentry/utils/discover/eventView';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {formatPercentage} from 'sentry/utils/number/formatPercentage';
+import {pick} from 'sentry/utils/object/pick';
 import {usePageAlert} from 'sentry/utils/performance/contexts/pageAlert';
 import {
   canUseMetricsData,

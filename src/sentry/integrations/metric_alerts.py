@@ -22,6 +22,7 @@ from sentry.incidents.utils.format_duration import format_duration_idiomatic
 from sentry.models.organization import Organization
 from sentry.notifications.utils.links import create_link_to_workflow
 from sentry.search.eap.trace_metrics.definitions import TRACE_METRICS_DEFINITIONS
+from sentry.search.eap.trace_metrics.formulas import find_virtual_trace_metric_name
 from sentry.search.eap.trace_metrics.types import TraceMetricType
 from sentry.search.events.fields import is_function, parse_arguments
 from sentry.snuba.dataset import Dataset
@@ -51,7 +52,8 @@ def _format_trace_metric_function(function_call: str) -> str:
     arguments = parse_arguments(function, match.group("columns"))
     if len(arguments) < 4 or arguments[-2] not in get_args(TraceMetricType):
         return function_call
-    return f"{function}({','.join([*arguments[:-4], arguments[-3]])})"
+    name = find_virtual_trace_metric_name(arguments[-4], arguments[-3]) or arguments[-3]
+    return f"{function}({','.join([*arguments[:-4], name])})"
 
 
 def _format_trace_metric_aggregate(aggregate: str) -> str:

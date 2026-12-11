@@ -5,7 +5,7 @@ import styled from '@emotion/styled';
 import {Overlay} from '@react-aria/overlays';
 import {mergeRefs} from '@react-aria/utils';
 import {IconClose} from '@sentry/icons/close';
-import {useIsPresent} from 'framer-motion';
+import {useIsPresent} from 'motion/react';
 
 import {Button} from '@sentry/scraps/button';
 import {ContainerQueryProvider} from '@sentry/scraps/layout';

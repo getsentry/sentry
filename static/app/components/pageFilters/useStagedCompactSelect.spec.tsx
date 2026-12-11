@@ -1,5 +1,4 @@
 import {useRef, useState} from 'react';
-import xor from 'lodash/xor';
 
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
@@ -85,10 +84,13 @@ describe('useStagedCompactSelect', () => {
             ) : null
           }
           menuFooter={
-            xor(stagedSelect.value, value).length > 0 ? (
+            new Set(stagedSelect.value).symmetricDifference(new Set(value)).size > 0 ? (
               <Flex>
                 <MenuComponents.CancelButton
-                  disabled={xor(stagedSelect.value, value).length === 0}
+                  disabled={
+                    new Set(stagedSelect.value).symmetricDifference(new Set(value))
+                      .size === 0
+                  }
                   onClick={() => stagedSelect.dispatch({type: 'remove staged'})}
                 />
                 <MenuComponents.ApplyButton
@@ -147,10 +149,13 @@ describe('useStagedCompactSelect', () => {
             ) : null
           }
           menuFooter={
-            xor(stagedSelect.value, value).length > 0 ? (
+            new Set(stagedSelect.value).symmetricDifference(new Set(value)).size > 0 ? (
               <Flex>
                 <MenuComponents.CancelButton
-                  disabled={xor(stagedSelect.value, value).length === 0}
+                  disabled={
+                    new Set(stagedSelect.value).symmetricDifference(new Set(value))
+                      .size === 0
+                  }
                   onClick={() => stagedSelect.dispatch({type: 'remove staged'})}
                 />
                 <MenuComponents.ApplyButton
@@ -219,10 +224,13 @@ describe('useStagedCompactSelect', () => {
             ) : null
           }
           menuFooter={
-            xor(stagedSelect.value, value).length > 0 ? (
+            new Set(stagedSelect.value).symmetricDifference(new Set(value)).size > 0 ? (
               <Flex>
                 <MenuComponents.CancelButton
-                  disabled={xor(stagedSelect.value, value).length === 0}
+                  disabled={
+                    new Set(stagedSelect.value).symmetricDifference(new Set(value))
+                      .size === 0
+                  }
                   onClick={() => stagedSelect.dispatch({type: 'remove staged'})}
                 />
                 <MenuComponents.ApplyButton
@@ -300,10 +308,13 @@ describe('useStagedCompactSelect', () => {
             ) : null
           }
           menuFooter={
-            xor(stagedSelect.value, value).length > 0 ? (
+            new Set(stagedSelect.value).symmetricDifference(new Set(value)).size > 0 ? (
               <Flex>
                 <MenuComponents.CancelButton
-                  disabled={xor(stagedSelect.value, value).length === 0}
+                  disabled={
+                    new Set(stagedSelect.value).symmetricDifference(new Set(value))
+                      .size === 0
+                  }
                   onClick={() => stagedSelect.dispatch({type: 'remove staged'})}
                 />
                 <MenuComponents.ApplyButton
@@ -364,7 +375,8 @@ describe('useStagedCompactSelect', () => {
           search
           {...stagedSelect.compactSelectProps}
           menuHeaderTrailingItems={
-            xor(stagedSelect.value, defaultValue).length > 0 ? (
+            new Set(stagedSelect.value).symmetricDifference(new Set(defaultValue)).size >
+            0 ? (
               <MenuComponents.ResetButton
                 onClick={() => {
                   stagedSelect.dispatch({type: 'remove staged'});
@@ -375,10 +387,13 @@ describe('useStagedCompactSelect', () => {
             ) : null
           }
           menuFooter={
-            xor(stagedSelect.value, value).length > 0 ? (
+            new Set(stagedSelect.value).symmetricDifference(new Set(value)).size > 0 ? (
               <Flex>
                 <MenuComponents.CancelButton
-                  disabled={xor(stagedSelect.value, value).length === 0}
+                  disabled={
+                    new Set(stagedSelect.value).symmetricDifference(new Set(value))
+                      .size === 0
+                  }
                   onClick={() => stagedSelect.dispatch({type: 'remove staged'})}
                 />
                 <MenuComponents.ApplyButton
@@ -449,10 +464,13 @@ describe('useStagedCompactSelect', () => {
             ) : null
           }
           menuFooter={
-            xor(stagedSelect.value, value).length > 0 ? (
+            new Set(stagedSelect.value).symmetricDifference(new Set(value)).size > 0 ? (
               <Flex>
                 <MenuComponents.CancelButton
-                  disabled={xor(stagedSelect.value, value).length === 0}
+                  disabled={
+                    new Set(stagedSelect.value).symmetricDifference(new Set(value))
+                      .size === 0
+                  }
                   onClick={() => stagedSelect.dispatch({type: 'remove staged'})}
                 />
                 <MenuComponents.ApplyButton
@@ -525,7 +543,7 @@ describe('useStagedCompactSelect', () => {
             search
             {...stagedSelect.compactSelectProps}
             menuFooter={
-              xor(stagedSelect.value, value).length > 0 ? (
+              new Set(stagedSelect.value).symmetricDifference(new Set(value)).size > 0 ? (
                 <Flex>
                   <MenuComponents.CancelButton
                     onClick={() => stagedSelect.dispatch({type: 'remove staged'})}
@@ -592,7 +610,7 @@ describe('useStagedCompactSelect', () => {
             search
             {...stagedSelect.compactSelectProps}
             menuFooter={
-              xor(stagedSelect.value, value).length > 0 ? (
+              new Set(stagedSelect.value).symmetricDifference(new Set(value)).size > 0 ? (
                 <Flex>
                   <MenuComponents.ApplyButton
                     onClick={() => {
@@ -656,7 +674,7 @@ describe('useStagedCompactSelect', () => {
             search
             {...stagedSelect.compactSelectProps}
             menuFooter={
-              xor(stagedSelect.value, value).length > 0 ? (
+              new Set(stagedSelect.value).symmetricDifference(new Set(value)).size > 0 ? (
                 <Flex>
                   <MenuComponents.ApplyButton
                     onClick={() => {
@@ -715,7 +733,7 @@ describe('useStagedCompactSelect', () => {
             search
             {...stagedSelect.compactSelectProps}
             menuFooter={
-              xor(stagedSelect.value, value).length > 0 ? (
+              new Set(stagedSelect.value).symmetricDifference(new Set(value)).size > 0 ? (
                 <Flex>
                   <MenuComponents.ApplyButton
                     onClick={() => {
@@ -773,7 +791,7 @@ describe('useStagedCompactSelect', () => {
             search
             {...stagedSelect.compactSelectProps}
             menuFooter={
-              xor(stagedSelect.value, value).length > 0 ? (
+              new Set(stagedSelect.value).symmetricDifference(new Set(value)).size > 0 ? (
                 <Flex>
                   <MenuComponents.ApplyButton
                     onClick={() => {
@@ -831,7 +849,7 @@ describe('useStagedCompactSelect', () => {
             search
             {...stagedSelect.compactSelectProps}
             menuFooter={
-              xor(stagedSelect.value, value).length > 0 ? (
+              new Set(stagedSelect.value).symmetricDifference(new Set(value)).size > 0 ? (
                 <Flex>
                   <MenuComponents.ApplyButton
                     onClick={() => {
@@ -894,7 +912,7 @@ describe('useStagedCompactSelect', () => {
             search
             {...stagedSelect.compactSelectProps}
             menuFooter={
-              xor(stagedSelect.value, value).length > 0 ? (
+              new Set(stagedSelect.value).symmetricDifference(new Set(value)).size > 0 ? (
                 <Flex>
                   <MenuComponents.ApplyButton
                     onClick={() => {
@@ -958,7 +976,7 @@ describe('useStagedCompactSelect', () => {
             search
             {...stagedSelect.compactSelectProps}
             menuFooter={
-              xor(stagedSelect.value, value).length > 0 ? (
+              new Set(stagedSelect.value).symmetricDifference(new Set(value)).size > 0 ? (
                 <Flex>
                   <MenuComponents.ApplyButton
                     onClick={() => {
@@ -1022,7 +1040,7 @@ describe('useStagedCompactSelect', () => {
             search
             {...stagedSelect.compactSelectProps}
             menuFooter={
-              xor(stagedSelect.value, value).length > 0 ? (
+              new Set(stagedSelect.value).symmetricDifference(new Set(value)).size > 0 ? (
                 <Flex>
                   <MenuComponents.ApplyButton
                     onClick={() => {
@@ -1088,7 +1106,7 @@ describe('useStagedCompactSelect', () => {
             search
             {...stagedSelect.compactSelectProps}
             menuFooter={
-              xor(stagedSelect.value, value).length > 0 ? (
+              new Set(stagedSelect.value).symmetricDifference(new Set(value)).size > 0 ? (
                 <Flex>
                   <MenuComponents.ApplyButton
                     onClick={() => {
@@ -1156,7 +1174,7 @@ describe('useStagedCompactSelect', () => {
             search
             {...stagedSelect.compactSelectProps}
             menuFooter={
-              xor(stagedSelect.value, value).length > 0 ? (
+              new Set(stagedSelect.value).symmetricDifference(new Set(value)).size > 0 ? (
                 <Flex>
                   <MenuComponents.ApplyButton
                     onClick={() => {
@@ -1230,7 +1248,7 @@ describe('useStagedCompactSelect', () => {
             search
             {...stagedSelect.compactSelectProps}
             menuFooter={
-              xor(stagedSelect.value, value).length > 0 ? (
+              new Set(stagedSelect.value).symmetricDifference(new Set(value)).size > 0 ? (
                 <Flex>
                   <MenuComponents.ApplyButton
                     onClick={() => {

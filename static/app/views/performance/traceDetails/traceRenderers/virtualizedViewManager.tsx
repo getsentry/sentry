@@ -140,8 +140,6 @@ export class VirtualizedViewManager {
   span_bars: Array<
     {color: string; ref: HTMLElement; space: [number, number]} | undefined
   > = [];
-  span_patterns: Array<Array<{ref: HTMLElement; space: [number, number]} | undefined>> =
-    [];
   invisible_bars: Array<
     {kind: 'error' | 'autogroup'; ref: HTMLElement; space: [number, number]} | undefined
   > = [];
@@ -755,17 +753,6 @@ export class VirtualizedViewManager {
         this.view.trace_view.width,
       ]);
     }
-  }
-
-  animateViewTo(node_space: [number, number]) {
-    const start = node_space[0];
-    const width = node_space[1] > 0 ? node_space[1] : this.view.trace_view.width;
-    const margin = 0.2 * width;
-
-    this.scheduler.dispatch('set trace view', {
-      x: start - margin - this.view.to_origin,
-      width: width + margin * 2,
-    });
   }
 
   onZoomToVital(timestamp: number, vital: string) {
@@ -1873,15 +1860,6 @@ export class VirtualizedViewManager {
     }
   }
 
-  hideSpanArrow(span_arrow: this['span_arrows'][0]) {
-    if (!span_arrow) {
-      return;
-    }
-    span_arrow.ref.className = 'TraceArrow';
-    span_arrow.visible = false;
-    span_arrow.ref.style.opacity = '0';
-  }
-
   drawSpanBar(span_bar: this['span_bars'][0]) {
     if (!span_bar) {
       return;
@@ -2425,7 +2403,6 @@ export class VirtualizedList {
   container: HTMLElement | null = null;
 
   scrollHeight = 0;
-  scrollTop = 0;
 
   scrollToRow(index: number, anchor?: ViewManagerScrollAnchor) {
     if (!this.container) {

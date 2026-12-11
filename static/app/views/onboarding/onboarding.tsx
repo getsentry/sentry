@@ -1,6 +1,6 @@
 import {useCallback, useEffect, useLayoutEffect, useState} from 'react';
 import {IconArrow} from '@sentry/icons/arrow';
-import {AnimatePresence, motion} from 'framer-motion';
+import {AnimatePresence, motion} from 'motion/react';
 
 import {Button} from '@sentry/scraps/button';
 import {Flex, Grid, Stack} from '@sentry/scraps/layout';
@@ -410,7 +410,7 @@ export function OnboardingWithoutContext() {
         flexGrow={1}
         position="relative"
         overflowX="hidden"
-        background="secondary"
+        background="primary"
         width="100%"
         margin="0 auto"
         paddingLeft="2xl"

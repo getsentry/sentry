@@ -1,6 +1,5 @@
 import cloneDeep from 'lodash/cloneDeep';
 import isEqual from 'lodash/isEqual';
-import omit from 'lodash/omit';
 import {parseAsJson} from 'nuqs';
 import {z} from 'zod';
 
@@ -32,6 +31,7 @@ import {DisplayModes, type SavedQueryDatasets} from 'sentry/utils/discover/types
 import {parsePeriodToHours} from 'sentry/utils/duration/parsePeriodToHours';
 import {FieldKind} from 'sentry/utils/fields';
 import {getMeasurements} from 'sentry/utils/measurements/measurements';
+import {omit} from 'sentry/utils/object/omit';
 import {decodeList, type QueryValue} from 'sentry/utils/queryString';
 import * as qs from 'sentry/utils/url/qs';
 
@@ -523,7 +523,7 @@ export function dashboardFiltersToString(
 ): string {
   let dashboardFilterConditions = '';
 
-  const pinnedFilters = omit(dashboardFilters, DashboardFilterKeys.GLOBAL_FILTER);
+  const pinnedFilters = omit(dashboardFilters, [DashboardFilterKeys.GLOBAL_FILTER]);
   if (pinnedFilters) {
     for (const [key, activeFilters] of Object.entries(pinnedFilters)) {
       if (activeFilters.length === 1) {
