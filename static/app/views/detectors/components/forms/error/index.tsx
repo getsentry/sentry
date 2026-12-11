@@ -20,6 +20,7 @@ import type {ErrorDetector} from 'sentry/types/workflowEngine/detectors';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {AutomationFeedbackButton} from 'sentry/views/automations/components/automationFeedbackButton';
 import {AutomateSection} from 'sentry/views/detectors/components/forms/automateSection';
+import {MonitorBuilderNode} from 'sentry/views/detectors/components/forms/common/monitorBuilderLLMContext';
 import {useSubmitEditDetector} from 'sentry/views/detectors/hooks/useSubmitEditDetector';
 import {
   makeMonitorBasePathname,
@@ -165,6 +166,12 @@ export function EditExistingErrorDetectorForm({
           ]}
         />
         <AutomationFeedbackButton />
+
+        <form.Subscribe selector={state => state.values.workflowIds}>
+          {workflowIds => (
+            <MonitorBuilderNode detector={detector} unsavedValues={{workflowIds}} />
+          )}
+        </form.Subscribe>
 
         <EditLayout.Body>
           <Stack gap="2xl" maxWidth={maxWidth}>
