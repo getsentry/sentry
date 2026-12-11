@@ -4,7 +4,6 @@ import {KeyValueTableCardGrid} from 'sentry/components/tables/keyValueTable';
 import {t} from 'sentry/locale';
 import type {EventTransaction} from 'sentry/types/event';
 import type {Project} from 'sentry/types/project';
-import {TraceDrawerComponents} from 'sentry/views/performance/traceDetails/traceDrawer/details/styles';
 import {TraceDrawerSection} from 'sentry/views/performance/traceDetails/traceDrawer/details/traceDrawerSection';
 import {
   AdditionalData,
@@ -35,14 +34,10 @@ export function Contexts({
   return (
     <TraceDrawerSection
       sectionKey="contexts"
-      title={
-        <TraceDrawerComponents.SectionTitleWithQuestionTooltip
-          title={t('Contexts')}
-          tooltipText={t(
-            "This data is not indexed and can't be queried in the Trace Explorer. For querying, attach these as attributes to your spans."
-          )}
-        />
-      }
+      title={t('Contexts')}
+      titleHelp={t(
+        "This data is not indexed and can't be queried in the Trace Explorer. For querying, attach these as attributes to your spans."
+      )}
     >
       {eventHasAdditionalData ? <AdditionalData extra={extra} /> : null}
       {eventHasExtraContexts ? (

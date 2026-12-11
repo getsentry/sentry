@@ -2,6 +2,8 @@ import {Fragment, useState} from 'react';
 import styled from '@emotion/styled';
 
 import {Disclosure} from '@sentry/scraps/disclosure';
+import {InfoTip} from '@sentry/scraps/info';
+import {Flex} from '@sentry/scraps/layout';
 import {Separator} from '@sentry/scraps/separator';
 import {Text} from '@sentry/scraps/text';
 
@@ -39,12 +41,14 @@ interface TraceDrawerSectionProps {
    * Remembers whether the user collapsed the section
    */
   persistCollapse?: boolean;
+  titleHelp?: string;
 }
 
 export function TraceDrawerSection({
   children,
   sectionKey,
   title,
+  titleHelp,
   actions,
   initialCollapse = false,
   persistCollapse = false,
@@ -58,6 +62,15 @@ export function TraceDrawerSection({
   const collapsed = persistCollapse ? storedCollapsed : localCollapsed;
   const setCollapsed = persistCollapse ? setStoredCollapsed : setLocalCollapsed;
   const expanded = !collapsed;
+  const visibleActions = expanded ? actions : undefined;
+  const trailingItems = titleHelp ? (
+    <Flex align="center" gap="xs">
+      <InfoTip title={titleHelp} size="sm" />
+      {visibleActions}
+    </Flex>
+  ) : (
+    visibleActions
+  );
 
   const onExpandedChange = (isExpanded: boolean) => {
     trackAnalytics('trace.trace_drawer_details.section_fold', {
@@ -77,7 +90,7 @@ export function TraceDrawerSection({
         expanded={expanded}
         onExpandedChange={onExpandedChange}
       >
-        <Disclosure.Title trailingItems={expanded ? actions : undefined}>
+        <Disclosure.Title trailingItems={trailingItems}>
           {typeof title === 'string' ? <Text size="lg">{title}</Text> : title}
         </Disclosure.Title>
         <Disclosure.Content>

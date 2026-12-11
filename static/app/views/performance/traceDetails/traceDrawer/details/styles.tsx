@@ -32,7 +32,6 @@ import ProjectBadge from 'sentry/components/idBadge/projectBadge';
 import {Panel} from 'sentry/components/panels/panel';
 import {PanelBody} from 'sentry/components/panels/panelBody';
 import {pickBarColor} from 'sentry/components/performance/waterfall/utils';
-import {QuestionTooltip} from 'sentry/components/questionTooltip';
 import {StructuredData} from 'sentry/components/structuredEventData';
 import {getDefaultExpanded} from 'sentry/components/structuredEventData/utils';
 import {
@@ -855,21 +854,6 @@ const MultilineTextLabel = styled('div')`
   margin-bottom: ${p => p.theme.space.md};
 `;
 
-function SectionTitleWithQuestionTooltip({
-  title,
-  tooltipText,
-}: {
-  title: string;
-  tooltipText: string;
-}) {
-  return (
-    <Flex gap="xs" align="center">
-      <div>{title}</div>
-      <QuestionTooltip title={tooltipText} size="sm" />
-    </Flex>
-  );
-}
-
 export const TraceDrawerComponents = {
   DetailContainer,
   BodyContainer,
@@ -878,7 +862,6 @@ export const TraceDrawerComponents = {
   Highlights,
   HighLightEAPOpsBreakdown,
   NodeActions,
-  SectionTitleWithQuestionTooltip,
   TitleText,
   LegacyTitleText,
   IssuesLink,

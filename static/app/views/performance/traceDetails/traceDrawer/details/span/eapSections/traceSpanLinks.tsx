@@ -23,7 +23,6 @@ import {
   getSpanLinkType,
   isSpanLinkTypeAttribute,
 } from 'sentry/views/performance/traceDetails/getSpanLinkType';
-import {TraceDrawerComponents} from 'sentry/views/performance/traceDetails/traceDrawer/details/styles';
 import {TraceDrawerSection} from 'sentry/views/performance/traceDetails/traceDrawer/details/traceDrawerSection';
 import type {TraceTree} from 'sentry/views/performance/traceDetails/traceModels/traceTree';
 import type {BaseNode} from 'sentry/views/performance/traceDetails/traceModels/traceTreeNode/baseNode';
@@ -174,14 +173,10 @@ export function TraceSpanLinks({
       sectionKey="span-links"
       persistCollapse
       initialCollapse
-      title={
-        <TraceDrawerComponents.SectionTitleWithQuestionTooltip
-          title={t('Links')}
-          tooltipText={t(
-            'Span links are used to describe relationships between spans beyond parent-child relationships.'
-          )}
-        />
-      }
+      title={t('Links')}
+      titleHelp={t(
+        'Span links are used to describe relationships between spans beyond parent-child relationships.'
+      )}
     >
       <AttributesTree
         attributes={linksAsAttributes}

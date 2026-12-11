@@ -32,7 +32,6 @@ import type {AttributesFieldRendererProps} from 'sentry/views/explore/components
 import {AttributesTree} from 'sentry/views/explore/components/traceItemAttributes/attributesTree';
 import type {TraceItemResponseAttribute} from 'sentry/views/explore/hooks/useTraceItemDetails';
 import {SpanFields} from 'sentry/views/insights/types';
-import {TraceDrawerComponents} from 'sentry/views/performance/traceDetails/traceDrawer/details/styles';
 import {TraceDrawerSection} from 'sentry/views/performance/traceDetails/traceDrawer/details/traceDrawerSection';
 import {
   getTraceAttributesTreeActions,
@@ -80,14 +79,10 @@ export function AttributesSection(props: AttributesProps) {
   return (
     <TraceDrawerSection
       sectionKey="span-attributes"
-      title={
-        <TraceDrawerComponents.SectionTitleWithQuestionTooltip
-          title={t('Attributes')}
-          tooltipText={t(
-            'These attributes are indexed and can be queried in the Trace Explorer.'
-          )}
-        />
-      }
+      title={t('Attributes')}
+      titleHelp={t(
+        'These attributes are indexed and can be queried in the Trace Explorer.'
+      )}
     >
       <AttributesContent {...props} />
     </TraceDrawerSection>

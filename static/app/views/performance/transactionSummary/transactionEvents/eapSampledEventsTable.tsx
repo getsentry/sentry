@@ -6,6 +6,7 @@ import {IconProfiling} from '@sentry/icons/profiling';
 import type {Location} from 'history';
 
 import {LinkButton} from '@sentry/scraps/button';
+import {InfoTip} from '@sentry/scraps/info';
 import {Container, Flex} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 import {Pagination, type CursorHandler} from '@sentry/scraps/pagination';
@@ -18,7 +19,6 @@ import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {RowRectangle} from 'sentry/components/performance/waterfall/rowBar';
 import {pickBarColor} from 'sentry/components/performance/waterfall/utils';
-import {QuestionTooltip} from 'sentry/components/questionTooltip';
 import {ColumnLabel} from 'sentry/components/tables/columnLabel';
 import {DataGrid, type GridColumnHeader} from 'sentry/components/tables/dataGrid';
 import {t, tct} from 'sentry/locale';
@@ -234,16 +234,16 @@ export function SampledEventsTable({
           renderHeadCell: column => {
             if (column.key === SPAN_OPS_BREAKDOWN_COLUMN_KEY) {
               return (
-                <Fragment>
+                <Flex align="center" gap="xs">
                   <span>{column.name}</span>
-                  <StyledQuestionTooltip
+                  <InfoTip
                     size="xs"
                     position="top"
                     title={t(
                       'Span durations are summed over the course of an entire transaction. Any overlapping spans are only counted once.'
                     )}
                   />
-                </Fragment>
+                </Flex>
               );
             }
             return <ColumnLabel column={column} />;
@@ -445,12 +445,6 @@ function renderOperationDurationCell(row: Record<string, any>, theme: Theme) {
     </Flex>
   );
 }
-
-const StyledQuestionTooltip = styled(QuestionTooltip)`
-  position: relative;
-  top: 1px;
-  left: 4px;
-`;
 
 const RectangleRelativeOpsBreakdown = styled(RowRectangle)`
   position: relative;

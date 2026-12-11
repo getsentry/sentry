@@ -20,7 +20,6 @@ import {
   type ServerRenderingType,
   type StaticPart,
 } from 'sentry/views/performance/traceDetails/serverRendering/serverRendering';
-import {TraceDrawerComponents} from 'sentry/views/performance/traceDetails/traceDrawer/details/styles';
 import {TraceDrawerSection} from 'sentry/views/performance/traceDetails/traceDrawer/details/traceDrawerSection';
 import type {TraceTree} from 'sentry/views/performance/traceDetails/traceModels/traceTree';
 import type {BaseNode} from 'sentry/views/performance/traceDetails/traceModels/traceTreeNode/baseNode';
@@ -71,6 +70,9 @@ export function ServerRenderingSection(props: ServerRenderingSectionProps) {
     <TraceDrawerSection
       sectionKey="server-rendering"
       title={<SectionTitle type={serverRendering.type} />}
+      titleHelp={t(
+        'Where the server spans of this page are. A reused part has its spans in the trace that rendered it.'
+      )}
     >
       {sharedRender ? (
         <Stack
@@ -118,12 +120,7 @@ function getReusedPartTitle(part: StaticPart | undefined): string {
 function SectionTitle({type}: {type: ServerRenderingType | undefined}) {
   return (
     <Flex gap="sm" align="center">
-      <TraceDrawerComponents.SectionTitleWithQuestionTooltip
-        title={t('Server rendering')}
-        tooltipText={t(
-          'Where the server spans of this page are. A reused part has its spans in the trace that rendered it.'
-        )}
-      />
+      {t('Server rendering')}
       <FeatureBadge type="new" />
       {type ? <Tag variant="muted">{TYPE_LABELS[type]}</Tag> : null}
     </Flex>

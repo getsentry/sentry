@@ -99,7 +99,6 @@ export function WidgetFrame(props: WidgetFrameProps) {
       Actions={
         <Fragment>
           {props.description && (
-            // Ideally we'd use `QuestionTooltip` but we need to firstly paint the icon dark, give it 100% opacity, and remove hover behaviour.
             <Widget.WidgetDescription
               title={props.title}
               description={props.description}

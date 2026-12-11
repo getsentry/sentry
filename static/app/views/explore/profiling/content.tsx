@@ -4,6 +4,7 @@ import {useQuery} from '@tanstack/react-query';
 import {parseAsString, parseAsStringLiteral, useQueryState, useQueryStates} from 'nuqs';
 
 import {Alert} from '@sentry/scraps/alert';
+import {InfoTip} from '@sentry/scraps/info';
 import {Grid, Stack} from '@sentry/scraps/layout';
 import {Pagination} from '@sentry/scraps/pagination';
 import {Tabs} from '@sentry/scraps/tabs';
@@ -19,7 +20,6 @@ import {ProjectPageFilter} from 'sentry/components/pageFilters/project/projectPa
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {TransactionSearchQueryBuilder} from 'sentry/components/performance/transactionSearchQueryBuilder';
 import {ProfileEventsTable} from 'sentry/components/profiling/profileEventsTable';
-import {QuestionTooltip} from 'sentry/components/questionTooltip';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {t} from 'sentry/locale';
 import {DataCategory} from 'sentry/types/core';
@@ -194,9 +194,9 @@ function ProfilingContentInner() {
                     >
                       {({TabList}) => (
                         <TabList>
-                          <TabList.Item key="transactions">
+                          <TabList.Item key="transactions" aria-label={t('Transactions')}>
                             {t('Transactions')}
-                            <StyledQuestionTooltip
+                            <InfoTip
                               position="top"
                               size="sm"
                               title={t(
@@ -204,9 +204,12 @@ function ProfilingContentInner() {
                               )}
                             />
                           </TabList.Item>
-                          <TabList.Item key="flamegraph">
+                          <TabList.Item
+                            key="flamegraph"
+                            aria-label={t('Aggregate Flamegraph')}
+                          >
                             {t('Aggregate Flamegraph')}
-                            <StyledQuestionTooltip
+                            <InfoTip
                               position="top"
                               size="sm"
                               title={t(
@@ -403,10 +406,6 @@ const LandingAggregateFlamegraphContainer = styled('div')`
 
 const StyledPagination = styled(Pagination)`
   margin: 0;
-`;
-
-const StyledQuestionTooltip = styled(QuestionTooltip)`
-  margin-left: ${p => p.theme.space.xs};
 `;
 
 export default registerLLMContext('profiling-explorer', ProfilingContentInner);

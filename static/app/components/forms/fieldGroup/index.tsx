@@ -1,6 +1,5 @@
 import {useStackedLayout} from '@sentry/scraps/form';
-
-import {QuestionTooltip} from 'sentry/components/questionTooltip';
+import {InfoTip} from '@sentry/scraps/info';
 
 import {ControlState} from './controlState';
 import {ControlWrapper} from './controlWrapper';
@@ -96,9 +95,10 @@ export function FieldGroup({
             </span>
             {help && showHelpInTooltip && (
               <FieldQuestion>
-                <QuestionTooltip
+                <InfoTip
                   position="top"
                   size="sm"
+                  variant={disabled ? 'muted' : undefined}
                   {...(showHelpInTooltip === true ? {} : showHelpInTooltip)}
                   title={help}
                 />

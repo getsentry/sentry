@@ -209,7 +209,7 @@
   "views/subscriptionPage/recurringCredits.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 1},
     "@sentry/scraps/no-manual-table": {"count": 5},
-    "@sentry/scraps/prefer-primitives": {"count": 3}
+    "@sentry/scraps/prefer-primitives": {"count": 2}
   },
   "views/subscriptionPage/reservedUsageChart.tsx": {
     "@sentry/scraps/no-legacy-colors": {"count": 1}

@@ -899,8 +899,6 @@ static/app/components/pullRequestLink.spec.tsx
 static/app/components/pullRequestLink.tsx
 static/app/components/queryCount.spec.tsx
 static/app/components/queryCount.tsx
-static/app/components/questionTooltip.stories.tsx
-static/app/components/questionTooltip.tsx
 static/app/components/quietZoneQRCode.tsx
 static/app/components/redirect.tsx
 static/app/components/replaysOnboarding/pickPlatformOptions.tsx

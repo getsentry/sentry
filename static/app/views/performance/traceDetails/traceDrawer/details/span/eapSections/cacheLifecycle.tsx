@@ -24,7 +24,6 @@ import {
   type TraceItemResponseLink,
 } from 'sentry/views/explore/hooks/useTraceItemDetails';
 import {getSpanLinkType} from 'sentry/views/performance/traceDetails/getSpanLinkType';
-import {TraceDrawerComponents} from 'sentry/views/performance/traceDetails/traceDrawer/details/styles';
 import {TraceDrawerSection} from 'sentry/views/performance/traceDetails/traceDrawer/details/traceDrawerSection';
 import type {TraceTree} from 'sentry/views/performance/traceDetails/traceModels/traceTree';
 import type {BaseNode} from 'sentry/views/performance/traceDetails/traceModels/traceTreeNode/baseNode';
@@ -194,14 +193,12 @@ function LifecycleSection({
   return (
     <TraceDrawerSection
       sectionKey="cache-lifecycle"
+      titleHelp={t(
+        'A cache-specific summary of this span’s attributes and links. Times are relative to this span.'
+      )}
       title={
         <Flex gap="sm" align="center">
-          <TraceDrawerComponents.SectionTitleWithQuestionTooltip
-            title={t('Cache lifecycle')}
-            tooltipText={t(
-              'A cache-specific summary of this span’s attributes and links. Times are relative to this span.'
-            )}
-          />
+          {t('Cache lifecycle')}
           <FeatureBadge type="new" />
           {tag}
         </Flex>
