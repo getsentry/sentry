@@ -120,9 +120,10 @@ const ClearButton = styled(Button)`
 
 const InlineIdentityIcon = styled(IdentityIcon)`
   display: inline-flex;
-  width: 12px;
-  height: 12px;
-  vertical-align: text-bottom;
+  width: 1em;
+  height: 1em;
+  /* Centers the logo on the cap height of the provider name next to it */
+  vertical-align: -0.175em;
   background: transparent;
 
   > div {
