@@ -35,7 +35,7 @@ from sentry.seer.autofix.pr_iteration.feedback import Feedback, serialize_feedba
 from sentry.seer.autofix.pr_iteration.feedback_sources.github_comment import (
     GithubPrCommentFeedbackSource,
 )
-from sentry.seer.autofix.single_run import CODING_AGENT_HANDOFF_KEY
+from sentry.seer.autofix.single_run import CODING_AGENT_HANDOFF_KEY, SINGLE_RUN_ENABLE_CODING_KEY
 from sentry.seer.autofix.steps import AutofixStep
 from sentry.seer.autofix.utils import AGENTIC_TRIAGE_COHORT_OPTION, AutofixStoppingPoint
 from sentry.seer.credits import SeerOperation
@@ -858,6 +858,18 @@ class TestSingleRunStart(TestCase):
                 start_kwargs = mock_client_cls.return_value.start_feature_run.call_args.kwargs
                 assert start_kwargs["agent_run_options"]["enable_coding"] is expected
 
+    def test_records_whether_the_run_codes(self) -> None:
+        self.organization.update_option("sentry:enable_seer_coding", True)
+        for stopping_point, expected in (
+            (AutofixStoppingPoint.ROOT_CAUSE, False),
+            (AutofixStoppingPoint.CODE_CHANGES, True),
+        ):
+            with self.subTest(stopping_point=stopping_point):
+                mock_client_cls = self._start(single_run=True, stopping_point=stopping_point)
+
+                start_kwargs = mock_client_cls.return_value.start_feature_run.call_args.kwargs
+                assert start_kwargs["extras"][SINGLE_RUN_ENABLE_CODING_KEY] is expected
+
     def test_only_open_pr_with_coding_gets_the_pr_tool(self) -> None:
         cases = [
             (AutofixStoppingPoint.OPEN_PR, True, True),
@@ -1018,6 +1030,28 @@ class TestContinueSingleRun(TestCase):
 
         assert kwargs["payload"]["coding_agent_handoff"] is False
 
+    def test_reply_that_codes_records_coding_on(self) -> None:
+        self.agent_run.update(
+            extras={"stopping_point": "root_cause", SINGLE_RUN_ENABLE_CODING_KEY: False}
+        )
+
+        self._reply()
+
+        self.agent_run.refresh_from_db()
+        assert self.agent_run.extras == {
+            "stopping_point": "root_cause",
+            SINGLE_RUN_ENABLE_CODING_KEY: True,
+        }
+
+    def test_reply_without_coding_keeps_coding_on(self) -> None:
+        self.agent_run.update(extras={SINGLE_RUN_ENABLE_CODING_KEY: True})
+        self.organization.update_option("sentry:enable_seer_coding", False)
+
+        self._reply()
+
+        self.agent_run.refresh_from_db()
+        assert self.agent_run.extras[SINGLE_RUN_ENABLE_CODING_KEY] is True
+
     def test_respects_org_coding_opt_out(self) -> None:
         self.organization.update_option("sentry:enable_seer_coding", False)
 
@@ -1090,6 +1124,7 @@ class TestContinueSingleRunFromPrFeedback(TestCase):
             continue_single_run_from_pr_feedback(
                 self.agent_run,
                 self.group,
+                reply="rename it",
                 feedback=self.feedback,
                 iteration_index=2,
                 iteration_id=7,

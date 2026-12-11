@@ -8,14 +8,12 @@ import {Checkbox} from '@sentry/scraps/checkbox';
 import {setFieldErrors, useScrapsForm} from '@sentry/scraps/form';
 import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
-import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Text} from '@sentry/scraps/text';
 
 import {PasswordStrengthIndicator} from 'sentry/components/passwordStrengthIndicator';
 import {t, tct} from 'sentry/locale';
-import type {SignupCaptcha, SignupResult} from 'sentry/types/auth';
+import type {SignupResult} from 'sentry/types/auth';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
-import {getSignupLocalities} from 'sentry/utils/cells';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {getRequestErrorUserMessage} from 'sentry/utils/requestError/getRequestErrorUserMessage';
 import {RequestError} from 'sentry/utils/requestError/requestError';
@@ -23,11 +21,14 @@ import {requestErrorToFieldErrors} from 'sentry/utils/requestError/requestErrorT
 
 import {RecaptchaField} from './recaptcha/recaptchaField';
 import {getCaptchaChallengeError} from './recaptcha/recaptchaProof';
+import {DataResidencyField} from './dataResidencyField';
 import {
   signupDataSchema,
   signupFormOptions,
   type SignupValues,
 } from './signupFormOptions';
+
+export type SignupCaptcha = {v2SiteKey: string; v3SiteKey: string};
 
 type Props = {
   onComplete: (result: SignupResult) => void;
@@ -66,7 +67,6 @@ export function SignupForm({
   initialCaptchaChallenge,
   secondaryAction,
 }: Props) {
-  const residencyOptions = getSignupLocalities();
   const [isPasswordVisible, setPasswordVisible] = useState(false);
   const [showPromoCode, setShowPromoCode] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -90,6 +90,14 @@ export function SignupForm({
         const result = await submitSignup(value);
 
         if (result) {
+          // The server consumed the v2 answer, so signing up with a different email needs a new challenge.
+          if (value.captchaProof?.version === 'v2') {
+            formApi.setFieldValue(
+              'captchaProof',
+              {version: 'v2', token: null, attempt: value.captchaProof.attempt + 1},
+              {dontValidate: true}
+            );
+          }
           onComplete(result);
         }
       } catch (error) {
@@ -203,49 +211,7 @@ export function SignupForm({
               </field.Layout.Stack>
             )}
           </form.AppField>
-          <form.AppField name="dataStorageLocation">
-            {field => (
-              <Stack gap="xs">
-                <Flex align="center" justify="between" gap="md">
-                  <field.Meta.Label required>{t('Data Residency')}</field.Meta.Label>
-                  <Stack minWidth="0">
-                    <field.CompactSelect
-                      value={field.state.value}
-                      onChange={field.handleChange}
-                      options={residencyOptions}
-                      trigger={triggerProps => {
-                        const icon = residencyOptions.find(
-                          option => option.value === field.state.value
-                        )?.leadingItems;
-                        return (
-                          <OverlayTrigger.Button
-                            {...triggerProps}
-                            icon={typeof icon === 'function' ? undefined : icon}
-                            size="xs"
-                            variant="transparent"
-                          >
-                            {field.state.value === null
-                              ? t('Select a location')
-                              : triggerProps.children}
-                          </OverlayTrigger.Button>
-                        );
-                      }}
-                    />
-                  </Stack>
-                </Flex>
-                <field.Meta.HintText>
-                  {tct(
-                    'Choose where to store your organization’s data. Your selection is permanent once the organization is created. [learnMore:Learn more]',
-                    {
-                      learnMore: (
-                        <ExternalLink href="https://docs.sentry.io/organization/data-storage-location/" />
-                      ),
-                    }
-                  )}
-                </field.Meta.HintText>
-              </Stack>
-            )}
-          </form.AppField>
+          <DataResidencyField form={form} name="dataStorageLocation" />
           <Stack gap="md" padding="md 0">
             <form.AppField name="iAgree">
               {field => (

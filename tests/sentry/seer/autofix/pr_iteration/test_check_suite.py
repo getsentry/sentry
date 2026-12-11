@@ -2,7 +2,7 @@ from inspect import signature
 from typing import Any
 from unittest.mock import ANY, MagicMock, patch
 
-import orjson
+import meteorjson as orjson
 import pytest
 from scm.helpers import iter_all_pages
 from scm.types import BuildConclusion, CheckSuiteAction

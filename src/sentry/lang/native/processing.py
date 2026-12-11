@@ -521,8 +521,11 @@ def _merge_flamegraph_frames(
         chain = []
         for position, frame in enumerate(resolved):
             merged = dict(original) if position == 0 else {}
-            if "platform" in original:
-                merged["platform"] = original["platform"]
+            # Inlined functions live in the captured frame's binary, so they share its platform
+            # and in-app classification, as they do in event stack traces.
+            for field in ("platform", "in_app"):
+                if field in original:
+                    merged[field] = original[field]
             if "data" in merged:
                 merged["data"] = dict(merged["data"])
             _merge_frame(merged, frame, original.get("platform", payload["platform"]))

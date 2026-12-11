@@ -60,8 +60,9 @@ export function useDroppedDataLayer(
   const openContextDrawer = useChartContextDrawer(params, {
     source,
     annotationKinds,
-    enabled: isEnabled,
+    enabled: isEnabled || showAnnotationTabs,
     showAnnotationTabs,
+    showDroppedDataTab: isEnabled,
   });
   const openDroppedDataTab = useCallback(() => openContextDrawer(), [openContextDrawer]);
 

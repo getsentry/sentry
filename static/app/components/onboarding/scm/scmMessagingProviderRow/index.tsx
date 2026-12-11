@@ -1,6 +1,6 @@
 import {useCallback, useEffect, useRef} from 'react';
 import type {ReactNode} from 'react';
-import {motion} from 'framer-motion';
+import {motion} from 'motion/react';
 
 import {Alert} from '@sentry/scraps/alert';
 import {InfoTip} from '@sentry/scraps/info';

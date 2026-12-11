@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import cast
 
-import orjson
+import meteorjson as orjson
 from django.core.management.base import BaseCommand, CommandParser
 
 from sentry.api.endpoint_owners import build_owner_map
