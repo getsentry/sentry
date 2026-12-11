@@ -66,8 +66,8 @@ frontend_lint:
   - added|deleted|modified: '**/.{git,eslint,oxlint}ignore'
   - added|deleted|modified: '**/oxlint-suppressions.json'
 
-api_url_codegen:
-  - added|modified: 'static/app/utils/api/knownSentryApiUrls.generated.ts'
+frontend_codegen:
+  - added|modified: 'static/**/*.generated.*'
 
 embed_widget_schema:
   - added|modified: 'static/app/views/seer/markdown/embeds/schemas.ts'
