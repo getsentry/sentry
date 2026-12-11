@@ -42,7 +42,11 @@ describe('NewTraceView', () => {
       '/organizations/org-slug/trace/trace1/',
       expect.objectContaining({
         query: expect.objectContaining({
-          additional_attributes: ['http.response.status_code', 'span.status'],
+          additional_attributes: [
+            'thread.id',
+            'http.response.status_code',
+            'span.status',
+          ],
         }),
       })
     );

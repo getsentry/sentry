@@ -12,7 +12,6 @@ import {Panel} from 'sentry/components/panels/panel';
 import {PanelBody} from 'sentry/components/panels/panelBody';
 import {FlamegraphPreview} from 'sentry/components/profiling/flamegraph/flamegraphPreview';
 import {t} from 'sentry/locale';
-import type {EventTransaction} from 'sentry/types/event';
 import type {Project} from 'sentry/types/project';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {defined} from 'sentry/utils/defined';
@@ -31,21 +30,18 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProfileGroup} from 'sentry/views/explore/profiling/profileGroupProvider';
 import {useProfiles} from 'sentry/views/explore/profiling/profilesProvider';
 import {TraceDrawerSection} from 'sentry/views/performance/traceDetails/traceDrawer/details/traceDrawerSection';
+import type {EapSpanNode} from 'sentry/views/performance/traceDetails/traceModels/traceTreeNode/eapSpanNode';
 import type {NoInstrumentationNode} from 'sentry/views/performance/traceDetails/traceModels/traceTreeNode/noInstrumentationNode';
 
 interface SpanProfileProps {
-  event: Readonly<EventTransaction> | null;
   missingInstrumentationNode: NoInstrumentationNode;
-  profileID: string | undefined;
-  profilerID: string | undefined;
   project: Project | undefined;
+  transaction: EapSpanNode;
 }
 
 export function ProfilePreview({
   project,
-  profileID,
-  profilerID,
-  event,
+  transaction,
   missingInstrumentationNode,
 }: SpanProfileProps) {
   const profiles = useProfiles();
@@ -54,9 +50,10 @@ export function ProfilePreview({
   const organization = useOrganization();
   const [canvasView, setCanvasView] = useState<CanvasView<FlamegraphModel> | null>(null);
 
-  const spanThreadId = useMemo(() => {
-    return event?.contexts?.trace?.data?.['thread.id'] ?? null;
-  }, [event]);
+  const profileID = transaction.profileId;
+  const profilerID = transaction.profilerId;
+  const threadIdAttribute = transaction.attributes?.['thread.id'];
+  const spanThreadId = typeof threadIdAttribute === 'string' ? threadIdAttribute : null;
 
   const profile = useMemo(() => {
     if (defined(spanThreadId)) {
@@ -72,10 +69,7 @@ export function ProfilePreview({
     return null;
   }, [profileGroup.profiles, profileGroup.activeProfileIndex, spanThreadId]);
 
-  const transactionHasProfile = useMemo(() => {
-    const parentTransaction = missingInstrumentationNode.findParentEapTransaction();
-    return !!parentTransaction?.hasProfiles;
-  }, [missingInstrumentationNode]);
+  const transactionHasProfile = transaction.hasProfiles;
 
   const flamegraph = useMemo(() => {
     if (!transactionHasProfile || !profile) {
@@ -107,21 +101,32 @@ export function ProfilePreview({
         });
       }
 
-      if (event && profilerID) {
-        const query = {eventId: event.id, tid: spanThreadId};
+      if (profilerID) {
+        const query = {
+          eventId: transaction.transactionId || undefined,
+          tid: spanThreadId,
+        };
         return generateContinuousProfileFlamechartRouteWithQuery({
           organization,
           projectSlug: project.slug,
           profilerId: profilerID,
-          start: new Date(event.startTimestamp * 1000).toISOString(),
-          end: new Date(event.endTimestamp * 1000).toISOString(),
+          start: new Date(transaction.value.start_timestamp * 1000).toISOString(),
+          end: new Date(transaction.value.end_timestamp * 1000).toISOString(),
           query,
         });
       }
     }
 
     return;
-  }, [canvasView, event, organization, spanThreadId, profileID, profilerID, project]);
+  }, [
+    canvasView,
+    organization,
+    spanThreadId,
+    profileID,
+    profilerID,
+    project,
+    transaction,
+  ]);
 
   // The most recent profile formats should contain a timestamp indicating
   // the beginning of the profile. This timestamp can be after the start
@@ -132,7 +137,7 @@ export function ProfilePreview({
   // If the profile does not contain a timestamp, we fall back to using the
   // start timestamp on the transaction. This won't be as accurate but it's
   // the next best thing.
-  const startTimestamp = profile?.timestamp ?? event?.startTimestamp;
+  const startTimestamp = profile?.timestamp ?? transaction.value.start_timestamp;
   const relativeStartTimestamp =
     transactionHasProfile && defined(startTimestamp)
       ? missingInstrumentationNode.value.start_timestamp - startTimestamp
@@ -189,11 +194,7 @@ export function ProfilePreview({
     );
   }
 
-  // The event's platform is more accurate than the project
-  // so use that first and fall back to the project's platform
-  const docsLink =
-    getProfilingDocsForPlatform(event?.platform) ??
-    (project && getProfilingDocsForPlatform(project.platform));
+  const docsLink = project && getProfilingDocsForPlatform(project.platform);
 
   // This project has received a profile before so they've already
   // set up profiling. No point showing the profiling setup again.
