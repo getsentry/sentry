@@ -4,7 +4,6 @@ import hashlib
 import logging
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime, timedelta
-from itertools import takewhile
 from typing import TYPE_CHECKING, Any, NotRequired, TypedDict
 
 import meteorjson as orjson
@@ -955,12 +954,11 @@ def _next_agent_reply(
             return None
         # Queued turns can finish before their refresh runs, so post the oldest recent answer missing.
         since = datetime.now(UTC) - timedelta(hours=1)
-        missed = takewhile(
-            lambda answer: answer.id not in replies
-            and datetime.fromisoformat(answer.timestamp) > since,
-            answers[1:],
-        )
-        answer = [answers[0], *missed][-1]
+        answer = answers[0]
+        for missed in answers[1:]:
+            if missed.id in replies or datetime.fromisoformat(missed.timestamp) < since:
+                break
+            answer = missed
         key = answer.id
         summary = answer.message.content or ""
         repo_pr_states = _get_repo_pr_states(state)
