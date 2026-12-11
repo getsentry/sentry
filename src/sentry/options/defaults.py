@@ -681,6 +681,14 @@ register(
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 
+# Maximum amount of non-empty buckets Relay stores for a histogram converted from OTLP metrics.
+register(
+    "relay.otel-metrics.max-histogram-buckets",
+    type=Int,
+    default=32,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+
 # Disable install-triggered GitLab webhook repairs without affecting settings updates.
 register(
     "gitlab.webhook-update-on-install.enabled",
