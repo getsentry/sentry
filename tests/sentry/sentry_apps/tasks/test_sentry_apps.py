@@ -2255,6 +2255,8 @@ class TestSendMetricAlertWebhook(TestCase):
         assert len(requests) == 1
         assert requests[0]["response_code"] == 200
         assert requests[0]["event_type"] == "metric_alert.critical"
+        assert requests[0]["subject_id"] == str(self.alert_id)
+        assert requests[0]["subject_type"] == "detector"
 
         assert_success_metric(mock_record=mock_record)
         # PREPARE_WEBHOOK (success) -> SEND_WEBHOOK (success)
