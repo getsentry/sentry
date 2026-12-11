@@ -35,7 +35,11 @@ from sentry.seer.autofix.pr_iteration.feedback_sources.github_comment import (
     PrCommentSource,
     feedback_id,
 )
-from sentry.seer.autofix.pr_iteration.iterations import Iteration, get_iterations
+from sentry.seer.autofix.pr_iteration.iterations import (
+    Iteration,
+    get_iterations,
+    iteration_repos,
+)
 from sentry.seer.autofix.pr_iteration.out_of_credits import (
     out_of_credits_marker,
     pr_iteration_out_of_credits,
@@ -269,6 +273,8 @@ def ack_feedback(
     try:
         organization = Organization.objects.get_from_cache(id=organization_id)
         if is_github_rate_limit_sensitive(organization.slug):
+            # These orgs only ever get reactions added; see _react_add_only.
+            _add_reaction(scm, source, pr_number, "eyes")
             return
         seer_run = get_seer_run(run_id=run_id, organization_id=organization_id)
         if seer_run is None:
@@ -334,8 +340,8 @@ def _reaction_targets(
     state: SeerRunState,
     sources: Iterable[PrCommentSource],
     record: Callable[[str], None],
-) -> Iterator[tuple[PrCommentSource, SourceCodeManager, int]]:
-    """Each source with its SCM client and PR number. Records why any are skipped."""
+) -> Iterator[tuple[PrCommentSource, SourceCodeManager, int, str]]:
+    """Each source with its SCM client, PR number and repo. Records why any are skipped."""
     scm_by_repo: dict[str, SourceCodeManager] = {}
     for source in sources:
         repo_name = _repo_name_for_feedback(state, source, run_id, organization.id)
@@ -378,7 +384,7 @@ def _reaction_targets(
             record("no_pr_number")
             continue
 
-        yield source, scm, pr_state.pr_number
+        yield source, scm, pr_state.pr_number, repo_name
 
 
 def _react(
@@ -401,7 +407,9 @@ def _react(
     if seer_run is None:
         record("no_seer_run")
         return
-    for source, scm, pr_number in _reaction_targets(organization, run_id, state, sources, record):
+    for source, scm, pr_number, _ in _reaction_targets(
+        organization, run_id, state, sources, record
+    ):
         if feedback_id(source) is None:
             record("no_comment_id")
             continue
@@ -486,6 +494,45 @@ def resume_feedback_after_credits(
     return outcomes
 
 
+def _react_add_only(
+    organization: Organization,
+    run_id: int,
+    state: SeerRunState,
+    record: Callable[[str], None],
+) -> None:
+    """Rate-limit-sensitive orgs keep the simple flow: :eyes: on arrival, :tada: once the
+    iteration's changes are pushed. Nothing is removed or recorded, which spares GitHub calls,
+    so they never get :confused:."""
+    if state.status != "completed":
+        return
+    if not state.has_code_changes()[1]:
+        record("not_synced")
+        return
+
+    iterations = get_iterations(state)
+    if not iterations or not (iterations[-1].blocks[0].message.metadata or {}).get("feedback"):
+        record("no_feedback")
+        return
+    sources = _iteration_sources(iterations[-1])
+    if not sources:
+        record("no_pr_comment_sources")
+        return
+
+    changed_repos = iteration_repos(iterations[-1])
+    for source, scm, pr_number, repo_name in _reaction_targets(
+        organization, run_id, state, sources, record
+    ):
+        if feedback_id(source) is None:
+            record("no_comment_id")
+            continue
+        # Review feedback only gets :tada: if this iteration committed to its repo.
+        if not isinstance(source, GithubPrCommentFeedbackSource) and repo_name not in changed_repos:
+            record("react_skipped_no_changes")
+            continue
+        added, _ = _add_reaction(scm, source, pr_number, "hooray")
+        record("reacted" if added else "failed")
+
+
 def _mark_turn_failed(
     organization: Organization, run_id: int, sources: Iterable[PrCommentSource]
 ) -> None:
@@ -526,6 +573,10 @@ def react_to_completed_iteration(
     reason other than credits."""
     outcomes: Counter[str] = Counter()
     record = _recorder(outcomes)
+
+    if is_github_rate_limit_sensitive(organization.slug):
+        _react_add_only(organization, run_id, state, record)
+        return outcomes
 
     iterations = get_iterations(state)
     # A turn credits stopped gets finished by the next one; one that failed otherwise won't.

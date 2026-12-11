@@ -259,9 +259,7 @@ class AutofixOnCompletionHook(AgentOnCompletionHook):
         feedback_turn = is_pr_feedback_turn(state)
         if feedback_turn and state.status == "error":
             fail_pr_iteration(organization, run_id, state, group_id)
-            cls._log_reaction_outcomes(
-                organization, run_id, react_to_completed_iteration(organization, run_id, state)
-            )
+            cls._react_to_completed_iteration(organization, run_id, state)
             return
         group = cls._fetch_group(organization, run_id, group_id)
         if group is None:
@@ -278,9 +276,7 @@ class AutofixOnCompletionHook(AgentOnCompletionHook):
                     state,
                     referrer or run_referrer or AutofixReferrer.ON_COMPLETION_HOOK,
                 )
-                cls._log_reaction_outcomes(
-                    organization, run_id, react_to_completed_iteration(organization, run_id, state)
-                )
+                cls._react_to_completed_iteration(organization, run_id, state)
             else:
                 drain_single_run_feedback_queue(organization, group, run_id, state)
         paused = state.status == "awaiting_user_input"
@@ -452,9 +448,7 @@ class AutofixOnCompletionHook(AgentOnCompletionHook):
     ) -> None:
         if state.status == "error":
             fail_pr_iteration(organization, run_id, state, group_id)
-            cls._log_reaction_outcomes(
-                organization, run_id, react_to_completed_iteration(organization, run_id, state)
-            )
+            cls._react_to_completed_iteration(organization, run_id, state)
             return
 
         group = cls._fetch_group(organization, run_id, group_id)
@@ -495,9 +489,22 @@ class AutofixOnCompletionHook(AgentOnCompletionHook):
 
         record_failed_tool_calls(organization, group, state)
 
-        cls._log_reaction_outcomes(
-            organization, run_id, react_to_completed_iteration(organization, run_id, state)
-        )
+        cls._react_to_completed_iteration(organization, run_id, state)
+
+    @classmethod
+    def _react_to_completed_iteration(
+        cls, organization: Organization, run_id: int, state: SeerRunState
+    ) -> None:
+        try:
+            outcomes = react_to_completed_iteration(organization, run_id, state)
+        except Exception:
+            # Reactions are best effort; failing here would fail the completion hook.
+            logger.exception(
+                "autofix.on_completion_hook.completion_reaction.failed",
+                extra={"run_id": run_id, "organization_id": organization.id},
+            )
+            return
+        cls._log_reaction_outcomes(organization, run_id, outcomes)
 
     @classmethod
     def _log_reaction_outcomes(

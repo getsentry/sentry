@@ -113,10 +113,12 @@ class FeedbackReactionTest(TestCase):
         assert [c.kwargs["reaction"] for c in mock_add.call_args_list] == ["confused"]
 
     @patch(f"{REACTIONS_PATH}.is_github_rate_limit_sensitive", return_value=True)
-    def test_no_ack_for_rate_limit_sensitive_org(
+    def test_rate_limit_sensitive_org_gets_untracked_eyes(
         self, mock_sensitive: MagicMock, mock_add: MagicMock, mock_delete: MagicMock
     ) -> None:
+        # Even while out of credits: these orgs never get :confused:.
+        mark_out_of_credits(run_id=1, organization_id=self.organization.id, denial_reason=None)
         self._ack()
 
-        mock_add.assert_not_called()
+        assert [c.kwargs["reaction"] for c in mock_add.call_args_list] == ["eyes"]
         assert not SeerRunFeedbackReaction.objects.exists()

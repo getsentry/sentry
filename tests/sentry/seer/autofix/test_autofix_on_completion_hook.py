@@ -3271,24 +3271,94 @@ class TestMaybeReactToCompletedIteration(TestCase):
             assert call.kwargs["pr_number"] == 7
 
     @patch(f"{REACT_PATH}.is_github_rate_limit_sensitive", return_value=True)
+    @patch(f"{REACT_PATH}._delete_own_review_reactions")
+    @patch(f"{REACT_PATH}._delete_comment_reaction")
     @patch(f"{REACT_PATH}._add_review_reaction")
     @patch(f"{REACT_PATH}.make_scm")
     @patch(f"{REACT_PATH}._add_comment_reaction", return_value="r-new")
-    def test_skips_reactions_for_rate_limit_sensitive_org(
+    def test_only_adds_hooray_for_rate_limit_sensitive_org(
+        self,
+        mock_react: MagicMock,
+        mock_make_scm: MagicMock,
+        mock_review_react: MagicMock,
+        mock_delete: MagicMock,
+        mock_review_delete: MagicMock,
+        mock_sensitive: MagicMock,
+    ) -> None:
+        scm = MagicMock()
+        mock_make_scm.return_value = scm
+        state = self._state_with(
+            [self._top_level_source(111), self._review_source(222), self._review_body_source()]
+        )
+        rows_before = list(
+            SeerRunFeedbackReaction.objects.order_by("id").values_list("reaction", "reaction_id")
+        )
+
+        self._run(state)
+
+        assert {
+            (call.kwargs["comment_id"], call.kwargs["reaction"])
+            for call in mock_react.call_args_list
+        } == {(111, "hooray"), (222, "hooray")}
+        mock_review_react.assert_called_once_with(
+            scm, pr_number=7, review_id=333, reaction="hooray"
+        )
+        # Nothing is removed or recorded: that costs the extra GitHub calls these orgs skip.
+        mock_delete.assert_not_called()
+        mock_review_delete.assert_not_called()
+        assert rows_before == list(
+            SeerRunFeedbackReaction.objects.order_by("id").values_list("reaction", "reaction_id")
+        )
+
+    @patch(f"{REACT_PATH}.metrics.incr")
+    @patch(f"{REACT_PATH}.is_github_rate_limit_sensitive", return_value=True)
+    @patch(f"{REACT_PATH}._add_review_reaction")
+    @patch(f"{REACT_PATH}.make_scm")
+    @patch(f"{REACT_PATH}._add_comment_reaction", return_value="r-new")
+    def test_rate_limit_sensitive_org_skips_review_feedback_when_its_repo_made_no_changes(
         self,
         mock_react: MagicMock,
         mock_make_scm: MagicMock,
         mock_review_react: MagicMock,
         mock_sensitive: MagicMock,
+        mock_incr: MagicMock,
     ) -> None:
         state = self._state_with(
             [self._top_level_source(111), self._review_source(222), self._review_body_source()]
         )
+        state.blocks[0].merged_file_patches = []
+
+        self._run(state)
+
+        assert [call.kwargs["comment_id"] for call in mock_react.call_args_list] == [111]
+        mock_review_react.assert_not_called()
+        assert sorted(self._reaction_outcomes(mock_incr)) == [
+            "react_skipped_no_changes",
+            "react_skipped_no_changes",
+            "reacted",
+        ]
+
+    @patch(f"{REACT_PATH}.is_github_rate_limit_sensitive", return_value=True)
+    @patch(f"{REACT_PATH}.make_scm")
+    @patch(f"{REACT_PATH}._add_comment_reaction", return_value="r-new")
+    def test_rate_limit_sensitive_org_gets_no_confused_when_credits_stop_the_turn(
+        self, mock_react: MagicMock, mock_make_scm: MagicMock, mock_sensitive: MagicMock
+    ) -> None:
+        state = self._state_with([self._top_level_source(111)], status="error")
+        state.failure_reason = OUT_OF_CREDITS
+        mark_out_of_credits(run_id=123, organization_id=self.organization.id)
 
         self._run(state)
 
         mock_react.assert_not_called()
-        mock_review_react.assert_not_called()
+
+    @patch(f"{HOOK_PATH}.react_to_completed_iteration", side_effect=Exception("boom"))
+    def test_hook_survives_a_reaction_error(self, mock_react: MagicMock) -> None:
+        state = self._state_with([self._top_level_source(111)])
+
+        AutofixOnCompletionHook._react_to_completed_iteration(self.organization, 123, state)
+
+        mock_react.assert_called_once()
 
     @patch(f"{REACT_PATH}.is_github_rate_limit_sensitive", return_value=False)
     @patch(f"{REACT_PATH}._delete_own_review_reactions")
