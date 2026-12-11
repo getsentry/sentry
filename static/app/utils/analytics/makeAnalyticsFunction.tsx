@@ -3,6 +3,8 @@ import type {Organization} from 'sentry/types/organization';
 import type {Overrides} from 'sentry/types/overrides';
 import {localStorageWrapper} from 'sentry/utils/localStorage';
 
+import {registerAnalyticsEventMap} from './analyticsXRay';
+
 /**
  * Should NOT be used directly. Instead, use makeAnalyticsFunction to generate
  * an analytics function.
@@ -31,6 +33,8 @@ export function makeAnalyticsFunction<
   // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters
   OrgRequirement extends OptionalOrg = OptionalOrg,
 >(eventKeyToNameMap: Record<keyof EventParameters, string | null>) {
+  registerAnalyticsEventMap(eventKeyToNameMap);
+
   /**
    * Function used for analytics of specifc types determined from factory function
    * Uses the current session ID or generates a new one if startSession == true.

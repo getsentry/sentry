@@ -1,0 +1,107 @@
+import {AnalyticsAreaContext} from 'sentry/components/analyticsArea';
+
+import type {Fiber} from './handlerScan';
+
+/**
+ * Find the page regions wrapped by each mounted `<AnalyticsArea>`.
+ *
+ * AnalyticsArea renders only a context provider, so it has no DOM node of its
+ * own. Its fiber is found by comparing `fiber.type` with the context object,
+ * which works in minified builds where component names are lost. The region is
+ * the union of the first DOM nodes below the provider.
+ */
+
+export interface AreaRegion {
+  name: string;
+  rect: DOMRect;
+}
+
+// A full walk is under a millisecond on large pages; the cap only guards
+// against a runaway on pathological trees.
+const MAX_FIBERS = 100_000;
+
+/**
+ * The committed tree of every React root mounted directly in <body>. The
+ * container keeps the root's first HostRoot fiber, which may be the stale
+ * alternate; `stateNode.current` is the committed one.
+ */
+function findRootFibers(): Fiber[] {
+  const roots: Fiber[] = [];
+  for (const el of document.body.children) {
+    const key = Object.keys(el).find(k => k.startsWith('__reactContainer$'));
+    const hostRoot = key ? ((el as any)[key] as Fiber | null) : null;
+    const current = (hostRoot?.stateNode as {current?: Fiber} | null)?.current;
+    if (current) {
+      roots.push(current);
+    }
+  }
+  return roots;
+}
+
+function topHostElements(provider: Fiber): Element[] {
+  const elements: Element[] = [];
+  const stack = provider.child ? [provider.child] : [];
+  while (stack.length) {
+    const fiber = stack.pop()!;
+    if (fiber.sibling) {
+      stack.push(fiber.sibling);
+    }
+    if (fiber.stateNode instanceof Element) {
+      elements.push(fiber.stateNode);
+    } else if (fiber.child) {
+      stack.push(fiber.child);
+    }
+  }
+  return elements;
+}
+
+function unionRect(elements: Element[]): DOMRect | null {
+  let top = Infinity;
+  let left = Infinity;
+  let bottom = -Infinity;
+  let right = -Infinity;
+  for (const el of elements) {
+    const rect = el.getBoundingClientRect();
+    if (rect.width === 0 && rect.height === 0) {
+      continue;
+    }
+    top = Math.min(top, rect.top);
+    left = Math.min(left, rect.left);
+    bottom = Math.max(bottom, rect.bottom);
+    right = Math.max(right, rect.right);
+  }
+  if (top === Infinity || bottom < 0 || top > window.innerHeight) {
+    return null;
+  }
+  return new DOMRect(left, top, right - left, bottom - top);
+}
+
+export function scanAnalyticsAreas(): AreaRegion[] {
+  // Nested areas often wrap the same nodes; keep the most specific name,
+  // which is the longest because nested names append to the parent's.
+  const byRect = new Map<string, AreaRegion>();
+  const stack: Fiber[] = findRootFibers();
+  for (let visited = 0; stack.length && visited < MAX_FIBERS; visited++) {
+    const fiber = stack.pop()!;
+    if (fiber.sibling) {
+      stack.push(fiber.sibling);
+    }
+    if (fiber.child) {
+      stack.push(fiber.child);
+    }
+    if (fiber.type !== AnalyticsAreaContext) {
+      continue;
+    }
+    const name = (fiber.memoizedProps as {value?: unknown} | null)?.value;
+    const rect = typeof name === 'string' ? unionRect(topHostElements(fiber)) : null;
+    if (typeof name !== 'string' || !rect) {
+      continue;
+    }
+    const key = [rect.top, rect.left, rect.width, rect.height].map(Math.round).join();
+    const existing = byRect.get(key);
+    if (!existing || name.length > existing.name.length) {
+      byRect.set(key, {name, rect});
+    }
+  }
+  return [...byRect.values()];
+}

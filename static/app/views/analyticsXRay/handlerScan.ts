@@ -1,0 +1,144 @@
+/**
+ * Find, before any click, which interactive elements can emit which
+ * analytics events.
+ *
+ * Event keys are string literals at the call site, and minifiers keep string
+ * literals. So the source text of a handler function
+ * (`Function.prototype.toString`) still contains `'issue_details.set_priority'`
+ * in a production bundle. Handlers reach React as props, and fibers keep the
+ * props (`memoizedProps`) in every build. Matching handler source against the
+ * set of known event keys tells us what a click can emit, with no change at
+ * the call sites.
+ *
+ * Misses: handlers that call a helper which then tracks (one hop or more),
+ * dynamic keys, bound or wrapped functions (`debounce`, `.bind`).
+ */
+
+export type Fiber = {
+  child: Fiber | null;
+  memoizedProps: unknown;
+  return: Fiber | null;
+  sibling: Fiber | null;
+  stateNode: unknown;
+  type: unknown;
+};
+
+const KEY_LITERAL = /["'`]([a-z][a-z0-9_]*\.[a-z0-9_][a-z0-9_.-]*)["'`]/g;
+const MAX_HOPS = 25;
+const INTERACTIVE =
+  'button, a, input, select, textarea, [role="button"], [role="menuitem"], [role="tab"], [role="option"], [role="switch"], [role="checkbox"]';
+
+/**
+ * Marks the overlay's own DOM so the scan never labels the overlay's buttons.
+ */
+export const OVERLAY_ATTRIBUTE = 'data-analytics-xray-overlay';
+
+type AnyFunction = (...args: never[]) => unknown;
+
+const sourceKeysCache = new WeakMap<AnyFunction, string[]>();
+
+function keysInFunction(fn: AnyFunction, known: Set<string>): string[] {
+  const cached = sourceKeysCache.get(fn);
+  if (cached) {
+    return cached;
+  }
+  const found: string[] = [];
+  let source = '';
+  try {
+    source = Function.prototype.toString.call(fn);
+  } catch {
+    // Proxies and some host functions refuse toString.
+  }
+  for (const match of source.matchAll(KEY_LITERAL)) {
+    if (known.has(match[1]!)) {
+      found.push(match[1]!);
+    }
+  }
+  sourceKeysCache.set(fn, found);
+  return found;
+}
+
+/**
+ * Props can hold handlers a few levels down, such as menu `items` with an
+ * `onAction` each, so the scan looks into plain objects and arrays too.
+ */
+function collectKeys(value: unknown, known: Set<string>, into: Set<string>, depth = 0) {
+  try {
+    if (typeof value === 'function') {
+      for (const key of keysInFunction(value as AnyFunction, known)) {
+        into.add(key);
+      }
+      return;
+    }
+    if (depth > 2 || !value || typeof value !== 'object') {
+      return;
+    }
+    if ('$$typeof' in value || value instanceof Node || value === window) {
+      return;
+    }
+    if (Array.isArray(value)) {
+      value.slice(0, 50).forEach(item => collectKeys(item, known, into, depth + 1));
+      return;
+    }
+    const record = value as Record<string, unknown>;
+    for (const prop of Object.keys(record).slice(0, 40)) {
+      if (prop === 'children') {
+        continue;
+      }
+      if (
+        (prop === 'analyticsEventKey' || prop === 'analyticsEventName') &&
+        typeof record[prop] === 'string'
+      ) {
+        into.add(record[prop]);
+        continue;
+      }
+      collectKeys(record[prop], known, into, depth + 1);
+    }
+  } catch {
+    // Cross-origin frames and exotic objects throw on property access.
+  }
+}
+
+export function fiberOf(el: Element): Fiber | null {
+  const key = Object.keys(el).find(k => k.startsWith('__reactFiber$'));
+  return key ? ((el as any)[key] as Fiber) : null;
+}
+
+export interface ScanResult {
+  el: Element;
+  keys: string[];
+}
+
+/**
+ * For each interactive element, read its own props and the props of the
+ * components that own it, up to the next DOM element above. That is the code
+ * that wraps this element and nothing else, so a key found there belongs to
+ * this element.
+ */
+export function scanInteractiveElements(known: Set<string>): ScanResult[] {
+  const results: ScanResult[] = [];
+  document.querySelectorAll(INTERACTIVE).forEach(el => {
+    if (el.closest(`[${OVERLAY_ATTRIBUTE}]`)) {
+      return;
+    }
+    const fiber = fiberOf(el);
+    if (!fiber) {
+      return;
+    }
+    const keys = new Set<string>();
+    collectKeys(fiber.memoizedProps, known, keys);
+    let owner = fiber.return;
+    for (
+      let hops = 0;
+      owner && !(owner.stateNode instanceof Element) && hops < MAX_HOPS;
+      hops++
+    ) {
+      collectKeys(owner.memoizedProps, known, keys);
+      owner = owner.return;
+    }
+    if (keys.size) {
+      results.push({el, keys: [...keys]});
+    }
+  });
+  return results;
+}
