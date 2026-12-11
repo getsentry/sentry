@@ -1,4 +1,3 @@
-import {Fragment} from 'react';
 import {useMutation} from '@tanstack/react-query';
 import {z} from 'zod';
 
@@ -247,362 +246,344 @@ export function MonitorForm({monitor, onSubmitSuccess}: Props) {
 
   return (
     <form.AppForm form={form}>
-      <Container width="800px">
-        <List symbol="colored-numeric">
+      <Stack gap="2xl" paddingBottom="xl">
+        <Stack gap="xl" width="800px">
           {monitor.isUpserting && (
-            <Alert.Container>
-              <Alert variant="warning">
-                {t(
-                  'This monitor is managed in code and updates automatically with each check-in. Changes made here may be overwritten!'
-                )}
-              </Alert>
-            </Alert.Container>
+            <Alert variant="warning">
+              {t(
+                'This monitor is managed in code and updates automatically with each check-in. Changes made here may be overwritten!'
+              )}
+            </Alert>
           )}
+          <List symbol="colored-numeric" gap="3xl">
+            <FormSection
+              title={t('Add a name and project')}
+              description={t('The name will show up in notifications.')}
+            >
+              <form.AppField name="name">
+                {field => (
+                  <field.Layout.Stack label={t('Name')} required>
+                    <field.Input
+                      placeholder={t('My Cron Job')}
+                      value={field.state.value}
+                      onChange={field.handleChange}
+                    />
+                  </field.Layout.Stack>
+                )}
+              </form.AppField>
+              <form.AppField
+                name="slug"
+                validators={{onDynamic: z.string().trim().min(1, t('Enter a slug'))}}
+              >
+                {field => (
+                  <field.Layout.Stack
+                    label={t('Slug')}
+                    hintText={tct(
+                      'The [strong:monitor-slug] is used to uniquely identify your monitor within your organization. Changing this slug will require updates to any instrumented check-in calls.',
+                      {strong: <strong />}
+                    )}
+                    required
+                  >
+                    <field.Input
+                      placeholder={t('monitor-slug')}
+                      value={field.state.value}
+                      onChange={value => field.handleChange(slugify(value))}
+                    />
+                  </field.Layout.Stack>
+                )}
+              </form.AppField>
+              <form.AppField name="project">
+                {field => (
+                  <field.Layout.Stack label={t('Project')} required>
+                    <field.Base<HTMLInputElement>
+                      disabled={t('Existing monitors cannot be moved between projects')}
+                    >
+                      {props => (
+                        <Container flex={1} minWidth={0}>
+                          <Select
+                            id={props.id}
+                            name={props.name}
+                            aria-invalid={props['aria-invalid']}
+                            aria-describedby={props['aria-describedby']}
+                            inputRef={props.ref}
+                            onBlur={props.onBlur}
+                            disabled={props.disabled}
+                            placeholder={t('Choose Project')}
+                            value={field.state.value || null}
+                            onChange={option => field.handleChange(option.value)}
+                            options={[
+                              {
+                                value: monitor.project.slug,
+                                label: monitor.project.slug,
+                                leadingItems: (
+                                  <ProjectAvatar project={monitor.project} size={20} />
+                                ),
+                              },
+                            ]}
+                          />
+                        </Container>
+                      )}
+                    </field.Base>
+                  </field.Layout.Stack>
+                )}
+              </form.AppField>
+            </FormSection>
 
-          <SectionHeading>{t('Add a name and project')}</SectionHeading>
-          <Container paddingLeft="3xl">
-            <Text variant="muted">{t('The name will show up in notifications.')}</Text>
-          </Container>
-          <Stack gap="md" paddingLeft="3xl" marginTop="md" marginBottom="3xl">
-            <form.AppField name="name">
-              {field => (
-                <field.Layout.Stack label={t('Name')} required>
-                  <field.Input
-                    placeholder={t('My Cron Job')}
+            <FormSection
+              title={t('Set your schedule')}
+              description={tct(
+                'You can use [link:the crontab syntax] or our interval schedule.',
+                {link: <ExternalLink href="https://en.wikipedia.org/wiki/Cron" />}
+              )}
+            >
+              <form.AppField name="config.scheduleType">
+                {field => (
+                  <field.Select
+                    aria-label={t('Schedule Type')}
+                    options={SCHEDULE_OPTIONS}
                     value={field.state.value}
                     onChange={field.handleChange}
                   />
-                </field.Layout.Stack>
-              )}
-            </form.AppField>
-            <form.AppField
-              name="slug"
-              validators={{onDynamic: z.string().trim().min(1, t('Enter a slug'))}}
-            >
-              {field => (
-                <field.Layout.Stack
-                  label={t('Slug')}
-                  hintText={tct(
-                    'The [strong:monitor-slug] is used to uniquely identify your monitor within your organization. Changing this slug will require updates to any instrumented check-in calls.',
-                    {strong: <strong />}
-                  )}
-                  required
-                >
-                  <field.Input
-                    placeholder={t('monitor-slug')}
-                    value={field.state.value}
-                    onChange={value => field.handleChange(slugify(value))}
-                  />
-                </field.Layout.Stack>
-              )}
-            </form.AppField>
-            <form.AppField name="project">
-              {field => (
-                <field.Layout.Stack label={t('Project')} required>
-                  <field.Base<HTMLInputElement>
-                    disabled={t('Existing monitors cannot be moved between projects')}
-                  >
-                    {props => (
-                      <Container flex={1} minWidth={0}>
-                        <Select
-                          id={props.id}
-                          name={props.name}
-                          aria-invalid={props['aria-invalid']}
-                          aria-describedby={props['aria-describedby']}
-                          inputRef={props.ref}
-                          onBlur={props.onBlur}
-                          disabled={props.disabled}
-                          placeholder={t('Choose Project')}
-                          value={field.state.value || null}
-                          onChange={option => field.handleChange(option.value)}
-                          options={[
-                            {
-                              value: monitor.project.slug,
-                              label: monitor.project.slug,
-                              leadingItems: (
-                                <ProjectAvatar project={monitor.project} size={20} />
-                              ),
-                            },
-                          ]}
-                        />
-                      </Container>
-                    )}
-                  </field.Base>
-                </field.Layout.Stack>
-              )}
-            </form.AppField>
-          </Stack>
+                )}
+              </form.AppField>
+              <form.Subscribe selector={state => state.values.config}>
+                {config => {
+                  if (config.scheduleType === ScheduleType.INTERVAL) {
+                    return (
+                      <Grid columns="auto 1fr 2fr" align="center" gap="md">
+                        <Text bold variant="muted">
+                          {t('Every')}
+                        </Text>
+                        <form.AppField
+                          name="config.scheduleFrequency"
+                          validators={{onDynamic: positiveIntegerSchema}}
+                        >
+                          {field => (
+                            <field.Number
+                              aria-label={t('Interval Frequency')}
+                              aria-required
+                              min={1}
+                              placeholder="e.g. 1"
+                              value={field.state.value}
+                              onChange={field.handleChange}
+                            />
+                          )}
+                        </form.AppField>
+                        <form.AppField name="config.scheduleInterval">
+                          {field => (
+                            <field.Select
+                              aria-label={t('Interval Type')}
+                              options={getScheduleIntervals(
+                                config.scheduleFrequency ?? DEFAULT_INTERVAL_FREQUENCY
+                              )}
+                              value={field.state.value}
+                              onChange={field.handleChange}
+                            />
+                          )}
+                        </form.AppField>
+                      </Grid>
+                    );
+                  }
 
-          <SectionHeading>{t('Set your schedule')}</SectionHeading>
-          <Container paddingLeft="3xl">
-            <Text variant="muted">
-              {tct('You can use [link:the crontab syntax] or our interval schedule.', {
-                link: <ExternalLink href="https://en.wikipedia.org/wiki/Cron" />,
-              })}
-            </Text>
-          </Container>
-          <Stack gap="md" paddingLeft="3xl" marginTop="md" marginBottom="3xl">
-            <form.AppField name="config.scheduleType">
-              {field => (
-                <field.Select
-                  aria-label={t('Schedule Type')}
-                  options={SCHEDULE_OPTIONS}
-                  value={field.state.value}
-                  onChange={field.handleChange}
-                />
-              )}
-            </form.AppField>
-            <form.Subscribe selector={state => state.values.config}>
-              {config => {
-                if (config.scheduleType === ScheduleType.INTERVAL) {
+                  const parsedSchedule = crontabAsText(config.schedule);
                   return (
-                    <Grid columns="auto 1fr 2fr" align="center" gap="md">
-                      <Text bold variant="muted">
-                        {t('Every')}
-                      </Text>
+                    <Grid columns="1fr 2fr" align="center" gap="md">
                       <form.AppField
-                        name="config.scheduleFrequency"
-                        validators={{onDynamic: positiveIntegerSchema}}
+                        name="config.schedule"
+                        validators={{
+                          onDynamic: z
+                            .string()
+                            .trim()
+                            .min(1, t('Enter a crontab schedule.')),
+                        }}
                       >
                         {field => (
-                          <field.Number
-                            aria-label={t('Interval Frequency')}
+                          <field.Input
+                            aria-label={t('Crontab Schedule')}
                             aria-required
-                            min={1}
-                            placeholder="e.g. 1"
+                            monospace
+                            placeholder="* * * * *"
                             value={field.state.value}
-                            onChange={field.handleChange}
+                            // Crontab schedules are ASCII only
+                            onChange={value =>
+                              field.handleChange(value.replace(/\P{ASCII}/gu, ''))
+                            }
                           />
                         )}
                       </form.AppField>
-                      <form.AppField name="config.scheduleInterval">
+                      <form.AppField name="config.timezone">
                         {field => (
                           <field.Select
-                            aria-label={t('Interval Type')}
-                            options={getScheduleIntervals(
-                              config.scheduleFrequency ?? DEFAULT_INTERVAL_FREQUENCY
-                            )}
+                            aria-label={t('Timezone')}
+                            options={timezoneOptions}
                             value={field.state.value}
                             onChange={field.handleChange}
                           />
                         )}
                       </form.AppField>
+                      {parsedSchedule && (
+                        <Container column="1 / -1">
+                          <Text size="xs" monospace variant="muted">
+                            "{parsedSchedule}"
+                          </Text>
+                        </Container>
+                      )}
                     </Grid>
                   );
-                }
+                }}
+              </form.Subscribe>
+            </FormSection>
 
-                const parsedSchedule = crontabAsText(config.schedule);
-                return (
-                  <Grid columns="1fr 2fr" align="center" gap="md">
-                    <form.AppField
-                      name="config.schedule"
-                      validators={{
-                        onDynamic: z
-                          .string()
-                          .trim()
-                          .min(1, t('Enter a crontab schedule.')),
-                      }}
-                    >
-                      {field => (
-                        <field.Input
-                          aria-label={t('Crontab Schedule')}
-                          aria-required
-                          monospace
-                          placeholder="* * * * *"
-                          value={field.state.value}
-                          // Crontab schedules are ASCII only
-                          onChange={value =>
-                            field.handleChange(value.replace(/\P{ASCII}/gu, ''))
-                          }
-                        />
-                      )}
-                    </form.AppField>
-                    <form.AppField name="config.timezone">
-                      {field => (
-                        <field.Select
-                          aria-label={t('Timezone')}
-                          options={timezoneOptions}
+            <FormSection
+              title={t('Set margins')}
+              description={t('Configure when we mark your monitor as failed or missed.')}
+            >
+              <Panel>
+                <PanelBody>
+                  <form.AppField name="config.checkinMargin">
+                    {field => (
+                      <field.Layout.Row
+                        label={t('Grace Period')}
+                        hintText={t(
+                          'Number of minutes before a check-in is considered missed.'
+                        )}
+                      >
+                        <field.Number
+                          min={1}
+                          placeholder={tn(
+                            'Defaults to %s minute',
+                            'Defaults to %s minutes',
+                            DEFAULT_CHECKIN_MARGIN
+                          )}
                           value={field.state.value}
                           onChange={field.handleChange}
                         />
-                      )}
-                    </form.AppField>
-                    {parsedSchedule && (
-                      <Container column="1 / -1">
-                        <Text size="xs" monospace variant="muted">
-                          "{parsedSchedule}"
-                        </Text>
-                      </Container>
+                      </field.Layout.Row>
                     )}
-                  </Grid>
-                );
-              }}
-            </form.Subscribe>
-          </Stack>
-
-          <SectionHeading>{t('Set margins')}</SectionHeading>
-          <Container paddingLeft="3xl">
-            <Text variant="muted">
-              {t('Configure when we mark your monitor as failed or missed.')}
-            </Text>
-          </Container>
-          <Stack gap="md" paddingLeft="3xl" marginTop="md" marginBottom="3xl">
-            <Panel>
-              <PanelBody>
-                <form.AppField name="config.checkinMargin">
-                  {field => (
-                    <field.Layout.Row
-                      label={t('Grace Period')}
-                      hintText={t(
-                        'Number of minutes before a check-in is considered missed.'
-                      )}
-                    >
-                      <field.Number
-                        min={1}
-                        placeholder={tn(
-                          'Defaults to %s minute',
-                          'Defaults to %s minutes',
-                          DEFAULT_CHECKIN_MARGIN
+                  </form.AppField>
+                  <form.AppField name="config.maxRuntime">
+                    {field => (
+                      <field.Layout.Row
+                        label={t('Max Runtime')}
+                        hintText={t(
+                          'Number of minutes before an in-progress check-in is marked timed out. The maximum is 10080 minutes (7 days).'
                         )}
-                        value={field.state.value}
-                        onChange={field.handleChange}
-                      />
-                    </field.Layout.Row>
-                  )}
-                </form.AppField>
-                <form.AppField name="config.maxRuntime">
-                  {field => (
-                    <field.Layout.Row
-                      label={t('Max Runtime')}
-                      hintText={t(
-                        'Number of minutes before an in-progress check-in is marked timed out. The maximum is 10080 minutes (7 days).'
-                      )}
-                    >
-                      <field.Number
-                        min={1}
-                        max={MAX_RUNTIME_LIMIT}
-                        placeholder={tn(
-                          'Defaults to %s minute',
-                          'Defaults to %s minutes',
-                          DEFAULT_MAX_RUNTIME
+                      >
+                        <field.Number
+                          min={1}
+                          max={MAX_RUNTIME_LIMIT}
+                          placeholder={tn(
+                            'Defaults to %s minute',
+                            'Defaults to %s minutes',
+                            DEFAULT_MAX_RUNTIME
+                          )}
+                          value={field.state.value}
+                          onChange={field.handleChange}
+                        />
+                      </field.Layout.Row>
+                    )}
+                  </form.AppField>
+                </PanelBody>
+              </Panel>
+            </FormSection>
+
+            <FormSection
+              title={t('Set thresholds')}
+              description={t('Configure when an issue is created or resolved.')}
+            >
+              <Panel>
+                <PanelBody>
+                  <form.AppField name="config.failureIssueThreshold">
+                    {field => (
+                      <field.Layout.Row
+                        label={t('Failure Tolerance')}
+                        hintText={t(
+                          'Create a new issue when this many consecutive missed or error check-ins are processed.'
                         )}
-                        value={field.state.value}
-                        onChange={field.handleChange}
-                      />
-                    </field.Layout.Row>
-                  )}
-                </form.AppField>
-              </PanelBody>
-            </Panel>
-          </Stack>
+                      >
+                        <field.Number
+                          min={1}
+                          placeholder="1"
+                          value={field.state.value}
+                          onChange={field.handleChange}
+                        />
+                      </field.Layout.Row>
+                    )}
+                  </form.AppField>
+                  <form.AppField name="config.recoveryThreshold">
+                    {field => (
+                      <field.Layout.Row
+                        label={t('Recovery Tolerance')}
+                        hintText={t(
+                          'Resolve the issue when this many consecutive healthy check-ins are processed.'
+                        )}
+                      >
+                        <field.Number
+                          min={1}
+                          placeholder="1"
+                          value={field.state.value}
+                          onChange={field.handleChange}
+                        />
+                      </field.Layout.Row>
+                    )}
+                  </form.AppField>
+                </PanelBody>
+              </Panel>
+            </FormSection>
 
-          <SectionHeading>{t('Set thresholds')}</SectionHeading>
-          <Container paddingLeft="3xl">
-            <Text variant="muted">
-              {t('Configure when an issue is created or resolved.')}
-            </Text>
-          </Container>
-          <Stack gap="md" paddingLeft="3xl" marginTop="md" marginBottom="3xl">
-            <Panel>
-              <PanelBody>
-                <form.AppField name="config.failureIssueThreshold">
-                  {field => (
-                    <field.Layout.Row
-                      label={t('Failure Tolerance')}
-                      hintText={t(
-                        'Create a new issue when this many consecutive missed or error check-ins are processed.'
-                      )}
-                    >
-                      <field.Number
-                        min={1}
-                        placeholder="1"
-                        value={field.state.value}
-                        onChange={field.handleChange}
-                      />
-                    </field.Layout.Row>
-                  )}
-                </form.AppField>
-                <form.AppField name="config.recoveryThreshold">
-                  {field => (
-                    <field.Layout.Row
-                      label={t('Recovery Tolerance')}
-                      hintText={t(
-                        'Resolve the issue when this many consecutive healthy check-ins are processed.'
-                      )}
-                    >
-                      <field.Number
-                        min={1}
-                        placeholder="1"
-                        value={field.state.value}
-                        onChange={field.handleChange}
-                      />
-                    </field.Layout.Row>
-                  )}
-                </form.AppField>
-              </PanelBody>
-            </Panel>
-          </Stack>
-
-          <SectionHeading>{t('Set Owner')}</SectionHeading>
-          <Container paddingLeft="3xl">
-            <Text variant="muted">
-              {t(
+            <FormSection
+              title={t('Set Owner')}
+              description={t(
                 'Choose a team or member as the monitor owner. Issues created will be automatically assigned to the owner.'
               )}
-            </Text>
-          </Container>
-          <Stack gap="md" paddingLeft="3xl" marginTop="md" marginBottom="3xl">
-            <Panel>
-              <PanelBody>
-                <form.AppField name="owner">
-                  {field => (
-                    <field.Layout.Row
-                      label={t('Owner')}
-                      hintText={t('Automatically assign issues to a team or user.')}
-                    >
-                      <field.Base<HTMLInputElement>>
-                        {props => (
-                          <Container flex={1} minWidth={0}>
-                            <Select
-                              id={props.id}
-                              name={props.name}
-                              aria-invalid={props['aria-invalid']}
-                              aria-describedby={props['aria-describedby']}
-                              inputRef={props.ref}
-                              onBlur={props.onBlur}
-                              disabled={props.disabled}
-                              placeholder={t('Choose Teams and Members')}
-                              clearable
-                              value={field.state.value}
-                              onChange={option =>
-                                field.handleChange(option?.value ?? null)
-                              }
-                              onInputChange={value => {
-                                onMemberSearch(value);
-                                onTeamSearch(value);
-                              }}
-                              isLoading={fetching}
-                              options={ownerOptions}
-                            />
-                          </Container>
-                        )}
-                      </field.Base>
-                    </field.Layout.Row>
-                  )}
-                </form.AppField>
-              </PanelBody>
-            </Panel>
-          </Stack>
+            >
+              <Panel>
+                <PanelBody>
+                  <form.AppField name="owner">
+                    {field => (
+                      <field.Layout.Row
+                        label={t('Owner')}
+                        hintText={t('Automatically assign issues to a team or user.')}
+                      >
+                        <field.Base<HTMLInputElement>>
+                          {props => (
+                            <Container flex={1} minWidth={0}>
+                              <Select
+                                id={props.id}
+                                name={props.name}
+                                aria-invalid={props['aria-invalid']}
+                                aria-describedby={props['aria-describedby']}
+                                inputRef={props.ref}
+                                onBlur={props.onBlur}
+                                disabled={props.disabled}
+                                placeholder={t('Choose Teams and Members')}
+                                clearable
+                                value={field.state.value}
+                                onChange={option =>
+                                  field.handleChange(option?.value ?? null)
+                                }
+                                onInputChange={value => {
+                                  onMemberSearch(value);
+                                  onTeamSearch(value);
+                                }}
+                                isLoading={fetching}
+                                options={ownerOptions}
+                              />
+                            </Container>
+                          )}
+                        </field.Base>
+                      </field.Layout.Row>
+                    )}
+                  </form.AppField>
+                </PanelBody>
+              </Panel>
+            </FormSection>
 
-          {!!monitor.config.alert_rule_id && (
-            <Fragment>
-              <SectionHeading>{t('Notifications')}</SectionHeading>
-              <Container paddingLeft="3xl">
-                <Text variant="muted">
-                  {t('Manage notification configuration in Alerts.')}
-                </Text>
-              </Container>
-              <Stack gap="md" paddingLeft="3xl" marginTop="md" marginBottom="3xl">
+            {!!monitor.config.alert_rule_id && (
+              <FormSection
+                title={t('Notifications')}
+                description={t('Manage notification configuration in Alerts.')}
+              >
                 <AlertLink
                   variant="muted"
                   to={makeAlertsPathname({
@@ -612,31 +593,37 @@ export function MonitorForm({monitor, onSubmitSuccess}: Props) {
                 >
                   {t('Customize notification configuration in Alerts')}
                 </AlertLink>
-              </Stack>
-            </Fragment>
-          )}
-        </List>
-      </Container>
-      <Flex
-        justify="end"
-        borderTopColor="secondary"
-        paddingTop="xl"
-        marginTop="2xl"
-        marginBottom="xl"
-      >
-        <form.SubmitButton>{t('Save Changes')}</form.SubmitButton>
-      </Flex>
+              </FormSection>
+            )}
+          </List>
+        </Stack>
+        <Flex justify="end" borderTopColor="secondary" paddingTop="xl">
+          <form.SubmitButton>{t('Save Changes')}</form.SubmitButton>
+        </Flex>
+      </Stack>
     </form.AppForm>
   );
 }
 
-/**
- * Styles the list item itself, so the list's number lines up with the heading.
- */
-function SectionHeading({children}: {children: React.ReactNode}) {
+type FormSectionProps = {
+  children: React.ReactNode;
+  description: React.ReactNode;
+  title: React.ReactNode;
+};
+
+function FormSection({title, description, children}: FormSectionProps) {
   return (
-    <Text size="xl" bold density="default">
-      {props => <ListItem {...props}>{children}</ListItem>}
-    </Text>
+    <ListItem>
+      <Stack gap="md">
+        <Stack gap="xs">
+          {/* At a 20px line, the heading centers on the list's number */}
+          <Text as="div" size="xl" bold density="compressed">
+            {title}
+          </Text>
+          <Text variant="muted">{description}</Text>
+        </Stack>
+        {children}
+      </Stack>
+    </ListItem>
   );
 }
