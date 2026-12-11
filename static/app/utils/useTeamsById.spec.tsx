@@ -141,6 +141,39 @@ describe('useTeamsById', () => {
     expect(TeamStore.getState().teams).toEqual(expect.arrayContaining(requestedTeams));
   });
 
+  it('can load multiple teams by slug', async () => {
+    const requestedTeams = [
+      TeamFixture({id: '2', slug: 'requested-team'}),
+      TeamFixture({id: '3', slug: 'requested-team-2'}),
+    ];
+    const mockRequest = MockApiClient.addMockResponse({
+      url: `/organizations/${org.slug}/teams/`,
+      method: 'GET',
+      body: requestedTeams,
+    });
+
+    TeamStore.loadInitialData(mockTeams);
+
+    const {result} = renderHookWithProviders(useTeamsById, {
+      initialProps: {slugs: ['requested-team', 'requested-team-2']},
+      organization: org,
+    });
+
+    expect(result.current.isLoading).toBe(true);
+    expect(mockRequest).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        query: {query: 'slug:requested-team slug:requested-team-2'},
+      })
+    );
+
+    await waitFor(() => expect(result.current.teams).toHaveLength(2));
+
+    const {teams} = result.current;
+    expect(teams).toEqual(expect.arrayContaining(requestedTeams));
+    expect(TeamStore.getState().teams).toEqual(expect.arrayContaining(requestedTeams));
+  });
+
   it('does not fetch anything if the teams are already loaded', () => {
     TeamStore.loadInitialData(mockTeams);
 
