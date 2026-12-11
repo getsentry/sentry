@@ -1,27 +1,23 @@
 ---
 title: Investigation active duration
-description: Persistent active work time next to the investigation status.
+description: Persistent active work time in the investigation header's Run time stat.
 category: patterns
 source: sentry/views/investigations/detail/runTimer
 ---
 
-import {Tag} from '@sentry/scraps/badge';
-import {Flex} from '@sentry/scraps/layout';
-
 import * as Storybook from 'sentry/stories';
-import {InvestigationRunTimer} from 'sentry/views/investigations/detail/runTimer';
 import {InvestigationOrchestrationFixture} from 'sentry/views/investigations/fixtures';
 import {InvestigationAgenticDetailFixture} from 'sentry/views/investigations/fixtures';
 import {InvestigationFixtureApi} from 'sentry/views/investigations/__stories__/investigationFixtureApi';
 import {InvestigationBootstrapPage} from 'sentry/views/investigations/detail';
 
-The timer adds completed active intervals to the current interval using API server
+The run time adds completed active intervals to the current interval using API server
 time. Waiting for input and terminal outcomes retain the accumulated duration.
 
-export function DetailExample() {
+export function DetailExample({organizationSlug, orchestration}) {
   return (
     <InvestigationFixtureApi
-      organizationSlug="storybook-duration"
+      organizationSlug={organizationSlug}
       details={[
         InvestigationAgenticDetailFixture({
           title:
@@ -30,14 +26,7 @@ export function DetailExample() {
         }),
       ]}
       orchestration={{
-        'investigation-1': InvestigationOrchestrationFixture({
-          status: 'completed',
-          phase: 'completed',
-          startedAt: '2025-01-01T00:00:00Z',
-          finishedAt: '2025-01-01T00:05:00Z',
-          activeTimeElapsedSeconds: 72,
-          activeSince: null,
-        }),
+        'investigation-1': InvestigationOrchestrationFixture(orchestration),
       }}
     >
       <InvestigationBootstrapPage investigationId="investigation-1" />
@@ -45,51 +34,33 @@ export function DetailExample() {
   );
 }
 
-<Storybook.Demo>
-  <DetailExample />
-</Storybook.Demo>
+## Completed
 
 <Storybook.Demo>
-  <Flex align="center" gap="md">
-    <Tag variant="info">Investigating…</Tag>
-    <InvestigationRunTimer
-      orchestration={InvestigationOrchestrationFixture({
-        startedAt: '2025-01-01T00:00:00Z',
-        finishedAt: null,
-        activeTimeElapsedSeconds: 24.5,
-        activeSince: '2025-01-01T00:05:00Z',
-        serverTime: '2025-01-01T00:05:10Z',
-      })}
-    />
-  </Flex>
+  <DetailExample
+    organizationSlug="storybook-duration-completed"
+    orchestration={{
+      status: 'completed',
+      phase: 'completed',
+      startedAt: '2025-01-01T00:00:00Z',
+      finishedAt: '2025-01-01T00:05:00Z',
+      activeTimeElapsedSeconds: 72,
+      activeSince: null,
+    }}
+  />
 </Storybook.Demo>
 
-<Storybook.Demo>
-  <Flex align="center" gap="md">
-    <Tag variant="warning">Awaiting input</Tag>
-    <InvestigationRunTimer
-      orchestration={InvestigationOrchestrationFixture({
-        status: 'awaiting_input',
-        startedAt: '2025-01-01T00:00:00Z',
-        finishedAt: null,
-        activeTimeElapsedSeconds: 59.999,
-        activeSince: null,
-      })}
-    />
-  </Flex>
-</Storybook.Demo>
+## Awaiting input
 
 <Storybook.Demo>
-  <Flex align="center" gap="md">
-    <Tag variant="success">Completed</Tag>
-    <InvestigationRunTimer
-      orchestration={InvestigationOrchestrationFixture({
-        status: 'completed',
-        startedAt: '2025-01-01T00:00:00Z',
-        finishedAt: '2025-01-01T00:05:00Z',
-        activeTimeElapsedSeconds: 72,
-        activeSince: null,
-      })}
-    />
-  </Flex>
+  <DetailExample
+    organizationSlug="storybook-duration-awaiting"
+    orchestration={{
+      status: 'awaiting_input',
+      startedAt: '2025-01-01T00:00:00Z',
+      finishedAt: null,
+      activeTimeElapsedSeconds: 59.999,
+      activeSince: null,
+    }}
+  />
 </Storybook.Demo>

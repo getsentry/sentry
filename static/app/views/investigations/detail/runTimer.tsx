@@ -1,11 +1,5 @@
-import {useEffect, useState, type ReactNode} from 'react';
+import {useEffect, useState} from 'react';
 
-import {Tag} from '@sentry/scraps/badge';
-import {formatElapsedDuration} from '@sentry/scraps/duration';
-import {Flex} from '@sentry/scraps/layout';
-import {Text} from '@sentry/scraps/text';
-
-import {t} from 'sentry/locale';
 import {
   getInvestigationActiveTime,
   isOnlyNextStepPending,
@@ -15,131 +9,115 @@ import type {
   WorkflowReport,
 } from 'sentry/views/investigations/types';
 
-export function InvestigationRunTimer({
+interface RunElapsedSeconds {
+  seconds: number | null;
+  ticking: boolean;
+}
+
+interface RunTimingSnapshot extends RunElapsedSeconds {
+  key: string;
+}
+
+export function useRunElapsedSeconds({
   orchestration,
+  report,
 }: {
-  orchestration: InvestigationOrchestration;
-}) {
+  orchestration?: InvestigationOrchestration | null;
+  report?: WorkflowReport | null;
+}): RunElapsedSeconds {
   const [settledSeconds, setSettledSeconds] = useState<{
     runKey: string;
     seconds: number;
   } | null>(null);
-  const runKey = `${orchestration.runId}:${orchestration.generation}`;
-  const settled = isOnlyNextStepPending(orchestration);
-  const activeTime = getInvestigationActiveTime(orchestration);
-  const active = activeTime?.active ?? false;
-  let seconds = activeTime?.seconds ?? null;
 
-  const frozenSeconds = settledSeconds?.runKey === runKey ? settledSeconds.seconds : null;
-  if (settled && seconds !== null) {
-    if (frozenSeconds === null) {
-      setSettledSeconds({runKey, seconds});
-    } else {
+  let snapshot: RunTimingSnapshot = {key: '', seconds: null, ticking: false};
+  if (report) {
+    const elapsed = report.queued
+      ? report.elapsedSeconds
+      : (report.activeSeconds ?? report.elapsedSeconds);
+    const ticking =
+      report.queued ||
+      (typeof report.activeSeconds === 'number'
+        ? report.clockRunning === true
+        : report.active);
+    snapshot = {
+      key: `${report.runId}:${elapsed}:${ticking}`,
+      seconds: typeof elapsed === 'number' ? elapsed : null,
+      ticking,
+    };
+  } else if (orchestration) {
+    const runKey = `${orchestration.runId}:${orchestration.generation}`;
+    const settled = isOnlyNextStepPending(orchestration);
+    const activeTime = getInvestigationActiveTime(orchestration);
+    const active = activeTime?.active ?? false;
+    let seconds = activeTime?.seconds ?? null;
+
+    const frozenSeconds =
+      settledSeconds?.runKey === runKey ? settledSeconds.seconds : null;
+    if (settled && seconds !== null) {
+      if (frozenSeconds === null) {
+        setSettledSeconds({runKey, seconds});
+      } else {
+        seconds = frozenSeconds;
+      }
+    } else if (
+      frozenSeconds !== null &&
+      seconds !== null &&
+      orchestration.status === 'completed'
+    ) {
       seconds = frozenSeconds;
+    } else if (settledSeconds !== null) {
+      setSettledSeconds(null);
     }
-  } else if (
-    frozenSeconds !== null &&
-    seconds !== null &&
-    orchestration.status === 'completed'
-  ) {
-    seconds = frozenSeconds;
-  } else if (settledSeconds !== null) {
-    setSettledSeconds(null);
+
+    snapshot = {
+      key: `${runKey}:${orchestration.serverTime}:${seconds}:${active}`,
+      seconds,
+      ticking: active,
+    };
   }
 
-  if (seconds === null) {
-    return null;
+  const ticking = snapshot.seconds !== null && snapshot.ticking;
+  const localSeconds = useLocalSeconds(snapshot.key, ticking ? snapshot.seconds : null);
+  return {
+    seconds: snapshot.seconds === null ? null : snapshot.seconds + localSeconds,
+    ticking,
+  };
+}
+
+function useLocalSeconds(snapshotKey: string, tickingFromSeconds: number | null) {
+  const [local, setLocal] = useState({key: snapshotKey, seconds: 0});
+  if (local.key !== snapshotKey) {
+    setLocal({key: snapshotKey, seconds: 0});
   }
 
-  return (
-    <LiveDuration
-      key={`${runKey}:${orchestration.serverTime}:${seconds}:${active}`}
-      seconds={seconds}
-      active={active}
-    />
-  );
-}
-
-const STATUS_TAG_VARIANT = {
-  running: 'info',
-  awaitingInput: 'warning',
-  failed: 'danger',
-  complete: 'success',
-  cancelled: 'muted',
-} as const;
-
-export function InvestigationRunStatus({
-  variant,
-  label,
-  children,
-}: {
-  children: ReactNode;
-  label: string;
-  variant: keyof typeof STATUS_TAG_VARIANT;
-}) {
-  return (
-    <Flex align="center" gap="md" wrap="nowrap">
-      <Tag variant={STATUS_TAG_VARIANT[variant]}>{label}</Tag>
-      {children}
-    </Flex>
-  );
-}
-
-export function WorkflowRunTimer({report}: {report: WorkflowReport}) {
-  const elapsed = report.queued
-    ? report.elapsedSeconds
-    : (report.activeSeconds ?? report.elapsedSeconds);
-  const ticking =
-    report.queued ||
-    (typeof report.activeSeconds === 'number'
-      ? report.clockRunning === true
-      : report.active);
-  return typeof elapsed === 'number' ? (
-    <LiveDuration
-      key={`${report.runId}:${elapsed}:${ticking}`}
-      seconds={elapsed}
-      active={ticking}
-      label={t('Investigation elapsed time')}
-    />
-  ) : null;
-}
-
-function LiveDuration({
-  seconds,
-  active,
-  label = t('Investigation active time'),
-}: {
-  active: boolean;
-  seconds: number;
-  label?: string;
-}) {
-  const [localSeconds, setLocalSeconds] = useState(0);
   useEffect(() => {
-    if (!active) {
+    if (tickingFromSeconds === null) {
       return;
     }
     // Measure only time since this authoritative snapshot; never use the client's wall clock.
     const receivedAt = performance.now();
-    const timer = window.setInterval(
-      () => setLocalSeconds((performance.now() - receivedAt) / 1000),
-      100
-    );
-    return () => window.clearInterval(timer);
-  }, [active]);
+    let timer: number;
+    const scheduleTick = () => {
+      const totalMs = tickingFromSeconds * 1000 + performance.now() - receivedAt;
+      // formatElapsedDuration shows tenths under a minute and whole seconds after,
+      // so wake only when the shown text can change.
+      const stepMs = totalMs < 60_000 ? 100 : 1000;
+      timer = window.setTimeout(
+        () => {
+          setLocal(prev =>
+            prev.key === snapshotKey
+              ? {key: snapshotKey, seconds: (performance.now() - receivedAt) / 1000}
+              : prev
+          );
+          scheduleTick();
+        },
+        stepMs - (Math.floor(totalMs) % stepMs)
+      );
+    };
+    scheduleTick();
+    return () => window.clearTimeout(timer);
+  }, [snapshotKey, tickingFromSeconds]);
 
-  return (
-    <Text
-      size="sm"
-      variant="muted"
-      tabular
-      monospace
-      bold={false}
-      density="fixed"
-      wrap="nowrap"
-      role="timer"
-      aria-label={label}
-    >
-      {formatElapsedDuration((seconds + localSeconds) * 1000)}
-    </Text>
-  );
+  return local.key === snapshotKey ? local.seconds : 0;
 }
