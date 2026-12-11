@@ -69,7 +69,7 @@ describe('useAgentHandoff', () => {
     expect(mint).toHaveBeenCalledTimes(2);
   });
 
-  it('reuses a copied code until the page is hidden', async () => {
+  it('reuses a copied code until the window regains focus', async () => {
     let mintCount = 0;
     const mint = MockApiClient.addMockResponse({
       url,
@@ -83,7 +83,6 @@ describe('useAgentHandoff', () => {
         };
       },
     });
-    const hidden = jest.spyOn(document, 'hidden', 'get').mockReturnValue(false);
     const {result} = renderHookWithProviders(
       () => useAgentHandoff(AgentHandoffFlow.ONBOARDING, context),
       {organization}
@@ -97,13 +96,8 @@ describe('useAgentHandoff', () => {
     });
     expect(mint).toHaveBeenCalledTimes(1);
 
-    hidden.mockReturnValue(true);
     act(() => {
-      document.dispatchEvent(new Event('visibilitychange'));
-    });
-    hidden.mockReturnValue(false);
-    act(() => {
-      document.dispatchEvent(new Event('visibilitychange'));
+      window.dispatchEvent(new FocusEvent('focus'));
     });
 
     await act(async () => {
@@ -121,14 +115,13 @@ describe('useAgentHandoff', () => {
     expect(copied[2]).toContain('`sntryh_code2`');
   });
 
-  it('keeps a code that never reached the clipboard when the page is hidden', async () => {
+  it('keeps a code that never reached the clipboard when the window regains focus', async () => {
     const mint = MockApiClient.addMockResponse({
       url,
       method: 'POST',
       body: {code, handoffId, expiresAt: new Date(Date.now() + 300_000).toISOString()},
     });
     write.mockRejectedValueOnce(new Error('Clipboard unavailable'));
-    const hidden = jest.spyOn(document, 'hidden', 'get').mockReturnValue(false);
     const {result} = renderHookWithProviders(
       () => useAgentHandoff(AgentHandoffFlow.ONBOARDING, context),
       {organization}
@@ -137,11 +130,40 @@ describe('useAgentHandoff', () => {
     await act(async () => {
       await expect(result.current.copyPrompt()).rejects.toThrow('Unable to copy');
     });
-    hidden.mockReturnValue(true);
     act(() => {
-      document.dispatchEvent(new Event('visibilitychange'));
+      window.dispatchEvent(new FocusEvent('focus'));
     });
-    hidden.mockReturnValue(false);
+
+    await act(async () => {
+      await expect(result.current.copyPrompt()).resolves.toBe(handoffId);
+    });
+    expect(mint).toHaveBeenCalledTimes(1);
+  });
+
+  it('reuses a code that reached the clipboard after the window regained focus', async () => {
+    const {promise, resolve} = Promise.withResolvers<void>();
+    const mint = MockApiClient.addMockResponse({
+      url,
+      method: 'POST',
+      body: {code, handoffId, expiresAt: new Date(Date.now() + 300_000).toISOString()},
+      asyncDelay: promise,
+    });
+    const {result} = renderHookWithProviders(
+      () => useAgentHandoff(AgentHandoffFlow.ONBOARDING, context),
+      {organization}
+    );
+
+    let firstCopy!: Promise<string>;
+    act(() => {
+      firstCopy = result.current.copyPrompt();
+    });
+    act(() => {
+      window.dispatchEvent(new FocusEvent('focus'));
+    });
+    await act(async () => {
+      resolve();
+      await firstCopy;
+    });
 
     await act(async () => {
       await expect(result.current.copyPrompt()).resolves.toBe(handoffId);
