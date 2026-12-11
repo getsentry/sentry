@@ -140,8 +140,10 @@ export function AnalyticsXRayOverlay() {
   }, []);
 
   const knownEvents = getKnownAnalyticsEvents();
+  // Markers are in document order, so the last one that contains the pointer
+  // is the innermost: a nested control wins over the control that wraps it.
   const hoveredMarker = hovered
-    ? markers.find(marker => marker.el.contains(hovered))
+    ? markers.findLast(marker => marker.el.contains(hovered))
     : undefined;
   const flashes = groupFlashes(
     events.filter(

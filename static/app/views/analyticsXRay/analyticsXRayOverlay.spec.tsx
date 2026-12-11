@@ -25,9 +25,22 @@ function rect(): DOMRect {
 
 function trackSomething(_key: string) {}
 
+function TrackedButton({
+  children,
+}: {
+  analyticsEventKey: string;
+  analyticsEventName: string;
+  children: React.ReactNode;
+}) {
+  return <button type="button">{children}</button>;
+}
+
 describe('AnalyticsXRayOverlay', () => {
   beforeAll(() => {
-    registerAnalyticsEventMap({'test_area.saved': 'Test Area: Saved'});
+    registerAnalyticsEventMap({
+      'test_area.saved': 'Test Area: Saved',
+      'test_area.row_opened': 'Test Area: Row Opened',
+    });
   });
 
   beforeEach(() => {
@@ -64,6 +77,50 @@ describe('AnalyticsXRayOverlay', () => {
     expect(
       await screen.findByText('on click: test_area.saved ("Test Area: Saved")')
     ).toBeInTheDocument();
+  });
+
+  it('treats analyticsEventName as the name of the key, not a second event', async () => {
+    render(
+      <div>
+        <TrackedButton
+          analyticsEventKey="test_area.saved"
+          analyticsEventName="Test Area: Saved"
+        >
+          Save
+        </TrackedButton>
+        <AnalyticsXRayOverlay />
+      </div>
+    );
+
+    await userEvent.hover(screen.getByRole('button', {name: 'Save'}));
+
+    expect(
+      await screen.findByText('on click: test_area.saved ("Test Area: Saved")')
+    ).toBeInTheDocument();
+  });
+
+  it('labels the innermost control when tracked controls are nested', async () => {
+    render(
+      <div>
+        <div
+          role="button"
+          aria-label="Open row"
+          onClick={() => trackSomething('test_area.row_opened')}
+        >
+          <button type="button" onClick={() => trackSomething('test_area.saved')}>
+            Save
+          </button>
+        </div>
+        <AnalyticsXRayOverlay />
+      </div>
+    );
+
+    await userEvent.hover(screen.getByRole('button', {name: 'Save'}));
+
+    expect(
+      await screen.findByText('on click: test_area.saved ("Test Area: Saved")')
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/test_area\.row_opened/)).not.toBeInTheDocument();
   });
 
   it('outlines each mounted AnalyticsArea with its full name', async () => {

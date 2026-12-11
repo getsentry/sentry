@@ -77,10 +77,9 @@ function collectKeys(value: unknown, known: Set<string>, into: Set<string>, dept
       if (prop === 'children') {
         continue;
       }
-      if (
-        (prop === 'analyticsEventKey' || prop === 'analyticsEventName') &&
-        typeof propValue === 'string'
-      ) {
+      // `analyticsEventName` is the Amplitude name sent alongside the key, not
+      // a second event.
+      if (prop === 'analyticsEventKey' && typeof propValue === 'string') {
         into.add(propValue);
         continue;
       }
