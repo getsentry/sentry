@@ -1152,8 +1152,8 @@ export function GlobalCommandPaletteActions() {
           <CMDKAction
             display={{
               label: analyticsXRayEnabled
-                ? t('Hide Analytics Areas')
-                : t('Show Analytics Areas'),
+                ? t('Disable Analytics XRay Mode')
+                : t('Enable Analytics XRay Mode'),
               icon: <IconGraph type="area" />,
             }}
             keywords={[
