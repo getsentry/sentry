@@ -12,13 +12,15 @@ import {
   useModalOverlay,
   type ModalOverlayAria,
 } from '@react-aria/overlays';
-import {focusWithoutScrolling, useViewportSize} from '@react-aria/utils';
+import {useViewportSize} from '@react-aria/utils';
 import {useOverlayTriggerState, type OverlayTriggerState} from '@react-stately/overlays';
 import {AnimatePresence, motion, useDragControls, useIsPresent} from 'framer-motion';
 
 import {Backdrop} from '@sentry/scraps/backdrop';
 import {Container, Flex, Stack, type StackProps} from '@sentry/scraps/layout';
 import {TooltipContext} from '@sentry/scraps/tooltip';
+
+import {useOverlayInitialFocus} from '../useOverlayInitialFocus';
 
 export type BottomSheetProps = {
   children: ReactNode;
@@ -55,17 +57,6 @@ export function BottomSheetPanel({children, ...props}: StackProps) {
       </Container>
     </Stack>
   );
-}
-
-// Focus the dialog, not its first input, so phones don't open the keyboard.
-// Call it from an effect: Overlay's FocusScope registers in a layout effect,
-// and a parent FocusScope, like a blocking drawer's, pulls focus back until
-// then. Don't use focusSafely: it defers keyboard (virtual) clicks until after
-// useModalOverlay makes the page inert, which drops focus to the body.
-function focusSheet(sheet: HTMLDivElement | null) {
-  if (sheet && !sheet.contains(sheet.ownerDocument.activeElement)) {
-    focusWithoutScrolling(sheet);
-  }
 }
 
 const MotionSheet = motion.create(
@@ -158,8 +149,10 @@ function SheetContent({children, state, ...label}: SheetContentProps) {
     ref
   );
 
+  // Focus the sheet itself to keep the phone keyboard closed.
+  useOverlayInitialFocus(ref, {target: 'container'});
+
   useEffect(() => {
-    focusSheet(ref.current);
     setSheet(ref.current);
   }, []);
 
