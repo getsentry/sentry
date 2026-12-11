@@ -276,10 +276,8 @@ class OrganizationDeriveCodeMappingsTest(APITestCase):
         assert response.data == {"text": "Could not find project"}
 
     @patch(
-        "sentry.integrations.github.integration.GitHubIntegration.get_repositories",
-        return_value=[
-            {"name": "codemap", "identifier": "getsentry/codemap", "external_id": "99999"}
-        ],
+        "sentry.integrations.github.integration.GitHubIntegration.get_repository_info",
+        return_value={"name": "codemap", "identifier": "getsentry/codemap", "external_id": "99999"},
     )
     def test_non_project_member_permissions(self, mock_get_repos: MagicMock) -> None:
         config_data = {
@@ -302,10 +300,8 @@ class OrganizationDeriveCodeMappingsTest(APITestCase):
         assert response.status_code == status.HTTP_201_CREATED
 
     @patch(
-        "sentry.integrations.github.integration.GitHubIntegration.get_repositories",
-        return_value=[
-            {"name": "codemap", "identifier": "getsentry/codemap", "external_id": "99999"}
-        ],
+        "sentry.integrations.github.integration.GitHubIntegration.get_repository_info",
+        return_value={"name": "codemap", "identifier": "getsentry/codemap", "external_id": "99999"},
     )
     def test_post_simple(self, mock_get_repos: MagicMock) -> None:
         config_data = {

@@ -185,12 +185,23 @@ class RepositoryIntegration(
                 return repo_info
         return None
 
+    def get_repository_info(self, repo_name: str) -> RepositoryInfo | None:
+        """
+        Look up a single repository by its exact name or identifier, or None if
+        the provider has no such repository.
+
+        The default searches with get_repositories() and picks the exact match.
+        Providers that can fetch one repository directly should override this:
+        search is fuzzy, often rate limited, and lists far more than one repo.
+        """
+        repositories = self.get_repositories(query=repo_name)
+        return self.find_repo_info(repositories, repo_name)
+
     def get_repository_default_branch(self, repo: Repository) -> str | None:
         """
         Resolve a repository's default branch using integration repository metadata.
         """
-        repositories = self.get_repositories(query=repo.name)
-        repo_info = self.find_repo_info(repositories, repo.name)
+        repo_info = self.get_repository_info(repo.name)
         return repo_info.get("default_branch") if repo_info else None
 
     def is_broken_integration_error(self, exc: Exception) -> HaltReason | None:
