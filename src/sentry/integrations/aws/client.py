@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import logging
 import re
-import threading
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -231,21 +230,18 @@ def _new_sts_client(region: str, **credentials: str) -> Any:
 # STS credentials are reusable until they expire, so each process keeps them per
 # (region, principal) instead of exchanging a Google ID token on every operation.
 AWS_WORKLOAD_CREDENTIALS_REFRESH_MARGIN_SECONDS = 120
-AWS_WORKLOAD_REJECTED_CODES = frozenset({"ExpiredToken", "InvalidClientTokenId"})
+_WORKLOAD_REJECTED_CODES = frozenset({"ExpiredToken", "InvalidClientTokenId"})
 _workload_credentials_cache: dict[tuple[str, str], tuple[float, dict[str, str]]] = {}
-_workload_credentials_lock = threading.Lock()
 
 
 def _workload_credentials(region: str, principal_arn: str) -> dict[str, str]:
     key = (region, principal_arn)
-    with _workload_credentials_lock:
-        cached = _workload_credentials_cache.get(key)
-        if cached and cached[0] - time.time() > AWS_WORKLOAD_CREDENTIALS_REFRESH_MARGIN_SECONDS:
-            return dict(cached[1])
+    cached = _workload_credentials_cache.get(key)
+    if cached and cached[0] - time.time() > AWS_WORKLOAD_CREDENTIALS_REFRESH_MARGIN_SECONDS:
+        return cached[1]
     expires_at, credentials = _fetch_workload_credentials(region, principal_arn)
-    with _workload_credentials_lock:
-        _workload_credentials_cache[key] = (expires_at, credentials)
-    return dict(credentials)
+    _workload_credentials_cache[key] = (expires_at, credentials)
+    return credentials
 
 
 def _fetch_workload_credentials(region: str, principal_arn: str) -> tuple[float, dict[str, str]]:
@@ -288,9 +284,8 @@ def _sts_client(region: str, principal_arn: str) -> Iterator[Any]:
     except ClientError as error:
         # Cached credentials AWS no longer accepts would otherwise fail every operation
         # until they expire.
-        if error.response.get("Error", {}).get("Code") in AWS_WORKLOAD_REJECTED_CODES:
-            with _workload_credentials_lock:
-                _workload_credentials_cache.pop((region, principal_arn), None)
+        if error.response.get("Error", {}).get("Code") in _WORKLOAD_REJECTED_CODES:
+            _workload_credentials_cache.pop((region, principal_arn), None)
         raise
     finally:
         client.close()

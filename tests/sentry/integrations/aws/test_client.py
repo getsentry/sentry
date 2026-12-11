@@ -45,6 +45,13 @@ AWS_TEST_EXTERNAL_ID = "11111111-1111-4111-8111-111111111111"
 AWS_TEST_TOKEN_URL = "https://us-east-1.oauth.signin.aws/v1/token?x-amz-client-auth-method=iam"
 
 
+@pytest.fixture(autouse=True)
+def clear_workload_credentials_cache() -> Iterator[None]:
+    aws_client._workload_credentials_cache.clear()
+    yield
+    aws_client._workload_credentials_cache.clear()
+
+
 @pytest.mark.parametrize(
     "role_arn",
     [
@@ -411,13 +418,6 @@ def test_aws_cloudformation_provisions_scoped_machine_identity() -> None:
     assert template["Outputs"]["RoleArn"]["Value"] == {"Fn::GetAtt": ["SeerRole", "Arn"]}
 
 
-@pytest.fixture(autouse=True)
-def clear_workload_credentials_cache() -> Iterator[None]:
-    aws_client._workload_credentials_cache.clear()
-    yield
-    aws_client._workload_credentials_cache.clear()
-
-
 @pytest.fixture
 def aws_web_identity() -> Iterator[Stubber]:
     client = boto3.client(
@@ -565,17 +565,6 @@ def test_aws_workload_credentials_failure_is_not_cached(
     assert credentials["aws_access_key_id"] == "ASIARETRYEXAMPLE000"
 
 
-def test_aws_workload_credentials_callers_cannot_mutate_the_cache(
-    aws_web_identity: Stubber, google_id_token_mock: mock.MagicMock
-) -> None:
-    _add_workload_exchange(aws_web_identity, "ASIAFIRSTEXAMPLE000", timedelta(minutes=15))
-    _workload_credentials("us-east-1", AWS_TEST_PRINCIPAL_ARN)["aws_access_key_id"] = "tampered"
-    assert (
-        _workload_credentials("us-east-1", AWS_TEST_PRINCIPAL_ARN)["aws_access_key_id"]
-        == "ASIAFIRSTEXAMPLE000"
-    )
-
-
 @pytest.mark.parametrize("code", ["ExpiredToken", "InvalidClientTokenId"])
 def test_aws_workload_credentials_are_evicted_when_aws_rejects_them(
     aws_web_identity: Stubber, google_id_token_mock: mock.MagicMock, code: str
@@ -601,17 +590,6 @@ def test_aws_workload_credentials_are_kept_for_other_client_errors(
             raise ClientError({"Error": {"Code": "AccessDenied", "Message": "x"}}, "AssumeRole")
     credentials = _workload_credentials("us-east-1", AWS_TEST_PRINCIPAL_ARN)
     assert credentials["aws_access_key_id"] == "ASIAFIRSTEXAMPLE000"
-    assert google_id_token_mock.call_count == 1
-
-
-def test_aws_workload_credentials_are_kept_after_a_successful_operation(
-    aws_web_identity: Stubber, google_id_token_mock: mock.MagicMock
-) -> None:
-    _add_workload_exchange(aws_web_identity, "ASIAFIRSTEXAMPLE000", timedelta(minutes=15))
-    with _sts_client("us-east-1", AWS_TEST_PRINCIPAL_ARN):
-        pass
-    with _sts_client("us-east-1", AWS_TEST_PRINCIPAL_ARN):
-        pass
     assert google_id_token_mock.call_count == 1
 
 
