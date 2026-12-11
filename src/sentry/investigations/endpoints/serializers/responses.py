@@ -5,9 +5,7 @@ from sentry.notebooks.endpoints.serializers.notebook import (
     NotebookOrchestrationSerializerResponse,
 )
 
-# The orchestration projection's nested shapes mirror the contract serializers in
-# `sentry.investigations.contracts`, which validate every projection Seer sends.
-# Each is relaxed, so a projection may carry fields Seer added after these.
+# Stored old-engine projections may carry fields Seer added after these shapes.
 
 
 class InvestigationProjectionErrorResponse(TypedDict):
