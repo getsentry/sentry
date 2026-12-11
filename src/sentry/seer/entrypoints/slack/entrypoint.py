@@ -5,7 +5,7 @@ import logging
 from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Any, NotRequired, TypedDict
 
-import orjson
+import meteorjson as orjson
 
 from sentry.constants import ObjectStatus
 from sentry.integrations.services.integration.service import integration_service
@@ -423,15 +423,15 @@ class SlackAutofixEntrypoint(
             "cache_payload": cache_payload,
             "entrypoint_key": SeerEntrypointKey.SLACK.value,
         }
-        # Piecemeal assembly of frozen SeerAutofixUpdate dataclass
-        data_kwargs = {
-            "run_id": event_payload["run_id"],
-            "organization_id": cache_payload["organization_id"],
-            "project_id": cache_payload["project_id"],
-            "group_id": cache_payload["group_id"],
-            "group_link": cache_payload["group_link"],
-        }
-
+        earlier_stages = [
+            update
+            for stage in event_payload.get("earlier_stages", [])
+            if (
+                update := SlackAutofixEntrypoint._build_autofix_update(
+                    SentryAppEventType(stage["event_type"]), stage["event_payload"], cache_payload
+                )
+            )
+        ]
         match event_type:
             case SentryAppEventType.SEER_ERRORED | SentryAppEventType.SEER_STOPPED:
                 stopped = event_type == SentryAppEventType.SEER_STOPPED
@@ -460,7 +460,18 @@ class SlackAutofixEntrypoint(
                     threads=cache_payload["threads"],
                     integration_id=cache_payload["integration_id"],
                     organization_id=cache_payload["organization_id"],
-                    data=message,
+                    data=(
+                        earlier_stages[-1].copy(
+                            update={
+                                "earlier_stages": earlier_stages[:-1],
+                                "ending": message,
+                                "handoff_target": None,
+                                "hide_next_trigger": True,
+                            }
+                        )
+                        if earlier_stages
+                        else message
+                    ),
                 )
                 logger.info(
                     "seer.entrypoint.slack.autofix_stop_scheduled"
@@ -476,6 +487,50 @@ class SlackAutofixEntrypoint(
                     },
                 )
                 return
+
+        data = SlackAutofixEntrypoint._build_autofix_update(
+            event_type, event_payload, cache_payload
+        )
+        if data is None:
+            return
+        data = data.copy(update={"earlier_stages": earlier_stages})
+        schedule_all_thread_updates(
+            threads=cache_payload["threads"],
+            integration_id=cache_payload["integration_id"],
+            organization_id=cache_payload["organization_id"],
+            data=data,
+        )
+        logger.info("seer.entrypoint.slack.autofix_update_scheduled", extra=logging_ctx)
+        metrics.incr(
+            "seer.entrypoint.slack.autofix_update_scheduled",
+            tags={
+                "event_type": str(event_type),
+                "current_point": str(data.current_point),
+                "thread_count": len(cache_payload["threads"]),
+            },
+        )
+
+    @staticmethod
+    def _build_autofix_update(
+        event_type: SentryAppEventType,
+        event_payload: dict[str, Any],
+        cache_payload: SlackAutofixCachePayload,
+    ) -> SeerAutofixUpdate | None:
+        logging_ctx = {
+            "event_type": event_type,
+            "cache_payload": cache_payload,
+            "entrypoint_key": SeerEntrypointKey.SLACK.value,
+        }
+        # Piecemeal assembly of frozen SeerAutofixUpdate dataclass
+        data_kwargs = {
+            "run_id": event_payload["run_id"],
+            "organization_id": cache_payload["organization_id"],
+            "project_id": cache_payload["project_id"],
+            "group_id": cache_payload["group_id"],
+            "group_link": cache_payload["group_link"],
+        }
+
+        match event_type:
             case SentryAppEventType.SEER_ROOT_CAUSE_COMPLETED:
                 root_cause = event_payload.get("root_cause", {})
 
@@ -569,7 +624,7 @@ class SlackAutofixEntrypoint(
             # mark PRs ready for review (after fixing CI in draft, or giving up on CI), and we plan
             # to post a separate "ready for a human to review" message in Slack at that point.
             case SentryAppEventType.SEER_PR_READY_FOR_REVIEW:
-                return
+                return None
             case SentryAppEventType.SEER_PR_CREATED:
                 pull_requests = [
                     pr_payload.get("pull_request", {})
@@ -589,24 +644,9 @@ class SlackAutofixEntrypoint(
             case _:
                 logging_ctx["event_type"] = event_type
                 logger.info("seer.entrypoint.slack.unsupported_event_type", extra=logging_ctx)
-                return
+                return None
 
-        data = SeerAutofixUpdate(**data_kwargs)
-        schedule_all_thread_updates(
-            threads=cache_payload["threads"],
-            integration_id=cache_payload["integration_id"],
-            organization_id=cache_payload["organization_id"],
-            data=data,
-        )
-        logger.info("seer.entrypoint.slack.autofix_update_scheduled", extra=logging_ctx)
-        metrics.incr(
-            "seer.entrypoint.slack.autofix_update_scheduled",
-            tags={
-                "event_type": str(event_type),
-                "current_point": str(data.current_point),
-                "thread_count": len(cache_payload["threads"]),
-            },
-        )
+        return SeerAutofixUpdate(**data_kwargs)
 
 
 class SlackAgentEntrypoint(

@@ -19,6 +19,7 @@ from sentry.integrations.source_code_management.metrics import (
     normalize_scm_provider_key,
 )
 from sentry.integrations.types import HaltReason, IntegrationProviderSlug
+from sentry.integrations.utils.halt_reason import halt_if_integration_error
 from sentry.integrations.utils.metrics import EventLifecycle
 from sentry.models.repository import Repository
 from sentry.shared_integrations.exceptions import (
@@ -32,6 +33,7 @@ from sentry.shared_integrations.exceptions import (
     ApiUnauthorized,
     IntegrationConfigurationError,
     IntegrationError,
+    ProxiedApiAuthorizationError,
     ProxiedApiHostError,
     UnsupportedResponseType,
 )
@@ -216,6 +218,8 @@ class RepositoryIntegration(
                 exc.url and urlparse(exc.url).path.startswith(PROXY_BASE_PATH)
             ):
                 return None
+            if isinstance(exc, ProxiedApiAuthorizationError):
+                return "authorization_failed"
             if self.is_rate_limited_error(exc):
                 return "rate_limited"
             if isinstance(exc, ApiUnauthorized):
@@ -257,11 +261,7 @@ class RepositoryIntegration(
 
     def _halt_if_broken_integration(self, lifecycle: EventLifecycle, exc: Exception) -> bool:
         """Halt the lifecycle if the error is one the integration's owner has to fix."""
-        halt_reason = self.is_broken_integration_error(exc)
-        if halt_reason is None:
-            return False
-        lifecycle.record_halt(exc, extra={"broken_integration_reason": halt_reason})
-        return True
+        return halt_if_integration_error(lifecycle, self, exc, not_found_halts=False)
 
     def record_event(self, event: SCMIntegrationInteractionType) -> SCMIntegrationInteractionEvent:
         return SCMIntegrationInteractionEvent(

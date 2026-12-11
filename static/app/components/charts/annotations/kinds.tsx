@@ -7,7 +7,12 @@ import type {SVGIconProps} from '@sentry/icons/svgIcon';
 
 import {t} from 'sentry/locale';
 
-import type {AnnotationCategory, AnnotationItem} from './types';
+import type {
+  AnnotationCategory,
+  AnnotationCount,
+  AnnotationItem,
+  AnnotationKind,
+} from './types';
 
 interface AnnotationCategoryConfig {
   icon: ComponentType<SVGIconProps>;
@@ -31,4 +36,19 @@ export function annotationCategoriesIn(
   return (Object.keys(ANNOTATION_CATEGORIES) as AnnotationCategory[]).filter(category =>
     categories.has(category)
   );
+}
+
+export function annotationKindOf(category: AnnotationCategory): AnnotationKind {
+  switch (category) {
+    case 'release':
+      return 'release';
+    case 'feature_flag_change':
+      return 'flag';
+    default:
+      return 'timeseriesAnnotation';
+  }
+}
+
+export function totalAnnotationCount(counts: readonly AnnotationCount[]): number {
+  return counts.reduce((total, {count}) => total + count, 0);
 }

@@ -10,6 +10,7 @@ import {ExportQueryType} from 'sentry/components/exports/useDataExport';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {t, tct} from 'sentry/locale';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {resolveHostname} from 'sentry/utils/api/resolveHostname';
 import {isAggregateField} from 'sentry/utils/discover/fields';
@@ -20,7 +21,6 @@ import {useParams} from 'sentry/utils/useParams';
 import {AuthLayoutContent as Layout} from 'sentry/views/auth/layout';
 import {Mode} from 'sentry/views/explore/contexts/pageParamsContext/mode';
 import {getLogsUrl} from 'sentry/views/explore/logs/utils';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 
 export enum DownloadStatus {
   EARLY = 'EARLY',
@@ -402,7 +402,7 @@ const Header = styled('header')`
   border-bottom: 1px solid ${p => p.theme.tokens.border.primary};
   padding: ${p => p.theme.space['2xl']} 40px 0;
   h3 {
-    font-size: 24px;
+    font-size: ${p => p.theme.font.size['2xl']};
     margin: 0 0 ${p => p.theme.space['2xl']} 0;
   }
 `;

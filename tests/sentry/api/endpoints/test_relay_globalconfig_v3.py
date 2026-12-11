@@ -3,7 +3,7 @@ from copy import deepcopy
 from typing import Any
 from unittest.mock import patch
 
-import orjson
+import meteorjson as orjson
 import pytest
 from django.test import override_settings
 from django.urls import reverse

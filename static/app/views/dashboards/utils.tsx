@@ -2,7 +2,6 @@ import type {Location} from 'history';
 import cloneDeep from 'lodash/cloneDeep';
 import isEqual from 'lodash/isEqual';
 import omit from 'lodash/omit';
-import trimStart from 'lodash/trimStart';
 import {parseAsJson} from 'nuqs';
 import {z} from 'zod';
 
@@ -80,7 +79,7 @@ export function eventViewFromWidget(
   const {orderby} = query;
   // Need to convert orderby to aggregate alias because eventView still uses aggregate alias format
   const aggregateAliasOrderBy = orderby
-    ? `${orderby.startsWith('-') ? '-' : ''}${getAggregateAlias(trimStart(orderby, '-'))}`
+    ? `${orderby.startsWith('-') ? '-' : ''}${getAggregateAlias(orderby.replace(/^-+/, ''))}`
     : orderby;
   return EventView.fromSavedQuery({
     id: undefined,

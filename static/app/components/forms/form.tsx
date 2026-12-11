@@ -281,8 +281,8 @@ const StyledFooter = styled('div')<{saveOnBlur?: boolean}>`
   margin-top: 25px;
   border-top: 1px solid ${p => p.theme.tokens.border.secondary};
   background: none;
-  padding: 16px 0 0;
-  margin-bottom: 16px;
+  padding: ${p => p.theme.space.xl} 0 0;
+  margin-bottom: ${p => p.theme.space.xl};
 
   ${p =>
     !p.saveOnBlur &&
@@ -298,8 +298,8 @@ const StyledFooter = styled('div')<{saveOnBlur?: boolean}>`
         margin-left: -30px;
         margin-right: -30px;
         margin-bottom: -30px;
-        margin-top: 16px;
-        padding-bottom: 16px;
+        margin-top: ${p.theme.space.xl};
+        padding-bottom: ${p.theme.space.xl};
       }
     `}
 `;

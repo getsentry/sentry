@@ -370,8 +370,8 @@ const TickButton = styled('button')`
     font-family: ${p => p.theme.font.family.mono};
     color: currentColor;
     font-variant-numeric: tabular-nums;
-    line-height: 1;
-    padding-bottom: 2px;
+    line-height: ${p => p.theme.font.lineHeight.compressed};
+    padding-bottom: ${p => p.theme.space['2xs']};
     opacity: 0;
     transition: opacity 100ms;
   }

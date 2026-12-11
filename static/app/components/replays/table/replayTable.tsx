@@ -8,12 +8,12 @@ import {Table} from '@sentry/scraps/table';
 
 import {InteractionStateLayer} from 'sentry/components/interactionStateLayer';
 import {t} from 'sentry/locale';
+import type {ReplayListRecord} from 'sentry/types/replay';
 import type {Sort} from 'sentry/utils/discover/fields';
 import {getPaginationProps} from 'sentry/utils/pagination';
+import {makeReplaysPathname} from 'sentry/utils/replays/pathnames';
 import {RequestError, ERROR_MAP} from 'sentry/utils/requestError/requestError';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {makeReplaysPathname} from 'sentry/views/explore/replays/pathnames';
-import type {ReplayListRecord} from 'sentry/views/explore/replays/types';
 
 import type {ReplayTableColumn} from './replayTableColumns';
 import {ReplayTableHeader} from './replayTableHeader';

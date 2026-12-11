@@ -14,7 +14,6 @@ import {isIntegrationActive} from 'sentry/components/onboarding/scm/useScmMessag
 import {t} from 'sentry/locale';
 import type {IntegrationProvider} from 'sentry/types/integrations';
 import {trackAnalytics} from 'sentry/utils/analytics';
-import {trackIntegrationAnalytics} from 'sentry/utils/integrationUtil';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 interface MsTeamsConnectionProps extends ModalRenderProps {
@@ -70,7 +69,7 @@ function MsTeamsConnection({
               onClick={() => {
                 window.open(externalInstall.url, '_blank', 'noopener,noreferrer');
                 if (!isWaiting) {
-                  trackIntegrationAnalytics('integrations.installation_start', {
+                  trackAnalytics('integrations.installation_start', {
                     integration: 'msteams',
                     integration_type: 'first_party',
                     is_scm: false,
