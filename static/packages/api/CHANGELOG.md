@@ -1,3 +1,21 @@
+## 3.34.0
+
+### New Features ✨
+
+- (attribute-context) Make brief optional by @lzhao-sentry in [#134579](https://github.com/getsentry/sentry/pull/134579)
+
+## 3.33.0
+
+### Bug Fixes 🐛
+
+- (attributes) Add 'is editable' check into context update/delete endpoint by @nikkikapadia in [#134571](https://github.com/getsentry/sentry/pull/134571)
+
+## 3.32.0
+
+### Internal Changes 🔧
+
+- Bump sentry-protos to 0.138.0 by @getsentry-bot with @sentry-release-bot and @sentry-junior in [#134564](https://github.com/getsentry/sentry/pull/134564)
+
 ## 3.31.0
 
 ### Documentation 📚

@@ -2,7 +2,6 @@ import type {Theme} from '@emotion/react';
 import {css} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconOpen} from '@sentry/icons/open';
-import forOwn from 'lodash/forOwn';
 
 import {ExternalLink} from '@sentry/scraps/link';
 
@@ -81,7 +80,7 @@ export function Mechanism({data: mechanism, meta: mechanismMeta}: Props) {
     pills.push(<Pill key="signal" name="signal" value={value} />);
   }
 
-  forOwn(data, (value, key) => {
+  for (const [key, value] of Object.entries(data)) {
     if (!value || typeof value !== 'object') {
       pills.push(
         <Pill key={`data:${key}`} name={key}>
@@ -93,7 +92,7 @@ export function Mechanism({data: mechanism, meta: mechanismMeta}: Props) {
         </Pill>
       );
     }
-  });
+  }
 
   return <StyledPills>{pills}</StyledPills>;
 }
