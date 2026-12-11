@@ -700,7 +700,7 @@ describe('GlobalCommandPaletteActions - Analytics Areas gating', () => {
     const input = await screen.findByRole('searchbox', {name: 'Search commands'});
     await userEvent.type(input, 'analytics area');
     await userEvent.click(
-      await screen.findByRole('option', {name: /Show Analytics Areas/})
+      await screen.findByRole('option', {name: /Enable Analytics XRay Mode/})
     );
 
     expect(localStorage.getItem('analytics-xray-mode-enabled')).toBe('1');
@@ -716,7 +716,7 @@ describe('GlobalCommandPaletteActions - Analytics Areas gating', () => {
     await userEvent.type(input, 'analytics area');
 
     expect(
-      screen.queryByRole('option', {name: /Analytics Areas/})
+      screen.queryByRole('option', {name: /Analytics XRay Mode/})
     ).not.toBeInTheDocument();
   });
 });
