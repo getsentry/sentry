@@ -35,6 +35,7 @@ async function openModal() {
 describe('RenameInvestigationModal', () => {
   beforeEach(() => {
     jest.spyOn(toast, 'success').mockImplementation();
+    jest.spyOn(toast, 'error').mockImplementation();
   });
 
   afterEach(() => {
@@ -136,7 +137,7 @@ describe('RenameInvestigationModal', () => {
     expect(renameRequest).not.toHaveBeenCalled();
   });
 
-  it('keeps the modal open with an error when the rename fails', async () => {
+  it('shows a toast and keeps the modal open when the rename fails', async () => {
     MockApiClient.addMockResponse({
       url: detailUrl,
       method: 'PUT',
@@ -152,15 +153,16 @@ describe('RenameInvestigationModal', () => {
     await userEvent.type(input, 'Renamed investigation');
     await userEvent.click(within(dialog).getByRole('button', {name: 'Save'}));
 
-    expect(
-      await screen.findByText('Unable to rename investigation.')
-    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith('Unable to rename investigation.')
+    );
+    expect(screen.queryByText('Unable to rename investigation.')).not.toBeInTheDocument();
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     expect(input).toHaveValue('Renamed investigation');
     expect(toast.success).not.toHaveBeenCalled();
   });
 
-  it('explains a stale version and keeps the modal open', async () => {
+  it('explains a stale version in a toast and keeps the modal open', async () => {
     MockApiClient.addMockResponse({
       url: detailUrl,
       method: 'PUT',
@@ -176,11 +178,11 @@ describe('RenameInvestigationModal', () => {
     await userEvent.type(input, 'Renamed investigation');
     await userEvent.click(within(dialog).getByRole('button', {name: 'Save'}));
 
-    expect(
-      await screen.findByText(
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
         'This investigation changed since you opened it. Refresh and try again.'
       )
-    ).toBeInTheDocument();
+    );
     expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 

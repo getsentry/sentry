@@ -1,7 +1,7 @@
 import {z} from 'zod';
 
 import {Button} from '@sentry/scraps/button';
-import {defaultFormOptions, setFieldErrors, useScrapsForm} from '@sentry/scraps/form';
+import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
 import {Flex} from '@sentry/scraps/layout';
 import {useModal} from '@sentry/scraps/modal';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
@@ -74,7 +74,7 @@ function RenameInvestigationModal({
     ...defaultFormOptions,
     defaultValues: {title: currentTitle},
     validators: {onDynamic: schema},
-    onSubmit: async ({value, formApi}) => {
+    onSubmit: async ({value}) => {
       const {title} = schema.parse(value);
       if (title === currentTitle) {
         closeModal();
@@ -87,7 +87,7 @@ function RenameInvestigationModal({
           closeModal();
         },
         error => {
-          setFieldErrors(formApi, {title: {message: getRenameErrorMessage(error)}});
+          toast.error(getRenameErrorMessage(error));
         }
       );
     },
