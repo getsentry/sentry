@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, cast
 from uuid import uuid4
 
 from django.db import connection
@@ -20,6 +20,7 @@ from sentry.notebooks.endpoints.serializers import (
     NotebookDetailsSerializerResponse,
     NotebookSerializer,
 )
+from sentry.notebooks.endpoints.serializers.notebook import NotebookUserTriggerResponse
 from sentry.notebooks.models import (
     Notebook,
     NotebookActionRequest,
@@ -28,7 +29,9 @@ from sentry.notebooks.models import (
     NotebookStatus,
 )
 from sentry.notebooks.services.action_kinds import ACTION_KINDS
+from sentry.seer.models.workflow import SeerWorkflowStrategy
 from sentry.testutils.cases import TestCase
+from sentry.testutils.factories import Factories
 from sentry.testutils.helpers.features import with_feature
 from tests.sentry.investigations.test_contracts import RecordingKind, fake_action, fake_action_kind
 
@@ -43,6 +46,11 @@ class NotebookSerializerTest(TestCase):
     def test_serializes_the_list_representation(self) -> None:
         result = serialize(self.notebook, self.user, NotebookSerializer())
 
+        assert result["trigger"] is not None
+        assert result["trigger"]["type"] == "user"
+        user_trigger = cast(NotebookUserTriggerResponse, result["trigger"])
+        assert user_trigger["user"]["id"] == str(self.user.id)
+        assert user_trigger["user"]["email"] == self.user.email
         assert result == {
             "id": str(self.notebook.id),
             "title": "Latency spike",
@@ -58,6 +66,7 @@ class NotebookSerializerTest(TestCase):
             "blockCount": 0,
             "isFavorited": False,
             "orchestration": None,
+            "trigger": user_trigger,
         }
 
     def test_serializes_account_and_missing_creators(self) -> None:
@@ -70,7 +79,62 @@ class NotebookSerializerTest(TestCase):
         assert result["creator"] == {"type": "service_account", "id": str(account.id)}
 
         self.notebook.update(created_by_service_account_id=None)
-        assert serialize(self.notebook, self.user, NotebookSerializer())["creator"] is None
+        result = serialize(self.notebook, self.user, NotebookSerializer())
+        assert result["creator"] is None
+        assert result["trigger"] is None
+
+    def test_attributes_the_automation_run_that_started_it(self) -> None:
+        account = self.create_service_account(organization=self.organization)
+        self.notebook.update(created_by_id=None, created_by_service_account_id=account.id)
+        config = Factories.create_seer_workflow_config(
+            self.organization, strategy=SeerWorkflowStrategy.BREACHED_METRIC_INVESTIGATION
+        )
+        assert config.backing_workflow is not None
+        config.backing_workflow.update(name="Checkout latency")
+        first_run = Factories.create_seer_workflow_run(self.organization, workflow_config=config)
+        later_run = Factories.create_seer_workflow_run(self.organization, workflow_config=config)
+        for run in (first_run, later_run):
+            Factories.create_seer_workflow_output_link(
+                Factories.create_seer_workflow_run_execution(run), notebook=self.notebook
+            )
+
+        result = serialize(self.notebook, self.user, NotebookSerializer())
+
+        assert result["trigger"] == {
+            "type": "automation",
+            "automation": {
+                "id": str(config.id),
+                "name": "Checkout latency",
+                "strategy": SeerWorkflowStrategy.BREACHED_METRIC_INVESTIGATION,
+            },
+            "runId": str(first_run.id),
+        }
+
+    def test_keeps_the_user_who_started_it_when_an_automation_reuses_it(self) -> None:
+        self.link_to_automation_run(self.notebook)
+
+        result = serialize(self.notebook, self.user, NotebookSerializer())
+
+        assert result["trigger"] is not None
+        assert result["trigger"]["type"] == "user"
+
+    def test_ignores_runs_from_other_organizations_and_without_a_config(self) -> None:
+        self.notebook.update(created_by_id=None)
+        other_organization = self.create_organization()
+        other_config = Factories.create_seer_workflow_config(
+            other_organization, strategy=SeerWorkflowStrategy.BREACHED_METRIC_INVESTIGATION
+        )
+        for run in (
+            Factories.create_seer_workflow_run(other_organization, workflow_config=other_config),
+            Factories.create_seer_workflow_run(self.organization),
+        ):
+            Factories.create_seer_workflow_output_link(
+                Factories.create_seer_workflow_run_execution(run), notebook=self.notebook
+            )
+
+        result = serialize(self.notebook, self.user, NotebookSerializer())
+
+        assert result["trigger"] is None
 
     def test_serializes_compact_orchestration_state_without_a_mode(self) -> None:
         heartbeat = timezone.now()
@@ -131,6 +195,7 @@ class NotebookSerializerTest(TestCase):
             self.create_notebook_block(notebook=notebook, position=0)
             self.create_notebook_favorite(notebook=notebook, user=self.user)
             self.create_investigation_orchestration_run(investigation=notebook)
+            self.link_to_automation_run(notebook)
 
         first_batch = list(Notebook.objects.filter(organization=self.organization))
         serialize(
@@ -150,6 +215,7 @@ class NotebookSerializerTest(TestCase):
             self.create_notebook_block(notebook=notebook, position=0)
             self.create_notebook_favorite(notebook=notebook, user=self.user)
             self.create_investigation_orchestration_run(investigation=notebook)
+            self.link_to_automation_run(notebook)
 
         second_batch = list(Notebook.objects.filter(organization=self.organization))
         with CaptureQueriesContext(connection) as second_queries:
@@ -166,6 +232,18 @@ class NotebookSerializerTest(TestCase):
         assert counts == [0] + [1] * (len(second_batch) - 1)
         assert (
             sum(result["orchestration"] is not None for result in results) == len(second_batch) - 1
+        )
+        assert sorted(result["trigger"]["type"] for result in results) == ["automation"] * (
+            len(second_batch) - 1
+        ) + ["user"]
+
+    def link_to_automation_run(self, notebook: Notebook) -> None:
+        config = Factories.create_seer_workflow_config(
+            self.organization, strategy=SeerWorkflowStrategy.BREACHED_METRIC_INVESTIGATION
+        )
+        run = Factories.create_seer_workflow_run(self.organization, workflow_config=config)
+        Factories.create_seer_workflow_output_link(
+            Factories.create_seer_workflow_run_execution(run), notebook=notebook
         )
 
 
