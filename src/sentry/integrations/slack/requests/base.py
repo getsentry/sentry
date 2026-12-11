@@ -87,6 +87,11 @@ class SlackRequest:
         return isinstance(path, str) and "/extensions/slack-staging/" in path
 
     @property
+    def is_staging(self) -> bool:
+        """Whether this came from the staging Slack app."""
+        return self._is_staging_request()
+
+    @property
     def _provider_slug(self) -> str:
         return (
             IntegrationProviderSlug.SLACK_STAGING.value

@@ -20,6 +20,9 @@ SLASH_COMMANDS = {
     "unlink team <organization_slug>": "Unlink this channel from your Sentry team.",
     "set org <organization_slug>": "Set your default Sentry organization for this Slack Workspace.",
     "unset org": "Clear your default Sentry organization for this Slack Workspace.",
+}
+# Listed only by the staging app until the command ships.
+STAGING_SLASH_COMMANDS = {
     "model <model> [effort]": "Choose the model new Seer Agent threads you start run on. Leave out the model to see the list.",
 }
 HELP_COMMANDS = {
@@ -44,14 +47,21 @@ def list_commands(commands: Mapping[str, str]) -> str:
 
 
 COMMANDS_MESSAGE = list_commands(SLASH_COMMANDS)
+STAGING_COMMANDS_MESSAGE = list_commands({**SLASH_COMMANDS, **STAGING_SLASH_COMMANDS})
 HELP_COMMANDS_MESSAGE = list_commands(HELP_COMMANDS)
 
 
 class SlackHelpMessageBuilder(BlockSlackMessageBuilder):
-    def __init__(self, command: str | None = None, integration_id: int | None = None) -> None:
+    def __init__(
+        self,
+        command: str | None = None,
+        integration_id: int | None = None,
+        is_staging: bool = False,
+    ) -> None:
         super().__init__()
         self.command = command
         self.integration_id = integration_id
+        self.is_staging = is_staging
 
     def get_header_blocks(self) -> Sequence[SlackBlock]:
         blocks = []
@@ -68,7 +78,9 @@ class SlackHelpMessageBuilder(BlockSlackMessageBuilder):
         return self._build_blocks(
             *self.get_header_blocks(),
             self.get_markdown_block(COMMANDS_HEADER),
-            self.get_markdown_block(COMMANDS_MESSAGE),
+            self.get_markdown_block(
+                STAGING_COMMANDS_MESSAGE if self.is_staging else COMMANDS_MESSAGE
+            ),
             self.get_markdown_block(HELP_COMMANDS_HEADER),
             self.get_markdown_block(HELP_COMMANDS_MESSAGE),
             self.get_markdown_block(CONTACT_HEADER),
