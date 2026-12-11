@@ -38,13 +38,6 @@ class BitbucketRequestParserTest(TestCase):
             reverse("sentry-extensions-bitbucket-descriptor"),
             reverse("sentry-extensions-bitbucket-installed"),
             reverse("sentry-extensions-bitbucket-uninstalled"),
-            reverse(
-                "sentry-extensions-bitbucket-search",
-                kwargs={
-                    "organization_id_or_slug": self.organization.slug,
-                    "integration_id": self.integration.id,
-                },
-            ),
         ]
         for route in control_routes:
             request = self.factory.post(route)

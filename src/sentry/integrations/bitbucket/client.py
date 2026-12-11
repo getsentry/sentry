@@ -34,10 +34,6 @@ class BitbucketAPIPath:
     username - username or UUID
     """
 
-    issue = "/2.0/repositories/{repo}/issues/{issue_id}"
-    issues = "/2.0/repositories/{repo}/issues"
-    issue_comments = "/2.0/repositories/{repo}/issues/{issue_id}/comments"
-
     repository = "/2.0/repositories/{repo}"
     repositories = "/2.0/repositories/{username}"
     workspace_hooks = "/2.0/workspaces/{workspace}/hooks"
@@ -94,36 +90,8 @@ class BitbucketApiClient(ApiClient, RepositoryClient):
         prepared_request.headers["Authorization"] = f"JWT {encoded_jwt}"
         return prepared_request
 
-    def get_issue(self, repo: str, issue_id: str) -> MappingApiResponse:
-        response: MappingApiResponse = self.get_mapping(
-            BitbucketAPIPath.issue.format(repo=repo, issue_id=issue_id)
-        )
-        return response
-
     def get_workspace_hooks(self, workspace: str) -> MappingApiResponse:
         return self.get_mapping(BitbucketAPIPath.workspace_hooks.format(workspace=workspace))
-
-    def create_issue(self, repo: str, data: Mapping[str, object]) -> MappingApiResponse:
-        response: MappingApiResponse = self.post_mapping(
-            path=BitbucketAPIPath.issues.format(repo=repo), data=data
-        )
-        return response
-
-    def search_issues(self, repo: str, query: str) -> dict[str, Any]:
-        # Query filters can be found here:
-        # https://developer.atlassian.com/bitbucket/api/2/reference/meta/filtering#supp-endpoints
-        return self.get_mapping(path=BitbucketAPIPath.issues.format(repo=repo), params={"q": query})
-
-    def create_comment(
-        self, repo: str, issue_id: str, data: Mapping[str, object]
-    ) -> MappingApiResponse:
-        # Call the method as below:
-        # client.create_comment('repo', '1', {"content": {"raw": "Whatever you're commenting."}})
-        # https://developer.atlassian.com/bitbucket/api/2/reference/resource/repositories/%7Busername%7D/%7Brepo_slug%7D/issues/%7Bissue_id%7D/comments#post
-        response: MappingApiResponse = self.post_mapping(
-            path=BitbucketAPIPath.issue_comments.format(repo=repo, issue_id=issue_id), data=data
-        )
-        return response
 
     def get_repo(self, repo: str) -> MappingApiResponse:
         response: MappingApiResponse = self.get_mapping(

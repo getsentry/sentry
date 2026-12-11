@@ -41,7 +41,6 @@ from sentry.shared_integrations.exceptions import ApiError, ApiPaginationTruncat
 from sentry.utils.http import absolute_uri
 
 from .client import BitbucketApiClient
-from .issues import BitbucketIssuesSpec
 from .repository import BitbucketRepositoryProvider
 from .utils import parse_bitbucket_src_url
 
@@ -101,7 +100,7 @@ class BitbucketSearchResponse(TypedDict, total=False):
     values: list[BitbucketRepoPayload]
 
 
-class BitbucketIntegration(RepositoryIntegration[BitbucketApiClient], BitbucketIssuesSpec):
+class BitbucketIntegration(RepositoryIntegration[BitbucketApiClient]):
     codeowners_locations = [".bitbucket/CODEOWNERS"]
 
     @property
