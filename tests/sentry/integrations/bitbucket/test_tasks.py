@@ -3,19 +3,24 @@ from __future__ import annotations
 from unittest.mock import patch
 
 import orjson
+import pytest
 import responses
 from cryptography.fernet import Fernet
 from django.core.cache import cache
+from responses import matchers
 
 from sentry.constants import ObjectStatus
 from sentry.integrations.atlassian_forge.installation import (
     FORGE_SYSTEM_TOKEN_MIN_TTL,
     uninstalled_cache_key,
 )
-from sentry.integrations.bitbucket.tasks import sync_forge_installation
+from sentry.integrations.bitbucket.tasks import store_forge_push_commits, sync_forge_installation
 from sentry.integrations.models.integration import Integration
+from sentry.models.commit import Commit
+from sentry.models.commitauthor import CommitAuthor
+from sentry.shared_integrations.exceptions import ApiError, ApiUnauthorized
 from sentry.testutils.cases import TestCase
-from sentry.testutils.silo import control_silo_test
+from sentry.testutils.silo import cell_silo_test, control_silo_test
 
 WORKSPACE_UUID = "{b7ea02c9-0871-4858-a2a6-a190d7de977c}"
 INSTALLATION_ID = "ari:cloud:ecosystem::installation/test"
@@ -118,3 +123,210 @@ class SyncForgeInstallationTest(TestCase):
         integration.refresh_from_db()
         assert integration.status == ObjectStatus.DISABLED
         assert "forge" not in integration.metadata
+
+
+FORGE_API_BASE_URL = "https://api.atlassian.com/ex/bitbucket/cloud-id"
+REPOSITORY_UUID = "{66666666-7777-8888-9999-000000000000}"
+# Braces are percent-encoded in request paths.
+REPOSITORY_PATH = (
+    f"{FORGE_API_BASE_URL}/2.0/repositories/"
+    f"%7B{WORKSPACE_UUID.strip('{}')}%7D/%7B{REPOSITORY_UUID.strip('{}')}%7D"
+)
+BEFORE = "0" * 40
+OLD = "a" * 40
+NEW = "b" * 40
+UNRELATED = "c" * 40
+
+
+def api_commit(sha: str, message: str, author: str) -> dict[str, object]:
+    return {
+        "hash": sha,
+        "message": message,
+        "date": "2026-12-10T12:00:00+00:00",
+        "author": {"raw": author},
+        "repository": {"full_name": "my-workspace/renamed-repo"},
+    }
+
+
+@cell_silo_test
+class StoreForgePushCommitsTest(TestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.integration, _ = self.create_provider_integration_for(
+            self.organization,
+            self.user,
+            provider="bitbucket",
+            external_id=WORKSPACE_UUID,
+            metadata={
+                "forge": {
+                    "installation_id": INSTALLATION_ID,
+                    "api_base_url": FORGE_API_BASE_URL,
+                    "system_token": SYSTEM_TOKEN,
+                }
+            },
+        )
+        self.repo = self.create_repo(
+            project=self.project,
+            name="my-workspace/test-repo",
+            provider="integrations:bitbucket",
+            integration_id=self.integration.id,
+            external_id=REPOSITORY_UUID,
+        )
+        self.repo.update(config={"name": "my-workspace/test-repo"})
+
+    def store(
+        self,
+        commit_hashes: list[str],
+        before: str | None = BEFORE,
+        truncated: bool = False,
+        repository_ids: list[int] | None = None,
+    ) -> None:
+        store_forge_push_commits(
+            integration_id=self.integration.id,
+            repository_ids=repository_ids or [self.repo.id],
+            workspace_uuid=WORKSPACE_UUID,
+            repository_uuid=REPOSITORY_UUID,
+            after=NEW,
+            before=before,
+            commit_hashes=commit_hashes,
+            truncated=truncated,
+        )
+
+    def stored_keys(self, repo_id: int) -> set[str]:
+        return set(Commit.objects.filter(repository_id=repo_id).values_list("key", flat=True))
+
+    @responses.activate
+    def test_stores_pushed_commits_from_the_api(self) -> None:
+        responses.add(
+            responses.GET,
+            f"{REPOSITORY_PATH}/commits/{NEW}",
+            match=[matchers.query_param_matcher({"exclude": BEFORE, "pagelen": "2"})],
+            json={
+                "values": [
+                    api_commit(NEW, "Second", "Jane Doe <jane@example.com>"),
+                    api_commit(OLD, "First", "Jane Doe <jane@example.com>"),
+                    api_commit(UNRELATED, "Not pushed", "Jane Doe <jane@example.com>"),
+                ]
+            },
+        )
+
+        self.store([NEW, OLD])
+
+        assert responses.calls[0].request.headers["Authorization"] == f"Bearer {SYSTEM_TOKEN}"
+        commits = Commit.objects.filter(repository_id=self.repo.id)
+        assert {(c.key, c.message) for c in commits} == {(NEW, "Second"), (OLD, "First")}
+        author = CommitAuthor.objects.get(organization_id=self.organization.id)
+        assert (author.name, author.email) == ("Jane Doe", "jane@example.com")
+        assert {c.author_id for c in commits} == {author.id}
+        self.repo.refresh_from_db()
+        assert self.repo.name == "my-workspace/renamed-repo"
+        assert self.repo.config["name"] == "my-workspace/renamed-repo"
+
+    @responses.activate
+    def test_reads_commits_the_listing_misses_one_by_one(self) -> None:
+        responses.add(responses.GET, f"{REPOSITORY_PATH}/commits/{NEW}", status=404, json={})
+        responses.add(
+            responses.GET,
+            f"{REPOSITORY_PATH}/commit/{NEW}",
+            json=api_commit(NEW, "Second", "Jane Doe <jane@example.com>"),
+        )
+        responses.add(responses.GET, f"{REPOSITORY_PATH}/commit/{OLD}", status=404, json={})
+
+        self.store([NEW, OLD])
+
+        assert list(
+            Commit.objects.filter(repository_id=self.repo.id).values_list("key", flat=True)
+        ) == [NEW]
+
+    @responses.activate
+    def test_skips_repositories_no_longer_linked(self) -> None:
+        self.repo.update(status=ObjectStatus.DISABLED)
+
+        self.store([NEW])
+
+        assert len(responses.calls) == 0
+        assert not Commit.objects.filter(repository_id=self.repo.id).exists()
+
+    @responses.activate
+    def test_lists_a_new_branch_without_exclude(self) -> None:
+        responses.add(
+            responses.GET,
+            f"{REPOSITORY_PATH}/commits/{NEW}",
+            match=[matchers.query_param_matcher({"pagelen": "1"})],
+            json={
+                "values": [
+                    api_commit(NEW, "Branch tip", "Jane Doe <jane@example.com>"),
+                ]
+            },
+        )
+
+        self.store([NEW], before=None)
+
+        assert self.stored_keys(self.repo.id) == {NEW}
+
+    @responses.activate
+    def test_fills_a_truncated_push_from_the_listing(self) -> None:
+        responses.add(
+            responses.GET,
+            f"{REPOSITORY_PATH}/commits/{NEW}",
+            match=[matchers.query_param_matcher({"exclude": BEFORE, "pagelen": "100"})],
+            json={
+                "values": [
+                    api_commit(NEW, "Second", "Jane Doe <jane@example.com>"),
+                    api_commit(OLD, "First", "Jane Doe <jane@example.com>"),
+                ]
+            },
+        )
+
+        self.store([NEW], truncated=True)
+
+        assert self.stored_keys(self.repo.id) == {NEW, OLD}
+
+    @responses.activate
+    def test_stores_commits_in_every_linked_organization(self) -> None:
+        other_org = self.create_organization(owner=self.user)
+        self.create_organization_integration(
+            organization_id=other_org.id, integration=self.integration
+        )
+        other_repo = self.create_repo(
+            project=self.create_project(organization=other_org),
+            name="my-workspace/test-repo",
+            provider="integrations:bitbucket",
+            integration_id=self.integration.id,
+            external_id=REPOSITORY_UUID,
+        )
+        responses.add(
+            responses.GET,
+            f"{REPOSITORY_PATH}/commits/{NEW}",
+            json={"values": [api_commit(NEW, "Second", "Jane Doe <jane@example.com>")]},
+        )
+
+        self.store([NEW], repository_ids=[self.repo.id, other_repo.id])
+
+        assert self.stored_keys(self.repo.id) == {NEW}
+        assert self.stored_keys(other_repo.id) == {NEW}
+        assert CommitAuthor.objects.filter(email="jane@example.com").count() == 2
+        other_repo.refresh_from_db()
+        assert other_repo.name == "my-workspace/renamed-repo"
+
+    @responses.activate
+    def test_gives_up_when_access_is_gone(self) -> None:
+        responses.add(responses.GET, f"{REPOSITORY_PATH}/commits/{NEW}", status=403, json={})
+
+        self.store([NEW])
+
+        assert not Commit.objects.filter(repository_id=self.repo.id).exists()
+
+    @responses.activate
+    def test_raises_for_a_retry_when_bitbucket_fails(self) -> None:
+        responses.add(responses.GET, f"{REPOSITORY_PATH}/commits/{NEW}", status=500, json={})
+
+        with pytest.raises(ApiError):
+            self.store([NEW])
+
+    @responses.activate
+    def test_raises_for_a_retry_when_the_token_is_rejected(self) -> None:
+        responses.add(responses.GET, f"{REPOSITORY_PATH}/commits/{NEW}", status=401, json={})
+
+        with pytest.raises(ApiUnauthorized):
+            self.store([NEW])
