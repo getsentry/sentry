@@ -13,11 +13,15 @@ import {Container, Flex, Stack} from '@sentry/scraps/layout';
 
 import {t} from 'sentry/locale';
 import {MarkedText} from 'sentry/utils/marked/markedText';
+import {TOP_BAR_HEIGHT_CSS_VAR} from 'sentry/views/navigation/constants';
 import type {PendingUserInput, Block} from 'sentry/views/seerExplorer/types';
 
 import {DashboardChatBlock} from './dashboardChatBlock';
 
-const MAX_CHAT_HISTORY_HEIGHT = 500;
+// Shrinks on short viewports so the panel's header, with its collapse toggle,
+// stays below the sticky dashboard controls instead of sliding under them.
+// The 400px covers those controls plus the panel's own header, input, and margin.
+const CHAT_HISTORY_MAX_HEIGHT = `clamp(120px, 100dvh - var(${TOP_BAR_HEIGHT_CSS_VAR}, 0px) - 400px, 500px)`;
 
 export type WidgetError = {errorMessage: string; widgetTitle: string};
 
@@ -198,7 +202,7 @@ const ChatHistory = memo(function ChatHistoryInner({
   return (
     <Container
       ref={ref}
-      maxHeight={`${MAX_CHAT_HISTORY_HEIGHT}px`}
+      maxHeight={CHAT_HISTORY_MAX_HEIGHT}
       overflowY="auto"
       overflowX="hidden"
       borderTopColor="primary"
