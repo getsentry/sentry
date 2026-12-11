@@ -121,6 +121,11 @@ function SubscriptionSummary({customer, onAction}: SubscriptionSummaryProps) {
               customer.type === BillingType.INVOICED && (
                 <ChangeContractEndDateAction
                   contractPeriodEnd={customer.billingPeriodEnd}
+                  contractPeriodStart={
+                    customer.hasMigratedToBillingPlatform
+                      ? customer.billingPeriodStart
+                      : undefined
+                  }
                   onAction={onAction}
                 />
               )) ||
