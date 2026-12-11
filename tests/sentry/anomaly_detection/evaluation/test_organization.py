@@ -376,3 +376,5 @@ def test_unusual_escalation_promotes_routine_episode() -> None:
     assert actions == [("open", episode)]
     assert promotions == {episode_key(episode): Promotion(minute(6), 12.0, minute(5))}
     assert not evaluator.state.admission.routine
+    # The episode keeps what its detector reported.
+    assert (episode.open_ratio, episode.detected_at) == (4, minute(0))

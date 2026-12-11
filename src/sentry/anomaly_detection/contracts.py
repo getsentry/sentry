@@ -219,9 +219,10 @@ class Episode:
     """One change episode on one series.
 
     Deliberately not a dataclass, because msgspec encodes dataclasses inline: the
-    detectors, correlator, novelty model and admission policy hold and update the same
-    instance, so a checkpoint must store each instance once and restore it as one shared
-    object. Use `is` for identity; `==` compares field values.
+    correlator, novelty model and admission policy hold the same instance its detector
+    updates, so a checkpoint must store each instance once and restore it as one shared
+    object. Use `is` for identity; `==` compares field values. Admission doesn't write to
+    episodes; it reports its promotions as `Promotion`s.
 
     Checkpoints store every field positionally, so any change to the fields must bump
     the checkpoint version.
@@ -238,7 +239,6 @@ class Episode:
         "ended_at",
         "peak_ratio",
         "open_ratio",
-        "unusual_since",
         "escalations",
         "recent_ratio",
         "sustained_at",
@@ -257,8 +257,6 @@ class Episode:
         ended_at: Minute | None = None,
         peak_ratio: float = 1.0,
         open_ratio: float = 1.0,
-        # When a routine episode became unusual by escalating; it opened then.
-        unusual_since: Minute | None = None,
         escalations: list[tuple[Minute, float]] | None = None,
         recent_ratio: float | None = None,
         sustained_at: Minute | None = None,
@@ -274,7 +272,6 @@ class Episode:
         self.ended_at = ended_at
         self.peak_ratio = peak_ratio
         self.open_ratio = open_ratio
-        self.unusual_since = unusual_since
         self.escalations = escalations if escalations is not None else []
         self.recent_ratio = recent_ratio
         self.sustained_at = sustained_at

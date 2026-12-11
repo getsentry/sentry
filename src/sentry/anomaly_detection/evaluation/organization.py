@@ -212,8 +212,6 @@ class Admission:
                     escalated_at, escalated_ratio = episode.escalations[-1]
                     verdict = self.novelty.judge(episode, size_of(escalated_ratio), minute)
                     if verdict.unusual:
-                        episode.open_ratio = escalated_ratio
-                        episode.unusual_since = escalated_at
                         promotions[key] = self._promote(
                             episode, minute, escalated_ratio, unusual_since=escalated_at
                         )
@@ -305,7 +303,6 @@ class Admission:
         unusual_since: Minute | None = None,
     ) -> Promotion:
         self.forget([episode_key(episode)])
-        episode.detected_at = minute
         return Promotion(minute, ratio, unusual_since)
 
     def _lasted_unusually(self, episode: Episode, minute: Minute) -> bool:
