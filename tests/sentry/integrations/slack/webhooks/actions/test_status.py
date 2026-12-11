@@ -309,7 +309,12 @@ class StatusActionTest(BaseEventTest, PerformanceIssueTestCase, HybridCloudTestM
         expect_status = f"*Issue archived by <@{self.external_id}>*"
         assert self.notification_text in blocks[1]["text"]["text"]
         assert blocks[3]["text"]["text"].endswith(expect_status)
-        assert "via" not in blocks[4]["elements"][0]["text"]
+        project = self.group.project
+        assert blocks[4]["elements"][0]["text"] == (
+            f"Project: <{project.get_absolute_url()}|{project.slug}>    "
+            f"Alert: {self.group.qualified_short_id}    "
+            f"Short ID: {self.group.qualified_short_id}"
+        )
         assert ":white_circle:" in blocks[0]["text"]["text"]
 
         assert len(mock_record.mock_calls) == 4
