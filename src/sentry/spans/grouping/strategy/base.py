@@ -3,7 +3,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any, NotRequired, Optional, TypedDict
 
-from sentry_conventions.attributes import ATTRIBUTE_NAMES
+from sentry_conventions.attributes import ATTRIBUTE
 
 from sentry.spans.consumers.process_segments.types import attribute_value
 from sentry.spans.grouping.utils import Hash, parse_fingerprint_var
@@ -62,8 +62,7 @@ class SpanGroupingStrategy:
         # fingerprinting if the span doesn't have a transaction.
         if (
             span.get("is_segment")
-            and (transaction := attribute_value(span, ATTRIBUTE_NAMES.SENTRY_SEGMENT_NAME))
-            is not None
+            and (transaction := attribute_value(span, ATTRIBUTE.SENTRY_SEGMENT_NAME)) is not None
         ):
             result = Hash()
             result.update(transaction)
@@ -116,7 +115,7 @@ def span_op(op_name: str | Sequence[str]) -> Callable[[CallableStrategy], Callab
 
     def wrapped(fn: CallableStrategy) -> CallableStrategy:
         def inner(span: Span) -> Sequence[str] | None:
-            op = span.get("op") or attribute_value(span, ATTRIBUTE_NAMES.SENTRY_OP)
+            op = span.get("op") or attribute_value(span, ATTRIBUTE.SENTRY_OP)
             return fn(span) if op in permitted_ops else None
 
         return inner
@@ -133,9 +132,7 @@ def raw_description_strategy(span: Span) -> Sequence[str]:
 
 
 def raw_description(span: Span) -> str:
-    return (
-        span.get("description") or attribute_value(span, ATTRIBUTE_NAMES.SENTRY_DESCRIPTION) or ""
-    )
+    return span.get("description") or attribute_value(span, ATTRIBUTE.SENTRY_DESCRIPTION) or ""
 
 
 IN_CONDITION_PATTERN = re.compile(r" IN \(%s(\s*,\s*%s)*\)")

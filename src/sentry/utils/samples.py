@@ -10,7 +10,7 @@ from uuid import uuid4
 
 import sentry_sdk
 from django.core.exceptions import SuspiciousFileOperation
-from sentry_conventions.attributes import ATTRIBUTE_NAMES
+from sentry_conventions.attributes import ATTRIBUTE
 from sentry_kafka_schemas.schema_types.ingest_spans_v1 import SpanEvent
 from sentry_protos.snuba.v1.trace_item_pb2 import TraceItem
 
@@ -731,11 +731,11 @@ class _AIUsage:
     def attributes(self) -> Attributes:
         return _span_attributes(
             {
-                ATTRIBUTE_NAMES.GEN_AI_USAGE_INPUT_TOKENS: self.input_tokens,
-                ATTRIBUTE_NAMES.GEN_AI_USAGE_CACHE_READ_INPUT_TOKENS: self.cached_input_tokens,
-                ATTRIBUTE_NAMES.GEN_AI_USAGE_OUTPUT_TOKENS: self.output_tokens,
-                ATTRIBUTE_NAMES.GEN_AI_USAGE_TOTAL_TOKENS: self.input_tokens + self.output_tokens,
-                ATTRIBUTE_NAMES.GEN_AI_COST_TOTAL_TOKENS: self.cost,
+                ATTRIBUTE.GEN_AI_USAGE_INPUT_TOKENS: self.input_tokens,
+                ATTRIBUTE.GEN_AI_USAGE_CACHE_READ_INPUT_TOKENS: self.cached_input_tokens,
+                ATTRIBUTE.GEN_AI_USAGE_OUTPUT_TOKENS: self.output_tokens,
+                ATTRIBUTE.GEN_AI_USAGE_TOTAL_TOKENS: self.input_tokens + self.output_tokens,
+                ATTRIBUTE.GEN_AI_COST_TOTAL_TOKENS: self.cost,
             }
         )
 
@@ -820,13 +820,13 @@ class _AITraceBuilder:
     ) -> SpanEvent:
         is_segment = parent_span_id is None
         span_attributes: Attributes = {
-            ATTRIBUTE_NAMES.SENTRY_OP: _span_attribute(op),
-            ATTRIBUTE_NAMES.SENTRY_DESCRIPTION: _span_attribute(name),
-            ATTRIBUTE_NAMES.SENTRY_SEGMENT_ID: _span_attribute(self.segment_id),
+            ATTRIBUTE.SENTRY_OP: _span_attribute(op),
+            ATTRIBUTE.SENTRY_DESCRIPTION: _span_attribute(name),
+            ATTRIBUTE.SENTRY_SEGMENT_ID: _span_attribute(self.segment_id),
             **attributes,
         }
         if op.startswith("gen_ai."):
-            span_attributes[ATTRIBUTE_NAMES.SENTRY_ORIGIN] = _span_attribute(_AI_ORIGIN)
+            span_attributes[ATTRIBUTE.SENTRY_ORIGIN] = _span_attribute(_AI_ORIGIN)
 
         span: SpanEvent = {
             "organization_id": self.project.organization_id,
@@ -866,22 +866,22 @@ class _AITraceBuilder:
             end=end,
             attributes=_span_attributes(
                 {
-                    ATTRIBUTE_NAMES.GEN_AI_OPERATION_NAME: "chat",
-                    ATTRIBUTE_NAMES.GEN_AI_OPERATION_TYPE: "ai_client",
-                    ATTRIBUTE_NAMES.GEN_AI_PROVIDER_NAME: _AI_PROVIDER,
-                    ATTRIBUTE_NAMES.GEN_AI_REQUEST_MODEL: _AI_MODEL,
-                    ATTRIBUTE_NAMES.GEN_AI_RESPONSE_MODEL: _AI_MODEL,
-                    ATTRIBUTE_NAMES.GEN_AI_REQUEST_TEMPERATURE: 0.2,
-                    ATTRIBUTE_NAMES.GEN_AI_REQUEST_MAX_TOKENS: 512,
-                    ATTRIBUTE_NAMES.GEN_AI_RESPONSE_ID: f"resp_{uuid4().hex[:24]}",
-                    ATTRIBUTE_NAMES.GEN_AI_RESPONSE_STREAMING: False,
-                    ATTRIBUTE_NAMES.GEN_AI_CONVERSATION_ID: conversation_id,
-                    ATTRIBUTE_NAMES.GEN_AI_SYSTEM_INSTRUCTIONS: json.dumps(
+                    ATTRIBUTE.GEN_AI_OPERATION_NAME: "chat",
+                    ATTRIBUTE.GEN_AI_OPERATION_TYPE: "ai_client",
+                    ATTRIBUTE.GEN_AI_PROVIDER_NAME: _AI_PROVIDER,
+                    ATTRIBUTE.GEN_AI_REQUEST_MODEL: _AI_MODEL,
+                    ATTRIBUTE.GEN_AI_RESPONSE_MODEL: _AI_MODEL,
+                    ATTRIBUTE.GEN_AI_REQUEST_TEMPERATURE: 0.2,
+                    ATTRIBUTE.GEN_AI_REQUEST_MAX_TOKENS: 512,
+                    ATTRIBUTE.GEN_AI_RESPONSE_ID: f"resp_{uuid4().hex[:24]}",
+                    ATTRIBUTE.GEN_AI_RESPONSE_STREAMING: False,
+                    ATTRIBUTE.GEN_AI_CONVERSATION_ID: conversation_id,
+                    ATTRIBUTE.GEN_AI_SYSTEM_INSTRUCTIONS: json.dumps(
                         [{"type": "text", "content": _AI_SYSTEM_PROMPT}]
                     ),
-                    ATTRIBUTE_NAMES.GEN_AI_TOOL_DEFINITIONS: json.dumps(_AI_TOOL_DEFINITIONS),
-                    ATTRIBUTE_NAMES.GEN_AI_INPUT_MESSAGES: json.dumps(list(messages)),
-                    ATTRIBUTE_NAMES.GEN_AI_OUTPUT_MESSAGES: json.dumps([output]),
+                    ATTRIBUTE.GEN_AI_TOOL_DEFINITIONS: json.dumps(_AI_TOOL_DEFINITIONS),
+                    ATTRIBUTE.GEN_AI_INPUT_MESSAGES: json.dumps(list(messages)),
+                    ATTRIBUTE.GEN_AI_OUTPUT_MESSAGES: json.dumps([output]),
                 }
             )
             | usage.attributes(),
@@ -916,14 +916,14 @@ class _AITraceBuilder:
             status="ok" if ok else "internal_error",
             attributes=_span_attributes(
                 {
-                    ATTRIBUTE_NAMES.GEN_AI_OPERATION_NAME: "execute_tool",
-                    ATTRIBUTE_NAMES.GEN_AI_OPERATION_TYPE: "tool",
-                    ATTRIBUTE_NAMES.GEN_AI_TOOL_NAME: name,
-                    ATTRIBUTE_NAMES.GEN_AI_TOOL_DESCRIPTION: description,
+                    ATTRIBUTE.GEN_AI_OPERATION_NAME: "execute_tool",
+                    ATTRIBUTE.GEN_AI_OPERATION_TYPE: "tool",
+                    ATTRIBUTE.GEN_AI_TOOL_NAME: name,
+                    ATTRIBUTE.GEN_AI_TOOL_DESCRIPTION: description,
                     "gen_ai.tool.type": "function",
-                    ATTRIBUTE_NAMES.GEN_AI_TOOL_CALL_ARGUMENTS: json.dumps(arguments),
-                    ATTRIBUTE_NAMES.GEN_AI_TOOL_CALL_RESULT: result,
-                    ATTRIBUTE_NAMES.GEN_AI_CONVERSATION_ID: conversation_id,
+                    ATTRIBUTE.GEN_AI_TOOL_CALL_ARGUMENTS: json.dumps(arguments),
+                    ATTRIBUTE.GEN_AI_TOOL_CALL_RESULT: result,
+                    ATTRIBUTE.GEN_AI_CONVERSATION_ID: conversation_id,
                 }
             ),
         )
@@ -938,13 +938,13 @@ class _AITraceBuilder:
             status="ok" if ok else "unavailable",
             attributes=_span_attributes(
                 {
-                    ATTRIBUTE_NAMES.SENTRY_CATEGORY: "http",
-                    ATTRIBUTE_NAMES.SENTRY_NORMALIZED_DESCRIPTION: f"GET https://{host}",
-                    ATTRIBUTE_NAMES.SENTRY_ORIGIN: "auto.http.httpx",
-                    ATTRIBUTE_NAMES.HTTP_REQUEST_METHOD: "GET",
-                    ATTRIBUTE_NAMES.HTTP_RESPONSE_STATUS_CODE: http_status,
-                    ATTRIBUTE_NAMES.SERVER_ADDRESS: host,
-                    ATTRIBUTE_NAMES.URL_FULL: url,
+                    ATTRIBUTE.SENTRY_CATEGORY: "http",
+                    ATTRIBUTE.SENTRY_NORMALIZED_DESCRIPTION: f"GET https://{host}",
+                    ATTRIBUTE.SENTRY_ORIGIN: "auto.http.httpx",
+                    ATTRIBUTE.HTTP_REQUEST_METHOD: "GET",
+                    ATTRIBUTE.HTTP_RESPONSE_STATUS_CODE: http_status,
+                    ATTRIBUTE.SERVER_ADDRESS: host,
+                    ATTRIBUTE.URL_FULL: url,
                 }
             ),
         )
@@ -1096,19 +1096,19 @@ def build_sample_ai_trace(
         end=agent_end,
         attributes=_span_attributes(
             {
-                ATTRIBUTE_NAMES.GEN_AI_OPERATION_NAME: "invoke_agent",
-                ATTRIBUTE_NAMES.GEN_AI_OPERATION_TYPE: "agent",
-                ATTRIBUTE_NAMES.GEN_AI_AGENT_NAME: AI_TRACE_AGENT_NAME,
-                ATTRIBUTE_NAMES.GEN_AI_PROVIDER_NAME: _AI_PROVIDER,
-                ATTRIBUTE_NAMES.GEN_AI_REQUEST_MODEL: _AI_MODEL,
-                ATTRIBUTE_NAMES.GEN_AI_RESPONSE_MODEL: _AI_MODEL,
-                ATTRIBUTE_NAMES.GEN_AI_CONVERSATION_ID: conversation_id,
-                ATTRIBUTE_NAMES.GEN_AI_SYSTEM_INSTRUCTIONS: json.dumps(
+                ATTRIBUTE.GEN_AI_OPERATION_NAME: "invoke_agent",
+                ATTRIBUTE.GEN_AI_OPERATION_TYPE: "agent",
+                ATTRIBUTE.GEN_AI_AGENT_NAME: AI_TRACE_AGENT_NAME,
+                ATTRIBUTE.GEN_AI_PROVIDER_NAME: _AI_PROVIDER,
+                ATTRIBUTE.GEN_AI_REQUEST_MODEL: _AI_MODEL,
+                ATTRIBUTE.GEN_AI_RESPONSE_MODEL: _AI_MODEL,
+                ATTRIBUTE.GEN_AI_CONVERSATION_ID: conversation_id,
+                ATTRIBUTE.GEN_AI_SYSTEM_INSTRUCTIONS: json.dumps(
                     [{"type": "text", "content": _AI_SYSTEM_PROMPT}]
                 ),
-                ATTRIBUTE_NAMES.GEN_AI_TOOL_DEFINITIONS: json.dumps(_AI_TOOL_DEFINITIONS),
-                ATTRIBUTE_NAMES.GEN_AI_INPUT_MESSAGES: json.dumps([messages[0]]),
-                ATTRIBUTE_NAMES.GEN_AI_OUTPUT_MESSAGES: json.dumps([messages[-1]]),
+                ATTRIBUTE.GEN_AI_TOOL_DEFINITIONS: json.dumps(_AI_TOOL_DEFINITIONS),
+                ATTRIBUTE.GEN_AI_INPUT_MESSAGES: json.dumps([messages[0]]),
+                ATTRIBUTE.GEN_AI_OUTPUT_MESSAGES: json.dumps([messages[-1]]),
             }
         )
         | agent_usage.attributes(),
@@ -1124,18 +1124,18 @@ def build_sample_ai_trace(
         end=segment_end,
         attributes=_span_attributes(
             {
-                ATTRIBUTE_NAMES.SENTRY_CATEGORY: "http",
-                ATTRIBUTE_NAMES.SENTRY_ORIGIN: "auto.http.starlette",
-                ATTRIBUTE_NAMES.SENTRY_PLATFORM: "python",
-                ATTRIBUTE_NAMES.SENTRY_SDK_NAME: "sentry.python.fastapi",
-                ATTRIBUTE_NAMES.SENTRY_SDK_VERSION: "2.40.0",
-                ATTRIBUTE_NAMES.SENTRY_ENVIRONMENT: _AI_ENVIRONMENT,
-                ATTRIBUTE_NAMES.SENTRY_RELEASE: _AI_RELEASE,
-                ATTRIBUTE_NAMES.HTTP_REQUEST_METHOD: "POST",
-                ATTRIBUTE_NAMES.HTTP_RESPONSE_STATUS_CODE: 200,
-                ATTRIBUTE_NAMES.URL_PATH: "/api/chat",
-                ATTRIBUTE_NAMES.USER_EMAIL: "user@example.com",
-                ATTRIBUTE_NAMES.USER_ID: "42",
+                ATTRIBUTE.SENTRY_CATEGORY: "http",
+                ATTRIBUTE.SENTRY_ORIGIN: "auto.http.starlette",
+                ATTRIBUTE.SENTRY_PLATFORM: "python",
+                ATTRIBUTE.SENTRY_SDK_NAME: "sentry.python.fastapi",
+                ATTRIBUTE.SENTRY_SDK_VERSION: "2.40.0",
+                ATTRIBUTE.SENTRY_ENVIRONMENT: _AI_ENVIRONMENT,
+                ATTRIBUTE.SENTRY_RELEASE: _AI_RELEASE,
+                ATTRIBUTE.HTTP_REQUEST_METHOD: "POST",
+                ATTRIBUTE.HTTP_RESPONSE_STATUS_CODE: 200,
+                ATTRIBUTE.URL_PATH: "/api/chat",
+                ATTRIBUTE.USER_EMAIL: "user@example.com",
+                ATTRIBUTE.USER_ID: "42",
             }
         ),
     )

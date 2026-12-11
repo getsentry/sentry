@@ -1,6 +1,6 @@
 from typing import Literal
 
-from sentry_conventions.attributes import ATTRIBUTE_NAMES
+from sentry_conventions.attributes import ATTRIBUTE
 
 from sentry.search.eap import constants
 from sentry.search.eap.columns import AttributeContext, ResolvedAttribute, simple_sentry_field
@@ -85,7 +85,7 @@ TRACE_METRICS_ATTRIBUTE_DEFINITIONS = {
         ),
         ResolvedAttribute(
             public_alias="transaction",
-            internal_name=ATTRIBUTE_NAMES.SENTRY_SEGMENT_NAME,
+            internal_name=ATTRIBUTE.SENTRY_SEGMENT_NAME,
             search_type="string",
         ),
     ]

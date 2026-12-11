@@ -2,7 +2,7 @@ from collections.abc import Mapping
 from typing import Any, cast
 
 import pytest
-from sentry_conventions.attributes import ATTRIBUTE_METADATA, ATTRIBUTE_NAMES
+from sentry_conventions.attributes import ATTRIBUTE, ATTRIBUTE_METADATA
 from sentry_kafka_schemas.schema_types.ingest_spans_v1 import SpanEvent
 
 from sentry.spans.consumers.process_segments.enrichment import (
@@ -524,14 +524,14 @@ def test_conventional_user_attributes_propagated_to_child_spans() -> None:
     """New conventional user attributes (user.email, user.id, etc.) are propagated
     from the segment span to child spans that don't already have them."""
     user_attrs = {
-        ATTRIBUTE_NAMES.USER_EMAIL: {"type": "string", "value": "user@example.com"},
-        ATTRIBUTE_NAMES.USER_ID: {"type": "string", "value": "12345"},
-        ATTRIBUTE_NAMES.USER_IP_ADDRESS: {"type": "string", "value": "203.0.113.1"},
-        ATTRIBUTE_NAMES.USER_NAME: {"type": "string", "value": "testuser"},
-        ATTRIBUTE_NAMES.USER_GEO_CITY: {"type": "string", "value": "San Francisco"},
-        ATTRIBUTE_NAMES.USER_GEO_COUNTRY_CODE: {"type": "string", "value": "US"},
-        ATTRIBUTE_NAMES.USER_GEO_REGION: {"type": "string", "value": "CA"},
-        ATTRIBUTE_NAMES.USER_GEO_SUBDIVISION: {"type": "string", "value": "San Francisco"},
+        ATTRIBUTE.USER_EMAIL: {"type": "string", "value": "user@example.com"},
+        ATTRIBUTE.USER_ID: {"type": "string", "value": "12345"},
+        ATTRIBUTE.USER_IP_ADDRESS: {"type": "string", "value": "203.0.113.1"},
+        ATTRIBUTE.USER_NAME: {"type": "string", "value": "testuser"},
+        ATTRIBUTE.USER_GEO_CITY: {"type": "string", "value": "San Francisco"},
+        ATTRIBUTE.USER_GEO_COUNTRY_CODE: {"type": "string", "value": "US"},
+        ATTRIBUTE.USER_GEO_REGION: {"type": "string", "value": "CA"},
+        ATTRIBUTE.USER_GEO_SUBDIVISION: {"type": "string", "value": "San Francisco"},
     }
 
     segment = build_mock_span(
@@ -681,8 +681,8 @@ def test_conventional_user_attributes_not_overwritten_on_child() -> None:
         start_timestamp=1609455600.0,
         end_timestamp=1609455605.0,
         attributes={
-            ATTRIBUTE_NAMES.USER_EMAIL: {"type": "string", "value": "segment@example.com"},
-            ATTRIBUTE_NAMES.USER_ID: {"type": "string", "value": "111"},
+            ATTRIBUTE.USER_EMAIL: {"type": "string", "value": "segment@example.com"},
+            ATTRIBUTE.USER_ID: {"type": "string", "value": "111"},
         },
     )
     child = build_mock_span(
@@ -692,15 +692,15 @@ def test_conventional_user_attributes_not_overwritten_on_child() -> None:
         start_timestamp=1609455601.0,
         end_timestamp=1609455602.0,
         attributes={
-            ATTRIBUTE_NAMES.USER_EMAIL: {"type": "string", "value": "child@example.com"},
+            ATTRIBUTE.USER_EMAIL: {"type": "string", "value": "child@example.com"},
         },
     )
 
     _, enriched = TreeEnricher.enrich_spans([segment, child])
 
     enriched_child = enriched[1]
-    assert attribute_value(enriched_child, ATTRIBUTE_NAMES.USER_EMAIL) == "child@example.com"
-    assert attribute_value(enriched_child, ATTRIBUTE_NAMES.USER_ID) == "111"
+    assert attribute_value(enriched_child, ATTRIBUTE.USER_EMAIL) == "child@example.com"
+    assert attribute_value(enriched_child, ATTRIBUTE.USER_ID) == "111"
 
 
 @pytest.mark.parametrize("attribute_name", ["user.email", "sentry.user.email"])
@@ -710,8 +710,8 @@ def test_null_shared_attribute_value_not_overwritten(attribute_name: str) -> Non
         is_segment=True,
         span_id="aaaaaaaaaaaaaaaa",
         attributes={
-            ATTRIBUTE_NAMES.USER_EMAIL: {"type": "string", "value": "segment@example.com"},
-            ATTRIBUTE_NAMES.USER_ID: {"type": "string", "value": "123"},
+            ATTRIBUTE.USER_EMAIL: {"type": "string", "value": "segment@example.com"},
+            ATTRIBUTE.USER_ID: {"type": "string", "value": "123"},
         },
     )
     child = build_mock_span(
@@ -725,8 +725,8 @@ def test_null_shared_attribute_value_not_overwritten(attribute_name: str) -> Non
     enriched_attributes = enriched[1]["attributes"]
     assert enriched_attributes is not None
     assert enriched_attributes[attribute_name] == {"type": "string", "value": None}
-    assert attribute_value(enriched[1], ATTRIBUTE_NAMES.USER_EMAIL) is None
-    assert attribute_value(enriched[1], ATTRIBUTE_NAMES.USER_ID) == "123"
+    assert attribute_value(enriched[1], ATTRIBUTE.USER_EMAIL) is None
+    assert attribute_value(enriched[1], ATTRIBUTE.USER_ID) == "123"
 
 
 def test_null_shared_attribute_envelope_inherits_segment_value() -> None:
@@ -735,18 +735,18 @@ def test_null_shared_attribute_envelope_inherits_segment_value() -> None:
         is_segment=True,
         span_id="aaaaaaaaaaaaaaaa",
         attributes={
-            ATTRIBUTE_NAMES.USER_EMAIL: {"type": "string", "value": "segment@example.com"},
+            ATTRIBUTE.USER_EMAIL: {"type": "string", "value": "segment@example.com"},
         },
     )
     child = build_mock_span(
         project_id=1,
         parent_span_id="aaaaaaaaaaaaaaaa",
-        attributes={ATTRIBUTE_NAMES.USER_EMAIL: None},
+        attributes={ATTRIBUTE.USER_EMAIL: None},
     )
 
     _, enriched = TreeEnricher.enrich_spans([segment, child])
 
-    assert attribute_value(enriched[1], ATTRIBUTE_NAMES.USER_EMAIL) == "segment@example.com"
+    assert attribute_value(enriched[1], ATTRIBUTE.USER_EMAIL) == "segment@example.com"
 
 
 def test_device_attributes_propagated_to_child_spans() -> None:

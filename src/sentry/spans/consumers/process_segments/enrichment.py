@@ -3,7 +3,7 @@ from collections.abc import Iterator, Sequence
 from itertools import islice
 from typing import Any
 
-from sentry_conventions.attributes import ATTRIBUTE_METADATA, ATTRIBUTE_NAMES
+from sentry_conventions.attributes import ATTRIBUTE, ATTRIBUTE_METADATA
 from sentry_kafka_schemas.schema_types.ingest_spans_v1 import SpanEvent
 
 from sentry.spans.consumers.process_segments.types import (
@@ -17,9 +17,9 @@ from sentry.utils.attributes import get_attribute, get_attribute_value
 # Keys of shared sentry attributes that are shared across all spans in a segment. This list
 # is taken from `extract_shared_tags` in Relay.
 SHARED_SENTRY_ATTRIBUTES = (
-    ATTRIBUTE_NAMES.SENTRY_RELEASE,
-    ATTRIBUTE_NAMES.SENTRY_ENVIRONMENT,
-    ATTRIBUTE_NAMES.SENTRY_SEGMENT_NAME,
+    ATTRIBUTE.SENTRY_RELEASE,
+    ATTRIBUTE.SENTRY_ENVIRONMENT,
+    ATTRIBUTE.SENTRY_SEGMENT_NAME,
     "sentry.transaction.method",
     "sentry.transaction.op",
     "sentry.trace.status",
@@ -29,22 +29,22 @@ SHARED_SENTRY_ATTRIBUTES = (
     "sentry.device.model",
     "sentry.device.brand",
     "sentry.device.name",
-    ATTRIBUTE_NAMES.BROWSER_NAME,
+    ATTRIBUTE.BROWSER_NAME,
     "sentry.profiler_id",
-    ATTRIBUTE_NAMES.SENTRY_SDK_NAME,
-    ATTRIBUTE_NAMES.SENTRY_SDK_VERSION,
-    ATTRIBUTE_NAMES.SENTRY_PLATFORM,
+    ATTRIBUTE.SENTRY_SDK_NAME,
+    ATTRIBUTE.SENTRY_SDK_VERSION,
+    ATTRIBUTE.SENTRY_PLATFORM,
     "sentry.thread.id",
     "sentry.thread.name",
     # Current user attributes
-    ATTRIBUTE_NAMES.USER_EMAIL,
-    ATTRIBUTE_NAMES.USER_GEO_CITY,
-    ATTRIBUTE_NAMES.USER_GEO_COUNTRY_CODE,
-    ATTRIBUTE_NAMES.USER_GEO_REGION,
-    ATTRIBUTE_NAMES.USER_GEO_SUBDIVISION,
-    ATTRIBUTE_NAMES.USER_ID,
-    ATTRIBUTE_NAMES.USER_IP_ADDRESS,
-    ATTRIBUTE_NAMES.USER_NAME,
+    ATTRIBUTE.USER_EMAIL,
+    ATTRIBUTE.USER_GEO_CITY,
+    ATTRIBUTE.USER_GEO_COUNTRY_CODE,
+    ATTRIBUTE.USER_GEO_REGION,
+    ATTRIBUTE.USER_GEO_SUBDIVISION,
+    ATTRIBUTE.USER_ID,
+    ATTRIBUTE.USER_IP_ADDRESS,
+    ATTRIBUTE.USER_NAME,
     "sentry.user",
     "sentry.user.geo.subregion",
 )
@@ -146,10 +146,10 @@ class TreeEnricher:
 
             if (
                 is_gen_ai_span(span)
-                and get_attribute_value(attributes, ATTRIBUTE_NAMES.GEN_AI_AGENT_NAME) is None
+                and get_attribute_value(attributes, ATTRIBUTE.GEN_AI_AGENT_NAME) is None
             ):
                 if (agent_name := self._find_ancestor_agent_name(span)) is not None:
-                    attributes[ATTRIBUTE_NAMES.GEN_AI_AGENT_NAME] = {
+                    attributes[ATTRIBUTE.GEN_AI_AGENT_NAME] = {
                         "type": "string",
                         "value": agent_name,
                     }
@@ -185,9 +185,7 @@ class TreeEnricher:
         Returns the first agent name found, or None if no ancestor has one.
         """
         for ancestor in islice(self._iter_ancestors(span), MAX_AGENT_NAME_ANCESTOR_HOPS):
-            if (
-                agent_name := attribute_value(ancestor, ATTRIBUTE_NAMES.GEN_AI_AGENT_NAME)
-            ) is not None:
+            if (agent_name := attribute_value(ancestor, ATTRIBUTE.GEN_AI_AGENT_NAME)) is not None:
                 return agent_name
         return None
 
