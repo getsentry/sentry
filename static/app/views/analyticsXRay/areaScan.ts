@@ -1,14 +1,10 @@
-import {AnalyticsAreaContext} from 'sentry/components/analyticsArea';
-
-import {type Fiber, isFiber, readReactKey} from './handlerScan';
-
 /**
  * Find the page regions wrapped by each mounted `<AnalyticsArea>`.
  *
- * AnalyticsArea renders only a context provider, so it has no DOM node of its
- * own. Its fiber is found by comparing `fiber.type` with the context object,
- * which works in minified builds where component names are lost. The region is
- * the union of the first DOM nodes below the provider.
+ * While Analytics XRay Mode is on, AnalyticsArea renders a start and an end
+ * `<template>` marker as siblings of its children. A Range between the two
+ * covers exactly the area's own DOM: portaled content such as open menus and
+ * tooltips lives elsewhere in the document, so it never stretches the box.
  */
 
 export interface AreaRegion {
@@ -16,88 +12,36 @@ export interface AreaRegion {
   rect: DOMRect;
 }
 
-// A full walk is under a millisecond on large pages; the cap only guards
-// against a runaway on pathological trees.
-const MAX_FIBERS = 100_000;
-
-/**
- * The committed tree of every React root mounted directly in <body>. The
- * container keeps the root's first HostRoot fiber, which may be the stale
- * alternate; `stateNode.current` is the committed one.
- */
-function findRootFibers(): Fiber[] {
-  const roots: Fiber[] = [];
-  for (const el of document.body.children) {
-    const hostRoot = readReactKey(el, '__reactContainer$');
-    const fiberRoot = isFiber(hostRoot) ? hostRoot.stateNode : null;
-    if (fiberRoot && typeof fiberRoot === 'object' && 'current' in fiberRoot) {
-      if (isFiber(fiberRoot.current)) {
-        roots.push(fiberRoot.current);
-      }
-    }
+function isVisible(rect: DOMRect) {
+  if (rect.width === 0 && rect.height === 0) {
+    return false;
   }
-  return roots;
-}
-
-function topHostElements(provider: Fiber): Element[] {
-  const elements: Element[] = [];
-  const stack = provider.child ? [provider.child] : [];
-  for (let fiber = stack.pop(); fiber; fiber = stack.pop()) {
-    if (fiber.sibling) {
-      stack.push(fiber.sibling);
-    }
-    if (fiber.stateNode instanceof Element) {
-      elements.push(fiber.stateNode);
-    } else if (fiber.child) {
-      stack.push(fiber.child);
-    }
-  }
-  return elements;
-}
-
-function unionRect(elements: Element[]): DOMRect | null {
-  let top = Infinity;
-  let left = Infinity;
-  let bottom = -Infinity;
-  let right = -Infinity;
-  for (const el of elements) {
-    const rect = el.getBoundingClientRect();
-    if (rect.width === 0 && rect.height === 0) {
-      continue;
-    }
-    top = Math.min(top, rect.top);
-    left = Math.min(left, rect.left);
-    bottom = Math.max(bottom, rect.bottom);
-    right = Math.max(right, rect.right);
-  }
-  if (top === Infinity || bottom < 0 || top > window.innerHeight) {
-    return null;
-  }
-  return new DOMRect(left, top, right - left, bottom - top);
+  return rect.bottom >= 0 && rect.top <= window.innerHeight;
 }
 
 export function scanAnalyticsAreas(): AreaRegion[] {
+  const ends = new Map<string, Element>();
+  for (const end of document.querySelectorAll('template[data-analytics-area-end]')) {
+    const id = end.getAttribute('data-analytics-area-end');
+    if (id) {
+      ends.set(id, end);
+    }
+  }
+
   // Nested areas often wrap the same nodes; keep the most specific name,
   // which is the longest because nested names append to the parent's.
   const byRect = new Map<string, AreaRegion>();
-  const stack: Fiber[] = findRootFibers();
-  let visited = 0;
-  for (let fiber = stack.pop(); fiber && visited < MAX_FIBERS; fiber = stack.pop()) {
-    visited++;
-    if (fiber.sibling) {
-      stack.push(fiber.sibling);
-    }
-    if (fiber.child) {
-      stack.push(fiber.child);
-    }
-    if (fiber.type !== AnalyticsAreaContext) {
+  for (const start of document.querySelectorAll('template[data-analytics-area-start]')) {
+    const name = start.getAttribute('data-analytics-area-start');
+    const end = ends.get(start.getAttribute('data-analytics-area-id') ?? '');
+    if (!name || !end || end.parentNode !== start.parentNode) {
       continue;
     }
-    const props = fiber.memoizedProps;
-    const name =
-      props && typeof props === 'object' && 'value' in props ? props.value : null;
-    const rect = typeof name === 'string' ? unionRect(topHostElements(fiber)) : null;
-    if (typeof name !== 'string' || !rect) {
+    const range = document.createRange();
+    range.setStartAfter(start);
+    range.setEndBefore(end);
+    const rect = range.getBoundingClientRect();
+    if (!isVisible(rect)) {
       continue;
     }
     const key = [rect.top, rect.left, rect.width, rect.height].map(Math.round).join();

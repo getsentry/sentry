@@ -1,10 +1,8 @@
-import {createContext, useContext, type ReactNode} from 'react';
+import {createContext, useContext, useId, type ReactNode} from 'react';
 
-/**
- * Exported only so Analytics XRay Mode can find area providers in the React
- * tree; read the area with `useAnalyticsArea`.
- */
-export const AnalyticsAreaContext = createContext('');
+import {useAnalyticsXRayActive} from 'sentry/utils/analytics/analyticsXRay';
+
+const AnalyticsAreaContext = createContext('');
 
 /**
  * Returns a string identifying the UI area from which an analytics event is emitted.
@@ -55,6 +53,19 @@ export function AnalyticsArea({
 }) {
   const parentArea = useAnalyticsArea();
   const area = overrideParent || !parentArea ? name : `${parentArea}.${name}`;
+  const markerId = useId();
+  const showMarkers = useAnalyticsXRayActive();
 
-  return <AnalyticsAreaContext value={area}>{children}</AnalyticsAreaContext>;
+  // Analytics XRay Mode outlines the DOM between these markers. They are
+  // siblings of `children`, not a wrapper: `{false}` keeps its slot when the
+  // mode is off, so toggling it never remounts the subtree.
+  return (
+    <AnalyticsAreaContext value={area}>
+      {showMarkers && (
+        <template data-analytics-area-start={area} data-analytics-area-id={markerId} />
+      )}
+      {children}
+      {showMarkers && <template data-analytics-area-end={markerId} />}
+    </AnalyticsAreaContext>
+  );
 }

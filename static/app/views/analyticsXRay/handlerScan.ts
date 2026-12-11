@@ -14,7 +14,7 @@
  * dynamic keys, bound or wrapped functions (`debounce`, `.bind`).
  */
 
-export type Fiber = {
+type Fiber = {
   child: Fiber | null;
   memoizedProps: unknown;
   return: Fiber | null;
@@ -93,7 +93,7 @@ function collectKeys(value: unknown, known: Set<string>, into: Set<string>, dept
   }
 }
 
-export function isFiber(value: unknown): value is Fiber {
+function isFiber(value: unknown): value is Fiber {
   return !!value && typeof value === 'object' && 'memoizedProps' in value;
 }
 
@@ -101,7 +101,7 @@ export function isFiber(value: unknown): value is Fiber {
  * React stores its fiber on DOM nodes under a key with a random suffix,
  * such as `__reactFiber$abc123`.
  */
-export function readReactKey(el: Element, prefix: string): unknown {
+function readReactKey(el: Element, prefix: string): unknown {
   const key = Object.keys(el).find(k => k.startsWith(prefix));
   return key ? Reflect.get(el, key) : undefined;
 }

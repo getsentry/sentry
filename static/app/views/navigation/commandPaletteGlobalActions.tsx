@@ -63,6 +63,7 @@ import type {AvatarProject, Project} from 'sentry/types/project';
 import {
   toggleAnalyticsXRay,
   useAnalyticsXRayEnabled,
+  useCanUseAnalyticsXRay,
 } from 'sentry/utils/analytics/analyticsXRay';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
@@ -85,7 +86,6 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {useProjects} from 'sentry/utils/useProjects';
 import {useUser} from 'sentry/utils/useUser';
-import {useCanUseAnalyticsXRay} from 'sentry/views/analyticsXRay/analyticsXRayOverlayProvider';
 import {useGetStarredDashboards} from 'sentry/views/dashboards/hooks/useGetStarredDashboards';
 import {DEFAULT_PREBUILT_SORT} from 'sentry/views/dashboards/manage/settings';
 import {DashboardFilter} from 'sentry/views/dashboards/types';
