@@ -296,13 +296,22 @@ def test_count_span_logs_a_sample_of_no_resp_calls(
 ) -> None:
     url = "https://s3.eu-central-1.amazonaws.com/bucket/key"
     (log,) = _sample_logs(
-        caplog, _span({**attributes, "url.full": url, "sentry.platform": "python"})
+        caplog,
+        _span(
+            {
+                **attributes,
+                "url.full": url,
+                "sentry.platform": "python",
+                "sentry.origin": "auto.http.httpx",
+            }
+        ),
     )
     assert log["message"] == NO_RESP_LOG
     expected = {
         **expected,
         "sdk_name": "sentry.python.django",
         "platform": "python",
+        "origin": "auto.http.httpx",
         "client_class": "backend",
         "dependency": "aws/s3/eu-central-1",
         "span_status": "ok",

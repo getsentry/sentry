@@ -365,6 +365,7 @@ def count_span(
             extra={
                 "sdk_name": _short(sdk_name),
                 "platform": _short(platform),
+                "origin": _short(attributes.origin.value if attributes.origin else None),
                 "client_class": class_name,
                 "dependency": call.dependency,
                 "http_response_status_code": _raw_status(attributes.http_status_code),
