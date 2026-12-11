@@ -108,7 +108,6 @@ function RenameInvestigationModal({
               <field.Input
                 value={field.state.value}
                 onChange={field.handleChange}
-                maxLength={MAX_TITLE_LENGTH}
                 autoFocus
               />
             </field.Layout.Stack>
