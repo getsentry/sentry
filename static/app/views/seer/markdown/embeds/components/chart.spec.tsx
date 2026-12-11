@@ -58,23 +58,27 @@ describe('Chart embed', () => {
 
       const props = jest.mocked(BaseChart).mock.calls.at(-1)![0];
       expect(props.renderer).toBe('canvas');
-      expect(props.series).toEqual([
-        expect.objectContaining({
-          name: 'seer-chart-series-0',
-          type: visualization === 'bar' ? 'bar' : 'line',
-          data: [
-            expect.objectContaining({value: [Date.parse('2026-07-30T12:00:00Z'), 12]}),
-            expect.objectContaining({value: [Date.parse('2026-07-30T13:00:00Z'), 18]}),
-            expect.objectContaining({value: [Date.parse('2026-07-30T14:00:00Z'), 15]}),
-          ],
-        }),
-      ]);
+      const dataSeries = expect.objectContaining({
+        name: 'seer-chart-series-0',
+        type: visualization === 'bar' ? 'bar' : 'line',
+        data: [
+          expect.objectContaining({value: [Date.parse('2026-07-30T12:00:00Z'), 12]}),
+          expect.objectContaining({value: [Date.parse('2026-07-30T13:00:00Z'), 18]}),
+          expect.objectContaining({value: [Date.parse('2026-07-30T14:00:00Z'), 15]}),
+        ],
+      });
+      expect(props.series).toEqual(
+        visualization === 'area'
+          ? // Areas are drawn by a custom series over their line series
+            [
+              dataSeries,
+              expect.objectContaining({name: 'seer-chart-series-0', type: 'custom'}),
+            ]
+          : [dataSeries]
+      );
       expect(props.start).toEqual(new Date('2026-07-30T12:00:00Z'));
       expect(props.end).toEqual(new Date('2026-07-30T14:00:00Z'));
       expect(props.isGroupedByDate).toBe(true);
-      if (visualization === 'area') {
-        expect(props.series?.[0]).toHaveProperty('areaStyle');
-      }
     }
   );
 

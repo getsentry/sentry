@@ -72,6 +72,7 @@ import type {LoadableChartWidgetProps} from 'sentry/views/insights/common/compon
 import {formatTooltipValue} from './formatters/formatTooltipValue';
 import {formatXAxisTimestamp} from './formatters/formatXAxisTimestamp';
 import {formatYAxisValue} from './formatters/formatYAxisValue';
+import {Area, getAreaStackTimestamps, type AreaStack} from './plottables/area';
 import {
   ContinuousTimeSeries,
   isLowConfidenceDataPoint,
@@ -726,6 +727,8 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
   const showLegendProp = props.showLegend ?? 'auto';
   const showLegend =
     (showLegendProp !== 'never' && visibleSeriesCount > 1) || showLegendProp === 'always';
+  const isShownInLegend = (plottable: Plottable) =>
+    !showLegend || legendSelection[plottable.name] !== false;
 
   const thresholdMaxOffset = 10;
 
@@ -734,7 +737,7 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
         mergeTimeRanges(
           props.plottables
             // Series hidden from the legend don't mark their low confidence data
-            .filter(plottable => !showLegend || legendSelection[plottable.name] !== false)
+            .filter(isShownInLegend)
             .flatMap(plottable =>
               plottable instanceof ContinuousTimeSeries
                 ? plottable.lowConfidenceRanges
@@ -772,6 +775,17 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
       ? {start: earliestTimeStamp, end: latestTimeStamp}
       : undefined;
 
+  const areaStackTimestamps = getAreaStackTimestamps(
+    plottables.filter(plottable => plottable instanceof Area),
+    getYAxisPosition
+  );
+
+  // The overlays that draw areas need the top of the stack under them
+  const areaStacks: Record<'left' | 'right', AreaStack> = {
+    left: new Map(),
+    right: new Map(),
+  };
+
   // Keep track of what color in the chosen palette we're assigning
   let seriesColorIndex = 0;
   const seriesFromPlottables: SeriesOption[] = [];
@@ -784,15 +798,29 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
       seriesColorIndex += 1;
     }
 
+    const yAxisPosition = getYAxisPosition(plottable);
+    const unit = unitForType[plottable.dataType ?? FALLBACK_TYPE];
+    const isArea = plottable instanceof Area;
+
     // TODO: Type checking would be welcome here, but `plottingOptions` is unknown, since it depends on the implementation of the `Plottable` interface
     const seriesOfPlottable = plottable.toSeries({
       color,
-      yAxisPosition: getYAxisPosition(plottable),
-      unit: unitForType[plottable.dataType ?? FALLBACK_TYPE],
+      yAxisPosition,
+      unit,
       theme,
       maxOffset: thresholdMaxOffset,
       bounds: dataBounds,
+      stackTimestamps: isArea ? areaStackTimestamps[yAxisPosition] : undefined,
+      stackedOn: isArea ? areaStacks[yAxisPosition] : undefined,
     });
+
+    // ECharts leaves series hidden from the legend out of the stack
+    if (isArea && isShownInLegend(plottable)) {
+      areaStacks[yAxisPosition] = plottable.stackOn(
+        areaStacks[yAxisPosition],
+        unit ?? null
+      );
+    }
 
     seriesIndexToPlottableMapRanges.push({
       min: seriesIndex,
