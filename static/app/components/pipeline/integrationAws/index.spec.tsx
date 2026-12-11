@@ -1,5 +1,6 @@
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
+import {getPipelineDefinition} from 'sentry/components/pipeline/registry';
 import {createMakeStepProps} from 'sentry/components/pipeline/testUtils';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 
@@ -16,6 +17,10 @@ const stepData = {
   principalArn: 'arn:aws:iam::987654321098:role/SeerWorkload',
   regions: ['us-east-1', 'eu-west-1'],
 };
+
+it('is the pipeline that starts AWS for Seer setup', () => {
+  expect(getPipelineDefinition('integration', 'aws')).toBe(awsIntegrationPipeline);
+});
 
 describe('AWS role setup', () => {
   it('shows the organization trust configuration and CloudFormation setup', () => {
