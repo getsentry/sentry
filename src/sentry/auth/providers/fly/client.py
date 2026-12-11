@@ -3,7 +3,7 @@ from __future__ import annotations
 from types import TracebackType
 from typing import Any
 
-import orjson
+import meteorjson as orjson
 from requests.exceptions import RequestException
 
 from sentry import http

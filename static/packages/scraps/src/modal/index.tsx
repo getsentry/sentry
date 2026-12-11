@@ -1,11 +1,16 @@
 import type * as React from 'react';
 import {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {css, useTheme} from '@emotion/react';
-import {getFocusableTreeWalker} from '@react-aria/focus';
-import {Overlay, UNSAFE_PortalProvider, useModalOverlay} from '@react-aria/overlays';
+import {
+  ariaHideOutside,
+  Overlay,
+  UNSAFE_PortalProvider,
+  useOverlay,
+  usePreventScroll,
+} from '@react-aria/overlays';
 import {mergeRefs} from '@react-aria/utils';
 import {useOverlayTriggerState} from '@react-stately/overlays';
-import {AnimatePresence, motion, useIsPresent} from 'framer-motion';
+import {AnimatePresence, motion, useIsPresent} from 'motion/react';
 import {useStore} from 'zustand';
 import {useShallow} from 'zustand/react/shallow';
 
@@ -23,6 +28,7 @@ import {TooltipContext} from '@sentry/scraps/tooltip';
 import {useTranslation} from '@sentry/scraps/translation/useTranslation';
 
 import {useRegisterOverlayHost} from '../overlayHosts';
+import {useOverlayInitialFocus} from '../useOverlayInitialFocus';
 
 import {makeClosableHeader, makeCloseButton, ModalBody, ModalFooter} from './components';
 import {DefaultModalBoundary} from './errorBoundary';
@@ -248,7 +254,7 @@ function ModalOverlay({
   const isPresent = useIsPresent();
 
   return (
-    <Overlay portalContainer={portal} isExiting={!isPresent}>
+    <Overlay portalContainer={portal} isExiting={!isPresent} shouldContainFocus>
       {children}
     </Overlay>
   );
@@ -276,25 +282,30 @@ function ModalUnderlay({
       }
     },
   });
-  const {modalProps} = useModalOverlay(
-    {isKeyboardDismissDisabled: !isPresent || !dismissOnEscape},
-    state,
+  // useModalOverlay would make everything outside the modal inert, including
+  // nodes added later. Browser extensions such as password managers inject
+  // their prompts into the body, and inert makes them unclickable. Hide the
+  // page from assistive tech with aria-hidden instead. FocusScope in Overlay
+  // still keeps focus inside the modal.
+  const {overlayProps: modalProps} = useOverlay(
+    {
+      isOpen: state.isOpen,
+      onClose: state.close,
+      isKeyboardDismissDisabled: !isPresent || !dismissOnEscape,
+    },
     underlayRef
   );
+  usePreventScroll({isDisabled: !state.isOpen});
 
   useEffect(() => {
-    const container = underlayRef.current;
-    if (container && !container.contains(container.ownerDocument.activeElement)) {
-      const first =
-        getFocusableTreeWalker(container, {tabbable: true}).firstChild() ??
-        getFocusableTreeWalker(container).firstChild();
-      if (first instanceof HTMLElement) {
-        first.focus({preventScroll: true});
-      } else {
-        container.focus({preventScroll: true});
-      }
+    const underlay = underlayRef.current;
+    if (!state.isOpen || !underlay) {
+      return;
     }
-  }, []);
+    return ariaHideOutside([underlay]);
+  }, [state.isOpen]);
+
+  useOverlayInitialFocus(underlayRef, {target: 'first-tabbable-or-focusable'});
 
   useEffect(() => {
     if (!isPresent) {

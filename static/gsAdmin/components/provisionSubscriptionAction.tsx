@@ -1,7 +1,6 @@
 import {Component, Fragment, memo} from 'react';
 import {css} from '@emotion/react';
 import styled from '@emotion/styled';
-import upperFirst from 'lodash/upperFirst';
 
 import {Input} from '@sentry/scraps/input';
 import {Grid} from '@sentry/scraps/layout';
@@ -16,6 +15,7 @@ import {DataCategory} from 'sentry/types/core';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {toTitleCase} from 'sentry/utils/string/toTitleCase';
+import {upperFirst} from 'sentry/utils/string/upperFirst';
 
 import {prettyDate} from 'admin/utils';
 import {

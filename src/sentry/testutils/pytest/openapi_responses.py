@@ -37,7 +37,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-import orjson
+import meteorjson as orjson
 import pytest
 from django.test.client import Client
 from django.urls import Resolver404

@@ -1,6 +1,6 @@
 import {useCallback, useState} from 'react';
 import {IconProject} from '@sentry/icons/project';
-import {LayoutGroup, motion} from 'framer-motion';
+import {LayoutGroup, motion} from 'motion/react';
 import {parseAsString, useQueryStates} from 'nuqs';
 
 import {Tag} from '@sentry/scraps/badge';

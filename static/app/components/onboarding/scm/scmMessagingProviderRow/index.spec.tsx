@@ -226,8 +226,8 @@ describe('ScmMessagingProviderRow', () => {
     it('fires install start analytics with onboarding view and scm variant', async () => {
       mockPipeline();
       const trackSpy = jest.spyOn(
-        await import('sentry/utils/integrationUtil'),
-        'trackIntegrationAnalytics'
+        await import('sentry/utils/analytics'),
+        'trackAnalytics'
       );
 
       renderRow(installableSlack);

@@ -403,13 +403,28 @@ class AutofixOnCompletionHook(AgentOnCompletionHook):
         cls._record_triggered(organization, run_id, group)
         base = {"run_id": run_id, "sentry_run_id": str(seer_run.uuid), "group_id": group.id}
         actor_user_id = get_acting_user_id(get_viewer_context())
+        last = stages[-1] if stages else None
+        earlier_stages: list[dict[str, object]] = []
         for stage in stages:
             if stage == "stopped":
-                cls._announce_run_end(organization, SeerActionType.STOPPED, {**base, "stop": stop})
+                cls._announce_run_end(
+                    organization,
+                    SeerActionType.STOPPED,
+                    {**base, "stop": stop},
+                    entrypoint_payload={"earlier_stages": earlier_stages}
+                    if earlier_stages
+                    else None,
+                )
                 continue
             if stage == "pr_failed":
                 cls._announce_failure(
-                    organization, run_id, group, seer_run, state, _pr_failure_reason(state)
+                    organization,
+                    run_id,
+                    group,
+                    seer_run,
+                    state,
+                    _pr_failure_reason(state),
+                    earlier_stages=earlier_stages,
                 )
                 continue
             if stage == "root_cause":
@@ -436,7 +451,13 @@ class AutofixOnCompletionHook(AgentOnCompletionHook):
                 referrer=referrer,
                 actor_user_id=actor_user_id,
                 mode="single_run",
+                earlier_stages=earlier_stages if stage == last else None,
+                notify_entrypoints=stage == last,
             )
+            earlier_stages = [
+                *earlier_stages,
+                {"event_type": f"seer.{action_type.value}", "event_payload": payload},
+            ]
 
     @classmethod
     def _complete_pr_iteration(
@@ -535,10 +556,13 @@ class AutofixOnCompletionHook(AgentOnCompletionHook):
         seer_run: SeerRun | None,
         state: SeerRunState,
         failure_reason: str | None,
+        earlier_stages: list[dict[str, object]] | None = None,
     ) -> None:
         entrypoint_payload: dict[str, object] = {}
         if failure_reason == OUT_OF_CREDITS:
             entrypoint_payload["denial_reason"] = get_run_denial_reason(state)
+        if earlier_stages:
+            entrypoint_payload["earlier_stages"] = earlier_stages
         cls._announce_run_end(
             organization,
             SeerActionType.ERRORED,
@@ -756,6 +780,8 @@ class AutofixOnCompletionHook(AgentOnCompletionHook):
         referrer: AutofixReferrer | None,
         actor_user_id: int | None,
         mode: str = "steps",
+        earlier_stages: list[dict[str, object]] | None = None,
+        notify_entrypoints: bool = True,
     ) -> None:
         is_pr_created = action_type == SeerActionType.PR_CREATED
         sentry_run_id = str(seer_run.uuid) if seer_run is not None else None
@@ -781,14 +807,19 @@ class AutofixOnCompletionHook(AgentOnCompletionHook):
                     event_payload=payload,
                     activity_attribution=activity_attribution,
                 )
-                process_autofix_updates.apply_async(
-                    kwargs={
-                        "event_type": sentry_app_event_type,
-                        "event_payload": payload,
-                        "organization_id": organization.id,
-                        "activity_already_recorded": True,
-                    }
-                )
+                if notify_entrypoints:
+                    process_autofix_updates.apply_async(
+                        kwargs={
+                            "event_type": sentry_app_event_type,
+                            "event_payload": (
+                                {**payload, "earlier_stages": earlier_stages}
+                                if earlier_stages
+                                else payload
+                            ),
+                            "organization_id": organization.id,
+                            "activity_already_recorded": True,
+                        }
+                    )
         except ValueError:
             logger.exception(
                 "autofix.on_completion_hook.webhook_invalid_event_type",
