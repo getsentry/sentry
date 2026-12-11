@@ -101,7 +101,8 @@ it('submits signup from the login page and lets users restart with another email
   await userEvent.type(screen.getByRole('textbox', {name: 'Promo code'}), '  LAUNCH  ');
   await userEvent.click(screen.getByRole('button', {name: 'Create account'}));
 
-  expect(await screen.findByRole('heading', {name: 'Check Your Email'})).toBeVisible();
+  const heading = await screen.findByRole('heading', {name: 'Check Your Email'});
+  await waitFor(() => expect(heading).toBeVisible());
   expect(screen.getByRole('status')).toHaveTextContent(
     'Verify your email to complete your Sentry account and organization creation.'
   );
@@ -127,7 +128,8 @@ it('submits signup from the login page and lets users restart with another email
   );
 
   await userEvent.click(screen.getByRole('button', {name: 'Use a different email'}));
-  expect(screen.getByRole('heading', {name: 'Create your Account'})).toBeVisible();
+  const signupHeading = await screen.findByRole('heading', {name: 'Create your Account'});
+  await waitFor(() => expect(signupHeading).toBeVisible());
   expect(screen.getByRole('textbox', {name: 'Email'})).toHaveValue('');
 });
 

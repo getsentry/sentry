@@ -1,5 +1,7 @@
 import {Fragment, useEffect, useState} from 'react';
+import {useTheme} from '@emotion/react';
 import {IconArrow} from '@sentry/icons/arrow';
+import {AnimatePresence, motion} from 'framer-motion';
 import {useStore} from 'zustand';
 import {useShallow} from 'zustand/react/shallow';
 
@@ -24,6 +26,7 @@ import {RegistrationForm} from './registrationForm';
 const SignupForm = OverrideOrDefault({overrideName: 'component:signup-form'});
 
 export default function AuthRegister() {
+  const theme = useTheme();
   const [isPendingVerification, setPendingVerification] = useState(false);
   const {termsUrl, privacyUrl} = useStore(
     ConfigStore,
@@ -77,41 +80,54 @@ export default function AuthRegister() {
         maxWidth={hasSignupForm ? '400px' : '360px'}
         gap="2xl"
       >
-        <Heading as="h1" size="3xl" align="center">
-          {isPendingVerification ? t('Check Your Email') : t('Create your Account')}
-        </Heading>
+        <AnimatePresence initial={false} mode="wait">
+          <MotionStack
+            key={isPendingVerification ? 'pending-verification' : 'signup'}
+            gap="2xl"
+            initial={{opacity: 0, y: 12}}
+            animate={{opacity: 1, y: 0}}
+            exit={{opacity: 0, y: -12}}
+            transition={theme.motion.framer.smooth.moderate}
+          >
+            <Heading as="h1" size="3xl" align="center">
+              {isPendingVerification ? t('Check Your Email') : t('Create your Account')}
+            </Heading>
 
-        {isPendingVerification ? (
-          <Stack gap="lg" align="center">
-            <Text as="p" align="center" textWrap="balance" role="status">
-              {t(
-                'Verify your email to complete your Sentry account and organization creation.'
-              )}
-            </Text>
-            <Button
-              variant="transparent"
-              icon={<IconArrow direction="left" />}
-              onClick={() => setPendingVerification(false)}
-            >
-              {t('Use a different email')}
-            </Button>
-          </Stack>
-        ) : authConfigError ? (
-          <Alert variant="danger">{t('Unable to load registration. Try again.')}</Alert>
-        ) : hasSignupForm && loginConfig ? (
-          <SignupForm
-            authConfig={loginConfig}
-            onComplete={completeSignup}
-            secondaryAction={secondaryAction}
-          />
-        ) : loginConfig?.canRegister ? (
-          <RegistrationForm
-            hasNewsletter={loginConfig.hasNewsletter}
-            secondaryAction={secondaryAction}
-          />
-        ) : (
-          <Alert variant="warning">{t('Registration is unavailable.')}</Alert>
-        )}
+            {isPendingVerification ? (
+              <Stack gap="lg" align="center">
+                <Text as="p" align="center" textWrap="balance" role="status">
+                  {t(
+                    'Verify your email to complete your Sentry account and organization creation.'
+                  )}
+                </Text>
+                <Button
+                  variant="transparent"
+                  icon={<IconArrow direction="left" />}
+                  onClick={() => setPendingVerification(false)}
+                >
+                  {t('Use a different email')}
+                </Button>
+              </Stack>
+            ) : authConfigError ? (
+              <Alert variant="danger">
+                {t('Unable to load registration. Try again.')}
+              </Alert>
+            ) : hasSignupForm && loginConfig ? (
+              <SignupForm
+                authConfig={loginConfig}
+                onComplete={completeSignup}
+                secondaryAction={secondaryAction}
+              />
+            ) : loginConfig?.canRegister ? (
+              <RegistrationForm
+                hasNewsletter={loginConfig.hasNewsletter}
+                secondaryAction={secondaryAction}
+              />
+            ) : (
+              <Alert variant="warning">{t('Registration is unavailable.')}</Alert>
+            )}
+          </MotionStack>
+        </AnimatePresence>
 
         {(termsUrl || privacyUrl) && (
           <Flex justify="center" gap="md" wrap="wrap">
@@ -128,3 +144,5 @@ export default function AuthRegister() {
     </Fragment>
   );
 }
+
+const MotionStack = motion.create(Stack);
