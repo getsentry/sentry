@@ -15,6 +15,8 @@ from sentry.seer.endpoints.utils import (
 )
 from sentry.seer.models.run import SeerAgentRun, SeerRunMirrorStatus
 from sentry.testutils.cases import TestCase
+from sentry.testutils.helpers.options import override_options
+from sentry.testutils.helpers.seer_chat_models import OPUS_6_REPLACES_OPUS_5_5
 from sentry.users.models.user import User
 from sentry.viewer_context import Actor, ActorType, ViewerContext, viewer_context_scope
 
@@ -95,6 +97,18 @@ class ResolveSeerRunTest(TestCase):
 
         assert isinstance(result, ResolvedSeerRun)
         assert result.source == "slack_thread"
+
+    @override_options(OPUS_6_REPLACES_OPUS_5_5)
+    def test_carries_the_model_the_chat_runs_on(self) -> None:
+        run = self.create_seer_run(organization=self.organization, seer_run_state_id=555)
+        self.create_seer_agent_run(
+            run=run, source="", model_selection={"model": "opus-5.5", "reasoning_effort": "max"}
+        )
+
+        result = resolve_seer_run("555", self.organization)
+
+        assert isinstance(result, ResolvedSeerRun)
+        assert result.model_selection == {"model": "opus-6", "reasoning_effort": "high"}
 
     def test_numeric_id_without_row_passes_through(self) -> None:
         # Legacy run created before SeerRun mirroring: no row exists, so we fall

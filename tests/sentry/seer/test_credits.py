@@ -13,7 +13,9 @@ from sentry_protos.billing.v1.services.seer_feature_billing.v1.endpoint_check_se
 )
 
 from sentry.seer.agent.client_models import RepoPRState, SeerRunState
+from sentry.seer.agent.model_selection import ModelSelection
 from sentry.seer.credits import (
+    FALLBACK_CHAT_MESSAGE_ESTIMATE,
     SEER_OPERATION_ESTIMATES,
     SeerCreditDenialReason,
     SeerOperation,
@@ -23,12 +25,26 @@ from sentry.seer.credits import (
 )
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.features import with_feature
+from sentry.testutils.helpers.options import override_options
+from sentry.testutils.helpers.seer_chat_models import CHAT_MODEL_CREDIT_ESTIMATE_OPTIONS
 
 
 class SeerCreditsTest(TestCase):
     def test_every_operation_has_a_credit_estimate(self) -> None:
         for operation in SeerOperation:
-            assert SEER_OPERATION_ESTIMATES[operation]() > 0
+            assert SEER_OPERATION_ESTIMATES[operation](None) > 0
+
+    @override_options(CHAT_MODEL_CREDIT_ESTIMATE_OPTIONS)
+    def test_chat_message_operation_without_model_estimate_uses_fallback_estimate(self) -> None:
+        estimate = SEER_OPERATION_ESTIMATES[SeerOperation.AGENT_CHAT_MESSAGE]
+        model_selections: list[ModelSelection | None] = [
+            None,
+            {"model": "sonnet-5.5", "reasoning_effort": "medium"},
+            {"model": "gpt-6", "reasoning_effort": "medium"},
+        ]
+        for model_selection in model_selections:
+            with self.subTest(model_selection=model_selection):
+                assert estimate(model_selection) == FALLBACK_CHAT_MESSAGE_ESTIMATE
 
     @patch(
         "sentry.seer_credit.backend.check_seer_credits",
@@ -57,7 +73,9 @@ class SeerCreditsTest(TestCase):
             CheckSeerCreditsRequest(
                 organization_id=self.organization.id,
                 feature_id="autofix_web",
-                predicted_credit_usage=SEER_OPERATION_ESTIMATES[SeerOperation.AUTOFIX_ROOT_CAUSE](),
+                predicted_credit_usage=SEER_OPERATION_ESTIMATES[SeerOperation.AUTOFIX_ROOT_CAUSE](
+                    None
+                ),
                 take_lease=False,
             )
         )
@@ -73,6 +91,24 @@ class SeerCreditsTest(TestCase):
         assert check_seer_operation(
             self.organization, SEER_BILLING_FEATURE_SEER_AGENT, SeerOperation.AGENT_CHAT_MESSAGE
         ).has_enough_credits
+
+    @with_feature("organizations:token-billed-seer-enabled")
+    @override_options(CHAT_MODEL_CREDIT_ESTIMATE_OPTIONS)
+    @patch(
+        "sentry.seer_credit.backend.check_seer_credits",
+        return_value=CheckSeerCreditsResponse(has_enough_credits=True),
+    )
+    def test_check_seer_operation_estimates_chat_message_by_model(
+        self, mock_check_seer_credits: MagicMock
+    ) -> None:
+        check_seer_operation(
+            self.organization,
+            SEER_BILLING_FEATURE_SEER_AGENT,
+            SeerOperation.AGENT_CHAT_MESSAGE,
+            model_selection={"model": "opus-5.5", "reasoning_effort": "medium"},
+        )
+
+        assert mock_check_seer_credits.call_args.args[0].predicted_credit_usage == 55
 
 
 @pytest.mark.parametrize(

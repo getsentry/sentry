@@ -16,6 +16,7 @@ from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.helpers.options import override_options
 from sentry.testutils.helpers.seer_chat_models import (
+    CHAT_MODEL_CREDIT_ESTIMATE_OPTIONS,
     CHAT_MODEL_OPTIONS,
     DEFAULT_CHAT_MODEL_SELECTION,
     OPUS_6_REPLACES_OPUS_5_5,
@@ -61,6 +62,16 @@ class SeerModelsTest(TestCase):
         assert {model.default_effort for model in seer_models.models} == {"medium"}
         assert get_default_chat_model_selection() == DEFAULT_CHAT_MODEL_SELECTION
 
+    @override_options(CHAT_MODEL_CREDIT_ESTIMATE_OPTIONS)
+    def test_reads_credit_estimates_from_option(self) -> None:
+        seer_models = get_seer_models()
+
+        assert [(model.alias, model.credit_estimate) for model in seer_models.models] == [
+            ("opus-5.5", 55),
+            ("sonnet-5.5", None),
+            ("haiku-5.5", 3),
+        ]
+
     @patch("sentry.seer.agent.model_selection.logger")
     def test_drops_and_logs_invalid_entries(self, mock_logger: MagicMock) -> None:
         entries = [
@@ -83,6 +94,27 @@ class SeerModelsTest(TestCase):
         assert mock_logger.error.call_count == len(entries) - 1
         assert {call.args[0] for call in mock_logger.error.call_args_list} == {
             "seer.chat_models.invalid_entry"
+        }
+
+    @patch("sentry.seer.agent.model_selection.logger")
+    def test_ignores_and_logs_invalid_credit_estimates(self, mock_logger: MagicMock) -> None:
+        entries = [
+            _model("zero-1", credit_estimate=0),
+            _model("text-1", credit_estimate="55"),
+            _model("bool-1", credit_estimate=True),
+        ]
+
+        with override_options({"seer.chat.models": entries}):
+            seer_models = get_seer_models()
+
+        assert [(model.alias, model.credit_estimate) for model in seer_models.models] == [
+            ("zero-1", None),
+            ("text-1", None),
+            ("bool-1", None),
+        ]
+        assert mock_logger.error.call_count == len(entries)
+        assert {call.args[0] for call in mock_logger.error.call_args_list} == {
+            "seer.chat_models.invalid_credit_estimate"
         }
 
     def test_entry_without_replaces_replaces_nothing(self) -> None:

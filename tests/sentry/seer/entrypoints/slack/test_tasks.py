@@ -18,6 +18,10 @@ from sentry.notifications.platform.templates.seer import (
     AGENT_DAILY_LIMIT_MESSAGE,
     AGENT_OUT_OF_CREDITS_MESSAGE,
 )
+from sentry.seer.agent.model_selection import (
+    ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION,
+    ModelSelection,
+)
 from sentry.seer.credits import SeerOperation
 from sentry.seer.entrypoints.slack.analytics import (
     SlackSeerAgentConversation,
@@ -44,6 +48,9 @@ from sentry.testutils.helpers.analytics import (
     assert_last_analytics_event,
     assert_not_analytics_event,
 )
+from sentry.testutils.helpers.features import with_feature
+from sentry.testutils.helpers.options import override_options
+from sentry.testutils.helpers.seer_chat_models import CHAT_MODEL_OPTIONS, PICK_MODEL_FEATURES
 
 TASK_KWARGS: dict[str, Any] = {
     "integration_id": 123,
@@ -507,6 +514,7 @@ class ProcessMentionSeerCreditsTest(TestCase):
             self.organization,
             SEER_BILLING_FEATURE_SEER_AGENT_SLACK,
             SeerOperation.AGENT_CHAT_MESSAGE,
+            model_selection=None,
         )
         mock_operator_cls.assert_not_called()
         self.mock_entrypoint.install.get_thread_history.assert_not_called()
@@ -649,6 +657,73 @@ class ProcessMentionSeerCreditsTest(TestCase):
 
         mock_operator_cls.assert_not_called()
         assert self._sent_text() == AGENT_OUT_OF_CREDITS_MESSAGE
+
+    @with_feature(PICK_MODEL_FEATURES)
+    @override_options(CHAT_MODEL_OPTIONS)
+    @patch(
+        "sentry.seer.entrypoints.slack.tasks.check_seer_operation",
+        return_value=CheckSeerCreditsResponse(has_enough_credits=False),
+    )
+    @patch("sentry.seer.entrypoints.slack.tasks.SeerAgentOperator")
+    @patch("sentry.seer.entrypoints.slack.tasks.SlackAgentEntrypoint")
+    @patch("sentry.seer.entrypoints.slack.tasks._resolve_user")
+    def test_new_thread_checks_credits_with_org_default(
+        self,
+        mock_resolve_user: MagicMock,
+        mock_agent_cls: MagicMock,
+        mock_operator_cls: MagicMock,
+        mock_check: MagicMock,
+    ) -> None:
+        mock_operator_cls.has_access.return_value = True
+        self.organization.update_option(
+            ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION,
+            {"model": "opus-5.5", "reasoning_effort": "high"},
+        )
+
+        self._run_task(
+            user_id=self.user.id, mock_agent_cls=mock_agent_cls, mock_resolve_user=mock_resolve_user
+        )
+
+        assert mock_check.call_args.kwargs["model_selection"] == {
+            "model": "opus-5.5",
+            "reasoning_effort": "high",
+        }
+
+    @with_feature(PICK_MODEL_FEATURES)
+    @override_options(CHAT_MODEL_OPTIONS)
+    @patch(
+        "sentry.seer.entrypoints.slack.tasks.check_seer_operation",
+        return_value=CheckSeerCreditsResponse(has_enough_credits=False),
+    )
+    @patch("sentry.seer.entrypoints.slack.tasks.SeerAgentOperator")
+    @patch("sentry.seer.entrypoints.slack.tasks.SlackAgentEntrypoint")
+    @patch("sentry.seer.entrypoints.slack.tasks._resolve_user")
+    def test_reply_checks_credits_with_threads_model(
+        self,
+        mock_resolve_user: MagicMock,
+        mock_agent_cls: MagicMock,
+        mock_operator_cls: MagicMock,
+        mock_check: MagicMock,
+    ) -> None:
+        mock_operator_cls.has_access.return_value = True
+        self.organization.update_option(
+            ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION,
+            {"model": "opus-5.5", "reasoning_effort": "high"},
+        )
+        thread_model: ModelSelection = {"model": "haiku-5.5", "reasoning_effort": "low"}
+        run = self.create_seer_run(seer_run_state_id=555)
+        self.create_seer_agent_run(
+            run=run,
+            source="slack_thread",
+            extras={"category_value": f"{TASK_KWARGS['channel_id']}:{TASK_KWARGS['thread_ts']}"},
+            model_selection=thread_model,
+        )
+
+        self._run_task(
+            user_id=self.user.id, mock_agent_cls=mock_agent_cls, mock_resolve_user=mock_resolve_user
+        )
+
+        assert mock_check.call_args.kwargs["model_selection"] == thread_model
 
 
 class LinkedMessagesContextTest(TestCase):

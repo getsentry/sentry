@@ -35,11 +35,11 @@ from sentry.seer.agent.client_models import (
     Message,
     PendingUserInput,
     RepoPRState,
-    RunModelSelection,
     SeerRunState,
 )
 from sentry.seer.agent.model_selection import (
     ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION,
+    ModelSelection,
     set_last_chat_model_selection,
 )
 from sentry.seer.autofix.constants import AutofixReferrer
@@ -75,7 +75,6 @@ from sentry.seer.entrypoints.types import (
     SeerInvestigationEntrypoint,
     SeerOperatorCacheResult,
 )
-from sentry.seer.models import SeerApiError
 from sentry.sentry_apps.event_types import SentryAppEventType
 from sentry.shared_integrations.exceptions import IntegrationError
 from sentry.testutils.asserts import assert_failure_metric, assert_halt_metric
@@ -1748,13 +1747,9 @@ class TestSeerAgentOperatorModelSelection(TestCase):
         *,
         latest_run: Mock | None = None,
         category_key: str = "slack_thread",
-        thread_model: RunModelSelection | None = None,
-        get_run_error: Exception | None = None,
     ) -> Mock:
         mock_client = Mock()
         mock_client.latest_run.return_value = latest_run
-        mock_client.get_run.return_value = Mock(model_selection=thread_model)
-        mock_client.get_run.side_effect = get_run_error
         mock_client.start_run.return_value = Mock(seer_run_state_id=1)
         mock_client.continue_run.return_value = Mock(seer_run_state_id=5)
         mock_client_cls.return_value = mock_client
@@ -1766,6 +1761,9 @@ class TestSeerAgentOperatorModelSelection(TestCase):
             category_value="thread-123",
         )
         return mock_client
+
+    def _thread(self, model_selection: ModelSelection | None = None) -> Mock:
+        return Mock(run=Mock(seer_run_state_id=5), model_selection=model_selection)
 
     @with_feature(PICK_MODEL_FEATURES)
     @patch("sentry.seer.entrypoints.operator.SeerAgentClient")
@@ -1821,13 +1819,14 @@ class TestSeerAgentOperatorModelSelection(TestCase):
             {"model": "opus-5.5", "reasoning_effort": "high"},
         )
 
-        mock_client = self._trigger(mock_client_cls, latest_run=Mock(run=Mock(seer_run_state_id=5)))
+        mock_client = self._trigger(
+            mock_client_cls,
+            latest_run=self._thread({"model": "sonnet-5.5", "reasoning_effort": "medium"}),
+        )
 
         mock_client.start_run.assert_not_called()
         mock_client.continue_run.assert_called_once()
         assert mock_client.continue_run.call_args.kwargs["model_selection"] is None
-        # Without a retired model there's nothing to replace, so we don't read the thread.
-        mock_client.get_run.assert_not_called()
 
     # Token billing alone: a thread on a retired model moves to its successor even without the
     # rollout flag.
@@ -1839,11 +1838,9 @@ class TestSeerAgentOperatorModelSelection(TestCase):
         with override_options(OPUS_6_REPLACES_OPUS_5_5):
             mock_client = self._trigger(
                 mock_client_cls,
-                latest_run=Mock(run=Mock(seer_run_state_id=5)),
-                thread_model=RunModelSelection(model="opus-5.5", reasoning_effort="max"),
+                latest_run=self._thread({"model": "opus-5.5", "reasoning_effort": "max"}),
             )
 
-        mock_client.get_run.assert_called_once_with(5)
         assert mock_client.continue_run.call_args.kwargs["model_selection"] == {
             "model": "opus-6",
             "reasoning_effort": "high",
@@ -1857,38 +1854,49 @@ class TestSeerAgentOperatorModelSelection(TestCase):
         with override_options(OPUS_6_REPLACES_OPUS_5_5):
             mock_client = self._trigger(
                 mock_client_cls,
-                latest_run=Mock(run=Mock(seer_run_state_id=5)),
-                thread_model=RunModelSelection(model="haiku-5.5", reasoning_effort="low"),
+                latest_run=self._thread({"model": "haiku-5.5", "reasoning_effort": "low"}),
             )
 
         assert mock_client.continue_run.call_args.kwargs["model_selection"] is None
 
+    # No model is retired, but the thread's effort is one its model no longer accepts.
     @with_feature("organizations:token-billed-seer-enabled")
+    @override_options(
+        {
+            "seer.chat.models": [
+                {
+                    "alias": "haiku-5.5",
+                    "label": "Haiku 5.5",
+                    "efforts": ["low", "medium"],
+                    "default_effort": "low",
+                }
+            ]
+        }
+    )
     @patch("sentry.seer.entrypoints.operator.SeerAgentClient")
-    def test_continued_conversation_still_sends_when_reading_its_model_fails(
+    def test_continued_conversation_on_dropped_effort_moves_to_its_default_effort(
+        self, mock_client_cls: MagicMock
+    ) -> None:
+        mock_client = self._trigger(
+            mock_client_cls,
+            latest_run=self._thread({"model": "haiku-5.5", "reasoning_effort": "max"}),
+        )
+
+        assert mock_client.continue_run.call_args.kwargs["model_selection"] == {
+            "model": "haiku-5.5",
+            "reasoning_effort": "low",
+        }
+
+    @patch("sentry.seer.entrypoints.operator.SeerAgentClient")
+    def test_continued_conversation_without_token_billing_sends_no_model(
         self, mock_client_cls: MagicMock
     ) -> None:
         with override_options(OPUS_6_REPLACES_OPUS_5_5):
             mock_client = self._trigger(
                 mock_client_cls,
-                latest_run=Mock(run=Mock(seer_run_state_id=5)),
-                get_run_error=SeerApiError("Seer request failed", 500),
+                latest_run=self._thread({"model": "opus-5.5", "reasoning_effort": "max"}),
             )
 
-        assert mock_client.continue_run.call_args.kwargs["model_selection"] is None
-
-    @patch("sentry.seer.entrypoints.operator.SeerAgentClient")
-    def test_continued_conversation_without_token_billing_reads_no_model(
-        self, mock_client_cls: MagicMock
-    ) -> None:
-        with override_options(OPUS_6_REPLACES_OPUS_5_5):
-            mock_client = self._trigger(
-                mock_client_cls,
-                latest_run=Mock(run=Mock(seer_run_state_id=5)),
-                thread_model=RunModelSelection(model="opus-5.5", reasoning_effort="max"),
-            )
-
-        mock_client.get_run.assert_not_called()
         assert mock_client.continue_run.call_args.kwargs["model_selection"] is None
 
     @with_feature(PICK_MODEL_FEATURES)

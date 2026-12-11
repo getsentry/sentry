@@ -45,6 +45,7 @@ from sentry.testutils.helpers.analytics import assert_analytics_events
 from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.helpers.options import override_options
 from sentry.testutils.helpers.seer_chat_models import (
+    CHAT_MODEL_CREDIT_ESTIMATE_OPTIONS,
     CHAT_MODEL_OPTIONS,
     DEFAULT_CHAT_MODEL_SELECTION,
     OPUS_6_REPLACES_OPUS_5_5,
@@ -1882,6 +1883,23 @@ class OrganizationSeerAgentChatModelSelectionTest(APITestCase):
         assert mock_client_class.return_value.start_run.call_args.kwargs["model_selection"] is None
 
     @with_feature(PICK_MODEL_FEATURES)
+    @override_options(CHAT_MODEL_CREDIT_ESTIMATE_OPTIONS)
+    @patch(
+        "sentry.seer_credit.backend.check_seer_credits",
+        return_value=CheckSeerCreditsResponse(has_enough_credits=True),
+    )
+    def test_start_estimates_credits_with_pick(
+        self, mock_check_seer_credits: MagicMock, mock_client_class: MagicMock
+    ) -> None:
+        response = self._start(
+            mock_client_class,
+            {"query": "q", "model_selection": {"model": "opus-5.5", "reasoning_effort": "max"}},
+        )
+
+        assert response.status_code == 200, response.data
+        assert mock_check_seer_credits.call_args.args[0].predicted_credit_usage == 55
+
+    @with_feature(PICK_MODEL_FEATURES)
     @override_options({"seer.chat.models": [], "seer.chat.default-selection": {}})
     def test_continue_without_models_ignores_picks(self, mock_client_class: MagicMock) -> None:
         run = self.create_seer_run(
@@ -1987,6 +2005,29 @@ class OrganizationSeerAgentChatModelSelectionTest(APITestCase):
         continue_kwargs = mock_client_class.return_value.continue_run.call_args.kwargs
         assert continue_kwargs["model_selection"] is None
         mock_get_last.assert_not_called()
+
+    @with_feature("organizations:token-billed-seer-enabled")
+    @override_options(CHAT_MODEL_CREDIT_ESTIMATE_OPTIONS)
+    @patch(
+        "sentry.seer_credit.backend.check_seer_credits",
+        return_value=CheckSeerCreditsResponse(has_enough_credits=True),
+    )
+    def test_continue_without_pick_estimates_credits_with_the_runs_model(
+        self, mock_check_seer_credits: MagicMock, mock_client_class: MagicMock
+    ) -> None:
+        run = self.create_seer_run(
+            organization=self.organization, seer_run_state_id=789, user_id=self.user.id
+        )
+        self.create_seer_agent_run(
+            run=run, source="", model_selection={"model": "haiku-5.5", "reasoning_effort": "low"}
+        )
+
+        response = self.client.post(
+            f"{self.url}{run.seer_run_state_id}/", {"query": "Follow up"}, format="json"
+        )
+
+        assert response.status_code == 200, response.data
+        assert mock_check_seer_credits.call_args.args[0].predicted_credit_usage == 3
 
     @with_feature(PICK_MODEL_FEATURES)
     @patch(
