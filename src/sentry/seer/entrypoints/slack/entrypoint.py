@@ -3,6 +3,8 @@ from __future__ import annotations
 import hashlib
 import logging
 from collections.abc import Mapping, Sequence
+from datetime import UTC, datetime, timedelta
+from itertools import takewhile
 from typing import TYPE_CHECKING, Any, NotRequired, TypedDict
 
 import meteorjson as orjson
@@ -745,11 +747,7 @@ class SlackAgentEntrypoint(
         # The operator's per-run lock makes this read-then-write safe.
         replies = SlackSeerAgentReplyCache.get(run_id=run_id)
 
-        next_reply = None
-        if state.status != "processing":
-            next_reply = _next_agent_reply(
-                cache_payload=cache_payload, state=state, replies=replies
-            )
+        next_reply = _next_agent_reply(cache_payload=cache_payload, state=state, replies=replies)
         if next_reply:
             key, data = next_reply
             message_ts = send_thread_update(install=install, thread=thread, data=data)
@@ -887,7 +885,8 @@ def _next_agent_reply(
     organization_id = cache_payload["organization_id"]
     integration_id = cache_payload["integration_id"]
     thread = cache_payload["thread"]
-    pending_user_input = state.pending_user_input
+    processing = state.status == "processing"
+    pending_user_input = None if processing else state.pending_user_input
     error = SeerAgentError(
         organization_id=organization_id,
         error_message="Seer was unable to generate a response.",
@@ -936,7 +935,7 @@ def _next_agent_reply(
             "I sent you a message."
         )
         repo_pr_states: list[RepoPRState] = []
-    elif state.failure_reason == OUT_OF_CREDITS:
+    elif not processing and state.failure_reason == OUT_OF_CREDITS:
         # Replace Seer's plain-text notice with the out-of-credits notification.
         key = _out_of_credits_key(state)
         if key in replies:
@@ -945,15 +944,25 @@ def _next_agent_reply(
             organization_id=organization_id, denial_reason=get_run_denial_reason(state)
         )
     else:
-        turn = next((turn for turn in reversed(state.get_turns()) if turn.answer), None)
-        if turn is None or turn.answer is None:
+        # A queued turn can already be running, so only the turns before it have their answer.
+        turns = state.get_turns()[: -1 if processing else None]
+        answers = [turn.answer for turn in reversed(turns) if turn.answer]
+        if not answers:
             # The run finished without ever answering.
             key = "error"
-            return None if key in replies else (key, error)
-        key = turn.answer.id
-        if key in replies:
+            return None if processing or key in replies else (key, error)
+        if answers[0].id in replies:
             return None
-        summary = turn.answer.message.content or ""
+        # Queued turns can finish before their refresh runs, so post the oldest recent answer missing.
+        since = datetime.now(UTC) - timedelta(hours=1)
+        missed = takewhile(
+            lambda answer: answer.id not in replies
+            and datetime.fromisoformat(answer.timestamp) > since,
+            answers[1:],
+        )
+        answer = [answers[0], *missed][-1]
+        key = answer.id
+        summary = answer.message.content or ""
         repo_pr_states = _get_repo_pr_states(state)
 
     return key, SeerAgentResponse(
