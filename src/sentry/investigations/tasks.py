@@ -1,8 +1,10 @@
 import logging
+from typing import Any
 from uuid import UUID
 
 from django.db import OperationalError, router, transaction
 from django.utils import timezone
+from pydantic import ValidationError
 from taskbroker_client.retry import Retry
 
 from sentry import features
@@ -21,6 +23,7 @@ from sentry.investigations.types import (
     PARTICIPANTS_NODE,
     REPORT_READY_NODE,
     SKEPTIC_NODE,
+    SkepticResult,
 )
 from sentry.notebooks.models import Notebook, NotebookStatus, NotebookWorkflowRun
 from sentry.notifications.platform.inbox import create_inbox_items
@@ -76,15 +79,39 @@ def _has_supported_primary_hypothesis(run_id: int) -> bool:
 
 def _is_verified_noise(run_id: int) -> bool:
     """
-    Whether anomaly verification called the anomaly noise and the skeptic didn't break that call.
+    Whether anomaly verification found the anomaly not worth an alert.
     The investigation still runs to the end, but it isn't announced.
     """
-    return WorkflowNodeRun.objects.filter(
-        run_id=run_id,
-        checkpoint__node_id=SKEPTIC_NODE,
-        checkpoint__status="succeeded",
-        checkpoint__state__output__final_verdict="noise",
-    ).exists()
+    outputs = WorkflowNodeRun.objects.filter(
+        run_id=run_id, checkpoint__node_id=SKEPTIC_NODE, checkpoint__status="succeeded"
+    ).values_list("checkpoint__state__output", flat=True)
+    return any(_is_not_worth_an_alert(run_id, output) for output in outputs)
+
+
+def _is_not_worth_an_alert(run_id: int, output: Any) -> bool:
+    if not isinstance(output, dict):
+        return False
+    if output.get("final_signal_verdict") is None:
+        # Backwards compatible: Seer saved this result before it had a signal verdict and dimensions.
+        return output.get("final_verdict") == "noise"
+    try:
+        result = SkepticResult.parse_obj(output)
+    except ValidationError as e:
+        logger.exception(
+            "investigations.skeptic_result.invalid",
+            extra={"run_id": run_id, "errors": e.errors()},
+        )
+        # Alert on a result we can't read.
+        return False
+    dimensions = result.final_dimensions
+    if result.final_signal_verdict == "noise":
+        return True
+    if dimensions.outcome_of_failing_work == "done_by_retry_or_fallback":
+        return True
+    single_source = dimensions.anomaly_sources == "single"
+    background_task = dimensions.estimated_product_importance == "background"
+    existing_failure = dimensions.failure_history == "existing"
+    return single_source and (background_task or existing_failure)
 
 
 def _get_next_steps(run_id: int) -> list[SeerInvestigationNextStep]:
