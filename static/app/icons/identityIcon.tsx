@@ -47,12 +47,17 @@ const IDENTITY_ICONS = {
 export interface IdentityIconProps extends React.RefAttributes<HTMLDivElement> {
   providerId: string | keyof typeof IDENTITY_ICONS;
   className?: string;
+  /**
+   * Logo served by the provider. Takes precedence over the bundled logo for
+   * `providerId`.
+   */
+  iconUrl?: string | null;
 }
 
-export function IdentityIcon({className, providerId, ref}: IdentityIconProps) {
+export function IdentityIcon({className, iconUrl, providerId, ref}: IdentityIconProps) {
   return (
     <StyledIdentityIconContainer ref={ref} className={className}>
-      <StyledIdentityIcon identitySrc={getIdentityIconSource(providerId)} />
+      <StyledIdentityIcon identitySrc={iconUrl || getIdentityIconSource(providerId)} />
     </StyledIdentityIconContainer>
   );
 }
