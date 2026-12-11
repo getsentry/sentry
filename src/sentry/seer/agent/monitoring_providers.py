@@ -50,6 +50,24 @@ class OrgMonitoringProvider(abc.ABC):
         separate logging, monitoring, and trace endpoints).
         """
 
+    def header_auth_connection(
+        self,
+        *,
+        url: str,
+        encrypted_auth_headers: dict[str, str],
+        auth_method: str,
+        integration_id: int | None = None,
+    ) -> HeaderAuthConnectionData:
+        return HeaderAuthConnectionData(
+            provider_key=self.provider_key,
+            url=url,
+            encrypted_auth_headers=encrypted_auth_headers,
+            identity_id=None,
+            integration_id=integration_id,
+            auth_method=auth_method,
+            refreshable=self.supports_refresh,
+        )
+
     def is_verified(self, organization: Organization) -> bool:
         """Whether the integration's settings passed the provider's own checks, if it has any."""
         return True
@@ -70,7 +88,7 @@ class OrgMonitoringProvider(abc.ABC):
 class OAuthGrantOrgMonitoringProvider(OrgMonitoringProvider):
     """A provider whose shared connection uses the access token of the integration's OAuth grant.
 
-    Add the provider key to `REFRESHABLE_ORG_MONITORING_PROVIDERS` too, or the control silo
+    Add the provider key to `OAUTH_GRANT_ORG_MONITORING_PROVIDERS` too, or the control silo
     returns no access token for it.
     """
 

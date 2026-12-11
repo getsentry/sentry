@@ -368,14 +368,11 @@ class AwsOrgMonitoringProvider(OrgMonitoringProvider):
         if credentials is None:
             return None
         return [
-            HeaderAuthConnectionData(
-                provider_key=self.provider_key,
+            self.header_auth_connection(
                 url=get_mcp_url(config["region"]),
                 encrypted_auth_headers=credentials.encrypted_auth_headers,
-                identity_id=None,
                 integration_id=integration.id,
                 auth_method="aws_assume_role",
-                refreshable=True,
             )
         ]
 
