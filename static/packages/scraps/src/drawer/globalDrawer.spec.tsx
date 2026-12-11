@@ -114,14 +114,6 @@ describe('GlobalDrawer', () => {
   });
 
   it('keeps focus in a modal opened from the drawer until the modal closes', async () => {
-    // jsdom has no layout. Give the modal's focus trap a visible rectangle for its controls.
-    const rect = new DOMRect(0, 0, 20, 20);
-    jest
-      .spyOn(HTMLElement.prototype, 'getClientRects')
-      .mockReturnValue(
-        Object.assign([rect], {item: (index: number) => [rect][index] ?? null})
-      );
-
     render(
       <Fragment>
         <GlobalDrawer>
@@ -160,6 +152,42 @@ describe('GlobalDrawer', () => {
     await waitFor(() => expect(modalTrigger).toHaveFocus());
     await userEvent.tab();
     expect(screen.getByRole('button', {name: 'Close Drawer'})).toHaveFocus();
+  });
+
+  it('keeps focus in an open modal when a drawer opens behind it', async () => {
+    function OpenModal() {
+      const {openDrawer} = useDrawer();
+      return (
+        <button
+          onClick={() =>
+            openModal(() => (
+              <button
+                onClick={() => openDrawer(() => <DrawerHeader />, {ariaLabel: 'Details'})}
+              >
+                Open drawer
+              </button>
+            ))
+          }
+        >
+          Open modal
+        </button>
+      );
+    }
+
+    render(
+      <GlobalDrawer>
+        <OpenModal />
+        <GlobalModal />
+      </GlobalDrawer>,
+      {wrapper}
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'Open modal'}));
+    const drawerTrigger = await screen.findByRole('button', {name: 'Open drawer'});
+    await userEvent.click(drawerTrigger);
+    await screen.findByRole('button', {name: 'Close Drawer', hidden: true});
+
+    expect(drawerTrigger).toHaveFocus();
   });
 
   it('keeps open state scoped to the hook caller', async () => {
@@ -273,10 +301,15 @@ describe('GlobalDrawer', () => {
       </OverlayContextProvider>,
       {wrapper}
     );
-    await userEvent.click(screen.getByRole('button', {name: 'Open Details'}));
+    const trigger = screen.getByRole('button', {name: 'Open Details'});
+    await userEvent.click(trigger);
     expect(await screen.findByText('Details content')).toBeInTheDocument();
     expect(document.body).not.toHaveStyle({position: 'fixed'});
-    await userEvent.click(screen.getByRole('button', {name: 'Outside'}));
+    expect(trigger).toHaveFocus();
+    const outside = screen.getByRole('button', {name: 'Outside'});
+    await userEvent.tab();
+    expect(outside).toHaveFocus();
+    await userEvent.click(outside);
     rerender(
       <OverlayContextProvider value={{location: {pathname: '/second', query: {}}}}>
         <GlobalDrawer>

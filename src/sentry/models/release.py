@@ -6,7 +6,7 @@ from collections.abc import Mapping, MutableMapping, Sequence
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, ClassVar, Literal, TypedDict, cast, overload
 
-import orjson
+import meteorjson as orjson
 from django.contrib.postgres.fields.array import ArrayField
 from django.db import IntegrityError, models, router
 from django.db.models import Case, Exists, F, Func, OuterRef, Q, QuerySet, Sum, When

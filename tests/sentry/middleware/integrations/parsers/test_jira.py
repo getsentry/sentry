@@ -16,6 +16,7 @@ from sentry.integrations.jira.forge.invocation_token import (
     ForgeInvocation,
     ForgeInvocationTokenError,
 )
+from sentry.integrations.middleware.hybrid_cloud.parser import SHED_INBOUND_KILLSWITCH
 from sentry.integrations.models.integration import Integration
 from sentry.middleware.integrations.classifications import IntegrationClassification
 from sentry.middleware.integrations.parsers.jira import JiraRequestParser
@@ -23,6 +24,7 @@ from sentry.silo.base import SiloMode
 from sentry.silo.util import WEBHOOK_DELIVERY_SIGNATURE_HEADER, verify_webhook_delivery_signature
 from sentry.testutils.cases import TestCase
 from sentry.testutils.cell import override_cells
+from sentry.testutils.helpers.options import override_options
 from sentry.testutils.outbox import (
     assert_no_webhook_payloads,
     assert_webhook_payloads_for_mailbox,
@@ -55,8 +57,12 @@ class JiraRequestParserTest(TestCase):
 
     def get_integration(self) -> Integration:
         self.organization = self.create_organization(owner=self.user, cell="us")
+        # Connect integrations always have the secret their webhooks are signed with.
         return self.create_integration(
-            organization=self.organization, external_id="jira:1", provider="jira"
+            organization=self.organization,
+            external_id="jira:1",
+            provider="jira",
+            metadata={"shared_secret": "secret"},
         )
 
     @override_settings(SILO_MODE=SiloMode.CONTROL)
@@ -158,6 +164,65 @@ class JiraRequestParserTest(TestCase):
         assert response.content == b""
 
         assert len(responses.calls) == 0
+        assert_webhook_payloads_for_mailbox(
+            mailbox_name=f"jira:{integration.id}", cell_names=[cell.name], request=request
+        )
+
+    @override_settings(SILO_MODE=SiloMode.CONTROL)
+    @override_cells(cell_config)
+    def test_ignores_connect_webhook_for_integrations_on_forge_events(self) -> None:
+        request = self.factory.post(path=f"{self.path_base}/issue-updated/")
+        parser = JiraRequestParser(request, self.get_response)
+        integration = self.get_integration()
+        # Rekeyed to its cloud ID, so its Forge events are found.
+        integration.update(
+            external_id="cloud-id",
+            metadata={**integration.metadata, "forge": {"cloud_id": "cloud-id"}},
+        )
+
+        with (
+            override_options({"jira.forge.issue-events-integration-ids": [integration.id]}),
+            patch.object(parser, "get_integration_from_request", return_value=integration),
+        ):
+            response = parser.get_response()
+
+        assert response.status_code == status.HTTP_202_ACCEPTED
+        assert_no_webhook_payloads()
+
+    @override_settings(SILO_MODE=SiloMode.CONTROL)
+    @override_cells(cell_config)
+    def test_keeps_connect_webhook_until_the_integration_is_rekeyed(self) -> None:
+        request = self.factory.post(path=f"{self.path_base}/issue-updated/")
+        parser = JiraRequestParser(request, self.get_response)
+        integration = self.get_integration()
+        # Listed, but still keyed by its clientKey, so Forge events can't find it yet.
+        integration.update(metadata={**integration.metadata, "forge": {"cloud_id": "cloud-id"}})
+
+        with (
+            override_options({"jira.forge.issue-events-integration-ids": [integration.id]}),
+            patch.object(parser, "get_integration_from_request", return_value=integration),
+        ):
+            parser.get_response()
+
+        assert_webhook_payloads_for_mailbox(
+            mailbox_name=f"jira:{integration.id}", cell_names=[cell.name], request=request
+        )
+
+    @override_settings(SILO_MODE=SiloMode.CONTROL)
+    @override_cells(cell_config)
+    def test_keeps_connect_webhook_for_rekeyed_integrations_not_listed(self) -> None:
+        request = self.factory.post(path=f"{self.path_base}/issue-updated/")
+        parser = JiraRequestParser(request, self.get_response)
+        integration = self.get_integration()
+        # Rekeyed, so its Forge events are found, but not switched to them.
+        integration.update(
+            external_id="cloud-id",
+            metadata={**integration.metadata, "forge": {"cloud_id": "cloud-id"}},
+        )
+
+        with patch.object(parser, "get_integration_from_request", return_value=integration):
+            parser.get_response()
+
         assert_webhook_payloads_for_mailbox(
             mailbox_name=f"jira:{integration.id}", cell_names=[cell.name], request=request
         )
@@ -281,7 +346,7 @@ class JiraForgeIssueUpdatedParserTest(TestCase):
             organization=self.organization,
             external_id=CLOUD_ID,
             provider="jira",
-            metadata={"forge": {"installation_id": INSTALLATION_ID}},
+            metadata={"forge": {"cloud_id": CLOUD_ID, "installation_id": INSTALLATION_ID}},
         )
 
     def post(
@@ -332,6 +397,24 @@ class JiraForgeIssueUpdatedParserTest(TestCase):
         assert "X-Forge-OAuth-System" not in headers
         assert "X-Forge-OAuth-User" not in headers
 
+    @override_options({"jira.forge.issue-events-dropped": True})
+    def test_drops_every_event_when_turned_off(self, mock_verify: MagicMock) -> None:
+        assert self.post(mock_verify).status_code == 202
+        mock_verify.assert_not_called()
+        assert_no_webhook_payloads()
+
+    @override_options({SHED_INBOUND_KILLSWITCH: [{"provider": "jira"}]})
+    def test_shed_answers_202_so_forge_does_not_retry(self, mock_verify: MagicMock) -> None:
+        assert self.post(mock_verify).status_code == 202
+        mock_verify.assert_not_called()
+        assert_no_webhook_payloads()
+
+    def test_shed_for_one_integration_answers_202(self, mock_verify: MagicMock) -> None:
+        shed = [{"provider": "jira", "integration_id": str(self.integration.id)}]
+        with override_options({SHED_INBOUND_KILLSWITCH: shed}):
+            assert self.post(mock_verify).status_code == 202
+        assert_no_webhook_payloads()
+
     @override_settings(SENTRY_SUBNET_SECRET="")
     def test_asks_forge_to_retry_when_it_cannot_sign(self, mock_verify: MagicMock) -> None:
         assert self.post(mock_verify).status_code == 503
@@ -350,4 +433,15 @@ class JiraForgeIssueUpdatedParserTest(TestCase):
         assert self.post(mock_verify, module_key="issue-panel").status_code == 403
         # Another app installed on the same site.
         assert self.post(mock_verify, installation_id="other").status_code == 202
+        # A site that moved from Connect, which still gets the Connect webhook.
+        self.integration.update(metadata={**self.integration.metadata, "shared_secret": "s"})
+        assert self.post(mock_verify).status_code == 202
         assert_no_webhook_payloads()
+
+    def test_delivers_events_for_moved_sites_switched_to_forge(
+        self, mock_verify: MagicMock
+    ) -> None:
+        self.integration.update(metadata={**self.integration.metadata, "shared_secret": "s"})
+        with override_options({"jira.forge.issue-events-integration-ids": [self.integration.id]}):
+            assert self.post(mock_verify).status_code == 202
+        assert WebhookPayload.objects.count() == 1

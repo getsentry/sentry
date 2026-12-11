@@ -16,7 +16,7 @@ import {IconSeer} from '@sentry/icons/seer';
 import {IconDefaultsProvider} from '@sentry/icons/useIconDefaults';
 import {useDebouncedValue} from '@tanstack/react-pacer';
 import {useIsFetching} from '@tanstack/react-query';
-import {animate, AnimatePresence, motion} from 'framer-motion';
+import {animate, AnimatePresence, motion} from 'motion/react';
 
 import errorIllustration from 'sentry-images/spot/computer-missing.svg';
 

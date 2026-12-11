@@ -2603,6 +2603,43 @@ class OrganizationDashboardsTest(OrganizationDashboardWidgetTestCase):
             for dashboard in response.data
         )
 
+    def test_project_health_prebuilt_dashboard_sync(self) -> None:
+        with self.feature("organizations:dashboards-prebuilt-insights-dashboards"):
+            with override_options(
+                {"dashboards.prebuilt-dashboard-ids": [PrebuiltDashboardId.PROJECT_HEALTH]}
+            ):
+                response = self.do_request("get", self.url)
+        assert response.status_code == 200
+
+        dashboard = Dashboard.objects.get(
+            organization=self.organization,
+            prebuilt_id=PrebuiltDashboardId.PROJECT_HEALTH,
+        )
+        assert dashboard.title == "Project Health"
+
+        assert not any(
+            d.get("prebuiltId") == PrebuiltDashboardId.PROJECT_HEALTH for d in response.data
+        )
+
+    def test_projects_overview_prebuilt_dashboard_sync(self) -> None:
+        with self.feature("organizations:dashboards-prebuilt-insights-dashboards"):
+            with override_options(
+                {"dashboards.prebuilt-dashboard-ids": [PrebuiltDashboardId.PROJECTS_OVERVIEW]}
+            ):
+                response = self.do_request("get", self.url)
+        assert response.status_code == 200
+
+        dashboard = Dashboard.objects.get(
+            organization=self.organization,
+            prebuilt_id=PrebuiltDashboardId.PROJECTS_OVERVIEW,
+        )
+        assert dashboard.title == "Projects Overview"
+
+        prebuilt_in_response = [
+            d for d in response.data if d.get("prebuiltId") == PrebuiltDashboardId.PROJECTS_OVERVIEW
+        ]
+        assert len(prebuilt_in_response) == 1
+
     def test_endpoint_creates_pre_favorited_prebuilt_dashboards(self) -> None:
         assert (
             DashboardFavoriteUser.objects.filter(
@@ -3122,6 +3159,43 @@ class OrganizationDashboardsTest(OrganizationDashboardWidgetTestCase):
         )
         assert response.status_code == 200, response.data
         assert not Dashboard.objects.filter(organization=org, title="Project Filters").exists()
+
+    def test_post_dashboard_with_accessible_project_filter_for_teamless_member(self) -> None:
+        org = self.create_organization(owner=self.user, flags=1)  # allow_joinleave
+        team = self.create_team(organization=org)
+        project = self.create_project(organization=org, teams=[team])
+        member = self.create_user()
+        self.create_member(organization=org, user=member, role="member", teams=[])
+        self.login_as(member)
+
+        url = reverse(
+            "sentry-api-0-organization-dashboards",
+            kwargs={"organization_id_or_slug": org.slug},
+        )
+        response = self.do_request(
+            "post", url, data={"title": "Open Org Project", "projects": [project.id]}
+        )
+        assert response.status_code == 201, response.data
+        dashboard = Dashboard.objects.get(organization=org, title="Open Org Project")
+        assert list(dashboard.projects.values_list("id", flat=True)) == [project.id]
+
+    def test_post_dashboard_with_inaccessible_project_filter_for_teamless_member(self) -> None:
+        org = self.create_organization(owner=self.user, flags=0)  # no allow_joinleave
+        team = self.create_team(organization=org)
+        project = self.create_project(organization=org, teams=[team])
+        member = self.create_user()
+        self.create_member(organization=org, user=member, role="member", teams=[])
+        self.login_as(member)
+
+        url = reverse(
+            "sentry-api-0-organization-dashboards",
+            kwargs={"organization_id_or_slug": org.slug},
+        )
+        response = self.do_request(
+            "post", url, data={"title": "Closed Org Project", "projects": [project.id]}
+        )
+        assert response.status_code == 403
+        assert not Dashboard.objects.filter(organization=org, title="Closed Org Project").exists()
 
     @patch("sentry.search.events.builder.base.in_test_environment", return_value=False)
     def test_post_validation_errors_when_no_project_is_accessible(

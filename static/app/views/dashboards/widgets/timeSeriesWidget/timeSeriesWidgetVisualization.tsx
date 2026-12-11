@@ -7,7 +7,6 @@ import type {
   TooltipFormatterCallback,
   TopLevelFormatterParams,
 } from 'echarts/types/dist/shared';
-import sum from 'lodash/sum';
 import unescape from 'lodash/unescape';
 
 import type {CSS} from '@sentry/scraps/cssTypes';
@@ -382,7 +381,7 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
       // have the same name. The two series overlap at one point on the chart,
       // to create a continuous line. This code prevents both series from
       // showing up on the tooltip
-      const uniqueSeries = new Set<string>();
+      const uniqueSeries = new Set<string | undefined>();
 
       deDupedParams = params.filter(param => {
         // When a chart re-renders while its tooltip is open, ECharts replays the
@@ -397,12 +396,10 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
           return false;
         }
 
-        // @ts-expect-error TS(2345): Argument of type 'string | undefined' is not assig... Remove this comment to see the full error message
         if (uniqueSeries.has(param.seriesName)) {
           return false;
         }
 
-        // @ts-expect-error TS(2345): Argument of type 'string | undefined' is not assig... Remove this comment to see the full error message
         uniqueSeries.add(param.seriesName);
         return true;
       });
@@ -1008,11 +1005,14 @@ function getPlottableEventDataIndex(
 ): number {
   const {dataIndex, seriesIndex} = event;
 
-  const dataIndexOffset = sum(
-    series.slice(affectedRange.min ?? 0, seriesIndex).map(seriesOfPlottable => {
-      return Array.isArray(seriesOfPlottable.data) ? seriesOfPlottable.data.length : 0;
-    })
-  );
+  const dataIndexOffset = series
+    .slice(affectedRange.min ?? 0, seriesIndex)
+    .reduce(
+      (total, seriesOfPlottable) =>
+        total +
+        (Array.isArray(seriesOfPlottable.data) ? seriesOfPlottable.data.length : 0),
+      0
+    );
 
   return dataIndexOffset + dataIndex;
 }

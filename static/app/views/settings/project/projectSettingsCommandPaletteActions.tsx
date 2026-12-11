@@ -24,7 +24,6 @@ import type {Project} from 'sentry/types/project';
 import {replaceRouterParams} from 'sentry/utils/replaceRouterParams';
 import {getSettingsScopeIcon} from 'sentry/views/settings/settingsScope';
 import type {NavigationGroupProps, NavigationItem} from 'sentry/views/settings/types';
-import {useSettingsV3} from 'sentry/views/settings/useSettingsV3';
 
 import {getNavigationConfiguration} from './navigationConfiguration';
 
@@ -82,11 +81,9 @@ function shouldShowItem(
 export function getProjectSettingsCommandPaletteSections({
   organization,
   project,
-  settingsV3,
 }: {
   organization: Organization;
   project: Project;
-  settingsV3?: boolean;
 }): ProjectSettingsCommandPaletteSection[] {
   const context = {
     access: new Set(organization.access),
@@ -105,7 +102,6 @@ export function getProjectSettingsCommandPaletteSections({
     debugFilesNeedsReview: false,
     organization,
     project,
-    settingsV3,
   })
     .map(section => {
       const label =
@@ -180,12 +176,7 @@ export function ProjectSettingsCommandPaletteActions({
   organization: Organization;
   project: Project;
 }) {
-  const settingsV3 = useSettingsV3();
-  const sections = getProjectSettingsCommandPaletteSections({
-    organization,
-    project,
-    settingsV3,
-  });
+  const sections = getProjectSettingsCommandPaletteSections({organization, project});
 
   return (
     <Fragment>

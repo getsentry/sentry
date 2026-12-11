@@ -6,7 +6,7 @@ import {IconCircleDashed} from '@sentry/icons/circleDashed';
 import {IconFatal} from '@sentry/icons/fatal';
 import {IconNot} from '@sentry/icons/not';
 import {IconTerminal} from '@sentry/icons/terminal';
-import {AnimatePresence, motion, type MotionProps} from 'framer-motion';
+import {AnimatePresence, motion, type MotionProps} from 'motion/react';
 
 import {Tag} from '@sentry/scraps/badge';
 import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
@@ -33,6 +33,11 @@ type StageLabels = {active: string; completed: string; pending: string};
 // Each label follows the step's progress: imperative before it starts,
 // present progressive while the agent works on it, and past tense once done.
 const STAGE_LABELS: Record<AgenticProgressStage, StageLabels> = {
+  connect_agent: {
+    pending: t('Connect agent'),
+    active: t('Connecting agent'),
+    completed: t('Connected agent'),
+  },
   connect_mcp: {
     pending: t('Connect agent'),
     active: t('Connecting agent'),
@@ -164,7 +169,7 @@ const ActiveLoadingIndicator = styled(LoadingIndicator)`
   }
 
   && .scraps-spinner-ring {
-    border-width: 2px !important;
+    border-width: ${p => p.theme.border.xl} !important;
   }
 `;
 

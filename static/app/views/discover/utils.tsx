@@ -584,9 +584,10 @@ export function handleAddQueryToDashboard({
         start: eventView.start!,
         end: eventView.end!,
         period: eventView.statsPeriod!,
-        // Previously undetected because the type used to rely on an implicit any value.
-        // @ts-expect-error TS(2322): Type 'string | boolean | undefined' is not assigna... Remove this comment to see the full error message
-        utc: eventView.utc,
+        utc:
+          eventView.utc === undefined
+            ? null
+            : eventView.utc === true || eventView.utc === 'true',
       },
     },
     widgets: [

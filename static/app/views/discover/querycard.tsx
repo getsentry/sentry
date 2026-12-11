@@ -105,7 +105,7 @@ const QueryTitle = styled('div')`
 
   /* @TODO(jonasbadalic) This should be a title component and not a div */
   font-size: 1rem;
-  line-height: 1.2;
+  line-height: ${p => p.theme.font.lineHeight.default};
   /* @TODO(jonasbadalic) font-weight: initial? */
   font-weight: initial;
 `;

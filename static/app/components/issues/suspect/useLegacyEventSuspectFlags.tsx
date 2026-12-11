@@ -1,6 +1,5 @@
 import {useEffect, useMemo} from 'react';
 import {useQuery} from '@tanstack/react-query';
-import intersection from 'lodash/intersection';
 import moment from 'moment-timezone';
 
 import {organizationFlagLogOptions} from 'sentry/components/featureFlags/hooks/useOrganizationFlagLog';
@@ -46,10 +45,10 @@ export function useLegacyEventSuspectFlags({
   const evaluatedFlagNames = event?.contexts?.flags?.values
     ?.map(f => f?.flag)
     .filter(defined);
-  const intersectionFlags = useMemo(
-    () => intersection(auditLogFlagNames, evaluatedFlagNames),
-    [auditLogFlagNames, evaluatedFlagNames]
-  );
+  const intersectionFlags = useMemo(() => {
+    const evaluatedFlagNameSet = new Set(evaluatedFlagNames);
+    return [...new Set(auditLogFlagNames)].filter(name => evaluatedFlagNameSet.has(name));
+  }, [auditLogFlagNames, evaluatedFlagNames]);
 
   // get all the audit log flag changes which happened prior to the first seen date
   const start = moment(firstSeen).subtract(1, 'year').format('YYYY-MM-DD HH:mm:ss');

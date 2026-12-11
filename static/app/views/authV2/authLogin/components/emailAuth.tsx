@@ -6,7 +6,7 @@ import {IconArrow} from '@sentry/icons/arrow';
 import {IconExclamation} from '@sentry/icons/exclamation';
 import {IconHide} from '@sentry/icons/hide';
 import {IconShow} from '@sentry/icons/show';
-import {AnimatePresence, motion} from 'framer-motion';
+import {AnimatePresence, motion} from 'motion/react';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';

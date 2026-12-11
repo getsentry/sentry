@@ -9,6 +9,7 @@ import {GroupFixture} from 'sentry-fixture/group';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {ProjectFixture} from 'sentry-fixture/project';
 import {ReleaseFixture} from 'sentry-fixture/release';
+import {UserFixture} from 'sentry-fixture/user';
 
 import {
   render,
@@ -151,6 +152,21 @@ describe('InboxIssuePreview', () => {
     expect(
       within(sidebar).queryByRole('button', {name: 'Collapse Section'})
     ).not.toBeInTheDocument();
+  });
+
+  it('opens the people list for an issue with viewers and no participants', async () => {
+    const viewer = UserFixture({id: '2', name: 'Sam Lee'});
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/issues/${group.id}/`,
+      body: {...group, participants: [], seenBy: [viewer]},
+    });
+    render(<InboxIssuePreview groupId={group.id} />, {organization});
+
+    await userEvent.hover(
+      await screen.findByRole('group', {name: 'Participants and viewers'})
+    );
+    const viewers = screen.getByRole('region', {name: 'Viewers'});
+    expect(within(viewers).getByText(viewer.name)).toBeVisible();
   });
 
   it('shows the stack trace and links to the full trace in Telemetry', async () => {
@@ -520,6 +536,26 @@ describe('InboxIssuePreview', () => {
     expect(
       await screen.findByRole('button', {name: 'Copy Event ID'})
     ).toBeInTheDocument();
+  });
+
+  it('handles missing events cleanly', async () => {
+    mockTelemetryResponses();
+    const eventRequest = MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/issues/${group.id}/events/recommended/`,
+      statusCode: 404,
+    });
+    render(<InboxIssuePreview groupId={group.id} />, {organization});
+
+    await userEvent.click(await screen.findByRole('tab', {name: 'Telemetry'}));
+
+    expect(
+      await screen.findByText("We couldn't track down an event")
+    ).toBeInTheDocument();
+    expect(screen.getByRole('tab', {name: 'Telemetry'})).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+    expect(eventRequest).toHaveBeenCalledTimes(1);
   });
 
   it('returns to the overview when going back from the telemetry tab', async () => {

@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING, Any, Literal, NotRequired, TypedDict, overload
 
-import orjson
+import meteorjson as orjson
 import psycopg2.errors
 import sentry_sdk
 from django.conf import settings
@@ -110,7 +110,7 @@ from sentry.models.eventattachment import (
     PendingEventAttachment,
     get_crashreport_key,
 )
-from sentry.models.group import Group, GroupStatus
+from sentry.models.group import Group, GroupStatus, get_group_with_redirect
 from sentry.models.groupenvironment import GroupEnvironment
 from sentry.models.grouphash import GroupHash
 from sentry.models.grouphistory import GroupHistoryStatus, record_group_history
@@ -157,6 +157,7 @@ from sentry.utils.circuit_breaker import (
 from sentry.utils.dates import to_datetime
 from sentry.utils.event import has_event_minified_stack_trace, has_stacktrace, is_handled
 from sentry.utils.eventuser import EventUser
+from sentry.utils.kvstore.bigtable import BigtableTransientError
 from sentry.utils.metrics import MutableTags
 from sentry.utils.outcomes import Outcome, OutcomeAggregator, track_outcome
 from sentry.utils.projectflags import set_project_flag_and_signal
@@ -466,12 +467,17 @@ class EventManager:
         skip_send_first_transaction: bool = False,
         attachments: list[CachedAttachment] | None = None,
         unprocessed: MutableMapping[str, Any] | None = None,
+        persist_failure: PersistFailure | None = None,
     ) -> Event:
         """
         After normalizing and processing an event, save adjacent models such as
         releases and environments to postgres and write the event into
         eventstream. From there it will be picked up by Snuba and
         post-processing.
+
+        If an error event's nodestore write fails with `BigtableTransientError`, the error
+        is raised as usual, and `persist_failure.state` holds what
+        `resume_persist_error_event` needs to finish saving the event later.
 
         We re-insert events with duplicate IDs into Snuba, which is responsible
         for deduplicating events. Since deduplication in Snuba is on the primary
@@ -534,7 +540,14 @@ class EventManager:
             # and adds support for differentiating based on platforms
             with metrics.timer("event_manager.save_error_events", tags=metric_tags):
                 return self.save_error_events(
-                    project, job, projects, metric_tags, attachments or [], raw, cache_key
+                    project,
+                    job,
+                    projects,
+                    metric_tags,
+                    attachments or [],
+                    raw,
+                    cache_key,
+                    persist_failure,
                 )
 
     @traces.trace
@@ -547,6 +560,7 @@ class EventManager:
         attachments: list[CachedAttachment],
         raw: bool = False,
         cache_key: str | None = None,
+        persist_failure: PersistFailure | None = None,
     ) -> Event:
         jobs = [job]
 
@@ -606,11 +620,109 @@ class EventManager:
             is_reprocessed=is_reprocessed,
             raw=raw,
             cache_key=cache_key,
+            persist_failure=persist_failure,
         )
 
         self._data = event.data.data
 
         return event
+
+
+class PersistRetryState(TypedDict):
+    """
+    What `resume_persist_error_event` needs to store and publish an error event that was
+    already assigned to a group. It's sent as task arguments, so every value is serializable.
+    """
+
+    project_id: int
+    # The finalized event payload.
+    data: dict[str, Any]
+    group_id: int
+    is_new: bool
+    is_regression: bool
+    is_new_group_environment: bool
+    key_id: int | None
+    category: int
+    start_time: float | None
+    received_timestamp: float
+    recorded_timestamp: float | None
+    cache_key: str | None
+    unprocessed: MutableMapping[str, Any] | None
+
+
+@dataclass
+class PersistFailure:
+    """
+    Filled in when an error event's nodestore write fails with `BigtableTransientError`,
+    after the event was assigned to a group. Nothing after the write ran, so the event can
+    be saved later from `state` without being grouped again.
+    """
+
+    state: PersistRetryState | None = None
+
+
+def _persist_retry_state(job: Job, group_info: GroupInfo) -> PersistRetryState:
+    return {
+        "project_id": job["project_id"],
+        "data": dict(job["data"]),
+        "group_id": group_info.group.id,
+        "is_new": group_info.is_new,
+        "is_regression": group_info.is_regression,
+        "is_new_group_environment": group_info.is_new_group_environment,
+        "key_id": job["key_id"],
+        "category": int(job["category"]),
+        "start_time": job["start_time"],
+        "received_timestamp": job["received_timestamp"],
+        "recorded_timestamp": job["recorded_timestamp"],
+        "cache_key": job["cache_key"],
+        "unprocessed": job["unprocessed"],
+    }
+
+
+@traces.trace
+def resume_persist_error_event(project: Project, state: PersistRetryState) -> Event:
+    """
+    Store and publish an error event whose earlier nodestore write failed, using the group
+    it was assigned to then. If that group has since been merged, the event goes to the
+    group it was merged into, as in post_process.
+    """
+    group, _ = get_group_with_redirect(
+        state["group_id"], queryset=Group.objects.filter(project_id=project.id)
+    )
+    group_info = GroupInfo(
+        group=group,
+        is_new=state["is_new"],
+        is_regression=state["is_regression"],
+        is_new_group_environment=state["is_new_group_environment"],
+    )
+
+    event = _get_event_instance(state["data"], project_id=project.id)
+    event._project_cache = project
+    event.group = group
+
+    job: Job = {
+        "event": event,
+        "data": event.data.data,
+        "project_id": project.id,
+        "key_id": state["key_id"],
+        "category": DataCategory(state["category"]),
+        "start_time": state["start_time"],
+        "received_timestamp": state["received_timestamp"],
+        "recorded_timestamp": state["recorded_timestamp"],
+        "event_metrics": event.data["_metrics"],
+        "groups": [group_info],
+        "cache_key": state["cache_key"],
+        "unprocessed": state["unprocessed"],
+    }
+
+    return _persist_error_event(
+        project=project,
+        job=job,
+        group_info=group_info,
+        attachments=[],
+        is_reprocessed=is_reprocessed_event(job["data"]),
+        cache_key=state["cache_key"],
+    )
 
 
 @traces.trace
@@ -622,6 +734,7 @@ def _persist_error_event(
     is_reprocessed: bool,
     raw: bool = False,
     cache_key: str | None = None,
+    persist_failure: PersistFailure | None = None,
 ) -> Event:
     """
     Store and publish an error event whose payload and group have already been finalized.
@@ -629,9 +742,17 @@ def _persist_error_event(
     Writes the event to nodestore, updates project flags, inserts the event into the
     eventstream, saves its attachments and tracks the accepted outcome. The event payload
     must not be mutated by this point.
+
+    If the nodestore write fails with `BigtableTransientError`, fills in `persist_failure`
+    before re-raising (see `EventManager.save`).
     """
     jobs = [job]
-    _nodestore_save_many(jobs=jobs, app_feature="errors")
+    try:
+        _nodestore_save_many(jobs=jobs, app_feature="errors")
+    except BigtableTransientError:
+        if persist_failure is not None:
+            persist_failure.state = _persist_retry_state(job, group_info)
+        raise
 
     if not raw:
         if not project.first_event:
@@ -1133,12 +1254,12 @@ def _nodestore_save_many(jobs: Sequence[Job], app_feature: str) -> None:
     for job in jobs:
         # Write the event to Nodestore
         subkeys = {}
+        unprocessed_source = "inline"
 
         event = job["event"]
         # We only care about `unprocessed` for error events
         if event.get_event_type() not in ("transaction", "generic") and job["groups"]:
             unprocessed = job.get("unprocessed")
-            unprocessed_source = "inline"
             # Clean up after `store.enable-inline-payloads` is 1.0 and
             # `store.disable-processing-store` is `True`
             cache_key = job.get("cache_key")
@@ -1147,14 +1268,16 @@ def _nodestore_save_many(jobs: Sequence[Job], app_feature: str) -> None:
                 unprocessed = event_processing_store.get(cache_key, unprocessed=True)
             if unprocessed is not None:
                 subkeys["unprocessed"] = unprocessed
-                metrics.incr(
-                    "events.unprocessed_copy.promoted",
-                    tags={"source": unprocessed_source},
-                    sample_rate=1.0,
-                )
 
         job["event"].data["nodestore_insert"] = inserted_time
         job["event"].data.save(subkeys=subkeys)
+
+        if "unprocessed" in subkeys:
+            metrics.incr(
+                "events.unprocessed_copy.promoted",
+                tags={"source": unprocessed_source},
+                sample_rate=1.0,
+            )
 
         if app_feature:
             event_size = 0
@@ -1548,6 +1671,14 @@ def create_group_with_grouphashes(job: Job, grouphashes: list[GroupHash]) -> Gro
     # of this function all the way back to `save_error_events`, preventing group creation
     check_for_group_creation_load_shed(project, event)
 
+    # Reserve the short id before opening the group creation transaction. Incrementing the project
+    # counter can fall back to an upsert on the `sentry_projectcounter` row, and if that happens
+    # inside the transaction below, the row lock is held until the whole group creation commits
+    # (including slow work like the severity call), which makes concurrent group creations in the
+    # same project hit the counter's statement timeout. If we end up losing the race below, the
+    # reserved short id is simply skipped, which is acceptable.
+    short_id = _get_next_short_id(project)
+
     with (
         traces.start_span(
             name="event_manager.create_group_transaction",
@@ -1590,7 +1721,9 @@ def create_group_with_grouphashes(job: Job, grouphashes: list[GroupHash]) -> Gro
             metrics_timer_tags["outcome"] = "new_group"
             record_new_group_metrics(event)
 
-            group = _create_group(project, event, **_get_group_processing_kwargs(job))
+            group = _create_group(
+                project, event, short_id=short_id, **_get_group_processing_kwargs(job)
+            )
             associate_new_group_with_detector(group)
             add_group_id_to_grouphashes(group, grouphashes)
 
@@ -1610,9 +1743,11 @@ def _create_group(
     event: Event,
     *,
     first_release: Release | None = None,
+    short_id: int | None = None,
     **group_creation_kwargs: Any,
 ) -> Group:
-    short_id = _get_next_short_id(project)
+    if short_id is None:
+        short_id = _get_next_short_id(project)
 
     # it's possible the release was deleted between
     # when we queried for the release and now, so
