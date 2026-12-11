@@ -169,7 +169,6 @@ declare const __LOADER__SDK_INTEGRITY__: any;
     const cdnScriptTag = _document.createElement('script') as HTMLScriptElement;
     cdnScriptTag.src = getTrustedSdkBundleUrl();
     cdnScriptTag.crossOrigin = 'anonymous';
-    // Only set when the backend knows the hash of the exact CDN file it serves
     if (_sdkIntegrity) {
       cdnScriptTag.integrity = _sdkIntegrity;
     }

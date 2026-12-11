@@ -106,7 +106,6 @@
         var cdnScriptTag = _document.createElement('script');
         cdnScriptTag.src = getTrustedSdkBundleUrl();
         cdnScriptTag.crossOrigin = 'anonymous';
-        // Only set when the backend knows the hash of the exact CDN file it serves
         if (_sdkIntegrity) {
             cdnScriptTag.integrity = _sdkIntegrity;
         }
