@@ -387,13 +387,25 @@ export function InvestigationPageContent({
       <InvestigationEntityHeader
         investigation={investigation}
         run={run}
-        comments={{
-          count: commentCount,
-          hasMore: hasMoreComments,
-          show: showActivity && !(isArchived && commentCount === 0),
-        }}
-        composerRef={composerRef}
-        activityRef={activityRef}
+        comments={
+          showActivity && !(isArchived && commentCount === 0)
+            ? {
+                count: commentCount,
+                hasMore: hasMoreComments,
+                onClick: () => {
+                  if (isArchived) {
+                    activityRef.current?.scrollIntoView?.({behavior: 'smooth'});
+                    return;
+                  }
+                  composerRef.current?.scrollIntoView?.({
+                    block: 'center',
+                    behavior: 'smooth',
+                  });
+                  composerRef.current?.focus({preventScroll: true});
+                },
+              }
+            : null
+        }
         titleType={variant === 'preview' ? 'link' : 'text'}
       />
       <Layout.Body padding={{xl: '0 lg lg', '3xl': '0 xl lg'}}>
