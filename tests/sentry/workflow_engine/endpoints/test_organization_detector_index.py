@@ -4,6 +4,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 from django.db.models import Q
+from django.test import override_settings
 from rest_framework.test import APIClient
 
 from sentry import audit_log
@@ -22,6 +23,7 @@ from sentry.monitors.models import Monitor
 from sentry.monitors.utils import ensure_cron_detector
 from sentry.quotas.base import SeatAssignmentResult
 from sentry.search.utils import _HACKY_INVALID_USER
+from sentry.seer import agent_token
 from sentry.snuba.dataset import Dataset
 from sentry.snuba.models import QuerySubscription, SnubaQuery
 from sentry.snuba.subscriptions import create_snuba_query, create_snuba_subscription
@@ -60,9 +62,22 @@ from tests.sentry.workflow_engine.endpoints.test_helpers import (
 
 pytestmark = pytest.mark.sentry_metrics
 
+AGENT_TOKEN_SECRET = "test-seer-api-shared-secret-thirty-two-bytes!"
+
 
 class OrganizationDetectorIndexBaseTest(APITestCase):
     endpoint = "sentry-api-0-organization-detector-index"
+
+    def create_agent_client(self, scopes: list[str]) -> APIClient:
+        token, _ = agent_token.encode_agent_token(
+            user_id=self.user.id,
+            organization_id=self.organization.id,
+            scopes=scopes,
+            session_id="detector-bulk-write",
+        )
+        client = APIClient()
+        client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+        return client
 
     def setUp(self) -> None:
         super().setUp()
@@ -1636,6 +1651,42 @@ class OrganizationDetectorIndexPutTest(OrganizationDetectorIndexBaseTest):
         detector.refresh_from_db()
         assert detector.enabled is False
 
+    @override_settings(SEER_API_SHARED_SECRET=AGENT_TOKEN_SECRET)
+    def test_agent_token_advertises_alerts_write_and_retries(self) -> None:
+        url = f"/api/0/organizations/{self.organization.slug}/detectors/?id={self.detector.id}"
+
+        with self.feature(agent_token.FEATURE_FLAG):
+            response = self.create_agent_client(["org:read"]).put(
+                url, data={"enabled": False}, format="json"
+            )
+            self.detector.refresh_from_db()
+            assert self.detector.enabled is True
+
+            retry_response = self.create_agent_client(["org:read", "alerts:write"]).put(
+                url, data={"enabled": False}, format="json"
+            )
+
+        assert response.status_code == 403, response.content
+        assert (
+            response["WWW-Authenticate"]
+            == 'Bearer error="insufficient_scope", scope="alerts:write"'
+        )
+        assert retry_response.status_code == 200, retry_response.content
+        self.detector.refresh_from_db()
+        assert self.detector.enabled is False
+
+    @override_settings(SEER_API_SHARED_SECRET=AGENT_TOKEN_SECRET)
+    def test_agent_token_does_not_advertise_scope_for_system_created_detector(self) -> None:
+        with self.feature(agent_token.FEATURE_FLAG):
+            response = self.create_agent_client(["org:read"]).put(
+                f"/api/0/organizations/{self.organization.slug}/detectors/?id={self.error_detector.id}",
+                data={"enabled": False},
+                format="json",
+            )
+
+        assert response.status_code == 403, response.content
+        assert "insufficient_scope" not in response.get("WWW-Authenticate", "")
+
     def test_update_detectors_mixed_permissions(self) -> None:
         self.login_as(user=self.member_user)
 
@@ -2281,6 +2332,20 @@ class OrganizationDetectorDeleteTest(OrganizationDetectorIndexBaseTest):
 
         # Verify detector was not affected
         self.assert_unaffected_detectors([self.detector, other_detector])
+
+    @override_settings(SEER_API_SHARED_SECRET=AGENT_TOKEN_SECRET)
+    def test_agent_token_advertises_alerts_write(self) -> None:
+        with self.feature(agent_token.FEATURE_FLAG):
+            response = self.create_agent_client(["org:read"]).delete(
+                f"/api/0/organizations/{self.organization.slug}/detectors/?id={self.detector.id}"
+            )
+
+        assert response.status_code == 403, response.content
+        assert (
+            response["WWW-Authenticate"]
+            == 'Bearer error="insufficient_scope", scope="alerts:write"'
+        )
+        self.assert_unaffected_detectors([self.detector])
 
     def test_delete_system_created_detector_by_id_prevented(self) -> None:
         # Test that system-created detectors cannot be deleted via bulk delete by ID

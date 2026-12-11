@@ -1499,6 +1499,30 @@ class OrganizationDetectorDetailsPutTest(OrganizationDetectorDetailsBaseTest):
 class OrganizationDetectorDetailsDeleteTest(OrganizationDetectorDetailsBaseTest):
     method = "DELETE"
 
+    @override_settings(SEER_API_SHARED_SECRET=AGENT_TOKEN_SECRET)
+    def test_agent_token_advertises_alerts_write(self) -> None:
+        token, _ = agent_token.encode_agent_token(
+            user_id=self.user.id,
+            organization_id=self.organization.id,
+            scopes=["org:read"],
+            session_id="detector-delete",
+        )
+        client = APIClient()
+        client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+
+        with self.feature(agent_token.FEATURE_FLAG):
+            response = client.delete(
+                f"/api/0/organizations/{self.organization.slug}/detectors/{self.detector.id}/"
+            )
+
+        assert response.status_code == 403, response.content
+        assert (
+            response["WWW-Authenticate"]
+            == 'Bearer error="insufficient_scope", scope="alerts:write"'
+        )
+        self.detector.refresh_from_db()
+        assert self.detector.status == ObjectStatus.ACTIVE
+
     def test_delete_feature_gate(self) -> None:
         # LIST alone doesn't restrict deletion
         with override_detector_api_availability(
