@@ -129,13 +129,7 @@ class SearchAgentTranslateEndpointTest(APITestCase):
         assert kwargs["metric_context"] == metric_context
 
     @override_settings(SEER_AUTOFIX_URL="https://seer.example.com")
-    @with_feature(
-        [
-            "organizations:seer-assisted-query-codemode",
-            "organizations:explore-interpolation-and-smoothing",
-            "organizations:tracemetrics-enabled",
-        ]
-    )
+    @with_feature("organizations:seer-assisted-query-codemode")
     @patch(
         "sentry.seer.endpoints.trace_explorer_ai_translate_agentic.make_translate_agentic_request"
     )

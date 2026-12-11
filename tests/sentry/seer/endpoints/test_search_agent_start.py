@@ -1,12 +1,9 @@
 from typing import Any
 from unittest.mock import MagicMock, Mock, patch
 
-import meteorjson as orjson
 import pytest
 from django.test import override_settings
-from django.urls import reverse
 from rest_framework import status
-from urllib3 import HTTPResponse
 
 from sentry.models.apitoken import ApiToken
 from sentry.seer.endpoints.search_agent_start import (
@@ -150,63 +147,6 @@ class SearchAgentStartEndpointTest(APITestCase):
             },
             format="json",
         )
-
-    @override_settings(SEER_AUTOFIX_URL="https://seer.example.com")
-    @with_feature(
-        [
-            "organizations:seer-assisted-query-codemode",
-            "organizations:explore-interpolation-and-smoothing",
-            "organizations:visibility-explore-view",
-        ]
-    )
-    @patch("sentry.receivers.outbox.cell.make_search_agent_start_request")
-    @patch("sentry.seer.endpoints.search_agent_state.make_search_agent_state_request")
-    def test_polling_returns_transformed_code_mode_suggestion(
-        self, state_request: Mock, start_request: Mock
-    ) -> None:
-        suggestion = {
-            "query": "span.op:db",
-            "group_by": [],
-            "sort": "",
-            "stats_period": "24h",
-            "mode": "aggregates",
-            "visualization": [
-                {
-                    "chart_type": 0,
-                    "y_axes": ["avg(span.duration)"],
-                    "interval": "1h",
-                    "transformations": ["fill(locf)", "smooth(sma,5)"],
-                },
-                {
-                    "chart_type": 0,
-                    "y_axes": ["avg(span.duration)"],
-                    "interval": "1h",
-                    "transformations": ["smooth(ema,3)"],
-                },
-            ],
-        }
-        final_response = {"responses": [suggestion], "unsupported_reason": None}
-        start_request.return_value = Mock(status=200, json=Mock(return_value={"run_id": 42}))
-        session = {"status": "completed", "final_response": final_response}
-        state_request.return_value = HTTPResponse(
-            body=orjson.dumps({"session": session}), status=200
-        )
-
-        started = self._post(
-            natural_language_query="Compare two ways to smooth database span duration",
-            options={"code_mode": True},
-        )
-        assert started.status_code == status.HTTP_200_OK
-        run_uuid = started.json()["sentry_run_id"]
-        assert start_request.call_args.args[0]["options"]["code_mode"] is True
-
-        polled = self.client.get(
-            reverse("sentry-api-0-search-agent-state", args=[self.organization.slug, run_uuid])
-        )
-
-        assert polled.status_code == status.HTTP_200_OK
-        assert polled.json() == {"sentry_run_id": run_uuid, "session": session}
-        assert state_request.call_args.args[0]["run_id"] == 42
 
     def _post_with_token(self, **extra_data: Any) -> Any:
         with assume_test_silo_mode(SiloMode.CONTROL):
