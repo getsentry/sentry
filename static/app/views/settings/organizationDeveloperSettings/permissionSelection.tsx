@@ -12,6 +12,7 @@ import {SelectField} from 'sentry/components/forms/fields/selectField';
 import {FormContext} from 'sentry/components/forms/formContext';
 import {FormField} from 'sentry/components/forms/formField';
 import {
+  ATTACHMENT_SENTRY_APP_PERMISSION,
   CONTINUOUS_INTEGRATION_SENTRY_APP_PERMISSION,
   SENTRY_APP_PERMISSIONS,
   SERVICE_ACCOUNT_SENTRY_APP_PERMISSION,
@@ -182,6 +183,7 @@ function SpecialPermissionField({
 function findResource(r: PermissionResource) {
   return [
     ...SENTRY_APP_PERMISSIONS,
+    ATTACHMENT_SENTRY_APP_PERMISSION,
     SERVICE_ACCOUNT_SENTRY_APP_PERMISSION,
     USER_PREFERENCE_SENTRY_APP_PERMISSION,
   ].find(permissions => permissions.resource === r);
