@@ -4,6 +4,10 @@ import moment from 'moment-timezone';
 
 import type {AreaChartSeries} from 'sentry/components/charts/areaChart';
 import {markLine} from 'sentry/components/charts/components/markLine';
+import {
+  ANOMALY_AREA_COLOR,
+  ANOMALY_AREA_OPACITY,
+} from 'sentry/utils/timeSeries/anomalyDetection/anomalyStyles';
 import type {Anomaly} from 'sentry/views/alerts/types';
 import {AnomalyType} from 'sentry/views/alerts/types';
 
@@ -87,7 +91,7 @@ export function getAnomalyMarkerSeries(
     smooth: true,
     data: [],
     markArea: {
-      itemStyle: {color: 'rgba(255, 173, 177, 0.4)'},
+      itemStyle: {color: ANOMALY_AREA_COLOR, opacity: ANOMALY_AREA_OPACITY},
       silent: true, // potentially don't make this silent if we want to render the `anomaly detected` in the tooltip
       data: anomalyBlocks,
     },
