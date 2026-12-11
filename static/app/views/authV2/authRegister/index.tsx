@@ -90,11 +90,9 @@ export default function AuthRegister() {
             animate={isPendingVerification || isSignupHidden ? 'hidden' : 'visible'}
             variants={signupPanelVariants}
             transition={theme.motion.framer.smooth.moderate}
-            onAnimationComplete={definition => {
-              if (definition === 'hidden') {
-                setSignupHidden(true);
-              }
-            }}
+            onAnimationComplete={definition =>
+              definition === 'hidden' && setSignupHidden(true)
+            }
           >
             <Stack gap="2xl">
               <Heading as="h1" size="3xl" align="center">
