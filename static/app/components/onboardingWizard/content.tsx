@@ -9,13 +9,13 @@ import partition from 'lodash/partition';
 import {Alert} from '@sentry/scraps/alert';
 import {Button, LinkButton} from '@sentry/scraps/button';
 import {Container, Flex, Grid, Stack, type GridProps} from '@sentry/scraps/layout';
+import {ProgressRing} from '@sentry/scraps/progressRing';
 import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {navigateTo} from 'sentry/actionCreators/navigation';
 import {InteractionStateLayer} from 'sentry/components/interactionStateLayer';
 import {useMutateOnboardingTasks} from 'sentry/components/onboarding/useMutateOnboardingTasks';
-import {ProgressRing} from 'sentry/components/progressRing';
 import {t, tct} from 'sentry/locale';
 import {OnboardingTaskKey, type OnboardingTask} from 'sentry/types/onboarding';
 import {trackAnalytics} from 'sentry/utils/analytics';

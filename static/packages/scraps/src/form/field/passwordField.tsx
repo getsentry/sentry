@@ -1,17 +1,30 @@
-import {useState} from 'react';
+import {Fragment, lazy, Suspense, useState} from 'react';
 import {IconHide} from '@sentry/icons/hide';
 import {IconShow} from '@sentry/icons/show';
+import {useDebouncedValue} from '@tanstack/react-pacer';
 import type {DistributedOmit} from 'type-fest';
 
 import {Button} from '@sentry/scraps/button';
 import {InputField} from '@sentry/scraps/form/field/inputField';
+import {ProgressRing} from '@sentry/scraps/progressRing';
 import {useTranslation} from '@sentry/scraps/translation/useTranslation';
 
 import type {InputFieldProps} from './inputField';
 
-export function PasswordField(
-  props: DistributedOmit<InputFieldProps, 'type' | 'trailingItems'>
-) {
+// zxcvbn ships a large dictionary, so load it only when a meter renders.
+const PasswordStrengthRing = lazy(() =>
+  import('./passwordStrength').then(module => ({default: module.PasswordStrengthRing}))
+);
+
+type PasswordFieldProps = DistributedOmit<InputFieldProps, 'type' | 'trailingItems'> & {
+  /**
+   * Shows a strength meter next to the visibility toggle. Use it where people
+   * choose a new password, such as sign up and password reset.
+   */
+  showStrength?: boolean;
+};
+
+export function PasswordField({showStrength, ...props}: PasswordFieldProps) {
   const [isFieldVisible, setisFieldVisible] = useState(false);
   const {t} = useTranslation();
 
@@ -20,14 +33,42 @@ export function PasswordField(
       {...props}
       type={isFieldVisible ? 'text' : 'password'}
       trailingItems={
-        <Button
-          size="xs"
-          variant="transparent"
-          icon={isFieldVisible ? <IconShow size="xs" /> : <IconHide size="xs" />}
-          aria-label={isFieldVisible ? t('Hide password') : t('Show password')}
-          onClick={() => setisFieldVisible(v => !v)}
-        />
+        <Fragment>
+          {showStrength && <PasswordStrengthIndicator value={props.value} />}
+          <Button
+            size="xs"
+            variant="transparent"
+            icon={isFieldVisible ? <IconShow size="xs" /> : <IconHide size="xs" />}
+            aria-label={isFieldVisible ? t('Hide password') : t('Show password')}
+            onClick={() => setisFieldVisible(v => !v)}
+          />
+        </Fragment>
       }
     />
+  );
+}
+
+function PasswordStrengthIndicator({value}: {value: string}) {
+  const [debouncedValue] = useDebouncedValue(value, {wait: 100});
+  const {t} = useTranslation();
+
+  return (
+    <Suspense
+      fallback={
+        <ProgressRing
+          role="progressbar"
+          aria-label={t('Password strength')}
+          aria-valuenow={0}
+          aria-valuemin={0}
+          aria-valuemax={5}
+          aria-valuetext={t('No password entered')}
+          value={0}
+          maxValue={5}
+          size={18}
+        />
+      }
+    >
+      <PasswordStrengthRing value={debouncedValue} />
+    </Suspense>
   );
 }

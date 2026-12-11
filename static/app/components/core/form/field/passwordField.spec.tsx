@@ -1,4 +1,4 @@
-import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
+import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
 import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
 
@@ -6,9 +6,15 @@ interface TestFormProps {
   defaultValue?: string;
   disabled?: boolean | string;
   label?: string;
+  showStrength?: boolean;
 }
 
-function TestForm({defaultValue = '', disabled, label = 'Password'}: TestFormProps) {
+function TestForm({
+  defaultValue = '',
+  disabled,
+  label = 'Password',
+  showStrength,
+}: TestFormProps) {
   const form = useScrapsForm({
     ...defaultFormOptions,
     defaultValues: {password: defaultValue},
@@ -23,6 +29,7 @@ function TestForm({defaultValue = '', disabled, label = 'Password'}: TestFormPro
               value={field.state.value}
               onChange={field.handleChange}
               disabled={disabled}
+              showStrength={showStrength}
             />
           </field.Layout.Row>
         )}
@@ -77,6 +84,35 @@ describe('PasswordField', () => {
     await userEvent.type(screen.getByLabelText('Password'), 'secret123');
 
     expect(screen.getByLabelText('Password')).toHaveValue('secret123');
+  });
+});
+
+describe('PasswordField strength', () => {
+  it('does not show a strength meter by default', () => {
+    render(<TestForm />);
+
+    expect(
+      screen.queryByRole('progressbar', {name: 'Password strength'})
+    ).not.toBeInTheDocument();
+  });
+
+  it('grades the password as it is typed', async () => {
+    render(<TestForm showStrength />);
+
+    expect(
+      await screen.findByRole('progressbar', {name: 'Password strength'})
+    ).toHaveAttribute('aria-valuetext', 'No password entered');
+
+    await userEvent.type(
+      screen.getByLabelText('Password'),
+      'correct-horse-battery-staple'
+    );
+
+    await waitFor(() =>
+      expect(
+        screen.getByRole('progressbar', {name: 'Password strength'})
+      ).toHaveAttribute('aria-valuetext', 'Very Strong')
+    );
   });
 });
 
