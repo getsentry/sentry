@@ -80,7 +80,7 @@ class SlackCommandsHelpTest(SlackCommandsTest):
         assert "`/sentry unlink team <organization_slug>`:" in text
         assert "`/sentry set org <organization_slug>`:" in text
         assert "`/sentry unset org`:" in text
-        assert "`/sentry model" not in text
+        assert "model <model>" not in text
 
     @responses.activate
     def test_support_command(self) -> None:
@@ -119,5 +119,6 @@ def test_help_lists_model_command_only_for_staging_app() -> None:
     )
     text = get_response_text(SlackHelpMessageBuilder(command="help").build())
 
-    assert "`/sentry model <model> [effort]`:" in staging_text
-    assert "`/sentry model" not in text
+    assert "`/sentry-staging model <model> [effort]`:" in staging_text
+    assert "`/sentry link`:" in staging_text
+    assert "model <model>" not in text

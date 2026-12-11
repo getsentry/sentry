@@ -13,21 +13,22 @@ from sentry.seer.agent.model_selection import (
 
 SEER_MODEL_CURRENT_MESSAGE = "New Seer Agent threads in `{slug}` run on {current}, {source}."
 SEER_MODEL_INVALID_MESSAGE = (
-    "Seer can't run that model. Type `/sentry model` to see the models you can use."
+    "Seer can't run that model. Type `/sentry-staging model` to see the models you can use."
 )
 SEER_MODEL_INVALID_EFFORT_MESSAGE = (
-    "Seer can't run that model at that effort. Type `/sentry model` to see the efforts each model "
-    "offers."
+    "Seer can't run that model at that effort. Type `/sentry-staging model` to see the efforts "
+    "each model offers."
 )
 SEER_MODEL_USAGE_MESSAGE = (
-    "Type `/sentry model <model> [effort]` to choose one, or `/sentry model default` to "
-    "use the org default. Your choice also applies to new Seer chats in Sentry."
+    "Type `/sentry-staging model <model> [effort]` to choose one, or "
+    "`/sentry-staging model default` to use the org default. Your choice also applies to new "
+    "Seer chats in Sentry."
 )
 
 
 def parse_selection(args: Sequence[str]) -> ModelSelection | None:
-    """The model and effort `/sentry model <model> [effort]` names, or None when Seer chat doesn't
-    offer them. Without an effort, the model's default effort."""
+    """The model and effort `/sentry-staging model <model> [effort]` names, or None when Seer chat
+    doesn't offer them. Without an effort, the model's default effort."""
     if len(args) > 2:
         return None
     seer_model = get_seer_models().get(args[0])
@@ -57,7 +58,7 @@ def describe_selection(selection: ModelSelection | None) -> str:
 
 
 def describe_seer_models(organization: Organization, user_id: int) -> str:
-    """The reply to `/sentry model`: what new threads run on, and the models to choose from."""
+    """The reply to `/sentry-staging model`: what new threads run on, and the models to offer."""
     last_pick = get_last_chat_model_selection(organization.id, user_id)
     current = last_pick or get_org_default_chat_model_selection(organization)
     lines = [

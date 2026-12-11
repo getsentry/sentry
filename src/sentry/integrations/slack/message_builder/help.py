@@ -40,14 +40,16 @@ DOCS_HEADER_MESSAGE = "Want to view documentation? Check out these resources:"
 DOCS_OPTIONS_MESSAGE = "• <https://docs.sentry.io/organization/integrations/|General Sentry integration docs> \n• <https://docs.sentry.io/organization/integrations/notification-incidents/slack/|Sentry Slack integration docs> \n• <https://sentry.slack.com/apps/A011MFBJEUU-sentry|Sentry Slack app>"
 
 
-def list_commands(commands: Mapping[str, str]) -> str:
+def list_commands(commands: Mapping[str, str], prefix: str = "/sentry") -> str:
     return "\n".join(
-        (f"`/sentry {command}`: {description}" for command, description in tuple(commands.items()))
+        f"`{prefix} {command}`: {description}" for command, description in commands.items()
     )
 
 
 COMMANDS_MESSAGE = list_commands(SLASH_COMMANDS)
-STAGING_COMMANDS_MESSAGE = list_commands({**SLASH_COMMANDS, **STAGING_SLASH_COMMANDS})
+STAGING_COMMANDS_MESSAGE = "\n".join(
+    [COMMANDS_MESSAGE, list_commands(STAGING_SLASH_COMMANDS, prefix="/sentry-staging")]
+)
 HELP_COMMANDS_MESSAGE = list_commands(HELP_COMMANDS)
 
 
