@@ -136,12 +136,12 @@ it('submits signup from the login page and lets users correct their email', asyn
 
   await userEvent.click(screen.getByRole('button', {name: 'Use a different email'}));
   const email = await screen.findByRole('textbox', {name: 'Email'});
-  await waitFor(() => expect(email).toHaveFocus());
   expect(email).toHaveValue('jane@example.com');
   expect(screen.getByRole('textbox', {name: 'Name'})).toHaveValue('Jane Doe');
   expect(screen.getByRole('textbox', {name: 'Promo code'})).toHaveValue('  LAUNCH  ');
 
-  await userEvent.keyboard('janet@example.com');
+  await userEvent.clear(email);
+  await userEvent.type(email, 'janet@example.com');
   await userEvent.click(screen.getByRole('button', {name: 'Create account'}));
 
   await screen.findByRole('heading', {name: 'Check Your Email'});

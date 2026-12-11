@@ -1,12 +1,7 @@
-import {Activity, Fragment, useEffect, useRef, useState} from 'react';
+import {Activity, Fragment, useEffect, useState} from 'react';
 import {useTheme} from '@emotion/react';
 import {IconArrow} from '@sentry/icons/arrow';
-import {
-  AnimatePresence,
-  motion,
-  type AnimationDefinition,
-  type Variants,
-} from 'motion/react';
+import {AnimatePresence, motion, type Variants} from 'motion/react';
 import {useStore} from 'zustand';
 import {useShallow} from 'zustand/react/shallow';
 
@@ -35,7 +30,6 @@ export default function AuthRegister() {
   const [isPendingVerification, setPendingVerification] = useState(false);
   // Trails `isPendingVerification` so each panel finishes leaving before the next one enters.
   const [isSignupHidden, setSignupHidden] = useState(false);
-  const signupPanel = useRef<HTMLDivElement>(null);
   const {termsUrl, privacyUrl} = useStore(
     ConfigStore,
     useShallow(state => ({termsUrl: state.termsUrl, privacyUrl: state.privacyUrl}))
@@ -80,16 +74,6 @@ export default function AuthRegister() {
     </Text>
   );
 
-  function selectEmail(definition: AnimationDefinition) {
-    if (definition !== 'visible') {
-      return;
-    }
-    const email =
-      signupPanel.current?.querySelector<HTMLInputElement>('input[type="email"]');
-    email?.focus();
-    email?.select();
-  }
-
   return (
     <Fragment>
       <Stack
@@ -101,13 +85,11 @@ export default function AuthRegister() {
         {/* Activity keeps the signup form's state while it is hidden. */}
         <Activity mode={isSignupHidden ? 'hidden' : 'visible'}>
           <MotionContainer
-            ref={signupPanel}
             inert={isPendingVerification}
             initial={false}
             animate={isPendingVerification || isSignupHidden ? 'hidden' : 'visible'}
             variants={signupPanelVariants}
             transition={theme.motion.framer.smooth.moderate}
-            onAnimationStart={selectEmail}
             onAnimationComplete={definition => {
               if (definition === 'hidden') {
                 setSignupHidden(true);
