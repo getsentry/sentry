@@ -68,12 +68,12 @@ SEER_MODEL_UNAVAILABLE_PREFIX = "Seer in Slack can't change models for"
 SEER_MODEL_UNAVAILABLE_MESSAGE = SEER_MODEL_UNAVAILABLE_PREFIX + " `{slug}`."
 SEER_MODEL_INVALID_PREFIX = "Seer can't run"
 SEER_MODEL_INVALID_MESSAGE = (
-    SEER_MODEL_INVALID_PREFIX + " `{text}`. Type `/sentry model` to see the models you can use."
+    SEER_MODEL_INVALID_PREFIX + " `{text}`. Type `/sentry set model` to see the models you can use."
 )
 SEER_MODEL_CURRENT_MESSAGE = "New Seer threads in `{slug}` run on {current}, {source}."
 SEER_MODEL_USAGE_MESSAGE = (
-    "Type `/sentry model <model> [effort]` to choose one, or `/sentry model default` to use the "
-    "org default. Your choice also applies to new Seer chats in Sentry."
+    "Type `/sentry set model <model> [effort]` to choose one, or `/sentry set model default` to "
+    "use the org default. Your choice also applies to new Seer chats in Sentry."
 )
 SEER_MODEL_SAVED_MESSAGE = (
     "Got it — new Seer threads in `{slug}` will run on {current}. New Seer chats in Sentry will "
@@ -331,7 +331,7 @@ class SlackCommandsEndpoint(SlackDMEndpoint):
 
 
 def _parse_selection(args: Sequence[str]) -> ModelSelection | None:
-    """The model and effort `/sentry model <model> [effort]` names, or None when Seer chat doesn't
+    """The model and effort `/sentry set model <model> [effort]` names, or None when Seer chat doesn't
     offer them. Without an effort, the model's default effort."""
     if len(args) > 2:
         return None
@@ -354,7 +354,7 @@ def _describe_selection(selection: ModelSelection | None) -> str:
 
 
 def _describe_seer_models(organization: Organization, user_id: int) -> str:
-    """The reply to `/sentry model`: what new threads run on, and the models to choose from."""
+    """The reply to `/sentry set model`: what new threads run on, and the models to choose from."""
     last_pick = get_last_chat_model_selection(organization.id, user_id)
     current = last_pick or get_org_default_chat_model_selection(organization)
     lines = [
