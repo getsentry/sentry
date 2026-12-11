@@ -115,8 +115,6 @@ export interface TraceWaterfallProps {
    * does not pull focus away from whatever the user is doing.
    */
   focusTargetOnLoad?: boolean;
-  // If set to true, the entire waterfall will not render if it is empty.
-  hideIfNoData?: boolean;
   replayTraces?: ReplayTrace[];
   /**
    * Node to focus on load. Overrides the URL-derived target; must be referentially stable.
@@ -805,10 +803,6 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
     traceAnalytics.trackCompressedTimelinePreferenceChange(props.organization, value);
     traceDispatch({type: 'set compressed timeline', payload: value});
   }, [traceDispatch, traceState.preferences.compressed_timeline, props.organization]);
-
-  if (props.tree.type === 'empty' && props.hideIfNoData) {
-    return null;
-  }
 
   let waterfallTraceId: string | undefined = props.traceSlug;
   if (props.source === 'replay') {
