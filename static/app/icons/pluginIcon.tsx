@@ -51,6 +51,7 @@ const PLUGIN_ICONS = {
   webhooks: sentry,
   sqs: aws,
   'amazon-sqs': aws,
+  aws,
   aws_lambda: aws,
   claude_code,
   codex,
