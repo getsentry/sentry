@@ -480,14 +480,14 @@ describe('CustomerOverview', () => {
     expect(screen.getByText('Product Trials')).toBeInTheDocument();
     expect(screen.getByText('Spans', {selector: 'dt'})).toBeInTheDocument();
     expect(screen.getByText('Replays', {selector: 'dt'})).toBeInTheDocument();
-    expect(screen.getByText('Seer', {selector: 'dt'})).toBeInTheDocument();
+    expect(screen.queryByText('Seer', {selector: 'dt'})).not.toBeInTheDocument();
     expect(
       screen.queryByText('Performance Units', {selector: 'dt'})
     ).not.toBeInTheDocument();
     expect(screen.queryByText('Transactions', {selector: 'dt'})).not.toBeInTheDocument();
   });
 
-  it('disables non-Seer product trial start on enterprise plans', async () => {
+  it('disables product trial start on enterprise plans', async () => {
     const organization = OrganizationFixture();
     const enterpriseSubscription = InvoicedSubscriptionFixture({
       organization,
@@ -541,19 +541,14 @@ describe('CustomerOverview', () => {
       )
     ).toBeInTheDocument();
 
-    // Allow Trial is unaffected by the enterprise non-Seer start block: it stays
+    // Allow Trial is unaffected by the enterprise start block: it stays
     // enabled once a trial has been used, regardless of plan.
     const replaysButtons = getTrialButtons('Replays');
     expect(replaysButtons.startTrialButton).toHaveAttribute('aria-disabled', 'true');
     expect(replaysButtons.allowTrialButton).not.toHaveAttribute('aria-disabled', 'true');
-
-    const seerButtons = getTrialButtons('Seer');
-    expect(seerButtons.startTrialButton).not.toHaveAttribute('aria-disabled', 'true');
-    expect(seerButtons.stopTrialButton).toHaveAttribute('aria-disabled', 'true');
-    expect(seerButtons.extendTrialButton).toHaveAttribute('aria-disabled', 'true');
   });
 
-  it('keeps stop/extend available for an in-flight non-Seer trial on enterprise plans', async () => {
+  it('keeps stop/extend available for an in-flight trial on enterprise plans', async () => {
     const organization = OrganizationFixture();
     const enterpriseSubscription = InvoicedSubscriptionFixture({
       organization,
@@ -650,23 +645,8 @@ describe('CustomerOverview', () => {
           startDate: moment().utc().subtract(10, 'days').format(),
           endDate: moment().utc().subtract(1, 'hours').format(),
         },
-        {
-          category: DataCategory.SEER_AUTOFIX,
-          isStarted: true,
-          reasonCode: 1001,
-          startDate: moment().utc().subtract(20, 'days').format(),
-          endDate: moment().utc().subtract(10, 'days').format(),
-        },
-        {
-          category: DataCategory.SEER_SCANNER,
-          isStarted: true,
-          reasonCode: 1001,
-          startDate: moment().utc().subtract(20, 'days').format(),
-          endDate: moment().utc().subtract(10, 'days').format(),
-        },
       ],
     });
-    am3Subscription.addOns!.seer = {...am3Subscription.addOns!.seer!, isAvailable: false};
 
     render(
       <CustomerOverview
@@ -689,11 +669,10 @@ describe('CustomerOverview', () => {
       DataCategory.PROFILE_DURATION_UI,
       DataCategory.LOG_BYTE,
       DataCategory.SIZE_ANALYSIS,
-      AddOnCategory.LEGACY_SEER,
     ];
 
     const assertProductTrialActions = (
-      category: DataCategory | AddOnCategory,
+      category: DataCategory,
       formattedDisplayName: string,
       shouldNotIncludeTrialCategory = false
     ) => {
@@ -738,12 +717,6 @@ describe('CustomerOverview', () => {
           expect(
             within(definition).getByText(/Active \(until .* UTC\)/)
           ).toBeInTheDocument();
-        } else if (category === AddOnCategory.LEGACY_SEER) {
-          expect(allowTrialButton).not.toHaveAttribute('aria-disabled', 'true');
-          expect(startTrialButton).toHaveAttribute('aria-disabled', 'true');
-          expect(stopTrialButton).toHaveAttribute('aria-disabled', 'true');
-          expect(extendTrialButton).toHaveAttribute('aria-disabled', 'true');
-          expect(within(definition).getByText('Used')).toBeInTheDocument();
         } else {
           expect(allowTrialButton).toHaveAttribute('aria-disabled', 'true');
           expect(startTrialButton).not.toHaveAttribute('aria-disabled', 'true');
@@ -765,16 +738,11 @@ describe('CustomerOverview', () => {
       );
       assertProductTrialActions(category, formattedDisplayName);
     });
-    Object.values(am3Subscription.addOns || {}).forEach(addOn => {
-      const formattedDisplayName =
-        toTitleCase(addOn.productName, {allowInnerUpperCase: true}) +
-        (addOn.apiName === AddOnCategory.LEGACY_SEER ? ' (Legacy)' : '');
-      assertProductTrialActions(addOn.apiName, formattedDisplayName);
-    });
+    expect(within(productTrialsList).queryByText(/Seer/)).not.toBeInTheDocument();
 
     possibleTrialCategories.forEach(category => {
       if (
-        !am3Subscription.planDetails.categories.includes(category as DataCategory) &&
+        !am3Subscription.planDetails.categories.includes(category) &&
         !Object.keys(am3Subscription.planDetails.availableReservedBudgetTypes).includes(
           category
         )
