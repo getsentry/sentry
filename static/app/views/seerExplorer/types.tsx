@@ -199,6 +199,8 @@ export interface Block {
   message: Message;
   timestamp: string;
   artifacts?: Artifact[];
+  /** Prototype: the user who sent a harness v2 message. */
+  author_user_id?: number;
   file_patches?: ExplorerFilePatch[] | null;
   /**
    * Calls the in-flight Code Mode execute has made so far, written as they happen so a long run
@@ -209,6 +211,8 @@ export interface Block {
   loading?: boolean;
   merged_file_patches?: ExplorerFilePatch[] | null;
   progress?: ProgressEvent[] | null;
+  /** Prototype: a harness v2 message waiting for the current run to finish. */
+  queued?: boolean;
   todos?: TodoItem[] | null;
   tool_links?: Array<ToolLink | null> | null;
   tool_results?: Array<ToolResult | null> | null;
