@@ -39,10 +39,13 @@ const NO_TIMING: RunTimingSnapshot = {key: '', seconds: null, ticking: false};
 export function useInvestigationRun({
   investigation,
   orchestration,
+  orchestrationPending,
   workflowStatus,
 }: {
   investigation: InvestigationDetail;
   orchestration: InvestigationOrchestration | undefined;
+  /** The orchestration query's `isPending`, which ends when it errors too. */
+  orchestrationPending: boolean;
   workflowStatus: RunStatus | null | undefined;
 }): InvestigationRun | null {
   const workflow = investigation.workflowReport;
@@ -63,7 +66,7 @@ export function useInvestigationRun({
         ? getSeerStatusBlock(orchestration)
         : null),
     seconds: timing.seconds === null ? null : timing.seconds + localSeconds,
-    isLoading: !workflow && !orchestration,
+    isLoading: !workflow && orchestrationPending,
   };
 }
 

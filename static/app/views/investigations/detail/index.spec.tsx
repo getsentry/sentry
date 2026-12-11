@@ -4312,6 +4312,32 @@ describe('Investigation detail', () => {
     ]);
   });
 
+  it('stops loading the run time when the orchestration request fails', async () => {
+    MockApiClient.addMockResponse({
+      url: detailUrl,
+      body: InvestigationAgenticDetailFixture({
+        orchestration: {
+          phase: 'completed',
+          status: 'completed',
+          heartbeatAt: '2026-08-27T11:06:30Z',
+          notebookRevision: 5,
+        },
+      }),
+    });
+    const orchestrationRequest = MockApiClient.addMockResponse({
+      url: orchestrationUrl,
+      statusCode: 500,
+      body: {detail: 'Internal Error'},
+    });
+
+    renderView();
+
+    await waitFor(() => expect(orchestrationRequest).toHaveBeenCalled());
+    const stats = await screen.findByRole('list', {name: 'Investigation stats'});
+    expect(await within(stats).findByText('Run time')).toBeInTheDocument();
+    expect(within(stats).getByText('No data')).toBeInTheDocument();
+  });
+
   it('does not reach for orchestration on a manual investigation', async () => {
     MockApiClient.addMockResponse({url: detailUrl, body: investigationWithQueryResult()});
     const orchestrationRequest = MockApiClient.addMockResponse({
