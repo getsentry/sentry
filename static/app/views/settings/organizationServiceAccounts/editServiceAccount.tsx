@@ -37,15 +37,24 @@ function EditServiceAccountForm({account}: {account: ServiceAccount}) {
   }
 
   return (
-    <ServiceAccountForm
-      defaultValues={defaultValues}
-      submitLabel={t('Save Changes')}
-      onCancel={() => navigate(normalizeUrl(detailsUrl))}
-      onSubmit={async input => {
-        await updateAccount.mutateAsync(input);
-        navigate(normalizeUrl(detailsUrl));
-      }}
-    />
+    <Fragment>
+      <Alert.Container>
+        <Alert variant="info">
+          {t(
+            'Changes also apply to this account’s existing tokens. A token can use only the permissions it was created with that the account still has, and all of the account’s projects.'
+          )}
+        </Alert>
+      </Alert.Container>
+      <ServiceAccountForm
+        defaultValues={defaultValues}
+        submitLabel={t('Save Changes')}
+        onCancel={() => navigate(normalizeUrl(detailsUrl))}
+        onSubmit={async input => {
+          await updateAccount.mutateAsync(input);
+          navigate(normalizeUrl(detailsUrl));
+        }}
+      />
+    </Fragment>
   );
 }
 
