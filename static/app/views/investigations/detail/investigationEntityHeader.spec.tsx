@@ -40,21 +40,10 @@ function workflowReport(overrides: Partial<WorkflowReport> = {}): WorkflowReport
   };
 }
 
-function scrollTarget() {
-  const element = document.createElement('div');
-  element.scrollIntoView = jest.fn();
-  element.focus = jest.fn();
-  return element;
-}
-
-const hiddenComments = {count: 0, hasMore: false, show: false};
-
 const commonProps = {
   investigation: InvestigationDetailFixture(),
   run: null,
-  comments: hiddenComments,
-  composerRef: {current: null},
-  activityRef: {current: null},
+  comments: null,
   titleType: 'text' as const,
 };
 
@@ -167,55 +156,28 @@ describe('InvestigationEntityHeader', () => {
       render(
         <InvestigationEntityHeader
           {...commonProps}
-          comments={{count: 50, hasMore: true, show: true}}
+          comments={{count: 50, hasMore: true, onClick: jest.fn()}}
         />
       );
       expect(screen.getByText('Comments')).toBeInTheDocument();
       expect(screen.getByRole('link', {name: '50+'})).toBeInTheDocument();
     });
 
-    it('scrolls to and focuses the composer without following the link', async () => {
-      const composer = scrollTarget();
-      const activity = scrollTarget();
+    it('calls onClick once without following the link', async () => {
+      const onClick = jest.fn();
       const {router} = render(
         <InvestigationEntityHeader
           {...commonProps}
-          comments={{count: 3, hasMore: false, show: true}}
-          composerRef={{current: composer}}
-          activityRef={{current: activity}}
+          comments={{count: 3, hasMore: false, onClick}}
         />,
         {initialRouterConfig: {location: {pathname}}}
       );
 
       await userEvent.click(screen.getByRole('link', {name: '3'}));
 
-      expect(composer.scrollIntoView).toHaveBeenCalledTimes(1);
-      expect(composer.focus).toHaveBeenCalledWith({preventScroll: true});
-      expect(activity.scrollIntoView).not.toHaveBeenCalled();
+      expect(onClick).toHaveBeenCalledTimes(1);
       expect(router.location.hash).toBe('');
       expect(router.location.pathname).toBe(pathname);
-    });
-
-    it('scrolls to the activity of an archived investigation', async () => {
-      const composer = scrollTarget();
-      const activity = scrollTarget();
-      const {router} = render(
-        <InvestigationEntityHeader
-          {...commonProps}
-          investigation={InvestigationDetailFixture({status: 'archived'})}
-          comments={{count: 2, hasMore: false, show: true}}
-          composerRef={{current: composer}}
-          activityRef={{current: activity}}
-        />,
-        {initialRouterConfig: {location: {pathname}}}
-      );
-
-      await userEvent.click(screen.getByRole('link', {name: '2'}));
-
-      expect(activity.scrollIntoView).toHaveBeenCalledTimes(1);
-      expect(composer.scrollIntoView).not.toHaveBeenCalled();
-      expect(composer.focus).not.toHaveBeenCalled();
-      expect(router.location.hash).toBe('');
     });
   });
 

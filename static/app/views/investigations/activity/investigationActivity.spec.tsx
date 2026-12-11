@@ -456,6 +456,37 @@ describe('InvestigationActivity', () => {
     ).toBeInTheDocument();
   });
 
+  it('scrolls to the activity of an archived investigation from the comment count', async () => {
+    MockApiClient.addMockResponse({
+      url: detailUrl,
+      body: InvestigationDetailFixture({status: 'archived'}),
+    });
+    MockApiClient.addMockResponse({
+      url: commentsUrl,
+      body: [InvestigationCommentFixture()],
+    });
+    const scrollIntoView = jest.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    try {
+      const {router} = renderPage();
+
+      await userEvent.click(
+        await within(
+          await screen.findByRole('list', {name: 'Investigation stats'})
+        ).findByRole('link', {name: '1'})
+      );
+
+      expect(scrollIntoView).toHaveBeenCalledTimes(1);
+      expect(scrollIntoView.mock.contexts[0]).toHaveAttribute(
+        'id',
+        'investigation-activity'
+      );
+      expect(router.location.hash).toBe('');
+    } finally {
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
+    }
+  });
+
   it('hides the comment count on an archived investigation without comments', async () => {
     MockApiClient.addMockResponse({
       url: detailUrl,

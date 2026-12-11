@@ -1,4 +1,4 @@
-import {Fragment, type RefObject} from 'react';
+import {Fragment} from 'react';
 import {IconIssues} from '@sentry/icons/issues';
 
 import {UserAvatar} from '@sentry/scraps/avatar';
@@ -39,9 +39,7 @@ const STATUS_TAG_VARIANT = {
 } as const satisfies Record<SeerStatusBlockVariant, string>;
 
 interface InvestigationEntityHeaderProps {
-  activityRef: RefObject<HTMLElement | null>;
-  comments: {count: number; hasMore: boolean; show: boolean};
-  composerRef: RefObject<HTMLDivElement | null>;
+  comments: {count: number; hasMore: boolean; onClick: () => void} | null;
   investigation: InvestigationDetail;
   run: InvestigationRun | null;
   titleType: 'text' | 'link';
@@ -62,9 +60,7 @@ export function getViewerPresentation({
 }
 
 export function InvestigationEntityHeader({
-  activityRef,
   comments,
-  composerRef,
   investigation,
   run,
   titleType,
@@ -136,7 +132,7 @@ export function InvestigationEntityHeader({
                 isLoading: run.isLoading,
               }
             : null,
-          comments.show
+          comments
             ? {
                 label: t('Comments'),
                 value: {
@@ -145,15 +141,7 @@ export function InvestigationEntityHeader({
                   to: {hash: ACTIVITY_ELEMENT_ID},
                   onClick: event => {
                     event.preventDefault();
-                    if (investigation.status === 'archived') {
-                      activityRef.current?.scrollIntoView?.({behavior: 'smooth'});
-                      return;
-                    }
-                    composerRef.current?.scrollIntoView?.({
-                      block: 'center',
-                      behavior: 'smooth',
-                    });
-                    composerRef.current?.focus({preventScroll: true});
+                    comments.onClick();
                   },
                 },
               }
