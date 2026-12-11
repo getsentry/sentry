@@ -815,6 +815,7 @@ from .endpoints.artifact_lookup import ProjectArtifactLookupEndpoint
 from .endpoints.assistant import AssistantEndpoint
 from .endpoints.auth_2fa import AuthTwoFactorChallengeEndpoint, AuthTwoFactorEndpoint
 from .endpoints.auth_config import AuthConfigEndpoint
+from .endpoints.auth_confirm_email import AuthConfirmEmailEndpoint
 from .endpoints.auth_index import AuthIndexEndpoint
 from .endpoints.auth_login import AuthLoginEndpoint
 from .endpoints.auth_organization_config import AuthOrganizationConfigEndpoint
@@ -1192,6 +1193,11 @@ AUTH_URLS = [
         r"^recovery/confirm/$",
         AuthRecoveryConfirmEndpoint.as_view(),
         name="sentry-api-0-auth-recovery-confirm",
+    ),
+    re_path(
+        r"^confirm-email/$",
+        AuthConfirmEmailEndpoint.as_view(),
+        name="sentry-api-0-auth-confirm-email",
     ),
     re_path(
         r"^2fa/$",
