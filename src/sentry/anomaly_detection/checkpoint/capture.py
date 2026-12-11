@@ -52,7 +52,7 @@ if TYPE_CHECKING:
     from sentry.models.project import Project
 
 # Bump whenever a captured type changes shape; replay rejects other versions.
-CAPTURE_VERSION = 1
+CAPTURE_VERSION = 2
 
 
 class CapturedFootprint(msgspec.Struct, frozen=True):
