@@ -10,12 +10,15 @@ from xml.sax.saxutils import unescape as _xml_unescape
 
 from sentry.constants import MAX_CULPRIT_LENGTH, MAX_TAG_VALUE_LENGTH
 from sentry.utils import metrics
-from sentry.utils.strings import truncatechars
+from sentry.utils.strings import to_single_line_str, truncatechars
 
 logger = logging.getLogger(__name__)
 
 # The dumps teapot decodes: Aftermath `.nv-gpudmp` and CUDA `.nvcudmp`.
 GPU_CRASH_DUMP_TYPES = ("event.nv_gpudmp", "event.nv_cudmp")
+
+# The name of teapot's handler for CUDA core dumps, as its response gives it.
+CUDA_HANDLER = "cuda"
 
 # Curated, non-PII subset of UE FGenericCrashContext (no CommandLine/MachineId/LoginId/UserName).
 _UNREAL_FIELDS: dict[str, str] = {
@@ -47,6 +50,9 @@ def apply_gpu_crash_symbolication(
     if status not in ("completed", "partial"):
         metrics.incr("process.gpu.event.skipped", tags={"status": status or "unknown"})
         return None
+
+    if response.get("handler") == CUDA_HANDLER:
+        return _apply_cuda_symbolication(data, response)
 
     fault = response.get("fault") or {}
     gpu_state = response.get("gpu_state") or {}
@@ -156,6 +162,134 @@ def apply_gpu_crash_symbolication(
         data["breadcrumbs"] = {"values": [*existing, *marker_breadcrumbs]}
 
     metrics.incr("process.gpu.event.symbolicated", tags={"fault_category": category})
+    return data
+
+
+def _cuda_coordinates(value: Any) -> str | None:
+    """`[5, 0, 0]` as CUDA writes a block or a thread index: `(5,0,0)`."""
+    if not isinstance(value, (list, tuple)) or not value:
+        return None
+    return f"({','.join(str(v) for v in value)})"
+
+
+def _apply_cuda_symbolication(
+    data: MutableMapping[str, Any], response: Mapping[str, Any]
+) -> MutableMapping[str, Any]:
+    """Write teapot's decode of a CUDA core dump into the event.
+
+    A CUDA fault is in a kernel, a function that runs on the GPU as many threads
+    in blocks. The event says which kernel and function, where in the source, and
+    which thread of which block, in place of the shader and pipeline that an
+    Aftermath decode names. Everything is built before `data` is touched.
+    """
+    fault = response.get("fault") or {}
+    focus = fault.get("focus") or {}
+    gpu_state = response.get("gpu_state") or {}
+    category = response.get("fault_category") or "unknown"
+    fault_type = fault.get("type")
+    fault_code = fault.get("code")
+    faulted = _faulted_frame(response)
+
+    kernel = to_single_line_str(fault.get("kernel") or "") or None
+    function = to_single_line_str(fault.get("function") or faulted.get("function") or "") or None
+    source = None
+    if faulted.get("filename") and faulted.get("lineno"):
+        source = to_single_line_str(f"{faulted['filename']}:{faulted['lineno']}")
+    block = _cuda_coordinates(focus.get("block"))
+    thread = _cuda_coordinates(focus.get("thread"))
+
+    contexts = dict(data.get("contexts") or {})
+    gpu_ctx = dict(contexts.get("gpu") or {})
+    gpu_ctx["api_type"] = gpu_state.get("api") or "CUDA"
+    if gpu_state.get("device_name"):
+        gpu_ctx["name"] = gpu_state["device_name"]
+    if gpu_state.get("sm_arch"):
+        gpu_ctx["sm_arch"] = gpu_state["sm_arch"]
+    gpu_ctx.setdefault("type", "gpu")
+
+    crash_ctx = {
+        "type": "gpu_crash",
+        "fault_category": category,
+        "fault_type": fault_type,
+        "fault_code": fault_code,
+        "kernel": kernel,
+        "function": function,
+        "symbol": fault.get("symbol") or faulted.get("symbol"),
+        "function_offset": fault.get("function_offset"),
+        "source": source,
+        "error_pc": fault.get("pc"),
+        "faulting_pc": faulted.get("instruction_addr"),
+        "grid_id": focus.get("grid"),
+        "grid_dim": _cuda_coordinates(fault.get("grid_dim")),
+        "block_dim": _cuda_coordinates(fault.get("block_dim")),
+        "block": block,
+        "thread": thread,
+        "device": focus.get("device"),
+        "sm": focus.get("sm"),
+        "warp": focus.get("warp"),
+        "lane": focus.get("lane"),
+        "status": response.get("status"),
+        "handler": response.get("handler"),
+        "sdk_version": response.get("sdk_version"),
+        "decode_time_ms": response.get("decode_time_ms"),
+        "warnings": response.get("warnings") or None,
+    }
+    contexts["gpu"] = gpu_ctx
+    contexts["gpu_crash"] = {k: v for k, v in crash_ctx.items() if v is not None and v != ""}
+
+    position = " ".join(
+        part for part in (block and f"block {block}", thread and f"thread {thread}") if part
+    )
+    subtitle_parts = (
+        fault_type,
+        position,
+        gpu_ctx.get("name"),
+        gpu_ctx.get("driver_version") and f"driver {gpu_ctx['driver_version']}",
+    )
+
+    gpu_tags = {
+        "gpu.fault_category": category,
+        "gpu.fault_type": fault_type or "Unknown",
+        "gpu.device": gpu_ctx.get("name"),
+        "gpu.driver": gpu_ctx.get("driver_version"),
+        "gpu.api": gpu_ctx["api_type"],
+        "cuda.exception": (fault_code or "").removeprefix("CUDBG_EXCEPTION_"),
+        "cuda.kernel": kernel,
+        "cuda.function": function,
+        "cuda.sm_arch": gpu_state.get("sm_arch"),
+    }
+
+    update: dict[str, Any] = {
+        "platform": "native",
+        "level": "fatal",
+        "type": "error",
+        "fingerprint": list(response.get("fingerprint") or []) or ["cuda", category],
+        "exception": {
+            "values": [
+                {
+                    "type": to_single_line_str(
+                        response.get("title") or f"CUDA {fault_type or 'fault'}"
+                    ),
+                    "value": " · ".join(str(part) for part in subtitle_parts if part) or category,
+                    "stacktrace": {"frames": _normalize_gpu_frames(response.get("frames") or [])},
+                    "mechanism": {"type": "gpu_crash", "handled": False},
+                }
+            ]
+        },
+        "contexts": contexts,
+        "tags": _merge_tags(
+            data.get("tags"),
+            {k: truncatechars(str(v), MAX_TAG_VALUE_LENGTH) for k, v in gpu_tags.items() if v},
+        ),
+    }
+    if function:
+        culprit = f"{function} ({source})" if source else function
+        update["culprit"] = truncatechars(culprit, MAX_CULPRIT_LENGTH)
+    data.update(update)
+
+    metrics.incr(
+        "process.gpu.event.symbolicated", tags={"fault_category": category, "handler": CUDA_HANDLER}
+    )
     return data
 
 
@@ -514,6 +648,8 @@ def _normalize_gpu_frames(teapot_frames: list[Any]) -> list[dict[str, Any]]:
         for field in (
             "function",
             "raw_function",
+            "symbol",
+            "symbol_addr",
             "module",
             "filename",
             "abs_path",

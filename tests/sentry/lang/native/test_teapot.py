@@ -765,3 +765,176 @@ def test_submit_to_teapot_swallows_unexpected() -> None:
         mock_client.return_value.symbolicate.side_effect = RuntimeError("unexpected")
         assert submit_to_teapot(project, "abc", dump, []) is None
         cap.assert_called_once()
+
+
+def _cuda_response(**overrides: Any) -> dict[str, Any]:
+    """What teapot's `cuda` handler returns for a kernel that read a bad address."""
+    base: dict[str, Any] = {
+        "status": "completed",
+        "handler": "cuda",
+        "sdk_version": "cuda-gdb@13.5",
+        "decode_time_ms": 52,
+        "fault_category": "page_fault",
+        "title": "CUDA Warp MMU Fault in sample_field",
+        "fingerprint": ["cuda", "Warp MMU Fault", "integrate", "sample_field"],
+        "markers": [],
+        "shader_context": None,
+        "fault": {
+            "type": "Warp MMU Fault",
+            "code": "CUDBG_EXCEPTION_WARP_MMU_FAULT",
+            "pc": "0x1300eb33e0",
+            "function": "sample_field",
+            "symbol": "_Z12sample_fieldPKfff",
+            "function_offset": "0x2e0",
+            "kernel": "integrate",
+            "grid_dim": [256, 1, 1],
+            "block_dim": [256, 1, 1],
+            "focus": {
+                "grid": 11,
+                "device": 0,
+                "sm": 4,
+                "warp": 10,
+                "lane": 0,
+                "block": [5, 0, 0],
+                "thread": [32, 0, 0],
+            },
+        },
+        "gpu_state": {
+            "api": "CUDA",
+            "device_name": "NVIDIA GeForce RTX 3080",
+            "sm_arch": "sm_86",
+            "num_sms": 68,
+            "device_index": 0,
+            "device_count": 1,
+        },
+        "frames": [
+            {
+                "function": "integrate",
+                "symbol": "_Z9integrateP8ParticleiPKff",
+                "filename": "sample.cu",
+                "lineno": 70,
+                "instruction_addr": "0x1300eb0390",
+            },
+            {
+                "function": "sample_field",
+                "symbol": "_Z12sample_fieldPKfff",
+                "symbol_addr": "0x1300eb3100",
+                "filename": "sample.cu",
+                "lineno": 41,
+                "instruction_addr": "0x1300eb33f0",
+                "data": {"faulted": True},
+            },
+        ],
+        "missing_difs": [],
+    }
+    base.update(overrides)
+    return base
+
+
+def test_apply_cuda_symbolication_shape() -> None:
+    data = _relay_gpu_event()
+
+    out = apply_gpu_crash_symbolication(data, _cuda_response())
+
+    assert out is data
+    assert data["level"] == "fatal"
+    assert data["fingerprint"] == ["cuda", "Warp MMU Fault", "integrate", "sample_field"]
+    assert data["culprit"] == "sample_field (sample.cu:41)"
+    exc = data["exception"]["values"][0]
+    assert exc["type"] == "CUDA Warp MMU Fault in sample_field"
+    assert exc["value"] == (
+        "Warp MMU Fault · block (5,0,0) thread (32,0,0) · NVIDIA GeForce RTX 3080"
+    )
+    assert exc["mechanism"] == {"type": "gpu_crash", "handled": False}
+    frames = exc["stacktrace"]["frames"]
+    assert [f["function"] for f in frames] == ["integrate", "sample_field"]
+    assert frames[1]["symbol"] == "_Z12sample_fieldPKfff"
+    assert frames[1]["symbol_addr"] == "0x1300eb3100"
+
+    # The kernel is what the application launched; the function is where it faulted.
+    crash = data["contexts"]["gpu_crash"]
+    assert crash["kernel"] == "integrate"
+    assert crash["function"] == "sample_field"
+    assert crash["symbol"] == "_Z12sample_fieldPKfff"
+    assert crash["function_offset"] == "0x2e0"
+    assert crash["source"] == "sample.cu:41"
+    assert crash["error_pc"] == "0x1300eb33e0"
+    assert crash["faulting_pc"] == "0x1300eb33f0"
+    assert crash["block"] == "(5,0,0)"
+    assert crash["thread"] == "(32,0,0)"
+    assert crash["grid_dim"] == "(256,1,1)"
+    assert (crash["grid_id"], crash["device"], crash["sm"], crash["warp"], crash["lane"]) == (
+        11,
+        0,
+        4,
+        10,
+        0,
+    )
+    assert crash["fault_code"] == "CUDBG_EXCEPTION_WARP_MMU_FAULT"
+    assert crash["handler"] == "cuda"
+    # No shader fields on a CUDA event.
+    assert not [key for key in crash if key.startswith("shader")]
+
+    assert data["contexts"]["gpu"] == {
+        "type": "gpu",
+        "api_type": "CUDA",
+        "name": "NVIDIA GeForce RTX 3080",
+        "sm_arch": "sm_86",
+    }
+    # Relay's context and tag survive.
+    assert data["contexts"]["trace"]["trace_id"] == "a" * 32
+    tags = dict(data["tags"])
+    assert tags["cpu_event_id"] == "cpu-1"
+    assert tags["gpu.fault_category"] == "page_fault"
+    assert tags["gpu.api"] == "CUDA"
+    assert tags["cuda.exception"] == "WARP_MMU_FAULT"
+    assert tags["cuda.kernel"] == "integrate"
+    assert tags["cuda.function"] == "sample_field"
+    assert tags["cuda.sm_arch"] == "sm_86"
+
+
+def test_apply_cuda_handles_a_decode_with_little_in_it() -> None:
+    # A release build with an outdated reader: no code, no source, no focus.
+    data = _relay_gpu_event()
+    response = _cuda_response(
+        status="partial",
+        fault_category="unknown",
+        title="CUDA Unknown Exception",
+        fingerprint=[],
+        fault={"type": "Unknown Exception"},
+        gpu_state={"api": "CUDA"},
+        frames=[],
+    )
+
+    out = apply_gpu_crash_symbolication(data, response)
+
+    assert out is data
+    exc = data["exception"]["values"][0]
+    assert exc["type"] == "CUDA Unknown Exception"
+    assert exc["value"] == "Unknown Exception"
+    assert exc["stacktrace"]["frames"] == []
+    assert data["fingerprint"] == ["cuda", "unknown"]
+    assert "culprit" not in data
+    assert data["contexts"]["gpu_crash"] == {
+        "type": "gpu_crash",
+        "fault_category": "unknown",
+        "fault_type": "Unknown Exception",
+        "status": "partial",
+        "handler": "cuda",
+        "sdk_version": "cuda-gdb@13.5",
+        "decode_time_ms": 52,
+    }
+
+
+def test_apply_cuda_keeps_what_the_sdk_put_in_the_gpu_context() -> None:
+    data = _relay_gpu_event()
+    data["contexts"]["gpu"] = {"type": "gpu", "driver_version": "591.44", "memory_size": 10240}
+
+    apply_gpu_crash_symbolication(data, _cuda_response())
+
+    gpu = data["contexts"]["gpu"]
+    assert gpu["driver_version"] == "591.44"
+    assert gpu["memory_size"] == 10240
+    assert gpu["name"] == "NVIDIA GeForce RTX 3080"
+    assert data["exception"]["values"][0]["value"].endswith("· driver 591.44")
+    assert dict(data["tags"])["gpu.driver"] == "591.44"
