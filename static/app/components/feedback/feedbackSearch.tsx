@@ -1,6 +1,5 @@
 import {useCallback, useMemo} from 'react';
 import {useQuery} from '@tanstack/react-query';
-import union from 'lodash/union';
 
 import {fetchTagValues, organizationTagsApiOptions} from 'sentry/actionCreators/tags';
 import {EMAIL_REGEX} from 'sentry/components/events/contexts/knownContext/user';
@@ -74,7 +73,7 @@ function getHasFieldValues(supportedTags: TagCollection): string[] {
     key => !NON_TAG_FIELDS.includes(key)
   );
 
-  return union(customTagKeys, feedbackFieldKeys).sort();
+  return [...new Set([...customTagKeys, ...feedbackFieldKeys])].sort();
 }
 
 /**
