@@ -21,8 +21,8 @@ SLASH_COMMANDS = {
     "set org <organization_slug>": "Set your default Sentry organization for this Slack Workspace.",
     "unset org": "Clear your default Sentry organization for this Slack Workspace.",
 }
-# Listed only by the staging app until the command ships.
-STAGING_SLASH_COMMANDS = {
+# Only the staging app lists these until model selection ships.
+MODEL_SELECTION_COMMANDS = {
     "model <model> [effort]": "Choose the model new Seer Agent threads you start run on. Leave out the model to see the list.",
 }
 HELP_COMMANDS = {
@@ -42,14 +42,12 @@ DOCS_OPTIONS_MESSAGE = "• <https://docs.sentry.io/organization/integrations/|G
 
 def list_commands(commands: Mapping[str, str], prefix: str = "/sentry") -> str:
     return "\n".join(
-        f"`{prefix} {command}`: {description}" for command, description in commands.items()
+        (f"`{prefix} {command}`: {description}" for command, description in tuple(commands.items()))
     )
 
 
 COMMANDS_MESSAGE = list_commands(SLASH_COMMANDS)
-STAGING_COMMANDS_MESSAGE = "\n".join(
-    [COMMANDS_MESSAGE, list_commands(STAGING_SLASH_COMMANDS, prefix="/sentry-staging")]
-)
+MODEL_SELECTION_COMMANDS_MESSAGE = list_commands(MODEL_SELECTION_COMMANDS, prefix="/sentry-staging")
 HELP_COMMANDS_MESSAGE = list_commands(HELP_COMMANDS)
 
 
@@ -77,12 +75,13 @@ class SlackHelpMessageBuilder(BlockSlackMessageBuilder):
         return blocks
 
     def get_help_message(self) -> SlackBlock:
+        commands_message = COMMANDS_MESSAGE
+        if self.is_staging:
+            commands_message += "\n" + MODEL_SELECTION_COMMANDS_MESSAGE
         return self._build_blocks(
             *self.get_header_blocks(),
             self.get_markdown_block(COMMANDS_HEADER),
-            self.get_markdown_block(
-                STAGING_COMMANDS_MESSAGE if self.is_staging else COMMANDS_MESSAGE
-            ),
+            self.get_markdown_block(commands_message),
             self.get_markdown_block(HELP_COMMANDS_HEADER),
             self.get_markdown_block(HELP_COMMANDS_MESSAGE),
             self.get_markdown_block(CONTACT_HEADER),
