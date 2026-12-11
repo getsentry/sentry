@@ -54,9 +54,16 @@ __all__ = [
     "breached_metric_orchestration_source",
     "create_agentic_breached_metric_investigation",
     "get_orchestration_projection",
+    "report_revision",
     "start_investigation",
     "update_investigation_with_orchestration",
 ]
+
+
+def report_revision(run: InvestigationOrchestrationRun) -> int:
+    control = run.projection.get(_CONTROL_KEY)
+    value = control.get("reportRevision", 0) if isinstance(control, dict) else 0
+    return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else 0
 
 
 def _validate_creation_actor(

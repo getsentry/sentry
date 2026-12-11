@@ -20,7 +20,7 @@ from sentry.investigations.models.orchestration import (
     InvestigationOrchestrationPhase,
     InvestigationOrchestrationStatus,
 )
-from sentry.investigations.services.orchestration_events import _report_revision
+from sentry.investigations.services.orchestration import report_revision
 from sentry.investigations.services.workflow_report import notebook_report
 from sentry.issues.issue_search import issue_search_config
 from sentry.notebooks.models import Notebook, NotebookActionRequest
@@ -341,7 +341,7 @@ def _build_next_step(run: InvestigationStatus) -> SeerInvestigationNextStep | No
             return None
         requests = requests.filter(workflow_run__run_id=run.run_id)
     else:
-        requests = requests.filter(producer_revision=_report_revision(run))
+        requests = requests.filter(producer_revision=report_revision(run))
     request = requests.first()  # noqa: S035
     if request is None:
         return None

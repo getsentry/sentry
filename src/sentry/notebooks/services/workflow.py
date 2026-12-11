@@ -13,9 +13,7 @@ from rest_framework import serializers
 
 from sentry.api.exceptions import ConflictError
 from sentry.api.helpers.creator import CreatorReference
-from sentry.investigations.models import InvestigationOrchestrationRun
 from sentry.investigations.services.action_kinds.connect_telemetry import TelemetrySuggestionFilter
-from sentry.investigations.services.orchestration_events import complete_report_metadata
 from sentry.models.organization import Organization
 from sentry.notebooks.contracts import MAX_MARKDOWN_CHARS, ActionRequestItem
 from sentry.notebooks.models import (
@@ -340,13 +338,7 @@ def deliver_finalizer(
             suggestions[0] = {**suggestions[0], "primary": True}
 
     with transaction.atomic(using=router.db_for_write(Notebook)):
-        # Notebook edits and orchestration events acquire the notebook lock first.
         notebook = Notebook.objects.select_for_update().get(pk=binding.notebook_id)
-        orchestration = (
-            InvestigationOrchestrationRun.objects.select_for_update()
-            .filter(investigation_id=binding.notebook_id)
-            .get_or_none()
-        )
         binding = require_workflow_writer(notebook, binding.run_id, writer_run_id)
         if notebook.status != "active" or content_revision(notebook) != revision:
             raise ConflictError(
@@ -362,18 +354,7 @@ def deliver_finalizer(
             raise ConflictError("The notebook is empty.")
         if blocks.filter(kind=NotebookBlockKind.EMBED, embed_summary__isnull=True).exists():
             raise ConflictError("A rich block is awaiting its summary.")
-        if section == "metadata" and orchestration:
-            orchestration.investigation = notebook
-            complete_report_metadata(
-                orchestration,
-                {
-                    "title": None if binding.preserve_title else result["title"],
-                    "summary": result["summary"],
-                    "summaryDescription": result["description"],
-                },
-            )
-            orchestration.save(update_fields=["projection", "notebook_revision", "date_updated"])
-        elif section == "metadata":
+        if section == "metadata":
             notebook.update(
                 title=notebook.title if binding.preserve_title else result["title"],
                 summary=result["summary"],
