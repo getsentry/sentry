@@ -1,9 +1,9 @@
-import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
-import type {Conversation} from 'sentry/views/explore/conversations/hooks/useConversations';
 import {
   EXPLORE_AGENTS_SUB_PATH,
   CONVERSATIONS_DETAIL_SUB_PATH,
-} from 'sentry/views/explore/conversations/settings';
+} from 'sentry/utils/url/conversationPathnames';
+import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
+import type {Conversation} from 'sentry/views/explore/conversations/hooks/useConversations';
 
 interface ConversationsUrlOptions {
   end?: string;

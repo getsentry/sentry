@@ -1,6 +1,5 @@
 import {Fragment} from 'react';
 import {focusManager} from '@tanstack/react-query';
-import Cookies from 'js-cookie';
 import {UserFixture} from 'sentry-fixture/user';
 
 import {
@@ -40,7 +39,6 @@ describe('AuthLogin', () => {
 
   afterEach(() => {
     focusManager.setFocused(undefined);
-    Cookies.remove('sentry-signup-preview');
   });
 
   afterAll(() => {
@@ -699,7 +697,7 @@ describe('AuthLogin', () => {
     ).toEqual(['GitHub', 'Example IdP']);
   });
 
-  it('links to registration when the SaaS signup preview is enabled', async () => {
+  it('links to registration when SaaS signup is configured', async () => {
     registerOverride(
       'component:signup-form',
       () =>
@@ -707,7 +705,6 @@ describe('AuthLogin', () => {
           return null;
         }
     );
-    Cookies.set('sentry-signup-preview', '1');
     MockApiClient.addMockResponse({
       url: '/auth/config/',
       body: {

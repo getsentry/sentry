@@ -1,6 +1,5 @@
 import {Outlet} from 'react-router';
 import {ThemeProvider} from '@emotion/react';
-import Cookies from 'js-cookie';
 
 import {act, render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
@@ -37,13 +36,11 @@ async function selectDataResidency(location: string) {
 }
 
 afterEach(() => {
-  Cookies.remove('sentry-signup-preview');
   ConfigStore.loadInitialData(initialConfig);
   jest.restoreAllMocks();
 });
 
-it('submits the signup options from the login preview and opens email verification', async () => {
-  Cookies.set('sentry-signup-preview', '1');
+it('submits the signup options from the login page and opens email verification', async () => {
   registerOverride('component:signup-form', () => SignupForm);
   ConfigStore.set('signupLocalities', ['de']);
   ConfigStore.set('localities', [
