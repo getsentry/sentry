@@ -3,7 +3,7 @@ import {css, keyframes, type Theme} from '@emotion/react';
 import styled from '@emotion/styled';
 // eslint-disable-next-line no-restricted-imports
 import modifyColor from 'color';
-import {useReducedMotion} from 'framer-motion';
+import {useReducedMotion} from 'motion/react';
 
 import {resolveTheme} from '@sentry/scraps/theme';
 import {Tooltip} from '@sentry/scraps/tooltip';

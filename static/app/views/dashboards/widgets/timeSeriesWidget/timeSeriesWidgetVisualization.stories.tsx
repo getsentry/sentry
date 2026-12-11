@@ -115,7 +115,14 @@ const flagAnnotations: AnnotationItem[] = [
 
 const changeAnnotations: AnnotationItem[] = (
   [
-    [8, 'high', true, 'sentry_outage', 'Delayed event ingestion in the US region', 12],
+    [
+      8,
+      'high',
+      true,
+      'infrastructure_change',
+      'Delayed event ingestion in the US region',
+      12,
+    ],
     [14, 'low', false, 'sdk_update', 'Upgraded @sentry/browser to 10.0.0'],
     [
       30,

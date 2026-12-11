@@ -3,7 +3,15 @@ import {GroupFixture} from 'sentry-fixture/group';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {ProjectFixture} from 'sentry-fixture/project';
 
-import {renderHookWithProviders, waitFor} from 'sentry-test/reactTestingLibrary';
+import {
+  render,
+  renderHookWithProviders,
+  screen,
+  userEvent,
+  waitFor,
+} from 'sentry-test/reactTestingLibrary';
+
+import {EntityHeader} from '@sentry/scraps/entityHeader';
 
 import {formatAbbreviatedNumber} from 'sentry/utils/formatters';
 import {GroupDataContextProvider} from 'sentry/views/issueDetails/groupDataContext';
@@ -79,22 +87,26 @@ describe('getGroupStatItems', () => {
     });
   });
 
-  it('links users to the user distribution with an abbreviated count', () => {
-    const [, users] = getGroupStatItems(args);
-    expect(users).toEqual({
-      label: {
-        type: 'link',
-        content: 'Users (30d)',
-        to: {
-          pathname: '/organizations/org-slug/issues/1/',
-          query: {project: '1', drawer: 'distributions', tagKey: 'user'},
-        },
-      },
-      value: {
-        type: 'text',
-        content: formatAbbreviatedNumber(4321),
-        tooltip: (4321).toLocaleString(),
-      },
+  it('links users to the user distribution with an abbreviated count', async () => {
+    const {router} = render(
+      <EntityHeader
+        title={{type: 'text', label: 'Issue', value: 'Example issue'}}
+        stats={{label: 'Issue stats', items: getGroupStatItems(args)}}
+      />
+    );
+
+    const count = screen.getByText(formatAbbreviatedNumber(4321));
+    expect(count).toBeVisible();
+    await userEvent.hover(count);
+    expect(await screen.findByText((4321).toLocaleString())).toBeVisible();
+    await userEvent.unhover(count);
+    await userEvent.click(screen.getByRole('link', {name: 'Users (30d)'}));
+
+    expect(router.location.pathname).toBe('/organizations/org-slug/issues/1/');
+    expect(router.location.query).toEqual({
+      project: '1',
+      drawer: 'distributions',
+      tagKey: 'user',
     });
   });
 
@@ -274,20 +286,32 @@ describe('useGroupMetadataItems', () => {
     await waitFor(() => expect(result.current[3]).toMatchObject({value: '1'}));
   });
 
-  it('marks attachments with a next page with a plus', async () => {
+  it('counts attachments across all pages', async () => {
     MockApiClient.addMockResponse({
       url: attachmentsUrl,
       body: [EventAttachmentFixture()],
-      headers: {
-        Link: '<https://sentry.io>; rel="previous"; results="false"; cursor="0:0:1", <https://sentry.io>; rel="next"; results="true"; cursor="0:20:0"',
-      },
+      headers: {'X-Hits': '100'},
     });
     const {result} = renderHookWithProviders(
       () => useGroupMetadataItems({group, project}),
       {organization, additionalWrapper: Providers}
     );
 
-    await waitFor(() => expect(result.current[3]).toMatchObject({value: '1+'}));
+    await waitFor(() => expect(result.current[3]).toMatchObject({value: '100'}));
+  });
+
+  it('marks more than 100 attachments with a plus', async () => {
+    MockApiClient.addMockResponse({
+      url: attachmentsUrl,
+      body: [EventAttachmentFixture()],
+      headers: {'X-Hits': '101'},
+    });
+    const {result} = renderHookWithProviders(
+      () => useGroupMetadataItems({group, project}),
+      {organization, additionalWrapper: Providers}
+    );
+
+    await waitFor(() => expect(result.current[3]).toMatchObject({value: '100+'}));
     expect(result.current[3]).toMatchObject({
       to: {pathname: expect.stringContaining('/attachments/')},
     });

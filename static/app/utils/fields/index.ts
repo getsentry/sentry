@@ -1587,6 +1587,10 @@ export const NO_ARGUMENT_SPAN_AGGREGATES: AggregationKey[] = Object.entries(
   .filter(([_, field]) => field.parameters?.length === 0)
   .map(([key]) => key as AggregationKey);
 
+export const NO_ARGUMENT_LOG_AGGREGATES: string[] = Object.entries(LOG_AGGREGATION_FIELDS)
+  .filter(([_, field]) => field.parameters?.length === 0)
+  .map(([key]) => key);
+
 /**
  * Prepend the EAP `_if` search filter argument to a base span aggregate definition.
  * Empty backticks are the default so the tokenizer keeps a filter slot until the user

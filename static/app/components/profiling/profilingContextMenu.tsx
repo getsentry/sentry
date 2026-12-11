@@ -159,7 +159,7 @@ const MenuContent = styled('div')`
   text-transform: capitalize;
 
   margin-bottom: 0;
-  line-height: 1.4;
+  line-height: ${p => p.theme.font.lineHeight.comfortable};
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

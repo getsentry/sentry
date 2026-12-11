@@ -1,12 +1,13 @@
 import groupBy from 'lodash/groupBy';
 import invertBy from 'lodash/invertBy';
-import pick from 'lodash/pick';
 
 import {
   SPECIAL_SENTRY_APP_PERMISSIONS,
   type SpecialPermissionObj,
 } from 'sentry/constants';
 import type {Permissions, PermissionValue} from 'sentry/types/integrations';
+
+import {pick} from './object/pick';
 
 const PERMISSION_LEVELS: Record<string, number> = {
   'no-access': 0,

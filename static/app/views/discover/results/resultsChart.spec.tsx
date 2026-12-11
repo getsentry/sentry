@@ -302,6 +302,29 @@ describe('Discover > ResultsChart', () => {
       expect(screen.queryByLabelText('Chart layers')).not.toBeInTheDocument();
     });
 
+    it('requests errors-scoped annotations', async () => {
+      mockDroppedData();
+      const statsMock = MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/timeseries-annotations/stats/',
+        body: [],
+      });
+
+      render(chartElement(DiscoverDatasets.ERRORS), {
+        organization: OrganizationFixture({
+          features: [...droppedDataOrganization.features, 'timeseries-annotations'],
+        }),
+      });
+
+      await waitFor(() =>
+        expect(statsMock).toHaveBeenCalledWith(
+          '/organizations/org-slug/timeseries-annotations/stats/',
+          expect.objectContaining({
+            query: expect.objectContaining({scope: ['errors', 'global']}),
+          })
+        )
+      );
+    });
+
     it('does not request dropped data for other datasets', async () => {
       const droppedDataMock = mockDroppedData();
 

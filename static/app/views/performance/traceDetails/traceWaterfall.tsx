@@ -21,6 +21,7 @@ import {toast} from '@sentry/scraps/toast';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {t, tct, tn} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
+import type {ReplayRecord} from 'sentry/types/replay';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {DemoTourElement, DemoTourStep} from 'sentry/utils/demoMode/demoTours';
 import type {EventView} from 'sentry/utils/discover/eventView';
@@ -36,7 +37,6 @@ import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import type {ReplayTrace} from 'sentry/views/explore/replays/detail/trace/useReplayTraces';
-import type {ReplayRecord} from 'sentry/views/explore/replays/types';
 
 import type {TraceQueryResult} from './traceApi/useTrace';
 import type {TraceMetaQueryResults} from './traceApi/useTraceMeta';
@@ -115,8 +115,6 @@ export interface TraceWaterfallProps {
    * does not pull focus away from whatever the user is doing.
    */
   focusTargetOnLoad?: boolean;
-  // If set to true, the entire waterfall will not render if it is empty.
-  hideIfNoData?: boolean;
   replayTraces?: ReplayTrace[];
   /**
    * Node to focus on load. Overrides the URL-derived target; must be referentially stable.
@@ -806,10 +804,6 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
     traceDispatch({type: 'set compressed timeline', payload: value});
   }, [traceDispatch, traceState.preferences.compressed_timeline, props.organization]);
 
-  if (props.tree.type === 'empty' && props.hideIfNoData) {
-    return null;
-  }
-
   let waterfallTraceId: string | undefined = props.traceSlug;
   if (props.source === 'replay') {
     waterfallTraceId = undefined;
@@ -895,7 +889,12 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
           {props.tree.type === 'loading' || onLoadScrollStatus === 'pending' ? (
             <TraceWaterfallState.Loading trace={props.trace} />
           ) : props.tree.type === 'error' ? (
-            <TraceWaterfallState.Error trace={props.trace} />
+            <TraceWaterfallState.Error
+              trace={props.trace}
+              spansCount={
+                props.source === 'replay' ? undefined : props.meta.data?.spansCount
+              }
+            />
           ) : props.tree.type === 'empty' ? (
             <TraceWaterfallState.Empty
               showCrossEventHelp={props.source === 'performance'}

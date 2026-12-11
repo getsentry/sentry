@@ -1065,6 +1065,136 @@ describe('Customer Details', () => {
     ).not.toBeInTheDocument();
   });
 
+  // Tests run at 2017-10-17T02:41:20Z (resetMockDate in tests/js/setup.ts).
+  describe('billing platform trials', () => {
+    function renderTrialOrg(trialEnd: string, overrides: Partial<MockSubscription> = {}) {
+      setUpMocks(organization, {
+        plan: 'am1_f',
+        isFree: true,
+        trialPlan: 'am1_t',
+        trialEnd,
+        hasMigratedToBillingPlatform: true,
+        ...overrides,
+      });
+
+      render(<CustomerDetails />, {
+        initialRouterConfig: {
+          location: {pathname: `/customers/${organization.slug}`},
+          route: '/customers/:orgId',
+        },
+        organization,
+      });
+    }
+
+    async function expectDisabledReason(key: string, name: string, reason: string) {
+      expect(screen.getByTestId(key)).toHaveAttribute('aria-disabled', 'true');
+      await userEvent.hover(within(screen.getByTestId(key)).getByText(name));
+      expect(await screen.findByText(reason)).toBeInTheDocument();
+    }
+
+    it('explains that ending a platform trial early takes effect at 00:00 UTC', async () => {
+      renderTrialOrg('2017-10-20T00:00:00Z');
+
+      await openCustomerActions();
+
+      expect(screen.getByTestId('endTrialEarly')).not.toHaveAttribute(
+        'aria-disabled',
+        'true'
+      );
+      expect(
+        screen.getByText(
+          'End the current trial at the next 00:00 UTC. Billing platform trials cannot end sooner.'
+        )
+      ).toBeInTheDocument();
+      await expectDisabledReason(
+        'startEnterpriseTrial',
+        'Start Enterprise Trial',
+        'Another trial runs until Oct 20, 2017 00:00 UTC, in 2 days 21 hours 19 minutes. End it early, then start the enterprise trial after the next 00:00 UTC.'
+      );
+    });
+
+    it('disables ending a platform trial that already stops tonight', async () => {
+      renderTrialOrg('2017-10-18T00:00:00Z');
+
+      await openCustomerActions();
+
+      await expectDisabledReason(
+        'endTrialEarly',
+        'End Trial Early',
+        'This trial already stops at Oct 18, 2017 00:00 UTC, in 21 hours 19 minutes.'
+      );
+      await expectDisabledReason(
+        'startEnterpriseTrial',
+        'Start Enterprise Trial',
+        'Available once the current trial stops at Oct 18, 2017 00:00 UTC, in 21 hours 19 minutes.'
+      );
+    });
+
+    it('asks for a reload when the platform trial stopped after the page loaded', async () => {
+      renderTrialOrg('2017-10-17T00:00:00Z');
+
+      await openCustomerActions();
+
+      await expectDisabledReason(
+        'endTrialEarly',
+        'End Trial Early',
+        'This trial stopped at Oct 17, 2017 00:00 UTC. Reload the page.'
+      );
+      await expectDisabledReason(
+        'startEnterpriseTrial',
+        'Start Enterprise Trial',
+        'The current trial stopped at Oct 17, 2017 00:00 UTC. Reload the page to start the enterprise trial.'
+      );
+    });
+
+    it('lets staff end a platform trial whose last day is tomorrow', async () => {
+      renderTrialOrg('2017-10-19T00:00:00Z');
+
+      await openCustomerActions();
+
+      expect(screen.getByTestId('endTrialEarly')).not.toHaveAttribute(
+        'aria-disabled',
+        'true'
+      );
+    });
+
+    it('says a platform enterprise trial is already an enterprise trial', async () => {
+      renderTrialOrg('2017-10-20T00:00:00Z', {isEnterpriseTrial: true});
+
+      await openCustomerActions();
+
+      await expectDisabledReason(
+        'startEnterpriseTrial',
+        'Start Enterprise Trial',
+        'Already on an enterprise trial.'
+      );
+    });
+
+    it('names the third party before the running platform trial', async () => {
+      renderTrialOrg('2017-10-20T00:00:00Z', {isPartner: true});
+
+      await openCustomerActions();
+
+      await expectDisabledReason(
+        'startEnterpriseTrial',
+        'Start Enterprise Trial',
+        'This account is managed by a third-party.'
+      );
+    });
+
+    it('keeps legacy trials ending immediately', async () => {
+      renderTrialOrg('2017-10-20T02:41:20Z', {hasMigratedToBillingPlatform: false});
+
+      await openCustomerActions();
+
+      expect(screen.getByText('End the current trial immediately.')).toBeInTheDocument();
+      expect(screen.getByTestId('startEnterpriseTrial')).not.toHaveAttribute(
+        'aria-disabled',
+        'true'
+      );
+    });
+  });
+
   describe('clear pending changes', () => {
     const pendingChangesOrg = OrganizationFixture();
 
@@ -1598,6 +1728,71 @@ describe('Customer Details', () => {
         )
       );
       await waitFor(() => expect(contractsMock).toHaveBeenCalledTimes(2));
+    });
+  });
+
+  describe('set billing day', () => {
+    const billingDayOrg = OrganizationFixture({slug: 'billing-day-org'});
+
+    function renderBillingDayOrg() {
+      render(<CustomerDetails />, {
+        initialRouterConfig: {
+          location: {pathname: `/customers/${billingDayOrg.slug}`},
+          route: '/customers/:orgId',
+        },
+        organization: billingDayOrg,
+      });
+    }
+
+    it('is hidden for orgs on legacy billing', async () => {
+      ConfigStore.set('user', UserFixture({permissions: new Set(['billing.admin'])}));
+      setUpMocks(billingDayOrg, {hasMigratedToBillingPlatform: false});
+      renderBillingDayOrg();
+
+      await openCustomerActions();
+
+      expect(screen.queryByText('Set Billing Day')).not.toBeInTheDocument();
+    });
+
+    it('posts the billing day and reports the new period ends', async () => {
+      ConfigStore.set('user', UserFixture({permissions: new Set(['billing.admin'])}));
+      setUpMocks(billingDayOrg, {hasMigratedToBillingPlatform: true});
+      MockApiClient.addMockResponse({
+        url: `/_admin/customers/${billingDayOrg.slug}/contracts/`,
+        body: [],
+      });
+      const setBillingDayMock = MockApiClient.addMockResponse({
+        url: `/_admin/customers/${billingDayOrg.slug}/contract/billing-day/`,
+        method: 'POST',
+        body: {onDemandPeriodEnd: '2026-12-31', billingPeriodEnd: '2027-11-30'},
+      });
+      const successMessage = jest.spyOn(toast, 'success');
+      renderBillingDayOrg();
+
+      await openCustomerActions();
+      renderGlobalModal();
+      await userEvent.click(screen.getByText('Set Billing Day'));
+
+      const billingDayInput = screen.getByRole('spinbutton', {
+        name: 'Billing day of month',
+      });
+      await userEvent.type(billingDayInput, '32');
+      expect(screen.getByRole('button', {name: 'Confirm'})).toBeDisabled();
+      await userEvent.clear(billingDayInput);
+      await userEvent.type(billingDayInput, '1');
+      await userEvent.click(screen.getByRole('button', {name: 'Confirm'}));
+
+      await waitFor(() =>
+        expect(setBillingDayMock).toHaveBeenCalledWith(
+          `/_admin/customers/${billingDayOrg.slug}/contract/billing-day/`,
+          expect.objectContaining({method: 'POST', data: {billingDayOfMonth: 1}})
+        )
+      );
+      await waitFor(() =>
+        expect(successMessage).toHaveBeenCalledWith(
+          'Set the billing day to 1. The on-demand period now ends Dec 31, 2026 and the billing period ends Nov 30, 2027.'
+        )
+      );
     });
   });
 

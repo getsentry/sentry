@@ -19,6 +19,7 @@ const TextWrapper = styled('div')`
   width: 550px;
 `;
 
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
 export default function DisabledDiscover2Page({
   organization,
   children: _children,
