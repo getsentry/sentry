@@ -35,6 +35,7 @@ import {
 } from 'sentry/views/seerExplorer/utils/selectedProjectsForLLMContext';
 
 import {WidgetSyncContextProvider} from './contexts/widgetSyncContext';
+import {enforceLayoutMinHeight} from './utils/enforceLayoutMinHeight';
 import {widgetCanUseTimeSeriesVisualization} from './utils/widgetCanUseTimeSeriesVisualization';
 import {useWidgetQueryQueue} from './utils/widgetQueryQueue';
 import type {DataSet} from './widgetBuilder/utils';
@@ -261,8 +262,10 @@ function DashboardInner({
         assignTempId({...widget, id: undefined, tempId: undefined})
       );
 
-      let nextList = [...dashboard.widgets, widgetCopy];
-      nextList = generateWidgetsAfterCompaction(nextList);
+      const nextList = enforceLayoutMinHeight(
+        [...dashboard.widgets, widgetCopy],
+        w => w === widgetCopy
+      );
 
       onUpdate(nextList);
       if (!isEditingDashboard) {
