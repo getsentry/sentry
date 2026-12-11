@@ -9,13 +9,10 @@ import type {
   WorkflowReport,
 } from 'sentry/views/investigations/types';
 
-interface RunElapsedSeconds {
+interface RunTimingSnapshot {
+  key: string;
   seconds: number | null;
   ticking: boolean;
-}
-
-interface RunTimingSnapshot extends RunElapsedSeconds {
-  key: string;
 }
 
 export function useRunElapsedSeconds({
@@ -24,7 +21,7 @@ export function useRunElapsedSeconds({
 }: {
   orchestration?: InvestigationOrchestration | null;
   report?: WorkflowReport | null;
-}): RunElapsedSeconds {
+}): number | null {
   const [settledSeconds, setSettledSeconds] = useState<{
     runKey: string;
     seconds: number;
@@ -79,10 +76,7 @@ export function useRunElapsedSeconds({
 
   const ticking = snapshot.seconds !== null && snapshot.ticking;
   const localSeconds = useLocalSeconds(snapshot.key, ticking ? snapshot.seconds : null);
-  return {
-    seconds: snapshot.seconds === null ? null : snapshot.seconds + localSeconds,
-    ticking,
-  };
+  return snapshot.seconds === null ? null : snapshot.seconds + localSeconds;
 }
 
 function useLocalSeconds(snapshotKey: string, tickingFromSeconds: number | null) {
