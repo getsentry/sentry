@@ -1,5 +1,5 @@
-import {trimPackage} from 'sentry/components/events/interfaces/frame/utils';
 import type {SymbolicatorStatus} from 'sentry/components/events/interfaces/types';
+import {trimPackage} from 'sentry/components/stackTrace/frame/utils';
 import {t} from 'sentry/locale';
 import {defined} from 'sentry/utils/defined';
 

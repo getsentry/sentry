@@ -120,7 +120,7 @@ def add_environment_to_queryset(queryset: Any, filter_params: Mapping[str, Any])
 
 
 def add_date_filter_to_queryset(queryset: Any, filter_params: Mapping[str, Any]) -> Any:
-    """Once date has been coalesced over released and added, use it to filter releases"""
+    """Filter releases by their `date` annotation, which both list paths set to `date_added`."""
     if filter_params["start"] and filter_params["end"]:
         return queryset.filter(date__gte=filter_params["start"], date__lte=filter_params["end"])
     return queryset
@@ -164,11 +164,14 @@ def _filter_releases_by_query(
             elif search_filter.operator == "IN":
                 query_q = Q(version__in=value_o)
             elif value_o == "latest":
-                latest_releases = get_latest_release(
-                    projects=filter_params["project_id"],
-                    environments=filter_params.get("environment_objects"),
-                    organization_id=organization.id,
-                )
+                try:
+                    latest_releases = get_latest_release(
+                        projects=filter_params["project_id"],
+                        environments=filter_params.get("environment_objects"),
+                        organization_id=organization.id,
+                    )
+                except Release.DoesNotExist:
+                    latest_releases = []
                 query_q = Q(version__in=latest_releases)
             else:
                 query_q = Q(version=search_filter.value.value)
@@ -410,7 +413,12 @@ class OrganizationReleasesEndpoint(OrganizationReleasesBaseEndpoint, ReleaseAnal
             GlobalParams.ORG_ID_OR_SLUG,
             OrganizationParams.PROJECT,
             GlobalParams.ENVIRONMENT,
+            ReleaseParams.START,
+            ReleaseParams.END,
+            GlobalParams.STATS_PERIOD,
             ReleaseParams.QUERY,
+            ReleaseParams.LIST_SORT,
+            ReleaseParams.FLATTEN,
             VisibilityParams.PER_PAGE,
             CursorQueryParam,
         ],
@@ -418,6 +426,7 @@ class OrganizationReleasesEndpoint(OrganizationReleasesBaseEndpoint, ReleaseAnal
             200: inline_sentry_response_serializer(
                 "ListOrganizationReleasesResponse", list[ReleaseSerializerResponse]
             ),
+            400: RESPONSE_BAD_REQUEST,
             401: RESPONSE_UNAUTHORIZED,
             403: RESPONSE_FORBIDDEN,
             404: RESPONSE_NOT_FOUND,
@@ -428,7 +437,9 @@ class OrganizationReleasesEndpoint(OrganizationReleasesBaseEndpoint, ReleaseAnal
         self, request: Request, organization: Organization
     ) -> Response[list[ReleaseSerializerResponse]]:
         """
-        Return a list of releases for a given organization, sorted by most recent.
+        Return a list of releases for a given organization, most recently created first unless `sort` says otherwise.
+
+        Use `start` and `end`, or `statsPeriod`, to only return releases created in that time window.
         """
         if request.headers.get("X-Performance-Optimizations") == "enabled":
             return self.__get_new(request, organization)

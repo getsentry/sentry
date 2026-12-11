@@ -9,6 +9,7 @@ import {CompactSelect} from '@sentry/scraps/compactSelect';
 import {InputGroup} from '@sentry/scraps/input';
 import {Container, Flex} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
+import {Text} from '@sentry/scraps/text';
 
 import {BreadcrumbsTimeline} from 'sentry/components/events/breadcrumbs/breadcrumbsTimeline';
 import {
@@ -146,9 +147,11 @@ export function BreadCrumbs({
       >
         <ScrollContainer ref={setContainer}>
           {displayCrumbs.length === 0 ? (
-            <EmptyMessage>
-              {t('No breadcrumbs match your search or filters.')}
-            </EmptyMessage>
+            <Container padding="xl">
+              <Text as="div" variant="muted" align="center">
+                {t('No breadcrumbs match your search or filters.')}
+              </Text>
+            </Container>
           ) : (
             <BreadcrumbsTimeline
               breadcrumbs={displayCrumbs}
@@ -174,10 +177,4 @@ const ScrollContainer = styled('div')`
   max-height: ${MAX_BREADCRUMBS_HEIGHT}px;
   overflow-y: auto;
   padding-right: ${p => p.theme.space.md};
-`;
-
-const EmptyMessage = styled('div')`
-  color: ${p => p.theme.tokens.content.secondary};
-  padding: ${p => p.theme.space.xl};
-  text-align: center;
 `;

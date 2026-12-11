@@ -13,6 +13,7 @@ from sentry.apidocs.descriptions import ApiDescription
 from sentry.apidocs.formats import JsonValue
 from sentry.auth.access import Access
 from sentry.auth.principal import acting_user_id
+from sentry.investigations.services.action_kinds.connect_telemetry import TelemetrySuggestionFilter
 from sentry.notebooks.endpoints.serializers.action_request import (
     NotebookActionRequestSerializer,
     NotebookActionRequestSerializerResponse,
@@ -58,6 +59,10 @@ class NotebookTemplateSerializerResponse(TypedDict):
 
 
 class NotebookSourceSerializerResponseOptional(TypedDict, total=False):
+    highlightQuery: Annotated[
+        dict[str, JsonValue],
+        ApiDescription("Explore query for the signal that started this investigation"),
+    ]
     snapshot: Annotated[
         dict[str, JsonValue],
         ApiDescription(
@@ -81,13 +86,6 @@ class NotebookSourceSerializerResponse(NotebookSourceSerializerResponseOptional)
         ApiDescription(
             "The notebook's revision for its source. A new revision starts once the previous one is archived. Null for a manual notebook"
         ),
-    ]
-
-
-class NotebookTitleGenerationSerializerResponse(TypedDict):
-    status: Annotated[
-        str | None,
-        ApiDescription("The state of automatic title generation, or null if it hasn't run"),
     ]
 
 
@@ -137,10 +135,6 @@ class NotebookSerializerResponse(TypedDict):
     blockCount: Annotated[int, ApiDescription("The number of blocks the notebook has")]
     isFavorited: Annotated[
         bool, ApiDescription("Whether the requesting user favorited the notebook")
-    ]
-    titleGeneration: Annotated[
-        NotebookTitleGenerationSerializerResponse,
-        ApiDescription("The state of automatic title generation"),
     ]
     workflowStatus: NotRequired[
         Annotated[str, ApiDescription("Status of the latest bound workflow run")]
@@ -268,7 +262,6 @@ class NotebookSerializer(Serializer):
             "version": obj.version,
             "blockCount": attrs["block_count"],
             "isFavorited": attrs["is_favorited"],
-            "titleGeneration": {"status": obj.title_generation_status},
             "orchestration": attrs["orchestration"],
         }
         if workflow_status := getattr(obj, "workflow_run_status", None):
@@ -324,6 +317,16 @@ class NotebookDetailsSerializer(NotebookSerializer):
             .filter(~Q(state=NotebookActionRequestState.SUPERSEDED) | STALE)
             .order_by("-producer_revision", "-primary", "id")
         )
+        # Pending suggestions can predate the publish-time check or a recent installation.
+        telemetry = TelemetrySuggestionFilter()
+        org_ids = {item.id: item.organization_id for item in item_list}
+        action_requests = [
+            item
+            for item in action_requests
+            if item.workflow_run_id is None
+            or item.state != NotebookActionRequestState.SUGGESTED
+            or telemetry.should_show(org_ids[item.notebook_id], item.action_payload)
+        ]
         serialized = serialize(
             action_requests,
             user,
@@ -380,6 +383,8 @@ class NotebookDetailsSerializer(NotebookSerializer):
         snapshot = resolved_source.get("snapshot")
         if isinstance(snapshot, dict):
             source["snapshot"] = snapshot
+        if highlight := resolved_source.get("highlightQuery"):
+            source["highlightQuery"] = highlight
         return {
             **super().serialize(obj, attrs, user, **kwargs),
             "template": None,
@@ -390,5 +395,4 @@ class NotebookDetailsSerializer(NotebookSerializer):
             "blocks": attrs["blocks"],
             "contentRevision": attrs["content_revision"],
             "actionRequests": attrs["action_requests"],
-            "titleGeneration": {"status": obj.title_generation_status},
         }

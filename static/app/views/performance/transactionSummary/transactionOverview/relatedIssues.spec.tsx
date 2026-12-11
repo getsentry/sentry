@@ -75,6 +75,29 @@ describe('RelatedIssues', () => {
     expect(screen.getByText(/No new issues/i)).toBeInTheDocument();
   });
 
+  it('shows the generic timeframe when statsPeriod is an inherited object key', async () => {
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/issues/',
+      method: 'GET',
+      body: [],
+    });
+
+    render(
+      <RelatedIssues
+        organization={organization}
+        location={location}
+        transaction={transaction}
+        statsPeriod="constructor"
+      />
+    );
+
+    await waitForElementToBeRemoved(() => screen.queryAllByTestId('loading-placeholder'));
+
+    expect(
+      screen.getByText('No new issues for this transaction for the given timeframe.')
+    ).toBeInTheDocument();
+  });
+
   it('remaps request.method to http.method', async () => {
     const eapLocation = LocationFixture({
       query: {

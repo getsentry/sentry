@@ -34,13 +34,13 @@ SEER_OUT_OF_CREDITS_CODE: Final[SeerPaymentRequiredCode] = "seer_out_of_credits"
 SEER_OUT_OF_QUOTA_CODE: Final[SeerPaymentRequiredCode] = "seer_out_of_quota"
 
 SEER_AUTOFIX_START_OUT_OF_CREDITS_DETAIL = (
-    "Your organization does not have enough credits to start an Autofix run."
+    "Your organization does not have enough credit to start an Autofix run."
 )
 SEER_AUTOFIX_CONTINUE_OUT_OF_CREDITS_DETAIL = (
-    "Your organization does not have enough credits to continue your Autofix run."
+    "Your organization does not have enough credit to continue your Autofix run."
 )
 SEER_AGENT_CHAT_OUT_OF_CREDITS_DETAIL = (
-    "Your organization does not have enough credits left for you to message Seer."
+    "Your organization does not have enough credit left for you to message Seer."
 )
 
 
@@ -91,6 +91,8 @@ class ResolvedSeerRun(NamedTuple):
     # None for legacy runs created before SeerRun mirroring, which have no row.
     uuid: str | None
     owner_only: bool
+    # The feature that started the run, as SeerAgentRun.source. None without that row.
+    source: str | None = None
 
 
 def get_seer_run(seer_run_state_id: int, organization: Organization) -> SeerRun | None:
@@ -109,6 +111,11 @@ def _no_access_response() -> Response:
         {"detail": _NO_ACCESS_DETAIL},
         status=status.HTTP_403_FORBIDDEN,
     )
+
+
+def _agent_source(run: SeerRun | None) -> str | None:
+    agent: SeerAgentRun | None = getattr(run, "agent", None)
+    return agent.source if agent is not None else None
 
 
 def _is_owner_only(run: SeerRun) -> bool:
@@ -174,6 +181,7 @@ def resolve_seer_run(
             seer_run_state_id,
             str(run.uuid) if run else None,
             owner_only=run is None or _is_owner_only(run),
+            source=_agent_source(run),
         )
 
     try:
@@ -200,7 +208,12 @@ def resolve_seer_run(
                 status=status.HTTP_409_CONFLICT,
             )
         return Response({"session": {"status": "processing"}})
-    return ResolvedSeerRun(run.seer_run_state_id, str(run.uuid), owner_only=_is_owner_only(run))
+    return ResolvedSeerRun(
+        run.seer_run_state_id,
+        str(run.uuid),
+        owner_only=_is_owner_only(run),
+        source=_agent_source(run),
+    )
 
 
 _RpcReturn = TypeVar("_RpcReturn")

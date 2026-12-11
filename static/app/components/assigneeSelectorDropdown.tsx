@@ -680,7 +680,7 @@ const AssigneeLabel = styled(Text)`
 `;
 
 const StyledIconUser = styled(IconUser)`
-  margin-right: 2px;
+  margin-right: ${p => p.theme.space['2xs']};
 `;
 
 const TooltipSubExternalLink = styled(ExternalLink)`

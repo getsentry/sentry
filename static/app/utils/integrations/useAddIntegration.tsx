@@ -11,7 +11,8 @@ import type {ProvidersByType} from 'sentry/components/pipeline/registry';
 import {t} from 'sentry/locale';
 import type {IntegrationProvider, IntegrationWithConfig} from 'sentry/types/integrations';
 import type {Organization} from 'sentry/types/organization';
-import {isScmProvider, trackIntegrationAnalytics} from 'sentry/utils/integrationUtil';
+import {trackAnalytics} from 'sentry/utils/analytics';
+import {isScmProvider} from 'sentry/utils/integrationUtil';
 
 export interface AddIntegrationParams {
   onInstall: (data: IntegrationWithConfig) => void;
@@ -102,7 +103,7 @@ export function useAddIntegration() {
 
     setState({status: 'installing', providerKey: provider.key});
 
-    trackIntegrationAnalytics('integrations.installation_start', {
+    trackAnalytics('integrations.installation_start', {
       integration: provider.key,
       integration_type: 'first_party',
       is_scm,
@@ -117,7 +118,7 @@ export function useAddIntegration() {
       ...modalCopy,
       onComplete: data => {
         completed = true;
-        trackIntegrationAnalytics('integrations.installation_complete', {
+        trackAnalytics('integrations.installation_complete', {
           integration: provider.key,
           integration_type: 'first_party',
           is_scm,
@@ -136,7 +137,7 @@ export function useAddIntegration() {
         lastError = error;
         if (!failureReported) {
           failureReported = true;
-          trackIntegrationAnalytics('integrations.installation_failed', {
+          trackAnalytics('integrations.installation_failed', {
             integration: provider.key,
             integration_type: 'first_party',
             is_scm,
@@ -153,7 +154,7 @@ export function useAddIntegration() {
         cancelled = true;
         setState({status: 'cancelled', providerKey: provider.key, lastError});
         if (!failureReported) {
-          trackIntegrationAnalytics('integrations.installation_cancelled', {
+          trackAnalytics('integrations.installation_cancelled', {
             integration: provider.key,
             integration_type: 'first_party',
             is_scm,

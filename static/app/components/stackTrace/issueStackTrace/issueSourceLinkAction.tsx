@@ -2,8 +2,6 @@ import {useMemo} from 'react';
 
 import {Flex} from '@sentry/scraps/layout';
 
-import {OpenInContextLine} from 'sentry/components/events/interfaces/frame/openInContextLine';
-import {StacktraceLink} from 'sentry/components/events/interfaces/frame/stacktraceLink';
 import {
   useStackTraceContext,
   useStackTraceFrameContext,
@@ -13,6 +11,9 @@ import type {
   SentryAppSchemaStacktraceLink,
 } from 'sentry/types/integrations';
 import {useSentryAppComponents} from 'sentry/utils/useSentryAppComponents';
+
+import {OpenInContextLine} from './openInContextLine';
+import {StacktraceLink} from './stacktraceLink';
 
 const HOVER_ACTIONS_SLOT_HEIGHT = 28;
 

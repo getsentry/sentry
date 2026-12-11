@@ -691,5 +691,5 @@ const StyledList = styled(List)`
 const StyledListItem = styled(ListItem)`
   font-size: ${p => p.theme.font.size.xl};
   font-weight: ${p => p.theme.font.weight.sans.medium};
-  line-height: 1.3;
+  line-height: ${p => p.theme.font.lineHeight.default};
 `;

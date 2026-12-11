@@ -1,4 +1,4 @@
-import {Fragment, useState, type ReactNode} from 'react';
+import {Fragment, useMemo, useState, type ReactNode} from 'react';
 import {parseAsStringLiteral, useQueryStates} from 'nuqs';
 
 import {Badge} from '@sentry/scraps/badge';
@@ -8,8 +8,15 @@ import {SegmentedControl} from '@sentry/scraps/segmentedControl';
 import {Tabs} from '@sentry/scraps/tabs';
 import {Text} from '@sentry/scraps/text';
 
-import type {AnnotationKind} from 'sentry/components/charts/annotations/types';
-import {useAnnotationItems} from 'sentry/components/charts/annotations/useAnnotationItems';
+import {
+  annotationKindOf,
+  totalAnnotationCount,
+} from 'sentry/components/charts/annotations/kinds';
+import type {
+  AnnotationCategory,
+  AnnotationKind,
+} from 'sentry/components/charts/annotations/types';
+import {useAnnotationStats} from 'sentry/components/charts/annotations/useAnnotationStats';
 import {DroppedDataPanel} from 'sentry/components/droppedData/drawer/droppedDataPanel';
 import {
   droppedAndFilteredLabel,
@@ -38,6 +45,8 @@ const CHART_CONTEXT_TABS = ['dropped-data', 'annotations'] as const;
 
 type ChartContextTab = (typeof CHART_CONTEXT_TABS)[number];
 
+const NO_ANNOTATION_KINDS: readonly AnnotationKind[] = [];
+
 export interface ChartContextDrawerTarget {
   focus?: TimeRange;
   tab?: ChartContextTab;
@@ -52,6 +61,7 @@ interface ChartContextDrawerProps extends UseDroppedDataParams {
   annotationKinds?: readonly AnnotationKind[];
   onAskSeer?: AskSeerHandler;
   showAnnotationTabs?: boolean;
+  showDroppedDataTab?: boolean;
 }
 
 export function ChartContextDrawer({
@@ -59,28 +69,40 @@ export function ChartContextDrawer({
   interval,
   projects,
   source,
-  annotationKinds = [],
+  annotationKinds = NO_ANNOTATION_KINDS,
   onAskSeer,
   showAnnotationTabs = false,
+  showDroppedDataTab = true,
 }: ChartContextDrawerProps) {
   const organization = useOrganization();
   const [scope, setScope] = useState<DroppedDataScope>('unexpected');
   const [{contextTab}, setTabQuery] = useQueryStates(CHART_CONTEXT_TAB_PARSERS);
-  const hasDroppedDataTab = organization.features.includes(
-    'explore-data-fidelity-annotations'
-  );
+  const hasDroppedDataTab =
+    showDroppedDataTab &&
+    organization.features.includes('explore-data-fidelity-annotations');
   const defaultTab: ChartContextTab = hasDroppedDataTab ? 'dropped-data' : 'annotations';
   const shownContextTab =
     contextTab === 'dropped-data' && !hasDroppedDataTab ? null : contextTab;
   const tab = showAnnotationTabs ? (shownContextTab ?? defaultTab) : 'dropped-data';
 
-  const {droppedEvents, acceptedEvents} = useDroppedData({dataset, interval, projects});
-  const itemsByKind = useAnnotationItems({
-    dataset,
-    interval,
-    enabled: showAnnotationTabs,
-  });
-  const annotationItems = annotationKinds.flatMap(kind => itemsByKind[kind] ?? []);
+  const {droppedEvents, acceptedEvents} = useDroppedData(
+    {dataset, interval, projects},
+    {enabled: hasDroppedDataTab}
+  );
+  const {
+    stats,
+    isLoading: isAnnotationStatsLoading,
+    isError: isAnnotationStatsError,
+    refetch: refetchAnnotationStats,
+  } = useAnnotationStats({dataset, interval, enabled: showAnnotationTabs});
+  const {annotationCounts, pinnedAnnotations} = useMemo(() => {
+    const isShown = ({category}: {category: AnnotationCategory}) =>
+      annotationKinds.includes(annotationKindOf(category));
+    return {
+      annotationCounts: stats?.counts.filter(isShown) ?? [],
+      pinnedAnnotations: stats?.pinned.filter(isShown) ?? [],
+    };
+  }, [stats, annotationKinds]);
 
   const scopeControl =
     tab === 'dropped-data' ? (
@@ -134,10 +156,15 @@ export function ChartContextDrawer({
     {
       key: 'annotations',
       label: t('Annotations'),
-      badge: annotationItems.length,
+      badge: stats ? totalAnnotationCount(annotationCounts) : undefined,
       panel: (
         <AnnotationsPanel
-          items={annotationItems}
+          annotationKinds={annotationKinds}
+          counts={annotationCounts}
+          pinned={pinnedAnnotations}
+          isLoading={isAnnotationStatsLoading}
+          isError={isAnnotationStatsError}
+          onRetry={() => void refetchAnnotationStats()}
           dataset={dataset}
           interval={interval}
           source={source}
@@ -150,6 +177,7 @@ export function ChartContextDrawer({
     <Stack minHeight="100%">
       {showAnnotationTabs ? (
         <Tabs
+          aria-label={t('Chart context')}
           value={tab}
           onChange={nextTab => {
             void setTabQuery(
@@ -168,7 +196,7 @@ export function ChartContextDrawer({
           {({TabList}) => (
             <ChartContextDrawerLayout
               title={
-                <TabList aria-label={t('Chart context')} variant="floating">
+                <TabList variant="floating">
                   {tabs.map(({key, label, badge}) => (
                     <TabList.Item key={key} textValue={label}>
                       <Flex align="center" gap="xs">

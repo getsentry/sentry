@@ -4,7 +4,7 @@ import logging
 from collections.abc import Mapping
 from typing import Any, TypedDict
 
-import orjson
+import meteorjson as orjson
 from sentry_sdk import traces
 
 from sentry.preprod.api.models.public.snapshots import SnapshotImageResponseDict

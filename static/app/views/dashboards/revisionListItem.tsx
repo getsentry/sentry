@@ -349,7 +349,7 @@ const RevisionItem = styled('div')<{$isSelected: boolean}>`
 
 const RadioInput = styled('input')`
   flex-shrink: 0;
-  margin-top: 2px;
+  margin-top: ${p => p.theme.space['2xs']};
   cursor: pointer;
   accent-color: ${p => p.theme.tokens.graphics.accent.vibrant};
 `;

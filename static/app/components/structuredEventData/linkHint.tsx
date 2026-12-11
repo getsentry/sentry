@@ -34,7 +34,7 @@ export function LinkHint({meta, value}: Props) {
 const StyledExternalLink = styled(ExternalLink)`
   margin: 0 ${p => p.theme.space.xs};
   font-size: ${p => p.theme.font.size.xs};
-  line-height: 1;
+  line-height: ${p => p.theme.font.lineHeight.compressed};
   vertical-align: middle;
 `;
 

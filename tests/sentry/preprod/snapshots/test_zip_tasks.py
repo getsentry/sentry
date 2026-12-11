@@ -5,7 +5,7 @@ import zipfile
 from typing import Any, BinaryIO
 from unittest.mock import MagicMock, patch
 
-import orjson
+import meteorjson as orjson
 from objectstore_client import RequestError
 
 from sentry.preprod.models import PreprodArtifact
