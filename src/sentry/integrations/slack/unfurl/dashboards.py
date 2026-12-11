@@ -31,9 +31,9 @@ from sentry.integrations.slack.unfurl.types import Handler, UnfurlableUrl, Unfur
 from sentry.models.apikey import ApiKey
 from sentry.models.dashboard_widget import (
     DashboardWidget,
-    DashboardWidgetDisplayTypes,
     DashboardWidgetQuery,
     DashboardWidgetTypes,
+    get_display_type_config,
 )
 from sentry.models.organization import Organization
 from sentry.search.eap.types import SupportedTraceItemType
@@ -59,16 +59,6 @@ DEFAULT_PERIOD = "24h"
 TOP_N = 5
 
 DASHBOARDS_CHART_SIZE: ChartSize = {"width": 1200, "height": 400}
-
-# Display types where a timeseries chart makes sense. Other display types
-# (table, big number, text, etc.) are not supported for unfurl yet.
-_TIMESERIES_DISPLAY_TYPES = frozenset(
-    {
-        DashboardWidgetDisplayTypes.LINE_CHART,
-        DashboardWidgetDisplayTypes.AREA_CHART,
-        DashboardWidgetDisplayTypes.BAR_CHART,
-    }
-)
 
 
 _UnfurlEndpoint = Literal["events-timeseries", "issues-timeseries"]
@@ -147,7 +137,9 @@ def _unfurl_dashboards(
         if config is None:
             continue
 
-        if widget.display_type not in _TIMESERIES_DISPLAY_TYPES:
+        # Other display types (table, big number, text, etc.) are not supported
+        # for unfurl yet.
+        if get_display_type_config(widget.display_type).data_request != "timeseries":
             continue
 
         per_query_params = build_widget_timeseries_params(widget, args["query"])
