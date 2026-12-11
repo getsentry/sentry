@@ -1,5 +1,4 @@
 import moment from 'moment-timezone';
-import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {BillingConfigFixture} from 'getsentry-test/fixtures/billingConfig';
 import {BillingDetailsFixture} from 'getsentry-test/fixtures/billingDetails';
@@ -381,42 +380,6 @@ describe('Cart', () => {
     expect(
       screen.queryByRole('button', {name: 'Confirm and pay'})
     ).not.toBeInTheDocument();
-  });
-
-  it('renders buttons and subtext for migrating partner customers', async () => {
-    const partnerOrg = OrganizationFixture({features: ['partner-billing-migration']});
-    const partnerSub = SubscriptionFixture({
-      organization: partnerOrg,
-      partner: {
-        externalId: 'whateva',
-        isActive: true,
-        partnership: {displayName: 'Partner', id: '123', supportNote: 'Support note'},
-        name: 'partner',
-      },
-      billingPeriodEnd: moment(MOCK_TODAY).add(7, 'days').toISOString(),
-    });
-
-    render(
-      <Cart
-        activePlan={businessPlan}
-        formData={defaultFormData}
-        formDataForPreview={getFormDataForPreview(defaultFormData)}
-        organization={partnerOrg}
-        subscription={partnerSub}
-        onSuccess={jest.fn()}
-      />
-    );
-
-    expect(await screen.findByRole('button', {name: 'Migrate Now'})).toBeInTheDocument();
-    expect(screen.getByRole('button', {name: 'Schedule changes'})).toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', {name: 'Confirm and pay'})
-    ).not.toBeInTheDocument();
-    // wait for preview to be loaded
-    await screen.findByText(
-      /These changes will take effect at the end of your current Partner sponsored plan on Jun 14, 2022/
-    );
-    expect(screen.queryByTestId('cart-diff')).not.toBeInTheDocument(); // changes aren't shown for migrating partner customers
   });
 
   it('renders subtext for self-serve partner customers', async () => {

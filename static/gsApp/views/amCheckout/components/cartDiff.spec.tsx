@@ -44,7 +44,6 @@ describe('CartDiff', () => {
         subscription={subscription}
         isOpen
         onToggle={() => {}}
-        organization={org}
       />
     );
   }

@@ -196,46 +196,6 @@ describe('Default Tier Checkout', () => {
     await assertCheckoutSteps({tier: PlanTier.AM3});
   });
 
-  it('renders for customers migrating from partner billing', async () => {
-    organization.features.push('partner-billing-migration');
-    const contractPeriodEnd = moment();
-    const sub = SubscriptionFixture({
-      organization,
-      billingPeriodEnd: contractPeriodEnd.toISOString(),
-      plan: 'am2_sponsored_team_auf',
-      isSponsored: true,
-      partner: {
-        isActive: true,
-        externalId: 'yuh',
-        partnership: {id: 'FOO', displayName: 'FOO', supportNote: ''},
-        name: '',
-      },
-    });
-    SubscriptionStore.set(organization.slug, sub);
-
-    render(<AMCheckout {...RouteComponentPropsFixture()} navigate={jest.fn()} />, {
-      organization,
-    });
-
-    await waitFor(() => {
-      expect(mockBillingConfigResponse).toHaveBeenCalledWith(
-        `/customers/${organization.slug}/billing-config/`,
-        expect.objectContaining({method: 'GET', data: {tier: 'checkout'}})
-      );
-    });
-
-    await assertCheckoutSteps({tier: PlanTier.AM3});
-
-    expect(
-      screen.getByText(
-        'Your promotional plan with FOO ends on ' + contractPeriodEnd.format('ll') + '.'
-      )
-    ).toBeInTheDocument();
-
-    // 500 replays from sponsored plan becomes 50 on am3
-    expect(screen.getByTestId('replays-volume-item')).toHaveTextContent('50');
-  });
-
   it('renders for self-serve partners', async () => {
     const contractPeriodEnd = moment();
     const sub = SubscriptionFixture({
