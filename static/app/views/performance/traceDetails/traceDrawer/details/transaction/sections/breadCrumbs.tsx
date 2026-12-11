@@ -5,6 +5,7 @@ import {IconFilter} from '@sentry/icons/filter';
 import {IconSearch} from '@sentry/icons/search';
 import {IconSort} from '@sentry/icons/sort';
 
+import {Button} from '@sentry/scraps/button';
 import {CompactSelect} from '@sentry/scraps/compactSelect';
 import {InputGroup} from '@sentry/scraps/input';
 import {Container, Flex} from '@sentry/scraps/layout';
@@ -15,6 +16,7 @@ import {BreadcrumbsTimeline} from 'sentry/components/events/breadcrumbs/breadcru
 import {
   BREADCRUMB_TIME_DISPLAY_LOCALSTORAGE_KEY,
   BreadcrumbTimeDisplay,
+  type EnhancedCrumb,
   getEnhancedBreadcrumbsFromValues,
   useBreadcrumbFilters,
 } from 'sentry/components/events/breadcrumbs/utils';
@@ -24,24 +26,42 @@ import {
   BREADCRUMB_SORT_OPTIONS,
   BreadcrumbSort,
 } from 'sentry/components/events/interfaces/breadcrumbs';
-import {t} from 'sentry/locale';
+import {t, tn} from 'sentry/locale';
 import type {RawCrumb} from 'sentry/types/breadcrumbs';
 import {useLocalStorageState} from 'sentry/utils/useLocalStorageState';
 import {TraceDrawerSection} from 'sentry/views/performance/traceDetails/traceDrawer/details/traceDrawerSection';
 
 const MAX_BREADCRUMBS_HEIGHT = 400;
+const TRACE_BOUNDS_LEEWAY_MS = 1000;
+
+function isWithinTrace(crumb: EnhancedCrumb, traceStart: number, traceEnd: number) {
+  if (!crumb.breadcrumb.timestamp) {
+    return true;
+  }
+  const timestamp = new Date(crumb.breadcrumb.timestamp).getTime();
+  return (
+    Number.isNaN(timestamp) ||
+    (timestamp >= traceStart - TRACE_BOUNDS_LEEWAY_MS &&
+      timestamp <= traceEnd + TRACE_BOUNDS_LEEWAY_MS)
+  );
+}
 
 export function BreadCrumbs({
   breadcrumbs,
   meta,
+  traceEnd,
+  traceStart,
 }: {
   breadcrumbs: {values: RawCrumb[]};
   meta?: Record<number, any>;
+  traceEnd?: number;
+  traceStart?: number;
 }) {
   const theme = useTheme();
   const [container, setContainer] = useState<HTMLDivElement | null>(null);
   const [search, setSearch] = useState('');
   const [filters, setFilters] = useState<string[]>([]);
+  const [showOutsideTrace, setShowOutsideTrace] = useState(false);
   const [timeDisplay] = useLocalStorageState(
     BREADCRUMB_TIME_DISPLAY_LOCALSTORAGE_KEY,
     BreadcrumbTimeDisplay.ABSOLUTE
@@ -57,15 +77,25 @@ export function BreadCrumbs({
     [breadcrumbs, meta, theme]
   );
 
+  const traceCrumbs = useMemo(
+    () =>
+      traceStart === undefined || traceEnd === undefined
+        ? enhancedCrumbs
+        : enhancedCrumbs.filter(crumb => isWithinTrace(crumb, traceStart, traceEnd)),
+    [enhancedCrumbs, traceStart, traceEnd]
+  );
+  const outsideTraceCount = enhancedCrumbs.length - traceCrumbs.length;
+  const scopedCrumbs = showOutsideTrace ? enhancedCrumbs : traceCrumbs;
+
   const {filterOptions, applyFilters} = useBreadcrumbFilters(enhancedCrumbs);
 
   const displayCrumbs = useMemo(() => {
     const sortedCrumbs =
-      sort === BreadcrumbSort.OLDEST ? enhancedCrumbs : enhancedCrumbs.toReversed();
+      sort === BreadcrumbSort.OLDEST ? scopedCrumbs : scopedCrumbs.toReversed();
     const filteredCrumbs = applyFilters(sortedCrumbs, filters);
     const searchedCrumbs = applyBreadcrumbSearch(filteredCrumbs, search);
     return searchedCrumbs;
-  }, [enhancedCrumbs, sort, filters, search, applyFilters]);
+  }, [scopedCrumbs, sort, filters, search, applyFilters]);
 
   const startTimeString = useMemo(
     () =>
@@ -144,11 +174,42 @@ export function BreadCrumbs({
         title={t('Breadcrumbs')}
         actions={actions}
       >
+        {outsideTraceCount > 0 ? (
+          <Flex align="center" gap="sm" paddingBottom="lg">
+            <Text variant="muted">
+              {showOutsideTrace
+                ? tn(
+                    'Showing %s breadcrumb from outside this trace.',
+                    'Showing %s breadcrumbs from outside this trace.',
+                    outsideTraceCount
+                  )
+                : tn(
+                    'Hiding %s breadcrumb from outside this trace.',
+                    'Hiding %s breadcrumbs from outside this trace.',
+                    outsideTraceCount
+                  )}
+            </Text>
+            <Button
+              size="zero"
+              variant="link"
+              aria-label={
+                showOutsideTrace
+                  ? t('Hide breadcrumbs from outside this trace')
+                  : t('Show breadcrumbs from outside this trace')
+              }
+              onClick={() => setShowOutsideTrace(!showOutsideTrace)}
+            >
+              {showOutsideTrace ? t('Hide') : t('Show')}
+            </Button>
+          </Flex>
+        ) : null}
         <ScrollContainer ref={setContainer}>
           {displayCrumbs.length === 0 ? (
             <Container padding="xl">
               <Text as="div" variant="muted" align="center">
-                {t('No breadcrumbs match your search or filters.')}
+                {scopedCrumbs.length === 0
+                  ? t('No breadcrumbs during this trace.')
+                  : t('No breadcrumbs match your search or filters.')}
               </Text>
             </Container>
           ) : (
