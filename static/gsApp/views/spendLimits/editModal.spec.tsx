@@ -84,6 +84,22 @@ describe('SpendLimitsEditModal', () => {
     expect(props.closeModal).not.toHaveBeenCalled();
   });
 
+  it('shows string errors from the response without crashing', async () => {
+    const props = makeProps();
+    MockApiClient.addMockResponse({
+      url: `/customers/${organization.slug}/ondemand-budgets/`,
+      method: 'POST',
+      statusCode: 500,
+      body: {detail: 'Internal Error'},
+    });
+
+    render(<SpendLimitsEditModal {...props} />, {organization});
+    await userEvent.click(await screen.findByRole('button', {name: 'Save'}));
+
+    expect(await screen.findByText('Internal Error')).toBeInTheDocument();
+    expect(props.closeModal).not.toHaveBeenCalled();
+  });
+
   it('renders the shared price table when the limit is shared', async () => {
     render(<SpendLimitsEditModal {...makeProps()} />, {organization});
 

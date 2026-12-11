@@ -43,7 +43,14 @@ function getBudgetExceededInvoicedLimitError(plan: Plan) {
   );
 }
 
-type UpdateError = undefined | Error | string | Record<string, string[]>;
+type UpdateError = undefined | Error | string | Record<string, unknown>;
+
+function formatFieldErrors(errors: unknown): string {
+  if (Array.isArray(errors)) {
+    return errors.map(String).join(' ');
+  }
+  return String(errors);
+}
 
 type Props = {organization: Organization; subscription: Subscription} & ModalRenderProps;
 
@@ -53,15 +60,13 @@ function BudgetUpdateError({error, plan}: {error: UpdateError; plan: Plan}) {
   }
 
   if (!(error instanceof Error) && typeof error === 'object') {
-    const listOfErrors = Object.entries(error).map(
-      ([field, errors]: [string, string[]]) => {
-        return (
-          <li key={field}>
-            <strong>{field}</strong> {errors.join(' ')}
-          </li>
-        );
-      }
-    );
+    const listOfErrors = Object.entries(error).map(([field, errors]) => {
+      return (
+        <li key={field}>
+          <strong>{field}</strong> {formatFieldErrors(errors)}
+        </li>
+      );
+    });
 
     if (listOfErrors.length === 0) {
       return (
@@ -129,7 +134,7 @@ export function SpendLimitsEditModal({
       const saveError = getBudgetSaveError(subscription.planDetails);
       setUpdateError(
         error instanceof RequestError && error.responseJSON
-          ? (error.responseJSON as Record<string, string[]>)
+          ? (error.responseJSON as Record<string, unknown>)
           : saveError
       );
       toast.error(saveError);
