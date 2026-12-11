@@ -29,16 +29,7 @@ logger = logging.getLogger(__name__)
 
 
 def _is_commit_diff_unavailable(exc: ApiError, sha: str) -> bool:
-    """Whether GitHub itself answered that it can't give us this one commit's details.
-
-    Only a plain ApiError counts: its subclasses are host, timeout, proxy, auth and rate
-    limit failures, which say the integration can't be reached rather than this commit.
-    The URL check keeps out failures of other requests made along the way, such as
-    minting the installation token. GitHub's error bodies carry a "message"; requiring it
-    keeps out errors from our own integration proxy, which answer with a "detail".
-    A 500 only counts when GitHub says it's the diff, so other GitHub incidents, like
-    502, 503 and 504, are left to the task's retries.
-    """
+    """Whether GitHub itself answered that it can't give us this one commit's details."""
     if type(exc) is not ApiError or exc.code not in (404, 422, 500):
         return False
     if not isinstance(exc.json, dict):
@@ -202,14 +193,7 @@ class GitHubRepositoryProvider(IntegrationRepositoryProvider["GitHubIntegration"
     def _get_patchset_if_available(
         self, client: Any, repo: Repository, repo_name: str, sha: str
     ) -> Sequence[Mapping[str, Any]]:
-        """Get the modified files for a commit, or none if GitHub can't give us its diff.
-
-        GitHub lists every commit in a compare range but can fail to render one commit's
-        diff (500 "diff is temporarily unavailable", 422 when generating it takes too long)
-        or answer 404 for it. Keep the commit without its files rather than losing every
-        commit in the release. Errors that mean the integration itself is broken (auth,
-        rate limits, unreachable host) still raise.
-        """
+        """Get the modified files for a commit, or none if GitHub can't give us its diff."""
         try:
             return self._get_patchset(client, repo_name, sha)
         except ApiError as e:
