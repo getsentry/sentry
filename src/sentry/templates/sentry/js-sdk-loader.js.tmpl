@@ -1,4 +1,4 @@
-{% load sentry_helpers %}(function sentryLoader(_window, _document, _errorEvent, _unhandledrejectionEvent, _namespace, _publicKey, _sdkBundleUrl, _loaderInitConfig, _lazy, _queueableApis) {
+{% load sentry_helpers %}(function sentryLoader(_window, _document, _errorEvent, _unhandledrejectionEvent, _namespace, _publicKey, _sdkBundleUrl, _loaderInitConfig, _lazy, _queueableApis, _sdkIntegrity) {
     var lazy = _lazy;
     for (var i = 0; i < document.scripts.length; i++) {
         if (document.scripts[i].src.indexOf(_publicKey) > -1) {
@@ -106,11 +106,18 @@
         var cdnScriptTag = _document.createElement('script');
         cdnScriptTag.src = getTrustedSdkBundleUrl();
         cdnScriptTag.crossOrigin = 'anonymous';
+        if (_sdkIntegrity) {
+            cdnScriptTag.integrity = _sdkIntegrity;
+        }
         // Once our SDK is loaded
         cdnScriptTag.addEventListener('load', onSentryCDNScriptLoaded, {
             once: true,
             passive: true,
         });
+        // Network errors and integrity mismatches would otherwise leave the SDK silently missing
+        cdnScriptTag.addEventListener('error', function () {
+            console.error('Sentry Loader: Could not load the SDK bundle from ' + _sdkBundleUrl);
+        }, { once: true, passive: true });
         firstScriptTagInDom.parentNode.insertBefore(cdnScriptTag, firstScriptTagInDom);
     }
     // We want to ensure to only add default integrations if they haven't been added by the user.
@@ -267,4 +274,4 @@
             injectCDNScriptTag();
         });
     }
-})(window, document, 'error', 'unhandledrejection', 'Sentry', '{{ publicKey|safe }}', '{{ jsSdkUrl|safe }}', {{ config|to_json|safe }}, {{ isLazy|safe|lower }}, {{ queueableApis|to_json|safe }});
+})(window, document, 'error', 'unhandledrejection', 'Sentry', '{{ publicKey|safe }}', '{{ jsSdkUrl|safe }}', {{ config|to_json|safe }}, {{ isLazy|safe|lower }}, {{ queueableApis|to_json|safe }}, {{ sdkIntegrity|to_json|safe }});

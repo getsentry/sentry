@@ -1,5 +1,8 @@
+import base64
+import hashlib
 from collections.abc import Generator
 from functools import cached_property
+from typing import TYPE_CHECKING
 from unittest import mock
 from unittest.mock import MagicMock
 
@@ -17,6 +20,9 @@ from sentry.testutils.helpers.response import close_streaming_response
 from sentry.testutils.outbox import outbox_runner
 from sentry.testutils.silo import control_silo_test
 from sentry.utils import json
+
+if TYPE_CHECKING:
+    from django.test.client import _MonkeyPatchedWSGIResponse
 
 
 def _manifest(*versions: str) -> dict[str, dict[str, dict[str, object]]]:
@@ -910,6 +916,15 @@ class JavaScriptSdkLoaderBundleManifestTest(TestCase):
         *options: DynamicSdkLoaderOption,
         bundles: dict[str, str] | None = None,
     ) -> tuple[str, dict[str, object]]:
+        resp = self.get_loader(version, *options, bundles=bundles)
+        return resp.context["jsSdkUrl"], resp.context["config"]
+
+    def get_loader(
+        self,
+        version: str,
+        *options: DynamicSdkLoaderOption,
+        bundles: dict[str, str] | None = None,
+    ) -> "_MonkeyPatchedWSGIResponse":
         major = version.split(".")[0]
         assert self.projectkey.public_key is not None
         self.projectkey.data = {
@@ -929,7 +944,7 @@ class JavaScriptSdkLoaderBundleManifestTest(TestCase):
             )
         assert resp.status_code == 200
         self.assertTemplateUsed(resp, "sentry/js-sdk-loader.js.tmpl")
-        return resp.context["jsSdkUrl"], resp.context["config"]
+        return resp
 
     def test_replay_and_feedback_before_v10_serves_tracing_bundle(self) -> None:
         dsn = self.projectkey.get_dsn(public=True)
@@ -1003,6 +1018,37 @@ class JavaScriptSdkLoaderBundleManifestTest(TestCase):
             "tracesSampleRate": 1,
             "autoInjectFeedback": True,
         }
+
+    def test_sets_integrity_of_bundle_from_manifest(self) -> None:
+        sha384 = base64.b64encode(hashlib.sha384(b"bundle").digest()).decode()
+        resp = self.get_loader(
+            "10.78.0", DynamicSdkLoaderOption.HAS_REPLAY, bundles={"bundle.replay.min.js": sha384}
+        )
+        assert resp.context["sdkIntegrity"] == f"sha384-{sha384}"
+        assert f'"sha384-{sha384}"'.encode() in resp.content
+
+    def test_integrity_is_escaped(self) -> None:
+        payload = "x';alert(1);'</script>"
+        integrity = f"sha384-{payload}"
+        resp = self.get_loader("10.78.0", bundles={"bundle.min.js": payload})
+        assert resp.context["sdkIntegrity"] == integrity
+        assert integrity.encode() not in resp.content
+        assert json.dumps_htmlsafe(integrity).encode() in resp.content
+
+    def test_no_integrity_for_bundles_missing_from_manifest(self) -> None:
+        resp = self.get_loader("4.6.6")
+        assert resp.context["jsSdkUrl"] == "https://browser.sentry-cdn.com/4.6.6/bundle.min.js"
+        assert resp.context["sdkIntegrity"] == ""
+
+    def test_no_integrity_outside_of_sentry_cdn(self) -> None:
+        for sdk_url in (
+            "https://cdn.example.com/%s/bundle%s.min.js",
+            # The bundle that was picked isn't part of this URL.
+            "https://browser.sentry-cdn.com/%s/bundle.min.js",
+        ):
+            with override_settings(JS_SDK_LOADER_DEFAULT_SDK_URL=sdk_url):
+                resp = self.get_loader("10.78.0", DynamicSdkLoaderOption.HAS_REPLAY)
+            assert resp.context["sdkIntegrity"] == ""
 
     @mock.patch("sentry.web.frontend.js_sdk_loader.logger")
     def test_serves_closest_bundle_when_none_has_every_feature(
