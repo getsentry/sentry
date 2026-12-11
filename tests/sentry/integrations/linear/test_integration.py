@@ -205,6 +205,19 @@ class LinearApiPipelineTest(APITestCase):
         assert params["state"][0]
         assert "sentry-app-secret" not in oauth_url
 
+    def test_sends_setup_copy_with_the_authorization_url(self) -> None:
+        url = reverse(self.endpoint, args=[self.organization.slug, "integration_pipeline"])
+        with self.feature("organizations:integrations-linear"):
+            response = self.client.post(
+                url, data={"action": "initialize", "provider": "linear"}, format="json"
+            )
+        data = response.data["data"]
+        assert data["oauthUrl"].startswith("https://linear.app/oauth/authorize?")
+        assert "a Linear workspace admin must approve" in data["description"]
+        assert data["canceledMessage"] == (
+            "Linear authorization was canceled. Authorize your workspace to try again."
+        )
+
     def test_connection_details_do_not_expose_credentials(self) -> None:
         integration = self.create_integration(
             organization=self.organization,

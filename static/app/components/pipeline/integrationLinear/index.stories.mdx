@@ -14,7 +14,7 @@ The Linear pipeline opens an authorization popup for the Sentry app. A Linear wo
 
 ## Authorization
 
-This demo renders the authorization step with its button disabled. It does not open a popup or make API requests.
+The backend sends the description and cancellation message with the authorization URL. This demo renders the step with the description and its button disabled. It does not open a popup or make API requests.
 
 <Storybook.Demo>
   <LinearOAuthLoginStep
@@ -22,7 +22,10 @@ This demo renders the authorization step with its button disabled. It does not o
     advanceError={null}
     isAdvancing={false}
     isInitializing={false}
-    stepData={{}}
+    stepData={{
+      description:
+        'Connect your Linear workspace so Seer can work with issues, projects, and comments for everyone in your organization. Sentry requests read and write access, which a Linear workspace admin must approve.',
+    }}
     stepIndex={0}
     totalSteps={1}
   />
@@ -34,7 +37,11 @@ This demo renders the authorization step with its button disabled. It does not o
   advanceError={null}
   isAdvancing={false}
   isInitializing={false}
-  stepData={{oauthUrl: 'https://linear.app/oauth/authorize?...'}}
+  stepData={{
+    oauthUrl: 'https://linear.app/oauth/authorize?...',
+    description: '...',
+    canceledMessage: '...',
+  }}
   stepIndex={0}
   totalSteps={1}
 />

@@ -43,6 +43,15 @@ class PlanetScaleIntegrationProvider(SeerContextIntegrationProvider):
     app = PLANETSCALE
     metadata = metadata
     integration_cls = PlanetScaleIntegration
+    setup_description = _(
+        "Connect your PlanetScale organization so Seer can read query insights, branch metrics "
+        "and schemas for its databases. Sentry requests read-only access. Select one "
+        "organization when PlanetScale asks. The connection uses your PlanetScale access and "
+        "stops working if you lose it. It is shared with your Sentry organization."
+    )
+    setup_canceled_message = _(
+        "PlanetScale authorization was canceled. Authorize your organization to try again."
+    )
 
 
 @org_monitoring_provider_registry.register(IntegrationProviderSlug.PLANETSCALE.value)
