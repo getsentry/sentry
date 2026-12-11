@@ -28,11 +28,9 @@ from sentry.monitors.processing_errors.errors import (
     CheckinProcessingError,
     CheckinProcessingErrorData,
 )
-from sentry.monitors.types import DATA_SOURCE_CRON_MONITOR
 from sentry.monitors.utils import fetch_associated_groups
 from sentry.monitors.validators import IntervalNames
 from sentry.types.actor import Actor
-from sentry.workflow_engine.models import DataSourceDetector
 
 # The names of the MonitorStatus and CheckInStatus choices, as get_status_display() returns them.
 MonitorStatusName = Literal[
@@ -281,10 +279,6 @@ class MonitorSerializerResponse(TypedDict):
         ActorSerializerResponse | None,
         ApiDescription("Team or user that owns the monitor. Null when there's no owner"),
     ]
-    detectorId: Annotated[
-        str | None,
-        ApiDescription("ID of the detector for the monitor. Null when it has no detector"),
-    ]
 
 
 class MonitorBulkEditResponse(TypedDict):
@@ -379,18 +373,9 @@ class MonitorSerializer(Serializer[MonitorSerializerResponse]):
             item.id: serialized_monitor_environments.get(item.id, []) for item in item_list
         }
 
-        detector_ids = dict(
-            DataSourceDetector.objects.filter(
-                data_source__type=DATA_SOURCE_CRON_MONITOR,
-                data_source__organization_id__in={item.organization_id for item in item_list},
-                data_source__source_id__in=[str(item.id) for item in item_list],
-            ).values_list("data_source__source_id", "detector_id")
-        )
-
         return {
             item: {
                 "project": projects_data[item.project_id] if item.project_id else None,
-                "detector_id": detector_ids.get(str(item.id)),
                 "environments": environment_data[item.id],
                 "owner": actor_data.get(item.owner_actor) if item.owner_actor else None,
                 "is_muted": is_muted_data[item.id],
@@ -421,7 +406,6 @@ class MonitorSerializer(Serializer[MonitorSerializerResponse]):
             "project": attrs["project"],
             "environments": attrs["environments"],
             "owner": attrs["owner"],
-            "detectorId": str(attrs["detector_id"]) if attrs["detector_id"] else None,
         }
 
         return result
