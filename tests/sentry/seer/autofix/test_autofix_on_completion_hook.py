@@ -79,6 +79,7 @@ from sentry.seer.autofix.pr_iteration.pause import (
 )
 from sentry.seer.autofix.single_run import (
     CODING_AGENT_HANDOFF_KEY,
+    SINGLE_RUN_ENABLE_CODING_KEY,
     is_single_run,
     single_run_root_cause_payload,
 )
@@ -3813,6 +3814,48 @@ class TestSingleRunCompletion(TestCase):
 
         sent = [c.kwargs["kwargs"]["event_type"] for c in mocks["updates"].call_args_list]
         assert SentryAppEventType.SEER_STOPPED not in sent
+
+    def _record_coding(self, enabled: bool) -> None:
+        self.create_seer_agent_run(
+            run=self.seer_run,
+            source=SINGLE_RUN_FEATURE_ID,
+            project=self.project,
+            group=self.group,
+            extras={SINGLE_RUN_ENABLE_CODING_KEY: enabled},
+        )
+
+    def test_coding_off_run_with_edits_does_not_announce_coding(self) -> None:
+        self._record_coding(False)
+
+        mocks = self._execute(self._state(single_run_memory_block(_ROOT_CAUSE, with_code=True)))
+
+        assert self._events(mocks) == ["root_cause_completed"]
+        assert not Activity.objects.filter(
+            group=self.group, type=ActivityType.SEER_CODING_COMPLETED.value
+        ).exists()
+
+    def test_coding_off_run_with_edits_and_stop_announces_stopped(self) -> None:
+        self._record_coding(False)
+        stop = {"reason": "R", "suggestion": "N"}
+
+        mocks = self._execute(
+            self._state(single_run_memory_block(_ROOT_CAUSE, with_code=True, stop=stop))
+        )
+
+        assert self._events(mocks) == ["root_cause_completed", "stopped"]
+
+    def test_run_without_coding_key_still_announces_coding(self) -> None:
+        self.create_seer_agent_run(
+            run=self.seer_run,
+            source=SINGLE_RUN_FEATURE_ID,
+            project=self.project,
+            group=self.group,
+            extras={},
+        )
+
+        mocks = self._execute(self._state(single_run_memory_block(_ROOT_CAUSE, with_code=True)))
+
+        assert self._events(mocks) == ["root_cause_completed", "coding_completed"]
 
     def test_errored_run_announces_nothing_but_the_failure(self) -> None:
         mocks = self._execute(self._state(single_run_memory_block(_ROOT_CAUSE), status="error"))

@@ -1,7 +1,7 @@
 import {MemoryRouter} from 'react-router';
 import {IconArrow} from '@sentry/icons/arrow';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {AnimatePresence} from 'framer-motion';
+import {AnimatePresence} from 'motion/react';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {ProjectFixture} from 'sentry-fixture/project';
 
@@ -17,9 +17,14 @@ import {FOOTER_HEIGHT} from './genericFooter';
 interface WaitingFooterProps {
   organization: Organization;
   project: Project;
+  isProjectUnavailable?: boolean;
 }
 
-function WaitingFooter({organization, project}: WaitingFooterProps) {
+function WaitingFooter({
+  organization,
+  project,
+  isProjectUnavailable,
+}: WaitingFooterProps) {
   return (
     <MemoryRouter>
       <OrganizationContext value={organization}>
@@ -32,6 +37,7 @@ function WaitingFooter({organization, project}: WaitingFooterProps) {
               <FirstEventFooter
                 organization={organization}
                 project={project}
+                isProjectUnavailable={isProjectUnavailable}
                 onClickSetupLater={() => {}}
                 leading={
                   <Button icon={<IconArrow direction="left" />} variant="transparent">
@@ -65,6 +71,18 @@ describe('FirstEventFooter', () => {
       <WaitingFooter
         organization={OrganizationFixture()}
         project={ProjectFixture({firstEvent: null})}
+      />
+    ),
+    {viewport: 1440}
+  );
+
+  it.snapshot(
+    'project unavailable on desktop',
+    () => (
+      <WaitingFooter
+        organization={OrganizationFixture()}
+        project={ProjectFixture({firstEvent: null})}
+        isProjectUnavailable
       />
     ),
     {viewport: 1440}

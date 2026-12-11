@@ -1,3 +1,55 @@
+## 3.34.0
+
+### New Features ✨
+
+- (attribute-context) Make brief optional by @lzhao-sentry in [#134579](https://github.com/getsentry/sentry/pull/134579)
+
+## 3.33.0
+
+### Bug Fixes 🐛
+
+- (attributes) Add 'is editable' check into context update/delete endpoint by @nikkikapadia in [#134571](https://github.com/getsentry/sentry/pull/134571)
+
+## 3.32.0
+
+### Internal Changes 🔧
+
+- Bump sentry-protos to 0.138.0 by @getsentry-bot with @sentry-release-bot and @sentry-junior in [#134564](https://github.com/getsentry/sentry/pull/134564)
+
+## 3.31.0
+
+### Documentation 📚
+
+- (releases) Document health params on the releases list by @bruno-garcia with @sentry-junior in [#134501](https://github.com/getsentry/sentry/pull/134501)
+
+## 3.30.0
+
+### New Features ✨
+
+- (dashboards) Record dashboard revisions made through the API by @DominikB2014 with @sentry-junior in [#134544](https://github.com/getsentry/sentry/pull/134544)
+
+## 3.29.1
+
+- No documented changes.
+
+## 3.29.0
+
+### New Features ✨
+
+- (dashboards) Record dashboard revisions made through the Sentry MCP by @DominikB2014 with @sentry-junior in [#134515](https://github.com/getsentry/sentry/pull/134515)
+
+## 3.28.0
+
+- No documented changes.
+
+## 3.27.0
+
+- No documented changes.
+
+## 3.26.0
+
+- No documented changes.
+
 ## 3.25.0
 
 - No documented changes.

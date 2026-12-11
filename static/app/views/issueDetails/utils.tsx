@@ -1,6 +1,5 @@
 import {useMemo} from 'react';
 import {useQuery, type QueryClient} from '@tanstack/react-query';
-import orderBy from 'lodash/orderBy';
 import {parseAsString, useQueryStates} from 'nuqs';
 import {useStore} from 'zustand';
 
@@ -176,7 +175,9 @@ export function getGroupMostRecentActivity(
 ): GroupActivity | undefined {
   // Most recent activity
   return activities
-    ? orderBy([...activities], ({dateCreated}) => new Date(dateCreated), ['desc'])[0]
+    ? activities.toSorted(
+        (a, b) => new Date(b.dateCreated).getTime() - new Date(a.dateCreated).getTime()
+      )[0]
     : undefined;
 }
 

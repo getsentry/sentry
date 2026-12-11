@@ -9,7 +9,7 @@
  */
 import type {CSSProperties} from 'react';
 import {css} from '@emotion/react';
-import {spring, type Transition} from 'framer-motion';
+import {spring, type Transition} from 'motion/react';
 
 import {color, typography} from '@sentry/scraps/tokens';
 
