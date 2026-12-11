@@ -13,6 +13,7 @@ from django.test import override_settings
 from google.auth.exceptions import TransportError
 from requests.exceptions import ConnectionError
 
+from sentry.integrations.aws import client as aws_client
 from sentry.integrations.aws.client import (
     AWS_EXTERNAL_ID_MESSAGE,
     AWS_MCP_TOKEN_MESSAGE,
@@ -408,6 +409,13 @@ def test_aws_cloudformation_provisions_scoped_machine_identity() -> None:
     assert template["Outputs"]["RoleArn"]["Value"] == {"Fn::GetAtt": ["SeerRole", "Arn"]}
 
 
+@pytest.fixture(autouse=True)
+def clear_workload_credentials_cache() -> Iterator[None]:
+    aws_client._workload_credentials_cache.clear()
+    yield
+    aws_client._workload_credentials_cache.clear()
+
+
 @pytest.fixture
 def aws_web_identity() -> Iterator[Stubber]:
     client = boto3.client(
@@ -470,3 +478,31 @@ def test_aws_workload_identity_failures_are_not_configured(
             _workload_credentials("us-east-1", AWS_TEST_PRINCIPAL_ARN)
     assert "private diagnostic" not in str(excinfo.value.message)
     assert "not configured" in str(excinfo.value.message)
+
+
+@pytest.mark.parametrize(
+    ("lifetime", "exchanges"), [(timedelta(minutes=15), 1), (timedelta(seconds=30), 2)]
+)
+def test_aws_workload_credentials_are_cached_until_near_expiry(
+    aws_web_identity: Stubber, lifetime: timedelta, exchanges: int
+) -> None:
+    for _ in range(exchanges):
+        aws_web_identity.add_response(
+            "assume_role_with_web_identity",
+            {
+                "Credentials": {
+                    "AccessKeyId": "ASIAWORKLOADEXAMPLE1",
+                    "SecretAccessKey": "workload-secret",
+                    "SessionToken": "workload-session",
+                    "Expiration": datetime.now(UTC) + lifetime,
+                }
+            },
+        )
+    with mock.patch(
+        "sentry.integrations.aws.client.google_id_token.fetch_id_token",
+        return_value="google-id-token",
+    ) as fetch_id_token:
+        first = _workload_credentials("us-east-1", AWS_TEST_PRINCIPAL_ARN)
+        second = _workload_credentials("us-east-1", AWS_TEST_PRINCIPAL_ARN)
+    assert first == second
+    assert fetch_id_token.call_count == exchanges

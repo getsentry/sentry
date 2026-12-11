@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import logging
 import re
+import threading
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
+from datetime import datetime
 from typing import Any, TypedDict
 
 import boto3
@@ -226,13 +228,32 @@ def _new_sts_client(region: str, **credentials: str) -> Any:
     )
 
 
+# STS credentials are reusable until they expire, so each process keeps them per
+# (region, principal) instead of exchanging a Google ID token on every operation.
+AWS_WORKLOAD_CREDENTIALS_REFRESH_MARGIN_SECONDS = 120
+_workload_credentials_cache: dict[tuple[str, str], tuple[float, dict[str, str]]] = {}
+_workload_credentials_lock = threading.Lock()
+
+
 def _workload_credentials(region: str, principal_arn: str) -> dict[str, str]:
+    key = (region, principal_arn)
+    with _workload_credentials_lock:
+        cached = _workload_credentials_cache.get(key)
+        if cached and cached[0] - time.time() > AWS_WORKLOAD_CREDENTIALS_REFRESH_MARGIN_SECONDS:
+            return dict(cached[1])
+    expires_at, credentials = _fetch_workload_credentials(region, principal_arn)
+    with _workload_credentials_lock:
+        _workload_credentials_cache[key] = (expires_at, credentials)
+    return dict(credentials)
+
+
+def _fetch_workload_credentials(region: str, principal_arn: str) -> tuple[float, dict[str, str]]:
     """Exchange this cell's Google ID token for its AWS workload role.
 
     Cells run on GKE, so the workload's identity is its Google service account. Unlike a
     Kubernetes service account token, a Google ID token is not a file the pod can mount,
     so the AWS SDK credential chain cannot find it; fetch it from the metadata server.
-    The returned keyword arguments are for `_new_sts_client`.
+    Returns the expiry (epoch seconds) and keyword arguments for `_new_sts_client`.
     """
     try:
         token = google_id_token.fetch_id_token(GoogleAuthRequest(), AWS_WORKLOAD_TOKEN_AUDIENCE)
@@ -249,7 +270,8 @@ def _workload_credentials(region: str, principal_arn: str) -> dict[str, str]:
     except (GoogleAuthError, BotoCoreError, ClientError):
         logger.exception("aws.workload_identity_unavailable")
         raise IntegrationConfigurationError(AWS_NOT_CONFIGURED_MESSAGE) from None
-    return {
+    expiration: datetime = credentials["Expiration"]
+    return expiration.timestamp(), {
         "aws_access_key_id": credentials["AccessKeyId"],
         "aws_secret_access_key": credentials["SecretAccessKey"],
         "aws_session_token": credentials["SessionToken"],
