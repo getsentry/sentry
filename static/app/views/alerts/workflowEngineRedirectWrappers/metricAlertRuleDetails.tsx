@@ -1,7 +1,12 @@
 import {
+  DetectorDetailsRedirect,
   MonitorsListRedirect,
-  withDetectorDetailsRedirect,
-  withMetricIssueRedirect,
 } from 'sentry/views/alerts/workflowEngineRedirects';
 
-export default withMetricIssueRedirect(withDetectorDetailsRedirect(MonitorsListRedirect));
+export default function MetricAlertRuleDetailsRedirect() {
+  return (
+    <DetectorDetailsRedirect>
+      <MonitorsListRedirect />
+    </DetectorDetailsRedirect>
+  );
+}

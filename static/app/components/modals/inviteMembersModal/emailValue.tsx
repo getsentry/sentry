@@ -36,6 +36,6 @@ export function EmailValue({
 const SendingIndicator = styled(LoadingIndicator)`
   margin: 0;
   .scraps-spinner-ring {
-    border-width: 2px;
+    border-width: ${p => p.theme.border.xl};
   }
 `;

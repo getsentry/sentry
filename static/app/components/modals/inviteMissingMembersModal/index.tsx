@@ -12,7 +12,7 @@ import {defaultFormOptions, useScrapsForm, useStore} from '@sentry/scraps/form';
 import {InfoTip} from '@sentry/scraps/info';
 import {Container, Flex} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Heading, Text} from '@sentry/scraps/text';
 
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
@@ -20,7 +20,6 @@ import type {InviteStatus} from 'sentry/components/modals/inviteMembersModal/typ
 import type {InviteModalRenderFunc} from 'sentry/components/modals/memberInviteModalCustomization';
 import {InviteModalHook} from 'sentry/components/modals/memberInviteModalCustomization';
 import {RoleSelectControl} from 'sentry/components/roleSelectControl';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {TeamSelector} from 'sentry/components/teamSelector';
 import {t, tct, tn} from 'sentry/locale';
 import type {MissingMember, Organization, OrgRole} from 'sentry/types/organization';
@@ -216,10 +215,10 @@ export function InviteMissingMembersModal({
       </Header>
       <Body>
         {headerInfo}
-        <SimpleTable columns={INVITE_COLUMNS} customSections maxHeight="475px" scrollable>
-          <SimpleTable.Head sticky>
-            <SimpleTable.HeaderRow>
-              <SimpleTable.HeaderCell>
+        <Table columns={INVITE_COLUMNS} customSections maxHeight="475px" scrollable>
+          <Table.Head sticky>
+            <Table.HeaderRow>
+              <Table.HeaderCell>
                 <form.AppField name="selectedEmails">
                   {field => (
                     <field.Base<HTMLInputElement>>
@@ -238,9 +237,9 @@ export function InviteMissingMembersModal({
                     </field.Base>
                   )}
                 </form.AppField>
-              </SimpleTable.HeaderCell>
-              <SimpleTable.HeaderCell>{t('User Information')}</SimpleTable.HeaderCell>
-              <SimpleTable.HeaderCell>
+              </Table.HeaderCell>
+              <Table.HeaderCell>{t('User Information')}</Table.HeaderCell>
+              <Table.HeaderCell>
                 <Flex gap="xs" align="center">
                   {t('Recent Commits')}
                   <InfoTip
@@ -248,19 +247,19 @@ export function InviteMissingMembersModal({
                     size="xs"
                   />
                 </Flex>
-              </SimpleTable.HeaderCell>
-              <SimpleTable.HeaderCell>{t('Role')}</SimpleTable.HeaderCell>
-              <SimpleTable.HeaderCell>{t('Team')}</SimpleTable.HeaderCell>
-            </SimpleTable.HeaderRow>
-          </SimpleTable.Head>
-          <SimpleTable.Body>
+              </Table.HeaderCell>
+              <Table.HeaderCell>{t('Role')}</Table.HeaderCell>
+              <Table.HeaderCell>{t('Team')}</Table.HeaderCell>
+            </Table.HeaderRow>
+          </Table.Head>
+          <Table.Body>
             {memberInvites.map((member, i) => {
               const username = member.externalId.split(':').pop();
               const isTeamRolesAllowed =
                 allowedRolesMap[member.role]?.isTeamRolesAllowed ?? true;
               return (
-                <SimpleTable.Row key={member.email}>
-                  <SimpleTable.RowCell>
+                <Table.Row key={member.email}>
+                  <Table.RowCell>
                     <Checkbox
                       aria-label={t('Select %s', member.email)}
                       checked={selectedEmails.includes(member.email)}
@@ -272,8 +271,8 @@ export function InviteMissingMembersModal({
                         )
                       }
                     />
-                  </SimpleTable.RowCell>
-                  <SimpleTable.RowCell align="start" direction="column" justify="center">
+                  </Table.RowCell>
+                  <Table.RowCell align="start" direction="column" justify="center">
                     <Flex align="center" gap="sm">
                       <IconGithub size="sm" />
                       <StyledExternalLink href={`https://github.com/${username}`}>
@@ -285,12 +284,12 @@ export function InviteMissingMembersModal({
                         {member.email}
                       </Text>
                     </Container>
-                  </SimpleTable.RowCell>
-                  <SimpleTable.RowCell gap="sm">
+                  </Table.RowCell>
+                  <Table.RowCell gap="sm">
                     <IconCommit size="sm" />
                     {member.commitCount}
-                  </SimpleTable.RowCell>
-                  <SimpleTable.RowCell>
+                  </Table.RowCell>
+                  <Table.RowCell>
                     <form.AppField
                       name={`invites[${i}].role`}
                       listeners={{
@@ -318,8 +317,8 @@ export function InviteMissingMembersModal({
                         </field.Base>
                       )}
                     </form.AppField>
-                  </SimpleTable.RowCell>
-                  <SimpleTable.RowCell>
+                  </Table.RowCell>
+                  <Table.RowCell>
                     <form.AppField name={`invites[${i}].teamSlugs`}>
                       {field => (
                         <field.Base>
@@ -347,12 +346,12 @@ export function InviteMissingMembersModal({
                         </field.Base>
                       )}
                     </form.AppField>
-                  </SimpleTable.RowCell>
-                </SimpleTable.Row>
+                  </Table.RowCell>
+                </Table.Row>
               );
             })}
-          </SimpleTable.Body>
-        </SimpleTable>
+          </Table.Body>
+        </Table>
       </Body>
       <Footer>
         <Flex justify="between" align="center" flex="1">

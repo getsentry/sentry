@@ -3,6 +3,7 @@ import pickBy from 'lodash/pickBy';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import type {TagCollection} from 'sentry/types/group';
 import type {Organization} from 'sentry/types/organization';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import type {CustomMeasurementCollection} from 'sentry/utils/customMeasurements/customMeasurements';
 import {defined} from 'sentry/utils/defined';
 import type {EventsTableData} from 'sentry/utils/discover/discoverQuery';
@@ -39,7 +40,6 @@ import {useTraceMetricItemAttributes} from 'sentry/views/explore/hooks/useTraceI
 import {HiddenTraceMetricSearchFields} from 'sentry/views/explore/metrics/constants';
 import {TraceMetricKnownFieldKey} from 'sentry/views/explore/metrics/types';
 import {createTraceMetricFilter} from 'sentry/views/explore/metrics/utils';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 
 import {combineBaseFieldsWithTags} from './utils/combineBaseFieldsWithEapTags';
 import {traceMetricsResponseTransforms} from './utils/traceMetricsResponseTransforms';

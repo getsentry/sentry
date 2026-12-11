@@ -297,7 +297,6 @@ class OrganizationEventsEndpoint(OrganizationEventsEndpointBase):
         # Older dashboard clients use these labels to request dataset splitting.
         requested_dataset = request.GET.get("dataset", "")
         legacy_metrics_request = requested_dataset in LEGACY_METRICS_DATASET_LABELS
-        allow_metric_aggregates = request.GET.get("preventMetricAggregates") != "1"
 
         # Force the referrer to "api.auth-token.events" for events requests authorized through a bearer token
         if request.auth:
@@ -383,12 +382,8 @@ class OrganizationEventsEndpoint(OrganizationEventsEndpointBase):
                     referrer=referrer,
                     auto_fields=True,
                     auto_aggregations=True,
-                    allow_metric_aggregates=allow_metric_aggregates,
                     use_aggregate_conditions=use_aggregate_conditions,
                     transform_alias_to_input_format=True,
-                    # Whether the flag is enabled or not, regardless of the referrer
-                    has_metrics=True,
-                    fallback_to_transactions=True,
                     query_source=query_source,
                 ),
             )
@@ -683,6 +678,11 @@ class OrganizationEventsEndpoint(OrganizationEventsEndpointBase):
                         extrapolation_mode=extrapolation_mode,
                         disable_array_attributes=disable_array_attributes,
                         saved_formulas=saved_formulas,
+                        otlp_histograms=features.has(
+                            "organizations:tracemetrics-otlp-histograms",
+                            organization,
+                            actor=request.user,
+                        ),
                     )
                 elif scoped_dataset == ProfileFunctions:
                     # profile_functions uses aggregate conditions

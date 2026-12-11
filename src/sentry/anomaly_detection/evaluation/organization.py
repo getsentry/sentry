@@ -22,11 +22,13 @@ from sentry.anomaly_detection.contracts import (
     EpisodeAction,
     EpisodeKey,
     Metric,
+    Minute,
     SeriesKey,
     SeriesRow,
     Service,
     Signal,
     Urgency,
+    hour_of,
 )
 from sentry.anomaly_detection.correlation.correlator import (
     AnomalyAction,
@@ -44,7 +46,8 @@ from sentry.anomaly_detection.evaluation.baseline import Baseline
 from sentry.anomaly_detection.evaluation.deviations import DeviationTracker, DeviationTrackerState
 from sentry.anomaly_detection.evaluation.novelty import Novelty, NoveltyState, size_of
 from sentry.anomaly_detection.evaluation.rate_shifts import RateShiftSeriesState, RateShiftTracker
-from sentry.anomaly_detection.evaluation.series import Series, build
+from sentry.anomaly_detection.evaluation.series import MinuteSeries, build
+from sentry.anomaly_detection.inputs.measurements import SeriesQuery, series_query
 from sentry.anomaly_detection.inputs.shapes import SeriesShape
 
 _MINUTE = timedelta(minutes=1)
@@ -66,24 +69,29 @@ _VOUCHABLE_SIGNALS = frozenset({Signal.ERROR_RATE, Signal.FAILED_RATE, Signal.ER
 
 
 class AnomalyEvidence(TypedDict):
-    """Occurrence evidence. Only project-scoped facts about the root change, never
-    dimensions, other services or free-form issue evidence."""
+    """Occurrence evidence. Only project-scoped facts about the root change: its own series,
+    never other services, other projects or free-form issue evidence."""
 
-    signal: str  # The root's Signal, or "other" for signals without a public description.
+    signal: Signal
     change_type: ChangeType
     started_at: str  # ISO 8601, UTC.
     actual: NotRequired[float]
     expected: NotRequired[float]
     confidence: NotRequired[float]
+    # The root series, so an investigation can query exactly what moved.
+    metric: Metric
+    dimension_value: NotRequired[str]  # The endpoint, database, domain, release or issue.
+    series: SeriesQuery
 
 
 @dataclass(frozen=True)
 class AnomalyDecision:
     group_key: AnomalyKey
     project_id: int
-    timestamp: datetime
+    timestamp: Minute
     urgency: Urgency
     is_resolved: bool
+    # Not sent to Seer, which reads the signal and the series instead.
     title: str
     evidence: AnomalyEvidence
     env: str  # Empty means no environment.
@@ -112,7 +120,7 @@ class AdmissionState:
 class EvaluatorState:
     """Everything an organization evaluator carries between runs, besides measurements."""
 
-    next_minute: datetime | None = None
+    next_minute: Minute | None = None
     deviations: DeviationTrackerState = field(default_factory=DeviationTrackerState)
     rate_shifts: dict[SeriesKey, RateShiftSeriesState] = field(default_factory=dict)
     novelty: NoveltyState = field(default_factory=NoveltyState)
@@ -124,14 +132,14 @@ class EvaluatorState:
     pending_issues: list[Episode] = field(default_factory=list)
     known_issues: list[Episode] = field(default_factory=list)
     # When each standalone new-issue point observation closes.
-    point_closes: list[tuple[datetime, Episode]] = field(default_factory=list)
+    point_closes: list[tuple[Minute, Episode]] = field(default_factory=list)
 
 
 @dataclass
 class Checkpoint:
     """An evaluator's state with the measurements it needs to resume."""
 
-    series: dict[SeriesKey, Series]
+    series: dict[SeriesKey, MinuteSeries]
     # Shapes the next run's daily shapes may not cover; see OrgEvaluator.shape_support.
     shapes: dict[SeriesKey, SeriesShape]
     state: EvaluatorState
@@ -147,10 +155,10 @@ class Checkpoint:
 
 def evaluate_org(
     *,
-    rows: Sequence[SeriesRow],
+    rows: Sequence[SeriesRow[Minute]],
     shapes: Mapping[SeriesKey, SeriesShape],
-    start: datetime,
-    end: datetime,
+    start: Minute,
+    end: Minute,
     footprints: FootprintSource,
     projects: Iterable[int],
     new_issues: Sequence[Episode] = (),
@@ -178,7 +186,7 @@ class Admission:
         self.state = state
         self.enabled = enabled
 
-    def judge(self, minute: datetime, proposed: Sequence[EpisodeAction]) -> list[EpisodeAction]:
+    def judge(self, minute: Minute, proposed: Sequence[EpisodeAction]) -> list[EpisodeAction]:
         """Demote opens that aren't unusual to routine, promote routine episodes whose
         escalation is unusual, and drop other updates to routine episodes."""
         if not self.enabled:
@@ -214,7 +222,7 @@ class Admission:
 
     def promote(
         self,
-        minute: datetime,
+        minute: Minute,
         new_episodes: Sequence[Episode],
         new_failures: Sequence[Episode],
         known_issues: Sequence[Episode],
@@ -245,7 +253,7 @@ class Admission:
                 actions.append(self._promote(episode, minute))
         return actions
 
-    def prune(self, context_start: datetime) -> None:
+    def prune(self, context_start: Minute) -> None:
         harm = self.state.harm
         for service, episodes in list(harm.items()):
             recent = [
@@ -275,12 +283,12 @@ class Admission:
         for service in [service for service in state.harm if service.project_id not in keep]:
             del state.harm[service]
 
-    def _promote(self, episode: Episode, minute: datetime) -> EpisodeAction:
+    def _promote(self, episode: Episode, minute: Minute) -> EpisodeAction:
         self.forget([episode_key(episode)])
         episode.detected_at = minute
         return "open", episode
 
-    def _lasted_unusually(self, episode: Episode, minute: datetime) -> bool:
+    def _lasted_unusually(self, episode: Episode, minute: Minute) -> bool:
         key = episode_key(episode)
         next_check_minutes = self.state.next_duration_check_minutes.get(
             key, _FIRST_DURATION_CHECK_MINUTES
@@ -334,7 +342,7 @@ class DecisionLog:
             decisions.append(decision)
         return decisions
 
-    def restate_active(self, minute: datetime) -> list[AnomalyDecision]:
+    def restate_active(self, minute: Minute) -> list[AnomalyDecision]:
         """Republish currently open anomalies at `minute`."""
         restated = []
         for group_key, decision in self.published.items():
@@ -348,7 +356,7 @@ class DecisionLog:
             del self.published[group_key]
 
     def drop_projects(
-        self, keep: set[int], retired_open: set[AnomalyKey], boundary: datetime
+        self, keep: set[int], retired_open: set[AnomalyKey], boundary: Minute
     ) -> list[AnomalyDecision]:
         """Close retired open anomalies at the scope boundary and forget out-of-scope ones.
 
@@ -398,16 +406,16 @@ class OrgEvaluator:
         self.decision_log = DecisionLog(state.published)
 
     @property
-    def next_minute(self) -> datetime | None:
+    def next_minute(self) -> Minute | None:
         return self.state.next_minute
 
     def advance(
         self,
         *,
-        rows: Sequence[SeriesRow],
+        rows: Sequence[SeriesRow[Minute]],
         shapes: Mapping[SeriesKey, SeriesShape],
-        start: datetime,
-        end: datetime,
+        start: Minute,
+        end: Minute,
         new_issues: Sequence[Episode] = (),
     ) -> Sequence[AnomalyDecision]:
         """Evaluate [start, end) in UTC. Earlier rows warm the model; rows already evaluated
@@ -420,7 +428,7 @@ class OrgEvaluator:
         # Insert a whole minute at a time. This keeps detection, novelty exposure and
         # quality exclusions causal, regardless of where polling batches are split.
         next_minute = self.state.next_minute
-        rows_by_minute: dict[datetime, list[SeriesRow]] = defaultdict(list)
+        rows_by_minute: dict[Minute, list[SeriesRow[Minute]]] = defaultdict(list)
         for row in rows:
             if (
                 row.key.project_id in self.projects
@@ -462,7 +470,7 @@ class OrgEvaluator:
         self.state.next_minute = minute
         return decisions
 
-    def expire(self, at: datetime, episodes: Sequence[Episode]) -> list[AnomalyDecision]:
+    def expire(self, at: Minute, episodes: Sequence[Episode]) -> list[AnomalyDecision]:
         """Publish the effect of episodes that ended without observing recovery."""
         expirations: list[EpisodeAction] = [("expire", episode) for episode in episodes]
         return self.decision_log.record(
@@ -478,7 +486,7 @@ class OrgEvaluator:
         self.deviations.forget(forgotten)
         self.rate_shifts.forget(forgotten)
 
-    def drop_projects(self, keep: set[int], boundary: datetime) -> list[AnomalyDecision]:
+    def drop_projects(self, keep: set[int], boundary: Minute) -> list[AnomalyDecision]:
         """Forget projects whose detectors were disabled.
 
         Close, at `boundary`, published anomalies of enabled projects that touched them.
@@ -546,7 +554,7 @@ class OrgEvaluator:
             key=lambda episode: (_available_at(episode), episode_key(episode))
         )
 
-    def _step(self, minute: datetime, rows: Sequence[SeriesRow]) -> list[AnomalyDecision]:
+    def _step(self, minute: Minute, rows: Sequence[SeriesRow[Minute]]) -> list[AnomalyDecision]:
         state = self.state
         if minute.minute == 0:
             self._prune_context(minute)
@@ -604,7 +612,7 @@ class OrgEvaluator:
         return self.decision_log.record(self.correlator.step(minute, actions))
 
     def _evaluate_measurements(
-        self, minute: datetime, rows: Sequence[SeriesRow]
+        self, minute: Minute, rows: Sequence[SeriesRow[Minute]]
     ) -> list[EpisodeAction]:
         """Advance every detector by one minute: series changes first, then rate shifts,
         each in its watch order. Correlation can use this order to break ties."""
@@ -620,7 +628,7 @@ class OrgEvaluator:
                     rate_shifts.refresh(project_id=project_id)
             if minute.minute == 0:
                 deviations.update_quality_exclusions(minute, project_id=project_id)
-                deviations.prune_ratio_priors(minute, project_id=project_id)
+                deviations.prune_ratio_priors(hour_of(minute), project_id=project_id)
 
         for key in measurements:
             if deviations.has_novelty_observation(key, minute):
@@ -637,7 +645,7 @@ class OrgEvaluator:
         actions.extend(rate_shifts.step(minute))
         return actions
 
-    def _expire_rate_shifts(self, minute: datetime) -> list[EpisodeAction]:
+    def _expire_rate_shifts(self, minute: Minute) -> list[EpisodeAction]:
         expired: list[EpisodeAction] = [
             ("expire", episode)
             for key in sorted(self.rate_shifts.open_keys())
@@ -646,7 +654,7 @@ class OrgEvaluator:
         self.rate_shifts.forget(list(self.rate_shifts.state))
         return expired
 
-    def _prune_context(self, minute: datetime) -> None:
+    def _prune_context(self, minute: Minute) -> None:
         context_start = minute - CONTEXT_HORIZON
         self.state.known_issues[:] = [
             issue for issue in self.state.known_issues if _available_at(issue) >= context_start
@@ -657,7 +665,7 @@ class OrgEvaluator:
         self.decision_log.retain(anomaly.id for anomaly in self.correlator.anomalies)
 
 
-def _has_nearby_harm(episode: Episode, minute: datetime, harms: Sequence[Episode]) -> bool:
+def _has_nearby_harm(episode: Episode, minute: Minute, harms: Sequence[Episode]) -> bool:
     # Routine dependencies can be causal; routine endpoints are symptoms. Errors
     # don't vouch for other recurring errors.
     if _is_harm(episode) or episode.key.signal not in _HARM_PROMOTABLE_SIGNALS:
@@ -676,12 +684,15 @@ def _has_nearby_harm(episode: Episode, minute: datetime, harms: Sequence[Episode
 def _first_decision(action: AnomalyAction) -> AnomalyDecision:
     root = action.root
     assert root is not None  # Correlator.step attaches the final root to every action.
-    signal = str(root.key.signal) if root.key.signal in _PUBLIC_TITLES else "other"
     title = _PUBLIC_TITLES.get(root.key.signal, "Unexpected change detected")
     if root.key.metric == Metric.FAILURE_RATE:
         title = "More requests failed"
     evidence = AnomalyEvidence(
-        signal=signal, change_type=root.change_type, started_at=root.start.isoformat()
+        signal=root.key.signal,
+        change_type=root.change_type,
+        started_at=root.start.isoformat(),
+        metric=root.key.metric,
+        series=series_query(root.key),
     )
     if isfinite(root.actual):
         evidence["actual"] = root.actual
@@ -689,6 +700,8 @@ def _first_decision(action: AnomalyAction) -> AnomalyDecision:
         evidence["expected"] = root.expected
     if isfinite(root.confidence):
         evidence["confidence"] = root.confidence
+    if root.key.dim_value:
+        evidence["dimension_value"] = root.key.dim_value
     return AnomalyDecision(
         group_key=action.anomaly.id,
         project_id=root.key.project_id,
@@ -713,12 +726,12 @@ _PUBLIC_TITLES = {
 }
 
 
-def _minute_ceiling(t: datetime) -> datetime:
-    minute = t.replace(second=0, microsecond=0)
+def _minute_ceiling(t: datetime) -> Minute:
+    minute = Minute(t.replace(second=0, microsecond=0))
     return minute if minute == t else minute + _MINUTE
 
 
-def _available_at(episode: Episode) -> datetime:
+def _available_at(episode: Episode) -> Minute:
     return max(episode.start, episode.detected_at or episode.start)
 
 

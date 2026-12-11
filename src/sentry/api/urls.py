@@ -85,6 +85,7 @@ from sentry.api.endpoints.release_thresholds.release_threshold_status_index impo
     ReleaseThresholdStatusIndexEndpoint,
 )
 from sentry.api.endpoints.secret_scanning.github import SecretScanningGitHubEndpoint
+from sentry.api.endpoints.secret_scanning.partner import SecretScanningPartnerEndpoint
 from sentry.api.endpoints.source_map_debug import SourceMapDebugEndpoint
 from sentry.auth_v2.urls import AUTH_V2_URLS
 from sentry.conduit.endpoints.organization_conduit_demo import OrganizationConduitDemoEndpoint
@@ -523,6 +524,7 @@ from sentry.notifications.api.endpoints.user_notification_settings_providers imp
 from sentry.notifications.platform.api.endpoints import urls as notification_platform_urls
 from sentry.objectstore.endpoints.organization import ObjectstoreEndpoint
 from sentry.preprod.api.endpoints import urls as preprod_urls
+from sentry.releases.endpoints.organization_deploys import OrganizationDeploysEndpoint
 from sentry.releases.endpoints.organization_release_assemble import (
     OrganizationReleaseAssembleEndpoint,
 )
@@ -614,6 +616,12 @@ from sentry.seer.endpoints.organization_seer_agent_update import (
 from sentry.seer.endpoints.organization_seer_autofix_overview import (
     OrganizationSeerAutofixOverviewEndpoint,
     OrganizationSeerAutofixScmInfoEndpoint,
+)
+from sentry.seer.endpoints.organization_seer_chat_model_selection import (
+    OrganizationSeerChatModelSelectionEndpoint,
+)
+from sentry.seer.endpoints.organization_seer_chat_models import (
+    OrganizationSeerChatModelsEndpoint,
 )
 from sentry.seer.endpoints.organization_seer_chat_suggestions import (
     OrganizationSeerChatSuggestionsEndpoint,
@@ -742,6 +750,9 @@ from sentry.tempest.endpoints.tempest_credentials_details import TempestCredenti
 from sentry.tempest.endpoints.tempest_ips import TempestIpsEndpoint
 from sentry.timeseries_annotations.endpoints.organization_timeseries_annotation_endpoint import (
     OrganizationTimeseriesAnnotationEndpoint,
+)
+from sentry.timeseries_annotations.endpoints.organization_timeseries_annotation_stats_endpoint import (
+    OrganizationTimeseriesAnnotationStatsEndpoint,
 )
 from sentry.uptime.endpoints.organiation_uptime_alert_index import (
     OrganizationUptimeAlertIndexEndpoint,
@@ -2334,6 +2345,11 @@ ORGANIZATION_URLS: list[URLPattern | URLResolver] = [
         name="sentry-api-0-organization-legacy-webhooks",
     ),
     re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/deploys/$",
+        OrganizationDeploysEndpoint.as_view(),
+        name="sentry-api-0-organization-deploys",
+    ),
+    re_path(
         r"^(?P<organization_id_or_slug>[^/]+)/releases/$",
         OrganizationReleasesEndpoint.as_view(),
         name="sentry-api-0-organization-releases",
@@ -2517,6 +2533,11 @@ ORGANIZATION_URLS: list[URLPattern | URLResolver] = [
         name="sentry-api-0-organization-timeseries-annotations",
     ),
     re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/timeseries-annotations/stats/$",
+        OrganizationTimeseriesAnnotationStatsEndpoint.as_view(),
+        name="sentry-api-0-organization-timeseries-annotations-stats",
+    ),
+    re_path(
         r"^(?P<organization_id_or_slug>[^/]+)/notebooks/(?P<notebook_id>[^/]+)/$",
         OrganizationNotebookDetailsEndpoint.as_view(),
         name="sentry-api-0-organization-notebook-details",
@@ -2640,6 +2661,16 @@ ORGANIZATION_URLS: list[URLPattern | URLResolver] = [
         r"^(?P<organization_id_or_slug>[^/]+)/agents/(?P<agent>[a-z0-9_]+)/conversations/(?P<conversation_id>[^/]+)/cancel/$",
         OrganizationSeerAgentConversationCancelEndpoint.as_view(),
         name="sentry-api-0-organization-seer-agent-conversation-cancel",
+    ),
+    re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/seer/chat-model-selection/$",
+        OrganizationSeerChatModelSelectionEndpoint.as_view(),
+        name="sentry-api-0-organization-seer-chat-model-selection",
+    ),
+    re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/seer/chat-models/$",
+        OrganizationSeerChatModelsEndpoint.as_view(),
+        name="sentry-api-0-organization-seer-chat-models",
     ),
     re_path(
         r"^(?P<organization_id_or_slug>[^/]+)/seer/chat-suggestions/$",
@@ -4117,6 +4148,11 @@ urlpatterns = [
         r"^secret-scanning/github/$",
         SecretScanningGitHubEndpoint.as_view(),
         name="sentry-api-0-secret-scanning-github",
+    ),
+    re_path(
+        r"^secret-scanning/(?P<partner>[\w-]+)/$",
+        SecretScanningPartnerEndpoint.as_view(),
+        name="sentry-api-0-secret-scanning-partner",
     ),
     # Catch all
     re_path(

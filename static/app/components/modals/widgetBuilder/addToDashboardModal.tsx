@@ -2,7 +2,6 @@ import {Fragment, useCallback, useEffect, useState, type ReactNode} from 'react'
 import {css} from '@emotion/react';
 import styled from '@emotion/styled';
 import type {Location} from 'history';
-import cloneDeep from 'lodash/cloneDeep';
 
 import {Button} from '@sentry/scraps/button';
 import {Input} from '@sentry/scraps/input';
@@ -10,6 +9,7 @@ import {Container, Flex} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {Select} from '@sentry/scraps/select';
 import type {SelectValue} from '@sentry/scraps/select';
+import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {
@@ -61,7 +61,6 @@ import {
 } from 'sentry/views/dashboards/widgetBuilder/utils';
 import {convertWidgetToQueryParams} from 'sentry/views/dashboards/widgetBuilder/utils/convertWidgetToBuilderStateParams';
 import WidgetCard from 'sentry/views/dashboards/widgetCard';
-import {WidgetLegendNameEncoderDecoder} from 'sentry/views/dashboards/widgetLegendNameEncoderDecoder';
 import {WidgetLegendSelectionState} from 'sentry/views/dashboards/widgetLegendSelectionState';
 import {getDefaultWidgets} from 'sentry/views/dashboards/widgetLibrary/data';
 import type {TabularColumn} from 'sentry/views/dashboards/widgets/common/types';
@@ -99,7 +98,7 @@ function getFallbackWidgetTitle(widget: Widget): string {
     : widget.title;
 }
 
-function AddToDashboardModal({
+export function AddToDashboardModal({
   Header,
   Body,
   Footer,
@@ -406,15 +405,10 @@ function AddToDashboardModal({
     dashboard: selectedDashboard,
   });
 
-  const unselectedReleasesForCharts = {
-    [WidgetLegendNameEncoderDecoder.encodeSeriesNameForLegend('Releases', widget.id)]:
-      false,
-  };
-
   // Used to refresh sort in table widgets
   const getUpdatedWidgetQueries = () => {
     if (orderBy && widget.queries[0]?.orderby) {
-      const queries = cloneDeep(widget.queries);
+      const queries = structuredClone(widget.queries);
       queries[0]!.orderby = orderBy;
       return queries;
     }
@@ -425,7 +419,9 @@ function AddToDashboardModal({
   return (
     <Fragment>
       <Header closeButton>
-        <h4>{t('Add to Dashboard')}</h4>
+        <Heading as="h4" size="xl">
+          {t('Add to Dashboard')}
+        </Heading>
       </Header>
       <Body>
         <Container marginBottom="xl">
@@ -488,14 +484,8 @@ function AddToDashboardModal({
                 tableWidths,
                 queries: getUpdatedWidgetQueries(),
               }}
-              shouldResize
               widgetLegendState={widgetLegendState}
               onLegendSelectChanged={() => {}}
-              legendOptions={
-                widgetLegendState.widgetRequiresLegendUnselection(widget)
-                  ? {selected: unselectedReleasesForCharts}
-                  : undefined
-              }
               disableFullscreen
               onWidgetTableResizeColumn={handleWidgetTableColumnResize}
               onWidgetTableSort={handleWidgetTableSort}
@@ -543,8 +533,6 @@ function AddToDashboardModal({
     </Fragment>
   );
 }
-
-export default AddToDashboardModal;
 
 const WidgetCardWrapper = styled('div')`
   height: ${WIDGET_PREVIEW_HEIGHT};

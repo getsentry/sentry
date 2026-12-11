@@ -28,6 +28,11 @@ from sentry.utils.http import absolute_uri
 
 logger = logging.getLogger(__name__)
 
+# Revocations under references with this prefix came from a secret-scanning
+# partner. Their notices say only that the token was found in a public location,
+# and leave out the token's name and last use.
+PARTNER_REFERENCE_PREFIX = "partner:"
+
 # Rows with no recipients are retried on every run, in case an owner was added since.
 _UNNOTIFIED = (
     ExposedTokenNotificationStatus.PENDING,
@@ -40,10 +45,11 @@ TOKEN_TYPE_LABELS: dict[str, str] = {
     AuthTokenType.USER: "Personal Token",
 }
 
+# Match the settings page titles, so the email doubles as directions without its links.
 MANAGE_LABELS: dict[str, str] = {
-    AuthTokenType.ORG: "Organization tokens",
-    AuthTokenType.SERVICE_ACCOUNT: "Service accounts",
-    AuthTokenType.USER: "Personal tokens",
+    AuthTokenType.ORG: "Organization Tokens",
+    AuthTokenType.SERVICE_ACCOUNT: "Service Accounts",
+    AuthTokenType.USER: "Personal Tokens",
 }
 
 # Org paths name the org, so they work with and without customer domains.
@@ -111,22 +117,35 @@ def _send(notice: _Notice, rows: Sequence[ExposedTokenRevocation], failures: lis
     delivery itself can't be confirmed here.
     """
     try:
-        _queue(_message(notice), notice.recipients)
+        queued = _queue(_message(notice), notice.recipients)
     except Exception:
-        # Recover so the rest of the run continues: put the rows back so
-        # --resend-notices retries them, and count the failure. Owners queued
-        # before the failure get the notice again on retry, which beats missing it.
+        logger.exception("exposed_tokens.notice-queue-failure", extra={"row_id": rows[0].id})
+        queued = 0
+    if not queued:
+        # Nobody was sent the notice. Put the rows back so a later run retries
+        # them, and count the failure so the rest of the run continues.
         _mark_pending(rows)
         failures.append(rows[0].id)
-        logger.exception("exposed_tokens.notice-queue-failure", extra={"row_id": rows[0].id})
 
 
-def _queue(builder: MessageBuilder, to: Sequence[str]) -> None:
+def _queue(builder: MessageBuilder, to: Sequence[str]) -> int:
+    """
+    Queue one message per recipient and return how many were queued. Once any
+    recipient has the notice, the rows count as sent, so a retry never mails
+    the same owners twice; a recipient that failed is logged instead.
+    """
     # MessageBuilder.send_async logs and swallows errors queueing the mail task,
     # which would leave rows marked sent for a notice that never went out.
     task = send_email_control if SiloMode.get_current_mode() == SiloMode.CONTROL else send_email
+    queued = 0
     for message in builder.get_built_messages(to):
-        task.delay(message=message_to_dict(message))
+        try:
+            task.delay(message=message_to_dict(message))
+        except Exception:
+            logger.exception("exposed_tokens.notice-recipient-queue-failure")
+        else:
+            queued += 1
+    return queued
 
 
 def _mark_notified(
@@ -145,10 +164,15 @@ def _mark_pending(rows: Sequence[ExposedTokenRevocation]) -> None:
     )
 
 
+class PreviewNotQueued(Exception):
+    pass
+
+
 def send_preview_notice(reference: str, to: str) -> bool:
     """
     Send the first pending notice under `reference` to `to` only, without
-    marking anything as notified. Returns False when nothing is pending.
+    marking anything as notified. Returns False when nothing is pending, and
+    raises PreviewNotQueued when the preview couldn't be queued.
     """
     domain = _preview_domain()
     _, address = parseaddr(to)
@@ -157,7 +181,8 @@ def send_preview_notice(reference: str, to: str) -> bool:
     groups = _pending_groups(reference)
     if not groups:
         return False
-    _queue(_message(_build_notice(groups[0])), [address])
+    if not _queue(_message(_build_notice(groups[0])), [address]):
+        raise PreviewNotQueued("Couldn't queue the preview notice. See the logs for the error.")
     return True
 
 
@@ -181,8 +206,26 @@ def _pending_groups(reference: str) -> list[list[ExposedTokenRevocation]]:
     return list(groups.values())
 
 
+def unnotified_partner_references(since: datetime) -> list[str]:
+    """
+    Partner references that have revocations since `since` whose owners
+    haven't been notified yet.
+    """
+    return list(
+        ExposedTokenRevocation.objects.filter(
+            reference__startswith=PARTNER_REFERENCE_PREFIX,
+            date_added__gte=since,
+            notification_status__in=_UNNOTIFIED,
+        )
+        .order_by("reference")
+        .values_list("reference", flat=True)
+        .distinct()
+    )
+
+
 def _build_notice(rows: Sequence[ExposedTokenRevocation]) -> _Notice:
     first = rows[0]
+    found_by_partner = first.reference.startswith(PARTNER_REFERENCE_PREFIX)
     org_name = org_slug = None
     project_slugs: dict[int, str | None] = {}
     if first.organization_id is None:
@@ -200,11 +243,13 @@ def _build_notice(rows: Sequence[ExposedTokenRevocation]) -> _Notice:
                 )
             ]
             # Project lookups route through the org's mapping, so skip them once it's gone.
-            project_slugs = {
-                project_id: _project_slug(organization.id, project_id)
-                for project_id in {row.project_last_used_id for row in rows}
-                if project_id is not None
-            }
+            # Partner notices leave out where the token was last used.
+            if not found_by_partner:
+                project_slugs = {
+                    project_id: _project_slug(organization.id, project_id)
+                    for project_id in {row.project_last_used_id for row in rows}
+                    if project_id is not None
+                }
     recipients = User.objects.filter(id__in=user_ids, is_active=True).values_list(
         "email", flat=True
     )
@@ -217,13 +262,13 @@ def _build_notice(rows: Sequence[ExposedTokenRevocation]) -> _Notice:
     tokens = [
         {
             "type": TOKEN_TYPE_LABELS[row.token_type],
-            "name": row.token_name,
+            "name": None if found_by_partner else row.token_name,
             "last_characters": row.token_last_characters,
             "sha256": row.token_hash,
             "scopes": ", ".join(row.scopes),
             "created_at": row.token_date_added,
             "created_by": creators.get(row.created_by_id) if row.created_by_id else None,
-            "last_used_at": row.date_last_used,
+            "last_used_at": None if found_by_partner else row.date_last_used,
             "last_used_project": project_slugs.get(row.project_last_used_id),
             "revoked_at": row.date_added,
         }
@@ -233,6 +278,8 @@ def _build_notice(rows: Sequence[ExposedTokenRevocation]) -> _Notice:
         recipients=[email for email in recipients if email],
         context={
             "organization_name": org_name,
+            "found_in_public_location": found_by_partner,
+            "audit_log_url": absolute_uri(f"/settings/{org_slug}/audit-log/") if org_slug else None,
             "tokens": tokens,
             "manage_links": [
                 {
@@ -252,9 +299,18 @@ def _project_slug(organization_id: int, project_id: int) -> str | None:
     return project.slug if project else None
 
 
+def _subject(context: dict[str, Any]) -> str:
+    plural = "s" if len(context["tokens"]) > 1 else ""
+    if context["organization_name"]:
+        # Naming the org shows the mail is about the recipient's own account.
+        org_name = " ".join(context["organization_name"].split())
+        return f"Sentry revoked exposed auth token{plural} for {org_name}"
+    return f"Sentry revoked exposed personal auth token{plural}"
+
+
 def _message(notice: _Notice) -> MessageBuilder:
     return MessageBuilder(
-        subject=f"{settings.EMAIL_SUBJECT_PREFIX}Action Required: Exposed Sentry tokens revoked",
+        subject=f"{settings.EMAIL_SUBJECT_PREFIX}{_subject(notice.context)}",
         template="sentry/emails/exposed-tokens/body.txt",
         html_template="sentry/emails/exposed-tokens/body.html",
         type="user.exposed-tokens-revoked",

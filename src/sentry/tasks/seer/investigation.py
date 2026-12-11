@@ -5,7 +5,7 @@ from contextlib import AbstractContextManager, nullcontext
 from datetime import timedelta
 from typing import Any, Literal
 
-import orjson
+import meteorjson as orjson
 from django.db import OperationalError, router, transaction
 from django.db.models import Count, Min
 from django.utils import timezone
@@ -41,11 +41,15 @@ from sentry.investigations.services.action_kinds.connect_telemetry import (
     open_connect_requests,
     telemetry_available,
 )
-from sentry.investigations.services.actor_access import resolve_investigation_service_account
+from sentry.investigations.services.actor_access import (
+    actor_can_investigate,
+    resolve_investigation_service_account,
+)
 from sentry.investigations.services.issue_links import link_investigation_issues
 from sentry.investigations.services.orchestration import (
     FOLLOW_UP_COMMAND_TYPES,
     INTERNAL_COMMAND_TYPES,
+    breached_metric_orchestration_source,
     clear_command_dispatch_error,
     requeue_commands_behind,
     schedule_orchestration_commands,
@@ -53,20 +57,25 @@ from sentry.investigations.services.orchestration import (
 from sentry.investigations.services.orchestration_events import (
     InvestigationOrchestrationEventConflict,
     reconcile_orchestration_projection,
-    schedule_investigation_updates,
     synchronize_orchestration_projection,
 )
-from sentry.investigations.services.workflow_runtime import claim_due_nodes
+from sentry.investigations.services.workflow_client import start_workflow_run
+from sentry.investigations.services.workflow_runtime import (
+    claim_due_nodes,
+    fail_metric_workflow_launch,
+)
 from sentry.models.organization import Organization
 from sentry.notebooks.models import Notebook
 from sentry.notebooks.services.action_requests import complete_action_requests
 from sentry.notebooks.services.notebooks import NotebookValidationError
+from sentry.seer.entrypoints.operator import process_investigation_updates
 from sentry.seer.models import SeerApiError
 from sentry.seer.signed_seer_api import (
     SeerViewerContext,
     make_signed_seer_api_request,
     seer_autofix_default_connection_pool,
 )
+from sentry.seer_workflow_outputs.tasks import finish_investigation_executions
 from sentry.tasks.base import instrumented_task
 from sentry.taskworker.namespaces import seer_tasks
 from sentry.types.cell import get_local_cell
@@ -145,7 +154,15 @@ def _mark_create_dispatch_failed(
         if isinstance(errors, list):
             errors.append(detail)
         run.save(update_fields=["phase", "status", "error", "projection", "date_updated"])
-        schedule_investigation_updates(run.investigation_id, database)
+        investigation_id = run.investigation_id
+        transaction.on_commit(
+            lambda: process_investigation_updates.delay(investigation_id=investigation_id),
+            using=database,
+        )
+        transaction.on_commit(
+            lambda: finish_investigation_executions.delay(investigation_id=investigation_id),
+            using=database,
+        )
 
 
 def _fail_commands_after(
@@ -418,6 +435,72 @@ def _mark_command_dispatch_acknowledged(
 
 
 @instrumented_task(
+    name="sentry.tasks.seer.investigation.dispatch_metric_workflow",
+    namespace=seer_tasks,
+    wait_for_delivery=True,
+    retry=Retry(
+        times=ORCHESTRATION_DISPATCH_RETRIES,
+        delay=2,
+        on=(SeerApiError, RpcRemoteException, OperationalError),
+    ),
+)
+def dispatch_metric_workflow(notebook_id: int, attempt_id: str) -> None:
+    notebook = (
+        Notebook.objects.select_related("organization")
+        .filter(
+            pk=notebook_id,
+            status="active",
+            workflow_launch__attempt=attempt_id,
+            workflow_launch__status="starting",
+        )
+        .get_or_none()
+    )
+    if notebook is None or not (attempt := notebook.workflow_launch):
+        return
+    actor = notebook.creator_actor
+    try:
+        if actor is None or not actor_can_investigate(
+            organization=notebook.organization,
+            actor=actor,
+            project_ids=notebook.projects.values_list("id", flat=True),
+        ):
+            raise PermissionDenied
+        with viewer_context_scope(
+            ViewerContext(
+                organization_id=notebook.organization_id,
+                actor=Actor(type=actor.type, actor_id=actor.id),
+            )
+        ):
+            response = start_workflow_run(
+                {
+                    "workflow": "breached_metrics",
+                    "requestId": attempt["requestId"],
+                    "input": {
+                        **breached_metric_orchestration_source(notebook.source),
+                        "notebookId": str(notebook.id),
+                    },
+                },
+            )
+        if not Notebook.objects.filter(pk=notebook_id, workflow_launch=attempt).exists():
+            return  # Seer committed its binding, or a newer attempt took over.
+        if (
+            response.status_code < 400
+            or response.status_code >= 500
+            or response.status_code in (408, 429)
+        ):
+            raise SeerApiError("Waiting for Seer to confirm the start.", response.status_code)
+        detail = response.data.get("detail") if isinstance(response.data, dict) else None
+        error = str(detail or "Seer rejected the investigation.")[:1000]
+    except PermissionDenied:
+        error = ACTOR_ACCESS_DENIED_MESSAGE
+    except (SeerApiError, RpcRemoteException, OperationalError):
+        if not _is_last_dispatch_attempt():
+            raise
+        error = CREATE_DISPATCH_ERROR_MESSAGE
+    fail_metric_workflow_launch(notebook_id, attempt, error)
+
+
+@instrumented_task(
     name="sentry.tasks.seer.investigation.dispatch_investigation_orchestration_create",
     namespace=seer_tasks,
     retry=Retry(
@@ -630,6 +713,7 @@ def mark_investigation_telemetry_connected(
     provider: TelemetryProvider,
     user_id: int | None = None,
     retry: bool = True,
+    action_request_id: int | None = None,
 ) -> None:
     """Apply open connect requests when the organization connects a provider.
 
@@ -639,6 +723,8 @@ def mark_investigation_telemetry_connected(
     connect_requests = open_connect_requests(organization_id, provider).filter(
         date_added__gte=timezone.now() - AUTO_CONNECT_MAX_AGE
     )
+    if action_request_id is not None:
+        connect_requests = connect_requests.filter(id=action_request_id)
     if not connect_requests.exists():
         return
     organization = Organization.objects.get_or_none(id=organization_id)

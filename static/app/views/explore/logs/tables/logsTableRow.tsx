@@ -9,7 +9,6 @@ import {IconSubtract} from '@sentry/icons/subtract';
 import {IconTerminal} from '@sentry/icons/terminal';
 import {IconWarning} from '@sentry/icons/warning';
 import {useMutation, type UseQueryResult} from '@tanstack/react-query';
-import classNames from 'classnames';
 import omit from 'lodash/omit';
 
 import {Button, LinkButton} from '@sentry/scraps/button';
@@ -26,6 +25,7 @@ import {t} from 'sentry/locale';
 import type {PageFilters} from 'sentry/types/core';
 import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {escapeDoubleQuotes} from 'sentry/utils';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
@@ -130,7 +130,6 @@ import {
   useQueryParamsSearch,
   useQueryParamsSortBys,
 } from 'sentry/views/explore/queryParams/context';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 import {getExploreUrl} from 'sentry/views/explore/utils';
 import {TraceIcons} from 'sentry/views/performance/traceDetails/traceIcons';
 import type {TraceTree} from 'sentry/views/performance/traceDetails/traceModels/traceTree';
@@ -662,7 +661,7 @@ export const LogRowContent = memo(function LogRowContentImpl({
     <IconChevron size={buttonSize} direction={expanded ? 'down' : 'right'} />
   );
 
-  let replayTimeClasses = {};
+  let replayTimeClasses = '';
   if (
     embeddedOptions?.replay?.displayReplayTimeIndicator &&
     embeddedOptions.replay.timestampRelativeTo &&
@@ -677,12 +676,13 @@ export const LogRowContent = memo(function LogRowContentImpl({
     const hasOccurred = currentTime >= offsetMs;
     const isBeforeHover = currentHoverTime === undefined || currentHoverTime >= offsetMs;
 
-    replayTimeClasses = {
-      beforeCurrentTime: hasOccurred,
-      afterCurrentTime: !hasOccurred,
-      beforeHoverTime: currentHoverTime !== undefined && isBeforeHover,
-      afterHoverTime: currentHoverTime !== undefined && !isBeforeHover,
-    };
+    replayTimeClasses = [
+      hasOccurred ? 'beforeCurrentTime' : 'afterCurrentTime',
+      currentHoverTime !== undefined &&
+        (isBeforeHover ? 'beforeHoverTime' : 'afterHoverTime'),
+    ]
+      .filter(Boolean)
+      .join(' ');
   }
 
   return (
@@ -695,7 +695,9 @@ export const LogRowContent = memo(function LogRowContentImpl({
         error={isErrorRow}
         pinned={isPinned}
         {...omit(rowInteractProps, 'className')}
-        className={classNames(rowInteractProps.className, replayTimeClasses)}
+        className={[rowInteractProps.className, replayTimeClasses]
+          .filter(Boolean)
+          .join(' ')}
         onMouseEnter={e => {
           setShouldRenderHoverElements(true);
           rowInteractProps.onMouseEnter?.(e);

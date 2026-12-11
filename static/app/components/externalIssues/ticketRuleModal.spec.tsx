@@ -16,7 +16,6 @@ import type {IssueAlertRuleAction} from 'sentry/types/alerts';
 
 import {TicketRuleModal} from './ticketRuleModal';
 
-jest.unmock('sentry/utils/recreateRoute');
 const defaultIssueConfig = [
   {
     name: 'project',

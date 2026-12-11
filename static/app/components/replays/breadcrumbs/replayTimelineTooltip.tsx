@@ -1,5 +1,6 @@
 import {useEffect, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
+import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 
 import {Overlay} from '@sentry/scraps/overlay';
@@ -16,6 +17,7 @@ import {useCurrentHoverTime} from 'sentry/utils/replays/playback/providers/useCu
 type Props = {container: HTMLElement};
 
 export function TimelineTooltip({container}: Props) {
+  const theme = useTheme();
   const replay = useReplayReader();
   const [prefs] = useReplayPrefs();
   const timestampType = prefs.timestampType;
@@ -60,7 +62,7 @@ export function TimelineTooltip({container}: Props) {
         transform: 'translateX(10px)',
       }}
     >
-      <Text size="sm" tabular style={{fontWeight: 'normal'}}>
+      <Text size="sm" tabular style={{fontWeight: theme.font.weight.sans.regular}}>
         {timestampType === 'absolute'
           ? formatChartDateTime(startTimestamp + (lastHoverTime ?? 0), 'replayTime')
           : formatDuration({

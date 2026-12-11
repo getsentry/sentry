@@ -73,6 +73,7 @@ from sentry.testutils.outbox import outbox_runner
 from sentry.testutils.silo import assume_test_silo_mode
 from sentry.testutils.skips import requires_snuba
 from sentry.types.activity import ActivityType
+from sentry.utils.cache import cache
 from sentry.viewer_context import Actor, ActorType, ViewerContext, encode_viewer_context
 
 # Note: Detailed tests for the implementation of functions in seer/autofix.py
@@ -147,7 +148,7 @@ class GroupAutofixEndpointTest(APITestCase, SnubaTestCase):
             seer_run_state_id=state_id,
             last_triggered_at=timezone.now() - timedelta(minutes=minutes_ago),
         )
-        self.create_seer_agent_run(run=run, source=source, group=group)
+        self.create_seer_agent_run(run=run, source=source, group=group, project=group.project)
 
     def _state(self, run_id: int, *, single_run: bool) -> SeerRunState:
         return SeerRunState(
@@ -737,6 +738,101 @@ class GroupAutofixEndpointTest(APITestCase, SnubaTestCase):
         assert response.data["run_id"] == 123
         mock_trigger_explorer.assert_called_once()
 
+    @patch("sentry.seer.endpoints.group_ai_autofix.get_autofix_agent_state")
+    @patch("sentry.seer.endpoints.group_ai_autofix.trigger_autofix_agent")
+    def test_post_new_run_returns_409_while_latest_run_processing(
+        self, mock_trigger_explorer: MagicMock, mock_agent_state: MagicMock
+    ) -> None:
+        group = self.create_group()
+        mock_agent_state.return_value = SeerRunState(
+            run_id=123, blocks=[], status="processing", updated_at="2024-01-01T00:00:00Z"
+        )
+
+        self.login_as(user=self.user)
+        response = self.client.post(
+            self._get_url(group.id), data={"step": "root_cause"}, format="json"
+        )
+
+        assert response.status_code == 409, response.data
+        assert response.data["code"] == "run_in_flight"
+        assert response.data["run_id"] == 123
+        assert cache.get(f"autofix:new-run:{group.id}") is None
+        mock_trigger_explorer.assert_not_called()
+
+    @patch("sentry.seer.endpoints.group_ai_autofix.get_autofix_agent_state")
+    @patch("sentry.seer.endpoints.group_ai_autofix.trigger_autofix_agent")
+    def test_post_new_run_starts_when_latest_run_finished(
+        self, mock_trigger_explorer: MagicMock, mock_agent_state: MagicMock
+    ) -> None:
+        group = self.create_group()
+        mock_trigger_explorer.return_value = self.create_seer_run(
+            organization=self.organization, seer_run_state_id=124
+        )
+        mock_agent_state.return_value = self._state(123, single_run=False)
+
+        self.login_as(user=self.user)
+        response = self.client.post(
+            self._get_url(group.id), data={"step": "root_cause"}, format="json"
+        )
+
+        assert response.status_code == 202, response.data
+        mock_trigger_explorer.assert_called_once()
+
+    @patch("sentry.seer.endpoints.group_ai_autofix.get_autofix_agent_state")
+    @patch("sentry.seer.endpoints.group_ai_autofix.trigger_autofix_agent")
+    def test_post_new_run_starts_when_latest_state_lookup_fails(
+        self, mock_trigger_explorer: MagicMock, mock_agent_state: MagicMock
+    ) -> None:
+        group = self.create_group()
+        mock_trigger_explorer.return_value = self.create_seer_run(
+            organization=self.organization, seer_run_state_id=124
+        )
+        mock_agent_state.side_effect = SeerPermissionError("boom")
+
+        self.login_as(user=self.user)
+        response = self.client.post(
+            self._get_url(group.id), data={"step": "root_cause"}, format="json"
+        )
+
+        assert response.status_code == 202, response.data
+        mock_trigger_explorer.assert_called_once()
+
+    @patch("sentry.seer.endpoints.group_ai_autofix.get_autofix_agent_state", return_value=None)
+    @patch("sentry.seer.endpoints.group_ai_autofix.trigger_autofix_agent")
+    def test_post_new_run_returns_409_when_another_start_is_claimed(
+        self, mock_trigger_explorer: MagicMock, mock_agent_state: MagicMock
+    ) -> None:
+        group = self.create_group()
+        cache.set(f"autofix:new-run:{group.id}", True, 10)
+
+        self.login_as(user=self.user)
+        response = self.client.post(
+            self._get_url(group.id), data={"step": "root_cause"}, format="json"
+        )
+
+        assert response.status_code == 409, response.data
+        assert response.data["code"] == "run_in_flight"
+        assert response.data["run_id"] is None
+        assert response.data["sentry_run_id"] is None
+        mock_agent_state.assert_not_called()
+        mock_trigger_explorer.assert_not_called()
+
+    @patch("sentry.seer.endpoints.group_ai_autofix.get_autofix_agent_state", return_value=None)
+    @patch("sentry.seer.endpoints.group_ai_autofix.trigger_autofix_agent")
+    def test_post_new_run_releases_claim_when_start_fails(
+        self, mock_trigger_explorer: MagicMock, mock_agent_state: MagicMock
+    ) -> None:
+        group = self.create_group()
+        mock_trigger_explorer.side_effect = NoSeerQuotaException()
+
+        self.login_as(user=self.user)
+        response = self.client.post(
+            self._get_url(group.id), data={"step": "root_cause"}, format="json"
+        )
+
+        assert response.status_code == 402, response.data
+        assert cache.get(f"autofix:new-run:{group.id}") is None
+
     def _mint_agent_token(self) -> str:
         self.login_as(user=self.user)
         response = self.client.post(
@@ -921,8 +1017,11 @@ class GroupAutofixEndpointTest(APITestCase, SnubaTestCase):
         assert response.status_code == 202, response.data
         mock_trigger_explorer.assert_called_once()
 
+    @patch("sentry.seer.endpoints.group_ai_autofix.get_autofix_agent_state", return_value=None)
     @patch("sentry.seer.endpoints.group_ai_autofix.trigger_autofix_agent")
-    def test_post_kickoff_reports_single_run(self, mock_trigger_explorer: MagicMock) -> None:
+    def test_post_kickoff_reports_single_run(
+        self, mock_trigger_explorer: MagicMock, mock_agent_state: MagicMock
+    ) -> None:
         group = self.create_group()
         run = self.create_seer_run(organization=self.organization, seer_run_state_id=123)
         self.create_seer_agent_run(run=run, source=SINGLE_RUN_FEATURE_ID, group=group)
@@ -934,8 +1033,11 @@ class GroupAutofixEndpointTest(APITestCase, SnubaTestCase):
         assert response.status_code == 202, response.data
         assert response.data["feature_id"] == SINGLE_RUN_FEATURE_ID
 
+    @patch("sentry.seer.endpoints.group_ai_autofix.get_autofix_agent_state", return_value=None)
     @patch("sentry.seer.endpoints.group_ai_autofix.trigger_autofix_agent")
-    def test_post_kickoff_reports_step_run(self, mock_trigger_explorer: MagicMock) -> None:
+    def test_post_kickoff_reports_step_run(
+        self, mock_trigger_explorer: MagicMock, mock_agent_state: MagicMock
+    ) -> None:
         group = self.create_group()
         run = self.create_seer_run(organization=self.organization, seer_run_state_id=123)
         self.create_seer_agent_run(run=run, source="autofix", group=group)
@@ -1958,7 +2060,7 @@ class GroupAutofixEndpointTest(APITestCase, SnubaTestCase):
 
                 assert response.status_code == 402, response.data
                 assert response.data == {
-                    "detail": "Your organization does not have enough credits to continue your Autofix run.",
+                    "detail": "Your organization does not have enough credit to continue your Autofix run.",
                     "code": "seer_out_of_credits",
                     "denialReason": expected,
                 }
@@ -2111,6 +2213,22 @@ class GroupAutofixEndpointTest(APITestCase, SnubaTestCase):
         assert response.status_code == 404, response.data
         mock_trigger_explorer.assert_called_once()
 
+    @patch("sentry.seer.agent.client.SeerAgentClient.get_run")
+    def test_post_step_on_single_run_says_why_it_cannot_run(self, mock_get_run: MagicMock) -> None:
+        group = self.create_group()
+        self._create_run(group, state_id=2, source=SINGLE_RUN_FEATURE_ID, minutes_ago=1)
+        mock_get_run.return_value = self._state(2, single_run=True)
+
+        self.login_as(user=self.user)
+        response = self.client.post(
+            self._get_url(group.id),
+            data={"step": "solution", "run_id": 2},
+            format="json",
+        )
+
+        assert response.status_code == 409, response.data
+        assert response.data["detail"]
+
     @patch("sentry.seer.endpoints.group_ai_autofix.trigger_autofix_agent")
     def test_post_returns_402_when_no_seer_quota(self, mock_trigger_explorer: MagicMock) -> None:
         """POST returns 402 Payment Required when quota check fails."""
@@ -2147,7 +2265,7 @@ class GroupAutofixEndpointTest(APITestCase, SnubaTestCase):
 
         assert response.status_code == 402, response.data
         assert response.data == {
-            "detail": "Your organization does not have enough credits to start an Autofix run.",
+            "detail": "Your organization does not have enough credit to start an Autofix run.",
             "code": "seer_out_of_credits",
             "denialReason": "not_enough_credits",
         }
@@ -2177,7 +2295,7 @@ class GroupAutofixEndpointTest(APITestCase, SnubaTestCase):
 
         assert response.status_code == 402, response.data
         assert response.data == {
-            "detail": "Your organization does not have enough credits to continue your Autofix run.",
+            "detail": "Your organization does not have enough credit to continue your Autofix run.",
             "code": "seer_out_of_credits",
             "denialReason": None,
         }
@@ -2426,7 +2544,7 @@ class GroupAutofixEndpointTest(APITestCase, SnubaTestCase):
 
                 assert response.status_code == 402, response.data
                 assert response.data == {
-                    "detail": "Your organization does not have enough credits to continue your Autofix run.",
+                    "detail": "Your organization does not have enough credit to continue your Autofix run.",
                     "code": "seer_out_of_credits",
                     "denialReason": expected,
                 }

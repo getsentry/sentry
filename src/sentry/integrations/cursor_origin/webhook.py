@@ -7,7 +7,7 @@ import time
 from enum import Enum
 from typing import Any
 
-import orjson
+import meteorjson as orjson
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from django.conf import settings

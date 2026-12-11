@@ -19,7 +19,7 @@ import {
   WidgetType,
 } from 'sentry/views/dashboards/types';
 
-import AddToDashboardModal from './addToDashboardModal';
+import {AddToDashboardModal} from './addToDashboardModal';
 
 const stubEl = (props: {children?: React.ReactNode}) => <div>{props.children}</div>;
 

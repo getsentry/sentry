@@ -215,7 +215,7 @@ describe('desktop navigation', () => {
       );
     });
     assertActiveSecondaryNavLink(
-      within(secondaryNav).getByRole('link', {name: 'Account Details'})
+      within(secondaryNav).getByRole('link', {name: 'General'})
     );
 
     await userEvent.click(within(secondaryNav).getByRole('link', {name: 'Security'}));
@@ -233,13 +233,12 @@ describe('desktop navigation', () => {
     );
   });
 
-  it('collapses a settings v3 section', async () => {
+  it('collapses a settings section', async () => {
     render(
       <PrimaryNavigationContextProvider>
         <Navigation />
       </PrimaryNavigationContextProvider>,
       navigationContext({
-        organization: {features: [...ALL_AVAILABLE_FEATURES, 'settings-v3']},
         initialRouterConfig: {
           location: {pathname: '/settings/org-slug/projects/project-slug/'},
           route: '/settings/:orgId/projects/:projectId/',
@@ -260,9 +259,7 @@ describe('desktop navigation', () => {
     );
   });
 
-  describe('settings v3', () => {
-    const settingsV3 = {features: [...ALL_AVAILABLE_FEATURES, 'settings-v3']};
-
+  describe('settings', () => {
     beforeEach(() => {
       ProjectsStore.loadInitialData([
         ProjectFixture(),
@@ -284,7 +281,7 @@ describe('desktop navigation', () => {
         <PrimaryNavigationContextProvider>
           <Navigation />
         </PrimaryNavigationContextProvider>,
-        navigationContext({organization: settingsV3})
+        navigationContext()
       );
       expect(await screen.findByText('Access Settings here')).toBeInTheDocument();
       await userEvent.click(screen.getByRole('button', {name: 'Next'}));
@@ -316,7 +313,7 @@ describe('desktop navigation', () => {
         <PrimaryNavigationContextProvider>
           <Navigation />
         </PrimaryNavigationContextProvider>,
-        navigationContext({organization: settingsV3})
+        navigationContext()
       );
       await userEvent.click(await screen.findByRole('button', {name: 'Next'}));
       expect(
@@ -338,7 +335,7 @@ describe('desktop navigation', () => {
         <PrimaryNavigationContextProvider>
           <Navigation />
         </PrimaryNavigationContextProvider>,
-        navigationContext({organization: settingsV3})
+        navigationContext()
       );
       expect(await screen.findByText('Access Settings here')).toBeInTheDocument();
       await userEvent.tab({shift: true});
@@ -368,7 +365,7 @@ describe('desktop navigation', () => {
         <PrimaryNavigationContextProvider>
           <Navigation />
         </PrimaryNavigationContextProvider>,
-        navigationContext({organization: settingsV3})
+        navigationContext()
       );
       await userEvent.click(await screen.findByRole('button', {name: 'Next'}));
       expect(
@@ -392,7 +389,6 @@ describe('desktop navigation', () => {
           <Navigation />
         </PrimaryNavigationContextProvider>,
         navigationContext({
-          organization: settingsV3,
           initialRouterConfig: {location: {pathname: '/settings/org-slug/'}},
         })
       );
@@ -418,7 +414,6 @@ describe('desktop navigation', () => {
           <Navigation />
         </PrimaryNavigationContextProvider>,
         navigationContext({
-          organization: settingsV3,
           initialRouterConfig: {location: {pathname: '/settings/org-slug/'}},
         })
       );
@@ -460,7 +455,6 @@ describe('desktop navigation', () => {
             <Navigation />
           </PrimaryNavigationContextProvider>,
           navigationContext({
-            organization: settingsV3,
             initialRouterConfig: {
               location: {pathname: '/settings/org-slug/members/123/'},
               route: '/settings/:orgId/*',
@@ -483,7 +477,7 @@ describe('desktop navigation', () => {
         // Customer domain URLs have no org slug, so `members` here is the section
         // even though it is also the current organization's slug.
         const membersOrganization = OrganizationFixture({
-          ...settingsV3,
+          features: ALL_AVAILABLE_FEATURES,
           slug: 'members',
           name: 'Members Org',
         });
@@ -533,7 +527,6 @@ describe('desktop navigation', () => {
             <Navigation />
           </PrimaryNavigationContextProvider>,
           navigationContext({
-            organization: settingsV3,
             initialRouterConfig: {location: {pathname: '/settings/org-slug/'}},
           })
         );
@@ -556,7 +549,6 @@ describe('desktop navigation', () => {
           <Navigation />
         </PrimaryNavigationContextProvider>,
         navigationContext({
-          organization: settingsV3,
           initialRouterConfig: {location: {pathname: '/settings/org-slug/'}},
         })
       );
@@ -576,7 +568,6 @@ describe('desktop navigation', () => {
           <Navigation />
         </PrimaryNavigationContextProvider>,
         navigationContext({
-          organization: settingsV3,
           initialRouterConfig: {location: {pathname: '/settings/org-slug/'}},
         })
       );
@@ -609,7 +600,6 @@ describe('desktop navigation', () => {
             <Navigation />
           </PrimaryNavigationContextProvider>,
           navigationContext({
-            organization: settingsV3,
             initialRouterConfig: {
               location: {pathname},
               route: `${pathname}:projectId?/*`,
@@ -649,7 +639,6 @@ describe('desktop navigation', () => {
           <Navigation />
         </PrimaryNavigationContextProvider>,
         navigationContext({
-          organization: settingsV3,
           initialRouterConfig: {
             location: {pathname: '/settings/org-slug/projects/project-slug/'},
             route: '/settings/org-slug/projects/:projectId?/*',
@@ -673,7 +662,6 @@ describe('desktop navigation', () => {
           <Navigation />
         </PrimaryNavigationContextProvider>,
         navigationContext({
-          organization: settingsV3,
           initialRouterConfig: {
             location: {pathname: '/settings/org-slug/projects/project-slug/'},
             routes: ['/settings/:orgId/', '/settings/:orgId/projects/:projectId/'],
@@ -714,7 +702,6 @@ describe('desktop navigation', () => {
           <Navigation />
         </PrimaryNavigationContextProvider>,
         navigationContext({
-          organization: settingsV3,
           initialRouterConfig: {location: {pathname: '/settings/org-slug/'}},
         })
       );
@@ -733,7 +720,6 @@ describe('desktop navigation', () => {
           <Navigation />
         </PrimaryNavigationContextProvider>,
         navigationContext({
-          organization: settingsV3,
           initialRouterConfig: {
             location: {pathname: '/settings/org-slug/projects/second-project/'},
             routes: [
@@ -772,7 +758,6 @@ describe('desktop navigation', () => {
           <Navigation />
         </PrimaryNavigationContextProvider>,
         navigationContext({
-          organization: settingsV3,
           initialRouterConfig: {location: {pathname: '/settings/org-slug/'}},
         })
       );
@@ -803,7 +788,6 @@ describe('desktop navigation', () => {
           <Navigation />
         </PrimaryNavigationContextProvider>,
         navigationContext({
-          organization: settingsV3,
           initialRouterConfig: {location: {pathname: '/settings/org-slug/'}},
         })
       );
@@ -823,7 +807,6 @@ describe('desktop navigation', () => {
           <Navigation />
         </PrimaryNavigationContextProvider>,
         navigationContext({
-          organization: settingsV3,
           initialRouterConfig: {location: {pathname: '/settings/org-slug/'}},
         })
       );
@@ -840,7 +823,6 @@ describe('desktop navigation', () => {
           <Navigation />
         </PrimaryNavigationContextProvider>,
         navigationContext({
-          organization: settingsV3,
           initialRouterConfig: {
             location: {pathname: '/settings/org-slug/projects/project-slug/keys/123/'},
             route: '/settings/:orgId/projects/:projectId/',
@@ -874,7 +856,7 @@ describe('desktop navigation', () => {
         <PrimaryNavigationContextProvider>
           <Navigation />
         </PrimaryNavigationContextProvider>,
-        navigationContext({organization: settingsV3})
+        navigationContext()
       );
 
       await userEvent.click(screen.getByRole('link', {name: 'Explore'}));
@@ -900,7 +882,6 @@ describe('desktop navigation', () => {
           <Navigation />
         </PrimaryNavigationContextProvider>,
         navigationContext({
-          organization: settingsV3,
           initialRouterConfig: {location: {pathname: '/settings/org-slug/'}},
         })
       );
@@ -914,10 +895,7 @@ describe('desktop navigation', () => {
         <PrimaryNavigationContextProvider>
           <Navigation />
         </PrimaryNavigationContextProvider>,
-        navigationContext({
-          organization: settingsV3,
-          initialRouterConfig: {location: {pathname: '/manage/'}},
-        })
+        navigationContext({initialRouterConfig: {location: {pathname: '/manage/'}}})
       );
 
       expect(
@@ -973,19 +951,17 @@ describe('desktop navigation', () => {
       const primaryNav = screen.getByRole('navigation', {name: 'Primary Navigation'});
       const links = within(primaryNav).getAllByRole('link');
 
-      expect(links).toHaveLength(6);
+      expect(links).toHaveLength(5);
       expect(links[0]).toHaveAccessibleName('Issues');
       expect(links[1]).toHaveAccessibleName('Explore');
       expect(links[2]).toHaveAccessibleName('Dashboards');
       expect(links[3]).toHaveAccessibleName('Insights');
       expect(links[4]).toHaveAccessibleName('Monitors');
-      expect(links[5]).toHaveAccessibleName('Settings');
 
       expect(links[0]).toHaveAttribute('href', '/organizations/org-slug/issues/');
       expect(links[2]).toHaveAttribute('href', '/organizations/org-slug/dashboards/');
       expect(links[3]).toHaveAttribute('href', '/organizations/org-slug/insights/');
       expect(links[4]).toHaveAttribute('href', '/organizations/org-slug/monitors/');
-      expect(links[5]).toHaveAttribute('href', '/settings/org-slug/');
     });
 
     it('hides Insights nav item when insights-to-dashboards-ui-rollout is enabled', () => {
@@ -1159,10 +1135,10 @@ describe('desktop navigation', () => {
           [`${ORG}/monitors/crons/`, 'Monitors', 'Cron'],
           [`${ORG}/monitors/alerts/`, 'Monitors', 'Alerts'],
           // Settings
-          ['/settings/org-slug/', 'Settings', 'General Settings'],
+          ['/settings/org-slug/', 'Org', 'General'],
           [
             '/settings/org-slug/projects/project-slug/teams/',
-            'Settings',
+            'Project',
             'Project Teams',
             '/settings/:orgId/projects/:projectId/teams/',
           ],
@@ -1250,11 +1226,11 @@ describe('desktop navigation', () => {
           ['/monitors/', 'Monitors', 'All Monitors'],
           ['/monitors/my-monitors/', 'Monitors', 'My Monitors'],
           // Settings
-          ['/settings/organization/', 'Settings', 'General Settings'],
+          ['/settings/organization/', 'Org', 'General'],
           [
             '/settings/projects/project-slug/',
-            'Settings',
-            'General Settings',
+            'Project',
+            'General',
             '/settings/projects/:projectId/',
           ],
         ];
@@ -1509,37 +1485,6 @@ describe('desktop navigation', () => {
           await within(secondaryNav).findByRole('link', {name: /Starred View 1/})
         ).toBeInTheDocument();
       });
-
-      it('shows organization and account settings links on settings routes', () => {
-        render(
-          <PrimaryNavigationContextProvider>
-            <Navigation />
-          </PrimaryNavigationContextProvider>,
-          navigationContext({
-            initialRouterConfig: {location: {pathname: '/settings/organization/'}},
-          })
-        );
-
-        const secondaryNav = screen.getByRole('navigation', {
-          name: 'Secondary Navigation',
-        });
-
-        expect(
-          within(secondaryNav).getByRole('link', {name: 'General Settings'})
-        ).toBeInTheDocument();
-        expect(
-          within(secondaryNav).getByRole('link', {name: 'Teams'})
-        ).toBeInTheDocument();
-        expect(
-          within(secondaryNav).getByRole('link', {name: 'Members'})
-        ).toBeInTheDocument();
-        expect(
-          within(secondaryNav).getByRole('link', {name: 'Account Details'})
-        ).toBeInTheDocument();
-        expect(
-          within(secondaryNav).getByRole('link', {name: 'Security'})
-        ).toBeInTheDocument();
-      });
     });
 
     describe('secondary sidebar', () => {
@@ -1764,9 +1709,7 @@ describe('desktop navigation', () => {
             <PrimaryNavigationContextProvider>
               <Navigation />
             </PrimaryNavigationContextProvider>,
-            navigationContext({
-              organization: {features: [...ALL_AVAILABLE_FEATURES, 'settings-v3']},
-            })
+            navigationContext()
           );
 
           await screen.findByTestId('collapsed-secondary-sidebar');
