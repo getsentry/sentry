@@ -298,6 +298,7 @@ describe('MonitorForm', () => {
 
     render(<MonitorForm monitor={monitor} onSubmitSuccess={jest.fn()} />, {organization});
 
+    await userEvent.type(screen.getByRole('textbox', {name: 'Name'}), ' edited');
     await userEvent.click(screen.getByRole('button', {name: 'Save Changes'}));
 
     expect(await screen.findByText('Schedule is invalid')).toBeInTheDocument();
@@ -318,6 +319,7 @@ describe('MonitorForm', () => {
 
     render(<MonitorForm monitor={monitor} onSubmitSuccess={jest.fn()} />, {organization});
 
+    await userEvent.type(screen.getByRole('textbox', {name: 'Name'}), ' edited');
     await userEvent.click(screen.getByRole('button', {name: 'Save Changes'}));
 
     await waitFor(() => {
@@ -336,6 +338,7 @@ describe('MonitorForm', () => {
 
     render(<MonitorForm monitor={monitor} onSubmitSuccess={jest.fn()} />, {organization});
 
+    await userEvent.type(screen.getByRole('textbox', {name: 'Name'}), ' edited');
     await userEvent.click(screen.getByRole('button', {name: 'Save Changes'}));
 
     await waitFor(() => {
@@ -379,6 +382,26 @@ describe('MonitorForm', () => {
         })
       );
     });
+  });
+
+  it('skips the request when nothing changed', async () => {
+    const onSubmitSuccess = jest.fn();
+    const updateMonitor = MockApiClient.addMockResponse({
+      url: monitorEndpoint,
+      method: 'PUT',
+      body: monitor,
+    });
+
+    render(<MonitorForm monitor={monitor} onSubmitSuccess={onSubmitSuccess} />, {
+      organization,
+    });
+
+    const saveButton = screen.getByRole('button', {name: 'Save Changes'});
+    expect(saveButton).toBeEnabled();
+    await userEvent.click(saveButton);
+
+    await waitFor(() => expect(onSubmitSuccess).toHaveBeenCalledWith(monitor));
+    expect(updateMonitor).not.toHaveBeenCalled();
   });
 
   it('filters non-ASCII characters from crontab schedule', async () => {

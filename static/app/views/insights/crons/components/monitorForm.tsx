@@ -1,5 +1,6 @@
 import styled from '@emotion/styled';
 import {useMutation} from '@tanstack/react-query';
+import isEqual from 'lodash/isEqual';
 import {z} from 'zod';
 
 import {Alert, AlertLink} from '@sentry/scraps/alert';
@@ -258,8 +259,16 @@ export function MonitorForm({monitor, onSubmitSuccess}: Props) {
     ...defaultFormOptions,
     defaultValues: getDefaultValues(monitor),
     validators: {onDynamic: schema},
-    onSubmit: ({value}) =>
-      mutation.mutateAsync(formValuesToPayload(value)).catch(() => {}),
+    onSubmit: ({value}) => {
+      const payload = formValuesToPayload(value);
+      // Saving sends the whole config, which marks the monitor as no longer
+      // managed in code, so skip the request when nothing changed
+      if (isEqual(payload, formValuesToPayload(getDefaultValues(monitor)))) {
+        onSubmitSuccess(monitor);
+        return;
+      }
+      return mutation.mutateAsync(payload).catch(() => {});
+    },
   });
 
   // Keep the selected owner loaded, so a member found by search still shows
