@@ -179,3 +179,33 @@ class NotificationsRenderTest(NotificationsCliTestCase):
 
         assert rv.exit_code == 2
         assert "Invalid value for '{email|slack|discord|msteams}'" in rv.output
+
+
+@no_silo_test
+class NotificationsListTest(NotificationsCliTestCase):
+    def test_list_registry_json(self) -> None:
+        rv = self.invoke("list", "registry", "--json")
+
+        assert rv.exit_code == 0, rv.output
+        payload = json.loads(rv.output)
+        assert {"key": "slack", "class": "SlackNotificationProvider"} in payload["providers"]
+        assert {
+            "source": "deploy-release",
+            "category": "deploy",
+            "class": "DeployReleaseTemplate",
+        } in payload["templates"]
+
+    def test_list_integrations_json(self) -> None:
+        integration = self.create_integration(
+            organization=self.organization, provider="discord", name="Debug Server", external_id="1"
+        )
+        self.create_integration(
+            organization=self.create_organization(), provider="slack", name="Other", external_id="2"
+        )
+
+        rv = self.invoke("list", "integrations", "-o", self.organization.slug, "--json")
+
+        assert rv.exit_code == 0, rv.output
+        assert json.loads(rv.output) == [
+            {"id": integration.id, "provider": "discord", "name": "Debug Server"}
+        ]
