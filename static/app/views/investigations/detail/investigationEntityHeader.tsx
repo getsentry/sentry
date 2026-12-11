@@ -74,7 +74,7 @@ export function InvestigationEntityHeader({
 }: InvestigationEntityHeaderProps) {
   const organization = useOrganization();
   const workflow = investigation.workflowReport;
-  const runTime = useRunElapsedSeconds({report: workflow, orchestration});
+  const runSeconds = useRunElapsedSeconds({report: workflow, orchestration});
   const viewers = useInvestigationViewers(investigation.id);
   const source = getInvestigationSource(investigation);
   const participants = workflow?.participants ?? [];
@@ -136,9 +136,7 @@ export function InvestigationEntityHeader({
             ? {
                 label: t('Run time'),
                 value:
-                  runTime.seconds === null
-                    ? null
-                    : formatElapsedDuration(runTime.seconds * 1000),
+                  runSeconds === null ? null : formatElapsedDuration(runSeconds * 1000),
                 isLoading: !workflow && !orchestration,
               }
             : null,
