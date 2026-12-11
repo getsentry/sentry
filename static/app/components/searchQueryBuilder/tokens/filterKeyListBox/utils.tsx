@@ -6,15 +6,7 @@ import type {
   FieldDefinitionGetter,
   FilterKeySection,
 } from 'sentry/components/searchQueryBuilder/types';
-import {
-  WildcardOperators,
-  type Token,
-  type TokenResult,
-} from 'sentry/components/searchSyntax/parser';
-import {
-  getKeyLabel as getFilterKeyLabel,
-  getKeyName,
-} from 'sentry/components/searchSyntax/utils';
+import {WildcardOperators} from 'sentry/components/searchSyntax/parser';
 import {t} from 'sentry/locale';
 import type {RecentSearch, Tag, TagCollection} from 'sentry/types/group';
 import {defined} from 'sentry/utils/defined';
@@ -46,15 +38,10 @@ export const RECENT_SEARCH_CATEGORY = {
 };
 export const LOGIC_CATEGORY = {value: LOGIC_CATEGORY_VALUE, label: t('Logic')};
 
-const RECENT_FILTER_KEY_PREFIX = '__recent_filter_key__';
 const RECENT_QUERY_KEY_PREFIX = '__recent_search__';
 
 function trimQuotes(value: any) {
   return value.replace(/^"+|"+$/g, '');
-}
-
-export function createRecentFilterOptionKey(filter: string) {
-  return getEscapedKey(`${RECENT_FILTER_KEY_PREFIX}${filter}`);
 }
 
 function createRecentQueryOptionKey(filter: string) {
@@ -223,17 +210,6 @@ export function createRawSearchFuzzyFilterItem(
     showDetailsInOverlay: true,
     details: null,
     type: 'raw-search-filter-is-value',
-  };
-}
-
-export function createRecentFilterItem({filter}: {filter: TokenResult<Token.FILTER>}) {
-  const key = getKeyName(filter.key);
-  return {
-    key: createRecentFilterOptionKey(key),
-    value: key,
-    textValue: key,
-    type: 'recent-filter' as const,
-    label: getFilterKeyLabel(filter.key),
   };
 }
 
