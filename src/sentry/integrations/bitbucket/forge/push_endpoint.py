@@ -1,9 +1,8 @@
 from __future__ import annotations
 
 import logging
-from typing import Any
 
-from pydantic import BaseModel, StrictStr, ValidationError
+from pydantic import BaseModel, ConstrainedStr, StrictStr, ValidationError
 from rest_framework.request import Request
 from rest_framework.response import Response
 
@@ -12,6 +11,7 @@ from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import Endpoint, cell_silo_endpoint
 from sentry.constants import ObjectStatus
 from sentry.integrations.bitbucket.forge.invocation import braced_uuid, forge_installation_id
+from sentry.integrations.bitbucket.tasks import MAX_PUSH_COMMITS, store_forge_push_commits
 from sentry.integrations.services.integration import integration_service
 from sentry.integrations.types import IntegrationProviderSlug
 from sentry.models.repository import Repository
@@ -27,11 +27,30 @@ class _ForgeEntity(BaseModel):
     uuid: StrictStr
 
 
+class _CommitHash(ConstrainedStr):
+    # Hashes go into API paths, so only full hex hashes are accepted.
+    strict = True
+    regex = r"^[0-9a-f]{40}$"
+
+
+class _ForgeCommit(BaseModel):
+    hash: _CommitHash
+
+
+class _ForgePush(BaseModel):
+    # A tag push has no commits, and a deleted branch no `after`.
+    before: _CommitHash | None = None
+    after: _CommitHash | None = None
+    # Newest first.
+    commits: list[_ForgeCommit] = []
+    truncated: bool = False
+
+
 class _ForgePushEvent(BaseModel):
     # https://developer.atlassian.com/platform/forge/events-reference/bitbucket/
     workspace: _ForgeEntity
     repository: _ForgeEntity
-    push: dict[str, Any]
+    push: _ForgePush
 
 
 def _record(outcome: str) -> None:
@@ -72,12 +91,18 @@ class BitbucketForgePushEndpoint(Endpoint):
 
         try:
             event = _ForgePushEvent.parse_obj(request.data)
-        except ValidationError:
+        except ValidationError as e:
+            # Field paths only: the values are customer data.
+            logger.info(
+                "bitbucket.forge.push.invalid_payload",
+                extra={"fields": [".".join(map(str, error["loc"])) for error in e.errors()]},
+            )
             _record("invalid_payload")
             return self.respond(status=202)
         workspace_uuid = braced_uuid(event.workspace.uuid)
         repository_uuid = braced_uuid(event.repository.uuid)
         if workspace_uuid is None or repository_uuid is None:
+            logger.info("bitbucket.forge.push.invalid_payload", extra={"fields": ["uuid"]})
             _record("invalid_payload")
             return self.respond(status=202)
 
@@ -103,14 +128,22 @@ class BitbucketForgePushEndpoint(Endpoint):
             _record("unlinked_repository")
             return self.respond(status=202)
 
-        # Commits aren't stored yet: Forge push payloads lack the author name and email,
-        # and can be truncated, so they first need filling in from the commits API.
-        _record("received")
-        logger.info(
-            "bitbucket.forge.push.received",
-            extra={
-                "integration_id": integration.id,
-                "repository_ids": [repository.id for repository in repositories],
-            },
+        push = event.push
+        if push.after is None or not push.commits:
+            _record("no_commits")
+            return self.respond(status=202)
+
+        # Forge payloads lack the authors' names and emails, so the task reads the
+        # commits from the API.
+        store_forge_push_commits.delay(
+            integration_id=integration.id,
+            repository_ids=[repository.id for repository in repositories],
+            workspace_uuid=workspace_uuid,
+            repository_uuid=repository_uuid,
+            after=push.after,
+            before=push.before,
+            commit_hashes=[commit.hash for commit in push.commits[:MAX_PUSH_COMMITS]],
+            truncated=push.truncated or len(push.commits) > MAX_PUSH_COMMITS,
         )
+        _record("queued")
         return self.respond(status=202)
