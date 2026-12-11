@@ -4,6 +4,7 @@ from rest_framework.exceptions import ErrorDetail
 
 from sentry.models.environment import Environment
 from sentry.snuba.dataset import Dataset
+from sentry.snuba.entity_subscription import PerformanceSpansEAPRpcEntitySubscription
 from sentry.snuba.models import SnubaQuery, SnubaQueryEventType
 from sentry.snuba.snuba_query_validator import SnubaQueryValidator
 from sentry.testutils.cases import TestCase
@@ -203,6 +204,64 @@ class SnubaQueryValidatorTest(TestCase):
         validator = SnubaQueryValidator(data=data, context=self.context)
         assert validator.is_valid(), validator.errors
         assert validator.validated_data["aggregate"] == "user_misery(span.duration,300)"
+
+    def _validated_aggregate(self, aggregate: str, dataset: Dataset, event_type: str) -> str:
+        data = {
+            "dataset": dataset.value,
+            "query": "",
+            "aggregate": aggregate,
+            "timeWindow": 3600,
+            "environment": self.environment.name,
+            "eventTypes": [event_type],
+        }
+        validator = SnubaQueryValidator(data=data, context=self.context)
+        assert validator.is_valid(), validator.errors
+        return validator.validated_data["aggregate"]
+
+    def test_eap_spans_keeps_plain_translatable_columns(self) -> None:
+        span = SnubaQueryEventType.EventType.TRACE_ITEM_SPAN.name.lower()
+        for aggregate in ["count_unique(user)", "count_unique(release)"]:
+            assert (
+                self._validated_aggregate(aggregate, Dataset.EventsAnalyticsPlatform, span)
+                == aggregate
+            )
+
+    def test_eap_spans_reverses_tag_columns(self) -> None:
+        span = SnubaQueryEventType.EventType.TRACE_ITEM_SPAN.name.lower()
+        assert (
+            self._validated_aggregate(
+                "count_unique(tags[sentry:user])", Dataset.EventsAnalyticsPlatform, span
+            )
+            == "count_unique(user)"
+        )
+        assert (
+            self._validated_aggregate(
+                "count_unique(tags[sentry:release])", Dataset.EventsAnalyticsPlatform, span
+            )
+            == "count_unique(release)"
+        )
+
+    def test_errors_still_translates_user_to_tag(self) -> None:
+        assert (
+            self._validated_aggregate(
+                "count_unique(user)",
+                Dataset.Events,
+                SnubaQueryEventType.EventType.ERROR.name.lower(),
+            )
+            == "count_unique(tags[sentry:user])"
+        )
+
+    def test_eap_spans_user_subscription_queries_sentry_user(self) -> None:
+        aggregate = self._validated_aggregate(
+            "count_unique(tags[sentry:user])",
+            Dataset.EventsAnalyticsPlatform,
+            SnubaQueryEventType.EventType.TRACE_ITEM_SPAN.name.lower(),
+        )
+        subscription = PerformanceSpansEAPRpcEntitySubscription(
+            aggregate, 3600, {"org_id": self.organization.id}
+        )
+        request = subscription.build_rpc_request("", [self.project.id], None)
+        assert request.expressions[0].aggregation.key.name == "sentry.user"
 
     def test_eap_unparseable_equation_aggregate(self) -> None:
         data = {
