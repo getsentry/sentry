@@ -6,7 +6,6 @@ import {motion, type MotionNodeAnimationOptions} from 'framer-motion';
 import omit from 'lodash/omit';
 
 import {Container} from '@sentry/scraps/layout';
-import {useMedia} from '@sentry/scraps/useMedia';
 
 import {t} from 'sentry/locale';
 import {useLocation} from 'sentry/utils/useLocation';
@@ -42,6 +41,7 @@ export function WidgetPreviewContainer({
   dashboard,
   isQueryConditionInvalid,
   dragPosition,
+  isCompact = false,
   isDraggable,
   onDataFetched,
   openWidgetTemplates,
@@ -50,6 +50,7 @@ export function WidgetPreviewContainer({
   dashboard: DashboardDetails;
   dashboardFilters: DashboardFilters;
   dragPosition?: WidgetDragPositioning;
+  isCompact?: boolean;
   isDraggable?: boolean;
   isQueryConditionInvalid?: boolean;
   onDataFetched?: (results: OnDataFetchedParams) => void;
@@ -111,11 +112,7 @@ export function WidgetPreviewContainer({
   }
   const location = useLocation();
   const theme = useTheme();
-  // The preview's mobile drag controls follow the viewport.
-  // oxlint-disable-next-line @sentry/scraps/prefer-container-responsive-props
-  const isSmallScreen = useMedia(`(max-width: ${theme.breakpoints.sm})`);
-  // if small screen and draggable, enable dragging
-  const isDragEnabled = isSmallScreen && isDraggable;
+  const isDragEnabled = isCompact && isDraggable;
 
   const {attributes, listeners, setNodeRef, isDragging} = useDraggable({
     id: WIDGET_PREVIEW_DRAG_ID,
@@ -134,7 +131,7 @@ export function WidgetPreviewContainer({
     opacity: isDragging ? 0.5 : 1,
     zIndex: isDragEnabled
       ? theme.zIndex.modal
-      : isSmallScreen
+      : isCompact
         ? theme.zIndex.initial
         : // if not responsive, set z-index to default in styled component
           undefined,
@@ -168,7 +165,7 @@ export function WidgetPreviewContainer({
     if (state.displayType === DisplayType.TABLE) {
       return 'auto';
     }
-    if (state.displayType === DisplayType.BIG_NUMBER && !isSmallScreen) {
+    if (state.displayType === DisplayType.BIG_NUMBER && !isCompact) {
       return '20vw';
     }
     return PREVIEW_HEIGHT_PX;
@@ -195,7 +192,11 @@ export function WidgetPreviewContainer({
         <SampleWidgetCard
           {...animatedProps}
           style={{
-            width: isDragEnabled ? DRAGGABLE_PREVIEW_WIDTH_PX : undefined,
+            width: isDragEnabled
+              ? DRAGGABLE_PREVIEW_WIDTH_PX
+              : isCompact
+                ? '100%'
+                : undefined,
             height: getPreviewHeight(),
             outline: isDragEnabled
               ? // eslint-disable-next-line @sentry/scraps/use-semantic-token
@@ -218,12 +219,12 @@ export function WidgetPreviewContainer({
               widgetInterval={widgetInterval}
               previewStatus={previewStatus}
               onDataFetched={onDataFetched}
-              shouldForceDescriptionTooltip={!isSmallScreen}
+              shouldForceDescriptionTooltip={!isCompact}
             />
           )}
         </SampleWidgetCard>
 
-        {!isSmallScreen && (
+        {!isCompact && (
           <FilterBarContainer {...animatedProps}>
             <WidgetBuilderFilterBar releases={dashboard.filters?.release ?? []} />
           </FilterBarContainer>

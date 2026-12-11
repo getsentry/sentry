@@ -6,7 +6,6 @@ import {
   useState,
   type RefCallback,
 } from 'react';
-import {useTheme} from '@emotion/react';
 import {IconArrow} from '@sentry/icons/arrow';
 import {IconClose} from '@sentry/icons/close';
 import isEqual from 'lodash/isEqual';
@@ -21,7 +20,6 @@ import {ExternalLink, Link} from '@sentry/scraps/link';
 import {useModal} from '@sentry/scraps/modal';
 import {SlideOverPanel} from '@sentry/scraps/slideOverPanel';
 import {Heading} from '@sentry/scraps/text';
-import {useMedia} from '@sentry/scraps/useMedia';
 
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
 import {Placeholder} from 'sentry/components/placeholder';
@@ -85,6 +83,7 @@ type WidgetBuilderSlideoutProps = {
   openWidgetTemplates: boolean;
   setIsPreviewDraggable: (draggable: boolean) => void;
   setOpenWidgetTemplates: (openWidgetTemplates: boolean) => void;
+  isCompact?: boolean;
   isQueryConditionInvalid?: boolean;
   onDataFetched?: (results: OnDataFetchedParams) => void;
   thresholdMetaState?: ThresholdMetaState;
@@ -100,6 +99,7 @@ function WidgetBuilderSlideoutInner({
   dashboard,
   dashboardFilters,
   setIsPreviewDraggable,
+  isCompact = false,
   isQueryConditionInvalid,
   openWidgetTemplates,
   setOpenWidgetTemplates,
@@ -115,7 +115,6 @@ function WidgetBuilderSlideoutInner({
   const [initialState] = useState(state);
   const [customizeFromLibrary, setCustomizeFromLibrary] = useState(false);
   const [error, setError] = useState<Record<string, any>>({});
-  const theme = useTheme();
   const isEditing = useIsEditingWidget();
 
   // Push widget builder state into the LLM context tree for Seer Explorer.
@@ -203,10 +202,6 @@ function WidgetBuilderSlideoutInner({
   // X-Axis selector is only for Categorical Bar widgets, other chart widgets
   // always use time as the X-axis
   const showXAxisSelector = isCategoricalBarWidget;
-
-  // The slideout's mobile controls follow the viewport.
-  // oxlint-disable-next-line @sentry/scraps/prefer-container-responsive-props
-  const isSmallScreen = useMedia(`(max-width: ${theme.breakpoints.sm})`);
 
   // Sort By controls the ordering of results.
   // - Table: Always show to control row ordering
@@ -327,7 +322,12 @@ function WidgetBuilderSlideoutInner({
   );
 
   return (
-    <SlideOverPanel position="left" ariaLabel={title} data-test-id="widget-slideout">
+    <SlideOverPanel
+      position="left"
+      panelWidth={isCompact ? '100%' : undefined}
+      ariaLabel={title}
+      data-test-id="widget-slideout"
+    >
       {({isOpening}) => {
         if (isOpening) {
           return (
@@ -403,9 +403,10 @@ function WidgetBuilderSlideoutInner({
               {openWidgetTemplates ? (
                 <Fragment>
                   <div ref={observeForDraggablePreview}>
-                    {isSmallScreen && (
+                    {isCompact && (
                       <Section>
                         <WidgetPreviewContainer
+                          isCompact
                           dashboard={dashboard}
                           dashboardFilters={dashboardFilters}
                           widgetInterval={widgetInterval}
@@ -416,7 +417,7 @@ function WidgetBuilderSlideoutInner({
                       </Section>
                     )}
                   </div>
-                  {isSmallScreen && (
+                  {isCompact && (
                     <Section>
                       <WidgetBuilderFilterBar
                         releases={dashboard.filters?.release ?? []}
@@ -461,9 +462,10 @@ function WidgetBuilderSlideoutInner({
                       </Section>
                     )}
                     <div ref={observeForDraggablePreview}>
-                      {isSmallScreen && (
+                      {isCompact && (
                         <Section>
                           <WidgetPreviewContainer
+                            isCompact
                             dashboard={dashboard}
                             dashboardFilters={dashboardFilters}
                             widgetInterval={widgetInterval}
@@ -474,7 +476,7 @@ function WidgetBuilderSlideoutInner({
                         </Section>
                       )}
                     </div>
-                    {isSmallScreen && (
+                    {isCompact && (
                       <Section>
                         <WidgetBuilderFilterBar
                           releases={dashboard.filters?.release ?? []}
