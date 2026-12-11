@@ -17,8 +17,6 @@ import {toast} from '@sentry/scraps/toast';
 
 import {List} from 'sentry/components/list';
 import {ListItem} from 'sentry/components/list/listItem';
-import {Panel} from 'sentry/components/panels/panel';
-import {PanelBody} from 'sentry/components/panels/panelBody';
 import {timezoneOptions} from 'sentry/data/timezones';
 import {t, tct, tn} from 'sentry/locale';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
@@ -438,97 +436,93 @@ export function MonitorForm({monitor, onSubmitSuccess}: Props) {
               title={t('Set margins')}
               description={t('Configure when we mark your monitor as failed or missed.')}
             >
-              <Panel>
-                <PanelBody>
-                  <form.AppField name="config.checkinMargin">
-                    {field => (
-                      <field.Layout.Row
-                        label={t('Grace Period')}
-                        hintText={t(
-                          'Number of minutes before a check-in is considered missed.'
+              <form.FieldGroup>
+                <form.AppField name="config.checkinMargin">
+                  {field => (
+                    <field.Layout.Row
+                      label={t('Grace Period')}
+                      hintText={t(
+                        'Number of minutes before a check-in is considered missed.'
+                      )}
+                    >
+                      <field.Number
+                        min={1}
+                        placeholder={tn(
+                          'Defaults to %s minute',
+                          'Defaults to %s minutes',
+                          DEFAULT_CHECKIN_MARGIN
                         )}
-                      >
-                        <field.Number
-                          min={1}
-                          placeholder={tn(
-                            'Defaults to %s minute',
-                            'Defaults to %s minutes',
-                            DEFAULT_CHECKIN_MARGIN
-                          )}
-                          value={field.state.value}
-                          onChange={field.handleChange}
-                        />
-                      </field.Layout.Row>
-                    )}
-                  </form.AppField>
-                  <form.AppField name="config.maxRuntime">
-                    {field => (
-                      <field.Layout.Row
-                        label={t('Max Runtime')}
-                        hintText={t(
-                          'Number of minutes before an in-progress check-in is marked timed out. The maximum is 10080 minutes (7 days).'
+                        value={field.state.value}
+                        onChange={field.handleChange}
+                      />
+                    </field.Layout.Row>
+                  )}
+                </form.AppField>
+                <form.AppField name="config.maxRuntime">
+                  {field => (
+                    <field.Layout.Row
+                      label={t('Max Runtime')}
+                      hintText={t(
+                        'Number of minutes before an in-progress check-in is marked timed out. The maximum is 10080 minutes (7 days).'
+                      )}
+                    >
+                      <field.Number
+                        min={1}
+                        max={MAX_RUNTIME_LIMIT}
+                        placeholder={tn(
+                          'Defaults to %s minute',
+                          'Defaults to %s minutes',
+                          DEFAULT_MAX_RUNTIME
                         )}
-                      >
-                        <field.Number
-                          min={1}
-                          max={MAX_RUNTIME_LIMIT}
-                          placeholder={tn(
-                            'Defaults to %s minute',
-                            'Defaults to %s minutes',
-                            DEFAULT_MAX_RUNTIME
-                          )}
-                          value={field.state.value}
-                          onChange={field.handleChange}
-                        />
-                      </field.Layout.Row>
-                    )}
-                  </form.AppField>
-                </PanelBody>
-              </Panel>
+                        value={field.state.value}
+                        onChange={field.handleChange}
+                      />
+                    </field.Layout.Row>
+                  )}
+                </form.AppField>
+              </form.FieldGroup>
             </FormSection>
 
             <FormSection
               title={t('Set thresholds')}
               description={t('Configure when an issue is created or resolved.')}
             >
-              <Panel>
-                <PanelBody>
-                  <form.AppField name="config.failureIssueThreshold">
-                    {field => (
-                      <field.Layout.Row
-                        label={t('Failure Tolerance')}
-                        hintText={t(
-                          'Create a new issue when this many consecutive missed or error check-ins are processed.'
-                        )}
-                      >
-                        <field.Number
-                          min={1}
-                          placeholder="1"
-                          value={field.state.value}
-                          onChange={field.handleChange}
-                        />
-                      </field.Layout.Row>
-                    )}
-                  </form.AppField>
-                  <form.AppField name="config.recoveryThreshold">
-                    {field => (
-                      <field.Layout.Row
-                        label={t('Recovery Tolerance')}
-                        hintText={t(
-                          'Resolve the issue when this many consecutive healthy check-ins are processed.'
-                        )}
-                      >
-                        <field.Number
-                          min={1}
-                          placeholder="1"
-                          value={field.state.value}
-                          onChange={field.handleChange}
-                        />
-                      </field.Layout.Row>
-                    )}
-                  </form.AppField>
-                </PanelBody>
-              </Panel>
+              <form.FieldGroup>
+                <form.AppField name="config.failureIssueThreshold">
+                  {field => (
+                    <field.Layout.Row
+                      label={t('Failure Tolerance')}
+                      hintText={t(
+                        'Create a new issue when this many consecutive missed or error check-ins are processed.'
+                      )}
+                    >
+                      <field.Number
+                        min={1}
+                        placeholder="1"
+                        value={field.state.value}
+                        onChange={field.handleChange}
+                      />
+                    </field.Layout.Row>
+                  )}
+                </form.AppField>
+                <form.AppField name="config.recoveryThreshold">
+                  {field => (
+                    <field.Layout.Row
+                      label={t('Recovery Tolerance')}
+                      hintText={t(
+                        'Resolve the issue when this many consecutive healthy check-ins are processed.'
+                      )}
+                    >
+                      <field.Number
+                        min={1}
+                        placeholder="1"
+                        value={field.state.value}
+                        onChange={field.handleChange}
+                      />
+                    </field.Layout.Row>
+                  )}
+                </form.AppField>
+              </form.FieldGroup>
             </FormSection>
 
             <FormSection
@@ -537,46 +531,44 @@ export function MonitorForm({monitor, onSubmitSuccess}: Props) {
                 'Choose a team or member as the monitor owner. Issues created will be automatically assigned to the owner.'
               )}
             >
-              <Panel>
-                <PanelBody>
-                  <form.AppField name="owner">
-                    {field => (
-                      <field.Layout.Row
-                        label={t('Owner')}
-                        hintText={t('Automatically assign issues to a team or user.')}
-                      >
-                        <field.Base<HTMLInputElement>>
-                          {props => (
-                            <Container flex={1} minWidth={0}>
-                              <Select
-                                id={props.id}
-                                name={props.name}
-                                aria-invalid={props['aria-invalid']}
-                                aria-describedby={props['aria-describedby']}
-                                inputRef={props.ref}
-                                onBlur={props.onBlur}
-                                disabled={props.disabled}
-                                placeholder={t('Choose Teams and Members')}
-                                clearable
-                                value={field.state.value}
-                                onChange={option =>
-                                  field.handleChange(option?.value ?? null)
-                                }
-                                onInputChange={value => {
-                                  onMemberSearch(value);
-                                  onTeamSearch(value);
-                                }}
-                                isLoading={fetching}
-                                options={ownerOptions}
-                              />
-                            </Container>
-                          )}
-                        </field.Base>
-                      </field.Layout.Row>
-                    )}
-                  </form.AppField>
-                </PanelBody>
-              </Panel>
+              <form.FieldGroup>
+                <form.AppField name="owner">
+                  {field => (
+                    <field.Layout.Row
+                      label={t('Owner')}
+                      hintText={t('Automatically assign issues to a team or user.')}
+                    >
+                      <field.Base<HTMLInputElement>>
+                        {props => (
+                          <Container flex={1} minWidth={0}>
+                            <Select
+                              id={props.id}
+                              name={props.name}
+                              aria-invalid={props['aria-invalid']}
+                              aria-describedby={props['aria-describedby']}
+                              inputRef={props.ref}
+                              onBlur={props.onBlur}
+                              disabled={props.disabled}
+                              placeholder={t('Choose Teams and Members')}
+                              clearable
+                              value={field.state.value}
+                              onChange={option =>
+                                field.handleChange(option?.value ?? null)
+                              }
+                              onInputChange={value => {
+                                onMemberSearch(value);
+                                onTeamSearch(value);
+                              }}
+                              isLoading={fetching}
+                              options={ownerOptions}
+                            />
+                          </Container>
+                        )}
+                      </field.Base>
+                    </field.Layout.Row>
+                  )}
+                </form.AppField>
+              </form.FieldGroup>
             </FormSection>
 
             {!!monitor.config.alert_rule_id && (
