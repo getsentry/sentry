@@ -1,25 +1,13 @@
-import {Fragment} from 'react';
-
-import {ToolOutput} from 'sentry/components/ai/toolDetails/toolOutput';
-import {t} from 'sentry/locale';
 import type {EventTransaction} from 'sentry/types/event';
 import {isRecord} from 'sentry/utils/object/isRecord';
 import type {TraceItemResponseAttribute} from 'sentry/views/explore/hooks/useTraceItemDetails';
 import {extractAssistantOutput} from 'sentry/views/insights/pages/agents/utils/aiMessageNormalizer';
-import {
-  getIsAiNode,
-  getTraceNodeAttribute,
-} from 'sentry/views/insights/pages/agents/utils/aiTraceNodes';
+import {getTraceNodeAttribute} from 'sentry/views/insights/pages/agents/utils/aiTraceNodes';
 import {
   LEGACY_TOOL_OUTPUT_ATTRIBUTE,
   TOOL_CALL_RESULT_ATTRIBUTE,
 } from 'sentry/views/insights/pages/agents/utils/toolOutput';
-import {SectionKey} from 'sentry/views/issueDetails/context';
-import {FoldSection} from 'sentry/views/issueDetails/foldSection';
-import {TraceDrawerComponents} from 'sentry/views/performance/traceDetails/traceDrawer/details/styles';
 import type {EapSpanNode} from 'sentry/views/performance/traceDetails/traceModels/traceTreeNode/eapSpanNode';
-
-import {AIContentRenderer} from './aiContentRenderer';
 
 interface AIOutputData {
   reasoningText: string | null;
@@ -29,102 +17,6 @@ interface AIOutputData {
 }
 
 const OUTPUT_ATTRIBUTES = ['gen_ai.output.messages', 'gen_ai.response.text'] as const;
-
-const OUTPUT_PRESENCE_ATTRIBUTES = [
-  ...OUTPUT_ATTRIBUTES,
-  'gen_ai.response.object',
-  'gen_ai.response.tool_calls',
-  'gen_ai.tool.call.result',
-  'gen_ai.tool.output',
-] as const;
-
-export function AIOutputSection({
-  node,
-  attributes,
-  event,
-  initialCollapse,
-}: {
-  node: EapSpanNode;
-  attributes?: TraceItemResponseAttribute[];
-  event?: EventTransaction;
-  initialCollapse?: boolean;
-}) {
-  if (!getIsAiNode(node) || !hasAIOutputAttribute(node, attributes, event)) {
-    return null;
-  }
-
-  const {reasoningText, responseText, responseObject, toolCalls} = getAIOutputData(
-    node,
-    attributes,
-    event
-  );
-  const toolOutput = getAIToolOutput(node, attributes, event);
-  const hasToolOutput = toolOutput !== undefined;
-
-  if (
-    !reasoningText &&
-    !responseText &&
-    !responseObject &&
-    !toolCalls &&
-    !hasToolOutput
-  ) {
-    return null;
-  }
-
-  return (
-    <FoldSection
-      key={node.id}
-      sectionKey={SectionKey.AI_OUTPUT}
-      title={t('Output')}
-      disableCollapsePersistence
-      initialCollapse={initialCollapse}
-    >
-      {reasoningText && (
-        <Fragment>
-          <TraceDrawerComponents.MultilineTextLabel>
-            {t('Thinking')}
-          </TraceDrawerComponents.MultilineTextLabel>
-          <AIContentRenderer text={reasoningText} />
-        </Fragment>
-      )}
-      {responseText && (
-        <Fragment>
-          <TraceDrawerComponents.MultilineTextLabel>
-            {t('Response')}
-          </TraceDrawerComponents.MultilineTextLabel>
-          <AIContentRenderer text={responseText} />
-        </Fragment>
-      )}
-      {responseObject && (
-        <Fragment>
-          <TraceDrawerComponents.MultilineTextLabel>
-            {t('Response Object')}
-          </TraceDrawerComponents.MultilineTextLabel>
-          <AIContentRenderer text={responseObject} />
-        </Fragment>
-      )}
-      {toolCalls && (
-        <Fragment>
-          <TraceDrawerComponents.MultilineTextLabel>
-            {t('Tool Calls')}
-          </TraceDrawerComponents.MultilineTextLabel>
-          <TraceDrawerComponents.MultilineJSON value={toolCalls} maxDefaultDepth={2} />
-        </Fragment>
-      )}
-      {hasToolOutput ? <ToolOutput value={toolOutput} /> : null}
-    </FoldSection>
-  );
-}
-
-export function hasAIOutputAttribute(
-  node: EapSpanNode,
-  attributes?: TraceItemResponseAttribute[],
-  event?: EventTransaction
-) {
-  return OUTPUT_PRESENCE_ATTRIBUTES.some(
-    key => getTraceNodeAttribute(key, node, event, attributes) !== undefined
-  );
-}
 
 /**
  * Gets AI output data, checking attributes in priority order:

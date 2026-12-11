@@ -49,7 +49,6 @@ import {
 } from 'sentry/views/explore/profiling/profilesProvider';
 import {useSpansDataset} from 'sentry/views/explore/spans/spansQueryParams';
 import {useSpansQueryWithoutPageFilters} from 'sentry/views/insights/common/queries/useSpansQuery';
-import {getIsAiGenerationNode} from 'sentry/views/insights/pages/agents/utils/aiTraceNodes';
 import {traceAnalytics} from 'sentry/views/performance/traceDetails/traceAnalytics';
 import {useTransaction} from 'sentry/views/performance/traceDetails/traceApi/useTransaction';
 import {IssueList} from 'sentry/views/performance/traceDetails/traceDrawer/details/issues/issues';
@@ -62,9 +61,6 @@ import type {EapSpanNode} from 'sentry/views/performance/traceDetails/traceModel
 
 import {LogDetails} from './components/logDetails';
 import {ProfileDetails} from './components/profileDetails';
-import {AIInputSection} from './eapSections/aiInput';
-import {AIIOAlert} from './eapSections/aiIOAlert';
-import {AIOutputSection} from './eapSections/aiOutput';
 import {AttributesSection} from './eapSections/attributes';
 import {CacheLifecycleSection} from './eapSections/cacheLifecycle';
 import {Contexts} from './eapSections/contexts';
@@ -230,7 +226,6 @@ function EAPSpanNodeDetailsContent({
   location,
   theme,
   hideNodeActions,
-  initiallyCollapseAiIO,
   traceItemData,
   eventTransaction,
   avgSpanDuration,
@@ -427,17 +422,6 @@ function EAPSpanNodeDetailsContent({
           organization={organization}
           tree={tree}
           onTabScrollToNode={onTabScrollToNode}
-        />
-        <AIIOAlert node={node} attributes={attributes} />
-        <AIInputSection
-          node={node}
-          attributes={attributes}
-          initialCollapse={initiallyCollapseAiIO && getIsAiGenerationNode(node)}
-        />
-        <AIOutputSection
-          node={node}
-          attributes={attributes}
-          initialCollapse={initiallyCollapseAiIO && getIsAiGenerationNode(node)}
         />
         <MCPInputSection node={node} attributes={attributes} />
         <MCPOutputSection node={node} attributes={attributes} />

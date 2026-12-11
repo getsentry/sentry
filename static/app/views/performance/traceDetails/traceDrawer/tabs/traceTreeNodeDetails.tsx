@@ -9,7 +9,6 @@ export interface TraceTreeNodeDetailsProps<T> {
   organization: Organization;
   traceId: string;
   hideNodeActions?: boolean;
-  initiallyCollapseAiIO?: boolean;
   tree?: TraceTree;
 }
 
