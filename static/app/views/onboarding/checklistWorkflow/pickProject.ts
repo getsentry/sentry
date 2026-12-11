@@ -60,12 +60,10 @@ export type ProjectPick =
   | {kind: 'ranked'; project: Project; ranked: Project[]};
 
 export function pickOnboardingProject(projects: Project[]): ProjectPick {
-  if (projects.length === 0) {
+  const ranked = projects.toSorted(compareProjects);
+  const [first] = ranked;
+  if (!first) {
     return {kind: 'create', ranked: []};
   }
-  if (projects.length === 1) {
-    return {kind: 'only', project: projects[0]!, ranked: projects};
-  }
-  const ranked = projects.toSorted(compareProjects);
-  return {kind: 'ranked', project: ranked[0]!, ranked};
+  return {kind: ranked.length === 1 ? 'only' : 'ranked', project: first, ranked};
 }

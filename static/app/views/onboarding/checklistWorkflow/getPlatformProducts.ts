@@ -4,6 +4,9 @@ import {feedbackOnboardingPlatforms} from 'sentry/data/platformCategories';
 import {PLATFORM_PRODUCT_INFO} from 'sentry/data/platformProductInfo.generated';
 import type {PlatformKey} from 'sentry/types/platform';
 
+const CURATED_PRODUCTS: Partial<Record<PlatformKey, readonly ProductSolution[]>> =
+  platformProductAvailability;
+
 export type ChecklistProduct = ProductSolution | 'user-feedback';
 
 /**
@@ -14,9 +17,7 @@ export type ChecklistProduct = ProductSolution | 'user-feedback';
 export function getPlatformProducts(platform: PlatformKey): ChecklistProduct[] {
   const products: ChecklistProduct[] = [
     ProductSolution.ERROR_MONITORING,
-    ...(platform in platformProductAvailability
-      ? platformProductAvailability[platform as keyof typeof platformProductAvailability]
-      : (PLATFORM_PRODUCT_INFO[platform] ?? [])),
+    ...(CURATED_PRODUCTS[platform] ?? PLATFORM_PRODUCT_INFO[platform] ?? []),
   ];
   if (feedbackOnboardingPlatforms.includes(platform)) {
     products.push('user-feedback');

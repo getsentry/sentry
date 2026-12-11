@@ -296,25 +296,27 @@ function ManualDocs({
   platform: PlatformIntegration;
   project: Project;
 }) {
-  const {docs, dsn, isError, isLoading} = useLoadGettingStarted({
+  const gettingStarted = useLoadGettingStarted({
     orgSlug,
     platform,
     projSlug: project.slug,
   });
 
-  if (isLoading) {
+  const docSections = gettingStarted.docs ? Object.keys(gettingStarted.docs) : [];
+
+  if (gettingStarted.isLoading) {
     return <Loading label={t('Loading %s docs', platform.name)} />;
   }
-  if (isError) {
+  if (gettingStarted.isError) {
     return <Text variant="danger">{t('Failed to load project keys')}</Text>;
   }
   return (
     <Dump
       value={{
         platform: platform.id,
-        hasDocs: docs !== null,
-        docSections: docs ? Object.keys(docs) : [],
-        dsn: dsn?.public ?? null,
+        hasDocs: docSections.length > 0,
+        docSections,
+        dsn: gettingStarted.dsn?.public ?? null,
       }}
     />
   );

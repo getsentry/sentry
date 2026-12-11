@@ -43,7 +43,7 @@ export function useChecklistScmData() {
   const organization = useOrganization();
   const providers = useScmProviders();
 
-  const integrationRepos = useQueries({
+  const integrationRepoResults = useQueries({
     queries: providers.activeIntegrations.map(integration =>
       apiOptions.as<{repos: IntegrationRepository[]}>()(
         '/organizations/$organizationIdOrSlug/integrations/$integrationId/repos/',
@@ -53,14 +53,18 @@ export function useChecklistScmData() {
         }
       )
     ),
-    combine: results =>
-      results.map((result, index): IntegrationRepos => ({
-        integration: providers.activeIntegrations[index]!,
-        repos: result.data?.repos ?? [],
-        isPending: result.isPending,
-        isError: result.isError,
-      })),
   });
+  const integrationRepos = providers.activeIntegrations.map(
+    (integration, index): IntegrationRepos => {
+      const result = integrationRepoResults[index];
+      return {
+        integration,
+        repos: result?.data?.repos ?? [],
+        isPending: result?.isPending ?? true,
+        isError: result?.isError ?? false,
+      };
+    }
+  );
 
   // Repos already linked to Sentry carry the Sentry ids that platform
   // detection needs; the integration repo lists above only have external ids.
@@ -76,7 +80,7 @@ export function useChecklistScmData() {
     SCANNABLE_PROVIDERS.has(repo.provider.id)
   );
 
-  const repoScans = useQueries({
+  const repoScanResults = useQueries({
     queries: scannableRepos.map(repo =>
       apiOptions.as<{platforms: DetectedPlatform[]}>()(
         '/organizations/$organizationIdOrSlug/repos/$repoId/platforms/',
@@ -86,13 +90,15 @@ export function useChecklistScmData() {
         }
       )
     ),
-    combine: results =>
-      results.map((result, index): RepoScan => ({
-        repository: scannableRepos[index]!,
-        detectedPlatforms: result.data?.platforms ?? [],
-        isPending: result.isPending,
-        isError: result.isError,
-      })),
+  });
+  const repoScans = scannableRepos.map((repository, index): RepoScan => {
+    const result = repoScanResults[index];
+    return {
+      repository,
+      detectedPlatforms: result?.data?.platforms ?? [],
+      isPending: result?.isPending ?? true,
+      isError: result?.isError ?? false,
+    };
   });
 
   return {
