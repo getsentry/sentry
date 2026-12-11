@@ -57,7 +57,7 @@ function filterBar(width: number, releases: string[]) {
 describe('WidgetBuilderFilterBar', () => {
   it.snapshot.each([240, 330, 600])('width-%s', width => filterBar(width, []));
 
-  it.snapshot.each([240, 600])('width-%s-long-release', width =>
+  it.snapshot.each([180, 240, 600])('width-%s-long-release', width =>
     filterBar(width, ['frontend@25.12.0+0a1b2c3d4e5f6a7b8c9d'])
   );
 });
