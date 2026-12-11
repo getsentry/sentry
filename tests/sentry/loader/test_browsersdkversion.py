@@ -1,4 +1,5 @@
 from collections.abc import Generator
+from pathlib import Path
 from unittest import mock
 
 import pytest
@@ -7,6 +8,7 @@ from packaging.version import Version
 
 from sentry.loader.browsersdkversion import (
     BrowserSdkRelease,
+    _load_bundle_manifest,
     get_all_browser_sdk_version_versions,
     get_browser_sdk_release,
 )
@@ -22,6 +24,26 @@ def test_get_all_browser_sdk_version_versions() -> None:
     assert "latest" in get_all_browser_sdk_version_versions()
     assert "4.x" in get_all_browser_sdk_version_versions()
     assert "11.x" in get_all_browser_sdk_version_versions()
+
+
+@pytest.fixture
+def loader_folder(tmp_path: Path) -> Generator[Path]:
+    _load_bundle_manifest.cache_clear()
+    with mock.patch("sentry.loader.browsersdkversion.LOADER_FOLDER", str(tmp_path)):
+        yield tmp_path
+    _load_bundle_manifest.cache_clear()
+
+
+def test_load_bundle_manifest_reads_built_file(loader_folder: Path) -> None:
+    (loader_folder / "_bundles.json").write_text(
+        '{"8": {"version": "8.55.2", "bundles": ["bundle.min.js"]}}'
+    )
+
+    assert _load_bundle_manifest() == {"8": {"version": "8.55.2", "bundles": ["bundle.min.js"]}}
+
+
+def test_load_bundle_manifest_is_empty_without_built_file(loader_folder: Path) -> None:
+    assert _load_bundle_manifest() == {}
 
 
 class GetBrowserSdkReleaseTest(TestCase):
