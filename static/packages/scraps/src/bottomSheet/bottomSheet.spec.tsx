@@ -1,6 +1,6 @@
 import {Fragment, useState, type ReactNode} from 'react';
 import {ThemeProvider} from '@emotion/react';
-import {fireEvent, render, screen, waitFor, within} from '@testing-library/react';
+import {act, fireEvent, render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {expectTypeOf} from 'expect-type';
 
@@ -98,6 +98,38 @@ function Example({
   );
 }
 
+function touchPointer(target: HTMLElement, type: string, clientY: number) {
+  fireEvent(
+    target,
+    new PointerEvent(type, {
+      bubbles: true,
+      buttons: type === 'pointerup' ? 0 : 1,
+      clientY,
+      isPrimary: true,
+      pointerId: 1,
+      pointerType: 'touch',
+    })
+  );
+}
+
+function touchMove(target: HTMLElement, clientY: number) {
+  return fireEvent.touchMove(target, {touches: [{clientY}]});
+}
+
+async function nextFrame() {
+  await act(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
+}
+
+function setScrollPosition(region: HTMLElement, scrollTop: number) {
+  // jsdom provides neither layout nor the longhand for overflow: auto.
+  region.style.overflowY = 'auto';
+  Object.defineProperties(region, {
+    clientHeight: {value: 200},
+    scrollHeight: {value: 800},
+  });
+  region.scrollTop = scrollTop;
+}
+
 describe('BottomSheet', () => {
   it('keeps focus on the sheet when grabbing the handle above an input', async () => {
     render(
@@ -181,6 +213,86 @@ describe('BottomSheet', () => {
 
     expect(onOpenChange.mock.calls).toEqual([[false]]);
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('closes on a downward drag from content that fits in the sheet', async () => {
+    const onOpenChange = jest.fn();
+    render(
+      <BottomSheet isOpen onOpenChange={onOpenChange} aria-label="Details">
+        Project details
+      </BottomSheet>,
+      {wrapper: Wrapper}
+    );
+
+    const sheet = screen.getByRole('dialog', {name: 'Details'});
+    Object.defineProperty(sheet, 'offsetHeight', {value: 400});
+    const content = screen.getByText('Project details');
+    touchPointer(content, 'pointerdown', 100);
+    touchPointer(content, 'pointermove', 280);
+    await nextFrame();
+    touchPointer(content, 'pointerup', 280);
+
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+  });
+
+  it.each(['touchmove', 'pointermove'])(
+    'closes on a downward pull from the top of scrolling content with %s first',
+    async firstEvent => {
+      const onOpenChange = jest.fn();
+      render(
+        <BottomSheet isOpen onOpenChange={onOpenChange} aria-label="Details">
+          <section aria-label="Projects">Project list</section>
+        </BottomSheet>,
+        {wrapper: Wrapper}
+      );
+
+      const sheet = screen.getByRole('dialog', {name: 'Details'});
+      Object.defineProperty(sheet, 'offsetHeight', {value: 400});
+      const content = screen.getByRole('region', {name: 'Projects'});
+      setScrollPosition(content, 0);
+
+      touchPointer(content, 'pointerdown', 100);
+      if (firstEvent === 'pointermove') {
+        touchPointer(content, 'pointermove', 120);
+      }
+      expect(touchMove(content, 120)).toBe(false);
+      if (firstEvent === 'touchmove') {
+        touchPointer(content, 'pointermove', 120);
+      }
+      touchPointer(content, 'pointermove', 280);
+      await nextFrame();
+      touchPointer(content, 'pointerup', 280);
+
+      await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    }
+  );
+
+  it.each([
+    {description: 'starts below the top', scrollTop: 50, firstY: 120},
+    {description: 'starts upward at the top', scrollTop: 0, firstY: 80},
+  ])('keeps scrolling when the gesture $description', async ({scrollTop, firstY}) => {
+    const onOpenChange = jest.fn();
+    render(
+      <BottomSheet isOpen onOpenChange={onOpenChange} aria-label="Details">
+        <section aria-label="Projects">Project list</section>
+      </BottomSheet>,
+      {wrapper: Wrapper}
+    );
+
+    const content = screen.getByRole('region', {name: 'Projects'});
+    setScrollPosition(content, scrollTop);
+    touchPointer(content, 'pointerdown', 100);
+    expect(touchMove(content, firstY)).toBe(true);
+    touchPointer(content, 'pointermove', firstY);
+
+    content.scrollTop = 0;
+    touchPointer(content, 'pointermove', 280);
+    expect(touchMove(content, 280)).toBe(true);
+    await nextFrame();
+    touchPointer(content, 'pointerup', 280);
+    await nextFrame();
+
+    expect(onOpenChange).not.toHaveBeenCalled();
   });
 
   it('focuses the dialog on open and cycles Tab within it', async () => {

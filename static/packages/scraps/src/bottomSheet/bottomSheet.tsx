@@ -1,4 +1,10 @@
-import {useEffect, useRef, useState, type PointerEvent, type ReactNode} from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from 'react';
 import {css, useTheme} from '@emotion/react';
 import {
   DismissButton,
@@ -25,16 +31,8 @@ export type BottomSheetProps = {
   | {'aria-labelledby': string; 'aria-label'?: never}
 );
 
-type BottomSheetPanelProps = StackProps & {
-  onHandlePointerDown?: (event: PointerEvent<HTMLDivElement>) => void;
-};
-
 /** The sheet's visual surface, without positioning or dialog behavior. */
-export function BottomSheetPanel({
-  children,
-  onHandlePointerDown,
-  ...props
-}: BottomSheetPanelProps) {
+export function BottomSheetPanel({children, ...props}: StackProps) {
   const theme = useTheme();
 
   return (
@@ -54,18 +52,8 @@ export function BottomSheetPanel({
         aria-hidden="true"
         data-test-id="bottom-sheet-handle"
         flexShrink={0}
-        align="center"
         justify="center"
-        minHeight="44px"
-        onPointerDown={onHandlePointerDown}
-        css={css`
-          cursor: grab;
-          touch-action: none;
-
-          &:active {
-            cursor: grabbing;
-          }
-        `}
+        padding="md"
       >
         <Container width="32px" height="4px" radius="full" background="tertiary" />
       </Flex>
@@ -88,13 +76,55 @@ function focusSheet(sheet: HTMLDivElement | null) {
 }
 
 const MotionSheet = motion.create(
-  ({
-    modalProps,
-    ...props
-  }: BottomSheetPanelProps & Pick<ModalOverlayAria, 'modalProps'>) => (
+  ({modalProps, ...props}: StackProps & Pick<ModalOverlayAria, 'modalProps'>) => (
     <BottomSheetPanel {...props} {...modalProps} />
   )
 );
+
+type ActiveGesture = {pointerId: number} & (
+  | {kind: 'undecided'; startY: number}
+  | {kind: 'scrolling'}
+  | {kind: 'pendingDrag'}
+  | {kind: 'dragging'}
+);
+type Gesture = {kind: 'idle'} | ActiveGesture;
+
+function getInitialGesture(
+  target: Element,
+  {currentTarget, pointerId, clientY}: ReactPointerEvent<HTMLDivElement>
+): ActiveGesture {
+  let gesture: ActiveGesture = {kind: 'dragging', pointerId};
+  for (
+    let element: Element | null = target;
+    element && element !== currentTarget;
+    element = element.parentElement
+  ) {
+    if (element.matches('input, textarea, select, [contenteditable]')) {
+      return {kind: 'scrolling', pointerId};
+    }
+
+    if (element.scrollHeight > element.clientHeight) {
+      const {overflowY} = getComputedStyle(element);
+      if (overflowY === 'auto' || overflowY === 'scroll') {
+        if (element.scrollTop > 0) {
+          return {kind: 'scrolling', pointerId};
+        }
+        gesture = {kind: 'undecided', pointerId, startY: clientY};
+      }
+    }
+  }
+  return gesture;
+}
+
+function resolveDirection(gesture: ActiveGesture, clientY: number): ActiveGesture {
+  if (gesture.kind !== 'undecided') {
+    return gesture;
+  }
+  return {
+    kind: clientY > gesture.startY ? 'pendingDrag' : 'scrolling',
+    pointerId: gesture.pointerId,
+  };
+}
 
 type SheetContentProps = Omit<BottomSheetProps, 'isOpen' | 'onOpenChange'> & {
   state: OverlayTriggerState;
@@ -122,6 +152,7 @@ function SheetOverlay(props: SheetContentProps) {
 
 function SheetContent({children, id, state, ...label}: SheetContentProps) {
   const ref = useRef<HTMLDivElement>(null);
+  const gesture = useRef<Gesture>({kind: 'idle'});
   const [sheet, setSheet] = useState<HTMLDivElement | null>(null);
   const theme = useTheme();
   const {height} = useViewportSize();
@@ -138,6 +169,80 @@ function SheetContent({children, id, state, ...label}: SheetContentProps) {
     focusSheet(ref.current);
     setSheet(ref.current);
   }, []);
+
+  useEffect(() => {
+    const sheetElement = ref.current;
+    const view = sheetElement?.ownerDocument.defaultView;
+    if (!isPresent || !sheetElement || !view) {
+      return;
+    }
+
+    function onPointerMove(event: PointerEvent) {
+      const current = gesture.current;
+      if (current.kind === 'idle' || current.pointerId !== event.pointerId) {
+        return;
+      }
+      if (event.pointerType === 'mouse' && event.buttons === 0) {
+        gesture.current = {kind: 'idle'};
+        return;
+      }
+      const next = resolveDirection(current, event.clientY);
+      if (next.kind === 'pendingDrag') {
+        gesture.current = {kind: 'dragging', pointerId: next.pointerId};
+        dragControls.start(event);
+      } else {
+        gesture.current = next;
+      }
+    }
+
+    function onPointerEnd(event: PointerEvent) {
+      const current = gesture.current;
+      if (current.kind !== 'idle' && current.pointerId === event.pointerId) {
+        gesture.current = {kind: 'idle'};
+      }
+    }
+
+    function onTouchMove(event: TouchEvent) {
+      const touch = event.touches[0];
+      if (event.touches.length !== 1 || !touch || gesture.current.kind === 'idle') {
+        return;
+      }
+      const next = resolveDirection(gesture.current, touch.clientY);
+      gesture.current = next;
+      if (next.kind === 'pendingDrag' || next.kind === 'dragging') {
+        event.preventDefault();
+      }
+    }
+
+    const controller = new AbortController();
+    const {signal} = controller;
+    view.addEventListener('pointermove', onPointerMove, {capture: true, signal});
+    view.addEventListener('pointerup', onPointerEnd, {capture: true, signal});
+    view.addEventListener('pointercancel', onPointerEnd, {capture: true, signal});
+    // React's touchmove listener is passive, so it cannot stop native scrolling.
+    sheetElement.addEventListener('touchmove', onTouchMove, {passive: false, signal});
+    return () => {
+      controller.abort();
+      gesture.current = {kind: 'idle'};
+    };
+  }, [dragControls, isPresent]);
+
+  function onPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
+    if (
+      !isPresent ||
+      !event.isPrimary ||
+      event.button !== 0 ||
+      !(event.target instanceof Element) ||
+      !event.currentTarget.contains(event.target)
+    ) {
+      return;
+    }
+    const next = getInitialGesture(event.target, event);
+    gesture.current = next;
+    if (next.kind === 'dragging') {
+      dragControls.start(event);
+    }
+  }
 
   return (
     // The underlay wraps the sheet so useModalOverlay does not make it inert.
@@ -171,6 +276,7 @@ function SheetContent({children, id, state, ...label}: SheetContentProps) {
         css={css`
           z-index: ${theme.zIndex.modal};
           outline: none;
+          touch-action: none;
         `}
         initial={{y: '100%'}}
         animate={{y: 0}}
@@ -181,7 +287,7 @@ function SheetContent({children, id, state, ...label}: SheetContentProps) {
         dragListener={false}
         dragConstraints={{top: 0, bottom: 0}}
         dragElastic={{top: 0, bottom: 1}}
-        onHandlePointerDown={event => dragControls.start(event)}
+        onPointerDownCapture={onPointerDown}
         onDragEnd={(_event, {offset, velocity}) => {
           const sheetHeight = ref.current?.offsetHeight ?? 0;
           if (offset.y > sheetHeight / 4 || velocity.y > 500) {
