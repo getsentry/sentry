@@ -4,13 +4,19 @@ from unittest.mock import patch
 
 from django.db import connections, router
 from django.test.utils import CaptureQueriesContext
+from django.urls import reverse
 from django.utils import timezone
 
 from sentry.models.deploy import Deploy
 from sentry.models.release import Release
+from sentry.service_accounts.models import ServiceAccountToken
+from sentry.service_accounts.tokens import generate_token, stored_token_fields
+from sentry.silo.base import SiloMode
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.datetime import before_now
 from sentry.testutils.helpers.features import with_feature
+from sentry.testutils.outbox import outbox_runner
+from sentry.testutils.silo import assume_test_silo_mode
 from sentry.timeseries_annotations.models import (
     AnnotationScope,
     AnnotationType,
@@ -886,7 +892,6 @@ class CreateOrganizationTimeseriesAnnotationEndpointTest(APITestCase):
         response = self.get_success_response(
             self.organization.slug,
             **self._payload(
-                annotationType="sentry_outage",
                 intervalType="range",
                 scope="spans",
                 severity="high",
@@ -907,7 +912,6 @@ class CreateOrganizationTimeseriesAnnotationEndpointTest(APITestCase):
         response = self.get_success_response(
             self.organization.slug,
             **self._payload(
-                annotationType="sentry_outage",
                 intervalType="range",
                 startTimestamp=before_now(days=1).isoformat(),
             ),
@@ -991,6 +995,159 @@ class CreateOrganizationTimeseriesAnnotationEndpointTest(APITestCase):
     [
         "organizations:timeseries-annotations",
         "organizations:timeseries-annotations-external-writes",
+        "organizations:service-accounts",
+    ]
+)
+class OutageAnnotationGateTest(APITestCase):
+    endpoint = "sentry-api-0-organization-timeseries-annotations"
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.service_account = self.create_service_account(
+            organization=self.organization, scope_list=["org:write"]
+        )
+        self.url = reverse(
+            self.endpoint,
+            kwargs={"organization_id_or_slug": self.organization.slug},
+        )
+
+    def _sa_token(self) -> str:
+        token_str = generate_token(self.organization.slug, "https://test-region.sentry.io")
+        stored = stored_token_fields(token_str)
+        with assume_test_silo_mode(SiloMode.CONTROL), outbox_runner():
+            ServiceAccountToken.objects.create(
+                service_account=self.service_account,
+                organization_id=self.organization.id,
+                name="ci",
+                token_hashed=stored.token_hashed,
+                token_last_characters=stored.token_last_characters,
+                scope_list=["org:write"],
+                created_by=self.user,
+            )
+        return token_str
+
+    def _outage_payload(self) -> dict[str, object]:
+        return dict(
+            annotationType="sentry_outage",
+            intervalType="range",
+            description="Sentry outage",
+            startTimestamp=before_now(days=2).isoformat(),
+            endTimestamp=before_now(days=1).isoformat(),
+            tags={"incident": "INC-2000"},
+        )
+
+    def test_outage_service_account_creates_outage(self) -> None:
+        token = self._sa_token()
+        with self.options(
+            {"timeseries-annotations.outage-service-account-id": self.service_account.id}
+        ):
+            response = self.client.post(
+                self.url, self._outage_payload(), HTTP_AUTHORIZATION=f"Bearer {token}"
+            )
+        assert response.status_code == 201, response.content
+        annotation = TimeseriesAnnotation.objects.get(id=response.data["id"])
+        assert annotation.annotation_type == AnnotationType.SENTRY_OUTAGE
+        assert annotation.tags == {"incident": "INC-2000"}
+        # Forced on regardless of payload (which omits pinned, defaulting it False).
+        assert annotation.pinned is True
+
+    def test_other_service_account_is_rejected(self) -> None:
+        token = self._sa_token()
+        # Option points at a different account, so this SA is not the outage account.
+        with self.options(
+            {"timeseries-annotations.outage-service-account-id": self.service_account.id + 999}
+        ):
+            response = self.client.post(
+                self.url, self._outage_payload(), HTTP_AUTHORIZATION=f"Bearer {token}"
+            )
+        assert response.status_code == 403, response.content
+        assert not TimeseriesAnnotation.objects.exists()
+
+    def test_user_cannot_create_outage(self) -> None:
+        self.login_as(self.user)
+        with self.options(
+            {"timeseries-annotations.outage-service-account-id": self.service_account.id}
+        ):
+            self.get_error_response(
+                self.organization.slug, method="post", **self._outage_payload(), status_code=403
+            )
+        assert not TimeseriesAnnotation.objects.exists()
+
+    def test_outage_tags_are_hidden_on_read(self) -> None:
+        token = self._sa_token()
+        with self.options(
+            {"timeseries-annotations.outage-service-account-id": self.service_account.id}
+        ):
+            self.client.post(self.url, self._outage_payload(), HTTP_AUTHORIZATION=f"Bearer {token}")
+        self.login_as(self.user)
+        response = self.get_success_response(self.organization.slug)
+        outage = next(row for row in response.data if row["annotationType"] == "sentry_outage")
+        assert outage["tags"] is None
+
+    def _system_outage(self) -> TimeseriesAnnotation:
+        # An outage owned by a different ("Sentry system") org in the same region.
+        system_org = self.create_organization()
+        return TimeseriesAnnotation.objects.create(
+            organization_id=system_org.id,
+            annotation_type=AnnotationType.SENTRY_OUTAGE,
+            interval_type=IntervalType.RANGE,
+            description="Sentry outage",
+            start_timestamp=before_now(days=2),
+            end_timestamp=before_now(days=1),
+            pinned=True,
+            tags={"incident": "INC-2000"},
+        )
+
+    @with_feature("organizations:timeseries-annotations-expose-outages")
+    def test_region_outage_is_read_by_other_org(self) -> None:
+        outage = self._system_outage()
+        self.login_as(self.user)
+        response = self.get_success_response(self.organization.slug, statsPeriod="14d")
+        row = next(r for r in response.data if r["id"] == str(outage.id))
+        # Served under the reader's org id, with internal tags stripped.
+        assert row["organizationId"] == str(self.organization.id)
+        assert row["tags"] is None
+
+    def test_region_outage_hidden_without_flag(self) -> None:
+        outage = self._system_outage()
+        self.login_as(self.user)
+        response = self.get_success_response(self.organization.slug, statsPeriod="14d")
+        assert all(r["id"] != str(outage.id) for r in response.data)
+
+    @with_feature("organizations:timeseries-annotations-expose-outages")
+    def test_region_outage_included_in_keyset_page(self) -> None:
+        outage = self._system_outage()
+        self.login_as(self.user)
+        response = self.get_success_response(self.organization.slug, statsPeriod="14d", pageSize=10)
+        assert any(r["id"] == str(outage.id) for r in response.data["data"])
+
+    def test_org_write_cannot_edit_region_outage(self) -> None:
+        # An org-write caller must not resolve a Sentry outage row to update it.
+        outage = TimeseriesAnnotation.objects.create(
+            organization_id=self.organization.id,
+            annotation_type=AnnotationType.SENTRY_OUTAGE,
+            interval_type=IntervalType.RANGE,
+            description="Sentry outage",
+            start_timestamp=before_now(days=2),
+            end_timestamp=before_now(days=1),
+            pinned=True,
+        )
+        self.login_as(self.user)
+        self.get_error_response(
+            self.organization.slug,
+            method="put",
+            filters={"id": outage.id},
+            description="tampered",
+            status_code=404,
+        )
+        outage.refresh_from_db()
+        assert outage.description == "Sentry outage"
+
+
+@with_feature(
+    [
+        "organizations:timeseries-annotations",
+        "organizations:timeseries-annotations-external-writes",
     ]
 )
 class UpdateOrganizationTimeseriesAnnotationEndpointTest(APITestCase):
@@ -1005,7 +1162,7 @@ class UpdateOrganizationTimeseriesAnnotationEndpointTest(APITestCase):
         values = dict(
             organization_id=self.organization.id,
             interval_type=IntervalType.RANGE,
-            annotation_type=AnnotationType.SENTRY_OUTAGE,
+            annotation_type=AnnotationType.INBOUND_FILTER_CHANGE,
             description="outage",
             start_timestamp=before_now(days=2),
             end_timestamp=None,
