@@ -15,11 +15,17 @@ from sentry.ai_monitoring.endpoints.organization_ai_conversations import (
     OrganizationAIConversationsEndpoint,
 )
 from sentry.ai_monitoring.endpoints.project_code_explanation import ProjectCodeExplanationEndpoint
-from sentry.anomaly_detection.endpoints.organization_anomaly_detection_detections import (
-    OrganizationAnomalyDetectionDetectionsEndpoint,
+from sentry.anomaly_detection.endpoints.organization_anomaly_detection_anomaly import (
+    OrganizationAnomalyDetectionAnomalyEndpoint,
 )
-from sentry.anomaly_detection.endpoints.organization_anomaly_detection_trace import (
-    OrganizationAnomalyDetectionTraceEndpoint,
+from sentry.anomaly_detection.endpoints.organization_anomaly_detection_current import (
+    OrganizationAnomalyDetectionCurrentEndpoint,
+)
+from sentry.anomaly_detection.endpoints.organization_anomaly_detection_evaluation import (
+    OrganizationAnomalyDetectionEvaluationEndpoint,
+)
+from sentry.anomaly_detection.endpoints.organization_anomaly_detection_series_current import (
+    OrganizationAnomalyDetectionSeriesCurrentEndpoint,
 )
 from sentry.api.endpoints.dsn_lookup import DsnLookupEndpoint
 from sentry.api.endpoints.oauth_authorize import OAuthAuthorizeEndpoint
@@ -2472,14 +2478,24 @@ ORGANIZATION_URLS: list[URLPattern | URLResolver] = [
         name="sentry-api-0-organization-inbox-item-events",
     ),
     re_path(
-        r"^(?P<organization_id_or_slug>[^/]+)/anomaly-detection/detections/$",
-        OrganizationAnomalyDetectionDetectionsEndpoint.as_view(),
-        name="sentry-api-0-organization-anomaly-detection-detections",
+        r"^(?P<organization_id_or_slug>[^/]+)/anomaly-detection/anomaly/$",
+        OrganizationAnomalyDetectionAnomalyEndpoint.as_view(),
+        name="sentry-api-0-organization-anomaly-detection-anomaly",
     ),
     re_path(
-        r"^(?P<organization_id_or_slug>[^/]+)/anomaly-detection/trace/$",
-        OrganizationAnomalyDetectionTraceEndpoint.as_view(),
-        name="sentry-api-0-organization-anomaly-detection-trace",
+        r"^(?P<organization_id_or_slug>[^/]+)/anomaly-detection/anomaly/current/$",
+        OrganizationAnomalyDetectionCurrentEndpoint.as_view(),
+        name="sentry-api-0-organization-anomaly-detection-current",
+    ),
+    re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/anomaly-detection/series/current/$",
+        OrganizationAnomalyDetectionSeriesCurrentEndpoint.as_view(),
+        name="sentry-api-0-organization-anomaly-detection-series-current",
+    ),
+    re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/anomaly-detection/series/evaluate/$",
+        OrganizationAnomalyDetectionEvaluationEndpoint.as_view(),
+        name="sentry-api-0-organization-anomaly-detection-series-evaluate",
     ),
     re_path(
         r"^(?P<organization_id_or_slug>[^/]+)/investigations/$",
