@@ -16,7 +16,11 @@ import orjson
 import pytest
 import requests
 
-from sentry.lang.native.gpu import GPU_CRASH_DUMP_ATTACHMENT_TYPE, apply_gpu_crash_symbolication
+from sentry.lang.native.gpu import (
+    CUDA_COREDUMP_ATTACHMENT_TYPE,
+    GPU_CRASH_DUMP_ATTACHMENT_TYPE,
+    apply_gpu_crash_symbolication,
+)
 from sentry.lang.native.teapot import (
     TeapotClient,
     TeapotRequestError,
@@ -521,7 +525,7 @@ def test_client_sends_presigned_urls(mock_objectstore: mock.Mock) -> None:
     assert args[0] == "http://teapot.test/symbolicate"
     assert kwargs.get("files") is None  # JSON, not multipart
     assert kwargs["headers"]["Content-Type"] == "application/json"
-    assert kwargs["headers"]["Idempotency-Key"] == "abc"
+    assert kwargs["headers"]["Idempotency-Key"] == f"{project.id}:abc"
 
     body = orjson.loads(kwargs["data"])
     assert body["event_id"] == "abc"
@@ -539,6 +543,25 @@ def test_client_sends_presigned_urls(mock_objectstore: mock.Mock) -> None:
         "dump-obj-id",
         "nvdbg-obj-id",
     }
+
+
+@pytest.mark.parametrize(
+    "attachment_type,hint",
+    [(GPU_CRASH_DUMP_ATTACHMENT_TYPE, None), (CUDA_COREDUMP_ATTACHMENT_TYPE, "cuda_coredump")],
+)
+def test_client_hints_the_cuda_handler(
+    mock_objectstore: mock.Mock, attachment_type: str, hint: str | None
+) -> None:
+    with (
+        _configured_teapot(),
+        mock.patch("sentry.lang.native.teapot.requests.post") as mock_post,
+    ):
+        mock_post.return_value = _FakeResponse(200, _completed_response())
+        TeapotClient(_FakeProject(), "abc").symbolicate(
+            _FakeAttachment(attachment_type=attachment_type)
+        )
+
+    assert orjson.loads(mock_post.call_args.kwargs["data"]).get("hint_format") == hint
 
 
 def test_client_sends_sources_only_when_given(mock_objectstore: mock.Mock) -> None:

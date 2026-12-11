@@ -59,6 +59,8 @@ class _Att:
         ([_Att("event.nv_gpudmp", "d.nv-gpudmp"), _Att("event.applecrashreport", "a")], False),
         # An untyped `event.attachment` is not a GPU dump (no filename fallback).
         ([_Att("event.attachment", "d.nv-gpudmp")], False),
+        ([_Att("event.nv_cudadump", "d.nvcudmp")], True),
+        ([_Att("event.nv_cudadump", "d.nvcudmp"), _Att("event.minidump", "m")], False),
     ],
 )
 def test_is_gpu_crash_event(attachments: list[_Att], expected: bool) -> None:

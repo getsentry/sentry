@@ -221,7 +221,11 @@ class OsContextType(ContextType):
 @contexttype
 class GpuContextType(ContextType):
     type = "gpu"
-    context_to_tag_mapping = {"name": "{name}", "vendor": "{vendor_name}"}
+    context_to_tag_mapping = {
+        "name": "{name}",
+        "vendor": "{vendor_name}",
+        "compute_capability": "{compute_capability}",
+    }
 
 
 @contexttype

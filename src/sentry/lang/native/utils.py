@@ -4,7 +4,7 @@ from collections.abc import Mapping
 from typing import Any, overload
 
 from sentry.attachments import CachedAttachment, get_attachments_for_event
-from sentry.lang.native.gpu import GPU_CRASH_DUMP_ATTACHMENT_TYPE
+from sentry.lang.native.gpu import CUDA_COREDUMP_ATTACHMENT_TYPE, GPU_CRASH_DUMP_ATTACHMENT_TYPE
 from sentry.stacktraces.processing import StacktraceInfo
 from sentry.utils.safe import get_path
 
@@ -173,12 +173,14 @@ def is_applecrashreport_event(data: Mapping[str, object]) -> bool:
 
 
 def find_gpu_crash_dump_attachment(data: Any) -> CachedAttachment | None:
-    """Return the `.nv-gpudmp` GPU crash dump attachment for this event, or None.
+    """Return the `.nv-gpudmp` or `.nvcudmp` GPU crash dump attachment, or None.
 
-    Relay classifies it as `event.nv_gpudmp` when it splits the GPU crash onto
-    its own event, so matching that type alone is enough.
+    Relay classifies it when it splits the GPU crash onto its own event, so
+    matching the type alone is enough.
     """
-    return get_event_attachment(data, GPU_CRASH_DUMP_ATTACHMENT_TYPE)
+    return get_event_attachment(data, GPU_CRASH_DUMP_ATTACHMENT_TYPE) or get_event_attachment(
+        data, CUDA_COREDUMP_ATTACHMENT_TYPE
+    )
 
 
 # CPU crash-report attachment types. Their presence means the event is the CPU
@@ -189,7 +191,7 @@ _CPU_CRASH_REPORT_TYPES = ("event.minidump", "event.applecrashreport", "playstat
 def is_gpu_crash_event(data: Any) -> bool:
     """True for a GPU crash event that teapot should symbolicate.
 
-    Relay splits a GPU dump onto its own event — a `.nv-gpudmp` and no CPU crash
+    Relay splits a GPU dump onto its own event — a GPU dump and no CPU crash
     report — for opted-in orgs. When an org hasn't opted in, Relay leaves the dump
     on the CPU crash event; a crash report on the same event means "leave it to
     CPU symbolication", so we must not route it to teapot.

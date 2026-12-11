@@ -37,6 +37,10 @@ from sentry.options.rollout import in_random_rollout
 # Attachment file types that are considered a crash report (PII relevant)
 CRASH_REPORT_TYPES = ("event.minidump", "event.applecrashreport")
 
+# Attachments the store_crash_reports setting limits. CUDA coredumps can hold GPU
+# memory. They are not in CRASH_REPORT_TYPES because it is an index condition.
+LIMITED_CRASH_REPORT_TYPES = (*CRASH_REPORT_TYPES, "event.nv_cudadump")
+
 V1_PREFIX = "eventattachments/v1/"
 V2_PREFIX = "v2/"
 
@@ -237,7 +241,7 @@ class EventAttachment(EventAttachmentBase):
     def delete(self, *args: Any, **kwargs: Any) -> tuple[int, dict[str, int]]:
         rv = super().delete(*args, **kwargs)
 
-        if self.group_id and self.type in CRASH_REPORT_TYPES:
+        if self.group_id and self.type in LIMITED_CRASH_REPORT_TYPES:
             # Prune the group cache even if there would be more crash reports
             # stored than the now configured limit, the cache will be
             # repopulated with the next incoming crash report.

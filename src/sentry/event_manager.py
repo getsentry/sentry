@@ -106,6 +106,7 @@ from sentry.models.environment import Environment
 from sentry.models.event import EventDict
 from sentry.models.eventattachment import (
     CRASH_REPORT_TYPES,
+    LIMITED_CRASH_REPORT_TYPES,
     EventAttachment,
     PendingEventAttachment,
     get_crashreport_key,
@@ -297,7 +298,9 @@ def crashreports_exceeded(current_count: int, max_count: int) -> bool:
     return current_count >= max_count
 
 
-def get_stored_crashreports(cache_key: str | None, event: Event, max_crashreports: int) -> int:
+def get_stored_crashreports(
+    cache_key: str | None, event: Event, max_crashreports: int, types: Sequence[str]
+) -> int:
     # There are two common cases: Storing crash reports is disabled, or is
     # unbounded. In both cases, there is no need in caching values or querying
     # the database.
@@ -311,7 +314,7 @@ def get_stored_crashreports(cache_key: str | None, event: Event, max_crashreport
     # Fall-through if max_crashreports was bumped to get a more accurate number.
     # We don't need the actual number, but just whether it's more or equal to
     # the currently allowed maximum.
-    query = EventAttachment.objects.filter(group_id=event.group_id, type__in=CRASH_REPORT_TYPES)
+    query = EventAttachment.objects.filter(group_id=event.group_id, type__in=types)
     stored_reports = query[:max_crashreports].count()
 
     # The count came from the database. If the limit is reached, remember it so that
@@ -2388,8 +2391,15 @@ def filter_attachments_for_group(attachments: list[Attachment], job: Job) -> lis
 
     # Only fetch the number of stored crash reports if there is a crash report
     # in the list of attachments. Otherwise, we won't require this number.
-    if any(attachment.type in CRASH_REPORT_TYPES for attachment in attachments):
-        cached_reports = get_stored_crashreports(crashreports_key, event, max_crashreports)
+    limited_types = {a.type for a in attachments} & set(LIMITED_CRASH_REPORT_TYPES)
+    if limited_types:
+        # Only CRASH_REPORT_TYPES can use the partial index.
+        types = (
+            LIMITED_CRASH_REPORT_TYPES
+            if limited_types - {*CRASH_REPORT_TYPES}
+            else CRASH_REPORT_TYPES
+        )
+        cached_reports = get_stored_crashreports(crashreports_key, event, max_crashreports, types)
     else:
         cached_reports = 0
     stored_reports = cached_reports
@@ -2400,7 +2410,7 @@ def filter_attachments_for_group(attachments: list[Attachment], job: Job) -> lis
         # If the attachment is a crash report (e.g. minidump), we need to honor
         # the store_crash_reports setting. Otherwise, we assume that the client
         # has already verified PII and just store the attachment.
-        if attachment.type in CRASH_REPORT_TYPES:
+        if attachment.type in LIMITED_CRASH_REPORT_TYPES:
             if crashreports_exceeded(stored_reports, max_crashreports):
                 # Indicate that the crash report has been removed due to a limit
                 # on the maximum number of crash reports. If this flag is True,

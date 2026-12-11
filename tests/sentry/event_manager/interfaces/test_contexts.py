@@ -4,7 +4,7 @@ import jsonschema
 import pytest
 
 from sentry.event_manager import EventManager
-from sentry.interfaces.contexts import Contexts, contexts_response_schema
+from sentry.interfaces.contexts import Contexts, GpuContextType, contexts_response_schema
 from sentry.services import eventstore
 from sentry.testutils.pytest.fixtures import InstaSnapshotter
 from tests.sentry.event_manager.interfaces import CustomSnapshotter as CustomSnapshotterBase
@@ -118,6 +118,14 @@ def test_gpu(make_ctx_snapshot: CustomSnapshotter) -> None:
     make_ctx_snapshot(
         {"gpu": {"name": "AMD Radeon Pro 560", "vendor_name": "Apple", "version": "Metal"}}
     )
+
+
+def test_gpu_compute_capability_tag() -> None:
+    gpu = {"name": "NVIDIA H100", "uuid": "GPU-f029aded", "compute_capability": "9.0"}
+    assert sorted(GpuContextType("gpu", gpu).iter_tags()) == [
+        ("gpu.compute_capability", "9.0"),
+        ("gpu.name", "NVIDIA H100"),
+    ]
 
 
 def test_large_numbers() -> None:

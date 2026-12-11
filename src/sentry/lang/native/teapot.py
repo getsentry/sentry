@@ -1,4 +1,5 @@
-"""HTTP client for teapot, the NVIDIA Aftermath ``.nv-gpudmp`` decode service.
+"""HTTP client for teapot, the GPU crash decode service (NVIDIA Aftermath ``.nv-gpudmp``
+and CUDA coredump ``.nvcudmp``).
 
 Synchronous request/response with a bounded retry on transient 5xx. Attachments
 are passed by reference: we hand teapot a short-lived self-authenticating
@@ -22,6 +23,7 @@ import sentry_sdk
 from django.conf import settings
 
 from sentry import options
+from sentry.lang.native.gpu import CUDA_COREDUMP_ATTACHMENT_TYPE, CUDA_HANDLER
 from sentry.objectstore import UsecaseId, get_internal_download_url, get_session
 from sentry.utils import metrics
 from sentry.utils.retries import ConditionalRetryPolicy
@@ -48,10 +50,12 @@ def _uid_from_nvdbg_filename(name: str) -> str | None:
 
 class TeapotAttachment(Protocol):
     """The ``CachedAttachment`` surface the client needs (real or test double):
-    ``name`` (the filename, carrying the uid for a ``.nvdbg``) and ``stored_id``
-    (the objectstore key we presign)."""
+    ``name`` (the filename, carrying the uid for a ``.nvdbg``), ``type`` (the
+    attachment type, which picks teapot's handler) and ``stored_id`` (the
+    objectstore key we presign)."""
 
     name: str
+    type: str
     stored_id: str | None
 
 
@@ -178,6 +182,8 @@ class TeapotClient:
             ],
             "options": {"max_decode_ms": _max_decode_ms()},
         }
+        if dump.type == CUDA_COREDUMP_ATTACHMENT_TYPE:
+            body["hint_format"] = CUDA_HANDLER
         secrets: list[str] = []
         if sources:
             # Carries the system token; never log the body.
@@ -190,7 +196,8 @@ class TeapotClient:
             "X-Teapot-Version": "1",
             "X-Request-Id": self.event_id,
             "Content-Type": "application/json",
-            "Idempotency-Key": self.event_id,
+            # Senders choose event ids, so another project can have the same one.
+            "Idempotency-Key": f"{self.project.id}:{self.event_id}",
             **_auth_headers(data),
         }
         return self._send(url, headers=headers, data=data, secrets=secrets)

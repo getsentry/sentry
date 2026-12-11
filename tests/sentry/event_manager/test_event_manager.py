@@ -2667,6 +2667,29 @@ class EventManagerTest(TestCase, SnubaTestCase, EventManagerTestMixin, Performan
         save_event("b" * 32)
         assert cache.get(crashreports_key) == 1
 
+    def test_crash_report_limit_applies_to_cuda_coredumps(self) -> None:
+        self.project.update_option("sentry:store_crash_reports", 1)
+        attachment = CachedAttachment(name="d.nvcudmp", data=b"hello", type="event.nv_cudadump")
+
+        def save_event(event_id: str) -> Event:
+            manager = EventManager(
+                make_event(message="foo", event_id=event_id, fingerprint=["a" * 32]),
+                project=self.project,
+            )
+            manager.normalize()
+            cache_key = cache_key_for_event(manager.get_data())
+            attachment_cache.set(cache_key, attachments=[attachment], timeout=300)
+            with self.feature("organizations:event-attachments"), self.tasks():
+                return manager.save(self.project.id, cache_key=cache_key, attachments=[attachment])
+
+        event = save_event("a" * 32)
+        assert event.group_id is not None
+        assert "stripped_crash" not in event.data["metadata"]
+
+        # The second dump is dropped by the count in the database, not the cached one.
+        cache.delete(get_crashreport_key(event.group_id))
+        assert save_event("b" * 32).data["metadata"]["stripped_crash"] is True
+
     def test_event_accepted_outcome(self) -> None:
         manager = EventManager(make_event(message="foo"))
         manager.normalize()
