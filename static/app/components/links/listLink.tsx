@@ -1,5 +1,4 @@
 import {NavLink, useLocation} from 'react-router';
-import classNames from 'classnames';
 import type {LocationDescriptor} from 'history';
 
 import {legacyLocationDescriptorToTo} from 'sentry/router/legacy/location';
@@ -32,7 +31,7 @@ export function ListLink({
     pathname === (typeof target === 'string' ? target : target.pathname);
 
   return (
-    <li className={classNames({active}, className)}>
+    <li className={[active && 'active', className].filter(Boolean).join(' ')}>
       <NavLink {...props} to={legacyLocationDescriptorToTo(target)}>
         {children}
       </NavLink>

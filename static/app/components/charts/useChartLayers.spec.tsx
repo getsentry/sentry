@@ -171,9 +171,11 @@ describe('useChartLayers', () => {
 
     function renderAnnotationsHook({
       countRows,
+      dataset = DiscoverDatasets.SPANS,
       organization: hookOrganization = annotationsOrganization,
     }: {
       countRows: Array<Partial<typeof countRow>>;
+      dataset?: DiscoverDatasets;
       organization?: Organization;
     }) {
       releasesRequest = MockApiClient.addMockResponse({
@@ -191,12 +193,7 @@ describe('useChartLayers', () => {
 
       return renderHookWithProviders(
         () =>
-          useChartLayers({
-            dataset: DiscoverDatasets.SPANS,
-            interval: '1h',
-            plottables: [],
-            source: 'explore',
-          }),
+          useChartLayers({dataset, interval: '1h', plottables: [], source: 'explore'}),
         {organization: hookOrganization}
       );
     }
@@ -218,6 +215,21 @@ describe('useChartLayers', () => {
       expect(releasesRequest).not.toHaveBeenCalled();
       expect(annotationsRequest).not.toHaveBeenCalled();
       expect(result.current.layerControl).toBeUndefined();
+    });
+
+    it('draws errors-scoped annotations on errors charts', async () => {
+      const {result} = renderAnnotationsHook({
+        countRows: [countRow],
+        dataset: DiscoverDatasets.ERRORS,
+      });
+
+      await waitFor(() => expect(result.current.annotationCounts).toEqual(counts));
+      expect(statsRequest).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          query: expect.objectContaining({scope: ['errors', 'global']}),
+        })
+      );
     });
 
     it('counts only releases when no annotation type flag is on', async () => {
