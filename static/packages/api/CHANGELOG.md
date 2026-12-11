@@ -1,3 +1,9 @@
+## 3.33.0
+
+### Bug Fixes 🐛
+
+- (attributes) Add 'is editable' check into context update/delete endpoint by @nikkikapadia in [#134571](https://github.com/getsentry/sentry/pull/134571)
+
 ## 3.32.0
 
 ### Internal Changes 🔧
