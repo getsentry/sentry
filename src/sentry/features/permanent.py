@@ -134,8 +134,6 @@ def register_permanent_features(manager: FeatureManager) -> None:
         # Enable interface functionality to synchronize groups between sentry and
         # issues on external services.
         "organizations:integrations-issue-sync": FlagpoleFeature(default=True, api_expose=True),
-        # Signals that the organization supports the on demand metrics prefill.
-        "organizations:on-demand-metrics-prefill": FlagpoleFeature(default=False, api_expose=True),
         # Track PR lifecycle activity and emit PR Merge Live Metrics. Permanent
         # rather than a rollout flag: customer single-tenants run a noop analytics
         # backend, so emission has nowhere to land and the pipeline stays excluded
