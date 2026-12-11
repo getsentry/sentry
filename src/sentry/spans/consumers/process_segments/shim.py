@@ -9,7 +9,7 @@ import uuid
 from typing import Any, cast
 from urllib.parse import parse_qsl
 
-from sentry_conventions.attributes import ATTRIBUTE_METADATA, ATTRIBUTE_NAMES, AttributeType
+from sentry_conventions.attributes import ATTRIBUTE, ATTRIBUTE_METADATA, AttributeType
 from sentry_kafka_schemas.schema_types.ingest_spans_v1 import SpanEvent
 
 from sentry.spans.consumers.process_segments.types import (
@@ -32,24 +32,24 @@ ATTRIBUTE_TYPE_MISMATCHES_LOGGED: set[str] = set()
 
 
 # Catch-all prefix for request headers which don't have their own dedicated attribute
-REQUEST_HEADER_ATTRIBUTE_PREFIX = ATTRIBUTE_NAMES.HTTP_REQUEST_HEADER_KEY.removesuffix("<key>")
+REQUEST_HEADER_ATTRIBUTE_PREFIX = ATTRIBUTE.HTTP_REQUEST_HEADER_KEY.removesuffix("<key>")
 
 # The transaction's original `tags`, serialized by Relay when it converts a transaction into a
 # segment. This is the only lossless source for them; Relay also flattens tags into the segment
 # span's attributes, but drops any tag whose key collides with a trace context `data` key.
-# TODO: Add this to sentry-conventions as `ATTRIBUTE_NAMES.SENTRY_EVENT_SERIALIZED_TAGS`.
+# TODO: Add this to sentry-conventions as `ATTRIBUTE.SENTRY_EVENT_SERIALIZED_TAGS`.
 SENTRY_EVENT_SERIALIZED_TAGS = "sentry.event.serialized_tags"
 
 TOP_LEVEL_FIELDS_BY_ATTRIBUTE_NAME = {
-    ATTRIBUTE_NAMES.SENTRY_SEGMENT_NAME: "transaction",
-    ATTRIBUTE_NAMES.SENTRY_RELEASE: "release",
-    ATTRIBUTE_NAMES.SENTRY_DIST: "dist",
-    ATTRIBUTE_NAMES.SENTRY_ENVIRONMENT: "environment",
-    ATTRIBUTE_NAMES.SENTRY_PLATFORM: "platform",
-    ATTRIBUTE_NAMES.SENTRY_EVENT_SERIALIZED_CONTEXTS: "contexts",
-    ATTRIBUTE_NAMES.SENTRY_EVENT_SERIALIZED_EXTRA: "extra",
-    ATTRIBUTE_NAMES.SENTRY_EVENT_SERIALIZED_BREADCRUMBS: "breadcrumbs",
-    # TODO: Replace with `ATTRIBUTE_NAMES.SENTRY_EVENT_SERIALIZED_TAGS` once that's been added to
+    ATTRIBUTE.SENTRY_SEGMENT_NAME: "transaction",
+    ATTRIBUTE.SENTRY_RELEASE: "release",
+    ATTRIBUTE.SENTRY_DIST: "dist",
+    ATTRIBUTE.SENTRY_ENVIRONMENT: "environment",
+    ATTRIBUTE.SENTRY_PLATFORM: "platform",
+    ATTRIBUTE.SENTRY_EVENT_SERIALIZED_CONTEXTS: "contexts",
+    ATTRIBUTE.SENTRY_EVENT_SERIALIZED_EXTRA: "extra",
+    ATTRIBUTE.SENTRY_EVENT_SERIALIZED_BREADCRUMBS: "breadcrumbs",
+    # TODO: Replace with `ATTRIBUTE.SENTRY_EVENT_SERIALIZED_TAGS` once that's been added to
     # sentry-conventions
     SENTRY_EVENT_SERIALIZED_TAGS: "tags",
 }
@@ -60,83 +60,83 @@ TOP_LEVEL_FIELDS_BY_ATTRIBUTE_NAME = {
 # lower-priority ones if they have a value.
 CONTEXT_FIELDS_BY_ATTRIBUTE_NAME: dict[str, dict[str, str]] = {
     "browser": {
-        ATTRIBUTE_NAMES.BROWSER_NAME: "name",
-        ATTRIBUTE_NAMES.BROWSER_VERSION: "version",
+        ATTRIBUTE.BROWSER_NAME: "name",
+        ATTRIBUTE.BROWSER_VERSION: "version",
     },
     "os": {
-        f"resource.{ATTRIBUTE_NAMES.OS_NAME}": "name",
-        ATTRIBUTE_NAMES.OS_NAME: "name",
-        f"resource.{ATTRIBUTE_NAMES.OS_VERSION}": "version",
-        ATTRIBUTE_NAMES.OS_VERSION: "version",
-        ATTRIBUTE_NAMES.OS_ROOTED: "rooted",
+        f"resource.{ATTRIBUTE.OS_NAME}": "name",
+        ATTRIBUTE.OS_NAME: "name",
+        f"resource.{ATTRIBUTE.OS_VERSION}": "version",
+        ATTRIBUTE.OS_VERSION: "version",
+        ATTRIBUTE.OS_ROOTED: "rooted",
     },
     "device": {
-        ATTRIBUTE_NAMES.DEVICE_FAMILY: "family",
-        ATTRIBUTE_NAMES.DEVICE_MODEL: "model",
-        ATTRIBUTE_NAMES.DEVICE_BRAND: "brand",
-        ATTRIBUTE_NAMES.DEVICE_NAME: "name",
+        ATTRIBUTE.DEVICE_FAMILY: "family",
+        ATTRIBUTE.DEVICE_MODEL: "model",
+        ATTRIBUTE.DEVICE_BRAND: "brand",
+        ATTRIBUTE.DEVICE_NAME: "name",
     },
     "runtime": {
-        f"resource.{ATTRIBUTE_NAMES.PROCESS_RUNTIME_NAME}": "name",
-        ATTRIBUTE_NAMES.PROCESS_RUNTIME_NAME: "name",
-        f"resource.{ATTRIBUTE_NAMES.PROCESS_RUNTIME_VERSION}": "version",
-        ATTRIBUTE_NAMES.PROCESS_RUNTIME_VERSION: "version",
+        f"resource.{ATTRIBUTE.PROCESS_RUNTIME_NAME}": "name",
+        ATTRIBUTE.PROCESS_RUNTIME_NAME: "name",
+        f"resource.{ATTRIBUTE.PROCESS_RUNTIME_VERSION}": "version",
+        ATTRIBUTE.PROCESS_RUNTIME_VERSION: "version",
     },
     "profile": {
-        ATTRIBUTE_NAMES.SENTRY_PROFILE_ID: "profile_id",
+        ATTRIBUTE.SENTRY_PROFILE_ID: "profile_id",
     },
 }
 
 USER_FIELDS_BY_ATTRIBUTE_NAME = {
-    ATTRIBUTE_NAMES.USER_ID: "id",
-    ATTRIBUTE_NAMES.USER_EMAIL: "email",
-    ATTRIBUTE_NAMES.USER_NAME: "username",
-    ATTRIBUTE_NAMES.USER_IP_ADDRESS: "ip_address",
+    ATTRIBUTE.USER_ID: "id",
+    ATTRIBUTE.USER_EMAIL: "email",
+    ATTRIBUTE.USER_NAME: "username",
+    ATTRIBUTE.USER_IP_ADDRESS: "ip_address",
 }
 GEO_FIELDS_BY_ATTRIBUTE_NAME = {
-    ATTRIBUTE_NAMES.USER_GEO_CITY: "city",
-    ATTRIBUTE_NAMES.USER_GEO_COUNTRY_CODE: "country_code",
-    ATTRIBUTE_NAMES.USER_GEO_REGION: "region",
-    ATTRIBUTE_NAMES.USER_GEO_SUBDIVISION: "subdivision",
+    ATTRIBUTE.USER_GEO_CITY: "city",
+    ATTRIBUTE.USER_GEO_COUNTRY_CODE: "country_code",
+    ATTRIBUTE.USER_GEO_REGION: "region",
+    ATTRIBUTE.USER_GEO_SUBDIVISION: "subdivision",
 }
 
 SDK_FIELDS_BY_ATTRIBUTE_NAME = {
-    ATTRIBUTE_NAMES.SENTRY_SDK_NAME: "name",
-    ATTRIBUTE_NAMES.SENTRY_SDK_VERSION: "version",
-    ATTRIBUTE_NAMES.SENTRY_SDK_INTEGRATIONS: "integrations",
+    ATTRIBUTE.SENTRY_SDK_NAME: "name",
+    ATTRIBUTE.SENTRY_SDK_VERSION: "version",
+    ATTRIBUTE.SENTRY_SDK_INTEGRATIONS: "integrations",
 }
 
 # As with the `contexts` map above, there are multiple entries per field/header here because SDKs
 # send request data in multiple formats. As before, entries are listed in reverse priority order so
 # the highest-priority one that has a value wins.
 REQUEST_FIELDS_BY_ATTRIBUTE_NAME = {
-    ATTRIBUTE_NAMES.URL_TEMPLATE: "url",
-    ATTRIBUTE_NAMES.HTTP_ROUTE: "url",
-    ATTRIBUTE_NAMES.URL_PATH: "url",
+    ATTRIBUTE.URL_TEMPLATE: "url",
+    ATTRIBUTE.HTTP_ROUTE: "url",
+    ATTRIBUTE.URL_PATH: "url",
     "sentry.transaction.method": "method",
-    ATTRIBUTE_NAMES.HTTP_REQUEST_METHOD: "method",
-    ATTRIBUTE_NAMES.URL_QUERY: "query_string",
-    ATTRIBUTE_NAMES.HTTP_REQUEST_BODY_DATA: "data",
+    ATTRIBUTE.HTTP_REQUEST_METHOD: "method",
+    ATTRIBUTE.URL_QUERY: "query_string",
+    ATTRIBUTE.HTTP_REQUEST_BODY_DATA: "data",
 }
 REQUEST_HEADERS_BY_ATTRIBUTE_NAME = {
     "http.user_agent": "user-agent",
-    ATTRIBUTE_NAMES.USER_AGENT_ORIGINAL: "user-agent",
+    ATTRIBUTE.USER_AGENT_ORIGINAL: "user-agent",
 }
 REQUEST_URL_PARTS_BY_ATTRIBUTE_NAME = {
-    ATTRIBUTE_NAMES.URL_SCHEME: "scheme",
-    ATTRIBUTE_NAMES.URL_DOMAIN: "host",
-    ATTRIBUTE_NAMES.SERVER_ADDRESS: "host",
-    ATTRIBUTE_NAMES.URL_PATH: "path",
-    ATTRIBUTE_NAMES.URL_PORT: "port",
-    ATTRIBUTE_NAMES.SERVER_PORT: "port",
+    ATTRIBUTE.URL_SCHEME: "scheme",
+    ATTRIBUTE.URL_DOMAIN: "host",
+    ATTRIBUTE.SERVER_ADDRESS: "host",
+    ATTRIBUTE.URL_PATH: "path",
+    ATTRIBUTE.URL_PORT: "port",
+    ATTRIBUTE.SERVER_PORT: "port",
 }
 
 SPAN_SENTRY_TAGS_FIELDS_BY_ATTRIBUTE_NAME = {
-    ATTRIBUTE_NAMES.SENTRY_NORMALIZED_DESCRIPTION: "description",
-    ATTRIBUTE_NAMES.SENTRY_ENVIRONMENT: "environment",
-    ATTRIBUTE_NAMES.SENTRY_PLATFORM: "platform",
-    ATTRIBUTE_NAMES.SENTRY_RELEASE: "release",
-    ATTRIBUTE_NAMES.SENTRY_SDK_NAME: "sdk.name",
+    ATTRIBUTE.SENTRY_NORMALIZED_DESCRIPTION: "description",
+    ATTRIBUTE.SENTRY_ENVIRONMENT: "environment",
+    ATTRIBUTE.SENTRY_PLATFORM: "platform",
+    ATTRIBUTE.SENTRY_RELEASE: "release",
+    ATTRIBUTE.SENTRY_SDK_NAME: "sdk.name",
     "sentry.system": "system",
 }
 
@@ -236,8 +236,8 @@ def _get_attribute_value_as_expected_type_if_possible(
     # and/or do more extensive conversion above. (We see a *ton* of span buffer traffic, so in each
     # deployed replica we only log one mismatch per attribute/SDK pair, so a rogue SDK doesn't bog
     # us down logging a million of the same mismatch.)
-    sdk_name = attribute_value(span, ATTRIBUTE_NAMES.SENTRY_SDK_NAME)
-    sdk_version = attribute_value(span, ATTRIBUTE_NAMES.SENTRY_SDK_VERSION)
+    sdk_name = attribute_value(span, ATTRIBUTE.SENTRY_SDK_NAME)
+    sdk_version = attribute_value(span, ATTRIBUTE.SENTRY_SDK_VERSION)
     logging_key = f"{attribute_name}:{sdk_name}:{sdk_version}"
 
     metrics.incr(
@@ -471,7 +471,7 @@ def _get_event_request(segment_span: CompatibleSpan) -> dict[str, Any]:
     # is better if we either have it or can reconstruct it. (This is handled outside of
     # `_extract_attribute_values` to allow for the reconstructed fallback.)
     full_url = _get_attribute_value_as_expected_type_if_possible(
-        segment_span, ATTRIBUTE_NAMES.URL_FULL
+        segment_span, ATTRIBUTE.URL_FULL
     ) or _reconstruct_url(segment_span)
     if full_url:
         request_data["url"] = full_url
@@ -524,7 +524,7 @@ def _get_detector_compatible_spans(spans: list[CompatibleSpan]) -> list[Compatib
         event_span: CompatibleSpan = {**span}
 
         description = _get_attribute_value_as_expected_type_if_possible(
-            span, ATTRIBUTE_NAMES.SENTRY_DESCRIPTION
+            span, ATTRIBUTE.SENTRY_DESCRIPTION
         )
         if description:
             event_span["description"] = description
@@ -532,7 +532,7 @@ def _get_detector_compatible_spans(spans: list[CompatibleSpan]) -> list[Compatib
         event_span["data"] = {}
 
         for attribute_name in attributes:
-            if attribute_name == ATTRIBUTE_NAMES.SENTRY_DESCRIPTION:
+            if attribute_name == ATTRIBUTE.SENTRY_DESCRIPTION:
                 continue  # already set above, at the top level of the span dict
 
             value = attribute_value(span, attribute_name)

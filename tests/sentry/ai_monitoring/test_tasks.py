@@ -7,7 +7,7 @@ import pytest
 from django.db import IntegrityError, router, transaction
 from django.db.models.query import QuerySet
 from django.test import override_settings
-from sentry_conventions.attributes import ATTRIBUTE_NAMES
+from sentry_conventions.attributes import ATTRIBUTE
 from sentry_protos.taskbroker.v1.taskbroker_pb2 import TaskActivation
 from urllib3.response import HTTPResponse
 
@@ -64,12 +64,12 @@ def make_gen_ai_span(
 
     attributes: dict[str, Any] = {}
     if not omit_conversation_id:
-        attributes[ATTRIBUTE_NAMES.GEN_AI_CONVERSATION_ID] = _attr(conversation_id)
+        attributes[ATTRIBUTE.GEN_AI_CONVERSATION_ID] = _attr(conversation_id)
     if not omit_messages:
         key = (
             LEGACY_GEN_AI_REQUEST_MESSAGES
             if use_request_messages
-            else ATTRIBUTE_NAMES.GEN_AI_INPUT_MESSAGES
+            else ATTRIBUTE.GEN_AI_INPUT_MESSAGES
         )
         attributes[key] = _attr(messages)
 
@@ -166,7 +166,7 @@ class TitleHelpersTest(TestCase):
         assert first_user_message_from_span(span) == "Help me"
 
         span["attributes"][LEGACY_GEN_AI_REQUEST_MESSAGES] = span["attributes"].pop(
-            ATTRIBUTE_NAMES.GEN_AI_INPUT_MESSAGES
+            ATTRIBUTE.GEN_AI_INPUT_MESSAGES
         )
 
         assert first_user_message_from_span(span) == "Help me"

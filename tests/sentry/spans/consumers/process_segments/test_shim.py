@@ -3,7 +3,7 @@ from typing import Any, cast
 from unittest import mock
 
 import pytest
-from sentry_conventions.attributes import ATTRIBUTE_METADATA, ATTRIBUTE_NAMES, AttributeType
+from sentry_conventions.attributes import ATTRIBUTE, ATTRIBUTE_METADATA, AttributeType
 from sentry_kafka_schemas.schema_types.ingest_spans_v1 import SpanEvent
 
 from sentry.spans.consumers.process_segments.shim import (
@@ -142,16 +142,16 @@ class TestBuildShimEventData:
             mock.patch.dict(
                 REQUEST_FIELDS_BY_ATTRIBUTE_NAME,
                 {
-                    ATTRIBUTE_NAMES.HTTP_REQUEST_BODY_SIZE: "body_size",
-                    ATTRIBUTE_NAMES.HTTP_REQUEST_CONNECT_START: "connect_start",
-                    ATTRIBUTE_NAMES.HTTP_REQUEST_DURATION: "duration",
-                    ATTRIBUTE_NAMES.HTTP_REQUEST_RESEND_COUNT: "resend_count",
-                    ATTRIBUTE_NAMES.HTTP_REQUEST_RESPONSE_END: "response_end",
-                    ATTRIBUTE_NAMES.HTTP_REQUEST_RESPONSE_START: "response_start",
-                    ATTRIBUTE_NAMES.HTTP_REQUEST_SAME_ORIGIN: "same_origin",
-                    ATTRIBUTE_NAMES.HTTP_REQUEST_WORKER_START: "worker_start",
-                    ATTRIBUTE_NAMES.HTTP_RESPONSE_BODY_DECODED_SIZE: "decoded_size",
-                    ATTRIBUTE_NAMES.SENTRY_HTTP_PREFETCH: "prefetch",
+                    ATTRIBUTE.HTTP_REQUEST_BODY_SIZE: "body_size",
+                    ATTRIBUTE.HTTP_REQUEST_CONNECT_START: "connect_start",
+                    ATTRIBUTE.HTTP_REQUEST_DURATION: "duration",
+                    ATTRIBUTE.HTTP_REQUEST_RESEND_COUNT: "resend_count",
+                    ATTRIBUTE.HTTP_REQUEST_RESPONSE_END: "response_end",
+                    ATTRIBUTE.HTTP_REQUEST_RESPONSE_START: "response_start",
+                    ATTRIBUTE.HTTP_REQUEST_SAME_ORIGIN: "same_origin",
+                    ATTRIBUTE.HTTP_REQUEST_WORKER_START: "worker_start",
+                    ATTRIBUTE.HTTP_RESPONSE_BODY_DECODED_SIZE: "decoded_size",
+                    ATTRIBUTE.SENTRY_HTTP_PREFETCH: "prefetch",
                     "http.client_ip": "client_ip",
                     "dogs_are_great": "dogs_are_great",
                 },
@@ -228,10 +228,10 @@ class TestBuildShimEventData:
         with mock.patch.dict(
             REQUEST_FIELDS_BY_ATTRIBUTE_NAME,
             {
-                ATTRIBUTE_NAMES.HTTP_REQUEST_RESEND_COUNT: "resend_count",
-                ATTRIBUTE_NAMES.HTTP_REQUEST_RESPONSE_START: "response_start",
-                ATTRIBUTE_NAMES.HTTP_REQUEST_RESPONSE_END: "response_end",
-                ATTRIBUTE_NAMES.HTTP_REQUEST_SAME_ORIGIN: "same_origin",
+                ATTRIBUTE.HTTP_REQUEST_RESEND_COUNT: "resend_count",
+                ATTRIBUTE.HTTP_REQUEST_RESPONSE_START: "response_start",
+                ATTRIBUTE.HTTP_REQUEST_RESPONSE_END: "response_end",
+                ATTRIBUTE.HTTP_REQUEST_SAME_ORIGIN: "same_origin",
             },
         ):
             segment_span = build_segment_span(
@@ -719,15 +719,15 @@ class TestBuildShimEventData:
     def test_reinflates_serialized_values(self) -> None:
         segment_span = build_segment_span(
             attributes={
-                ATTRIBUTE_NAMES.SENTRY_EVENT_SERIALIZED_EXTRA: {
+                ATTRIBUTE.SENTRY_EVENT_SERIALIZED_EXTRA: {
                     "value": '{"num_dogs": 2, "co_best_dogs": ["maisey", "charlie"]}',
                     "type": "string",
                 },
-                ATTRIBUTE_NAMES.SENTRY_EVENT_SERIALIZED_BREADCRUMBS: {
+                ATTRIBUTE.SENTRY_EVENT_SERIALIZED_BREADCRUMBS: {
                     "value": '{"values": [{"type": "default", "message": "dogs are great!"}]}',
                     "type": "string",
                 },
-                ATTRIBUTE_NAMES.SENTRY_EVENT_SERIALIZED_CONTEXTS: {
+                ATTRIBUTE.SENTRY_EVENT_SERIALIZED_CONTEXTS: {
                     "value": (
                         "{"
                         + '"browser": {"name": "Chrome", "version": "120", "type": "browser"}, '
