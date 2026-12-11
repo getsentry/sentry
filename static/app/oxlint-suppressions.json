@@ -1392,7 +1392,6 @@
   "views/authV2/authLogin/components/sms2faMethod.spec.tsx": {
     "@sentry/require-fake-timer-cleanup": {"count": 1}
   },
-  "views/authV2/authPageLayout.tsx": {"@sentry/scraps/prefer-primitives": {"count": 1}},
   "views/authV2/passwordReset/index.spec.tsx": {
     "@sentry/require-fake-timer-cleanup": {"count": 1}
   },
