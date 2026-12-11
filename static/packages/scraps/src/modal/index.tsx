@@ -127,6 +127,32 @@ function ModalHost({portal}: {portal: HTMLDivElement}) {
     containerRef.current = element;
     setContainer(element);
   }, []);
+
+  // The overlay is fixed, so it is sized to the layout viewport. The on-screen
+  // keyboard and pinch zoom only shrink the visual viewport, which would leave
+  // the dialog's footer under the keyboard or off screen. Track the visible area.
+  useLayoutEffect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport || !container) {
+      return;
+    }
+    const fitToVisualViewport = () => {
+      container.style.setProperty('top', `${viewport.offsetTop}px`);
+      container.style.setProperty('height', `${viewport.height}px`);
+      container.style.setProperty('bottom', 'auto');
+    };
+    fitToVisualViewport();
+    viewport.addEventListener('resize', fitToVisualViewport);
+    viewport.addEventListener('scroll', fitToVisualViewport);
+    return () => {
+      viewport.removeEventListener('resize', fitToVisualViewport);
+      viewport.removeEventListener('scroll', fitToVisualViewport);
+      for (const property of ['top', 'height', 'bottom']) {
+        container.style.removeProperty(property);
+      }
+    };
+  }, [container]);
+
   const clickClose = (e: React.MouseEvent) =>
     containerRef.current === e.target &&
     allowBackdropClickClose &&
@@ -179,6 +205,7 @@ function ModalHost({portal}: {portal: HTMLDivElement}) {
               overflowY="auto"
               css={css`
                 z-index: ${theme.zIndex.modal};
+                overscroll-behavior: contain;
               `}
               onClick={backdrop ? clickClose : undefined}
             >
