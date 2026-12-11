@@ -85,6 +85,27 @@ describe('EquationBuilder', () => {
     expect(handleExpressionChange).not.toHaveBeenCalled();
   });
 
+  it('does not call the handleExpressionChange callback when Backspace deletes a token', async () => {
+    const handleExpressionChange = jest.fn();
+
+    render(
+      <EquationBuilder
+        expression="count(value,metricA,distribution,none) + sum(value,metricB,distribution,none)"
+        referenceMap={{
+          A: 'count(value,metricA,distribution,none)',
+          B: 'sum(value,metricB,distribution,none)',
+        }}
+        handleExpressionChange={handleExpressionChange}
+      />
+    );
+
+    const inputs = await screen.findAllByRole('combobox', {name: 'Add a term'});
+    await userEvent.click(inputs[inputs.length - 1]!);
+    await userEvent.keyboard('{Backspace}{Backspace}');
+
+    expect(handleExpressionChange).not.toHaveBeenCalled();
+  });
+
   it('calls the handleExpressionChange callback with an invalid expression when the builder is blurred', async () => {
     const handleExpressionChange = jest.fn();
 

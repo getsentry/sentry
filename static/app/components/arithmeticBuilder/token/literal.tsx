@@ -155,6 +155,7 @@ function InternalInput({item, state, token}: InternalInputProps) {
       text,
       type: 'REPLACE_TOKEN',
       token,
+      commit: true,
       focusOverride: {itemKey: nextTokenKeyOfKind(state, token, TokenKind.FREE_TEXT)},
     });
     resetInputValue();
