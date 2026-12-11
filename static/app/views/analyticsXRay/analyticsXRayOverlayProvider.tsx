@@ -1,21 +1,12 @@
 import {Fragment, lazy, Suspense} from 'react';
 
-import {useAnalyticsXRayEnabled} from 'sentry/utils/analytics/analyticsXRay';
-import {useIsSentryEmployee} from 'sentry/utils/useIsSentryEmployee';
+import {useAnalyticsXRayActive} from 'sentry/utils/analytics/analyticsXRay';
 
 const AnalyticsXRayOverlay = lazy(() =>
   import('sentry/views/analyticsXRay/analyticsXRayOverlay').then(module => ({
     default: module.AnalyticsXRayOverlay,
   }))
 );
-
-/**
- * Whether the current viewer may use Analytics XRay Mode. One hook so every
- * Analytics XRay command shares the same gate.
- */
-export function useCanUseAnalyticsXRay(): boolean {
-  return useIsSentryEmployee();
-}
 
 interface AnalyticsXRayOverlayProviderProps {
   children: NonNullable<React.ReactNode>;
@@ -28,16 +19,12 @@ interface AnalyticsXRayOverlayProviderProps {
 export function AnalyticsXRayOverlayProvider({
   children,
 }: AnalyticsXRayOverlayProviderProps) {
-  const canUse = useCanUseAnalyticsXRay();
-  // A stale localStorage value must not turn the overlay on once access is
-  // gone: the palette toggle is the only way to turn it off, and it is hidden
-  // without access.
-  const enabled = useAnalyticsXRayEnabled();
+  const active = useAnalyticsXRayActive();
 
   return (
     <Fragment>
       {children}
-      {enabled && canUse && (
+      {active && (
         <Suspense fallback={null}>
           <AnalyticsXRayOverlay />
         </Suspense>

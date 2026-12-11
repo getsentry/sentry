@@ -1,6 +1,7 @@
 import {useSyncExternalStore} from 'react';
 
 import {localStorageWrapper} from 'sentry/utils/localStorage';
+import {useIsSentryEmployee} from 'sentry/utils/useIsSentryEmployee';
 
 /**
  * Analytics XRay Mode: on/off state shared by the command palette toggle and
@@ -38,4 +39,23 @@ export function setAnalyticsXRayEnabled(next: boolean) {
 
 export function useAnalyticsXRayEnabled() {
   return useSyncExternalStore(subscribe, getEnabled);
+}
+
+/**
+ * Whether the current viewer may use Analytics XRay Mode. One hook so every
+ * Analytics XRay command shares the same gate.
+ */
+export function useCanUseAnalyticsXRay(): boolean {
+  return useIsSentryEmployee();
+}
+
+/**
+ * Whether Analytics XRay Mode is on for this viewer. A stale localStorage value
+ * must not turn it on once access is gone: the palette toggle is the only way
+ * to turn it off, and it is hidden without access.
+ */
+export function useAnalyticsXRayActive(): boolean {
+  const isEnabled = useAnalyticsXRayEnabled();
+  const canUse = useCanUseAnalyticsXRay();
+  return isEnabled && canUse;
 }
