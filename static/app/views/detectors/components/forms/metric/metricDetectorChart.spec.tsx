@@ -63,4 +63,54 @@ describe('MetricDetectorChart', () => {
       screen.queryByText('Enter an equation to preview results')
     ).not.toBeInTheDocument();
   });
+
+  it('refetches at full accuracy when the first scan is partial', async () => {
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/events-stats/`,
+      match: [MockApiClient.matchQuery({sampling: 'NORMAL'})],
+      body: {data: [[1, [{count: 0}]]], meta: {dataScanned: 'partial'}},
+    });
+    const fullAccuracyRequest = MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/events-stats/`,
+      match: [MockApiClient.matchQuery({sampling: 'HIGHEST_ACCURACY'})],
+      body: {data: [[1, [{count: 100}]]], meta: {dataScanned: 'full'}},
+    });
+
+    render(<ApplicationMetricsChart aggregate="count(value)" />, {organization});
+
+    await waitFor(() => expect(fullAccuracyRequest).toHaveBeenCalled());
+    await waitFor(() =>
+      expect(
+        screen.queryByText('Showing sampled data, loading full data...')
+      ).not.toBeInTheDocument()
+    );
+    expect(
+      screen.queryByText(
+        'Showing sampled data, which may differ from what the monitor evaluates'
+      )
+    ).not.toBeInTheDocument();
+  });
+
+  it('labels the preview as sampled when the full accuracy query fails', async () => {
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/events-stats/`,
+      match: [MockApiClient.matchQuery({sampling: 'NORMAL'})],
+      body: {data: [[1, [{count: 0}]]], meta: {dataScanned: 'partial'}},
+    });
+    const fullAccuracyRequest = MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/events-stats/`,
+      match: [MockApiClient.matchQuery({sampling: 'HIGHEST_ACCURACY'})],
+      statusCode: 400,
+      body: {detail: 'Query timed out'},
+    });
+
+    render(<ApplicationMetricsChart aggregate="count(value)" />, {organization});
+
+    expect(
+      await screen.findByText(
+        'Showing sampled data, which may differ from what the monitor evaluates'
+      )
+    ).toBeInTheDocument();
+    expect(fullAccuracyRequest).toHaveBeenCalled();
+  });
 });
