@@ -365,10 +365,20 @@ class HandleWorkflowRunEventsTest(TestCase):
             alerts=False, anomaly_sources="single", failure_history="existing"
         )
 
+    def test_a_dimension_value_that_is_not_known_does_not_lose_the_other_dimensions(self) -> None:
+        self.assert_skeptic_result(
+            alerts=False, anomaly_sources="one", outcome_of_failing_work="done_by_retry_or_fallback"
+        )
+
+    def test_alert_is_posted_when_a_dimension_the_rule_needs_is_not_known(self) -> None:
+        self.assert_skeptic_result(
+            alerts=True, anomaly_sources="one", estimated_product_importance="background"
+        )
+
     def test_alert_is_posted_when_the_skeptic_result_cannot_be_read(self) -> None:
         self.add_node(
             "verdict_skeptic",
-            output={"final_signal_verdict": "noise", "final_dimensions": {}},
+            output={"final_signal_verdict": "maybe", "final_dimensions": {}},
         )
         with (
             self.feature("organizations:investigations-first-class-slack"),

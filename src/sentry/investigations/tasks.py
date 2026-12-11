@@ -106,11 +106,11 @@ def _is_not_worth_an_alert(run_id: int, output: Any) -> bool:
     dimensions = result.final_dimensions
     if result.final_signal_verdict == "noise":
         return True
-    if dimensions.outcome_of_failing_work.value == "done_by_retry_or_fallback":
+    if dimensions.outcome_of_failing_work == "done_by_retry_or_fallback":
         return True
-    single_source = dimensions.anomaly_sources.value == "single"
-    background_task = dimensions.estimated_product_importance.value == "background"
-    existing_failure = dimensions.failure_history.value == "existing"
+    single_source = dimensions.anomaly_sources == "single"
+    background_task = dimensions.estimated_product_importance == "background"
+    existing_failure = dimensions.failure_history == "existing"
     return single_source and (background_task or existing_failure)
 
 

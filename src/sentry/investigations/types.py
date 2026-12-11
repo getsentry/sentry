@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import logging
 from typing import Any, Final, Literal, NotRequired, TypedDict
 
-from pydantic import BaseModel
+from pydantic import BaseModel, validator
+
+logger = logging.getLogger(__name__)
 
 ANOMALY_INVESTIGATION_WORKFLOW: Final = "anomaly_verification_then_full"
 PARTICIPANTS_NODE = "participants"
@@ -14,23 +17,49 @@ BROAD_SCAN_NODE = "broad_scan"
 SKEPTIC_NODE = "verdict_skeptic"
 
 
-class SkepticDimension(BaseModel):
-    # A string, not an enum, so a value Seer adds later doesn't fail the parse.
-    value: str
-
-
 class SkepticFinalDimensions(BaseModel):
-    """The dimensions of Seer's anomaly verification that decide whether to alert."""
+    """
+    The dimensions of Seer's anomaly verification that the alert rule reads, with every value
+    Seer can give them. None: Seer didn't send the dimension, or sent a value that isn't listed.
+    """
 
-    anomaly_sources: SkepticDimension
-    failure_history: SkepticDimension
-    outcome_of_failing_work: SkepticDimension
-    estimated_product_importance: SkepticDimension
+    anomaly_sources: Literal["many", "few", "single", "unknown"] | None = None
+    failure_history: Literal["new", "existing", "unknown"] | None = None
+    outcome_of_failing_work: (
+        Literal["not_done", "done_slower", "done_by_retry_or_fallback", "unknown"] | None
+    ) = None
+    estimated_product_importance: (
+        Literal["critical", "customer_facing", "background", "unknown"] | None
+    ) = None
+
+    @classmethod
+    def parse_each(cls, raw: Any) -> SkepticFinalDimensions:
+        """Read each dimension on its own, so one that doesn't parse doesn't lose the others."""
+        values: dict[str, Any] = {}
+        for name in cls.__fields__:
+            dimension = raw.get(name) if isinstance(raw, dict) else None
+            value = dimension.get("value") if isinstance(dimension, dict) else None
+            try:
+                if value is None:
+                    raise ValueError("missing")
+                cls.parse_obj({name: value})
+            except ValueError:
+                logger.error(
+                    "investigations.skeptic_dimension.invalid",
+                    extra={"dimension": name, "value": value},
+                )
+            else:
+                values[name] = value
+        return cls(**values)
 
 
 class SkepticResult(BaseModel):
     final_signal_verdict: Literal["real", "unsure", "noise"]
     final_dimensions: SkepticFinalDimensions
+
+    @validator("final_dimensions", pre=True)
+    def parse_each_dimension(cls, raw: Any) -> SkepticFinalDimensions:
+        return SkepticFinalDimensions.parse_each(raw)
 
 
 class InvestigationParticipant(TypedDict):
