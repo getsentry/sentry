@@ -1,6 +1,9 @@
 import {ExternalLink} from '@sentry/scraps/link';
 
-import type {OnboardingConfig} from 'sentry/components/onboarding/gettingStartedDoc/types';
+import type {
+  ContentBlock,
+  OnboardingConfig,
+} from 'sentry/components/onboarding/gettingStartedDoc/types';
 import {StepType} from 'sentry/components/onboarding/gettingStartedDoc/types';
 import {
   getDataCollectionStep,
@@ -11,6 +14,19 @@ import {t, tct} from 'sentry/locale';
 
 import type {Params, PlatformOptions} from './utils';
 import {getCompatibilityDate, isPagesSetup, isViteSetup} from './utils';
+
+const getSdkConfigureSnippetCloudflareConfig = () => `
+import { defineConfig } from "cf/config";
+import * as entrypoint from "./src/index.ts" with { type: "cf-worker" };
+
+export default defineConfig({
+  worker: {
+    name: "my-worker",
+    entrypoint,
+    compatibilityDate: "${getCompatibilityDate()}",
+    compatibilityFlags: ["nodejs_compat"],
+  },
+});`;
 
 const getSdkConfigureSnippetToml = () => `
 compatibility_flags = ["nodejs_compat"]
@@ -44,6 +60,10 @@ import { defineConfig } from "vite";
 export default defineConfig({
   plugins: [cloudflare(), sentryCloudflareVitePlugin()],
 });`;
+
+const getCfCommandsSnippet = () => `
+cf dev     # local development
+cf deploy  # build and deploy`;
 
 const getInstrumentFileSnippet = (params: Params) => `
 import { defineCloudflareOptions } from "@sentry/cloudflare";
@@ -118,6 +138,61 @@ export function onRequest(context) {${
   });
 }`;
 
+const getWranglerConfigTabs = () => [
+  {
+    label: 'wrangler.jsonc',
+    language: 'json',
+    filename: 'wrangler.jsonc',
+    code: getSdkConfigureSnippetJson(),
+  },
+  {
+    label: 'wrangler.toml',
+    language: 'toml',
+    filename: 'wrangler.toml',
+    code: getSdkConfigureSnippetToml(),
+  },
+];
+
+const getCompatibilityContent = (params: Params): ContentBlock[] => {
+  if (isPagesSetup(params)) {
+    return [
+      {
+        type: 'text',
+        text: tct(
+          "To use the SDK, you'll need to set the [code:nodejs_compat] compatibility flag in your [code:wrangler.jsonc]/[code:wrangler.toml]. This is because the SDK needs access to the Node.js compatibility APIs to work correctly.",
+          {code: <code />}
+        ),
+      },
+      {type: 'code', tabs: getWranglerConfigTabs()},
+    ];
+  }
+
+  return [
+    {
+      type: 'text',
+      text: tct(
+        "To use the SDK, you'll need to set the [code:nodejs_compat] compatibility flag: in your [code:cloudflare.config.ts] if you use the [cliLink:Cloudflare CLI] ([code:cf]), which Cloudflare recommends, or in your [code:wrangler.jsonc]/[code:wrangler.toml] if you use Wrangler. This is because the SDK needs access to the Node.js compatibility APIs to work correctly.",
+        {
+          code: <code />,
+          cliLink: <ExternalLink href="https://developers.cloudflare.com/cf/" />,
+        }
+      ),
+    },
+    {
+      type: 'code',
+      tabs: [
+        {
+          label: 'cloudflare.config.ts',
+          language: 'typescript',
+          filename: 'cloudflare.config.ts',
+          code: getSdkConfigureSnippetCloudflareConfig(),
+        },
+        ...getWranglerConfigTabs(),
+      ],
+    },
+  ];
+};
+
 const getSetupContent = (params: Params) => {
   if (isPagesSetup(params)) {
     return [
@@ -154,7 +229,7 @@ const getSetupContent = (params: Params) => {
       {
         type: 'text',
         text: tct(
-          'Add the Sentry plugin to your [code:vite.config.ts], after the [pluginLink:Cloudflare Vite plugin]. It wraps your worker entry, and every Durable Object, Workflow and WorkerEntrypoint class in your wrangler config, at build time.',
+          'Add the Sentry plugin to your [code:vite.config.ts], after the [pluginLink:Cloudflare Vite plugin]. It wraps your worker entry, and every Durable Object, Workflow and WorkerEntrypoint class in your [code:cloudflare.config.ts] or wrangler config, at build time.',
           {
             code: <code />,
             pluginLink: (
@@ -181,6 +256,24 @@ const getSetupContent = (params: Params) => {
         language: 'typescript',
         filename: 'src/instrument.server.ts',
         code: getInstrumentFileSnippet(params),
+      },
+      {
+        type: 'text',
+        text: tct(
+          'Run your worker locally with [code:cf dev] and deploy it with [code:cf deploy] from the [cliLink:Cloudflare CLI]. Both run the Vite build, so the plugin is applied.',
+          {
+            code: <code />,
+            cliLink: <ExternalLink href="https://developers.cloudflare.com/cf/" />,
+          }
+        ),
+      },
+      {type: 'code', language: 'bash', code: getCfCommandsSnippet()},
+      {
+        type: 'text',
+        text: tct(
+          'Still using Wrangler? Run [code:vite build] before [code:wrangler deploy], and use [code:vite dev] instead of [code:wrangler dev]. Version 2 of the Cloudflare Vite plugin only reads [code:cloudflare.config.ts], so stay on version 1 until you migrate with [code:cf migrate].',
+          {code: <code />}
+        ),
       },
     ] as const;
   }
@@ -226,30 +319,7 @@ export const onboarding: OnboardingConfig<PlatformOptions> = {
             "Configuration should happen as early as possible in your application's lifecycle."
           ),
         },
-        {
-          type: 'text',
-          text: tct(
-            "To use the SDK, you'll need to set the [code:nodejs_compat] compatibility flag in your [code:wrangler.jsonc]/[code:wrangler.toml]. This is because the SDK needs access to the Node.js compatibility APIs to work correctly.",
-            {code: <code />}
-          ),
-        },
-        {
-          type: 'code',
-          tabs: [
-            {
-              label: 'JSON',
-              language: 'json',
-              filename: 'wrangler.jsonc',
-              code: getSdkConfigureSnippetJson(),
-            },
-            {
-              label: 'Toml',
-              language: 'toml',
-              filename: 'wrangler.toml',
-              code: getSdkConfigureSnippetToml(),
-            },
-          ],
-        },
+        ...getCompatibilityContent(params),
         ...getSetupContent(params),
       ],
     },
