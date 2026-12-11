@@ -501,7 +501,7 @@ export function ProvisionSubscriptionPlatformModal({
                       <Fragment key={uid}>
                         {poolUid === undefined && (
                           <FormFieldWrapper
-                            label={`Reserved ${plural}${lineItem.unitName ? ` (in ${lineItem.unitName})` : ''}`}
+                            label={`Reserved ${plural}${lineItem.units.multiplier === 1 ? '' : ` (in ${lineItem.units.fullName})`}`}
                             name={`reserved-${uid}`}
                             help="Leave blank for the package's reserved volume."
                           >

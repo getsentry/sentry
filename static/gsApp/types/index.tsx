@@ -142,9 +142,25 @@ export type PlanLineItem = {
   plural: string;
   uid: string;
   /**
-   * Display unit of the reserved amount (e.g. "gigabytes"), or null for counts
+   * The line item's units, in which its reserved volumes are entered
    */
-  unitName: string | null;
+  units: UnitInfo;
+};
+
+/**
+ * A billing platform UnitInfo
+ */
+export type UnitInfo = {
+  /**
+   * The BaseUnit name without its prefix, e.g. "byte"
+   */
+  baseUnit: string;
+  fullName: string;
+  /**
+   * Base units per unit, e.g. 1e9 bytes per GB
+   */
+  multiplier: number;
+  name: string;
 };
 
 /**

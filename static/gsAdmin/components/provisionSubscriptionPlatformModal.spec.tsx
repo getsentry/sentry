@@ -12,36 +12,39 @@ import {
 import {selectEvent} from 'sentry-test/selectEvent';
 
 import {triggerProvisionSubscription} from 'admin/components/provisionSubscriptionAction';
-import type {Plan, PlanLineItem, SharedLineItemPool} from 'getsentry/types';
+import type {Plan, PlanLineItem, SharedLineItemPool, UnitInfo} from 'getsentry/types';
 import {BillingType} from 'getsentry/types';
 
 const SEER_CREDITS_PACKAGE = 'b6266838-e0f3-47f8-9755-d8981065a4e8';
 const LEGACY_SEER_PACKAGE = '95f96fd2-dd01-4c88-bc00-307748896ee6';
 
-const errorsLineItem: PlanLineItem = {
-  uid: 'errors-uid',
-  plural: 'Errors',
-  unitName: null,
+const COUNT: UnitInfo = {
+  name: 'count',
+  fullName: 'count',
+  baseUnit: 'count',
+  multiplier: 1,
 };
+
+const errorsLineItem: PlanLineItem = {uid: 'errors-uid', plural: 'Errors', units: COUNT};
 const attachmentsLineItem: PlanLineItem = {
   uid: 'attachments-uid',
   plural: 'Attachments',
-  unitName: 'gigabytes',
+  units: {name: 'GB', fullName: 'gigabytes', baseUnit: 'byte', multiplier: 1e9},
 };
 const seerCreditsLineItem: PlanLineItem = {
   uid: 'seer-credits-uid',
   plural: 'Seer Credits',
-  unitName: null,
+  units: COUNT,
 };
 const issueFixesLineItem: PlanLineItem = {
   uid: 'seer-autofix-uid',
   plural: 'Issue Fixes',
-  unitName: null,
+  units: COUNT,
 };
 const issueScansLineItem: PlanLineItem = {
   uid: 'seer-scanner-uid',
   plural: 'Issue Scans',
-  unitName: null,
+  units: COUNT,
 };
 const seerPool: SharedLineItemPool = {
   uid: 'seer-pool-uid',
