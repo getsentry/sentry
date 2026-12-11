@@ -12,7 +12,7 @@ import {
 import {selectEvent} from 'sentry-test/selectEvent';
 
 import {triggerProvisionSubscription} from 'admin/components/provisionSubscriptionAction';
-import type {Plan, PlanLineItem} from 'getsentry/types';
+import type {Plan, PlanLineItem, SharedLineItemPool} from 'getsentry/types';
 import {BillingType} from 'getsentry/types';
 
 const SEER_CREDITS_PACKAGE = 'b6266838-e0f3-47f8-9755-d8981065a4e8';
@@ -22,57 +22,31 @@ const errorsLineItem: PlanLineItem = {
   uid: 'errors-uid',
   plural: 'Errors',
   unitName: null,
-  isCreditOnly: false,
-  isPool: false,
-  poolUid: null,
-  hasPayg: true,
-  defaultReserved: 50_000,
 };
-
 const attachmentsLineItem: PlanLineItem = {
   uid: 'attachments-uid',
   plural: 'Attachments',
   unitName: 'gigabytes',
-  isCreditOnly: false,
-  isPool: false,
-  poolUid: null,
-  hasPayg: true,
-  defaultReserved: 1,
 };
-
 const seerCreditsLineItem: PlanLineItem = {
   uid: 'seer-credits-uid',
   plural: 'Seer Credits',
   unitName: null,
-  isCreditOnly: true,
-  isPool: false,
-  poolUid: null,
-  hasPayg: false,
-  defaultReserved: 1_000_000,
 };
-
-function poolMember(uid: string, plural: string): PlanLineItem {
-  return {
-    uid,
-    plural,
-    unitName: null,
-    isCreditOnly: false,
-    isPool: false,
-    poolUid: 'seer-pool-uid',
-    hasPayg: true,
-    defaultReserved: null,
-  };
-}
-
-const seerPoolLineItem: PlanLineItem = {
+const issueFixesLineItem: PlanLineItem = {
+  uid: 'seer-autofix-uid',
+  plural: 'Issue Fixes',
+  unitName: null,
+};
+const issueScansLineItem: PlanLineItem = {
+  uid: 'seer-scanner-uid',
+  plural: 'Issue Scans',
+  unitName: null,
+};
+const seerPool: SharedLineItemPool = {
   uid: 'seer-pool-uid',
   plural: 'Seer',
-  unitName: null,
-  isCreditOnly: false,
-  isPool: true,
-  poolUid: null,
-  hasPayg: false,
-  defaultReserved: 2_500,
+  lineItemUids: [issueFixesLineItem.uid, issueScansLineItem.uid],
 };
 
 describe('ProvisionSubscriptionPlatformModal', () => {
@@ -86,7 +60,8 @@ describe('ProvisionSubscriptionPlatformModal', () => {
     packageUid: string,
     name: string,
     lineItems: PlanLineItem[],
-    billingInterval: Plan['billingInterval'] = 'monthly'
+    billingInterval: Plan['billingInterval'] = 'monthly',
+    sharedLineItemPools: SharedLineItemPool[] = []
   ): Plan {
     return {
       ...enterprisePlan,
@@ -94,6 +69,7 @@ describe('ProvisionSubscriptionPlatformModal', () => {
       name,
       billingInterval,
       lineItems,
+      sharedLineItemPools,
     };
   }
 
@@ -106,12 +82,9 @@ describe('ProvisionSubscriptionPlatformModal', () => {
   const legacySeerPlan = platformPlan(
     LEGACY_SEER_PACKAGE,
     'AM3 Enterprise (Business), Legacy Seer',
-    [
-      errorsLineItem,
-      poolMember('seer-autofix-uid', 'Issue Fixes'),
-      poolMember('seer-scanner-uid', 'Issue Scans'),
-      seerPoolLineItem,
-    ]
+    [errorsLineItem, issueFixesLineItem, issueScansLineItem],
+    'monthly',
+    [seerPool]
   );
   const billingConfig = {
     ...legacyBillingConfig,
@@ -198,13 +171,6 @@ describe('ProvisionSubscriptionPlatformModal', () => {
     expect(screen.getByLabelText('Price for Errors')).toHaveValue(10_000);
     expect(screen.getByLabelText('Price for Seer Credits')).toHaveValue(0);
     expect(screen.getByLabelText('Annual Contract Value')).toHaveValue(15_000);
-    expect(
-      screen.getByRole('combobox', {name: 'Soft Cap Type Errors'})
-    ).toBeInTheDocument();
-    // Seer credits draw from their ledger, so they can't be soft capped.
-    expect(
-      screen.queryByRole('combobox', {name: 'Soft Cap Type Seer Credits'})
-    ).not.toBeInTheDocument();
 
     setNumber('Reserved Seer Credits', '3000000');
     await userEvent.click(
@@ -237,14 +203,19 @@ describe('ProvisionSubscriptionPlatformModal', () => {
               customPrice: 200_000,
               softCapType: null,
             },
-            {uid: seerCreditsLineItem.uid, reserved: 3_000_000, customPrice: 0},
+            {
+              uid: seerCreditsLineItem.uid,
+              reserved: 3_000_000,
+              customPrice: 0,
+              softCapType: null,
+            },
           ],
         },
       })
     );
   });
 
-  it('starts a newly selected plan from its defaults', async () => {
+  it('provisions a shared pool on a newly selected plan', async () => {
     const provision = MockApiClient.addMockResponse({url: endpoint, method: 'POST'});
     triggerProvisionSubscription({
       subscription,
@@ -259,16 +230,14 @@ describe('ProvisionSubscriptionPlatformModal', () => {
       `${legacySeerPlan.name} (${legacySeerPlan.id})`
     );
 
-    // The contract's errors carry over; the Seer pool starts at the package's budget.
+    // The contract's errors carry over. The Seer pool isn't on the contract.
     expect(screen.getByLabelText('Reserved Errors')).toHaveValue(5_000_000);
-    expect(screen.getByLabelText('Reserved Budget for Seer')).toHaveValue(25);
+    expect(screen.getByLabelText('Reserved Budget for Seer')).toHaveValue(null);
     // Pool members are reserved and priced through their pool.
     expect(screen.queryByLabelText('Reserved Issue Fixes')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Price for Issue Fixes')).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole('combobox', {name: 'Soft Cap Type Issue Fixes'})
-    ).not.toBeInTheDocument();
 
+    setNumber('Reserved Budget for Seer', '25');
     setNumber('Reserved Cost-Per-Event Issue Fixes', '0.5');
     setNumber('Reserved Cost-Per-Event Issue Scans', '0.25');
     setNumber('Price for Errors', '12000');
@@ -290,9 +259,9 @@ describe('ProvisionSubscriptionPlatformModal', () => {
               customPrice: 1_200_000,
               softCapType: 'ON_DEMAND',
             },
-            {uid: 'seer-autofix-uid', reservedCpe: 50_000_000},
-            {uid: 'seer-scanner-uid', reservedCpe: 25_000_000},
-            {uid: seerPoolLineItem.uid, reserved: 2_500, customPrice: 0},
+            {uid: issueFixesLineItem.uid, reservedCpe: 50_000_000, softCapType: null},
+            {uid: issueScansLineItem.uid, reservedCpe: 25_000_000, softCapType: null},
+            {uid: seerPool.uid, reserved: 2_500, customPrice: 0},
           ],
         }),
       })
@@ -319,9 +288,6 @@ describe('ProvisionSubscriptionPlatformModal', () => {
     );
 
     expect(screen.getByRole('combobox', {name: 'Soft Cap Type Errors'})).toBeDisabled();
-    expect(
-      screen.queryByLabelText('Pay-as-you-go Cost-Per-Event Seer Credits')
-    ).not.toBeInTheDocument();
     setNumber('Pay-as-you-go Cost-Per-Event Errors', '0.0001');
     setNumber('Pay-as-you-go Cost-Per-Event Attachments', '0.25');
     await userEvent.click(
@@ -345,7 +311,12 @@ describe('ProvisionSubscriptionPlatformModal', () => {
               softCapType: null,
               paygCpe: 25_000_000,
             }),
-            {uid: seerCreditsLineItem.uid, reserved: 2_000_000, customPrice: 0},
+            {
+              uid: seerCreditsLineItem.uid,
+              reserved: 2_000_000,
+              customPrice: 0,
+              softCapType: null,
+            },
           ],
         }),
       })

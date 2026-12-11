@@ -135,40 +135,24 @@ type AddOns = Partial<Record<AddOnCategory, AddOn>>;
 type RetentionSettings = {downsampled: number | null; standard: number | null};
 
 /**
- * A billing platform package's line item. Only present for billing platform plans.
+ * A billing platform package's line item. The platform counterpart of a plan
+ * category and its display name.
  */
 export type PlanLineItem = {
-  /**
-   * The package's reserved amount in display units (cents for pools); null for
-   * pool members
-   */
-  defaultReserved: number | null;
-  /**
-   * Whether the line item has a pay-as-you-go rate
-   */
-  hasPayg: boolean;
-  /**
-   * Whether usage draws from a ledger of credits (e.g. Seer credits) rather
-   * than the pay-as-you-go budget
-   */
-  isCreditOnly: boolean;
-  /**
-   * Whether this is a shared pool, whose reserved amount is a monthly budget
-   * in cents
-   */
-  isPool: boolean;
   plural: string;
-  /**
-   * The pool a member of a shared pool belongs to. Members are reserved and
-   * priced through their pool and take a reserved cost-per-event.
-   */
-  poolUid: string | null;
   uid: string;
   /**
    * Display unit of the reserved amount (e.g. "gigabytes"), or null for counts
    */
   unitName: string | null;
 };
+
+/**
+ * A billing platform package's shared pool, the counterpart of a reserved
+ * budget type. It's reserved as a monthly budget in cents, and its line items
+ * take a reserved cost-per-event.
+ */
+export type SharedLineItemPool = {lineItemUids: string[]; plural: string; uid: string};
 
 /**
  * A line item's values on a billing platform contract.
@@ -235,6 +219,10 @@ export type Plan = {
    * The package's line items, in display order. Only on billing platform plans.
    */
   lineItems?: PlanLineItem[];
+  /**
+   * The package's shared pools. Only on billing platform plans.
+   */
+  sharedLineItemPools?: SharedLineItemPool[];
 };
 
 type PendingChanges = {

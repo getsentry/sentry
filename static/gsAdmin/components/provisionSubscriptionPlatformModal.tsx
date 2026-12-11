@@ -26,7 +26,7 @@ import {
   toDollars,
 } from 'admin/components/provisionSubscriptionUtils';
 import {prettyDate} from 'admin/utils';
-import type {BillingConfig, Plan, PlanLineItem, Subscription} from 'getsentry/types';
+import type {BillingConfig, Plan, Subscription} from 'getsentry/types';
 import {displayBudgetName} from 'getsentry/utils/billing';
 
 type Props = ModalRenderProps & {
@@ -80,14 +80,6 @@ type LineItemPayload = {
 
 const PAYG_MAX_SPEND_MODES = ['SHARED', 'PER_CATEGORY'];
 
-function supportsSoftCap(lineItem: PlanLineItem) {
-  return !lineItem.isCreditOnly && !lineItem.isPool && lineItem.poolUid === null;
-}
-
-function supportsPaygCpe(lineItem: PlanLineItem) {
-  return lineItem.hasPayg && !lineItem.isCreditOnly;
-}
-
 function formatCpe(cpeCents: number | null | undefined) {
   const dollars = fromCpeCents(cpeCents);
   return typeof dollars === 'number' ? dollars.toFixed(CPE_DECIMAL_PRECISION) : '';
@@ -98,8 +90,8 @@ function numberOrEmpty(value: number | null | undefined): number | '' {
 }
 
 /**
- * The form's fields for each of the plan's line items, filled in from the
- * subscription's contract where it has the same line item.
+ * The form's fields for each of the plan's line items and shared pools, filled
+ * in from the subscription's contract where it has the same line item.
  */
 function getLineItemFields(
   plan: Plan | undefined,
@@ -108,14 +100,18 @@ function getLineItemFields(
   const contractLineItems = new Map(
     (subscription.lineItems ?? []).map(lineItem => [lineItem.uid, lineItem])
   );
+  const poolUids = new Set((plan?.sharedLineItemPools ?? []).map(pool => pool.uid));
   return Object.fromEntries(
-    (plan?.lineItems ?? []).map(lineItem => {
+    [...(plan?.lineItems ?? []), ...(plan?.sharedLineItemPools ?? [])].map(lineItem => {
       const current = contractLineItems.get(lineItem.uid);
-      const reserved = current?.reserved ?? lineItem.defaultReserved;
+      const reserved = current?.reserved;
       return [
         lineItem.uid,
         {
-          reserved: numberOrEmpty(lineItem.isPool ? toDollars(reserved) : reserved),
+          // Pools are reserved as a budget in cents.
+          reserved: numberOrEmpty(
+            poolUids.has(lineItem.uid) ? toDollars(reserved) : reserved
+          ),
           customPrice: numberOrEmpty(toDollars(current?.customPrice)),
           paygCpe: formatCpe(current?.paygCpe),
           reservedCpe: formatCpe(current?.reservedCpe),
@@ -200,15 +196,18 @@ export function ProvisionSubscriptionPlatformModal({
 
   const selectedPlan = deal.plan ? provisionablePlans[deal.plan] : undefined;
   const lineItems = selectedPlan?.lineItems ?? [];
+  const pools = selectedPlan?.sharedLineItemPools ?? [];
+  const poolUidByLineItemUid = new Map(
+    pools.flatMap(pool => pool.lineItemUids.map(uid => [uid, pool.uid] as const))
+  );
   const budgetName = selectedPlan
     ? displayBudgetName(selectedPlan, {title: true})
     : 'Pay-as-you-go';
   const isInvoiced = deal.type === 'invoiced';
   const isEnablingMaxSpend =
     isInvoiced && PAYG_MAX_SPEND_MODES.includes(deal.onDemandInvoicedManual ?? '');
-  const isEnablingSoftCap = lineItems.some(
-    lineItem =>
-      supportsSoftCap(lineItem) && Boolean(lineItemFields[lineItem.uid]?.softCapType)
+  const isEnablingSoftCap = lineItems.some(lineItem =>
+    Boolean(lineItemFields[lineItem.uid]?.softCapType)
   );
   const effectiveAtDisabled = deal.atPeriodEnd || deal.coterm;
   // A selected plan is always an enterprise plan, which is always managed.
@@ -232,29 +231,42 @@ export function ProvisionSubscriptionPlatformModal({
     return typeof reserved === 'number' && reserved > 0;
   };
 
-  const getLineItemsPayload = (): LineItemPayload[] =>
-    lineItems.map(lineItem => {
+  const getLineItemsPayload = (): LineItemPayload[] => [
+    ...lineItems.map(lineItem => {
       const fields = lineItemFields[lineItem.uid]!;
-      const payload: LineItemPayload = {uid: lineItem.uid};
-      if (lineItem.poolUid === null) {
+      const payload: LineItemPayload = {
+        uid: lineItem.uid,
+        softCapType: isEnablingMaxSpend ? null : fields.softCapType,
+      };
+      const poolUid = poolUidByLineItemUid.get(lineItem.uid);
+      if (poolUid === undefined) {
         if (fields.reserved !== '') {
-          payload.reserved = lineItem.isPool ? toCents(fields.reserved) : fields.reserved;
+          payload.reserved = fields.reserved;
         }
         if (fields.customPrice !== '') {
           payload.customPrice = toCents(fields.customPrice);
         }
-      } else if (poolReserved(lineItem.poolUid) && fields.reservedCpe !== '') {
+      } else if (poolReserved(poolUid) && fields.reservedCpe !== '') {
         // A member's reserved CPE only applies with its pool's budget.
         payload.reservedCpe = toCpeCents(Number(fields.reservedCpe));
       }
-      if (supportsSoftCap(lineItem)) {
-        payload.softCapType = isEnablingMaxSpend ? null : fields.softCapType;
-      }
-      if (isEnablingMaxSpend && supportsPaygCpe(lineItem) && fields.paygCpe !== '') {
+      if (isEnablingMaxSpend && fields.paygCpe !== '') {
         payload.paygCpe = toCpeCents(Number(fields.paygCpe));
       }
       return payload;
-    });
+    }),
+    ...pools.map(pool => {
+      const fields = lineItemFields[pool.uid]!;
+      const payload: LineItemPayload = {uid: pool.uid};
+      if (fields.reserved !== '') {
+        payload.reserved = toCents(fields.reserved);
+      }
+      if (fields.customPrice !== '') {
+        payload.customPrice = toCents(fields.customPrice);
+      }
+      return payload;
+    }),
+  ];
 
   const handleSubmit = async () => {
     setErrorMessage(null);
@@ -475,7 +487,7 @@ export function ProvisionSubscriptionPlatformModal({
                   />
                 </SelectFieldWrapper>
               )}
-              {lineItems.length > 0 && (
+              {lineItems.length + pools.length > 0 && (
                 <Fragment>
                   <SectionHeader
                     title="Plan Quotas"
@@ -484,59 +496,45 @@ export function ProvisionSubscriptionPlatformModal({
                   {lineItems.map(lineItem => {
                     const fields = lineItemFields[lineItem.uid]!;
                     const {uid, plural} = lineItem;
+                    const poolUid = poolUidByLineItemUid.get(uid);
                     return (
                       <Fragment key={uid}>
-                        {lineItem.poolUid === null &&
-                          (lineItem.isPool ? (
-                            <FormFieldWrapper
-                              label={`Reserved Budget for ${plural}`}
-                              name={`reserved-${uid}`}
-                              help="Monthly reserved budget, in whole dollars"
-                            >
-                              <DollarInput
-                                id={`id-reserved-${uid}`}
-                                value={fields.reserved}
-                                onChange={value => updateLineItem(uid, {reserved: value})}
-                              />
-                            </FormFieldWrapper>
-                          ) : (
-                            <FormFieldWrapper
-                              label={`Reserved ${plural}${lineItem.unitName ? ` (in ${lineItem.unitName})` : ''}`}
-                              name={`reserved-${uid}`}
-                            >
-                              <Input
-                                id={`id-reserved-${uid}`}
-                                type="number"
-                                required
-                                value={fields.reserved}
-                                onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
-                                  updateLineItem(uid, {
-                                    reserved: parseNumber(e.target.value),
-                                  })
-                                }
-                              />
-                            </FormFieldWrapper>
-                          ))}
-                        {supportsSoftCap(lineItem) && (
-                          <SelectFieldWrapper
-                            label={`Soft Cap Type ${plural}`}
-                            name={`softCapType-${uid}`}
+                        {poolUid === undefined && (
+                          <FormFieldWrapper
+                            label={`Reserved ${plural}${lineItem.unitName ? ` (in ${lineItem.unitName})` : ''}`}
+                            name={`reserved-${uid}`}
+                            help="Leave blank for the package's reserved volume."
                           >
-                            <Select
-                              name={`softCapType-${uid}`}
-                              id={`id-softCapType-${uid}`}
-                              aria-label={`Soft Cap Type ${plural}`}
-                              clearable
-                              options={SOFT_CAP_TYPE_OPTIONS}
-                              disabled={isEnablingMaxSpend}
-                              value={fields.softCapType}
-                              onChange={(option: {value: string} | null) =>
-                                updateLineItem(uid, {softCapType: option?.value ?? null})
+                            <Input
+                              id={`id-reserved-${uid}`}
+                              type="number"
+                              value={fields.reserved}
+                              onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                                updateLineItem(uid, {
+                                  reserved: parseNumber(e.target.value),
+                                })
                               }
                             />
-                          </SelectFieldWrapper>
+                          </FormFieldWrapper>
                         )}
-                        {lineItem.poolUid !== null && (
+                        <SelectFieldWrapper
+                          label={`Soft Cap Type ${plural}`}
+                          name={`softCapType-${uid}`}
+                        >
+                          <Select
+                            name={`softCapType-${uid}`}
+                            id={`id-softCapType-${uid}`}
+                            aria-label={`Soft Cap Type ${plural}`}
+                            clearable
+                            options={SOFT_CAP_TYPE_OPTIONS}
+                            disabled={isEnablingMaxSpend}
+                            value={fields.softCapType}
+                            onChange={(option: {value: string} | null) =>
+                              updateLineItem(uid, {softCapType: option?.value ?? null})
+                            }
+                          />
+                        </SelectFieldWrapper>
+                        {poolUid !== undefined && (
                           <FormFieldWrapper
                             label={`Reserved Cost-Per-Event ${plural}`}
                             name={`reservedCpe-${uid}`}
@@ -544,7 +542,7 @@ export function ProvisionSubscriptionPlatformModal({
                             <CpeInput
                               id={`id-reservedCpe-${uid}`}
                               min={0}
-                              required={poolReserved(lineItem.poolUid)}
+                              required={poolReserved(poolUid)}
                               value={fields.reservedCpe}
                               onChange={value =>
                                 updateLineItem(uid, {reservedCpe: value})
@@ -553,15 +551,15 @@ export function ProvisionSubscriptionPlatformModal({
                             />
                           </FormFieldWrapper>
                         )}
-                        {isEnablingMaxSpend && supportsPaygCpe(lineItem) && (
+                        {isEnablingMaxSpend && (
                           <FormFieldWrapper
                             label={`${budgetName} Cost-Per-Event ${plural}`}
                             name={`paygCpe-${uid}`}
+                            help="Leave blank for the package's rate."
                           >
                             <CpeInput
                               id={`id-paygCpe-${uid}`}
                               min={0.00000001}
-                              required
                               value={fields.paygCpe}
                               onChange={value => updateLineItem(uid, {paygCpe: value})}
                               onBlur={() => formatCpeOnBlur(uid, 'paygCpe')}
@@ -571,6 +569,20 @@ export function ProvisionSubscriptionPlatformModal({
                       </Fragment>
                     );
                   })}
+                  {pools.map(pool => (
+                    <FormFieldWrapper
+                      key={pool.uid}
+                      label={`Reserved Budget for ${pool.plural}`}
+                      name={`reserved-${pool.uid}`}
+                      help="Monthly reserved budget, in whole dollars"
+                    >
+                      <DollarInput
+                        id={`id-reserved-${pool.uid}`}
+                        value={lineItemFields[pool.uid]!.reserved}
+                        onChange={value => updateLineItem(pool.uid, {reserved: value})}
+                      />
+                    </FormFieldWrapper>
+                  ))}
                 </Fragment>
               )}
             </div>
@@ -579,24 +591,23 @@ export function ProvisionSubscriptionPlatformModal({
                 title="Reserved Volume Prices"
                 description="Annual prices for reserved volumes, in whole dollars."
               />
-              {lineItems
-                .filter(lineItem => lineItem.poolUid === null)
-                .map(lineItem => (
-                  <FormFieldWrapper
-                    key={lineItem.uid}
-                    label={`Price for ${lineItem.plural}`}
-                    name={`customPrice-${lineItem.uid}`}
-                  >
-                    <DollarInput
-                      id={`id-customPrice-${lineItem.uid}`}
-                      required
-                      value={lineItemFields[lineItem.uid]!.customPrice}
-                      onChange={value =>
-                        updateLineItem(lineItem.uid, {customPrice: value})
-                      }
-                    />
-                  </FormFieldWrapper>
-                ))}
+              {[
+                ...lineItems.filter(lineItem => !poolUidByLineItemUid.has(lineItem.uid)),
+                ...pools,
+              ].map(lineItem => (
+                <FormFieldWrapper
+                  key={lineItem.uid}
+                  label={`Price for ${lineItem.plural}`}
+                  name={`customPrice-${lineItem.uid}`}
+                >
+                  <DollarInput
+                    id={`id-customPrice-${lineItem.uid}`}
+                    required
+                    value={lineItemFields[lineItem.uid]!.customPrice}
+                    onChange={value => updateLineItem(lineItem.uid, {customPrice: value})}
+                  />
+                </FormFieldWrapper>
+              ))}
               <FormFieldWrapper label="Price for PCSS" name="customPricePcss">
                 <DollarInput
                   id="id-customPricePcss"
