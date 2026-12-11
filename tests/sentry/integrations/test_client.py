@@ -5,9 +5,9 @@ from unittest import TestCase, mock
 import pytest
 import responses
 from requests import Response
-from requests.exceptions import ConnectionError, HTTPError, Timeout
+from requests.exceptions import ChunkedEncodingError, ConnectionError, HTTPError, Timeout
 from requests.sessions import Session
-from urllib3.exceptions import InvalidChunkLength
+from urllib3.exceptions import IncompleteRead, InvalidChunkLength, ProtocolError
 from urllib3.response import HTTPResponse
 
 from sentry.integrations.client import ApiClient
@@ -318,6 +318,54 @@ class ApiClientTest(TestCase):
                         track_response_data_spy.call_args.args[0]
                         == "Connection broken: invalid chunk length"
                     )
+
+    def test_response_ended_prematurely_raises_connection_reset(self) -> None:
+        client = ApiClient()
+        error = ChunkedEncodingError(ProtocolError("Response ended prematurely"))
+
+        with mock.patch.object(
+            client, "track_response_data", wraps=client.track_response_data
+        ) as track_response_data_spy:
+            with mock.patch("requests.sessions.Session.send", side_effect=error):
+                with pytest.raises(ApiConnectionResetError) as exc_info:
+                    client.get("http://example.com")
+
+        assert exc_info.value.__cause__ is error
+        assert track_response_data_spy.call_args.args[0] == "chunked_encoding_error"
+
+    def test_incomplete_read_raises_connection_reset(self) -> None:
+        client = ApiClient()
+        incomplete_read = IncompleteRead(8, 92)
+        error = ChunkedEncodingError(
+            ProtocolError(f"Connection broken: {incomplete_read!r}", incomplete_read)
+        )
+
+        with mock.patch.object(
+            client, "track_response_data", wraps=client.track_response_data
+        ) as track_response_data_spy:
+            with mock.patch("requests.sessions.Session.send", side_effect=error):
+                with pytest.raises(ApiConnectionResetError) as exc_info:
+                    client.get("http://example.com")
+
+        assert exc_info.value.__cause__ is error
+        assert track_response_data_spy.call_args.args[0] == "chunked_encoding_error"
+
+    def test_chunked_encoding_invalid_chunk_length_stays_api_error(self) -> None:
+        client = ApiClient()
+        invalid_chunk_length = InvalidChunkLength(HTTPResponse(), b"zz")
+        error = ChunkedEncodingError(
+            ProtocolError(f"Connection broken: {invalid_chunk_length!r}", invalid_chunk_length)
+        )
+
+        with mock.patch.object(
+            client, "track_response_data", wraps=client.track_response_data
+        ) as track_response_data_spy:
+            with mock.patch("requests.sessions.Session.send", side_effect=error):
+                with pytest.raises(ApiError) as exc_info:
+                    client.get("http://example.com")
+
+        assert not isinstance(exc_info.value, ApiConnectionResetError)
+        assert track_response_data_spy.call_args.args[0] == "invalid_chunk_length"
 
     @responses.activate
     def test_verify_ssl_handling(self) -> None:
