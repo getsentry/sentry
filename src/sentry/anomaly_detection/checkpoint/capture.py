@@ -107,9 +107,11 @@ class _RecordingLookup:
         self._lookup = lookup
         self._answers = answers
 
-    def footprint(self, episode: Episode, observation_end: Minute, /) -> FootprintResult:
-        result = self._lookup.footprint(episode, observation_end)
-        key = footprint_key(episode, observation_end)
+    def footprint(
+        self, episode: Episode, detected_at: Minute, observation_end: Minute, /
+    ) -> FootprintResult:
+        result = self._lookup.footprint(episode, detected_at, observation_end)
+        key = footprint_key(episode, detected_at, observation_end)
         # Without a key there is nothing to sample, so replay needs no answer. Within a run a
         # key's answer doesn't change: lookups are cached and the budget only runs out.
         if key is not None and key not in self._answers:
@@ -132,8 +134,10 @@ class ReplayLookup:
     def __init__(self, run: CapturedRun) -> None:
         self._answers = {answer.key: answer for answer in run.footprints}
 
-    def footprint(self, episode: Episode, observation_end: Minute, /) -> FootprintResult:
-        key = footprint_key(episode, observation_end)
+    def footprint(
+        self, episode: Episode, detected_at: Minute, observation_end: Minute, /
+    ) -> FootprintResult:
+        key = footprint_key(episode, detected_at, observation_end)
         if key is None:
             return None
         answer = self._answers.get(key)
