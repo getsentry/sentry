@@ -273,3 +273,56 @@ _PROCESS_SPAN_DECODER = msgspec.json.Decoder(type=ProcessSpanEvent)
 
 def decode_process_span_event(buf: bytes) -> ProcessSpanEvent:
     return _PROCESS_SPAN_DECODER.decode(buf)
+
+
+class StrAttributeValue(msgspec.Struct, gc=False):
+    value: str | None = None
+
+
+class FloatAttributeValue(msgspec.Struct, gc=False):
+    value: float | None = None
+
+
+class StatusCodeAttributeValue(msgspec.Struct, gc=False):
+    # Relay reads status codes as either a string or an int, so we do too.
+    value: int | str | None = None
+
+    @property
+    def as_int(self) -> int | None:
+        if isinstance(self.value, int):
+            return self.value
+        # Longer strings would hit Python's int conversion limit.
+        if (
+            isinstance(self.value, str)
+            and len(self.value) <= 9
+            and self.value.isascii()
+            and self.value.isdigit()
+        ):
+            return int(self.value)
+        return None
+
+
+class OutageDetectorSpanAttributes(SpanAttributes, gc=False):
+    op: StrAttributeValue | None = msgspec.field(name="sentry.op", default=None)
+    url_full: StrAttributeValue | None = msgspec.field(name="url.full", default=None)
+    http_status_code: StatusCodeAttributeValue | None = msgspec.field(
+        name="http.response.status_code", default=None
+    )
+    sentry_status_code: StatusCodeAttributeValue | None = msgspec.field(
+        name="sentry.status_code", default=None
+    )
+    client_sample_rate: FloatAttributeValue | None = msgspec.field(
+        name="sentry.client_sample_rate", default=None
+    )
+    server_sample_rate: FloatAttributeValue | None = msgspec.field(
+        name="sentry.server_sample_rate", default=None
+    )
+    platform: StrAttributeValue | None = msgspec.field(name="sentry.platform", default=None)
+    sdk_name: StrAttributeValue | None = msgspec.field(name="sentry.sdk.name", default=None)
+
+
+class OutageDetectorSpanEvent(ProcessSpanEvent, gc=False):
+    attributes: OutageDetectorSpanAttributes | None = None
+
+
+OUTAGE_DETECTOR_SPAN_DECODER = msgspec.json.Decoder(type=OutageDetectorSpanEvent)
