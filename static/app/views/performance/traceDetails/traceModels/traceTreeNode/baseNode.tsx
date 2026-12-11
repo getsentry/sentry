@@ -20,6 +20,7 @@ export interface TraceTreeNodeExtra {
   // us to merge them into one trace. We still need to keep track of the original traceSlug
   // to be able to fetch the correct trace-item details from EAP, in the trace drawer.
   replayTraceSlug?: string;
+  showHiddenSpans?: boolean;
 }
 
 export abstract class BaseNode<T extends TraceTree.NodeValue = TraceTree.NodeValue> {
