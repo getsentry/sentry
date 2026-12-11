@@ -9,6 +9,7 @@ import {Heading, Text} from '@sentry/scraps/text';
 
 import {OverrideOrDefault} from 'sentry/components/overrideOrDefault';
 import {t, tct} from 'sentry/locale';
+import {getOverride} from 'sentry/overrideRegistry';
 import {ConfigStore} from 'sentry/stores/configStore';
 import type {SignupResult} from 'sentry/types/auth';
 import {testableWindowLocation} from 'sentry/utils/testableWindowLocation';
@@ -16,7 +17,6 @@ import {AuthCritter} from 'sentry/views/authV2/authCritter';
 import {useAuthConfig} from 'sentry/views/authV2/authLogin/hooks/useAuthConfig';
 import {useAuthPageLoading} from 'sentry/views/authV2/useAuthPageLoading';
 
-import {getSignupPreviewCaptcha} from './getSignupPreviewCaptcha';
 import {RegistrationForm} from './registrationForm';
 
 const SignupForm = OverrideOrDefault({overrideName: 'component:signup-form'});
@@ -39,7 +39,8 @@ export default function AuthRegister() {
   } = useAuthConfig();
   useAuthPageLoading(isAuthConfigPending);
 
-  const loginConfig = authConfig && !('nextUri' in authConfig) ? authConfig : null;
+  const loginConfig = authConfig && !('nextUri' in authConfig) ? authConfig : undefined;
+  const hasSignupForm = getOverride('auth:has-signup-form')?.(loginConfig) ?? false;
   const nextUri = authConfig && 'nextUri' in authConfig ? authConfig.nextUri : null;
   useEffect(() => {
     if (nextUri) {
@@ -54,7 +55,6 @@ export default function AuthRegister() {
     return null;
   }
 
-  const signupCaptcha = getSignupPreviewCaptcha(loginConfig?.signupCaptcha);
   const secondaryAction = (
     <Text as="div" size="sm">
       {tct('Already have an account? [login:Sign in]', {
@@ -68,7 +68,7 @@ export default function AuthRegister() {
       <Stack
         position="relative"
         width="100%"
-        maxWidth={signupCaptcha ? '400px' : '360px'}
+        maxWidth={hasSignupForm ? '400px' : '360px'}
         gap="2xl"
       >
         <Heading as="h1" size="3xl" align="center">
@@ -77,11 +77,11 @@ export default function AuthRegister() {
 
         {authConfigError ? (
           <Alert variant="danger">{t('Unable to load registration. Try again.')}</Alert>
-        ) : signupCaptcha ? (
+        ) : hasSignupForm && loginConfig ? (
           <SignupForm
+            authConfig={loginConfig}
             onComplete={completeSignup}
             secondaryAction={secondaryAction}
-            signupCaptcha={signupCaptcha}
           />
         ) : loginConfig?.canRegister ? (
           <RegistrationForm
@@ -102,7 +102,7 @@ export default function AuthRegister() {
             )}
           </Flex>
         )}
-        {!signupCaptcha && <AuthCritter />}
+        {!hasSignupForm && <AuthCritter />}
       </Stack>
     </Fragment>
   );

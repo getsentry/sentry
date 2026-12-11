@@ -1,5 +1,3 @@
-import Cookies from 'js-cookie';
-
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
 import {BrandPageLayout} from 'sentry/components/brandPageLayout';
@@ -43,34 +41,29 @@ describe('AuthRegister', () => {
   });
 
   afterEach(() => {
-    Cookies.remove('sentry-signup-preview');
+    registerOverride('auth:has-signup-form', () => false);
   });
 
-  it.each([
-    {cookie: false, signupCaptcha: {v2SiteKey: 'v2-key', v3SiteKey: 'v3-key'}},
-    {cookie: true, signupCaptcha: null},
-    {cookie: true, signupCaptcha: {v2SiteKey: 'v2-key', v3SiteKey: ''}},
-    {cookie: true, signupCaptcha: {v2SiteKey: '', v3SiteKey: 'v3-key'}},
-  ])(
-    'requires the preview cookie and both CAPTCHA keys (%#)',
-    async ({cookie, signupCaptcha}) => {
-      registerOverride(
-        'component:signup-form',
-        () =>
-          function SignupPreview() {
-            return null;
-          }
-      );
-      if (cookie) {
-        Cookies.set('sentry-signup-preview', '1');
-      }
-      mockAuthConfig({canRegister: false, signupCaptcha});
+  it('renders the signup form override instead of the registration form', async () => {
+    const hasSignupForm = jest.fn(() => true);
+    registerOverride('auth:has-signup-form', hasSignupForm);
+    registerOverride(
+      'component:signup-form',
+      () =>
+        function SignupForm() {
+          return <div>SaaS signup</div>;
+        }
+    );
+    mockAuthConfig({canRegister: false});
 
-      renderRegister();
+    renderRegister();
 
-      expect(await screen.findByText('Registration is unavailable.')).toBeVisible();
-    }
-  );
+    expect(await screen.findByText('SaaS signup')).toBeInTheDocument();
+    expect(hasSignupForm).toHaveBeenCalledWith(
+      expect.objectContaining({serverHostname: 'sentry.example.com'})
+    );
+    expect(screen.queryByText('Registration is unavailable.')).not.toBeInTheDocument();
+  });
 
   it('registers an account and follows the destination from the API', async () => {
     mockAuthConfig({hasNewsletter: true});
