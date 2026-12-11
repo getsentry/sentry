@@ -30,6 +30,7 @@ import {makeReplaysPathname} from 'sentry/utils/replays/pathnames';
 import {determineTimeSeriesConfidence} from 'sentry/utils/timeSeries/determineSeriesConfidence';
 import {determineSeriesSampleCountAndIsSampled} from 'sentry/utils/timeSeries/determineSeriesSampleCount';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
+import {EXPLORE_AGENTS_SUB_PATH} from 'sentry/utils/url/conversationPathnames';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import * as qs from 'sentry/utils/url/qs';
 import type {TimeSeries} from 'sentry/views/dashboards/widgets/common/types';
@@ -42,7 +43,6 @@ import type {GroupBy} from './contexts/pageParamsContext/aggregateFields';
 import {isGroupBy} from './contexts/pageParamsContext/aggregateFields';
 import {Mode} from './contexts/pageParamsContext/mode';
 import type {BaseVisualize} from './contexts/pageParamsContext/visualizes';
-import {EXPLORE_AGENTS_SUB_PATH} from './conversations/settings';
 import type {
   SavedQuery,
   RawGroupBy,
