@@ -63,7 +63,9 @@ class TimeseriesAnnotationSerializer(Serializer):
             "pinned": obj.pinned,
             "title": obj.title,
             "description": obj.description,
-            "tags": obj.tags,
+            # Outage tags carry internal ids (the source incident id), so they are
+            # never exposed in the response.
+            "tags": None if obj.annotation_type == AnnotationType.SENTRY_OUTAGE else obj.tags,
             "createdBy": created_by,
             "createdByLabel": obj.created_by_label,
             "dateAdded": obj.date_added,

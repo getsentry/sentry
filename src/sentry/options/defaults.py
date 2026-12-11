@@ -4511,6 +4511,15 @@ register(
 )
 
 
+# The service account id allowed to create sentry_outage timeseries annotations.
+# Outage annotations are created by the Sentry system, not by customers; 0 disables
+# outage creation entirely.
+register(
+    "timeseries-annotations.outage-service-account-id",
+    default=0,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+
 # Orgs for which compression should be disabled in the chunk upload endpoint.
 # This is intended to circumvent sporadic 503 errors reported by some customers.
 register("chunk-upload.no-compression", default=[], flags=FLAG_AUTOMATOR_MODIFIABLE)

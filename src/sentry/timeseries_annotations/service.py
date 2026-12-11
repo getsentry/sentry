@@ -297,6 +297,36 @@ def get_annotations(
     return annotations
 
 
+_MAX_REGION_OUTAGES = 50
+
+
+def get_region_outage_annotations(
+    organization: Organization,
+    start: datetime,
+    end: datetime,
+) -> list[TimeseriesAnnotation]:
+    """Sentry outage annotations in the window, created by the Sentry system for any org
+    in this region. They are rare and read-only to customers, so this is a small separate
+    query; rows owned by ``organization`` itself are left for the normal org read.
+    """
+    queryset = (
+        TimeseriesAnnotation.objects.filter(annotation_type=AnnotationType.SENTRY_OUTAGE)
+        .exclude(organization_id=organization.id)
+        .filter(_window_overlap(start, end))
+        .order_by("-start_timestamp")
+    )
+    with traces.start_span(
+        name="timeseries_annotations.list.region_outages",
+        attributes={"sentry.op": "timeseries_annotations.list"},
+    ) as span:
+        # Hard cap: a region sees ~14 outages a year, so the newest 50 in any window
+        # is well above anything real and bounds the response regardless.
+        outages = list(queryset[:_MAX_REGION_OUTAGES])
+        if span is not None:
+            span.set_attribute("region_outage_count", len(outages))
+    return outages
+
+
 def _annotation_type_rank_expression() -> Case:
     return Case(
         *[
