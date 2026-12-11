@@ -3627,6 +3627,44 @@ class TestSingleRunCompletion(TestCase):
         mocks["ready"].assert_called_once()
         mocks["push"].assert_not_called()
 
+    def test_pr_sends_one_combined_entrypoint_update(self) -> None:
+        state = self._state(single_run_memory_block(_ROOT_CAUSE, with_code=True))
+        state.repo_pr_states = _created_pr()
+
+        mocks = self._execute(state)
+
+        (call,) = mocks["updates"].call_args_list
+        kwargs = call.kwargs["kwargs"]
+        assert kwargs["event_type"] == SentryAppEventType.SEER_PR_CREATED
+        assert [s["event_type"] for s in kwargs["event_payload"]["earlier_stages"]] == [
+            "seer.root_cause_completed",
+            "seer.coding_completed",
+        ]
+        assert Activity.objects.filter(
+            group=self.group, type=ActivityType.SEER_RCA_COMPLETED.value
+        ).exists()
+        assert Activity.objects.filter(
+            group=self.group, type=ActivityType.SEER_CODING_COMPLETED.value
+        ).exists()
+        for c in mocks["broadcast"].call_args_list:
+            assert "earlier_stages" not in c.kwargs["payload"]
+
+    def test_failed_pr_sends_one_failure_with_earlier_stages(self) -> None:
+        state = self._state(single_run_memory_block(_ROOT_CAUSE, with_code=True))
+        state.repo_pr_states = {
+            "test-repo": RepoPRState(repo_name="test-repo", pr_creation_status="error")
+        }
+
+        mocks = self._execute(state)
+
+        (call,) = mocks["updates"].call_args_list
+        kwargs = call.kwargs["kwargs"]
+        assert kwargs["event_type"] == SentryAppEventType.SEER_ERRORED
+        assert [s["event_type"] for s in kwargs["event_payload"]["earlier_stages"]] == [
+            "seer.root_cause_completed",
+            "seer.coding_completed",
+        ]
+
     def test_draft_pr_is_not_marked_ready(self) -> None:
         state = self._state(single_run_memory_block(_ROOT_CAUSE, with_code=True))
         state.repo_pr_states = _created_pr()
@@ -3753,6 +3791,19 @@ class TestSingleRunCompletion(TestCase):
         assert call.kwargs["kwargs"]["event_payload"]["stop"] == stop
         assert self._events(again) == []
         again["updates"].assert_not_called()
+
+    def test_stop_after_root_cause_sends_one_stop_with_earlier_stages(self) -> None:
+        stop = {"reason": "R", "suggestion": "N"}
+        mocks = self._execute(self._state(single_run_memory_block(_ROOT_CAUSE, stop=stop)))
+
+        (call,) = mocks["updates"].call_args_list
+        kwargs = call.kwargs["kwargs"]
+        assert kwargs["event_type"] == SentryAppEventType.SEER_STOPPED
+        assert [s["event_type"] for s in kwargs["event_payload"]["earlier_stages"]] == [
+            "seer.root_cause_completed"
+        ]
+        for c in mocks["broadcast"].call_args_list:
+            assert "earlier_stages" not in c.kwargs["payload"]
 
     def test_stop_is_not_sent_once_the_run_has_code_changes(self) -> None:
         stop = {"reason": "R", "suggestion": "N"}

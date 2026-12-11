@@ -678,3 +678,20 @@ class ArtifactMatchesQueryInstallGroupsFilterTest(TestCase):
         assert not artifact_matches_query(
             artifact, "!install_groups:[beta, internal]", self.organization
         )
+
+
+class ArtifactSearchKeyValidationTest(TestCase):
+    def test_rejects_array_includes_key_outside_allowed_keys(self) -> None:
+        artifact = self.create_preprod_artifact(project=self.project)
+
+        with pytest.raises(InvalidSearchQuery, match="Invalid key for this search"):
+            artifact_matches_query(artifact, "project__organization__slug[*]:a*", self.organization)
+
+    def test_apply_filters_rejects_unknown_keys(self) -> None:
+        for key in ("project__organization__slug", "tags[other,array]", "has"):
+            search_filter = SearchFilter(key=SearchKey(key), operator="=", value=SearchValue("a*"))
+
+            with pytest.raises(InvalidSearchQuery, match="Invalid key for this search"):
+                apply_filters(
+                    PreprodArtifact.objects.get_queryset(), [search_filter], self.organization
+                )

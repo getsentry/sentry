@@ -108,6 +108,8 @@ search_config = SearchConfig.create_from(
 )
 
 
+FILTERABLE_KEYS = frozenset(search_config.allowed_keys - {"has", "is"})
+
 ARRAY_ATTRIBUTE_KEY_ALIASES: dict[str, str] = {
     "tags[install_groups,array]": "install_groups",
 }
@@ -320,6 +322,9 @@ def apply_filters(
                     )
             queryset = queryset.filter(search_query)
             continue
+
+        if name not in FILTERABLE_KEYS:
+            raise InvalidSearchQuery(f"Invalid key for this search: {name}")
 
         db_field = FIELD_MAPPINGS.get(name, name)
 

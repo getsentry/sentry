@@ -1,7 +1,13 @@
 import type * as React from 'react';
 import {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {css, useTheme} from '@emotion/react';
-import {Overlay, UNSAFE_PortalProvider, useModalOverlay} from '@react-aria/overlays';
+import {
+  ariaHideOutside,
+  Overlay,
+  UNSAFE_PortalProvider,
+  useOverlay,
+  usePreventScroll,
+} from '@react-aria/overlays';
 import {mergeRefs} from '@react-aria/utils';
 import {useOverlayTriggerState} from '@react-stately/overlays';
 import {AnimatePresence, motion, useIsPresent} from 'framer-motion';
@@ -248,7 +254,7 @@ function ModalOverlay({
   const isPresent = useIsPresent();
 
   return (
-    <Overlay portalContainer={portal} isExiting={!isPresent}>
+    <Overlay portalContainer={portal} isExiting={!isPresent} shouldContainFocus>
       {children}
     </Overlay>
   );
@@ -276,11 +282,28 @@ function ModalUnderlay({
       }
     },
   });
-  const {modalProps} = useModalOverlay(
-    {isKeyboardDismissDisabled: !isPresent || !dismissOnEscape},
-    state,
+  // useModalOverlay would make everything outside the modal inert, including
+  // nodes added later. Browser extensions such as password managers inject
+  // their prompts into the body, and inert makes them unclickable. Hide the
+  // page from assistive tech with aria-hidden instead. FocusScope in Overlay
+  // still keeps focus inside the modal.
+  const {overlayProps: modalProps} = useOverlay(
+    {
+      isOpen: state.isOpen,
+      onClose: state.close,
+      isKeyboardDismissDisabled: !isPresent || !dismissOnEscape,
+    },
     underlayRef
   );
+  usePreventScroll({isDisabled: !state.isOpen});
+
+  useEffect(() => {
+    const underlay = underlayRef.current;
+    if (!state.isOpen || !underlay) {
+      return;
+    }
+    return ariaHideOutside([underlay]);
+  }, [state.isOpen]);
 
   useOverlayInitialFocus(underlayRef, {target: 'first-tabbable-or-focusable'});
 
