@@ -188,7 +188,7 @@ class Novelty:
         cfg = self.cfg
         cutoff = size / cfg.comparable
         default_rate = cfg.default_episodes_per_day
-        if cutoff > 0:
+        if float(cutoff) > 0:
             default_rate *= min(1.0, cfg.base_size / cutoff)
         is_up = episode.peak_ratio >= 1
         return self._judge(

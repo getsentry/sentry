@@ -165,7 +165,7 @@ class Baseline:
         if len(points) < self.cfg.min_points:
             return None
         levels = [level_of(value, shape) for _, shape, value in points]
-        level = Level(median(levels))
+        level = Level(median([float(level) for level in levels]))
         band_points, pooled = points, False
         if not level and any(levels) and weight_key(key) is not None:
             # A mostly-zero rate's median misses intermittent failures. Pool its events and
@@ -210,7 +210,7 @@ def _pooled(points: list[tuple[Minute, Level]], weights: MinuteSeries | None) ->
         weighted = [(level, w) for minute, level in points if (w := weights.get(minute))]
         if total := sum(weight for _, weight in weighted):
             return Level(sum(level * weight for level, weight in weighted) / total)
-    return Level(sum(level for _, level in points) / len(points))
+    return Level(sum(float(level) for _, level in points) / len(points))
 
 
 def _estimate_band(
