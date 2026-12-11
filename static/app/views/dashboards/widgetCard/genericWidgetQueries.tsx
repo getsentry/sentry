@@ -87,6 +87,8 @@ export type HookWidgetQueryResult = GenericWidgetQueriesResult & {
 type UseGenericWidgetQueriesProps<SeriesResponse, TableResponse> = {
   config: DatasetConfig<SeriesResponse, TableResponse>;
   widget: Widget;
+  // Match the table query's string filters regardless of case
+  caseInsensitive?: boolean;
   cursor?: string;
   dashboardFilters?: DashboardFilters;
   limit?: number;
@@ -150,6 +152,7 @@ export function useGenericWidgetQueries<SeriesResponse, TableResponse>(
   const {
     config,
     widget,
+    caseInsensitive,
     cursor,
     dashboardFilters,
     limit,
@@ -219,6 +222,7 @@ export function useGenericWidgetQueries<SeriesResponse, TableResponse>(
     enabled: enableTableHook || (enableSeriesHook && needsBreakdownTable),
     limit: limit ?? DEFAULT_TABLE_LIMIT,
     cursor,
+    caseInsensitive,
     widgetInterval,
   });
 

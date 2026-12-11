@@ -1,10 +1,12 @@
-import {Fragment, memo, useCallback, useEffect, useMemo, useState} from 'react';
+import {Fragment, memo, useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {css, useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {truncate} from '@sentry/core';
 import * as Sentry from '@sentry/react';
+import {useDebouncedCallback} from '@tanstack/react-pacer';
 import type {Location} from 'history';
 import moment from 'moment-timezone';
+import {parseAsInteger, parseAsString, useQueryStates} from 'nuqs';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Button, LinkButton} from '@sentry/scraps/button';
@@ -18,7 +20,9 @@ import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {QuestionTooltip} from 'sentry/components/questionTooltip';
+import {SearchBar} from 'sentry/components/searchBar';
 import {ProvidedFormattedQuery} from 'sentry/components/searchQueryBuilder/formattedQuery';
+import {DEFAULT_DEBOUNCE_DURATION} from 'sentry/constants';
 import {t, tct} from 'sentry/locale';
 import type {PageFilters} from 'sentry/types/core';
 import type {Organization} from 'sentry/types/organization';
@@ -113,7 +117,11 @@ import {Actions} from 'sentry/views/discover/table/cellAction';
 import {TransactionLink} from 'sentry/views/discover/table/tableView';
 import {getTargetForTransactionSummaryLink} from 'sentry/views/discover/utils';
 
-import {WidgetViewerQueryField} from './widgetViewerModal/utils';
+import {
+  getTableSearchColumns,
+  getTableSearchConditions,
+  WidgetViewerQueryField,
+} from './widgetViewerModal/utils';
 
 export interface DataWidgetViewerModalOptions {
   organization: Organization;
@@ -133,6 +141,13 @@ const FULL_TABLE_ITEM_LIMIT = 20;
 const HALF_TABLE_ITEM_LIMIT = 10;
 const HALF_CONTAINER_HEIGHT = 300;
 const BIG_NUMBER_HEIGHT = 160;
+
+const TABLE_SEARCH_PARSERS = {
+  [WidgetViewerQueryField.TABLE_SEARCH]: parseAsString.withDefault(''),
+  [WidgetViewerQueryField.PAGE]: parseAsInteger,
+  [WidgetViewerQueryField.CURSOR]: parseAsString,
+};
+
 const EMPTY_QUERY_NAME = '(Empty Query Condition)';
 
 const shouldWidgetCardChartMemo = (prevProps: any, props: any) => {
@@ -151,6 +166,7 @@ const MemoizedWidgetCardChartContainer = memo(
 );
 
 type WidgetViewerTableProps = {
+  caseInsensitive: boolean;
   cursor: string | undefined;
   dashboardFilters: DashboardFilters | undefined;
   modalSelection: PageFilters;
@@ -163,6 +179,7 @@ type WidgetViewerTableProps = {
 };
 
 function WidgetViewerTable({
+  caseInsensitive,
   cursor,
   dashboardFilters,
   modalSelection,
@@ -223,6 +240,7 @@ function WidgetViewerTable({
           selection={modalSelection}
           limit={limit}
           cursor={cursor}
+          caseInsensitive={caseInsensitive}
           dashboardFilters={dashboardFilters}
           widgetInterval={widgetInterval}
         >
@@ -337,6 +355,37 @@ export function DataWidgetViewerModal(props: Props) {
   // Get pagination settings from location
   const cursor = decodeScalar(location.query[WidgetViewerQueryField.CURSOR]);
 
+  const [tableSearchQuery, setTableSearchQuery] = useQueryStates(TABLE_SEARCH_PARSERS, {
+    history: 'replace',
+    scroll: false,
+  });
+  const tableSearch = tableSearchQuery[WidgetViewerQueryField.TABLE_SEARCH];
+
+  const writtenTableSearchRef = useRef(tableSearch);
+  const [tableSearchBarKey, setTableSearchBarKey] = useState(0);
+  const onTableSearchChange = useDebouncedCallback(
+    (value: string) => {
+      const search = value.trim();
+      writtenTableSearchRef.current = search;
+      void setTableSearchQuery({
+        [WidgetViewerQueryField.TABLE_SEARCH]: search || null,
+        // The matching rows start on a new first page
+        [WidgetViewerQueryField.PAGE]: null,
+        [WidgetViewerQueryField.CURSOR]: null,
+      });
+    },
+    {wait: DEFAULT_DEBOUNCE_DURATION}
+  );
+  // The search bar is uncontrolled so a debounced URL write can't overwrite
+  // newer keystrokes. Remount it when the URL changes on its own, such as on
+  // browser back, so the input shows the search that filters the table.
+  useEffect(() => {
+    if (tableSearch !== writtenTableSearchRef.current) {
+      writtenTableSearchRef.current = tableSearch;
+      setTableSearchBarKey(key => key + 1);
+    }
+  }, [tableSearch]);
+
   // Get table column widths from location
   const widths = decodeList(location.query[WidgetViewerQueryField.WIDTH]);
 
@@ -392,6 +441,22 @@ export function DataWidgetViewerModal(props: Props) {
     // FULL_TABLE_ITEM_LIMIT / HALF_TABLE_ITEM_LIMIT will be used instead.
     limit: isTableWidget ? undefined : widget.limit,
   };
+
+  const tableSearchColumns =
+    widget.displayType === DisplayType.AGENTS_TRACES_TABLE
+      ? []
+      : getTableSearchColumns(
+          sortedQueries[selectedQueryIndex]!.columns,
+          widget.widgetType
+        );
+  const tableSearchConditions = getTableSearchConditions(tableSearchColumns, tableSearch);
+  if (tableSearchConditions) {
+    const tableQuery = tableWidget.queries[0]!;
+    tableQuery.conditions = tableQuery.conditions
+      ? `(${tableQuery.conditions}) ${tableSearchConditions}`
+      : tableSearchConditions;
+  }
+
   const {aggregates, columns} = tableWidget.queries[0]!;
   const {orderby} = widget.queries[0]!;
   const rawOrderby = orderby.replace(/^-+/, '');
@@ -709,8 +774,21 @@ export function DataWidgetViewerModal(props: Props) {
           )}
         </Container>
       )}
+      {shouldRenderTable && tableSearchColumns.length > 0 && (
+        <Container marginBottom="md">
+          <SearchBar
+            key={tableSearchBarKey}
+            defaultQuery={tableSearch}
+            onChange={onTableSearchChange}
+            placeholder={t('Search %s', tableSearchColumns.join(', '))}
+            aria-label={t('Search table')}
+          />
+        </Container>
+      )}
       {shouldRenderTable && (
         <WidgetViewerTable
+          // People type a search in lower case, so match it regardless of case
+          caseInsensitive={tableSearchConditions !== ''}
           cursor={cursor}
           dashboardFilters={dashboardFilters}
           modalSelection={modalSelection}

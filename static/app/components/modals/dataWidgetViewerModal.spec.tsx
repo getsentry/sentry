@@ -1275,6 +1275,137 @@ describe('Modals -> DataWidgetViewerModal', () => {
       expect(screen.getByText('98.82%')).toBeInTheDocument();
     });
 
+    describe('table search', () => {
+      const searchWidget = WidgetFixture({
+        title: 'Companies',
+        displayType: DisplayType.TABLE,
+        widgetType: WidgetType.SPANS,
+        queries: [
+          {
+            name: '',
+            conditions: 'span.op:pageload',
+            fields: ['company', 'count(span.duration)'],
+            aggregates: ['count(span.duration)'],
+            columns: ['company'],
+            orderby: '-count(span.duration)',
+          },
+        ],
+      });
+
+      it('searches every page by resetting the cursor and filtering the query', async () => {
+        const eventsMock = MockApiClient.addMockResponse({
+          url: '/organizations/org-slug/events/',
+          body: {data: [], meta: {fields: {}}},
+        });
+        const {router} = await renderModal({
+          initialData: {
+            ...initialData,
+            initialRouterConfig: {
+              location: {
+                pathname: '/mock-pathname/',
+                query: {cursor: '0:260:0', page: '13'},
+              },
+            },
+          },
+          widget: searchWidget,
+        });
+
+        await userEvent.type(
+          await screen.findByRole('textbox', {name: 'Search table'}),
+          'acme co'
+        );
+
+        await waitFor(() =>
+          expect(router.location.query).toEqual({tableSearch: 'acme co'})
+        );
+        await waitFor(() =>
+          expect(eventsMock).toHaveBeenLastCalledWith(
+            '/organizations/org-slug/events/',
+            expect.objectContaining({
+              query: expect.objectContaining({
+                query: '(span.op:pageload) company:\uF00DContains\uF00D"acme co"',
+                caseInsensitive: '1',
+              }),
+            })
+          )
+        );
+      });
+
+      it('applies the search from the url', async () => {
+        const eventsMock = MockApiClient.addMockResponse({
+          url: '/organizations/org-slug/events/',
+          body: {data: [], meta: {fields: {}}},
+        });
+        await renderModal({
+          initialData: {
+            ...initialData,
+            initialRouterConfig: {
+              location: {pathname: '/mock-pathname/', query: {tableSearch: 'acme'}},
+            },
+          },
+          widget: searchWidget,
+        });
+
+        expect(await screen.findByRole('textbox', {name: 'Search table'})).toHaveValue(
+          'acme'
+        );
+        expect(eventsMock).toHaveBeenCalledWith(
+          '/organizations/org-slug/events/',
+          expect.objectContaining({
+            query: expect.objectContaining({
+              query: '(span.op:pageload) company:\uF00DContains\uF00Dacme',
+              caseInsensitive: '1',
+            }),
+          })
+        );
+      });
+
+      it('clears the search input when the url search goes away', async () => {
+        MockApiClient.addMockResponse({
+          url: '/organizations/org-slug/events/',
+          body: {data: [], meta: {fields: {}}},
+        });
+        const {router} = await renderModal({
+          initialData: {
+            ...initialData,
+            initialRouterConfig: {
+              location: {pathname: '/mock-pathname/', query: {tableSearch: 'acme'}},
+            },
+          },
+          widget: searchWidget,
+        });
+        expect(await screen.findByRole('textbox', {name: 'Search table'})).toHaveValue(
+          'acme'
+        );
+
+        act(() => router.navigate('/mock-pathname/'));
+
+        await waitFor(() =>
+          expect(screen.getByRole('textbox', {name: 'Search table'})).toHaveValue('')
+        );
+      });
+
+      it('does not render a search for widgets without a group by', async () => {
+        await renderModal({
+          initialData,
+          widget: {
+            ...searchWidget,
+            queries: [
+              {
+                ...searchWidget.queries[0]!,
+                fields: ['count(span.duration)'],
+                columns: [],
+              },
+            ],
+          },
+        });
+
+        expect(
+          screen.queryByRole('textbox', {name: 'Search table'})
+        ).not.toBeInTheDocument();
+      });
+    });
+
     it('renders the Open in Explore button', async () => {
       const mockWidget = WidgetFixture({
         widgetType: WidgetType.SPANS,

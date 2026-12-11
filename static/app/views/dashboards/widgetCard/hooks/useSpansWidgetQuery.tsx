@@ -348,6 +348,7 @@ export function useSpansTableQuery(
     limit,
     dashboardFilters,
     skipDashboardFilterParens,
+    caseInsensitive,
   } = params;
 
   const {queue} = useWidgetQueryQueue();
@@ -435,6 +436,7 @@ export function useSpansTableQuery(
         ...eventView.generateQueryStringObject(),
         ...requestParams,
         ...(samplingMode ? {sampling: samplingMode} : {}),
+        ...(caseInsensitive ? {caseInsensitive: '1'} : {}),
       };
 
       const baseOptions = apiOptions.as<SpansTableResponse>()(

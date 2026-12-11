@@ -159,6 +159,7 @@ export function useTraceMetricsTableQuery(
     limit,
     dashboardFilters,
     skipDashboardFilterParens,
+    caseInsensitive,
   } = params;
 
   const {queue} = useWidgetQueryQueue();
@@ -204,6 +205,7 @@ export function useTraceMetricsTableQuery(
         ...eventView.generateQueryStringObject(),
         ...requestParams,
         ...(samplingMode ? {sampling: samplingMode} : {}),
+        ...(caseInsensitive ? {caseInsensitive: '1'} : {}),
       };
 
       return queryOptions({
