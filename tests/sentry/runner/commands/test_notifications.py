@@ -39,12 +39,16 @@ class NotificationsSendTest(CliTestCase):
             "5678",
         ]
 
-    @mock.patch(NOTIFY_TARGET, return_value=SendSuccessResult())
+    @mock.patch(NOTIFY_TARGET, return_value=SendSuccessResult(provider_message_id="999"))
     def test_send_success(self, mock_notify_target: mock.MagicMock) -> None:
         rv = self.invoke(*self.discord_args)
 
         assert rv.exit_code == 0, rv.output
         assert mock_notify_target.call_count == 1
+        assert rv.output.endswith(
+            "Example 'error-alert-service' discord message sent to channel with ID 5678.\n"
+            "Message ID: 999\n"
+        )
 
     @mock.patch(
         NOTIFY_TARGET,

@@ -64,11 +64,14 @@ def send_email(source: str, email: str) -> None:
         resource_type=NotificationTargetResourceType.EMAIL,
         resource_id=email,
     )
-    _send(data=_get_template(source).example_data, target=email_target)
-    click.echo(f"Example '{source}' email sent to {email}.")
+    _send(
+        data=_get_template(source).example_data,
+        target=email_target,
+        sent_message=f"Example '{source}' email sent to {email}.",
+    )
 
 
-def _send(*, data: Any, target: Any) -> None:
+def _send(*, data: Any, target: Any, sent_message: str) -> str | None:
     from sentry.notifications.platform.provider import SendFailure
     from sentry.notifications.platform.service import NotificationService
 
@@ -84,6 +87,10 @@ def _send(*, data: Any, target: Any) -> None:
             if value is not None
         )
         raise click.ClickException(f"Failed to send notification ({details})")
+    click.echo(sent_message)
+    if result.provider_message_id:
+        click.echo(f"Message ID: {result.provider_message_id}")
+    return result.provider_message_id
 
 
 def _get_template(source: str) -> Any:
@@ -150,6 +157,9 @@ def _send_slack_notification(
     provider_key: Any,
     provider_label: str,
 ) -> None:
+    from slack_sdk.errors import SlackApiError
+
+    from sentry.integrations.slack.sdk_client import SlackSdkClient
     from sentry.integrations.slack.utils.channel import get_channel_id
     from sentry.notifications.platform.target import IntegrationNotificationTarget
     from sentry.notifications.platform.types import NotificationTargetResourceType
@@ -190,8 +200,19 @@ def _send_slack_notification(
         organization_id=organization_id,
     )
 
-    _send(data=template_cls.example_data, target=slack_target)
-    click.echo(f"Example '{source}' {provider_label} message sent to {integration.name}.")
+    message_id = _send(
+        data=template_cls.example_data,
+        target=slack_target,
+        sent_message=f"Example '{source}' {provider_label} message sent to {integration.name}.",
+    )
+    if message_id:
+        try:
+            permalink = SlackSdkClient(integration_id=integration.id).chat_getPermalink(
+                channel=channel_data.channel_id, message_ts=message_id
+            )["permalink"]
+        except SlackApiError:
+            return
+        click.echo(f"Permalink: {permalink}")
 
 
 @send_cmd.command("slack")
@@ -330,8 +351,11 @@ def send_discord(
         organization_id=organization_id,
     )
 
-    _send(data=template_cls.example_data, target=discord_target)
-    click.echo(f"Example '{source}' discord message sent to channel with ID {channel_id}.")
+    _send(
+        data=template_cls.example_data,
+        target=discord_target,
+        sent_message=f"Example '{source}' discord message sent to channel with ID {channel_id}.",
+    )
 
 
 @notifications.group("list")
