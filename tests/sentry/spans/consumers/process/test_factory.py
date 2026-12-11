@@ -215,10 +215,6 @@ def test_decode_without_outage_detector_attributes() -> None:
         (None, None),
         (True, None),
         (False, None),
-        (200.0, None),
-        (200.5, None),
-        ([200], None),
-        ({"code": 200}, None),
     ],
 )
 def test_status_code_as_int(value: object, expected: int | None) -> None:
@@ -233,6 +229,8 @@ def test_status_code_as_int(value: object, expected: int | None) -> None:
     [
         ("url.full", 1),
         ("sentry.op", ["http.client"]),
+        ("http.response.status_code", 503.0),
+        ("http.response.status_code", [503]),
         ("sentry.client_sample_rate", "0.5"),
     ],
 )
