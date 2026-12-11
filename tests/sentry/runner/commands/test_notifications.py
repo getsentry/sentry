@@ -120,11 +120,38 @@ class NotificationsSendTest(NotificationsCliTestCase):
         assert rv.exit_code == 2
         assert "Missing option '-o'" in rv.output
 
-    def test_msteams_exits_non_zero(self) -> None:
-        rv = self.invoke("send", "msteams")
+    @mock.patch(NOTIFY_TARGET, return_value=SendSuccessResult())
+    @mock.patch("sentry.integrations.msteams.utils.find_channel_id", return_value="19:abc@thread")
+    def test_send_msteams(
+        self, mock_find_channel_id: mock.MagicMock, mock_notify_target: mock.MagicMock
+    ) -> None:
+        integration = self.create_integration(
+            organization=self.organization, provider="msteams", name="Debug Team", external_id="9"
+        )
+
+        rv = self.invoke(
+            "send", "msteams", "-o", self.organization.slug, "-i", "Debug Team", "-c", "General"
+        )
+
+        assert rv.exit_code == 0, rv.output
+        assert mock_find_channel_id.call_args.args[1] == "General"
+        target = mock_notify_target.call_args.kwargs["target"]
+        assert target.provider_key == "msteams"
+        assert target.resource_id == "19:abc@thread"
+        assert target.integration_id == integration.id
+
+    @mock.patch("sentry.integrations.msteams.utils.find_channel_id", return_value=None)
+    def test_send_msteams_unknown_channel(self, mock_find_channel_id: mock.MagicMock) -> None:
+        self.create_integration(
+            organization=self.organization, provider="msteams", name="Debug Team", external_id="9"
+        )
+
+        rv = self.invoke(
+            "send", "msteams", "-o", self.organization.slug, "-i", "Debug Team", "-c", "Nope"
+        )
 
         assert rv.exit_code == 1
-        assert "Not implemented yet!" in rv.output
+        assert "Channel 'Nope' not found!" in rv.output
 
     @mock.patch(NOTIFY_TARGET, autospec=True, return_value=SendSuccessResult())
     def test_send_custom_data(self, mock_notify_target: mock.MagicMock) -> None:
