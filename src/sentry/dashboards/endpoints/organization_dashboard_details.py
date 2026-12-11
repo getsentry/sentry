@@ -47,6 +47,7 @@ from sentry.models.dashboard import (
     DashboardRevision,
 )
 from sentry.models.organization import Organization
+from sentry.utils.http import is_mcp_request
 
 logger = logging.getLogger(__name__)
 
@@ -230,7 +231,9 @@ class OrganizationDashboardDetailsEndpoint(OrganizationDashboardBase):
         snapshot = _take_dashboard_snapshot(dashboard, request.user)
 
         revision_source = request.data.get("revisionSource", "edit")
-        if revision_source not in ("edit", "edit-with-agent"):
+        if is_mcp_request(request):
+            revision_source = "edit-with-mcp"
+        elif revision_source not in ("edit", "edit-with-agent"):
             revision_source = "edit"
 
         try:
