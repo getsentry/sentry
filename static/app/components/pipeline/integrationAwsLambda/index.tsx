@@ -4,7 +4,7 @@ import {IconCheckmark} from '@sentry/icons/checkmark';
 import {IconCode} from '@sentry/icons/code';
 import {IconFatal} from '@sentry/icons/fatal';
 import {IconOpen} from '@sentry/icons/open';
-import debounce from 'lodash/debounce';
+import {debounce} from '@tanstack/react-pacer';
 import {z} from 'zod';
 
 import {Tag} from '@sentry/scraps/badge';
@@ -137,7 +137,7 @@ const debouncedTrackInputChange = debounce(
       organization,
     });
   },
-  200
+  {wait: 200}
 );
 
 const cloudFormationSchema = z.object({
