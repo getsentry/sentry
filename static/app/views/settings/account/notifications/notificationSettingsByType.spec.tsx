@@ -280,8 +280,9 @@ describe('NotificationSettingsByType', () => {
       ],
     });
 
-    expect(await screen.findByRole('checkbox', {name: 'Assignments'})).toBeChecked();
-    expect(screen.getByRole('checkbox', {name: 'Team Assignments'})).not.toBeChecked();
+    expect(await screen.findByRole('button', {name: 'Assignments'})).toHaveTextContent(
+      'You'
+    );
     expect(screen.getByRole('checkbox', {name: 'Mentions'})).not.toBeChecked();
     expect(screen.getByRole('checkbox', {name: 'Pull Requests Ready'})).toBeChecked();
     expect(screen.getByRole('checkbox', {name: 'Completion Status'})).toBeChecked();
@@ -389,19 +390,21 @@ describe('NotificationSettingsByType', () => {
         id: '7',
         scopeIdentifier: '1',
         scopeType: 'user',
-        type: 'inboxAssignments',
+        type: 'inboxPullRequestsReady',
         value: 'never',
       },
     });
 
-    await userEvent.click(await screen.findByRole('checkbox', {name: 'Assignments'}));
+    await userEvent.click(
+      await screen.findByRole('checkbox', {name: 'Pull Requests Ready'})
+    );
 
     await waitFor(() =>
       expect(saveSettingMock).toHaveBeenCalledWith(
         expect.anything(),
         expect.objectContaining({
           data: {
-            type: 'inboxAssignments',
+            type: 'inboxPullRequestsReady',
             scopeType: 'user',
             scopeIdentifier: '1',
             value: 'never',
@@ -411,7 +414,7 @@ describe('NotificationSettingsByType', () => {
     );
   });
 
-  it('turns on team assignments, which are off by default', async () => {
+  it('adds team assignments from the assignments dropdown', async () => {
     ConfigStore.set('user', UserFixture({id: '1'}));
     renderComponent({notificationType: 'inbox'});
     const saveSettingMock = MockApiClient.addMockResponse({
@@ -426,9 +429,17 @@ describe('NotificationSettingsByType', () => {
       },
     });
 
-    const toggle = await screen.findByRole('checkbox', {name: 'Team Assignments'});
-    expect(toggle).not.toBeChecked();
-    await userEvent.click(toggle);
+    await userEvent.click(await screen.findByRole('button', {name: 'Assignments'}));
+    expect(screen.getByRole('option', {name: 'You'})).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+    expect(screen.getByRole('option', {name: 'Your Team'})).toHaveAttribute(
+      'aria-selected',
+      'false'
+    );
+    await userEvent.click(screen.getByRole('option', {name: 'Your Team'}));
+    await userEvent.keyboard('{Escape}');
 
     await waitFor(() =>
       expect(saveSettingMock).toHaveBeenCalledWith(
@@ -442,6 +453,30 @@ describe('NotificationSettingsByType', () => {
           },
         })
       )
+    );
+    // Only the recipient that changed is saved.
+    expect(saveSettingMock).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', {name: 'Assignments'})).toHaveTextContent(
+      'You, Your Team'
+    );
+  });
+
+  it('shows no assignment recipients when both are turned off', async () => {
+    renderComponent({
+      notificationType: 'inbox',
+      notificationOptions: [
+        {
+          id: '1',
+          scopeIdentifier: '1',
+          scopeType: 'user',
+          type: 'inboxAssignments',
+          value: 'never',
+        },
+      ],
+    });
+
+    expect(await screen.findByRole('button', {name: 'Assignments'})).toHaveTextContent(
+      'None'
     );
   });
 
