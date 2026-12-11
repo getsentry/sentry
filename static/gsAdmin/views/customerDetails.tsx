@@ -62,7 +62,10 @@ import {ManualPausesTable} from 'admin/components/manualPausesTable';
 import {triggerEndPeriodEarlyModal} from 'admin/components/nextBillingPeriodAction';
 import {triggerProvisionSubscription} from 'admin/components/provisionSubscriptionAction';
 import {refundVercelRequest} from 'admin/components/refundVercelRequestModal';
-import {SelectableContainer} from 'admin/components/selectableContainer';
+import {
+  SelectableContainer,
+  type SelectableContainerPanel,
+} from 'admin/components/selectableContainer';
 import {SendWeeklyEmailAction} from 'admin/components/sendWeeklyEmailAction';
 import {SetContractPackageAction} from 'admin/components/setContractPackageAction';
 import {triggerSimulateLlmUsageModal} from 'admin/components/simulateLlmUsageAction';
@@ -442,6 +445,17 @@ export function CustomerDetails() {
   ];
 
   const billingSections = [
+    ...(subscription.hasMigratedToBillingPlatform
+      ? [
+          {
+            key: 'contracts',
+            name: 'Contracts',
+            content: ({Panel}: {Panel: SelectableContainerPanel}) => (
+              <CustomerContracts key={contractsKey} inPanel={Panel} orgId={orgId} />
+            ),
+          },
+        ]
+      : []),
     {
       key: 'usage',
       name: 'Usage',
@@ -1077,11 +1091,6 @@ export function CustomerDetails() {
           {noPanel: true, content: <CustomerMembers orgId={orgId} />},
           {noPanel: true, content: <CustomerProjects orgId={orgId} />},
           {noPanel: true, content: <CustomerIntegrationDebugDetails orgId={orgId} />},
-          {
-            noPanel: true,
-            visible: subscription.hasMigratedToBillingPlatform,
-            content: <CustomerContracts key={contractsKey} orgId={orgId} />,
-          },
           {noPanel: true, content: billingDetails},
           {noPanel: true, content: <ManualPausesTable orgId={orgId} />},
           {noPanel: true, content: <CustomerPolicies orgId={orgId} />},

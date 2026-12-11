@@ -240,11 +240,11 @@ const getRow = (row: ContractRow) => [
   </Table.RowCell>,
 ];
 
-export function CustomerContracts({orgId}: {orgId: string}) {
+type Props = Partial<React.ComponentProps<typeof ResultGrid>> & {orgId: string};
+
+export function CustomerContracts({orgId, ...props}: Props) {
   return (
     <ResultGrid
-      inPanel
-      panelTitle="Billing Platform Contracts"
       path={`/_admin/customers/${orgId}/`}
       endpoint={`/_admin/customers/${orgId}/contracts/`}
       defaultParams={{per_page: 10}}
@@ -258,6 +258,7 @@ export function CustomerContracts({orgId}: {orgId: string}) {
       ]}
       keyForRow={(row: ContractRow) => row.contract.metadata?.id ?? ''}
       columnsForRow={getRow}
+      {...props}
     />
   );
 }
