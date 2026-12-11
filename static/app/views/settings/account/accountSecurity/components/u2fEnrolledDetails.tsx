@@ -173,6 +173,7 @@ const AddAnotherFooter = styled(PanelFooter)`
   padding: ${p => p.theme.space.xl};
 `;
 
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing wrapped default export.
 export default styled(U2fEnrolledDetails)`
   margin-top: ${p => p.theme.space['3xl']};
 `;

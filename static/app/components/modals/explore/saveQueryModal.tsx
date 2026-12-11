@@ -11,11 +11,11 @@ import {toast} from '@sentry/scraps/toast';
 
 import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {defined} from 'sentry/utils/defined';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useSetQueryParamsSavedQuery} from 'sentry/views/explore/queryParams/context';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 
 export type SaveQueryModalProps = {
   organization: Organization;
@@ -28,7 +28,7 @@ export type SaveQueryModalProps = {
 
 type Props = ModalRenderProps & SaveQueryModalProps;
 
-function SaveQueryModal({
+export function SaveQueryModal({
   Header,
   Body,
   Footer,
@@ -155,8 +155,6 @@ function SaveQueryModal({
     </Fragment>
   );
 }
-
-export default SaveQueryModal;
 
 const StarredWrapper = styled('div')`
   display: flex;

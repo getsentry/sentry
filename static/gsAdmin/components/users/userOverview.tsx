@@ -1,3 +1,4 @@
+import {useTheme, type Theme} from '@emotion/react';
 import {IconNot} from '@sentry/icons/not';
 import moment from 'moment-timezone';
 
@@ -6,8 +7,8 @@ import {Button} from '@sentry/scraps/button';
 import {DescriptionList} from '@sentry/scraps/descriptionList';
 import {Container, Flex} from '@sentry/scraps/layout';
 import {ExternalLink, Link} from '@sentry/scraps/link';
+import {Table} from '@sentry/scraps/table';
 
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import type {UserIdentityConfig} from 'sentry/types/auth';
 import {UserIdentityCategory, UserIdentityStatus} from 'sentry/types/auth';
 import type {InternalAppApiToken, User} from 'sentry/types/user';
@@ -26,12 +27,12 @@ type Props = {
   user: User;
 };
 
-function identityLabel(identity: UserIdentityConfig) {
+function identityLabel(identity: UserIdentityConfig, theme: Theme) {
   if (identity.category === UserIdentityCategory.ORG_IDENTITY) {
     return (
       <Link
         to={`/_admin/customers/${identity.organization!.slug}/`}
-        style={{fontWeight: 'normal'}}
+        style={{fontWeight: theme.font.weight.sans.regular}}
       >
         {identity.organization!.slug}
       </Link>
@@ -60,6 +61,7 @@ export function UserOverview({
   onIdentityDisconnect,
   revokeToken,
 }: Props) {
+  const theme = useTheme();
   const sendgridFilters = [
     {val: [user.email], selectedFieldName: 'to_email', comparisonType: 'Is'},
   ];
@@ -109,7 +111,7 @@ export function UserOverview({
             {identities.map(identity => (
               <DetailLabel key={identity.id} title={identity.provider.name}>
                 <Flex justify="between">
-                  <div>{identityLabel(identity)}</div>
+                  <div>{identityLabel(identity, theme)}</div>
                   <Button
                     icon={<IconNot />}
                     variant="danger"
@@ -174,16 +176,16 @@ export function UserOverview({
         )}
         <DetailsHeading>Auth Tokens</DetailsHeading>
         {tokens.length ? (
-          <SimpleTable
+          <Table
             scrollable
             columns={API_TOKEN_COLUMNS}
             header={
-              <SimpleTable.HeaderRow>
-                <SimpleTable.HeaderCell>Token</SimpleTable.HeaderCell>
-                <SimpleTable.HeaderCell>Created On</SimpleTable.HeaderCell>
-                <SimpleTable.HeaderCell>Scopes</SimpleTable.HeaderCell>
-                <SimpleTable.HeaderCell />
-              </SimpleTable.HeaderRow>
+              <Table.HeaderRow>
+                <Table.HeaderCell>Token</Table.HeaderCell>
+                <Table.HeaderCell>Created On</Table.HeaderCell>
+                <Table.HeaderCell>Scopes</Table.HeaderCell>
+                <Table.HeaderCell />
+              </Table.HeaderRow>
             }
           >
             {tokens.map(token => (
@@ -194,7 +196,7 @@ export function UserOverview({
                 onRemoveConfirmMessage="Are you sure you want to revoke this user's token? Doing so may break user's applications, and should usually only be done if the token has been leaked."
               />
             ))}
-          </SimpleTable>
+          </Table>
         ) : (
           <p>
             <em>

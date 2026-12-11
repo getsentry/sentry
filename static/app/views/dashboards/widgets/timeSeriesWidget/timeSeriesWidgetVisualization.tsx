@@ -7,19 +7,21 @@ import type {
   TooltipFormatterCallback,
   TopLevelFormatterParams,
 } from 'echarts/types/dist/shared';
-import sum from 'lodash/sum';
 import unescape from 'lodash/unescape';
 
+import type {CSS} from '@sentry/scraps/cssTypes';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {useRenderToString} from '@sentry/scraps/renderToString';
 import {Text} from '@sentry/scraps/text';
 import {useResolvedTheme} from '@sentry/scraps/theme';
 
-import type {AnnotationItem} from 'sentry/components/charts/annotations/types';
+import type {
+  AnnotationCount,
+  AnnotationItem,
+} from 'sentry/components/charts/annotations/types';
 import {useBarsPerAnnotationBucket} from 'sentry/components/charts/bands/annotationBucketSize';
 import {BAND_Y_AXIS, type BandBucket} from 'sentry/components/charts/bands/bandShapes';
 import {useBandTooltips} from 'sentry/components/charts/bands/bandTooltip';
-import type {AnnotationBucket} from 'sentry/components/charts/bands/bucketAnnotations';
 import {mergeChartBands} from 'sentry/components/charts/bands/mergeChartBands';
 import {useAnnotationBand} from 'sentry/components/charts/bands/useAnnotationBand';
 import {BaseChart} from 'sentry/components/charts/baseChart';
@@ -91,11 +93,11 @@ export interface TimeSeriesWidgetVisualizationProps extends Partial<LoadableChar
   plottables: Plottable[];
 
   /**
-   * Releases, flag changes, and other annotations, drawn as a band under the
-   * plot that marks each chart bucket with annotations. Buckets with a pinned
-   * annotation also get a marker on the plot.
+   * How many releases, flag changes, and other annotations start in each chart
+   * bucket, drawn as a band under the plot that marks each bucket with
+   * annotations.
    */
-  annotations?: AnnotationItem[];
+  annotationCounts?: AnnotationCount[];
 
   /**
    * Sets the range of the Y axis.
@@ -114,6 +116,12 @@ export interface TimeSeriesWidgetVisualizationProps extends Partial<LoadableChar
    * The props for the chart x range selection on drag.
    */
   chartXRangeSelection?: Partial<ChartXRangeSelectionProps>;
+
+  /**
+   * Cursor over the whole chart, in place of the pointer ECharts shows over
+   * hoverable elements.
+   */
+  cursor?: CSS['cursor'];
 
   /**
    * Disables drag-to-zoom, so zooming never updates the URL or page filters.
@@ -138,9 +146,10 @@ export interface TimeSeriesWidgetVisualizationProps extends Partial<LoadableChar
   legendSelection?: LegendSelection;
 
   /**
-   * Called with a bucket's range and annotations when it's clicked in the annotations band.
+   * Called with a bucket's range when it's clicked in the annotations band or
+   * on a pinned marker.
    */
-  onAnnotationClick?: (bucket: AnnotationBucket) => void;
+  onAnnotationClick?: (range: BandBucket) => void;
 
   /**
    * Callback that returns an updated `LegendSelection` after a user manipulations the selection via the legend
@@ -151,6 +160,11 @@ export interface TimeSeriesWidgetVisualizationProps extends Partial<LoadableChar
    * Callback that returns an updated ECharts zoom selection. If omitted, the default behavior is to update the URL with updated `start` and `end` query parameters.
    */
   onZoom?: EChartDataZoomHandler;
+
+  /**
+   * Annotations that get a marker on the plot, at the bucket they start in.
+   */
+  pinnedAnnotations?: AnnotationItem[];
 
   ref?: React.Ref<ReactEchartsRef>;
 
@@ -180,6 +194,12 @@ export interface TimeSeriesWidgetVisualizationProps extends Partial<LoadableChar
    * Default: `auto`
    */
   showLegend?: 'auto' | 'never' | 'always';
+
+  /**
+   * Hides the tooltip. The axis pointer still follows the cursor and
+   * highlights the hovered values.
+   */
+  showTooltip?: boolean;
 
   /**
    * Defines the X axis visibility. Note that hiding the X axis also hides release bubbles.
@@ -219,6 +239,12 @@ export interface TimeSeriesWidgetVisualizationProps extends Partial<LoadableChar
    * room and should keep the untruncated names, which is the default.
    */
   truncateLegendMenuLabels?: boolean;
+
+  /**
+   * Smallest gap between Y axis ticks. Set it to 1 for counts, so ticks are
+   * never fractional.
+   */
+  yAxisMinInterval?: number;
 }
 
 export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizationProps) {
@@ -299,6 +325,7 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
           formatYAxisValue(value, leftYAxisType, unitForType[leftYAxisType] ?? undefined),
       },
       position: 'left',
+      minInterval: props.yAxisMinInterval,
     },
     leftYAxisType,
     axisRangeProp
@@ -317,6 +344,7 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
               ),
           },
           position: 'right',
+          minInterval: props.yAxisMinInterval,
         },
         rightYAxisType,
         axisRangeProp
@@ -353,7 +381,7 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
       // have the same name. The two series overlap at one point on the chart,
       // to create a continuous line. This code prevents both series from
       // showing up on the tooltip
-      const uniqueSeries = new Set<string>();
+      const uniqueSeries = new Set<string | undefined>();
 
       deDupedParams = params.filter(param => {
         // When a chart re-renders while its tooltip is open, ECharts replays the
@@ -368,12 +396,10 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
           return false;
         }
 
-        // @ts-expect-error TS(2345): Argument of type 'string | undefined' is not assig... Remove this comment to see the full error message
         if (uniqueSeries.has(param.seriesName)) {
           return false;
         }
 
-        // @ts-expect-error TS(2345): Argument of type 'string | undefined' is not assig... Remove this comment to see the full error message
         uniqueSeries.add(param.seriesName);
         return true;
       });
@@ -540,7 +566,9 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
     'offset' in releaseBubbleXAxis ? releaseBubbleXAxis.offset : 0;
   const releaseGridBottom = 'bottom' in releaseBubbleGrid ? releaseBubbleGrid.bottom : 0;
 
-  const hasAnnotations = (props.annotations?.length ?? 0) > 0;
+  const hasAnnotations =
+    (props.annotationCounts?.length ?? 0) > 0 ||
+    (props.pinnedAnnotations?.length ?? 0) > 0;
   const bandBuckets = useMemo(
     () => (hasAnnotations ? getBandBuckets(props.plottables) : []),
     [hasAnnotations, props.plottables]
@@ -553,13 +581,13 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
   const annotationBand = useAnnotationBand({
     buckets: bandBuckets,
     barsPerBucket: barsPerAnnotationBucket,
-    items: props.annotations,
+    counts: props.annotationCounts,
     onClick: props.onAnnotationClick,
   });
   const annotationMarkers = useAnnotationMarkers({
     buckets: bandBuckets,
     chartRef,
-    items: props.annotations,
+    items: props.pinnedAnnotations,
     onClick: props.onAnnotationClick,
     utc,
   });
@@ -622,13 +650,18 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
     [handleLegendSelectionChange]
   );
 
+  const {cursor} = props;
   const handleChartReady = useCallback(
     (instance: ECharts) => {
       onChartReadyZoom(instance);
       unregisterRef.current?.();
       unregisterRef.current = registerWithWidgetSyncContext(instance);
+      if (cursor) {
+        const zr = instance.getZr();
+        zr.on('mousemove', () => zr.setCursorStyle(cursor));
+      }
     },
-    [onChartReadyZoom, registerWithWidgetSyncContext]
+    [onChartReadyZoom, registerWithWidgetSyncContext, cursor]
   );
 
   const showXAxisProp = props.showXAxis ?? 'auto';
@@ -928,6 +961,7 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
             appendToBody: true,
             trigger: 'axis',
             axisPointer: {type: 'cross'},
+            showContent: props.showTooltip ?? true,
             formatter: formatTooltip,
           }}
           xAxis={band.xAxis}
@@ -971,11 +1005,14 @@ function getPlottableEventDataIndex(
 ): number {
   const {dataIndex, seriesIndex} = event;
 
-  const dataIndexOffset = sum(
-    series.slice(affectedRange.min ?? 0, seriesIndex).map(seriesOfPlottable => {
-      return Array.isArray(seriesOfPlottable.data) ? seriesOfPlottable.data.length : 0;
-    })
-  );
+  const dataIndexOffset = series
+    .slice(affectedRange.min ?? 0, seriesIndex)
+    .reduce(
+      (total, seriesOfPlottable) =>
+        total +
+        (Array.isArray(seriesOfPlottable.data) ? seriesOfPlottable.data.length : 0),
+      0
+    );
 
   return dataIndexOffset + dataIndex;
 }

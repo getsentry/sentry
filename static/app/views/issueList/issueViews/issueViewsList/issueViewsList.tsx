@@ -1,5 +1,7 @@
 import type {ReactNode} from 'react';
 import {Fragment} from 'react';
+import {useNavigate} from 'react-router';
+import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconAdd} from '@sentry/icons/add';
 import {IconSort} from '@sentry/icons/sort';
@@ -24,10 +26,8 @@ import {selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
 import {getPaginationProps} from 'sentry/utils/pagination';
 import {useRouteAnalyticsParams} from 'sentry/utils/routeAnalytics/useRouteAnalyticsParams';
 import {unreachable} from 'sentry/utils/unreachable';
-import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {getIssueViewQueryParams} from 'sentry/views/issueList/issueViews/getIssueViewQueryParams';
+import {makeIssueViewLocation} from 'sentry/views/issueList/issueViews/getIssueViewQueryParams';
 import {
   DEFAULT_ENVIRONMENTS,
   DEFAULT_TIME_FILTERS,
@@ -210,6 +210,7 @@ function NoViewsBanner({
   handleCreateView: () => void;
   isCreatingView: boolean;
 }) {
+  const theme = useTheme();
   const organization = useOrganization();
 
   return (
@@ -218,7 +219,7 @@ function NoViewsBanner({
       <Container
         maxWidth={{zero: '100%', '3xl': '75%', '4xl': '60%', '5xl': '50%'}}
         flexShrink={0}
-        style={{fontSize: '14px', fontWeight: 400}}
+        style={{fontSize: theme.font.size.md, fontWeight: theme.font.weight.sans.regular}}
       >
         {t(
           'Your haven’t saved any issue views yet — saving views makes it easier to return to your most frequent search queries, like high priority, assigned to you, or most recent.'
@@ -319,12 +320,13 @@ export default function IssueViewsList() {
       },
       {
         onSuccess: data => {
-          navigate({
-            pathname: normalizeUrl(
-              `/organizations/${organization.slug}/issues/views/${data.id}/`
-            ),
-            query: {...getIssueViewQueryParams({view: data}), new: 'true'},
-          });
+          navigate(
+            makeIssueViewLocation({
+              orgSlug: organization.slug,
+              view: data,
+              queryOverrides: {new: 'true'},
+            })
+          );
         },
       }
     );
@@ -428,7 +430,7 @@ const Banner = styled('div')`
   flex-direction: column;
   margin-top: ${p => p.theme.space.xl};
   margin-bottom: 0;
-  padding: 12px;
+  padding: ${p => p.theme.space.lg};
   gap: ${p => p.theme.space.md};
   border: 1px solid ${p => p.theme.tokens.border.primary};
   border-radius: ${p => p.theme.radius.md};

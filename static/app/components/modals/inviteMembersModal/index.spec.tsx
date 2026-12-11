@@ -9,7 +9,7 @@ import {textWithMarkupMatcher} from 'sentry-test/utils';
 
 import {makeCloseButton} from '@sentry/scraps/modal';
 
-import InviteMembersModal from 'sentry/components/modals/inviteMembersModal';
+import {InviteMembersModal} from 'sentry/components/modals/inviteMembersModal';
 import {ORG_ROLES} from 'sentry/constants';
 import {TeamStore} from 'sentry/stores/teamStore';
 import type {Scope} from 'sentry/types/core';

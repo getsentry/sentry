@@ -98,7 +98,7 @@ const ActivityLineTitleText = styled(Text)`
 const ActivityLineDetails = styled('span')`
   color: ${p => p.theme.tokens.content.secondary};
   font-size: ${p => p.theme.font.size.md};
-  line-height: 1.4;
+  line-height: ${p => p.theme.font.lineHeight.comfortable};
   overflow-wrap: anywhere;
   word-break: break-word;
   /* Trim the line box so the text lines up with the title and timestamp. */

@@ -4,7 +4,7 @@ from typing import Any
 from unittest.mock import patch
 from uuid import uuid4
 
-import orjson
+import meteorjson as orjson
 import pytest
 import requests.exceptions
 import responses

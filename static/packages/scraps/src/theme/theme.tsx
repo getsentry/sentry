@@ -9,7 +9,7 @@
  */
 import type {CSSProperties} from 'react';
 import {css} from '@emotion/react';
-import {spring, type Transition} from 'framer-motion';
+import {spring, type Transition} from 'motion/react';
 
 import {color, typography} from '@sentry/scraps/tokens';
 
@@ -148,6 +148,7 @@ const commonTheme = {
     truncationFullValue: 10,
 
     header: 1000,
+    dragHandle: 1000,
     dropdown: 1001,
     stickyHeader: 1002,
 

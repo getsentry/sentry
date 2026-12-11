@@ -1,5 +1,5 @@
-import {createRef, Fragment, useState} from 'react';
-import {useFloating} from '@floating-ui/react-dom';
+import {createRef, Fragment, useState, type MouseEvent} from 'react';
+import * as FloatingUI from '@floating-ui/react-dom';
 import {act, render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
@@ -39,7 +39,106 @@ it.each([
   await userEvent.click(screen.getByRole('combobox', {name: 'Fruit'}));
 
   expect(screen.getByRole('listbox')).toBeInTheDocument();
-  expect(useFloating).toHaveBeenLastCalledWith(expect.objectContaining({placement}));
+  expect(FloatingUI.useFloating).toHaveBeenLastCalledWith(
+    expect.objectContaining({placement})
+  );
+});
+
+it('keeps the menu open when clicking option tooltip text and links', async () => {
+  const onChange = jest.fn();
+  const onBlur = jest.fn();
+  const onLinkClick = jest.fn((event: MouseEvent) => event.preventDefault());
+  render(
+    <Select
+      value={null}
+      options={[
+        {
+          value: 'apple',
+          label: 'Apple',
+          tooltip: (
+            <Fragment>
+              <Text>About apples</Text>
+              <a href="#apples" onClick={onLinkClick}>
+                Apple docs
+              </a>
+            </Fragment>
+          ),
+        },
+      ]}
+      onBlur={onBlur}
+      onChange={onChange}
+    />,
+    {wrapper: ThemeWrapper}
+  );
+
+  const input = screen.getByRole('combobox');
+  await userEvent.click(input);
+  await userEvent.hover(screen.getByText('Apple'));
+  await userEvent.click(await screen.findByText('About apples'));
+  expect(input).toHaveAttribute('aria-expanded', 'true');
+
+  const link = screen.getByRole('link', {name: 'Apple docs'});
+  await userEvent.click(link);
+
+  expect(link).toHaveFocus();
+  expect(onLinkClick).toHaveBeenCalledTimes(1);
+  expect(input).toHaveAttribute('aria-expanded', 'true');
+  expect(onChange).not.toHaveBeenCalled();
+  expect(onBlur).not.toHaveBeenCalled();
+
+  await userEvent.click(document.body);
+  expect(input).toHaveAttribute('aria-expanded', 'false');
+});
+
+describe('scrolling to the selected option', () => {
+  afterEach(() => {
+    try {
+      act(() => jest.runOnlyPendingTimers());
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('waits for positioning when the menu reopens', () => {
+    const floating = jest.spyOn(FloatingUI, 'useFloating');
+    const {useFloating: actualUseFloating} = jest.requireActual<typeof FloatingUI>(
+      '@floating-ui/react-dom'
+    );
+    let isPositioned = true;
+    const props = {'aria-label': 'Fruit', options, value: 'cherry', onChange: () => {}};
+
+    jest.useFakeTimers();
+    floating.withImplementation(
+      floatingOptions => ({
+        ...actualUseFloating(floatingOptions),
+        isPositioned,
+        middlewareData: isPositioned ? {} : {maxSize: {width: 120, height: 30}},
+      }),
+      () => {
+        const {rerender} = render(<Select {...props} isOpen />, {wrapper: ThemeWrapper});
+        rerender(<Select {...props} isOpen={false} />);
+        isPositioned = false;
+        rerender(<Select {...props} isOpen />);
+
+        const listbox = screen.getByRole('listbox');
+        const cherry = screen.getByRole('option', {name: 'Cherry'});
+        jest
+          .spyOn(listbox, 'getBoundingClientRect')
+          .mockReturnValue(new DOMRect(0, 0, 120, 30));
+        jest
+          .spyOn(cherry, 'getBoundingClientRect')
+          .mockImplementation(() => new DOMRect(0, 30 - listbox.scrollTop, 120, 30));
+
+        act(() => jest.advanceTimersToNextFrame());
+        expect(listbox.scrollTop).toBe(0);
+
+        isPositioned = true;
+        rerender(<Select {...props} isOpen />);
+        act(() => jest.advanceTimersToNextFrame());
+        expect(listbox.scrollTop).toBeGreaterThan(0);
+      }
+    );
+  });
 });
 
 it('omits the empty message when noOptionsMessage returns null', async () => {
@@ -142,6 +241,99 @@ it('provides a native input ref and forwards validation attributes', () => {
 
   unmount();
   expect(inputRef.current).toBeNull();
+});
+
+it('keeps focus and the menu open when clicking No options', async () => {
+  const onBlur = jest.fn();
+  render(
+    <Select
+      aria-label="Fruit"
+      options={[]}
+      value={null}
+      onChange={jest.fn()}
+      onBlur={onBlur}
+    />,
+    {wrapper: ThemeWrapper}
+  );
+
+  const input = screen.getByRole('combobox', {name: 'Fruit'});
+  await userEvent.click(input);
+  await userEvent.click(screen.getByText('No options'));
+
+  expect(input).toHaveFocus();
+  expect(input).toHaveAttribute('aria-expanded', 'true');
+  expect(onBlur).not.toHaveBeenCalled();
+});
+
+it.each(['Fruit group', 'Footer text', 'Custom empty message'])(
+  'keeps focus in the Select when clicking %s',
+  async text => {
+    const onBlur = jest.fn();
+    render(
+      <Select
+        aria-label="Fruit"
+        options={text === 'Custom empty message' ? [] : [{label: 'Fruit group', options}]}
+        value={null}
+        onChange={jest.fn()}
+        onBlur={onBlur}
+        menuFooter={<span>Footer text</span>}
+        noOptionsMessage={() => <span>Custom empty message</span>}
+      />,
+      {wrapper: ThemeWrapper}
+    );
+
+    const input = screen.getByRole('combobox', {name: 'Fruit'});
+    await userEvent.click(input);
+    await userEvent.click(screen.getByText(text));
+
+    expect(input).toHaveFocus();
+    expect(input).toHaveAttribute('aria-expanded', 'true');
+    expect(onBlur).not.toHaveBeenCalled();
+  }
+);
+
+it('allows a footer button to take focus and run its action', async () => {
+  const onAction = jest.fn();
+  render(
+    <Select
+      aria-label="Fruit"
+      options={options}
+      value={null}
+      onChange={jest.fn()}
+      menuFooter={<Button onClick={onAction}>Manage fruit</Button>}
+    />,
+    {wrapper: ThemeWrapper}
+  );
+
+  await userEvent.click(screen.getByRole('combobox', {name: 'Fruit'}));
+  const button = screen.getByRole('button', {name: 'Manage fruit'});
+  await userEvent.click(button);
+
+  expect(button).toHaveFocus();
+  expect(onAction).toHaveBeenCalledTimes(1);
+});
+
+it('renders option details without exposing the option data as attributes', async () => {
+  const choice = {
+    value: {id: 'apple'},
+    label: 'Apple',
+    details: 'Fruit',
+    title: 'Internal option data',
+  };
+  const onChange = jest.fn();
+  render(
+    <Select aria-label="Fruit" options={[choice]} value={null} onChange={onChange} />,
+    {wrapper: ThemeWrapper}
+  );
+
+  await userEvent.click(screen.getByRole('combobox', {name: 'Fruit'}));
+  const option = screen.getByRole('option', {name: 'Apple'});
+  expect(option).not.toHaveAttribute('value');
+  expect(option).not.toHaveAttribute('title');
+  expect(screen.getByText('Fruit')).toBeInTheDocument();
+
+  await userEvent.click(option);
+  expect(onChange).toHaveBeenCalledWith(choice);
 });
 
 it('renders disabled selections without an onChange handler', async () => {

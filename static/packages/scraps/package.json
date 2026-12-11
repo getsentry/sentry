@@ -1,6 +1,6 @@
 {
   "name": "@sentry/scraps",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "repository": {
     "type": "git",
     "url": "https://github.com/getsentry/sentry.git",
@@ -76,6 +76,10 @@
     "./backdrop": {
       "types": "./dist/backdrop/index.d.ts",
       "import": "./dist/backdrop/index.js"
+    },
+    "./bottomSheet": {
+      "types": "./dist/bottomSheet/index.d.ts",
+      "import": "./dist/bottomSheet/index.js"
     },
     "./emptyState": {
       "types": "./dist/emptyState/index.d.ts",
@@ -411,10 +415,8 @@
     "@tanstack/react-pacer": "^0.22.1",
     "@tanstack/react-virtual": "3.14.6",
     "@types/react": "19.3.0",
-    "classnames": "2.3.1",
-    "focus-trap": "8.2.2",
-    "framer-motion": "12.38.0",
     "input-otp": "^1.5.0",
+    "motion": "12.38.0",
     "prismjs": "^1.30.0",
     "react-error-boundary": "^6.1.6",
     "react-textarea-autosize": "8.5.7",
@@ -423,6 +425,7 @@
     "zustand": "5.0.16"
   },
   "devDependencies": {
+    "@emotion/react": "^11.14.0",
     "@jest/environment": "30.5.1",
     "@jest/environment-jsdom-abstract": "30.5.1",
     "@rsbuild/plugin-react": "2.1.1",
@@ -455,5 +458,19 @@
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "zod": "^4.6.7"
+  },
+  "peerDependenciesMeta": {
+    "@emotion/react": {
+      "optional": true
+    },
+    "@tanstack/react-form": {
+      "optional": true
+    },
+    "@tanstack/react-query": {
+      "optional": true
+    },
+    "zod": {
+      "optional": true
+    }
   }
 }

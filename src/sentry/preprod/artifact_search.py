@@ -108,6 +108,8 @@ search_config = SearchConfig.create_from(
 )
 
 
+FILTERABLE_KEYS = frozenset(search_config.allowed_keys - {"has", "is"})
+
 ARRAY_ATTRIBUTE_KEY_ALIASES: dict[str, str] = {
     "tags[install_groups,array]": "install_groups",
 }
@@ -321,6 +323,9 @@ def apply_filters(
             queryset = queryset.filter(search_query)
             continue
 
+        if name not in FILTERABLE_KEYS:
+            raise InvalidSearchQuery(f"Invalid key for this search: {name}")
+
         db_field = FIELD_MAPPINGS.get(name, name)
 
         if name == "size_state":
@@ -425,7 +430,7 @@ def apply_filters(
                             Exists(
                                 approval_base_qs.filter(
                                     approval_status=PreprodComparisonApproval.ApprovalStatus.APPROVED,
-                                ).exclude(extras__auto_approval=True)
+                                ).exclude(extras__contains={"auto_approval": True})
                             )
                         )
                     )
@@ -461,10 +466,12 @@ def apply_filters(
 
         # We don't have to handle boolean operators or parens here
         # since allow_boolean is not set in SearchConfig.
-        if token.is_in_filter:
-            q = Q(**{f"{db_field}__in": token.value.value})
-        elif token.value.is_wildcard():
+        # Check wildcards first: a wildcard IN filter's value is a single regex
+        # alternation string, not a list.
+        if token.value.is_wildcard():
             q = Q(**{f"{db_field}__regex": token.value.value})
+        elif token.is_in_filter:
+            q = Q(**{f"{db_field}__in": token.value.value})
         elif token.operator == ">":
             q = Q(**{f"{db_field}__gt": token.value.value})
         elif token.operator == "<":

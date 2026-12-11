@@ -1,6 +1,6 @@
 import type {SelectOptionWithKey} from '@sentry/scraps/compactSelect';
 
-import {TraceItemDataset} from 'sentry/views/explore/types';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 
 import {sortSearchedAttributes} from './sortSearchedAttributes';
 

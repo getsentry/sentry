@@ -31,13 +31,13 @@ export type SeerOutOfCreditsEscalation = 'configure' | 'request' | 'contact';
 // Billing members, from the Billing Gates designs.
 const BILLING_MESSAGE: Record<SeerOutOfCreditsReason, string> = {
   'agent-chat': t(
-    'Your organization does not have enough credits left for you to message Seer. Adjust your spend and turn on auto-reload.'
+    'Your organization does not have enough credit left for you to message Seer. Adjust your spend and turn on auto-reload.'
   ),
   'autofix-start': t(
-    'You do not have enough credits to start an Autofix run. Set up auto-reload to keep your flow uninterrupted.'
+    'You do not have enough credit to start an Autofix run. Set up auto-reload to keep your flow uninterrupted.'
   ),
   'autofix-continue': t(
-    'Your organization does not have enough credits to continue your Autofix run. Set up auto-reload to keep your flow uninterrupted.'
+    'Your organization does not have enough credit to continue your Autofix run. Set up auto-reload to keep your flow uninterrupted.'
   ),
 };
 
@@ -46,13 +46,13 @@ const BILLING_MESSAGE: Record<SeerOutOfCreditsReason, string> = {
 // them to turn auto-reload on, so this keeps only its first sentence.
 const BILLING_AUTO_RELOAD_ON_MESSAGE: Record<SeerOutOfCreditsReason, string> = {
   'agent-chat': t(
-    'Your organization does not have enough credits left for you to message Seer.'
+    'Your organization does not have enough credit left for you to message Seer.'
   ),
   'autofix-start': t(
-    'Your organization does not have enough credits to start an Autofix run.'
+    'Your organization does not have enough credit to start an Autofix run.'
   ),
   'autofix-continue': t(
-    'Your organization does not have enough credits to continue your Autofix run.'
+    'Your organization does not have enough credit to continue your Autofix run.'
   ),
 };
 
@@ -60,13 +60,13 @@ const BILLING_AUTO_RELOAD_ON_MESSAGE: Record<SeerOutOfCreditsReason, string> = {
 // the chat copy stops at its first sentence.
 const MEMBER_MESSAGE: Record<SeerOutOfCreditsReason, string> = {
   'agent-chat': t(
-    'Your organization does not have enough credits left for you to message Seer.'
+    'Your organization does not have enough credit left for you to message Seer.'
   ),
   'autofix-start': t(
-    'Your organization does not have enough credits to start an Autofix run. Ask your admin to increase your daily usage limit or set up auto-reload.'
+    'Your organization does not have enough credit to start an Autofix run. Ask your admin to increase your daily usage limit or set up auto-reload.'
   ),
   'autofix-continue': t(
-    'Your organization does not have enough credits to continue your Autofix run. Ask your admin to increase your daily usage limit or set up auto-reload.'
+    'Your organization does not have enough credit to continue your Autofix run. Ask your admin to increase your daily usage limit or set up auto-reload.'
   ),
 };
 
@@ -75,7 +75,7 @@ const MEMBER_MESSAGE: Record<SeerOutOfCreditsReason, string> = {
 const CONTACT_MESSAGE: Record<SeerOutOfCreditsReason, string> = {
   ...MEMBER_MESSAGE,
   'agent-chat': t(
-    'Your organization does not have enough credits left for you to message Seer. Ask your admin to set up auto-reload.'
+    'Your organization does not have enough credit left for you to message Seer. Ask your admin to set up auto-reload.'
   ),
 };
 

@@ -23,6 +23,7 @@ from sentry.search.eap.columns import (
     TraceMetricFormulaDefinition,
     ValueArgumentDefinition,
     extract_trace_metric_aggregate_arguments,
+    is_histogram_metric,
 )
 from sentry.search.eap.spans.utils import operate_multiple_columns
 from sentry.search.eap.trace_metrics.config import TraceMetricsSearchResolverConfig
@@ -67,6 +68,9 @@ def _rate_internal(
         )
         if trace_metric.metric_type == "counter":
             aggregate = Function.FUNCTION_SUM
+            key = AttributeKey(type=AttributeKey.TYPE_DOUBLE, name="sentry.value")
+        elif is_histogram_metric(search_config, trace_metric):
+            aggregate = Function.FUNCTION_COUNT
             key = AttributeKey(type=AttributeKey.TYPE_DOUBLE, name="sentry.value")
         else:
             aggregate = Function.FUNCTION_COUNT
@@ -131,6 +135,18 @@ WEB_VITAL_SCORE_METRICS: dict[str, TraceMetric] = {
     )
     for vital in WEB_VITALS
 }
+
+
+def find_virtual_trace_metric_name(attribute: str, metric_name: str) -> str | None:
+    """
+    The name the metric selectors give an attribute they offer as a metric of
+    its own, e.g. `browser.web_vital.lcp.score`.
+    """
+    for vital, metric in WEB_VITAL_SCORE_METRICS.items():
+        if metric_name == metric.metric_name and attribute.startswith(f"tags[score.ratio.{vital},"):
+            return f"{metric_name}.score"
+    return None
+
 
 TOTAL_SCORE_COUNTS_CACHE_KEY = "trace_metrics_total_score_counts"
 
@@ -297,6 +313,7 @@ TRACE_METRICS_FORMULA_DEFINITIONS: dict[str, FormulaDefinition] = {
                         "counter",
                         "gauge",
                         "distribution",
+                        "histogram",
                     ]
                 ),
                 default_arg="",
@@ -328,6 +345,7 @@ TRACE_METRICS_FORMULA_DEFINITIONS: dict[str, FormulaDefinition] = {
                         "counter",
                         "gauge",
                         "distribution",
+                        "histogram",
                     ]
                 ),
                 default_arg="",

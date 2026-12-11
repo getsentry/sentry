@@ -66,6 +66,7 @@ BACKEND = {
     "go-gin",
     "go-http",
     "go-iris",
+    "go-laravel",
     "go-martini",
     "go-negroni",
     "java",
@@ -120,6 +121,7 @@ BACKEND = {
     "ruby-rack",
     "ruby-rails",
     "rust",
+    "rust-laravel",
 }
 
 # Mirrors `const serverless` in sentry/static/app/data/platformCategories.tsx

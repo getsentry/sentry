@@ -8,7 +8,6 @@ import {
 } from '@sentry/scraps/overlayContext';
 
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
-import {ROOT_ELEMENT} from 'sentry/constants';
 import {t} from 'sentry/locale';
 import {localStorageWrapper} from 'sentry/utils/localStorage';
 import {useLocation} from 'sentry/utils/useLocation';
@@ -25,10 +24,6 @@ function DrawerErrorBoundary({children}: PropsWithChildren) {
       {children}
     </ErrorBoundary>
   );
-}
-
-function getAppElement() {
-  return document.getElementById(ROOT_ELEMENT);
 }
 
 function ModalErrorBoundary({children, resetKey, onDismiss, header}: ModalBoundaryProps) {
@@ -84,7 +79,7 @@ export function SentryOverlayProvider({children}: PropsWithChildren) {
       contentTop,
       headerHeight: `${PRIMARY_HEADER_HEIGHT}px`,
       location,
-      modal: {getAppElement, boundaryComponent: ModalErrorBoundary},
+      modal: {boundaryComponent: ModalErrorBoundary},
       drawer: {boundaryComponent: DrawerErrorBoundary, widthStorage: drawerWidthStorage},
     }),
     [contentTop, location]
