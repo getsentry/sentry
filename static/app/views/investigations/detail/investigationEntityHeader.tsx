@@ -18,7 +18,6 @@ import {getInvestigationSource} from 'sentry/views/investigations/source';
 import type {SeerStatusBlockVariant} from 'sentry/views/investigations/statusBlock/seerStatusBlock';
 import type {
   InvestigationDetail,
-  InvestigationOrchestration,
   InvestigationViewer,
 } from 'sentry/views/investigations/types';
 import {
@@ -29,7 +28,7 @@ import {
 
 import {ACTIVITY_ELEMENT_ID} from './outline';
 import {useInvestigationViewers} from './presence';
-import {useRunElapsedSeconds} from './runTimer';
+import type {InvestigationRun} from './runTimer';
 
 const STATUS_TAG_VARIANT = {
   running: 'info',
@@ -44,8 +43,7 @@ interface InvestigationEntityHeaderProps {
   comments: {count: number; hasMore: boolean; show: boolean};
   composerRef: RefObject<HTMLDivElement | null>;
   investigation: InvestigationDetail;
-  orchestration: InvestigationOrchestration | undefined;
-  runStatus: {statusLabel: string; variant: SeerStatusBlockVariant} | null;
+  run: InvestigationRun | null;
   titleType: 'text' | 'link';
 }
 
@@ -68,13 +66,11 @@ export function InvestigationEntityHeader({
   comments,
   composerRef,
   investigation,
-  orchestration,
-  runStatus,
+  run,
   titleType,
 }: InvestigationEntityHeaderProps) {
   const organization = useOrganization();
   const workflow = investigation.workflowReport;
-  const runSeconds = useRunElapsedSeconds({report: workflow, orchestration});
   const viewers = useInvestigationViewers(investigation.id);
   const source = getInvestigationSource(investigation);
   const participants = workflow?.participants ?? [];
@@ -83,9 +79,9 @@ export function InvestigationEntityHeader({
     label: t('Investigation'),
     value: getInvestigationDisplayTitle(investigation),
     tags: [
-      runStatus ? (
-        <Tag key="status" variant={STATUS_TAG_VARIANT[runStatus.variant]}>
-          {runStatus.statusLabel}
+      run?.status ? (
+        <Tag key="status" variant={STATUS_TAG_VARIANT[run.status.variant]}>
+          {run.status.statusLabel}
         </Tag>
       ) : null,
     ],
@@ -132,12 +128,12 @@ export function InvestigationEntityHeader({
       stats={{
         label: t('Investigation stats'),
         items: [
-          workflow || investigation.orchestration
+          run
             ? {
                 label: t('Run time'),
                 value:
-                  runSeconds === null ? null : formatElapsedDuration(runSeconds * 1000),
-                isLoading: !workflow && !orchestration,
+                  run.seconds === null ? null : formatElapsedDuration(run.seconds * 1000),
+                isLoading: run.isLoading,
               }
             : null,
           comments.show
