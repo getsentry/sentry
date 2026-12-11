@@ -35,7 +35,12 @@ class OrganizationPrebuiltTelemetryClassifiersTest(APITestCase):
             conversation = self.get_success_response(self.organization.slug, dataset="conversation")
             trace_spans = self.get_success_response(self.organization.slug, dataset="trace_spans")
 
-        assert [c["key"] for c in conversation.data] == ["conversation_user_frustration"]
+        assert [c["key"] for c in conversation.data] == [
+            "conversation_user_frustration",
+            "conversation_refusal",
+            "conversation_jailbreak",
+            "conversation_user_praise",
+        ]
         assert trace_spans.data == []
 
     def test_rejects_unknown_dataset(self) -> None:

@@ -4,7 +4,6 @@ import {IconPlay} from '@sentry/icons/play';
 import * as Sentry from '@sentry/react';
 import {useQuery} from '@tanstack/react-query';
 import type {Location} from 'history';
-import omit from 'lodash/omit';
 
 import {DateTime} from '@sentry/scraps/dateTime';
 import {Flex} from '@sentry/scraps/layout';
@@ -28,6 +27,7 @@ import {type ColumnValueType} from 'sentry/utils/discover/fields';
 import {VersionContainer} from 'sentry/utils/discover/styles';
 import {ViewReplayLink} from 'sentry/utils/discover/viewReplayLink';
 import {getShortEventId} from 'sentry/utils/events';
+import {omit} from 'sentry/utils/object/omit';
 import {releaseApiOptions} from 'sentry/utils/releaseApiOptions';
 import {makeReplaysPathname} from 'sentry/utils/replays/pathnames';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';

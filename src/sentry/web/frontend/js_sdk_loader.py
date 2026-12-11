@@ -50,7 +50,6 @@ class SdkConfig(TypedDict):
     replaysOnErrorSampleRate: NotRequired[float]
     debug: NotRequired[bool]
     autoInjectFeedback: NotRequired[bool]
-    enableLogs: NotRequired[bool]
 
 
 class LoaderInternalConfig(TypedDict):
@@ -64,7 +63,6 @@ class LoaderInternalConfig(TypedDict):
     userEnabledPerformance: bool
     userEnabledReplay: bool
     userEnabledFeedback: bool
-    userEnabledLogsAndMetrics: bool
 
 
 class LoaderContext(TypedDict):
@@ -113,7 +111,6 @@ class JavaScriptSdkLoader(View):
                 "userEnabledPerformance": False,
                 "userEnabledReplay": False,
                 "userEnabledFeedback": False,
-                "userEnabledLogsAndMetrics": False,
             }
 
         is_v7_sdk = sdk_version >= Version("7.0.0") and sdk_version < Version("8.0.0")
@@ -135,7 +132,6 @@ class JavaScriptSdkLoader(View):
         user_enabled_performance = has_performance
         user_enabled_replay = has_replay
         user_enabled_feedback = has_feedback
-        user_enabled_logs_and_metrics = has_logs_and_metrics
 
         # The order in which these modifiers are added is important, as the
         # bundle name is built up from left to right.
@@ -199,7 +195,6 @@ class JavaScriptSdkLoader(View):
         else:
             # If SDK < 10.0.0, disable logs+metrics feature even if user requested it
             has_logs_and_metrics = False
-            user_enabled_logs_and_metrics = False
 
         # In JavaScript SDK version 7, the default bundle code is ES6, however, in the loader we
         # want to provide the ES5 version. This is why we need to modify the requested bundle name here.
@@ -223,7 +218,6 @@ class JavaScriptSdkLoader(View):
             "userEnabledPerformance": user_enabled_performance,
             "userEnabledReplay": user_enabled_replay,
             "userEnabledFeedback": user_enabled_feedback,
-            "userEnabledLogsAndMetrics": user_enabled_logs_and_metrics,
         }
 
     def _get_queueable_apis(self, sdk_version: Version) -> list[str]:
@@ -284,10 +278,6 @@ class JavaScriptSdkLoader(View):
 
         if loader_config["userEnabledFeedback"]:
             config["autoInjectFeedback"] = True
-
-        # v11 removed enableLogs; logging APIs and integrations enable logs by usage.
-        if loader_config["userEnabledLogsAndMetrics"] and sdk_version.major < 11:
-            config["enableLogs"] = True
 
         return (
             {

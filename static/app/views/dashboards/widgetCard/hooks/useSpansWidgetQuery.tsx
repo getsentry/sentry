@@ -1,6 +1,5 @@
 import {useCallback, useMemo} from 'react';
 import {queryOptions, useQueries, type UseQueryResult} from '@tanstack/react-query';
-import trimStart from 'lodash/trimStart';
 
 import {apiFetch, type ApiResponse} from 'sentry/utils/api/apiFetch';
 import {apiOptions, selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
@@ -70,7 +69,7 @@ function isOrderbyValidForAggregates(
   validAggregates: readonly string[],
   columns: readonly string[]
 ): boolean {
-  const orderbyField = trimStart(orderby, '-');
+  const orderbyField = orderby.replace(/^-+/, '');
   if (!orderbyField) {
     return true;
   }
@@ -405,9 +404,9 @@ export function useSpansTableQuery(
 
       let orderBy = query.orderby;
       if (orderBy) {
-        if (isEquationAlias(trimStart(orderBy, '-'))) {
+        if (isEquationAlias(orderBy.replace(/^-+/, ''))) {
           const equations = query.fields?.filter(isEquation) ?? [];
-          const equationIndex = getEquationAliasIndex(trimStart(orderBy, '-'));
+          const equationIndex = getEquationAliasIndex(orderBy.replace(/^-+/, ''));
 
           const orderby = equations[equationIndex];
           if (orderby) {

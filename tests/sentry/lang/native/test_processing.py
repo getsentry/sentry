@@ -1298,6 +1298,19 @@ def test_flamegraph_inline_frames_do_not_inherit_captured_metadata(
     assert flamegraph_payload == before
 
 
+@pytest.mark.parametrize("in_app", [True, False])
+def test_flamegraph_inline_frames_inherit_in_app(
+    flamegraph_payload: FlamegraphPayload, in_app: bool
+) -> None:
+    flamegraph_payload["frames"][0]["in_app"] = in_app
+    output = _merge_flamegraph_frames(
+        flamegraph_payload,
+        [0],
+        [{"frames": [{"function": "outer"}, {"function": "inlined"}]}],
+    )
+    assert [frame.get("in_app") for frame in output["frames"]] == [in_app, in_app]
+
+
 @django_db_all
 @pytest.mark.parametrize("error", [TimeoutError(), Timeout(), ConnectionError(), RuntimeError()])
 def test_flamegraph_transport_error_does_not_block_event_symbolication(

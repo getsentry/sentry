@@ -886,9 +886,8 @@ MonitoringProviderConnectionData = Annotated[
 
 
 class MonitoringProviderConnectionsResponse(BaseModel):
-    """`get_monitoring_provider_connections` success: the caller's connected
-    monitoring provider identities, each carrying freshly-encrypted auth
-    headers."""
+    """`get_monitoring_provider_connections` success: the caller's personal and
+    organization-level monitoring connections."""
 
     connections: list[MonitoringProviderConnectionData]
 

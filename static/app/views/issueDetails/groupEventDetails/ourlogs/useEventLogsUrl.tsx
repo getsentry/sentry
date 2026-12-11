@@ -1,11 +1,8 @@
 import moment from 'moment-timezone';
 
-import {ALL_ACCESS_PROJECTS} from 'sentry/components/pageFilters/constants';
 import type {Event} from 'sentry/types/event';
-import {getUtcDateString} from 'sentry/utils/dates';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {OurLogKnownFieldKey} from 'sentry/views/explore/logs/types';
-import {getLogsUrl} from 'sentry/views/explore/logs/utils';
+import {getTraceLogsUrl} from 'sentry/views/explore/logs/utils';
 
 export function useEventLogsUrl(event: Event) {
   const organization = useOrganization();
@@ -19,17 +16,5 @@ export function useEventLogsUrl(event: Event) {
     return null;
   }
 
-  const eventMoment = moment(eventTimestamp);
-  const start = getUtcDateString(eventMoment.clone().subtract(1, 'day'));
-  const end = getUtcDateString(eventMoment.clone().add(1, 'day'));
-
-  return getLogsUrl({
-    organization,
-    selection: {
-      projects: [ALL_ACCESS_PROJECTS],
-      environments: [],
-      datetime: {start, end, period: null, utc: null},
-    },
-    query: `${OurLogKnownFieldKey.TRACE_ID}:${traceId}`,
-  });
+  return getTraceLogsUrl({organization, timestamp: moment(eventTimestamp), traceId});
 }

@@ -40,7 +40,7 @@ export function StatusBreakdown({eventView, location, organization}: Props) {
         {t('Status Breakdown')}
         <InfoTip
           position="top"
-          title={getTermHelp(organization, PerformanceTerm.STATUS_BREAKDOWN)}
+          title={getTermHelp(PerformanceTerm.STATUS_BREAKDOWN)}
           size="sm"
         />
       </SectionHeading>
