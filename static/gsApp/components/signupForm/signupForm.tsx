@@ -90,6 +90,14 @@ export function SignupForm({
         const result = await submitSignup(value);
 
         if (result) {
+          // The server consumed the v2 answer, so signing up with a different email needs a new challenge.
+          if (value.captchaProof?.version === 'v2') {
+            formApi.setFieldValue(
+              'captchaProof',
+              {version: 'v2', token: null, attempt: value.captchaProof.attempt + 1},
+              {dontValidate: true}
+            );
+          }
           onComplete(result);
         }
       } catch (error) {
