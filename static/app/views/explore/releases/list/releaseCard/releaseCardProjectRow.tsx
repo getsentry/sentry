@@ -88,6 +88,7 @@ export function ReleaseCardProjectRow({
     ReleasesDisplayOption.SESSIONS
   );
 
+  const sessionCount = getHealthData.getSessionCount(releaseVersion, id);
   const crashFreeRate = getHealthData.getCrashFreeRate(releaseVersion, id, activeDisplay);
   const get24hCountByProject = getHealthData.get24hCountByProject(id, activeDisplay);
   const timeSeries = getHealthData.getTimeSeries(releaseVersion, id, activeDisplay);
@@ -187,7 +188,14 @@ export function ReleaseCardProjectRow({
         {showPlaceholders ? (
           <Placeholder width="30px" height="15px" />
         ) : defined(crashCount) ? (
-          <Tooltip title={t('Open in Issues')}>
+          <Tooltip
+            title={tn(
+              '%2$s of %s session crashed in this date range. Opens unhandled issues.',
+              '%2$s of %s sessions crashed in this date range. Opens unhandled issues.',
+              sessionCount ?? 0,
+              crashCount.toLocaleString()
+            )}
+          >
             <Link
               to={{
                 ...getReleaseUnhandledIssuesUrl(
