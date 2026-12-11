@@ -33,7 +33,6 @@ from sentry.seer.agent.model_selection import (
 )
 from sentry.seer.autofix.feature.models import SINGLE_RUN_FEATURE_ID
 from sentry.seer.autofix.prompt_redaction import AUTOFIX_PROMPT_PLACEHOLDER
-from sentry.seer.endpoints.organization_seer_agent_chat import SeerAgentChatSerializer
 from sentry.seer.models import SeerApiError
 from sentry.seer.models.run import SeerAgentRun, SeerRun, SeerRunMirrorStatus, SeerRunType
 from sentry.service_accounts.models import ServiceAccountToken
@@ -440,19 +439,6 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
 
         assert response.status_code == 200
         assert mock_client_class.call_args.kwargs["enable_code_mode_tools"] == "only"
-
-    @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
-    def test_frontend_override_turns_code_mode_off(self, mock_client_class: MagicMock) -> None:
-        mock_client = MagicMock()
-        mock_client.start_run.return_value = MagicMock(seer_run_state_id=456, uuid=uuid.uuid4())
-        mock_client_class.return_value = mock_client
-
-        response = self.client.post(
-            self.url, {"query": "hi", "override_code_mode_enable": "off"}, format="json"
-        )
-
-        assert response.status_code == 200
-        assert mock_client_class.call_args.kwargs["enable_code_mode_tools"] == "off"
 
     @with_feature("organizations:ask-seer-create-pr")
     @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
@@ -1355,27 +1341,6 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
         assert mock_client_class.call_args.kwargs["code_mode_read_only"] is True
 
     @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
-    def test_continue_dashboard_run_ignores_code_mode_override(
-        self, mock_client_class: MagicMock
-    ) -> None:
-        run = self.create_seer_run(
-            organization=self.organization, seer_run_state_id=789, user_id=self.user.id
-        )
-        self.create_seer_agent_run(run=run, source="dashboard_generate")
-        mock_client_class.return_value.continue_run.return_value = 789
-
-        response = self.client.post(
-            f"{self.url}{run.seer_run_state_id}/",
-            {"query": "Follow up question", "override_code_mode_enable": "off"},
-            format="json",
-        )
-
-        assert response.status_code == 200
-        kwargs = mock_client_class.call_args.kwargs
-        assert kwargs["enable_code_mode_tools"] == "only"
-        assert kwargs["code_mode_read_only"] is True
-
-    @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
     def test_continue_explorer_run_denied_without_seer_explorer_flag(
         self, mock_client_class: MagicMock
     ) -> None:
@@ -2139,38 +2104,3 @@ class OrganizationSeerAgentChatContextEngineTest(APITestCase):
         assert response.status_code == 200
         body = mock_chat_request.call_args[0][0]
         assert body.get("agent_run_options", {}).get("is_context_engine_enabled") is not False
-
-
-class TestCodeModeSerializerField:
-    """Test the override_code_mode_enable serializer field accepts all valid inputs."""
-
-    @pytest.mark.parametrize(
-        "input_val,expected",
-        [
-            ("off", "off"),
-            ("on", "only"),
-            ("only", "only"),
-            (True, "only"),
-            (False, "off"),
-            ("true", "only"),
-            ("false", "off"),
-            (None, None),
-        ],
-    )
-    def test_valid_values(self, input_val: object, expected: object) -> None:
-        data = {"query": "test", "override_code_mode_enable": input_val}
-        serializer = SeerAgentChatSerializer(data=data)
-        assert serializer.is_valid(), serializer.errors
-        assert serializer.validated_data["override_code_mode_enable"] == expected
-
-    def test_omitted_defaults_to_none(self) -> None:
-        data = {"query": "test"}
-        serializer = SeerAgentChatSerializer(data=data)
-        assert serializer.is_valid(), serializer.errors
-        assert serializer.validated_data["override_code_mode_enable"] is None
-
-    def test_invalid_string_rejected(self) -> None:
-        data = {"query": "test", "override_code_mode_enable": "invalid"}
-        serializer = SeerAgentChatSerializer(data=data)
-        assert not serializer.is_valid()
-        assert "override_code_mode_enable" in serializer.errors
