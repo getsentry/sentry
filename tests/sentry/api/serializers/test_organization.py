@@ -275,7 +275,7 @@ class OrganizationSerializerTest(TestCase):
 
         assert result["experiments"] == {}
 
-    def test_is_test(self) -> None:
+    def test_org_is_test(self) -> None:
         user = self.create_user()
         organization = self.create_organization(owner=user, is_test=True)
         acc = access.from_user(user, organization)
