@@ -21,10 +21,6 @@ import {
 import {openWidgetViewerModal} from 'sentry/actionCreators/modal';
 import type {Client} from 'sentry/api';
 import * as Layout from 'sentry/components/layouts/thirds';
-import {
-  isWidgetViewerPath,
-  WidgetViewerQueryField,
-} from 'sentry/components/modals/widgetViewerModal/utils';
 import {NoProjectMessage} from 'sentry/components/noProjectMessage';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {USING_CUSTOMER_DOMAIN} from 'sentry/constants';
@@ -58,6 +54,10 @@ import {
   isDashboardQueryPriority,
   SavedDashboardQueryPriorityProvider,
 } from './hooks/useDashboardQueryPriority';
+import {
+  isWidgetViewerPath,
+  WidgetViewerQueryField,
+} from './modals/widgetViewerModal/utils';
 import {enforceLayoutMinHeight} from './utils/enforceLayoutMinHeight';
 import {WidgetQueryQueueProvider} from './utils/widgetQueryQueue';
 import {WidgetBuilderV2} from './widgetBuilder/components/newWidgetBuilder';

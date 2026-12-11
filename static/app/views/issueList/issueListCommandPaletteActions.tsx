@@ -5,7 +5,6 @@ import {IconGroup} from '@sentry/icons/group';
 import {IconIssues} from '@sentry/icons/issues';
 import {IconSort} from '@sentry/icons/sort';
 import {useQueryClient} from '@tanstack/react-query';
-import orderBy from 'lodash/orderBy';
 
 import {UserAvatar} from '@sentry/scraps/avatar';
 import {useModal} from '@sentry/scraps/modal';
@@ -32,6 +31,7 @@ import {
   FieldKind,
   isDeviceClass,
 } from 'sentry/utils/fields';
+import {compareTagsByKey, compareTagsByTotalValuesDescThenKey} from 'sentry/utils/tag';
 import {useApi} from 'sentry/utils/useApi';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -159,29 +159,25 @@ function FilterActions({
 
   const issueFields = useMemo(
     () =>
-      orderBy(
-        Object.values(filterKeys).filter(tag => tag.kind === FieldKind.ISSUE_FIELD),
-        ['key']
-      ),
+      Object.values(filterKeys)
+        .filter(tag => tag.kind === FieldKind.ISSUE_FIELD)
+        .toSorted(compareTagsByKey),
     [filterKeys]
   );
 
   const eventFields = useMemo(
     () =>
-      orderBy(
-        Object.values(filterKeys).filter(tag => tag.kind === FieldKind.EVENT_FIELD),
-        ['key']
-      ),
+      Object.values(filterKeys)
+        .filter(tag => tag.kind === FieldKind.EVENT_FIELD)
+        .toSorted(compareTagsByKey),
     [filterKeys]
   );
 
   const eventTags = useMemo(
     () =>
-      orderBy(
-        Object.values(filterKeys).filter(tag => tag.kind === FieldKind.TAG),
-        ['totalValues', 'key'],
-        ['desc', 'asc']
-      ),
+      Object.values(filterKeys)
+        .filter(tag => tag.kind === FieldKind.TAG)
+        .toSorted(compareTagsByTotalValuesDescThenKey),
     [filterKeys]
   );
 

@@ -1,3 +1,17 @@
+## 3.29.0
+
+### New Features ✨
+
+- (dashboards) Record dashboard revisions made through the Sentry MCP by @DominikB2014 with @sentry-junior in [#134515](https://github.com/getsentry/sentry/pull/134515)
+
+## 3.28.0
+
+- No documented changes.
+
+## 3.27.0
+
+- No documented changes.
+
 ## 3.26.0
 
 - No documented changes.

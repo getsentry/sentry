@@ -1731,6 +1731,71 @@ describe('Customer Details', () => {
     });
   });
 
+  describe('set billing day', () => {
+    const billingDayOrg = OrganizationFixture({slug: 'billing-day-org'});
+
+    function renderBillingDayOrg() {
+      render(<CustomerDetails />, {
+        initialRouterConfig: {
+          location: {pathname: `/customers/${billingDayOrg.slug}`},
+          route: '/customers/:orgId',
+        },
+        organization: billingDayOrg,
+      });
+    }
+
+    it('is hidden for orgs on legacy billing', async () => {
+      ConfigStore.set('user', UserFixture({permissions: new Set(['billing.admin'])}));
+      setUpMocks(billingDayOrg, {hasMigratedToBillingPlatform: false});
+      renderBillingDayOrg();
+
+      await openCustomerActions();
+
+      expect(screen.queryByText('Set Billing Day')).not.toBeInTheDocument();
+    });
+
+    it('posts the billing day and reports the new period ends', async () => {
+      ConfigStore.set('user', UserFixture({permissions: new Set(['billing.admin'])}));
+      setUpMocks(billingDayOrg, {hasMigratedToBillingPlatform: true});
+      MockApiClient.addMockResponse({
+        url: `/_admin/customers/${billingDayOrg.slug}/contracts/`,
+        body: [],
+      });
+      const setBillingDayMock = MockApiClient.addMockResponse({
+        url: `/_admin/customers/${billingDayOrg.slug}/contract/billing-day/`,
+        method: 'POST',
+        body: {onDemandPeriodEnd: '2026-12-31', billingPeriodEnd: '2027-11-30'},
+      });
+      const successMessage = jest.spyOn(toast, 'success');
+      renderBillingDayOrg();
+
+      await openCustomerActions();
+      renderGlobalModal();
+      await userEvent.click(screen.getByText('Set Billing Day'));
+
+      const billingDayInput = screen.getByRole('spinbutton', {
+        name: 'Billing day of month',
+      });
+      await userEvent.type(billingDayInput, '32');
+      expect(screen.getByRole('button', {name: 'Confirm'})).toBeDisabled();
+      await userEvent.clear(billingDayInput);
+      await userEvent.type(billingDayInput, '1');
+      await userEvent.click(screen.getByRole('button', {name: 'Confirm'}));
+
+      await waitFor(() =>
+        expect(setBillingDayMock).toHaveBeenCalledWith(
+          `/_admin/customers/${billingDayOrg.slug}/contract/billing-day/`,
+          expect.objectContaining({method: 'POST', data: {billingDayOfMonth: 1}})
+        )
+      );
+      await waitFor(() =>
+        expect(successMessage).toHaveBeenCalledWith(
+          'Set the billing day to 1. The on-demand period now ends Dec 31, 2026 and the billing period ends Nov 30, 2027.'
+        )
+      );
+    });
+  });
+
   describe('close account', () => {
     it('closes an account', async () => {
       setUpMocks(organization);

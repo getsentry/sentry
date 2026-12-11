@@ -2,7 +2,6 @@ import {Fragment, useState} from 'react';
 import {css, useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconChevron} from '@sentry/icons/chevron';
-import sortBy from 'lodash/sortBy';
 import {z} from 'zod';
 
 import {Alert} from '@sentry/scraps/alert';
@@ -181,18 +180,19 @@ export function DataScrubFormModal({
     return /(^|[^.])\*\*$/.test(source);
   };
 
-  const methodOptions = sortBy(Object.values(MethodType)).map(value => ({
-    ...getMethodLabel(value),
-    value,
-    details: getMethodLabel(value).description
-      ? `(${getMethodLabel(value).description})`
-      : undefined,
-  }));
+  const methodOptions = Object.values(MethodType)
+    .toSorted()
+    .map(value => ({
+      ...getMethodLabel(value),
+      value,
+      details: getMethodLabel(value).description
+        ? `(${getMethodLabel(value).description})`
+        : undefined,
+    }));
 
-  const typeOptions = sortBy(Object.values(RuleType)).map(value => ({
-    label: getRuleLabel(value),
-    value,
-  }));
+  const typeOptions = Object.values(RuleType)
+    .toSorted()
+    .map(value => ({label: getRuleLabel(value), value}));
 
   const eventIdFieldBlock = (
     <form.Field name="eventId">
@@ -250,7 +250,7 @@ export function DataScrubFormModal({
                       variant="compact"
                     >
                       <Stack gap="lg">
-                        {sortBy(enabledDatasets).map(value => (
+                        {enabledDatasets.toSorted().map(value => (
                           <Item key={value} value={value}>
                             {getDatasetLabelLong(value)}
                           </Item>

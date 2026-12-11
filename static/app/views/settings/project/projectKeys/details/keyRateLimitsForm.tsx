@@ -1,5 +1,4 @@
 import {useMutation} from '@tanstack/react-query';
-import sortBy from 'lodash/sortBy';
 import {z} from 'zod';
 
 import {Alert} from '@sentry/scraps/alert';
@@ -73,7 +72,9 @@ export function KeyRateLimitsForm({
       }
 
       if (!PREDEFINED_RATE_LIMIT_VALUES.includes(rateLimitWindow)) {
-        return sortBy([...PREDEFINED_RATE_LIMIT_VALUES, rateLimitWindow]);
+        return [...PREDEFINED_RATE_LIMIT_VALUES, rateLimitWindow].toSorted(
+          (a, b) => a - b
+        );
       }
     }
 
