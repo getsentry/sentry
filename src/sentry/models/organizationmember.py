@@ -28,6 +28,7 @@ from sentry import features, options, roles
 from sentry.backup.dependencies import NormalizedModelName, PrimaryKeyMap
 from sentry.backup.helpers import ImportFlags
 from sentry.backup.scopes import ImportScope, RelocationScope
+from sentry.constants import ATTACHMENT_SCOPES
 from sentry.db.models import (
     BoundedPositiveIntegerField,
     FlexibleForeignKey,
@@ -582,6 +583,12 @@ class OrganizationMember(ReplicatedCellModel):
 
         if not member_has_replay_access(self):
             scopes = scopes - REPLAY_SCOPES
+        # Organization.get_scopes filters organization roles, but team roles reach here
+        # without that filter.
+        if scopes & ATTACHMENT_SCOPES and not self.organization.can_role_read_attachments(
+            self.role
+        ):
+            scopes = scopes - ATTACHMENT_SCOPES
         return scopes
 
     def validate_invitation(

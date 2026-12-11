@@ -2196,8 +2196,13 @@ DEPRECATED_SCOPE_TRANSLATIONS: dict[str, frozenset[str]] = {
             "membership:admin",
         ]
     ),
-    # No granular replacements yet.
-    "project:read": frozenset(["project:read"]),
+    "project:read": frozenset(
+        [
+            # Removed once project:read has a full 1:1 translation to granular scopes.
+            "project:read",
+            "attachment:read",
+        ]
+    ),
 }
 
 # API attribution tags whether a caller still holds one (see sentry.api.caller_scopes).
@@ -2216,6 +2221,7 @@ SENTRY_SCOPE_BUNDLES: dict[str, frozenset[str]] = {
     "bundle:read_only": frozenset(
         [
             "alerts:read",
+            "attachment:read",
             "dashboard:read",
             "inbox:read",
             "replay:read",
