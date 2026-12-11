@@ -1928,6 +1928,7 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
             "OrganizationGroupSearchViewsEndpoint": "organizations:issue-views",
             "OrganizationProfilingChunksEndpoint": "organizations:continuous-profiling",
             "OrganizationProfilingFlamegraphEndpoint": "organizations:profiling",
+            "OrganizationSeerRunsEndpoint": "organizations:seer-explorer",
             "OrganizationStarredServiceSpansEndpoint": "organizations:insights-modules-use-eap",
             "OrganizationTimeseriesAnnotationEndpoint": "organizations:timeseries-annotations",
             "OrganizationTraceItemAttributeContextEndpoint": "organizations:visibility-explore-view",
