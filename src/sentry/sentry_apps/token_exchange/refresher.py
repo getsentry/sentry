@@ -41,6 +41,7 @@ class Refresher:
         with SentryAppInteractionEvent(
             operation_type=SentryAppInteractionType.AUTHORIZATIONS,
             event_type=SentryAppEventType.REFRESHER,
+            sentry_app=self.install.sentry_app,
         ).capture() as lifecycle:
             context = {
                 "installation_uuid": self.install.uuid,

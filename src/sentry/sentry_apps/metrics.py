@@ -5,6 +5,8 @@ from typing import Any
 
 from sentry.integrations.types import EventLifecycleOutcome
 from sentry.integrations.utils.metrics import EventLifecycleMetric
+from sentry.sentry_apps.models.sentry_app import SentryApp
+from sentry.sentry_apps.services.app.model import RpcSentryApp
 
 
 class SentryAppInteractionType(StrEnum):
@@ -30,16 +32,20 @@ class SentryAppInteractionEvent(EventLifecycleMetric):
 
     operation_type: SentryAppInteractionType
     event_type: str
+    sentry_app: SentryApp | RpcSentryApp | None = None
 
     def get_metric_key(self, outcome: EventLifecycleOutcome) -> str:
         tokens = ("sentry_app", self.operation_type, str(outcome))
         return ".".join(tokens)
 
     def get_metric_tags(self) -> Mapping[str, str]:
-        return {
+        tags = {
             "operation_type": self.operation_type,
             "event_type": self.event_type,
         }
+        if self.sentry_app is not None and self.sentry_app.is_published:
+            tags["sentry_app_slug"] = self.sentry_app.slug
+        return tags
 
     def get_extras(self) -> Mapping[str, Any]:
         return {
