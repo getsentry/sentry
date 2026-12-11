@@ -959,9 +959,6 @@ importers:
         specifier: 5.0.16
         version: 5.0.16(@types/react@19.3.0)(react@19.3.0)(use-sync-external-store@1.6.0(react@19.3.0))
     devDependencies:
-      '@types/history':
-        specifier: ^3.2.5
-        version: 3.2.5
       '@types/js-cookie':
         specifier: 3.0.6
         version: 3.0.6
