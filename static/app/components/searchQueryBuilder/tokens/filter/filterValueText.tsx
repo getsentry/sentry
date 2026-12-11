@@ -215,10 +215,15 @@ export function FilterValueText({token}: {token: TokenResult<Token.FILTER>}) {
   switch (token.value.type) {
     case Token.VALUE_TEXT_LIST:
     case Token.VALUE_NUMBER_LIST: {
-      const items = token.value.items;
+      // Empty list entries (e.g. a trailing comma in `key:[a,]`) parse as items
+      // with a null value, so skip them before formatting.
+      const items = token.value.items.filter(
+        (item): item is typeof item & {value: NonNullable<typeof item.value>} =>
+          item.value !== null && item.value !== undefined
+      );
       const multiValueJoiner = token.negated ? 'and' : 'or';
 
-      if (items.length === 1 && items[0]!.value) {
+      if (items.length === 1) {
         return (
           <TruncatedFilterDisplayValue
             value={formatFilterValue({token: items[0]!.value, valueType})}
@@ -234,7 +239,7 @@ export function FilterValueText({token}: {token: TokenResult<Token.FILTER>}) {
       const values = items.slice(0, maxItems).map((item, index) => {
         const value = (
           <TruncatedFilterDisplayValue
-            value={formatFilterValue({token: item.value!, valueType})}
+            value={formatFilterValue({token: item.value, valueType})}
             fallbackMaxLength={
               showAllFilterValues
                 ? FILTER_VALUE_FALLBACK_MAX_LENGTH
