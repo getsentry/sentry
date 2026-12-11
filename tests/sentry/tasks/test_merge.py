@@ -11,6 +11,7 @@ from sentry import buffer, eventstream
 from sentry.issues.models.groupderiveddata import GroupDerivedData
 from sentry.issues.models.issuemergeoperation import (
     IssueMergeOperation,
+    OperationFailureReason,
     OperationStatus,
 )
 from sentry.models.group import Group
@@ -238,7 +239,7 @@ class ResumableMergeTest(TestCase):
             [failure] = logs.records
             assert failure.msg == "issue_merge.needs_attention"
             assert vars(failure)["operation_id"] == operation.id
-            assert vars(failure)["reason"] == "group_missing"
+            assert vars(failure)["reason"] == "source_missing"
             incr.assert_any_call(
                 "group.update.async_response", sample_rate=1.0, tags={"status": 500}
             )
@@ -249,6 +250,26 @@ class ResumableMergeTest(TestCase):
             )
         operation.refresh_from_db()
         assert operation.status == OperationStatus.NEEDS_ATTENTION
+        assert operation.failure_reason == OperationFailureReason.SOURCE_MISSING
+
+    def test_destination_deleted_after_sampling(self) -> None:
+        source = self.create_group()
+        destination = self.create_group()
+        operation = self.create_issue_merge_operation(
+            [source.id],
+            destination.id,
+            sample_event_ids_by_source={str(source.id): None},
+            batch_cursor={"source_index": 0, "eventstream_state": {}},
+        )
+        destination.delete()
+
+        assert run_merge_operation(operation.project_id, operation.id) is False
+
+        operation.refresh_from_db()
+        assert operation.status == OperationStatus.NEEDS_ATTENTION
+        assert operation.failure_reason == OperationFailureReason.DESTINATION_MISSING
+        assert operation.batch_cursor["source_index"] == 0
+        assert Group.objects.filter(id=source.id).exists()
 
     def test_backend_without_a_historical_move_reports_failure(self) -> None:
         operation = self.create_issue_merge_operation(
@@ -265,6 +286,7 @@ class ResumableMergeTest(TestCase):
         incr.assert_any_call("group.update.async_response", sample_rate=1.0, tags={"status": 500})
         operation.refresh_from_db()
         assert operation.status == OperationStatus.NEEDS_ATTENTION
+        assert operation.failure_reason == OperationFailureReason.END_MERGE_UNSUPPORTED
 
     def test_timed_out_merge_keeps_its_saved_command_for_investigation(self) -> None:
         cutoff = before_now(hours=26)
@@ -283,6 +305,7 @@ class ResumableMergeTest(TestCase):
             assert not advance_if_events_moved(operation)
         operation.refresh_from_db()
         assert operation.status == OperationStatus.NEEDS_ATTENTION
+        assert operation.failure_reason == OperationFailureReason.SNUBA_MOVE_CONFIRMATION_TIMED_OUT
         assert operation.batch_cursor == cursor
 
     def test_tracking_only_merge_cannot_be_claimed_by_the_new_worker(self) -> None:
@@ -310,6 +333,7 @@ class ResumableMergeTest(TestCase):
                 run_merge_operation(*dispatch.call_args.args)
                 operation.refresh_from_db()
                 assert operation.status == OperationStatus.QUEUED
+                assert operation.failure_reason is None
                 assert operation.worker_token is None
                 assert operation.lease_expires_at is None
                 run_merge_operation(self.project.id, operation.id)
@@ -416,6 +440,16 @@ class MergeGroupTest(TestCase, SnubaTestCase):
         assert operation.historical_cutoff == cutoff
         assert operation.sample_event_ids_by_source == {}
 
+    def test_tracked_merge_stopped_by_killswitch(self) -> None:
+        source = self.create_group()
+        destination = self.create_group()
+        operation = self.create_issue_merge_operation([source.id], destination.id)
+        with self.options({"merge.killswitch-projects": [{"project_id": source.project_id}]}):
+            assert merge_groups([source.id], destination.id, operation_id=operation.id) is False
+        operation.refresh_from_db()
+        assert operation.status == OperationStatus.NEEDS_ATTENTION
+        assert operation.failure_reason == OperationFailureReason.LEGACY_KILLSWITCH
+
     def test_merge_without_an_end_message_needs_attention(self) -> None:
         source = self.create_group()
         survivor = self.create_group()
@@ -425,6 +459,7 @@ class MergeGroupTest(TestCase, SnubaTestCase):
         send.assert_not_called()
         operation.refresh_from_db()
         assert operation.status == OperationStatus.NEEDS_ATTENTION
+        assert operation.failure_reason == OperationFailureReason.HISTORICAL_CUTOFF_MISSING
 
         assert operation.historical_cutoff is None
 
@@ -441,6 +476,7 @@ class MergeGroupTest(TestCase, SnubaTestCase):
 
         operation.refresh_from_db()
         assert operation.status == OperationStatus.NEEDS_ATTENTION
+        assert operation.failure_reason == OperationFailureReason.DESTINATION_MISSING
 
     @patch("sentry.tasks.merge.current_task")
     def test_selfchain_skips_when_already_spawned(self, mock_current_task: MagicMock) -> None:

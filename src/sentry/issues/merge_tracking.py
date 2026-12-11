@@ -7,10 +7,12 @@ from django.db.models.functions import Now
 
 from sentry import features
 from sentry.api.helpers.creator import CreatorReference
+from sentry.db.models.manager.base_query_set import BaseQuerySet
 from sentry.issues.merge_logging import log_operation
 from sentry.issues.models.issuemergeoperation import (
     IssueMergeOperation,
     IssueUnmergeOperation,
+    OperationFailureReason,
     OperationStatus,
 )
 from sentry.models.group import Group, bulk_get_latest_event_samples
@@ -19,6 +21,21 @@ from sentry.models.project import Project
 from sentry.seer.similarity.utils import project_uses_seer_similarity
 
 logger = logging.getLogger(__name__)
+
+
+class IssueMoveError(Exception):
+    def __init__(self, reason: OperationFailureReason) -> None:
+        super().__init__(reason)
+        self.reason = reason
+
+
+def get_group_for_move[T](
+    groups: BaseQuerySet[Group, T], missing_reason: OperationFailureReason
+) -> T:
+    group = groups.get_or_none()
+    if group is None:
+        raise IssueMoveError(missing_reason)
+    return group
 
 
 class OperationKwargs(TypedDict, total=False):
@@ -110,7 +127,13 @@ def record_local_move_completion(
     Without it, the operation needs attention.
     """
     if cutoff is None:
-        record_progress(model, project_id, operation_id, status=OperationStatus.NEEDS_ATTENTION)
+        record_progress(
+            model,
+            project_id,
+            operation_id,
+            status=OperationStatus.NEEDS_ATTENTION,
+            failure_reason=OperationFailureReason.HISTORICAL_CUTOFF_MISSING,
+        )
     else:
         record_progress(
             model,

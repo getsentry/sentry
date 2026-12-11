@@ -10,12 +10,14 @@ from sentry import eventstream
 from sentry.db.models.fields.bounded import I32_MAX
 from sentry.issues.derived.processing import invalidate_group_derived_data
 from sentry.issues.merge_logging import log_operation
-from sentry.issues.merge_tracking import get_merge_samples
+from sentry.issues.merge_tracking import IssueMoveError, get_group_for_move, get_merge_samples
 from sentry.issues.models.issuemergeoperation import (
     IssueMergeOperation,
+    OperationFailureReason,
     OperationStatus,
     StaleOperationBatch,
     release_claim,
+    release_claim_with_failure,
 )
 from sentry.killswitches import killswitch_matches_context
 from sentry.models.group import Group
@@ -59,9 +61,7 @@ def run_merge_operation(
     if operation is None:
         return True
     if killswitch_matches_context("merge.killswitch-projects", {"project_id": project_id}):
-        if worker_token is None or release_claim(
-            operation, UUID(worker_token), OperationStatus.QUEUED
-        ):
+        if worker_token is None or release_claim(operation, UUID(worker_token)):
             log_operation(operation, "issue_merge.paused", reason="project_killswitch")
         return True
 
@@ -83,14 +83,14 @@ def run_merge_operation(
         apply_merge_batch(operation, token)
     except StaleOperationBatch:
         return True
-    except Group.DoesNotExist:
-        marked_failed = release_claim(operation, token, OperationStatus.NEEDS_ATTENTION)
+    except IssueMoveError as exc:
+        marked_failed = release_claim_with_failure(operation, token, failure_reason=exc.reason)
         if marked_failed:
             log_operation(
                 operation,
                 "issue_merge.needs_attention",
                 level=logging.WARNING,
-                reason="group_missing",
+                reason=exc.reason,
             )
         return not marked_failed
     run_merge_operation.delay(project_id, operation_id, str(token))
@@ -123,14 +123,15 @@ def send_end_merge(operation: IssueMergeOperation, token: UUID) -> bool:
     if eventstream.backend.end_merge(state, cutoff=cutoff) is None:
         # This backend does not issue a historical move.
         marked_failed = operation.update_if_waiting_for_snuba(
-            status=OperationStatus.NEEDS_ATTENTION
+            status=OperationStatus.NEEDS_ATTENTION,
+            failure_reason=OperationFailureReason.END_MERGE_UNSUPPORTED,
         )
         if marked_failed:
             log_operation(
                 operation,
                 "issue_merge.needs_attention",
                 level=logging.WARNING,
-                reason="historical_move_unsupported",
+                reason=OperationFailureReason.END_MERGE_UNSUPPORTED,
             )
         return not marked_failed
     return True
@@ -150,7 +151,7 @@ def apply_merge_batch(operation: IssueMergeOperation, token: UUID) -> None:
     if not operation.sample_event_ids_by_source:
         samples = get_merge_samples(project_id, operation.source_group_ids)
         if len(samples) != len(operation.source_group_ids):
-            raise Group.DoesNotExist("A merge source disappeared before sampling")
+            raise IssueMoveError(OperationFailureReason.SOURCE_MISSING)
         with operation.apply_batch(
             worker_token=token, lease_duration=LEASE, next_cursor={**cursor, "source_index": 0}
         ) as locked_operation:
@@ -166,8 +167,10 @@ def apply_merge_batch(operation: IssueMergeOperation, token: UUID) -> None:
     source_index = cursor["source_index"]
     source_id = operation.source_group_ids[source_index]
     groups = Group.objects.filter(project_id=project_id).select_related("project")
-    source = groups.get(id=source_id)
-    destination = groups.get(id=operation.destination_group_id)
+    source = get_group_for_move(groups.filter(id=source_id), OperationFailureReason.SOURCE_MISSING)
+    destination = get_group_for_move(
+        groups.filter(id=operation.destination_group_id), OperationFailureReason.DESTINATION_MISSING
+    )
     batch = next_merge_object_batch(source, destination)
     if batch:
         with operation.apply_batch(
@@ -188,8 +191,12 @@ def apply_merge_batch(operation: IssueMergeOperation, token: UUID) -> None:
         # Reload both issues under lock so overlapping contributions use the survivor's
         # latest counts and dates. Deleting the source commits with the cursor advance.
         locked_groups = groups.select_for_update(of=("self",))
-        source = locked_groups.get(id=source_id)
-        destination = locked_groups.get(id=destination.id)
+        source = get_group_for_move(
+            locked_groups.filter(id=source_id), OperationFailureReason.SOURCE_MISSING
+        )
+        destination = get_group_for_move(
+            locked_groups.filter(id=destination.id), OperationFailureReason.DESTINATION_MISSING
+        )
         # Ingestion can attach a fingerprint between the last batch scan and this lock.
         GroupHash.objects.filter(project_id=project_id, group=source).update(group=destination)
         fetch_buffered_group_stats(source)

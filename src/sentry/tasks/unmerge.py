@@ -23,7 +23,11 @@ from sentry.issues.merge_tracking import (
     record_local_move_completion,
     record_progress,
 )
-from sentry.issues.models.issuemergeoperation import IssueUnmergeOperation, OperationStatus
+from sentry.issues.models.issuemergeoperation import (
+    IssueUnmergeOperation,
+    OperationFailureReason,
+    OperationStatus,
+)
 from sentry.killswitches import killswitch_matches_context
 from sentry.models.activity import Activity
 from sentry.models.environment import Environment
@@ -552,6 +556,7 @@ def unmerge(*posargs: Any, operation_id: int | None = None, **kwargs: Any) -> No
                 args.project_id,
                 operation_id,
                 status=OperationStatus.NEEDS_ATTENTION,
+                failure_reason=OperationFailureReason.LEGACY_KILLSWITCH,
                 historical_cutoff=cutoff,
             )
             return
@@ -564,6 +569,7 @@ def unmerge(*posargs: Any, operation_id: int | None = None, **kwargs: Any) -> No
                 args.project_id,
                 operation_id,
                 status=OperationStatus.NEEDS_ATTENTION,
+                failure_reason=OperationFailureReason.SOURCE_MISSING,
             )
             raise
 
