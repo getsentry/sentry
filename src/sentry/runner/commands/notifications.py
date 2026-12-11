@@ -110,10 +110,16 @@ def send_cmd() -> None:
 )
 @data_option
 @click.option("-e", "--email", help="Recipient email address", default="user@example.com")
-def send_email(source: str, data_path: str | None, email: str) -> None:
+@click.option(
+    "--preview",
+    is_flag=True,
+    help="Open the email in the local mail client (macOS) instead of sending it. "
+    "Needs no SMTP settings.",
+)
+def send_email(source: str, data_path: str | None, email: str, preview: bool) -> None:
     """
     Send an email notification.
-    Note: Requires configuring SMTP settings in .sentry/config.yml.
+    Without --preview, this sends through the SMTP settings (`mail.*`) in .sentry/config.yml.
     """
     from sentry import options
 
@@ -124,21 +130,30 @@ def send_email(source: str, data_path: str | None, email: str) -> None:
         NotificationProviderKey,
         NotificationTargetResourceType,
     )
+    from sentry.utils.email.backend import get_mail_backend, is_smtp_enabled
 
-    if settings.EMAIL_BACKEND in {
-        "dummy",
-        "console",
-        "django.core.mail.backends.dummy.EmailBackend",
-        "django.core.mail.backends.console.EmailBackend",
-    } or any(
-        options.get(key) is None
-        for key in ["mail.host", "mail.port", "mail.username", "mail.password"]
-    ):
-        click.echo("Email will not actually send with current configuration!")
+    preview_backend = settings.SENTRY_EMAIL_BACKEND_ALIASES["preview"]
+    if preview:
+        settings.EMAIL_BACKEND = preview_backend
+
+    backend = get_mail_backend()
+    if backend == preview_backend:
+        pass
+    elif not is_smtp_enabled(backend):
         click.echo(
-            "Please update .sentry/config.yml:"
-            "\n  - remove `mail.backend` (if set to 'dummy' or 'console')"
-            "\n  - set `mail.host`, `mail.port`, `mail.username` and `mail.password`"
+            f"Warning: the {backend} mail backend doesn't send email. Pass --preview, or set "
+            "`mail.backend: smtp` in .sentry/config.yml.",
+            err=True,
+        )
+    elif missing := [
+        key
+        for key in ["mail.host", "mail.port", "mail.username", "mail.password"]
+        if options.get(key) is None
+    ]:
+        click.echo(
+            f"Warning: email may not send without {', '.join(missing)} in .sentry/config.yml. "
+            "Pass --preview to open it in the local mail client instead.",
+            err=True,
         )
 
     email_target = GenericNotificationTarget(
@@ -149,7 +164,11 @@ def send_email(source: str, data_path: str | None, email: str) -> None:
     _send(
         data=_load_data(source, data_path),
         target=email_target,
-        sent_message=f"'{source}' email sent to {email}.",
+        sent_message=(
+            f"'{source}' email opened in the local mail client."
+            if backend == preview_backend
+            else f"'{source}' email sent to {email}."
+        ),
     )
 
 
