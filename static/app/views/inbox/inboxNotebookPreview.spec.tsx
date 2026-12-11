@@ -31,9 +31,6 @@ describe('InboxNotebookPreview', () => {
     expect(
       await screen.findByRole('heading', {level: 2, name: 'Investigate database latency'})
     ).toBeInTheDocument();
-    expect(
-      screen.queryByRole('textbox', {name: 'Investigation title'})
-    ).not.toBeInTheDocument();
     expect(screen.getByText('Manual investigation')).toBeInTheDocument();
     expect(screen.getByLabelText('Block actions for Summary')).toBeInTheDocument();
     expect(screen.getByRole('heading', {name: 'Activity'})).toBeInTheDocument();

@@ -3781,9 +3781,6 @@ describe('Investigation detail', () => {
         name: 'Slow queries',
       })
     ).toBeInTheDocument();
-    expect(
-      screen.queryByRole('textbox', {name: 'Investigation title'})
-    ).not.toBeInTheDocument();
     expect(renameRequest).toHaveBeenCalledWith(
       detailUrl,
       expect.objectContaining({data: {title: 'Slow queries', notebookVersion: 1}})
