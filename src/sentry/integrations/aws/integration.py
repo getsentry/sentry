@@ -322,6 +322,7 @@ class AwsIntegrationProvider(IntegrationProvider):
 @org_monitoring_provider_registry.register(IntegrationProviderSlug.AWS.value)
 class AwsOrgMonitoringProvider(OrgMonitoringProvider):
     provider_key = IntegrationProviderSlug.AWS.value
+    supports_refresh = True
 
     def is_verified(self, organization: Organization) -> bool:
         org_integration = integration_service.organization_context(
@@ -378,7 +379,7 @@ class AwsOrgMonitoringProvider(OrgMonitoringProvider):
             )
         ]
 
-    def issue_credentials(
+    def refresh_credentials(
         self, organization_id: int, integration_id: int
     ) -> (
         RefreshMonitoringProviderTokenSuccessResponse | RefreshMonitoringProviderTokenErrorResponse

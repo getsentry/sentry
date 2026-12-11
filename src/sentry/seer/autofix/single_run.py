@@ -12,10 +12,17 @@ SINGLE_RUN_ROOT_CAUSE_KEY = "single_run_root_cause"
 SINGLE_RUN_STOP_KEY = "stop"
 # Set in a single run's extras when it hands the fix to the project's coding agent.
 CODING_AGENT_HANDOFF_KEY = "coding_agent_handoff"
+SINGLE_RUN_ENABLE_CODING_KEY = "enable_coding"
 
 
 def hands_off_to_coding_agent(agent_run: SeerAgentRun) -> bool:
     return bool((agent_run.extras or {}).get(CODING_AGENT_HANDOFF_KEY))
+
+
+def single_run_had_coding(agent_run: SeerAgentRun | None) -> bool:
+    if agent_run is None:
+        return True
+    return bool((agent_run.extras or {}).get(SINGLE_RUN_ENABLE_CODING_KEY, True))
 
 
 def single_run_relevant_repos(state: SeerRunState) -> list[str]:

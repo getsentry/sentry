@@ -212,7 +212,6 @@ export type KnownSentryApiUrls =
   | '/organizations/$organizationIdOrSlug/investigation-workflows/storage/$key/'
   | '/organizations/$organizationIdOrSlug/investigations/'
   | '/organizations/$organizationIdOrSlug/investigations/$notebookId/orchestration/'
-  | '/organizations/$organizationIdOrSlug/investigations/$notebookId/orchestration/commands/'
   | '/organizations/$organizationIdOrSlug/investigations/candidates/'
   | '/organizations/$organizationIdOrSlug/invite-requests/'
   | '/organizations/$organizationIdOrSlug/invite-requests/$memberId/'

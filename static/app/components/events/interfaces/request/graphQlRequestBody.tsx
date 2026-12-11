@@ -1,6 +1,5 @@
 import {useEffect, useRef} from 'react';
 import styled from '@emotion/styled';
-import omit from 'lodash/omit';
 import Prism from 'prismjs';
 
 import {Alert} from '@sentry/scraps/alert';
@@ -13,6 +12,7 @@ import {t, tn} from 'sentry/locale';
 import type {EntryRequestDataGraphQl, Event} from 'sentry/types/event';
 import {uniq} from 'sentry/utils/array/uniq';
 import {defined} from 'sentry/utils/defined';
+import {omit} from 'sentry/utils/object/omit';
 
 type GraphQlBodyProps = {data: EntryRequestDataGraphQl['data']; event: Event};
 
@@ -136,7 +136,7 @@ export function GraphQlRequestBody({data, event}: GraphQlBodyProps) {
       </pre>
       <ErrorsAlert errors={errors} />
       <Grid columns="fit-content(50%) 1fr" gap="0 lg">
-        {Object.entries(omit(data, 'query'))
+        {Object.entries(omit(data, ['query']))
           .toSorted(([a], [b]) => compareLowercase(a, b))
           .map(([key, value]) => (
             <KeyValueTableDataRow

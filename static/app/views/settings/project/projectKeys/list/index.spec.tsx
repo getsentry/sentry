@@ -178,6 +178,35 @@ describe('ProjectKeys', () => {
     );
   });
 
+  it('shows the OTLP metrics endpoint only with relay-otel-metrics-endpoint', async () => {
+    const {unmount} = render(<ProjectKeys />, {
+      organization,
+      outletContext: {project: ProjectFixture({platform: 'other'})},
+      initialRouterConfig,
+    });
+
+    expect(
+      await screen.findByRole('textbox', {name: 'OTLP Logs Endpoint'})
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('textbox', {name: 'OTLP Metrics Endpoint'})
+    ).not.toBeInTheDocument();
+    unmount();
+
+    render(<ProjectKeys />, {
+      organization: {
+        ...organization,
+        features: [...organization.features, 'relay-otel-metrics-endpoint'],
+      },
+      outletContext: {project: ProjectFixture({platform: 'other'})},
+      initialRouterConfig,
+    });
+
+    expect(
+      await screen.findByRole('textbox', {name: 'OTLP Metrics Endpoint'})
+    ).toHaveValue(`${projectKeys[0].dsn.integration}otlp/v1/metrics`);
+  });
+
   it('renders for javascript project', async () => {
     render(<ProjectKeys />, {
       organization,

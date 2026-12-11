@@ -158,7 +158,7 @@ export function ProjectCharts({
         disabled:
           otherActiveDisplayModes.includes(DisplayModes.APDEX) || !hasTransactions,
         tooltip: hasTransactions
-          ? getTermHelp(organization, PerformanceTerm.APDEX)
+          ? getTermHelp(PerformanceTerm.APDEX)
           : noPerformanceTooltip,
       },
       {
@@ -167,7 +167,7 @@ export function ProjectCharts({
         disabled:
           otherActiveDisplayModes.includes(DisplayModes.FAILURE_RATE) || !hasTransactions,
         tooltip: hasTransactions
-          ? getTermHelp(organization, PerformanceTerm.FAILURE_RATE)
+          ? getTermHelp(PerformanceTerm.FAILURE_RATE)
           : noPerformanceTooltip,
       },
       {
@@ -175,7 +175,7 @@ export function ProjectCharts({
         label: t('Transactions Per Minute'),
         disabled: otherActiveDisplayModes.includes(DisplayModes.TPM) || !hasTransactions,
         tooltip: hasTransactions
-          ? getTermHelp(organization, PerformanceTerm.TPM)
+          ? getTermHelp(PerformanceTerm.TPM)
           : noPerformanceTooltip,
       },
       {
@@ -303,7 +303,7 @@ export function ProjectCharts({
             {displayMode === DisplayModes.APDEX && (
               <ProjectBaseEventsChart
                 title={t('Apdex')}
-                help={getTermHelp(organization, PerformanceTerm.APDEX)}
+                help={getTermHelp(PerformanceTerm.APDEX)}
                 query={new MutableSearch([
                   'is_transaction:true',
                   query ?? '',
@@ -324,7 +324,7 @@ export function ProjectCharts({
             {displayMode === DisplayModes.FAILURE_RATE && (
               <ProjectBaseEventsChart
                 title={t('Failure Rate')}
-                help={getTermHelp(organization, PerformanceTerm.FAILURE_RATE)}
+                help={getTermHelp(PerformanceTerm.FAILURE_RATE)}
                 query={new MutableSearch([
                   'is_transaction:true',
                   query ?? '',
@@ -345,7 +345,7 @@ export function ProjectCharts({
             {displayMode === DisplayModes.TPM && (
               <ProjectBaseEventsChart
                 title={t('Transactions Per Minute')}
-                help={getTermHelp(organization, PerformanceTerm.TPM)}
+                help={getTermHelp(PerformanceTerm.TPM)}
                 query={new MutableSearch([
                   'is_transaction:true',
                   query ?? '',
