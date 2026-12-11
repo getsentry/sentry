@@ -25,6 +25,7 @@ from sentry.silo.base import SiloMode
 from sentry.tasks.base import instrumented_task
 from sentry.taskworker.namespaces import ai_agent_monitoring_tasks
 from sentry.utils import metrics
+from sentry.utils.locking import UnableToAcquireLock
 from sentry.viewer_context import (
     Actor,
     ActorType,
@@ -183,3 +184,22 @@ def spawn_conversation_title_generation(
                 source_timestamp=data.source_timestamp.timestamp(),
             )
             metrics.incr("ai_monitoring.conversation_title.enqueued")
+
+
+@instrumented_task(
+    name="sentry.ai_monitoring.tasks.create_default_agent_monitors",
+    namespace=ai_agent_monitoring_tasks,
+    silo_mode=SiloMode.CELL,
+    processing_deadline_duration=150,
+    retry=Retry(times=3, delay=60, on=(UnableToAcquireLock,)),
+)
+def create_default_agent_monitors(project_id: int, **kwargs: Any) -> None:
+    from sentry.ai_monitoring.default_monitors import ensure_default_agent_detectors
+
+    try:
+        project = Project.objects.get_from_cache(id=project_id)
+    except Project.DoesNotExist:
+        return
+
+    created = ensure_default_agent_detectors(project)
+    metrics.incr("ai_monitoring.default_agent_monitors.created", amount=len(created))
