@@ -4394,6 +4394,27 @@ class OrganizationDashboardDetailsPutTest(OrganizationDashboardDetailsTestCase):
         revision = DashboardRevision.objects.get(dashboard=self.dashboard)
         assert revision.source == "edit-with-agent"
 
+    def test_put_revision_source_edit_with_mcp(self) -> None:
+        self.client.put(
+            self.url(self.dashboard.id),
+            data={"title": "Updated", "revisionSource": "edit-with-agent"},
+            HTTP_USER_AGENT="sentry-mcp/1.0.0 (https://mcp.sentry.dev)",
+        )
+
+        revision = DashboardRevision.objects.get(dashboard=self.dashboard)
+        assert revision.source == "edit-with-mcp"
+        assert revision.created_by_id == self.user.id
+
+    def test_put_revision_source_ignores_client_mcp_value(self) -> None:
+        self.do_request(
+            "put",
+            self.url(self.dashboard.id),
+            data={"title": "Updated", "revisionSource": "edit-with-mcp"},
+        )
+
+        revision = DashboardRevision.objects.get(dashboard=self.dashboard)
+        assert revision.source == "edit"
+
     def test_put_revision_source_ignores_unknown_values(self) -> None:
         self.do_request(
             "put",
