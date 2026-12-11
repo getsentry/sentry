@@ -15,8 +15,6 @@ from sentry.api.exceptions import ResourceDoesNotExist
 from sentry.api.helpers.environments import get_environments
 from sentry.api.permissions import StaffPermissionMixin
 from sentry.api.utils import get_date_range_from_params
-from sentry.auth.superuser import superuser_has_permission
-from sentry.auth.system import is_system_auth
 from sentry.constants import ObjectStatus
 from sentry.exceptions import InvalidParams
 from sentry.models.project import Project
@@ -67,48 +65,15 @@ class ProjectPermission(OrganizationPermission):
 class ProjectAttachmentPermission(ProjectPermission):
     """
     Attachments can contain sensitive data, so reading them requires attachment:read and
-    deleting them requires attachment:write. Members hold these scopes only when their
-    role meets the organization's attachments role, see Organization.get_scopes.
+    deleting them requires attachment:write. Callers hold these scopes only where they
+    meet the organization's attachments role: see OrganizationMember.get_scopes for
+    members and _roleless_scopes in sentry.auth.access for callers with no role.
     """
 
     scope_map = {
         "GET": ["attachment:read"],
         "DELETE": ["attachment:write"],
     }
-
-    def has_object_permission(self, request: Request, view: APIView, project: Project) -> bool:  # type: ignore[override]  # XXX: inheritance-for-convenience
-        if not super().has_object_permission(request, view, project):
-            return False
-
-        if is_system_auth(request.auth) or superuser_has_permission(request):
-            return True
-
-        if not request.user.is_authenticated:
-            return False
-
-        if request.method not in SAFE_METHODS:
-            # Team roles grant attachment:write without the attachments role filter, so
-            # check the organization role too.
-            role = request.access.role
-            if role is None:
-                # Like reads: a service account can delete only where any member can.
-                return is_service_account_auth(
-                    request.auth
-                ) and project.organization.can_role_read_attachments(None)
-            return project.organization.can_role_read_attachments(role)
-
-        if request.access.has_scope("attachment:read"):
-            # A caller with no role, such as a service account, isn't filtered by
-            # Organization.get_scopes, so it can read attachments only where any member can.
-            return (
-                request.access.role is not None
-                or project.organization.can_role_read_attachments(None)
-            )
-
-        return self.can_read_with_deprecated_scopes(request, project)
-
-    def can_read_with_deprecated_scopes(self, request: Request, project: Project) -> bool:
-        return False
 
 
 class PublicProjectAttachmentPermission(ProjectAttachmentPermission):
@@ -122,6 +87,13 @@ class PublicProjectAttachmentPermission(ProjectAttachmentPermission):
         "DELETE": ["attachment:write"],
     }
     rejects_deprecated_scopes = True
+
+    def has_object_permission(self, request: Request, view: APIView, project: Project) -> bool:  # type: ignore[override]  # XXX: inheritance-for-convenience
+        if not super().has_object_permission(request, view, project):
+            return False
+        if request.method not in SAFE_METHODS or request.access.has_scope("attachment:read"):
+            return True
+        return self.can_read_with_deprecated_scopes(request, project)
 
     def can_read_with_deprecated_scopes(self, request: Request, project: Project) -> bool:
         organization = project.organization

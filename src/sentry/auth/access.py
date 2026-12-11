@@ -28,10 +28,10 @@ from sentry.auth.superuser import (
     resolve_superuser_access,
 )
 from sentry.auth.system import is_system_auth
-from sentry.constants import ObjectStatus
+from sentry.constants import ATTACHMENT_SCOPES, ObjectStatus
 from sentry.data_secrecy.logic import should_allow_superuser_access
 from sentry.models.apiscopes import add_scope_hierarchy
-from sentry.models.organization import Organization
+from sentry.models.organization import Organization, role_meets_attachments_role
 from sentry.models.organizationmember import OrganizationMember
 from sentry.models.organizationmemberteam import OrganizationMemberTeam
 from sentry.models.project import Project
@@ -739,7 +739,8 @@ class RpcBackedAccess(Access):
                 if member_team.team_id not in project_teams_id:
                     continue
 
-                team_scopes = member_team.role.scopes
+                # The serialized scopes, unlike the role's, have the member's settings applied.
+                team_scopes = frozenset(member_team.scopes)
                 if self.scopes_upper_bound:
                     team_scopes = team_scopes & self.scopes_upper_bound
 
@@ -1361,17 +1362,35 @@ def from_request(
     return from_user(user=request.user, organization=organization, scopes=scopes, is_staff=is_staff)
 
 
+def _roleless_scopes(scopes: Iterable[str], organization_id: int) -> frozenset[str]:
+    """
+    The scopes that a caller with no role, such as a service account or Sentry App, can
+    use. The attachments role filters members' attachment scopes, so a caller with no
+    role holds them only where every member does.
+    """
+    scopes = frozenset(scopes)
+    if scopes & ATTACHMENT_SCOPES and not role_meets_attachments_role(
+        None,
+        organization_service.get_option(
+            organization_id=organization_id, key="sentry:attachments_role"
+        ),
+    ):
+        return scopes - ATTACHMENT_SCOPES
+    return scopes
+
+
 def _sentry_app_scopes(
     scope_list: Iterable[str], organization: Organization | RpcOrganization
 ) -> frozenset[str]:
+    granted = frozenset(scope_list)
     # Sentry App scopes aren't capped by member role scopes, so add granular
     # scopes only where the organization's roles grant them too.
     if features.has("organizations:granular-permission-scopes", organization):
-        granted = frozenset(scope_list)
         # project:read never let a Sentry App read attachments, so only an explicit grant
         # gives it attachment:read.
-        return translate_deprecated_scopes(granted) - ({"attachment:read"} - granted)
-    return frozenset(scope_list)
+        granted = translate_deprecated_scopes(granted) - ({"attachment:read"} - granted)
+    # Sentry Apps could never delete attachments.
+    return _roleless_scopes(granted - {"attachment:write"}, organization.id)
 
 
 # only used internally
@@ -1485,6 +1504,10 @@ def from_rpc_member(
     )
 
 
+# Org auth tokens and organization API keys have no role, and never reached attachments.
+ORG_TOKEN_SCOPES = frozenset(settings.SENTRY_SCOPES) - ATTACHMENT_SCOPES
+
+
 def from_auth(auth: AuthenticatedToken, organization: Organization) -> Access:
     if isinstance(auth, AuthenticatedToken) and auth.superuser is not None:
         context = organization_service.get_access_context(
@@ -1511,9 +1534,7 @@ def from_auth(auth: AuthenticatedToken, organization: Organization) -> Access:
         return access
     auth_organization_id = auth.organization_id
     if auth_organization_id is not None and auth_organization_id == organization.id:
-        return OrganizationGlobalAccess(
-            auth_organization_id, settings.SENTRY_SCOPES, sso_is_valid=True
-        )
+        return OrganizationGlobalAccess(auth_organization_id, ORG_TOKEN_SCOPES, sso_is_valid=True)
     else:
         return DEFAULT
 
@@ -1542,7 +1563,7 @@ def from_rpc_auth(
                     is_required=False,
                 ),
             ),
-            scopes=settings.SENTRY_SCOPES,
+            scopes=ORG_TOKEN_SCOPES,
         )
     else:
         return DEFAULT
@@ -1596,7 +1617,7 @@ def from_service_account_auth(auth: AuthenticatedToken, organization_id: int) ->
     return ServiceAccountAccess(
         service_account_id=auth.entity_id,
         organization_id=organization_id,
-        scopes=auth.get_scopes(),
+        scopes=_roleless_scopes(auth.get_scopes(), organization_id),
         all_projects=all_projects,
     )
 
