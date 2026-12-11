@@ -1154,6 +1154,37 @@ describe('Dashboards > Detail', () => {
       });
     });
 
+    it('clears the dashboard from history state after showing it', async () => {
+      MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/dashboards/1/',
+        body: DashboardFixture([WidgetFixture({id: '1', title: 'Saved Widget'})], {
+          id: '1',
+          title: 'Custom Errors',
+        }),
+      });
+
+      const {router} = render(<ViewEditDashboard />, {
+        ...makeDashboardRouterConfig({
+          pathname: '/organizations/org-slug/dashboard/1/',
+          route: DASHBOARD_ROUTE,
+          query: {statsPeriod: '7d'},
+          state: {
+            dashboard: DashboardFixture(
+              [WidgetFixture({id: '1', title: 'Unsaved Widget'})],
+              {id: '1', title: 'Custom Errors'}
+            ),
+          },
+        }),
+        organization: initialData.organization,
+      });
+
+      expect(await screen.findByText('Unsaved Widget')).toBeInTheDocument();
+      await waitFor(() => expect(router.location.state).toBeNull());
+      expect(router.location.pathname).toBe('/organizations/org-slug/dashboard/1/');
+      expect(router.location.query).toEqual({statsPeriod: '7d'});
+      expect(screen.getByText('Unsaved Widget')).toBeInTheDocument();
+    });
+
     it('saves a new dashboard with the page filters', async () => {
       const mockPOST = MockApiClient.addMockResponse({
         url: '/organizations/org-slug/dashboards/',
