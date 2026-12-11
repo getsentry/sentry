@@ -7,7 +7,11 @@ from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases import NoProjects
-from sentry.api.bases.organization import OrganizationReleasesBaseEndpoint
+from sentry.api.bases.organization import (
+    FilterParams,
+    FilterParamsDateNotNull,
+    OrganizationReleasesBaseEndpoint,
+)
 from sentry.api.paginator import ChainPaginator, DateTimePaginator
 from sentry.api.serializers import serialize
 from sentry.api.serializers.models.deploy import (
@@ -32,6 +36,7 @@ from sentry.apidocs.utils import inline_sentry_response_serializer
 from sentry.models.deploy import Deploy
 from sentry.models.organization import Organization
 from sentry.models.project import Project
+from sentry.models.release import Release
 from sentry.models.releases.release_project import ReleaseProject
 from sentry.organizations.services.organization import RpcOrganization
 
@@ -83,6 +88,7 @@ class OrganizationDeploysEndpoint(OrganizationReleasesBaseEndpoint):
             GlobalParams.ORG_ID_OR_SLUG,
             OrganizationParams.PROJECT,
             GlobalParams.ENVIRONMENT,
+            DeployParams.RELEASE,
             DeployParams.START,
             DeployParams.END,
             DeployParams.STATS_PERIOD,
@@ -107,8 +113,9 @@ class OrganizationDeploysEndpoint(OrganizationReleasesBaseEndpoint):
         Return the deploys that finished in a time window, across all releases, most recent first.
 
         Every deploy is returned, including repeated deploys of the same release to the same
-        environment, so redeploys and rollbacks are visible. To list the latest deploy of a
-        single release per environment, use "List a Release's Deploys" instead.
+        environment, so redeploys and rollbacks are visible. Filter by `release` to list every
+        deploy of a release. To list only the latest deploy of a release per environment, use
+        "List a Release's Deploys" instead.
 
         A deploy belongs to a release and is not stored per project. Filtering by `project`
         returns the deploys of every release that includes one of those projects, even if a
@@ -116,8 +123,15 @@ class OrganizationDeploysEndpoint(OrganizationReleasesBaseEndpoint):
         exist, or that the requesting user cannot access, returns a 403. An `environment` that
         does not exist returns a 404.
         """
+        versions = [version for version in request.GET.getlist("release") if version]
         try:
-            filter_params = self.get_filter_params(request, organization)
+            # A release's deploys can be older than the default window, so only apply a
+            # window to a release filter when the request sends one.
+            filter_params: FilterParams | FilterParamsDateNotNull = (
+                self.get_filter_params(request, organization, date_filter_optional=True)
+                if versions
+                else self.get_filter_params(request, organization)
+            )
         except NoProjects:
             return self.paginate(request=request, paginator=ChainPaginator([]))
 
@@ -131,9 +145,21 @@ class OrganizationDeploysEndpoint(OrganizationReleasesBaseEndpoint):
                 )
             ),
             organization_id=organization.id,
-            date_finished__gte=filter_params["start"],
-            date_finished__lt=filter_params["end"],
         )
+        if filter_params["start"] is not None and filter_params["end"] is not None:
+            queryset = queryset.filter(
+                date_finished__gte=filter_params["start"],
+                date_finished__lt=filter_params["end"],
+            )
+        if versions:
+            # Resolving the ids first lets the deploys be read through their release index.
+            queryset = queryset.filter(
+                release_id__in=list(
+                    Release.objects.filter(
+                        organization_id=organization.id, version__in=versions
+                    ).values_list("id", flat=True)
+                )
+            )
         if "environment_objects" in filter_params:
             queryset = queryset.filter(
                 environment_id__in=[

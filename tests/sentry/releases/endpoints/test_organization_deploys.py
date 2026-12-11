@@ -193,6 +193,58 @@ class OrganizationDeploysTest(APITestCase):
             {"id": str(self.frontend.id), "slug": "frontend"},
         ]
 
+    def test_filter_by_release(self) -> None:
+        v1 = self.create_release_for("backend@1.0.0", self.backend)
+        v2 = self.create_release_for("backend@2.0.0", self.backend)
+        # Older than the default window.
+        first = self.create_deploy(v1, self.production, before_now(days=200))
+        self.create_deploy(v2, self.production, before_now(hours=2))
+        rollback = self.create_deploy(v1, self.production, before_now(hours=1))
+
+        # Without a release, the default window hides the first deploy.
+        response = self.get_success_response(self.organization.slug)
+        assert str(first.id) not in [d["id"] for d in response.data]
+
+        response = self.get_success_response(self.organization.slug, release="backend@1.0.0")
+        assert [d["id"] for d in response.data] == [str(rollback.id), str(first.id)]
+        assert {d["release"] for d in response.data} == {"backend@1.0.0"}
+
+        response = self.get_success_response(
+            self.organization.slug, release=["backend@1.0.0", "backend@2.0.0"]
+        )
+        assert len(response.data) == 3
+
+        response = self.get_success_response(self.organization.slug, release="no-such-release")
+        assert response.data == []
+
+    def test_filter_by_release_with_time_window(self) -> None:
+        release = self.create_release_for("backend@1.0.0", self.backend)
+        self.create_deploy(release, self.production, before_now(days=200))
+        recent = self.create_deploy(release, self.production, before_now(hours=1))
+
+        response = self.get_success_response(
+            self.organization.slug, release="backend@1.0.0", statsPeriod="24h"
+        )
+        assert [d["id"] for d in response.data] == [str(recent.id)]
+
+        response = self.get_success_response(
+            self.organization.slug,
+            release="backend@1.0.0",
+            start=before_now(days=2).isoformat(),
+            end=before_now(minutes=30).isoformat(),
+        )
+        assert [d["id"] for d in response.data] == [str(recent.id)]
+
+    def test_filter_by_release_ignores_same_version_in_another_organization(self) -> None:
+        other_org = self.create_organization()
+        other_project = self.create_project(organization=other_org)
+        other_release = self.create_release(project=other_project, version="backend@1.0.0")
+        other_env = self.create_environment(name="production", project=other_project)
+        self.create_deploy(other_release, other_env, before_now(hours=1))
+
+        response = self.get_success_response(self.organization.slug, release="backend@1.0.0")
+        assert response.data == []
+
     def test_unknown_project_is_forbidden(self) -> None:
         release = self.create_release_for("backend@1.0.0", self.backend)
         self.create_deploy(release, self.production, before_now(hours=1))
