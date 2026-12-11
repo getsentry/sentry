@@ -247,6 +247,9 @@ export function NewWelcomeUI(props: StepProps) {
                     <LinkButton
                       variant="primary"
                       to={`/organizations/${organization.slug}/issues/?referrer=onboarding-agent-setup-complete`}
+                      analyticsEventKey="onboarding.scm_welcome_agent_go_to_sentry_clicked"
+                      analyticsEventName="Onboarding: SCM Welcome Agent Go to Sentry Clicked"
+                      analyticsParams={{run_id: run?.runId}}
                       onClick={event => {
                         // A modified click opens a new tab and leaves this one in
                         // onboarding, so only a plain click ends the session.

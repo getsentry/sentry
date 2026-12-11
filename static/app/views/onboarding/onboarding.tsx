@@ -194,13 +194,17 @@ export function OnboardingWithoutContext() {
   );
 
   // Welcome becomes "You're All Set" once the agent run completes, and then
-  // there is nothing left to skip. Welcome starts the run; waiting for the
-  // session id it stores keeps this read from starting a second run.
+  // there is nothing left to skip. Welcome starts the run. This read waits
+  // until the stored session is one the hook adopts (a run id without the
+  // legacy onboarding code), so it never starts a second run of its own.
   const isAgentSetupWelcome =
     stepObj?.id === OnboardingStepId.WELCOME &&
     organization.features.includes('onboarding-agentic-setup');
   const {isSetupComplete: isAgentSetupComplete} = useOnboardingAgentSetupRun({
-    enabled: isAgentSetupWelcome && defined(onboardingContext.agenticProgressClientRunId),
+    enabled:
+      isAgentSetupWelcome &&
+      defined(onboardingContext.agenticProgressClientRunId) &&
+      !onboardingContext.agenticProgressOnboardingCode,
   });
   const showSkipButton = !(isAgentSetupWelcome && isAgentSetupComplete);
 
