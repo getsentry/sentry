@@ -633,8 +633,11 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
                 "sentry:enable_seer_coding", ENABLE_SEER_CODING_DEFAULT
             )
 
-            # The frontend override can still turn Code Mode off to compare with the classic tools.
-            enable_code_mode_tools = override_code_mode_enable or "only"
+            # The frontend override can still turn Code Mode off to compare with the classic tools,
+            # except on dashboard generation runs, which stay on read-only Code Mode.
+            enable_code_mode_tools = (
+                "only" if is_dashboard_generate_run else override_code_mode_enable or "only"
+            )
 
             client = SeerAgentClient(
                 organization,
@@ -643,6 +646,9 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
                 enable_coding=enable_coding,
                 enable_write_pull_request=has_create_pr,
                 enable_code_mode_tools=enable_code_mode_tools,
+                # Dashboard generation runs start read-only; follow-ups keep that, since Seer applies
+                # the latest request's options.
+                code_mode_read_only=is_dashboard_generate_run,
                 enable_investigation_tools=True,
                 enable_inbox_tools=True,
                 # Members are asked too: they can't install integrations, but the popup lets them
