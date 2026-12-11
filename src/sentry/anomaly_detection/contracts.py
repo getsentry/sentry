@@ -22,13 +22,19 @@ from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from typing import Any, Literal, NamedTuple, NewType, TypeGuard
 
-# The start of a one-minute bucket, UTC. Arithmetic keeps the type without checking
-# alignment, so add only whole minutes; check external values with `as_minute`.
 Minute = NewType("Minute", datetime)
-# The start of a one-hour bucket, UTC. Hours identify different data than minutes, so
-# the types don't mix: convert with `hour_of` and `first_minute`. Add only whole hours;
-# check external values with `as_hour`.
+"""The start of a one-minute bucket, UTC.
+
+Arithmetic keeps the type without checking alignment, so add only whole minutes; check
+external values with `as_minute`.
+"""
+
 Hour = NewType("Hour", datetime)
+"""The start of a one-hour bucket, UTC.
+
+Hours identify different data than minutes, so the types don't mix: convert with `hour_of`
+and `first_minute`. Add only whole hours; check external values with `as_hour`.
+"""
 
 
 def _is_utc(t: datetime) -> bool:
@@ -175,8 +181,38 @@ class Service(NamedTuple):
         return f"{self.project_id}/{self.env}"
 
 
-# Stable identity of a correlated anomaly; also the Workflow Engine detector group key.
 AnomalyKey = NewType("AnomalyKey", str)
+"""Stable identity of a correlated anomaly; also the Workflow Engine detector group key."""
+
+ShapeMultiplier = NewType("ShapeMultiplier", float)
+"""How high a series usually runs in an hour, relative to its median hour; unitless.
+
+1.0 is a typical hour and 1.5 one that usually runs 50% higher. Series without a stored
+shape use 1.0 for every hour.
+"""
+
+Level = NewType("Level", float)
+"""A series' usual value with the time-of-day pattern removed, in the series' units.
+
+A level times an hour's `ShapeMultiplier` is the expected value in that hour. Convert a
+single value with `level_of` and `expected_for`.
+"""
+
+Size = NewType("Size", float)
+"""How far a change moved from normal in either direction, as a multiple; at least 1.0.
+
+3x up and 3x down both have size 3.0. Make one from a ratio with `novelty.size_of`.
+"""
+
+
+def level_of(value: float, shape: ShapeMultiplier) -> Level:
+    """The level behind a value observed in an hour with the given shape."""
+    return Level(value / shape)
+
+
+def expected_for(level: Level, shape: ShapeMultiplier) -> float:
+    """The value a level is expected to have in an hour with the given shape."""
+    return level * shape
 
 
 class ExpectedValue(NamedTuple):
