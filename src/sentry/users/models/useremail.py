@@ -23,9 +23,7 @@ from sentry.db.models import FlexibleForeignKey, control_silo_model, sane_repr
 from sentry.db.models.manager.base import BaseManager
 from sentry.hybridcloud.models.outbox import ControlOutboxBase
 from sentry.hybridcloud.outbox.base import ControlOutboxProducingModel
-from sentry.hybridcloud.outbox.category import OutboxCategory
 from sentry.organizations.services.organization.model import RpcOrganization
-from sentry.types.cell import find_cells_for_user
 from sentry.users.services.user.model import RpcUser
 from sentry.utils.security import get_secure_token
 
@@ -80,15 +78,11 @@ class UserEmail(ControlOutboxProducingModel):
     __repr__ = sane_repr("user_id", "email")
 
     def outboxes_for_update(self, shard_identifier: int | None = None) -> list[ControlOutboxBase]:
-        cells = find_cells_for_user(self.user_id)
-        return [
-            outbox
-            for outbox in OutboxCategory.USER_UPDATE.as_control_outboxes(
-                cell_names=cells,
-                shard_identifier=self.user_id,
-                object_identifier=self.user_id,
-            )
-        ]
+        # lazy import: user.py imports this module
+        from sentry.users.models.user import User
+
+        involves_staff = User.read_staff_access(self.user_id)
+        return User.outboxes_for_user_update(self.user_id, involves_staff=involves_staff)
 
     def set_hash(self) -> None:
         self.date_hash_added = timezone.now()

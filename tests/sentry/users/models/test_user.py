@@ -1,3 +1,5 @@
+from collections.abc import Callable
+from typing import Any
 from unittest.mock import patch
 
 import pytest
@@ -5,6 +7,7 @@ from django.db import IntegrityError
 from django.db.models import Q
 
 import sentry.hybridcloud.rpc.caching as caching_module
+from sentry.auth.authenticators.totp import TotpInterface
 from sentry.backup.dependencies import (
     NormalizedModelName,
     dependencies,
@@ -172,6 +175,64 @@ class UserHybridCloudDeletionTest(TestCase):
                 key=f"user_service.get_user:{user.id}",
                 cell_name=_TEST_CELLS[0].name,
             )
+
+
+@control_silo_test(cells=_TEST_CELLS)
+class UserUpdateCellsTest(TestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.na_org = self.create_organization(cell=_TEST_CELLS[0])
+
+    def create_na_member(self, **kwargs: Any) -> User:
+        user = self.create_user(**kwargs)
+        self.create_member(user=user, organization=self.na_org)
+        return user
+
+    def cells_cleared_by(self, change: Callable[[], object]) -> set[str]:
+        # drain outboxes queued by setup, or their cells count as cleared by the change
+        with outbox_runner():
+            pass
+        with patch.object(caching_module, "cell_caching_service") as mock_caching_service:
+            with outbox_runner():
+                change()
+        calls = mock_caching_service.clear_key.call_args_list
+        return {call.kwargs["cell_name"] for call in calls}
+
+    def test_non_staff_changes_reach_member_cells_only(self) -> None:
+        user = self.create_na_member()
+
+        def log_out() -> None:
+            user.refresh_session_nonce()
+            user.save(update_fields=["session_nonce"])
+
+        assert self.cells_cleared_by(log_out) == {"na"}
+        assert self.cells_cleared_by(lambda: TotpInterface().enroll(user)) == {"na"}
+
+    def test_staff_changes_reach_every_cell(self) -> None:
+        staff = self.create_na_member(is_staff=True)
+        superuser = self.create_na_member(is_superuser=True)
+
+        def log_out(user: User) -> None:
+            user.refresh_session_nonce()
+            user.save(update_fields=["session_nonce"])
+
+        assert self.cells_cleared_by(lambda: log_out(staff)) == {"na", "eu"}
+        assert self.cells_cleared_by(lambda: log_out(superuser)) == {"na", "eu"}
+        assert self.cells_cleared_by(lambda: TotpInterface().enroll(staff)) == {"na", "eu"}
+        assert self.cells_cleared_by(
+            lambda: self.add_user_permission(superuser, "users.admin")
+        ) == {"na", "eu"}
+        assert self.cells_cleared_by(
+            lambda: self.create_useremail(staff, "staff-alias@example.com")
+        ) == {"na", "eu"}
+        assert self.cells_cleared_by(lambda: self.create_user_avatar(user=staff)) == {"na", "eu"}
+
+    def test_granting_staff_access_reaches_every_cell(self) -> None:
+        promoted = self.create_na_member()
+        superuser = self.create_na_member()
+
+        assert self.cells_cleared_by(lambda: promoted.update(is_staff=True)) == {"na", "eu"}
+        assert self.cells_cleared_by(lambda: superuser.update(is_superuser=True)) == {"na", "eu"}
 
 
 @control_silo_test
