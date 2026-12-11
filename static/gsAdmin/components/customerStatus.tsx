@@ -68,7 +68,10 @@ export function CustomerStatus({customer}: Props) {
       {typeof label !== 'object' && label}
       <br />
       <InfoText variant="inherit" title={getTooltip(customer)}>
-        <Text size="xs">{`${customer.planDetails?.name} Plan (${customer.planDetails?.id})`}</Text>
+        <Text size="xs">
+          {customer.planAdminTitle ??
+            `${customer.planDetails?.name} Plan (${customer.planDetails?.id})`}
+        </Text>
       </InfoText>
     </Fragment>
   );
