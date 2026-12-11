@@ -1,14 +1,13 @@
-import {Component} from 'react';
+import {useCallback, useEffect, useRef} from 'react';
 import type {
   DataZoomComponentOption,
   ECharts,
   ToolboxComponentOption,
   XAXisComponentOption,
 } from 'echarts';
-import type {Location} from 'history';
 import isEqual from 'lodash/isEqual';
 import moment, {type MomentInput} from 'moment-timezone';
-import {parseAsString, useQueryStates, type SetValues, type Values} from 'nuqs';
+import {parseAsString, useQueryStates, type Values} from 'nuqs';
 
 import {updateDateTime} from 'sentry/components/pageFilters/actions';
 import type {DateString} from 'sentry/types/core';
@@ -20,7 +19,6 @@ import type {
 } from 'sentry/types/echarts';
 import {getUtcDateString, getUtcToLocalDateObject} from 'sentry/utils/dates';
 import {useLocation} from 'sentry/utils/useLocation';
-import type {ReactRouter3Navigate} from 'sentry/utils/useNavigate';
 import {useNavigate} from 'sentry/utils/useNavigate';
 
 import {dataZoomInside} from './components/dataZoomInside';
@@ -40,6 +38,8 @@ const pageDateParsers = {
 type PageDate = Values<typeof pageDateParsers>;
 
 type Period = {end: DateString; period: string | null; start: DateString};
+
+type HistoryPeriod = Omit<Period, 'period'> & {period: string | null | undefined};
 
 type ZoomPropKeys =
   | 'period'
@@ -63,10 +63,6 @@ export interface ZoomRenderProps extends Pick<Props, ZoomPropKeys> {
 
 type Props = {
   children: (props: ZoomRenderProps) => React.ReactNode;
-  location: Location;
-  navigate: ReactRouter3Navigate;
-  pageDate: PageDate;
-  setPageDate: SetValues<typeof pageDateParsers>;
   disabled?: boolean;
   end?: DateString;
   onChartReady?: EChartChartReadyHandler;
@@ -83,80 +79,123 @@ type Props = {
   xAxisIndex?: number | number[];
 };
 
-/**
- * This is a very opinionated component that takes a render prop through `children`. It
- * will provide props to be passed to `BaseChart` to enable support of zooming without
- * eCharts' clunky zoom toolboxes.
- *
- * This also is very tightly coupled with the Global Selection Header. We can make it more
- * generic if need be in the future.
- *
- * @deprecated use useChartZoom instead
- */
-class ChartZoomInner extends Component<Props> {
-  constructor(props: Props) {
-    super(props);
+type ZoomHandlerOptions = Pick<
+  Props,
+  | 'disabled'
+  | 'end'
+  | 'onChartReady'
+  | 'onDataZoom'
+  | 'onFinished'
+  | 'onRestore'
+  | 'onZoom'
+  | 'period'
+  | 'saveOnZoom'
+  | 'start'
+  | 'usePageDate'
+>;
 
-    // Zoom history
-    this.history = [];
+function useZoomHandlers({
+  disabled,
+  end,
+  onChartReady,
+  onDataZoom,
+  onFinished,
+  onRestore,
+  onZoom,
+  period,
+  saveOnZoom,
+  start,
+  usePageDate,
+}: ZoomHandlerOptions) {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [pageDate, setPageDate] = useQueryStates(pageDateParsers, {history: 'push'});
 
-    // Initialize current period instance state for zoom history
-    this.saveCurrentPeriod(props);
-  }
+  const chartRef = useRef<ECharts | undefined>(undefined);
+  const chartDomRef = useRef<HTMLElement | undefined>(undefined);
+  const isCancellingZoomRef = useRef(false);
+  const bodyListenersRef = useRef<AbortController | null>(null);
+  // Zoom history
+  const historyRef = useRef<HistoryPeriod[]>([]);
+  // Current period, used for zoom history
+  const currentPeriodRef = useRef<HistoryPeriod>({
+    period,
+    start: getDate(start),
+    end: getDate(end),
+  });
 
-  componentDidUpdate() {
-    if (this.props.disabled) {
+  // Keep the current period in sync with props for use in zoom history
+  useEffect(() => {
+    if (disabled) {
+      return;
+    }
+    currentPeriodRef.current = {period, start: getDate(start), end: getDate(end)};
+  });
+
+  const handleKeyDown = useCallback((evt: KeyboardEvent) => {
+    if (!chartRef.current) {
       return;
     }
 
-    // When component updates, make sure we sync current period state
-    // for use in zoom history
-    this.saveCurrentPeriod(this.props);
-  }
+    // This handler only exists if mouse down was caught inside the chart.
+    // Therefore, no need to check any other state.
+    if (evt.key === 'Escape') {
+      evt.stopPropagation();
+      // Mark the component as currently cancelling a zoom selection. This allows
+      // us to prevent "restore" handlers from running
+      isCancellingZoomRef.current = true;
 
-  componentWillUnmount(): void {
-    document.body.removeEventListener('keydown', this.handleKeyDown);
-    document.body.removeEventListener('mouseup', this.handleMouseUp);
-    this.$chart?.removeEventListener('mousedown', this.handleMouseDown);
-  }
+      // "restore" removes the current chart zoom selection
+      chartRef.current.dispatchAction({type: 'restore'});
+    }
+  }, []);
 
-  chart?: ECharts;
-  $chart?: HTMLElement;
-  isCancellingZoom?: boolean;
-  history: Period[];
-  currentPeriod?: Period;
-  zooming: (() => void) | null = null;
+  const handleMouseDown = useCallback(() => {
+    // Register `mouseup` and `keydown` listeners on mouse down, and remove
+    // them on mouse up. This ensures that there is only one live listener at
+    // a time regardless of how many charts are rendered. NOTE: It's
+    // important to set `capture: true` in the `"keydown"` handler
+    // otherwise the Escape will close whatever modal or panel the
+    // chart is in. Those elements register their handlers _earlier_.
+    bodyListenersRef.current?.abort();
+    const controller = new AbortController();
+    bodyListenersRef.current = controller;
+    document.body.addEventListener('mouseup', () => controller.abort(), {
+      signal: controller.signal,
+    });
+    document.body.addEventListener('keydown', handleKeyDown, {
+      capture: true,
+      signal: controller.signal,
+    });
+  }, [handleKeyDown]);
 
-  /**
-   * Save current period state from period in props to be used
-   * in handling chart's zoom history state
-   */
-  saveCurrentPeriod = (props: any) => {
-    this.currentPeriod = {
-      period: props.period,
-      start: getDate(props.start),
-      end: getDate(props.end),
+  useEffect(() => {
+    return () => {
+      bodyListenersRef.current?.abort();
+      chartDomRef.current?.removeEventListener('mousedown', handleMouseDown);
     };
-  };
+  }, [handleMouseDown]);
 
   /**
    * Sets the new period due to a zoom related action
    *
-   * Saves the current period to an instance property so that we
-   * can control URL state when zoom history is being manipulated
-   * by the chart controls.
-   *
-   * Saves a callback function to be called after chart animation is completed
+   * Saves the current period so that we can control URL state when
+   * zoom history is being manipulated by the chart controls.
    */
-  setPeriod = ({period, start, end}: any, saveHistory = false) => {
-    const {location, navigate, onZoom, pageDate, setPageDate, usePageDate, saveOnZoom} =
-      this.props;
-    const startFormatted = getDate(start);
-    const endFormatted = getDate(end);
+  const setPeriod = (
+    {
+      period: newPeriod,
+      start: newStart,
+      end: newEnd,
+    }: {end: MomentInput; period: string | null | undefined; start: MomentInput},
+    saveHistory = false
+  ) => {
+    const startFormatted = getDate(newStart);
+    const endFormatted = getDate(newEnd);
 
     // Save period so that we can revert back to it when using echarts "back" navigation
     if (saveHistory) {
-      this.history.push(this.currentPeriod!);
+      historyRef.current.push(currentPeriodRef.current);
     }
 
     // Callback to let parent component know zoom has changed
@@ -165,13 +204,13 @@ class ChartZoomInner extends Component<Props> {
     //
     // Parent container can use this to change into a loading state before
     // URL parameters are changed
-    onZoom?.({period, start: startFormatted, end: endFormatted});
+    onZoom?.({period: newPeriod ?? null, start: startFormatted, end: endFormatted});
 
     if (usePageDate) {
       const newPageDate: PageDate = {
-        pageEnd: end ? getUtcDateString(end) : null,
-        pageStart: start ? getUtcDateString(start) : null,
-        pageStatsPeriod: period ?? null,
+        pageEnd: newEnd ? getUtcDateString(newEnd) : null,
+        pageStart: newStart ? getUtcDateString(newStart) : null,
+        pageStatsPeriod: newPeriod ?? null,
       };
 
       // nuqs pushes a history entry even when the values are unchanged.
@@ -181,7 +220,7 @@ class ChartZoomInner extends Component<Props> {
     } else {
       updateDateTime(
         {
-          period,
+          period: newPeriod,
           start: startFormatted
             ? getUtcToLocalDateObject(startFormatted)
             : startFormatted,
@@ -193,37 +232,23 @@ class ChartZoomInner extends Component<Props> {
       );
     }
 
-    this.saveCurrentPeriod({period, start, end});
+    currentPeriodRef.current = {
+      period: newPeriod,
+      start: startFormatted,
+      end: endFormatted,
+    };
   };
 
   /**
    * Enable zoom immediately instead of having to toggle to zoom
    */
-  handleChartReady = (chart: ECharts) => {
-    this.props.onChartReady?.(chart);
+  const handleChartReady = (chart: ECharts) => {
+    onChartReady?.(chart);
 
-    this.chart = chart;
-    this.$chart = chart.getDom();
+    chartRef.current = chart;
+    chartDomRef.current = chart.getDom();
 
-    this.$chart.addEventListener('mousedown', this.handleMouseDown);
-  };
-
-  handleKeyDown = (evt: any) => {
-    if (!this.chart) {
-      return;
-    }
-
-    // This handler only exists if mouse down was caught inside the chart.
-    // Therefore, no need to check any other state.
-    if (evt.key === 'Escape') {
-      evt.stopPropagation();
-      // Mark the component as currently cancelling a zoom selection. This allows
-      // us to prevent "restore" handlers from running
-      this.isCancellingZoom = true;
-
-      // "restore" removes the current chart zoom selection
-      this.chart.dispatchAction({type: 'restore'});
-    }
+    chartDomRef.current.addEventListener('mousedown', handleMouseDown);
   };
 
   /**
@@ -231,149 +256,136 @@ class ChartZoomInner extends Component<Props> {
    *
    * Updates URL state to reflect initial params
    */
-  handleZoomRestore = (evt: any, chart: any) => {
-    if (this.isCancellingZoom) {
+  const handleZoomRestore = (evt: any, chart: any) => {
+    if (isCancellingZoomRef.current) {
       // If this restore is caused by a zoom cancel, do not run handlers!
       // The regular handler restores to the earliest point in the zoom history
       // and we do not want that. We want to cancel the selection and do nothing
       // else. Reset `isCancellingZoom` here in case the dispatch was async
-      this.isCancellingZoom = false;
+      isCancellingZoomRef.current = false;
       return;
     }
 
-    if (!this.history.length) {
+    if (!historyRef.current.length) {
       return;
     }
 
-    this.setPeriod(this.history[0]!);
+    setPeriod(historyRef.current[0]!);
 
     // reset history
-    this.history = [];
+    historyRef.current = [];
 
-    this.props.onRestore?.(evt, chart);
+    onRestore?.(evt, chart);
   };
 
-  handleMouseDown = () => {
-    // Register `mouseup` and `keydown` listeners on mouse down
-    // This ensures that there is only one live listener at a time
-    // regardless of how many charts are rendered. NOTE: It's
-    // important to set `useCapture: true` in the `"keydown"` handler
-    // otherwise the Escape will close whatever modal or panel the
-    // chart is in. Those elements register their handlers _earlier_.
-    document.body.addEventListener('mouseup', this.handleMouseUp);
-    document.body.addEventListener('keydown', this.handleKeyDown, true);
-  };
-
-  handleMouseUp = () => {
-    document.body.removeEventListener('mouseup', this.handleMouseUp);
-    document.body.removeEventListener('keydown', this.handleKeyDown, true);
-  };
-
-  handleDataZoom = (evt: any, chart: any) => {
+  const handleDataZoom = (evt: any, chart: any) => {
     const model = chart.getModel();
     const {startValue, endValue} = model._payload.batch[0];
 
     // if `rangeStart` and `rangeEnd` are null, then we are going back
     if (startValue === null && endValue === null) {
-      const previousPeriod = this.history.pop();
+      const previousPeriod = historyRef.current.pop();
 
       if (!previousPeriod) {
         return;
       }
 
-      this.setPeriod(previousPeriod);
+      setPeriod(previousPeriod);
     } else {
-      const start = moment.utc(startValue);
-
-      // Add a day so we go until the end of the day (e.g. next day at midnight)
-      const end = moment.utc(endValue);
-
-      this.setPeriod({period: null, start, end}, true);
+      setPeriod(
+        {period: null, start: moment.utc(startValue), end: moment.utc(endValue)},
+        true
+      );
     }
 
-    this.props.onDataZoom?.(evt, chart);
+    onDataZoom?.(evt, chart);
   };
 
   /**
    * Chart event when *any* rendering+animation finishes
    */
-  handleChartFinished = (_props: any, chart: any) => {
+  const handleChartFinished = (_props: any, chart: any) => {
     activateZoomAreaSelect(chart);
 
-    if (typeof this.props.onFinished === 'function') {
-      this.props.onFinished(_props, chart);
+    if (typeof onFinished === 'function') {
+      onFinished(_props, chart);
     }
   };
 
-  render() {
-    const {
-      utc: _utc,
-      start: _start,
-      end: _end,
-      disabled,
-      children,
-      xAxisIndex,
-
-      onZoom: _onZoom,
-      onRestore: _onRestore,
-      onChartReady: _onChartReady,
-      onDataZoom: _onDataZoom,
-      onFinished: _onFinished,
-      pageDate: _pageDate,
-      setPageDate: _setPageDate,
-      ...props
-    } = this.props;
-
-    const utc = _utc ?? undefined;
-    const start = _start ? getUtcToLocalDateObject(_start) : undefined;
-    const end = _end ? getUtcToLocalDateObject(_end) : undefined;
-
-    if (disabled) {
-      return children({utc, start, end, ...CHART_ZOOM_MERGE_OPTIONS, ...props});
-    }
-    const renderProps = {
-      ...props,
-      ...CHART_ZOOM_MERGE_OPTIONS,
-      onChartReady: this.handleChartReady,
-      utc,
-      start,
-      end,
-      dataZoom: dataZoomInside({xAxisIndex}),
-      showTimeInTooltip: true,
-      toolBox: getToolBox(
-        {},
-        {
-          dataZoom: {
-            title: {zoom: '', back: ''},
-            iconStyle: {borderWidth: 0, color: 'transparent', opacity: 0},
-          },
-        }
-      ),
-      onDataZoom: this.handleDataZoom,
-      onFinished: this.handleChartFinished,
-      onRestore: this.handleZoomRestore,
-    };
-
-    return children(renderProps);
-  }
+  return {handleChartFinished, handleChartReady, handleDataZoom, handleZoomRestore};
 }
 
 /**
+ * This is a very opinionated component that takes a render prop through `children`. It
+ * will provide props to be passed to `BaseChart` to enable support of zooming without
+ * eCharts' clunky zoom toolboxes.
+ *
+ * This also is very tightly coupled with the Global Selection Header. We can make it more
+ * generic if need be in the future.
+ *
  * @deprecated use useChartZoom instead
  */
-export function ChartZoom(
-  props: Omit<Props, 'navigate' | 'location' | 'pageDate' | 'setPageDate'>
-) {
-  const navigate = useNavigate();
-  const location = useLocation();
-  const [pageDate, setPageDate] = useQueryStates(pageDateParsers, {history: 'push'});
-  return (
-    <ChartZoomInner
-      {...props}
-      navigate={navigate}
-      location={location}
-      pageDate={pageDate}
-      setPageDate={setPageDate}
-    />
-  );
+export function ChartZoom({
+  utc: _utc,
+  start: _start,
+  end: _end,
+  disabled,
+  children,
+  xAxisIndex,
+  onZoom,
+  onRestore,
+  onChartReady,
+  onDataZoom,
+  onFinished,
+  period,
+  saveOnZoom,
+  usePageDate,
+  ...props
+}: Props) {
+  const {handleChartFinished, handleChartReady, handleDataZoom, handleZoomRestore} =
+    useZoomHandlers({
+      disabled,
+      end: _end,
+      onChartReady,
+      onDataZoom,
+      onFinished,
+      onRestore,
+      onZoom,
+      period,
+      saveOnZoom,
+      start: _start,
+      usePageDate,
+    });
+
+  const utc = _utc ?? undefined;
+  const start = _start ? getUtcToLocalDateObject(_start) : undefined;
+  const end = _end ? getUtcToLocalDateObject(_end) : undefined;
+
+  if (disabled) {
+    return children({utc, start, end, period, ...CHART_ZOOM_MERGE_OPTIONS, ...props});
+  }
+
+  return children({
+    ...props,
+    period,
+    ...CHART_ZOOM_MERGE_OPTIONS,
+    onChartReady: handleChartReady,
+    utc,
+    start,
+    end,
+    dataZoom: dataZoomInside({xAxisIndex}),
+    showTimeInTooltip: true,
+    toolBox: getToolBox(
+      {},
+      {
+        dataZoom: {
+          title: {zoom: '', back: ''},
+          iconStyle: {borderWidth: 0, color: 'transparent', opacity: 0},
+        },
+      }
+    ),
+    onDataZoom: handleDataZoom,
+    onFinished: handleChartFinished,
+    onRestore: handleZoomRestore,
+  });
 }
