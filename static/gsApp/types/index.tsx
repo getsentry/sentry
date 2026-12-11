@@ -134,6 +134,66 @@ type AddOns = Partial<Record<AddOnCategory, AddOn>>;
 
 type RetentionSettings = {downsampled: number | null; standard: number | null};
 
+/**
+ * A billing platform package's line item. The platform counterpart of a plan
+ * category and its display name.
+ */
+export type PlanLineItem = {
+  plural: string;
+  uid: string;
+  /**
+   * The line item's units, in which its reserved volumes are entered
+   */
+  units: UnitInfo;
+};
+
+/**
+ * A billing platform UnitInfo
+ */
+export type UnitInfo = {
+  /**
+   * The BaseUnit name without its prefix, e.g. "byte"
+   */
+  baseUnit: string;
+  fullName: string;
+  /**
+   * Base units per unit, e.g. 1e9 bytes per GB
+   */
+  multiplier: number;
+  name: string;
+};
+
+/**
+ * A billing platform package's shared pool, the counterpart of a reserved
+ * budget type. It's reserved as a monthly budget in cents, and its line items
+ * take a reserved cost-per-event.
+ */
+export type SharedLineItemPool = {lineItemUids: string[]; plural: string; uid: string};
+
+/**
+ * A line item's values on a billing platform contract.
+ */
+export type ContractLineItem = {
+  /**
+   * Annual price in cents
+   */
+  customPrice: number | null;
+  /**
+   * Pay-as-you-go cost-per-event in 0.000001 cents
+   */
+  paygCpe: number | null;
+  /**
+   * Display units, or cents for pools; null for pool members
+   */
+  reserved: number | null;
+  /**
+   * Reserved cost-per-event in 0.000001 cents, for pool members
+   */
+  reservedCpe: number | null;
+  softCapType: 'ON_DEMAND' | 'TRUE_FORWARD' | null;
+  uid: string;
+};
+
 export type Plan = {
   addOnCategories: Partial<Record<AddOnCategory, AddOnCategoryInfo>>;
   allowOnDemand: boolean;
@@ -171,6 +231,14 @@ export type Plan = {
       {plural: string; singular: string; unitType?: 'microCents'}
     >
   >;
+  /**
+   * The package's line items, in display order. Only on billing platform plans.
+   */
+  lineItems?: PlanLineItem[];
+  /**
+   * The package's shared pools. Only on billing platform plans.
+   */
+  sharedLineItemPools?: SharedLineItemPool[];
 };
 
 type PendingChanges = {
@@ -360,6 +428,10 @@ export type Subscription = {
   /** Admin-only marker; unavailable until the backend supports it. */
   isTest?: boolean;
   isTrialStarted?: boolean;
+  /**
+   * The contract's line items. Only for billing platform orgs, with billing access.
+   */
+  lineItems?: ContractLineItem[];
   msaUpdatedForDataConsent?: boolean;
   onDemandBudgets?: SubscriptionOnDemandBudgets;
   onDemandInvoicedManual?: boolean | null;
