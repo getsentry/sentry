@@ -396,7 +396,7 @@ class OrganizationTraceItemAttributeContextEndpointTest(
 
         assert response.status_code == 400, response.data
         assert response.data["detail"] == (
-            "`message.parameter.0` is a reserved sentry attribute in logs."
+            "`message.parameter.0` is a reserved sentry attribute in logs, therefore its context cannot be changed."
         )
         assert not TraceItemAttributeContext.objects.exists()
 
@@ -414,7 +414,7 @@ class OrganizationTraceItemAttributeContextEndpointTest(
 
         assert response.status_code == 400, response.data
         assert response.data["detail"] == (
-            "`is_starred_transaction` is a reserved sentry attribute in spans."
+            "`is_starred_transaction` is a reserved sentry attribute in spans, therefore its context cannot be changed."
         )
         assert not TraceItemAttributeContext.objects.exists()
 
@@ -840,7 +840,10 @@ class OrganizationTraceItemAttributeContextEndpointTest(
         response = self.do_delete("span.op")
 
         assert response.status_code == 400, response.data
-        assert response.data["detail"] == "`span.op` is a reserved sentry attribute in spans."
+        assert (
+            response.data["detail"]
+            == "`span.op` is a reserved sentry attribute in spans, therefore its context cannot be changed."
+        )
 
     def test_delete_rejects_sentry_defined_column_without_convention(self) -> None:
         response = self.do_delete("span.duration", attributeType="number")
@@ -859,7 +862,7 @@ class OrganizationTraceItemAttributeContextEndpointTest(
 
         assert response.status_code == 400, response.data
         assert response.data["detail"] == (
-            "`message.parameter.0` is a reserved sentry attribute in logs."
+            "`message.parameter.0` is a reserved sentry attribute in logs, therefore its context cannot be changed."
         )
 
     def test_delete_keeps_context_when_any_dataset_reserves_the_attribute(self) -> None:
@@ -874,7 +877,7 @@ class OrganizationTraceItemAttributeContextEndpointTest(
 
         assert response.status_code == 400, response.data
         assert response.data["detail"] == (
-            "`is_starred_transaction` is a reserved sentry attribute in spans."
+            "`is_starred_transaction` is a reserved sentry attribute in spans, therefore its context cannot be changed."
         )
         assert TraceItemAttributeContext.objects.filter(
             attribute_key="is_starred_transaction"

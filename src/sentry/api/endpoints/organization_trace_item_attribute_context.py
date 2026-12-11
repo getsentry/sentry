@@ -167,7 +167,7 @@ def resolve_context_attribute(
     ):
         raise ParseError(
             f"`{resolved_attribute.public_alias}` is a reserved sentry attribute in "
-            f"{trace_item_type.value}."
+            f"{trace_item_type.value}, therefore its context cannot be changed."
         )
 
     return resolver, resolved_attribute
