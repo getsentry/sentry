@@ -48,8 +48,9 @@ import {useAutoOpenSeerExplorer} from 'sentry/views/seerExplorer/hooks/useAutoOp
 
 import {getIsOnlyPrebuilt} from './utils/getIsOnlyPrebuilt';
 import {DashboardTable} from './dashboardTable';
-import {ImportDashboardFromFileModal, modalCss} from './importDashboardFromFileModal';
 import {DASHBOARD_TABLE_NUM_ROWS, DEFAULT_SORT} from './settings';
+
+const loadImportDashboardFromFileModal = () => import('./importDashboardFromFileModal');
 
 function getSortOptions({isOnlyPrebuilt}: {isOnlyPrebuilt: boolean}) {
   const options = [];
@@ -359,7 +360,10 @@ export default function ManageDashboards() {
               <TopBar.Slot name="actions">
                 <Feature features="dashboards-import">
                   <Button
-                    onClick={() => {
+                    onClick={async () => {
+                      const {ImportDashboardFromFileModal, modalCss} =
+                        await loadImportDashboardFromFileModal();
+
                       openModal(
                         props => (
                           <ImportDashboardFromFileModal
