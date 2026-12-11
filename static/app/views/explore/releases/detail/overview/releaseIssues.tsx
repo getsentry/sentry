@@ -47,7 +47,6 @@ interface Props {
   releaseBounds: ReleaseBounds;
   version: string;
   queryFilterDescription?: string;
-  withChart?: boolean;
 }
 
 const parseAsIssuesType = parseAsStringEnum(Object.values(IssuesType)).withDefault(
@@ -167,12 +166,7 @@ function getIssuesUrl(
   };
 }
 
-export function ReleaseIssues({
-  releaseBounds,
-  version,
-  queryFilterDescription,
-  withChart = false,
-}: Props) {
+export function ReleaseIssues({releaseBounds, version, queryFilterDescription}: Props) {
   const location = useLocation();
   const organization = useOrganization();
 
@@ -374,7 +368,6 @@ export function ReleaseIssues({
           query={`release:"${escapeDoubleQuotes(version)}"`}
           canSelectGroups={false}
           queryFilterDescription={queryFilterDescription}
-          withChart={withChart}
           renderEmptyMessage={renderEmptyMessage}
           withPagination={false}
           onFetchSuccess={handleFetchSuccess}

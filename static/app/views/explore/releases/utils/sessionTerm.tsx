@@ -18,24 +18,11 @@ export enum SessionTerm {
 }
 
 export const sessionTerm = {
-  [SessionTerm.CRASHES]: t('Crashes'),
   [SessionTerm.CRASHED]: t('Crashed'),
   [SessionTerm.ABNORMAL]: t('Abnormal'),
-  [SessionTerm.CRASH_FREE_USERS]: t('Crash Free Users'),
-  [SessionTerm.CRASH_FREE_SESSIONS]: t('Crash Free Sessions'),
   [SessionTerm.HEALTHY]: t('Healthy'),
   [SessionTerm.ERRORED]: t('Errored'),
   [SessionTerm.UNHANDLED]: t('Unhandled'),
-  [SessionTerm.ADOPTION]: t('Adoption'),
-  [SessionTerm.ANR_RATE]: t('ANR Rate'),
-  [SessionTerm.FOREGROUND_ANR_RATE]: t('Foreground ANR Rate'),
-  otherCrashed: t('Other Crashed'),
-  otherAbnormal: t('Other Abnormal'),
-  otherErrored: t('Other Errored'),
-  otherHealthy: t('Other Healthy'),
-  otherCrashFreeUsers: t('Other Crash Free Users'),
-  otherCrashFreeSessions: t('Other Crash Free Sessions'),
-  otherReleases: t('Other Releases'),
 };
 
 // This should never be used directly (except in tests)

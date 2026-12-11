@@ -892,9 +892,6 @@ export const DATA_CATEGORY_INFO = {
   },
 } as const satisfies Record<DataCategoryExact, DataCategoryInfo>;
 
-// SmartSearchBar settings
-export const MAX_AUTOCOMPLETE_RECENT_SEARCHES = 3;
-
 export const DEFAULT_PER_PAGE = 50;
 
 // Webpack configures DEPLOY_PREVIEW_CONFIG for deploy preview builds.

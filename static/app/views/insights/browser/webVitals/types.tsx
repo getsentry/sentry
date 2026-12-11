@@ -9,7 +9,7 @@ export const WEB_VITAL_TO_FIELD = {
   inp: SpanFields.BROWSER_WEB_VITAL_INP_VALUE,
 } as const;
 
-export type Row = {
+type Row = {
   'count()': number;
   'p75(browser.web_vital.cls.value)': number;
   'p75(browser.web_vital.fcp.value)': number;
@@ -20,24 +20,6 @@ export type Row = {
   'project.id': number;
   transaction: string;
 };
-
-type TransactionSampleRow = {
-  id: string;
-  'profile.id': string;
-  project: string;
-  replayId: string;
-  timestamp: string;
-  trace: string;
-  transaction: string;
-  'user.display': string;
-  [SpanFields.BROWSER_WEB_VITAL_CLS_VALUE]?: number;
-  [SpanFields.BROWSER_WEB_VITAL_FCP_VALUE]?: number;
-  [SpanFields.BROWSER_WEB_VITAL_LCP_VALUE]?: number;
-  [SpanFields.BROWSER_WEB_VITAL_TTFB_VALUE]?: number;
-  'transaction.duration'?: number;
-};
-
-export type TransactionSampleRowWithScore = TransactionSampleRow & Score;
 
 export type Score = {
   clsScore: number;
