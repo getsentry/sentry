@@ -122,7 +122,7 @@ class SlackCommandsSeerChatModelTest(SlackCommandsTest):
 
         data = self.send_slack_message("set model gpt-9")
 
-        assert SEER_MODEL_INVALID_MESSAGE.format(text="gpt-9") in get_response_text(data)
+        assert SEER_MODEL_INVALID_MESSAGE in get_response_text(data)
         assert get_last_chat_model_selection(self.organization.id, self.user.id) is None
         assert_slo_metric(mock_record, EventLifecycleOutcome.HALTED)
 
@@ -133,7 +133,7 @@ class SlackCommandsSeerChatModelTest(SlackCommandsTest):
         with override_options(OPUS_6_REPLACES_OPUS_5_5):
             data = self.send_slack_message("set model opus-6 low")
 
-        assert SEER_MODEL_INVALID_MESSAGE.format(text="opus-6 low") in get_response_text(data)
+        assert SEER_MODEL_INVALID_MESSAGE in get_response_text(data)
         assert get_last_chat_model_selection(self.organization.id, self.user.id) is None
         assert_slo_metric(mock_record, EventLifecycleOutcome.HALTED)
 
@@ -143,9 +143,7 @@ class SlackCommandsSeerChatModelTest(SlackCommandsTest):
 
         data = self.send_slack_message("set model opus-5.5 high please")
 
-        assert SEER_MODEL_INVALID_MESSAGE.format(text="opus-5.5 high please") in (
-            get_response_text(data)
-        )
+        assert SEER_MODEL_INVALID_MESSAGE in (get_response_text(data))
         assert_slo_metric(mock_record, EventLifecycleOutcome.HALTED)
 
     @with_feature("organizations:token-billed-seer-enabled")
@@ -154,9 +152,7 @@ class SlackCommandsSeerChatModelTest(SlackCommandsTest):
 
         data = self.send_slack_message("set model opus-5.5")
 
-        assert SEER_MODEL_UNAVAILABLE_MESSAGE.format(slug=self.organization.slug) in (
-            get_response_text(data)
-        )
+        assert SEER_MODEL_UNAVAILABLE_MESSAGE in (get_response_text(data))
         assert get_last_chat_model_selection(self.organization.id, self.user.id) is None
         assert_slo_metric(mock_record, EventLifecycleOutcome.HALTED)
 
@@ -167,9 +163,7 @@ class SlackCommandsSeerChatModelTest(SlackCommandsTest):
         with override_options({"seer.chat.models": [], "seer.chat.default-selection": None}):
             data = self.send_slack_message("set model")
 
-        assert SEER_MODEL_UNAVAILABLE_MESSAGE.format(slug=self.organization.slug) in (
-            get_response_text(data)
-        )
+        assert SEER_MODEL_UNAVAILABLE_MESSAGE in (get_response_text(data))
         assert_slo_metric(mock_record, EventLifecycleOutcome.HALTED)
 
     @with_feature(PICK_MODEL_FEATURES)

@@ -64,11 +64,9 @@ UNSET_DEFAULT_ORG_SUCCESS_MESSAGE = "All set — your default organization has b
 SEER_MODEL_NO_ORG_MESSAGE = (
     "You aren't in a Sentry organization that can use Seer in this Slack workspace."
 )
-SEER_MODEL_UNAVAILABLE_PREFIX = "Seer in Slack can't change models for"
-SEER_MODEL_UNAVAILABLE_MESSAGE = SEER_MODEL_UNAVAILABLE_PREFIX + " `{slug}`."
-SEER_MODEL_INVALID_PREFIX = "Seer can't run"
+SEER_MODEL_UNAVAILABLE_MESSAGE = "Seer in Slack can't change models for this organization."
 SEER_MODEL_INVALID_MESSAGE = (
-    SEER_MODEL_INVALID_PREFIX + " `{text}`. Type `/sentry set model` to see the models you can use."
+    "Seer can't run that model. Type `/sentry set model` to see the models you can use."
 )
 SEER_MODEL_CURRENT_MESSAGE = "New Seer threads in `{slug}` run on {current}, {source}."
 SEER_MODEL_USAGE_MESSAGE = (
@@ -290,9 +288,7 @@ class SlackCommandsEndpoint(SlackDMEndpoint):
             )
             return self.reply(slack_request, SEER_MODEL_NO_ORG_MESSAGE)
         if not can_pick_chat_model(organization, identity_user):
-            return self.reply(
-                slack_request, SEER_MODEL_UNAVAILABLE_MESSAGE.format(slug=organization.slug)
-            )
+            return self.reply(slack_request, SEER_MODEL_UNAVAILABLE_MESSAGE)
 
         if not args:
             return self.reply(slack_request, _describe_seer_models(organization, identity_user.id))
@@ -309,7 +305,7 @@ class SlackCommandsEndpoint(SlackDMEndpoint):
 
         selection = _parse_selection(args)
         if selection is None:
-            return self.reply(slack_request, SEER_MODEL_INVALID_MESSAGE.format(text=" ".join(args)))
+            return self.reply(slack_request, SEER_MODEL_INVALID_MESSAGE)
         set_last_chat_model_selection(organization.id, identity_user.id, selection)
         return self.reply(
             slack_request,
