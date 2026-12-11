@@ -43,7 +43,12 @@ export type EntityHeaderTextBehavior = {
   tooltip?: React.ReactNode;
 } & (
   | {type: 'text'; variant?: EntityHeaderTextVariant}
-  | ({type: 'link'; 'aria-label'?: string; onClick?: () => void} & LinkDestination)
+  | ({
+      type: 'link';
+      'aria-label'?: string;
+      /** Receives the click event, as `Link` passes it on. */
+      onClick?: (event: React.MouseEvent<HTMLAnchorElement>) => void;
+    } & LinkDestination)
 );
 
 /**
@@ -62,7 +67,7 @@ interface EntityHeaderDestinationLinkProps {
   destination: LinkDestination;
   'aria-label'?: string;
   className?: string;
-  onClick?: () => void;
+  onClick?: (event: React.MouseEvent<HTMLAnchorElement>) => void;
 }
 
 /**

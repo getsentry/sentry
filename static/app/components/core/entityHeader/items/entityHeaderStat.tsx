@@ -43,7 +43,11 @@ type EntityHeaderStatTextBehavior = {type: 'text'};
 
 type EntityHeaderStatLinkBehavior = {
   type: 'link';
-  onClick?: () => void;
+  /**
+   * Receives the click event, so an in-page link can call `preventDefault`
+   * and handle the click itself.
+   */
+  onClick?: (event: React.MouseEvent<HTMLAnchorElement>) => void;
 } & LinkDestination;
 
 /**
