@@ -3227,6 +3227,43 @@ class OrganizationEventsSpansEndpointTest(OrganizationEventsEndpointTestBase):
         assert data[0]["cache_miss_rate()"] == 0.25
         assert meta["dataset"] == "spans"
 
+    def test_gen_ai_cache_hit_rate(self) -> None:
+        self.store_spans(
+            [
+                self.create_span(
+                    measurements={
+                        "gen_ai.usage.input_tokens": {"value": 1000},
+                        "gen_ai.usage.cache_read.input_tokens": {"value": 900},
+                    },
+                    start_ts=self.ten_mins_ago,
+                ),
+                self.create_span(
+                    measurements={"gen_ai.usage.input_tokens": {"value": 1000}},
+                    start_ts=self.ten_mins_ago,
+                ),
+            ],
+        )
+
+        response = self.do_request(
+            {
+                "field": [
+                    "gen_ai_cache_hit_rate()",
+                    "division(gen_ai.usage.cache_read.input_tokens,gen_ai.usage.input_tokens)",
+                ],
+                "project": self.project.id,
+                "dataset": "spans",
+            }
+        )
+
+        assert response.status_code == 200, response.content
+        assert response.data["data"] == [
+            {
+                "gen_ai_cache_hit_rate()": 0.45,
+                "division(gen_ai.usage.cache_read.input_tokens,gen_ai.usage.input_tokens)": 0.45,
+            }
+        ]
+        assert response.data["meta"]["fields"]["gen_ai_cache_hit_rate()"] == "percentage"
+
     def test_cache_hit(self) -> None:
         self.store_spans(
             [
