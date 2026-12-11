@@ -18,6 +18,7 @@ Terms:
 """
 
 import math
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from typing import Any, Literal, NamedTuple, NewType, TypeGuard
@@ -303,6 +304,18 @@ class Episode:
 # kept as supporting evidence; "expire" ends an episode without observing recovery.
 EpisodeActionKind = Literal["open", "routine", "escalate", "close", "expire"]
 EpisodeAction = tuple[EpisodeActionKind, Episode]
+
+
+@dataclass(frozen=True)
+class Promotion:
+    """Admission's decision to report a routine episode, which comes with its "open" action.
+
+    The episode itself keeps the values its detector reported.
+    """
+
+    at: Minute  # When admission promoted the episode, i.e. when it was detected as unusual.
+    ratio: float  # The ratio it opens with: its escalation's, or the ratio it opened with.
+    unusual_since: Minute | None = None  # The escalation that made it unusual, if any.
 
 
 class Urgency(StrEnum):

@@ -23,6 +23,7 @@ from sentry.anomaly_detection.contracts import (
     EpisodeKey,
     Metric,
     Minute,
+    Promotion,
     SeriesKey,
     SeriesRow,
     Service,
@@ -186,13 +187,16 @@ class Admission:
         self.state = state
         self.enabled = enabled
 
-    def judge(self, minute: Minute, proposed: Sequence[EpisodeAction]) -> list[EpisodeAction]:
+    def judge(
+        self, minute: Minute, proposed: Sequence[EpisodeAction]
+    ) -> tuple[list[EpisodeAction], dict[EpisodeKey, Promotion]]:
         """Demote opens that aren't unusual to routine, promote routine episodes whose
         escalation is unusual, and drop other updates to routine episodes."""
         if not self.enabled:
-            return list(proposed)
+            return list(proposed), {}
         state = self.state
         actions: list[EpisodeAction] = []
+        promotions: dict[EpisodeKey, Promotion] = {}
         for action_kind, episode in proposed:
             key = episode_key(episode)
             if action_kind == "open":
@@ -210,10 +214,13 @@ class Admission:
                     if verdict.unusual:
                         episode.open_ratio = escalated_ratio
                         episode.unusual_since = escalated_at
-                        actions.append(self._promote(episode, minute))
+                        promotions[key] = self._promote(
+                            episode, minute, escalated_ratio, unusual_since=escalated_at
+                        )
+                        actions.append(("open", episode))
                 continue
             actions.append((action_kind, episode))
-        return actions
+        return actions, promotions
 
     def note_harm(self, episodes: Iterable[Episode]) -> None:
         for episode in episodes:
@@ -226,10 +233,16 @@ class Admission:
         new_episodes: Sequence[Episode],
         new_failures: Sequence[Episode],
         known_issues: Sequence[Episode],
-    ) -> list[EpisodeAction]:
+    ) -> tuple[list[EpisodeAction], dict[EpisodeKey, Promotion]]:
         if not self.state.routine:
-            return []
+            return [], {}
         actions: list[EpisodeAction] = []
+        promotions: dict[EpisodeKey, Promotion] = {}
+
+        def promote(episode: Episode) -> None:
+            promotions[episode_key(episode)] = self._promote(episode, minute, episode.open_ratio)
+            actions.append(("open", episode))
+
         new_harm = [episode for episode in (*new_episodes, *new_failures) if _is_harm(episode)]
         vouches: dict[Service, list[Episode]] = defaultdict(list)
         for episode in known_issues:
@@ -240,7 +253,7 @@ class Admission:
             if _has_nearby_harm(episode, minute, new_harm) or self._lasted_unusually(
                 episode, minute
             ):
-                actions.append(self._promote(episode, minute))
+                promote(episode)
                 continue
             if (
                 episode.key.signal in _VOUCHABLE_SIGNALS
@@ -250,8 +263,8 @@ class Admission:
                     for issue in vouches.get(service_of(episode.key), ())
                 )
             ):
-                actions.append(self._promote(episode, minute))
-        return actions
+                promote(episode)
+        return actions, promotions
 
     def prune(self, context_start: Minute) -> None:
         harm = self.state.harm
@@ -283,10 +296,17 @@ class Admission:
         for service in [service for service in state.harm if service.project_id not in keep]:
             del state.harm[service]
 
-    def _promote(self, episode: Episode, minute: Minute) -> EpisodeAction:
+    def _promote(
+        self,
+        episode: Episode,
+        minute: Minute,
+        ratio: float,
+        *,
+        unusual_since: Minute | None = None,
+    ) -> Promotion:
         self.forget([episode_key(episode)])
         episode.detected_at = minute
-        return "open", episode
+        return Promotion(minute, ratio, unusual_since)
 
     def _lasted_unusually(self, episode: Episode, minute: Minute) -> bool:
         key = episode_key(episode)
@@ -473,9 +493,8 @@ class OrgEvaluator:
     def expire(self, at: Minute, episodes: Sequence[Episode]) -> list[AnomalyDecision]:
         """Publish the effect of episodes that ended without observing recovery."""
         expirations: list[EpisodeAction] = [("expire", episode) for episode in episodes]
-        return self.decision_log.record(
-            self.correlator.step(at, self.admission.judge(at, expirations))
-        )
+        actions, promotions = self.admission.judge(at, expirations)
+        return self.decision_log.record(self.correlator.step(at, actions, promotions))
 
     def forget_series(self, keys: Iterable[SeriesKey]) -> None:
         """Forget measurements and detector state of series, keeping novelty and correlation
@@ -572,7 +591,7 @@ class OrgEvaluator:
         proposed = self._evaluate_measurements(minute, rows)
         opened = [episode for kind, episode in proposed if kind == "open"]
         self.admission.note_harm(opened)
-        actions = self.admission.judge(minute, proposed)
+        actions, promotions = self.admission.judge(minute, proposed)
 
         # Issues are known only once their evidence is available, never at first seen.
         available_issue_count = bisect_right(state.pending_issues, minute, key=_available_at)
@@ -593,9 +612,11 @@ class OrgEvaluator:
                 continue
             actions.append(("open", episode))
             insort(state.point_closes, (closes_at, episode), key=lambda item: item[0])
-        actions.extend(
-            self.admission.promote(minute, opened, standalone_failures, state.known_issues)
+        promoted, promoted_by_key = self.admission.promote(
+            minute, opened, standalone_failures, state.known_issues
         )
+        actions.extend(promoted)
+        promotions |= promoted_by_key
         # Record opens only after judging them, so every judgment this minute sees the same
         # prior, even for peers whose opens are backdated. Promotions aren't recorded again.
         for episode in opened:
@@ -609,7 +630,7 @@ class OrgEvaluator:
             actions.append(("close", episode))
         del state.point_closes[:due_close_count]
 
-        return self.decision_log.record(self.correlator.step(minute, actions))
+        return self.decision_log.record(self.correlator.step(minute, actions, promotions))
 
     def _evaluate_measurements(
         self, minute: Minute, rows: Sequence[SeriesRow[Minute]]
