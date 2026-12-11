@@ -4,6 +4,7 @@ import {useIsFetching, useQuery, useQueryClient} from '@tanstack/react-query';
 
 import {Button} from '@sentry/scraps/button';
 import {Container, Grid, Stack} from '@sentry/scraps/layout';
+import type {LinkProps} from '@sentry/scraps/link';
 import {Separator} from '@sentry/scraps/separator';
 import {Heading, Text} from '@sentry/scraps/text';
 
@@ -200,11 +201,11 @@ const NOTEBOOK_MAX_WIDTH = '768px';
  */
 export function InvestigationPageContent({
   investigation,
-  variant = 'page',
+  titleTo,
 }: {
   investigation: InvestigationDetail;
-  /** In the Inbox preview, the title links to the investigation's own page. */
-  variant?: 'page' | 'preview';
+  /** Links the title, e.g. to the investigation's own page from the Inbox preview. */
+  titleTo?: LinkProps['to'];
 }) {
   const organization = useOrganization();
   const queryClient = useQueryClient();
@@ -406,7 +407,7 @@ export function InvestigationPageContent({
               }
             : null
         }
-        titleType={variant === 'preview' ? 'link' : 'text'}
+        titleTo={titleTo}
       />
       <Layout.Body padding={{xl: '0 lg lg', '3xl': '0 xl lg'}}>
         <Layout.Main width="full">

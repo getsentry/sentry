@@ -5,6 +5,7 @@ import {UserAvatar} from '@sentry/scraps/avatar';
 import {Tag} from '@sentry/scraps/badge';
 import {formatElapsedDuration} from '@sentry/scraps/duration';
 import {EntityHeader} from '@sentry/scraps/entityHeader';
+import type {LinkProps} from '@sentry/scraps/link';
 import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
@@ -22,7 +23,6 @@ import type {
 import {
   formatSourceType,
   getInvestigationDisplayTitle,
-  getInvestigationPath,
 } from 'sentry/views/investigations/utils';
 
 import {ACTIVITY_ELEMENT_ID} from './outline';
@@ -41,7 +41,8 @@ interface InvestigationEntityHeaderProps {
   comments: {count: number; hasMore: boolean; onClick: () => void} | null;
   investigation: InvestigationDetail;
   run: InvestigationRun | null;
-  titleType: 'text' | 'link';
+  /** Where the title links to; without it, the title is text. */
+  titleTo?: LinkProps['to'];
 }
 
 type Participant = NonNullable<WorkflowReport['participants']>[number];
@@ -55,7 +56,7 @@ export function InvestigationEntityHeader({
   comments,
   investigation,
   run,
-  titleType,
+  titleTo,
 }: InvestigationEntityHeaderProps) {
   const organization = useOrganization();
   const workflow = investigation.workflowReport;
@@ -78,15 +79,7 @@ export function InvestigationEntityHeader({
   return (
     <EntityHeader
       maxWidth="xl"
-      title={
-        titleType === 'link'
-          ? {
-              ...title,
-              type: 'link',
-              to: getInvestigationPath(organization.slug, investigation.id),
-            }
-          : {...title, type: 'text'}
-      }
+      title={titleTo ? {...title, type: 'link', to: titleTo} : {...title, type: 'text'}}
       people={{
         label: t('Viewed by'),
         users: viewers.users,
