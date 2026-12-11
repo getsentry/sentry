@@ -5,6 +5,7 @@ import contextlib
 import datetime
 import logging
 import threading
+import time
 from collections.abc import Generator, Iterable, Mapping
 from typing import Any, Self
 
@@ -451,13 +452,20 @@ class OutboxBase(Model):
         pass
 
     def drain_shard(
-        self, flush_all: bool = False, _test_processing_barrier: threading.Barrier | None = None
+        self,
+        flush_all: bool = False,
+        _test_processing_barrier: threading.Barrier | None = None,
+        *,
+        stop_starting_at: float | None = None,
     ) -> None:
+        # stop_starting_at is a time.monotonic() value. Once it passes, no new message is started,
+        # though at least one always is so the shard makes progress.
         in_test_assert_no_transaction(
             "drain_shard should only be called outside of any active transaction!"
         )
 
         try:
+            stopped_early = False
             # When we are flushing in a local context, we don't care about outboxes created concurrently --
             # at best our logic depends on previously created outboxes.
             latest_shard_row: OutboxBase | None = None
@@ -497,6 +505,10 @@ class OutboxBase(Model):
                         # coalescing remaining, we're done. No need to check for more.
                         if not processed or at_last_shard_row:
                             break
+
+                    if stop_starting_at is not None and time.monotonic() >= stop_starting_at:
+                        stopped_early = True
+                        break
                 except (DatabaseError, InterfaceError) as e:
                     if not retry_on_disconnect or not can_reconnect(e):
                         raise
@@ -511,6 +523,17 @@ class OutboxBase(Model):
                     # so we reacquire the shard lock.
                     retry_on_disconnect = False
                     connection.close()
+
+            if stopped_early:
+                # Claiming the shard backed off its schedule, as if this drain failed. Undo that so
+                # the rows we didn't reach are picked up on the next run.
+                now = timezone.now()
+                self.selected_messages_in_shard().update(scheduled_for=now, scheduled_from=now)
+                metrics.incr(
+                    "outbox.drain_shard.stopped_early",
+                    tags=self._silo_and_type_tags(),
+                    sample_rate=1.0,
+                )
         except (DatabaseError, InterfaceError) as e:
             raise OutboxDatabaseError(
                 f"Failed to process Outbox, {OutboxCategory(self.category).name} due to database error",
