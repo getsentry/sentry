@@ -6,9 +6,11 @@ from collections.abc import Sequence
 from typing import TYPE_CHECKING, TypedDict
 
 import meteorjson as orjson
-from packaging.version import Version
+from django.conf import settings
+from packaging.version import InvalidVersion, Version
 
 import sentry
+from sentry.utils import metrics
 
 if TYPE_CHECKING:
     from sentry.models.project import Project
@@ -106,13 +108,30 @@ def match_selected_version_to_browser_sdk_version(selected_version: str) -> Vers
 
 
 def get_browser_sdk_version(project_key: "ProjectKey") -> Version | None:
-    """Returns the SDK version to serve, or None if the registry has no release for it"""
+    """Returns the SDK version to serve, or None if there is none to serve"""
     selected_version = get_selected_browser_sdk_version(project_key)
 
     try:
-        return match_selected_version_to_browser_sdk_version(selected_version)
+        version = match_selected_version_to_browser_sdk_version(selected_version)
     except Exception:
         logger.exception("error occurred while trying to read js sdk information from the registry")
+        version = None
+
+    if version is None:
+        version = get_configured_sdk_version()
+        metrics.incr(
+            "js-sdk-loader.registry-miss",
+            tags={"fallback": "setting" if version else "none"},
+            skip_internal=False,
+        )
+    return version
+
+
+def get_configured_sdk_version() -> Version | None:
+    """Returns the version that `JS_SDK_LOADER_SDK_VERSION` pins, if it's set and valid"""
+    try:
+        return Version(settings.JS_SDK_LOADER_SDK_VERSION)
+    except InvalidVersion:
         return None
 
 

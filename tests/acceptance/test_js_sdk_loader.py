@@ -1,7 +1,3 @@
-from collections.abc import Generator
-from unittest import mock
-
-import pytest
 from django.test import override_settings
 from django.urls import reverse
 
@@ -13,15 +9,8 @@ SDK_URL = "data:text/javascript,window.Sentry.init=function(){window.__sdk_initi
 
 
 @no_silo_test
-@override_settings(JS_SDK_LOADER_DEFAULT_SDK_URL=SDK_URL)
+@override_settings(JS_SDK_LOADER_SDK_VERSION="11.0.0", JS_SDK_LOADER_DEFAULT_SDK_URL=SDK_URL)
 class JavaScriptSdkLoaderTest(AcceptanceTestCase):
-    @pytest.fixture(autouse=True)
-    def _sdk_registry(self) -> Generator[None]:
-        with mock.patch(
-            "sentry.loader.browsersdkversion.load_version_from_file", return_value=["11.0.0"]
-        ):
-            yield
-
     def setUp(self) -> None:
         super().setUp()
         self.key = self.create_project_key(project=self.create_project())

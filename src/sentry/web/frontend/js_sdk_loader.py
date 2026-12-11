@@ -372,8 +372,6 @@ class JavaScriptSdkLoader(View):
             key.project = Project.objects.get_from_cache(id=key.project_id)
 
         sdk_version = get_browser_sdk_version(key) if key else None
-        if key and not sdk_version:
-            metrics.incr("js-sdk-loader.no-sdk-version", skip_internal=False)
         loader_config = self._get_loader_config(key, sdk_version)
         context, sdk_url = self._get_context(key, sdk_version, loader_config)
 
