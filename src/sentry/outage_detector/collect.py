@@ -50,7 +50,6 @@ HTTP_CLIENT_OP = "http.client"
 # Metrics can't carry an SDK name, so log a few of the spans we can't explain.
 UNLISTED_SDK_LOG_RATE = 0.001
 NO_RESP_LOG_RATE = 0.01
-MAX_SAMPLE_LOGS_PER_MINUTE = 10
 MAX_LOGGED_VALUE_LENGTH = 64
 UNLISTED_SDK_REASONS = (SkipReason.UNLISTED_SDK_NO_PLATFORM, SkipReason.NO_SDK_OR_PLATFORM)
 
@@ -256,30 +255,6 @@ class CountFlusher:
             return True
 
 
-@dataclass
-class LogSampler:
-    """Picks spans to log at a fixed rate, up to a cap per minute in this process."""
-
-    rate: float
-    minute: int = 0
-    logged: int = 0
-
-    def pick(self, now: float) -> bool:
-        if random.random() >= self.rate:
-            return False
-        minute = int(now // 60)
-        if minute != self.minute:
-            self.minute, self.logged = minute, 0
-        if self.logged >= MAX_SAMPLE_LOGS_PER_MINUTE:
-            return False
-        self.logged += 1
-        return True
-
-
-unlisted_sdk_log = LogSampler(UNLISTED_SDK_LOG_RATE)
-no_resp_log = LogSampler(NO_RESP_LOG_RATE)
-
-
 def _short(value: str | None) -> str | None:
     return value if value is None else value[:MAX_LOGGED_VALUE_LENGTH]
 
@@ -356,7 +331,7 @@ def count_span(
     )
     if isinstance(call, SkipReason):
         counts.skipped[call] += 1
-        if call in UNLISTED_SDK_REASONS and unlisted_sdk_log.pick(now):
+        if call in UNLISTED_SDK_REASONS and random.random() < UNLISTED_SDK_LOG_RATE:
             logger.info(
                 "outage_detector.collect.sample.unlisted_sdk",
                 extra={
@@ -383,7 +358,7 @@ def count_span(
         call.weight,
     )
     counts.volume[volume_key(config.window_seconds, class_name, bucket)] += 1
-    if call.outcome is Outcome.NO_RESPONSE and no_resp_log.pick(now):
+    if call.outcome is Outcome.NO_RESPONSE and random.random() < NO_RESP_LOG_RATE:
         # Never log the URL or the span name. They can hold customer data.
         logger.info(
             "outage_detector.collect.sample.no_resp",

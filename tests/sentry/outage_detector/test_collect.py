@@ -2,7 +2,7 @@ import random
 import threading
 import time
 from collections import Counter
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from datetime import datetime
 from unittest import mock
@@ -19,13 +19,11 @@ from sentry.outage_detector.classify import SkipReason
 from sentry.outage_detector.collect import (
     MAX_PENDING_AGES,
     MAX_PENDING_KEYS,
-    MAX_SAMPLE_LOGS_PER_MINUTE,
     NO_RESP_LOG_RATE,
     UNLISTED_SDK_LOG_RATE,
     BatchCounts,
     CollectConfig,
     CountFlusher,
-    LogSampler,
     collect_config,
     count_span,
     count_spans,
@@ -231,15 +229,6 @@ UNLISTED_SDK_SPAN = _span({"sentry.sdk.name": "sentry.native.unreal"})
 NO_RESP_SPAN = _span({"http.response.status_code": None})
 
 
-@pytest.fixture
-def fresh_samplers() -> Iterator[None]:
-    with (
-        mock.patch.object(collect, "unlisted_sdk_log", LogSampler(UNLISTED_SDK_LOG_RATE)),
-        mock.patch.object(collect, "no_resp_log", LogSampler(NO_RESP_LOG_RATE)),
-    ):
-        yield
-
-
 def _sample_logs(
     caplog: pytest.LogCaptureFixture,
     *spans: dict[str, object],
@@ -274,7 +263,6 @@ def _sample_logs(
 )
 def test_count_span_logs_a_sample_of_unlisted_sdks(
     caplog: pytest.LogCaptureFixture,
-    fresh_samplers: None,
     attributes: dict[str, object],
     expected: dict[str, object],
 ) -> None:
@@ -303,7 +291,6 @@ def test_count_span_logs_a_sample_of_unlisted_sdks(
 )
 def test_count_span_logs_a_sample_of_no_resp_calls(
     caplog: pytest.LogCaptureFixture,
-    fresh_samplers: None,
     attributes: dict[str, object],
     expected: dict[str, object],
 ) -> None:
@@ -326,24 +313,12 @@ def test_count_span_logs_a_sample_of_no_resp_calls(
     assert {name: log[name] for name in expected} == expected
 
 
-def test_count_span_logs_nothing_when_not_sampled(
-    caplog: pytest.LogCaptureFixture, fresh_samplers: None
-) -> None:
+def test_count_span_logs_nothing_when_not_sampled(caplog: pytest.LogCaptureFixture) -> None:
     assert _sample_logs(caplog, UNLISTED_SDK_SPAN, random_value=UNLISTED_SDK_LOG_RATE) == []
     assert _sample_logs(caplog, NO_RESP_SPAN, random_value=NO_RESP_LOG_RATE) == []
     # Other spans never log, whatever the draw.
     other = [_span(), _span({"url.full": "https://example.com/"}), _span({"url.full": None})]
     assert _sample_logs(caplog, *other) == []
-
-
-@pytest.mark.parametrize("span", [UNLISTED_SDK_SPAN, NO_RESP_SPAN])
-def test_sample_logs_stop_at_the_cap_each_minute(
-    caplog: pytest.LogCaptureFixture, fresh_samplers: None, span: dict[str, object]
-) -> None:
-    spans = [span] * (MAX_SAMPLE_LOGS_PER_MINUTE + 5)
-    assert len(_sample_logs(caplog, *spans)) == MAX_SAMPLE_LOGS_PER_MINUTE
-    assert _sample_logs(caplog, span) == []
-    assert len(_sample_logs(caplog, *spans, now=NOW + 60)) == MAX_SAMPLE_LOGS_PER_MINUTE
 
 
 @pytest.mark.parametrize(
@@ -360,7 +335,7 @@ def test_sample_logs_stop_at_the_cap_each_minute(
     ],
 )
 def test_sample_logs_leave_out_the_url_and_span_name(
-    caplog: pytest.LogCaptureFixture, fresh_samplers: None, attributes: dict[str, object]
+    caplog: pytest.LogCaptureFixture, attributes: dict[str, object]
 ) -> None:
     span = _span({**attributes, "sentry.description": "GET secret"})
     (log,) = _sample_logs(caplog, {**span, "name": "GET secret"})
