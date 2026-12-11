@@ -9,10 +9,7 @@ import {
 } from 'sentry/views/investigations/fixtures';
 import type {WorkflowReport} from 'sentry/views/investigations/types';
 
-import {
-  InvestigationEntityHeader,
-  getViewerPresentation,
-} from './investigationEntityHeader';
+import {InvestigationEntityHeader} from './investigationEntityHeader';
 
 const presenceUrl = '/organizations/org-slug/notebooks/investigation-1/presence/';
 const pathname = '/organizations/org-slug/seer/investigations/investigation-1/';
@@ -295,26 +292,6 @@ describe('InvestigationEntityHeader', () => {
           'Viewed by: Alice Smith (viewing now), Bob Diaz (viewed 2 hours ago), and 2 others'
         )
       ).toBeInTheDocument();
-    });
-  });
-});
-
-describe('getViewerPresentation', () => {
-  it('emphasizes a viewer who is viewing now', () => {
-    expect(
-      getViewerPresentation({active: true, lastSeen: new Date().toISOString()})
-    ).toEqual({status: {description: 'viewing now'}, tooltipTime: 'Now'});
-  });
-
-  it('mutes an earlier viewer and says when they viewed', () => {
-    expect(
-      getViewerPresentation({
-        active: false,
-        lastSeen: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
-      })
-    ).toEqual({
-      status: {variant: 'muted', description: 'viewed 2 hours ago'},
-      tooltipTime: '2 hours ago',
     });
   });
 });

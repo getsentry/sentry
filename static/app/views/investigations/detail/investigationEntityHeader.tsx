@@ -5,21 +5,16 @@ import {UserAvatar} from '@sentry/scraps/avatar';
 import {Tag} from '@sentry/scraps/badge';
 import {formatElapsedDuration} from '@sentry/scraps/duration';
 import {EntityHeader} from '@sentry/scraps/entityHeader';
-import {getRelativeDate} from '@sentry/scraps/relativeTime';
 import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {t} from 'sentry/locale';
-import type {AvatarUser} from 'sentry/types/user';
 import {userDisplayName} from 'sentry/utils/formatters';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {getInvestigationSource} from 'sentry/views/investigations/source';
 import type {SeerStatusBlockVariant} from 'sentry/views/investigations/statusBlock/seerStatusBlock';
-import type {
-  InvestigationDetail,
-  InvestigationViewer,
-} from 'sentry/views/investigations/types';
+import type {InvestigationDetail} from 'sentry/views/investigations/types';
 import {
   formatSourceType,
   getInvestigationDisplayTitle,
@@ -43,20 +38,6 @@ interface InvestigationEntityHeaderProps {
   investigation: InvestigationDetail;
   run: InvestigationRun | null;
   titleType: 'text' | 'link';
-}
-
-export function getViewerPresentation({
-  active,
-  lastSeen,
-}: Pick<InvestigationViewer, 'active' | 'lastSeen'>) {
-  if (active) {
-    return {status: {description: t('viewing now')}, tooltipTime: t('Now')};
-  }
-  const viewedAgo = getRelativeDate(lastSeen);
-  return {
-    status: {variant: 'muted' as const, description: t('viewed %s', viewedAgo)},
-    tooltipTime: viewedAgo,
-  };
 }
 
 export function InvestigationEntityHeader({
@@ -83,11 +64,6 @@ export function InvestigationEntityHeader({
     ],
   };
 
-  const getPresentation = (user: AvatarUser) => {
-    const viewer = viewers.getViewer(user.id);
-    return viewer ? getViewerPresentation(viewer) : undefined;
-  };
-
   return (
     <EntityHeader
       maxWidth="xl"
@@ -105,11 +81,11 @@ export function InvestigationEntityHeader({
         users: viewers.users,
         total: viewers.total,
         isLoading: viewers.isLoading,
-        getUserStatus: user => getPresentation(user)?.status,
+        getUserStatus: viewers.getUserStatus,
         renderTooltip: user => {
           return (
             <Fragment>
-              <Tooltip.Header trailingItems={getPresentation(user)?.tooltipTime}>
+              <Tooltip.Header trailingItems={viewers.getViewedTime(user)}>
                 {t('Viewed by')}
               </Tooltip.Header>
               <Tooltip.Grid>

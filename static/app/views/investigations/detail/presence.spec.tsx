@@ -25,7 +25,7 @@ function mockPresence(total: number) {
 describe('useInvestigationViewers', () => {
   const bob = UserFixture({id: '3', name: 'Bob Diaz', email: 'bob@example.com'});
 
-  it('returns viewers in presence order with the total and their presence', async () => {
+  it('returns viewers in presence order with the total', async () => {
     MockApiClient.addMockResponse({
       url: presenceUrl,
       method: 'PUT',
@@ -55,15 +55,45 @@ describe('useInvestigationViewers', () => {
     ]);
     expect(result.current.total).toBe(7);
     expect(result.current.isLoading).toBe(false);
-    expect(result.current.getViewer(viewer.id)).toEqual({
-      active: true,
-      lastSeen: '2024-01-01T00:00:00Z',
+  });
+
+  it('emphasizes who is viewing now and mutes earlier viewers with when they viewed', async () => {
+    MockApiClient.addMockResponse({
+      url: presenceUrl,
+      method: 'PUT',
+      body: {
+        heartbeatIntervalMs: 5000,
+        total: 2,
+        viewers: [
+          {userId: viewer.id, lastSeen: new Date().toISOString(), active: true},
+          {
+            userId: bob.id,
+            lastSeen: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
+            active: false,
+          },
+        ],
+      },
     });
-    expect(result.current.getViewer(bob.id)).toEqual({
-      active: false,
-      lastSeen: '2023-12-31T22:00:00Z',
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/members/',
+      body: [MemberFixture({user: viewer}), MemberFixture({user: bob})],
     });
-    expect(result.current.getViewer('unknown')).toBeUndefined();
+
+    const {result} = renderHookWithProviders(() =>
+      useInvestigationViewers('investigation-1')
+    );
+
+    await waitFor(() => expect(result.current.users).toHaveLength(2));
+    const [alice, bobViewer] = result.current.users;
+    expect(result.current.getUserStatus(alice!)).toEqual({description: 'viewing now'});
+    expect(result.current.getViewedTime(alice!)).toBe('Now');
+    expect(result.current.getUserStatus(bobViewer!)).toEqual({
+      variant: 'muted',
+      description: 'viewed 2 hours ago',
+    });
+    expect(result.current.getViewedTime(bobViewer!)).toBe('2 hours ago');
+    expect(result.current.getUserStatus(UserFixture({id: 'unknown'}))).toBeUndefined();
+    expect(result.current.getViewedTime(UserFixture({id: 'unknown'}))).toBeUndefined();
   });
 
   it('loads while the viewers are resolved to members', async () => {
