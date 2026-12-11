@@ -260,9 +260,14 @@ class GitHubIssuesSpec(SourceCodeIssueIntegration):
         if not data.get("description"):
             raise IntegrationFormError({"description": "Description is required"})
 
+        body = data["description"]
+        user = kwargs.get("user")
+        if user is not None and user.name.strip():
+            body += f"\n\n*Created by Sentry on behalf of {user.name.strip()}*"
+
         issue_data = {
             "title": data["title"],
-            "body": data["description"],
+            "body": body,
         }
 
         # Only include optional fields if they have valid values
