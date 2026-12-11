@@ -8,11 +8,11 @@ from django.test import RequestFactory
 from sentry.middleware.demo_mode_guard import DemoModeGuardMiddleware
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.options import override_options
-from sentry.testutils.silo import cell_silo_test
+from sentry.testutils.silo import control_silo_test
 from sentry.users.services.user.service import user_service
 
 
-@cell_silo_test
+@control_silo_test
 class DemoModeGuardMiddlewareTestCase(TestCase):
     middleware = DemoModeGuardMiddleware(lambda request: sentinel.response)
 
@@ -24,12 +24,13 @@ class DemoModeGuardMiddlewareTestCase(TestCase):
         rv = RequestFactory().get("/")
         rv.session = self.session
         rv.subdomain = None
+        rv.user = self.user
         return rv
 
     @override_options({"demo-mode.enabled": True})
     def test_middleware_okay(self) -> None:
         demo_org = self.create_organization()
-        with override_options({"demo-mode.orgs": [demo_org.id]}):
+        with override_options({"demo-mode.orgs": [demo_org.id], "demo-mode.users": [self.user.id]}):
             self.request.session["activeorg"] = demo_org.slug
             response = self.middleware(self.request)
 
@@ -78,3 +79,14 @@ class DemoModeGuardMiddlewareTestCase(TestCase):
 
         # SHOULD NOT redirect to welcome page
         assert getattr(response, "url", "") != "https://sentry.io/welcome"
+
+    @override_options({"demo-mode.enabled": True})
+    def test_middleware_not_demo_user(self) -> None:
+        demo_org = self.create_organization()
+        with override_options({"demo-mode.orgs": [demo_org.id], "demo-mode.users": []}):
+            self.request.session["activeorg"] = demo_org.slug
+            response = self.middleware(self.request)
+
+        # A real user who viewed the demo org keeps their own session
+        assert not self.request.session.is_empty()
+        assert response is sentinel.response

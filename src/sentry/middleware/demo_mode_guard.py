@@ -7,7 +7,7 @@ from django.contrib.auth import logout
 from django.http.request import HttpRequest
 from django.http.response import HttpResponseBase, HttpResponseRedirect
 
-from sentry.demo_mode.utils import is_demo_mode_enabled, is_demo_org
+from sentry.demo_mode.utils import is_demo_mode_enabled, is_demo_org, is_demo_user
 from sentry.organizations.services.organization import organization_service
 from sentry.organizations.services.organization.model import RpcOrganization
 
@@ -35,6 +35,7 @@ class DemoModeGuardMiddleware:
             not request.subdomain
             and request.path in ("", "/")
             and is_demo_mode_enabled()
+            and is_demo_user(getattr(request, "user", None))
             and (session := getattr(request, "session", None))
             and (activeorg := session.get("activeorg"))
             and is_demo_org(_get_org(activeorg))
