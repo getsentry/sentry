@@ -1,7 +1,8 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 from enum import Enum
-from typing import Any
+from typing import Any, Literal
 
 from django.contrib.postgres.fields.array import ArrayField
 from django.db import models
@@ -208,29 +209,161 @@ class DashboardWidgetDisplayTypes(TypesClass):
     TYPE_NAMES = [t[1] for t in TYPES]
 
 
-SHORT_WIDGET_DISPLAY_TYPES = frozenset(
-    {
-        DashboardWidgetDisplayTypes.BIG_NUMBER,
-        DashboardWidgetDisplayTypes.DETAILS,
-        DashboardWidgetDisplayTypes.TEXT,
-    }
-)
-DEFAULT_WIDGET_MIN_HEIGHT = 2
+@dataclass(frozen=True)
+class DisplayTypeConfig:
+    """
+    What the backend knows about one widget display type. Check a display
+    type's config instead of listing display types where the rule applies.
+    """
+
+    data_request: Literal["timeseries", "table"] | None = None
+    """
+    The request the frontend makes for the widget's data, like usesTimeSeriesData
+    in static/app/views/dashboards/utils.tsx: events-timeseries for "timeseries",
+    events for "table". None for display types that fetch their own data.
+    """
+    min_height: int = 2
+    """The fewest grid rows the widget can take up."""
+    max_limit: int = 10
+    """The most groups or rows the widget shows."""
+    needs_limit: bool = True
+    """
+    Whether the widget needs a limit when it has group-by columns, because it
+    shows one series per group. Too many groups can stop it from loading.
+    """
+    field_links: Literal["always", "breakdown_legend"] | None = None
+    """When the widget can link a field to another dashboard."""
+    internal: bool = False
+    """
+    Only built-in widgets use the display type. The API accepts it, but the
+    widget builder doesn't offer it, so the public API schema leaves it out.
+    """
 
 
-def get_min_widget_height(display_type_id: int) -> int:
-    return 1 if display_type_id in SHORT_WIDGET_DISPLAY_TYPES else DEFAULT_WIDGET_MIN_HEIGHT
-
-
-DEFAULT_MAX_WIDGET_LIMIT = 10
-MAX_WIDGET_LIMIT_BY_DISPLAY_TYPE: dict[int, int] = {
-    DashboardWidgetDisplayTypes.CATEGORICAL_BAR_CHART: 25,
-    DashboardWidgetDisplayTypes.TABLE: 20,
+DISPLAY_TYPE_CONFIG: dict[int, DisplayTypeConfig] = {
+    DashboardWidgetDisplayTypes.LINE_CHART: DisplayTypeConfig(
+        data_request="timeseries", field_links="breakdown_legend"
+    ),
+    DashboardWidgetDisplayTypes.AREA_CHART: DisplayTypeConfig(data_request="timeseries"),
+    DashboardWidgetDisplayTypes.BAR_CHART: DisplayTypeConfig(
+        data_request="timeseries", field_links="breakdown_legend"
+    ),
+    DashboardWidgetDisplayTypes.TABLE: DisplayTypeConfig(
+        data_request="table", max_limit=20, needs_limit=False, field_links="always"
+    ),
+    DashboardWidgetDisplayTypes.BIG_NUMBER: DisplayTypeConfig(
+        data_request="table", min_height=1, needs_limit=False
+    ),
+    DashboardWidgetDisplayTypes.DETAILS: DisplayTypeConfig(min_height=1, needs_limit=False),
+    DashboardWidgetDisplayTypes.CATEGORICAL_BAR_CHART: DisplayTypeConfig(
+        data_request="table", max_limit=25
+    ),
+    DashboardWidgetDisplayTypes.WHEEL: DisplayTypeConfig(needs_limit=False, internal=True),
+    DashboardWidgetDisplayTypes.RAGE_AND_DEAD_CLICKS: DisplayTypeConfig(internal=True),
+    DashboardWidgetDisplayTypes.SERVER_TREE: DisplayTypeConfig(internal=True),
+    DashboardWidgetDisplayTypes.TEXT: DisplayTypeConfig(min_height=1, needs_limit=False),
+    DashboardWidgetDisplayTypes.AGENTS_TRACES_TABLE: DisplayTypeConfig(internal=True),
+    DashboardWidgetDisplayTypes.HEATMAP: DisplayTypeConfig(),
 }
 
+_DEFAULT_DISPLAY_TYPE_CONFIG = DisplayTypeConfig()
 
-def get_max_widget_limit(display_type_id: int) -> int:
-    return MAX_WIDGET_LIMIT_BY_DISPLAY_TYPE.get(display_type_id, DEFAULT_MAX_WIDGET_LIMIT)
+
+def get_display_type_config(display_type: int | None) -> DisplayTypeConfig:
+    """The config of a display type, or the defaults when it is unknown or missing."""
+    if display_type is None:
+        return _DEFAULT_DISPLAY_TYPE_CONFIG
+    return DISPLAY_TYPE_CONFIG.get(display_type, _DEFAULT_DISPLAY_TYPE_CONFIG)
+
+
+_DEFAULT_CHART_AND_TABLE_TYPES: frozenset[int] = frozenset(
+    {
+        DashboardWidgetDisplayTypes.LINE_CHART,
+        DashboardWidgetDisplayTypes.AREA_CHART,
+        DashboardWidgetDisplayTypes.BAR_CHART,
+        DashboardWidgetDisplayTypes.TABLE,
+        DashboardWidgetDisplayTypes.BIG_NUMBER,
+        DashboardWidgetDisplayTypes.CATEGORICAL_BAR_CHART,
+    }
+)
+
+
+@dataclass(frozen=True)
+class DatasetConfig:
+    """
+    What the backend knows about one widget dataset (widget type). Check a
+    dataset's config instead of listing datasets where the rule applies.
+    """
+
+    supported_display_types: frozenset[int] | None = None
+    """The display types a widget can use with the dataset, or None for any."""
+    discover: bool = False
+    """The dataset is queried as Discover, so Discover query errors apply."""
+    discover_split: bool = False
+    """The dataset is one side of the Discover split, saved as discover_widget_split."""
+
+
+# Mirrors the frontend dataset configs (static/app/views/dashboards/datasetConfig/*.tsx).
+DATASET_CONFIG: dict[int, DatasetConfig] = {
+    DashboardWidgetTypes.DISCOVER: DatasetConfig(_DEFAULT_CHART_AND_TABLE_TYPES, discover=True),
+    # ERROR_EVENTS allows any display type: it's the ``create_widget`` default
+    # when a request omits widget_type, so any system display type a prebuilt
+    # config doesn't tag will land here.
+    DashboardWidgetTypes.ERROR_EVENTS: DatasetConfig(discover=True, discover_split=True),
+    DashboardWidgetTypes.TRANSACTION_LIKE: DatasetConfig(
+        _DEFAULT_CHART_AND_TABLE_TYPES, discover=True, discover_split=True
+    ),
+    DashboardWidgetTypes.RELEASE_HEALTH: DatasetConfig(_DEFAULT_CHART_AND_TABLE_TYPES),
+    DashboardWidgetTypes.METRICS: DatasetConfig(_DEFAULT_CHART_AND_TABLE_TYPES),
+    DashboardWidgetTypes.LOGS: DatasetConfig(_DEFAULT_CHART_AND_TABLE_TYPES),
+    DashboardWidgetTypes.ISSUE: DatasetConfig(
+        frozenset(
+            {
+                DashboardWidgetDisplayTypes.TABLE,
+                DashboardWidgetDisplayTypes.LINE_CHART,
+                DashboardWidgetDisplayTypes.AREA_CHART,
+                DashboardWidgetDisplayTypes.BAR_CHART,
+            }
+        )
+    ),
+    DashboardWidgetTypes.SPANS: DatasetConfig(
+        _DEFAULT_CHART_AND_TABLE_TYPES
+        | frozenset(
+            {
+                DashboardWidgetDisplayTypes.DETAILS,
+                DashboardWidgetDisplayTypes.SERVER_TREE,
+                # WHEEL is used by built-in performance-score widgets.
+                DashboardWidgetDisplayTypes.WHEEL,
+            }
+        )
+    ),
+    DashboardWidgetTypes.TRACEMETRICS: DatasetConfig(
+        frozenset(
+            {
+                DashboardWidgetDisplayTypes.LINE_CHART,
+                DashboardWidgetDisplayTypes.AREA_CHART,
+                DashboardWidgetDisplayTypes.BAR_CHART,
+                DashboardWidgetDisplayTypes.BIG_NUMBER,
+                DashboardWidgetDisplayTypes.CATEGORICAL_BAR_CHART,
+                DashboardWidgetDisplayTypes.HEATMAP,
+                # WHEEL is used by built-in performance-score widgets.
+                DashboardWidgetDisplayTypes.WHEEL,
+            }
+        )
+    ),
+    DashboardWidgetTypes.PREPROD_APP_SIZE: DatasetConfig(
+        frozenset({DashboardWidgetDisplayTypes.LINE_CHART, DashboardWidgetDisplayTypes.BAR_CHART})
+    ),
+}
+
+_DEFAULT_DATASET_CONFIG = DatasetConfig()
+
+
+def get_dataset_config(widget_type: int | None) -> DatasetConfig:
+    """The config of a dataset, or the defaults when it is unknown or missing."""
+    if widget_type is None:
+        return _DEFAULT_DATASET_CONFIG
+    return DATASET_CONFIG.get(widget_type, _DEFAULT_DATASET_CONFIG)
 
 
 @cell_silo_model

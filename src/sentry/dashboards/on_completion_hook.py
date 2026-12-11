@@ -17,7 +17,11 @@ from sentry.dashboards.models.generate_dashboard_artifact import (
     GeneratedWidgetQuery,
 )
 from sentry.models.apikey import ApiKey
-from sentry.models.dashboard_widget import DashboardWidgetDisplayTypes, DashboardWidgetTypes
+from sentry.models.dashboard_widget import (
+    DashboardWidgetDisplayTypes,
+    DashboardWidgetTypes,
+    get_display_type_config,
+)
 from sentry.models.organization import Organization
 from sentry.models.project import Project
 from sentry.search.eap.types import SupportedTraceItemType
@@ -62,23 +66,6 @@ WIDGET_TYPE_DATASETS: dict[int, str] = {
     DashboardWidgetTypes.LOGS: SupportedTraceItemType.LOGS.value,
     DashboardWidgetTypes.TRACEMETRICS: SupportedTraceItemType.TRACEMETRICS.value,
 }
-
-# Mirrors usesTimeSeriesData in static/app/views/dashboards/utils.tsx: chart widgets
-# query events-timeseries, and table-style widgets query events.
-TIMESERIES_DISPLAY_TYPES = frozenset(
-    {
-        DashboardWidgetDisplayTypes.LINE_CHART,
-        DashboardWidgetDisplayTypes.AREA_CHART,
-        DashboardWidgetDisplayTypes.BAR_CHART,
-    }
-)
-TABLE_DISPLAY_TYPES = frozenset(
-    {
-        DashboardWidgetDisplayTypes.TABLE,
-        DashboardWidgetDisplayTypes.BIG_NUMBER,
-        DashboardWidgetDisplayTypes.CATEGORICAL_BAR_CHART,
-    }
-)
 
 
 def _format_serializer_errors(errors: dict[str, Any]) -> str:
@@ -174,14 +161,15 @@ def _build_events_request(
     if dataset == SupportedTraceItemType.SPANS:
         params["sampling"] = "NORMAL"
 
-    if display_type in TABLE_DISPLAY_TYPES:
+    data_request = get_display_type_config(display_type).data_request
+    if data_request == "table":
         params["field"] = [*query.columns, *query.aggregates]
         params["per_page"] = 1
         if query.orderby:
             params["sort"] = query.orderby
         return "events", params
 
-    if display_type in TIMESERIES_DISPLAY_TYPES:
+    if data_request == "timeseries":
         params["yAxis"] = query.aggregates
         params["interval"] = DRY_RUN_INTERVAL
         if query.columns:
@@ -206,7 +194,7 @@ def _build_widget_request(
     display_type = DashboardWidgetDisplayTypes.get_id_for_type_name(widget.display_type)
     widget_type = DashboardWidgetTypes.get_id_for_type_name(widget.widget_type or "")
     if widget_type == DashboardWidgetTypes.ISSUE:
-        if display_type in TIMESERIES_DISPLAY_TYPES:
+        if get_display_type_config(display_type).data_request == "timeseries":
             # issues-timeseries ignores the search conditions, so a filter the issues
             # endpoint rejects can't break the chart and must not be reported.
             return "issues-timeseries", {
