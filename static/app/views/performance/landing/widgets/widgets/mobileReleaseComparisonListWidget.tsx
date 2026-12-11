@@ -122,10 +122,6 @@ export function MobileReleaseComparisonListWidget(props: PerformanceWidgetProps)
     () => ({
       fields: field,
       component: provided => {
-        if (isLoadingReleases || !primaryRelease) {
-          return null;
-        }
-
         const eventView = provided.eventView.clone();
         let extraQueryParams = queryParams;
 
