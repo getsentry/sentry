@@ -136,6 +136,7 @@ export const backend: PlatformKey[] = [
   'ruby-rails',
   'ruby-rack',
   'rust',
+  'rust-axum',
 ];
 
 // Mirrors `SERVERLESS` in src/sentry/utils/platform_categories.py
@@ -809,6 +810,7 @@ export const feedbackWebApiPlatforms: readonly PlatformKey[] = [
   'ruby-rack',
   'ruby',
   'rust',
+  'rust-axum',
   'native',
   'native-qt',
   'node-awslambda',
