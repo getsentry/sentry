@@ -243,7 +243,7 @@ class OrganizationTraceItemAttributeContextEndpointTest(
             == 1
         )
 
-    def test_requires_brief(self) -> None:
+    def test_requires_brief_on_create(self) -> None:
         self.store_attribute(my_custom_attr="value")
 
         response = self.do_request(
@@ -251,11 +251,39 @@ class OrganizationTraceItemAttributeContextEndpointTest(
             {
                 "dataset": "spans",
                 "attributeType": "string",
+                "examples": ["value"],
             },
         )
 
         assert response.status_code == 400, response.data
+        assert response.data["brief"] == ["A brief is required to create context for spans."]
+        assert not TraceItemAttributeContext.objects.filter(attribute_key="my_custom_attr").exists()
+
+    def test_update_without_brief_keeps_stored_brief(self) -> None:
+        self.store_attribute(my_custom_attr="value")
+        data = {"dataset": "spans", "attributeType": "string"}
+        self.save_context({**data, "brief": "My custom attribute", "examples": ["value"]})
+
+        response = self.do_request("my_custom_attr", {**data, "examples": ["other"]})
+
+        assert response.status_code == 200, response.data
+        assert response.data["brief"] == "My custom attribute"
+        assert response.data["examples"] == ["other"]
+        context = TraceItemAttributeContext.objects.get(attribute_key="my_custom_attr")
+        assert context.brief == "My custom attribute"
+        assert context.examples == ["other"]
+
+    def test_rejects_null_brief(self) -> None:
+        self.store_attribute(my_custom_attr="value")
+        data = {"dataset": "spans", "attributeType": "string"}
+        self.save_context({**data, "brief": "My custom attribute"})
+
+        response = self.do_request("my_custom_attr", {**data, "brief": None})
+
+        assert response.status_code == 400, response.data
         assert "brief" in response.data
+        context = TraceItemAttributeContext.objects.get(attribute_key="my_custom_attr")
+        assert context.brief == "My custom attribute"
 
     def test_rejects_blank_brief(self) -> None:
         self.store_attribute(my_custom_attr="value")
@@ -634,6 +662,56 @@ class OrganizationTraceItemAttributeContextEndpointTest(
             "Second",
             "Second",
         ]
+
+    def test_updates_several_datasets_without_brief(self) -> None:
+        self.store_attribute(my_custom_attr="value")
+        self.store_log_attribute(my_custom_attr="value")
+        self.do_request(
+            "my_custom_attr",
+            {"dataset": "spans", "attributeType": "string", "brief": "Spans brief"},
+        )
+        self.do_request(
+            "my_custom_attr",
+            {"dataset": "logs", "attributeType": "string", "brief": "Logs brief"},
+        )
+
+        response = self.do_request(
+            "my_custom_attr",
+            {"datasets": ["spans", "logs"], "attributeType": "string", "examples": ["value"]},
+        )
+
+        assert response.status_code == 200, response.data
+        assert [context["brief"] for context in response.data["contexts"]] == [
+            "Spans brief",
+            "Logs brief",
+        ]
+        assert [context["examples"] for context in response.data["contexts"]] == [
+            ["value"],
+            ["value"],
+        ]
+
+    def test_saves_no_context_when_a_new_dataset_has_no_brief(self) -> None:
+        self.store_attribute(my_custom_attr="value")
+        self.store_log_attribute(my_custom_attr="value")
+        # Datasets save in sorted order, so the existing logs row is updated
+        # before the new spans row is rejected.
+        self.do_request(
+            "my_custom_attr",
+            {"dataset": "logs", "attributeType": "string", "brief": "Logs brief"},
+        )
+
+        response = self.do_request(
+            "my_custom_attr",
+            {"datasets": ["spans", "logs"], "attributeType": "string", "examples": ["value"]},
+        )
+
+        assert response.status_code == 400, response.data
+        assert response.data["brief"] == ["A brief is required to create context for spans."]
+        # The logs update in the same request is rolled back too.
+        context = TraceItemAttributeContext.objects.get(attribute_key="my_custom_attr")
+        assert context.item_type == TraceItemTypes.get_id_for_type_name("logs")
+        assert context.brief == "Logs brief"
+        assert context.examples == []
 
     def test_saves_no_context_when_any_dataset_is_rejected(self) -> None:
         self.store_attribute(my_custom_attr="value")
