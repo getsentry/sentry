@@ -3827,6 +3827,36 @@ describe('Investigation detail', () => {
     expect(screen.queryByText('Seer is still writing the title')).not.toBeInTheDocument();
   });
 
+  it('disables rename while a workflow runs, before Seer drafts a title', async () => {
+    MockApiClient.addMockResponse({
+      url: detailUrl,
+      body: InvestigationDetailFixture({
+        workflowReport: {
+          runId: 'workflow-1',
+          status: 'running',
+          active: true,
+          canCommand: true,
+          canSteer: true,
+          activity: [],
+          hypotheses: [],
+          hypothesisBlockKeys: [],
+          summary: null,
+          titlePreview: null,
+        },
+      }),
+    });
+
+    renderView();
+    await userEvent.click(await screen.findByLabelText('Investigation actions'));
+    const rename = await screen.findByRole('menuitemradio', {name: 'Rename'});
+    expect(rename).toHaveAttribute('aria-disabled', 'true');
+
+    await userEvent.hover(within(rename).getByText('Rename'));
+    expect(
+      await screen.findByText('Seer is still writing the title')
+    ).toBeInTheDocument();
+  });
+
   it('disables rename while Seer is still writing the title', async () => {
     MockApiClient.addMockResponse({
       url: detailUrl,

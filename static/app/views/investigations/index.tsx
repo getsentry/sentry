@@ -54,12 +54,14 @@ import {
   useSetInvestigationFavoriteMutation,
 } from './api';
 import {updateInvestigationCache} from './investigationCache';
-import {
-  getRenameDisabledReason,
-  useOpenRenameInvestigationModal,
-} from './renameInvestigationModal';
+import {useOpenRenameInvestigationModal} from './renameInvestigationModal';
 import type {InvestigationListItem, InvestigationTrigger} from './types';
-import {getActorName, getInvestigationPath, useInvestigationsEnabled} from './utils';
+import {
+  getActorName,
+  getInvestigationPath,
+  getRenameDisabledReason,
+  useInvestigationsEnabled,
+} from './utils';
 
 enum ColumnKey {
   NAME = 'title',
@@ -169,9 +171,7 @@ function InvestigationActions({
   onDuplicate: () => void;
   onRename: () => void;
 }) {
-  const renameDisabledReason = getRenameDisabledReason(investigation, {
-    isWritingTitle: ['pending', 'running'].includes(investigation.workflowStatus ?? ''),
-  });
+  const renameDisabledReason = getRenameDisabledReason(investigation);
 
   return (
     <DropdownMenu

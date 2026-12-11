@@ -30,20 +30,6 @@ const schema = z.object({
     ),
 });
 
-/**
- * Why "Rename" is unavailable, if it is. A workflow overwrites the title when
- * it finishes, so a rename while it writes one would be lost.
- */
-export function getRenameDisabledReason(
-  investigation: Pick<InvestigationListItem, 'status'>,
-  {isWritingTitle}: {isWritingTitle: boolean}
-) {
-  if (investigation.status === 'archived') {
-    return t("Archived investigations can't be renamed");
-  }
-  return isWritingTitle ? t('Seer is still writing the title') : undefined;
-}
-
 export function useOpenRenameInvestigationModal() {
   const {openModal} = useModal();
   const organization = useOrganization();

@@ -26,15 +26,13 @@ import {
   useDuplicateInvestigationMutation,
 } from 'sentry/views/investigations/api';
 import {useInvestigationAskSeer} from 'sentry/views/investigations/investigationLLMContext';
-import {
-  getRenameDisabledReason,
-  useOpenRenameInvestigationModal,
-} from 'sentry/views/investigations/renameInvestigationModal';
+import {useOpenRenameInvestigationModal} from 'sentry/views/investigations/renameInvestigationModal';
 import type {InvestigationDetail} from 'sentry/views/investigations/types';
 import {
   getInvestigationDisplayTitle,
   getInvestigationPath,
   getInvestigationsPath,
+  getRenameDisabledReason,
 } from 'sentry/views/investigations/utils';
 import {TopBar} from 'sentry/views/navigation/topBar';
 import {RouteError} from 'sentry/views/routeError';
@@ -56,9 +54,7 @@ function InvestigationDetailPageInner({
   const {copy} = useCopyToClipboard();
   const displayedTitle = getInvestigationDisplayTitle(investigation);
   const openRenameModal = useOpenRenameInvestigationModal();
-  const renameDisabledReason = getRenameDisabledReason(investigation, {
-    isWritingTitle: Boolean(investigation.workflowReport?.titlePreview),
-  });
+  const renameDisabledReason = getRenameDisabledReason(investigation);
   const {getLLMContext} = useLLMContext();
   const askSeer = useInvestigationAskSeer();
   const duplicateMutation = useDuplicateInvestigationMutation(organization.slug, {
