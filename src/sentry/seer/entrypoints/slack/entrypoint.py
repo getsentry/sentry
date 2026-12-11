@@ -950,16 +950,16 @@ def _next_agent_reply(
             # The run finished without ever answering.
             key = "error"
             return None if processing or key in replies else (key, error)
-        if answers[0].id in replies:
-            return None
         # Queued turns can finish before their refresh runs, so post the oldest recent answer missing.
         since = datetime.now(UTC) - timedelta(hours=1)
-        answer = answers[0]
-        for missed in answers[1:]:
+        answer = None
+        for missed in answers:
             # Only look back an hour, or an expired reply cache would get old answers posted again.
             if missed.id in replies or datetime.fromisoformat(missed.timestamp) < since:
                 break
             answer = missed
+        if answer is None:
+            return None
         key = answer.id
         summary = answer.message.content or ""
         repo_pr_states = _get_repo_pr_states(state)

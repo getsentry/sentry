@@ -1215,6 +1215,7 @@ def _agent_state(
     )
 
 
+@freeze_time("2024-01-01T01:00:00Z")
 class SlackAgentEntrypointTest(TestCase):
     def setUp(self) -> None:
         self.slack_user_id = "UXXXXXXXXX2"
@@ -1446,6 +1447,7 @@ class SlackAgentEntrypointTest(TestCase):
 
         mock_send.assert_not_called()
 
+    @freeze_time("2024-01-01T02:00:00Z")
     @patch("sentry.seer.entrypoints.slack.entrypoint.send_thread_update", return_value="1.1")
     def test_on_agent_update_posts_every_answer_of_queued_turns(self, mock_send: MagicMock) -> None:
         cache_payload = self._get_entrypoint().create_agent_cache_payload()
@@ -1467,13 +1469,15 @@ class SlackAgentEntrypointTest(TestCase):
             )
             return [call.kwargs["data"].summary for call in mock_send.call_args_list]
 
-        # Two queued turns finish before their refreshes run, and a third is already running.
         add_message("user", "first")
+        state.status = "processing"
+        assert refresh() == []
+
+        # Two queued turns finish before their refreshes run, and a third is already running.
         add_message("assistant", "First answer")
         add_message("user", "second")
         add_message("assistant", "Second answer")
         add_message("user", "third")
-        state.status = "processing"
         assert refresh() == ["First answer"]
         assert refresh() == ["Second answer"]
         assert refresh() == []
