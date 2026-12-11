@@ -50,6 +50,7 @@ import {useChatSuggestions} from 'sentry/views/seerExplorer/hooks/useChatSuggest
 import {useCopySessionDataToClipboard} from 'sentry/views/seerExplorer/hooks/useCopySessionDataToClipboard';
 import {usePendingUserInput} from 'sentry/views/seerExplorer/hooks/usePendingUserInput';
 import {useSeerExplorer} from 'sentry/views/seerExplorer/hooks/useSeerExplorer';
+import {useSeerHarnessV2Chat} from 'sentry/views/seerExplorer/hooks/useSeerHarnessV2Chat';
 import {useStartInvestigation} from 'sentry/views/seerExplorer/hooks/useStartInvestigation';
 import {
   useSeerExplorerChatDispatch,
@@ -214,6 +215,11 @@ export function SeerExplorerContent({
   }, []);
 
   // - Session data and mutators ----------------------------------------------
+  const explorerChat = useSeerExplorer();
+  const harnessV2Chat = useSeerHarnessV2Chat();
+  const isHarnessV2Chat = !!organization?.features.includes(
+    'use-harness-v2-for-ask-seer'
+  );
   const {
     runId,
     sessionData,
@@ -233,7 +239,7 @@ export function SeerExplorerContent({
     interruptRun,
     hasSentInterrupt,
     chatModelSelection,
-  } = useSeerExplorer();
+  } = isHarnessV2Chat ? harnessV2Chat : explorerChat;
 
   // Persist the input draft per-run so drawer closes / run switches
   // don't lose the user's in-progress text.
@@ -628,7 +634,8 @@ export function SeerExplorerContent({
   const canSendMessage =
     !readOnly &&
     !showLoadError &&
-    !isPolling &&
+    // Harness v2 queues messages sent mid-run, once the conversation exists.
+    (!isPolling || (isHarnessV2Chat && runId !== null)) &&
     !isSendBlocked &&
     !!inputValue.text.trim();
   const restartInFlightRef = useRef(false);
