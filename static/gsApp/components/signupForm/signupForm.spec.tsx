@@ -40,7 +40,7 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-it('submits the signup options from the login page and opens email verification', async () => {
+it('submits signup from the login page and lets users restart with another email', async () => {
   registerOverride('component:signup-form', () => AuthSignupForm);
   registerOverride('auth:has-signup-form', hasSignupForm);
   ConfigStore.set('signupLocalities', ['de']);
@@ -101,9 +101,11 @@ it('submits the signup options from the login page and opens email verification'
   await userEvent.type(screen.getByRole('textbox', {name: 'Promo code'}), '  LAUNCH  ');
   await userEvent.click(screen.getByRole('button', {name: 'Create account'}));
 
-  await waitFor(() =>
-    expect(testableWindowLocation.assign).toHaveBeenCalledWith(verifyUrl)
+  expect(await screen.findByRole('heading', {name: 'Check Your Email'})).toBeVisible();
+  expect(screen.getByRole('status')).toHaveTextContent(
+    'Verify your email to complete your Sentry account and organization creation.'
   );
+  expect(testableWindowLocation.assign).not.toHaveBeenCalled();
   expect(signup).toHaveBeenCalledWith(
     '/signup/',
     expect.objectContaining({
@@ -123,6 +125,10 @@ it('submits the signup options from the login page and opens email verification'
       },
     })
   );
+
+  await userEvent.click(screen.getByRole('button', {name: 'Use a different email'}));
+  expect(screen.getByRole('heading', {name: 'Create your Account'})).toBeVisible();
+  expect(screen.getByRole('textbox', {name: 'Email'})).toHaveValue('');
 });
 
 it('shows the startup v2 challenge in the active theme and resets it on a theme change', async () => {

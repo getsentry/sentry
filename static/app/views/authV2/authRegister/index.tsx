@@ -1,8 +1,10 @@
-import {Fragment, useEffect} from 'react';
+import {Fragment, useEffect, useState} from 'react';
+import {IconArrow} from '@sentry/icons/arrow';
 import {useStore} from 'zustand';
 import {useShallow} from 'zustand/react/shallow';
 
 import {Alert} from '@sentry/scraps/alert';
+import {Button} from '@sentry/scraps/button';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {ExternalLink, Link} from '@sentry/scraps/link';
 import {Heading, Text} from '@sentry/scraps/text';
@@ -21,13 +23,8 @@ import {RegistrationForm} from './registrationForm';
 
 const SignupForm = OverrideOrDefault({overrideName: 'component:signup-form'});
 
-function completeSignup(result: SignupResult) {
-  testableWindowLocation.assign(
-    'pendingVerification' in result ? result.verifyUrl : result.nextUrl
-  );
-}
-
 export default function AuthRegister() {
+  const [isPendingVerification, setPendingVerification] = useState(false);
   const {termsUrl, privacyUrl} = useStore(
     ConfigStore,
     useShallow(state => ({termsUrl: state.termsUrl, privacyUrl: state.privacyUrl}))
@@ -55,6 +52,15 @@ export default function AuthRegister() {
     return null;
   }
 
+  function completeSignup(result: SignupResult) {
+    if ('pendingVerification' in result) {
+      setPendingVerification(true);
+      return;
+    }
+
+    testableWindowLocation.assign(result.nextUrl);
+  }
+
   const secondaryAction = (
     <Text as="div" size="sm">
       {tct('Already have an account? [login:Sign in]', {
@@ -72,10 +78,25 @@ export default function AuthRegister() {
         gap="2xl"
       >
         <Heading as="h1" size="3xl" align="center">
-          {t('Create your Account')}
+          {isPendingVerification ? t('Check Your Email') : t('Create your Account')}
         </Heading>
 
-        {authConfigError ? (
+        {isPendingVerification ? (
+          <Stack gap="lg" align="center">
+            <Text as="p" align="center" role="status">
+              {t(
+                'Verify your email to complete your Sentry account and organization creation.'
+              )}
+            </Text>
+            <Button
+              variant="transparent"
+              icon={<IconArrow direction="left" />}
+              onClick={() => setPendingVerification(false)}
+            >
+              {t('Use a different email')}
+            </Button>
+          </Stack>
+        ) : authConfigError ? (
           <Alert variant="danger">{t('Unable to load registration. Try again.')}</Alert>
         ) : hasSignupForm && loginConfig ? (
           <SignupForm
