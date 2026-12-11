@@ -53,6 +53,17 @@ class BrowserSdkVersionTestCase(TestCase):
             str(match_selected_version_to_browser_sdk_version("latest")) == "5.10.1"
         )  # Should not select version 8, since v8 is the first version that doesn't support latest
 
+    @mock.patch(
+        "sentry.loader.browsersdkversion.load_version_from_file",
+        return_value=["7.1.0", "7.2.0-beta.1", "v7.3.0", "not-a-version", "", "12.0.0-alpha.0"],
+    )
+    def test_get_highest_selected_version_ignores_unusual_versions(
+        self, load_version_from_file: mock.MagicMock
+    ) -> None:
+        assert str(match_selected_version_to_browser_sdk_version("latest")) == "7.1.0"
+        assert str(match_selected_version_to_browser_sdk_version("7.x")) == "7.1.0"
+        assert match_selected_version_to_browser_sdk_version("12.x") is None
+
     @mock.patch("sentry.loader.browsersdkversion.load_version_from_file", return_value=[])
     def test_get_highest_selected_version_no_version(
         self, load_version_from_file: mock.MagicMock

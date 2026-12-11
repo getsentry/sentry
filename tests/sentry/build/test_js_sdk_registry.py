@@ -54,3 +54,34 @@ def test_download_writes_bundles_of_newest_version_per_major(
             },
         }
     }
+
+
+def test_newest_version_per_major_only_counts_stable_releases() -> None:
+    assert _js_sdk_registry._newest_version_per_major(
+        [
+            # Prereleases newer than the newest stable release
+            "10.9.0",
+            "10.10.0-alpha.0",
+            "10.10.0-beta.1",
+            "10.10.0-rc.2",
+            # Compared as numbers, not strings
+            "10.10.0",
+            "10.9.1",
+            # A major with only prereleases
+            "12.0.0-alpha.0",
+            # Not full x.y.z versions
+            "11",
+            "11.1",
+            "v11.2.0",
+            "11.3.0+build.1",
+            "11.4.0.0",
+            "11.5.0\n",
+            "latest",
+            "",
+            None,
+            11,
+            "11.0.0",
+        ]
+    ) == ["10.10.0", "11.0.0"]
+
+    assert _js_sdk_registry._newest_version_per_major(None) == []

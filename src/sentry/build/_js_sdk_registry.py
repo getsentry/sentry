@@ -11,7 +11,7 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _TARGET = os.path.join(_HERE, "..", "loader")
 
 _REGISTRY_URL = "https://release-registry.services.sentry.io/sdks/sentry.javascript.browser"
-_STABLE_VERSION_RE = re.compile(r"^\d+\.\d+\.\d+$")
+_STABLE_VERSION_RE = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+")
 _BUNDLE_RE = re.compile(r"^bundle(\.[a-z0-9]+)*\.min\.js$")
 
 
@@ -21,7 +21,7 @@ def _newest_version_per_major(versions: object) -> list[str]:
     newest: dict[int, tuple[int, ...]] = {}
     if isinstance(versions, list):
         for version in versions:
-            if not isinstance(version, str) or not _STABLE_VERSION_RE.match(version):
+            if not isinstance(version, str) or not _STABLE_VERSION_RE.fullmatch(version):
                 continue
             release = tuple(int(part) for part in version.split("."))
             if release > newest.get(release[0], ()):
