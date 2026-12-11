@@ -23,13 +23,12 @@ class SkepticFinalDimensions(BaseModel):
     """The dimensions of Seer's anomaly verification that decide whether to alert."""
 
     anomaly_sources: SkepticDimension
+    failure_history: SkepticDimension
     outcome_of_failing_work: SkepticDimension
     estimated_product_importance: SkepticDimension
 
 
 class SkepticResult(BaseModel):
-    """What Seer's skeptic step saves: is the signal real, and the dimensions it was judged on."""
-
     final_signal_verdict: Literal["real", "unsure", "noise"]
     final_dimensions: SkepticFinalDimensions
 

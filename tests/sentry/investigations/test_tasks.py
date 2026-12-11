@@ -314,6 +314,7 @@ class HandleWorkflowRunEventsTest(TestCase):
     def assert_skeptic_result(self, *, alerts: bool, signal: str = "real", **values: str) -> None:
         dimensions = {
             "anomaly_sources": "many",
+            "failure_history": "new",
             "outcome_of_failing_work": "not_done",
             "estimated_product_importance": "critical",
             **values,
@@ -357,6 +358,11 @@ class HandleWorkflowRunEventsTest(TestCase):
     def test_nothing_is_posted_for_one_source_on_a_background_task(self) -> None:
         self.assert_skeptic_result(
             alerts=False, anomaly_sources="single", estimated_product_importance="background"
+        )
+
+    def test_nothing_is_posted_for_one_source_with_a_failure_it_already_had(self) -> None:
+        self.assert_skeptic_result(
+            alerts=False, anomaly_sources="single", failure_history="existing"
         )
 
     def test_alert_is_posted_when_the_skeptic_result_cannot_be_read(self) -> None:

@@ -77,48 +77,44 @@ def _has_supported_primary_hypothesis(run_id: int) -> bool:
     ).exists()
 
 
-def _is_not_worth_an_alert(result: SkepticResult) -> bool:
-    dimensions = result.final_dimensions
-    return (
-        # Nothing anomalous happened.
-        result.final_signal_verdict == "noise"
-        # A retry or fallback completed the work that failed.
-        or dimensions.outcome_of_failing_work.value == "done_by_retry_or_fallback"
-        # One user, client or trace, on something customers don't see.
-        or (
-            dimensions.anomaly_sources.value == "single"
-            and dimensions.estimated_product_importance.value == "background"
-        )
-    )
-
-
-def _skeptic_output_vetoes_alert(run_id: int, output: Any) -> bool:
-    if not isinstance(output, dict):
-        return False
-    if output.get("final_signal_verdict") is None:
-        # Saved before Seer split the signal verdict from the dimensions.
-        return output.get("final_verdict") == "noise"
-    try:
-        result = SkepticResult.parse_obj(output)
-    except ValidationError as e:
-        # Alert rather than stay quiet on a result we can't read.
-        logger.exception(
-            "investigations.skeptic_result.invalid",
-            extra={"run_id": run_id, "errors": e.errors()},
-        )
-        return False
-    return _is_not_worth_an_alert(result)
-
-
-def _verification_vetoes_alert(run_id: int) -> bool:
+def _is_verified_noise(run_id: int) -> bool:
     """
-    Whether anomaly verification found the anomaly not worth an alert: the signal is noise, or
-    its final dimensions say so. The investigation still runs to the end, but it isn't announced.
+    Whether anomaly verification found the anomaly not worth an alert.
+    The investigation still runs to the end, but it isn't announced.
     """
     outputs = WorkflowNodeRun.objects.filter(
         run_id=run_id, checkpoint__node_id=SKEPTIC_NODE, checkpoint__status="succeeded"
     ).values_list("checkpoint__state__output", flat=True)
-    return any(_skeptic_output_vetoes_alert(run_id, output) for output in outputs)
+    return any(_is_not_worth_an_alert(run_id, output) for output in outputs)
+
+
+def _is_not_worth_an_alert(run_id: int, output: Any) -> bool:
+    if not isinstance(output, dict):
+        return False
+    if output.get("final_signal_verdict") is None:
+        # Backwards compatible: Seer saved this result before it had a signal verdict and dimensions.
+        return output.get("final_verdict") == "noise"
+    try:
+        result = SkepticResult.parse_obj(output)
+    except ValidationError as e:
+        logger.exception(
+            "investigations.skeptic_result.invalid",
+            extra={"run_id": run_id, "errors": e.errors()},
+        )
+        # Alert on a result we can't read.
+        return False
+    dimensions = result.final_dimensions
+    return (
+        result.final_signal_verdict == "noise"
+        or dimensions.outcome_of_failing_work.value == "done_by_retry_or_fallback"
+        or (
+            dimensions.anomaly_sources.value == "single"
+            and (
+                dimensions.estimated_product_importance.value == "background"
+                or dimensions.failure_history.value == "existing"
+            )
+        )
+    )
 
 
 def _get_next_steps(run_id: int) -> list[SeerInvestigationNextStep]:
@@ -248,8 +244,8 @@ def announce_investigation_alert(run_id: int) -> None:
         found is None
         # Only anomaly detection's investigations have a channel.
         or not (channel_id := _get_alert_channel(found[0]))
-        # Anomaly verification found it not worth an alert.
-        or _verification_vetoes_alert(run_id)
+        # Anomaly verification called the anomaly noise.
+        or _is_verified_noise(run_id)
         # No supported finding that the judge said is worth an alert.
         or (lines := get_alert_lines(run_id)) is None
     ):
@@ -297,7 +293,7 @@ def handle_card_events(*, run_id: int, succeeded: set[str]) -> None:
     if (
         (JUDGE_NODE in succeeded and _get_judged_alert(run_id))
         or (REPORT_READY_NODE in succeeded and _has_supported_primary_hypothesis(run_id))
-    ) and not _verification_vetoes_alert(run_id):
+    ) and not _is_verified_noise(run_id):
         announce_workflow_report.delay(run_id)
     if NEXT_STEPS_NODE in succeeded:
         reply_with_workflow_next_steps.delay(run_id)
