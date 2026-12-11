@@ -156,7 +156,13 @@ function SeerExplorerSidebarLayoutInSidebarMode({
   // Let the routed app content scroll within its own pane instead of growing the
   // split (which would push Seer's pane out of the viewport).
   const contentPane = (
-    <ContentPane flex="1" minWidth="0" minHeight="0" overflowY="auto">
+    <ContentPane
+      data-seer-explorer-component="content-pane"
+      flex="1"
+      minWidth="0"
+      minHeight="0"
+      overflowY="auto"
+    >
       {children}
     </ContentPane>
   );
