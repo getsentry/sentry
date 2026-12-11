@@ -19,6 +19,7 @@ from sentry.seer.agent.on_completion_hook import AgentOnCompletionHook
 from sentry.seer.autofix.analytics import record_autofix_event
 from sentry.seer.autofix.autofix_agent import (
     STEP_CONFIGS,
+    can_write_any_repo,
     fetch_run_group,
     get_current_step,
     resolve_run_group_id,
@@ -1049,6 +1050,13 @@ class AutofixOnCompletionHook(AgentOnCompletionHook):
                     "organization_id": group.organization.id,
                     "errored_repos": errored_repos,
                 },
+            )
+            return False
+
+        if not can_write_any_repo(group, run_id):
+            logger.info(
+                "autofix.on_completion_hook.skip_no_write_access",
+                extra={"run_id": run_id, "organization_id": group.organization.id},
             )
             return False
 

@@ -992,12 +992,12 @@ class SeerAgentClient:
             return None
         return self.get_run(run_state_id)
 
-    def get_repos(self, run_id: int) -> BaseHTTPResponse:
+    def get_repos(self, run_id: int, timeout: int | float | None = None) -> BaseHTTPResponse:
         body = AgentReposRequest(
             run_id=run_id,
             organization_id=self.organization.id,
         )
-        return make_agent_repos_request(body, viewer_context=self.viewer_context)
+        return make_agent_repos_request(body, viewer_context=self.viewer_context, timeout=timeout)
 
     def push_changes(
         self,

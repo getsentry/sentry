@@ -5,7 +5,7 @@ import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from enum import Enum
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, TypedDict, cast
 
 from rest_framework.exceptions import PermissionDenied
 from scm.types import GetBranchProtocol, GetRepositoryProtocol
@@ -357,6 +357,32 @@ def get_autofix_agent_client(
         on_completion_hook=AutofixOnCompletionHook,
         hook_call_on_failure=True,
     )
+
+
+class SeerRepoAccess(TypedDict):
+    repo_name: str
+    has_write_access: bool | None
+
+
+def can_write_any_repo(group: Group, run_id: int) -> bool:
+    """Whether Seer reports write access to any repo the run would push to.
+
+    Assumes it can when Seer can't say, since Seer checks access again when it pushes.
+    """
+    try:
+        # Seer gives the completion hook 15 seconds and retries the whole hook past that.
+        response = get_autofix_agent_client(group).get_repos(run_id, timeout=5)
+        if response.status >= 400:
+            return True
+        repos: list[SeerRepoAccess] = response.json().get("repos", [])
+        return not repos or any(repo["has_write_access"] is not False for repo in repos)
+    except Exception:
+        logger.warning(
+            "autofix.repo_access_check_failed",
+            extra={"run_id": run_id, "organization_id": group.organization.id},
+            exc_info=True,
+        )
+        return True
 
 
 def get_autofix_run_state(group: Group, run_id: int) -> SeerRunState:

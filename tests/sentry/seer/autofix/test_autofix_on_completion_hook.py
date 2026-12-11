@@ -1,9 +1,12 @@
 from typing import Any, Literal, TypedDict
 from unittest.mock import MagicMock, patch
 
+from django.test import override_settings
 from sentry_protos.billing.v1.services.seer_feature_billing.v1.endpoint_check_seer_credits_pb2 import (
     CheckSeerCreditsResponse,
 )
+from urllib3 import HTTPResponse
+from urllib3.exceptions import ConnectTimeoutError
 
 from sentry.analytics.events.pr_iteration_events import (
     AiAutofixPrIterationFeedbackBatchCompletedEvent,
@@ -20,7 +23,11 @@ from sentry.seer.agent.client_models import (
     RepoPRState,
     SeerRunState,
 )
-from sentry.seer.autofix.autofix_agent import _group_and_referrer_from_run, get_current_step
+from sentry.seer.autofix.autofix_agent import (
+    SeerRepoAccess,
+    _group_and_referrer_from_run,
+    get_current_step,
+)
 from sentry.seer.autofix.commit_author import SeerCommitAuthor
 from sentry.seer.autofix.constants import AutofixReferrer
 from sentry.seer.autofix.exceptions import SeerOutOfCreditsException
@@ -931,6 +938,94 @@ class TestAutofixOnCompletionHookPipeline(TestCase):
         pushed = AutofixOnCompletionHook._push_changes(self.group, 123, state)
         assert pushed is False
         mock_push_changes.assert_not_called()
+
+    def _open_pr_state(self) -> SeerRunState:
+        return run_state(
+            blocks=[
+                root_cause_memory_block(),
+                solution_memory_block(),
+                code_changes_memory_block(),
+            ],
+            metadata={
+                "group_id": self.group.id,
+                "stopping_point": AutofixStoppingPoint.OPEN_PR.value,
+            },
+        )
+
+    @override_settings(SENTRY_SELF_HOSTED=False)
+    @patch("sentry.seer.agent.client.make_agent_repos_request")
+    @patch("sentry.seer.autofix.on_completion_hook.trigger_push_changes")
+    def test_maybe_continue_pipeline_stops_at_code_changes_without_write_access(
+        self, mock_push_changes: MagicMock, mock_repos: MagicMock
+    ) -> None:
+        mock_repos.return_value = seer_repos_response(
+            [{"repo_name": "test-repo", "has_write_access": False}]
+        )
+        state = self._open_pr_state()
+
+        AutofixOnCompletionHook._maybe_continue_pipeline(self.organization, 123, state, self.group)
+
+        assert mock_repos.call_args.args[0] == {
+            "run_id": 123,
+            "organization_id": self.organization.id,
+        }
+        assert mock_repos.call_args.kwargs["timeout"] == 5
+        mock_push_changes.assert_not_called()
+
+    @override_settings(SENTRY_SELF_HOSTED=False)
+    @patch("sentry.seer.agent.client.make_agent_repos_request")
+    @patch("sentry.seer.autofix.on_completion_hook.trigger_push_changes")
+    def test_push_changes_pushes_when_any_repo_is_writable(
+        self, mock_push_changes: MagicMock, mock_repos: MagicMock
+    ) -> None:
+        mock_repos.return_value = seer_repos_response(
+            [
+                {"repo_name": "test-repo", "has_write_access": False},
+                {"repo_name": "other-repo", "has_write_access": True},
+            ]
+        )
+
+        assert AutofixOnCompletionHook._push_changes(self.group, 123, self._open_pr_state())
+        mock_push_changes.assert_called_once()
+
+    @override_settings(SENTRY_SELF_HOSTED=False)
+    @patch("sentry.seer.agent.client.make_agent_repos_request")
+    @patch("sentry.seer.autofix.on_completion_hook.trigger_push_changes")
+    def test_push_changes_pushes_when_repo_access_is_unknown(
+        self, mock_push_changes: MagicMock, mock_repos: MagicMock
+    ) -> None:
+        mock_repos.return_value = seer_repos_response(
+            [{"repo_name": "test-repo", "has_write_access": None}]
+        )
+
+        assert AutofixOnCompletionHook._push_changes(self.group, 123, self._open_pr_state())
+        mock_push_changes.assert_called_once()
+
+    @override_settings(SENTRY_SELF_HOSTED=False)
+    @patch("sentry.seer.agent.client.make_agent_repos_request")
+    @patch("sentry.seer.autofix.on_completion_hook.trigger_push_changes")
+    def test_push_changes_pushes_when_seer_cannot_report_access(
+        self, mock_push_changes: MagicMock, mock_repos: MagicMock
+    ) -> None:
+        mock_repos.return_value = HTTPResponse(body=b"", status=500)
+
+        assert AutofixOnCompletionHook._push_changes(self.group, 123, self._open_pr_state())
+        mock_push_changes.assert_called_once()
+
+    @override_settings(SENTRY_SELF_HOSTED=False)
+    @patch("sentry.seer.agent.client.make_agent_repos_request")
+    @patch("sentry.seer.autofix.on_completion_hook.trigger_push_changes")
+    def test_push_changes_pushes_when_access_check_times_out(
+        self, mock_push_changes: MagicMock, mock_repos: MagicMock
+    ) -> None:
+        mock_repos.side_effect = ConnectTimeoutError()
+
+        assert AutofixOnCompletionHook._push_changes(self.group, 123, self._open_pr_state())
+        mock_push_changes.assert_called_once()
+
+
+def seer_repos_response(repos: list[SeerRepoAccess]) -> HTTPResponse:
+    return HTTPResponse(body=json.dumps({"repos": repos}).encode(), status=200)
 
 
 HOOK_PATH = "sentry.seer.autofix.on_completion_hook"
