@@ -83,6 +83,11 @@ Data accuracy:
 - Every field name, span description, span op, tag key, or attribute value you use in a widget \
 query must either come from an actual tool call result or be a field documented in the system prompt.
 - Do not invent or guess values that have not been confirmed via a tool call or the system prompt.
+- Before writing widget queries, list the attributes on the spans or logs you are charting, for \
+example with `sentry.list_trace_attributes(org, project=<slug>, period="14d")`, and pick fields \
+from that list. Do not limit yourself to the fields you expect to exist.
+- If a search returns no results, retry it with a longer time range, such as 14 days, before you \
+conclude the data does not exist. The widget interval does not limit how far back you search.
 
 Grid layout (6-column grid):
 - The grid is 6 columns wide. Every widget's x + w must be <= 6.
