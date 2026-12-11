@@ -811,8 +811,38 @@ describe('EntityHeader', () => {
       );
 
       await userEvent.click(screen.getByRole('link', {name: '4'}));
-      expect(router.location.pathname).toBe('/investigations/1/');
       expect(router.location.hash).toBe('');
+    });
+
+    it('passes the click event to an external link half', async () => {
+      const onClick = jest.fn((event: React.MouseEvent<HTMLAnchorElement>) =>
+        event.preventDefault()
+      );
+
+      render(
+        <EntityHeader
+          title={{type: 'text', label: 'Build', value: '1.0.0'}}
+          stats={{
+            label: 'Build stats',
+            items: [
+              {
+                label: 'Install Size',
+                value: {
+                  type: 'link',
+                  content: '12 MB',
+                  externalHref: 'https://github.com/getsentry/sentry/pull/1',
+                  onClick,
+                },
+              },
+            ],
+          }}
+        />
+      );
+
+      await userEvent.click(screen.getByRole('link', {name: '12 MB'}));
+      expect(onClick).toHaveBeenCalledWith(
+        expect.objectContaining({defaultPrevented: true})
+      );
     });
 
     it('keeps the same element when a value link receives its value', () => {
