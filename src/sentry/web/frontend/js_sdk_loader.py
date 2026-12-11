@@ -169,7 +169,6 @@ class SdkConfig(TypedDict):
     replaysOnErrorSampleRate: NotRequired[float]
     debug: NotRequired[bool]
     autoInjectFeedback: NotRequired[bool]
-    enableLogs: NotRequired[bool]
 
 
 class LoaderInternalConfig(TypedDict):
@@ -184,7 +183,6 @@ class LoaderInternalConfig(TypedDict):
     userEnabledPerformance: bool
     userEnabledReplay: bool
     userEnabledFeedback: bool
-    userEnabledLogsAndMetrics: bool
 
 
 class LoaderContext(TypedDict):
@@ -235,7 +233,6 @@ class JavaScriptSdkLoader(View):
                 "userEnabledPerformance": False,
                 "userEnabledReplay": False,
                 "userEnabledFeedback": False,
-                "userEnabledLogsAndMetrics": False,
             }
 
         has_debug = get_dynamic_sdk_loader_option(key, DynamicSdkLoaderOption.HAS_DEBUG)
@@ -284,7 +281,6 @@ class JavaScriptSdkLoader(View):
             "userEnabledPerformance": BundleFeature.TRACING in enabled,
             "userEnabledReplay": BundleFeature.REPLAY in enabled,
             "userEnabledFeedback": BundleFeature.FEEDBACK in enabled,
-            "userEnabledLogsAndMetrics": BundleFeature.LOGS_AND_METRICS in enabled,
         }
 
     def _get_queueable_apis(self, sdk_version: Version) -> list[str]:
@@ -355,10 +351,6 @@ class JavaScriptSdkLoader(View):
 
         if loader_config["userEnabledFeedback"]:
             config["autoInjectFeedback"] = True
-
-        # v11 removed enableLogs; logging APIs and integrations enable logs by usage.
-        if loader_config["userEnabledLogsAndMetrics"] and sdk_version.major < 11:
-            config["enableLogs"] = True
 
         return (
             {

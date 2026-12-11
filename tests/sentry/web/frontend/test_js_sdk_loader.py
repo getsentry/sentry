@@ -617,7 +617,7 @@ class JavaScriptSdkLoaderTest(TestCase):
                     }
                 },
                 b"/10.0.0/bundle.logs.metrics.min.js",
-                {"dsn": dsn, "enableLogs": True},
+                {"dsn": dsn},
             ),
             # Logs and metrics with performance (user explicitly enables tracing)
             (
@@ -628,7 +628,7 @@ class JavaScriptSdkLoaderTest(TestCase):
                     }
                 },
                 b"/10.0.0/bundle.tracing.logs.metrics.min.js",
-                {"dsn": dsn, "tracesSampleRate": 1, "enableLogs": True},
+                {"dsn": dsn, "tracesSampleRate": 1},
             ),
             # Logs and metrics with debug (no tracing required)
             (
@@ -639,7 +639,7 @@ class JavaScriptSdkLoaderTest(TestCase):
                     }
                 },
                 b"/10.0.0/bundle.logs.metrics.debug.min.js",
-                {"dsn": dsn, "debug": True, "enableLogs": True},
+                {"dsn": dsn, "debug": True},
             ),
             # Logs and metrics with replay (bundle.replay.logs.metrics exists, no tracing required)
             (
@@ -654,7 +654,6 @@ class JavaScriptSdkLoaderTest(TestCase):
                     "dsn": dsn,
                     "replaysSessionSampleRate": 0.1,
                     "replaysOnErrorSampleRate": 1,
-                    "enableLogs": True,
                 },
             ),
             # Logs and metrics with tracing and replay (bundle.tracing.replay.logs.metrics exists)
@@ -672,7 +671,6 @@ class JavaScriptSdkLoaderTest(TestCase):
                     "tracesSampleRate": 1,
                     "replaysSessionSampleRate": 0.1,
                     "replaysOnErrorSampleRate": 1,
-                    "enableLogs": True,
                 },
             ),
             # Logs and metrics with feedback (should use full bundle)
@@ -690,7 +688,6 @@ class JavaScriptSdkLoaderTest(TestCase):
                 {
                     "dsn": dsn,
                     "autoInjectFeedback": True,
-                    "enableLogs": True,
                 },
             ),
             # Logs and metrics with tracing and feedback (full bundle, replay not explicitly enabled)
@@ -708,7 +705,6 @@ class JavaScriptSdkLoaderTest(TestCase):
                     "dsn": dsn,
                     "tracesSampleRate": 1,  # User explicitly enabled tracing
                     "autoInjectFeedback": True,
-                    "enableLogs": True,
                 },
             ),
             # Logs and metrics with replay and feedback (full bundle required)
@@ -729,7 +725,6 @@ class JavaScriptSdkLoaderTest(TestCase):
                     "replaysSessionSampleRate": 0.1,
                     "replaysOnErrorSampleRate": 1,
                     "autoInjectFeedback": True,
-                    "enableLogs": True,
                 },
             ),
             # Logs and metrics with all features
@@ -751,7 +746,6 @@ class JavaScriptSdkLoaderTest(TestCase):
                     "replaysOnErrorSampleRate": 1,
                     "debug": True,
                     "autoInjectFeedback": True,
-                    "enableLogs": True,
                 },
             ),
         ]
@@ -999,15 +993,12 @@ class JavaScriptSdkLoaderBundleManifestTest(TestCase):
         assert url == "https://browser.sentry-cdn.com/5.30.0/bundle.min.js"
         assert config == {"dsn": self.projectkey.get_dsn(public=True), "debug": True}
 
-    def test_logs_and_metrics_set_enable_logs_before_v11(self) -> None:
+    def test_logs_and_metrics_never_set_enable_logs(self) -> None:
         dsn = self.projectkey.get_dsn(public=True)
-        url, config = self.render("10.78.0", DynamicSdkLoaderOption.HAS_LOGS_AND_METRICS)
-        assert url == "https://browser.sentry-cdn.com/10.78.0/bundle.logs.metrics.min.js"
-        assert config == {"dsn": dsn, "enableLogs": True}
-
-        url, config = self.render("11.26.0", DynamicSdkLoaderOption.HAS_LOGS_AND_METRICS)
-        assert url == "https://browser.sentry-cdn.com/11.26.0/bundle.logs.metrics.min.js"
-        assert config == {"dsn": dsn}
+        for version in ("10.70.0", "10.78.0", "11.26.0"):
+            url, config = self.render(version, DynamicSdkLoaderOption.HAS_LOGS_AND_METRICS)
+            assert url == f"https://browser.sentry-cdn.com/{version}/bundle.logs.metrics.min.js"
+            assert config == {"dsn": dsn}
 
     def test_config_follows_served_bundle(self) -> None:
         url, config = self.render(
@@ -1024,7 +1015,6 @@ class JavaScriptSdkLoaderBundleManifestTest(TestCase):
             "dsn": self.projectkey.get_dsn(public=True),
             "tracesSampleRate": 1,
             "autoInjectFeedback": True,
-            "enableLogs": True,
         }
 
     def test_sets_integrity_of_bundle_from_manifest(self) -> None:
