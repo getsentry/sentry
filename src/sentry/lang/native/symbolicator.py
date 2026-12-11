@@ -154,7 +154,7 @@ class Symbolicator:
         URLS = settings.SYMBOLICATOR_POOL_URLS
         pool = pool_for_function(task_kind.function)
 
-        if require_pool and URLS.get(pool.value) is None:
+        if require_pool and not URLS.get(pool.value):
             raise RuntimeError("Required symbolicator pool not found.")
 
         base_url = (
