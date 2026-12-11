@@ -460,7 +460,7 @@ importers:
         version: 3.13.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       '@react-aria/interactions':
         specifier: 3.28.1
-        version: 3.28.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+        version: 3.28.1(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       '@react-aria/listbox':
         specifier: 3.16.1
         version: 3.16.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
@@ -475,7 +475,7 @@ importers:
         version: 3.28.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       '@react-aria/slider':
         specifier: 3.9.1
-        version: 3.9.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+        version: 3.9.1(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       '@react-aria/textfield':
         specifier: 3.19.1
         version: 3.19.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
@@ -510,8 +510,8 @@ importers:
         specifier: 3.10.1
         version: 3.10.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       '@react-types/shared':
-        specifier: 3.36.0
-        version: 3.36.0(react@19.3.0)
+        specifier: 3.37.1
+        version: 3.37.1(@types/react@19.3.0)(react@19.3.0)
       '@rspack/core':
         specifier: 2.3.4
         version: 2.3.4(@swc/helpers@0.5.24)
@@ -1148,7 +1148,7 @@ importers:
         version: 3.13.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       '@react-aria/interactions':
         specifier: 3.28.1
-        version: 3.28.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+        version: 3.28.1(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       '@react-aria/listbox':
         specifier: 3.16.1
         version: 3.16.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
@@ -1163,7 +1163,7 @@ importers:
         version: 3.32.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       '@react-aria/radio':
         specifier: 3.13.1
-        version: 3.13.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+        version: 3.13.1(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       '@react-aria/selection':
         specifier: 3.28.1
         version: 3.28.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
@@ -1172,10 +1172,10 @@ importers:
         version: 3.5.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       '@react-aria/slider':
         specifier: 3.9.1
-        version: 3.9.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+        version: 3.9.1(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       '@react-aria/tabs':
         specifier: 3.12.1
-        version: 3.12.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+        version: 3.12.1(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       '@react-aria/utils':
         specifier: 3.34.1
         version: 3.34.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
@@ -1213,8 +1213,8 @@ importers:
         specifier: 3.10.1
         version: 3.10.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       '@react-types/shared':
-        specifier: 3.36.0
-        version: 3.36.0(react@19.3.0)
+        specifier: 3.37.1
+        version: 3.37.1(@types/react@19.3.0)(react@19.3.0)
       '@sentry/icons':
         specifier: workspace:*
         version: link:../icons
@@ -3720,6 +3720,15 @@ packages:
     resolution: {integrity: sha512-DkP/H0C2YjjS7gZWKNqOmU8a16qHPjQNdzMwmTq9SzplM6Iw0kVMTZ0OIoe6FOgGqa+FwMsE2QbPjh/n3g/jXQ==}
     peerDependencies:
       react: ^16.8.0 || ^17.0.0-rc.1 || ^18.0.0 || ^19.0.0-rc.1
+
+  '@react-types/shared@3.37.1':
+    resolution: {integrity: sha512-DLNmpRSXx9+D9c76yvwSiGKvQhFSpC+jKpDW1Eb6MSB9iyNKYVYMFPhjV4vRV6s84hHxjx/CMhSVeg0Z8ql7NA==}
+    peerDependencies:
+      '@types/react': ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
+      react: ^16.8.0 || ^17.0.0-rc.1 || ^18.0.0 || ^19.0.0-rc.1
+    peerDependenciesMeta:
+      '@types/react':
+        optional: true
 
   '@remix-run/route-pattern@0.22.1':
     resolution: {integrity: sha512-czdGJWh09Lapvcqt7Vb09KlrU2PhRJ8xQaI+AItTuD9aDJ5MAgxnS38lnys6Ll+6RJEqPiaUqTwIQhVLwFvv+w==}
@@ -11244,13 +11253,15 @@ snapshots:
       react-aria: 3.50.0(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       react-dom: 19.3.0(react@19.3.0)
 
-  '@react-aria/interactions@3.28.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0)':
+  '@react-aria/interactions@3.28.1(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)':
     dependencies:
-      '@react-types/shared': 3.36.0(react@19.3.0)
+      '@react-types/shared': 3.37.1(@types/react@19.3.0)(react@19.3.0)
       '@swc/helpers': 0.5.24
       react: 19.3.0
       react-aria: 3.50.0(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       react-dom: 19.3.0(react@19.3.0)
+    transitivePeerDependencies:
+      - '@types/react'
 
   '@react-aria/listbox@3.16.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0)':
     dependencies:
@@ -11287,13 +11298,15 @@ snapshots:
       react-aria: 3.50.0(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       react-dom: 19.3.0(react@19.3.0)
 
-  '@react-aria/radio@3.13.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0)':
+  '@react-aria/radio@3.13.1(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)':
     dependencies:
-      '@react-types/shared': 3.36.0(react@19.3.0)
+      '@react-types/shared': 3.37.1(@types/react@19.3.0)(react@19.3.0)
       '@swc/helpers': 0.5.24
       react: 19.3.0
       react-aria: 3.50.0(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       react-dom: 19.3.0(react@19.3.0)
+    transitivePeerDependencies:
+      - '@types/react'
 
   '@react-aria/selection@3.28.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0)':
     dependencies:
@@ -11309,21 +11322,25 @@ snapshots:
       react-aria: 3.50.0(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       react-dom: 19.3.0(react@19.3.0)
 
-  '@react-aria/slider@3.9.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0)':
+  '@react-aria/slider@3.9.1(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)':
     dependencies:
-      '@react-types/shared': 3.36.0(react@19.3.0)
+      '@react-types/shared': 3.37.1(@types/react@19.3.0)(react@19.3.0)
       '@swc/helpers': 0.5.24
       react: 19.3.0
       react-aria: 3.50.0(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       react-dom: 19.3.0(react@19.3.0)
+    transitivePeerDependencies:
+      - '@types/react'
 
-  '@react-aria/tabs@3.12.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0)':
+  '@react-aria/tabs@3.12.1(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)':
     dependencies:
-      '@react-types/shared': 3.36.0(react@19.3.0)
+      '@react-types/shared': 3.37.1(@types/react@19.3.0)(react@19.3.0)
       '@swc/helpers': 0.5.24
       react: 19.3.0
       react-aria: 3.50.0(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       react-dom: 19.3.0(react@19.3.0)
+    transitivePeerDependencies:
+      - '@types/react'
 
   '@react-aria/textfield@3.19.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0)':
     dependencies:
@@ -11434,6 +11451,12 @@ snapshots:
   '@react-types/shared@3.36.0(react@19.3.0)':
     dependencies:
       react: 19.3.0
+
+  '@react-types/shared@3.37.1(@types/react@19.3.0)(react@19.3.0)':
+    dependencies:
+      react: 19.3.0
+    optionalDependencies:
+      '@types/react': 19.3.0
 
   '@remix-run/route-pattern@0.22.1': {}
 
