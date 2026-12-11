@@ -155,6 +155,7 @@ export type PlatformKey =
   | 'ruby-rack'
   | 'ruby-rails'
   | 'rust'
+  | 'rust-tracing'
   | 'scala'
   | 'swift'
   | 'switt'
