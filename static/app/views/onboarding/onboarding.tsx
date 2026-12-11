@@ -5,6 +5,7 @@ import {AnimatePresence, motion} from 'motion/react';
 import {Button} from '@sentry/scraps/button';
 import {Flex, Grid, Stack} from '@sentry/scraps/layout';
 
+import {AnalyticsArea} from 'sentry/components/analyticsArea';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {LogoSentry} from 'sentry/components/logoSentry';
 import {
@@ -24,6 +25,7 @@ import type {PlatformKey} from 'sentry/types/platform';
 import {defined} from 'sentry/utils/defined';
 import {useReplayForCriticalFlow} from 'sentry/utils/replays/useReplayForCriticalFlow';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
+import {useExperiment} from 'sentry/utils/useExperiment';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -31,6 +33,7 @@ import {useParams} from 'sentry/utils/useParams';
 import {useUserTeams} from 'sentry/utils/useUserTeams';
 
 import {useOnboardingAgentSetupRun} from './agenticProgress/useOnboardingAgentSetupRun';
+import {OnboardingChecklistWorkflow} from './checklistWorkflow/onboardingChecklistWorkflow';
 import {FOOTER_HEIGHT} from './components/genericFooter';
 import {NewWelcomeUI} from './components/newWelcome';
 import {OnboardingSkipButton} from './components/onboardingSkipButton';
@@ -383,10 +386,27 @@ function SyncFooterOffset({
 }
 
 export default function Onboarding() {
+  // Exposure is reported here because this is where each org is shown one side
+  // of the split, whichever step it lands on.
+  const {inExperiment} = useExperiment({
+    feature: 'onboarding-with-checklist-workflow',
+    reportExposure: true,
+  });
+
+  if (inExperiment) {
+    return (
+      <AnalyticsArea name="checklist">
+        <OnboardingChecklistWorkflow />
+      </AnalyticsArea>
+    );
+  }
+
   return (
-    <OnboardingContextProvider>
-      <OnboardingWithoutContext />
-    </OnboardingContextProvider>
+    <AnalyticsArea name="classic">
+      <OnboardingContextProvider>
+        <OnboardingWithoutContext />
+      </OnboardingContextProvider>
+    </AnalyticsArea>
   );
 }
 
