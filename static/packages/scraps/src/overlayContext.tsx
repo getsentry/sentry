@@ -23,6 +23,12 @@ export interface OverlayContextValue {
     boundaryComponent?: React.ComponentType<React.PropsWithChildren>;
     widthStorage?: DrawerWidthStorage;
   };
+  /**
+   * Returns the element that contains the app. Modals and bottom sheets make
+   * it inert while they are open. Without it, they only hide the page from
+   * assistive technology.
+   */
+  getAppElement?: () => HTMLElement | null;
   headerHeight?: string;
   location?: OverlayLocation;
   modal?: {boundaryComponent?: React.ComponentType<ModalBoundaryProps>};

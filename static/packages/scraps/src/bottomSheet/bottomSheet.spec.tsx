@@ -8,7 +8,10 @@ import {BottomSheet, type BottomSheetProps} from '@sentry/scraps/bottomSheet';
 import {GlobalDrawer, useDrawer} from '@sentry/scraps/drawer';
 import {InfoText} from '@sentry/scraps/info';
 import {closeModal, GlobalModal, openModal} from '@sentry/scraps/modal';
+import {OverlayContextProvider} from '@sentry/scraps/overlayContext';
 import {lightTheme} from '@sentry/scraps/theme';
+
+import {addBrowserExtensionNode} from '../../test/browserExtension';
 
 function Wrapper({children}: {children: ReactNode}) {
   return <ThemeProvider theme={lightTheme}>{children}</ThemeProvider>;
@@ -360,6 +363,71 @@ describe('BottomSheet', () => {
       await screen.findByRole('button', {name: 'Outside action'})
     ).toBeInTheDocument();
   });
+
+  it('makes the app inert while open', async () => {
+    const app = document.body.appendChild(document.createElement('main'));
+    render(
+      <OverlayContextProvider value={{getAppElement: () => app}}>
+        <Example />
+      </OverlayContextProvider>,
+      {wrapper: Wrapper, container: app}
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'Open details'}));
+    expect(app).toHaveAttribute('inert');
+
+    await userEvent.click(screen.getByRole('button', {name: 'Close details'}));
+    await waitFor(() => expect(app).not.toHaveAttribute('inert'));
+  });
+
+  it('leaves a browser extension node added while it is open usable', async () => {
+    const app = document.body.appendChild(document.createElement('main'));
+    render(
+      <OverlayContextProvider value={{getAppElement: () => app}}>
+        <Example />
+      </OverlayContextProvider>,
+      {wrapper: Wrapper, container: app}
+    );
+    await userEvent.click(screen.getByRole('button', {name: 'Open details'}));
+
+    const extension = await addBrowserExtensionNode();
+    try {
+      expect(extension).not.toHaveAttribute('inert');
+      expect(extension).not.toHaveAttribute('aria-hidden');
+    } finally {
+      extension.remove();
+    }
+  });
+
+  it('never makes a browser extension node inert without an app element', async () => {
+    render(<Example />, {wrapper: Wrapper});
+    await userEvent.click(screen.getByRole('button', {name: 'Open details'}));
+
+    const extension = await addBrowserExtensionNode();
+    try {
+      expect(extension).not.toHaveAttribute('inert');
+    } finally {
+      extension.remove();
+    }
+  });
+
+  it('stays open and lets the press through on a browser extension node', async () => {
+    const onOpenChange = jest.fn();
+    const onExtensionClick = jest.fn();
+    render(<Example onOpenChange={onOpenChange} />, {wrapper: Wrapper});
+    await userEvent.click(screen.getByRole('button', {name: 'Open details'}));
+
+    const extension = await addBrowserExtensionNode();
+    extension.addEventListener('click', onExtensionClick);
+    try {
+      await userEvent.click(extension);
+
+      expect(onExtensionClick).toHaveBeenCalledTimes(1);
+      expect(onOpenChange).not.toHaveBeenCalled();
+    } finally {
+      extension.remove();
+    }
+  });
 });
 
 describe('BottomSheet inside a GlobalModal', () => {
@@ -391,6 +459,22 @@ describe('BottomSheet inside a GlobalModal', () => {
     expect(sheet).toHaveFocus();
     await userEvent.tab();
     expect(within(sheet).getByRole('button', {name: 'Sheet action'})).toHaveFocus();
+  });
+
+  it('makes the modal inert while the sheet is open', async () => {
+    render(
+      <Fragment>
+        <ModalOpener />
+        <GlobalModal />
+      </Fragment>,
+      {wrapper: Wrapper}
+    );
+    await userEvent.click(screen.getByRole('button', {name: 'Open modal'}));
+    const modal = await screen.findByRole('dialog');
+    await userEvent.click(within(modal).getByRole('button', {name: 'Open sheet'}));
+
+    expect(screen.getByRole('dialog', {name: 'Sheet'})).toBeInTheDocument();
+    expect(modal).toHaveAttribute('inert');
   });
 
   it('closes only the sheet on Escape and returns focus to its trigger', async () => {
