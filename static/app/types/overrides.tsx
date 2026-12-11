@@ -304,9 +304,6 @@ type ReactHookOverrides = {
   'react-hook:use-default-max-pickable-days': typeof useDefaultMaxPickableDays;
   'react-hook:use-experiment': (options: UseExperimentOptions) => UseExperimentResult;
   'react-hook:use-get-max-retention-days': () => number | undefined;
-  /**
-   * Whether `component:signup-form` can create an account with this auth config.
-   */
   'react-hook:use-has-signup-form': (authConfig: AuthConfig | undefined) => boolean;
   'react-hook:use-max-pickable-days': typeof useMaxPickableDays;
   'react-hook:use-metric-detector-limit': () => {
