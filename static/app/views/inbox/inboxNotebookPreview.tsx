@@ -30,7 +30,7 @@ export function InboxNotebookPreview({investigationId}: InboxNotebookPreviewProp
 function InboxNotebookInner({investigation}: {investigation: InvestigationDetail}) {
   return (
     <Container containerType="inline-size">
-      <InvestigationPageContent investigation={investigation} />
+      <InvestigationPageContent investigation={investigation} variant="preview" />
     </Container>
   );
 }

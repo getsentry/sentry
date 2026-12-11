@@ -449,7 +449,11 @@ describe('InvestigationActivity', () => {
     });
     renderPage();
 
-    expect(await screen.findByRole('button', {name: '1 comment'})).toBeEnabled();
+    expect(
+      await within(
+        await screen.findByRole('list', {name: 'Investigation stats'})
+      ).findByRole('link', {name: '1'})
+    ).toBeInTheDocument();
   });
 
   it('hides the comment count on an archived investigation without comments', async () => {
@@ -461,7 +465,9 @@ describe('InvestigationActivity', () => {
     renderPage();
 
     await findActivity();
-    expect(screen.queryByRole('button', {name: 'Comment'})).not.toBeInTheDocument();
+    expect(
+      within(screen.getByRole('banner')).queryByText('Comments')
+    ).not.toBeInTheDocument();
   });
 
   it('edits your own comment', async () => {
@@ -640,7 +646,11 @@ describe('InvestigationActivity', () => {
     });
     renderPage();
 
-    await userEvent.click(await screen.findByRole('button', {name: '2 comments'}));
+    await userEvent.click(
+      await within(
+        await screen.findByRole('list', {name: 'Investigation stats'})
+      ).findByRole('link', {name: '2'})
+    );
     expect(screen.getByRole('combobox', {name: 'Add a comment'})).toHaveFocus();
   });
 });

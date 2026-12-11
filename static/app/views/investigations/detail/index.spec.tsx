@@ -279,7 +279,9 @@ describe('Investigation detail', () => {
       expect(detail).toHaveBeenCalledTimes(1);
       await act(() => jest.advanceTimersByTimeAsync(28_000));
       expect(detail).toHaveBeenCalledTimes(2);
-      expect(screen.getByRole('timer')).toHaveTextContent('23.0s');
+      expect(
+        within(screen.getByRole('list', {name: 'Investigation stats'})).getByText('23.0s')
+      ).toBeInTheDocument();
       await user.type(answer, 'release-42');
       await user.click(screen.getByRole('button', {name: 'Send answer'}));
       await waitFor(() => expect(detail).toHaveBeenCalledTimes(3));
@@ -320,12 +322,12 @@ describe('Investigation detail', () => {
       expect(await screen.findByText('Waiting for a worker')).toBeInTheDocument();
       expect(screen.getByLabelText('Loading possible causes')).toBeInTheDocument();
       expect(
-        screen.getByRole('timer', {name: 'Investigation elapsed time'})
-      ).toHaveTextContent('15.0s');
+        within(screen.getByRole('list', {name: 'Investigation stats'})).getByText('15.0s')
+      ).toBeInTheDocument();
       await act(() => jest.advanceTimersByTimeAsync(500));
       expect(
-        screen.getByRole('timer', {name: 'Investigation elapsed time'})
-      ).toHaveTextContent('15.5s');
+        within(screen.getByRole('list', {name: 'Investigation stats'})).getByText('15.5s')
+      ).toBeInTheDocument();
       expect(screen.queryByRole('heading', {name: 'Activity'})).not.toBeInTheDocument();
       MockApiClient.addMockResponse({
         url: detailUrl,
@@ -370,13 +372,13 @@ describe('Investigation detail', () => {
       expect(
         await screen.findByRole('heading', {
           level: 2,
-          name: 'Cache misses delayed checkout',
+          name: 'Investigation, Cache misses delayed checkout',
         })
       ).toBeInTheDocument();
       await act(() => jest.advanceTimersByTimeAsync(500));
       expect(
-        screen.getByRole('timer', {name: 'Investigation elapsed time'})
-      ).toHaveTextContent('17.0s');
+        within(screen.getByRole('list', {name: 'Investigation stats'})).getByText('17.0s')
+      ).toBeInTheDocument();
       expect(
         screen.getByRole('heading', {name: 'Recommended action'})
       ).toBeInTheDocument();
@@ -449,7 +451,7 @@ describe('Investigation detail', () => {
     renderView();
 
     expect(
-      await screen.findByRole('link', {name: 'Checkout error rate'})
+      await screen.findByRole('link', {name: 'Source Checkout error rate'})
     ).toHaveAttribute('href', '/organizations/org-slug/issues/123/');
   });
 
@@ -468,7 +470,7 @@ describe('Investigation detail', () => {
 
     renderView();
 
-    expect(await screen.findByRole('link', {name: 'View issue'})).toHaveAttribute(
+    expect(await screen.findByRole('link', {name: 'Source View issue'})).toHaveAttribute(
       'href',
       '/organizations/org-slug/issues/123/'
     );
@@ -2174,7 +2176,9 @@ describe('Investigation detail', () => {
       await screen.findByRole('heading', {level: 1, name: 'Investigate database latency'})
     ).toBeInTheDocument();
     expect(screen.queryByRole('heading', {name: 'Activity'})).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', {name: 'Comment'})).not.toBeInTheDocument();
+    expect(
+      within(screen.getByRole('banner')).queryByText('Comments')
+    ).not.toBeInTheDocument();
   });
 
   it.each(['completed', 'failed', 'cancelled'] as const)(
@@ -2196,7 +2200,12 @@ describe('Investigation detail', () => {
       renderView();
 
       expect(await screen.findByRole('heading', {name: 'Activity'})).toBeInTheDocument();
-      expect(screen.getByRole('button', {name: 'Comment'})).toBeInTheDocument();
+      expect(
+        within(screen.getByRole('list', {name: 'Investigation stats'})).getByRole(
+          'link',
+          {name: '0'}
+        )
+      ).toBeInTheDocument();
     }
   );
 
@@ -3778,7 +3787,7 @@ describe('Investigation detail', () => {
     expect(
       within(screen.getByRole('banner')).getByRole('heading', {
         level: 2,
-        name: 'Slow queries',
+        name: 'Investigation, Slow queries',
       })
     ).toBeInTheDocument();
     expect(renameRequest).toHaveBeenCalledWith(
@@ -3947,7 +3956,11 @@ describe('Investigation detail', () => {
 
     renderView();
 
-    expect(await screen.findByRole('button', {name: '1+ comments'})).toBeInTheDocument();
+    expect(
+      await within(
+        await screen.findByRole('list', {name: 'Investigation stats'})
+      ).findByRole('link', {name: '1+'})
+    ).toBeInTheDocument();
   });
 
   it('deletes after confirmation and returns to the list', async () => {
@@ -4081,11 +4094,11 @@ describe('Investigation detail', () => {
     expect(
       within(header).getByRole('heading', {
         level: 2,
-        name: 'Investigate database latency',
+        name: 'Investigation, Investigate database latency',
       })
     ).toBeInTheDocument();
     expect(within(header).getByText('Synthesizing…')).toBeInTheDocument();
-    expect(within(header).getByRole('timer')).toBeVisible();
+    expect(within(header).getByText('Run time')).toBeVisible();
     expect(
       within(screen.getByTestId('seer-status-block')).queryByText('Synthesizing…')
     ).not.toBeInTheDocument();
@@ -4112,7 +4125,7 @@ describe('Investigation detail', () => {
     );
 
     expect(await within(header).findByText('Completed')).toBeInTheDocument();
-    expect(within(header).getByRole('timer')).toHaveTextContent('35.0s');
+    expect(within(header).getByText('35.0s')).toBeInTheDocument();
     expect(within(header).queryByText('Synthesizing…')).not.toBeInTheDocument();
     // The header badge carries a finished run; the block above the hypotheses
     // only shows while there is something still in flight or needing attention.
@@ -4309,7 +4322,10 @@ describe('Investigation detail', () => {
     renderView();
 
     expect(
-      await screen.findByRole('heading', {level: 2, name: 'Investigate database latency'})
+      await screen.findByRole('heading', {
+        level: 2,
+        name: 'Investigation, Investigate database latency',
+      })
     ).toBeInTheDocument();
     expect(screen.queryByTestId('investigation-hypotheses')).not.toBeInTheDocument();
     expect(orchestrationRequest).not.toHaveBeenCalled();

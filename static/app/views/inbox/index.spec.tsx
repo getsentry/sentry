@@ -457,7 +457,7 @@ describe('Inbox', () => {
     expect(
       await screen.findByRole('heading', {
         level: 2,
-        name: 'OperationalError: could not connect to server',
+        name: 'Investigation, OperationalError: could not connect to server',
       })
     ).toBeInTheDocument();
     expect(screen.getByRole('checkbox', issueCheckbox)).toBeChecked();
