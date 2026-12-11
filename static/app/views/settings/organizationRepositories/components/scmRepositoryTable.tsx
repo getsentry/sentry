@@ -14,7 +14,6 @@ import {IconEllipsis} from '@sentry/icons/ellipsis';
 import {IconInfo} from '@sentry/icons/info';
 import {IconOpen} from '@sentry/icons/open';
 import {IconSliders} from '@sentry/icons/sliders';
-import groupBy from 'lodash/groupBy';
 
 import {Tag} from '@sentry/scraps/badge';
 import {Button, LinkButton} from '@sentry/scraps/button';
@@ -439,7 +438,7 @@ function MultiInstallTable({
   const {measureElement, paddingBottom, paddingTop, tableRef, virtualItems} =
     useVirtualTableRows(items);
 
-  const virtualItemsByInstallationId = groupBy(
+  const virtualItemsByInstallationId = Object.groupBy(
     virtualItems,
     virtualItem => items[virtualItem.index]!.installation.integration.id
   );

@@ -1,7 +1,7 @@
 import type {Path} from 'react-router';
-import omit from 'lodash/omit';
 
 import type {Organization} from 'sentry/types/organization';
+import {omit} from 'sentry/utils/object/omit';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import * as qs from 'sentry/utils/url/qs';
 import {Tab, TabPaths} from 'sentry/views/issueDetails/types';

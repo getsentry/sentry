@@ -2895,6 +2895,7 @@ SENTRY_DEFAULT_INTEGRATIONS: tuple[str, ...] = (
     "sentry.integrations.datadog.integration.DatadogIntegrationProvider",
     "sentry.integrations.gcp.integration.GcpIntegrationProvider",
     "sentry.integrations.grafana.integration.GrafanaIntegrationProvider",
+    "sentry.integrations.aws.integration.AwsIntegrationProvider",
     "sentry.integrations.linear.integration.LinearIntegrationProvider",
     "sentry.integrations.supabase.integration.SupabaseIntegrationProvider",
     "sentry.integrations.planetscale.integration.PlanetScaleIntegrationProvider",
@@ -3654,9 +3655,6 @@ SEER_DEFAULT_TIMEOUT = 30
 
 SEER_BREAKPOINT_DETECTION_URL = SEER_DEFAULT_URL  # for local development, these share a URL
 SEER_BREAKPOINT_DETECTION_TIMEOUT = 5
-
-SEER_SEVERITY_TIMEOUT = 0.3  # 300 milliseconds
-SEER_SEVERITY_RETRIES = 1
 
 SEER_AUTOFIX_URL = SEER_DEFAULT_URL  # for local development, these share a URL
 SEER_SUMMARIZATION_URL = SEER_DEFAULT_URL  # for local development, these share a URL

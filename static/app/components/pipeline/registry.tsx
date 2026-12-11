@@ -19,6 +19,7 @@ import {msTeamsIntegrationPipeline} from './integrationMsTeams';
 import {opsgenieIntegrationPipeline} from './integrationOpsgenie';
 import {pagerDutyIntegrationPipeline} from './integrationPagerDuty';
 import {perforceIntegrationPipeline} from './integrationPerforce';
+import {planetScaleIntegrationPipeline} from './integrationPlanetScale';
 import {
   slackIntegrationPipeline,
   slackStagingIntegrationPipeline,
@@ -52,6 +53,7 @@ export const PIPELINE_REGISTRY = [
   opsgenieIntegrationPipeline,
   pagerDutyIntegrationPipeline,
   perforceIntegrationPipeline,
+  planetScaleIntegrationPipeline,
   slackIntegrationPipeline,
   slackStagingIntegrationPipeline,
   supabaseIntegrationPipeline,

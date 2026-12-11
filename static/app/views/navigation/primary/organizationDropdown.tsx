@@ -4,7 +4,6 @@ import {mergeProps, mergeRefs} from '@react-aria/utils';
 import {IconAdd} from '@sentry/icons/add';
 import {IconBuilding} from '@sentry/icons/building';
 import {IconSettings} from '@sentry/icons/settings';
-import omit from 'lodash/omit';
 import partition from 'lodash/partition';
 
 import {getOrganizationAvatarProps, ProjectAvatar} from '@sentry/scraps/avatar';
@@ -23,6 +22,7 @@ import {t} from 'sentry/locale';
 import type {Organization, OrganizationSummary} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import {trackAnalytics} from 'sentry/utils/analytics';
+import {omit} from 'sentry/utils/object/omit';
 import {getOrganizationItemProps} from 'sentry/utils/organization/getOrganizationItemProps';
 import {
   type CreateOrganizationLink,
@@ -97,7 +97,7 @@ export function OrganizationDropdown(props: OrganizationDropdownProps) {
       setPendingBookmarks(prev => ({...prev, [project.id]: isBookmarked}));
     },
     onSettled: ({project}) => {
-      setPendingBookmarks(prev => omit(prev, project.id));
+      setPendingBookmarks(prev => omit(prev, [project.id]));
     },
   });
 

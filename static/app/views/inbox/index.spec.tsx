@@ -786,6 +786,23 @@ describe('Inbox', () => {
   });
 
   describe('individual actions', () => {
+    function mockInboxWithNotebookMarkedUnread() {
+      return MockApiClient.addMockResponse({
+        url: inboxPath,
+        body: [
+          issueItem,
+          notebookItem,
+          {
+            ...readNotebookItem,
+            isUnread: true,
+            lastReadAt: null,
+            unreadEventCount: readNotebookItem.eventCount,
+            latestEvent: {...readNotebookItem.latestEvent, isUnread: true},
+          },
+        ],
+      });
+    }
+
     it('marks only that item as read without opening it', async () => {
       const {router} = render(<Inbox />, {
         organization,
@@ -840,19 +857,19 @@ describe('Inbox', () => {
       });
       await userEvent.hover(actions);
       await userEvent.click(actions);
+      const refetch = mockInboxWithNotebookMarkedUnread();
       await userEvent.click(
         await screen.findByRole('menuitemradio', {name: 'Mark as unread'})
       );
 
-      await waitFor(() =>
-        expect(markReadRequest).toHaveBeenCalledWith(
-          '/organizations/org-slug/inbox/',
-          expect.objectContaining({
-            method: 'PUT',
-            query: {id: [readNotebookItem.id]},
-            data: {isRead: false},
-          })
-        )
+      await waitFor(() => expect(refetch).toHaveBeenCalled());
+      expect(markReadRequest).toHaveBeenCalledWith(
+        '/organizations/org-slug/inbox/',
+        expect.objectContaining({
+          method: 'PUT',
+          query: {id: [readNotebookItem.id]},
+          data: {isRead: false},
+        })
       );
       expect(screen.getAllByTestId('unread-inbox-item-indicator')).toHaveLength(3);
       expect(selectedCheckbox).toBeChecked();
@@ -882,6 +899,7 @@ describe('Inbox', () => {
           name: `Actions for ${readNotebookItem.subject.title}`,
         })
       );
+      mockInboxWithNotebookMarkedUnread();
       await userEvent.click(
         await screen.findByRole('menuitemradio', {name: 'Mark as unread'})
       );
@@ -965,6 +983,7 @@ describe('Inbox', () => {
           name: `Actions for ${readNotebookItem.subject.title}`,
         })
       );
+      mockInboxWithNotebookMarkedUnread();
       await userEvent.click(
         await screen.findByRole('menuitemradio', {name: 'Mark as unread'})
       );
@@ -1090,7 +1109,7 @@ describe('Inbox', () => {
       ).toBeChecked();
       expect(screen.getByRole('button', {name: 'Mark as read'})).toBeInTheDocument();
       expect(screen.getByRole('button', {name: 'Remove'})).toBeInTheDocument();
-      expect(screen.queryByRole('button', {name: 'Filter'})).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', {name: 'Filters, Me'})).not.toBeInTheDocument();
 
       await userEvent.click(selectAll);
 
@@ -1098,7 +1117,7 @@ describe('Inbox', () => {
       expect(
         screen.queryByRole('button', {name: 'Mark as read'})
       ).not.toBeInTheDocument();
-      expect(screen.getByRole('button', {name: 'Filter'})).toBeInTheDocument();
+      expect(screen.getByRole('button', {name: 'Filters, Me'})).toBeInTheDocument();
     });
 
     it('marks the selected items as read', async () => {
@@ -1178,7 +1197,12 @@ describe('Inbox', () => {
   });
 
   describe('filters', () => {
-    it('remembers the team recipient across visits until the filter is removed', async () => {
+    it('defaults to Me and remembers a different recipient until Me is selected again', async () => {
+      const personalRequest = MockApiClient.addMockResponse({
+        url: inboxPath,
+        match: [MockApiClient.matchQuery({recipient: ['user']})],
+        body: [issueItem],
+      });
       const filteredRequest = MockApiClient.addMockResponse({
         url: '/organizations/org-slug/inbox/',
         match: [MockApiClient.matchQuery({recipient: ['team']})],
@@ -1194,10 +1218,17 @@ describe('Inbox', () => {
         await screen.findByRole('link', {name: /TypeError: Cannot read properties/})
       ).toBeInTheDocument();
 
-      await userEvent.click(screen.getByRole('button', {name: 'Filter'}));
-      await userEvent.hover(screen.getByRole('menuitem', {name: 'Recipient'}));
-      await userEvent.click(await screen.findByRole('menuitemradio', {name: 'Team'}));
-      await userEvent.keyboard('{Escape}');
+      await userEvent.click(screen.getByRole('button', {name: 'Filters, Me'}));
+      expect(
+        screen.getByRole('option', {name: 'Me', selected: true})
+      ).toBeInTheDocument();
+      expect(personalRequest).toHaveBeenCalled();
+      expect(firstVisit.router.location.query).toEqual({});
+      await userEvent.click(screen.getByRole('option', {name: 'Me & my teams'}));
+      await waitFor(() =>
+        expect(firstVisit.router.location.query).toEqual({recipient: 'all'})
+      );
+      await userEvent.click(screen.getByRole('option', {name: 'My teams'}));
       await userEvent.keyboard('{Escape}');
 
       expect(
@@ -1216,8 +1247,9 @@ describe('Inbox', () => {
       });
 
       await userEvent.click(
-        await screen.findByRole('button', {name: 'Remove Recipient filter'})
+        await screen.findByRole('button', {name: 'Filters, My teams'})
       );
+      await userEvent.click(screen.getByRole('option', {name: 'Me'}));
 
       expect(
         await screen.findByRole('link', {name: /TypeError: Cannot read properties/})
@@ -1229,10 +1261,35 @@ describe('Inbox', () => {
       expect(
         await screen.findByRole('link', {name: issueItem.subject.title})
       ).toBeInTheDocument();
-      expect(
-        screen.queryByRole('button', {name: 'Remove Recipient filter'})
-      ).not.toBeInTheDocument();
+      expect(screen.getByRole('button', {name: 'Filters, Me'})).toBeInTheDocument();
     });
+
+    it.each([{recipient: 'all'}, {recipient: ['user', 'team']}])(
+      'opens a link for both personal and team updates with recipient $recipient',
+      async ({recipient}) => {
+        const allRecipientsRequest = MockApiClient.addMockResponse({
+          url: inboxPath,
+          match: [MockApiClient.matchQuery({recipient: undefined})],
+          body: [issueItem, notebookItem],
+        });
+        render(<Inbox />, {
+          organization,
+          initialRouterConfig: {
+            ...INBOX_ROUTER_CONFIG,
+            location: {pathname: inboxPath, query: {recipient}},
+          },
+        });
+
+        await screen.findByRole('link', {name: notebookItem.subject.title});
+        expect(allRecipientsRequest).toHaveBeenCalled();
+        await userEvent.click(
+          screen.getByRole('button', {name: 'Filters, Me & my teams'})
+        );
+        expect(
+          screen.getByRole('option', {name: 'Me & my teams', selected: true})
+        ).toBeInTheDocument();
+      }
+    );
 
     it('keeps the saved subject filter when opening a link with different filters', async () => {
       localStorage.setItem(
@@ -1249,15 +1306,23 @@ describe('Inbox', () => {
       });
 
       expect(
-        await screen.findByRole('button', {name: 'Remove Recipient filter'})
+        await screen.findByRole('button', {name: 'Filters, Me'})
       ).toBeInTheDocument();
+      expect(router.location.query).toEqual({recipient: 'user'});
       expect(
-        screen.queryByRole('button', {name: 'Remove Subject filter'})
-      ).not.toBeInTheDocument();
+        await screen.findByRole('link', {name: notebookItem.subject.title})
+      ).toHaveAttribute(
+        'href',
+        `${inboxPath}notebook/${notebookItem.subject.id}/?recipient=user`
+      );
 
       router.navigate(`${inboxPath}?referrer=sidebar#activity`);
+      await userEvent.click(await screen.findByRole('button', {name: 'Filters, Me'}));
       expect(
-        await screen.findByRole('button', {name: 'Remove Subject filter'})
+        screen.getByRole('option', {name: 'Investigation', selected: true})
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole('option', {name: 'Issue', selected: false})
       ).toBeInTheDocument();
       expect(router.location.query).toEqual({
         subjectType: 'notebook',
@@ -1267,12 +1332,7 @@ describe('Inbox', () => {
       expect(router.historyAction).toBe('REPLACE');
     });
 
-    it('selects and removes notification types as groups', async () => {
-      const assignedTypes = [
-        'issue.user_assigned',
-        'issue.team_assigned',
-        'notebook.participant_added',
-      ];
+    it('toggles notification groups while preserving individual event types from shared links', async () => {
       const mentionedTypes = [
         'issue.user_mentioned',
         'issue.team_mentioned',
@@ -1280,49 +1340,45 @@ describe('Inbox', () => {
         'notebook.team_mentioned',
       ];
       const filteredRequest = MockApiClient.addMockResponse({
-        url: '/organizations/org-slug/inbox/',
+        url: inboxPath,
         match: [
-          MockApiClient.matchQuery({event_type: [...assignedTypes, ...mentionedTypes]}),
+          MockApiClient.matchQuery({
+            event_type: ['issue.user_assigned', ...mentionedTypes],
+          }),
         ],
         body: [issueItem, notebookItem],
       });
       MockApiClient.addMockResponse({
-        url: '/organizations/org-slug/inbox/',
+        url: inboxPath,
         match: [MockApiClient.matchQuery({event_type: mentionedTypes})],
         body: [notebookItem],
       });
 
       const {router} = render(<Inbox />, {
         organization,
-        initialRouterConfig: INBOX_ROUTER_CONFIG,
+        initialRouterConfig: {
+          ...INBOX_ROUTER_CONFIG,
+          location: {pathname: inboxPath, query: {eventType: 'issue.user_assigned'}},
+        },
       });
 
-      await userEvent.click(await screen.findByRole('button', {name: 'Filter'}));
-      await userEvent.hover(screen.getByRole('menuitem', {name: 'Type'}));
-      const options = await screen.findAllByRole('menuitemradio');
-      expect(options.map(option => option.textContent)).toEqual([
+      await userEvent.click(screen.getByRole('button', {name: 'Filters, Me'}));
+      const types = within(screen.getByRole('listbox', {name: 'Type'}));
+      expect(types.getAllByRole('option').map(option => option.textContent)).toEqual([
         'Assigned or added',
         'Mentioned',
         'Completed',
         'PR ready',
       ]);
       await userEvent.click(
-        screen.getByRole('menuitemradio', {name: 'Assigned or added'})
+        types.getByRole('option', {name: 'Mentioned', selected: false})
       );
-      await userEvent.click(screen.getByRole('menuitemradio', {name: 'Mentioned'}));
-
       await waitFor(() => expect(filteredRequest).toHaveBeenCalled());
-      expect(screen.getByText('Assigned or added +1')).toBeInTheDocument();
-      expect(router.location.query).toEqual({
-        eventType: [...assignedTypes, ...mentionedTypes],
-      });
-
       await userEvent.click(
-        screen.getByRole('menuitemradio', {name: 'Assigned or added'})
+        types.getByRole('option', {name: 'Assigned or added', selected: true})
       );
       await userEvent.keyboard('{Escape}');
 
-      expect(screen.getByText('Mentioned')).toBeInTheDocument();
       await waitFor(() =>
         expect(
           screen.queryByRole('link', {name: issueItem.subject.title})
@@ -1332,6 +1388,72 @@ describe('Inbox', () => {
         screen.getByRole('link', {name: notebookItem.subject.title})
       ).toBeInTheDocument();
       expect(router.location.query).toEqual({eventType: mentionedTypes});
+    });
+
+    it('filters unread items and removes a viewed item from that list', async () => {
+      const unreadRequest = MockApiClient.addMockResponse({
+        url: inboxPath,
+        match: [MockApiClient.matchQuery({is_read: 'false'})],
+        body: [issueItem, notebookItem],
+      });
+      const {router} = render(<Inbox />, {
+        organization,
+        initialRouterConfig: INBOX_ROUTER_CONFIG,
+      });
+
+      await userEvent.click(screen.getByRole('button', {name: 'Filters, Me'}));
+      expect(
+        screen.getByRole('option', {name: 'Unread & read', selected: true})
+      ).toBeInTheDocument();
+      expect(
+        within(screen.getByRole('listbox', {name: 'Type'})).getAllByRole('option', {
+          selected: true,
+        })
+      ).toHaveLength(4);
+      await userEvent.click(screen.getByRole('option', {name: 'Unread'}));
+      await userEvent.keyboard('{Escape}');
+      await waitFor(() => expect(unreadRequest).toHaveBeenCalled());
+      expect(
+        screen.queryByRole('link', {name: readNotebookItem.subject.title})
+      ).not.toBeInTheDocument();
+
+      await userEvent.click(
+        await screen.findByRole('link', {name: notebookItem.subject.title})
+      );
+      await expectMarkedRead(notebookItem.subject);
+      expect(router.location.query).toEqual({status: 'unread'});
+      expect(
+        screen.queryByRole('link', {name: notebookItem.subject.title})
+      ).not.toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('button', {name: 'Filters, Me'}));
+      await userEvent.click(screen.getByRole('option', {name: 'Unread & read'}));
+      expect(
+        await screen.findByRole('link', {name: readNotebookItem.subject.title})
+      ).toBeInTheDocument();
+      expect(router.location.query).toEqual({});
+    });
+
+    it('keeps an empty checkbox selection distinct from all subjects', async () => {
+      const {router} = render(<Inbox />, {
+        organization,
+        initialRouterConfig: INBOX_ROUTER_CONFIG,
+      });
+
+      await userEvent.click(screen.getByRole('button', {name: 'Filters, Me'}));
+      await userEvent.click(screen.getByRole('option', {name: 'Issue', selected: true}));
+      await userEvent.click(
+        screen.getByRole('option', {name: 'Investigation', selected: true})
+      );
+      await userEvent.keyboard('{Escape}');
+
+      expect(await screen.findByText('No items match these filters')).toBeInTheDocument();
+      await waitFor(() => expect(router.location.query).toEqual({subjectType: ''}));
+      await userEvent.click(screen.getByRole('button', {name: 'Clear filters'}));
+      expect(
+        await screen.findByRole('link', {name: issueItem.subject.title})
+      ).toBeInTheDocument();
+      expect(router.location.query).toEqual({});
     });
 
     it('loads filters from the url and removes them', async () => {
@@ -1359,7 +1481,9 @@ describe('Inbox', () => {
       ).toBeInTheDocument();
       expect(filteredRequest).toHaveBeenCalled();
 
-      await userEvent.click(screen.getByRole('button', {name: 'Remove Subject filter'}));
+      await userEvent.click(screen.getByRole('button', {name: 'Filters, Me'}));
+      await userEvent.click(screen.getByRole('option', {name: 'Issue', selected: false}));
+      await userEvent.keyboard('{Escape}');
 
       expect(
         await screen.findByRole('link', {name: /TypeError: Cannot read properties/})
@@ -1381,11 +1505,9 @@ describe('Inbox', () => {
       ).toBeInTheDocument();
       expect(screen.getAllByTestId('unread-inbox-item-indicator')).toHaveLength(2);
 
-      await userEvent.click(screen.getByRole('button', {name: 'Filter'}));
-      await userEvent.hover(screen.getByRole('menuitem', {name: 'Subject'}));
-      await userEvent.click(
-        await screen.findByRole('menuitemradio', {name: 'Investigation'})
-      );
+      await userEvent.click(screen.getByRole('button', {name: 'Filters, Me'}));
+      await userEvent.click(screen.getByRole('option', {name: 'Issue', selected: true}));
+      await userEvent.keyboard('{Escape}');
       await waitFor(() =>
         expect(
           screen.queryByRole('link', {name: /TypeError: Cannot read properties/})
@@ -1401,7 +1523,9 @@ describe('Inbox', () => {
         url: '/organizations/org-slug/inbox/',
         body: [issueItem, {...notebookItem, isUnread: false}, readNotebookItem],
       });
-      await userEvent.click(screen.getByRole('button', {name: 'Remove Subject filter'}));
+      await userEvent.click(screen.getByRole('button', {name: 'Filters, Me'}));
+      await userEvent.click(screen.getByRole('option', {name: 'Issue', selected: false}));
+      await userEvent.keyboard('{Escape}');
 
       // The cached unfiltered list is shown before it is refetched
       expect(
@@ -1430,7 +1554,7 @@ describe('Inbox', () => {
       });
 
       expect(await screen.findByText('No items match these filters')).toBeInTheDocument();
-      expect(screen.getByText('Assigned or added')).toBeInTheDocument();
+      expect(screen.queryByText('Assigned or added')).not.toBeInTheDocument();
 
       await userEvent.click(screen.getByRole('button', {name: 'Clear filters'}));
 
@@ -1485,13 +1609,13 @@ describe('Inbox', () => {
     });
 
     it('ignores unknown filter values in the url', async () => {
-      const unfilteredRequest = MockApiClient.addMockResponse({
+      const defaultRequest = MockApiClient.addMockResponse({
         url: '/organizations/org-slug/inbox/',
         match: [
           MockApiClient.matchQuery({
             subject_type: undefined,
             event_type: undefined,
-            recipient: undefined,
+            recipient: ['user'],
           }),
         ],
         body: [issueItem],
@@ -1511,13 +1635,13 @@ describe('Inbox', () => {
       expect(
         await screen.findByRole('link', {name: /TypeError: Cannot read properties/})
       ).toBeInTheDocument();
-      expect(unfilteredRequest).toHaveBeenCalled();
+      expect(defaultRequest).toHaveBeenCalled();
+      await userEvent.click(screen.getByRole('button', {name: 'Filters, Me'}));
       expect(
-        screen.queryByRole('button', {name: 'Remove Subject filter'})
-      ).not.toBeInTheDocument();
-      expect(
-        screen.queryByRole('button', {name: 'Remove Recipient filter'})
-      ).not.toBeInTheDocument();
+        within(screen.getByRole('listbox', {name: 'Subject'})).getAllByRole('option', {
+          selected: true,
+        })
+      ).toHaveLength(2);
     });
   });
 

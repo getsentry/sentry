@@ -45,6 +45,9 @@ function formatRevisionSource(source: DashboardRevision['source']): string {
   if (source === 'edit-with-mcp') {
     return t('Edit via MCP');
   }
+  if (source === 'edit-with-api') {
+    return t('Edit via API');
+  }
   return t('Edit');
 }
 

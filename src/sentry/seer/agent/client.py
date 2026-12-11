@@ -287,6 +287,7 @@ class SeerAgentClient:
             enable_inbox_tools: Let Code Mode read and update the user's personal inbox. Only takes effect where the inbox endpoints themselves would answer, i.e. for a user with the organizations:universal-inbox feature. Default is False.
             enable_automation_tools: Let Code Mode list, create, update and run Seer automations. Only takes effect where the automation endpoints themselves would answer, i.e. with the organizations:seer-automations and organizations:service-accounts features. Default is False.
             enable_scm_connect_prompt: Let an interactive agent pause and ask the user to fix access when a tool cannot open a repository: no source control is connected, the repository's account isn't connected, or the repository isn't in Sentry. Pass True only when the user can install integrations (the org:integrations scope). Default is False.
+            code_mode_read_only: Withhold every Code Mode operation that changes state outside the run, such as Sentry writes that start Autofix or other billed features. Pass True for runs that only read. Default is False.
     """
 
     def __init__(
@@ -313,6 +314,7 @@ class SeerAgentClient:
         enable_inbox_tools: bool = False,
         enable_automation_tools: bool = False,
         enable_scm_connect_prompt: bool = False,
+        code_mode_read_only: bool = False,
     ):
         self.organization = organization
         self.user = user
@@ -363,6 +365,7 @@ class SeerAgentClient:
         )
 
         self.enable_scm_connect_prompt = enable_scm_connect_prompt
+        self.code_mode_read_only = code_mode_read_only
 
         self.viewer_context = self._build_viewer_context()
 
@@ -443,6 +446,7 @@ class SeerAgentClient:
             "enable_inbox_tools": self.enable_inbox_tools,
             "enable_automation_tools": self.enable_automation_tools,
             "enable_scm_connect_prompt": self.enable_scm_connect_prompt,
+            "code_mode_read_only": self.code_mode_read_only,
         }
 
         chat_body: AgentChatRequest = AgentChatRequest(
@@ -805,6 +809,7 @@ class SeerAgentClient:
             "enable_inbox_tools": self.enable_inbox_tools,
             "enable_automation_tools": self.enable_automation_tools,
             "enable_scm_connect_prompt": self.enable_scm_connect_prompt,
+            "code_mode_read_only": self.code_mode_read_only,
             "enable_assisted_query_code_mode": self.enable_assisted_query_code_mode,
         }
 

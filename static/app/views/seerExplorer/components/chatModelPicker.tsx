@@ -65,6 +65,7 @@ export function ChatModelPicker({
     <CompositeSelect
       size="sm"
       position="top-end"
+      usePortal
       // Wide enough that the org default's model and effort stay on one line.
       menuMinWidth="220px"
       preventOverflowOptions={{boundary: document.body}}

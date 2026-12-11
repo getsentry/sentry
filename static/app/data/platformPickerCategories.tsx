@@ -1,5 +1,6 @@
 import {t} from 'sentry/locale';
 import type {PlatformKey} from 'sentry/types/platform';
+import type {PlatformIntegration} from 'sentry/types/project';
 
 export const popularPlatformCategories = new Set<PlatformKey>([
   'javascript-nextjs',
@@ -188,13 +189,6 @@ export const createablePlatforms = new Set<PlatformKey>([
   ...serverless,
 ]);
 
-/**
- * Additional aliases used for filtering in the platform picker
- */
-export const filterAliases: Partial<Record<PlatformKey, string[]>> = {
-  native: ['cpp', 'c++'],
-};
-
 export const categoryList = [
   {id: 'popular', name: t('Popular'), platforms: popularPlatformCategories},
   {id: 'browser', name: t('Browser'), platforms: browser},
@@ -205,3 +199,7 @@ export const categoryList = [
   {id: 'gaming', name: t('Gaming'), platforms: gaming},
   {id: 'all', name: t('All'), platforms: createablePlatforms},
 ];
+
+export type Category = (typeof categoryList)[number]['id'];
+
+export type Platform = PlatformIntegration & {category: Category};
