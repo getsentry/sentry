@@ -1,17 +1,21 @@
 import styled from '@emotion/styled';
+import {IconClose} from '@sentry/icons/close';
 import {IconGithub} from '@sentry/icons/github';
 import {IconLink} from '@sentry/icons/link';
+import {IconMenu} from '@sentry/icons/menu';
 
-import {LinkButton} from '@sentry/scraps/button';
-import {Flex} from '@sentry/scraps/layout';
+import {Button, LinkButton} from '@sentry/scraps/button';
+import {Container, Flex, Grid} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 import {Heading} from '@sentry/scraps/text';
 
+import {t} from 'sentry/locale';
 import {ThemeSwitcher} from 'sentry/stories/theme';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {StorySearch} from './storySearch';
+import {STORY_SIDEBAR_ID} from './storySidebar';
 
 function ScrapsLogo(props: React.SVGProps<SVGSVGElement>) {
   return (
@@ -32,10 +36,36 @@ function ScrapsLogo(props: React.SVGProps<SVGSVGElement>) {
   );
 }
 
-export function StoryHeader() {
+interface StoryHeaderProps {
+  isSidebarOpen: boolean;
+  onToggleSidebar: () => void;
+}
+
+export function StoryHeader({isSidebarOpen, onToggleSidebar}: StoryHeaderProps) {
   const organization = useOrganization();
+  const sidebarLabel = isSidebarOpen ? t('Close navigation') : t('Open navigation');
+
   return (
-    <HeaderGrid>
+    <HeaderGrid
+      align="center"
+      columns={{
+        zero: 'auto auto minmax(0, 1fr) auto',
+        xl: '240px minmax(auto, 820px) auto',
+      }}
+      gap="md"
+      padding="0 md"
+    >
+      <Container display={{zero: 'block', xl: 'none'}}>
+        <Button
+          size="sm"
+          variant="transparent"
+          icon={isSidebarOpen ? <IconClose /> : <IconMenu />}
+          aria-label={sidebarLabel}
+          aria-expanded={isSidebarOpen}
+          aria-controls={STORY_SIDEBAR_ID}
+          onClick={onToggleSidebar}
+        />
+      </Container>
       <Link to={normalizeUrl(`/organizations/${organization.slug}/scraps/`)}>
         <Heading as="h1" variant="accent">
           <Flex align="center" gap="md">
@@ -47,29 +77,26 @@ export function StoryHeader() {
 
       <StorySearch />
       <Flex gap="md" marginLeft="auto">
-        <LinkButton
-          size="xs"
-          href="https://github.com/getsentry/sentry"
-          icon={<IconGithub />}
-        >
-          GitHub
-        </LinkButton>
-        <LinkButton size="xs" href="https://sentry.io" icon={<IconLink />}>
-          sentry.io
-        </LinkButton>
-        <span />
+        <Flex gap="md" display={{zero: 'none', xl: 'flex'}}>
+          <LinkButton
+            size="xs"
+            href="https://github.com/getsentry/sentry"
+            icon={<IconGithub />}
+          >
+            GitHub
+          </LinkButton>
+          <LinkButton size="xs" href="https://sentry.io" icon={<IconLink />}>
+            sentry.io
+          </LinkButton>
+          <span />
+        </Flex>
         <ThemeSwitcher />
       </Flex>
     </HeaderGrid>
   );
 }
 
-const HeaderGrid = styled('div')`
-  display: grid;
-  grid-template-columns: 256px minmax(auto, 820px) auto;
-  gap: ${p => p.theme.space.md};
-  align-items: center;
-  padding: 0 ${p => p.theme.space.md};
+const HeaderGrid = styled(Grid)`
   height: 53px;
   border-bottom: 1px solid ${p => p.theme.tokens.border.primary};
   position: sticky;

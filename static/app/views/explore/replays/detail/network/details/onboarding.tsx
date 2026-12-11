@@ -401,7 +401,7 @@ const StyledTextCopyInput = styled(TextCopyInput)`
 `;
 
 const NoMarginAlert = styled(Alert)`
-  border-width: 1px 0 0 0;
+  border-width: ${p => p.theme.border.md} 0 0 0;
 `;
 
 const StyledInstructions = styled('div')`

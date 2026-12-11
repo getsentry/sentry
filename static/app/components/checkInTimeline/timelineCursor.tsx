@@ -179,7 +179,7 @@ const CursorLabel = styled(Overlay)<{
   padding: ${p => p.theme.space.sm} ${p => p.theme.space.md};
   color: ${p => p.theme.tokens.content.primary};
   font-size: ${p => p.theme.font.size.sm};
-  line-height: 1.2;
+  line-height: ${p => p.theme.font.lineHeight.default};
   position: absolute;
   ${p =>
     p.anchor === 'top'

@@ -1,10 +1,10 @@
 import moment from 'moment-timezone';
 
 import {Link} from '@sentry/scraps/link';
+import {Table} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
 import {ResultGrid} from 'sentry/components/resultGrid';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {Truncate} from 'sentry/components/truncate';
 
 import type {BeaconData} from 'admin/components/beacons/beaconOverview';
@@ -12,7 +12,7 @@ import type {BeaconData} from 'admin/components/beacons/beaconOverview';
 type Props = {data: BeaconData};
 
 const getRow = (row: any) => [
-  <SimpleTable.RowCell key="id" direction="column" align="start" gap="xs">
+  <Table.RowCell key="id" direction="column" align="start" gap="xs">
     <strong>
       <Link to={`/_admin/beacons/${row.id}/`}>{row.installID.substring(0, 14)}</Link>
     </strong>
@@ -21,22 +21,22 @@ const getRow = (row: any) => [
         <a href={`mailto:${row.email}`}>{row.email}</a>
       </Text>
     )}
-  </SimpleTable.RowCell>,
-  <SimpleTable.RowCell key="version" justify="center" overflow="visible">
+  </Table.RowCell>,
+  <Table.RowCell key="version" justify="center" overflow="visible">
     <Truncate value={row.version} maxLength={100} />
-  </SimpleTable.RowCell>,
-  <SimpleTable.RowCell key="events" justify="center">
+  </Table.RowCell>,
+  <Table.RowCell key="events" justify="center">
     {row.events24h === null ? '' : row.events24h.toLocaleString()}
-  </SimpleTable.RowCell>,
-  <SimpleTable.RowCell key="users" justify="center">
+  </Table.RowCell>,
+  <Table.RowCell key="users" justify="center">
     {row.totalUsers === null ? '' : row.totalUsers.toLocaleString()}
-  </SimpleTable.RowCell>,
-  <SimpleTable.RowCell key="projects" justify="center">
+  </Table.RowCell>,
+  <Table.RowCell key="projects" justify="center">
     {row.totalProjects === null ? '' : row.totalProjects.toLocaleString()}
-  </SimpleTable.RowCell>,
-  <SimpleTable.RowCell key="firstCheckin" justify="end">
+  </Table.RowCell>,
+  <Table.RowCell key="firstCheckin" justify="end">
     {moment(row.firstCheckin).fromNow()}
-  </SimpleTable.RowCell>,
+  </Table.RowCell>,
 ];
 
 export function RelatedBeacons({data}: Props) {

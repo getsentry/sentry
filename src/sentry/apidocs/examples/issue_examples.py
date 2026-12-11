@@ -8,13 +8,15 @@ from sentry.api.serializers.models.group import (
     SharedGroupSerializerResponse,
 )
 from sentry.api.serializers.models.group_stream import StreamGroupSerializerSnubaResponse
-from sentry.apidocs.examples.release_examples import RELEASE
+from sentry.apidocs.examples.release_examples import COMMIT, RELEASE
 from sentry.apidocs.formats import absolute_url, hex_id, numeric_id, slug
 from sentry.issues.related.types import (
     ContributingMeta,
+    InvestigationsMeta,
     RelatedIssuesResponse,
     RelationType,
     RelationTypeStatus,
+    SameSupergroupMeta,
     SameTitleMeta,
     SameTraceMeta,
     SimilarStacktraceMeta,
@@ -27,11 +29,6 @@ SIMPLE_ISSUE: StreamGroupSerializerSnubaResponse = {
     "culprit": "raven.scripts.runner in main",
     "firstSeen": datetime.fromisoformat("2018-11-06T21:19:55Z"),
     "filtered": None,
-    "inbox": {
-        "reason": 0,
-        "reason_details": None,
-        "date_added": datetime.fromisoformat("2018-11-06T21:19:55Z"),
-    },
     "hasSeen": False,
     "id": "1",
     "isBookmarked": False,
@@ -136,7 +133,6 @@ MUTATE_ISSUE_RESULT: MutateIssueResponse = {
     "assignedTo": {"type": "user", "id": "1", "name": "John Doe", "email": "john.doe@example.com"},
     "discard": False,
     "hasSeen": True,
-    "inbox": True,
     "isBookmarked": False,
     "isPublic": True,
     "isSubscribed": True,
@@ -155,10 +151,6 @@ MUTATE_ISSUE_RESULT: MutateIssueResponse = {
         "ignoreUserWindow": 60,
         "inNextRelease": False,
         "inRelease": "1.0.0",
-        "inCommit": {
-            "commit": "123def456abc",
-            "repository": "getsentry/sentry",
-        },
     },
     "subscriptionDetails": {
         "disabled": False,
@@ -343,7 +335,18 @@ RELATED_ISSUES_RESPONSE: RelatedIssuesResponse = {
                 {"type": RelationType.SIMILAR_STACKTRACE, "score": 0.9787},
                 {"type": RelationType.SAME_TRACE},
                 {"type": RelationType.SAME_TITLE},
+                {"type": RelationType.SAME_SUPERGROUP},
             ],
+        }
+    ],
+    "investigations": [
+        {
+            "investigation": {
+                "id": numeric_id("5172"),
+                "title": "Order form errors after the 2.4 release",
+            },
+            "hypothesisStatement": "The 2.4 release stopped validating quantity fields",
+            "reason": "Its errors start with the 2.4 deploy and parse the same quantity field.",
         }
     ],
     "meta": {
@@ -370,8 +373,79 @@ RELATED_ISSUES_RESPONSE: RelatedIssuesResponse = {
                 eventId="60fc17404bf4445c81675be939ef74d6",
                 title="ValueError: invalid literal for int() with base 10: 'abc'",
             ),
+            SameSupergroupMeta(
+                type=RelationType.SAME_SUPERGROUP,
+                status=RelationTypeStatus.OK,
+                supergroup={
+                    "id": numeric_id("4821"),
+                    "title": "Unvalidated quantity strings parsed as integers in order forms",
+                },
+            ),
+            InvestigationsMeta(
+                type=RelationType.INVESTIGATIONS,
+                status=RelationTypeStatus.OK,
+            ),
         ],
     },
+}
+
+
+ISSUE_NOTE_AUTHOR = {
+    "id": "1",
+    "name": "Jane Doe",
+    "username": "jane@example.com",
+    "email": "jane@example.com",
+    "avatarUrl": "https://gravatar.com/avatar/example",
+    "isActive": True,
+    "isSuspended": False,
+    "hasPasswordAuth": True,
+    "isManaged": False,
+    "dateJoined": "2018-11-01T12:00:00Z",
+    "lastLogin": "2018-12-06T21:00:00Z",
+    "has2fa": True,
+    "lastActive": "2018-12-06T21:30:00Z",
+    "isSuperuser": False,
+    "isStaff": False,
+    "experiments": {},
+    "emails": [{"id": "1", "email": "jane@example.com", "is_verified": True}],
+    "avatar": {"avatarType": "letter_avatar", "avatarUuid": None, "avatarUrl": None},
+}
+
+ISSUE_NOTE = {
+    "id": "4",
+    "commentId": "4",
+    "user": ISSUE_NOTE_AUTHOR,
+    "sentry_app": None,
+    "type": "note",
+    "data": {"text": "Looks like the payment provider timed out.", "comment_id": 4},
+    "dateCreated": "2018-12-06T21:40:00Z",
+    "source": "web",
+}
+
+ISSUE_ACTIVITIES = {
+    "activity": [
+        ISSUE_NOTE,
+        {
+            "id": "3",
+            "commentId": None,
+            "user": ISSUE_NOTE_AUTHOR,
+            "sentry_app": None,
+            "type": "set_resolved",
+            "data": {},
+            "dateCreated": "2018-12-06T21:35:00Z",
+            "source": "web",
+        },
+        {
+            "id": "0",
+            "commentId": None,
+            "user": None,
+            "sentry_app": None,
+            "type": "first_seen",
+            "data": {"priority": "high"},
+            "dateCreated": "2018-11-06T21:19:55Z",
+            "source": None,
+        },
+    ]
 }
 
 
@@ -388,6 +462,41 @@ class IssueExamples:
         OpenApiExample(
             "Return the update results for issues in an organization",
             value=MUTATE_ISSUE_RESULT,
+            response_only=True,
+            status_codes=["200"],
+        ),
+        OpenApiExample(
+            "Return issues resolved in a commit",
+            value={"status": "resolved", "statusDetails": {"inCommit": COMMIT}},
+            response_only=True,
+            status_codes=["200"],
+        ),
+    ]
+    LIST_ISSUE_NOTES = [
+        OpenApiExample(
+            "Return an issue's comments",
+            value=[ISSUE_NOTE],
+            response_only=True,
+            status_codes=["200"],
+        )
+    ]
+    CREATE_ISSUE_NOTE = [
+        OpenApiExample(
+            "Add a comment to an issue",
+            value={"text": "Looks like the payment provider timed out."},
+            request_only=True,
+        ),
+        OpenApiExample(
+            "Return the added comment",
+            value=ISSUE_NOTE,
+            response_only=True,
+            status_codes=["201"],
+        ),
+    ]
+    LIST_ISSUE_ACTIVITIES = [
+        OpenApiExample(
+            "Return an issue's activity",
+            value=ISSUE_ACTIVITIES,
             response_only=True,
             status_codes=["200"],
         )

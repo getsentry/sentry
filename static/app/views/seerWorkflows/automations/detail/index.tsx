@@ -23,6 +23,7 @@ import {ALL_ACCESS_PROJECTS} from 'sentry/components/pageFilters/constants';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {TimeSince} from 'sentry/components/timeSince';
 import {t, tct, tn} from 'sentry/locale';
+import {getRequestErrorUserMessage} from 'sentry/utils/requestError/getRequestErrorUserMessage';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -30,17 +31,15 @@ import {useParams} from 'sentry/utils/useParams';
 import {useUserFromId} from 'sentry/utils/useUserFromId';
 import {TopBar} from 'sentry/views/navigation/topBar';
 import {useTopOffset} from 'sentry/views/navigation/useTopOffset';
-import {
-  getNextUpdate,
-  type AutomationConfig,
-} from 'sentry/views/seerWorkflows/automations';
+import type {AutomationConfig} from 'sentry/views/seerWorkflows/automations';
+import type {AutomationFormHandle} from 'sentry/views/seerWorkflows/automations/baseForm';
 import {
   useDeleteConfig,
   useFetchConfigs,
   useIsUpdatingConfig,
+  useManualRun,
   useUpdateConfig,
 } from 'sentry/views/seerWorkflows/automations/hooks/configs';
-import type {MetricAutomationFormHandle} from 'sentry/views/seerWorkflows/automations/metricAutomationForm';
 import {STRATEGY_META} from 'sentry/views/seerWorkflows/strategies';
 import type {WorkflowStrategy} from 'sentry/views/seerWorkflows/types';
 import {
@@ -79,11 +78,12 @@ export default function AutomationDetail() {
   const updateConfig = useUpdateConfig({configId: automationId});
   const deleteConfig = useDeleteConfig({configId: automationId});
   const isUpdatingConfig = useIsUpdatingConfig({configId: automationId});
+  const manualRun = useManualRun({configId: automationId});
   const [isConfiguring, setIsConfiguring] = useState(false);
   const [draftName, setDraftName] = useState('');
   const [formHasChanges, setFormHasChanges] = useState(false);
   const [monitorsPending, setMonitorsPending] = useState(false);
-  const formRef = useRef<MetricAutomationFormHandle>(null);
+  const formRef = useRef<AutomationFormHandle>(null);
   const formId = `automation-config-${automationId}`;
   // Leaving the configuration tab unmounts the form, discarding any unsaved changes
   const [prevActiveTab, setPrevActiveTab] = useState(activeTab);
@@ -105,10 +105,6 @@ export default function AutomationDetail() {
   const {data: displayUser} = useUserFromId({
     id: displayUserId ? Number(displayUserId) : undefined,
   });
-  const nextUpdate =
-    config?.enabled && config.strategy !== 'breached_metric_investigation'
-      ? getNextUpdate(config.schedule)
-      : undefined;
 
   if (!automationsEnabled) {
     return <NotFound />;
@@ -144,11 +140,11 @@ export default function AutomationDetail() {
             })}
       </Text>
       <Stack.Separator />
-      {nextUpdate && (
+      {config.nextFireAt && (
         <Fragment>
           <Text size="sm" variant="muted">
             {tct('Next run [time]', {
-              time: <TimeSince date={nextUpdate} tooltipPrefix={t('Next run')} />,
+              time: <TimeSince date={config.nextFireAt} tooltipPrefix={t('Next run')} />,
             })}
           </Text>
           <Stack.Separator />
@@ -257,6 +253,21 @@ export default function AutomationDetail() {
           )
         }
       />
+      {config.strategy === 'scheduled_investigation' && (
+        <Button
+          size="sm"
+          busy={manualRun.isPending}
+          onClick={() =>
+            manualRun.mutate(undefined, {
+              onSuccess: () => toast.success(t('Run started.')),
+              onError: error =>
+                toast.error(t('Unable to run. %s', getRequestErrorUserMessage(error))),
+            })
+          }
+        >
+          {t('Run now')}
+        </Button>
+      )}
       <Button
         size="sm"
         variant="primary"
@@ -312,8 +323,8 @@ export default function AutomationDetail() {
         <Stack
           gap="lg"
           padding="xl xl 0 xl"
-          background="secondary"
-          borderBottom="primary"
+          background="primary"
+          borderBottomColor="primary"
           position="sticky"
           top={pageContentTop}
           style={{zIndex: theme.zIndex.stickyHeader}}
@@ -352,7 +363,12 @@ export default function AutomationDetail() {
               {headerCosts}
             </Stack>
           </Flex>
-          <LinkTabs value={activeTab} size="sm" onChange={scrollToTop}>
+          <LinkTabs
+            aria-label={t('Automation details')}
+            value={activeTab}
+            size="sm"
+            onChange={scrollToTop}
+          >
             {({TabList}) => (
               <TabList>
                 <TabList.Item

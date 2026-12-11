@@ -472,8 +472,8 @@ class IssueTypeComparison(TypedDict):
         "issue_stream",
         "metric_issue",
         "error",
-        "uptime_domain_failure",
         "send-test-notification",
+        "uptime_domain_failure",
         "monitor_check_in_failure",
         "sourcemap_configuration",
         "low_value_span_configuration",
@@ -743,6 +743,11 @@ ConditionComparisonResponse: TypeAlias = (
     | SeerActivityTriggerComparison
     | TaggedEventComparison
 )
+
+
+# config_schema of the add_to_inbox action handler
+class AddToInboxActionConfig(TypedDict):
+    pass
 
 
 # config_schema of the discord action handler
@@ -1034,6 +1039,11 @@ class WebhookActionConfigResponse(TypedDict):
     targetType: NotRequired[None]
 
 
+# data_schema of the add_to_inbox action handler
+class AddToInboxActionData(TypedDict):
+    pass
+
+
 # data_schema of the discord action handler
 class DiscordActionData(TypedDict):
     """Schema for Discord action data blob"""
@@ -1167,7 +1177,8 @@ PluginActionData: TypeAlias = Any
 
 # data_schema of the seer_investigation action handler
 class SeerInvestigationActionData(TypedDict):
-    pass
+    prompt: NotRequired[str]
+    skill: NotRequired[Literal["agentic_triage"]]
 
 
 # data_schema of the sentry_app action handler
@@ -1221,7 +1232,8 @@ WebhookActionData: TypeAlias = Any
 
 # Any action's config
 ActionConfig: TypeAlias = (
-    DiscordActionConfig
+    AddToInboxActionConfig
+    | DiscordActionConfig
     | EmailActionConfig
     | GithubActionConfig
     | GithubEnterpriseActionConfig
@@ -1242,7 +1254,8 @@ ActionConfig: TypeAlias = (
 
 # Any action's config, as the API returns it
 ActionConfigResponse: TypeAlias = (
-    DiscordActionConfigResponse
+    AddToInboxActionConfig
+    | DiscordActionConfigResponse
     | EmailActionConfigResponse
     | GithubActionConfigResponse
     | GithubEnterpriseActionConfigResponse
@@ -1263,7 +1276,8 @@ ActionConfigResponse: TypeAlias = (
 
 # Any action's data
 ActionData: TypeAlias = (
-    DiscordActionData
+    AddToInboxActionData
+    | DiscordActionData
     | EmailActionData
     | GithubActionData
     | GithubEnterpriseActionData
@@ -1284,7 +1298,8 @@ ActionData: TypeAlias = (
 
 # Any action's data, as the API returns it
 ActionDataResponse: TypeAlias = (
-    DiscordActionData
+    AddToInboxActionData
+    | DiscordActionData
     | EmailActionDataResponse
     | GithubActionDataResponse
     | GithubEnterpriseActionDataResponse
@@ -1301,6 +1316,16 @@ ActionDataResponse: TypeAlias = (
     | VstsActionDataResponse
     | WebhookActionData
 )
+
+
+# config_schema of the anomaly_detection detector
+class AnomalyDetectionDetectorConfig(TypedDict):
+    service_account_id: NotRequired[int]
+
+
+# config_schema of the anomaly_detection detector
+class AnomalyDetectionDetectorConfigResponse(TypedDict):
+    serviceAccountId: NotRequired[int]
 
 
 # config_schema of the error detector
@@ -1389,7 +1414,8 @@ ErrorDetectorProjectOptionsResponse = TypedDict(
 
 # Any detector's config
 DetectorConfig: TypeAlias = (
-    ErrorDetectorConfig
+    AnomalyDetectionDetectorConfig
+    | ErrorDetectorConfig
     | IssueStreamDetectorConfig
     | MetricIssueDetectorConfig
     | PreprodSizeAnalysisDetectorConfig
@@ -1401,6 +1427,7 @@ DetectorConfig: TypeAlias = (
 DetectorConfigResponse: TypeAlias = (
     EmptyDetectorConfig
     | ErrorDetectorProjectOptionsResponse
+    | AnomalyDetectionDetectorConfigResponse
     | IssueStreamDetectorConfigResponse
     | MetricIssueDetectorConfigResponse
     | PreprodSizeAnalysisDetectorConfigResponse

@@ -12,21 +12,26 @@ import type {UseDroppedDataParams} from 'sentry/components/droppedData/useDroppe
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import type {DroppedDataAnalyticsSource} from 'sentry/utils/analytics/exploreAnalyticsEvents';
+import {defined} from 'sentry/utils/defined';
 import {DiscoverDatasetToUrlParam} from 'sentry/utils/discover/types';
 import {isSeerExplorerEnabled} from 'sentry/utils/seer/isSeerExplorerEnabled';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useSeerExplorerContext} from 'sentry/views/seerExplorer/useSeerExplorerContext';
 
+import {ANNOTATION_FOCUS_PARSERS} from './annotationsChart';
 import {
   CHART_CONTEXT_TAB_PARSERS,
   ChartContextDrawer,
   type ChartContextDrawerTarget,
 } from './chartContextDrawer';
+import {ANNOTATION_LIST_PARSERS} from './useAnnotationListRows';
 
 const CHART_CONTEXT_DRAWER_PARSERS = {
   droppedData: parseAsString,
   ...CHART_CONTEXT_TAB_PARSERS,
+  ...ANNOTATION_LIST_PARSERS,
+  ...ANNOTATION_FOCUS_PARSERS,
 };
 
 const loadDroppedDataQuery = createLoader(CHART_CONTEXT_DRAWER_PARSERS);
@@ -36,6 +41,7 @@ interface UseChartContextDrawerOptions {
   annotationKinds?: readonly AnnotationKind[];
   enabled?: boolean;
   showAnnotationTabs?: boolean;
+  showDroppedDataTab?: boolean;
 }
 
 export function useChartContextDrawer(
@@ -45,6 +51,7 @@ export function useChartContextDrawer(
     annotationKinds,
     enabled = true,
     showAnnotationTabs = false,
+    showDroppedDataTab = true,
   }: UseChartContextDrawerOptions
 ) {
   const organization = useOrganization();
@@ -103,6 +110,7 @@ export function useChartContextDrawer(
           annotationKinds={annotationKinds}
           onAskSeer={onAskSeer}
           showAnnotationTabs={showAnnotationTabs}
+          showDroppedDataTab={showDroppedDataTab}
         />
       ),
       {
@@ -115,7 +123,15 @@ export function useChartContextDrawer(
           loadDroppedDataQuery(nextLocation.search ?? '').droppedData !== paramValue,
         onClose: () => {
           void setDrawerQuery(
-            {droppedData: null, contextTab: null, contextSection: null},
+            {
+              droppedData: null,
+              contextTab: null,
+              contextTypes: null,
+              contextSort: null,
+              contextSortDir: null,
+              contextStart: null,
+              contextEnd: null,
+            },
             {history: 'replace'}
           );
         },
@@ -135,12 +151,13 @@ export function useChartContextDrawer(
     annotationKinds,
     onAskSeer,
     showAnnotationTabs,
+    showDroppedDataTab,
     pathname,
     setDrawerQuery,
   ]);
 
   return useCallback(
-    ({tab = 'dropped-data', section}: ChartContextDrawerTarget = {}) => {
+    ({tab = 'dropped-data', focus}: ChartContextDrawerTarget = {}) => {
       if (tab === 'dropped-data') {
         trackAnalytics('explore.dropped_data.drawer_opened', {
           organization,
@@ -153,14 +170,15 @@ export function useChartContextDrawer(
           dataset,
           source,
           tab,
-          section,
+          focused: defined(focus),
         });
       }
       void setDrawerQuery(
         {
           droppedData: paramValue,
           contextTab: tab === 'dropped-data' ? null : tab,
-          contextSection: section ?? null,
+          contextStart: focus?.start ?? null,
+          contextEnd: focus?.end ?? null,
         },
         {history: 'push'}
       );

@@ -1,5 +1,6 @@
-import {useMemo, useRef} from 'react';
+import {useMemo, useRef, useState} from 'react';
 import {css} from '@emotion/react';
+import {IconAdd} from '@sentry/icons/add';
 import {useMutation, useQueryClient} from '@tanstack/react-query';
 import {z} from 'zod';
 
@@ -35,16 +36,20 @@ import {
 import {getKeyName} from 'sentry/components/searchSyntax/utils';
 import {android, gaming, sourceMaps} from 'sentry/data/platformCategories';
 import {t, tct} from 'sentry/locale';
+import type {EntryException, Event, ExceptionValue} from 'sentry/types/event';
+import {EntryType} from 'sentry/types/event';
 import type {TagCollection} from 'sentry/types/group';
 import type {Organization} from 'sentry/types/organization';
 import type {PlatformKey} from 'sentry/types/platform';
 import type {Project} from 'sentry/types/project';
+import type {AvatarUser} from 'sentry/types/user';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {FieldKind, FieldValueType} from 'sentry/utils/fields';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {useOrganization} from 'sentry/utils/useOrganization';
+import {formatVersion} from 'sentry/utils/versions/formatVersion';
 
 // Condition types accepted by the custom inbound filters API. The values match
 // the `type` field on the backend serializer exactly. `CONDITIONS` below
@@ -91,6 +96,9 @@ export type CustomInboundFilterCondition = {
   operator?: ConditionOperator;
 };
 
+// The user who last edited a custom inbound filter.
+export type CustomInboundFilterEditor = AvatarUser & {type: 'user'};
+
 // Shape returned by the custom inbound filters API.
 export type CustomInboundFilter = {
   active: boolean;
@@ -99,12 +107,17 @@ export type CustomInboundFilter = {
   dateUpdated: string;
   id: string;
   name: string | null;
+  // Null when no editor is recorded: the filter was last saved before the API
+  // recorded editors, or its editor's user account was deleted.
+  updatedBy: CustomInboundFilterEditor | null;
   // Absent until the API stores the data type on the filter.
   dataType?: FilterDataType;
   // Set once a legacy newline list of the project settings moves into the table: the
   // id Relay reports the outcomes of that list under. The row keeps one condition
   // whose values are the lines of the list. Absent on a filter made here.
   legacyFilter?: string;
+  // Free-form context about why the filter exists. Absent on an API that predates it.
+  notes?: string | null;
 };
 
 // The body of the validate endpoint: a filter without its name, which is what the
@@ -131,7 +144,16 @@ type DataTypeOption = {label: string; value: FilterDataType};
 
 // The modal edits the conditions as one text. See `ConditionEditor` for how the
 // text translates.
-type FilterFormValues = {conditions: string; dataType: FilterDataType; name: string};
+type FilterDraftValues = {conditions: string; dataType: FilterDataType; name: string};
+
+type FilterFormValues = FilterDraftValues & {notes: string};
+
+// The API rejects notes longer than this.
+const MAX_FILTER_NOTES_LENGTH = 1500;
+
+// Where a draft passed to the modal comes from, which decides how the modal
+// introduces it.
+type InboundFilterDraftSource = 'event' | 'log' | 'release';
 
 type DataTypeSpec = {
   label: string;
@@ -675,6 +697,13 @@ function getFilterSchema(editor: ConditionEditor) {
       name: z.string().trim().min(1, t('Give the filter a name')),
       dataType: z.enum(FILTER_DATA_TYPES),
       conditions: z.string(),
+      notes: z
+        .string()
+        .trim()
+        .max(
+          MAX_FILTER_NOTES_LENGTH,
+          t('Keep notes under %s characters', MAX_FILTER_NOTES_LENGTH)
+        ),
     })
     .superRefine((values, ctx) => {
       const {problem} = editor.parse(values.conditions, values.dataType);
@@ -710,6 +739,7 @@ function filterToFormValues(
     name: filter.name ?? '',
     dataType: getFilterDataType(filter),
     conditions: editor.format(filter.conditions),
+    notes: filter.notes ?? '',
   };
 }
 
@@ -825,7 +855,9 @@ function ObfuscatedErrorWarning({project}: {project: Project}) {
 
 function getModalDescription(
   legacyCondition: CustomInboundFilterCondition | undefined,
-  isReadOnly: boolean
+  isReadOnly: boolean,
+  draftSource: InboundFilterDraftSource | undefined,
+  project: Project
 ): string {
   if (legacyCondition) {
     const {label} = getCondition(legacyCondition.type);
@@ -835,6 +867,23 @@ function getModalDescription(
           'Sentry drops data whose %s matches any pattern below, one per line. Use * in a pattern as a wildcard.',
           label
         );
+  }
+  if (draftSource === 'event') {
+    return t(
+      'The conditions below come from the event you were looking at. Remove the ones you do not want, and widen the rest with another operator or a * wildcard where one exact value is too narrow. Sentry drops data that meets every condition.'
+    );
+  }
+  if (draftSource === 'log') {
+    return t(
+      'The condition below matches the message of the log you were looking at, in %s. To also drop messages whose values change, widen it with another operator, like contains, or a * wildcard. Sentry drops logs that meet every condition.',
+      project.slug
+    );
+  }
+  if (draftSource === 'release') {
+    return t(
+      'The condition below matches the release you were looking at, in %s. To cover more releases, widen it with another operator, like greater than, or a * wildcard. Sentry drops data that meets every condition.',
+      project.slug
+    );
   }
   return isReadOnly
     ? t('Sentry drops data that meets every condition below.')
@@ -888,6 +937,96 @@ export function getCustomFilterUrl(
   });
 }
 
+function uniqueNonEmpty(values: Array<string | null | undefined>): string[] {
+  return [...new Set(values.map(value => value?.trim()).filter(Boolean))] as string[];
+}
+
+// Use an exact match for values copied from the event. Filter values can't
+// contain newlines, so for multi-line values (e.g. a long error message) fall
+// back to a glob: escape glob metacharacters, then replace each line break
+// and its surrounding whitespace with `*`.
+function conditionFromLiterals(
+  type: ConditionType,
+  literals: string[]
+): CustomInboundFilterCondition {
+  if (literals.some(literal => literal.includes('\n'))) {
+    return {
+      type,
+      operator: 'glob',
+      value: literals.map(literal =>
+        literal.replace(/[\\*?[\]{}]/g, '\\$&').replace(/\s*\n\s*/g, '*')
+      ),
+    };
+  }
+  return {type, operator: 'equals', value: literals};
+}
+
+// The API rejects filter names longer than this.
+export const MAX_FILTER_NAME_LENGTH = 256;
+
+// A draft filter that matches the event: one condition per property the event
+// carries a value for, so the user removes what they do not want instead of
+// typing what they do. Exception types and messages come from the raw values
+// where the event has them, which is what Relay saw before symbolication.
+export function getFilterDraftFromEvent(event: Event): FilterDraftValues {
+  const exceptions: ExceptionValue[] =
+    event.entries.find(
+      (entry): entry is EntryException => entry.type === EntryType.EXCEPTION
+    )?.data.values ?? [];
+  const message: string | undefined = event.entries.find(
+    entry => entry.type === EntryType.MESSAGE
+  )?.data.formatted;
+
+  const literals: Array<[ConditionType, string[]]> = [
+    ['error_type', uniqueNonEmpty(exceptions.map(exc => exc.rawType || exc.type))],
+    [
+      'error_message',
+      exceptions.length > 0
+        ? uniqueNonEmpty(exceptions.map(exc => exc.rawValue || exc.value))
+        : uniqueNonEmpty([message]),
+    ],
+    ['geo_country_code', uniqueNonEmpty([event.user?.geo?.country_code])],
+    ['release', uniqueNonEmpty([event.release?.version])],
+  ];
+  const conditions: CustomInboundFilterCondition[] = literals
+    .filter(([, values]) => values.length > 0)
+    .map(([type, values]) => conditionFromLiterals(type, values));
+
+  const ipAddress = event.user?.ip_address?.trim();
+  if (ipAddress) {
+    conditions.push({type: 'ip_address', operator: 'cidr', value: [ipAddress]});
+  }
+
+  return {
+    name: event.title.slice(0, MAX_FILTER_NAME_LENGTH),
+    dataType: 'error',
+    conditions: conditionsToQuery(conditions),
+  };
+}
+
+// A draft filter that drops every data type from one release of the project. It
+// matches the raw version exactly, which is what Relay compares against, so the
+// user widens it in the modal if they want more releases.
+export function getFilterDraftFromRelease(version: string): FilterDraftValues {
+  return {
+    name: t('Release %s', formatVersion(version)).slice(0, MAX_FILTER_NAME_LENGTH),
+    dataType: 'all',
+    conditions: conditionsToQuery([conditionFromLiterals('release', [version])]),
+  };
+}
+
+export function getFilterDraftFromLog(message: string): FilterDraftValues {
+  return {
+    // The name is a single-line text field, so fold any line breaks.
+    name: message
+      .trim()
+      .replace(/\s*\n\s*/g, ' ')
+      .slice(0, MAX_FILTER_NAME_LENGTH),
+    dataType: 'log',
+    conditions: conditionsToQuery([conditionFromLiterals('log_message', [message])]),
+  };
+}
+
 function CustomFilterModal({
   Header,
   Body,
@@ -895,11 +1034,17 @@ function CustomFilterModal({
   closeModal,
   project,
   filter,
+  initialValues,
   readOnlyReason,
+  draftSource,
 }: ModalRenderProps & {
   project: Project;
+  // Where `initialValues` come from. Ignored when `filter` is set.
+  draftSource?: InboundFilterDraftSource;
   // The filter to edit. Absent when the modal creates one.
   filter?: CustomInboundFilter;
+  // Starting values of a new filter. Ignored when `filter` is set.
+  initialValues?: FilterDraftValues;
   // Why the user cannot edit `filter`. When set, the modal shows the filter with
   // its controls disabled, so someone without write access can still read every
   // condition, and says why in the footer.
@@ -914,9 +1059,12 @@ function CustomFilterModal({
   const isReadOnly = readOnlyReason !== undefined;
   const editor = useMemo(() => getConditionEditor(legacyCondition), [legacyCondition]);
   const filterSchema = useMemo(() => getFilterSchema(editor), [editor]);
-  const defaultValues = filter
+  const defaultValues: FilterFormValues = filter
     ? filterToFormValues(filter, editor)
-    : {name: '', dataType: 'error' as const, conditions: ''};
+    : {notes: '', ...(initialValues ?? {name: '', dataType: 'error', conditions: ''})};
+  // Notes stay behind a button until the user asks for them, unless the filter
+  // already has some.
+  const [showNotes, setShowNotes] = useState(defaultValues.notes !== '');
   const modalDataTypeOptions = getModalDataTypeOptions(
     getAvailableDataTypeOptions(organization),
     filter ? defaultValues.dataType : undefined
@@ -925,11 +1073,14 @@ function CustomFilterModal({
   const {queryKey} = customFiltersQueryOptions(organization, project);
   const saveMutation = useMutation({
     mutationFn: (values: FilterFormValues) => {
+      const notes = values.notes.trim() || null;
       const data = {
         name: values.name.trim(),
         dataType: values.dataType,
         // The schema already refused a text that does not translate.
         conditions: editor.parse(values.conditions, values.dataType).conditions ?? [],
+        // Sent only when it changes, so clearing the notes of a filter removes them.
+        ...(notes === (filter?.notes ?? null) ? {} : {notes}),
       };
       return filter
         ? fetchMutation<CustomInboundFilter>({
@@ -1028,7 +1179,12 @@ function CustomFilterModal({
         <Stack gap="xs">
           <Heading as="h4">{getModalTitle(isReadOnly, !!filter)}</Heading>
           <Text variant="muted" size="sm">
-            {getModalDescription(legacyCondition, isReadOnly)}
+            {getModalDescription(
+              legacyCondition,
+              isReadOnly,
+              filter ? undefined : draftSource,
+              project
+            )}
           </Text>
         </Stack>
       </Header>
@@ -1159,6 +1315,38 @@ function CustomFilterModal({
               )}
             </form.Subscribe>
           )}
+
+          {showNotes ? (
+            <form.AppField name="notes">
+              {notesField => (
+                <notesField.Layout.Stack label={t('Notes')}>
+                  <notesField.TextArea
+                    readOnly={isReadOnly}
+                    autoFocus={defaultValues.notes === ''}
+                    placeholder={t(
+                      'e.g. Why this filter exists, or a link to the ticket'
+                    )}
+                    value={notesField.state.value}
+                    onChange={notesField.handleChange}
+                    autosize
+                    rows={2}
+                    maxRows={10}
+                  />
+                </notesField.Layout.Stack>
+              )}
+            </form.AppField>
+          ) : isReadOnly ? null : (
+            <Flex>
+              <Button
+                variant="transparent"
+                size="sm"
+                icon={<IconAdd />}
+                onClick={() => setShowNotes(true)}
+              >
+                {t('Add Note')}
+              </Button>
+            </Flex>
+          )}
         </Stack>
       </Body>
       <Footer>
@@ -1182,12 +1370,15 @@ function CustomFilterModal({
   );
 }
 
-// Opens the modal to create a filter, or to edit `filter`. Saving goes through
-// the modal, so callers only pick what it opens on. With `readOnlyReason`, the
-// modal shows the filter without letting the user change it.
+// Opens the modal to create a filter, from a draft or from scratch, or to edit
+// `filter`. Saving goes through the modal, so callers only pick what it opens on.
+// With `readOnlyReason`, the modal shows the filter without letting the user
+// change it.
 export function openCustomFilterModal(options: {
   project: Project;
+  draftSource?: InboundFilterDraftSource;
   filter?: CustomInboundFilter;
+  initialValues?: FilterDraftValues;
   readOnlyReason?: string;
 }) {
   openModal(deps => <CustomFilterModal {...deps} {...options} />, {

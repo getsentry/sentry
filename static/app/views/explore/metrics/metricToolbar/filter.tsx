@@ -7,6 +7,7 @@ import {
   useSearchQueryBuilderAI,
 } from 'sentry/components/searchQueryBuilder/context';
 import type {TagCollection} from 'sentry/types/group';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {FieldKind} from 'sentry/utils/fields';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {prettifyAttributeName} from 'sentry/views/explore/components/traceItemAttributes/utils';
@@ -29,7 +30,6 @@ import {
   useQueryParamsQuery,
   useSetQueryParamsQuery,
 } from 'sentry/views/explore/queryParams/context';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 import {
   selectTraceItemTagCollection,
   traceItemAttributeKeysOptions,
@@ -84,12 +84,13 @@ export function Filter({disableValidation, ...props}: FilterProps) {
   const {traceMetric, skipTraceMetricFilter, projectIds, environments, disabled} = props;
   const query = useQueryParamsQuery();
   const setQuery = useSetQueryParamsQuery();
+  const traceMetricFilter = createTraceMetricFilter(traceMetric);
 
   const {data: validatedSearchQueryData} = useValidateMetricsTab({
     enabled:
       !disableValidation &&
       Boolean(query) &&
-      (skipTraceMetricFilter || Boolean(createTraceMetricFilter(traceMetric))) &&
+      (skipTraceMetricFilter || Boolean(traceMetricFilter)) &&
       !disabled,
     projectIds,
     environments,

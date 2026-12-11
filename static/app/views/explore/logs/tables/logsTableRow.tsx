@@ -9,7 +9,6 @@ import {IconSubtract} from '@sentry/icons/subtract';
 import {IconTerminal} from '@sentry/icons/terminal';
 import {IconWarning} from '@sentry/icons/warning';
 import {useMutation, type UseQueryResult} from '@tanstack/react-query';
-import classNames from 'classnames';
 import omit from 'lodash/omit';
 
 import {Button, LinkButton} from '@sentry/scraps/button';
@@ -25,6 +24,8 @@ import {useCaseInsensitivity} from 'sentry/components/searchQueryBuilder/hooks';
 import {t} from 'sentry/locale';
 import type {PageFilters} from 'sentry/types/core';
 import type {Organization} from 'sentry/types/organization';
+import type {Project} from 'sentry/types/project';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {escapeDoubleQuotes} from 'sentry/utils';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
@@ -129,10 +130,10 @@ import {
   useQueryParamsSearch,
   useQueryParamsSortBys,
 } from 'sentry/views/explore/queryParams/context';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 import {getExploreUrl} from 'sentry/views/explore/utils';
 import {TraceIcons} from 'sentry/views/performance/traceDetails/traceIcons';
 import type {TraceTree} from 'sentry/views/performance/traceDetails/traceModels/traceTree';
+import {getAddInboundFilterAvailability} from 'sentry/views/settings/project/projectFilters/addInboundFilterAvailability';
 
 import {getMessageFilter, type MessageFilter} from './getMessageFilter';
 
@@ -215,11 +216,11 @@ function getExploreConnectedSpansMenuItems({
   organization: Organization;
   selection: PageFilters;
   showExploreConnectedSpansLink?: boolean;
-}): MenuItemProps[] | undefined {
+}): MenuItemProps[] {
   const messageString = String(message ?? '');
 
   if (!showExploreConnectedSpansLink || messageString.length === 0) {
-    return undefined;
+    return [];
   }
 
   return [
@@ -237,6 +238,16 @@ function getExploreConnectedSpansMenuItems({
           }),
     },
   ];
+}
+
+async function openCustomFilterModalFromLog(project: Project, message: string) {
+  const {getFilterDraftFromLog, openCustomFilterModal} =
+    await import('sentry/views/settings/project/projectFilters/customFilterModal');
+  openCustomFilterModal({
+    project,
+    initialValues: getFilterDraftFromLog(message),
+    draftSource: 'log',
+  });
 }
 
 function isInsideButton(element: Element | null): boolean {
@@ -450,6 +461,33 @@ export const LogRowContent = memo(function LogRowContentImpl({
     onError: (_error, {cellValue}) => exploreConnectedSpansFor(cellValue),
   });
 
+  // Filters on logs need logs ingestion as well as the shared inbound filter
+  // gating, otherwise the API rejects the `log` data type. Unlike the issue and
+  // release menus, the logs table hides the action instead of disabling it when
+  // the plan or the user's access rules it out.
+  const addInboundFilterAvailability =
+    project && organization.features.includes('ourlogs-ingestion')
+      ? getAddInboundFilterAvailability(organization, project)
+      : undefined;
+  const canAddInboundFilter =
+    addInboundFilterAvailability?.isVisible === true &&
+    addInboundFilterAvailability.disabledReason === undefined;
+
+  const addInboundFilter = useMutation({
+    mutationFn: ({cellValue, field}: {cellValue: string | number; field: string}) =>
+      resolveFullCellValue(field, cellValue),
+    onSuccess: value => {
+      if (project) {
+        openCustomFilterModalFromLog(project, String(value));
+      }
+    },
+    onError: (_error, {cellValue}) => {
+      if (project) {
+        openCustomFilterModalFromLog(project, String(cellValue));
+      }
+    },
+  });
+
   const filterOnCellValue = useMutation({
     mutationFn: ({
       cellValue,
@@ -576,12 +614,54 @@ export const LogRowContent = memo(function LogRowContentImpl({
           : []),
       ];
 
+  const message = dataRow[OurLogKnownFieldKey.MESSAGE];
+
+  const exploreConnectedSpansMenuItems = getExploreConnectedSpansMenuItems({
+    message: typeof fullMessage === 'string' ? fullMessage : message,
+    onResolveMessage:
+      typeof fullMessage === 'string'
+        ? undefined
+        : () =>
+            exploreConnectedSpans.mutate({
+              cellValue: message ?? '',
+              field: OurLogKnownFieldKey.MESSAGE,
+            }),
+    organization,
+    selection,
+    showExploreConnectedSpansLink,
+  });
+
+  const addInboundFilterMenuItems: MenuItemProps[] =
+    canAddInboundFilter && String(message ?? '').length > 0
+      ? [
+          {
+            key: 'add-inbound-filter',
+            label: t('Add Inbound Filter'),
+            onAction: () => {
+              trackAnalytics('logs.table.add_inbound_filter_clicked', {
+                log_id: rowId,
+                organization,
+              });
+              addInboundFilter.mutate({
+                cellValue: message ?? '',
+                field: OurLogKnownFieldKey.MESSAGE,
+              });
+            },
+          },
+        ]
+      : [];
+
+  const messageMenuItems = [
+    ...exploreConnectedSpansMenuItems,
+    ...addInboundFilterMenuItems,
+  ];
+
   const buttonSize = 'xs';
   const chevronIcon = (
     <IconChevron size={buttonSize} direction={expanded ? 'down' : 'right'} />
   );
 
-  let replayTimeClasses = {};
+  let replayTimeClasses = '';
   if (
     embeddedOptions?.replay?.displayReplayTimeIndicator &&
     embeddedOptions.replay.timestampRelativeTo &&
@@ -596,12 +676,13 @@ export const LogRowContent = memo(function LogRowContentImpl({
     const hasOccurred = currentTime >= offsetMs;
     const isBeforeHover = currentHoverTime === undefined || currentHoverTime >= offsetMs;
 
-    replayTimeClasses = {
-      beforeCurrentTime: hasOccurred,
-      afterCurrentTime: !hasOccurred,
-      beforeHoverTime: currentHoverTime !== undefined && isBeforeHover,
-      afterHoverTime: currentHoverTime !== undefined && !isBeforeHover,
-    };
+    replayTimeClasses = [
+      hasOccurred ? 'beforeCurrentTime' : 'afterCurrentTime',
+      currentHoverTime !== undefined &&
+        (isBeforeHover ? 'beforeHoverTime' : 'afterHoverTime'),
+    ]
+      .filter(Boolean)
+      .join(' ');
   }
 
   return (
@@ -614,7 +695,9 @@ export const LogRowContent = memo(function LogRowContentImpl({
         error={isErrorRow}
         pinned={isPinned}
         {...omit(rowInteractProps, 'className')}
-        className={classNames(rowInteractProps.className, replayTimeClasses)}
+        className={[rowInteractProps.className, replayTimeClasses]
+          .filter(Boolean)
+          .join(' ')}
         onMouseEnter={e => {
           setShouldRenderHoverElements(true);
           rowInteractProps.onMouseEnter?.(e);
@@ -706,19 +789,7 @@ export const LogRowContent = memo(function LogRowContentImpl({
             const value = dataRow[field];
 
             const extraMenuItems =
-              field === OurLogKnownFieldKey.MESSAGE
-                ? getExploreConnectedSpansMenuItems({
-                    message: typeof fullMessage === 'string' ? fullMessage : value,
-                    onResolveMessage:
-                      typeof fullMessage === 'string'
-                        ? undefined
-                        : () =>
-                            exploreConnectedSpans.mutate({cellValue: value ?? '', field}),
-                    organization,
-                    selection,
-                    showExploreConnectedSpansLink,
-                  })
-                : undefined;
+              field === OurLogKnownFieldKey.MESSAGE ? messageMenuItems : [];
 
             if (!defined(value)) {
               return (
@@ -762,16 +833,24 @@ export const LogRowContent = memo(function LogRowContentImpl({
                   <CellAction
                     column={discoverColumn}
                     dataRow={dataRow}
-                    handleCellAction={(actions, cellValue) => {
+                    handleCellAction={actions => {
                       switch (actions) {
                         case Actions.ADD:
-                          filterOnCellValue.mutate({cellValue, field, negated: false});
+                          filterOnCellValue.mutate({
+                            cellValue: value,
+                            field,
+                            negated: false,
+                          });
                           break;
                         case Actions.EXCLUDE:
-                          filterOnCellValue.mutate({cellValue, field, negated: true});
+                          filterOnCellValue.mutate({
+                            cellValue: value,
+                            field,
+                            negated: true,
+                          });
                           break;
                         case Actions.COPY_TO_CLIPBOARD:
-                          copyCellValue.mutate({cellValue, field});
+                          copyCellValue.mutate({cellValue: value, field});
                           break;
                         case Actions.COPY_LINK: {
                           const logId = String(dataRow[OurLogKnownFieldKey.ID]);
@@ -807,7 +886,7 @@ export const LogRowContent = memo(function LogRowContentImpl({
                     }}
                     allowActions={ALLOWED_CELL_ACTIONS}
                     extraMenuItems={[
-                      ...(extraMenuItems ?? []),
+                      ...extraMenuItems,
                       ...scrollToLogMenuItems,
                       ...viewInContextMenuItems,
                     ]}

@@ -29,17 +29,19 @@ import type {Group} from 'sentry/types/group';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {SavedQueryDatasets} from 'sentry/utils/discover/types';
 import {getConfigForIssueType} from 'sentry/utils/issueTypeConfig';
-import {parseLinkHeader} from 'sentry/utils/parseLinkHeader';
 import {useReplayCountForIssues} from 'sentry/utils/replayCount/useReplayCountForIssues';
 import {areAiFeaturesAllowed} from 'sentry/utils/seer/areAiFeaturesAllowed';
+import {parseAsRawList} from 'sentry/utils/url/parseAsRawList';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {hasDatasetSelector} from 'sentry/views/dashboards/utils';
-import {parseAsRawList} from 'sentry/views/explore/queryParams/parsers';
 import {useAutofixPanel} from 'sentry/views/issueDetails/autofix/context';
 import {hasAutofixPage} from 'sentry/views/issueDetails/autofix/utils';
 import {useIssueDetails} from 'sentry/views/issueDetails/context';
-import {useGroupEventAttachments} from 'sentry/views/issueDetails/groupEventAttachments/useGroupEventAttachments';
+import {
+  MAX_ATTACHMENT_TAB_COUNT,
+  useGroupEventAttachments,
+} from 'sentry/views/issueDetails/groupEventAttachments/useGroupEventAttachments';
 import {useIssueDetailsEventView} from 'sentry/views/issueDetails/hooks/issueDetailsEventsQuery';
 import {
   issueAndEventToMarkdown,
@@ -131,11 +133,6 @@ export function IssueEventNavigation({event, group}: IssueEventNavigationProps) 
     options: {placeholderData: keepPreviousData},
   });
 
-  const attachmentPagination = parseLinkHeader(attachments.pageLinks);
-  // Since we reuse whatever page the user was on, we can look at pagination to determine if there are more attachments
-  const hasManyAttachments =
-    attachmentPagination.next?.results || attachmentPagination.previous?.results;
-
   const hasUnreadAutofix = useAutofixUnread(group, {
     enabled: showAutofixTab,
     isViewing: currentTab === Tab.AUTOFIX,
@@ -144,6 +141,8 @@ export function IssueEventNavigation({event, group}: IssueEventNavigationProps) 
   const TabName: Partial<Record<Tab, string>> = {
     [Tab.DETAILS]: issueTypeConfig.customCopy.eventUnits,
     [Tab.EVENTS]: issueTypeConfig.customCopy.eventUnits,
+    [Tab.CHECK_INS]: t('Check-Ins'),
+    [Tab.UPTIME_CHECKS]: t('Uptime Checks'),
     [Tab.REPLAYS]: t('Replays'),
     [Tab.ATTACHMENTS]: t('Attachments'),
     [Tab.USER_FEEDBACK]: t('Feedback'),
@@ -174,7 +173,10 @@ export function IssueEventNavigation({event, group}: IssueEventNavigationProps) 
     {
       key: Tab.ATTACHMENTS,
       name: TabName[Tab.ATTACHMENTS]!,
-      count: hasManyAttachments ? '50+' : attachments.attachments.length,
+      count:
+        attachments.totalHits > MAX_ATTACHMENT_TAB_COUNT
+          ? `${MAX_ATTACHMENT_TAB_COUNT}+`
+          : attachments.totalHits,
       hidden: !issueTypeConfig.pages.attachments.enabled,
     },
     {
@@ -253,6 +255,7 @@ export function IssueEventNavigation({event, group}: IssueEventNavigationProps) 
         <Container maxWidth="100%">
           {props => (
             <LinkTabs
+              aria-label={t('Event details')}
               size="sm"
               value={selectedContentTab}
               onChange={trackContentSelected}
@@ -268,8 +271,10 @@ export function IssueEventNavigation({event, group}: IssueEventNavigationProps) 
                       textValue={tab.name}
                     >
                       <Flex as="span" align="center" gap="xs">
+                        {tab.hasUnread === undefined ? null : (
+                          <TabUnreadIndicator isRead={!tab.hasUnread} />
+                        )}
                         {tab.name}
-                        {tab.hasUnread ? <TabUnreadIndicator /> : null}
                         {tab.count === null ? null : (
                           <Badge variant="muted">
                             <Text tabular variant="inherit">
@@ -484,7 +489,10 @@ export function IssueEventNavigation({event, group}: IssueEventNavigationProps) 
   );
 }
 
-const TabUnreadIndicator = styled(UnreadIndicator)`
+const TabUnreadIndicator = styled(UnreadIndicator, {
+  shouldForwardProp: prop => prop !== 'isRead',
+})<{isRead: boolean}>`
   width: 6px;
   height: 6px;
+  visibility: ${p => (p.isRead ? 'hidden' : 'visible')};
 `;

@@ -1,6 +1,7 @@
 import {useCallback, useEffect, useMemo, useState} from 'react';
 import type {Location} from 'history';
 
+import type {HydratedReplayRecord} from 'sentry/types/replay';
 import {getTimeStampFromTableDateField, getUtcDateString} from 'sentry/utils/dates';
 import type {TableData} from 'sentry/utils/discover/discoverQuery';
 import {EventView} from 'sentry/utils/discover/eventView';
@@ -10,7 +11,6 @@ import type {ParsedHeader} from 'sentry/utils/parseLinkHeader';
 import {parseLinkHeader} from 'sentry/utils/parseLinkHeader';
 import {useApi} from 'sentry/utils/useApi';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import type {HydratedReplayRecord} from 'sentry/views/explore/replays/types';
 import {getReplayTraceSearchQuery} from 'sentry/views/performance/traceDetails/traceApi/replayTraceSearch';
 
 export type ReplayTrace = {timestamp: number | undefined; traceSlug: string};
@@ -137,6 +137,7 @@ export function useReplayTraces({
       } catch (indexError) {
         setState(prev => ({
           ...prev,
+          // oxlint-disable-next-line react/invariant
           indexError: indexError as Error,
           indexComplete: true,
         }));
@@ -147,7 +148,6 @@ export function useReplayTraces({
 
   useEffect(() => {
     if (!state.indexComplete) {
-      // oxlint-disable-next-line react/set-state-in-effect
       fetchTransactionData();
     }
   }, [fetchTransactionData, state.indexComplete]);

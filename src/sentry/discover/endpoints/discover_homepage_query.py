@@ -25,7 +25,7 @@ from sentry.apidocs.constants import (
 from sentry.apidocs.examples.discover_saved_query_examples import DiscoverExamples
 from sentry.apidocs.parameters import GlobalParams
 from sentry.auth.principal import RequestPrincipal, is_owned_by_acting_user, require_user
-from sentry.discover.endpoints.bases import DiscoverSavedQueryPermission
+from sentry.discover.endpoints.bases import DiscoverHomepageQueryPermission
 from sentry.discover.endpoints.serializers import DiscoverHomepageQuerySerializer
 from sentry.discover.models import DatasetSourcesTypes, DiscoverSavedQuery, DiscoverSavedQueryTypes
 from sentry.models.organization import Organization
@@ -49,7 +49,7 @@ class DiscoverHomepageQueryEndpoint(OrganizationEndpoint):
 
     permission_classes = (
         SentryIsAuthenticated,
-        DiscoverSavedQueryPermission,
+        DiscoverHomepageQueryPermission,
     )
 
     def has_feature(self, organization: Organization, request: Request) -> bool:

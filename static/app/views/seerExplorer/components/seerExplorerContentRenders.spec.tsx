@@ -71,14 +71,14 @@ function makeTurn(turn: number): Block[] {
 const defaultHookReturn: ReturnType<typeof useSeerExplorerModule.useSeerExplorer> = {
   sessionData: null,
   featureId: null,
+  billingFeature: null,
+  ownerOnly: true,
   isPolling: false,
   isError: false,
   hasSessionLoadError: false,
   errorStatusCode: undefined,
   isTimedOut: false,
   runId: 1,
-  overrideBashModeEnabled: false,
-  overrideCodeModeEnable: 'off',
   hasSentInterrupt: false,
   sendMessage: jest.fn(),
   requestError: null,
@@ -86,8 +86,7 @@ const defaultHookReturn: ReturnType<typeof useSeerExplorerModule.useSeerExplorer
   startNewSession: jest.fn(),
   interruptRun: jest.fn(),
   respondToUserInput: jest.fn(),
-  setOverrideBashModeEnabled: jest.fn(),
-  setOverrideCodeModeEnable: jest.fn(),
+  chatModelSelection: null,
 };
 
 describe('SeerExplorerContent re-renders', () => {

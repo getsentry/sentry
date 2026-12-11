@@ -27,9 +27,10 @@ import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageH
 import {OrganizationPermissionAlert} from 'sentry/views/settings/organization/organizationPermissionAlert';
 
 import {LearnMoreButton} from 'getsentry/components/features/learnMoreButton';
-import PlanFeature from 'getsentry/components/features/planFeature';
-import {withSubscription} from 'getsentry/components/withSubscription';
+import {PlanFeature} from 'getsentry/components/features/planFeature';
+import {SubscriptionLoadingFallback} from 'getsentry/components/subscriptionLoadingFallback';
 import {AllocationTargetTypes} from 'getsentry/constants';
+import {useSubscription} from 'getsentry/hooks/useSubscription';
 import type {Subscription} from 'getsentry/types';
 import {displayPlanName} from 'getsentry/utils/billing';
 import {
@@ -100,38 +101,12 @@ export function SpendAllocationsRoot({subscription}: Props) {
     return [start, end];
   }, [viewNextPeriod, subscription]);
 
-  const currentRootAllocations = useMemo(() => {
-    // Return all root allocations that overlap with the selected period
-    const [periodStart, periodEnd] = period;
-    return rootAllocations.filter(
-      allocation =>
-        allocation &&
-        ((new Date(allocation.period[0]) < periodEnd! && // allocation starts before period ends
-          new Date(allocation.period[1]) <= periodEnd!) || // allocation ends before or equal to period end
-          (new Date(allocation.period[1]) > periodStart! && // allocation ends after the period starts
-            new Date(allocation.period[0]) >= periodStart!)) // allocation starts after or equal to period start
-    );
-  }, [rootAllocations, period]);
-
-  const currentAllocations = useMemo(() => {
-    // Return all project allocations that overlap with the selected period
-    const [periodStart, periodEnd] = period;
-    return spendAllocations.filter(
-      allocation =>
-        allocation &&
-        ((new Date(allocation.period[0]) < periodEnd! && // allocation starts before period ends
-          new Date(allocation.period[1]) <= periodEnd!) || // allocation ends before or equal to period end
-          (new Date(allocation.period[1]) > periodStart! && // allocation ends after the period starts
-            new Date(allocation.period[0]) >= periodStart!)) // allocation starts after or equal to period start
-    );
-  }, [spendAllocations, period]);
-
   const rootAllocationForMetric = useMemo(() => {
-    const root = currentRootAllocations.find(
+    const root = rootAllocations.find(
       a => a.billingMetric === getCategoryInfoFromPlural(selectedMetric)?.name
     );
     return root;
-  }, [currentRootAllocations, selectedMetric]);
+  }, [rootAllocations, selectedMetric]);
 
   const fetchSpendAllocations = useCallback(async () => {
     try {
@@ -191,12 +166,7 @@ export function SpendAllocationsRoot({subscription}: Props) {
   }, [api, currentCursor, organization.id, organization.slug, period, selectedMetric]);
 
   const deleteSpendAllocation =
-    (
-      billingMetric: DataCategory | null,
-      targetId: number,
-      targetType: string,
-      timestamp: number
-    ) =>
+    (billingMetric: DataCategory | null, targetId: number, targetType: string) =>
     async (e: React.MouseEvent) => {
       e.preventDefault();
       setErrors(null);
@@ -210,7 +180,6 @@ export function SpendAllocationsRoot({subscription}: Props) {
               : null,
             target_id: targetId,
             target_type: targetType,
-            timestamp,
           },
         });
         await fetchSpendAllocations();
@@ -295,7 +264,7 @@ export function SpendAllocationsRoot({subscription}: Props) {
           initializedData={formData}
           selectedMetric={selectedMetric}
           rootAllocation={rootAllocationForMetric}
-          spendAllocations={currentAllocations}
+          spendAllocations={spendAllocations}
           subscription={subscription}
         />
       ),
@@ -501,7 +470,7 @@ export function SpendAllocationsRoot({subscription}: Props) {
               metricUnit={metricUnit}
               openForm={openForm}
               selectedMetric={selectedMetric}
-              spendAllocations={currentAllocations}
+              spendAllocations={spendAllocations}
             />
             {pageLinks && (
               <Pagination
@@ -535,7 +504,15 @@ export function SpendAllocationsRoot({subscription}: Props) {
   );
 }
 
-export default withSubscription(SpendAllocationsRoot);
+export default function SpendAllocationsContainer() {
+  const subscription = useSubscription();
+
+  if (!subscription) {
+    return <SubscriptionLoadingFallback />;
+  }
+
+  return <SpendAllocationsRoot subscription={subscription} />;
+}
 
 const DropdownDataCategory = styled(CompactSelect)`
   grid-column: auto / span 1;

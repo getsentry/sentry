@@ -11,6 +11,8 @@ import {Text} from '@sentry/scraps/text/text';
 import type {UseHoverOverlayProps} from '@sentry/scraps/useHoverOverlay';
 import {useHoverOverlay} from '@sentry/scraps/useHoverOverlay';
 
+import {ThemeScopePortalContents} from '../theme/themeScope';
+
 interface TooltipContextProps {
   /**
    * Specifies the DOM node where the tooltip should be rendered.
@@ -18,6 +20,8 @@ interface TooltipContextProps {
    * such as inside a modal. By default the tooltip is rendered in the 'document.body'.
    */
   container: Element | DocumentFragment | null;
+  /** Let a pointer press on the tooltip surface move focus into its container. */
+  focusable?: boolean;
 }
 
 export const TooltipContext = createContext<TooltipContextProps>({container: null});
@@ -47,7 +51,7 @@ function TooltipComponent({
   ...hoverOverlayProps
 }: TooltipProps) {
   const theme = useTheme();
-  const {container} = useContext(TooltipContext);
+  const {container, focusable} = useContext(TooltipContext);
   const {
     wrapTrigger,
     isOpen,
@@ -70,47 +74,55 @@ function TooltipComponent({
     return children;
   }
 
+  // document.body can briefly be null (e.g. while the document is being torn
+  // down or replaced), and createPortal throws when given a non-DOM target.
+  const portalTarget =
+    typeof document === 'undefined' ? null : (container ?? document.body);
+
   return (
     <Fragment>
       {wrapTrigger(children)}
-      {typeof document !== 'undefined' &&
+      {portalTarget &&
         createPortal(
           // Unmounting AnimatePresence (rather than toggling its child) skips
           // the exit animation entirely. snapClosed is set when another overlay
           // in the delay-group opens while this one was closing, preventing a
           // fading-out trail beside the incoming tooltip.
           snapClosed ? null : (
-            <AnimatePresence>
-              {isOpen ? (
-                <PositionWrapper
-                  zIndex={theme.zIndex.tooltip}
-                  {...overlayProps}
-                  // The tooltip content is portaled to the document body, but
-                  // React events still bubble through the React tree — so a click
-                  // inside the tooltip would reach the trigger's interactive
-                  // ancestor (a Link, tab, menu item, ...) and fire its action.
-                  // Stop the interaction-initiating events here so interacting
-                  // with tooltip content (selecting text, clicking a copy button)
-                  // never triggers the element the tooltip is attached to.
-                  onClick={stopPropagation}
-                  onMouseDown={stopPropagation}
-                  onPointerDown={stopPropagation}
-                >
-                  <TooltipContent
-                    animated
-                    maxWidth={maxWidth}
-                    arrowProps={arrowProps}
-                    originPoint={arrowData}
-                    placement={placement}
-                    data-tooltip
+            <ThemeScopePortalContents>
+              <AnimatePresence>
+                {isOpen ? (
+                  <PositionWrapper
+                    zIndex={theme.zIndex.tooltip}
+                    {...overlayProps}
+                    // The tooltip content is portaled to the document body, but
+                    // React events still bubble through the React tree — so a click
+                    // inside the tooltip would reach the trigger's interactive
+                    // ancestor (a Link, tab, menu item, ...) and fire its action.
+                    // Stop the interaction-initiating events here so interacting
+                    // with tooltip content (selecting text, clicking a copy button)
+                    // never triggers the element the tooltip is attached to.
+                    onClick={stopPropagation}
+                    onMouseDown={stopPropagation}
+                    onPointerDown={stopPropagation}
                   >
-                    {title}
-                  </TooltipContent>
-                </PositionWrapper>
-              ) : null}
-            </AnimatePresence>
+                    <TooltipContent
+                      animated
+                      maxWidth={maxWidth}
+                      arrowProps={arrowProps}
+                      originPoint={arrowData}
+                      placement={placement}
+                      tabIndex={focusable ? -1 : undefined}
+                      data-tooltip
+                    >
+                      {title}
+                    </TooltipContent>
+                  </PositionWrapper>
+                ) : null}
+              </AnimatePresence>
+            </ThemeScopePortalContents>
           ),
-          container ?? document.body
+          portalTarget
         )}
     </Fragment>
   );

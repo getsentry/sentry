@@ -2,6 +2,7 @@ import {defineConfig, type OxlintConfig} from 'oxlint';
 
 import base, {
   CSS_TYPES_MESSAGE,
+  ariaDisabledAssertionRules,
   coreComponentRules,
   fakeTimerRules,
   restrictedConventionsImportPattern,
@@ -33,8 +34,10 @@ export const incubator = defineConfig({
     '@sentry/prefer-nuqs': 'error',
     '@sentry/scraps/no-dom-coupling': 'error',
     '@sentry/scraps/no-manual-table': 'error',
+    '@sentry/scraps/no-raw-values': 'error',
     '@sentry/scraps/prefer-primitives': 'error',
     '@sentry/scraps/prefer-container-responsive-props': 'error',
+    '@sentry/scraps/no-legacy-colors': 'error',
   },
   overrides: [
     {
@@ -108,6 +111,8 @@ const config = defineConfig({
     // Analyze both static and dynamic imports for boundary checks.
     // https://www.jsboundaries.dev/docs/setup/settings/#boundariesdependency-nodes
     'boundaries/dependency-nodes': ['import', 'dynamic-import'],
+    // Match repo-relative patterns even when an editor runs lint from a subdirectory.
+    'boundaries/root-path': import.meta.dirname,
     // Order matters because several element roots are nested inside static/app.
     'boundaries/elements': [
       {type: 'icons', pattern: 'static/packages/icons/src', partialMatch: false},
@@ -138,7 +143,6 @@ const config = defineConfig({
       // Sentry application and assets.
       {type: 'sentry-images', pattern: 'static/images'},
       {type: 'sentry-logos', pattern: 'src/sentry/static/sentry/images/logos'},
-      {type: 'sentry-fonts', pattern: 'static/fonts'},
       {type: 'sentry', pattern: 'static/app'},
       // GetSentry application.
       {type: 'getsentry', pattern: 'static/gsApp'},
@@ -167,6 +171,7 @@ const config = defineConfig({
       {
         category: 'test',
         pattern: [
+          'scripts/testCi.test.ts',
           'static/**/*.spec.{js,jsx,ts,tsx}',
           'static/**/*.test.{js,jsx,ts,tsx}',
           'static/**/*.snapshots.{js,jsx,ts,tsx}',
@@ -178,6 +183,7 @@ const config = defineConfig({
         category: 'test-support',
         pattern: [
           'jest.config.mjs',
+          'scripts/jestLimits.js',
           'scripts/testCi.js',
           'static/{app,gsApp,gsAdmin}/jest.config.mjs',
           'static/oxlint/*/jest.config.mjs',
@@ -232,6 +238,7 @@ const config = defineConfig({
     '**/dist/**/*',
     'tests/**/fixtures/**/*',
     '!tests/js/**/*',
+    'static/oxlint/**/fixtures/**/*',
     '**/vendor/**/*',
     'build-utils/**/*',
     'config/chartcuterie/config.js',
@@ -251,7 +258,26 @@ const config = defineConfig({
   ],
   rules: {
     ...base.rules,
+    '@sentry/no-default-exports-outside-routes': [
+      'error',
+      {
+        // Route modules keep the default export that lazy routes load.
+        routeFiles: [
+          'static/app/router/routes.tsx',
+          'static/app/views/authV2/routes.tsx',
+          'static/app/views/automations/routes.tsx',
+          'static/app/views/detectors/routes.tsx',
+          'static/gsApp/overrides/rootRoutes.tsx',
+          'static/gsApp/overrides/seerSettingsRoutes.ts',
+          'static/gsApp/overrides/settingsRoutes.tsx',
+          'static/gsApp/overrides/statsRoutes.tsx',
+          'static/gsApp/overrides/subscriptionSettingsRoutes.tsx',
+        ],
+        aliases: {sentry: 'static/app', getsentry: 'static/gsApp'},
+      },
+    ],
     '@sentry/no-relative-api-url': 'error',
+    '@sentry/scraps/prefer-tokens': 'error',
     'no-restricted-imports': [
       'error',
       {patterns: restrictedImportPatterns, paths: restrictedImportPaths},
@@ -410,6 +436,8 @@ const config = defineConfig({
         'stylelint.base.js',
         '*.config.*',
         '**/__mocks__/*',
+        // The stories viewer renders each story module's default export.
+        '**/*.stories.tsx',
         'static/app/stories/*Loader.ts',
         'static/app/chartcuterie/config.tsx',
         'static/oxlint/eslintPluginSentry/index.ts',
@@ -417,8 +445,10 @@ const config = defineConfig({
         'static/oxlint/oxlintCompat/*.ts',
         'tests/js/*-transform.*',
         'tests/js/test-*/*',
+        'tests/js/sentry-test/testCountReporter.ts',
+        'tests/js/sentry-test/snapshots/buildAppStylesheet.ts',
       ],
-      rules: {'@sentry/no-default-exports': 'off'},
+      rules: {'@sentry/no-default-exports-outside-routes': 'off'},
     },
     {
       files: ['static/app/serviceWorker/worker/**/*.ts'],
@@ -516,6 +546,7 @@ const config = defineConfig({
         'static/oxlint/**/*.js',
         'scripts/**/*.{js,ts}',
         'tests/js/test-balancer/*.ts',
+        'tests/js/sentry-test/testCountReporter.ts',
       ],
       rules: {'no-console': 'off', 'import/no-nodejs-modules': 'off'},
       env: {node: true},
@@ -602,6 +633,7 @@ const config = defineConfig({
         'no-loss-of-precision': 'off',
         '@sentry/no-relative-api-url': 'off',
         '@sentry/prefer-react-component': 'off',
+        ...ariaDisabledAssertionRules,
         'no-restricted-imports': [
           'error',
           {

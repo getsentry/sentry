@@ -10,7 +10,6 @@ import moment from 'moment-timezone';
 import {Alert} from '@sentry/scraps/alert';
 import {Tag} from '@sentry/scraps/badge';
 import {Button} from '@sentry/scraps/button';
-import {InfoTip} from '@sentry/scraps/info';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {Heading, Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
@@ -19,14 +18,13 @@ import {Placeholder} from 'sentry/components/placeholder';
 import {t, tct} from 'sentry/locale';
 import {DataCategory} from 'sentry/types/core';
 import type {Organization} from 'sentry/types/organization';
-import {toTitleCase} from 'sentry/utils/string/toTitleCase';
 import {useApi} from 'sentry/utils/useApi';
 
 import {PAYG_BUSINESS_DEFAULT, PAYG_TEAM_DEFAULT} from 'getsentry/constants';
 import {useBillingDetails} from 'getsentry/hooks/useBillingDetails';
 import {useStripeInstance} from 'getsentry/hooks/useStripeInstance';
 import {OnDemandBudgetMode} from 'getsentry/types';
-import type {AddOnCategory, Plan, PreviewData, Subscription} from 'getsentry/types';
+import type {Plan, PreviewData, Subscription} from 'getsentry/types';
 import {
   displayBudgetName,
   displayPrice,
@@ -35,7 +33,6 @@ import {
   getCredits,
   getFees,
   getOnDemandItems,
-  getReservedBudgetCategoryForAddOn,
   hasPartnerMigrationFeature,
   isBizPlanFamily,
   isDeveloperPlan,
@@ -186,7 +183,7 @@ function ItemsSummary({activePlan, formData}: ItemsSummaryProps) {
   const shortInterval = utils.getShortInterval(activePlan.billingInterval);
 
   return (
-    <Stack gap="2xl" padding="xl" borderTop="primary">
+    <Stack gap="2xl" padding="xl" borderTopColor="primary">
       <Stack gap="md" data-test-id="summary-item-plan">
         <ItemWithPrice
           item={tct('[name] Plan', {name: activePlan.name})}
@@ -279,50 +276,6 @@ function ItemsSummary({activePlan, formData}: ItemsSummaryProps) {
             );
           })}
       </Stack>
-      {Object.values(activePlan.addOnCategories)
-        .filter(addOnInfo => formData.addOns?.[addOnInfo.apiName]?.enabled)
-        .map(addOnInfo => {
-          const apiName = addOnInfo.apiName;
-          const productName = addOnInfo.productName;
-
-          // if it's a reserved budget add on (e.g. Legacy Seer), get the price; otherwise, we assume it's 0
-          // and therefore a variable cost add-on (e.g. Seer)
-          const price = utils.getPrepaidPriceForAddOn({
-            plan: activePlan,
-            addOnCategory: apiName,
-          });
-
-          if (price === 0) {
-            return null; // we render variable cost add-ons in a different section
-          }
-
-          const reservedBudgetCategory = getReservedBudgetCategoryForAddOn(apiName);
-          const includedBudget = reservedBudgetCategory
-            ? (activePlan.availableReservedBudgetTypes[reservedBudgetCategory]
-                ?.defaultBudget ?? 0)
-            : 0;
-
-          return (
-            <Stack
-              gap="md"
-              key={apiName}
-              data-test-id={`summary-item-product-${apiName}`}
-            >
-              <ItemWithPrice
-                item={toTitleCase(productName, {allowInnerUpperCase: true})}
-                price={`${displayPrice({cents: price})}/${shortInterval}`}
-                shouldBoldItem
-              />
-              {includedBudget && (
-                <div>
-                  {tct('Includes [formattedIncludedBudget] monthly credits', {
-                    formattedIncludedBudget: displayPrice({cents: includedBudget}),
-                  })}
-                </div>
-              )}
-            </Stack>
-          );
-        })}
     </Stack>
   );
 }
@@ -335,12 +288,8 @@ function SubtotalSummary({
 }: SubtotalSummaryProps) {
   const shortInterval = utils.getShortInterval(activePlan.billingInterval);
   const recurringSubtotal = useMemo(() => {
-    return utils.getReservedPriceCents({
-      plan: activePlan,
-      reserved: formData.reserved,
-      addOns: formData.addOns,
-    });
-  }, [activePlan, formData.reserved, formData.addOns]);
+    return utils.getReservedPriceCents({plan: activePlan, reserved: formData.reserved});
+  }, [activePlan, formData.reserved]);
   const isDefaultPaygAmount = useMemo(() => {
     const defaultAmount = isBizPlanFamily(activePlan)
       ? PAYG_BUSINESS_DEFAULT
@@ -353,7 +302,13 @@ function SubtotalSummary({
   );
 
   return (
-    <Stack borderTop="primary" background="primary" width="100%" padding="xl" gap="md">
+    <Stack
+      borderTopColor="primary"
+      background="primary"
+      width="100%"
+      padding="xl"
+      gap="md"
+    >
       <Flex data-test-id="summary-item-plan-total" justify="between" align="center">
         <Text size="lg" bold>
           {t('Plan Total')}
@@ -425,43 +380,6 @@ function SubtotalSummary({
             })}
         </Fragment>
       )}
-      <Fragment>
-        {formData.addOns &&
-          Object.entries(formData.addOns)
-            .filter(
-              ([apiName, addOn]) =>
-                addOn.enabled &&
-                !getReservedBudgetCategoryForAddOn(apiName as AddOnCategory) // if not a reserved budget add-on, assume it's a variable cost add-on
-            )
-            .map(([apiName]) => {
-              const addOnInfo = activePlan.addOnCategories[apiName as AddOnCategory];
-              if (!addOnInfo) {
-                return null;
-              }
-              return (
-                <ItemWithPrice
-                  data-test-id={`summary-item-product-${apiName}`}
-                  key={apiName}
-                  item={toTitleCase(addOnInfo.productName, {allowInnerUpperCase: true})}
-                  price={
-                    <Fragment>
-                      {t('Variable cost')}{' '}
-                      <InfoTip
-                        size="xs"
-                        position="bottom"
-                        title={t(
-                          // TODO(seer): serialize pricing info
-                          '$40 per active contributor. Total varies month to month based on your active contributor count.'
-                        )}
-                      />
-                    </Fragment>
-                  }
-                  isVariableCost
-                  shouldBoldItem={false}
-                />
-              );
-            })}
-      </Fragment>
     </Stack>
   );
 }
@@ -573,7 +491,7 @@ function TotalSummary({
       : t('Confirm');
 
   return (
-    <Stack border="primary" radius="lg" background="secondary" overflow="hidden">
+    <Stack borderColor="primary" radius="lg" background="secondary" overflow="hidden">
       <Stack padding="xl xl 0" gap="md">
         <Fragment>
           {!previewDataLoading && (
@@ -756,6 +674,7 @@ export function Cart({
   const fetchPreview = useCallback(
     async () => {
       if (shouldDisableCheckout) {
+        // oxlint-disable-next-line react/memo-dependencies
         resetPreviewState();
         return;
       }
@@ -813,6 +732,7 @@ export function Cart({
   );
 
   useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect
     fetchPreview();
   }, [fetchPreview]);
 
@@ -860,6 +780,7 @@ export function Cart({
       return;
     }
     if (applyNow) {
+      // oxlint-disable-next-line react/immutability
       formData.applyNow = true;
     }
     setIsSubmitting(true);
@@ -882,7 +803,7 @@ export function Cart({
         onToggle={setChangesIsOpen}
         organization={organization}
       />
-      <Stack border="primary" radius="lg" background="primary" overflow="hidden">
+      <Stack borderColor="primary" radius="lg" background="primary" overflow="hidden">
         <Stack align="start" width="100%" height="100%">
           <Stack
             direction="row"

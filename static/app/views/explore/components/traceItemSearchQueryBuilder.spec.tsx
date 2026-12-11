@@ -15,8 +15,8 @@ import {
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {useSpanSearchQueryBuilderProps} from 'sentry/components/performance/spanSearchQueryBuilder';
 import {SearchQueryBuilderProvider} from 'sentry/components/searchQueryBuilder/context';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {FieldKind} from 'sentry/utils/fields';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 
 import {
   TraceItemSearchQueryBuilder,
@@ -380,6 +380,38 @@ describe('useTraceItemSearchQueryBuilderProps', () => {
     ]);
   });
 
+  it('scopes key suggestions, but not value suggestions, to attributeKeyQuery', async () => {
+    const keysMock = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/trace-items/attributes/',
+      body: [{attributeType: 'string', key: 'db.system', name: 'db.system'}],
+      match: [MockApiClient.matchQuery({query: 'span.op:db'})],
+    });
+    const valuesMock = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/trace-items/attributes/span.op/values/',
+      body: [{key: 'span.op', name: 'db', value: 'db', count: 1}],
+    });
+
+    const {result} = renderHookWithProviders(useTraceItemSearchQueryBuilderProps, {
+      initialProps: {...defaultInitialProps, attributeKeyQuery: 'span.op:db'},
+      organization,
+    });
+
+    const tags = await result.current.getTagKeys?.('');
+    expect(tags?.map(tag => tag.key)).toEqual(['db.system']);
+    expect(keysMock).toHaveBeenCalled();
+
+    await result.current.getTagValues?.({
+      tag: {key: 'span.op', name: 'span.op', kind: FieldKind.TAG},
+      searchQuery: '',
+    });
+    expect(valuesMock).toHaveBeenCalledWith(
+      '/organizations/org-slug/trace-items/attributes/span.op/values/',
+      expect.objectContaining({
+        query: expect.not.objectContaining({query: expect.anything()}),
+      })
+    );
+  });
+
   it('uses a custom placeholder when provided', () => {
     const {result} = renderHookWithProviders(useTraceItemSearchQueryBuilderProps, {
       initialProps: {...defaultInitialProps, placeholder: 'Custom placeholder text'},
@@ -405,6 +437,28 @@ describe('useTraceItemSearchQueryBuilderProps', () => {
     });
 
     expect(result.current.allowRegexOperators).toBe(true);
+  });
+
+  it('allows the cross-attribute key when allowCrossAttribute is passed', () => {
+    const {result} = renderHookWithProviders(useTraceItemSearchQueryBuilderProps, {
+      initialProps: {
+        ...defaultInitialProps,
+        allowCrossAttribute: true,
+        itemType: TraceItemDataset.LOGS,
+      },
+      organization,
+    });
+
+    expect(result.current.allowCrossAttribute).toBe(true);
+  });
+
+  it('does not allow the cross-attribute key when allowCrossAttribute is not passed and the flag is enabled', () => {
+    const {result} = renderHookWithProviders(useTraceItemSearchQueryBuilderProps, {
+      initialProps: {...defaultInitialProps, itemType: TraceItemDataset.LOGS},
+      organization: OrganizationFixture({features: ['ourlogs-cross-attribute-searches']}),
+    });
+
+    expect(result.current.allowCrossAttribute).toBeFalsy();
   });
 
   it('does not allow regex operators when the dataset is spans', () => {

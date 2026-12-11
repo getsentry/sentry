@@ -127,6 +127,10 @@ export const fakeTimerRules = defineConfig({
   },
 }).rules;
 
+export const ariaDisabledAssertionRules = defineConfig({
+  rules: {'@sentry/prefer-aria-disabled-assertion': 'error'},
+}).rules;
+
 const testFiles = ['**/*.spec.{ts,js,tsx,jsx}', 'tests/js/**/*.{ts,js,tsx,jsx}'];
 
 export const typescriptOverride: OxlintOverride = {
@@ -596,7 +600,7 @@ const base = defineConfig({
     'no-array-constructor': 'error',
     'no-unused-expressions': ['error', {allowTernary: true}],
     'no-useless-constructor': 'error',
-    '@sentry/no-default-exports': 'error',
+    '@sentry/no-default-exports-outside-routes': 'error',
     '@sentry/sort-interface-keys': [
       'error',
       'asc',
@@ -670,7 +674,7 @@ const base = defineConfig({
     'unicorn/no-accessor-recursion': 'error',
     'unicorn/no-anonymous-default-export': 'error',
     'unicorn/no-await-in-promise-methods': 'error',
-    'unicorn/no-console-spaces': 'off',
+    'unicorn/no-console-spaces': 'error',
     'unicorn/no-empty-file': 'error',
     'unicorn/no-instanceof-builtins': 'error',
     'unicorn/no-invalid-fetch-options': 'error',
@@ -699,7 +703,7 @@ const base = defineConfig({
     'unicorn/prefer-date-now': 'error',
     'unicorn/prefer-default-parameters': 'error',
     'unicorn/prefer-event-target': 'error',
-    'unicorn/prefer-includes': 'off',
+    'unicorn/prefer-includes': 'error',
     'unicorn/prefer-keyboard-event-key': 'error',
     'unicorn/prefer-math-trunc': 'error',
     'unicorn/prefer-modern-dom-apis': 'error',
@@ -1007,7 +1011,7 @@ export function createPackageConfig(
       {
         files: ['**/*.config.*'],
         rules: {
-          '@sentry/no-default-exports': 'off',
+          '@sentry/no-default-exports-outside-routes': 'off',
           'import/no-relative-parent-imports': 'off',
           'import-js/no-relative-packages': 'off',
         },
@@ -1030,7 +1034,10 @@ export function createPackageConfig(
           ],
         },
       },
-      {files: ['**/*.spec.{ts,tsx,js,jsx}'], rules: fakeTimerRules},
+      {
+        files: ['**/*.spec.{ts,tsx,js,jsx}'],
+        rules: {...fakeTimerRules, ...ariaDisabledAssertionRules},
+      },
       ...(config.overrides ?? []),
     ],
   });

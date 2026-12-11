@@ -8,7 +8,7 @@ type QueryString = {
   stringify: (query: Record<string, unknown>) => string;
 };
 
-type LinkBehavior<T extends LinkProps> = {
+export type LinkBehavior<T extends LinkProps = LinkProps> = {
   behavior: (props: T) => T;
   component: FunctionComponent<T>;
   /** Query string helpers default to URLSearchParams behavior. */
@@ -16,7 +16,7 @@ type LinkBehavior<T extends LinkProps> = {
   stringify?: QueryString['stringify'];
 };
 
-const LinkBehaviorContext = createContext<LinkBehavior<LinkProps> | null>(null);
+const LinkBehaviorContext = createContext<LinkBehavior | null>(null);
 
 function AnchorLink({
   to,

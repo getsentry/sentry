@@ -9,7 +9,7 @@ import {useMenu, useSubmenuTrigger} from '@react-aria/menu';
 import {useSeparator} from '@react-aria/separator';
 import {Item, Section} from '@react-stately/collections';
 import type {RootMenuTriggerState} from '@react-stately/menu';
-import type {TreeProps, TreeState} from '@react-stately/tree';
+import type {TreeProps} from '@react-stately/tree';
 import {useTreeState} from '@react-stately/tree';
 import type {Key, Node} from '@react-types/shared';
 
@@ -25,16 +25,20 @@ import {
 } from '@sentry/scraps/menu';
 import {Overlay, PositionWrapper} from '@sentry/scraps/overlay';
 import {Text} from '@sentry/scraps/text';
+import {TooltipContext} from '@sentry/scraps/tooltip';
 import {useTranslation} from '@sentry/scraps/translation/useTranslation';
 import {useOverlay} from '@sentry/scraps/useOverlay';
 import {
   DEFAULT_VIRTUALIZE_THRESHOLD,
   flattenSections,
+  getWidestMenuItemKey,
   VirtualRows,
   type VirtualRowProps,
 } from '@sentry/scraps/useVirtualCollection';
 
-import {DropdownMenuContext} from './context';
+import {ThemeScopePortalContents} from '../theme/themeScope';
+
+import {DropdownMenuContext, DropdownMenuTreeStateContext} from './context';
 import type {
   DropdownMenuContentSizeOptions,
   DropdownMenuSearchOptions,
@@ -148,7 +152,6 @@ type DropdownMenuCollectionProps = {
   collection: Array<Node<MenuItemProps>>;
   onClose: DropdownMenuListProps['onClose'];
   separatorProps: DropdownMenuSeparatorProps['separatorProps'];
-  state: TreeState<MenuItemProps>;
   disableTextSelection?: boolean;
   size?: MenuItemProps['size'];
 };
@@ -157,6 +160,7 @@ interface DropdownMenuCollectionItemProps extends Omit<
   DropdownMenuCollectionProps,
   'collection' | 'separatorProps'
 > {
+  isDisabled: boolean;
   node: Node<MenuItemProps>;
   /** Whether the menu is virtualized, see `DropdownMenuItem`. */
   isVirtualized?: boolean;
@@ -176,6 +180,7 @@ interface DropdownMenuCollectionItemProps extends Omit<
  */
 const DropdownMenuCollectionItem = memo(function DropdownMenuCollectionItem({
   node,
+  isDisabled,
   isVirtualized,
   rowIndex,
   rowRef,
@@ -183,7 +188,6 @@ const DropdownMenuCollectionItem = memo(function DropdownMenuCollectionItem({
   disableTextSelection,
   onClose,
   size,
-  state,
 }: DropdownMenuCollectionItemProps): React.ReactNode {
   const rowProps: VirtualRowProps | undefined =
     rowIndex === undefined || rowRef === undefined
@@ -199,9 +203,9 @@ const DropdownMenuCollectionItem = memo(function DropdownMenuCollectionItem({
       <DropdownSubmenu
         items={node.value.children}
         node={node}
+        isDisabled={isDisabled}
         isVirtualized={isVirtualized}
         rowProps={rowProps}
-        state={state}
         onClose={onClose}
         closeOnSelect={closeOnSelect}
         disableTextSelection={disableTextSelection}
@@ -215,7 +219,6 @@ const DropdownMenuCollectionItem = memo(function DropdownMenuCollectionItem({
       node={node}
       isVirtualized={isVirtualized}
       rowProps={rowProps}
-      state={state}
       onClose={onClose}
       closeOnSelect={closeOnSelect}
     />
@@ -253,13 +256,14 @@ function DropdownMenuRows({
   widestKey,
   ...itemProps
 }: DropdownMenuRowsProps) {
+  const state = useContext(DropdownMenuTreeStateContext);
   // The virtualizer re-renders the component that calls it on every scroll.
   // Calling it here, rather than in `DropdownMenuList`, keeps those re-renders
   // to the rows: the list's state and handlers keep their identity, so a row
   // that did not change is not re-rendered.
   const {itemsAfterSections, virtual} = useDropdownMenuRowLayout({
     collection,
-    focusedKey: itemProps.state.selectionManager.focusedKey,
+    focusedKey: state.selectionManager.focusedKey,
     isWidthLocked,
     menuRef,
     onLockWidth,
@@ -278,6 +282,7 @@ function DropdownMenuRows({
             <SectionList>
               <DropdownMenuCollectionItem
                 node={node}
+                isDisabled={state.disabledKeys.has(node.key)}
                 isVirtualized={virtualized}
                 {...itemProps}
               />
@@ -286,6 +291,7 @@ function DropdownMenuRows({
         ) : (
           <DropdownMenuCollectionItem
             node={node}
+            isDisabled={state.disabledKeys.has(node.key)}
             isVirtualized={virtualized}
             rowIndex={props?.['data-index']}
             rowRef={props?.ref}
@@ -377,14 +383,7 @@ function DropdownMenuList({
   // The menu sizes its width to its rows. Keep the item with the longest label
   // mounted, so a virtualized menu does not widen while scrolling.
   const widestKey = useMemo(
-    () =>
-      virtualized
-        ? items.reduce<Node<MenuItemProps> | undefined>(
-            (widest, node) =>
-              !widest || node.textValue.length > widest.textValue.length ? node : widest,
-            undefined
-          )?.key
-        : undefined,
+    () => (virtualized ? getWidestMenuItemKey(items) : undefined),
     [items, virtualized]
   );
   // The width a virtualized menu keeps until it closes, see `DropdownMenuRows`.
@@ -398,9 +397,11 @@ function DropdownMenuList({
     state,
   });
 
-  // Submenus render into this element. It sits inside the root overlay, but
-  // outside every menu element.
-  const [ownPortalContainer, setOwnPortalContainer] = useState<HTMLElement | null>(null);
+  // Each menu hosts its tooltips beside its scrolling panel. The root menu
+  // also hosts the submenus here.
+  const [ownPortalContainer, setOwnPortalContainer] = useState<HTMLDivElement | null>(
+    null
+  );
   const portalContainer = isRootMenu ? ownPortalContainer : context.portalContainer;
 
   const contextValue = useMemo(
@@ -463,92 +464,99 @@ function DropdownMenuList({
         style={{...overlayPositionProps.style, maxWidth: positionedMaxWidth}}
       >
         <DropdownMenuContext value={contextValue}>
-          <Stack>
-            {stackProps => (
-              <Overlay
-                {...stackProps}
-                onKeyDownCapture={event => {
-                  // Escape closes only this submenu. Handle it before React Aria
-                  // closes the entire menu tree. This also covers the search
-                  // field, which sits outside the menu element. Deeper submenus
-                  // are portaled out of this overlay, so they handle their own.
-                  if (
-                    event.key === 'Escape' &&
-                    menuLevel.type === 'submenu' &&
-                    event.currentTarget.contains(event.target as HTMLElement)
-                  ) {
-                    event.stopPropagation();
-                    // Let the IME cancel composition without dismissing the submenu.
-                    if (event.nativeEvent.isComposing) {
-                      return;
+          <TooltipContext value={{container: ownPortalContainer}}>
+            <Stack>
+              {stackProps => (
+                <Overlay
+                  {...stackProps}
+                  onKeyDownCapture={event => {
+                    // Escape closes only this submenu. Handle it before React Aria
+                    // closes the entire menu tree. This also covers the search
+                    // field, which sits outside the menu element. Deeper submenus
+                    // are portaled out of this overlay, so they handle their own.
+                    if (
+                      event.key === 'Escape' &&
+                      menuLevel.type === 'submenu' &&
+                      event.currentTarget.contains(event.target as HTMLElement)
+                    ) {
+                      event.stopPropagation();
+                      // Let the IME cancel composition without dismissing the submenu.
+                      if (event.nativeEvent.isComposing) {
+                        return;
+                      }
+                      event.preventDefault();
+                      menuLevel.close();
                     }
-                    event.preventDefault();
-                    menuLevel.close();
-                  }
-                }}
-                style={{
-                  // Cap the requested height by the space available to the overlay.
-                  maxHeight: calculateMenuMinHeight(
-                    maxHeight,
-                    overlayPositionProps.style?.maxHeight
-                  ),
-                  maxWidth:
-                    maxWidth === undefined
-                      ? '100%'
-                      : `min(${typeof maxWidth === 'number' ? `${maxWidth}px` : maxWidth}, 100%)`,
-                }}
-              >
-                {menuTitle && (
-                  <Header padding={searchState ? 'xs' : 'sm lg'}>
-                    <Title padding={searchState ? 'sm lg' : undefined}>{menuTitle}</Title>
-                    {searchInput}
-                  </Header>
-                )}
-                {!menuTitle && searchInput}
-                <DropdownMenuListWrap
-                  as="ul"
-                  ref={menuRef}
-                  disableTextSelection={disableTextSelection}
-                  flexGrow={showEmptyMessage ? 1 : undefined}
-                  width={lockedWidth === undefined ? undefined : `${lockedWidth}px`}
-                  // The overlay's `maxWidth` still applies to the locked width.
-                  maxWidth={lockedWidth === undefined ? undefined : '100%'}
-                  {...keyboardMenuProps}
+                  }}
+                  style={{
+                    // Cap the requested height by the space available to the overlay.
+                    maxHeight: calculateMenuMinHeight(
+                      maxHeight,
+                      overlayPositionProps.style?.maxHeight
+                    ),
+                    maxWidth:
+                      maxWidth === undefined
+                        ? '100%'
+                        : `min(${typeof maxWidth === 'number' ? `${maxWidth}px` : maxWidth}, 100%)`,
+                  }}
                 >
-                  <ReserveLeadingSlot reserve={hasLeadingItems}>
-                    <DropdownMenuRows
-                      collection={stateCollection}
-                      isWidthLocked={lockedWidth !== undefined}
-                      menuRef={menuRef}
-                      onLockWidth={setLockedWidth}
-                      virtualized={virtualized}
-                      widestKey={widestKey}
-                      closeOnSelect={closeOnSelect}
-                      disableTextSelection={disableTextSelection}
-                      onClose={onClose}
-                      separatorProps={separatorProps}
-                      size={size}
-                      state={state}
-                    />
-                  </ReserveLeadingSlot>
-                  {showEmptyMessage && (
-                    <Stack
-                      as="li"
-                      role="presentation"
-                      align="center"
-                      justify="center"
-                      flexGrow={1}
-                      padding="md lg"
-                    >
-                      <Text variant="muted">{emptyMessage ?? t('No results found')}</Text>
-                    </Stack>
+                  {menuTitle && (
+                    <Header padding={searchState ? 'xs' : 'sm lg'}>
+                      <Title padding={searchState ? 'sm lg' : undefined}>
+                        {menuTitle}
+                      </Title>
+                      {searchInput}
+                    </Header>
                   )}
-                </DropdownMenuListWrap>
-                {menuFooter}
-              </Overlay>
-            )}
-          </Stack>
-          {isRootMenu && <Container display="contents" ref={setOwnPortalContainer} />}
+                  {!menuTitle && searchInput}
+                  <DropdownMenuListWrap
+                    as="ul"
+                    ref={menuRef}
+                    disableTextSelection={disableTextSelection}
+                    flexGrow={showEmptyMessage ? 1 : undefined}
+                    width={lockedWidth === undefined ? undefined : `${lockedWidth}px`}
+                    // The overlay's `maxWidth` still applies to the locked width.
+                    maxWidth={lockedWidth === undefined ? undefined : '100%'}
+                    {...keyboardMenuProps}
+                  >
+                    <ReserveLeadingSlot reserve={hasLeadingItems}>
+                      <DropdownMenuTreeStateContext value={state}>
+                        <DropdownMenuRows
+                          collection={stateCollection}
+                          isWidthLocked={lockedWidth !== undefined}
+                          menuRef={menuRef}
+                          onLockWidth={setLockedWidth}
+                          virtualized={virtualized}
+                          widestKey={widestKey}
+                          closeOnSelect={closeOnSelect}
+                          disableTextSelection={disableTextSelection}
+                          onClose={onClose}
+                          separatorProps={separatorProps}
+                          size={size}
+                        />
+                      </DropdownMenuTreeStateContext>
+                    </ReserveLeadingSlot>
+                    {showEmptyMessage && (
+                      <Stack
+                        as="li"
+                        role="presentation"
+                        align="center"
+                        justify="center"
+                        flexGrow={1}
+                        padding="md lg"
+                      >
+                        <Text variant="muted">
+                          {emptyMessage ?? t('No results found')}
+                        </Text>
+                      </Stack>
+                    )}
+                  </DropdownMenuListWrap>
+                  {menuFooter}
+                </Overlay>
+              )}
+            </Stack>
+          </TooltipContext>
+          <Container display="contents" ref={setOwnPortalContainer} />
         </DropdownMenuContext>
       </PositionWrapper>
     </FocusScope>
@@ -643,19 +651,19 @@ interface DropdownSubmenuProps extends Pick<
   DropdownMenuListProps,
   'closeOnSelect' | 'disableTextSelection' | 'onClose' | 'size'
 > {
+  isDisabled: boolean;
   items: MenuItemProps[];
   node: Node<MenuItemProps>;
-  state: TreeState<MenuItemProps>;
   isVirtualized?: boolean;
   rowProps?: VirtualRowProps;
 }
 
 function DropdownSubmenu({
+  isDisabled,
   items,
   node,
   isVirtualized,
   rowProps,
-  state,
   closeOnSelect,
   disableTextSelection,
   onClose,
@@ -668,7 +676,6 @@ function DropdownSubmenu({
   }
   const submenu = node.value?.submenu;
   const options = typeof submenu === 'object' ? submenu : {};
-  const isDisabled = state.disabledKeys.has(node.key);
   const submenuState = useDropdownSubmenuState({
     level: submenuLevel,
     rootMenuState,
@@ -718,35 +725,36 @@ function DropdownSubmenu({
         node={node}
         isVirtualized={isVirtualized}
         rowProps={rowProps}
-        state={state}
         closeOnSelect={false}
       />
       {isOpen &&
         portalContainer &&
         createPortal(
-          <DropdownMenuContent
-            onClose={onClose}
-            closeOnSelect={closeOnSelect}
-            disableTextSelection={disableTextSelection}
-            menuTitle={options.title}
-            emptyMessage={options.emptyMessage}
-            maxHeight={options.maxHeight}
-            maxWidth={options.maxWidth}
-            search={options.search}
-            size={size}
-            {...submenuMenuProps}
-            menuLevel={{
-              type: 'submenu',
-              level: submenuLevel,
-              ref: submenuRef,
-              close: () => {
-                submenuState.close();
-                triggerRef.current?.focus();
-              },
-            }}
-            items={items}
-            overlayPositionProps={overlayProps}
-          />,
+          <ThemeScopePortalContents>
+            <DropdownMenuContent
+              onClose={onClose}
+              closeOnSelect={closeOnSelect}
+              disableTextSelection={disableTextSelection}
+              menuTitle={options.title}
+              emptyMessage={options.emptyMessage}
+              maxHeight={options.maxHeight}
+              maxWidth={options.maxWidth}
+              search={options.search}
+              size={size}
+              {...submenuMenuProps}
+              menuLevel={{
+                type: 'submenu',
+                level: submenuLevel,
+                ref: submenuRef,
+                close: () => {
+                  submenuState.close();
+                  triggerRef.current?.focus();
+                },
+              }}
+              items={items}
+              overlayPositionProps={overlayProps}
+            />
+          </ThemeScopePortalContents>,
           portalContainer
         )}
     </Container>

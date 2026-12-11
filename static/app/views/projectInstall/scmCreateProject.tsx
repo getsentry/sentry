@@ -33,12 +33,12 @@ import type {OnboardingSelectedSDK} from 'sentry/types/onboarding';
 import {useReplayForCriticalFlow} from 'sentry/utils/replays/useReplayForCriticalFlow';
 import {useRouteAnalyticsEventNames} from 'sentry/utils/routeAnalytics/useRouteAnalyticsEventNames';
 import {useRouteAnalyticsParams} from 'sentry/utils/routeAnalytics/useRouteAnalyticsParams';
+import {makeProjectsPathname} from 'sentry/utils/url/projectPathnames';
 import {useCanCreateProject} from 'sentry/utils/useCanCreateProject';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useSessionStorage, writeStorageValue} from 'sentry/utils/useSessionStorage';
 import {TopBar} from 'sentry/views/navigation/topBar';
-import {makeProjectsPathname} from 'sentry/views/projects/pathname';
 
 import {AgenticCreateProject} from './agenticCreateProject';
 import {FROM_PROJECT_CREATION_STATE} from './gettingStartedLocationState';
@@ -286,7 +286,7 @@ function ScmCreateProjectWizard({
   };
 
   return (
-    <SentryDocumentTitle title={t('Create a new project')}>
+    <SentryDocumentTitle title={t('Create a project')}>
       <Access access={canUserCreateProject ? ['project:read'] : ['project:admin']}>
         <form onSubmit={handleSubmit}>
           <Stack padding="3xl" gap="2xl" align="center">
@@ -298,13 +298,13 @@ function ScmCreateProjectWizard({
                 padding="2xl"
                 maxWidth={CREATE_PROJECT_MAX_WIDTH}
                 width="100%"
-                border="primary"
+                borderColor="primary"
                 radius="lg"
                 layout
               >
                 <TopBar.Slot
                   name="breadcrumbs"
-                  title={{type: 'page-title', label: t('Create a new project')}}
+                  title={{type: 'page-title', label: t('Create a project')}}
                 />
 
                 <MotionStack gap="md" paddingBottom="2xl" layout="position">

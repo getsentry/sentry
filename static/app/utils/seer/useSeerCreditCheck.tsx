@@ -19,7 +19,9 @@ export type SeerCreditOperation =
   | 'autofix_solution'
   | 'autofix_code_changes'
   | 'autofix_open_pr'
-  | 'autofix_pr_iteration';
+  | 'autofix_pr_iteration'
+  | 'autofix_single_run'
+  | 'autofix_single_run_reply';
 
 /**
  * Why the check denied credit:
@@ -28,7 +30,12 @@ export type SeerCreditOperation =
  * - `daily_cap_exceeded`: the operation would take today's spend over the
  *   org's daily usage limit.
  */
-export type SeerCreditDenialReason = 'not_enough_credits' | 'daily_cap_exceeded';
+export const SEER_CREDIT_DENIAL_REASONS = [
+  'not_enough_credits',
+  'daily_cap_exceeded',
+] as const;
+
+export type SeerCreditDenialReason = (typeof SEER_CREDIT_DENIAL_REASONS)[number];
 
 interface SeerCreditCheckResponse {
   /**

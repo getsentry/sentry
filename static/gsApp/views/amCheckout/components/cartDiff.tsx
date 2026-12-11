@@ -15,10 +15,8 @@ import {ConfigStore} from 'sentry/stores/configStore';
 import type {DataCategory} from 'sentry/types/core';
 import type {Organization} from 'sentry/types/organization';
 import {capitalize} from 'sentry/utils/string/capitalize';
-import {toTitleCase} from 'sentry/utils/string/toTitleCase';
 
 import {
-  AddOnCategory,
   OnDemandBudgetMode,
   type Plan,
   type SharedOnDemandBudget,
@@ -47,8 +45,6 @@ type CheckoutChange<K, V> = {currentValue: V | null; key: K; newValue: V | null}
 type PlanChange = CheckoutChange<'plan', string>;
 
 type CycleChange = CheckoutChange<'billingInterval', string>;
-
-type ProductChange = CheckoutChange<AddOnCategory, boolean>;
 
 type ReservedChange = CheckoutChange<DataCategory, number>;
 
@@ -93,19 +89,13 @@ function ChangeRow({
 }
 
 function PlanDiff({
-  currentPlan,
-  newPlan,
   planChanges,
-  productChanges,
   cycleChanges,
 }: {
-  currentPlan: Plan;
   cycleChanges: CycleChange[];
-  newPlan: Plan;
   planChanges: PlanChange[];
-  productChanges: ProductChange[];
 }) {
-  const changes = [...planChanges, ...productChanges, ...cycleChanges];
+  const changes = [...planChanges, ...cycleChanges];
   return (
     <Container marginBottom="xl" data-test-id="plan-diff">
       <ChangeGrid>
@@ -115,25 +105,8 @@ function PlanDiff({
           if (index === 0) {
             leftComponent = <ChangeSectionTitle>{t('Plan')}</ChangeSectionTitle>;
           }
-          let formattingFunction = (value: any) => value;
-          if (key === 'plan' || key === 'billingInterval') {
-            formattingFunction = (value: any) =>
-              value === 'annual'
-                ? t('Yearly')
-                : value
-                  ? t('%s', capitalize(value))
-                  : null;
-          } else {
-            formattingFunction = (value: any) =>
-              value
-                ? toTitleCase(
-                    newPlan.addOnCategories[key]?.productName ??
-                      currentPlan.addOnCategories[key]?.productName ??
-                      key,
-                    {allowInnerUpperCase: true}
-                  )
-                : null;
-          }
+          const formattingFunction = (value: string | null) =>
+            value === 'annual' ? t('Yearly') : value ? t('%s', capitalize(value)) : null;
           return (
             <ChangeRow
               key={key}
@@ -311,33 +284,6 @@ export function CartDiff({
     return [];
   }, [activePlan, currentPlan]);
 
-  const getProductChanges = useCallback((): ProductChange[] => {
-    const currentProducts =
-      Object.values(subscription.addOns ?? {})
-        .filter(addOnInfo => addOnInfo.enabled)
-        .map(addOnInfo => addOnInfo.apiName) ?? [];
-
-    const newProducts = Object.entries(formData.addOns ?? {})
-      .filter(([_, value]) => value.enabled)
-      .map(([key, _]) => key as AddOnCategory);
-
-    // we need to iterate over both in case either state has more products
-    // than the other
-    const changes: ProductChange[] = [];
-    currentProducts?.forEach(product => {
-      if (!newProducts?.includes(product)) {
-        changes.push({key: product, currentValue: true, newValue: false});
-      }
-    });
-    newProducts?.forEach(product => {
-      if (!currentProducts?.includes(product)) {
-        changes.push({key: product, currentValue: false, newValue: true});
-      }
-    });
-
-    return changes;
-  }, [formData.addOns, subscription.addOns]);
-
   const getCategoryChanges = ({
     currentValues,
     newValues,
@@ -484,7 +430,6 @@ export function CartDiff({
 
   const planChanges = useMemo(() => getPlanChanges(), [getPlanChanges]);
   const cycleChanges = useMemo(() => getCycleChanges(), [getCycleChanges]);
-  const productChanges = useMemo(() => getProductChanges(), [getProductChanges]);
   const reservedChanges = useMemo(() => getReservedChanges(), [getReservedChanges]);
   const sharedOnDemandChanges = useMemo(
     () => getSharedOnDemandChanges(),
@@ -498,7 +443,6 @@ export function CartDiff({
   const allChanges = useMemo(
     () => [
       ...planChanges,
-      ...productChanges,
       ...cycleChanges,
       ...reservedChanges,
       ...sharedOnDemandChanges,
@@ -506,7 +450,6 @@ export function CartDiff({
     ],
     [
       planChanges,
-      productChanges,
       cycleChanges,
       reservedChanges,
       sharedOnDemandChanges,
@@ -521,7 +464,7 @@ export function CartDiff({
   return (
     <Stack
       data-test-id="cart-diff"
-      border="primary"
+      borderColor="primary"
       radius="lg"
       align="start"
       background="primary"
@@ -549,16 +492,10 @@ export function CartDiff({
           padding="xl xl 0 xl"
           maxHeight="240px"
           overflowY="auto"
-          borderTop="primary"
+          borderTopColor="primary"
         >
-          {planChanges.length + productChanges.length + cycleChanges.length > 0 && (
-            <PlanDiff
-              currentPlan={currentPlan}
-              newPlan={activePlan}
-              planChanges={planChanges}
-              productChanges={productChanges}
-              cycleChanges={cycleChanges}
-            />
+          {planChanges.length + cycleChanges.length > 0 && (
+            <PlanDiff planChanges={planChanges} cycleChanges={cycleChanges} />
           )}
           {sharedOnDemandChanges.length + perCategoryOnDemandChanges.length > 0 && (
             <OnDemandDiff

@@ -6,9 +6,22 @@ import {updateDateTime} from 'sentry/components/pageFilters/actions';
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {getUtcDateString} from 'sentry/utils/dates';
+import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
+import {applyQueryParamsUpdates} from 'sentry/utils/url/queryParamsFromLocation';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
+import {Tab} from 'sentry/views/explore/hooks/useTab';
+import {Mode} from 'sentry/views/explore/queryParams/mode';
+import {parseAsMode} from 'sentry/views/explore/queryParams/parsers';
+
+import {parseAsChartSelection} from './chartSelectionContext';
+
+const COMPARE_QUERY_PARSERS = {
+  mode: parseAsMode,
+  table: parseAsScalar,
+  chartSelection: parseAsChartSelection,
+};
 
 type Props = {chartIndex: number; params: SelectionCallbackParams};
 
@@ -65,19 +78,13 @@ export function FloatingTrigger({chartIndex, params}: Props) {
     // Using setChartSelection (nuqs) + setTab (navigate) separately causes a
     // race: setTab's navigate() builds its target from location.query which
     // doesn't yet include the queued nuqs update, clobbering chartSelection.
-    navigate({
-      ...location,
-      query: {
-        ...location.query,
-        mode: 'samples',
-        table: 'attribute_breakdowns',
-        chartSelection: JSON.stringify({
-          chartIndex,
-          range: selectionState.selection.range,
-          panelId: selectionState.selection.panelId,
-        }),
-      },
-    });
+    navigate(
+      applyQueryParamsUpdates(COMPARE_QUERY_PARSERS, location, {
+        mode: Mode.SAMPLES,
+        table: Tab.ATTRIBUTE_BREAKDOWNS,
+        chartSelection: {chartIndex, selection: selectionState.selection},
+      })
+    );
   }, [selectionState, setSelectionState, chartIndex, navigate, location, organization]);
 
   return (

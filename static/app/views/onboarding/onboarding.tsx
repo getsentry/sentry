@@ -1,10 +1,11 @@
-import {useCallback, useEffect, useState} from 'react';
+import {useCallback, useEffect, useLayoutEffect, useState} from 'react';
 import {IconArrow} from '@sentry/icons/arrow';
 import {AnimatePresence, motion} from 'framer-motion';
 
 import {Button} from '@sentry/scraps/button';
 import {Flex, Grid, Stack} from '@sentry/scraps/layout';
 
+import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {LogoSentry} from 'sentry/components/logoSentry';
 import {
   OnboardingContextProvider,
@@ -12,6 +13,7 @@ import {
 } from 'sentry/components/onboarding/onboardingContext';
 import {Stepper} from 'sentry/components/onboarding/stepper';
 import {useRecentCreatedProject} from 'sentry/components/onboarding/useRecentCreatedProject';
+import {canCreateProject} from 'sentry/components/projects/canCreateProject';
 import {Redirect} from 'sentry/components/redirect';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {categoryList} from 'sentry/data/platformPickerCategories';
@@ -27,6 +29,7 @@ import {useLocation} from 'sentry/utils/useLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
+import {useUserTeams} from 'sentry/utils/useUserTeams';
 
 import {FOOTER_HEIGHT} from './components/genericFooter';
 import {NewWelcomeUI} from './components/newWelcome';
@@ -200,6 +203,8 @@ export function OnboardingWithoutContext() {
   const {step: stepId} = useParams<{step: string}>();
   const organization = useOrganization();
   const onboardingContext = useOnboardingContext();
+  const {teams: userTeams, isLoading: isLoadingUserTeams} = useUserTeams();
+  const canUserCreateProject = canCreateProject(organization, userTeams);
   // Only a project this session created may back the docs step. The platform key
   // is not a safe stand-in: the server dedupes slugs, so it can name an unrelated
   // project (which Back would then delete) or none at all.
@@ -293,15 +298,7 @@ export function OnboardingWithoutContext() {
   const shallProjectBeDeleted =
     stepObj?.id === 'setup-docs' && defined(isProjectActive) && !isProjectActive;
 
-  // Called onExitComplete
   const [containerHasFooter, setContainerHasFooter] = useState(false);
-  const updateAnimationState = () => {
-    if (!stepObj) {
-      return;
-    }
-
-    setContainerHasFooter(stepObj.hasFooter ?? false);
-  };
 
   const goToStep = useCallback(
     (step: StepDescriptor) => {
@@ -356,6 +353,19 @@ export function OnboardingWithoutContext() {
     );
   };
 
+  // A member who may not create projects would otherwise go through the whole
+  // flow and only fail at the create request. The projects list explains why
+  // its Create button is disabled. Team Admin on any team also allows creation,
+  // so wait for the user's teams before deciding.
+  if (!canUserCreateProject) {
+    if (isLoadingUserTeams) {
+      return <LoadingIndicator />;
+    }
+    return (
+      <Redirect to={normalizeUrl(`/organizations/${organization.slug}/projects/`)} />
+    );
+  }
+
   // Redirect when the step cannot render from the staged state. Steps that
   // depend on the platform step go back to it rather than to Welcome, which
   // resets the session and would drop the SCM connection.
@@ -387,6 +397,7 @@ export function OnboardingWithoutContext() {
         minHeight="60px"
         align="center"
         top={0}
+        background="primary"
         style={{zIndex: 100}}
       >
         <LogoSentry showWordmark={false} height="24px" />
@@ -399,7 +410,7 @@ export function OnboardingWithoutContext() {
         flexGrow={1}
         position="relative"
         overflowX="hidden"
-        background="primary"
+        background="secondary"
         width="100%"
         margin="0 auto"
         paddingLeft="2xl"
@@ -410,7 +421,7 @@ export function OnboardingWithoutContext() {
           marginBottom: containerHasFooter ? FOOTER_HEIGHT : undefined,
         }}
       >
-        <AnimatePresence mode="wait" onExitComplete={updateAnimationState}>
+        <AnimatePresence mode="wait">
           <OnboardingStep
             key={stepObj.id}
             {...ONBOARDING_STAGGER}
@@ -418,6 +429,10 @@ export function OnboardingWithoutContext() {
             justify="center"
             data-test-id={`onboarding-step-${stepObj.id}`}
           >
+            <SyncFooterOffset
+              hasFooter={stepObj.hasFooter ?? false}
+              onChange={setContainerHasFooter}
+            />
             {stepObj.Component && (
               <stepObj.Component
                 data-test-id={`onboarding-step-${stepObj.id}`}
@@ -453,7 +468,25 @@ export function OnboardingWithoutContext() {
   );
 }
 
-function Onboarding() {
+/**
+ * Mounts with its step. In "wait" mode AnimatePresence mounts the next step only
+ * after the previous one has exited, so the offset changes when the step
+ * appears. This includes the first render, where no step exits.
+ */
+function SyncFooterOffset({
+  hasFooter,
+  onChange,
+}: {
+  hasFooter: boolean;
+  onChange: (hasFooter: boolean) => void;
+}) {
+  useLayoutEffect(() => {
+    onChange(hasFooter);
+  }, [hasFooter, onChange]);
+  return null;
+}
+
+export default function Onboarding() {
   return (
     <OnboardingContextProvider>
       <OnboardingWithoutContext />
@@ -462,5 +495,3 @@ function Onboarding() {
 }
 
 const OnboardingStep = motion.create(Stack);
-
-export default Onboarding;

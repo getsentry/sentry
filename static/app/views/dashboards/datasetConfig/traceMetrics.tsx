@@ -3,6 +3,7 @@ import pickBy from 'lodash/pickBy';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import type {TagCollection} from 'sentry/types/group';
 import type {Organization} from 'sentry/types/organization';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import type {CustomMeasurementCollection} from 'sentry/utils/customMeasurements/customMeasurements';
 import {defined} from 'sentry/utils/defined';
 import type {EventsTableData} from 'sentry/utils/discover/discoverQuery';
@@ -21,6 +22,7 @@ import {useWidgetBuilderContext} from 'sentry/views/dashboards/widgetBuilder/con
 import {
   extractTraceMetricFromColumn,
   getTraceMetricDisplayFields,
+  resolveStoredTraceMetric,
 } from 'sentry/views/dashboards/widgetBuilder/utils/buildTraceMetricAggregate';
 import {hasMultipleMetricsSelected} from 'sentry/views/dashboards/widgetBuilder/utils/hasMultipleMetricsSelected';
 import {
@@ -38,7 +40,6 @@ import {useTraceMetricItemAttributes} from 'sentry/views/explore/hooks/useTraceI
 import {HiddenTraceMetricSearchFields} from 'sentry/views/explore/metrics/constants';
 import {TraceMetricKnownFieldKey} from 'sentry/views/explore/metrics/types';
 import {createTraceMetricFilter} from 'sentry/views/explore/metrics/utils';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 
 import {combineBaseFieldsWithTags} from './utils/combineBaseFieldsWithEapTags';
 import {traceMetricsResponseTransforms} from './utils/traceMetricsResponseTransforms';
@@ -213,12 +214,13 @@ function useTraceMetricsSearchScope() {
     widgetBuilderState.fields
   );
   const traceMetrics =
-    displayFields?.map(extractTraceMetricFromColumn).filter(defined) ?? [];
+    displayFields
+      ?.map(extractTraceMetricFromColumn)
+      .filter(defined)
+      .map(resolveStoredTraceMetric) ?? [];
   const hasMultipleMetrics = hasMultipleMetricsSelected(traceMetrics);
-  const attributeQuery =
-    !hasMultipleMetrics && traceMetrics[0]
-      ? createTraceMetricFilter(traceMetrics[0])
-      : undefined;
+  const traceMetricFilter = createTraceMetricFilter(traceMetrics[0]);
+  const attributeQuery = hasMultipleMetrics ? undefined : traceMetricFilter;
 
   return {attributeQuery, hasMultipleMetrics, traceMetrics};
 }

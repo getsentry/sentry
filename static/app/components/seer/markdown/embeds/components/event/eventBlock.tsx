@@ -20,7 +20,7 @@ import {groupEventApiOptions} from 'sentry/views/issueDetails/utils';
 import {EventTagView} from './eventViews/tag';
 import {EventTagsView} from './eventViews/tags';
 import {getEventLinkTitle} from './eventLink';
-import {makeEventPathname, makeIssueDistributionsPathname} from './eventPathnames';
+import {makeEventPathname, makeIssueDistributionsUrl} from './eventPathnames';
 
 type EventData = EmbedOutput<'event'>;
 
@@ -93,6 +93,7 @@ function EventBlockView({
   }
 }
 
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
 export default function SeerEventBlock({id, issueId, shortId, view, tagKeys}: EventData) {
   const organization = useOrganization();
   // A `tag` view without tag keys has nothing to break down -- show the summary.
@@ -102,7 +103,7 @@ export default function SeerEventBlock({id, issueId, shortId, view, tagKeys}: Ev
     issueId,
     eventId: id,
   });
-  const distributionsHref = makeIssueDistributionsPathname({
+  const distributionsHref = makeIssueDistributionsUrl({
     organizationSlug: organization.slug,
     issueId,
   });

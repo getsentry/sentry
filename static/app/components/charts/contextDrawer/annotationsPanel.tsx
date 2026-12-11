@@ -1,107 +1,371 @@
-import {useEffect, useRef, type ReactNode, type Ref} from 'react';
+import {Fragment, useMemo, useRef} from 'react';
+import styled from '@emotion/styled';
+import {IconSort} from '@sentry/icons/sort';
+import {useQueryStates} from 'nuqs';
 
-import {Badge} from '@sentry/scraps/badge';
-import {Flex, Stack, type StackProps} from '@sentry/scraps/layout';
-import {Separator} from '@sentry/scraps/separator';
+import {Button} from '@sentry/scraps/button';
+import {CompactSelect, MenuComponents} from '@sentry/scraps/compactSelect';
+import {EmptyState} from '@sentry/scraps/emptyState';
+import {Container, Flex, Stack} from '@sentry/scraps/layout';
+import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Heading, Text} from '@sentry/scraps/text';
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import {
-  ANNOTATION_KIND_LABELS,
-  ANNOTATION_KINDS,
+  ANNOTATION_CATEGORIES,
+  totalAnnotationCount,
 } from 'sentry/components/charts/annotations/kinds';
-import {isSevere} from 'sentry/components/charts/annotations/severity';
 import type {
+  AnnotationCategory,
+  AnnotationCount,
   AnnotationItem,
   AnnotationKind,
 } from 'sentry/components/charts/annotations/types';
-import {t} from 'sentry/locale';
+import {usePageFilterDates} from 'sentry/components/checkInTimeline/hooks/useMonitorDates';
+import {Count} from 'sentry/components/count';
+import {LoadingError} from 'sentry/components/loadingError';
+import {LoadingIndicator} from 'sentry/components/loadingIndicator';
+import {PageFilterBar} from 'sentry/components/pageFilters/pageFilterBar';
+import {useStagedCompactSelect} from 'sentry/components/pageFilters/useStagedCompactSelect';
+import {t, tn} from 'sentry/locale';
+import {trackAnalytics} from 'sentry/utils/analytics';
+import type {DroppedDataAnalyticsSource} from 'sentry/utils/analytics/exploreAnalyticsEvents';
+import {defined} from 'sentry/utils/defined';
+import type {DiscoverDatasets} from 'sentry/utils/discover/types';
+import {intervalToMilliseconds} from 'sentry/utils/duration/intervalToMilliseconds';
+import type {TimeRange} from 'sentry/utils/timeSeries/mergeTimeRanges';
+import {useOrganization} from 'sentry/utils/useOrganization';
 
-import type {ChartContextSection} from './chartContextDrawer';
+import {
+  getAnnotationCategoryColors,
+  getAnnotationIconColors,
+} from './annotationCategoryColors';
+import {
+  ANNOTATION_FOCUS_PARSERS,
+  AnnotationsChart,
+  getAnnotationBucket,
+} from './annotationsChart';
+import {AnnotationsList} from './annotationsList';
+import {
+  useAnnotationListRows,
+  type AnnotationListSort,
+  type AnnotationListSortDirection,
+} from './useAnnotationListRows';
+
+const CATEGORY_ORDER = Object.keys(ANNOTATION_CATEGORIES) as AnnotationCategory[];
+
+function intersectRanges(a: TimeRange, b: TimeRange): TimeRange | null {
+  const start = Math.max(a.start, b.start);
+  const end = Math.min(a.end, b.end);
+  return start < end ? {start, end} : null;
+}
 
 interface AnnotationsPanelProps {
-  items: readonly AnnotationItem[];
-  kinds: readonly AnnotationKind[];
-  section?: ChartContextSection | null;
+  annotationKinds: readonly AnnotationKind[];
+  counts: readonly AnnotationCount[];
+  dataset: DiscoverDatasets;
+  interval: string;
+  pinned: readonly AnnotationItem[];
+  source: DroppedDataAnalyticsSource;
+  isError?: boolean;
+  isLoading?: boolean;
+  onRetry?: () => void;
 }
 
-export function AnnotationsPanel({items, kinds, section}: AnnotationsPanelProps) {
-  const activityRef = useRef<HTMLElement>(null);
-  const severeRef = useRef<HTMLElement>(null);
-  const activityItems = items.filter(item => !isSevere(item));
-  const severeItems = items.filter(isSevere);
-  const activityKinds = ANNOTATION_KINDS.filter(kind => kinds.includes(kind));
+export function AnnotationsPanel({
+  annotationKinds,
+  counts,
+  pinned,
+  dataset,
+  interval,
+  source,
+  isLoading = false,
+  isError = false,
+  onRetry,
+}: AnnotationsPanelProps) {
+  const theme = useResolvedTheme();
+  const organization = useOrganization();
+  const {since, until} = usePageFilterDates();
+  const timeRange = {start: since.getTime(), end: until.getTime()};
+  const [{contextStart, contextEnd}] = useQueryStates(ANNOTATION_FOCUS_PARSERS);
+  const selectedChip =
+    defined(contextStart) && defined(contextEnd)
+      ? {start: contextStart, end: contextEnd}
+      : null;
+  // The chip can start before the page's time range or, after the range
+  // changes, miss it altogether
+  const focus = selectedChip && intersectRanges(selectedChip, timeRange);
+  const focusedCounts =
+    selectedChip && focus
+      ? counts.filter(({start}) => {
+          const bucket = getAnnotationBucket(
+            start,
+            intervalToMilliseconds(interval),
+            timeRange
+          );
+          return bucket >= selectedChip.start && bucket < selectedChip.end;
+        })
+      : counts;
 
-  useEffect(() => {
-    const sectionRefs = {activity: activityRef, severe: severeRef};
-    if (section) {
-      sectionRefs[section].current?.scrollIntoView({block: 'start'});
+  const {
+    rows,
+    isLoading: isListLoading,
+    isError: isListError,
+    isUpdating: isListUpdating,
+    refetch: refetchList,
+    hasPrevious,
+    hasNext,
+    goToPage,
+    selectedTypes,
+    sort,
+    direction,
+    setTypes,
+    setSort,
+  } = useAnnotationListRows({annotationKinds, dataset, interval, focus});
+
+  const categoryCounts = CATEGORY_ORDER.filter(
+    category =>
+      selectedTypes?.includes(category) ||
+      focusedCounts.some(count => count.category === category)
+  ).map(category => ({
+    category,
+    count: totalAnnotationCount(
+      focusedCounts.filter(count => count.category === category)
+    ),
+  }));
+  const chartCounts = useMemo(
+    () =>
+      counts.filter(({category}) => !selectedTypes || selectedTypes.includes(category)),
+    [counts, selectedTypes]
+  );
+  const chartPinned = useMemo(
+    () =>
+      pinned.filter(({category}) => !selectedTypes || selectedTypes.includes(category)),
+    [pinned, selectedTypes]
+  );
+
+  const categoryColors = getAnnotationCategoryColors(theme);
+  const iconColors = getAnnotationIconColors(theme);
+  const categories = categoryCounts.map(({category}) => category);
+  const selectedCategories = selectedTypes
+    ? categories.filter(category => selectedTypes.includes(category))
+    : [];
+
+  const changeTypes = (nextCategories: AnnotationCategory[]) => {
+    const nextTypes =
+      nextCategories.length === 0 || nextCategories.length === categories.length
+        ? null
+        : nextCategories;
+    // Closing the menu commits even without changes, which would reset the page.
+    const isUnchanged =
+      new Set(nextCategories).symmetricDifference(new Set(selectedCategories)).size ===
+        0 ||
+      (nextTypes === null && selectedTypes === null);
+    if (isUnchanged) {
+      return;
     }
-  }, [section]);
+    setTypes(nextTypes);
+    trackAnalytics('explore.chart_context.annotation_types_changed', {
+      organization,
+      dataset,
+      source,
+      categories: nextTypes ?? categories,
+    });
+  };
+
+  const toggleTypeRef = useRef<((category: AnnotationCategory) => void) | undefined>(
+    undefined
+  );
+  const typeSelect = useStagedCompactSelect({
+    value: selectedCategories,
+    options: categoryCounts.map(({category, count}) => {
+      const {label, icon: CategoryIcon} = ANNOTATION_CATEGORIES[category];
+      return {
+        value: category,
+        label,
+        leadingItems: (state: {isSelected: boolean}) => (
+          <Fragment>
+            <MenuComponents.Checkbox
+              checked={state.isSelected}
+              onChange={() => toggleTypeRef.current?.(category)}
+              aria-label={t('Select %s', label)}
+              tabIndex={-1}
+            />
+            <CategoryIcon size="xs" style={{color: iconColors[category]}} />
+          </Fragment>
+        ),
+        trailingItems: (
+          <Text variant="muted" size="sm">
+            <Count value={count} />
+          </Text>
+        ),
+      };
+    }),
+    onChange: changeTypes,
+    multiple: true,
+  });
+  // oxlint-disable-next-line react/refs
+  toggleTypeRef.current = typeSelect.toggleOption;
+  const hasStagedTypes =
+    new Set(typeSelect.value).symmetricDifference(new Set(selectedCategories)).size > 0;
+
+  const changeSort = (
+    nextSort: AnnotationListSort,
+    nextDirection: AnnotationListSortDirection
+  ) => {
+    setSort(nextSort, nextDirection);
+    trackAnalytics('explore.chart_context.annotation_sort_changed', {
+      organization,
+      dataset,
+      source,
+      sort: nextSort,
+      direction: nextDirection,
+    });
+  };
+  const directionToggleLabel =
+    direction === 'desc' ? t('Sort ascending') : t('Sort descending');
+
+  if (isError) {
+    return (
+      <Container padding="xl 2xl">
+        <LoadingError
+          message={t('There was an error loading annotations.')}
+          onRetry={onRetry}
+        />
+      </Container>
+    );
+  }
+
+  if (isLoading) {
+    return (
+      <Container padding="xl 2xl">
+        <LoadingIndicator />
+      </Container>
+    );
+  }
+
+  if (counts.length === 0) {
+    return (
+      <Container padding="xl 2xl">
+        <EmptyState
+          title={t('No annotations')}
+          description={t('There are no annotations in this time range.')}
+        />
+      </Container>
+    );
+  }
 
   return (
-    <Stack flex="1">
-      <AnnotationsSection
-        ref={severeRef}
-        title={t('Severe')}
-        count={severeItems.length}
-        padding="2xl"
-      >
-        <Text variant="muted">
-          {severeItems.length > 0
-            ? t('Table coming soon')
-            : t('No severe annotations in this time range')}
-        </Text>
-      </AnnotationsSection>
-      <Separator orientation="horizontal" border="primary" />
-      <Stack
-        ref={activityRef}
-        as="section"
-        aria-label={t('Activity')}
-        gap="2xl"
-        padding="2xl"
-      >
-        {activityKinds.length > 0 ? (
-          activityKinds.map(kind => (
-            <AnnotationsSection
-              key={kind}
-              title={ANNOTATION_KIND_LABELS[kind]}
-              count={activityItems.filter(item => item.kind === kind).length}
-            >
-              <Text variant="muted">{t('Table coming soon')}</Text>
-            </AnnotationsSection>
-          ))
-        ) : (
-          <Text variant="muted">{t('No annotations in this time range')}</Text>
-        )}
+    <Fragment>
+      <Stack background="primary" padding="xl 3xl lg" gap="md">
+        <Stack gap="sm">
+          <Heading as="h2" size="lg">
+            {tn('%s annotation', '%s annotations', totalAnnotationCount(chartCounts))}
+          </Heading>
+          <Text size="sm">
+            {t('Your releases, flag changes, and filters are listed below.')}
+          </Text>
+        </Stack>
+        <AnnotationsChart
+          counts={chartCounts}
+          pinned={chartPinned}
+          colors={categoryColors}
+          interval={interval}
+          timeRange={timeRange}
+        />
       </Stack>
-    </Stack>
+      <Stack flex="1" gap="xl" background="secondary" padding="2xl 3xl">
+        <Flex align="center" justify="between" gap="md">
+          <CompactSelect
+            mode="grid"
+            multiple
+            size="sm"
+            {...typeSelect.compactSelectProps}
+            search={false}
+            menuWidth="max-content"
+            menuHeaderTrailingItems={
+              typeSelect.value.length > 0 ? (
+                <MenuComponents.ResetButton
+                  onClick={() => {
+                    typeSelect.dispatch({type: 'remove staged'});
+                    changeTypes([]);
+                  }}
+                />
+              ) : null
+            }
+            menuFooter={
+              hasStagedTypes ? (
+                <Flex gap="md" align="center" justify="end">
+                  <MenuComponents.CancelButton
+                    onClick={() => typeSelect.dispatch({type: 'remove staged'})}
+                  />
+                  <MenuComponents.ApplyButton
+                    onClick={() => {
+                      typeSelect.dispatch({type: 'remove staged'});
+                      changeTypes(typeSelect.value);
+                    }}
+                  />
+                </Flex>
+              ) : null
+            }
+            trigger={triggerProps => (
+              <OverlayTrigger.Button {...triggerProps} aria-label={t('Annotation types')}>
+                {typeSelect.value.length === 0 ? t('All') : triggerProps.children}
+              </OverlayTrigger.Button>
+            )}
+          />
+          <SortBar size="sm">
+            <CompactSelect
+              size="sm"
+              value={sort}
+              options={[
+                {value: 'time', label: t('Time')},
+                {value: 'kind', label: t('Kind')},
+              ]}
+              onChange={option => changeSort(option.value, direction)}
+              trigger={triggerProps => (
+                <OverlayTrigger.Button {...triggerProps} prefix={t('Sort By')} />
+              )}
+            />
+            <Container data-sort-direction>
+              <Button
+                size="sm"
+                icon={<IconSort />}
+                aria-label={directionToggleLabel}
+                tooltipProps={{title: directionToggleLabel}}
+                onClick={() => changeSort(sort, direction === 'desc' ? 'asc' : 'desc')}
+              />
+            </Container>
+          </SortBar>
+        </Flex>
+        {/* A full last page still returns a cursor, so Next can land on an empty page */}
+        {isListError ? (
+          <LoadingError
+            message={t('There was an error loading annotations.')}
+            onRetry={() => void refetchList()}
+          />
+        ) : isListLoading ? (
+          <LoadingIndicator />
+        ) : rows.length > 0 || hasPrevious ? (
+          <AnnotationsList
+            rows={rows}
+            colors={iconColors}
+            isUpdating={isListUpdating}
+            hasPrevious={hasPrevious}
+            hasNext={hasNext}
+            onPageChange={goToPage}
+          />
+        ) : null}
+      </Stack>
+    </Fragment>
   );
 }
 
-interface AnnotationsSectionProps {
-  children: ReactNode;
-  count: number;
-  title: string;
-  padding?: StackProps['padding'];
-  ref?: Ref<HTMLElement>;
-}
-
-function AnnotationsSection({
-  title,
-  count,
-  padding,
-  ref,
-  children,
-}: AnnotationsSectionProps) {
-  return (
-    <Stack ref={ref} as="section" aria-label={title} gap="md" padding={padding}>
-      <Flex align="center" gap="sm">
-        <Heading as="h3" size="lg">
-          {title}
-        </Heading>
-        <Badge variant="muted">{count}</Badge>
-      </Flex>
-      {children}
-    </Stack>
-  );
-}
+// PageFilterBar only joins buttons that sit inside a div, and stretches its last
+// child to at least 4rem. Keep the direction toggle at its own width instead.
+const SortBar = styled(PageFilterBar)`
+  && > [data-sort-direction] {
+    min-width: 0;
+    flex-grow: 0;
+  }
+`;

@@ -1,25 +1,33 @@
 import {Fragment} from 'react';
 import {IconStar} from '@sentry/icons/star';
+import {expectTypeOf} from 'expect-type';
 import {UserFixture} from 'sentry-fixture/user';
+import type {DistributedOmit} from 'type-fest';
 
 import {
   isInaccessible,
   render,
   screen,
   userEvent,
+  waitFor,
   within,
 } from 'sentry-test/reactTestingLibrary';
 
 import {Tag} from '@sentry/scraps/badge';
+import {DateTimeProvider} from '@sentry/scraps/dateTime';
 import type {
   EntityHeaderMetadataItemProps,
   EntityHeaderMetadataListEntry,
+  EntityHeaderPeopleProps,
   EntityHeaderProps,
   EntityHeaderStatProps,
 } from '@sentry/scraps/entityHeader';
 import {EntityHeader} from '@sentry/scraps/entityHeader';
 import {ContainerQueryContext} from '@sentry/scraps/layout';
+import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
+
+import type {AvatarUser} from 'sentry/types/user';
 
 describe('EntityHeader', () => {
   describe('title', () => {
@@ -221,6 +229,105 @@ describe('EntityHeader', () => {
 
       expect(screen.getByText('Mobile')).toBeInTheDocument();
       expect(screen.queryByText('Live')).not.toBeInTheDocument();
+    });
+
+    describe('when the value is truncated', () => {
+      const longValue = 'a-very-long-replay-user@example.com';
+
+      // jsdom lays nothing out, so only the heading is made to overflow; a
+      // prototype-wide overflow would also truncate every other element.
+      function mockTitleOverflow(isOverflowing: boolean) {
+        jest.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(100);
+        jest.spyOn(Element.prototype, 'scrollWidth', 'get').mockImplementation(function (
+          this: Element
+        ) {
+          return this.tagName === 'H2' && isOverflowing ? 200 : 100;
+        });
+      }
+
+      afterEach(() => {
+        jest.restoreAllMocks();
+      });
+
+      it('shows the full text title on hover and keyboard focus', async () => {
+        mockTitleOverflow(true);
+        render(
+          <EntityHeader title={{type: 'text', label: 'Replay user', value: longValue}} />
+        );
+
+        const heading = screen.getByRole('heading', {
+          level: 2,
+          name: `Replay user, ${longValue}`,
+        });
+        await userEvent.tab();
+        expect(heading).toHaveFocus();
+        // The tooltip repeats the value, so there is a second copy on screen.
+        await waitFor(() => expect(screen.getAllByText(longValue)).toHaveLength(2));
+
+        await userEvent.tab();
+        expect(document.body).toHaveFocus();
+        // Closed first, so the hover below has to open it again.
+        await waitFor(() => expect(screen.getAllByText(longValue)).toHaveLength(1));
+        await userEvent.hover(heading);
+        await waitFor(() => expect(screen.getAllByText(longValue)).toHaveLength(2));
+      });
+
+      it('shows the full link title on focus without a second tab stop', async () => {
+        mockTitleOverflow(true);
+        render(
+          <EntityHeader
+            title={{
+              type: 'link',
+              label: 'Replay user',
+              value: longValue,
+              to: '/replays/',
+            }}
+          />
+        );
+
+        const link = screen.getByRole('link', {name: `Replay user, ${longValue}`});
+        expect(within(link).getByRole('heading', {level: 2})).not.toHaveAttribute(
+          'tabindex'
+        );
+
+        await userEvent.tab();
+        expect(link).toHaveFocus();
+        await waitFor(() => expect(screen.getAllByText(longValue)).toHaveLength(2));
+
+        await userEvent.tab();
+        expect(document.body).toHaveFocus();
+      });
+
+      it('leaves a title that fits without a tooltip or a tab stop', async () => {
+        mockTitleOverflow(false);
+        render(
+          <EntityHeader title={{type: 'text', label: 'Replay user', value: longValue}} />
+        );
+
+        const heading = screen.getByRole('heading', {level: 2});
+        expect(heading).not.toHaveAttribute('tabindex');
+
+        await userEvent.hover(heading);
+        expect(screen.getAllByText(longValue)).toHaveLength(1);
+      });
+
+      it('leaves a link title that fits without a tooltip', async () => {
+        mockTitleOverflow(false);
+        render(
+          <EntityHeader
+            title={{
+              type: 'link',
+              label: 'Replay user',
+              value: longValue,
+              to: '/replays/',
+            }}
+          />
+        );
+
+        const link = screen.getByRole('link', {name: `Replay user, ${longValue}`});
+        await userEvent.hover(link);
+        expect(screen.getAllByText(longValue)).toHaveLength(1);
+      });
     });
   });
 
@@ -681,6 +788,63 @@ describe('EntityHeader', () => {
       expect(onClick).toHaveBeenCalledTimes(1);
     });
 
+    it('passes the click event to a link half, so it can prevent navigation', async () => {
+      const {router} = render(
+        <EntityHeader
+          title={{type: 'text', label: 'Investigation', value: 'Checkout errors'}}
+          stats={{
+            label: 'Investigation stats',
+            items: [
+              {
+                label: 'Findings',
+                value: {
+                  type: 'link',
+                  content: 4,
+                  to: {hash: '#findings'},
+                  onClick: event => event.preventDefault(),
+                },
+              },
+            ],
+          }}
+        />,
+        {initialRouterConfig: {location: {pathname: '/investigations/1/'}}}
+      );
+
+      await userEvent.click(screen.getByRole('link', {name: '4'}));
+      expect(router.location.hash).toBe('');
+    });
+
+    it('passes the click event to an external link half', async () => {
+      const onClick = jest.fn((event: React.MouseEvent<HTMLAnchorElement>) =>
+        event.preventDefault()
+      );
+
+      render(
+        <EntityHeader
+          title={{type: 'text', label: 'Build', value: '1.0.0'}}
+          stats={{
+            label: 'Build stats',
+            items: [
+              {
+                label: 'Install Size',
+                value: {
+                  type: 'link',
+                  content: '12 MB',
+                  externalHref: 'https://github.com/getsentry/sentry/pull/1',
+                  onClick,
+                },
+              },
+            ],
+          }}
+        />
+      );
+
+      await userEvent.click(screen.getByRole('link', {name: '12 MB'}));
+      expect(onClick).toHaveBeenCalledWith(
+        expect.objectContaining({defaultPrevented: true})
+      );
+    });
+
     it('keeps the same element when a value link receives its value', () => {
       const build = (content: number): EntityHeaderProps => ({
         title: {type: 'text', label: 'Replay user', value: 'Session'},
@@ -913,6 +1077,256 @@ describe('EntityHeader', () => {
 
       expect(screen.queryByTestId('loading-placeholder')).not.toBeInTheDocument();
       expect(screen.queryByText(/Viewed by/)).not.toBeInTheDocument();
+    });
+
+    it('reads each description after its name', () => {
+      render(
+        <EntityHeader
+          title={{type: 'text', label: 'Replay user', value: 'Session'}}
+          people={{
+            users: [
+              UserFixture({id: '1', name: 'Alice'}),
+              UserFixture({id: '2', name: 'Bob'}),
+            ],
+            label: 'Viewed by',
+            getUserStatus: user =>
+              user.id === '1'
+                ? {description: 'viewing now'}
+                : {variant: 'muted', description: 'viewed 2 hours ago'},
+          }}
+        />
+      );
+
+      // Muted avatars must not carry meaning on their own, so the difference is
+      // read out as text.
+      expect(
+        screen.getByText('Viewed by: Alice (viewing now), Bob (viewed 2 hours ago)')
+      ).toBeInTheDocument();
+    });
+
+    it('reads out the people who are not loaded', () => {
+      const users = [
+        UserFixture({id: '1', name: 'Alice'}),
+        UserFixture({id: '2', name: 'Bob'}),
+      ];
+
+      const {rerender} = render(
+        <EntityHeader
+          title={{type: 'text', label: 'Replay user', value: 'Session'}}
+          people={{users, label: 'Viewed by', total: 5}}
+        />
+      );
+
+      expect(screen.getByText('Viewed by: Alice, Bob, and 3 others')).toBeInTheDocument();
+
+      rerender(
+        <EntityHeader
+          title={{type: 'text', label: 'Replay user', value: 'Session'}}
+          people={{users, label: 'Viewed by', total: 3}}
+        />
+      );
+
+      expect(screen.getByText('Viewed by: Alice, Bob, and 1 other')).toBeInTheDocument();
+    });
+
+    it('reads no extra count when total equals the loaded people', () => {
+      render(
+        <EntityHeader
+          title={{type: 'text', label: 'Replay user', value: 'Session'}}
+          people={{
+            users: [
+              UserFixture({id: '1', name: 'Alice'}),
+              UserFixture({id: '2', name: 'Bob'}),
+            ],
+            label: 'Viewed by',
+            total: 2,
+          }}
+        />
+      );
+
+      expect(screen.getByText('Viewed by: Alice, Bob')).toBeInTheDocument();
+    });
+
+    it('counts the people who are not loaded in the overflow chip', () => {
+      render(
+        <EntityHeader
+          title={{type: 'text', label: 'Replay user', value: 'Session'}}
+          people={{
+            users: [
+              UserFixture({id: '1', name: 'Alice'}),
+              UserFixture({id: '2', name: 'Bob'}),
+              UserFixture({id: '3', name: 'Carol'}),
+            ],
+            label: 'Viewed by',
+            maxVisibleAvatars: 2,
+            total: 10,
+          }}
+        />
+      );
+
+      expect(screen.getByText('+8')).toBeInTheDocument();
+    });
+
+    it('asks for the status of each person it names and draws', () => {
+      const users = [
+        UserFixture({id: '1', name: 'Alice'}),
+        UserFixture({id: '2', name: 'Bob'}),
+      ];
+      const getUserStatus = jest.fn(() => ({
+        variant: 'muted' as const,
+        description: 'viewed earlier',
+      }));
+
+      render(
+        <EntityHeader
+          title={{type: 'text', label: 'Replay user', value: 'Session'}}
+          people={{users, label: 'Viewed by', getUserStatus}}
+        />
+      );
+
+      expect(getUserStatus).toHaveBeenCalledWith(users[0]);
+      expect(getUserStatus).toHaveBeenCalledWith(users[1]);
+    });
+
+    it('hands the callbacks the very user objects it was given', () => {
+      const users = [
+        UserFixture({id: '1', name: 'Alice'}),
+        UserFixture({id: '2', name: 'Bob'}),
+      ];
+      const getUserStatus = jest.fn((_user: AvatarUser) => ({
+        description: 'viewing now',
+      }));
+      const renderTooltip = jest.fn((_user: AvatarUser) => (
+        <Tooltip.Row>Row</Tooltip.Row>
+      ));
+
+      render(
+        <EntityHeader
+          title={{type: 'text', label: 'Replay user', value: 'Session'}}
+          people={{users, label: 'Viewed by', getUserStatus, renderTooltip}}
+        />
+      );
+
+      for (const mock of [getUserStatus, renderTooltip]) {
+        const received = mock.mock.calls.map(([user]) => user);
+        expect(new Set(received.map(user => user.id))).toEqual(new Set(['1', '2']));
+        for (const user of received) {
+          expect(user).toBe(user.id === '1' ? users[0] : users[1]);
+        }
+      }
+    });
+
+    // Type-only: typecheck is the assertion.
+    it('needs a description before a person can be muted', () => {
+      type Status = NonNullable<
+        ReturnType<NonNullable<EntityHeaderPeopleProps['getUserStatus']>>
+      >;
+      expectTypeOf<{description: string; variant: 'muted'}>().toExtend<Status>();
+      expectTypeOf<{description: string}>().toExtend<Status>();
+      expectTypeOf<{variant: 'default'}>().toExtend<Status>();
+      // A fade alone says nothing to a screen reader.
+      // @ts-expect-error a muted person needs a description
+      expectTypeOf<{variant: 'muted'}>().toExtend<Status>();
+    });
+
+    it('shows a description under the name in the default tooltip', async () => {
+      render(
+        <EntityHeader
+          title={{type: 'text', label: 'Replay user', value: 'Session'}}
+          people={{
+            users: [UserFixture({id: '1', name: 'Alice', email: 'alice@example.com'})],
+            label: 'Viewed by',
+            getUserStatus: () => ({description: 'viewing now'}),
+          }}
+        />
+      );
+
+      // What a screen reader hears after the name is what a mouse user sees.
+      await userEvent.hover(screen.getByTestId('letter_avatar-avatar'));
+      expect(await screen.findByText('viewing now')).toBeInTheDocument();
+      expect(screen.getByText('Viewed by')).toBeInTheDocument();
+      expect(screen.getByText('Alice (alice@example.com)')).toBeInTheDocument();
+    });
+
+    it('lets a custom tooltip compose its own header and rows', async () => {
+      render(
+        <EntityHeader
+          title={{type: 'text', label: 'Replay user', value: 'Session'}}
+          people={{
+            users: [UserFixture({id: '1', name: 'Alice', email: 'alice@example.com'})],
+            label: 'Viewed by',
+            getUserStatus: () => ({description: 'viewed 2 hours ago'}),
+            renderTooltip: user => (
+              <Fragment>
+                <Tooltip.Header trailingItems={<Text size="sm">2h</Text>}>
+                  Viewer
+                </Tooltip.Header>
+                <Tooltip.Grid>
+                  <Tooltip.Row>
+                    <Text size="sm">{`${user.name} viewed a moment ago`}</Text>
+                  </Tooltip.Row>
+                </Tooltip.Grid>
+              </Fragment>
+            ),
+          }}
+        />
+      );
+
+      await userEvent.hover(screen.getByTestId('letter_avatar-avatar'));
+      expect(await screen.findByText('Alice viewed a moment ago')).toBeInTheDocument();
+      expect(screen.getByText('Viewer')).toBeInTheDocument();
+      expect(screen.getByText('2h')).toBeInTheDocument();
+      expect(screen.queryByText('Viewed by')).not.toBeInTheDocument();
+      expect(screen.queryByText('Alice (alice@example.com)')).not.toBeInTheDocument();
+      expect(screen.queryByText('viewed 2 hours ago')).not.toBeInTheDocument();
+    });
+
+    it('passes tooltip options through to the people tooltips', () => {
+      render(
+        <EntityHeader
+          title={{type: 'text', label: 'Replay user', value: 'Session'}}
+          people={{
+            users: [UserFixture({id: '1', name: 'Alice', email: 'alice@example.com'})],
+            label: 'Viewed by',
+            tooltipOptions: {forceVisible: true},
+          }}
+        />
+      );
+
+      // Shown without a hover, so the option reached the avatar's tooltip.
+      expect(screen.getByText('Alice (alice@example.com)')).toBeInTheDocument();
+    });
+
+    it('replaces the whole tooltip, label header included, with a custom one', async () => {
+      render(
+        <EntityHeader
+          title={{type: 'text', label: 'Replay user', value: 'Session'}}
+          people={{
+            users: [UserFixture({id: '1', name: 'Alice', email: 'alice@example.com'})],
+            label: 'Viewed by',
+            renderTooltip: user => `${user.name}, viewing now`,
+          }}
+        />
+      );
+
+      // The caller owns the tooltip: no label header unless it renders one.
+      await userEvent.hover(screen.getByTestId('letter_avatar-avatar'));
+      expect(await screen.findByText('Alice, viewing now')).toBeInTheDocument();
+      expect(screen.queryByText('Viewed by')).not.toBeInTheDocument();
+      expect(screen.queryByText('Alice (alice@example.com)')).not.toBeInTheDocument();
+    });
+
+    it('renders nothing for people when only the total is known', () => {
+      render(
+        <EntityHeader
+          title={{type: 'text', label: 'Replay user', value: 'Session'}}
+          people={{users: [], label: 'Viewed by', total: 4}}
+          stats={{label: 'Replay stats', items: [{label: 'Errors', value: 2}]}}
+        />
+      );
+
+      expect(screen.queryByText(/Viewed by/)).not.toBeInTheDocument();
+      expect(screen.queryByTestId('avatarList-collapsedavatars')).not.toBeInTheDocument();
     });
 
     it('names a metadata link from its key and its value', () => {
@@ -1351,6 +1765,86 @@ describe('EntityHeader', () => {
       });
     });
 
+    describe('dates', () => {
+      // 2025-06-09T04:05:09Z, which is the evening before in Los Angeles.
+      const date = new Date('2025-06-09T04:05:09Z');
+
+      function renderItems(items: EntityHeaderMetadataItemProps[]) {
+        render(
+          <EntityHeader
+            title={{type: 'text', label: 'Replay', value: 'Session'}}
+            metadata={{label: 'Replay properties', items}}
+          />
+        );
+      }
+
+      it.each([
+        ['12', 'Jun 8, 2025 9:05:09 PM PDT'],
+        ['24', 'Jun 8, 2025 21:05:09 PDT'],
+      ] as const)(
+        'draws an absolute date in the standard format on a %s hour clock',
+        (clock, expected) => {
+          render(
+            <DateTimeProvider value={{timezone: 'America/Los_Angeles', clock}}>
+              <EntityHeader
+                title={{type: 'text', label: 'Replay', value: 'Session'}}
+                metadata={{
+                  label: 'Replay properties',
+                  items: [{label: 'Started at', type: 'date', date}],
+                }}
+              />
+            </DateTimeProvider>
+          );
+
+          expect(screen.getByText(expected)).toBeInTheDocument();
+          expect(screen.getByText(expected).tagName).toBe('TIME');
+        }
+      );
+
+      it('heads a relative date card with the item label, as one tab stop', async () => {
+        renderItems([
+          {
+            label: 'Last seen',
+            type: 'date',
+            mode: 'full',
+            date: new Date(Date.now() - 5 * 60 * 1000),
+            format: 'relative',
+          },
+        ]);
+
+        const trigger = screen.getByText('5min ago');
+        expect(trigger.tagName).toBe('TIME');
+        await userEvent.tab();
+        expect(trigger).toHaveFocus();
+        expect(await screen.findByText('UTC')).toBeInTheDocument();
+        // The card reads label, relative time, then the timezone rows.
+        expect(trigger).toHaveAccessibleDescription(/^Last seen\s*5min ago.*UTC/);
+        await userEvent.tab();
+        expect(document.body).toHaveFocus();
+      });
+
+      // Type-only: typecheck is the assertion. These calls check nothing at runtime.
+      it('takes no tooltip or value on a date', () => {
+        type DateItem = {date: Date; label: string; type: 'date'};
+        expectTypeOf<DateItem>().toExtend<EntityHeaderMetadataItemProps>();
+        // A date explains itself, so it takes no tooltip.
+        expectTypeOf<
+          DateItem & {tooltip: string}
+        >().not.toExtend<EntityHeaderMetadataItemProps>();
+        // A date takes `date`, not a formatted `value`.
+        expectTypeOf<
+          DateItem & {value: string}
+        >().not.toExtend<EntityHeaderMetadataItemProps>();
+
+        type DateEntry = {date: Date; key: string; type: 'date'};
+        expectTypeOf<DateEntry>().toExtend<EntityHeaderMetadataListEntry>();
+        // A date entry takes no tooltip either.
+        expectTypeOf<
+          DateEntry & {tooltip: string}
+        >().not.toExtend<EntityHeaderMetadataListEntry>();
+      });
+    });
+
     it('renders a tooltip on a metadata item', async () => {
       render(
         <EntityHeader
@@ -1440,6 +1934,44 @@ describe('EntityHeader', () => {
 
       expect(isInaccessible(screen.getByText('Tools'))).toBe(true);
       expect(screen.getByRole('list', {name: 'Tools'})).toBeInTheDocument();
+    });
+
+    it("keeps each entry's graphic beside its value, after the full mode label", () => {
+      render(
+        <EntityHeader
+          title={{type: 'text', label: 'Conversation', value: 'Trip planning'}}
+          metadata={{
+            label: 'Conversation properties',
+            items: [
+              {
+                label: 'Tools',
+                type: 'list',
+                mode: 'full',
+                items: ['search', 'fetch'].map(name => ({
+                  key: name,
+                  type: 'text',
+                  value: name,
+                  leadingGraphic: <IconStar data-test-id={`${name}-graphic`} />,
+                })),
+              },
+            ],
+          }}
+        />
+      );
+
+      const [first, second] = within(
+        screen.getByRole('list', {name: 'Tools'})
+      ).getAllByRole('listitem');
+      const label = within(first!).getByText('Tools');
+      const graphic = within(first!).getByTestId('search-graphic');
+      const value = within(first!).getByText('search');
+      expect(label.compareDocumentPosition(graphic)).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING
+      );
+      expect(graphic.compareDocumentPosition(value)).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING
+      );
+      expect(within(second!).getByTestId('fetch-graphic')).toBeInTheDocument();
     });
 
     it.each([undefined, tools.length])(
@@ -1913,16 +2445,6 @@ describe('EntityHeader', () => {
     });
 
     describe('with an empty value', () => {
-      // Labels are unique to each test: the warning is deduplicated for the
-      // life of the module.
-      let warn: jest.SpyInstance;
-      beforeEach(() => {
-        warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
-      });
-      afterEach(() => {
-        warn.mockRestore();
-      });
-
       it('leaves out a label-less link entry, and does not count it in "+N more"', () => {
         renderRow([
           {
@@ -1946,68 +2468,79 @@ describe('EntityHeader', () => {
         ).toEqual(['search', 'fetch']);
         expect(within(list).getAllByRole('listitem')).toHaveLength(3);
         expect(within(list).getByRole('button', {name: '+1 more'})).toBeInTheDocument();
-        expect(warn).toHaveBeenCalledTimes(1);
-        expect(warn).toHaveBeenCalledWith(
-          expect.stringContaining('entry of "Linked Tools"')
-        );
       });
 
-      it.each(['', '  ', null, undefined, false])(
-        'leaves out a text item whose value is %p, with no dangling pipe before it',
-        value => {
-          const label = `Empty Region ${JSON.stringify(value)}`;
+      it.each<[string, DistributedOmit<EntityHeaderMetadataItemProps, 'label'>]>([
+        ['an empty string', {type: 'text', value: ''}],
+        ['a blank string', {type: 'text', value: '  '}],
+        // API data typed as `string` can still be missing at runtime.
+        ['an undefined string', {type: 'text', value: undefined as unknown as string}],
+        ['a null string', {type: 'text', value: null as unknown as string}],
+        ['a date with an empty date', {type: 'date', date: ''}],
+        ['a date that does not parse', {type: 'date', date: 'not a date'}],
+        ['an invalid Date', {type: 'date', date: new Date(NaN), format: 'relative'}],
+        ['a date with no offset', {type: 'date', date: '2025-06-09T04:05:09'}],
+        ['a date with no time', {type: 'date', date: '2025-06-08', format: 'relative'}],
+        ['an RFC 2822 date', {type: 'date', date: 'Mon, 09 Jun 2025 04:05:09 GMT'}],
+      ])(
+        'leaves out an item that is %s, with no dangling pipe before it',
+        (name, item) => {
+          const label = `Empty Region ${name}`;
           const row = renderRow([
             {label: 'Model', type: 'text', value: 'gpt-5'},
-            {label, type: 'text', value},
+            {...item, label},
           ]);
 
           expect(topLevelItems(row)).toHaveLength(1);
           expect(row).toHaveTextContent(/^Modelgpt-5$/);
           expect(pipesIn(row)).toHaveLength(0);
-          expect(warn).toHaveBeenCalledWith(expect.stringContaining(`"${label}"`));
         }
       );
 
-      it('keeps a component value', () => {
+      it('leaves out a blank secondary on its own and keeps the item', () => {
         const row = renderRow([
-          {label: 'Started at', type: 'text', value: <span>today</span>},
+          {
+            label: 'Undefined Secondary Browser',
+            type: 'text',
+            value: 'Chrome',
+            // API data typed as `string` can still be missing at runtime.
+            secondary: {label: 'version', value: undefined as unknown as string},
+          },
         ]);
 
-        expect(row).toHaveTextContent('Started attoday');
-        expect(warn).not.toHaveBeenCalled();
+        expect(row).toHaveTextContent(/^Undefined Secondary BrowserChrome$/);
       });
 
-      it('warns once per label in development', () => {
-        const items: EntityHeaderMetadataItemProps[] = [
-          {label: 'Model', type: 'text', value: 'gpt-5'},
-          {label: 'Blank Browser', type: 'text', value: ''},
-        ];
-        const {rerender} = render(
-          <EntityHeader
-            title={{type: 'text', label: 'Conversation', value: 'Trip planning'}}
-            metadata={{label: 'Conversation properties', items}}
-          />
-        );
-        rerender(
-          <EntityHeader
-            title={{type: 'text', label: 'Conversation', value: 'Trip planning'}}
-            metadata={{label: 'Conversation properties', items}}
-          />
-        );
+      it('leaves out date entries the date formatter cannot read', () => {
+        const row = renderRow([
+          {
+            label: 'Releases',
+            type: 'list',
+            items: [
+              {key: 'a', type: 'date', date: '2025-06-09T04:05:09'},
+              {key: 'b', type: 'date', date: '2025-06-08', format: 'relative'},
+              {key: 'c', type: 'date', date: 'Mon, 09 Jun 2025 04:05:09 GMT'},
+              // API data typed as a date can still be missing at runtime.
+              {key: 'd', type: 'date', date: undefined as unknown as string},
+              {key: 'e', type: 'date', date: new Date('2025-06-09T04:05:09Z')},
+              {key: 'f', type: 'date', date: '2025-06-09T04:05:09Z'},
+              {key: 'g', type: 'date', date: '2025-06-09T04:05:09+02:00'},
+            ],
+          },
+        ]);
 
-        expect(warn).toHaveBeenCalledTimes(1);
-        expect(warn).toHaveBeenCalledWith(
-          'EntityHeader metadata item "Blank Browser" has an empty value and was left out.'
-        );
+        const list = screen.getByRole('list', {name: 'Releases'});
+        expect(within(list).getAllByRole('listitem')).toHaveLength(3);
+        expect(row).not.toHaveTextContent('Invalid date');
+        expect(pipesIn(row)).toHaveLength(0);
       });
 
-      it('does not warn while loading', () => {
+      it('keeps a skeleton for an empty item while loading', () => {
         renderRow([{label: 'Loading Browser', type: 'text', value: ''}], {
           isLoading: true,
         });
 
         expect(screen.getAllByTestId('loading-placeholder')).toHaveLength(2);
-        expect(warn).not.toHaveBeenCalled();
       });
 
       it('renders nothing for a list whose entries are all empty', () => {
@@ -2091,7 +2624,7 @@ describe('EntityHeader', () => {
         />
       );
 
-      // Below `lg` the grid stacks title, then metadata, then stats. Source
+      // Below `xl` the grid stacks title, then metadata, then stats. Source
       // order has to agree, or a screen reader reads the numbers before the
       // facts above them, and Tab skips the middle row and comes back to it.
       const follows = (first: Element, second: Element) =>

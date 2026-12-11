@@ -1,5 +1,3 @@
-import {DashboardFixture} from 'sentry-fixture/dashboard';
-import {LocationFixture} from 'sentry-fixture/locationFixture';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {PageFiltersFixture} from 'sentry-fixture/pageFilters';
 import {WidgetFixture} from 'sentry-fixture/widget';
@@ -9,7 +7,6 @@ import {render, screen} from 'sentry-test/reactTestingLibrary';
 
 import type {TableDataWithTitle} from 'sentry/utils/discover/discoverQuery';
 import {DisplayType} from 'sentry/views/dashboards/types';
-import {WidgetLegendSelectionState} from 'sentry/views/dashboards/widgetLegendSelectionState';
 
 import WidgetCardChart from './chart';
 
@@ -34,14 +31,6 @@ describe('WidgetCardChart', () => {
         tableResults={tableResults}
         loading={false}
         selection={PageFiltersFixture()}
-        widgetLegendState={
-          new WidgetLegendSelectionState({
-            location: LocationFixture(),
-            dashboard: DashboardFixture([widget]),
-            organization,
-            navigate: jest.fn(),
-          })
-        }
       />,
       {organization}
     );

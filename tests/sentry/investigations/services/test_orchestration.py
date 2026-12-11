@@ -11,7 +11,9 @@ from rest_framework.exceptions import PermissionDenied
 from sentry.constants import ObjectStatus
 from sentry.incidents.grouptype import MetricIssue
 from sentry.incidents.utils.types import DATA_SOURCE_SNUBA_QUERY_SUBSCRIPTION
-from sentry.investigations.models import InvestigationOrchestrationRun
+from sentry.investigations.models import (
+    InvestigationOrchestrationRun,
+)
 from sentry.investigations.services.breached_metrics import resolve_investigation_source
 from sentry.investigations.services.orchestration import (
     agentic_breached_metric_source_key,
@@ -19,6 +21,15 @@ from sentry.investigations.services.orchestration import (
     create_agentic_manual_investigation,
     rebuild_orchestration_source,
 )
+from sentry.issues.action_log import action_context_scope
+from sentry.issues.action_log.types import (
+    ActionSource,
+    GroupActionActor,
+    GroupActionType,
+    GroupActorType,
+    InvestigationStartedAction,
+)
+from sentry.issues.models.groupactionlogentry import GroupActionLogEntry
 from sentry.models.groupopenperiod import GroupOpenPeriod
 from sentry.models.organization import Organization
 from sentry.notebooks.models import Notebook, NotebookStatus
@@ -28,6 +39,7 @@ from sentry.snuba.dataset import Dataset
 from sentry.snuba.models import SnubaQuery
 from sentry.snuba.subscriptions import create_snuba_query, create_snuba_subscription
 from sentry.testutils.cases import TestCase
+from sentry.testutils.helpers.datetime import freeze_time
 from sentry.testutils.outbox import outbox_runner
 from sentry.testutils.silo import cell_silo_test
 from sentry.viewer_context import ActorId, ActorType
@@ -41,6 +53,9 @@ class BreachedMetricInvestigationTestCase(TestCase):
 
     def setUp(self) -> None:
         super().setUp()
+        # The source's chart window ends at the current time, so a rebuilt source only
+        # matches the started one when both are built at the same instant.
+        self.enterContext(freeze_time())
         self.enterContext(self.feature("organizations:investigations"))
         group = self.create_group(project=self.project, type=MetricIssue.type_id)
         open_period = GroupOpenPeriod.objects.get(group=group, date_ended__isnull=True)
@@ -147,6 +162,55 @@ class AgenticBreachedMetricInvestigationTest(BreachedMetricInvestigationTestCase
         assert investigation.source_revision == 2
 
 
+class InvestigationStartedActionTest(BreachedMetricInvestigationTestCase):
+    def launch_from_the_issue(self, *, issue_links: bool = True) -> tuple[Notebook, bool]:
+        with (
+            self.feature(
+                {
+                    "organizations:investigations-issue-links": issue_links,
+                    "projects:issue-action-log-write-to-db": True,
+                }
+            ),
+            action_context_scope(ActionSource.WEB, GroupActionActor.user(self.user.id)),
+            outbox_runner(),
+        ):
+            return self.launch()
+
+    def started_entries(self) -> list[GroupActionLogEntry]:
+        return list(
+            GroupActionLogEntry.objects.filter(
+                group_id=self.group.id, type=GroupActionType.INVESTIGATION_STARTED
+            )
+        )
+
+    def test_records_a_new_investigation_on_the_issue(self) -> None:
+        self.investigation.update(status=NotebookStatus.ARCHIVED)
+
+        investigation, created = self.launch_from_the_issue()
+
+        assert created
+        [entry] = self.started_entries()
+        assert entry.action == InvestigationStartedAction(notebook_id=investigation.id)
+        assert entry.project_id == self.project.id
+        assert entry.source == ActionSource.WEB
+        assert (entry.actor_type, entry.actor_id) == (GroupActorType.USER, self.user.id)
+        assert entry.idempotency_key == f"investigation_started:{investigation.id}"
+
+    def test_reusing_the_active_investigation_records_nothing(self) -> None:
+        _, created = self.launch_from_the_issue()
+
+        assert not created
+        assert self.started_entries() == []
+
+    def test_flag_off_records_nothing(self) -> None:
+        self.investigation.update(status=NotebookStatus.ARCHIVED)
+
+        _, created = self.launch_from_the_issue(issue_links=False)
+
+        assert created
+        assert self.started_entries() == []
+
+
 class RebuildOrchestrationSourceTest(BreachedMetricInvestigationTestCase):
     def test_matches_the_source_the_run_started_with(self) -> None:
         assert rebuild_orchestration_source(self.investigation) == self.started_source(
@@ -194,6 +258,7 @@ class ServiceAccountCreationTest(BreachedMetricInvestigationTestCase):
         self.creator = self.account_creator(id=910001, project_ids=[self.project.id])
 
     def account_creator(self, organization: Organization | None = None, **kwargs: Any) -> ActorId:
+        kwargs.setdefault("scope_list", ["org:read", "seer:write"])
         with outbox_runner():
             account = self.create_service_account(
                 organization=organization or self.organization, **kwargs
@@ -277,6 +342,9 @@ class ServiceAccountCreationTest(BreachedMetricInvestigationTestCase):
         other_organization = self.create_organization()
         foreign_creator = self.account_creator(organization=other_organization)
         unprivileged_creator = self.account_creator(name="no-access", scope_list=["event:read"])
+        read_only_creator = self.account_creator(
+            name="read-only", scope_list=["org:read"], project_ids=[self.project.id]
+        )
         inactive_project = self.create_project(
             organization=self.organization, status=ObjectStatus.PENDING_DELETION
         )
@@ -300,6 +368,7 @@ class ServiceAccountCreationTest(BreachedMetricInvestigationTestCase):
             ({"creator": ActorId(ActorType.USER, True)}, NotebookValidationError),
             ({"creator": foreign_creator}, PermissionDenied),
             ({"creator": unprivileged_creator}, PermissionDenied),
+            ({"creator": read_only_creator}, PermissionDenied),
             ({"project_ids": [unlinked_project.id]}, PermissionDenied),
             ({"creator": ActorId(ActorType.USER, self.create_user().id)}, PermissionDenied),
             ({"creator": ActorId(ActorType.USER, inactive_user.id)}, PermissionDenied),

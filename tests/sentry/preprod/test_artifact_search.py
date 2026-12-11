@@ -355,6 +355,11 @@ class ArtifactMatchesQuerySnapshotStatusFilterTest(TestCase):
             )
         return artifact
 
+    def test_snapshot_status_approved_matches_manual_approval_with_saved_result(self) -> None:
+        artifact = self._create_artifact_with_approval(extras={"result": {"comparison_id": None}})
+
+        assert artifact_matches_query(artifact, "snapshot_status:approved", self.organization)
+
     def test_snapshot_status_approved_matches_manual_only(self) -> None:
         manual = self._create_artifact_with_approval()
         auto = self._create_artifact_with_approval(extras={"auto_approval": True})
@@ -673,3 +678,48 @@ class ArtifactMatchesQueryInstallGroupsFilterTest(TestCase):
         assert not artifact_matches_query(
             artifact, "!install_groups:[beta, internal]", self.organization
         )
+
+
+class ArtifactSearchKeyValidationTest(TestCase):
+    def test_rejects_array_includes_key_outside_allowed_keys(self) -> None:
+        artifact = self.create_preprod_artifact(project=self.project)
+
+        with pytest.raises(InvalidSearchQuery, match="Invalid key for this search"):
+            artifact_matches_query(artifact, "project__organization__slug[*]:a*", self.organization)
+
+    def test_apply_filters_rejects_unknown_keys(self) -> None:
+        for key in ("project__organization__slug", "tags[other,array]", "has"):
+            search_filter = SearchFilter(key=SearchKey(key), operator="=", value=SearchValue("a*"))
+
+            with pytest.raises(InvalidSearchQuery, match="Invalid key for this search"):
+                apply_filters(
+                    PreprodArtifact.objects.get_queryset(), [search_filter], self.organization
+                )
+
+
+class ArtifactMatchesQueryWildcardInFilterTest(TestCase):
+    def test_contains_in_filter(self) -> None:
+        first = self.create_preprod_artifact(project=self.project, build_version="7.5.0")
+        second = self.create_preprod_artifact(project=self.project, build_version="7.6.0")
+        other = self.create_preprod_artifact(project=self.project, build_version="7.7.0")
+        query = "build_version:[*7.5.0*, *7.6.0*]"
+
+        assert artifact_matches_query(first, query, self.organization)
+        assert artifact_matches_query(second, query, self.organization)
+        assert not artifact_matches_query(other, query, self.organization)
+
+    def test_negated_contains_in_filter(self) -> None:
+        first = self.create_preprod_artifact(project=self.project, build_version="7.5.0")
+        other = self.create_preprod_artifact(project=self.project, build_version="7.7.0")
+        query = "!build_version:[*7.5.0*, *7.6.0*]"
+
+        assert not artifact_matches_query(first, query, self.organization)
+        assert artifact_matches_query(other, query, self.organization)
+
+    def test_exact_in_filter(self) -> None:
+        first = self.create_preprod_artifact(project=self.project, build_version="7.5.0")
+        partial = self.create_preprod_artifact(project=self.project, build_version="7.5.0.1")
+        query = "build_version:[7.5.0, 7.6.0]"
+
+        assert artifact_matches_query(first, query, self.organization)
+        assert not artifact_matches_query(partial, query, self.organization)

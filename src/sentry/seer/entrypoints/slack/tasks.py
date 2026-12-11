@@ -10,8 +10,7 @@ from sentry_protos.billing.v1.common.v1.seer_billing_feature_pb2 import (
 from slack_sdk.models.blocks import MarkdownBlock
 from taskbroker_client.retry import Retry
 
-from sentry import analytics
-from sentry.auth.access import from_user
+from sentry import analytics, features
 from sentry.identity.services.identity import identity_service
 from sentry.integrations.messaging.metrics import SeerSlackHaltReason
 from sentry.integrations.services.integration.model import RpcIntegration
@@ -19,7 +18,12 @@ from sentry.integrations.services.integration.service import integration_service
 from sentry.models.organization import Organization
 from sentry.notifications.platform.slack.provider import SlackRenderable
 from sentry.notifications.platform.templates.seer import SeerAgentOutOfCredits
-from sentry.seer.credits import SeerOperation, can_run_seer_operation
+from sentry.seer.credits import (
+    SeerCreditDenialReason,
+    SeerOperation,
+    check_seer_operation,
+    get_denial_reason,
+)
 from sentry.seer.entrypoints.metrics import (
     SlackEntrypointEventLifecycleMetric,
     SlackEntrypointInteractionType,
@@ -34,6 +38,7 @@ from sentry.seer.entrypoints.slack.entrypoint import (
     EntrypointSetupError,
     SlackAgentEntrypoint,
 )
+from sentry.seer.entrypoints.slack.investigation import build_investigation_thread_context
 from sentry.seer.entrypoints.slack.mention import (
     SlackMessageLink,
     build_linked_messages_context,
@@ -154,7 +159,6 @@ def process_mention_for_slack(
                 status="",
             )
             return
-        entrypoint.user_id = user.id
 
         if not organization.has_access(user):
             lifecycle.record_halt(ProcessMentionHaltReason.USER_NOT_ORG_MEMBER)
@@ -173,15 +177,16 @@ def process_mention_for_slack(
             return
 
         # Check credits up front so an org without them gets an answer right away.
-        if not can_run_seer_operation(
+        credits = check_seer_operation(
             organization, SEER_BILLING_FEATURE_SEER_AGENT_SLACK, SeerOperation.AGENT_CHAT_MESSAGE
-        ):
+        )
+        if not credits.has_enough_credits:
             lifecycle.record_halt(ProcessMentionHaltReason.OUT_OF_SEER_CREDITS)
             _send_out_of_credits_message(
                 entrypoint=entrypoint,
                 organization=organization,
-                user=user,
                 thread_ts=thread_ts or ts,
+                denial_reason=get_denial_reason(credits),
             )
             # The webhook set "is thinking..." before queueing this task; clear it.
             entrypoint.install.set_thread_status(
@@ -202,13 +207,20 @@ def process_mention_for_slack(
         # Only fetch thread context when actually in a thread.
         messages: list[dict[str, Any]] = []
         thread_context: str | None = None
+        investigation_context: str | None = None
         if thread_ts:
             messages = entrypoint.install.get_thread_history(
                 channel_id=channel_id, thread_ts=thread_ts
             )
             thread_context = build_thread_context(messages) or None
+            investigation_context = build_investigation_thread_context(
+                organization_id=organization_id,
+                integration_id=integration_id,
+                channel_id=channel_id,
+                thread_ts=thread_ts,
+            )
 
-        parts = [p for p in (linked_result.block, thread_context) if p]
+        parts = [p for p in (investigation_context, linked_result.block, thread_context) if p]
         on_page_context = "\n\n".join(parts) if parts else None
 
         if linked_result.unresolved_channel_ids or linked_result.private_channel_ids:
@@ -227,6 +239,10 @@ def process_mention_for_slack(
             on_page_context=on_page_context,
             category_key="slack_thread",
             category_value=f"{channel_id}:{entrypoint.thread_ts}",
+            enable_turn_queue=(
+                investigation_context is not None
+                and features.has("organizations:seer-slack-turn-queue", organization, actor=user)
+            ),
         )
 
         if run_id is None:
@@ -429,8 +445,8 @@ def _send_out_of_credits_message(
     *,
     entrypoint: SlackAgentEntrypoint,
     organization: Organization,
-    user: RpcUser,
     thread_ts: str,
+    denial_reason: SeerCreditDenialReason | None,
 ) -> None:
     """Reply in the thread, for everyone to see, that the org is out of Seer credits."""
     try:
@@ -438,8 +454,7 @@ def _send_out_of_credits_message(
             install=entrypoint.install,
             thread=SlackThreadDetails(thread_ts=thread_ts, channel_id=entrypoint.channel_id),
             data=SeerAgentOutOfCredits(
-                organization_id=organization.id,
-                has_billing_access=from_user(user, organization).has_scope("org:billing"),
+                organization_id=organization.id, denial_reason=denial_reason
             ),
         )
     except Exception as e:

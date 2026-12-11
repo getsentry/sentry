@@ -9,6 +9,7 @@ from django.http import HttpRequest
 from django.http.request import HttpHeaders
 from django.test import RequestFactory, override_settings
 from requests import Response
+from requests.adapters import HTTPAdapter
 
 from sentry.auth.exceptions import IdentityNotValid
 from sentry.constants import ObjectStatus
@@ -28,6 +29,7 @@ from sentry.integrations.types import EventLifecycleOutcome
 from sentry.metrics.base import Tags
 from sentry.shared_integrations.client.proxy import IntegrationProxyClient
 from sentry.shared_integrations.exceptions import (
+    ApiError,
     ApiForbiddenError,
     ApiHostError,
     ApiInvalidRequestError,
@@ -38,11 +40,17 @@ from sentry.shared_integrations.exceptions import (
 from sentry.silo.base import SiloMode
 from sentry.silo.util import (
     PROXY_BASE_PATH,
+    PROXY_ERROR_HEADER,
     PROXY_OI_HEADER,
+    PROXY_PROVIDER_STATUS_HEADER,
     PROXY_SIGNATURE_HEADER,
     encode_subnet_signature,
 )
-from sentry.testutils.asserts import assert_count_of_metric, assert_failure_metric
+from sentry.testutils.asserts import (
+    assert_count_of_metric,
+    assert_failure_metric,
+    assert_halt_metric,
+)
 from sentry.testutils.cases import APITestCase, TestCase
 from sentry.testutils.silo import control_silo_test
 from sentry.utils import metrics
@@ -505,7 +513,7 @@ class InternalIntegrationProxyEndpointTest(APITestCase):
 
         proxy_response = self.client.get(self.path, **headers)
 
-        assert proxy_response.status_code == 400
+        assert proxy_response.status_code == 401
         assert proxy_response.data is None
 
         self.assert_metric_count(
@@ -548,7 +556,8 @@ class InternalIntegrationProxyEndpointTest(APITestCase):
 
         proxy_response = self.client.get(self.path, **headers)
 
-        assert proxy_response.status_code == 503
+        assert proxy_response.status_code == 502
+        assert proxy_response.headers[PROXY_ERROR_HEADER] == "host_unreachable"
         assert proxy_response.data is None
 
         self.assert_metric_count(
@@ -593,6 +602,7 @@ class InternalIntegrationProxyEndpointTest(APITestCase):
         proxy_response = self.client.get(self.path, **headers)
 
         assert proxy_response.status_code == 504
+        assert proxy_response.headers[PROXY_ERROR_HEADER] == "host_timeout"
         assert proxy_response.data is None
 
         self.assert_metric_count(
@@ -833,6 +843,113 @@ class InternalIntegrationProxyEndpointTest(APITestCase):
         assert_count_of_metric(mock_record_event, EventLifecycleOutcome.SUCCESS, 1)
         assert_count_of_metric(mock_record_event, EventLifecycleOutcome.FAILURE, 1)
 
+    def _assert_authorization_error_is_relayed(
+        self, error: Exception, provider_status: str | None
+    ) -> None:
+        signature_path = f"/{self.proxy_path}"
+        headers = create_request_headers(
+            self.secret, signature_path=signature_path, integration_id=self.org_integration.id
+        )
+        mock_client = MagicMock(spec=IntegrationProxyClient)
+        mock_client.base_url = "https://example.com/api"
+        mock_client.request = MagicMock(side_effect=error)
+
+        with (
+            patch.object(ExampleIntegration, "get_client", return_value=mock_client),
+            patch.object(metrics, "incr") as mock_metrics,
+            patch("sentry.integrations.utils.metrics.EventLifecycle.record_event") as mock_record,
+        ):
+            proxy_response = self.client.get(self.path, **headers)
+
+        assert proxy_response.status_code == 502
+        assert proxy_response.headers[PROXY_ERROR_HEADER] == "authorization_failed"
+        assert proxy_response.headers.get(PROXY_PROVIDER_STATUS_HEADER) == provider_status
+        assert proxy_response.data is None
+        self.assert_failure_metric_count(
+            failure_type=IntegrationProxyFailureMetricType.AUTHORIZATION_ERROR,
+            count=1,
+            mock_metrics=mock_metrics,
+            tags={"provider": "example"},
+        )
+        # SHOULD_PROXY (success) -> PROXY_REQUEST (halt)
+        assert_halt_metric(mock_record, error)
+        assert_count_of_metric(mock_record, EventLifecycleOutcome.FAILURE, 0)
+
+    @override_settings(SENTRY_SUBNET_SECRET=SENTRY_SUBNET_SECRET, SILO_MODE=SiloMode.CONTROL)
+    def test_relays_failed_token_mint(self) -> None:
+        for code in (404, 405, 422):
+            with self.subTest(code=code):
+                self._assert_authorization_error_is_relayed(
+                    ApiError(
+                        '{"message":"Not Found"}',
+                        code=code,
+                        url="https://api.github.com/app/installations/1/access_tokens",
+                    ),
+                    provider_status=str(code),
+                )
+
+    @override_settings(SENTRY_SUBNET_SECRET=SENTRY_SUBNET_SECRET, SILO_MODE=SiloMode.CONTROL)
+    def test_relays_html_token_mint_response(self) -> None:
+        self._assert_authorization_error_is_relayed(
+            ValueError("Not a valid response type: <!doctype html><html>"), provider_status=None
+        )
+
+    @override_settings(SENTRY_SUBNET_SECRET=SENTRY_SUBNET_SECRET, SILO_MODE=SiloMode.CONTROL)
+    def test_token_mint_server_error_is_unknown(self) -> None:
+        signature_path = f"/{self.proxy_path}"
+        headers = create_request_headers(
+            self.secret, signature_path=signature_path, integration_id=self.org_integration.id
+        )
+        mock_client = MagicMock(spec=IntegrationProxyClient)
+        mock_client.base_url = "https://example.com/api"
+        mock_client.request = MagicMock(
+            side_effect=ApiError(
+                '{"message":"Server Error"}',
+                code=500,
+                url="https://api.github.com/app/installations/1/access_tokens",
+            )
+        )
+
+        with (
+            patch.object(ExampleIntegration, "get_client", return_value=mock_client),
+            patch.object(metrics, "incr") as mock_metrics,
+        ):
+            proxy_response = self.client.get(self.path, **headers)
+
+        assert proxy_response.status_code == 500
+        self.assert_failure_metric_count(
+            failure_type=IntegrationProxyFailureMetricType.UNKNOWN_ERROR,
+            count=1,
+            mock_metrics=mock_metrics,
+            tags={"provider": "example"},
+        )
+
+    @patch("sentry.integrations.utils.metrics.EventLifecycle.record_event")
+    @override_settings(SENTRY_SUBNET_SECRET=SENTRY_SUBNET_SECRET, SILO_MODE=SiloMode.CONTROL)
+    @patch.object(ExampleIntegration, "get_client")
+    def test_refused_authorization_halts(
+        self, mock_get_client: MagicMock, mock_record_event: MagicMock
+    ) -> None:
+        headers = create_request_headers(
+            self.secret,
+            signature_path=f"/{self.proxy_path}",
+            integration_id=self.org_integration.id,
+        )
+        for error in (
+            ApiForbiddenError('{"message":"This installation has been suspended"}'),
+            IdentityNotValid(),
+        ):
+            with self.subTest(error=type(error).__name__):
+                mock_record_event.reset_mock()
+                mock_client = MagicMock(spec=IntegrationProxyClient)
+                mock_client.base_url = "https://example.com/api"
+                mock_client.request = MagicMock(side_effect=error)
+                mock_get_client.return_value = mock_client
+
+                self.client.get(self.path, **headers)
+
+                assert_halt_metric(mock_record_event, error)
+
     @override_settings(SENTRY_SUBNET_SECRET=SENTRY_SUBNET_SECRET, SILO_MODE=SiloMode.CONTROL)
     @patch.object(ExampleIntegration, "get_client")
     @patch.object(InternalIntegrationProxyEndpoint, "client", spec=IntegrationProxyClient)
@@ -987,7 +1104,10 @@ class InternalIntegrationProxyEndpointTest(APITestCase):
         )
 
         assert proxy_response.status_code == 200
-        assert b"".join(proxy_response.streaming_content) == first_chunk
+        content = iter(proxy_response.streaming_content)
+        assert next(content) == first_chunk
+        with pytest.raises(ChunkedEncodingError):
+            next(content)
 
         self.assert_failure_metric_count(
             failure_type=IntegrationProxyFailureMetricType.STREAM_INTERRUPTED,
@@ -1030,7 +1150,8 @@ class InternalIntegrationProxyEndpointTest(APITestCase):
         proxy_response = self.client.get(self.path, **headers)
 
         assert proxy_response.status_code == 200
-        assert b"".join(proxy_response.streaming_content) == b""
+        with pytest.raises(ConnectionResetError):
+            b"".join(proxy_response.streaming_content)
 
         self.assert_failure_metric_count(
             failure_type=IntegrationProxyFailureMetricType.STREAM_INTERRUPTED,
@@ -1081,6 +1202,19 @@ class IntegrationProxyRequestValidatorTest(TestCase):
         assert validator.client is proxy_client
 
         assert validator.proxy_path == self.proxy_path
+
+    @override_settings(SENTRY_SUBNET_SECRET=SENTRY_SUBNET_SECRET, SILO_MODE=SiloMode.CONTROL)
+    @patch.object(ExampleIntegration, "get_client")
+    def test_client_makes_a_single_attempt(self, mock_get_client: MagicMock) -> None:
+        mock_get_client.return_value = IntegrationProxyClient(
+            org_integration_id=self.org_integration.id
+        )
+
+        validator = IntegrationProxyRequestValidator(self.build_request())
+
+        adapter = validator.client.build_session().get_adapter("https://example.com")
+        assert isinstance(adapter, HTTPAdapter)
+        assert adapter.max_retries.total == 0
 
     @override_settings(SENTRY_SUBNET_SECRET=SENTRY_SUBNET_SECRET, SILO_MODE=SiloMode.CONTROL)
     @patch.object(ExampleIntegration, "get_client")

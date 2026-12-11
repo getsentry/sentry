@@ -4,7 +4,7 @@ from pathlib import Path
 from unittest.mock import Mock, call, patch
 from uuid import UUID
 
-import orjson
+import meteorjson as orjson
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
 from django.urls import reverse

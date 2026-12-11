@@ -42,6 +42,7 @@ from sentry.web.frontend.home import HomeView
 from sentry.web.frontend.idp_email_verification import AccountConfirmationView
 from sentry.web.frontend.js_sdk_loader import JavaScriptSdkLoader
 from sentry.web.frontend.mailgun_inbound_webhook import MailgunInboundWebhookView
+from sentry.web.frontend.oauth_authorize import OAuthAuthorizePageView
 from sentry.web.frontend.oauth_device_authorization import OAuthDeviceAuthorizationView
 from sentry.web.frontend.oauth_token import OAuthTokenView
 from sentry.web.frontend.organization_auth_settings import OrganizationAuthSettingsView
@@ -210,7 +211,7 @@ urlpatterns += [
             [
                 re_path(
                     r"^authorize/$",
-                    public_oauth_react_page_view,
+                    never_cache(require_safe(OAuthAuthorizePageView.as_view())),
                     name="sentry-oauth-authorize",
                 ),
                 re_path(
@@ -736,6 +737,11 @@ urlpatterns += [
                     name="sentry-customer-domain-auth-token-settings",
                 ),
                 re_path(
+                    r"^service-accounts/",
+                    react_page_view,
+                    name="sentry-customer-domain-service-accounts-settings",
+                ),
+                re_path(
                     r"^document-integrations/",
                     react_page_view,
                     name="sentry-customer-domain-document-integrations-settings",
@@ -990,11 +996,6 @@ urlpatterns += [
         r"^releases/",
         react_page_view,
         name="releases",
-    ),
-    re_path(
-        r"^release-thresholds/",
-        react_page_view,
-        name="release-thresholds",
     ),
     # User Feedback
     re_path(

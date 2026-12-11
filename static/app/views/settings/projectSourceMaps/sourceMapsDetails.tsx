@@ -10,13 +10,12 @@ import {LinkButton} from '@sentry/scraps/button';
 import {Flex} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 import {Pagination} from '@sentry/scraps/pagination';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {useRole} from 'sentry/components/acl/useRole';
 import {FileSize} from 'sentry/components/fileSize';
 import {SearchBar} from 'sentry/components/searchBar';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {TimeSince} from 'sentry/components/timeSince';
 import {t, tct} from 'sentry/locale';
 import type {Project} from 'sentry/types/project';
@@ -68,7 +67,7 @@ function ArtifactsTableRow({
   const {hasRole, roleRequired: downloadRole} = useRole({role: 'debugFilesRole'});
 
   return (
-    <SimpleTable.Row>
+    <Table.Row>
       <ArtifactColumn align="stretch" direction="column" justify="center">
         <Flex justify="start" align="center">
           {name || `(${t('empty')})`}
@@ -79,7 +78,7 @@ function ArtifactsTableRow({
       <AlignedRightColumn>
         <FileSize bytes={size} />
       </AlignedRightColumn>
-      <SimpleTable.RowCell justify="end">
+      <Table.RowCell justify="end">
         <Tooltip
           title={tct(
             'Artifacts can only be downloaded by users with organization [downloadRole] role[orHigher]. This can be changed in [settingsLink:Debug Files Access] settings.',
@@ -100,8 +99,8 @@ function ArtifactsTableRow({
             aria-label={t('Download Artifact')}
           />
         </Tooltip>
-      </SimpleTable.RowCell>
-    </SimpleTable.Row>
+      </Table.RowCell>
+    </Table.Row>
   );
 }
 
@@ -241,32 +240,30 @@ export function SourceMapsDetails({bundleId, project}: Props) {
         onSearch={handleSearch}
         query={query}
       />
-      <SimpleTable
+      <Table
         columns={isDebugIdBundle ? ARTIFACT_COLUMNS : ARTIFACT_COLUMNS_WITHOUT_TYPE}
         header={
-          <SimpleTable.HeaderRow>
-            <SimpleTable.HeaderCell>{t('Artifact')}</SimpleTable.HeaderCell>
-            {isDebugIdBundle && (
-              <SimpleTable.HeaderCell>{t('Type')}</SimpleTable.HeaderCell>
-            )}
-            <SimpleTable.HeaderCell>{t('File Size')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell />
-          </SimpleTable.HeaderRow>
+          <Table.HeaderRow>
+            <Table.HeaderCell>{t('Artifact')}</Table.HeaderCell>
+            {isDebugIdBundle && <Table.HeaderCell>{t('Type')}</Table.HeaderCell>}
+            <Table.HeaderCell>{t('File Size')}</Table.HeaderCell>
+            <Table.HeaderCell />
+          </Table.HeaderRow>
         }
       >
         {(isDebugIdBundle ? debugIdBundlesArtifactsLoading : artifactsLoading) && (
-          <SimpleTable.Loading />
+          <Table.Loading />
         )}
         {!(isDebugIdBundle ? debugIdBundlesArtifactsLoading : artifactsLoading) &&
           (isDebugIdBundle
             ? (debugIdBundlesArtifactsData?.files ?? [])
             : (artifactsData ?? [])
           ).length === 0 && (
-            <SimpleTable.Empty>
+            <Table.Empty>
               {query
                 ? t('No artifacts match your search query.')
                 : t('There are no artifacts in this upload.')}
-            </SimpleTable.Empty>
+            </Table.Empty>
           )}
         {isDebugIdBundle
           ? (debugIdBundlesArtifactsData?.files ?? []).map(data => {
@@ -330,7 +327,7 @@ export function SourceMapsDetails({bundleId, project}: Props) {
                 />
               );
             })}
-      </SimpleTable>
+      </Table>
       <Pagination
         {...getPaginationProps(
           isDebugIdBundle
@@ -357,13 +354,13 @@ const SearchBarWithMarginBottom = styled(SearchBar)`
   margin-bottom: ${p => p.theme.space['2xl']};
 `;
 
-const ArtifactColumn = styled(SimpleTable.RowCell)`
+const ArtifactColumn = styled(Table.RowCell)`
   overflow-wrap: break-word;
   word-break: break-all;
   line-height: 140%;
 `;
 
-const AlignedRightColumn = styled(SimpleTable.RowCell)`
+const AlignedRightColumn = styled(Table.RowCell)`
   display: flex;
   justify-content: flex-end;
   text-align: right;

@@ -31,8 +31,7 @@ import {SpanEvidenceSection} from 'sentry/components/events/interfaces/performan
 import {TRACE_WATERFALL_PREFERENCES_KEY} from 'sentry/components/events/interfaces/performance/utils';
 import {Request} from 'sentry/components/events/interfaces/request';
 import {Template} from 'sentry/components/events/interfaces/template';
-import {MetricsSection} from 'sentry/components/events/metrics/metricsSection';
-import {OurlogsSection} from 'sentry/components/events/ourlogs/ourlogsSection';
+import {isAndroidAnrMechanism} from 'sentry/components/events/interfaces/utils';
 import {EventPackageData} from 'sentry/components/events/packageData';
 import {EventRRWebIntegration} from 'sentry/components/events/rrwebIntegration';
 import {EventUserFeedback} from 'sentry/components/events/userFeedback';
@@ -54,9 +53,16 @@ import {LowValueSpanTroubleshootingSection} from 'sentry/views/issueDetails/conf
 import {SectionKey} from 'sentry/views/issueDetails/context';
 import {FoldSection} from 'sentry/views/issueDetails/foldSection';
 import {useCopyIssueDetails} from 'sentry/views/issueDetails/hooks/useCopyIssueDetails';
+import {
+  MetricKitHangFlamegraphBanner,
+  shouldShowMetricKitHangFlamegraphBanner,
+} from 'sentry/views/issueDetails/metricKitHangFlamegraphBanner';
 import {ProfilePreviewSection} from 'sentry/views/issueDetails/profilePreviewSection';
 import {DEFAULT_TRACE_VIEW_PREFERENCES} from 'sentry/views/performance/traceDetails/traceState/tracePreferences';
 import {TraceStateProvider} from 'sentry/views/performance/traceDetails/traceState/traceStateProvider';
+
+import {MetricsSection} from './metrics/metricsSection';
+import {OurlogsSection} from './ourlogs/ourlogsSection';
 
 // Only rendered for specific issue types or event data
 const LazyEventGpuCrashReport = lazy(() =>
@@ -150,7 +156,7 @@ export function EventDetailsContent({
   const projectSlug = project.slug;
   const hasReplay = Boolean(getReplayIdFromEvent(event));
   const mechanism = event.tags?.find(({key}) => key === 'mechanism')?.value;
-  const isANR = mechanism === 'ANR' || mechanism === 'AppExitInfo';
+  const isANR = isAndroidAnrMechanism(mechanism);
 
   useCopyIssueDetails(group, event);
 
@@ -221,7 +227,13 @@ export function EventDetailsContent({
           />
         </ErrorBoundary>
       )}
+      {shouldShowMetricKitHangFlamegraphBanner(event, organization) && (
+        <ErrorBoundary mini>
+          <MetricKitHangFlamegraphBanner projectId={project.id} />
+        </ErrorBoundary>
+      )}
       <EventStackTrace event={event} group={group} projectSlug={projectSlug} />
+      <EventFlamegraph event={event} project={project} />
       <ScreenshotDataSection event={event} projectSlug={project.slug} />
       {isANR && (
         <TraceStateProvider
@@ -332,7 +344,6 @@ export function EventDetailsContent({
         <EventFeatureFlagSection group={group} project={project} event={event} />
       </ErrorBoundary>
       <EventExtraData event={event} />
-      <EventFlamegraph event={event} project={project} />
       <EventViewHierarchy event={event} project={project} />
       {group.issueCategory === IssueCategory.PREPROD && (
         <Fragment>

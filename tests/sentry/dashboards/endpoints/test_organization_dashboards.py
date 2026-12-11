@@ -97,6 +97,91 @@ class OrganizationDashboardsTest(OrganizationDashboardWidgetTestCase):
         assert response.status_code == 200, response.content
         assert len(response.data) == 0
 
+    def _dashboard_with_query(self, title: str, **query_kwargs: object) -> Dashboard:
+        dashboard = Dashboard.objects.create(
+            title=title, created_by_id=self.user.id, organization=self.organization
+        )
+        widget = self.create_dashboard_widget(dashboard=dashboard, title=title)
+        self.create_dashboard_widget_query(widget=widget, order=0, **query_kwargs)
+        return dashboard
+
+    def _formula_titles(self, formula: str = "formula.apdex") -> set[str]:
+        with self.feature("organizations:explore-saved-formulas"):
+            response = self.do_request("get", self.url, data={"formula": formula})
+        assert response.status_code == 200, response.content
+        return {dashboard["title"] for dashboard in response.data}
+
+    def test_get_filters_by_formula_aggregate(self) -> None:
+        dashboard = self._dashboard_with_query(
+            "Formula dashboard",
+            aggregates=["formula.apdex(span.duration,300)"],
+            fields=["span.duration"],
+            columns=[],
+            conditions="",
+        )
+
+        assert self._formula_titles() == {dashboard.title}
+
+    def test_get_filters_by_formula_condition(self) -> None:
+        dashboard = self._dashboard_with_query(
+            "Formula condition dashboard",
+            aggregates=["count()"],
+            fields=["count()"],
+            columns=[],
+            conditions="formula.apdex(span.duration,300):>0.7",
+        )
+
+        assert self._formula_titles() == {dashboard.title}
+
+    def test_get_formula_filter_ignores_fields(self) -> None:
+        self._dashboard_with_query(
+            "Formula in fields",
+            aggregates=["count()"],
+            fields=["formula.apdex(span.duration,300)"],
+            columns=[],
+            conditions="",
+        )
+
+        assert self._formula_titles() == set()
+
+    def test_get_formula_filter_ignores_columns(self) -> None:
+        self._dashboard_with_query(
+            "Formula in columns",
+            aggregates=["count()"],
+            fields=["count()"],
+            columns=["formula.apdex(span.duration,300)"],
+            conditions="",
+        )
+
+        assert self._formula_titles() == set()
+
+    def test_get_formula_filter_ignores_similar_name(self) -> None:
+        self._dashboard_with_query(
+            "Similar formula name",
+            aggregates=["formula.apdex_score(span.duration,300)"],
+            fields=["span.duration"],
+            columns=[],
+            conditions="",
+        )
+
+        assert self._formula_titles() == set()
+
+    def test_get_formula_filter_ignores_similar_condition(self) -> None:
+        self._dashboard_with_query(
+            "Similar dashboard",
+            aggregates=["count()"],
+            fields=["count()"],
+            columns=[],
+            conditions="field:formula.apdex(span.duration,300)",
+        )
+
+        assert self._formula_titles() == set()
+
+    def test_get_formula_filter_rejects_invalid_prefix(self) -> None:
+        with self.feature("organizations:explore-saved-formulas"):
+            response = self.do_request("get", self.url, data={"formula": "not-a-formula"})
+        assert response.status_code == 400, response.content
+
     def test_get_sortby(self) -> None:
         Dashboard.objects.create(
             title="A", created_by_id=self.user.id, organization=self.organization
@@ -141,13 +226,22 @@ class OrganizationDashboardsTest(OrganizationDashboardWidgetTestCase):
             assert values == expected
 
     def test_get_sortby_recently_viewed(self) -> None:
-        Dashboard.objects.create(
+        dashboard_a = Dashboard.objects.create(
             title="A",
             created_by_id=self.user.id,
             organization=self.organization,
             visits=3,
-            last_visited=before_now(minutes=5),
         )
+        for dashboard, minutes_ago in (
+            (self.dashboard, 5),
+            (self.dashboard_2, 1),
+            (dashboard_a, 10),
+        ):
+            DashboardLastVisited.objects.create(
+                user_id=self.user.id,
+                dashboard=dashboard,
+                last_visited=before_now(minutes=minutes_ago),
+            )
 
         for forward_sort in [True, False]:
             sorting = "recentlyViewed" if forward_sort else "-recentlyViewed"
@@ -184,42 +278,52 @@ class OrganizationDashboardsTest(OrganizationDashboardWidgetTestCase):
         user_2 = self.create_user(username="user_2")
         self.create_member(organization=self.organization, user=user_2)
 
-        Dashboard.objects.create(
+        dashboard_3 = Dashboard.objects.create(
             title="Dashboard 3",
             created_by_id=user_1.id,
             organization=self.organization,
-            last_visited=before_now(minutes=5),
         )
         Dashboard.objects.create(
             title="Dashboard 4",
             created_by_id=user_2.id,
             organization=self.organization,
-            last_visited=before_now(minutes=0),
         )
-        Dashboard.objects.create(
+        dashboard_5 = Dashboard.objects.create(
             title="Dashboard 5",
             created_by_id=self.user.id,
             organization=self.organization,
-            last_visited=before_now(minutes=5),
         )
-        Dashboard.objects.create(
+        dashboard_6 = Dashboard.objects.create(
             title="Dashboard 6",
             created_by_id=self.user.id,
             organization=self.organization,
-            last_visited=before_now(minutes=0),
         )
+        # Only this user's own visits order the results, so the dashboards they
+        # never visited (3 and 4) sort last within their group.
+        for dashboard, minutes_ago in (
+            (dashboard_6, 0),
+            (self.dashboard_2, 1),
+            (self.dashboard, 2),
+            (dashboard_5, 5),
+            (dashboard_3, 0),
+        ):
+            DashboardLastVisited.objects.create(
+                user_id=self.user.id,
+                dashboard=dashboard,
+                last_visited=before_now(minutes=minutes_ago),
+            )
 
         response = self.client.get(self.url, data={"sort": "myDashboardsAndRecentlyViewed"})
         assert response.status_code == 200, response.content
 
-        values = [row["title"] for row in response.data if row["dateCreated"]]
+        values = [row["title"] for row in response.data]
         assert values == [
             "Dashboard 6",
             "Dashboard 2",
             "Dashboard 1",
             "Dashboard 5",
-            "Dashboard 4",
             "Dashboard 3",
+            "Dashboard 4",
         ]
 
     def test_get_sortby_mydashboards_with_owner_name(self) -> None:
@@ -337,8 +441,7 @@ class OrganizationDashboardsTest(OrganizationDashboardWidgetTestCase):
             new_dashboard_positions=[d_c.id, d_a.id, d_b.id],
         )
         self.login_as(self.user)
-        with self.feature("organizations:dashboards-starred"):
-            response = self.client.get(self.url, data={"filter": "onlyFavorites"})
+        response = self.client.get(self.url, data={"filter": "onlyFavorites"})
         assert response.status_code == 200, response.content
         assert [row["title"] for row in response.data] == ["Charlie", "Alpha", "Bravo"]
 
@@ -393,7 +496,7 @@ class OrganizationDashboardsTest(OrganizationDashboardWidgetTestCase):
         values = [row["title"] for row in response.data]
         assert values == ["Dashboard 4", "Dashboard 3", "Dashboard 5"]
 
-    def test_get_only_favorites_explicit_sort_overrides_position_with_flag(self) -> None:
+    def test_get_only_favorites_explicit_sort_overrides_position(self) -> None:
         d_a = Dashboard.objects.create(
             title="Alpha", created_by_id=self.user.id, organization=self.organization
         )
@@ -413,12 +516,11 @@ class OrganizationDashboardsTest(OrganizationDashboardWidgetTestCase):
             new_dashboard_positions=[d_c.id, d_b.id, d_a.id],
         )
         self.login_as(self.user)
-        with self.feature("organizations:dashboards-starred"):
-            response = self.client.get(
-                self.url, data={"filter": "onlyFavorites", "sort": "dateCreated"}
-            )
+        response = self.client.get(
+            self.url, data={"filter": "onlyFavorites", "sort": "dateCreated"}
+        )
         assert response.status_code == 200, response.content
-        # Explicit sort wins over per-user position order even with the flag on
+        # Explicit sort wins over per-user position order
         assert [row["title"] for row in response.data] == ["Alpha", "Bravo", "Charlie"]
 
     def test_get_exclude_favorites_with_no_sort(self) -> None:
@@ -832,7 +934,6 @@ class OrganizationDashboardsTest(OrganizationDashboardWidgetTestCase):
     @with_feature(
         [
             "organizations:service-accounts",
-            "organizations:dashboards-starred",
             "organizations:dashboards-prebuilt-insights-dashboards",
         ]
     )
@@ -904,40 +1005,19 @@ class OrganizationDashboardsTest(OrganizationDashboardWidgetTestCase):
         assert response.data[0].get("environment") == ["alpha"]
         assert response.data[0].get("filters") == {"release": ["v1"]}
 
-    def test_get_last_visited_field_without_reordering_flag(self) -> None:
-        # Clean up existing dashboards setup for this test.
-        Dashboard.objects.all().delete()
-
-        one_hour_ago = before_now(hours=1)
+    def test_get_with_null_environment_filter(self) -> None:
         Dashboard.objects.create(
-            title="Dashboard visited oldest",
+            title="Dashboard with null environment",
             organization=self.organization,
             created_by_id=self.user.id,
-            last_visited=one_hour_ago,
+            filters={"environment": None},
         )
-
-        now = before_now(minutes=0)
-        Dashboard.objects.create(
-            title="Dashboard visited most recently",
-            organization=self.organization,
-            created_by_id=self.user.id,
-            last_visited=now,
-        )
-
-        response = self.client.get(self.url, data={"sort": "recentlyViewed"})
+        response = self.client.get(self.url, data={"query": "Dashboard with null environment"})
         assert response.status_code == 200, response.content
-        assert len(response.data) == 2
+        assert len(response.data) == 1
+        assert response.data[0]["environment"] == []
 
-        titles = [row["title"] for row in response.data]
-        assert titles == [
-            "Dashboard visited most recently",
-            "Dashboard visited oldest",
-        ]
-
-        visited_at = [row.get("lastVisited") for row in response.data]
-        assert visited_at == [now, one_hour_ago]
-
-    def test_recently_viewed_sort_is_per_user_with_flag(self) -> None:
+    def test_recently_viewed_sort_is_per_user(self) -> None:
         Dashboard.objects.all().delete()
 
         now = before_now(minutes=0)
@@ -968,8 +1048,7 @@ class OrganizationDashboardsTest(OrganizationDashboardWidgetTestCase):
             last_visited=now,
         )
 
-        with self.feature("organizations:dashboards-user-last-visited"):
-            response = self.client.get(self.url, data={"sort": "recentlyViewed"})
+        response = self.client.get(self.url, data={"sort": "recentlyViewed"})
 
         assert response.status_code == 200, response.content
         titles = [row["title"] for row in response.data]
@@ -978,7 +1057,7 @@ class OrganizationDashboardsTest(OrganizationDashboardWidgetTestCase):
         visited_at = [row.get("lastVisited") for row in response.data]
         assert visited_at == [now, one_hour_ago]
 
-    def test_recently_viewed_sort_unvisited_last_with_flag(self) -> None:
+    def test_recently_viewed_sort_unvisited_last(self) -> None:
         Dashboard.objects.all().delete()
 
         now = before_now(minutes=0)
@@ -1002,8 +1081,7 @@ class OrganizationDashboardsTest(OrganizationDashboardWidgetTestCase):
             last_visited=now,
         )
 
-        with self.feature("organizations:dashboards-user-last-visited"):
-            response = self.client.get(self.url, data={"sort": "recentlyViewed"})
+        response = self.client.get(self.url, data={"sort": "recentlyViewed"})
 
         assert response.status_code == 200, response.content
         titles = [row["title"] for row in response.data]
@@ -1014,7 +1092,7 @@ class OrganizationDashboardsTest(OrganizationDashboardWidgetTestCase):
         assert response.data[1]["title"] == never_visited.title
         assert response.data[1].get("lastVisited") is None
 
-    def test_recently_viewed_sort_unvisited_stable_order_with_flag(self) -> None:
+    def test_recently_viewed_sort_unvisited_stable_order(self) -> None:
         Dashboard.objects.all().delete()
 
         first = Dashboard.objects.create(
@@ -1033,8 +1111,7 @@ class OrganizationDashboardsTest(OrganizationDashboardWidgetTestCase):
             created_by_id=self.user.id,
         )
 
-        with self.feature("organizations:dashboards-user-last-visited"):
-            response = self.client.get(self.url, data={"sort": "recentlyViewed"})
+        response = self.client.get(self.url, data={"sort": "recentlyViewed"})
 
         assert response.status_code == 200, response.content
         ids = [row["id"] for row in response.data]
@@ -2025,21 +2102,6 @@ class OrganizationDashboardsTest(OrganizationDashboardWidgetTestCase):
                     "widgetType": "error-events",
                 },
                 {
-                    "title": "Transaction Op Count",
-                    "displayType": "table",
-                    "interval": "5m",
-                    "queries": [
-                        {
-                            "name": "Transaction Op Count",
-                            "fields": ["count()", "transaction.op"],
-                            "columns": ["transaction.op"],
-                            "aggregates": ["count()"],
-                            "conditions": "",
-                        }
-                    ],
-                    "widgetType": "transaction-like",
-                },
-                {
                     "title": "Irrelevant widget type",
                     "displayType": "table",
                     "interval": "5m",
@@ -2066,15 +2128,8 @@ class OrganizationDashboardsTest(OrganizationDashboardWidgetTestCase):
             "error-events"
         )
 
-        assert widgets[1].widget_type == DashboardWidgetTypes.get_id_for_type_name(
-            "transaction-like"
-        )
-        assert widgets[1].discover_widget_split == DashboardWidgetTypes.get_id_for_type_name(
-            "transaction-like"
-        )
-
-        assert widgets[2].widget_type == DashboardWidgetTypes.get_id_for_type_name("issue")
-        assert widgets[2].discover_widget_split is None
+        assert widgets[1].widget_type == DashboardWidgetTypes.get_id_for_type_name("issue")
+        assert widgets[1].discover_widget_split is None
 
     def test_add_widget_with_selected_aggregate(self) -> None:
         data: dict[str, Any] = {
@@ -2505,6 +2560,86 @@ class OrganizationDashboardsTest(OrganizationDashboardWidgetTestCase):
             for dashboard in response.data
         )
 
+    def test_elixir_runtime_metrics_prebuilt_dashboard_sync(self) -> None:
+        with self.feature(
+            [
+                "organizations:dashboards-prebuilt-insights-dashboards",
+                "organizations:tracemetrics-enabled",
+            ]
+        ):
+            with override_options(
+                {"dashboards.prebuilt-dashboard-ids": [PrebuiltDashboardId.ELIXIR_RUNTIME_METRICS]}
+            ):
+                response = self.do_request("get", self.url)
+        assert response.status_code == 200
+
+        dashboard = Dashboard.objects.get(
+            organization=self.organization,
+            prebuilt_id=PrebuiltDashboardId.ELIXIR_RUNTIME_METRICS,
+        )
+        assert dashboard.title == "Elixir Runtime Metrics"
+
+        prebuilt_in_response = [
+            d
+            for d in response.data
+            if d.get("prebuiltId") == PrebuiltDashboardId.ELIXIR_RUNTIME_METRICS
+        ]
+        assert len(prebuilt_in_response) == 1
+
+    def test_elixir_runtime_metrics_prebuilt_dashboard_not_synced_without_metrics(self) -> None:
+        with self.feature("organizations:dashboards-prebuilt-insights-dashboards"):
+            with override_options(
+                {"dashboards.prebuilt-dashboard-ids": [PrebuiltDashboardId.ELIXIR_RUNTIME_METRICS]}
+            ):
+                response = self.do_request("get", self.url)
+        assert response.status_code == 200
+
+        assert not Dashboard.objects.filter(
+            organization=self.organization,
+            prebuilt_id=PrebuiltDashboardId.ELIXIR_RUNTIME_METRICS,
+        ).exists()
+        assert all(
+            dashboard.get("prebuiltId") != PrebuiltDashboardId.ELIXIR_RUNTIME_METRICS
+            for dashboard in response.data
+        )
+
+    def test_project_health_prebuilt_dashboard_sync(self) -> None:
+        with self.feature("organizations:dashboards-prebuilt-insights-dashboards"):
+            with override_options(
+                {"dashboards.prebuilt-dashboard-ids": [PrebuiltDashboardId.PROJECT_HEALTH]}
+            ):
+                response = self.do_request("get", self.url)
+        assert response.status_code == 200
+
+        dashboard = Dashboard.objects.get(
+            organization=self.organization,
+            prebuilt_id=PrebuiltDashboardId.PROJECT_HEALTH,
+        )
+        assert dashboard.title == "Project Health"
+
+        assert not any(
+            d.get("prebuiltId") == PrebuiltDashboardId.PROJECT_HEALTH for d in response.data
+        )
+
+    def test_projects_overview_prebuilt_dashboard_sync(self) -> None:
+        with self.feature("organizations:dashboards-prebuilt-insights-dashboards"):
+            with override_options(
+                {"dashboards.prebuilt-dashboard-ids": [PrebuiltDashboardId.PROJECTS_OVERVIEW]}
+            ):
+                response = self.do_request("get", self.url)
+        assert response.status_code == 200
+
+        dashboard = Dashboard.objects.get(
+            organization=self.organization,
+            prebuilt_id=PrebuiltDashboardId.PROJECTS_OVERVIEW,
+        )
+        assert dashboard.title == "Projects Overview"
+
+        prebuilt_in_response = [
+            d for d in response.data if d.get("prebuiltId") == PrebuiltDashboardId.PROJECTS_OVERVIEW
+        ]
+        assert len(prebuilt_in_response) == 1
+
     def test_endpoint_creates_pre_favorited_prebuilt_dashboards(self) -> None:
         assert (
             DashboardFavoriteUser.objects.filter(
@@ -2521,7 +2656,6 @@ class OrganizationDashboardsTest(OrganizationDashboardWidgetTestCase):
             [
                 "organizations:dashboards-prebuilt-insights-dashboards",
                 "organizations:dashboards-sync-all-registered-prebuilt-dashboards",
-                "organizations:dashboards-starred",
             ]
         ):
             response = self.do_request("get", self.url)
@@ -2556,7 +2690,6 @@ class OrganizationDashboardsTest(OrganizationDashboardWidgetTestCase):
             [
                 "organizations:dashboards-prebuilt-insights-dashboards",
                 "organizations:dashboards-sync-all-registered-prebuilt-dashboards",
-                "organizations:dashboards-starred",
             ]
         ):
             response = self.do_request("get", self.url)
@@ -2574,23 +2707,6 @@ class OrganizationDashboardsTest(OrganizationDashboardWidgetTestCase):
         assert first_autostar.favorited is True
         assert first_autostar.position == 2
 
-    def test_endpoint_does_not_create_favorites_without_starred_flag(self) -> None:
-        with self.feature(
-            [
-                "organizations:dashboards-prebuilt-insights-dashboards",
-                "organizations:dashboards-sync-all-registered-prebuilt-dashboards",
-            ]
-        ):
-            response = self.do_request("get", self.url)
-        assert response.status_code == 200
-
-        assert (
-            DashboardFavoriteUser.objects.filter(
-                organization=self.organization, user_id=self.user.id
-            ).count()
-            == 0
-        )
-
     def test_endpoint_does_not_re_favorite_unstarred_prebuilt_dashboards(self) -> None:
         pre_favorited_prebuilt_ids = {
             d["prebuilt_id"] for d in PREBUILT_DASHBOARDS if d.get("pre_favorited")
@@ -2600,7 +2716,6 @@ class OrganizationDashboardsTest(OrganizationDashboardWidgetTestCase):
             [
                 "organizations:dashboards-prebuilt-insights-dashboards",
                 "organizations:dashboards-sync-all-registered-prebuilt-dashboards",
-                "organizations:dashboards-starred",
             ]
         ):
             response = self.do_request("get", self.url)
@@ -2647,7 +2762,6 @@ class OrganizationDashboardsTest(OrganizationDashboardWidgetTestCase):
             [
                 "organizations:dashboards-prebuilt-insights-dashboards",
                 "organizations:dashboards-sync-all-registered-prebuilt-dashboards",
-                "organizations:dashboards-starred",
             ]
         ):
             response = self.do_request("get", self.url)
@@ -2675,7 +2789,6 @@ class OrganizationDashboardsTest(OrganizationDashboardWidgetTestCase):
             [
                 "organizations:dashboards-prebuilt-insights-dashboards",
                 "organizations:dashboards-sync-all-registered-prebuilt-dashboards",
-                "organizations:dashboards-starred",
             ]
         ):
             response = self.do_request("get", self.url, {"filter": "onlyFavorites"})
@@ -3047,6 +3160,43 @@ class OrganizationDashboardsTest(OrganizationDashboardWidgetTestCase):
         assert response.status_code == 200, response.data
         assert not Dashboard.objects.filter(organization=org, title="Project Filters").exists()
 
+    def test_post_dashboard_with_accessible_project_filter_for_teamless_member(self) -> None:
+        org = self.create_organization(owner=self.user, flags=1)  # allow_joinleave
+        team = self.create_team(organization=org)
+        project = self.create_project(organization=org, teams=[team])
+        member = self.create_user()
+        self.create_member(organization=org, user=member, role="member", teams=[])
+        self.login_as(member)
+
+        url = reverse(
+            "sentry-api-0-organization-dashboards",
+            kwargs={"organization_id_or_slug": org.slug},
+        )
+        response = self.do_request(
+            "post", url, data={"title": "Open Org Project", "projects": [project.id]}
+        )
+        assert response.status_code == 201, response.data
+        dashboard = Dashboard.objects.get(organization=org, title="Open Org Project")
+        assert list(dashboard.projects.values_list("id", flat=True)) == [project.id]
+
+    def test_post_dashboard_with_inaccessible_project_filter_for_teamless_member(self) -> None:
+        org = self.create_organization(owner=self.user, flags=0)  # no allow_joinleave
+        team = self.create_team(organization=org)
+        project = self.create_project(organization=org, teams=[team])
+        member = self.create_user()
+        self.create_member(organization=org, user=member, role="member", teams=[])
+        self.login_as(member)
+
+        url = reverse(
+            "sentry-api-0-organization-dashboards",
+            kwargs={"organization_id_or_slug": org.slug},
+        )
+        response = self.do_request(
+            "post", url, data={"title": "Closed Org Project", "projects": [project.id]}
+        )
+        assert response.status_code == 403
+        assert not Dashboard.objects.filter(organization=org, title="Closed Org Project").exists()
+
     @patch("sentry.search.events.builder.base.in_test_environment", return_value=False)
     def test_post_validation_errors_when_no_project_is_accessible(
         self, mock_in_test_environment: MagicMock
@@ -3202,6 +3352,25 @@ class OrganizationDashboardsScopeTest(OrganizationDashboardWidgetTestCase):
         assert response.status_code == 200, response.content
         self.dashboard.refresh_from_db()
         assert self.dashboard.title == "Old Title"
+
+    def test_read_only_bundle_can_read(self) -> None:
+        self._use_token(["bundle:read_only"])
+        assert self.client.get(self.url).status_code == 200
+        assert self.client.get(self.details_url).status_code == 200
+
+    def test_read_only_bundle_cannot_write(self) -> None:
+        self._use_token(["bundle:read_only"])
+        assert self.client.post(self.url, data={"title": "Created"}).status_code == 403
+        response = self.client.put(self.details_url, data={"title": "Renamed"}, format="json")
+        assert response.status_code == 403
+        assert self.client.delete(self.details_url).status_code == 403
+        self.dashboard.refresh_from_db()
+        assert self.dashboard.title == "Dashboard 1"
+
+    @override_settings(SENTRY_SCOPE_BUNDLES={"bundle:read_only": frozenset()})
+    def test_read_only_bundle_expands_per_request(self) -> None:
+        self._use_token(["bundle:read_only"])
+        assert self.client.get(self.url).status_code == 403
 
 
 @with_feature("organizations:granular-permission-scopes")

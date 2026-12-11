@@ -393,9 +393,7 @@ describe('getExpandedResults()', () => {
     result = getExpandedResults(
       view,
       {},
-      // @ts-expect-error The type on this is wrong, the actual type is ReactText which is just string|number
-      // however we seem to have tests that test for null values as well, hence the expect error
-      {'measurements.lcp': 2, 'measurements.fcp': null}
+      {id: '0', 'measurements.lcp': 2, 'measurements.fcp': null}
     );
     expect(result.query).toBe('event.type:error measurements.lcp:2');
   });
@@ -1064,6 +1062,34 @@ describe('handleAddQueryToDashboard', () => {
             widgetType: WidgetType.TRANSACTIONS,
           },
         ],
+      })
+    );
+  });
+
+  it('passes utc to the modal as a boolean when the event view stores it as a string', () => {
+    const eventView = EventView.fromSavedQuery({
+      id: '1',
+      name: 'best query',
+      version: 2,
+      fields: ['count()'],
+      projects: [],
+      start: '2026-11-01T00:00:00',
+      end: '2026-11-02T00:00:00',
+      utc: 'false',
+    });
+    handleAddQueryToDashboard({
+      eventView,
+      organization,
+      location,
+      source: DashboardWidgetSource.DISCOVERV2,
+      widgetType: WidgetType.ERRORS,
+      yAxis: ['count()'],
+    });
+    expect(mockedOpenAddToDashboardModal).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        selection: expect.objectContaining({
+          datetime: expect.objectContaining({utc: false}),
+        }),
       })
     );
   });

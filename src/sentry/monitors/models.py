@@ -4,7 +4,7 @@ import logging
 import uuid
 import zoneinfo
 from collections.abc import Iterable, Mapping, Sequence
-from datetime import datetime
+from datetime import UTC, datetime
 from functools import cache
 from typing import TYPE_CHECKING, Any, ClassVar, Self, override
 from uuid import uuid4
@@ -32,6 +32,7 @@ from sentry.db.models import (
     cell_silo_model,
     sane_repr,
 )
+from sentry.db.models.creator_reference import CreatorReferenceModel, single_creator_constraint
 from sentry.db.models.fields.hybrid_cloud_foreign_key import HybridCloudForeignKey
 from sentry.db.models.fields.slug import DEFAULT_SLUG_MAX_LENGTH, SentrySlugField
 from sentry.db.models.manager.base import BaseManager
@@ -217,7 +218,7 @@ class ScheduleType:
 
 
 @cell_silo_model
-class Monitor(Model):
+class Monitor(CreatorReferenceModel, Model):
     __relocation_scope__ = RelocationScope.Organization
 
     date_added = models.DateTimeField(default=timezone.now)
@@ -284,7 +285,8 @@ class Monitor(Model):
                     | models.Q(owner_team_id__isnull=True, owner_user_id__isnull=True)
                 ),
                 name="monitor_owner_team_or_user_check",
-            )
+            ),
+            single_creator_constraint("monitor_single_creator"),
         ]
 
     __repr__ = sane_repr("guid", "project_id", "name")
@@ -369,7 +371,8 @@ class Monitor(Model):
         """
         from sentry.monitors.utils import get_checkin_margin
 
-        next_checkin = self.get_next_expected_checkin(last_checkin)
+        # Add the margin in UTC: local wall-clock arithmetic drops the DST fold
+        next_checkin = self.get_next_expected_checkin(last_checkin).astimezone(UTC)
         return next_checkin + get_checkin_margin(self.config.get("checkin_margin"))
 
     def update_config(

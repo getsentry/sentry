@@ -18,7 +18,16 @@ from sentry.integrations.perforce.integration import PerforceIntegrationProvider
 from sentry.integrations.services.repository.impl import DatabaseBackedRepositoryService
 from sentry.integrations.source_code_management import sync_repos as sync_repos_module
 from sentry.integrations.source_code_management.repo_audit import log_repo_change
+from sentry.integrations.source_code_management.repo_sync_status import (
+    FEATURE,
+    RepoSyncFailed,
+    RepoSyncOk,
+    RepoSyncTrigger,
+    get_status,
+    record_sync_requested,
+)
 from sentry.integrations.source_code_management.sync_repos import (
+    create_repos_batch,
     sync_repos_for_org,
 )
 from sentry.locks import locks
@@ -36,6 +45,7 @@ from sentry.shared_integrations.exceptions import (
     ApiUnauthorized,
     IntegrationConfigurationError,
     IntegrationError,
+    ProxiedApiAuthorizationError,
     UnsupportedResponseType,
 )
 from sentry.silo.base import SiloMode
@@ -841,6 +851,66 @@ class SyncReposForOrgTestCase(IntegrationTestCase):
         with assume_test_silo_mode(SiloMode.CELL):
             assert Repository.objects.count() == 0
 
+    @with_feature(FEATURE)
+    @responses.activate
+    def test_requested_sync_is_done_once_its_batches_finish(self, _: MagicMock) -> None:
+        self._add_repos_response([{"id": 1, "full_name": "getsentry/sentry", "name": "sentry"}])
+        record_sync_requested(self.organization.id, self.integration.id, RepoSyncTrigger.MANUAL)
+
+        with patch.object(create_repos_batch, "apply_async") as mock_create_repos_batch:
+            sync_repos_for_org(self.oi.id, track_status=True)
+
+        assert get_status(self.organization.id, self.integration.id) == RepoSyncOk(
+            state="syncing", trigger=RepoSyncTrigger.MANUAL
+        )
+
+        create_repos_batch(**mock_create_repos_batch.call_args.kwargs["kwargs"])
+
+        assert get_status(self.organization.id, self.integration.id) == RepoSyncOk(
+            state="done", trigger=RepoSyncTrigger.MANUAL
+        )
+
+    @with_feature(FEATURE)
+    @responses.activate
+    def test_requested_sync_records_why_it_halted(self, _: MagicMock) -> None:
+        responses.add(
+            responses.GET,
+            self.base_url + "/installation/repositories?per_page=100",
+            status=403,
+            json={"message": "API rate limit exceeded"},
+        )
+        record_sync_requested(self.organization.id, self.integration.id, RepoSyncTrigger.MANUAL)
+
+        sync_repos_for_org(self.oi.id, track_status=True)
+
+        assert get_status(self.organization.id, self.integration.id) == RepoSyncFailed(
+            trigger=RepoSyncTrigger.MANUAL, reason="rate_limited"
+        )
+
+    @with_feature(FEATURE)
+    @responses.activate
+    def test_daily_sync_batch_does_not_finish_a_requested_sync(self, _: MagicMock) -> None:
+        self._add_repos_response([{"id": 1, "full_name": "getsentry/sentry", "name": "sentry"}])
+        record_sync_requested(self.organization.id, self.integration.id, RepoSyncTrigger.MANUAL)
+        with patch.object(create_repos_batch, "apply_async") as mock_create_repos_batch:
+            sync_repos_for_org(self.oi.id, track_status=True)
+
+        batch = mock_create_repos_batch.call_args.kwargs["kwargs"]
+        create_repos_batch(**{**batch, "track_status": False})
+
+        assert get_status(self.organization.id, self.integration.id) == RepoSyncOk(
+            state="syncing", trigger=RepoSyncTrigger.MANUAL
+        )
+
+    @responses.activate
+    def test_daily_sync_has_no_status(self, _: MagicMock) -> None:
+        self._add_repos_response([{"id": 1, "full_name": "getsentry/sentry", "name": "sentry"}])
+
+        with self.tasks():
+            sync_repos_for_org(self.oi.id)
+
+        assert get_status(self.organization.id, self.integration.id) is None
+
     @responses.activate
     def test_rate_limited_halts_without_retry(self, _: MagicMock) -> None:
         responses.add(
@@ -1329,6 +1399,157 @@ class SyncReposForOrgBitbucketTestCase(TestCase):
         assert len(repos) == 2
         assert repos[0].provider == "integrations:bitbucket"
 
+    @responses.activate
+    def test_failed_webhook_does_not_block_batch(self) -> None:
+        integration = self.create_provider_integration(
+            provider="bitbucket",
+            external_id="connect:1234567",
+            name="sentryuser",
+            metadata={
+                "base_url": "https://api.bitbucket.org",
+                "domain_name": "bitbucket.org/sentryuser",
+                "shared_secret": "secret123",
+                "subject": "connect:1234567",
+            },
+        )
+        integration.add_organization(self.organization, self.user)
+        oi = OrganizationIntegration.objects.get(
+            organization_id=self.organization.id, integration=integration
+        )
+
+        responses.add(
+            responses.GET,
+            "https://api.bitbucket.org/2.0/repositories/sentryuser",
+            json={
+                "values": [
+                    {"full_name": f"sentryuser/repo{i}", "uuid": f"{{uuid-00{i}}}"}
+                    for i in (1, 2, 3)
+                ]
+            },
+        )
+        responses.add(
+            responses.POST,
+            "https://api.bitbucket.org/2.0/repositories/sentryuser/repo1/hooks",
+            status=403,
+            json={"type": "error", "error": {"message": "Forbidden"}},
+        )
+        for i in (2, 3):
+            responses.add(
+                responses.POST,
+                f"https://api.bitbucket.org/2.0/repositories/sentryuser/repo{i}/hooks",
+                json={"uuid": f"{{hook-00{i}}}"},
+            )
+
+        with self.tasks():
+            sync_repos_for_org(oi.id)
+
+        with assume_test_silo_mode(SiloMode.CELL):
+            repos = {
+                r.name: r
+                for r in Repository.objects.filter(
+                    organization_id=self.organization.id, status=ObjectStatus.ACTIVE
+                )
+            }
+        assert set(repos) == {"sentryuser/repo1", "sentryuser/repo2", "sentryuser/repo3"}
+        assert "webhook_id" not in repos["sentryuser/repo1"].config
+        assert repos["sentryuser/repo2"].config["webhook_id"] == "{hook-002}"
+        assert repos["sentryuser/repo3"].config["webhook_id"] == "{hook-003}"
+
+        with assume_test_silo_mode_of(AuditLogEntry):
+            assert (
+                AuditLogEntry.objects.filter(
+                    organization_id=self.organization.id,
+                    event=audit_log.get_event_id("REPO_ADDED"),
+                ).count()
+                == 3
+            )
+
+
+@control_silo_test
+@with_feature("organizations:scm-platform-bitbucket")
+class SyncReposForOrgBitbucketScmTestCase(TestCase):
+    def setUp(self) -> None:
+        integration = self.create_provider_integration(
+            provider="bitbucket",
+            external_id="connect:1234567",
+            name="sentryuser",
+            metadata={
+                "base_url": "https://api.bitbucket.org",
+                "domain_name": "bitbucket.org/sentryuser",
+                "shared_secret": "secret123",
+                "subject": "connect:1234567",
+            },
+        )
+        integration.add_organization(self.organization, self.user)
+        self.integration = integration
+        self.oi = OrganizationIntegration.objects.get(
+            organization_id=self.organization.id, integration=integration
+        )
+
+    @responses.activate
+    def test_creates_new_repos(self) -> None:
+        responses.add(
+            responses.GET,
+            "https://api.bitbucket.org/2.0/repositories/sentryuser",
+            json={
+                "values": [
+                    {
+                        "uuid": f"{{uuid-00{i}}}",
+                        "full_name": f"sentryuser/repo{i}",
+                        "mainbranch": {"name": "main"},
+                        "is_private": True,
+                        "size": 1000,
+                        "description": "",
+                    }
+                    for i in (1, 2)
+                ]
+            },
+        )
+        for i in (1, 2):
+            responses.add(
+                responses.POST,
+                f"https://api.bitbucket.org/2.0/repositories/sentryuser/repo{i}/hooks",
+                json={
+                    "uuid": f"{{hook-00{i}}}",
+                    "url": f"http://testserver/extensions/bitbucket/organizations/{self.organization.id}/webhook/",
+                    "events": ["repo:push", "pullrequest:fulfilled"],
+                    "active": True,
+                },
+                status=201,
+            )
+
+        with self.tasks():
+            sync_repos_for_org(self.oi.id)
+
+        with assume_test_silo_mode(SiloMode.CELL):
+            repos = Repository.objects.filter(organization_id=self.organization.id).order_by("name")
+            assert [(r.name, r.external_id, r.url, r.config) for r in repos] == [
+                (
+                    f"sentryuser/repo{i}",
+                    f"{{uuid-00{i}}}",
+                    f"https://bitbucket.org/sentryuser/repo{i}",
+                    {"name": f"sentryuser/repo{i}", "webhook_id": f"{{hook-00{i}}}"},
+                )
+                for i in (1, 2)
+            ]
+
+    @with_feature(FEATURE)
+    @responses.activate
+    def test_unauthorized_halts_with_its_reason(self) -> None:
+        responses.add(
+            responses.GET,
+            "https://api.bitbucket.org/2.0/repositories/sentryuser",
+            status=401,
+            json={"type": "error", "error": {"message": "Unauthorized"}},
+        )
+        record_sync_requested(self.organization.id, self.integration.id, RepoSyncTrigger.MANUAL)
+
+        sync_repos_for_org(self.oi.id, track_status=True)
+
+        assert get_status(self.organization.id, self.integration.id) == RepoSyncFailed(
+            trigger=RepoSyncTrigger.MANUAL, reason="unauthorized"
+        )
+
 
 @control_silo_test
 class SyncReposForOrgVstsTestCase(TestCase):
@@ -1657,6 +1878,13 @@ class IsBrokenIntegrationErrorTestCase(TestCase):
         exc = ApiTimeoutError("timed out")
         assert self.installation.is_broken_integration_error(exc) == "host_timeout"
 
+    def test_proxied_authorization_error(self) -> None:
+        exc = ProxiedApiAuthorizationError(
+            "Unable to authorize the request to host: api.github.com (via integration proxy)",
+            url="https://api.github.com/repos/test/example/contents/README.md",
+        )
+        assert self.installation.is_broken_integration_error(exc) == "authorization_failed"
+
     def test_api_connection_reset(self) -> None:
         assert (
             self.installation.is_broken_integration_error(
@@ -1835,6 +2063,16 @@ class GitHubIsBrokenIntegrationErrorTestCase(IntegrationTestCase):
         )
         assert self.installation.is_broken_integration_error(exc) == "installation_not_found"
 
+    def test_proxied_token_mint_not_found_returns_installation_not_found(
+        self, _: MagicMock
+    ) -> None:
+        exc = ProxiedApiAuthorizationError(
+            "Unable to authorize the request to host: api.github.com (via integration proxy)",
+            url="https://api.github.com/repos/org/repo/contents/README.md",
+            provider_status=404,
+        )
+        assert self.installation.is_broken_integration_error(exc) == "installation_not_found"
+
     def test_other_not_found_not_terminal(self, _: MagicMock) -> None:
         exc = ApiError(
             '{"message":"Not Found"}',
@@ -1901,6 +2139,22 @@ class GHEIsBrokenIntegrationErrorTestCase(TestCase):
             url="https://35.232.149.196/api/v3/app/installations/99999/access_tokens",
         )
         assert self.installation.is_broken_integration_error(exc) == "configuration_error"
+
+    def test_proxied_token_mint_method_not_allowed_returns_configuration_error(self) -> None:
+        exc = ProxiedApiAuthorizationError(
+            "Unable to authorize the request to host: 35.232.149.196 (via integration proxy)",
+            url="https://35.232.149.196/api/v3/repos/org/repo/contents/README.md",
+            provider_status=405,
+        )
+        assert self.installation.is_broken_integration_error(exc) == "configuration_error"
+
+    def test_proxied_token_mint_unprocessable_returns_authorization_failed(self) -> None:
+        exc = ProxiedApiAuthorizationError(
+            "Unable to authorize the request to host: 35.232.149.196 (via integration proxy)",
+            url="https://35.232.149.196/api/v3/repos/org/repo/contents/README.md",
+            provider_status=422,
+        )
+        assert self.installation.is_broken_integration_error(exc) == "authorization_failed"
 
     def test_html_login_page_returns_unsupported_response(self) -> None:
         exc = ValueError('Not a valid response type: <!doctype html><html lang="en-US">')

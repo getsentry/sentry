@@ -11,12 +11,12 @@ import {
 import {selectEvent} from 'sentry-test/selectEvent';
 
 import * as analytics from 'sentry/utils/analytics';
+import type {IssueAlertNotificationProps} from 'sentry/utils/integrations/messagingIntegrationTypes';
 
 import {
   MessagingIntegrationAlertRule,
   useMessagingIntegrationAlertRule,
 } from './messagingIntegrationAlertRule';
-import type {IssueAlertNotificationProps} from './messagingIntegrationTypes';
 describe('MessagingIntegrationAlertRule', () => {
   const organization = OrganizationFixture();
   const slackIntegrations = [
@@ -63,11 +63,11 @@ describe('MessagingIntegrationAlertRule', () => {
   });
 
   const getComponent = () => <MessagingIntegrationAlertRule {...notificationProps} />;
-  const getChannelSelect = () => screen.getByRole('textbox', {name: 'channel'});
+  const getChannelSelect = () => screen.getByRole('combobox', {name: 'channel'});
 
   it('renders', () => {
     render(getComponent());
-    expect(screen.getAllByRole('textbox')).toHaveLength(3);
+    expect(screen.getAllByRole('combobox')).toHaveLength(3);
   });
 
   it('clears the channel select when channel prop becomes undefined', () => {
@@ -175,9 +175,7 @@ describe('MessagingIntegrationAlertRule', () => {
     );
 
     await selectEvent.openMenu(getChannelSelect());
-    expect(
-      await screen.findByRole('menuitemradio', {name: 'channel'})
-    ).toBeInTheDocument();
+    expect(await screen.findByRole('option', {name: 'channel'})).toBeInTheDocument();
     expect(mockSetChannel).not.toHaveBeenCalled();
   });
 

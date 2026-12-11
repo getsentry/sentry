@@ -38,14 +38,10 @@
     }
     function onError() {
         // Use keys as "data type" to save some characters"
-        enqueue({
-            e: [].slice.call(arguments),
-        });
+        enqueue({ e: [].slice.call(arguments) });
     }
     function onUnhandledRejection(p) {
-        enqueue({
-            p: p,
-        });
+        enqueue({ p: p });
     }
     function onSentryCDNScriptLoaded() {
         try {
@@ -75,6 +71,22 @@
             console.error(o_O);
         }
     }
+    /**
+     * Returns the CDN bundle URL as a `TrustedScriptURL` where Trusted Types are supported.
+     */
+    function getTrustedSdkBundleUrl() {
+        try {
+            return _window
+                .trustedTypes.createPolicy('sentry-loader', {
+                createScriptURL: function () { return _sdkBundleUrl; },
+            })
+                .createScriptURL('');
+        }
+        catch (_a) {
+            // Trusted Types are not supported, or the page's CSP does not allow this policy
+            return _sdkBundleUrl;
+        }
+    }
     var injectedCDNScriptTag = false;
     /**
      * Injects script tag into the page pointing to the CDN bundle.
@@ -92,7 +104,7 @@
         // https://www.html5rocks.com/en/tutorials/speed/script-loading/
         var firstScriptTagInDom = _document.scripts[0];
         var cdnScriptTag = _document.createElement('script');
-        cdnScriptTag.src = _sdkBundleUrl;
+        cdnScriptTag.src = getTrustedSdkBundleUrl();
         cdnScriptTag.crossOrigin = 'anonymous';
         // Once our SDK is loaded
         cdnScriptTag.addEventListener('load', onSentryCDNScriptLoaded, {
@@ -185,25 +197,40 @@
                 SDK.init();
             }
             // Now, we _know_ that the SDK is initialized, and can continue with the rest of the queue
-            // Because we installed the SDK, at this point we can assume that the global handlers have been patched
-            // which can take care of browser differences (eg. missing exception argument in onerror)
+            // SDKs that listen for `error` and `unhandledrejection` events expose functions to replay buffered events.
+            // Older SDKs patch the global handlers instead, so at this point we can assume that they have been patched.
             var sentryPatchedErrorHandler = _window.onerror;
             var sentryPatchedUnhandledRejectionHandler = _window.onunhandledrejection;
             for (var i = 0; i < queue.length; i++) {
                 var item = queue[i];
-                if (queueIsFunction(item)) {
-                    // We already called all init before, so just skip this
-                    if (item.f === 'init') {
-                        continue;
+                // We already called all init before, so just skip this
+                if (queueIsFunction(item) && item.f === 'init') {
+                    continue;
+                }
+                // One failing item must not stop the rest of the queue from being replayed
+                try {
+                    if (queueIsFunction(item)) {
+                        SDK[item.f].apply(SDK, item.a);
                     }
-                    SDK[item.f].apply(SDK, item.a);
+                    else if (queueIsError(item)) {
+                        if (SDK.triggerGlobalErrorHandlers) {
+                            SDK.triggerGlobalErrorHandlers(item.e[0]);
+                        }
+                        else if (sentryPatchedErrorHandler) {
+                            sentryPatchedErrorHandler.apply(_window, item.e);
+                        }
+                    }
+                    else if (queueIsPromiseRejection(item)) {
+                        if (SDK.triggerGlobalUnhandledRejectionHandlers) {
+                            SDK.triggerGlobalUnhandledRejectionHandlers(item.p);
+                        }
+                        else if (sentryPatchedUnhandledRejectionHandler) {
+                            sentryPatchedUnhandledRejectionHandler.apply(_window, [item.p]);
+                        }
+                    }
                 }
-                else if (queueIsError(item) && sentryPatchedErrorHandler) {
-                    sentryPatchedErrorHandler.apply(_window, item.e);
-                }
-                else if (queueIsPromiseRejection(item) &&
-                    sentryPatchedUnhandledRejectionHandler) {
-                    sentryPatchedUnhandledRejectionHandler.apply(_window, [item.p]);
+                catch (o_O) {
+                    console.error(o_O);
                 }
             }
         }
