@@ -1210,7 +1210,6 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
         assert response.data == {"detail": "A user account is required to continue a conversation."}
         mock_client_class.assert_not_called()
 
-    @with_feature("organizations:service-accounts")
     @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
     def test_post_with_service_account_token_is_user_required(
         self, mock_client_class: MagicMock

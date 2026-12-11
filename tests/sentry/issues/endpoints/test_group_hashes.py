@@ -357,7 +357,7 @@ class GroupHashesTest(APITestCase, SnubaTestCase):
         assert operation.historical_cutoff is not None
 
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
-    @with_feature(["organizations:service-accounts", "organizations:resumable-issue-unmerge"])
+    @with_feature("organizations:resumable-issue-unmerge")
     def test_unmerge_service_account(self) -> None:
         group = self.create_group(platform="javascript")
         GroupHash.objects.create(project=group.project, group=group, hash="a" * 32)

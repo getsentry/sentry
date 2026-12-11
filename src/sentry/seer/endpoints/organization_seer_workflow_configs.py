@@ -1409,8 +1409,6 @@ def check_can_grant_service_account(
     organization: Organization,
     endpoint: OrganizationEndpoint,
 ) -> None:
-    if not features.has("organizations:service-accounts", organization, actor=request.user):
-        raise NotFound
     # No service_account:write check: the automation owns the account, and requiring it
     # would stop Members from creating automations.
     if set(grant.scopes) - request.access.scopes:

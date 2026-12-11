@@ -334,7 +334,6 @@ class ProjectUpdateTestTokenAuthenticated(APITestCase):
         assert response.data["securityToken"] == ""
 
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
-    @with_feature("organizations:service-accounts")
     def test_service_account_has_access_to_linked_project(self) -> None:
         self.project.organization.flags.allow_joinleave = False
         self.project.organization.save()
@@ -365,7 +364,6 @@ class ProjectUpdateTestTokenAuthenticated(APITestCase):
         assert put_response.data["hasAccess"] is True
 
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
-    @with_feature("organizations:service-accounts")
     def test_service_account_update_skips_bookmark(self) -> None:
         service_account = self.create_service_account(
             organization=self.project.organization,

@@ -18,7 +18,6 @@ from sentry.viewer_context import (
     encode_viewer_context,
 )
 
-FEATURE_FLAG = "organizations:service-accounts"
 SECRET = "service-accounts-test-viewer-context-secret"
 
 
@@ -45,13 +44,10 @@ class OrganizationServiceAccountViewerContextTest(APITestCase):
             self.endpoint,
             args=[self.organization.slug, service_account_id or self.service_account.id],
         )
-        with self.feature(FEATURE_FLAG):
-            return self.client.post(
-                url,
-                HTTP_X_VIEWER_CONTEXT=encode_viewer_context(
-                    viewer_context or self.seer_viewer_context
-                ),
-            )
+        return self.client.post(
+            url,
+            HTTP_X_VIEWER_CONTEXT=encode_viewer_context(viewer_context or self.seer_viewer_context),
+        )
 
     def _issue(self) -> str:
         response = self._post()
@@ -67,8 +63,7 @@ class OrganizationServiceAccountViewerContextTest(APITestCase):
             "sentry-api-0-project-environments", args=[self.organization.slug, project.slug]
         )
         # Service accounts only authenticate with the flag on.
-        with self.feature(FEATURE_FLAG):
-            return self.client.get(url, HTTP_X_VIEWER_CONTEXT=viewer_context)
+        return self.client.get(url, HTTP_X_VIEWER_CONTEXT=viewer_context)
 
     def test_returns_service_account_viewer_context_and_scopes(self) -> None:
         response = self._post()
@@ -215,8 +210,7 @@ class OrganizationServiceAccountViewerContextTest(APITestCase):
         url = reverse("sentry-api-0-project-details", args=[other_org.slug, other_project.slug])
 
         viewer_context = self._issue()
-        with self.feature(FEATURE_FLAG):
-            response = self.client.get(url, HTTP_X_VIEWER_CONTEXT=viewer_context)
+        response = self.client.get(url, HTTP_X_VIEWER_CONTEXT=viewer_context)
 
         assert response.status_code == 403
 
@@ -224,16 +218,6 @@ class OrganizationServiceAccountViewerContextTest(APITestCase):
         self.login_as(self.user)
         url = reverse(self.endpoint, args=[self.organization.slug, self.service_account.id])
 
-        with self.feature(FEATURE_FLAG):
-            response = self.client.post(url)
+        response = self.client.post(url)
 
         assert response.status_code == 403
-
-    def test_flag_off_returns_404(self) -> None:
-        url = reverse(self.endpoint, args=[self.organization.slug, self.service_account.id])
-
-        response = self.client.post(
-            url, HTTP_X_VIEWER_CONTEXT=encode_viewer_context(self.seer_viewer_context)
-        )
-
-        assert response.status_code == 404

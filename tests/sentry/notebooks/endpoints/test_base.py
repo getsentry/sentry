@@ -25,7 +25,6 @@ WRITE_SCOPES = ("org:read", "seer:write")
 @with_feature(
     {
         "organizations:investigations": True,
-        "organizations:service-accounts": True,
         agent_token.FEATURE_FLAG: True,
     }
 )

@@ -197,7 +197,6 @@ class RecentSearchesListTest(APITestCase):
         self.check_results(issue_recent_searches[1:], search_type=SearchType.ISSUE, query="lde")
 
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
-    @with_feature("organizations:service-accounts")
     def test_service_account_sees_no_recent_searches(self) -> None:
         RecentSearch.objects.create(
             organization=self.organization,

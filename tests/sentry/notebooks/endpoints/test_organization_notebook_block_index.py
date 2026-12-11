@@ -198,9 +198,7 @@ class NotebookBlockIndexEndpointTest(APITestCase):
 
 
 @override_settings(SEER_API_SHARED_SECRET=SECRET)
-@with_feature(
-    {FEATURE: True, "organizations:service-accounts": True, agent_token.FEATURE_FLAG: True}
-)
+@with_feature({FEATURE: True, agent_token.FEATURE_FLAG: True})
 class NotebookProducerBlockTest(APITestCase):
     def setUp(self) -> None:
         super().setUp()

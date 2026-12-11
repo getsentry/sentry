@@ -11,7 +11,6 @@ from sentry.service_accounts.principal import ServiceAccountPrincipal
 from sentry.service_accounts.tokens import generate_token, stored_token_fields
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import APITestCase, TestCase
-from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.outbox import outbox_runner
 from sentry.testutils.silo import assume_test_silo_mode
 from sentry.viewer_context import Actor, ActorType, ViewerContext
@@ -39,21 +38,13 @@ class ResolveServiceAccountTest(TestCase):
         assert token.organization_id == self.organization.id
         assert token.scopes == ["event:read", "project:read"]
 
-    @with_feature("organizations:service-accounts")
     def test_resolves_in_cell(self) -> None:
         self.assert_resolves()
 
-    @with_feature("organizations:service-accounts")
     def test_resolves_in_control(self) -> None:
         with assume_test_silo_mode(SiloMode.CONTROL, can_be_monolith=False):
             self.assert_resolves()
 
-    def test_without_feature_returns_none(self) -> None:
-        assert resolve_service_account(self.service_account.id, self.organization.id) is None
-        with assume_test_silo_mode(SiloMode.CONTROL, can_be_monolith=False):
-            assert resolve_service_account(self.service_account.id, self.organization.id) is None
-
-    @with_feature("organizations:service-accounts")
     def test_other_org_returns_none(self) -> None:
         other_org = self.create_organization()
 
@@ -61,7 +52,6 @@ class ResolveServiceAccountTest(TestCase):
         with assume_test_silo_mode(SiloMode.CONTROL, can_be_monolith=False):
             assert resolve_service_account(self.service_account.id, other_org.id) is None
 
-    @with_feature("organizations:service-accounts")
     def test_deleted_account_returns_none(self) -> None:
         with assume_test_silo_mode(SiloMode.CONTROL), outbox_runner():
             assert self.service_account.deactivate()
@@ -70,7 +60,6 @@ class ResolveServiceAccountTest(TestCase):
         with assume_test_silo_mode(SiloMode.CONTROL, can_be_monolith=False):
             assert resolve_service_account(self.service_account.id, self.organization.id) is None
 
-    @with_feature("organizations:service-accounts")
     def test_viewer_context_resolves_the_same_account(self) -> None:
         vc = ViewerContext(
             actor=Actor(type=ActorType.SERVICE_ACCOUNT, actor_id=self.service_account.id),
@@ -81,7 +70,6 @@ class ResolveServiceAccountTest(TestCase):
             self.service_account.id, self.organization.id
         )
 
-    @with_feature("organizations:service-accounts")
     def test_viewer_context_for_a_user_returns_none(self) -> None:
         vc = ViewerContext(
             actor=Actor(type=ActorType.USER, actor_id=self.service_account.id),
@@ -91,7 +79,6 @@ class ResolveServiceAccountTest(TestCase):
         assert authenticate_service_account(vc) is None
 
 
-@with_feature("organizations:service-accounts")
 class ServiceAccountTokenRequestTest(APITestCase):
     def setUp(self) -> None:
         super().setUp()

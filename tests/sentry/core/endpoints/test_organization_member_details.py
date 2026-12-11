@@ -59,7 +59,6 @@ class OrganizationMemberTestBase(APITestCase):
 
 class GetOrganizationMemberTest(OrganizationMemberTestBase):
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
-    @with_feature("organizations:service-accounts")
     def test_service_account_cannot_read_member(self) -> None:
         member = self.create_member(
             organization=self.organization, user=self.create_user(), role="member"
@@ -1151,7 +1150,6 @@ class DeleteOrganizationMemberTest(OrganizationMemberTestBase):
     method = "delete"
 
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
-    @with_feature("organizations:service-accounts")
     def test_service_account_cannot_remove_member(self) -> None:
         member = self.create_member(
             organization=self.organization, user=self.create_user(), role="member"
