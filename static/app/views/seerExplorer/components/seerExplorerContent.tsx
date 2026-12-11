@@ -1106,6 +1106,9 @@ const SeerExplorerTranscript = memo(function SeerExplorerTranscript({
 });
 
 const BlocksContainer = styled(Stack)`
+  /* Keeps the z-indexes of the transcript and empty state, such as the suggestion cards',
+  below the composer's menus. */
+  isolation: isolate;
   flex: 1;
   overflow-y: auto;
   overflow-x: hidden;

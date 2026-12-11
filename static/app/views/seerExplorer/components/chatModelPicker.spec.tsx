@@ -61,7 +61,7 @@ describe('ChatModelPicker', () => {
     );
 
     await userEvent.click(screen.getByRole('button', {name: /Model: Sonnet 5.5/}));
-    await userEvent.click(screen.getByRole('option', {name: 'Extra high'}));
+    await userEvent.click(screen.getByRole('option', {name: 'Extra high effort'}));
 
     expect(onChange).toHaveBeenCalledWith({
       model: 'sonnet-5.5',
@@ -166,7 +166,7 @@ describe('ChatModelPicker', () => {
     );
 
     await userEvent.click(screen.getByRole('button', {name: /Model: Sonnet 5.5/}));
-    await userEvent.click(screen.getByRole('option', {name: 'Medium'}));
+    await userEvent.click(screen.getByRole('option', {name: 'Medium effort'}));
 
     expect(onChange).not.toHaveBeenCalled();
   });
@@ -206,13 +206,13 @@ describe('ChatModelPicker', () => {
 
     const efforts = within(screen.getByRole('listbox', {name: 'Effort'}));
     expect(efforts.getAllByRole('option').map(option => option.textContent)).toEqual([
-      'Low',
-      'Medium',
-      'High',
-      'Extra high',
-      'Max',
+      'Low effort',
+      'Medium effort',
+      'High effort',
+      'Extra high effort',
+      'Maximum effort',
     ]);
-    expect(efforts.getByRole('option', {name: 'Low'})).toHaveAttribute(
+    expect(efforts.getByRole('option', {name: 'Low effort'})).toHaveAttribute(
       'aria-selected',
       'true'
     );
@@ -249,8 +249,8 @@ describe('ChatModelPicker', () => {
     ]);
     const efforts = within(screen.getByRole('listbox', {name: 'Effort'}));
     expect(efforts.getAllByRole('option').map(option => option.textContent)).toEqual([
-      'Medium',
-      'High',
+      'Medium effort',
+      'High effort',
     ]);
     await userEvent.click(models.getByRole('option', {name: 'Tiny 1'}));
     expect(onChange).toHaveBeenCalledWith({model: 'tiny-1', reasoning_effort: 'low'});
