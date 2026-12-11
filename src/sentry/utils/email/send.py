@@ -15,13 +15,14 @@ from .backend import get_mail_backend
 logger = logging.getLogger("sentry.mail")
 
 SMTPAPI_HEADER = "X-SMTPAPI"
+UNKNOWN_SENDER_REGION = "unknown"
 
 
-def get_sender_region() -> str | None:
-    """Name of the region sending mail from this instance, or None if it has none."""
+def get_sender_region() -> str:
+    """Name of the region sending mail from this instance, or "unknown" if it has none."""
     if SiloMode.get_current_mode() == SiloMode.CONTROL:
         return "control"
-    return settings.SENTRY_LOCAL_CELL or None
+    return settings.SENTRY_LOCAL_CELL or UNKNOWN_SENDER_REGION
 
 
 def tag_sender_region(message: EmailMultiAlternatives, region: str) -> None:
@@ -53,9 +54,8 @@ def tag_sender_region(message: EmailMultiAlternatives, region: str) -> None:
 
 def send_messages(messages: Sequence[EmailMultiAlternatives], fail_silently: bool = False) -> int:
     region = get_sender_region()
-    if region is not None:
-        for message in messages:
-            tag_sender_region(message, region)
+    for message in messages:
+        tag_sender_region(message, region)
 
     try:
         connection = get_connection(fail_silently=fail_silently)

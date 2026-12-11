@@ -144,9 +144,9 @@ class SendMessagesSenderRegionCellTest(TestCase):
         assert _smtpapi(message)["unique_args"]["sender_region"] == "us"
 
     @patch("sentry.utils.email.send.get_connection")
-    def test_skips_without_local_cell(self, get_connection: MagicMock) -> None:
+    def test_tags_unknown_without_local_cell(self, get_connection: MagicMock) -> None:
         get_connection.return_value.send_messages.return_value = 1
         message = _message()
         with self.settings(SENTRY_LOCAL_CELL=None):
             send_messages([message])
-        assert "X-SMTPAPI" not in message.extra_headers
+        assert _smtpapi(message)["unique_args"]["sender_region"] == "unknown"
