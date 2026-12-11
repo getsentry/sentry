@@ -13,6 +13,8 @@ _TARGET = os.path.join(_HERE, "..", "loader")
 _REGISTRY_URL = "https://release-registry.services.sentry.io/sdks/sentry.javascript.browser"
 _STABLE_VERSION_RE = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+")
 _BUNDLE_RE = re.compile(r"^bundle(\.[a-z0-9]+)*\.min\.js$")
+# A base64 SHA-384 digest, so a malformed registry value never reaches an `integrity` attribute.
+_SHA384_RE = re.compile(r"[A-Za-z0-9+/]{64}")
 
 
 def _newest_version_per_major(versions: object) -> list[str]:
@@ -36,7 +38,7 @@ def _bundle_hashes(files: object) -> dict[str, str]:
                 continue
             checksums = info.get("checksums") if isinstance(info, dict) else None
             sha384 = checksums.get("sha384-base64") if isinstance(checksums, dict) else None
-            if isinstance(sha384, str):
+            if isinstance(sha384, str) and _SHA384_RE.fullmatch(sha384):
                 hashes[name] = sha384
     return hashes
 
