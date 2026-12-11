@@ -409,7 +409,7 @@
     "@react-stately/slider": "3.8.1",
     "@react-stately/tabs": "3.9.1",
     "@react-stately/tree": "3.10.1",
-    "@react-types/shared": "3.36.0",
+    "@react-types/shared": "3.37.1",
     "@sentry/icons": "workspace:*",
     "@tanstack/react-hotkeys": "0.18.0",
     "@tanstack/react-pacer": "^0.22.1",
