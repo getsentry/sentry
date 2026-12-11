@@ -188,13 +188,11 @@ declare const __LOADER__QUEUEABLE_APIS__: any;
     const integrationNames = integrations.map(integration => integration.name);
 
     // Add necessary integrations based on config
+    // Every SDK version the loader serves tracing, replay or feedback bundles for (7.120.4 and up)
+    // exposes these integration functions.
     if (config.tracesSampleRate && integrationNames.indexOf('BrowserTracing') === -1) {
       if (SDK.browserTracingIntegration) {
-        // (Post-)v8 version of the BrowserTracing integration
         integrations.push(SDK.browserTracingIntegration({enableInp: true}));
-      } else if (SDK.BrowserTracing) {
-        // Pre v8 version of the BrowserTracing integration
-        integrations.push(new SDK.BrowserTracing());
       }
     }
 
@@ -203,11 +201,7 @@ declare const __LOADER__QUEUEABLE_APIS__: any;
       integrationNames.indexOf('Replay') === -1
     ) {
       if (SDK.replayIntegration) {
-        // (Post-)v8 version of the Replay integration
         integrations.push(SDK.replayIntegration());
-      } else if (SDK.Replay) {
-        // Pre v8 version of the Replay integration
-        integrations.push(new SDK.Replay());
       }
     }
 
