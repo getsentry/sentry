@@ -4,7 +4,7 @@ import {OrganizationFixture} from 'sentry-fixture/organization';
 import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
 import {
-  clearCapturedAnalyticsEvents,
+  setAnalyticsXRayCapturing,
   getKnownAnalyticsEvents,
   recordAnalyticsXRayEvent,
   registerAnalyticsEventMap,
@@ -34,7 +34,7 @@ describe('analyticsXRay', () => {
   });
 
   afterEach(() => {
-    act(() => clearCapturedAnalyticsEvents());
+    act(() => setAnalyticsXRayCapturing(false));
     jest.restoreAllMocks();
   });
 

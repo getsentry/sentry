@@ -2,7 +2,7 @@ import {cleanup, render, screen, userEvent} from 'sentry-test/reactTestingLibrar
 
 import {AnalyticsArea} from 'sentry/components/analyticsArea';
 import {
-  clearCapturedAnalyticsEvents,
+  setAnalyticsXRayCapturing,
   recordAnalyticsXRayEvent,
   registerAnalyticsEventMap,
 } from 'sentry/utils/analytics/analyticsXRay';
@@ -44,7 +44,7 @@ describe('AnalyticsXRayOverlay', () => {
       jest.runOnlyPendingTimers();
     } finally {
       jest.useRealTimers();
-      clearCapturedAnalyticsEvents();
+      setAnalyticsXRayCapturing(false);
       jest.restoreAllMocks();
     }
   });

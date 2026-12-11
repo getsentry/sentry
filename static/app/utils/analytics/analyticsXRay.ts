@@ -52,7 +52,15 @@ export interface CapturedAnalyticsEvent {
   time: number;
 }
 
-let enabled = localStorageWrapper.getItem(STORAGE_KEY) === '1';
+// Read on first use, not at import: every analytics function imports this
+// module, so an import-time read runs in code and tests that never use it.
+let enabled: boolean | null = null;
+
+function getEnabled(): boolean {
+  enabled ??= localStorageWrapper.getItem(STORAGE_KEY) === '1';
+  return enabled;
+}
+
 // Set by the overlay gate once the user is allowed to see the overlay, so a
 // stale localStorage value never makes the sink keep events for nobody.
 let capturing = false;
@@ -72,7 +80,7 @@ function subscribe(listener: () => void) {
 }
 
 export function setAnalyticsXRayEnabled(next: boolean) {
-  if (next === enabled) {
+  if (next === getEnabled()) {
     return;
   }
   enabled = next;
@@ -84,11 +92,11 @@ export function setAnalyticsXRayEnabled(next: boolean) {
 }
 
 export function toggleAnalyticsXRay() {
-  setAnalyticsXRayEnabled(!enabled);
+  setAnalyticsXRayEnabled(!getEnabled());
 }
 
 export function useAnalyticsXRayEnabled() {
-  return useSyncExternalStore(subscribe, () => enabled);
+  return useSyncExternalStore(subscribe, getEnabled);
 }
 
 export function setAnalyticsXRayCapturing(next: boolean) {
@@ -105,11 +113,6 @@ export function isAnalyticsXRayCapturing() {
 
 export function useCapturedAnalyticsEvents() {
   return useSyncExternalStore(subscribe, () => events);
-}
-
-export function clearCapturedAnalyticsEvents() {
-  events = [];
-  emitChange();
 }
 
 const INTERACTION_EVENT_TYPES = new Set([
