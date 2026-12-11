@@ -266,6 +266,25 @@ class GithubPrReviewBodyFeedbackSource(FeedbackSourceBase):
         return Decision(ok=True, reason="not_yet_processed")
 
 
+PrCommentSource = (
+    GithubPrCommentFeedbackSource
+    | GithubPrReviewCommentFeedbackSource
+    | GithubPrReviewBodyFeedbackSource
+)
+
+
+def feedback_id(source: PrCommentSource) -> int | None:
+    """The comment id, or the review id for a review body."""
+    match source:
+        case (
+            GithubPrReviewBodyFeedbackSource(review_id=int() as id_)
+            | GithubPrCommentFeedbackSource(comment=GithubIssueComment(id=int() as id_))
+            | GithubPrReviewCommentFeedbackSource(comment=GithubIssueComment(id=int() as id_))
+        ):
+            return id_
+    return None
+
+
 __all__ = (
     "GithubIssueComment",
     "GithubPrCommentFeedbackSource",
@@ -274,4 +293,6 @@ __all__ = (
     "GithubPrReviewBodyFeedbackSource",
     "GithubPrReviewCommentFeedbackSource",
     "GithubPullRequestReviewComment",
+    "PrCommentSource",
+    "feedback_id",
 )

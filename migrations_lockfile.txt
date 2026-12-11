@@ -37,7 +37,7 @@ releases: 0004_cleanup_failed_safe_deletes
 
 replays: 0001_squashed_0007_organizationmember_replay_access
 
-seer: 0053_drop_seer_workflow_trigger_binding
+seer: 0054_add_seerrunfeedbackreaction
 
 seer_workflow_outputs: 0001_initial
 

@@ -8,6 +8,7 @@ from scm.types import (
 
 from sentry.seer.agent.client_models import RepoPRState, SeerRunState
 from sentry.seer.autofix.constants import AutofixReferrer
+from sentry.seer.autofix.pr_iteration.completion_reactions import _add_comment_reaction
 from sentry.seer.autofix.pr_iteration.feedback import Feedback
 from sentry.seer.autofix.pr_iteration.feedback_sources.base import ConsumeTriggerSource
 from sentry.seer.autofix.pr_iteration.feedback_sources.github_comment import (
@@ -16,14 +17,12 @@ from sentry.seer.autofix.pr_iteration.feedback_sources.github_comment import (
     GithubPrReviewCommentFeedbackSource,
 )
 from sentry.seer.autofix.pr_iteration.mention import handle_issue_comment_for_autofix_iteration
-from sentry.tasks.seer.pr_iteration import (
-    _add_comment_reaction,
-    trigger_pr_iteration_from_comment,
-)
+from sentry.tasks.seer.pr_iteration import trigger_pr_iteration_from_comment
 from sentry.testutils.cases import TestCase
 
 MENTION_PATH = "sentry.seer.autofix.pr_iteration.mention"
 TASK_PATH = "sentry.tasks.seer.pr_iteration"
+REACTIONS_PATH = "sentry.seer.autofix.pr_iteration.completion_reactions"
 
 
 class HandleIssueCommentForAutofixIterationTest(TestCase):
@@ -188,7 +187,7 @@ class TriggerPrIterationFromCommentTest(TestCase):
             feedback=Feedback(source=source).json(),
         )
 
-    @patch(f"{TASK_PATH}._add_comment_reaction")
+    @patch(f"{REACTIONS_PATH}._add_comment_reaction", return_value="r-new")
     @patch(f"{TASK_PATH}.find_user_for_scm_actor")
     @patch(f"{TASK_PATH}._github_commenter_has_repo_write_access", return_value=True)
     @patch(f"{TASK_PATH}.consume_queued_autofix_feedback.apply_async")
@@ -257,7 +256,7 @@ class TriggerPrIterationFromCommentTest(TestCase):
         mock_enqueue.assert_not_called()
         mock_consume.assert_not_called()
 
-    @patch(f"{TASK_PATH}._add_comment_reaction")
+    @patch(f"{REACTIONS_PATH}._add_comment_reaction", return_value="r-new")
     @patch(f"{TASK_PATH}._github_commenter_has_repo_write_access")
     @patch(f"{TASK_PATH}.consume_queued_autofix_feedback.apply_async")
     @patch(f"{TASK_PATH}.enqueue_autofix_feedback")
@@ -281,7 +280,7 @@ class TriggerPrIterationFromCommentTest(TestCase):
         mock_reaction.assert_not_called()
         self.mock_actions.create_pull_request_comment.assert_not_called()
 
-    @patch(f"{TASK_PATH}._add_comment_reaction")
+    @patch(f"{REACTIONS_PATH}._add_comment_reaction", return_value="r-new")
     @patch(f"{TASK_PATH}._github_commenter_has_repo_write_access", return_value=True)
     @patch(f"{TASK_PATH}.consume_queued_autofix_feedback.apply_async")
     @patch(f"{TASK_PATH}.enqueue_autofix_feedback")
@@ -322,7 +321,7 @@ class TriggerPrIterationFromCommentTest(TestCase):
 
 
 class AddCommentEyesReactionTest(TestCase):
-    @patch(f"{TASK_PATH}.scm_actions")
+    @patch(f"{REACTIONS_PATH}.scm_actions")
     def test_pr_comment_uses_pull_request_comment_reaction(self, mock_actions: MagicMock) -> None:
         scm = MagicMock(spec=CreatePullRequestCommentReactionProtocol)
         _add_comment_reaction(
@@ -334,7 +333,7 @@ class AddCommentEyesReactionTest(TestCase):
         )
         mock_actions.create_review_comment_reaction.assert_not_called()
 
-    @patch(f"{TASK_PATH}.scm_actions")
+    @patch(f"{REACTIONS_PATH}.scm_actions")
     def test_review_comment_uses_review_comment_reaction(self, mock_actions: MagicMock) -> None:
         scm = MagicMock(spec=CreateReviewCommentReactionProtocol)
         _add_comment_reaction(
@@ -348,7 +347,7 @@ class AddCommentEyesReactionTest(TestCase):
         mock_actions.create_review_comment_reaction.assert_called_once_with(scm, "7", "999", "eyes")
         mock_actions.create_pull_request_comment_reaction.assert_not_called()
 
-    @patch(f"{TASK_PATH}.scm_actions")
+    @patch(f"{REACTIONS_PATH}.scm_actions")
     def test_noop_when_provider_unsupported(self, mock_actions: MagicMock) -> None:
         # A provider that doesn't implement the reaction protocol is skipped.
         _add_comment_reaction(
@@ -362,7 +361,7 @@ class AddCommentEyesReactionTest(TestCase):
         mock_actions.create_pull_request_comment_reaction.assert_not_called()
         mock_actions.create_review_comment_reaction.assert_not_called()
 
-    @patch(f"{TASK_PATH}.scm_actions")
+    @patch(f"{REACTIONS_PATH}.scm_actions")
     def test_swallows_reaction_exception(self, mock_actions: MagicMock) -> None:
         mock_actions.create_pull_request_comment_reaction.side_effect = Exception("boom")
 
