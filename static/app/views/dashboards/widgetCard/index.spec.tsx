@@ -1121,8 +1121,8 @@ describe('Dashboards > WidgetCard', () => {
       ]);
     });
 
-    it('adds Dropped data to the Layers menu with the flag', async () => {
-      MockApiClient.addMockResponse({
+    it('offers only Releases in the Layers menu with the dropped data flag', async () => {
+      const droppedDataRequest = MockApiClient.addMockResponse({
         url: '/organizations/org-slug/events-dropped/',
         body: {
           droppedEvents: [OutcomeRowFixture({count: 10})],
@@ -1142,12 +1142,35 @@ describe('Dashboards > WidgetCard', () => {
         ['explore-data-fidelity-annotations', 'dashboards-data-fidelity-annotations']
       );
 
+      await waitFor(() => expect(droppedDataRequest).toHaveBeenCalled());
       await userEvent.click(await screen.findByRole('button', {name: 'Chart layers'}));
 
+      expect(screen.getAllByRole('option').map(option => option.textContent)).toEqual([
+        'Releases',
+      ]);
+    });
+
+    it('fetches annotations instead of offering the Releases layer', async () => {
+      const annotationStatsRequest = MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/timeseries-annotations/stats/',
+        body: [],
+      });
+
+      renderWithProviders(
+        <WidgetCard
+          widget={spansWidget}
+          selection={selection}
+          widgetLimitReached={false}
+          widgetLegendState={widgetLegendState}
+          widgetInterval="5m"
+        />,
+        ['timeseries-annotations']
+      );
+
+      await waitFor(() => expect(annotationStatsRequest).toHaveBeenCalled());
       expect(
-        await screen.findByRole('option', {name: 'Dropped Spans'})
-      ).toBeInTheDocument();
-      expect(screen.getByRole('option', {name: 'Releases'})).toBeInTheDocument();
+        screen.queryByRole('button', {name: 'Chart layers'})
+      ).not.toBeInTheDocument();
     });
   });
 });

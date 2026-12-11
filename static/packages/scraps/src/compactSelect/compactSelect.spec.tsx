@@ -26,9 +26,48 @@ describe('getEscapedKey', () => {
 });
 
 describe('CompactSelect', () => {
+  it('lets a link in an option tooltip take focus and handle a click', async () => {
+    const onChange = jest.fn();
+    const onLinkClick = jest.fn((event: React.MouseEvent) => event.preventDefault());
+    render(
+      <CompactSelect
+        value={undefined}
+        options={[
+          {
+            value: 'apple',
+            label: 'Apple',
+            tooltip: (
+              <a href="#apples" onClick={onLinkClick}>
+                Apple docs
+              </a>
+            ),
+          },
+        ]}
+        onChange={onChange}
+      />,
+      {wrapper: ThemeWrapper}
+    );
+
+    await userEvent.click(screen.getByRole('button'));
+    const option = screen.getByRole('option', {name: 'Apple'});
+    await waitFor(() => expect(option).toHaveFocus());
+    await userEvent.hover(screen.getByText('Apple'));
+
+    const link = await screen.findByRole('link', {name: 'Apple docs'});
+    await userEvent.click(link);
+
+    expect(link).toHaveFocus();
+    expect(onLinkClick).toHaveBeenCalledTimes(1);
+    expect(option).toBeInTheDocument();
+    expect(onChange).not.toHaveBeenCalled();
+
+    await userEvent.click(document.body);
+    expect(option).not.toBeInTheDocument();
+  });
+
   describe('types', () => {
     it('should enforce correct types for onChange for SingleSelect', () => {
-      void (
+      expect(
         <CompactSelect
           value="opt_one"
           onChange={option => {
@@ -43,11 +82,11 @@ describe('CompactSelect', () => {
             {value: 'opt_two', label: 'Option Two'},
           ]}
         />
-      );
+      ).toBeDefined();
     });
 
     it('should add undefined to onChange when clearable for SingleSelect', () => {
-      void (
+      expect(
         <CompactSelect
           value="opt_one"
           clearable
@@ -67,12 +106,12 @@ describe('CompactSelect', () => {
             {value: 'opt_two', label: 'Option Two'},
           ]}
         />
-      );
+      ).toBeDefined();
     });
 
     it('should always use arrays for MultiSelect', () => {
       const values: Array<'opt_one' | 'opt_two'> = ['opt_one'];
-      void (
+      expect(
         <CompactSelect
           value={values}
           multiple
@@ -92,9 +131,9 @@ describe('CompactSelect', () => {
             {value: 'opt_two', label: 'Option Two'},
           ]}
         />
-      );
+      ).toBeDefined();
 
-      void (
+      expect(
         <CompactSelect
           value={values}
           multiple
@@ -115,11 +154,11 @@ describe('CompactSelect', () => {
             {value: 'opt_two', label: 'Option Two'},
           ]}
         />
-      );
+      ).toBeDefined();
     });
 
     it('rejects trigger refs on native elements and regular buttons', () => {
-      void (
+      expect(
         <CompactSelect
           value="opt_one"
           onChange={() => {}}
@@ -139,11 +178,11 @@ describe('CompactSelect', () => {
           }}
           options={[{value: 'opt_one', label: 'Option One'}]}
         />
-      );
+      ).toBeDefined();
     });
 
     it('accepts trigger props on OverlayTrigger.Button and OverlayTrigger.IconButton', () => {
-      void (
+      expect(
         <CompactSelect
           value="opt_one"
           onChange={() => {}}
@@ -153,9 +192,9 @@ describe('CompactSelect', () => {
           }}
           options={[{value: 'opt_one', label: 'Option One'}]}
         />
-      );
+      ).toBeDefined();
 
-      void (
+      expect(
         <CompactSelect
           value="opt_one"
           onChange={() => {}}
@@ -170,11 +209,11 @@ describe('CompactSelect', () => {
           }}
           options={[{value: 'opt_one', label: 'Option One'}]}
         />
-      );
+      ).toBeDefined();
     });
 
     it('accepts merging trigger refs', () => {
-      void (
+      expect(
         <CompactSelect
           value="opt_one"
           onChange={() => {}}
@@ -188,11 +227,11 @@ describe('CompactSelect', () => {
           }}
           options={[{value: 'opt_one', label: 'Option One'}]}
         />
-      );
+      ).toBeDefined();
     });
 
     it('accepts merging trigger props', () => {
-      void (
+      expect(
         <CompactSelect
           value="opt_one"
           onChange={() => {}}
@@ -205,11 +244,11 @@ describe('CompactSelect', () => {
           }}
           options={[{value: 'opt_one', label: 'Option One'}]}
         />
-      );
+      ).toBeDefined();
     });
 
     it('should not allow undefined or null as children of SelectTrigger', () => {
-      void (
+      expect(
         <CompactSelect
           value=""
           onChange={() => {}}
@@ -219,8 +258,8 @@ describe('CompactSelect', () => {
           }}
           options={[]}
         />
-      );
-      void (
+      ).toBeDefined();
+      expect(
         <CompactSelect
           value=""
           onChange={() => {}}
@@ -232,7 +271,7 @@ describe('CompactSelect', () => {
           }}
           options={[]}
         />
-      );
+      ).toBeDefined();
     });
   });
 

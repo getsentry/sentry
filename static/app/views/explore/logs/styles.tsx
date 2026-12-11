@@ -4,11 +4,11 @@ import styled from '@emotion/styled';
 
 import {Button} from '@sentry/scraps/button';
 import {Flex, type FlexProps, Stack} from '@sentry/scraps/layout';
+import {Table} from '@sentry/scraps/table';
 
 import {MultiHighlight} from 'sentry/components/highlight';
 import {PageFilterBar} from 'sentry/components/pageFilters/pageFilterBar';
 import {Panel} from 'sentry/components/panels/panel';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import type {ColumnAlign} from 'sentry/components/tables/sortableHeaderCell';
 import {NumberContainer} from 'sentry/utils/discover/styles';
 import {unreachable} from 'sentry/utils/unreachable';
@@ -28,7 +28,7 @@ const StyledPanel = styled(Panel)`
   margin-bottom: 0;
 `;
 
-export const LogTableRow = styled(SimpleTable.Row)<LogTableRowProps>`
+export const LogTableRow = styled(Table.Row)<LogTableRowProps>`
   margin-right: -1rem;
   padding-right: 1rem;
 
@@ -153,7 +153,7 @@ export const LogAttributeTreeWrapper = styled('div')`
   border-bottom: 0px;
 `;
 
-export const LogTableBodyCell = styled(SimpleTable.RowCell)<{reservePinGutter?: boolean}>`
+export const LogTableBodyCell = styled(Table.RowCell)<{reservePinGutter?: boolean}>`
   /* Field renderers size their content to the cell, as in right-aligned numbers. */
   flex-direction: column;
   align-items: stretch;
@@ -164,14 +164,15 @@ export const LogTableBodyCell = styled(SimpleTable.RowCell)<{reservePinGutter?: 
   min-width: 0;
   min-height: ${LOGS_GRID_BODY_ROW_HEIGHT}px;
 
-  padding: 2px ${p => p.theme.space.xl};
+  padding: ${p => p.theme.space['2xs']} ${p => p.theme.space.xl};
 
   font-size: ${p => p.theme.font.size.md};
 
   /* Need to select the 2nd child to select the first cell
      as the first child is the interaction state layer */
   &:nth-child(2) {
-    padding: 2px 0 2px ${p => p.theme.space['2xl']};
+    padding: ${p => p.theme.space['2xs']} 0 ${p => p.theme.space['2xs']}
+      ${p => p.theme.space['2xl']};
   }
 
   &:last-child {
@@ -189,11 +190,12 @@ export const LogErrorLabelCell = styled(LogTableBodyCell)`
   white-space: nowrap;
 
   &:last-child {
-    padding: 2px 0 2px ${p => p.theme.space['2xl']};
+    padding: ${p => p.theme.space['2xs']} 0 ${p => p.theme.space['2xs']}
+      ${p => p.theme.space['2xl']};
   }
 `;
 
-export const LogTable = styled(SimpleTable, {
+export const LogTable = styled(Table, {
   shouldForwardProp: prop =>
     prop !== 'hideBorder' && prop !== 'minWidth' && prop !== 'timestampWidth',
 })<{minWidth: string; timestampWidth: number; hideBorder?: boolean}>`
@@ -211,7 +213,7 @@ export const LogTable = styled(SimpleTable, {
     `}
 `;
 
-export const LogTableBody = styled(SimpleTable.Body)<{
+export const LogTableBody = styled(Table.Body)<{
   disableBodyPadding?: boolean;
   showHeader?: boolean;
 }>`
@@ -235,7 +237,7 @@ export const LogTableBody = styled(SimpleTable.Body)<{
   min-height: 1px;
 `;
 
-export const LogDetailTableBodyCell = styled(SimpleTable.RowCell)`
+export const LogDetailTableBodyCell = styled(Table.RowCell)`
   flex-direction: column;
   align-items: stretch;
   padding: 0;
@@ -246,7 +248,7 @@ export const LogDetailTableBodyCell = styled(SimpleTable.RowCell)`
     padding: 0;
   }
 `;
-export const LogDetailTableActionsCell = styled(SimpleTable.RowCell)`
+export const LogDetailTableActionsCell = styled(Table.RowCell)`
   padding: ${p => p.theme.space.xs} ${p => p.theme.space.xl};
   min-height: 0px;
 
@@ -345,12 +347,12 @@ export const LogTimestamp = styled(LogDate)`
 export const LogsHighlight = styled(MultiHighlight)`
   font-weight: ${p => p.theme.font.weight.sans.medium};
   background-color: ${p => p.theme.colors.gray200};
-  margin-right: 2px;
-  margin-left: 2px;
+  margin-right: ${p => p.theme.space['2xs']};
+  margin-left: ${p => p.theme.space['2xs']};
 `;
 
 export const LogsFilteredHelperText = styled('span')`
-  margin-left: 4px;
+  margin-left: ${p => p.theme.space.xs};
   font-size: ${p => p.theme.font.size.sm};
   color: ${p => p.theme.tokens.content.secondary};
   background-color: ${p => p.theme.colors.gray200};
@@ -391,14 +393,12 @@ export const AlignedCellContent = styled('div')<{align?: 'left' | 'center' | 'ri
   font-size: ${p => p.theme.font.size.sm};
 `;
 
-export const FirstTableHeadCell = styled(SimpleTable.HeaderCell)`
+export const FirstTableHeadCell = styled(Table.HeaderCell)`
   padding-right: ${p => p.theme.space.md};
   padding-left: ${p => p.theme.space.xl};
 `;
 
-export const LogTableHeadCell = styled(SimpleTable.HeaderCell)<{
-  reservePinGutter?: boolean;
-}>`
+export const LogTableHeadCell = styled(Table.HeaderCell)<{reservePinGutter?: boolean}>`
   ${p =>
     p.reservePinGutter &&
     css`
@@ -593,7 +593,7 @@ export const TraceIconStyleWrapper = styled(Flex)`
   .TraceIcon svg {
     width: 12px;
     height: 12px;
-    fill: #ffffff;
+    fill: ${p => p.theme.tokens.content.onVibrant.light};
   }
 `;
 

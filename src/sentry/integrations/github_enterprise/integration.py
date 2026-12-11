@@ -28,6 +28,7 @@ from sentry.integrations.github.integration import (
     GitHubIntegrationProvider,
     build_repository_query,
     fetch_repository_info,
+    token_mint_status,
 )
 from sentry.integrations.github.issue_sync import GitHubIssueSyncSpec
 from sentry.integrations.github.issues import GitHubIssuesSpec
@@ -238,23 +239,14 @@ class GitHubEnterpriseIntegration(
         return False
 
     def is_broken_integration_error(self, exc: Exception) -> HaltReason | None:
+        mint_status = token_mint_status(exc)
         # The app was uninstalled on GitHub's side, so the installation token
         # can't be minted anymore.
-        if (
-            isinstance(exc, ApiError)
-            and exc.code == 404
-            and exc.url
-            and exc.url.endswith("/access_tokens")
-        ):
+        if mint_status == 404:
             return "installation_not_found"
         # The configured host isn't a GitHub Enterprise API (e.g. a bare nginx
         # rejecting the POST), so the token can never be minted.
-        if (
-            isinstance(exc, ApiError)
-            and exc.code == 405
-            and exc.url
-            and exc.url.endswith("/access_tokens")
-        ):
+        if mint_status == 405:
             return "configuration_error"
         if isinstance(exc, ApiForbiddenError):
             if self.is_rate_limited_error(exc):

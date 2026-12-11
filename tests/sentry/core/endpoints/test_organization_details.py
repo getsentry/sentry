@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 from unittest.mock import MagicMock, patch
 
-import orjson
+import meteorjson as orjson
 import pytest
 from django.core import mail
 from django.core.mail import EmailMessage
@@ -44,11 +44,19 @@ from sentry.models.organization import Organization, OrganizationStatus
 from sentry.models.organizationmapping import OrganizationMapping
 from sentry.models.organizationslugreservation import OrganizationSlugReservation
 from sentry.replays.models import OrganizationMemberReplayAccess
+from sentry.seer.agent.model_selection import (
+    ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION,
+    get_org_default_chat_model_selection,
+)
 from sentry.signals import project_created
 from sentry.silo.safety import unguarded_write
 from sentry.testutils.cases import APITestCase, TwoFactorAPITestCase
 from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.helpers.options import override_options
+from sentry.testutils.helpers.seer_chat_models import (
+    CHAT_MODEL_OPTIONS,
+    DEFAULT_CHAT_MODEL_SELECTION,
+)
 from sentry.testutils.outbox import outbox_runner
 from sentry.testutils.silo import assume_test_silo_mode_of, cell_silo_test, create_test_cells
 from sentry.testutils.skips import requires_snuba
@@ -403,6 +411,35 @@ class OrganizationDetailsTest(OrganizationDetailsTestBase):
             )
             assert "onboarding" not in response.data["features"]
 
+    @with_feature("organizations:token-billed-seer-enabled")
+    @override_options(CHAT_MODEL_OPTIONS)
+    def test_default_seer_chat_model_selection_is_null_until_set(self) -> None:
+        response = self.get_success_response(self.organization.slug)
+        assert response.data["defaultSeerChatModelSelection"] is None
+
+    @with_feature("organizations:token-billed-seer-enabled")
+    def test_default_seer_chat_model_selection_is_null_without_models(self) -> None:
+        self.organization.update_option(
+            ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION,
+            {"model": "opus-5.5", "reasoning_effort": "high"},
+        )
+        response = self.get_success_response(self.organization.slug)
+        assert response.data["defaultSeerChatModelSelection"] is None
+
+    def test_default_seer_chat_model_selection_hidden_without_token_billing(self) -> None:
+        response = self.get_success_response(self.organization.slug)
+        assert "defaultSeerChatModelSelection" not in response.data
+
+    @with_feature("organizations:token-billed-seer-enabled")
+    @override_options(CHAT_MODEL_OPTIONS)
+    def test_stored_chat_model_chat_no_longer_offers_is_null(self) -> None:
+        self.organization.update_option(
+            ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION,
+            {"model": "sonnet-4.6", "reasoning_effort": "medium"},
+        )
+        response = self.get_success_response(self.organization.slug)
+        assert response.data["defaultSeerChatModelSelection"] is None
+
     def test_invalid_stored_stopping_point_falls_back_to_default(self) -> None:
         self.organization.update_option("sentry:default_automated_run_stopping_point", "foo-bar")
         response = self.get_success_response(self.organization.slug)
@@ -410,6 +447,41 @@ class OrganizationDetailsTest(OrganizationDetailsTestBase):
             response.data["defaultAutomatedRunStoppingPoint"]
             == SEER_AUTOMATED_RUN_STOPPING_POINT_DEFAULT
         )
+
+    @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
+    @with_feature("organizations:service-accounts")
+    def test_service_account_has_access_only_to_linked_projects(self) -> None:
+        self.organization.flags.allow_joinleave = True
+        self.organization.save()
+        linked = self.create_project(organization=self.organization, teams=[self.team])
+        unlinked = self.create_project(organization=self.organization, teams=[self.team])
+        service_account = self.create_service_account(
+            organization=self.organization,
+            scope_list=["org:read", "project:read"],
+            project_ids=[linked.id],
+        )
+        viewer_context = encode_viewer_context(
+            ViewerContext(
+                actor=Actor(type=ActorType.SERVICE_ACCOUNT, actor_id=service_account.id),
+                organization_id=self.organization.id,
+            ),
+            key="service-account-secret",
+        )
+
+        response = self.client.get(
+            reverse(self.endpoint, args=[self.organization.slug]),
+            HTTP_X_VIEWER_CONTEXT=viewer_context,
+        )
+
+        assert response.status_code == 200, response.content
+        projects = {int(project["id"]): project for project in response.data["projects"]}
+        assert projects[linked.id]["hasAccess"] is True
+        assert projects[linked.id]["isMember"] is False
+        assert projects[linked.id]["access"] == ["org:read", "project:read"]
+        assert projects[unlinked.id]["hasAccess"] is False
+        assert projects[unlinked.id]["access"] == []
+        assert [team["hasAccess"] for team in response.data["teams"]] == [False]
+        assert response.data["teams"][0]["access"] == []
 
 
 @cell_silo_test(cells=cells)
@@ -894,6 +966,13 @@ class OrganizationUpdateTest(OrganizationDetailsTestBase):
         resp = self.get_error_response(self.organization.slug, status_code=400, **data)
         assert self.organization.get_option("sentry:store_crash_reports") is None
         assert b"storeCrashReports" in resp.content
+
+    def test_rejects_markup_in_organization_name(self) -> None:
+        response = self.get_error_response(
+            self.organization.slug, name="<b>Example</b>", status_code=400
+        )
+
+        assert response.data["name"] == ["Organization name cannot contain a URL or HTML."]
 
     def test_update_name_with_mapping_and_slug_reservation(self) -> None:
         response = self.get_success_response(self.organization.slug, name="SaNtRy")
@@ -1400,6 +1479,115 @@ class OrganizationUpdateTest(OrganizationDetailsTestBase):
                 data = {"defaultAutomatedRunStoppingPoint": invalid}
                 self.get_error_response(self.organization.slug, status_code=400, **data)
 
+    @with_feature("organizations:token-billed-seer-enabled")
+    @override_options(CHAT_MODEL_OPTIONS)
+    def test_default_seer_chat_model_selection_can_be_set(self) -> None:
+        pick = {"model": "opus-5.5", "reasoning_effort": "xhigh"}
+        response = self.get_success_response(
+            self.organization.slug, defaultSeerChatModelSelection=pick
+        )
+        assert response.data["defaultSeerChatModelSelection"] == pick
+        assert self.organization.get_option(ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION) == pick
+
+        # A second write updates the stored option rather than creating it.
+        pick = {"model": "haiku-5.5", "reasoning_effort": "low"}
+        response = self.get_success_response(
+            self.organization.slug, defaultSeerChatModelSelection=pick
+        )
+        assert response.data["defaultSeerChatModelSelection"] == pick
+        assert self.organization.get_option(ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION) == pick
+
+    @with_feature("organizations:token-billed-seer-enabled")
+    @override_options(CHAT_MODEL_OPTIONS)
+    def test_default_seer_chat_model_selection_can_be_cleared(self) -> None:
+        self.get_success_response(
+            self.organization.slug,
+            defaultSeerChatModelSelection={"model": "haiku-5.5", "reasoning_effort": "low"},
+        )
+
+        response = self.get_success_response(
+            self.organization.slug, defaultSeerChatModelSelection=None
+        )
+
+        assert response.data["defaultSeerChatModelSelection"] is None
+        assert self.organization.get_option(ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION) is None
+        assert (
+            get_org_default_chat_model_selection(self.organization) == DEFAULT_CHAT_MODEL_SELECTION
+        )
+
+    @with_feature("organizations:token-billed-seer-enabled")
+    @override_options(CHAT_MODEL_OPTIONS)
+    def test_first_default_seer_chat_model_selection_is_audited(self) -> None:
+        with assume_test_silo_mode_of(AuditLogEntry):
+            AuditLogEntry.objects.filter(organization_id=self.organization.id).delete()
+
+        with outbox_runner():
+            self.get_success_response(
+                self.organization.slug, defaultSeerChatModelSelection=DEFAULT_CHAT_MODEL_SELECTION
+            )
+
+        with assume_test_silo_mode_of(AuditLogEntry):
+            log = AuditLogEntry.objects.get(organization_id=self.organization.id)
+        assert "defaultSeerChatModelSelection" in log.data
+
+    @override_options(CHAT_MODEL_OPTIONS)
+    def test_default_seer_chat_model_selection_requires_token_billing(self) -> None:
+        response = self.get_error_response(
+            self.organization.slug,
+            status_code=400,
+            defaultSeerChatModelSelection={"model": "opus-5.5", "reasoning_effort": "max"},
+        )
+        assert "defaultSeerChatModelSelection" in response.data
+        assert self.organization.get_option(ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION) is None
+
+    @with_feature("organizations:token-billed-seer-enabled")
+    @override_options(CHAT_MODEL_OPTIONS)
+    def test_default_seer_chat_model_selection_rejects_model_chat_does_not_offer(self) -> None:
+        response = self.get_error_response(
+            self.organization.slug,
+            status_code=400,
+            defaultSeerChatModelSelection={"model": "gpt-6", "reasoning_effort": "low"},
+        )
+        assert "model" in response.data["defaultSeerChatModelSelection"]
+        assert self.organization.get_option(ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION) is None
+
+    @with_feature("organizations:token-billed-seer-enabled")
+    @override_options(
+        {
+            "seer.chat.models": [
+                {"alias": "tiny-1", "label": "Tiny 1", "efforts": ["low"], "default_effort": "low"}
+            ]
+        }
+    )
+    def test_default_seer_chat_model_selection_rejects_effort_model_lacks(self) -> None:
+        response = self.get_error_response(
+            self.organization.slug,
+            status_code=400,
+            defaultSeerChatModelSelection={"model": "tiny-1", "reasoning_effort": "max"},
+        )
+        assert "reasoning_effort" in response.data["defaultSeerChatModelSelection"]
+        assert self.organization.get_option(ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION) is None
+
+    @with_feature("organizations:token-billed-seer-enabled")
+    @override_options(CHAT_MODEL_OPTIONS)
+    def test_default_seer_chat_model_selection_rejects_missing_effort(self) -> None:
+        response = self.get_error_response(
+            self.organization.slug,
+            status_code=400,
+            defaultSeerChatModelSelection={"model": "opus-5.5"},
+        )
+        assert "reasoning_effort" in response.data["defaultSeerChatModelSelection"]
+        assert self.organization.get_option(ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION) is None
+
+    @with_feature("organizations:token-billed-seer-enabled")
+    @override_options(CHAT_MODEL_OPTIONS)
+    def test_default_seer_chat_model_selection_rejects_empty_selection(self) -> None:
+        response = self.get_error_response(
+            self.organization.slug, status_code=400, defaultSeerChatModelSelection={}
+        )
+        assert "model" in response.data["defaultSeerChatModelSelection"]
+        assert self.organization.get_option(ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION) is None
+
     def test_default_coding_agent_integration_id_can_be_cleared(self) -> None:
         self.organization.update_option("sentry:seer_default_coding_agent_integration_id", 123)
         data = {"defaultCodingAgentIntegrationId": None}
@@ -1408,6 +1596,35 @@ class OrganizationUpdateTest(OrganizationDetailsTestBase):
             self.organization.get_option("sentry:seer_default_coding_agent_integration_id") is None
         )
         assert response.data["defaultCodingAgentIntegrationId"] is None
+
+    @with_feature("organizations:investigations-first-class-slack")
+    def test_seer_investigation_slack_channel_id_can_be_set_and_cleared(self) -> None:
+        response = self.get_success_response(
+            self.organization.slug, seerInvestigationSlackChannelId="C123"
+        )
+
+        assert response.data["seerInvestigationSlackChannelId"] == "C123"
+        assert self.organization.get_option("sentry:first_class_slack_seer_channel") == "C123"
+
+        response = self.get_success_response(
+            self.organization.slug, seerInvestigationSlackChannelId=None
+        )
+
+        assert response.data["seerInvestigationSlackChannelId"] is None
+
+    def test_seer_investigation_slack_channel_id_needs_the_feature_but_can_always_be_cleared(
+        self,
+    ) -> None:
+        self.organization.update_option("sentry:first_class_slack_seer_channel", "C123")
+
+        self.get_error_response(
+            self.organization.slug, status_code=400, seerInvestigationSlackChannelId="C456"
+        )
+        response = self.get_success_response(
+            self.organization.slug, seerInvestigationSlackChannelId=None
+        )
+
+        assert response.data["seerInvestigationSlackChannelId"] is None
 
     def test_granular_replay_permissions_flag_set(self) -> None:
         with assume_test_silo_mode_of(AuditLogEntry):

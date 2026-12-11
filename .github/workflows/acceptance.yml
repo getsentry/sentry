@@ -42,7 +42,7 @@ jobs:
   files-changed:
     if: github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'merge_group'
     name: detect what files changed
-    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-26.04-arm' || 'ubuntu-24.04' }}
+    runs-on: ubuntu-26.04-arm
     timeout-minutes: 3
     permissions:
       contents: read
@@ -155,8 +155,7 @@ jobs:
       !(needs.select-tests.outputs.selected == 'true' && needs.select-tests.outputs.shard-count == '0')
     needs: [files-changed, select-tests]
     name: acceptance
-    # Arm runners on pull requests only; master stays on amd64 for now.
-    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-26.04-arm' || 'ubuntu-26.04' }}
+    runs-on: ubuntu-26.04-arm
     timeout-minutes: 30
     permissions:
       contents: read
@@ -177,8 +176,7 @@ jobs:
       PYTHONHASHSEED: '0'
       XDIST_PER_WORKER_SNUBA: '1'
       XDIST_WORKERS: '3'
-      # Arm pull requests and x64 master test against the same Chrome build.
-      # 156.0.8078.47 is what the x64 image shipped when this was pinned.
+      # The Arm runner image ships no Chrome, so acceptance pins one build.
       CHROME_FOR_TESTING_VERSION: '156.0.8078.47'
       CHROME_FOR_TESTING_DIR: /home/runner/.cache/chrome-for-testing
       DEVSERVICES_MODE: acceptance-ci
@@ -421,7 +419,7 @@ jobs:
     if: always()
     name: Acceptance
     needs: [acceptance, files-changed]
-    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-26.04-arm' || 'ubuntu-24.04' }}
+    runs-on: ubuntu-26.04-arm
     timeout-minutes: 3
     steps:
       - name: Check for failures

@@ -32,7 +32,7 @@ permissions: {}
 jobs:
   lint:
     name: pre-commit lint
-    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-26.04-arm' || 'ubuntu-24.04' }}
+    runs-on: ubuntu-26.04-arm
     # Large PRs / lint config changes fall back to linting every file, which takes a few minutes.
     timeout-minutes: 15
     permissions:
@@ -159,6 +159,7 @@ jobs:
               github,
               context,
               core,
+              tool: 'flake8',
               findingsPath: process.env.NEW_API_FINDINGS_PATH,
               checkFailed: process.env.CHECK_OUTCOME === 'failure',
             });

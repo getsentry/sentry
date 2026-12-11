@@ -158,7 +158,7 @@ describe('Discover > ResultsChart', () => {
     await waitFor(() => expect(dailyRequest).toHaveBeenCalled());
   });
 
-  describe('dropped data layer', () => {
+  describe('dropped data', () => {
     const droppedDataOrganization = OrganizationFixture({
       features: [...features, 'explore-data-fidelity-annotations'],
     });
@@ -246,9 +246,12 @@ describe('Discover > ResultsChart', () => {
     });
 
     it('keeps the drawn chart under the loading mask when the time range changes', async () => {
-      mockDroppedData();
+      const initialDroppedDataMock = mockDroppedData();
       const {rerender} = renderChart(DiscoverDatasets.ERRORS);
-      expect(await screen.findByLabelText('Chart layers')).toBeInTheDocument();
+      await waitFor(() => expect(initialDroppedDataMock).toHaveBeenCalled());
+      await waitFor(() =>
+        expect(screen.queryByTestId('events-request-loading')).not.toBeInTheDocument()
+      );
 
       const droppedData = deferred();
       mockDroppedData({asyncDelay: droppedData.promise, statsPeriod: '7d'});
@@ -283,17 +286,42 @@ describe('Discover > ResultsChart', () => {
       expect(screen.queryByTestId('events-request-loading')).not.toBeInTheDocument();
     });
 
-    it('shows the Layers control when errors were dropped', async () => {
+    it('requests dropped errors without a Layers control', async () => {
       const droppedDataMock = mockDroppedData();
 
       renderChart(DiscoverDatasets.ERRORS);
 
-      expect(await screen.findByLabelText('Chart layers')).toBeInTheDocument();
-      expect(droppedDataMock).toHaveBeenCalledWith(
-        '/organizations/org-slug/events-dropped/',
-        expect.objectContaining({
-          query: expect.objectContaining({dataset: 'errors', interval: '1h'}),
-        })
+      await waitFor(() =>
+        expect(droppedDataMock).toHaveBeenCalledWith(
+          '/organizations/org-slug/events-dropped/',
+          expect.objectContaining({
+            query: expect.objectContaining({dataset: 'errors', interval: '1h'}),
+          })
+        )
+      );
+      expect(screen.queryByLabelText('Chart layers')).not.toBeInTheDocument();
+    });
+
+    it('requests errors-scoped annotations', async () => {
+      mockDroppedData();
+      const statsMock = MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/timeseries-annotations/stats/',
+        body: [],
+      });
+
+      render(chartElement(DiscoverDatasets.ERRORS), {
+        organization: OrganizationFixture({
+          features: [...droppedDataOrganization.features, 'timeseries-annotations'],
+        }),
+      });
+
+      await waitFor(() =>
+        expect(statsMock).toHaveBeenCalledWith(
+          '/organizations/org-slug/timeseries-annotations/stats/',
+          expect.objectContaining({
+            query: expect.objectContaining({scope: ['errors', 'global']}),
+          })
+        )
       );
     });
 
@@ -304,18 +332,6 @@ describe('Discover > ResultsChart', () => {
 
       expect(await screen.findByText(/Display/)).toBeInTheDocument();
       expect(droppedDataMock).not.toHaveBeenCalled();
-      expect(screen.queryByLabelText('Chart layers')).not.toBeInTheDocument();
-    });
-
-    it('keeps the Layers control after hiding the dropped data layer', async () => {
-      mockDroppedData();
-
-      renderChart(DiscoverDatasets.ERRORS);
-
-      await userEvent.click(await screen.findByLabelText('Chart layers'));
-      await userEvent.click(screen.getByRole('option', {name: 'Dropped Errors'}));
-
-      expect(screen.getByLabelText('Chart layers')).toBeInTheDocument();
     });
   });
 });

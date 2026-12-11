@@ -1,4 +1,5 @@
 import {MemoryRouter} from 'react-router';
+import {PlatformIcon} from 'platformicons';
 
 import {DateTimeProvider} from '@sentry/scraps/dateTime';
 import type {EntityHeaderProps} from '@sentry/scraps/entityHeader';
@@ -42,6 +43,20 @@ const props: EntityHeaderProps = {
     ],
   },
 };
+
+// Only sizes on the container scale type-check, so a header can only be capped
+// to a width a body column can share.
+const maxWidths = {
+  token: '2xl',
+  // @ts-expect-error The cap is a single size, not a responsive object.
+  responsive: {zero: '2xl', xl: '3xl'},
+  // @ts-expect-error Leave the prop out to keep the content full width.
+  none: 'none',
+  // @ts-expect-error Free CSS values are not on the container scale.
+  cssValue: '960px',
+  // @ts-expect-error A 0px cap is meaningless.
+  zero: 'zero',
+} satisfies Record<string, EntityHeaderProps['maxWidth']>;
 
 const toolNames = [
   'search_flights',
@@ -96,6 +111,20 @@ describe('EntityHeader', () => {
     viewport: 900,
     tags: {layout: 'side-by-side', area: 'core'},
   });
+
+  // The content is capped to 896px and centered, while the band's background
+  // and border still span the page.
+  it.snapshot('max width', () => <EntityHeader {...props} maxWidth={maxWidths.token} />, {
+    viewport: 1280,
+    tags: {layout: 'max-width', area: 'core'},
+  });
+
+  // Below the cap nothing changes: this should match `stacked`.
+  it.snapshot(
+    'max width stacked',
+    () => <EntityHeader {...props} maxWidth={maxWidths.token} />,
+    {viewport: 480, tags: {layout: 'stacked', area: 'core'}}
+  );
 
   it.snapshot('loading', () => <EntityHeader {...props} isLoading />, {
     viewport: 900,
@@ -213,6 +242,39 @@ describe('EntityHeader', () => {
     viewport: 480,
     tags: {area: 'core'},
   });
+
+  // The list's label comes before the first entry's graphic, so every graphic
+  // sits beside its own value.
+  it.snapshot.each([240, 480])(
+    'metadata list with entry graphics at %s',
+    () => (
+      <EntityHeader
+        title={{type: 'text', label: 'Issue type', value: 'ValueError'}}
+        metadata={{
+          label: 'Issue properties',
+          items: [
+            {
+              label: 'Browsers',
+              type: 'list',
+              mode: 'full',
+              items: [
+                {platform: 'chrome', name: 'Chrome'},
+                {platform: 'firefox', name: 'Firefox'},
+                {platform: 'safari', name: 'Safari'},
+              ].map(({platform, name}) => ({
+                key: platform,
+                type: 'text',
+                value: name,
+                leadingGraphic: <PlatformIcon platform={platform} size="16px" />,
+              })),
+            },
+            {label: 'Started at', type: 'text', value: '2h ago'},
+          ],
+        }}
+      />
+    ),
+    viewport => ({viewport, tags: {area: 'core'}})
+  );
 
   // A value wider than the header truncates, so the pipe after it follows the
   // text that shows rather than landing on top of it.

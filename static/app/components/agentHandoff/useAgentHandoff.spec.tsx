@@ -162,13 +162,13 @@ describe('useAgentHandoff', () => {
     );
     await act(async () => {
       await expect(result.current.copyPrompt()).rejects.toThrow(
-        'Unable to create your agent prompt. Try again.'
+        'Unable to create your agent prompt.'
       );
     });
     expect(write).toHaveBeenCalledTimes(1);
     const item = write.mock.calls[0]![0][0] as {data: Record<string, Promise<Blob>>};
     await expect(item.data['text/plain']).rejects.toThrow(
-      'Unable to create your agent prompt. Try again.'
+      'Unable to create your agent prompt.'
     );
   });
 

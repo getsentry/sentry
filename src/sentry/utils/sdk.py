@@ -37,6 +37,7 @@ from sentry_sdk.utils import logger as sdk_error_logger
 
 from sentry import options
 from sentry.conf.types.sdk_config import SdkConfig
+from sentry.db.postgres.savepoint_overflow import setup_overflow_client
 from sentry.options.rollout import in_random_rollout
 from sentry.utils import json, warnings
 from sentry.utils.attributes import get_attribute_value
@@ -299,7 +300,11 @@ def _get_sdk_options() -> tuple[SdkConfig, Dsns]:
     sdk_options["trace_lifecycle"] = "stream"
     sdk_options.setdefault("_experiments", {}).update(
         transport_http2=options.get("sdk_http2_experiment.enabled"),
-        metrics_target_per_second=True,
+        metrics_default_target_per_second=5.0,
+        metrics_target_per_second={
+            "viewer_context.observation": 0.4,
+            "sentry.billing.service.method.called": 2.0,
+        },
     )
 
     # Remove legacy keys to avoid cross-deploy problems.
@@ -344,6 +349,9 @@ def configure_sdk() -> None:
     """
     Setup and initialize the Sentry SDK.
     """
+    # Building any client resets the process-wide profiler and SDK name, so the main client must be built last.
+    setup_overflow_client()
+
     sdk_options, dsns = _get_sdk_options()
     if settings.SPOTLIGHT:
         sdk_options["spotlight"] = (

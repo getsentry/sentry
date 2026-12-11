@@ -20,6 +20,7 @@ import {useIsSentryEmployee} from 'sentry/utils/useIsSentryEmployee';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {TopBar} from 'sentry/views/navigation/topBar';
+import {ApproveButton} from 'sentry/views/preprod/components/approveButton';
 import {BuildEntityHeader} from 'sentry/views/preprod/components/buildEntityHeader';
 import {getDistributionErrorTooltip} from 'sentry/views/preprod/components/installDetailsContent';
 import {openInstallModal} from 'sentry/views/preprod/components/installModal';
@@ -50,10 +51,12 @@ export function BuildDetailsHeaderContent(props: BuildDetailsHeaderContentProps)
   const {
     isDeletingArtifact,
     isRerunningStatusChecks,
+    isApprovingSize,
     handleDeleteArtifact,
     handleRerunAction,
     handleDownloadAction,
     handleRerunStatusChecksAction,
+    approveSize,
   } = useBuildDetailsActions({projectId: projectSlug, artifactId});
 
   const {
@@ -105,6 +108,10 @@ export function BuildDetailsHeaderContent(props: BuildDetailsHeaderContentProps)
   const areActionsEnabled = isSizeInfoCompleted(buildDetailsData.size_info);
   const canRerunStatusChecks =
     areActionsEnabled || isSizeInfoRetryable(buildDetailsData.size_info);
+  const sizeInfo = buildDetailsData.size_info;
+  const sizeApprovalStatus =
+    sizeInfo && 'approval_status' in sizeInfo ? sizeInfo.approval_status : null;
+  const needsSizeApproval = sizeApprovalStatus === 'requires_approval';
 
   const handleCompareClick = () => {
     if (!areActionsEnabled) {
@@ -242,12 +249,25 @@ export function BuildDetailsHeaderContent(props: BuildDetailsHeaderContentProps)
               name="breadcrumbs"
               title={{
                 ...pageTitle,
-                trailingActions: {
-                  type: 'menu',
-                  triggerLabel: t('Build Actions'),
-                  triggerIcon: <IconEllipsis />,
-                  items: menuItems,
-                },
+                trailingActions: [
+                  {
+                    type: 'menu',
+                    triggerLabel: t('Build Actions'),
+                    triggerIcon: <IconEllipsis />,
+                    items: menuItems,
+                  },
+                  needsSizeApproval
+                    ? {
+                        type: 'button',
+                        element: (
+                          <ApproveButton
+                            onApprove={() => approveSize()}
+                            disabled={isApprovingSize}
+                          />
+                        ),
+                      }
+                    : null,
+                ],
               }}
               items={breadcrumbItems}
             />

@@ -32,15 +32,7 @@ import type {Overrides} from 'sentry/types/overrides';
 import {POPULARITY_WEIGHT} from 'sentry/views/settings/organizationIntegrations/constants';
 
 import {capitalize} from './string/capitalize';
-import * as qs from './url/qs';
-import {trackAnalytics} from './analytics';
 import {isActiveSuperuser} from './isActiveSuperuser';
-
-/**
- * TODO: remove alias once all usages are updated
- * @deprecated Use trackAnalytics instead
- */
-export const trackIntegrationAnalytics = trackAnalytics;
 
 /**
  * In sentry.io the features list supports rendering plan details. If the hook
@@ -173,15 +165,6 @@ export const convertIntegrationTypeToSnakeCase = (
       return 'document';
     default:
       return type;
-  }
-};
-
-export const safeGetQsParam = (param: string) => {
-  try {
-    const query = qs.parse(window.location.search) || {};
-    return query[param];
-  } catch {
-    return;
   }
 };
 

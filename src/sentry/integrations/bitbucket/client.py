@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import datetime
 import logging
 from collections.abc import Mapping, MutableMapping, Sequence
@@ -7,6 +8,9 @@ from typing import Any, cast
 from urllib.parse import parse_qs, urlsplit
 
 from requests import PreparedRequest
+from scm import actions as scm_actions
+from scm.errors import SCMCodedError
+from scm.types import FileExistsProtocol, GetFileContentProtocol
 
 from sentry.integrations.bitbucket.utils import get_bitbucket_key
 from sentry.integrations.client import ApiClient
@@ -15,10 +19,15 @@ from sentry.integrations.services.integration.model import RpcIntegration
 from sentry.integrations.source_code_management.repository import RepositoryClient
 from sentry.integrations.types import IntegrationProviderSlug
 from sentry.integrations.utils.atlassian_connect import get_query_hash
+from sentry.models.organization import Organization
 from sentry.models.repository import Repository
-from sentry.shared_integrations.exceptions import ApiPaginationTruncated
+from sentry.scm.errors import to_api_error
+from sentry.scm.factory import new as make_scm
+from sentry.scm.factory import uses_scm_platform
+from sentry.shared_integrations.exceptions import ApiError, ApiPaginationTruncated
 from sentry.shared_integrations.response import MappingApiResponse
 from sentry.utils import jwt
+from sentry.utils.hashlib import md5_text
 from sentry.utils.patch_set import FileChange, patch_to_file_changes
 
 logger = logging.getLogger(__name__)
@@ -73,6 +82,11 @@ class BitbucketApiClient(ApiClient, RepositoryClient):
             verify_ssl=True,
             logging_context=None,
         )
+
+    def request(self, *args: Any, **kwargs: Any) -> Any:
+        """The Bitbucket client doesn't use scm-platform's credentials_set, so drop it."""
+        kwargs.pop("credentials_set", None)
+        return super().request(*args, **kwargs)
 
     def finalize_request(self, prepared_request: PreparedRequest) -> PreparedRequest:
         assert prepared_request.url is not None
@@ -256,6 +270,8 @@ class BitbucketApiClient(ApiClient, RepositoryClient):
         return self.zip_commit_data(repo, commits)
 
     def check_file(self, repo: Repository, path: str, version: str | None) -> object | None:
+        if self._uses_scm_platform(repo):
+            return self._check_file_with_scm(repo, path, version)
         return self.head_cached(
             path=BitbucketAPIPath.source.format(
                 repo=repo.name,
@@ -267,6 +283,8 @@ class BitbucketApiClient(ApiClient, RepositoryClient):
     def get_file(
         self, repo: Repository, path: str, ref: str | None, codeowners: bool = False
     ) -> str:
+        if self._uses_scm_platform(repo):
+            return self._get_file_with_scm(repo, path, ref)
         response = self.get_cached(
             path=BitbucketAPIPath.source.format(
                 repo=repo.name,
@@ -277,3 +295,45 @@ class BitbucketApiClient(ApiClient, RepositoryClient):
             raw_response=True,
         )
         return response.text
+
+    def _uses_scm_platform(self, repo: Repository) -> bool:
+        organization = Organization.objects.get_from_cache(id=repo.organization_id)
+        return uses_scm_platform(organization, self.integration_name)
+
+    def _scm_cache_key(self, repo: Repository, path: str, ref: str, kind: str) -> str:
+        # Every Bitbucket integration shares the cache prefix, so key by repository.
+        return f"{self.get_cache_prefix()}{kind}:{repo.id}:{md5_text(ref, path).hexdigest()}"
+
+    def _check_file_with_scm(self, repo: Repository, path: str, version: str | None) -> bool | None:
+        """True if the file exists, else None. Only hits are cached, as with head_cached."""
+        if version is None:
+            return None
+        cache_key = self._scm_cache_key(repo, path, version, "scm-file-exists")
+        if self.check_cache(cache_key):
+            return True
+        try:
+            scm = make_scm(repo.organization_id, repo.id, referrer="check-file")
+            assert isinstance(scm, FileExistsProtocol)
+            exists = scm_actions.file_exists(scm, path, version)
+        except SCMCodedError as e:
+            raise to_api_error(e) from e
+        if not exists:
+            return None
+        self.set_cache(cache_key, True, self.cache_time)
+        return True
+
+    def _get_file_with_scm(self, repo: Repository, path: str, ref: str | None) -> str:
+        if ref is None:
+            raise ApiError("A file can't be read without a ref.", code=404)
+        cache_key = self._scm_cache_key(repo, path, ref, "scm-file-content")
+        if (cached := self.check_cache(cache_key)) is not None:
+            return cached
+        try:
+            scm = make_scm(repo.organization_id, repo.id, referrer="get-file")
+            assert isinstance(scm, GetFileContentProtocol)
+            content = scm_actions.get_file_content(scm, path, ref)["data"]["content"]
+        except SCMCodedError as e:
+            raise to_api_error(e) from e
+        text = base64.b64decode(content).decode("utf-8", errors="replace")
+        self.set_cache(cache_key, text, self.cache_time)
+        return text

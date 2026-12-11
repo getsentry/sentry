@@ -41,7 +41,7 @@ describe('Event flamegraph', () => {
 
   it('renders the downloaded attachment with independent tree selection', async () => {
     render(<EventFlamegraph event={event} project={project} />, {organization});
-    expect(await screen.findByRole('region', {name: 'Flamegraph'})).toBeInTheDocument();
+    expect(await screen.findByRole('region', {name: 'Flame Graph'})).toBeInTheDocument();
     expect(await screen.findByText('10 samples')).toBeInTheDocument();
     expect(screen.getByRole('img', {name: 'Flamegraph for Tree 1'})).toBeInTheDocument();
     await userEvent.click(screen.getByRole('combobox', {name: 'Call tree'}));

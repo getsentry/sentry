@@ -18,6 +18,8 @@ from sentry.models.authidentity import AuthIdentity
 from sentry.models.authprovider import AuthProvider
 from sentry.models.options.organization_option import OrganizationOption
 from sentry.models.organizationmember import INVITE_DAYS_VALID, InviteStatus, OrganizationMember
+from sentry.replays.models import OrganizationMemberReplayAccess
+from sentry.replays.permissions import REPLAY_SCOPES
 from sentry.silo.base import SiloMode
 from sentry.silo.safety import unguarded_write
 from sentry.testutils.cases import TestCase
@@ -408,6 +410,36 @@ class OrganizationMemberTest(TestCase, HybridCloudTestMixin):
         assert "alerts:write" not in member.get_scopes()
         assert "alerts:write" in admin.get_scopes()
 
+    def test_scopes_with_attachments_role(self) -> None:
+        members = {
+            role: self.create_member(
+                organization=self.organization, role=role, email=f"{role}@example.com"
+            )
+            for role in ("member", "admin", "manager", "owner")
+        }
+
+        for member in members.values():
+            assert "attachment:read" in member.get_scopes()
+
+        # Admins hold project:write, so this also covers the NON_MEMBER_SCOPES shortcut.
+        self.organization.update_option("sentry:attachments_role", "manager")
+
+        readers = {
+            role for role, member in members.items() if "attachment:read" in member.get_scopes()
+        }
+        assert readers == {"manager", "owner"}
+
+    def test_can_role_read_attachments(self) -> None:
+        assert self.organization.can_role_read_attachments("member")
+        assert self.organization.can_role_read_attachments(None)
+
+        self.organization.update_option("sentry:attachments_role", "admin")
+
+        assert not self.organization.can_role_read_attachments("member")
+        assert self.organization.can_role_read_attachments("admin")
+        assert self.organization.can_role_read_attachments("owner")
+        assert not self.organization.can_role_read_attachments(None)
+
     def test_scopes_without_granular_permission_scopes(self) -> None:
         for role in roles.get_all():
             member = self.create_member(
@@ -445,6 +477,42 @@ class OrganizationMemberTest(TestCase, HybridCloudTestMixin):
         scopes = member.get_scopes()
         assert "dashboard:read" in scopes
         assert "alerts:write" not in scopes
+
+    def test_replay_scopes_without_granular_replay_permissions(self) -> None:
+        member = self.create_member(
+            organization=self.organization, role="admin", email="test@example.com"
+        )
+
+        assert REPLAY_SCOPES <= member.get_scopes()
+
+    def test_replay_scopes_with_granular_replay_permissions_and_empty_allowlist(self) -> None:
+        self.organization.update_option("sentry:granular-replay-permissions", True)
+        for role in ("member", "admin", "manager", "owner"):
+            member = self.create_member(
+                organization=self.organization, role=role, email=f"{role}@example.com"
+            )
+
+            scopes = member.get_scopes()
+            assert "replay:read" not in scopes
+            assert "replay:write" not in scopes
+            assert "event:read" in scopes
+
+    def test_replay_scopes_with_granular_replay_permissions_and_allowlist(self) -> None:
+        self.organization.update_option("sentry:granular-replay-permissions", True)
+        allowed = self.create_member(
+            organization=self.organization, role="admin", email="allowed@example.com"
+        )
+        denied = self.create_member(
+            organization=self.organization, role="admin", email="denied@example.com"
+        )
+        OrganizationMemberReplayAccess.objects.create(organizationmember=allowed)
+
+        assert REPLAY_SCOPES <= allowed.get_scopes()
+        assert not REPLAY_SCOPES & denied.get_scopes()
+
+        self.organization.update_option("sentry:granular-replay-permissions", False)
+
+        assert REPLAY_SCOPES <= denied.get_scopes()
 
     def test_get_contactable_members_for_org(self) -> None:
         organization = self.create_organization()
@@ -564,6 +632,18 @@ class OrganizationMemberTest(TestCase, HybridCloudTestMixin):
         )
         with unguarded_write(using=router.db_for_write(OrganizationMember)):
             member.update(role="manager")
+        assert member.get_allowed_org_roles_to_invite() == [
+            roles.get("member"),
+            roles.get("admin"),
+            roles.get("manager"),
+        ]
+
+    def test_get_allowed_org_roles_to_invite_without_replay_access(self) -> None:
+        self.organization.update_option("sentry:granular-replay-permissions", True)
+        member = self.create_member(
+            user=self.create_user(), organization=self.organization, role="manager"
+        )
+
         assert member.get_allowed_org_roles_to_invite() == [
             roles.get("member"),
             roles.get("admin"),
