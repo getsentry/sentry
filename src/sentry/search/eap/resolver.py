@@ -3,7 +3,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from re import Match
-from typing import Any, Literal, cast
+from typing import Any, Literal
 
 from parsimonious.exceptions import ParseError
 from sentry_protos.snuba.v1.attribute_conditional_aggregation_pb2 import (
@@ -605,7 +605,13 @@ class SearchResolver:
                 raise InvalidSearchQuery(f"Cannot use operator: {term.operator} with wildcards")
 
             if is_list:
-                raw_value = cast(list[str], term.value.raw_value)
+                split = term.value.split_wildcards()
+                assert split is not None
+                exact_values, like_values = split
+                if resolved_column.proto_definition.type == constants.ARRAY:
+                    # Arrays support LIKE membership, but not IN/NOT IN filters.
+                    like_values = exact_values + like_values
+                    exact_values = []
                 filters = [
                     TraceItemFilter(
                         comparison_filter=ComparisonFilter(
@@ -616,13 +622,22 @@ class SearchResolver:
                                 (
                                     "=" if operator == ComparisonFilter.OP_LIKE else "!="
                                 ),  # tell this function the single operator since its being ORed
-                                event_search.translate_wildcard_as_clickhouse_pattern(str(value)),
+                                event_search.translate_wildcard_as_clickhouse_pattern(value),
                             ),
                             ignore_case=self._ignores_case(resolved_column),
                         )
                     )
-                    for value in raw_value
+                    for value in like_values
                 ]
+                if exact_values:
+                    # Group exact matches in a single IN to keep the query compact;
+                    # only wildcard values need individual LIKE conditions.
+                    exact_filter, _ = self._resolve_term(
+                        event_search.SearchFilter(
+                            term.key, term.operator, event_search.SearchValue(exact_values)
+                        )
+                    )
+                    filters.insert(0, exact_filter)
                 return (
                     (
                         TraceItemFilter(or_filter=OrFilter(filters=filters))
