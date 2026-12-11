@@ -238,9 +238,11 @@ _workload_credentials_cache: dict[tuple[str, str], tuple[float, dict[str, str]]]
 def _workload_credentials(region: str, principal_arn: str) -> dict[str, str]:
     key = (region, principal_arn)
     cached = _workload_credentials_cache.get(key)
-    if cached and cached[0] - time.time() > AWS_WORKLOAD_CREDENTIALS_REFRESH_MARGIN_SECONDS:
-        metrics.incr("aws.workload_credentials", tags={"outcome": "hit"})
-        return cached[1]
+    if cached:
+        cached_expires_at, cached_credentials = cached
+        if cached_expires_at - time.time() > AWS_WORKLOAD_CREDENTIALS_REFRESH_MARGIN_SECONDS:
+            metrics.incr("aws.workload_credentials", tags={"outcome": "hit"})
+            return cached_credentials
     metrics.incr("aws.workload_credentials", tags={"outcome": "miss"})
     expires_at, credentials = _fetch_workload_credentials(region, principal_arn)
     _workload_credentials_cache[key] = (expires_at, credentials)
