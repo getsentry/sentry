@@ -103,7 +103,7 @@ UNSET_DEFAULT_ORG = MessagingIntegrationCommand(
 )
 SEER_CHAT_MODEL = MessagingIntegrationCommand(
     MessagingInteractionType.SEER_CHAT_MODEL,
-    "set model",
+    "model",
 )
 
 R = TypeVar("R")  # response

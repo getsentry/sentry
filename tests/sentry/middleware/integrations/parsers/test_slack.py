@@ -399,7 +399,7 @@ class SlackRequestParserTest(TestCase):
                 organization_id=other_organization.id, halt_reason=None
             ),
         ):
-            organization_ids = self._parse_command_organizations("set model opus-5.5")
+            organization_ids = self._parse_command_organizations("model opus-5.5")
 
         assert organization_ids == {other_organization.id}
 
@@ -411,7 +411,7 @@ class SlackRequestParserTest(TestCase):
             "sentry.integrations.slack.requests.command.SlackCommandRequest.resolve_seer_organization",
             side_effect=RuntimeError("cell unavailable"),
         ):
-            organization_ids = self._parse_command_organizations("set model")
+            organization_ids = self._parse_command_organizations("model")
 
         assert organization_ids == {self.organization.id, other_organization.id}
 

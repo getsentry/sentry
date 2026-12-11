@@ -41,7 +41,7 @@ class SlackCommandsSeerChatModelTest(SlackCommandsTest):
     def test_saves_model_and_effort(self, mock_record: MagicMock, _: MagicMock) -> None:
         self.link_user()
 
-        data = self.send_slack_message("set model opus-5.5 high")
+        data = self.send_slack_message("model opus-5.5 high")
 
         assert SEER_MODEL_SAVED_MESSAGE.format(
             slug=self.organization.slug, current="*Opus 5.5* at high effort"
@@ -56,7 +56,7 @@ class SlackCommandsSeerChatModelTest(SlackCommandsTest):
     def test_saves_models_default_effort(self, mock_record: MagicMock, _: MagicMock) -> None:
         self.link_user()
 
-        self.send_slack_message("set model Haiku-5.5")
+        self.send_slack_message("model Haiku-5.5")
 
         assert get_last_chat_model_selection(self.organization.id, self.user.id) == {
             "model": "haiku-5.5",
@@ -74,7 +74,7 @@ class SlackCommandsSeerChatModelTest(SlackCommandsTest):
             self.organization.id, self.user.id, {"model": "haiku-5.5", "reasoning_effort": "low"}
         )
 
-        data = self.send_slack_message("set model default")
+        data = self.send_slack_message("model default")
 
         assert SEER_MODEL_CLEARED_MESSAGE.format(
             slug=self.organization.slug, current="*Opus 5.5* at high effort"
@@ -89,7 +89,7 @@ class SlackCommandsSeerChatModelTest(SlackCommandsTest):
             self.organization.id, self.user.id, {"model": "haiku-5.5", "reasoning_effort": "low"}
         )
 
-        text = get_response_text(self.send_slack_message("set model"))
+        text = get_response_text(self.send_slack_message("model"))
 
         assert "run on *Haiku 5.5* at low effort, your choice." in text
         assert "• `opus-5.5` Opus 5.5: low, medium (default), high, xhigh, max" in text
@@ -100,7 +100,7 @@ class SlackCommandsSeerChatModelTest(SlackCommandsTest):
     def test_lists_org_default_without_pick(self, mock_record: MagicMock, _: MagicMock) -> None:
         self.link_user()
 
-        text = get_response_text(self.send_slack_message("set model"))
+        text = get_response_text(self.send_slack_message("model"))
 
         assert "run on *Sonnet 5.5* at medium effort, the org default." in text
 
@@ -112,7 +112,7 @@ class SlackCommandsSeerChatModelTest(SlackCommandsTest):
         )
 
         with override_options(OPUS_6_REPLACES_OPUS_5_5):
-            text = get_response_text(self.send_slack_message("set model"))
+            text = get_response_text(self.send_slack_message("model"))
 
         assert "run on *Opus 6* at high effort, your choice." in text
 
@@ -120,7 +120,7 @@ class SlackCommandsSeerChatModelTest(SlackCommandsTest):
     def test_halts_on_unknown_model(self, mock_record: MagicMock, _: MagicMock) -> None:
         self.link_user()
 
-        data = self.send_slack_message("set model gpt-9")
+        data = self.send_slack_message("model gpt-9")
 
         assert SEER_MODEL_INVALID_MESSAGE in get_response_text(data)
         assert get_last_chat_model_selection(self.organization.id, self.user.id) is None
@@ -131,7 +131,7 @@ class SlackCommandsSeerChatModelTest(SlackCommandsTest):
         self.link_user()
 
         with override_options(OPUS_6_REPLACES_OPUS_5_5):
-            data = self.send_slack_message("set model opus-6 low")
+            data = self.send_slack_message("model opus-6 low")
 
         assert SEER_MODEL_INVALID_MESSAGE in get_response_text(data)
         assert get_last_chat_model_selection(self.organization.id, self.user.id) is None
@@ -141,7 +141,7 @@ class SlackCommandsSeerChatModelTest(SlackCommandsTest):
     def test_halts_on_extra_arguments(self, mock_record: MagicMock, _: MagicMock) -> None:
         self.link_user()
 
-        data = self.send_slack_message("set model opus-5.5 high please")
+        data = self.send_slack_message("model opus-5.5 high please")
 
         assert SEER_MODEL_INVALID_MESSAGE in (get_response_text(data))
         assert_slo_metric(mock_record, EventLifecycleOutcome.HALTED)
@@ -150,7 +150,7 @@ class SlackCommandsSeerChatModelTest(SlackCommandsTest):
     def test_halts_without_rollout_flag(self, mock_record: MagicMock, _: MagicMock) -> None:
         self.link_user()
 
-        data = self.send_slack_message("set model opus-5.5")
+        data = self.send_slack_message("model opus-5.5")
 
         assert SEER_MODEL_UNAVAILABLE_MESSAGE in (get_response_text(data))
         assert get_last_chat_model_selection(self.organization.id, self.user.id) is None
@@ -161,14 +161,14 @@ class SlackCommandsSeerChatModelTest(SlackCommandsTest):
         self.link_user()
 
         with override_options({"seer.chat.models": [], "seer.chat.default-selection": None}):
-            data = self.send_slack_message("set model")
+            data = self.send_slack_message("model")
 
         assert SEER_MODEL_UNAVAILABLE_MESSAGE in (get_response_text(data))
         assert_slo_metric(mock_record, EventLifecycleOutcome.HALTED)
 
     @with_feature(PICK_MODEL_FEATURES)
     def test_halts_when_identity_not_linked(self, mock_record: MagicMock, _: MagicMock) -> None:
-        data = self.send_slack_message("set model opus-5.5")
+        data = self.send_slack_message("model opus-5.5")
 
         assert LINK_USER_FIRST_MESSAGE in get_response_text(data)
         assert_slo_metric(mock_record, EventLifecycleOutcome.HALTED)
@@ -180,7 +180,7 @@ class SlackCommandsSeerChatModelTest(SlackCommandsTest):
         self.link_user()
         mock_has_access.return_value = False
 
-        data = self.send_slack_message("set model opus-5.5")
+        data = self.send_slack_message("model opus-5.5")
 
         assert SEER_MODEL_NO_ORG_MESSAGE in get_response_text(data)
         assert_slo_metric(mock_record, EventLifecycleOutcome.HALTED)
@@ -197,7 +197,7 @@ class SlackCommandsSeerChatModelTest(SlackCommandsTest):
                 data={PREFERRED_ORGANIZATION_ID_KEY: other.id}
             )
 
-        data = self.send_slack_message("set model opus-5.5")
+        data = self.send_slack_message("model opus-5.5")
 
         assert "`other-org`" in get_response_text(data)
         assert get_last_chat_model_selection(other.id, self.user.id) == {
