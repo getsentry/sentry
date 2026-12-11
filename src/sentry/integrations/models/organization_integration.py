@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from datetime import datetime
 from typing import Any, ClassVar, Self
 
-from django.db import models
+from django.db import models, router, transaction
 from django.utils import timezone
 
 from sentry.backup.dependencies import NormalizedModelName, get_model_name
@@ -12,6 +13,7 @@ from sentry.backup.scopes import RelocationScope
 from sentry.constants import ObjectStatus
 from sentry.db.models import BoundedPositiveIntegerField, FlexibleForeignKey, control_silo_model
 from sentry.db.models.fields.hybrid_cloud_foreign_key import HybridCloudForeignKey
+from sentry.hybridcloud.models.outbox import outbox_context
 from sentry.hybridcloud.outbox.base import ControlOutboxProducingManager, ReplicatedControlModel
 from sentry.hybridcloud.outbox.category import OutboxCategory
 
@@ -42,6 +44,52 @@ class OrganizationIntegration(ReplicatedControlModel):
         app_label = "sentry"
         db_table = "sentry_organizationintegration"
         unique_together = (("organization_id", "integration"),)
+
+    @classmethod
+    def update_if_config_matches(
+        cls,
+        *,
+        org_integration_id: int,
+        expected_config: dict[str, Any],
+        config: dict[str, Any] | None = None,
+        status: int | None = None,
+        grace_period_end: datetime | None = None,
+        set_grace_period_end_null: bool | None = None,
+    ) -> Self | None:
+        """Apply the supplied fields only if the stored config equals the caller's full snapshot.
+
+        This lets a caller record a verification result without overwriting settings changed
+        since verification. Return the matching row, or None if it is missing or stale.
+        A supplied config replaces the whole config. None leaves a field untouched; to clear
+        the grace period, pass set_grace_period_end_null=True.
+        """
+        updates: dict[str, Any] = {}
+        if config is not None:
+            updates["config"] = config
+        if status is not None:
+            updates["status"] = status
+        if grace_period_end is not None or set_grace_period_end_null:
+            updates["grace_period_end"] = None if set_grace_period_end_null else grace_period_end
+
+        using = router.db_for_write(cls)
+        matching = cls.objects.using(using).filter(pk=org_integration_id, config=expected_config)
+
+        # If nothing to update then we can return the model as is.
+        if not updates:
+            return matching.get_or_none()
+
+        with outbox_context(transaction.atomic(using=using), flush=False):
+            # CAS query. A sucessfully updated row returns the id. If nothing updated then
+            # this is a no-op and we exit.
+            if not matching.update(**updates):
+                return None
+
+            # QuerySet.update() bypasses the model's outbox hooks. Save the outboxes here so
+            # a failure rolls back the update.
+            oi = cls.objects.using(using).get(pk=org_integration_id)
+            for outbox in oi.outboxes_for_update():
+                outbox.save()
+            return oi
 
     def handle_async_replication(self, cell_name: str, shard_identifier: int) -> None:
         pass

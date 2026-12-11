@@ -115,7 +115,7 @@ function SubscriptionSummary({customer, onAction}: SubscriptionSummaryProps) {
           )}
         </DetailLabel>
         {customer.billingPeriodStart && (
-          <DetailLabel title="Contract Period">
+          <DetailLabel title="Billing Period">
             {`${moment(customer.billingPeriodStart).format('ll')} › `}
             {(customer.billingInterval === 'annual' &&
               customer.type === BillingType.INVOICED && (

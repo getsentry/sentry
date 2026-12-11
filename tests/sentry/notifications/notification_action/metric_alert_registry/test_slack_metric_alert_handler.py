@@ -327,9 +327,7 @@ class TestSlackMetricAlertHandlerSendAlert(MetricAlertHandlerBase):
             action_id=1,
         )
 
-        with patch(
-            "sentry.tasks.seer.investigation.dispatch_investigation_orchestration_create.delay"
-        ):
+        with patch("sentry.tasks.seer.investigation.dispatch_metric_workflow.delay"):
             error = MetricAlertDefinition().start_investigation(config, inputs, execution)
 
         assert error is None
