@@ -19,7 +19,8 @@ import {Placeholder} from 'sentry/components/placeholder';
 import {t} from 'sentry/locale';
 import type {Series} from 'sentry/types/echarts';
 import type {GroupOpenPeriod} from 'sentry/types/group';
-import type {MetricDetector} from 'sentry/types/workflowEngine/detectors';
+import type {EventsStatsData} from 'sentry/types/organization';
+import type {MetricDetector, SnubaQuery} from 'sentry/types/workflowEngine/detectors';
 import {axisLabelFormatterUsingAggregateOutputType} from 'sentry/utils/discover/charts';
 import {decodeScalar} from 'sentry/utils/queryString';
 import {RequestError} from 'sentry/utils/requestError/requestError';
@@ -151,6 +152,7 @@ type UseMetricDetectorChartResult =
   | {
       chartProps: AreaChartProps;
       error: null;
+      eventStats: EventsStatsData | undefined;
       isAnomalyThresholdCutOff: boolean;
       isLoading: false;
     }
@@ -158,21 +160,42 @@ type UseMetricDetectorChartResult =
   | {chartProps: null; error: Error; isAnomalyThresholdCutOff: false; isLoading: false};
 
 export function useMetricDetectorChart({
+  detector,
+  ...options
+}: UseMetricDetectorChartProps) {
+  return useMetricQueryChart({
+    ...options,
+    detector,
+    projectId: detector.projectId,
+    snubaQuery: detector.dataSources[0].queryObj.snubaQuery,
+  });
+}
+
+export function useMetricQueryChart({
+  projectId,
+  snubaQuery,
   statsPeriod,
   start,
   end,
   detector,
   enabled = true,
+  disableZoom,
   openPeriods,
   highlightedOpenPeriodId,
   onOpenPeriodClick,
   onZoom,
   height = CHART_HEIGHT,
-}: UseMetricDetectorChartProps): UseMetricDetectorChartResult {
-  const detectionType = detector.config.detectionType;
+}: Omit<UseMetricDetectorChartProps, 'detector'> & {
+  projectId: string;
+  snubaQuery: Omit<SnubaQuery, 'id'>;
+  detector?: MetricDetector;
+  disableZoom?: boolean;
+}): UseMetricDetectorChartResult {
+  const detectionType = detector?.config.detectionType ?? 'static';
   const comparisonDelta =
-    detectionType === 'percent' ? detector.config.comparisonDelta : undefined;
-  const snubaQuery = detector.dataSources[0].queryObj.snubaQuery;
+    detector?.config.detectionType === 'percent'
+      ? detector.config.comparisonDelta
+      : undefined;
   const dataset = getDetectorDataset(snubaQuery.dataset, snubaQuery.eventTypes);
   const datasetConfig = getDatasetConfig(dataset);
   const aggregate = datasetConfig.fromApiAggregate(snubaQuery.aggregate);
@@ -186,6 +209,7 @@ export function useMetricDetectorChart({
   const {
     series,
     comparisonSeries,
+    eventStats,
     isLoading,
     error,
     unit,
@@ -200,7 +224,7 @@ export function useMetricDetectorChart({
     interval: snubaQuery.timeWindow,
     query,
     environment: snubaQuery.environment,
-    projectId: detector.projectId,
+    projectId,
     eventTypes: snubaQuery.eventTypes,
     comparisonDelta,
     statsPeriod,
@@ -218,13 +242,13 @@ export function useMetricDetectorChart({
   const {maxValue: thresholdMaxValue, additionalSeries: thresholdAdditionalSeries} =
     useMetricDetectorThresholdSeries({
       aggregate,
-      conditions: detector.conditionGroup?.conditions,
+      conditions: detector?.conditionGroup?.conditions,
       detectionType,
       comparisonSeries,
     });
 
   const {anomalyThresholdSeries} = useMetricDetectorAnomalyThresholds({
-    detectorId: detector.id,
+    detectorId: detector?.id ?? '',
     detectionType,
     startTimestamp: metricTimestamps.start,
     endTimestamp: metricTimestamps.end,
@@ -276,7 +300,7 @@ export function useMetricDetectorChart({
     onClick: handleIncidentMarkerClick,
   });
 
-  const chartZoomProps = useChartZoom({usePageDate: true, onZoom});
+  const chartZoomProps = useChartZoom({usePageDate: true, onZoom, disabled: disableZoom});
 
   const {maxValue, minValue} = useDetectorChartAxisBounds({
     series,
@@ -483,7 +507,13 @@ export function useMetricDetectorChart({
   ]);
 
   if (chartProps) {
-    return {chartProps, error: null, isAnomalyThresholdCutOff, isLoading: false};
+    return {
+      chartProps,
+      eventStats,
+      error: null,
+      isAnomalyThresholdCutOff,
+      isLoading: false,
+    };
   }
 
   if (error) {

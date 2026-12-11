@@ -24,7 +24,7 @@ REPO = "acme/rocket"
 REPO_EXTERNAL_ID = "r_01example"
 USER_ID = "user_01example"
 FEATURES = {
-    "organizations:code-review-beta",
+    "organizations:seat-based-seer-enabled",
     "organizations:seer-cursor-origin-support",
 }
 

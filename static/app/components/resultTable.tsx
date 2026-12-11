@@ -11,7 +11,7 @@ export function ResultTableRowHeader(props: React.ComponentProps<'td'>) {
 export const ResultTable = styled('table')`
   margin: 0;
   width: 100%;
-  line-height: 1;
+  line-height: ${p => p.theme.font.lineHeight.compressed};
 
   thead,
   tbody tr:not(:last-child) {

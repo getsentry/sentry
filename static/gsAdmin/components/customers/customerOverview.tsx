@@ -1,6 +1,5 @@
 import {Fragment} from 'react';
 import {useQuery} from '@tanstack/react-query';
-import upperFirst from 'lodash/upperFirst';
 import moment from 'moment-timezone';
 
 import {Tag} from '@sentry/scraps/badge';
@@ -9,9 +8,9 @@ import {DescriptionList} from '@sentry/scraps/descriptionList';
 import {InfoText} from '@sentry/scraps/info';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
+import {Table} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {ConfigStore} from 'sentry/stores/configStore';
 import {DataCategory} from 'sentry/types/core';
 import type {Organization} from 'sentry/types/organization';
@@ -19,6 +18,7 @@ import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getLocalities} from 'sentry/utils/cells';
 import {defined} from 'sentry/utils/defined';
 import {toTitleCase} from 'sentry/utils/string/toTitleCase';
+import {upperFirst} from 'sentry/utils/string/upperFirst';
 
 import {openAdminConfirmModal} from 'admin/components/adminConfirmationModal';
 import {ChangeContractEndDateAction} from 'admin/components/changeContractEndDateAction';
@@ -861,9 +861,6 @@ export function CustomerOverview({customer, onAction, organization}: Props) {
           <DetailLabel title="Payment Source">
             {customer.paymentSource ? `··· ${customer.paymentSource.last4}` : 'n/a'}{' '}
           </DetailLabel>
-          <DetailLabel title="Dynamic Sampling Mode">
-            {organization.samplingMode ?? 'n/a'}
-          </DetailLabel>
           <DynamicSampling organization={organization} />
         </DescriptionList>
 
@@ -1020,7 +1017,7 @@ export function CustomerOverview({customer, onAction, organization}: Props) {
         )}
         <Fragment>
           <DetailsHeading>Retention Settings</DetailsHeading>
-          <SimpleTable
+          <Table
             aria-label="Retention Settings"
             columns={[
               {key: 'category', width: '1fr'},
@@ -1028,41 +1025,41 @@ export function CustomerOverview({customer, onAction, organization}: Props) {
               {key: 'downsampled', width: '1fr'},
             ]}
             header={
-              <SimpleTable.HeaderRow>
-                <SimpleTable.HeaderCell>Category</SimpleTable.HeaderCell>
-                <SimpleTable.HeaderCell>Standard</SimpleTable.HeaderCell>
-                <SimpleTable.HeaderCell>
+              <Table.HeaderRow>
+                <Table.HeaderCell>Category</Table.HeaderCell>
+                <Table.HeaderCell>Standard</Table.HeaderCell>
+                <Table.HeaderCell>
                   <InfoText
                     variant="inherit"
                     title="Null means use the Downsample default"
                   >
                     Downsampled
                   </InfoText>
-                </SimpleTable.HeaderCell>
-              </SimpleTable.HeaderRow>
+                </Table.HeaderCell>
+              </Table.HeaderRow>
             }
           >
             {sortCategories(customer.categories || {})
               .filter(bmh => RETENTION_SETTINGS_CATEGORIES.has(bmh.category))
               .map(bmh => (
-                <SimpleTable.Row key={bmh.category}>
-                  <SimpleTable.RowCell>
+                <Table.Row key={bmh.category}>
+                  <Table.RowCell>
                     {getPlanCategoryName({
                       plan: customer.planDetails,
                       category: bmh.category,
                     })}
-                  </SimpleTable.RowCell>
-                  <SimpleTable.RowCell>
+                  </Table.RowCell>
+                  <Table.RowCell>
                     {bmh.retention?.standard === null ? 'null' : bmh.retention?.standard}
-                  </SimpleTable.RowCell>
-                  <SimpleTable.RowCell>
+                  </Table.RowCell>
+                  <Table.RowCell>
                     {bmh.retention?.downsampled === null
                       ? 'null'
                       : bmh.retention?.downsampled}
-                  </SimpleTable.RowCell>
-                </SimpleTable.Row>
+                  </Table.RowCell>
+                </Table.Row>
               ))}
-          </SimpleTable>
+          </Table>
         </Fragment>
         <SeerPlanSummary customer={customer} />
       </Container>

@@ -7,10 +7,12 @@ import {Text} from '@sentry/scraps/text';
 
 import {t} from 'sentry/locale';
 
+export const ROW_LABEL_WIDTH = '24px';
+
 function rowLabelBadgeCss(theme: Theme, muted?: boolean) {
   return css`
     flex-shrink: 0;
-    width: 24px;
+    width: ${ROW_LABEL_WIDTH};
     height: 36px;
     border-radius: ${theme.radius.md};
     background-color: ${

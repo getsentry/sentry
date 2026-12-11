@@ -1,19 +1,25 @@
-from datetime import datetime
-
-from sentry.anomaly_detection.contracts import AnomalyKey, ChangeType, Episode, Urgency
+from sentry.anomaly_detection.contracts import (
+    AnomalyKey,
+    ChangeType,
+    Episode,
+    Metric,
+    Minute,
+    Signal,
+    Urgency,
+)
 from sentry.anomaly_detection.evaluation.organization import AnomalyDecision, AnomalyEvidence
 
 
 class NoFootprints:
     """A footprint source for evaluations that need no trace evidence."""
 
-    def footprint(self, episode: Episode, observation_end: datetime, /) -> None:
+    def footprint(self, episode: Episode, observation_end: Minute, /) -> None:
         return None
 
 
 def anomaly_decision(
     project_id: int,
-    timestamp: datetime,
+    timestamp: Minute,
     *,
     group_key: str = "group",
     urgency: Urgency = Urgency.MEDIUM,
@@ -30,9 +36,11 @@ def anomaly_decision(
         title=title,
         evidence=evidence
         or {
-            "signal": "errors",
+            "signal": Signal.ERRORS,
             "change_type": ChangeType.SPIKE,
             "started_at": timestamp.isoformat(),
+            "metric": Metric.COUNT,
+            "series": {"dataset": "errors", "aggregate": "count()", "query": ""},
         },
         env="production",
     )

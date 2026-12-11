@@ -179,7 +179,7 @@ const Table = styled('table')`
 `;
 
 const TableHeaderRow = styled('tr')`
-  background: ${p => p.theme.tokens.background.secondary};
+  background: ${p => p.theme.tokens.background.primary};
   border-bottom: 1px solid ${p => p.theme.tokens.border.primary};
   text-transform: uppercase;
   padding: ${p => p.theme.space.xl};

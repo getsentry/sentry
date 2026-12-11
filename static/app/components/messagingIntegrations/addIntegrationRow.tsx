@@ -65,7 +65,7 @@ export function AddIntegrationRow({onClick}: Props) {
 
 const RowWrapper = styled('div')`
   display: flex;
-  border-radius: 4px;
+  border-radius: ${p => p.theme.radius.xs};
   border: 1px solid ${p => p.theme.tokens.border.primary};
   justify-content: space-between;
   align-items: center;

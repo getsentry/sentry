@@ -1,5 +1,5 @@
 import logging
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import datetime
 from typing import Any, TypedDict
 
@@ -7,7 +7,7 @@ from django.db.models.functions import Now
 
 from sentry import features
 from sentry.api.helpers.creator import CreatorReference
-from sentry.issues.grouptype import GroupCategory
+from sentry.issues.merge_logging import log_operation
 from sentry.issues.models.issuemergeoperation import (
     IssueMergeOperation,
     IssueUnmergeOperation,
@@ -16,6 +16,7 @@ from sentry.issues.models.issuemergeoperation import (
 from sentry.models.group import Group, bulk_get_latest_event_samples
 from sentry.models.grouphash import GroupHash
 from sentry.models.project import Project
+from sentry.seer.similarity.utils import project_uses_seer_similarity
 
 logger = logging.getLogger(__name__)
 
@@ -29,15 +30,31 @@ def operation_kwargs(operation_id: int | None) -> OperationKwargs:
     return {"operation_id": operation_id} if operation_id is not None else {}
 
 
-def record_merge_request(
+def uses_legacy_similarity(project: Project) -> bool:
+    return features.has(
+        "projects:similarity-indexing", project
+    ) and not project_uses_seer_similarity(project)
+
+
+def uses_resumable_merge(project: Project) -> bool:
+    return features.has(
+        "organizations:resumable-issue-merge", project.organization
+    ) and not uses_legacy_similarity(project)
+
+
+def uses_resumable_unmerge(project: Project) -> bool:
+    return features.has(
+        "organizations:resumable-issue-unmerge", project.organization
+    ) and not uses_legacy_similarity(project)
+
+
+def create_merge_operation(
     project: Project,
     source_ids: list[int],
     destination_id: int,
     creator: CreatorReference,
-) -> int | None:
-    if not features.has("organizations:issue-merge-operation-tracking", project.organization):
-        return None
-
+    eventstream_state: Mapping[str, Any],
+) -> IssueMergeOperation:
     hashes = GroupHash.objects.filter(project=project, group_id__in=source_ids)
     return IssueMergeOperation.objects.create(
         project=project,
@@ -46,24 +63,22 @@ def record_merge_request(
         actor_id=creator["created_by_id"],
         service_account_id=creator["created_by_service_account_id"],
         source_hashes_at_acceptance=list(hashes.values_list("hash", flat=True)),
-    ).id
+        batch_cursor={"eventstream_state": eventstream_state},
+    )
 
 
-def record_unmerge_request(
+def create_unmerge_operation(
     source: Group, hashes: Sequence[str], creator: CreatorReference
-) -> int | None:
-    if source.issue_category != GroupCategory.ERROR or not features.has(
-        "organizations:issue-merge-operation-tracking", source.project.organization
-    ):
-        return None
-
-    return IssueUnmergeOperation.objects.create(
+) -> IssueUnmergeOperation:
+    operation = IssueUnmergeOperation.objects.create(
         project_id=source.project_id,
         source_group_id=source.id,
         group_hashes=list(hashes),
         actor_id=creator["created_by_id"],
         service_account_id=creator["created_by_service_account_id"],
-    ).id
+    )
+    log_operation(operation, "issue_unmerge.operation_created", fingerprint_count=len(hashes))
+    return operation
 
 
 def record_progress(
@@ -103,6 +118,10 @@ def record_local_move_completion(
             operation_id,
             historical_cutoff=cutoff,
             status=OperationStatus.WAITING_FOR_SNUBA,
+            # All local batches have finished, so there is no cursor to resume or claim to hold.
+            batch_cursor={},
+            worker_token=None,
+            lease_expires_at=None,
         )
 
 
@@ -122,13 +141,8 @@ def record_merge_sample_events(operation_id: int) -> None:
         return
 
     project_id, source_group_ids = operation
-    source_groups = list(
-        Group.objects.filter(project_id=project_id, id__in=source_group_ids).select_related(
-            "project"
-        )
-    )
     try:
-        samples = bulk_get_latest_event_samples(source_groups)
+        samples = get_merge_samples(project_id, source_group_ids)
     except Exception:
         logger.exception(
             "merge.tracking.sample_failed",
@@ -136,11 +150,18 @@ def record_merge_sample_events(operation_id: int) -> None:
         )
         return
 
+    unsampled.update(sample_event_ids_by_source=samples, date_updated=Now())
+
+
+def get_merge_samples(
+    project_id: int, source_group_ids: Sequence[int]
+) -> dict[str, dict[str, str] | None]:
+    sources = list(
+        Group.objects.filter(project_id=project_id, id__in=source_group_ids).select_related(
+            "project"
+        )
+    )
+    samples = bulk_get_latest_event_samples(sources)
     # A null sample means Snuba found no event to wait for. A missing source ID
     # means its Postgres row was already gone, so we cannot verify its move.
-    unsampled.update(
-        sample_event_ids_by_source={
-            str(group.id): samples.get(group.id) for group in source_groups
-        },
-        date_updated=Now(),
-    )
+    return {str(source.id): samples.get(source.id) for source in sources}

@@ -44,7 +44,9 @@ class HandleIssueMergeTest(TestCase):
     @patch("sentry.tasks.merge.start_merge_groups.delay")
     def test_handle_merge(self, merge_groups: MagicMock) -> None:
         Activity.objects.all().delete()
-        merge = handle_merge(self.groups, self.project_lookup, self.creator)
+        with self.feature("organizations:issue-merge-operation-tracking"):
+            merge = handle_merge(self.groups, self.project_lookup, self.creator)
+        assert not IssueMergeOperation.objects.filter(project=self.project).exists()
 
         groups = Group.objects.filter(id__in=[g.id for g in self.groups])
 
@@ -64,9 +66,21 @@ class HandleIssueMergeTest(TestCase):
         assert primary_group.substatus == GroupSubStatus.ONGOING
         assert "operation_id" not in merge_groups.call_args.kwargs
 
+    def test_legacy_similarity_merge_does_not_create_an_operation(self) -> None:
+        with (
+            self.feature(["organizations:resumable-issue-merge", "projects:similarity-indexing"]),
+            self.options({"similarity.seer_grouping.all_projects": False}),
+            patch("sentry.issues.merge.start_merge_groups.delay") as legacy,
+            patch("sentry.issues.merge.run_merge_operation.delay") as resumable,
+        ):
+            handle_merge(self.groups, self.project_lookup, self.creator)
+        legacy.assert_called_once()
+        resumable.assert_not_called()
+        assert not IssueMergeOperation.objects.filter(project=self.project).exists()
+
     def test_create_failure_does_not_leave_groups_pending_merge(self) -> None:
         with (
-            self.feature("organizations:issue-merge-operation-tracking"),
+            self.feature("organizations:resumable-issue-merge"),
             patch.object(
                 IssueMergeOperation.objects, "create", side_effect=RuntimeError("unavailable")
             ),
@@ -103,6 +117,7 @@ class IssueMergeOperationTest(TestCase):
         )
         self.create_issue_merge_operation([2], 3, project=self.create_project())
         self.create_issue_unmerge_operation(2, ["b" * 32], status=OperationStatus.COMPLETE)
+        self.create_issue_unmerge_operation(2, ["c" * 32], status=OperationStatus.NEEDS_ATTENTION)
         self.create_issue_merge_operation([2], 5, status=OperationStatus.COMPLETE)
 
         def unfinished(group_id: int) -> UnfinishedIssueOperations:
@@ -122,8 +137,7 @@ class IssueMergeOperationTest(TestCase):
         with pytest.raises(RuntimeError, match="interrupted batch"):
             with operation.apply_batch(
                 worker_token=token,
-                expected_cursor={},
-                next_cursor=cursor,
+                next_cursor=operation.batch_cursor,
                 lease_duration=self.lease,
             ) as locked:
                 locked.update(destination_group_id=12)
@@ -135,7 +149,6 @@ class IssueMergeOperationTest(TestCase):
         def apply() -> None:
             with operation.apply_batch(
                 worker_token=token,
-                expected_cursor={},
                 next_cursor=cursor,
                 lease_duration=self.lease,
             ) as locked:
@@ -171,7 +184,6 @@ class IssueMergeOperationTest(TestCase):
         with pytest.raises(StaleOperationBatch):
             with operation.apply_batch(
                 worker_token=first,
-                expected_cursor={},
                 next_cursor={"source": 11},
                 lease_duration=self.lease,
             ):
@@ -179,7 +191,6 @@ class IssueMergeOperationTest(TestCase):
 
         with operation.apply_batch(
             worker_token=second,
-            expected_cursor={},
             next_cursor={"source": 11},
             lease_duration=self.lease,
         ):

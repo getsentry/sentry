@@ -1,7 +1,7 @@
 import {useCallback, useMemo, useState} from 'react';
 import {IconAdd} from '@sentry/icons/add';
 import {IconSubtract} from '@sentry/icons/subtract';
-import debounce from 'lodash/debounce';
+import {useDebouncedCallback} from '@tanstack/react-pacer';
 
 import {Button} from '@sentry/scraps/button';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
@@ -70,14 +70,10 @@ export function ReserveAdditionalVolume({
     [onUpdate, formData.reserved, organization]
   );
 
-  const debouncedReservedChange = useMemo(
-    () =>
-      debounce(
-        (value: number, category: DataCategory) => handleReservedChange(value, category),
-        300
-      ),
-    [handleReservedChange]
-  );
+  const debouncedReservedChange = useDebouncedCallback(handleReservedChange, {
+    wait: 300,
+    onUnmount: debouncer => debouncer.flush(),
+  });
 
   return (
     <Stack borderTopColor="primary">

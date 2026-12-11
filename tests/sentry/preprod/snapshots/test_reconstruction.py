@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Collection
 from unittest.mock import MagicMock
 
-import orjson
+import meteorjson as orjson
 from objectstore_client import RequestError
 
 from sentry.models.commitcomparison import CommitComparison

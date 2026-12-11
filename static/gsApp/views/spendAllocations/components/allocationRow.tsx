@@ -3,7 +3,7 @@ import {IconEdit} from '@sentry/icons/edit';
 
 import {Button} from '@sentry/scraps/button';
 import {InfoText} from '@sentry/scraps/info';
-import {Container, Flex} from '@sentry/scraps/layout';
+import {Flex} from '@sentry/scraps/layout';
 import {Table} from '@sentry/scraps/table';
 
 import {t} from 'sentry/locale';
@@ -28,13 +28,13 @@ export function AllocationRow({
 }: AllocationRowProps) {
   return (
     <Table.Row>
-      <AllocationCell>{allocation.targetSlug}</AllocationCell>
-      <AllocationCell>
+      <Table.RowCell>{allocation.targetSlug}</Table.RowCell>
+      <Table.RowCell>
         <InfoText variant="inherit" title={allocation.reservedQuantity.toLocaleString()}>
           {bigNumFormatter(allocation.reservedQuantity, undefined, metricUnit)}
         </InfoText>
-      </AllocationCell>
-      <AllocationCell>
+      </Table.RowCell>
+      <Table.RowCell>
         <InfoText
           variant={
             allocation.consumedQuantity > allocation.reservedQuantity
@@ -50,9 +50,9 @@ export function AllocationRow({
         >
           {bigNumFormatter(allocation.consumedQuantity, 2, metricUnit)}
         </InfoText>
-      </AllocationCell>
-      <AllocationCell>
-        <Flex justify="end" gap="md">
+      </Table.RowCell>
+      <Table.RowCell justify="end">
+        <Flex gap="md">
           {allocation.targetType !== 'Organization' && (
             <Button
               aria-label={t('Edit')}
@@ -71,15 +71,7 @@ export function AllocationRow({
             />
           )}
         </Flex>
-      </AllocationCell>
+      </Table.RowCell>
     </Table.Row>
-  );
-}
-
-function AllocationCell({children, ...props}: React.ComponentProps<typeof Table.Cell>) {
-  return (
-    <Table.Cell {...props}>
-      <Container padding="xl">{children}</Container>
-    </Table.Cell>
   );
 }

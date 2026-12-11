@@ -257,7 +257,7 @@ const MenuListItem = styled('li')<MenuListItemProps>`
     css`
       padding: ${p.theme.space['2xs']} ${p.theme.space.xs};
       font-size: ${p.theme.font.size.sm};
-      line-height: 1.4;
+      line-height: ${p.theme.font.lineHeight.comfortable};
       color: ${p.theme.tokens.content.secondary};
     `}
 

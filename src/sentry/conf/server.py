@@ -14,7 +14,7 @@ from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any, Literal, NotRequired, TypedDict, Union, overload
 from urllib.parse import urlparse
 
-import orjson
+import meteorjson as orjson
 from taskbroker_client.scheduler.config import ScheduleConfigMap, crontab
 
 import sentry
@@ -200,6 +200,7 @@ SENTRY_SESSION_STORE_REDIS_CLUSTER = "default"
 SENTRY_AUTH_IDPMIGRATION_REDIS_CLUSTER = "default"
 SENTRY_SNOWFLAKE_REDIS_CLUSTER = "default"
 SENTRY_SCM_REDIS_CLUSTER = "default"
+SENTRY_OUTAGE_DETECTOR_REDIS_CLUSTER = "default"
 # Ephemeral dedup markers for self-chaining tasks (e.g. merge_groups, unmerge).
 SENTRY_SELFCHAIN_IDEMPOTENCY_REDIS_CLUSTER = "default"
 
@@ -725,6 +726,10 @@ LINEAR_CLIENT_SECRET = ""
 SUPABASE_FOR_SEER_CLIENT_ID = ""
 SUPABASE_FOR_SEER_CLIENT_SECRET = ""
 
+# PlanetScale integration (OAuth app credentials)
+PLANETSCALE_FOR_SEER_CLIENT_ID = ""
+PLANETSCALE_FOR_SEER_CLIENT_SECRET = ""
+
 SOCIAL_AUTH_PIPELINE = (
     "social_auth.backends.pipeline.user.get_username",
     "social_auth.backends.pipeline.social.social_auth_user",
@@ -954,6 +959,7 @@ TASKWORKER_IMPORTS: tuple[str, ...] = (
     "sentry.integrations.tasks.update_comment",
     "sentry.integrations.vsts.tasks.kickoff_subscription_check",
     "sentry.integrations.vsts.tasks.subscription_check",
+    "sentry.investigations.tasks",
     "sentry.issues.action_log.tasks",
     "sentry.issues.derived.tasks",
     "sentry.issues.escalating.forecasts",
@@ -993,9 +999,11 @@ TASKWORKER_IMPORTS: tuple[str, ...] = (
     "sentry.seer.entrypoints.slack.tasks",
     "sentry.seer.workflows.scheduled",
     "sentry.seer.workflows.slack",
+    "sentry.seer.workflows.tasks",
     "sentry.seer_workflow_outputs.tasks",
     "sentry.snuba.query_subscriptions.run",
     "sentry.snuba.tasks",
+    "sentry.security.secret_scanning.tasks",
     "sentry.spans.consumers.process_segments.tasks",
     "sentry.tasks.activity",
     "sentry.tasks.assemble",
@@ -1035,10 +1043,13 @@ TASKWORKER_IMPORTS: tuple[str, ...] = (
     "sentry.tasks.ping",
     "sentry.tasks.post_process",
     "sentry.tasks.process_buffer",
+    "sentry.tasks.refresh_unmerge_source",
     "sentry.tasks.relay",
     "sentry.tasks.ai_agent_monitoring",
     "sentry.tasks.release_registry",
     "sentry.tasks.reprocessing2",
+    "sentry.tasks.run_merge_operation",
+    "sentry.tasks.run_unmerge_operation",
     "sentry.tasks.scim.privilege_sync",
     "sentry.tasks.statistical_detectors",
     "sentry.tasks.store",
@@ -1238,6 +1249,10 @@ TASKWORKER_REGION_SCHEDULES: ScheduleConfigMap = {
         "task": "profiling:sentry.tasks.statistical_detectors.detect_function_change_points",
         "schedule": crontab("0", "*/1", "*", "*", "*"),
     },
+    "seer-expire-automation-executions": {
+        "task": "seer:sentry.seer.workflows.tasks.expire_automation_executions",
+        "schedule": crontab("*/15", "*", "*", "*", "*"),
+    },
     "seer-explorer-index": {
         "task": "seer:sentry.tasks.seer_explorer_index.schedule_explorer_index",
         "schedule": crontab("0", "*/1", "*", "*", "*"),
@@ -1279,10 +1294,6 @@ TASKWORKER_REGION_SCHEDULES: ScheduleConfigMap = {
         "task": "seer.code_review:sentry.pr_metrics.tasks.reap_stuck_judge_verdicts",
         # Run once a day at 04:00 UTC, off-peak.
         "schedule": crontab("0", "4", "*", "*", "*"),
-    },
-    "on-demand-metrics-schedule-on-demand-check": {
-        "task": "performance:sentry.tasks.on_demand_metrics.schedule_on_demand_check",
-        "schedule": crontab("*/5", "*", "*", "*", "*"),
     },
     "uptime-detection-scheduler": {
         "task": "uptime:sentry.uptime.detectors.tasks.schedule_detections",
@@ -1390,6 +1401,18 @@ TASKWORKER_CONTROL_SCHEDULES: ScheduleConfigMap = {
     "cleanup-pending-users": {
         "task": "auth.control:sentry.tasks.auth.cleanup_pending_users",
         "schedule": crontab("0", "*/1", "*", "*", "*"),
+    },
+    "requeue-stale-partner-findings": {
+        "task": "auth.control:sentry.security.secret_scanning.tasks.requeue_stale_partner_findings",
+        "schedule": crontab("*/10", "*", "*", "*", "*"),
+    },
+    "report-overdue-partner-findings": {
+        "task": "auth.control:sentry.security.secret_scanning.tasks.report_overdue_partner_findings",
+        "schedule": crontab("0", "14", "*", "*", "*"),
+    },
+    "cleanup-partner-findings": {
+        "task": "auth.control:sentry.security.secret_scanning.tasks.cleanup_partner_findings",
+        "schedule": crontab("30", "3", "*", "*", "*"),
     },
 }
 
@@ -2006,8 +2029,12 @@ SENTRY_SCOPES = {
     "event:admin",
     "alerts:read",
     "alerts:write",
+    "attachment:read",
+    "attachment:write",
     "dashboard:read",
     "dashboard:write",
+    "inbox:read",
+    "inbox:write",
     "membership:read",
     "membership:write",
     "membership:invite",
@@ -2037,7 +2064,9 @@ SENTRY_READONLY_SCOPES = {
     "project:read",
     "event:read",
     "alerts:read",
+    "attachment:read",
     "dashboard:read",
+    "inbox:read",
     "membership:read",
     "replay:read",
     "saved_query:read",
@@ -2075,10 +2104,15 @@ SENTRY_SCOPE_HIERARCHY_MAPPING = {
     # Granular scopes are explicit: write does not imply read, so a token that reads
     # and writes needs both scopes.
     "dashboard:write": {"dashboard:write"},
+    "inbox:read": {"inbox:read"},
+    "inbox:write": {"inbox:write"},
     "membership:read": {"membership:read"},
     "membership:write": {"membership:write"},
     "membership:invite": {"membership:invite"},
     "membership:admin": {"membership:admin"},
+    "attachment:read": {"attachment:read"},
+    # Explicit by design: holding write does not grant read.
+    "attachment:write": {"attachment:write"},
     "replay:read": {"replay:read"},
     # Explicit by design: holding write does not grant read.
     "replay:write": {"replay:write"},
@@ -2116,8 +2150,6 @@ GRANULAR_SCOPES = frozenset(
     [
         "dashboard:read",
         "dashboard:write",
-        "saved_query:read",
-        "saved_query:write",
         # Accepted by endpoints, but not granted by any role yet.
         "membership:read",
         "membership:write",
@@ -2190,6 +2222,7 @@ SENTRY_SCOPE_BUNDLES: dict[str, frozenset[str]] = {
         [
             "alerts:read",
             "dashboard:read",
+            "inbox:read",
             "replay:read",
             "saved_query:read",
             "seer:read",
@@ -2255,6 +2288,10 @@ SENTRY_SCOPE_SETS = (
         ("alerts:read", "Read alerts"),
     ),
     (
+        ("attachment:write", "Write access to event attachments, such as deleting them."),
+        ("attachment:read", "Read access to event and profile attachments."),
+    ),
+    (
         ("dashboard:write", "Write access to dashboards."),
         ("dashboard:read", "Read access to dashboards."),
     ),
@@ -2284,6 +2321,10 @@ SENTRY_SCOPE_SETS = (
         ("service_account:read", "Read access to service accounts."),
     ),
     (
+        ("inbox:write", "Mark, restore, and remove items in your personal inbox."),
+        ("inbox:read", "View items and activity in your personal inbox."),
+    ),
+    (
         (
             "user_preference:write",
             "Write access to your own stars, recent searches, and dismissed prompts.",
@@ -2297,8 +2338,8 @@ SENTRY_SCOPE_SETS = (
         (
             "bundle:read_only",
             "Read access to alerts, dashboards, saved queries, session replays, Seer automations, "
-            "teams, and your own stars, recent searches, and dismissed prompts. Sentry may add "
-            "more read-only access to this bundle.",
+            "teams, and your own inbox, stars, recent searches, and dismissed prompts. Sentry may "
+            "add more read-only access to this bundle.",
         ),
     ),
     (("openid", "Confirms authentication status and provides basic information."),),
@@ -2341,8 +2382,11 @@ SENTRY_ROLES: tuple[RoleDict, ...] = (
             "dashboard:write",
             "saved_query:read",
             "saved_query:write",
+            "inbox:read",
+            "inbox:write",
             "user_preference:read",
             "user_preference:write",
+            "attachment:read",
             "replay:read",
             "seer:read",
             "seer:write",
@@ -2383,10 +2427,14 @@ SENTRY_ROLES: tuple[RoleDict, ...] = (
             "dashboard:write",
             "saved_query:read",
             "saved_query:write",
+            "inbox:read",
+            "inbox:write",
             "user_preference:read",
             "user_preference:write",
+            "attachment:read",
             "replay:read",
             "replay:write",
+            "attachment:write",
             "seer:read",
             "seer:write",
         },
@@ -2420,10 +2468,14 @@ SENTRY_ROLES: tuple[RoleDict, ...] = (
             "dashboard:write",
             "saved_query:read",
             "saved_query:write",
+            "inbox:read",
+            "inbox:write",
             "user_preference:read",
             "user_preference:write",
+            "attachment:read",
             "replay:read",
             "replay:write",
+            "attachment:write",
             "seer:read",
             "seer:write",
             "service_account:read",
@@ -2466,10 +2518,14 @@ SENTRY_ROLES: tuple[RoleDict, ...] = (
             "dashboard:write",
             "saved_query:read",
             "saved_query:write",
+            "inbox:read",
+            "inbox:write",
             "user_preference:read",
             "user_preference:write",
+            "attachment:read",
             "replay:read",
             "replay:write",
+            "attachment:write",
             "seer:read",
             "seer:write",
             "service_account:read",
@@ -2526,6 +2582,7 @@ SENTRY_TEAM_ROLES: tuple[RoleDict, ...] = (
             "alerts:write",
             "replay:read",
             "replay:write",
+            "attachment:write",
         },
         "is_minimum_role_for": "admin",
     },
@@ -2557,8 +2614,11 @@ SENTRY_GRANULAR_ROLES: tuple[RoleDict, ...] = (
             "dashboard:write",
             "saved_query:read",
             "saved_query:write",
+            "inbox:read",
+            "inbox:write",
             "user_preference:read",
             "user_preference:write",
+            "attachment:read",
             "replay:read",
             "seer:read",
             "seer:write",
@@ -2599,10 +2659,14 @@ SENTRY_GRANULAR_ROLES: tuple[RoleDict, ...] = (
             "dashboard:write",
             "saved_query:read",
             "saved_query:write",
+            "inbox:read",
+            "inbox:write",
             "user_preference:read",
             "user_preference:write",
+            "attachment:read",
             "replay:read",
             "replay:write",
+            "attachment:write",
             "seer:read",
             "seer:write",
         },
@@ -2636,10 +2700,14 @@ SENTRY_GRANULAR_ROLES: tuple[RoleDict, ...] = (
             "dashboard:write",
             "saved_query:read",
             "saved_query:write",
+            "inbox:read",
+            "inbox:write",
             "user_preference:read",
             "user_preference:write",
+            "attachment:read",
             "replay:read",
             "replay:write",
+            "attachment:write",
             "seer:read",
             "seer:write",
             "service_account:read",
@@ -2682,10 +2750,14 @@ SENTRY_GRANULAR_ROLES: tuple[RoleDict, ...] = (
             "dashboard:write",
             "saved_query:read",
             "saved_query:write",
+            "inbox:read",
+            "inbox:write",
             "user_preference:read",
             "user_preference:write",
+            "attachment:read",
             "replay:read",
             "replay:write",
+            "attachment:write",
             "seer:read",
             "seer:write",
             "service_account:read",
@@ -2830,6 +2902,7 @@ SENTRY_DEFAULT_INTEGRATIONS: tuple[str, ...] = (
     "sentry.integrations.grafana.integration.GrafanaIntegrationProvider",
     "sentry.integrations.linear.integration.LinearIntegrationProvider",
     "sentry.integrations.supabase.integration.SupabaseIntegrationProvider",
+    "sentry.integrations.planetscale.integration.PlanetScaleIntegrationProvider",
     "sentry.integrations.github_copilot.integration.GithubCopilotIntegrationProvider",
     "sentry.integrations.perforce.integration.PerforceIntegrationProvider",
     "sentry.integrations.cursor_origin.integration.CursorOriginIntegrationProvider",
@@ -2874,6 +2947,9 @@ if SENTRY_DEV_DSN:
     # https://github.com/getsentry/getsentry/blob/16a07f72853104b911a368cc8ae2b4b49dbf7408/getsentry/conf/settings/prod.py#L604-L606
     # This is used in case you want to report traces of your development set up to a project of your choice
     SENTRY_SDK_CONFIG["backend_dsn"] = SENTRY_DEV_DSN
+
+# Where each transaction that overflows Postgres's savepoint cache is reported; unset sends nothing.
+SENTRY_SAVEPOINT_OVERFLOW_DSN: str | None = os.environ.get("SENTRY_SAVEPOINT_OVERFLOW_DSN", None)
 
 SENTRY_SDK_THREADING_INTEGRATION = os.environ.get("SENTRY_SDK_DISABLE_THREADING") != "1"
 
