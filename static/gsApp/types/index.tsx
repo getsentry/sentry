@@ -139,11 +139,6 @@ type RetentionSettings = {downsampled: number | null; standard: number | null};
  */
 export type PlanLineItem = {
   /**
-   * The data category the line item bills, or null for line items without one
-   * (Seer credits, shared pools)
-   */
-  category: DataCategory | null;
-  /**
    * The package's reserved amount in display units (cents for pools); null for
    * pool members
    */
@@ -162,7 +157,6 @@ export type PlanLineItem = {
    * in cents
    */
   isPool: boolean;
-  name: string;
   plural: string;
   /**
    * The pool a member of a shared pool belongs to. Members are reserved and

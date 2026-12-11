@@ -11,8 +11,6 @@ import {
 } from 'sentry-test/reactTestingLibrary';
 import {selectEvent} from 'sentry-test/selectEvent';
 
-import {DataCategory} from 'sentry/types/core';
-
 import {triggerProvisionSubscription} from 'admin/components/provisionSubscriptionAction';
 import type {Plan, PlanLineItem} from 'getsentry/types';
 import {BillingType} from 'getsentry/types';
@@ -22,9 +20,7 @@ const LEGACY_SEER_PACKAGE = '95f96fd2-dd01-4c88-bc00-307748896ee6';
 
 const errorsLineItem: PlanLineItem = {
   uid: 'errors-uid',
-  name: 'Error',
   plural: 'Errors',
-  category: DataCategory.ERRORS,
   unitName: null,
   isCreditOnly: false,
   isPool: false,
@@ -35,9 +31,7 @@ const errorsLineItem: PlanLineItem = {
 
 const attachmentsLineItem: PlanLineItem = {
   uid: 'attachments-uid',
-  name: 'Attachment',
   plural: 'Attachments',
-  category: DataCategory.ATTACHMENTS,
   unitName: 'gigabytes',
   isCreditOnly: false,
   isPool: false,
@@ -48,9 +42,7 @@ const attachmentsLineItem: PlanLineItem = {
 
 const seerCreditsLineItem: PlanLineItem = {
   uid: 'seer-credits-uid',
-  name: 'Seer Credit',
   plural: 'Seer Credits',
-  category: null,
   unitName: null,
   isCreditOnly: true,
   isPool: false,
@@ -59,12 +51,10 @@ const seerCreditsLineItem: PlanLineItem = {
   defaultReserved: 1_000_000,
 };
 
-function poolMember(uid: string, plural: string, category: DataCategory): PlanLineItem {
+function poolMember(uid: string, plural: string): PlanLineItem {
   return {
     uid,
-    name: plural,
     plural,
-    category,
     unitName: null,
     isCreditOnly: false,
     isPool: false,
@@ -76,9 +66,7 @@ function poolMember(uid: string, plural: string, category: DataCategory): PlanLi
 
 const seerPoolLineItem: PlanLineItem = {
   uid: 'seer-pool-uid',
-  name: 'Seer',
   plural: 'Seer',
-  category: null,
   unitName: null,
   isCreditOnly: false,
   isPool: true,
@@ -120,8 +108,8 @@ describe('ProvisionSubscriptionPlatformModal', () => {
     'AM3 Enterprise (Business), Legacy Seer',
     [
       errorsLineItem,
-      poolMember('seer-autofix-uid', 'Issue Fixes', DataCategory.SEER_AUTOFIX),
-      poolMember('seer-scanner-uid', 'Issue Scans', DataCategory.SEER_SCANNER),
+      poolMember('seer-autofix-uid', 'Issue Fixes'),
+      poolMember('seer-scanner-uid', 'Issue Scans'),
       seerPoolLineItem,
     ]
   );
