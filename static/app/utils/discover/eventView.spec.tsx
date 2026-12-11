@@ -3712,7 +3712,7 @@ describe('pickRelevantLocationQueryStrings', () => {
       },
     });
 
-    const actual = pickRelevantLocationQueryStrings(location);
+    const actual = pickRelevantLocationQueryStrings(location.query);
 
     const expected = {
       start: 'start',

@@ -1,5 +1,6 @@
 import type {MouseEvent as ReactMouseEvent} from 'react';
 import React, {Fragment, useCallback, useMemo} from 'react';
+import {useLocation, useNavigate} from 'react-router';
 import styled from '@emotion/styled';
 import type {UseQueryResult} from '@tanstack/react-query';
 import {useQuery} from '@tanstack/react-query';
@@ -31,8 +32,7 @@ import {trackAnalytics} from 'sentry/utils/analytics';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getUserTimezone, shouldUse24Hours} from 'sentry/utils/dates';
 import {parsePeriodToHours} from 'sentry/utils/duration/parsePeriodToHours';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
+import {loadProjectQuery} from 'sentry/utils/url/pageFilterParsers';
 
 import {
   FORMAT_DATETIME_DAILY,
@@ -362,9 +362,9 @@ export function UsageStatsOrganization({
     (event: ReactMouseEvent) => {
       event.preventDefault();
       const url = `/settings/${organization.slug}/projects/:projectId/filters/data-filters/`;
-      navigateTo(url, navigate, location);
+      navigateTo(url, navigate, loadProjectQuery(location.search).project);
     },
-    [navigate, location, organization]
+    [navigate, location.search, organization]
   );
 
   const chartDataTransform = useMemo(() => {

@@ -1,4 +1,5 @@
 import {useCallback} from 'react';
+import {useLocation, useNavigate} from 'react-router';
 import {css} from '@emotion/react';
 import styled from '@emotion/styled';
 import {mergeRefs} from '@react-aria/utils';
@@ -8,8 +9,6 @@ import {DateTime, useDateTimeFormatter} from '@sentry/scraps/dateTime';
 import {Container} from '@sentry/scraps/layout';
 
 import {updateDateTime} from 'sentry/components/pageFilters/actions';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 
 import {useTimelineCursor, type CursorOffsets} from './timelineCursor';
 import {useTimelineZoom} from './timelineZoom';

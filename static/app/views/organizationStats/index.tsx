@@ -1,4 +1,5 @@
 import {useCallback, type ReactNode} from 'react';
+import {useNavigate} from 'react-router';
 import type {LocationDescriptorObject} from 'history';
 import omit from 'lodash/omit';
 import pick from 'lodash/pick';
@@ -28,9 +29,9 @@ import {DataCategory, type DataCategoryInfo} from 'sentry/types/core';
 import type {Project} from 'sentry/types/project';
 import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
 import {makeProjectsPathname} from 'sentry/utils/url/projectPathnames';
-import {loadQueryParamsFromLocation} from 'sentry/utils/url/queryParamsFromLocation';
+import * as qs from 'sentry/utils/url/qs';
+import {loadQueryParams} from 'sentry/utils/url/queryParamsFromLocation';
 import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {
   canUseMetricsStatsBytesUI,
@@ -258,7 +259,7 @@ export function OrganizationStatsInner({
   selection,
   renderUsageStatsOrg,
 }: OrganizationStatsInnerProps) {
-  const pageState = loadQueryParamsFromLocation(pageStateParsers, location);
+  const pageState = loadQueryParams(pageStateParsers, location.query);
   const dataCategoryInfo = getDataCategoryInfo(pageState.dataCategory);
   const dataCategory = dataCategoryInfo.plural;
   const dataCategoryName = dataCategoryInfo.titleName;
@@ -314,7 +315,11 @@ export function OrganizationStatsInner({
       const nextLocation = {...location, query: {...location?.query, ...nextQueryParams}};
 
       if (options.willUpdateRouter) {
-        navigate(nextLocation);
+        navigate({
+          pathname: location.pathname,
+          hash: location.hash,
+          search: qs.stringifySearch(nextLocation.query),
+        });
       }
 
       return nextLocation;

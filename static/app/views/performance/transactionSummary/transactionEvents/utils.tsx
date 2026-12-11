@@ -5,7 +5,7 @@ import type {Organization} from 'sentry/types/organization';
 import {EventView} from 'sentry/utils/discover/eventView';
 import {isAggregateField} from 'sentry/utils/discover/fields';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
-import {decodeScalar} from 'sentry/utils/queryString';
+import {decodeScalar, type QueryValue} from 'sentry/utils/queryString';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
 import type {DomainView} from 'sentry/views/insights/pages/useFilters';
 import {
@@ -113,10 +113,8 @@ function stringToFilter(option: string) {
 
   return EventsDisplayFilterName.P100;
 }
-export function decodeEventsDisplayFilterFromLocation(location: Location) {
-  return stringToFilter(
-    decodeScalar(location.query.showTransactions, EventsDisplayFilterName.P100)
-  );
+export function decodeEventsDisplayFilter(showTransactions: QueryValue) {
+  return stringToFilter(decodeScalar(showTransactions, EventsDisplayFilterName.P100));
 }
 
 export function generateTransactionEventsEventView({

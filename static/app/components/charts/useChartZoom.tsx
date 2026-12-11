@@ -1,4 +1,5 @@
 import {useCallback, useEffect, useMemo, useRef} from 'react';
+import {useNavigate} from 'react-router';
 import type {DataZoomComponentOption, ECharts, ToolboxComponentOption} from 'echarts';
 
 import {updateDateTime} from 'sentry/components/pageFilters/actions';
@@ -11,7 +12,6 @@ import type {
 import {getUtcDateString} from 'sentry/utils/dates';
 import {navigateIfQueryChanged} from 'sentry/utils/navigateIfQueryChanged';
 import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 
 import {dataZoomInside} from './components/dataZoomInside';
 import {getToolBox} from './components/toolBox';

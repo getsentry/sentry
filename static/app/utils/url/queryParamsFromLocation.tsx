@@ -1,6 +1,8 @@
 import type {Location} from 'history';
 import {createLoader, type inferParserType, type ParserMap} from 'nuqs';
 
+import type {QueryValue} from 'sentry/utils/queryString';
+
 import * as qs from './qs';
 
 export type QueryParamsValues<Parsers extends ParserMap> = inferParserType<Parsers>;
@@ -15,11 +17,11 @@ export type QueryParamsUpdates<Parsers extends ParserMap> = {
   [Key in keyof Parsers]?: inferParserType<Parsers>[Key] | null;
 };
 
-export function loadQueryParamsFromLocation<Parsers extends ParserMap>(
+export function loadQueryParams<Parsers extends ParserMap>(
   parsers: Parsers,
-  location: Location
+  query: Readonly<Record<string, QueryValue>>
 ) {
-  return createLoader(parsers)(qs.stringify(location.query));
+  return createLoader(parsers)(qs.stringify(query));
 }
 
 export function applyQueryParamsUpdates<Parsers extends ParserMap>(

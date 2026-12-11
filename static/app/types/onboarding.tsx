@@ -1,7 +1,7 @@
-import type {Location, Query} from 'history';
+import type {To} from 'react-router';
+import type {Query} from 'history';
 
 import type {Category} from 'sentry/components/platformPicker';
-import type {ReactRouter3Navigate} from 'sentry/utils/useNavigate';
 
 import type {PlatformKey} from './platform';
 import type {PlatformIntegration, Project} from './project';
@@ -55,8 +55,8 @@ interface OnboardingTaskDescriptorBase {
 }
 
 interface OnboardingTaskActionContext {
-  location: Location;
-  navigate: ReactRouter3Navigate;
+  navigate: (to: To) => void;
+  projectIds: readonly string[];
 }
 
 interface OnboardingTypeDescriptorWithAction extends OnboardingTaskDescriptorBase {

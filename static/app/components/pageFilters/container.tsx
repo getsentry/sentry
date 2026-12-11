@@ -1,4 +1,5 @@
 import {Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
+import {useNavigate} from 'react-router';
 import isEqual from 'lodash/isEqual';
 
 import {Stack} from '@sentry/scraps/layout';
@@ -8,7 +9,6 @@ import {DEFAULT_STATS_PERIOD} from 'sentry/constants';
 import {isActiveSuperuser} from 'sentry/utils/isActiveSuperuser';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useDefaultMaxPickableDays} from 'sentry/utils/useMaxPickableDays';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import {SIDEBAR_NAVIGATION_SOURCE} from 'sentry/views/navigation/constants';

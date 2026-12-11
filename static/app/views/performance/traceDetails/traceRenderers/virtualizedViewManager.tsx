@@ -10,7 +10,6 @@ import {
   cancelAnimationTimeout,
   requestAnimationTimeout,
 } from 'sentry/utils/profiling/hooks/useVirtualizedTree/virtualizedTreeUtils';
-import type {ReactRouter3Navigate} from 'sentry/utils/useNavigate';
 import {
   MIN_PINNED_TRACE_WIDTH,
   TraceColumnLayout,
@@ -186,7 +185,7 @@ export class VirtualizedViewManager {
   columns: Record<'list' | 'attribute' | 'span_list', ViewColumn>;
   pinnedColumnLayout: TraceColumnLayout | null = null;
   private attributeColumnPreferences: TraceColumnLayout | null = null;
-  navigate: ReactRouter3Navigate | null = null;
+  replaceUrl: ((url: string) => void) | null = null;
   scheduler: TraceScheduler;
   view: TraceView;
   time_compression = TraceTimeCompression.Disabled();
@@ -937,11 +936,10 @@ export class VirtualizedViewManager {
     }
 
     this.timers.onFovChange = requestAnimationTimeout(() => {
-      this.navigate?.(
+      this.replaceUrl?.(
         serializeFovQueryParam(location.pathname + location.search, {
           fov: `${view.trace_view.x},${view.trace_view.width}`,
-        }),
-        {replace: true}
+        })
       );
       this.timers.onFovChange = null;
     }, 500);

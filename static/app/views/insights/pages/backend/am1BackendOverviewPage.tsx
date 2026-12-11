@@ -215,7 +215,7 @@ export function Am1BackendOverviewPage({
     );
   }
 
-  const derivedQuery = getTransactionSearchQuery(location, eventView.query);
+  const derivedQuery = getTransactionSearchQuery(location.query.query, eventView.query);
 
   return (
     <Layout.Body>

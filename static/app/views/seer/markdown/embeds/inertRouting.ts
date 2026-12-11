@@ -1,6 +1,6 @@
 import type {Location} from 'history';
 
-import type {ReactRouter3Navigate} from 'sentry/utils/useNavigate';
+import type {RenderFunctionBaggage} from 'sentry/utils/discover/fieldRenderers';
 
 /**
  * Plenty of the widgets embeds reuse take a router location and a navigate
@@ -23,4 +23,4 @@ export const INERT_LOCATION: Location = {
   action: 'POP',
 };
 
-export const INERT_NAVIGATE: ReactRouter3Navigate = () => {};
+export const INERT_NAVIGATE: RenderFunctionBaggage['navigate'] = () => {};

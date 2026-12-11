@@ -1,9 +1,8 @@
-import type {Location} from 'history';
-
 import type {Project} from 'sentry/types/project';
 import {escapeDoubleQuotes} from 'sentry/utils';
 import {defined} from 'sentry/utils/defined';
 import type {Sort} from 'sentry/utils/discover/fields';
+import type {QueryValue} from 'sentry/utils/queryString';
 import type {MutableSearch} from 'sentry/utils/tokenizeSearch';
 
 import {parseConditionalAggregate} from './parseConditionalAggregate';
@@ -11,7 +10,7 @@ import {parseConditionalAggregate} from './parseConditionalAggregate';
 export function generateTargetQuery({
   fields,
   groupBys,
-  location,
+  urlQuery,
   projects,
   search,
   row,
@@ -20,12 +19,12 @@ export function generateTargetQuery({
 }: {
   fields: readonly string[];
   groupBys: readonly string[];
-  location: Location;
   // needed to generate targets when `project` is in the group by
   projects: Project[];
   row: Record<string, any>;
   search: MutableSearch;
   sorts: readonly Sort[];
+  urlQuery: Record<string, QueryValue>;
   yAxes: string[];
 }) {
   search = search.copy();
@@ -40,12 +39,12 @@ export function generateTargetQuery({
     if (groupBy === 'project' && typeof value === 'string') {
       const project = projects.find(p => p.slug === value);
       if (defined(project)) {
-        location.query.project = project.id;
+        urlQuery.project = project.id;
       }
     } else if (groupBy === 'project.id' && typeof value === 'number') {
-      location.query.project = String(value);
+      urlQuery.project = String(value);
     } else if (groupBy === 'environment' && typeof value === 'string') {
-      location.query.environment = value;
+      urlQuery.environment = value;
     } else if (typeof value === 'string') {
       // TODO(nsdeschenes): Remove this once we have a proper way to handle quoted values
       // that have square brackets included in the value

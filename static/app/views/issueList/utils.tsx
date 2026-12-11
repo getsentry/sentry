@@ -1,11 +1,11 @@
 import type {Path} from 'react-router';
-import type {Location} from 'history';
 
 import {t} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
 import type {Group} from 'sentry/types/group';
 import type {Organization} from 'sentry/types/organization';
 import {localStorageWrapper} from 'sentry/utils/localStorage';
+import type {QueryValue} from 'sentry/utils/queryString';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import * as qs from 'sentry/utils/url/qs';
 
@@ -106,12 +106,12 @@ export function createIssueLink({
   data,
   eventId,
   referrer,
-  location,
+  pageQuery,
   query,
 }: {
   data: Event | Group;
-  location: Location;
   organization: Organization;
+  pageQuery: Partial<Record<'environment' | 'project' | 'sort', QueryValue>>;
   eventId?: string;
   query?: string;
   referrer?: string;
@@ -132,19 +132,19 @@ export function createIssueLink({
       referrer: referrer || 'event-or-group-header',
       query,
       // Add environment to the query if it was selected
-      ...(location.query.environment === undefined
+      ...(pageQuery.environment === undefined
         ? {}
-        : {environment: location.query.environment}),
+        : {environment: pageQuery.environment}),
       // This adds sort to the query if one was selected from the
       // issues list page
-      ...(location.query.sort === undefined ? {} : {sort: location.query.sort}),
+      ...(pageQuery.sort === undefined ? {} : {sort: pageQuery.sort}),
       // This appends _allp to the URL parameters if they have no
       // project selected ("all" projects included in results). This is
       // so that when we enter the issue details page and lock them to
       // a project, we can properly take them back to the issue list
       // page with no project selected (and not the locked project
       // selected)
-      ...(location.query.project === undefined ? {_allp: 1} : {}),
+      ...(pageQuery.project === undefined ? {_allp: 1} : {}),
       ...(project ? {project: project.id} : {}),
     })}`,
   };

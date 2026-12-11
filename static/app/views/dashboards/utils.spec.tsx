@@ -290,25 +290,22 @@ describe('Dashboards util', () => {
       const initialDashboard = {projects: [1, 2]} as DashboardDetails;
       const location = {...LocationFixture(), query: {project: ['2', '1']}};
 
-      expect(hasUnsavedFilterChanges(initialDashboard, location)).toBe(false);
+      expect(hasUnsavedFilterChanges(initialDashboard, location.query)).toBe(false);
     });
 
     it('ignores the order of environments', () => {
       const initialDashboard = {environment: ['alpha', 'beta']} as DashboardDetails;
       const location = {...LocationFixture(), query: {environment: ['beta', 'alpha']}};
 
-      expect(hasUnsavedFilterChanges(initialDashboard, location)).toBe(false);
+      expect(hasUnsavedFilterChanges(initialDashboard, location.query)).toBe(false);
     });
 
     it('ignores the order of releases', () => {
       const initialDashboard = {filters: {release: ['v1', 'v2']}} as DashboardDetails;
 
-      expect(
-        hasUnsavedFilterChanges(initialDashboard, {
-          ...LocationFixture(),
-          query: {release: ['v2', 'v1']},
-        })
-      ).toBe(false);
+      expect(hasUnsavedFilterChanges(initialDashboard, {release: ['v2', 'v1']})).toBe(
+        false
+      );
     });
   });
 });
@@ -317,7 +314,7 @@ describe('getCurrentPageFilters', () => {
   it('returns empty array for environment when not defined in location query', () => {
     const location = LocationFixture({query: {project: '1', statsPeriod: '7d'}});
 
-    const result = getCurrentPageFilters(location);
+    const result = getCurrentPageFilters(location.query);
 
     expect(result.environment).toEqual([]);
     expect(result.projects).toEqual([1]);
@@ -329,7 +326,7 @@ describe('getCurrentPageFilters', () => {
       query: {project: '1', environment: undefined, statsPeriod: '7d'},
     });
 
-    const result = getCurrentPageFilters(location);
+    const result = getCurrentPageFilters(location.query);
 
     expect(result.environment).toEqual([]);
   });
@@ -339,7 +336,7 @@ describe('getCurrentPageFilters', () => {
       query: {project: '1', environment: null, statsPeriod: '7d'},
     });
 
-    const result = getCurrentPageFilters(location);
+    const result = getCurrentPageFilters(location.query);
 
     expect(result.environment).toEqual([]);
   });
@@ -349,7 +346,7 @@ describe('getCurrentPageFilters', () => {
       query: {project: '1', environment: 'production', statsPeriod: '7d'},
     });
 
-    const result = getCurrentPageFilters(location);
+    const result = getCurrentPageFilters(location.query);
 
     expect(result.environment).toEqual(['production']);
   });
@@ -359,7 +356,7 @@ describe('getCurrentPageFilters', () => {
       query: {project: '1', environment: ['production', 'staging'], statsPeriod: '7d'},
     });
 
-    const result = getCurrentPageFilters(location);
+    const result = getCurrentPageFilters(location.query);
 
     expect(result.environment).toEqual(['production', 'staging']);
   });
@@ -377,7 +374,7 @@ describe('getDashboardFiltersFromURL', () => {
     const serialized = JSON.stringify(globalFilter);
     const location = LocationFixture({query: {globalFilter: serialized}});
 
-    const result = getDashboardFiltersFromURL(location)?.globalFilter;
+    const result = getDashboardFiltersFromURL(location.query)?.globalFilter;
 
     expect(result).toEqual([globalFilter]);
     expect(result?.map(filter => JSON.stringify(filter))).toEqual([serialized]);
@@ -398,7 +395,7 @@ describe('getDashboardFiltersFromURL', () => {
     });
     const location = LocationFixture({query: {globalFilter: [serialized]}});
 
-    const result = getDashboardFiltersFromURL(location)?.globalFilter;
+    const result = getDashboardFiltersFromURL(location.query)?.globalFilter;
 
     expect(result?.map(filter => JSON.stringify(filter))).toEqual([serialized]);
   });
@@ -406,7 +403,7 @@ describe('getDashboardFiltersFromURL', () => {
   it('returns an empty list when global filters were cleared', () => {
     const location = LocationFixture({query: {globalFilter: ''}});
 
-    const result = getDashboardFiltersFromURL(location);
+    const result = getDashboardFiltersFromURL(location.query);
 
     expect(result).toEqual({globalFilter: []});
   });
@@ -414,7 +411,7 @@ describe('getDashboardFiltersFromURL', () => {
   it('returns an empty list when every global filter is malformed', () => {
     const location = LocationFixture({query: {globalFilter: JSON.stringify({x: 1})}});
 
-    const result = getDashboardFiltersFromURL(location);
+    const result = getDashboardFiltersFromURL(location.query);
 
     expect(result).toEqual({globalFilter: []});
   });
@@ -441,7 +438,7 @@ describe('getDashboardFiltersFromURL', () => {
       },
     });
 
-    const result = getDashboardFiltersFromURL(location)?.globalFilter;
+    const result = getDashboardFiltersFromURL(location.query)?.globalFilter;
 
     expect(result).toEqual([globalFilter]);
   });

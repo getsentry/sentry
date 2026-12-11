@@ -78,7 +78,7 @@ describe('PageFilters ActionCreators', () => {
         {}
       );
       expect(navigate).toHaveBeenCalledWith(
-        expect.objectContaining({query: {environment: [], project: ['1']}}),
+        expect.objectContaining({search: '?project=1'}),
         {replace: true}
       );
     });
@@ -140,7 +140,10 @@ describe('PageFilters ActionCreators', () => {
     it('does not change dates with no query params or defaultSelection', () => {
       initializeUrlState({
         organization,
-        location: LocationFixture({...router.location, query: {project: '1'}}),
+        location: LocationFixture({
+          pathname: router.location.pathname,
+          query: {project: '1'},
+        }),
         memberProjects: projects,
         nonMemberProjects: [],
         navigate,
@@ -157,7 +160,10 @@ describe('PageFilters ActionCreators', () => {
     it('does changes to default dates with defaultSelection and no query params', () => {
       initializeUrlState({
         organization,
-        location: LocationFixture({...router.location, query: {project: '1'}}),
+        location: LocationFixture({
+          pathname: router.location.pathname,
+          query: {project: '1'},
+        }),
         memberProjects: projects,
         nonMemberProjects: [],
         defaultSelection: {datetime: {period: '3h', utc: null, start: null, end: null}},
@@ -176,7 +182,7 @@ describe('PageFilters ActionCreators', () => {
       initializeUrlState({
         organization,
         location: LocationFixture({
-          ...router.location,
+          pathname: router.location.pathname,
           query: {statsPeriod: '1h', project: '1'},
         }),
         memberProjects: projects,
@@ -199,7 +205,7 @@ describe('PageFilters ActionCreators', () => {
       initializeUrlState({
         organization,
         location: LocationFixture({
-          ...router.location,
+          pathname: router.location.pathname,
           query: {start: '2020-03-22T00:53:38', end: '2020-04-21T00:53:38', project: '1'},
         }),
         memberProjects: projects,
@@ -224,7 +230,10 @@ describe('PageFilters ActionCreators', () => {
     it('does not load from local storage when there are query params', () => {
       initializeUrlState({
         organization,
-        location: LocationFixture({...router.location, query: {project: '1'}}),
+        location: LocationFixture({
+          pathname: router.location.pathname,
+          query: {project: '1'},
+        }),
         memberProjects: projects,
         nonMemberProjects: [],
         navigate,
@@ -244,7 +253,10 @@ describe('PageFilters ActionCreators', () => {
     it('does not invalidate all projects from query params', () => {
       initializeUrlState({
         organization,
-        location: LocationFixture({...router.location, query: {project: '-1'}}),
+        location: LocationFixture({
+          pathname: router.location.pathname,
+          query: {project: '-1'},
+        }),
         memberProjects: projects,
         nonMemberProjects: [],
         navigate,
@@ -383,7 +395,7 @@ describe('PageFilters ActionCreators', () => {
     it('records an adjustment when inaccessible projects are dropped from the URL', () => {
       initializeUrlState({
         organization,
-        location: {...router.location, query: {project: ['1', '999']}},
+        location: {pathname: router.location.pathname, search: '?project=1&project=999'},
         navigate,
         memberProjects: projects,
         nonMemberProjects: [],
@@ -401,7 +413,7 @@ describe('PageFilters ActionCreators', () => {
       // falls back to All Projects. Only the fallback describes the result.
       initializeUrlState({
         organization,
-        location: {...router.location, query: {project: '999'}},
+        location: {pathname: router.location.pathname, search: '?project=999'},
         navigate,
         memberProjects: [],
         nonMemberProjects: [
@@ -444,8 +456,8 @@ describe('PageFilters ActionCreators', () => {
       initializeUrlState({
         organization,
         location: {
-          ...router.location,
-          query: {project: ['1'], environment: ['prod', 'nope']},
+          pathname: router.location.pathname,
+          search: '?environment=prod&environment=nope&project=1',
         },
         navigate,
         memberProjects: projects,
@@ -463,8 +475,8 @@ describe('PageFilters ActionCreators', () => {
       initializeUrlState({
         organization,
         location: {
-          ...router.location,
-          query: {project: ['1', '999'], environment: ['prod', 'nope']},
+          pathname: router.location.pathname,
+          search: '?environment=prod&environment=nope&project=1&project=999',
         },
         navigate,
         memberProjects: projects,
@@ -484,7 +496,7 @@ describe('PageFilters ActionCreators', () => {
     it('records an adjustment when the date range exceeds maxPickableDays', () => {
       initializeUrlState({
         organization,
-        location: {...router.location, query: {statsPeriod: '90d'}},
+        location: {pathname: router.location.pathname, search: '?statsPeriod=90d'},
         navigate,
         memberProjects: projects,
         nonMemberProjects: [],
@@ -501,7 +513,7 @@ describe('PageFilters ActionCreators', () => {
     it('records an adjustment when the date range exceeds maxDateRange', () => {
       initializeUrlState({
         organization,
-        location: {...router.location, query: {statsPeriod: '90d'}},
+        location: {pathname: router.location.pathname, search: '?statsPeriod=90d'},
         navigate,
         memberProjects: projects,
         nonMemberProjects: [],
@@ -559,9 +571,7 @@ describe('PageFilters ActionCreators', () => {
 
       // Confirm that only environment is restored from local storage
       expect(navigate).toHaveBeenCalledWith(
-        expect.objectContaining({
-          query: {environment: ['prod'], project: ['1'], statsPeriod: '7d'},
-        }),
+        expect.objectContaining({search: '?environment=prod&project=1&statsPeriod=7d'}),
         {replace: true}
       );
 
@@ -607,9 +617,7 @@ describe('PageFilters ActionCreators', () => {
         {}
       );
       expect(navigate).toHaveBeenCalledWith(
-        expect.objectContaining({
-          query: {environment: [], project: ['1'], statsPeriod: '30d'},
-        }),
+        expect.objectContaining({search: '?project=1&statsPeriod=30d'}),
         {replace: true}
       );
     });
@@ -665,9 +673,7 @@ describe('PageFilters ActionCreators', () => {
         {}
       );
       expect(navigate).toHaveBeenCalledWith(
-        expect.objectContaining({
-          query: {environment: [], project: [], statsPeriod: '30d'},
-        }),
+        expect.objectContaining({search: '?statsPeriod=30d'}),
         {replace: true}
       );
     });
@@ -699,7 +705,7 @@ describe('PageFilters ActionCreators', () => {
         {}
       );
       expect(navigate).toHaveBeenCalledWith(
-        expect.objectContaining({query: {environment: [], project: ['1']}}),
+        expect.objectContaining({search: '?project=1'}),
         {replace: true}
       );
     });
@@ -721,7 +727,7 @@ describe('PageFilters ActionCreators', () => {
       updateProjects([1], location, nav);
 
       expect(nav).toHaveBeenCalledWith(
-        {pathname: '/test/', query: {project: ['1']}},
+        {pathname: '/test/', search: '?project=1', hash: ''},
         {replace: undefined}
       );
     });
@@ -746,7 +752,7 @@ describe('PageFilters ActionCreators', () => {
       updateProjects([1], location, nav, {replace: true});
 
       expect(nav).toHaveBeenCalledWith(
-        {pathname: '/test/', query: {project: ['1']}},
+        {pathname: '/test/', search: '?project=1', hash: ''},
         {replace: true}
       );
     });
@@ -774,11 +780,8 @@ describe('PageFilters ActionCreators', () => {
       expect(nav).toHaveBeenCalledWith(
         {
           pathname: '/test/',
-          query: {
-            project: ['2'],
-            start: '2020-03-22T00:53:38',
-            end: '2020-04-21T00:53:38',
-          },
+          search: '?end=2020-04-21T00%3A53%3A38&project=2&start=2020-03-22T00%3A53%3A38',
+          hash: '',
         },
         {replace: true}
       );
@@ -794,7 +797,7 @@ describe('PageFilters ActionCreators', () => {
       updateEnvironments(['new-env'], location, nav);
 
       expect(nav).toHaveBeenCalledWith(
-        {pathname: '/test/', query: {environment: ['new-env']}},
+        {pathname: '/test/', search: '?environment=new-env', hash: ''},
         {replace: undefined}
       );
     });
@@ -807,7 +810,11 @@ describe('PageFilters ActionCreators', () => {
       updateEnvironments(['new-env', 'another-env'], location, nav);
 
       expect(nav).toHaveBeenCalledWith(
-        {pathname: '/test/', query: {environment: ['new-env', 'another-env']}},
+        {
+          pathname: '/test/',
+          search: '?environment=new-env&environment=another-env',
+          hash: '',
+        },
         {replace: undefined}
       );
     });
@@ -819,7 +826,7 @@ describe('PageFilters ActionCreators', () => {
       }).location;
       updateEnvironments(null, location, nav);
       expect(nav).toHaveBeenCalledWith(
-        {pathname: '/test/', query: {}},
+        {pathname: '/test/', search: '', hash: ''},
         {replace: undefined}
       );
     });
@@ -841,11 +848,9 @@ describe('PageFilters ActionCreators', () => {
       expect(nav).toHaveBeenCalledWith(
         {
           pathname: '/test/',
-          query: {
-            environment: ['new-env'],
-            start: '2020-03-22T00:53:38',
-            end: '2020-04-21T00:53:38',
-          },
+          search:
+            '?end=2020-04-21T00%3A53%3A38&environment=new-env&start=2020-03-22T00%3A53%3A38',
+          hash: '',
         },
         {replace: true}
       );
@@ -861,7 +866,7 @@ describe('PageFilters ActionCreators', () => {
       updateDateTime({period: '24h'}, location, nav);
 
       expect(nav).toHaveBeenCalledWith(
-        {pathname: '/test/', query: {statsPeriod: '24h'}},
+        {pathname: '/test/', search: '?statsPeriod=24h', hash: ''},
         {replace: undefined}
       );
     });
@@ -874,7 +879,7 @@ describe('PageFilters ActionCreators', () => {
       updateDateTime({period: '24h'}, location, nav);
 
       expect(nav).toHaveBeenCalledWith(
-        {pathname: '/test/', query: {statsPeriod: '24h'}},
+        {pathname: '/test/', search: '?statsPeriod=24h', hash: ''},
         {replace: undefined}
       );
     });
@@ -893,7 +898,8 @@ describe('PageFilters ActionCreators', () => {
       expect(nav).toHaveBeenCalledWith(
         {
           pathname: '/test/',
-          query: {start: '2020-03-22T00:53:38', end: '2020-04-21T00:53:38'},
+          search: '?end=2020-04-21T00%3A53%3A38&start=2020-03-22T00%3A53%3A38',
+          hash: '',
         },
         {replace: undefined}
       );

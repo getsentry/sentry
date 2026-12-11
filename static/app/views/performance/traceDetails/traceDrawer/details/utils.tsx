@@ -60,13 +60,13 @@ function formatSearchFilterValue(value: string | null) {
 
 export function getSearchInExploreTarget(
   organization: Organization,
-  location: Location,
+  dateParams: Parameters<typeof normalizeDateTimeParams>[0],
   projectIds: string | string[] | undefined,
   key: string,
   value: string | null,
   kind: TraceDrawerActionKind
 ) {
-  const {start, end, statsPeriod} = normalizeDateTimeParams(location.query);
+  const {start, end, statsPeriod} = normalizeDateTimeParams(dateParams);
   const search = new MutableSearch('');
   const filterValue = formatSearchFilterValue(value);
 
@@ -159,7 +159,7 @@ export function getTraceKeyValueActions(params: KeyValueActionParams): MenuItemP
       label: t('Find more samples with this value'),
       to: getSearchInExploreTarget(
         organization,
-        location,
+        location.query,
         projectIds,
         rowKey,
         rowValue.toString(),
@@ -171,7 +171,7 @@ export function getTraceKeyValueActions(params: KeyValueActionParams): MenuItemP
       label: t('Find samples excluding this value'),
       to: getSearchInExploreTarget(
         organization,
-        location,
+        location.query,
         projectIds,
         rowKey,
         rowValue.toLocaleString(),
@@ -201,7 +201,7 @@ export function getTraceKeyValueActions(params: KeyValueActionParams): MenuItemP
         label: t('Find samples with values greater than'),
         to: getSearchInExploreTarget(
           organization,
-          location,
+          location.query,
           projectIds,
           rowKey,
           rowValue.toString(),
@@ -213,7 +213,7 @@ export function getTraceKeyValueActions(params: KeyValueActionParams): MenuItemP
         label: t('Find samples with values less than'),
         to: getSearchInExploreTarget(
           organization,
-          location,
+          location.query,
           projectIds,
           rowKey,
           rowValue.toString(),

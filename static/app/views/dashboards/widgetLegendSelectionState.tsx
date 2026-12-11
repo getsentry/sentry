@@ -1,22 +1,21 @@
-import type {Location} from 'history';
+import type {NavigateOptions, Path} from 'react-router';
 
 import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import {parseAsStringArray} from 'sentry/utils/url/parseAsStringArray';
-import {
-  applyQueryParamsUpdates,
-  loadQueryParamsFromLocation,
-} from 'sentry/utils/url/queryParamsFromLocation';
-import type {ReactRouter3Navigate} from 'sentry/utils/useNavigate';
+import * as qs from 'sentry/utils/url/qs';
+import {loadQueryParams} from 'sentry/utils/url/queryParamsFromLocation';
 
 import {widgetCanUseTimeSeriesVisualization} from './utils/widgetCanUseTimeSeriesVisualization';
 import {DisplayType, type DashboardDetails, type Widget} from './types';
 import {WidgetLegendNameEncoderDecoder} from './widgetLegendNameEncoderDecoder';
 
+type Navigate = (to: Path, options: NavigateOptions) => void;
+
 type Props = {
   dashboard: DashboardDetails | null;
-  location: Location;
-  navigate: ReactRouter3Navigate;
+  location: Path;
+  navigate: Navigate;
   organization: Organization;
 };
 
@@ -31,9 +30,9 @@ const legendQueryParsers = {unselectedSeries: parseAsStringArray};
 
 export class WidgetLegendSelectionState {
   dashboard: DashboardDetails | null;
-  location: Location;
+  location: Path;
   organization: Organization;
-  navigate: ReactRouter3Navigate;
+  navigate: Navigate;
 
   constructor(props: Props) {
     this.dashboard = props.dashboard;
@@ -53,7 +52,15 @@ export class WidgetLegendSelectionState {
     const currentUnselectedSeries = this.getUnselectedSeries();
     const navigateWithUnselectedSeries = (unselectedSeries: string[]) =>
       navigate(
-        applyQueryParamsUpdates(legendQueryParsers, location, {unselectedSeries}),
+        {
+          pathname: location.pathname,
+          hash: location.hash,
+          search: qs.stringifySearch({
+            ...qs.parse(location.search),
+            unselectedSeries:
+              legendQueryParsers.unselectedSeries.serialize(unselectedSeries),
+          }),
+        },
         {replace: true, preventScrollReset: true}
       );
 
@@ -211,7 +218,7 @@ export class WidgetLegendSelectionState {
   }
 
   getUnselectedSeries() {
-    return loadQueryParamsFromLocation(legendQueryParsers, this.location)
+    return loadQueryParams(legendQueryParsers, qs.parse(this.location.search))
       .unselectedSeries;
   }
 }

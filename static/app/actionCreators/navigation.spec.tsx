@@ -1,6 +1,4 @@
 import {isValidElement} from 'react';
-import type {Location} from 'history';
-import {LocationFixture} from 'sentry-fixture/locationFixture';
 
 import {initializeOrg} from 'sentry-test/initializeOrg';
 
@@ -16,14 +14,14 @@ jest.mock('@sentry/scraps/modal');
 
 describe('navigation ActionCreator', () => {
   let navigate: jest.Mock;
-  let location: Location;
+  let projectIds: string[];
   let configState: Config;
 
   beforeEach(() => {
     ProjectsStore.init();
     const initialData = initializeOrg();
     navigate = jest.fn();
-    location = LocationFixture({query: {}});
+    projectIds = [];
     ProjectsStore.loadInitialData(initialData.projects);
     configState = ConfigStore.getState();
   });
@@ -35,18 +33,18 @@ describe('navigation ActionCreator', () => {
   });
 
   it('should get project from query parameters', () => {
-    location.query.project = '2';
-    navigateTo('/settings/:projectId/alert', navigate, location);
+    projectIds = ['2'];
+    navigateTo('/settings/:projectId/alert', navigate, projectIds);
     expect(openModal).not.toHaveBeenCalled();
     expect(navigate).toHaveBeenCalledWith('/settings/project-slug/alert');
   });
 
   it('should get project id from query parameters', () => {
-    location.query.project = '2';
+    projectIds = ['2'];
     navigateTo(
       '/organizations/albertos-apples/performance/?project=:project#performance-sidequest',
       navigate,
-      location
+      projectIds
     );
     expect(openModal).not.toHaveBeenCalled();
     expect(navigate).toHaveBeenCalledWith(
@@ -55,11 +53,11 @@ describe('navigation ActionCreator', () => {
   });
 
   it('should get project and project id from query parameters', () => {
-    location.query.project = '2';
+    projectIds = ['2'];
     navigateTo(
       '/settings/:projectId/alert?project=:project#performance-sidequest',
       navigate,
-      location
+      projectIds
     );
     expect(openModal).not.toHaveBeenCalled();
     expect(navigate).toHaveBeenCalledWith(
@@ -68,13 +66,13 @@ describe('navigation ActionCreator', () => {
   });
 
   it('should open modal if the store is somehow missing selected projectId', () => {
-    location.query.project = '911';
-    navigateTo('/settings/:projectId/alert', navigate, location);
+    projectIds = ['911'];
+    navigateTo('/settings/:projectId/alert', navigate, projectIds);
     expect(openModal).toHaveBeenCalled();
   });
 
   it('should open modal when no project is selected', () => {
-    navigateTo('/settings/:projectId/alert', navigate, location);
+    navigateTo('/settings/:projectId/alert', navigate, projectIds);
     expect(openModal).toHaveBeenCalled();
   });
 
@@ -82,25 +80,25 @@ describe('navigation ActionCreator', () => {
     navigateTo(
       '/organizations/albertos-apples/performance/?project=:project#performance-sidequest',
       navigate,
-      location
+      projectIds
     );
     expect(openModal).toHaveBeenCalled();
   });
 
   it('should open modal if more than one project is selected', () => {
-    location.query.project = ['1', '2', '3'];
-    navigateTo('/settings/:projectId/alert', navigate, location);
+    projectIds = ['1', '2', '3'];
+    navigateTo('/settings/:projectId/alert', navigate, projectIds);
     expect(openModal).toHaveBeenCalled();
   });
 
   it('should not open modal if url does not require project id', () => {
-    navigateTo('/settings/alert', navigate, location);
+    navigateTo('/settings/alert', navigate, projectIds);
     expect(openModal).not.toHaveBeenCalled();
     expect(navigate).toHaveBeenCalledWith('/settings/alert');
   });
 
   it('should open modal for orgId', () => {
-    navigateTo('/settings/:orgId', navigate, location);
+    navigateTo('/settings/:orgId', navigate, projectIds);
     expect(openModal).toHaveBeenCalled();
   });
 
@@ -110,18 +108,18 @@ describe('navigation ActionCreator', () => {
       organizationUrl: 'https://albertos-apples.sentry.io',
       sentryUrl: 'https://sentry.io',
     });
-    navigateTo('/settings/org-slug/projects/', navigate, location);
+    navigateTo('/settings/org-slug/projects/', navigate, projectIds);
     expect(openModal).not.toHaveBeenCalled();
     expect(navigate).toHaveBeenCalledWith('/settings/projects/');
 
-    location.query.project = '2';
-    navigateTo('/settings/org-slug/projects/:projectId/alerts/', navigate, location);
+    projectIds = ['2'];
+    navigateTo('/settings/org-slug/projects/:projectId/alerts/', navigate, projectIds);
     expect(openModal).not.toHaveBeenCalled();
     expect(navigate).toHaveBeenCalledWith('/settings/projects/project-slug/alerts/');
   });
 
   it('should open modal for teamId and require both org and team context', () => {
-    navigateTo('/settings/:orgId/teams/:teamId/settings/', navigate, location);
+    navigateTo('/settings/:orgId/teams/:teamId/settings/', navigate, projectIds);
     expect(openModal).toHaveBeenCalled();
 
     const modalFactory = jest.mocked(openModal).mock.calls[0]?.[0];
@@ -138,19 +136,19 @@ describe('navigation ActionCreator', () => {
   });
 
   it('preserves query parameters in path object', () => {
-    location.query.project = '2';
+    projectIds = ['2'];
     navigateTo(
       {
         pathname: '/settings/:projectId/alert?project=:project#performance-sidequest',
         query: {referrer: 'onboarding_task'},
       },
       navigate,
-      location
+      projectIds
     );
     expect(openModal).not.toHaveBeenCalled();
     expect(navigate).toHaveBeenCalledWith({
-      pathname: '/settings/project-slug/alert?project=2#performance-sidequest',
-      query: {referrer: 'onboarding_task'},
+      pathname: '/settings/project-slug/alert',
+      search: '?project=2%23performance-sidequest&referrer=onboarding_task',
     });
   });
 });

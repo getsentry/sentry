@@ -423,7 +423,10 @@ function DashboardInner({
               isPreview={isPreview}
               isPrebuiltDashboard={defined(dashboard.prebuiltId)}
               isGeneratedDashboard={isGeneratedDashboard}
-              dashboardFilters={getMergedDashboardFilters(dashboard.filters, location)}
+              dashboardFilters={getMergedDashboardFilters(
+                dashboard.filters,
+                location.query
+              )}
               dashboardPermissions={dashboard.permissions}
               dashboardCreator={dashboard.createdBy}
               isMobile={isMobile}

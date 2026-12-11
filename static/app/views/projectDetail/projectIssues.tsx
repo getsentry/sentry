@@ -26,7 +26,7 @@ import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {SavedQueryDatasets} from 'sentry/utils/discover/types';
 import {getPaginationProps} from 'sentry/utils/pagination';
 import {pageFilterParsers} from 'sentry/utils/url/pageFilterParsers';
-import {loadQueryParamsFromLocation} from 'sentry/utils/url/queryParamsFromLocation';
+import {loadQueryParams} from 'sentry/utils/url/queryParamsFromLocation';
 import {appendQueryDatasetParam} from 'sentry/views/dashboards/utils';
 import {makeDiscoverPathname} from 'sentry/views/discover/pathnames';
 import {NoGroupsHandler} from 'sentry/views/issueList/noGroupsHandler';
@@ -61,9 +61,9 @@ export function ProjectIssues({organization, location, projectId, query = ''}: P
     ...parseAsStringLiteral(Object.values(IssuesType)),
     defaultValue: IssuesType.UNHANDLED,
   });
-  const {start, end, statsPeriod, environment} = loadQueryParamsFromLocation(
+  const {start, end, statsPeriod, environment} = loadQueryParams(
     pageFilterParsers,
-    location
+    location.query
   );
   const withSearch = (baseQuery: string, search = query) =>
     [baseQuery, search].join(' ').trim();

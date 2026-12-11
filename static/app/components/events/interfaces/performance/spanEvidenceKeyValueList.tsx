@@ -611,7 +611,7 @@ function SlowDBQueryEvidence({
           <Link
             to={getSearchInExploreTarget(
               organization,
-              location,
+              location.query,
               event.projectID,
               SpanFields.SPAN_DESCRIPTION,
               span.description,

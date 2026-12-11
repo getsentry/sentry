@@ -1,18 +1,17 @@
 import type {ReactNode} from 'react';
 import {useCallback, useMemo, useRef} from 'react';
-import type {NavigateOptions} from 'react-router';
+import {useNavigate, type NavigateOptions} from 'react-router';
 import type {Location} from 'history';
 import type {ParserMap} from 'nuqs';
 
 import {navigateIfQueryChanged} from 'sentry/utils/navigateIfQueryChanged';
 import {
   applyQueryParamsUpdates,
-  loadQueryParamsFromLocation,
+  loadQueryParams,
   type QueryParamsUpdates,
   type QueryParamsValues,
 } from 'sentry/utils/url/queryParamsFromLocation';
 import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 
 import {QueryParamsContextProvider} from './queryParams/context';
 import type {
@@ -56,7 +55,7 @@ export function ExploreQueryParamsProvider<Parsers extends ParserMap>({
   locationRef.current = location;
 
   const values = useMemo(
-    () => loadQueryParamsFromLocation(parsers, location),
+    () => loadQueryParams(parsers, location.query),
     [parsers, location]
   );
 

@@ -16,7 +16,7 @@ import {TRACING_FIELDS} from 'sentry/utils/discover/fields';
 import {SavedQueryDatasets} from 'sentry/utils/discover/types';
 import {statsPeriodToDays} from 'sentry/utils/duration/statsPeriodToDays';
 import {getCurrentSentryReactRootSpan} from 'sentry/utils/getCurrentSentryReactRootSpan';
-import {decodeScalar} from 'sentry/utils/queryString';
+import {decodeScalar, type QueryValue} from 'sentry/utils/queryString';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -183,8 +183,8 @@ export function isSummaryViewFrontend(eventView: EventView, projects: Project[])
   );
 }
 
-export function getTransactionSearchQuery(location: Location, query = '') {
-  return decodeScalar(location.query.query, query).trim();
+export function getTransactionSearchQuery(search: QueryValue, query = '') {
+  return decodeScalar(search, query).trim();
 }
 
 export function removeTracingKeysFromSearch(currentFilter: MutableSearch) {
@@ -233,9 +233,7 @@ export function addRoutePerformanceContext(selection: PageFilters) {
   transaction?.setAttribute('query.period.grouped', groupedPeriod);
 }
 
-export function getTransactionName(location: Location): string | undefined {
-  const {transaction} = location.query;
-
+export function getTransactionName(transaction: QueryValue): string | undefined {
   return decodeScalar(transaction);
 }
 
@@ -249,8 +247,7 @@ export function getIsMultiProject(projects: readonly number[] | number[]) {
   return false;
 }
 
-function getSelectedProjectPlatformsArray(location: Location, projects: Project[]) {
-  const projectQuery = location.query.project;
+function getSelectedProjectPlatformsArray(projectQuery: QueryValue, projects: Project[]) {
   const selectedProjectIdSet = new Set(toArray(projectQuery));
 
   const selectedProjectPlatforms = projects.reduce((acc: string[], project) => {
@@ -264,8 +261,14 @@ function getSelectedProjectPlatformsArray(location: Location, projects: Project[
   return selectedProjectPlatforms;
 }
 
-export function getSelectedProjectPlatforms(location: Location, projects: Project[]) {
-  const selectedProjectPlatforms = getSelectedProjectPlatformsArray(location, projects);
+export function getSelectedProjectPlatforms(
+  projectQuery: QueryValue,
+  projects: Project[]
+) {
+  const selectedProjectPlatforms = getSelectedProjectPlatformsArray(
+    projectQuery,
+    projects
+  );
   return selectedProjectPlatforms.join(', ');
 }
 

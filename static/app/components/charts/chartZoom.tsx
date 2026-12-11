@@ -1,11 +1,16 @@
 import {Component} from 'react';
+import {
+  useLocation,
+  useNavigate,
+  type Location,
+  type NavigateFunction,
+} from 'react-router';
 import type {
   DataZoomComponentOption,
   ECharts,
   ToolboxComponentOption,
   XAXisComponentOption,
 } from 'echarts';
-import type {Location} from 'history';
 import isEqual from 'lodash/isEqual';
 import moment, {type MomentInput} from 'moment-timezone';
 import {parseAsString, useQueryStates, type SetValues, type Values} from 'nuqs';
@@ -19,9 +24,6 @@ import type {
   EChartRestoreHandler,
 } from 'sentry/types/echarts';
 import {getUtcDateString, getUtcToLocalDateObject} from 'sentry/utils/dates';
-import {useLocation} from 'sentry/utils/useLocation';
-import type {ReactRouter3Navigate} from 'sentry/utils/useNavigate';
-import {useNavigate} from 'sentry/utils/useNavigate';
 
 import {dataZoomInside} from './components/dataZoomInside';
 import {getToolBox} from './components/toolBox';
@@ -64,7 +66,7 @@ export interface ZoomRenderProps extends Pick<Props, ZoomPropKeys> {
 type Props = {
   children: (props: ZoomRenderProps) => React.ReactNode;
   location: Location;
-  navigate: ReactRouter3Navigate;
+  navigate: NavigateFunction;
   pageDate: PageDate;
   setPageDate: SetValues<typeof pageDateParsers>;
   disabled?: boolean;
