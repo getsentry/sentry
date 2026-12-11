@@ -28,8 +28,7 @@ interface Options {
 }
 
 /**
- * Hook to transform a list of users and teams into a options list, intdended
- * to be used with SelectControl or CompactSelect.
+ * Builds a list of options from users and teams for Select or CompactSelect.
  */
 export function useOwnerOptions({
   teams,
