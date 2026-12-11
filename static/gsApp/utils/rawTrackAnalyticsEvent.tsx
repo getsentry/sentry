@@ -5,6 +5,10 @@ import {ConfigStore} from 'sentry/stores/configStore';
 import type {Organization} from 'sentry/types/organization';
 import type {Overrides} from 'sentry/types/overrides';
 import type {User} from 'sentry/types/user';
+import {
+  isAnalyticsXRayCapturing,
+  recordAnalyticsXRayEvent,
+} from 'sentry/utils/analytics/analyticsXRay';
 import {getDaysSinceDate} from 'sentry/utils/getDaysSinceDate';
 import {uniqueId} from 'sentry/utils/guid';
 import {localStorageWrapper} from 'sentry/utils/localStorage';
@@ -147,6 +151,11 @@ export function rawTrackAnalyticsEvent(
 ) {
   if (!eventKey && !eventName) {
     return;
+  }
+  // Every SaaS event passes through here: trackAnalytics, button clicks and
+  // page views. Recorded as the call site sent it, before enrichment.
+  if (isAnalyticsXRayCapturing()) {
+    recordAnalyticsXRayEvent({eventKey, eventName, organization, ...data});
   }
   try {
     // apply custom function map parameters

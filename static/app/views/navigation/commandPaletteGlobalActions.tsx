@@ -60,6 +60,11 @@ import type {EventIdResponse} from 'sentry/types/event';
 import type {ShortIdResponse} from 'sentry/types/group';
 import type {Member, Team} from 'sentry/types/organization';
 import type {AvatarProject, Project} from 'sentry/types/project';
+import {
+  toggleAnalyticsXRay,
+  useAnalyticsXRayEnabled,
+  useCanUseAnalyticsXRay,
+} from 'sentry/utils/analytics/analyticsXRay';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {dashboardsApiOptions} from 'sentry/utils/dashboards/dashboardsApiOptions';
@@ -378,6 +383,8 @@ export function GlobalCommandPaletteActions() {
   const {supportsNotifications, permission, askNotificationPermission} =
     useNotificationPermission();
   const xrayModeEnabled = useXRayModeEnabled();
+  const canUseAnalyticsXRay = useCanUseAnalyticsXRay();
+  const analyticsXRayEnabled = useAnalyticsXRayEnabled();
   return (
     <CommandPaletteSlot name="global">
       <CMDKAction display={{label: t('Go to...')}}>
@@ -1138,6 +1145,29 @@ export function GlobalCommandPaletteActions() {
               'overlay',
             ]}
             onAction={() => toggleXRayMode()}
+          />
+        )}
+
+        {canUseAnalyticsXRay && (
+          <CMDKAction
+            display={{
+              label: analyticsXRayEnabled
+                ? t('Disable Analytics XRay Mode')
+                : t('Enable Analytics XRay Mode'),
+              icon: <IconGraph type="area" />,
+            }}
+            keywords={[
+              'xray',
+              'x-ray',
+              'analytics',
+              'tracking',
+              'events',
+              'amplitude',
+              'reload',
+              'debug',
+              'overlay',
+            ]}
+            onAction={() => toggleAnalyticsXRay()}
           />
         )}
       </CMDKAction>

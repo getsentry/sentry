@@ -17,6 +17,7 @@ jest.mock('@tanstack/react-virtual', () => ({
   },
 }));
 
+import {act} from 'react';
 import * as Sentry from '@sentry/react';
 import {DashboardListItemFixture} from 'sentry-fixture/dashboard';
 import {OrganizationFixture} from 'sentry-fixture/organization';
@@ -37,6 +38,7 @@ import {CommandPalette} from 'sentry/components/commandPalette/ui/commandPalette
 import {CommandPaletteSlot} from 'sentry/components/commandPalette/ui/commandPaletteSlot';
 import {ConfigStore} from 'sentry/stores/configStore';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
+import {setAnalyticsXRayEnabled} from 'sentry/utils/analytics/analyticsXRay';
 
 import {GlobalCommandPaletteActions} from './commandPaletteGlobalActions';
 
@@ -660,6 +662,61 @@ describe('GlobalCommandPaletteActions - Seer XRay Mode gating', () => {
 
     expect(
       screen.queryByRole('option', {name: /Seer XRay Mode/})
+    ).not.toBeInTheDocument();
+  });
+});
+
+describe('GlobalCommandPaletteActions - Analytics XRay Mode gating', () => {
+  function renderPalette(organization: ReturnType<typeof OrganizationFixture>) {
+    render(
+      <CommandPaletteProvider>
+        <GlobalCommandPaletteActions />
+        <SlotOutlets />
+        <CommandPalette {...makeRenderProps(jest.fn())} />
+      </CommandPaletteProvider>,
+      {
+        organization,
+        initialRouterConfig: {
+          location: {pathname: `/organizations/${organization.slug}/issues/`},
+        },
+      }
+    );
+  }
+
+  function setUserEmail(email: string) {
+    ConfigStore.set('user', UserFixture({emails: [{id: '1', email, is_verified: true}]}));
+  }
+
+  afterEach(() => {
+    act(() => setAnalyticsXRayEnabled(false));
+  });
+
+  it('lets a Sentry employee turn the mode on', async () => {
+    const organization = OrganizationFixture();
+    mockOrgApis(organization);
+    setUserEmail('employee@sentry.io');
+    renderPalette(organization);
+
+    const input = await screen.findByRole('searchbox', {name: 'Search commands'});
+    await userEvent.type(input, 'analytics xray');
+    await userEvent.click(
+      await screen.findByRole('option', {name: /Enable Analytics XRay Mode/})
+    );
+
+    expect(localStorage.getItem('analytics-xray-mode-enabled')).toBe('1');
+  });
+
+  it('hides the toggle from users who are not Sentry employees', async () => {
+    const organization = OrganizationFixture();
+    mockOrgApis(organization);
+    setUserEmail('someone@example.com');
+    renderPalette(organization);
+
+    const input = await screen.findByRole('searchbox', {name: 'Search commands'});
+    await userEvent.type(input, 'analytics xray');
+
+    expect(
+      screen.queryByRole('option', {name: /Analytics XRay Mode/})
     ).not.toBeInTheDocument();
   });
 });
