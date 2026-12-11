@@ -655,6 +655,23 @@ class OutboxContextDepthTest(TestCase):
 
 
 class CellOutboxTest(TestCase):
+    def test_prepare_next_from_shard_skips_already_claimed_shard(self) -> None:
+        with outbox_context(flush=False):
+            Organization(id=10).outbox_for_update().save()
+        (shard,) = CellOutbox.find_scheduled_shards()
+
+        assert CellOutbox.prepare_next_from_shard(shard) is not None
+        claimed = CellOutbox.objects.get()
+
+        # A second claim from the same, now stale, list doesn't compound the backoff.
+        assert CellOutbox.prepare_next_from_shard(shard) is None
+        assert CellOutbox.objects.get().scheduled_for == claimed.scheduled_for
+
+        # New work makes the shard due, and claimable, again.
+        with outbox_context(flush=False):
+            Organization(id=10).outbox_for_update().save()
+        assert CellOutbox.prepare_next_from_shard(shard) is not None
+
     @patch.object(CellOutbox, "drain_shard")
     @patch("sentry.hybridcloud.models.outbox.metrics.timer")
     def test_sync_shard_drain_records_duration(

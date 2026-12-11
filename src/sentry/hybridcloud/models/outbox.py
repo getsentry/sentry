@@ -19,7 +19,7 @@ from django.db import (
     router,
     transaction,
 )
-from django.db.models import Count, Max, Min
+from django.db.models import Count, Exists, Max, Min
 from django.db.models.functions import Now
 from django.db.transaction import Atomic
 from django.utils import timezone
@@ -168,9 +168,15 @@ class OutboxBase(Model):
                 # Note that the system does not strongly protect against concurrent processing -- this is expected in the
                 # case of drains, for instance.
                 now = timezone.now()
-                next_outbox.selected_messages_in_shard().update(
+                shard = next_outbox.selected_messages_in_shard()
+                # Claims every row in the shard or none: the shard is claimable only while some row is
+                # still due, so a stale list can't claim it again and compound its backoff.
+                shard_is_due = Exists(shard.filter(scheduled_for__lte=now))
+                claimed = shard.filter(shard_is_due).update(
                     scheduled_for=next_outbox.next_schedule(now), scheduled_from=now
                 )
+                if not claimed:
+                    return None
 
                 return next_outbox
 
