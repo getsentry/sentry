@@ -32,12 +32,12 @@ export function AnalyticsXRayOverlayProvider({
   // A stale localStorage value must not turn the overlay on once access is
   // gone: the palette toggle is the only way to turn it off, and it is hidden
   // without access.
-  const active = useAnalyticsXRayEnabled() && canUse;
+  const enabled = useAnalyticsXRayEnabled();
 
   return (
     <Fragment>
       {children}
-      {active && (
+      {enabled && canUse && (
         <Suspense fallback={null}>
           <AnalyticsXRayOverlay />
         </Suspense>
