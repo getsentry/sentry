@@ -291,6 +291,13 @@ class NotebookWriterTest(APITestCase):
         assert block.last_edited_by_id is None
         assert block.content == "b"
 
+    def test_org_read_alone_reads_but_cannot_write(self) -> None:
+        client, _ = self.service_account_client(scope_list=["org:read"])
+        assert client.get(self.url("sentry-api-0-organization-notebooks")).status_code == 200
+        assert self.write_everything(client) == [403, 403]
+        assert not Notebook.objects.filter(title="New").exists()
+        assert not NotebookBlock.objects.filter(notebook=self.notebook).exists()
+
     def test_org_auth_token_cannot_write(self) -> None:
         assert self.write_everything(self.org_token_client()) == [403, 403]
         assert not Notebook.objects.filter(title="New").exists()

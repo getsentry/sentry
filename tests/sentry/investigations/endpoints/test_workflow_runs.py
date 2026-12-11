@@ -202,6 +202,44 @@ class OrganizationWorkflowRunsTest(APITestCase):
 
     @override_settings(SEER_API_SHARED_SECRET=SECRET)
     @with_feature("organizations:service-accounts")
+    def test_starting_a_run_needs_seer_write(self) -> None:
+        account = self.create_service_account(
+            organization=self.organization, scope_list=["org:read"], all_projects=True
+        )
+        client = APIClient()
+        client.credentials(
+            HTTP_X_VIEWER_CONTEXT=encode_viewer_context(
+                ViewerContext(
+                    actor=Actor(type=ActorType.SERVICE_ACCOUNT, actor_id=account.id),
+                    organization_id=self.organization.id,
+                ),
+                key=SECRET,
+            )
+        )
+        url = reverse(self.endpoint, args=[self.organization.slug])
+        draft = {"workflow": "breached_metrics", "input": {}, "requestId": str(uuid4())}
+
+        with patch(POOL) as pool:
+            assert client.post(url, draft, format="json").status_code == 403
+            pool.urlopen.assert_not_called()
+
+            with outbox_runner():
+                service_account_service.update_service_account(
+                    organization_id=self.organization.id,
+                    service_account_id=account.id,
+                    scope_list=["org:read", "seer:write"],
+                    project_ids=[],
+                    all_projects=True,
+                )
+            pool.scheme, pool.host, pool.port = "http", "localhost", 9091
+            pool.urlopen.return_value = HTTPResponse(
+                body=orjson.dumps({"id": str(uuid4()), "notebook": True}), status=200
+            )
+            response = client.post(url, draft, format="json")
+            assert response.status_code == 200, response.data
+
+    @override_settings(SEER_API_SHARED_SECRET=SECRET)
+    @with_feature("organizations:service-accounts")
     def test_service_account_reads_only_its_own_runs(self) -> None:
         account = self.create_service_account(
             organization=self.organization, scope_list=["org:read"], all_projects=True

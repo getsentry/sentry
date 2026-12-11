@@ -20,6 +20,8 @@ from sentry.constants import ObjectStatus
 from sentry.models.organization import Organization
 from sentry.models.project import Project
 from sentry.notebooks.access import (
+    NOTEBOOK_SCOPES,
+    NOTEBOOK_WRITE_SCOPES,
     has_notebooks_access,
     service_account_reaches,
     service_account_reaches_notebook,
@@ -119,19 +121,23 @@ def request_creator_actor(request: Request) -> ActorId:
     return creator
 
 
+_READ_SCOPES = tuple(NOTEBOOK_SCOPES)
+_WRITE_SCOPES = tuple(NOTEBOOK_WRITE_SCOPES)
+
+
 class NotebookPermission(OrganizationPermission):
     """
     Members of open-membership organizations can read and manage investigations
     across all projects.
-    Mutations require ``org:read`` rather than the default ``org:write``.
+    Mutations require ``seer:write`` rather than the default ``org:write``.
     """
 
     scope_map = {
-        "GET": ["org:read", "org:write", "org:admin"],
-        "PATCH": ["org:read", "org:write", "org:admin"],
-        "POST": ["org:read", "org:write", "org:admin"],
-        "PUT": ["org:read", "org:write", "org:admin"],
-        "DELETE": ["org:read", "org:write", "org:admin"],
+        "GET": _READ_SCOPES,
+        "PATCH": _WRITE_SCOPES,
+        "POST": _WRITE_SCOPES,
+        "PUT": _WRITE_SCOPES,
+        "DELETE": _WRITE_SCOPES,
     }
 
 
