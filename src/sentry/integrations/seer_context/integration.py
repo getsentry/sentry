@@ -90,6 +90,8 @@ class SeerContextOAuthApiStep:
         )
         params = urlencode(
             {
+                # First, so that a provider's parameters can't replace the state or PKCE.
+                **self.app.authorize_params(),
                 "client_id": self.app.client_id,
                 "response_type": "code",
                 "state": state,
@@ -210,7 +212,7 @@ class SeerContextIntegrationProvider(IntegrationProvider):
         ):
             raise IntegrationConfigurationError(
                 f"Remove the current {self.app.name} connection before connecting a "
-                "different organization."
+                f"different {self.app.organization_noun}."
             )
         return {
             "external_id": organization["external_id"],

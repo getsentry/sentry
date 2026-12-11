@@ -1,7 +1,7 @@
 # Seer Context OAuth providers
 
-Shared code for organization-level integrations that give Seer read-only access to a
-provider organization through one OAuth grant, such as Supabase. A Sentry organization
+Shared code for organization-level integrations that give Seer access to a provider
+organization through one OAuth grant, such as Supabase and Linear. A Sentry organization
 connects through OAuth with PKCE. Sentry stores and rotates the grant's tokens, and hands
 Seer a header-auth connection to the provider's API. The grant is not tied to a Sentry
 user, and Sentry organizations that authorize the same provider organization share it.
@@ -21,6 +21,7 @@ an integration.
    - `token_success_statuses` and `revoke_success_statuses`, which are `{200}`.
    - `max_token_lifetime`, which is 30 days.
    - `multiple_organizations_error`, which is `response_error`.
+   - `organization_noun`, which is `"organization"`. Linear sets `"workspace"`.
 2. Subclass `SeerContextIntegration`, `SeerContextIntegrationProvider` and
    `SeerContextOrgMonitoringProvider`. Each sets `app`; `key` and `provider_key` are taken
    from `app.key`. See `supabase/integration.py`.
@@ -49,5 +50,9 @@ an integration.
 
 - Register `https://<sentry-host>/extensions/<app.key>/setup/` as the redirect URI. Sentry
   sends that URI with the authorization request and the code exchange.
-- Configure the scopes in the provider's OAuth app. Sentry doesn't request scopes; `scopes`
-  is only what `scope_is_valid` checks the token response against.
+- Configure the scopes in the provider's OAuth app, unless the provider takes them in the
+  authorization request, as Linear does through `authorize_params`. `scopes` is what
+  `scope_is_valid` checks the token response against.
+- `fetch_organization` sends a GET to `organizations_url`. A GraphQL API, such as Linear's,
+  overrides `organizations_request` to send a query, and `organizations_error_status` to read
+  authentication and permission errors from the response body.

@@ -37,7 +37,7 @@ def registered_provider_keys() -> set[str]:
 
 
 def test_finds_registered_providers() -> None:
-    assert "supabase" in registered_provider_keys()
+    assert {"linear", "supabase"} <= registered_provider_keys()
 
 
 def test_every_provider_has_a_spec() -> None:

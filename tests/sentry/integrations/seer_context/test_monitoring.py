@@ -11,6 +11,7 @@ from sentry.seer.agent.monitoring_providers import get_monitoring_provider_conne
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers import with_feature
 from tests.sentry.integrations.seer_context.test_base import (
+    LINEAR_SPEC,
     PLANETSCALE_SPEC,
     SUPABASE_SPEC,
     ProviderSpec,
@@ -140,6 +141,13 @@ class MonitoringConnectionCases(TestCase):
 class SupabaseMonitoringConnectionTest(MonitoringConnectionCases):
     __test__ = True
     spec = SUPABASE_SPEC
+
+
+@override_settings(SEER_GHE_ENCRYPT_KEY=TEST_FERNET_KEY, **LINEAR_SPEC.settings)
+@with_feature(["organizations:seer-infra-telemetry", "organizations:integrations-linear"])
+class LinearMonitoringConnectionTest(MonitoringConnectionCases):
+    __test__ = True
+    spec = LINEAR_SPEC
 
 
 @override_settings(SEER_GHE_ENCRYPT_KEY=TEST_FERNET_KEY, **PLANETSCALE_SPEC.settings)
