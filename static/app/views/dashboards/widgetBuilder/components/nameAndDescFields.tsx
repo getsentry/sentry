@@ -1,10 +1,14 @@
 import {Fragment, useState} from 'react';
 import styled from '@emotion/styled';
+import {IconWarning} from '@sentry/icons/warning';
 
 import {Button} from '@sentry/scraps/button';
+import {InputGroup} from '@sentry/scraps/input';
+import {Container} from '@sentry/scraps/layout';
+import {Tooltip} from '@sentry/scraps/tooltip';
 
-import {TextField} from 'sentry/components/forms/fields/textField';
 import {t} from 'sentry/locale';
+import {pulse} from 'sentry/styles/animations';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {WidgetBuilderVersion} from 'sentry/utils/analytics/dashboardsAnalyticsEvents';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -39,40 +43,53 @@ export function WidgetBuilderNameAndDescription({
         title={t('Display Name')}
         tooltipText={t('This will appear in the header of your widget.')}
       />
-      <StyledTextField
-        autoComplete="off"
-        name="widget-name"
-        size="md"
-        placeholder={t('Name')}
-        title={t('Name')}
-        aria-label={t('Name')}
-        value={state.title}
-        onChange={(newTitle: any) => {
-          // clear error once user starts typing
-          if (error?.title) {
-            setError?.({...error, title: undefined});
-          }
-          dispatch(
-            {type: BuilderStateAction.SET_TITLE, payload: newTitle},
-            {debounceUrl: true}
-          );
-        }}
-        onBlur={value => {
-          dispatch({type: BuilderStateAction.SET_TITLE, payload: value});
-          trackAnalytics('dashboards_views.widget_builder.change', {
-            from: source,
-            widget_type: state.dataset ?? '',
-            builder_version: WidgetBuilderVersion.SLIDEOUT,
-            field: 'title',
-            value: '',
-            new_widget: !isEditing,
-            organization,
-          });
-        }}
-        required
-        error={error?.title}
-        inline={false}
-      />
+      <Container paddingBottom="md">
+        <InputGroup>
+          <InputGroup.Input
+            autoComplete="off"
+            placeholder={t('Name')}
+            title={t('Name')}
+            aria-label={t('Name')}
+            aria-invalid={!!error?.title}
+            value={state.title}
+            onChange={e => {
+              // clear error once user starts typing
+              if (error?.title) {
+                setError?.({...error, title: undefined});
+              }
+              dispatch(
+                {type: BuilderStateAction.SET_TITLE, payload: e.target.value},
+                {debounceUrl: true}
+              );
+            }}
+            onBlur={e => {
+              dispatch({type: BuilderStateAction.SET_TITLE, payload: e.target.value});
+              trackAnalytics('dashboards_views.widget_builder.change', {
+                from: source,
+                widget_type: state.dataset ?? '',
+                builder_version: WidgetBuilderVersion.SLIDEOUT,
+                field: 'title',
+                value: '',
+                new_widget: !isEditing,
+                organization,
+              });
+            }}
+          />
+          {error?.title ? (
+            <InputGroup.TrailingItems>
+              <Tooltip
+                position="bottom"
+                offset={8}
+                title={error.title}
+                forceVisible
+                skipWrapper
+              >
+                <PulsingIconWarning variant="danger" size="sm" />
+              </Tooltip>
+            </InputGroup.TrailingItems>
+          ) : null}
+        </InputGroup>
+      </Container>
       {!isTextWidget && !isDescSelected && (
         <Button
           variant="link"
@@ -80,7 +97,6 @@ export function WidgetBuilderNameAndDescription({
           onClick={() => {
             setIsDescSelected(true);
           }}
-          data-test-id="add-description"
         >
           {t('+ Add Description')}
         </Button>
@@ -90,8 +106,6 @@ export function WidgetBuilderNameAndDescription({
   );
 }
 
-const StyledTextField = styled(TextField)`
-  margin-bottom: ${p => p.theme.space.md};
-  padding: 0;
-  border: none;
+const PulsingIconWarning = styled(IconWarning)`
+  animation: ${() => pulse(1.15)} 1s ease infinite;
 `;
