@@ -66,18 +66,6 @@ FEATURES = [
     ),
     FeatureDescription(
         """
-        Create Bitbucket issues from Sentry
-        """,
-        IntegrationFeatures.ISSUE_BASIC,
-    ),
-    FeatureDescription(
-        """
-        Link Sentry issues to existing Bitbucket issues
-        """,
-        IntegrationFeatures.ISSUE_BASIC,
-    ),
-    FeatureDescription(
-        """
         Link your Sentry stack traces back to your Bitbucket source code with stack
         trace linking.
         """,
@@ -276,7 +264,6 @@ class BitbucketIntegrationProvider(IntegrationProvider):
     integration_cls = BitbucketIntegration
     features = frozenset(
         [
-            IntegrationFeatures.ISSUE_BASIC,
             IntegrationFeatures.COMMITS,
             IntegrationFeatures.STACKTRACE_LINK,
             IntegrationFeatures.CODEOWNERS,
