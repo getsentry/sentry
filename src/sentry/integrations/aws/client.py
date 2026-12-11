@@ -10,7 +10,7 @@ from datetime import datetime
 from typing import Any, TypedDict
 
 import boto3
-import orjson
+import meteorjson as orjson
 from botocore.auth import SigV4Auth
 from botocore.awsrequest import AWSRequest
 from botocore.client import Config

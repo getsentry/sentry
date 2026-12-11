@@ -4,7 +4,7 @@ from typing import Any
 from unittest import mock
 
 import boto3
-import orjson
+import meteorjson as orjson
 import pytest
 import responses
 from botocore.exceptions import ClientError
