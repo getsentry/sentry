@@ -110,7 +110,6 @@ def _select_bundle(
     names: Iterable[str],
     requested: frozenset[BundleFeature],
     debug: bool,
-    sdk_version: Version,
 ) -> _Bundle | None:
     """Picks the smallest published bundle with every requested feature, or else the one
     with the most of them"""
@@ -122,12 +121,10 @@ def _select_bundle(
         {bundle.features for bundle in bundles},
         key=lambda f: (len(requested - f), len(f), _features_modifier(f)),
     )
-    # The loader serves ES5 for v7, where the default bundles are ES6. Later majors only
-    # publish one build.
-    prefer_es5 = sdk_version.major == 7
+    # Only v7 publishes `.es5` builds, next to its ES6 default builds.
     return min(
         (bundle for bundle in bundles if bundle.features == features),
-        key=lambda b: (b.is_debug != debug, b.is_es5 != prefer_es5),
+        key=lambda b: (b.is_debug != debug, not b.is_es5),
     )
 
 
@@ -232,9 +229,7 @@ class JavaScriptSdkLoader(View):
 
         available_bundles = get_available_bundles(sdk_version)
         bundle = (
-            _select_bundle(available_bundles, requested, has_debug, sdk_version)
-            if available_bundles
-            else None
+            _select_bundle(available_bundles, requested, has_debug) if available_bundles else None
         )
         if bundle is None:
             # Releases without bundles in the manifest, such as 4.6.6 or a pinned

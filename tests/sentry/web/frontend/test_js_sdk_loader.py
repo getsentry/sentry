@@ -954,7 +954,7 @@ class JavaScriptSdkLoaderBundleManifestTest(TestCase):
         )
         assert url == "https://browser.sentry-cdn.com/10.78.0/bundle.replay.feedback.min.js"
 
-    def test_v7_prefers_es5(self) -> None:
+    def test_prefers_es5_build_when_published(self) -> None:
         url, _ = self.render(
             "7.120.4", DynamicSdkLoaderOption.HAS_PERFORMANCE, DynamicSdkLoaderOption.HAS_DEBUG
         )
