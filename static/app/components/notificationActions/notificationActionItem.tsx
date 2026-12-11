@@ -345,13 +345,11 @@ export function NotificationActionItem({
     toast.loading(t('Saving changes...'));
     // TODO(enterprise): use "requires" to get data to send
     // This is currently optimized for spike protection
-    const data = {...editedAction};
+    const data = {...editedAction} as Record<string, unknown>;
 
     // Remove keys from the data if they are falsy
     Object.keys(data).forEach(key => {
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
       if (!data[key]) {
-        // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
         delete data[key];
       }
     });

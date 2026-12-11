@@ -7,9 +7,9 @@ import uuid
 from collections.abc import Callable, Mapping, MutableMapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-from typing import TYPE_CHECKING, Any, Literal, NotRequired, TypedDict, overload
+from typing import TYPE_CHECKING, Any, Literal, TypedDict, overload
 
-import orjson
+import meteorjson as orjson
 import psycopg2.errors
 import sentry_sdk
 from django.conf import settings
@@ -19,9 +19,6 @@ from django.db import IntegrityError, OperationalError, connection, router, tran
 from django.db.models import Max, Q
 from django.utils.encoding import force_str
 from sentry_sdk import traces
-from urllib3.connectionpool import HTTPConnectionPool
-from urllib3.exceptions import MaxRetryError, TimeoutError
-from urllib3.response import BaseHTTPResponse
 from usageaccountant import UsageUnit
 
 from sentry import (
@@ -30,7 +27,6 @@ from sentry import (
     eventstore,
     eventstream,
     eventtypes,
-    features,
     options,
     quotas,
     reprocessing2,
@@ -60,7 +56,6 @@ from sentry.grouping.api import (
     get_grouping_config_dict_for_project,
 )
 from sentry.grouping.enhancer import get_enhancements_version
-from sentry.grouping.grouptype import ErrorGroupType
 from sentry.grouping.ingest.config import is_in_transition, update_or_set_grouping_config_if_needed
 from sentry.grouping.ingest.hashing import (
     find_grouphash_with_group,
@@ -98,7 +93,6 @@ from sentry.issues.action_log import (
 from sentry.issues.action_log.types import FirstSeenAction, first_seen_idempotency_key
 from sentry.issues.issue_occurrence import IssueOccurrence
 from sentry.issues.producer import PayloadType, produce_occurrence_to_kafka
-from sentry.killswitches import killswitch_matches_context
 from sentry.lang.native.utils import STORE_CRASH_REPORTS_ALL, convert_crashreport_count
 from sentry.metrics.base import TagValue
 from sentry.models.activity import Activity
@@ -110,7 +104,7 @@ from sentry.models.eventattachment import (
     PendingEventAttachment,
     get_crashreport_key,
 )
-from sentry.models.group import Group, GroupStatus
+from sentry.models.group import Group, GroupStatus, get_group_with_redirect
 from sentry.models.groupenvironment import GroupEnvironment
 from sentry.models.grouphash import GroupHash
 from sentry.models.grouphistory import GroupHistoryStatus, record_group_history
@@ -128,13 +122,11 @@ from sentry.models.releasecommit import ReleaseCommit
 from sentry.models.releaseenvironment import ReleaseEnvironment
 from sentry.models.releaseprojectenvironment import ReleaseProjectEnvironment
 from sentry.models.releases.release_project import ReleaseProject
-from sentry.net.http import connection_from_url
 from sentry.quotas.base import index_data_category
 from sentry.receivers.features import record_event_processed
 from sentry.receivers.onboarding import record_release_received
 from sentry.releases.auto_creation import should_auto_create_releases
 from sentry.reprocessing2 import is_reprocessed_event
-from sentry.seer.signed_seer_api import SeerViewerContext, make_signed_seer_api_request
 from sentry.services.eventstore.processing import event_processing_store
 from sentry.signals import (
     first_event_received,
@@ -149,14 +141,10 @@ from sentry.types.group import GroupSubStatus, PriorityLevel
 from sentry.usage_accountant import record
 from sentry.utils import metrics
 from sentry.utils.audit import create_system_audit_entry
-from sentry.utils.circuit_breaker import (
-    ERROR_COUNT_CACHE_KEY,
-    CircuitBreakerPassthrough,
-    circuit_breaker_activated,
-)
 from sentry.utils.dates import to_datetime
-from sentry.utils.event import has_event_minified_stack_trace, has_stacktrace, is_handled
+from sentry.utils.event import has_event_minified_stack_trace
 from sentry.utils.eventuser import EventUser
+from sentry.utils.kvstore.bigtable import BigtableTransientError
 from sentry.utils.metrics import MutableTags
 from sentry.utils.outcomes import Outcome, OutcomeAggregator, track_outcome
 from sentry.utils.projectflags import set_project_flag_and_signal
@@ -180,11 +168,6 @@ SECURITY_REPORT_INTERFACES = ("csp", "hpkp", "expectct", "expectstaple", "nel")
 
 # Timeout for cached group crash report counts
 CRASH_REPORT_TIMEOUT = 24 * 3600  # one day
-
-
-HIGH_SEVERITY_THRESHOLD = 0.1
-
-SEER_ERROR_COUNT_KEY = ERROR_COUNT_CACHE_KEY("sentry.seer.severity-failures")
 
 
 # How long attachments may live if their corresponding event is not ingested.
@@ -466,12 +449,17 @@ class EventManager:
         skip_send_first_transaction: bool = False,
         attachments: list[CachedAttachment] | None = None,
         unprocessed: MutableMapping[str, Any] | None = None,
+        persist_failure: PersistFailure | None = None,
     ) -> Event:
         """
         After normalizing and processing an event, save adjacent models such as
         releases and environments to postgres and write the event into
         eventstream. From there it will be picked up by Snuba and
         post-processing.
+
+        If an error event's nodestore write fails with `BigtableTransientError`, the error
+        is raised as usual, and `persist_failure.state` holds what
+        `resume_persist_error_event` needs to finish saving the event later.
 
         We re-insert events with duplicate IDs into Snuba, which is responsible
         for deduplicating events. Since deduplication in Snuba is on the primary
@@ -534,7 +522,14 @@ class EventManager:
             # and adds support for differentiating based on platforms
             with metrics.timer("event_manager.save_error_events", tags=metric_tags):
                 return self.save_error_events(
-                    project, job, projects, metric_tags, attachments or [], raw, cache_key
+                    project,
+                    job,
+                    projects,
+                    metric_tags,
+                    attachments or [],
+                    raw,
+                    cache_key,
+                    persist_failure,
                 )
 
     @traces.trace
@@ -547,6 +542,7 @@ class EventManager:
         attachments: list[CachedAttachment],
         raw: bool = False,
         cache_key: str | None = None,
+        persist_failure: PersistFailure | None = None,
     ) -> Event:
         jobs = [job]
 
@@ -606,11 +602,109 @@ class EventManager:
             is_reprocessed=is_reprocessed,
             raw=raw,
             cache_key=cache_key,
+            persist_failure=persist_failure,
         )
 
         self._data = event.data.data
 
         return event
+
+
+class PersistRetryState(TypedDict):
+    """
+    What `resume_persist_error_event` needs to store and publish an error event that was
+    already assigned to a group. It's sent as task arguments, so every value is serializable.
+    """
+
+    project_id: int
+    # The finalized event payload.
+    data: dict[str, Any]
+    group_id: int
+    is_new: bool
+    is_regression: bool
+    is_new_group_environment: bool
+    key_id: int | None
+    category: int
+    start_time: float | None
+    received_timestamp: float
+    recorded_timestamp: float | None
+    cache_key: str | None
+    unprocessed: MutableMapping[str, Any] | None
+
+
+@dataclass
+class PersistFailure:
+    """
+    Filled in when an error event's nodestore write fails with `BigtableTransientError`,
+    after the event was assigned to a group. Nothing after the write ran, so the event can
+    be saved later from `state` without being grouped again.
+    """
+
+    state: PersistRetryState | None = None
+
+
+def _persist_retry_state(job: Job, group_info: GroupInfo) -> PersistRetryState:
+    return {
+        "project_id": job["project_id"],
+        "data": dict(job["data"]),
+        "group_id": group_info.group.id,
+        "is_new": group_info.is_new,
+        "is_regression": group_info.is_regression,
+        "is_new_group_environment": group_info.is_new_group_environment,
+        "key_id": job["key_id"],
+        "category": int(job["category"]),
+        "start_time": job["start_time"],
+        "received_timestamp": job["received_timestamp"],
+        "recorded_timestamp": job["recorded_timestamp"],
+        "cache_key": job["cache_key"],
+        "unprocessed": job["unprocessed"],
+    }
+
+
+@traces.trace
+def resume_persist_error_event(project: Project, state: PersistRetryState) -> Event:
+    """
+    Store and publish an error event whose earlier nodestore write failed, using the group
+    it was assigned to then. If that group has since been merged, the event goes to the
+    group it was merged into, as in post_process.
+    """
+    group, _ = get_group_with_redirect(
+        state["group_id"], queryset=Group.objects.filter(project_id=project.id)
+    )
+    group_info = GroupInfo(
+        group=group,
+        is_new=state["is_new"],
+        is_regression=state["is_regression"],
+        is_new_group_environment=state["is_new_group_environment"],
+    )
+
+    event = _get_event_instance(state["data"], project_id=project.id)
+    event._project_cache = project
+    event.group = group
+
+    job: Job = {
+        "event": event,
+        "data": event.data.data,
+        "project_id": project.id,
+        "key_id": state["key_id"],
+        "category": DataCategory(state["category"]),
+        "start_time": state["start_time"],
+        "received_timestamp": state["received_timestamp"],
+        "recorded_timestamp": state["recorded_timestamp"],
+        "event_metrics": event.data["_metrics"],
+        "groups": [group_info],
+        "cache_key": state["cache_key"],
+        "unprocessed": state["unprocessed"],
+    }
+
+    return _persist_error_event(
+        project=project,
+        job=job,
+        group_info=group_info,
+        attachments=[],
+        is_reprocessed=is_reprocessed_event(job["data"]),
+        cache_key=state["cache_key"],
+    )
 
 
 @traces.trace
@@ -622,6 +716,7 @@ def _persist_error_event(
     is_reprocessed: bool,
     raw: bool = False,
     cache_key: str | None = None,
+    persist_failure: PersistFailure | None = None,
 ) -> Event:
     """
     Store and publish an error event whose payload and group have already been finalized.
@@ -629,9 +724,17 @@ def _persist_error_event(
     Writes the event to nodestore, updates project flags, inserts the event into the
     eventstream, saves its attachments and tracks the accepted outcome. The event payload
     must not be mutated by this point.
+
+    If the nodestore write fails with `BigtableTransientError`, fills in `persist_failure`
+    before re-raising (see `EventManager.save`).
     """
     jobs = [job]
-    _nodestore_save_many(jobs=jobs, app_feature="errors")
+    try:
+        _nodestore_save_many(jobs=jobs, app_feature="errors")
+    except BigtableTransientError:
+        if persist_failure is not None:
+            persist_failure.state = _persist_retry_state(job, group_info)
+        raise
 
     if not raw:
         if not project.first_event:
@@ -1133,12 +1236,12 @@ def _nodestore_save_many(jobs: Sequence[Job], app_feature: str) -> None:
     for job in jobs:
         # Write the event to Nodestore
         subkeys = {}
+        unprocessed_source = "inline"
 
         event = job["event"]
         # We only care about `unprocessed` for error events
         if event.get_event_type() not in ("transaction", "generic") and job["groups"]:
             unprocessed = job.get("unprocessed")
-            unprocessed_source = "inline"
             # Clean up after `store.enable-inline-payloads` is 1.0 and
             # `store.disable-processing-store` is `True`
             cache_key = job.get("cache_key")
@@ -1147,14 +1250,16 @@ def _nodestore_save_many(jobs: Sequence[Job], app_feature: str) -> None:
                 unprocessed = event_processing_store.get(cache_key, unprocessed=True)
             if unprocessed is not None:
                 subkeys["unprocessed"] = unprocessed
-                metrics.incr(
-                    "events.unprocessed_copy.promoted",
-                    tags={"source": unprocessed_source},
-                    sample_rate=1.0,
-                )
 
         job["event"].data["nodestore_insert"] = inserted_time
         job["event"].data.save(subkeys=subkeys)
+
+        if "unprocessed" in subkeys:
+            metrics.incr(
+                "events.unprocessed_copy.promoted",
+                tags={"source": unprocessed_source},
+                sample_rate=1.0,
+            )
 
         if app_feature:
             event_size = 0
@@ -1548,6 +1653,14 @@ def create_group_with_grouphashes(job: Job, grouphashes: list[GroupHash]) -> Gro
     # of this function all the way back to `save_error_events`, preventing group creation
     check_for_group_creation_load_shed(project, event)
 
+    # Reserve the short id before opening the group creation transaction. Incrementing the project
+    # counter can fall back to an upsert on the `sentry_projectcounter` row, and if that happens
+    # inside the transaction below, the row lock is held until the whole group creation commits
+    # (including slow work like the severity call), which makes concurrent group creations in the
+    # same project hit the counter's statement timeout. If we end up losing the race below, the
+    # reserved short id is simply skipped, which is acceptable.
+    short_id = _get_next_short_id(project)
+
     with (
         traces.start_span(
             name="event_manager.create_group_transaction",
@@ -1590,7 +1703,9 @@ def create_group_with_grouphashes(job: Job, grouphashes: list[GroupHash]) -> Gro
             metrics_timer_tags["outcome"] = "new_group"
             record_new_group_metrics(event)
 
-            group = _create_group(project, event, **_get_group_processing_kwargs(job))
+            group = _create_group(
+                project, event, short_id=short_id, **_get_group_processing_kwargs(job)
+            )
             associate_new_group_with_detector(group)
             add_group_id_to_grouphashes(group, grouphashes)
 
@@ -1610,9 +1725,11 @@ def _create_group(
     event: Event,
     *,
     first_release: Release | None = None,
+    short_id: int | None = None,
     **group_creation_kwargs: Any,
 ) -> Group:
-    short_id = _get_next_short_id(project)
+    if short_id is None:
+        short_id = _get_next_short_id(project)
 
     # it's possible the release was deleted between
     # when we queried for the release and now, so
@@ -1629,23 +1746,10 @@ def _create_group(
     # add sdk tag to metadata
     group_data.setdefault("metadata", {}).update(sdk_metadata_from_event(event))
 
-    # add severity to metadata for alert filtering
-    severity: Mapping[str, Any] = {}
-    try:
-        group_type = group_creation_kwargs.get("type", None)
-        severity = _get_severity_metadata_for_group(event, project.id, group_type)
-        group_data["metadata"].update(severity)
-    except Exception as e:
-        logger.exception(
-            "Failed to get severity metadata for group",
-            repr(e),
-            extra={"event_id": event.event_id},
-        )
-
     # the kwargs only include priority for non-error issue platform events, which takes precedence.
     priority = group_creation_kwargs.get("priority", None)
     if priority is None:
-        priority = _get_priority_for_group(severity, group_creation_kwargs)
+        priority = _get_priority_for_group(group_creation_kwargs.get("level"))
 
     group_creation_kwargs["priority"] = priority
     group_data["metadata"]["initial_priority"] = priority
@@ -2032,289 +2136,14 @@ def _process_existing_aggregate(
     return bool(is_regression)
 
 
-severity_connection_pool = connection_from_url(
-    settings.SEER_SUMMARIZATION_URL,
-    retries=settings.SEER_SEVERITY_RETRIES,
-    timeout=settings.SEER_SEVERITY_TIMEOUT,
-)
-
-
-class SeverityScoreRequest(TypedDict):
-    message: str
-    has_stacktrace: int
-    handled: bool | None
-    org_id: int
-    project_id: int
-    trigger_timeout: NotRequired[bool]
-    trigger_error: NotRequired[bool]
-
-
-def make_severity_score_request(
-    body: SeverityScoreRequest,
-    connection_pool: HTTPConnectionPool | None = None,
-    timeout: int | float | None = None,
-    viewer_context: SeerViewerContext | None = None,
-) -> BaseHTTPResponse:
-    payload: SeverityScoreRequest = {**body}
-    if options.get("processing.severity-backlog-test.timeout"):
-        payload["trigger_timeout"] = True
-    if options.get("processing.severity-backlog-test.error"):
-        payload["trigger_error"] = True
-    return make_signed_seer_api_request(
-        connection_pool or severity_connection_pool,
-        "/v0/issues/severity-score",
-        body=orjson.dumps(payload),
-        timeout=timeout,
-        viewer_context=viewer_context,
-    )
-
-
-def _get_severity_metadata_for_group(
-    event: Event, project_id: int, group_type: int | None
-) -> Mapping[str, Any]:
-    """
-    Returns severity metadata for an event if all of the following are true
-    - the feature flag is enabled
-    - the event platform supports severity
-    - the event group type is an error
-
-    Returns {} if conditions aren't met or on exception.
-    """
-    PLATFORMS_WITH_PRIORITY_ALERTS = ["python", "javascript"]
-
-    if killswitch_matches_context(
-        "issues.severity.skip-seer-requests", {"project_id": event.project_id}
-    ):
-        logger.warning(
-            "get_severity_metadata_for_group.seer_killswitch_enabled",
-            extra={"event_id": event.event_id, "project_id": project_id},
-        )
-        metrics.incr("issues.severity.seer_killswitch_enabled")
-        return {}
-
-    seer_based_priority_enabled = features.has(
-        "organizations:seer-based-priority", event.project.organization, actor=None
-    )
-    if not seer_based_priority_enabled:
-        return {}
-
-    feature_enabled = features.has("projects:first-event-severity-calculation", event.project)
-    if not feature_enabled:
-        return {}
-
-    is_supported_platform = (
-        any(event.platform.startswith(platform) for platform in PLATFORMS_WITH_PRIORITY_ALERTS)
-        if event.platform
-        else False
-    )
-    if not is_supported_platform:
-        return {}
-
-    is_error_group = group_type == ErrorGroupType.type_id if group_type else True
-    if not is_error_group:
-        return {}
-
-    passthrough_data = options.get(
-        "issues.severity.seer-circuit-breaker-passthrough-limit",
-        CircuitBreakerPassthrough(limit=1, window=10),
-    )
-    if circuit_breaker_activated("sentry.seer.severity", passthrough_data=passthrough_data):
-        logger.warning(
-            "get_severity_metadata_for_group.circuit_breaker_activated",
-            extra={"event_id": event.event_id, "project_id": project_id},
-        )
-        return {}
-
-    from sentry import ratelimits as ratelimiter
-
-    ratelimit = options.get("issues.severity.seer-global-rate-limit")
-    # This is temporary until we update the option values to be a dict
-    if "limit" not in ratelimit or "window" not in ratelimit:
-        return {}
-
-    if ratelimiter.backend.is_limited(
-        "seer:severity-calculation:global-limit",
-        limit=ratelimit["limit"],
-        window=ratelimit["window"],
-    ):
-        logger.warning(
-            "get_severity_metadata_for_group.rate_limited_globally",
-            extra={"event_id": event.event_id, "project_id": project_id},
-        )
-        metrics.incr("issues.severity.rate_limited_globally")
-        return {}
-
-    ratelimit = options.get("issues.severity.seer-project-rate-limit")
-    # This is temporary until we update the option values to be a dict
-    if "limit" not in ratelimit or "window" not in ratelimit:
-        return {}
-
-    if ratelimiter.backend.is_limited(
-        f"seer:severity-calculation:{project_id}",
-        limit=ratelimit["limit"],
-        window=ratelimit["window"],
-    ):
-        logger.warning(
-            "get_severity_metadata_for_group.rate_limited_for_project",
-            extra={"event_id": event.event_id, "project_id": project_id},
-        )
-        metrics.incr("issues.severity.rate_limited_for_project", tags={"project_id": project_id})
-        return {}
-
-    try:
-        severity, reason = _get_severity_score(event)
-
-        return {
-            "severity": severity,
-            "severity_reason": reason,
-        }
-    except Exception as e:
-        logger.warning("Failed to calculate severity score for group", repr(e))
-        update_severity_error_count()
-        metrics.incr("issues.severity.error")
-        return {}
-
-
-def _get_priority_for_group(severity: Mapping[str, Any], kwargs: Mapping[str, Any]) -> int:
-    """
-    Returns priority for an event based on severity score and log level.
-    """
-    try:
-        level = kwargs.get("level", None)
-        severity_score = severity.get("severity", None)
-
-        if level in [logging.INFO, logging.DEBUG]:
-            return PriorityLevel.LOW
-
-        elif level == logging.FATAL:
-            return PriorityLevel.HIGH
-
-        elif level == logging.WARNING:
-            if severity_score is None or severity_score < HIGH_SEVERITY_THRESHOLD:
-                return PriorityLevel.MEDIUM
-
-            return PriorityLevel.HIGH  # severity_score >= HIGH_SEVERITY_THRESHOLD
-        elif level == logging.ERROR:
-            if severity_score is None or severity_score >= HIGH_SEVERITY_THRESHOLD:
-                return PriorityLevel.HIGH
-
-            return PriorityLevel.MEDIUM  # severity_score < HIGH_SEVERITY_THRESHOLD
-
-        logger.warning("Unknown log level %s or severity score %s", level, severity_score)
-        return PriorityLevel.MEDIUM
-    except Exception as e:
-        logger.exception(
-            "Failed to calculate priority for group",
-            repr(e),
-            extra={
-                "severity": severity,
-                "kwargs": kwargs,
-            },
-        )
-
-        return PriorityLevel.MEDIUM
-
-
-def update_severity_error_count(reset: bool = False) -> None:
-    timeout = 60 * 60  # 1 hour
-    if reset:
-        cache.set(SEER_ERROR_COUNT_KEY, 0, timeout=timeout)
-        return
-
-    try:
-        cache.incr(SEER_ERROR_COUNT_KEY)
-        cache.touch(SEER_ERROR_COUNT_KEY, timeout=timeout)
-    except ValueError:
-        cache.set(SEER_ERROR_COUNT_KEY, 1, timeout=timeout)
-
-
-def _get_severity_score(event: Event) -> tuple[float, str]:
-    # Short circuit the severity value if we know the event is fatal or info/debug
-    level_value = parse_log_level(str(event.data.get("level", "error")))
-    if level_value == logging.FATAL:
-        return 1.0, "log_level_fatal"
-    if level_value is not None and level_value <= logging.INFO:
-        return 0.0, "log_level_info"
-
-    op = "event_manager._get_severity_score"
-    logger_data = {"event_id": event.data["event_id"], "op": op}
-    severity = 1.0
-    reason = None
-
-    event_type = get_event_type(event.data)
-    metadata = event_type.get_metadata(event.data)
-
-    exception_type = metadata.get("type")
-    exception_value = metadata.get("value")
-
-    if exception_type:
-        title = exception_type
-        if exception_value:
-            title += f": {exception_value}"
-
-        # We truncate the title to 128 characters as any more than that is unlikely to be helpful
-        # and would slow down the model.
-        title = trim(title, 128)
-    else:
-        # Fall back to using just the title for events without an exception.
-        title = event.title
-
-    # If all we have is `<unlabeled event>` (or one of its equally unhelpful friends), bail
-    if title in PLACEHOLDER_EVENT_TITLES:
-        logger_data.update({"event_type": event_type.key, "title": title})
-        logger.warning(
-            "Unable to get severity score because of unusable `message` value '%s'",
-            title,
-            extra=logger_data,
-        )
-        return 0.0, "bad_title"
-
-    payload: SeverityScoreRequest = {
-        "message": title,
-        "has_stacktrace": int(has_stacktrace(event.data)),
-        "handled": is_handled(event.data),
-        "org_id": event.project.organization_id,
-        "project_id": event.project_id,
-    }
-
-    logger_data["payload"] = payload
-
-    with traces.start_span(name=op, attributes=({"sentry.op": op})):
-        try:
-            with metrics.timer(op):
-                timeout = options.get(
-                    "issues.severity.seer-timeout",
-                    settings.SEER_SEVERITY_TIMEOUT,
-                )
-                viewer_context = SeerViewerContext(organization_id=event.project.organization_id)
-                response = make_severity_score_request(
-                    payload,
-                    connection_pool=severity_connection_pool,
-                    timeout=timeout,
-                    viewer_context=viewer_context,
-                )
-                severity = orjson.loads(response.data).get("severity")
-                reason = "ml"
-        except MaxRetryError:
-            reason = "microservice_max_retry"
-            update_severity_error_count()
-            metrics.incr("issues.severity.error", tags={"reason": "max_retries"})
-            logger.exception("Seer severity microservice max retries exceeded")
-        except TimeoutError:
-            reason = "microservice_timeout"
-            update_severity_error_count()
-            metrics.incr("issues.severity.error", tags={"reason": "timeout"})
-            logger.exception("Seer severity microservice timeout")
-        except Exception:
-            reason = "microservice_error"
-            update_severity_error_count()
-            metrics.incr("issues.severity.error", tags={"reason": "unknown"})
-            logger.exception("Seer severity microservice error")
-            sentry_sdk.capture_exception()
-        else:
-            update_severity_error_count(reset=True)
-
-    return severity, reason
+def _get_priority_for_group(level: int | None) -> PriorityLevel:
+    if level in (logging.DEBUG, logging.INFO):
+        return PriorityLevel.LOW
+    if level in (logging.ERROR, logging.FATAL):
+        return PriorityLevel.HIGH
+    if level != logging.WARNING:
+        logger.warning("Unknown log level %s for issue priority", level)
+    return PriorityLevel.MEDIUM
 
 
 Attachment = CachedAttachment

@@ -4,7 +4,6 @@ import styled from '@emotion/styled';
 import {IconAdd} from '@sentry/icons/add';
 import {IconDelete} from '@sentry/icons/delete';
 import {skipToken, useQuery} from '@tanstack/react-query';
-import keyBy from 'lodash/keyBy';
 import {parseAsString, useQueryState} from 'nuqs';
 
 import {Button} from '@sentry/scraps/button';
@@ -93,7 +92,9 @@ export function NotificationSettingsByEntity({
   // always loading all projects even though we only need it sometimes
   const entities = entityType === 'project' ? projects || [] : organizations;
   // create maps by the project id for constant time lookups
-  const entityById = keyBy<OrganizationSummary | Project>(entities, 'id');
+  const entityById = Object.fromEntries(
+    entities.map((entity: OrganizationSummary | Project) => [entity.id, entity])
+  );
 
   const handleOrgChange = (organizationId: string) => {
     navigate({...location, query: {organizationId}}, {replace: true});

@@ -109,6 +109,40 @@ function ValueList({
   );
 }
 
+// How much of a filter's notes the tooltip on its name shows before it points at
+// the modal, which shows them all. As with values, a tooltip cannot scroll.
+const MAX_TOOLTIP_NOTE_LINES = 10;
+const MAX_TOOLTIP_NOTE_LENGTH = 500;
+
+function truncateNote(note: string): {isTruncated: boolean; text: string} {
+  const lines = note.split('\n');
+  let text = lines.slice(0, MAX_TOOLTIP_NOTE_LINES).join('\n');
+  let isTruncated = lines.length > MAX_TOOLTIP_NOTE_LINES;
+  if (text.length > MAX_TOOLTIP_NOTE_LENGTH) {
+    text = text.slice(0, MAX_TOOLTIP_NOTE_LENGTH);
+    isTruncated = true;
+  }
+  return {isTruncated, text: isTruncated ? `${text.trimEnd()}…` : text};
+}
+
+function NoteTooltip({note, canWrite}: {canWrite: boolean; note: string}) {
+  const {text, isTruncated} = truncateNote(note);
+  return (
+    <Stack gap="xs">
+      <Text size="sm" align="left" wrap="pre-wrap">
+        {text}
+      </Text>
+      {isTruncated && (
+        <Text size="sm" variant="muted" align="left">
+          {canWrite
+            ? t('Edit the filter to read the full note.')
+            : t('View the filter to read the full note.')}
+        </Text>
+      )}
+    </Stack>
+  );
+}
+
 // A value shrinks to its cell and shows the whole pattern on hover when cut.
 function ValueTag({value}: {value: string}) {
   return (
@@ -425,6 +459,7 @@ function matchesQuery(filter: CustomInboundFilter, query: string) {
   }
   const haystack = [
     filter.name ?? '',
+    filter.notes ?? '',
     getDataTypeLabel(filter),
     ...filter.conditions.flatMap(condition => [
       getCondition(condition.type).label,
@@ -639,9 +674,19 @@ export function CustomFilters({project}: {project: Project}) {
                     />
                   </Table.RowCell>
                   <Table.RowCell>
-                    <InfoText mode="overflowOnly" title={filter.name}>
-                      {filter.name}
-                    </InfoText>
+                    {filter.notes ? (
+                      <InfoText
+                        ellipsis
+                        maxWidth={VALUE_TOOLTIP_WIDTH}
+                        title={<NoteTooltip note={filter.notes} canWrite={canWrite} />}
+                      >
+                        {filter.name}
+                      </InfoText>
+                    ) : (
+                      <InfoText mode="overflowOnly" title={filter.name}>
+                        {filter.name}
+                      </InfoText>
+                    )}
                   </Table.RowCell>
                   <Table.RowCell>
                     <Text ellipsis variant="muted">

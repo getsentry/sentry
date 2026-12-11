@@ -15,7 +15,14 @@ from sentry.testutils.cases import TestCase
 
 SERVICE_ACCOUNT_SCOPES = {"service_account:read", "service_account:write"}
 # Resources whose scopes are explicit, so write does not imply read.
-EXPLICIT_SCOPE_RESOURCES = {"replay", "saved_query", "service_account", "user_preference"}
+EXPLICIT_SCOPE_RESOURCES = {
+    "attachment",
+    "inbox",
+    "replay",
+    "saved_query",
+    "service_account",
+    "user_preference",
+}
 
 # Scopes are `<resource>:<action>`, see src/AGENTS.md. Adding a verb here should be a
 # deliberate choice made in review, not a way to name a resource.
@@ -121,7 +128,36 @@ class ScopesTest(TestCase):
         assert team_readers == {"contributor", "admin"}
         assert team_writers == {"admin"}
 
+    def test_attachment_read_granted_to_org_roles(self) -> None:
+        # Organization.get_scopes withdraws it from roles below sentry:attachments_role.
+        for roles in (settings.SENTRY_ROLES, settings.SENTRY_GRANULAR_ROLES):
+            readers = {role["id"] for role in roles if "attachment:read" in role["scopes"]}
+            assert readers == {"member", "admin", "manager", "owner"}
+
+        # The attachments role is an organization role, so team roles don't grant the scope.
+        assert not any("attachment:read" in r["scopes"] for r in settings.SENTRY_TEAM_ROLES)
+
+    def test_attachment_write_granted_to_roles(self) -> None:
+        # attachment:write matches project:admin, which deleting an attachment required before it.
+        for roles in (settings.SENTRY_ROLES, settings.SENTRY_GRANULAR_ROLES):
+            writers = {role["id"] for role in roles if "attachment:write" in role["scopes"]}
+            assert writers == {"admin", "manager", "owner"}
+
+        team_writers = {
+            r["id"] for r in settings.SENTRY_TEAM_ROLES if "attachment:write" in r["scopes"]
+        }
+        assert team_writers == {"admin"}
+
     def test_service_account_scopes_not_grantable_to_non_humans(self) -> None:
         assert SERVICE_ACCOUNT_SCOPES <= SENTRY_SCOPES
         assert SERVICE_ACCOUNT_SCOPES.isdisjoint(GRANTABLE_SCOPES)
         assert SERVICE_ACCOUNT_SCOPES.isdisjoint(ApiScopes())
+
+    def test_inbox_scopes_are_granted_to_member_roles(self) -> None:
+        inbox_scopes = {"inbox:read", "inbox:write"}
+        for roles in (settings.SENTRY_ROLES, settings.SENTRY_GRANULAR_ROLES):
+            assert all(
+                inbox_scopes <= role["scopes"] for role in roles if "org:read" in role["scopes"]
+            )
+        assert inbox_scopes.isdisjoint(GRANTABLE_SCOPES)
+        assert inbox_scopes.isdisjoint(ApiScopes())

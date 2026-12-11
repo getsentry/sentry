@@ -30,7 +30,8 @@ import {
   removeInboxItemsMutationOptions,
   updateInboxItemsMutationOptions,
 } from './inboxApiOptions';
-import type {InboxFilters, InboxIssueMetadata, InboxItem} from './types';
+import type {InboxIssueMetadata, InboxItem} from './types';
+import {useInboxFilterSearch, type InboxFilters} from './useInboxFilters';
 import {INBOX_SUBJECT_CONFIG} from './utils';
 
 interface InboxItemListProps {
@@ -46,13 +47,14 @@ export function InboxItemList({
   filters,
   isLoading,
 }: InboxItemListProps) {
+  const filterQuery = qs.parse(useInboxFilterSearch(filters));
   return (
     <Stack as="ul" aria-busy={isLoading} padding="0" margin="0">
       {items.map(item => (
         <InboxItemListItem
           key={item.id}
           item={item}
-          filters={filters}
+          filterQuery={filterQuery}
           isSelected={item.id === selectedItemId}
         />
       ))}
@@ -81,7 +83,7 @@ export function InboxItemList({
 }
 
 interface InboxItemRowProps {
-  filters: InboxFilters;
+  filterQuery: qs.ParsedQuery;
   isSelected: boolean;
   item: InboxItem;
 }
@@ -134,7 +136,7 @@ function InboxItemSummary({summary}: {summary: string}) {
 function InboxItemRow({
   item,
   isSelected,
-  filters,
+  filterQuery,
   children,
 }: InboxItemRowProps & {children: ReactNode}) {
   const organization = useOrganization();
@@ -210,7 +212,11 @@ function InboxItemRow({
             {linkProps => (
               <Link
                 {...linkProps}
-                to={{pathname: itemPath, query: {...filters, ...qs.parse(search)}, hash}}
+                to={{
+                  pathname: itemPath,
+                  query: {...filterQuery, ...qs.parse(search)},
+                  hash,
+                }}
                 aria-labelledby={titleId}
                 aria-current={isSelected ? 'true' : undefined}
               >

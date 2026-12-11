@@ -134,6 +134,16 @@ export type UserEnrolledAuthenticator = {
 };
 
 /**
+ * A login button beyond the built-in providers, supplied by getsentry.
+ */
+type SocialLoginProvider = {
+  iconUrl: string;
+  key: string;
+  label: string;
+  loginLink: string;
+};
+
+/**
  * XXX(ts): This actually all comes from getsentry. We should definitely
  * refactor this into a more proper 'hook' mechanism in the future
  * @public
@@ -151,11 +161,16 @@ export type AuthConfig = {
   loginBannerMarkdown?: string;
   signupUrl?: string;
   singleOrganizationSlug?: string;
+  socialLoginProviders?: SocialLoginProvider[];
   vstsLoginLink?: string;
   warning?: string;
 };
 
 export type AuthConfigResponse = AuthConfig | {nextUri: string};
+
+export type SignupResult =
+  | {nextUrl: string}
+  | {pendingVerification: true; verifyUrl: string};
 
 // Users can have SSO providers of their own (social login with github)
 // and organizations can have SSO configuration for SAML/google domain/okta.

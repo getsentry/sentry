@@ -5,6 +5,7 @@ from django.urls import reverse
 
 from sentry.constants import ObjectStatus
 from sentry.integrations.example import ExampleRepositoryProvider
+from sentry.models.projectrepository import ProjectRepositorySource
 from sentry.models.repository import Repository
 from sentry.models.repositorysettings import CodeReviewTrigger
 from sentry.seer.scm_connect import SCM_CONNECT_HEADER
@@ -227,6 +228,103 @@ class OrganizationRepositoriesListTest(APITestCase):
         assert response.data[0]["id"] == str(repo.id)
         assert "settings" in response.data[0]
         assert response.data[0]["settings"] is None
+
+    def test_without_expand_projects(self) -> None:
+        repo = Repository.objects.create(name="example", organization_id=self.org.id)
+        self.create_project_repository(
+            project=self.create_project(organization=self.org), repository=repo
+        )
+
+        response = self.client.get(self.url, format="json")
+
+        assert response.status_code == 200, response.content
+        assert "projects" not in response.data[0]
+
+    def test_expand_projects(self) -> None:
+        repo = Repository.objects.create(name="getsentry/example", organization_id=self.org.id)
+        guessed = self.create_project(organization=self.org, slug="a-guessed")
+        manual = self.create_project(organization=self.org, slug="z-manual")
+        deleted = self.create_project(organization=self.org, slug="deleted")
+        deleted.update(status=ObjectStatus.PENDING_DELETION)
+        self.create_project_repository(
+            project=guessed, repository=repo, source=ProjectRepositorySource.AUTO_NAME_MATCH
+        )
+        self.create_project_repository(
+            project=manual, repository=repo, source=ProjectRepositorySource.MANUAL
+        )
+        self.create_project_repository(project=deleted, repository=repo)
+        unlinked = Repository.objects.create(name="getsentry/other", organization_id=self.org.id)
+
+        response = self.client.get(f"{self.url}?expand=projects", format="json")
+
+        assert response.status_code == 200, response.content
+        projects_by_repo = {row["id"]: row["projects"] for row in response.data}
+        assert projects_by_repo == {
+            str(repo.id): [
+                {"id": str(manual.id), "slug": "z-manual", "source": "manual", "sourceRoots": []},
+                {
+                    "id": str(guessed.id),
+                    "slug": "a-guessed",
+                    "source": "auto_name_match",
+                    "sourceRoots": [],
+                },
+            ],
+            str(unlinked.id): [],
+        }
+
+    def test_expand_projects_source_roots(self) -> None:
+        _, org_integration = self.create_provider_integration_for(
+            self.org, self.user, provider="github", name="Example", external_id="source-roots"
+        )
+        repo = Repository.objects.create(name="getsentry/monorepo", organization_id=self.org.id)
+        web = self.create_project(organization=self.org, slug="web")
+        for stack_root, source_root in [("app/", "packages/web/"), ("src/", "packages/web/")]:
+            self.create_code_mapping(
+                project=web,
+                repo=repo,
+                organization_integration=org_integration,
+                stack_root=stack_root,
+                source_root=source_root,
+            )
+        self.create_code_mapping(
+            project=web,
+            repo=repo,
+            organization_integration=org_integration,
+            stack_root="lib/",
+            source_root="packages/shared/",
+        )
+
+        response = self.client.get(f"{self.url}?expand=projects", format="json")
+
+        assert response.status_code == 200, response.content
+        assert response.data[0]["projects"] == [
+            {
+                "id": str(web.id),
+                "slug": "web",
+                "source": "manual",
+                "sourceRoots": ["packages/shared/", "packages/web/"],
+            }
+        ]
+
+    def test_expand_projects_leaves_out_projects_without_access(self) -> None:
+        self.org.flags.allow_joinleave = False
+        self.org.save()
+        member = self.create_user()
+        team = self.create_team(organization=self.org)
+        self.create_member(
+            organization=self.org, user=member, has_global_access=False, teams=[team]
+        )
+        repo = Repository.objects.create(name="getsentry/example", organization_id=self.org.id)
+        visible = self.create_project(organization=self.org, teams=[team], slug="visible")
+        hidden = self.create_project(organization=self.org, teams=[], slug="hidden")
+        self.create_project_repository(project=visible, repository=repo)
+        self.create_project_repository(project=hidden, repository=repo)
+        self.login_as(user=member)
+
+        response = self.client.get(f"{self.url}?expand=projects", format="json")
+
+        assert response.status_code == 200, response.content
+        assert [p["slug"] for p in response.data[0]["projects"]] == ["visible"]
 
 
 class OrganizationRepositoriesScmConnectHeaderTest(APITestCase):

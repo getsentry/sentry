@@ -13,7 +13,6 @@ import {getOrganizationAge} from 'sentry/utils/getOrganizationAge';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {openDataConsentModal} from 'getsentry/actionCreators/modal';
-import {SubscriptionLoadingFallback} from 'getsentry/components/subscriptionLoadingFallback';
 import {useSubscription} from 'getsentry/hooks/useSubscription';
 import {trackGetsentryAnalytics} from 'getsentry/utils/trackGetsentryAnalytics';
 
@@ -46,10 +45,6 @@ export function DataConsentPriorityLearnMore() {
       trackGetsentryAnalytics('data_consent_priority.viewed', {organization});
     }
   }, [hideDataConsentBanner, organization]);
-
-  if (!subscription) {
-    return <SubscriptionLoadingFallback />;
-  }
 
   if (hideDataConsentBanner) {
     return null;
@@ -130,5 +125,5 @@ const BannerStar3 = styled('img')`
   transform: rotate(60deg) scale(0.85);
 `;
 const LearnMoreButton = styled(Button)`
-  margin-top: 2px;
+  margin-top: ${p => p.theme.space['2xs']};
 `;

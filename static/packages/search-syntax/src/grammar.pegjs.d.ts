@@ -48,6 +48,7 @@ type NestedTokenBuilder =
 
 /** Converter methods the grammar uses to accept or reject a match. */
 type GrammarPredicate =
+  | 'predicateCrossAttributeKey'
   | 'predicateFilter'
   | 'predicateParenGroup'
   | 'predicateTextOperator';

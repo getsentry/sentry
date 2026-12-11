@@ -79,6 +79,7 @@ from sentry.seer.autofix.pr_iteration.pause import (
 )
 from sentry.seer.autofix.single_run import (
     CODING_AGENT_HANDOFF_KEY,
+    SINGLE_RUN_ENABLE_CODING_KEY,
     is_single_run,
     single_run_root_cause_payload,
 )
@@ -3627,6 +3628,44 @@ class TestSingleRunCompletion(TestCase):
         mocks["ready"].assert_called_once()
         mocks["push"].assert_not_called()
 
+    def test_pr_sends_one_combined_entrypoint_update(self) -> None:
+        state = self._state(single_run_memory_block(_ROOT_CAUSE, with_code=True))
+        state.repo_pr_states = _created_pr()
+
+        mocks = self._execute(state)
+
+        (call,) = mocks["updates"].call_args_list
+        kwargs = call.kwargs["kwargs"]
+        assert kwargs["event_type"] == SentryAppEventType.SEER_PR_CREATED
+        assert [s["event_type"] for s in kwargs["event_payload"]["earlier_stages"]] == [
+            "seer.root_cause_completed",
+            "seer.coding_completed",
+        ]
+        assert Activity.objects.filter(
+            group=self.group, type=ActivityType.SEER_RCA_COMPLETED.value
+        ).exists()
+        assert Activity.objects.filter(
+            group=self.group, type=ActivityType.SEER_CODING_COMPLETED.value
+        ).exists()
+        for c in mocks["broadcast"].call_args_list:
+            assert "earlier_stages" not in c.kwargs["payload"]
+
+    def test_failed_pr_sends_one_failure_with_earlier_stages(self) -> None:
+        state = self._state(single_run_memory_block(_ROOT_CAUSE, with_code=True))
+        state.repo_pr_states = {
+            "test-repo": RepoPRState(repo_name="test-repo", pr_creation_status="error")
+        }
+
+        mocks = self._execute(state)
+
+        (call,) = mocks["updates"].call_args_list
+        kwargs = call.kwargs["kwargs"]
+        assert kwargs["event_type"] == SentryAppEventType.SEER_ERRORED
+        assert [s["event_type"] for s in kwargs["event_payload"]["earlier_stages"]] == [
+            "seer.root_cause_completed",
+            "seer.coding_completed",
+        ]
+
     def test_draft_pr_is_not_marked_ready(self) -> None:
         state = self._state(single_run_memory_block(_ROOT_CAUSE, with_code=True))
         state.repo_pr_states = _created_pr()
@@ -3754,6 +3793,19 @@ class TestSingleRunCompletion(TestCase):
         assert self._events(again) == []
         again["updates"].assert_not_called()
 
+    def test_stop_after_root_cause_sends_one_stop_with_earlier_stages(self) -> None:
+        stop = {"reason": "R", "suggestion": "N"}
+        mocks = self._execute(self._state(single_run_memory_block(_ROOT_CAUSE, stop=stop)))
+
+        (call,) = mocks["updates"].call_args_list
+        kwargs = call.kwargs["kwargs"]
+        assert kwargs["event_type"] == SentryAppEventType.SEER_STOPPED
+        assert [s["event_type"] for s in kwargs["event_payload"]["earlier_stages"]] == [
+            "seer.root_cause_completed"
+        ]
+        for c in mocks["broadcast"].call_args_list:
+            assert "earlier_stages" not in c.kwargs["payload"]
+
     def test_stop_is_not_sent_once_the_run_has_code_changes(self) -> None:
         stop = {"reason": "R", "suggestion": "N"}
         state = self._state(single_run_memory_block(_ROOT_CAUSE, with_code=True, stop=stop))
@@ -3762,6 +3814,48 @@ class TestSingleRunCompletion(TestCase):
 
         sent = [c.kwargs["kwargs"]["event_type"] for c in mocks["updates"].call_args_list]
         assert SentryAppEventType.SEER_STOPPED not in sent
+
+    def _record_coding(self, enabled: bool) -> None:
+        self.create_seer_agent_run(
+            run=self.seer_run,
+            source=SINGLE_RUN_FEATURE_ID,
+            project=self.project,
+            group=self.group,
+            extras={SINGLE_RUN_ENABLE_CODING_KEY: enabled},
+        )
+
+    def test_coding_off_run_with_edits_does_not_announce_coding(self) -> None:
+        self._record_coding(False)
+
+        mocks = self._execute(self._state(single_run_memory_block(_ROOT_CAUSE, with_code=True)))
+
+        assert self._events(mocks) == ["root_cause_completed"]
+        assert not Activity.objects.filter(
+            group=self.group, type=ActivityType.SEER_CODING_COMPLETED.value
+        ).exists()
+
+    def test_coding_off_run_with_edits_and_stop_announces_stopped(self) -> None:
+        self._record_coding(False)
+        stop = {"reason": "R", "suggestion": "N"}
+
+        mocks = self._execute(
+            self._state(single_run_memory_block(_ROOT_CAUSE, with_code=True, stop=stop))
+        )
+
+        assert self._events(mocks) == ["root_cause_completed", "stopped"]
+
+    def test_run_without_coding_key_still_announces_coding(self) -> None:
+        self.create_seer_agent_run(
+            run=self.seer_run,
+            source=SINGLE_RUN_FEATURE_ID,
+            project=self.project,
+            group=self.group,
+            extras={},
+        )
+
+        mocks = self._execute(self._state(single_run_memory_block(_ROOT_CAUSE, with_code=True)))
+
+        assert self._events(mocks) == ["root_cause_completed", "coding_completed"]
 
     def test_errored_run_announces_nothing_but_the_failure(self) -> None:
         mocks = self._execute(self._state(single_run_memory_block(_ROOT_CAUSE), status="error"))

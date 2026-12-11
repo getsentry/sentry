@@ -878,7 +878,7 @@ if (IS_PRODUCTION) {
     sentryWebpackPlugin({
       applicationKey: 'sentry-spa',
       telemetry: false,
-      sourcemaps: {disable: true},
+      sourcemaps: {injectDebugIds: false},
       release: {
         create: false,
         // The SDK sets `release` itself. Injecting it puts the commit SHA in

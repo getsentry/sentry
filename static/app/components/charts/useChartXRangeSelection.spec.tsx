@@ -1,5 +1,6 @@
 import type EChartsReact from 'echarts-for-react';
 import type {EChartsInstance} from 'echarts-for-react';
+import * as echartsCore from 'echarts/core';
 
 import {act, renderHook, waitFor} from 'sentry-test/reactTestingLibrary';
 
@@ -67,7 +68,7 @@ describe('useChartXRangeSelection', () => {
 
     it('should disconnect chart group when chartsGroupName is provided', () => {
       const disconnectSpy = jest.fn();
-      jest.spyOn(require('echarts/core'), 'disconnect').mockImplementation(disconnectSpy);
+      jest.spyOn(echartsCore, 'disconnect').mockImplementation(disconnectSpy);
 
       const {result} = renderHook(() =>
         useChartXRangeSelection({chartRef: mockChartRef, chartsGroupName: 'test-group'})
@@ -193,7 +194,7 @@ describe('useChartXRangeSelection', () => {
 
     it('should reconnect chart group after brush ends', async () => {
       const connectSpy = jest.fn();
-      jest.spyOn(require('echarts/core'), 'connect').mockImplementation(connectSpy);
+      jest.spyOn(echartsCore, 'connect').mockImplementation(connectSpy);
 
       const mockEchartsInstance = {
         ...mockChartInstance,

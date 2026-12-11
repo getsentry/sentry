@@ -415,9 +415,9 @@ describe('SpanNodeDetails', () => {
     expect(screen.getByText('profiledFunction')).toBeInTheDocument();
     expect(screen.queryByText('backgroundFunction')).not.toBeInTheDocument();
     expect(
-      within(screen.getByRole('region', {name: 'Profile'})).getByRole('button', {
-        name: 'Profile',
-      })
+      within(screen.getByRole('region', {name: 'Profile'}))
+        .getAllByRole('button', {name: 'Profile'})
+        .find(button => button.hasAttribute('href'))
     ).toHaveAttribute('href', expect.stringContaining('profile-id/flamegraph/'));
   });
 });

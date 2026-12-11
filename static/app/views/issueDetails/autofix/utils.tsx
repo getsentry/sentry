@@ -1,8 +1,9 @@
-import type {LocationDescriptorObject} from 'history';
-import omit from 'lodash/omit';
+import type {Path} from 'react-router';
 
 import type {Organization} from 'sentry/types/organization';
+import {omit} from 'sentry/utils/object/omit';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
+import * as qs from 'sentry/utils/url/qs';
 import {Tab, TabPaths} from 'sentry/views/issueDetails/types';
 
 const AUTOFIX_PAGE_FEATURE = 'autofix-page';
@@ -57,11 +58,13 @@ export function makeSeerLocation({
   groupId,
   action,
   query,
-}: SeerLocationOptions): LocationDescriptorObject {
+}: SeerLocationOptions): Pick<Path, 'pathname' | 'search'> {
+  const search = qs.stringify({
+    ...omit(query, SEER_QUERY_PARAMS),
+    ...makeSeerQuery(organization, action),
+  });
   return {
     pathname: makeSeerPathname(organization, groupId),
-    // The seer params are derived here, so a caller forwarding the current
-    // location cannot drag a stale copy of them along.
-    query: {...omit(query, SEER_QUERY_PARAMS), ...makeSeerQuery(organization, action)},
+    search: search ? `?${search}` : '',
   };
 }

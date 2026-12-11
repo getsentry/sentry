@@ -1,5 +1,4 @@
 import * as Sentry from '@sentry/react';
-import pick from 'lodash/pick';
 import {ConfigFixture} from 'sentry-fixture/config';
 import {IntegrationProviderFixture} from 'sentry-fixture/integrationProvider';
 import {OrganizationFixture} from 'sentry-fixture/organization';
@@ -17,6 +16,7 @@ import {selectEvent} from 'sentry-test/selectEvent';
 import {ConfigStore} from 'sentry/stores/configStore';
 import type {Organization} from 'sentry/types/organization';
 import {generateOrgSlugUrl} from 'sentry/utils';
+import {pick} from 'sentry/utils/object/pick';
 import {testableWindowLocation} from 'sentry/utils/testableWindowLocation';
 import IntegrationOrganizationLink from 'sentry/views/integrationOrganizationLink';
 
@@ -53,7 +53,8 @@ function mockVercelInstall(organization: Organization) {
   });
 
   // Drive the API pipeline: initialize hands back the auto-advancing Vercel
-  // step, and advancing completes the install with the new integration.
+  // step, which advances to the confirmation step. Confirming completes the
+  // install with the new integration.
   MockApiClient.addMockResponse({
     url: `/organizations/${organization.slug}/pipeline/integration_pipeline/`,
     method: 'POST',
@@ -61,7 +62,7 @@ function mockVercelInstall(organization: Organization) {
     body: {
       step: 'oauth_login',
       stepIndex: 0,
-      totalSteps: 1,
+      totalSteps: 2,
       provider: 'vercel',
       data: {state: 'pipeline-sig'},
     },
@@ -70,6 +71,25 @@ function mockVercelInstall(organization: Organization) {
     url: `/organizations/${organization.slug}/pipeline/integration_pipeline/`,
     method: 'POST',
     match: [MockApiClient.matchData({state: 'pipeline-sig'})],
+    body: {
+      status: 'advance',
+      step: 'vercel_confirm_install',
+      stepIndex: 1,
+      totalSteps: 2,
+      provider: 'vercel',
+      data: {
+        accountId: 'team_123',
+        accountName: 'My Team',
+        accountSlug: 'my-team',
+        accountType: 'team',
+        organization: organization.name,
+      },
+    },
+  });
+  MockApiClient.addMockResponse({
+    url: `/organizations/${organization.slug}/pipeline/integration_pipeline/`,
+    method: 'POST',
+    match: [MockApiClient.matchData({accountId: 'team_123'})],
     body: {status: 'complete', data: {id: '123', provider: {key: 'vercel'}}},
   });
 }
@@ -168,6 +188,9 @@ describe('IntegrationOrganizationLink', () => {
 
     await selectEvent.select(await screen.findByRole('combobox'), /Organization 2/);
     await userEvent.click(screen.getByRole('button', {name: 'Install Vercel'}));
+    await userEvent.click(
+      await screen.findByRole('button', {name: 'Install Vercel integration'})
+    );
 
     await waitFor(() => {
       expect(testableWindowLocation.assign).toHaveBeenCalledWith(
@@ -200,6 +223,9 @@ describe('IntegrationOrganizationLink', () => {
 
     await selectEvent.select(await screen.findByRole('combobox'), /Organization 2/);
     await userEvent.click(screen.getByRole('button', {name: 'Install Vercel'}));
+    await userEvent.click(
+      await screen.findByRole('button', {name: 'Install Vercel integration'})
+    );
 
     await waitFor(() => {
       expect(testableWindowLocation.assign).toHaveBeenCalledWith(

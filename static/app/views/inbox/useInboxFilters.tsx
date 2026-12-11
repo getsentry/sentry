@@ -1,15 +1,107 @@
-import {parseAsNativeArrayOf, parseAsStringLiteral, useQueryStates} from 'nuqs';
+import {useMemo} from 'react';
+import {useLocation} from 'react-router';
+import {
+  createLoader,
+  createMultiParser,
+  createSerializer,
+  parseAsNativeArrayOf,
+  parseAsStringLiteral,
+  useQueryStates,
+  type inferParserType,
+  type SetValues,
+} from 'nuqs';
 
-import {INBOX_EVENT_TYPES, INBOX_RECIPIENTS, INBOX_SUBJECT_TYPES} from './types';
+import {useOrganization} from 'sentry/utils/useOrganization';
+import {useSyncedLocalStorageState} from 'sentry/utils/useSyncedLocalStorageState';
+import {useUser} from 'sentry/utils/useUser';
 
-const inboxFilterParsers = {
-  subjectType: parseAsNativeArrayOf(parseAsStringLiteral(INBOX_SUBJECT_TYPES)),
-  eventType: parseAsNativeArrayOf(parseAsStringLiteral(INBOX_EVENT_TYPES)),
-  recipient: parseAsNativeArrayOf(parseAsStringLiteral(INBOX_RECIPIENTS)),
-};
+import {
+  DEFAULT_INBOX_RECIPIENT,
+  INBOX_EVENT_TYPES,
+  INBOX_RECIPIENTS,
+  INBOX_SUBJECT_TYPES,
+} from './types';
+import {hasInboxFilters} from './utils';
 
-export function useInboxFilters() {
-  return useQueryStates(inboxFilterParsers);
+function parseAsSelection<T extends string>(choices: readonly T[]) {
+  const parser = parseAsNativeArrayOf(parseAsStringLiteral(choices));
+  return createMultiParser<T[]>({
+    parse: values => {
+      const selected = parser.parse(values);
+      return selected && choices.filter(choice => selected.includes(choice));
+    },
+    // An absent parameter selects everything. An explicitly empty one selects nothing.
+    serialize: values => (values.length ? values : ['']),
+    eq: parser.eq,
+  }).withDefault([...choices]);
 }
 
-export type SetInboxFilters = ReturnType<typeof useInboxFilters>[1];
+const inboxFilterParsers = {
+  subjectType: parseAsSelection(INBOX_SUBJECT_TYPES),
+  eventType: parseAsSelection(INBOX_EVENT_TYPES),
+  recipient: createMultiParser<(typeof INBOX_RECIPIENTS)[number] | 'all'>({
+    parse: values => {
+      const recipients = INBOX_RECIPIENTS.filter(recipient => values.includes(recipient));
+      // Older links express "all" by listing both recipients.
+      if (values.includes('all') || recipients.length > 1) {
+        return 'all';
+      }
+      return recipients[0] ?? null;
+    },
+    serialize: value => [value],
+  }).withDefault(DEFAULT_INBOX_RECIPIENT),
+  status: parseAsStringLiteral(['all', 'unread']).withDefault('all'),
+};
+
+const loadFilters = createLoader(inboxFilterParsers);
+const serializeInboxFilters = createSerializer(inboxFilterParsers);
+
+export type InboxFilters = inferParserType<typeof inboxFilterParsers>;
+export type SetInboxFilters = SetValues<typeof inboxFilterParsers>;
+
+export function useInboxFilterSearch(filters: InboxFilters) {
+  const {search} = useLocation();
+  const filterSearch = serializeInboxFilters(filters);
+  // An explicit default on a shared link still takes precedence over saved filters.
+  if (!filterSearch && new URLSearchParams(search).has('recipient')) {
+    return `?recipient=${filters.recipient}`;
+  }
+  return filterSearch;
+}
+
+export function useInboxFilters() {
+  const organization = useOrganization();
+  const user = useUser();
+  const [savedSearch, setSavedSearch] = useSyncedLocalStorageState(
+    `universal-inbox-filters:${organization.id}:${user.id}`,
+    ''
+  );
+  const location = useLocation();
+  const [filters, setQueryFilters] = useQueryStates(inboxFilterParsers);
+
+  const restoreLocation = useMemo(() => {
+    // nuqs can already have a filter edit queued before the URL updates.
+    if (!savedSearch || hasInboxFilters(filters)) {
+      return null;
+    }
+    const search = new URLSearchParams(location.search);
+    if (Object.keys(inboxFilterParsers).some(key => search.has(key))) {
+      return null;
+    }
+    const savedFilters = loadFilters(savedSearch);
+    return hasInboxFilters(savedFilters)
+      ? {...location, search: serializeInboxFilters(search, savedFilters)}
+      : null;
+  }, [location, filters, savedSearch]);
+
+  // Only an edit to the filters should change the preference. Opening a shared
+  // link can temporarily show a different set of filters.
+  const setFilters: SetInboxFilters = (update, options) =>
+    setQueryFilters(previous => {
+      const changes = typeof update === 'function' ? update(previous) : update;
+      setSavedSearch(changes ? serializeInboxFilters({...previous, ...changes}) : '');
+      return changes;
+    }, options);
+
+  return {filters, setFilters, restoreLocation};
+}

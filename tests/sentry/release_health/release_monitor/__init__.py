@@ -10,7 +10,15 @@ from sentry.testutils.cases import BaseMetricsTestCase, TestCase
 from sentry.testutils.helpers import override_options
 from sentry.testutils.helpers.datetime import freeze_time
 
+# Freeze time so build_session's time.time() and the query's utcnow() use the same
+# clock. Sessions start on the minute and land in the hourly metrics bucket of that
+# minute, and the queries' `timestamp < now` bound is truncated to whole seconds by
+# ClickHouse. Freezing at second 30 keeps that bucket inside the window; with a live
+# clock it falls out during the first second of every hour.
+MOCK_DATETIME = (timezone.now() - timedelta(hours=1)).replace(second=30, microsecond=0)
 
+
+@freeze_time(MOCK_DATETIME)
 class BaseFetchProjectsWithRecentSessionsTest(TestCase, BaseMetricsTestCase):
     __test__ = Abstract(__module__, __qualname__)
 
@@ -84,11 +92,6 @@ class BaseFetchProjectReleaseHealthTotalsTest(TestCase, BaseMetricsTestCase):
     __test__ = Abstract(__module__, __qualname__)
 
     backend_class: type[BaseReleaseMonitorBackend]
-
-    # Freeze time to ensure build_session's time.time() and the query's
-    # datetime.utcnow() use the same clock, avoiding flakiness from timestamp
-    # drift or minute-boundary crossings.
-    MOCK_DATETIME = (timezone.now() - timedelta(hours=1)).replace(second=30, microsecond=0)
 
     def setUp(self) -> None:
         super().setUp()

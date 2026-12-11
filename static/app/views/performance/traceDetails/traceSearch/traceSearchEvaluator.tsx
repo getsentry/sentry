@@ -362,17 +362,10 @@ function booleanResult(
 function evaluateValueDate<T extends Token.VALUE_ISO_8601_DATE>(
   token: TokenResult<T>,
   operator: TermOperator,
-  value: any
+  value: number
 ): boolean {
-  if (!token.parsed || (typeof value !== 'number' && typeof value !== 'string')) {
+  if (!token.parsed) {
     return false;
-  }
-
-  if (typeof value === 'string') {
-    value = new Date(value).getTime();
-    if (isNaN(value)) {
-      return false;
-    }
   }
 
   const query = token.parsed.value.getTime();

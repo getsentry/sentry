@@ -4013,6 +4013,33 @@ class GroupUpdateTest(APITestCase, SnubaTestCase):
         assert GroupResolution.has_resolution(group=group, release=release_2)
         assert not GroupResolution.has_resolution(group=group, release=release_3)
 
+    def test_set_resolved_in_missing_release(self) -> None:
+        group = self.create_group(status=GroupStatus.UNRESOLVED)
+
+        self.login_as(user=self.user)
+
+        response = self.get_response(
+            qs_params={"id": group.id}, status="resolved", statusDetails={"inRelease": "missing"}
+        )
+        assert response.status_code == 400
+        assert response.data["statusDetails"]["inRelease"] == [
+            "Unable to find a release with the given version."
+        ]
+        assert response.data["code"] == "release_not_found"
+        assert Group.objects.get(id=group.id).status == GroupStatus.UNRESOLVED
+
+    def test_set_resolved_in_next_release_without_releases(self) -> None:
+        group = self.create_group(status=GroupStatus.UNRESOLVED)
+
+        self.login_as(user=self.user)
+
+        response = self.get_response(
+            qs_params={"id": group.id}, status="resolved", statusDetails={"inNextRelease": True}
+        )
+        assert response.status_code == 400
+        assert response.data["code"] == "no_releases"
+        assert Group.objects.get(id=group.id).status == GroupStatus.UNRESOLVED
+
     def test_set_resolved_in_next_release(self) -> None:
         release = Release.objects.create(organization_id=self.project.organization_id, version="a")
         release.add_project(self.project)
@@ -4177,6 +4204,7 @@ class GroupUpdateTest(APITestCase, SnubaTestCase):
             response.data["statusDetails"]["inCommit"]["commit"][0]
             == "Unable to find the given commit."
         )
+        assert response.data["code"] == "commit_not_found"
         assert not GroupHistory.objects.filter(
             group=group, status=GroupHistoryStatus.SET_RESOLVED_IN_COMMIT
         ).exists()
@@ -4515,9 +4543,7 @@ class GroupUpdateTest(APITestCase, SnubaTestCase):
         assert not r4.exists()
 
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
-    @with_feature(
-        ["organizations:service-accounts", "organizations:issue-merge-operation-tracking"]
-    )
+    @with_feature(["organizations:service-accounts", "organizations:resumable-issue-merge"])
     def test_merge_records_service_account(self) -> None:
         groups = [self.create_group(), self.create_group()]
         service_account = self.create_service_account(
@@ -4532,7 +4558,7 @@ class GroupUpdateTest(APITestCase, SnubaTestCase):
             ),
             key="service-account-secret",
         )
-        with patch("sentry.issues.merge.start_merge_groups.delay"):
+        with patch("sentry.issues.merge.run_merge_operation.delay"):
             response = self.get_success_response(
                 qs_params={"id": [group.id for group in groups]},
                 merge="1",
