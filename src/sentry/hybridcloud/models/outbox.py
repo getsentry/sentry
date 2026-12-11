@@ -727,8 +727,8 @@ class OutboxContext(threading.local):
         if self.flush_override is not None:
             return self.flush_override
 
-        # 3. No caller passed a flag: flush
-        return True
+        # 3. No caller passed a flag: flush unless async flushing is the default
+        return not options.get("hybridcloud.outbox.async_flush_by_default.enabled")
 
 
 _outbox_context = OutboxContext()
