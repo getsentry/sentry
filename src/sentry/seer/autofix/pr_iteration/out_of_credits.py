@@ -144,9 +144,9 @@ def stopped_mid_turn_for_credits(state: SeerRunState) -> bool:
 
 def feedback_prompt(state: SeerRunState, feedback: str) -> str:
     """The next turn's prompt for ``feedback``. A turn credits stopped partway comes first."""
-    if not stopped_mid_turn_for_credits(state):
-        return feedback
-    return f"{STOPPED_TURN_NOTE}\n\n{feedback}"
+    if stopped_mid_turn_for_credits(state):
+        return f"{STOPPED_TURN_NOTE}\n\n{feedback}"
+    return feedback
 
 
 def pr_iteration_out_of_credits(
