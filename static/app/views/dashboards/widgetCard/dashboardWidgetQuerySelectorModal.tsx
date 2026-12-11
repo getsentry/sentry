@@ -6,9 +6,11 @@ import {IconSearch} from '@sentry/icons/search';
 
 import {Button} from '@sentry/scraps/button';
 import {Input} from '@sentry/scraps/input';
-import {Flex} from '@sentry/scraps/layout';
+import {Flex, Grid} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
+import {Heading} from '@sentry/scraps/text';
+import type {Theme} from '@sentry/scraps/theme';
 
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {t} from 'sentry/locale';
@@ -17,7 +19,7 @@ import {trackAnalytics} from 'sentry/utils/analytics';
 import type {DashboardFilters, Widget} from 'sentry/views/dashboards/types';
 import {getWidgetDiscoverUrl} from 'sentry/views/dashboards/utils';
 
-export type DashboardWidgetQuerySelectorModalOptions = {
+type DashboardWidgetQuerySelectorModalOptions = {
   dashboardFilters: DashboardFilters | undefined;
   organization: Organization;
   widget: Widget;
@@ -39,15 +41,31 @@ export function DashboardWidgetQuerySelectorModal(props: Props) {
       );
       return (
         <Fragment key={index}>
-          <Flex marginBottom="md">
-            <Container>
-              <SearchLabel htmlFor="smart-search-input" aria-label={t('Search events')}>
+          <Flex marginBottom="md" gap="md">
+            <Grid
+              align="start"
+              background="secondary"
+              borderColor="primary"
+              columns="max-content 1fr max-content"
+              flexGrow={1}
+              gap="md"
+              padding="md"
+              position="relative"
+              radius="md"
+            >
+              <Flex
+                as="label"
+                htmlFor="smart-search-input"
+                aria-label={t('Search events')}
+                padding="xs 0"
+                css={theme => ({color: theme.tokens.content.secondary})}
+              >
                 <IconSearch />
-              </SearchLabel>
+              </Flex>
               <StyledInput value={query.conditions} disabled />
-            </Container>
+            </Grid>
             <Link to={discoverLocation}>
-              <OpenInDiscoverButton
+              <Button
                 variant="primary"
                 icon={<IconChevron size="xs" direction="right" />}
                 onClick={() => {
@@ -69,7 +87,7 @@ export function DashboardWidgetQuerySelectorModal(props: Props) {
   return (
     <Fragment>
       <Header closeButton>
-        <h4>{widget.title}</h4>
+        <Heading as="h4">{widget.title}</Heading>
       </Header>
       <Body>
         <p>
@@ -93,32 +111,8 @@ const StyledInput = styled(Input)`
     cursor: default;
   }
 `;
-const OpenInDiscoverButton = styled(Button)`
-  margin-left: ${p => p.theme.space.md};
-`;
-
-const Container = styled('div')`
-  border: 1px solid ${p => p.theme.tokens.border.primary};
-  background: ${p => p.theme.tokens.background.secondary};
-  padding: 7px ${p => p.theme.space.md};
-  position: relative;
-  display: grid;
-  grid-template-columns: max-content 1fr max-content;
-  gap: ${p => p.theme.space.md};
-  align-items: start;
-  flex-grow: 1;
-  border-radius: ${p => p.theme.radius.md};
-`;
-
-const SearchLabel = styled('label')`
-  display: flex;
-  padding: ${p => p.theme.space.xs} 0;
-  margin: 0;
-  color: ${p => p.theme.tokens.content.secondary};
-`;
-
-export const modalCss = css`
+export const modalCss = (theme: Theme) => css`
   width: 100%;
   max-width: 700px;
-  margin: 70px auto;
+  margin: calc(2 * ${theme.space['3xl']} + ${theme.space.sm}) auto;
 `;
