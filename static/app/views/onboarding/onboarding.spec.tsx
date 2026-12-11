@@ -9,6 +9,7 @@ import {TeamFixture} from 'sentry-fixture/team';
 
 import {
   act,
+  fireEvent,
   render,
   renderGlobalModal,
   renderHookWithProviders,
@@ -840,6 +841,77 @@ describe('Onboarding', () => {
         );
       }
     );
+
+    it('ends the flow on a completed agent run', async () => {
+      const run = AgenticProgressRunFixture({
+        runStatus: 'completed',
+        stages: [{stage: 'connect_mcp', status: null, eventNote: null, extra: null}],
+      });
+      MockApiClient.addMockResponse({
+        url: `/organizations/${scmOrganization.slug}/onboarding/agent/runs/${run.runId}/`,
+        body: run,
+      });
+
+      const {router} = renderOnboarding('welcome');
+      expect(screen.getByRole('button', {name: 'Skip setup'})).toBeInTheDocument();
+
+      act(resolveAgenticRunRequest);
+
+      expect(
+        await screen.findByRole('heading', {name: "You're All Set"})
+      ).toBeInTheDocument();
+      expect(screen.queryByRole('button', {name: 'Skip setup'})).not.toBeInTheDocument();
+      expect(agenticRunRequestMock).toHaveBeenCalledTimes(1);
+      expect(sessionStorage.getItem('onboarding')).not.toBeNull();
+
+      await userEvent.click(screen.getByRole('button', {name: 'Go to Sentry'}));
+
+      expect(router.location.pathname).toBe(
+        `/organizations/${scmOrganization.slug}/issues/`
+      );
+      expect(router.location.query.referrer).toBe('onboarding-agent-setup-complete');
+      expect(sessionStorage.getItem('onboarding')).toBeNull();
+    });
+
+    it('keeps the session when Go to Sentry opens in a new tab', async () => {
+      const run = AgenticProgressRunFixture({
+        runStatus: 'completed',
+        stages: [{stage: 'connect_mcp', status: null, eventNote: null, extra: null}],
+      });
+      MockApiClient.addMockResponse({
+        url: `/organizations/${scmOrganization.slug}/onboarding/agent/runs/${run.runId}/`,
+        body: run,
+      });
+
+      renderOnboarding('welcome');
+      act(resolveAgenticRunRequest);
+      const goToSentry = await screen.findByRole('button', {name: 'Go to Sentry'});
+
+      // jsdom can't open a new tab, so stop the link's default navigation. The
+      // listener runs after the app's click handlers, so they still see the click.
+      const preventNavigation = (event: MouseEvent) => event.preventDefault();
+      document.addEventListener('click', preventNavigation);
+      fireEvent.click(goToSentry, {metaKey: true});
+      document.removeEventListener('click', preventNavigation);
+
+      expect(sessionStorage.getItem('onboarding')).not.toBeNull();
+    });
+
+    it('starts one agent run for a session saved with an onboarding code', async () => {
+      sessionStorage.setItem(
+        'onboarding',
+        JSON.stringify({
+          agenticProgressClientRunId: 'stored-client-run',
+          agenticProgressOnboardingCode: 'Lg1iSt2qeQ',
+        })
+      );
+
+      renderOnboarding('welcome');
+      act(resolveAgenticRunRequest);
+
+      expect(await screen.findByText('Agent Connected')).toBeInTheDocument();
+      expect(agenticRunRequestMock).toHaveBeenCalledTimes(1);
+    });
 
     it('fires SCM welcome and agentic setup view events on welcome mount', () => {
       renderOnboarding('welcome');
