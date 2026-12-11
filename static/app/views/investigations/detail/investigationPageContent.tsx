@@ -51,6 +51,7 @@ import {
 import {InvestigationSummaryCard} from 'sentry/views/investigations/investigationSummaryCard';
 import {
   getInvestigationSource,
+  getTriggerChartSource,
   parseMetricOpenPeriodSource,
 } from 'sentry/views/investigations/source';
 import {
@@ -86,6 +87,7 @@ import {
   InvestigationRunTimer,
   WorkflowRunTimer,
 } from './runTimer';
+import {InvestigationTriggerChart} from './triggerChart';
 import type {InvestigationTitle} from './useInvestigationTitle';
 
 /**
@@ -344,6 +346,14 @@ export function InvestigationPageContent({
     },
     2
   );
+  const triggerChartSource = getTriggerChartSource(investigation.source);
+  const triggerChart = triggerChartSource ? (
+    // Keyed so it remounts with its own zoom when the page swaps investigations.
+    <InvestigationTriggerChart
+      key={`trigger-chart-${investigation.id}`}
+      trigger={triggerChartSource}
+    />
+  ) : null;
   const hasDetails =
     Boolean(investigation.orchestration || investigation.workflowReport) ||
     visibleBlocks.length > 0 ||
@@ -483,6 +493,11 @@ export function InvestigationPageContent({
               separator={<MetaDivider />}
             />
           </Flex>
+          {/*
+           * The breach is context for the whole investigation, so it sits with
+           * the title rather than among the notebook's blocks.
+           */}
+          {triggerChart ? <Container paddingTop="lg">{triggerChart}</Container> : null}
         </Stack>
       </Container>
       <Layout.Body padding={{xl: '0 lg lg', '3xl': '0 xl lg'}}>

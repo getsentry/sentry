@@ -1,6 +1,7 @@
 import {z} from 'zod';
 
 import {DataConditionType} from 'sentry/types/workflowEngine/dataConditions';
+import {getUtcDateString} from 'sentry/utils/dates';
 
 import type {InvestigationDetail} from './types';
 
@@ -42,7 +43,16 @@ const metricOpenPeriodSourceSchema = z.object({
   ref: z.object({groupId: z.string(), openPeriodId: z.string()}),
   // Investigations created before the snapshot existed only carry `ref`.
   snapshot: z
-    .object({monitor: sourceMonitorSchema, project: z.object({slug: z.string()})})
+    .object({
+      monitor: sourceMonitorSchema,
+      project: z.object({slug: z.string()}),
+      // The stretch of the metric Seer looks at: the breach and an equally long
+      // baseline before it.
+      analysisWindow: z
+        .object({baselineStart: z.string(), end: z.string()})
+        .optional()
+        .catch(undefined),
+    })
     .optional()
     .catch(undefined),
 });
@@ -61,6 +71,37 @@ export function getInvestigationSource(investigation: InvestigationDetail) {
   return {
     groupId: source?.ref.groupId ?? null,
     monitorName: source?.snapshot?.monitor.name ?? null,
+  };
+}
+
+export type TriggerChartSource = {
+  detectorId: string;
+  end: string;
+  groupId: string;
+  monitorName: string;
+  openPeriodId: string;
+  start: string;
+};
+
+/**
+ * The breach that started an investigation, to chart it. Only a breached metric
+ * investigation has one.
+ */
+export function getTriggerChartSource(
+  source: InvestigationDetail['source']
+): TriggerChartSource | null {
+  const parsed = parseMetricOpenPeriodSource(source);
+  const analysisWindow = parsed?.snapshot?.analysisWindow;
+  if (!parsed?.snapshot || !analysisWindow) {
+    return null;
+  }
+  return {
+    detectorId: parsed.snapshot.monitor.id,
+    end: getUtcDateString(analysisWindow.end),
+    groupId: parsed.ref.groupId,
+    monitorName: parsed.snapshot.monitor.name,
+    openPeriodId: parsed.ref.openPeriodId,
+    start: getUtcDateString(analysisWindow.baselineStart),
   };
 }
 
