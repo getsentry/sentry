@@ -35,6 +35,14 @@ function FeedbackAction() {
   );
 }
 
+function WidgetRenderError() {
+  return (
+    <Container position="absolute" inset={0}>
+      <WidgetError error={RENDER_ERROR_MESSAGE} action={<FeedbackAction />} />
+    </Container>
+  );
+}
+
 export interface Widget {
   /**
    * Placed in the top right of the frame
@@ -103,11 +111,7 @@ function WidgetLayout(props: Widget) {
             // deliberately don't surface the raw error to the user — it's an
             // internal code/render error that isn't actionable for them — and
             // instead show a friendly message with a way to send us feedback.
-            customComponent={() => (
-              <Container position="absolute" inset={0}>
-                <WidgetError error={RENDER_ERROR_MESSAGE} action={<FeedbackAction />} />
-              </Container>
-            )}
+            customComponent={() => <WidgetRenderError />}
           >
             {props.Visualization}
           </ErrorBoundary>
@@ -135,6 +139,7 @@ const exported = Object.assign(WidgetLayout, {
   WidgetTitle,
   WidgetToolbar,
   WidgetError,
+  WidgetRenderError,
 });
 
 export {exported as Widget};
