@@ -38,7 +38,6 @@ def send_email(source: str, email: str) -> None:
     configure()
 
     from sentry.notifications.platform.registry import template_registry
-    from sentry.notifications.platform.service import NotificationService
     from sentry.notifications.platform.target import GenericNotificationTarget
     from sentry.notifications.platform.types import (
         NotificationProviderKey,
@@ -67,8 +66,26 @@ def send_email(source: str, email: str) -> None:
         resource_id=email,
     )
     template_cls = template_registry.get(source)
-    NotificationService(data=template_cls.example_data).notify_sync(targets=[email_target])
+    _send(data=template_cls.example_data, target=email_target)
     click.echo(f"Example '{source}' email sent to {email}.")
+
+
+def _send(*, data: Any, target: Any) -> None:
+    from sentry.notifications.platform.provider import SendFailure
+    from sentry.notifications.platform.service import NotificationService
+
+    result = NotificationService(data=data).notify_target(target=target)
+    if isinstance(result, SendFailure):
+        details = ", ".join(
+            f"{key}: {value}"
+            for key, value in [
+                ("status", result.status.value),
+                ("error code", result.error_code),
+                ("error", result.exception),
+            ]
+            if value is not None
+        )
+        raise click.ClickException(f"Failed to send notification ({details})")
 
 
 def _send_slack_notification(
@@ -86,24 +103,21 @@ def _send_slack_notification(
     from sentry.integrations.slack.utils.channel import get_channel_id
     from sentry.models.organizationmapping import OrganizationMapping
     from sentry.notifications.platform.registry import template_registry
-    from sentry.notifications.platform.service import NotificationService
     from sentry.notifications.platform.target import IntegrationNotificationTarget
     from sentry.notifications.platform.types import NotificationTargetResourceType
 
     try:
         organization_mapping = OrganizationMapping.objects.get(slug=organization_slug)
     except OrganizationMapping.DoesNotExist:
-        click.echo(f"Organization '{organization_slug}' not found!")
-        return
+        raise click.ClickException(f"Organization '{organization_slug}' not found!")
 
     integration_name = integration_name or options.get("slack.debug-workspace")
     if integration_name is None or integration_name == "":
-        click.echo(
+        raise click.ClickException(
             f"\nThis command requires a {provider_label} integration name."
             "\nProvide it with the `-i` flag or by setting `slack.debug-workspace` in .sentry/config.yml."
             f"\nBrowse the local integrations with `sentry notifications list integrations -o {organization_slug}`."
         )
-        return
 
     try:
         integration = Integration.objects.get(
@@ -112,26 +126,22 @@ def _send_slack_notification(
             status=ObjectStatus.ACTIVE,
         )
     except Integration.DoesNotExist:
-        click.echo(f"{provider_label} integration '{integration_name}' not found!")
-        return
+        raise click.ClickException(f"{provider_label} integration '{integration_name}' not found!")
 
     channel_name = channel_name or options.get("slack.debug-channel")
     if channel_name is None or channel_name == "":
-        click.echo(
+        raise click.ClickException(
             "\nThis command requires a slack channel name."
             "\nProvide it with the `-c` flag or by setting `slack.debug-channel` in .sentry/config.yml."
         )
-        return
 
     try:
         channel_data = get_channel_id(integration=integration, channel_name=channel_name)
     except Exception as e:
-        click.echo(f"Error getting channel ID: {e}")
-        return
+        raise click.ClickException(f"Error getting channel ID: {e}")
 
     if channel_data.channel_id is None:
-        click.echo(f"Channel '{channel_name}' not found!")
-        return
+        raise click.ClickException(f"Channel '{channel_name}' not found!")
 
     slack_target = IntegrationNotificationTarget(
         provider_key=provider_key,
@@ -142,7 +152,7 @@ def _send_slack_notification(
     )
 
     template_cls = template_registry.get(source)
-    NotificationService(data=template_cls.example_data).notify_sync(targets=[slack_target])
+    _send(data=template_cls.example_data, target=slack_target)
     click.echo(f"Example '{source}' {provider_label} message sent to {integration.name}.")
 
 
@@ -221,7 +231,7 @@ def send_msteams() -> None:
     """
     Send a Microsoft Teams notification.
     """
-    click.echo("Not implemented yet!")
+    raise click.ClickException("Not implemented yet!")
 
 
 @send_cmd.command("discord")
@@ -253,7 +263,6 @@ def send_discord(
     from sentry.integrations.types import IntegrationProviderSlug
     from sentry.models.organizationmapping import OrganizationMapping
     from sentry.notifications.platform.registry import template_registry
-    from sentry.notifications.platform.service import NotificationService
     from sentry.notifications.platform.target import IntegrationNotificationTarget
     from sentry.notifications.platform.types import (
         NotificationProviderKey,
@@ -263,17 +272,15 @@ def send_discord(
     try:
         organization_mapping = OrganizationMapping.objects.get(slug=organization_slug)
     except OrganizationMapping.DoesNotExist:
-        click.echo(f"Organization '{organization_slug}' not found!")
-        return
+        raise click.ClickException(f"Organization '{organization_slug}' not found!")
 
     integration_name = integration_name or options.get("discord.debug-server")
     if integration_name is None or integration_name == "":
-        click.echo(
+        raise click.ClickException(
             "\nThis command requires a discord integration name."
             "\nProvide it with the `-i` flag or by setting `discord.debug-server` in .sentry/config.yml."
             f"\nBrowse the local integrations with `sentry notifications list integrations -o {organization_slug}`."
         )
-        return
 
     try:
         integration = Integration.objects.get(
@@ -282,16 +289,14 @@ def send_discord(
             status=ObjectStatus.ACTIVE,
         )
     except Integration.DoesNotExist:
-        click.echo(f"Discord integration '{integration_name}' not found!")
-        return
+        raise click.ClickException(f"Discord integration '{integration_name}' not found!")
 
     channel_id = channel_id or options.get("discord.debug-channel")
     if channel_id is None or channel_id == "":
-        click.echo(
+        raise click.ClickException(
             "\nThis command requires a discord channel ID."
             "\nProvide it with the `-c` flag or by setting `discord.debug-channel` in .sentry/config.yml."
         )
-        return
 
     discord_target = IntegrationNotificationTarget(
         provider_key=NotificationProviderKey.DISCORD,
@@ -302,7 +307,7 @@ def send_discord(
     )
 
     template_cls = template_registry.get(source)
-    NotificationService(data=template_cls.example_data).notify_sync(targets=[discord_target])
+    _send(data=template_cls.example_data, target=discord_target)
     click.echo(f"Example '{source}' discord message sent to channel with ID {channel_id}.")
 
 
@@ -361,8 +366,7 @@ def list_integrations(organization_slug: str) -> None:
     try:
         organization_mapping = OrganizationMapping.objects.get(slug=organization_slug)
     except OrganizationMapping.DoesNotExist:
-        click.echo(f"Organization {organization_slug} not found!")
-        return
+        raise click.ClickException(f"Organization '{organization_slug}' not found!")
 
     # Get organization integrations that belong to this organization and match our provider
     organization_integrations = OrganizationIntegration.objects.filter(
