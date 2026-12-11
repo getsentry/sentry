@@ -602,6 +602,66 @@ class SlackEventRequestSeerResolutionTest(TestCase):
         assert result.organization_id == other_org.id
         assert result.halt_reason is None
 
+    @patch("sentry.integrations.slack.requests.event.get_thread_history")
+    @patch(
+        "sentry.integrations.slack.requests.event.SeerAgentOperator.has_access",
+        return_value=True,
+    )
+    def test_multi_org_resolves_from_investigation_alert(
+        self, mock_access: MagicMock, mock_get_thread_history: MagicMock
+    ) -> None:
+        other_org = self._add_second_org()
+        mock_get_thread_history.return_value = [
+            {
+                "user": "U_BOT",
+                "text": "",
+                "attachments": [
+                    {
+                        "id": 1,
+                        "from_url": f"https://{other_org.slug}.sentry.io/seer/investigations/7/",
+                    }
+                ],
+            },
+            {"user": "U_SLACK", "text": "<@U_BOT> why did this happen?"},
+        ]
+        # A link to another org in the reply doesn't override the alert's organization.
+        slack_request = self._build_request(
+            text=f"<@U_BOT> see <https://{self.organization.slug}.sentry.io/issues/1/>",
+            thread_ts="0.9",
+        )
+        result = slack_request.resolve_seer_organization()
+        assert result.organization_id == other_org.id
+        assert result.halt_reason is None
+        assert mock_get_thread_history.call_count == 1
+
+    @patch("sentry.integrations.slack.requests.event.get_thread_history")
+    @patch(
+        "sentry.integrations.slack.requests.event.SeerAgentOperator.has_access",
+        return_value=True,
+    )
+    def test_multi_org_ignores_investigation_alert_for_unavailable_org(
+        self, mock_access: MagicMock, mock_get_thread_history: MagicMock
+    ) -> None:
+        other_org = self._add_second_org()
+        mock_get_thread_history.return_value = [
+            {
+                "user": "U_BOT",
+                "text": "",
+                "attachments": [
+                    {
+                        "id": 1,
+                        "from_url": "https://sentry.io/organizations/not-my-org/seer/investigations/7/",
+                    }
+                ],
+            },
+        ]
+        slack_request = self._build_request(
+            text=f"<@U_BOT> see <https://{other_org.slug}.sentry.io/issues/1/>", thread_ts="0.9"
+        )
+        result = slack_request.resolve_seer_organization()
+        assert result.organization_id == other_org.id
+        assert result.halt_reason is None
+
     @patch(
         "sentry.integrations.slack.requests.event.SeerAgentOperator.has_access",
         return_value=True,

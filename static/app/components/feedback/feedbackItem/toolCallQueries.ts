@@ -5,7 +5,6 @@ import {
   SEARCH_MCP__TOOL__NAME,
   SEARCH_USER__EMAIL,
   SEARCH_USER__ID,
-  SEARCH_USER__USERNAME,
 } from '@sentry/conventions/attributes/search';
 import {skipToken} from '@tanstack/react-query';
 
@@ -49,7 +48,6 @@ function getToolCallUser(event: Event) {
   const userFields = [
     [SEARCH_USER__ID, event.user?.id],
     [SEARCH_USER__EMAIL, event.user?.email],
-    [SEARCH_USER__USERNAME, event.user?.username],
   ] as const;
   for (const [key, value] of userFields) {
     if (value) {

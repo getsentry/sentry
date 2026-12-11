@@ -4,7 +4,6 @@ import * as Sentry from '@sentry/react';
 import type {LineSeriesOption} from 'echarts';
 import type {CallbackDataParams} from 'echarts/types/dist/shared';
 import type {Location} from 'history';
-import compact from 'lodash/compact';
 import pick from 'lodash/pick';
 import moment from 'moment-timezone';
 
@@ -41,6 +40,7 @@ import {t, tct, tn} from 'sentry/locale';
 import type {PageFilters} from 'sentry/types/core';
 import type {EChartClickHandler} from 'sentry/types/echarts';
 import type {Organization, SessionApiResponse} from 'sentry/types/organization';
+import {defined} from 'sentry/utils/defined';
 import {getAdoptionSeries, getCount} from 'sentry/utils/sessions';
 import {pageFilterParsers} from 'sentry/utils/url/pageFilterParsers';
 import {loadQueryParamsFromLocation} from 'sentry/utils/url/queryParamsFromLocation';
@@ -261,7 +261,7 @@ export function ReleasesAdoptionChart({
 
                     const restSum = rest.reduce((acc, s) => acc + s.data[1], 0);
 
-                    const seriesToRender = compact([first, second, third]);
+                    const seriesToRender = [first, second, third].filter(defined);
 
                     if (rest.length) {
                       seriesToRender.push({

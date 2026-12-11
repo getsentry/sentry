@@ -1,8 +1,8 @@
 import {createContext, useContext, type ReactNode} from 'react';
 
-import {useSeerPanel} from 'sentry/components/events/autofix/v3/useSeerPanel';
 import type {Group} from 'sentry/types/group';
 import type {Project} from 'sentry/types/project';
+import {useSeerPanel} from 'sentry/views/seer/autofix/useSeerPanel';
 
 type AutofixPanelValue = ReturnType<typeof useSeerPanel>;
 

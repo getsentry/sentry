@@ -41,7 +41,6 @@ search_config = SearchConfig.create_from(
     free_text_key="text",
 )
 
-# Search keys that don't map 1:1 to a ``SeerRun`` field name.
 FIELD_MAPPINGS: dict[str, str] = {
     "source": "agent__source",
 }
@@ -159,7 +158,10 @@ def apply_filters(
             queryset = queryset.exclude(q) if token.is_negation else queryset.filter(q)
             continue
 
-        db_field = FIELD_MAPPINGS.get(name, name)
+        if name not in FIELD_MAPPINGS:
+            raise InvalidSearchQuery(f"Invalid key for this search: {name}")
+
+        db_field = FIELD_MAPPINGS[name]
         is_has_filter = token.operator in ("=", "!=") and token.value.value == ""
 
         if token.value.is_wildcard():
