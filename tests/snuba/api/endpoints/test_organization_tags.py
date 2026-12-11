@@ -8,6 +8,7 @@ from sentry.replays.testutils import mock_replay
 from sentry.testutils.cases import APITestCase, ReplaysSnubaTestCase, SnubaTestCase
 from sentry.testutils.helpers.datetime import before_now
 from sentry.utils.samples import load_data
+from sentry.utils.snuba import QuerySizeExceeded
 from tests.sentry.issues.test_utils import OccurrenceTestMixin
 
 
@@ -366,6 +367,22 @@ class OrganizationTagsTest(APITestCase, OccurrenceTestMixin, SnubaTestCase):
         response = self.client.get(url, format="json")
         assert response.status_code == 200, response.content
         assert response.data == []
+
+    @mock.patch("sentry.utils.snuba.query", side_effect=QuerySizeExceeded("query is too long"))
+    def test_query_too_long_returns_400(self, mock_snuba_query: mock.MagicMock) -> None:
+        user = self.create_user()
+        org = self.create_organization()
+        team = self.create_team(organization=org)
+        self.create_member(organization=org, user=user, teams=[team])
+        self.create_project(organization=org, teams=[team])
+        self.login_as(user=user)
+
+        url = reverse(
+            "sentry-api-0-organization-tags", kwargs={"organization_id_or_slug": org.slug}
+        )
+        response = self.client.get(url, {"statsPeriod": "14d"}, format="json")
+        assert response.status_code == 400, response.content
+        assert response.data["detail"].startswith("Too many projects selected")
 
     @mock.patch("sentry.utils.snuba.query", return_value={})
     def test_tag_caching(self, mock_snuba_query: mock.MagicMock) -> None:

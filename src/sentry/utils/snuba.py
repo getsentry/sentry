@@ -479,13 +479,24 @@ clickhouse_error_codes_map = {
     10: QueryMissingColumn,
     43: QueryIllegalTypeOfArgument,
     47: QueryMissingColumn,
-    62: QuerySizeExceeded,
     160: QueryExecutionTimeMaximum,
     202: QueryTooManySimultaneous,
     241: QueryMemoryLimitExceeded,
     271: DatasetSelectionError,
     279: QueryConnectionFailed,
 }
+
+
+# ClickHouse reports an oversized query as SYNTAX_ERROR (62), the same code as any other
+# syntax error, so only its message tells the two apart.
+CLICKHOUSE_SYNTAX_ERROR = 62
+CLICKHOUSE_MAX_QUERY_SIZE_MESSAGE = "Max query size exceeded"
+
+
+def _clickhouse_error(code: int, message: str) -> QueryExecutionError:
+    if code == CLICKHOUSE_SYNTAX_ERROR and CLICKHOUSE_MAX_QUERY_SIZE_MESSAGE in message:
+        return QuerySizeExceeded(message)
+    return clickhouse_error_codes_map.get(code, QueryExecutionError)(message)
 
 
 class QueryOutsideRetentionError(Exception):
@@ -1406,9 +1417,9 @@ def _bulk_snuba_query(snuba_requests: Sequence[SnubaRequest]) -> ResultSet:
                         )
                         raise UnqualifiedQueryError(error["message"])
                     elif error["type"] == "clickhouse":
-                        raise clickhouse_error_codes_map.get(error["code"], QueryExecutionError)(
-                            error["message"]
-                        )
+                        raise _clickhouse_error(error["code"], error["message"])
+                    elif error["type"] == "query-too-long":
+                        raise QuerySizeExceeded(error["message"])
                     else:
                         raise SnubaError(error["message"])
                 else:
