@@ -224,7 +224,7 @@ export function CustomerDetails() {
     },
   });
 
-  const onToggleBillingPlatformMigrationMutation = useMutation({
+  const onMigrateToBillingPlatformMutation = useMutation({
     mutationFn: (params: Record<string, any>) =>
       fetchMutation({
         url: getApiUrl(
@@ -232,15 +232,11 @@ export function CustomerDetails() {
           {path: {organizationIdOrSlug: orgId}}
         ),
         method: 'POST',
-        data: params,
+        data: {...params, migrated: true},
       }),
     onMutate: () => toast.loading('Saving changes\u2026'),
-    onSuccess: (_data, variables) => {
-      toast.success(
-        variables.migrated
-          ? 'Marked this org as migrated to the billing platform.'
-          : 'Marked this org as not migrated to the billing platform.'
-      );
+    onSuccess: () => {
+      toast.success('Marked this org as migrated to the billing platform.');
       reloadData();
     },
     onError: (error: RequestError) => {
@@ -629,18 +625,11 @@ export function CustomerDetails() {
               onSetTestFlagMutation.mutate({notes, isTest: !subscription.isTest}),
           },
           {
-            key: 'toggleBillingPlatformMigration',
-            name: subscription.hasMigratedToBillingPlatform
-              ? '[Do Not Use] Unmigrate from Billing Platform'
-              : '[Do Not Use] Migrate to Billing Platform',
-            help: subscription.hasMigratedToBillingPlatform
-              ? 'Mark this org as not migrated to the billing platform.'
-              : 'Mark this org as migrated to the billing platform.',
-            onAction: params =>
-              onToggleBillingPlatformMigrationMutation.mutate({
-                ...params,
-                migrated: !subscription.hasMigratedToBillingPlatform,
-              }),
+            key: 'migrateToBillingPlatform',
+            name: '[Do Not Use] Migrate to Billing Platform',
+            help: 'Mark this org as migrated to the billing platform.',
+            visible: !subscription.hasMigratedToBillingPlatform,
+            onAction: params => onMigrateToBillingPlatformMutation.mutate(params),
           },
           {
             key: 'recreateBillingPlatformModels',
