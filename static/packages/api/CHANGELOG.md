@@ -1,3 +1,9 @@
+## 3.32.0
+
+### Internal Changes 🔧
+
+- Bump sentry-protos to 0.138.0 by @getsentry-bot with @sentry-release-bot and @sentry-junior in [#134564](https://github.com/getsentry/sentry/pull/134564)
+
 ## 3.31.0
 
 ### Documentation 📚
