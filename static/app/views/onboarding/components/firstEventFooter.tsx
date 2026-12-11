@@ -109,7 +109,7 @@ export function FirstEventFooter({
   return (
     <GridFooter>
       <Flex align="center">{leading}</Flex>
-      <Flex align="center" justify="center">
+      <Flex align="center" justify="center" gap="md">
         {flexProps => (
           <motion.div
             {...flexProps}
@@ -125,17 +125,17 @@ export function FirstEventFooter({
             ) : (
               <WaitingIndicator variants={indicatorAnimation} />
             )}
-            <AnimatedText status={status} variants={indicatorAnimation}>
-              {status === 'received'
-                ? t('Error Received')
-                : status === 'unavailable'
-                  ? t("Can't check for errors")
-                  : showTroubleshootingHint
-                    ? t('Still waiting for error')
-                    : t('Waiting for error')}
-            </AnimatedText>
-            {status === 'unavailable' || showTroubleshootingHint ? (
-              <Container as="span" display="inline-flex" marginLeft="sm">
+            <Flex align="center" gap="sm">
+              <AnimatedText status={status} variants={indicatorAnimation}>
+                {status === 'received'
+                  ? t('Error Received')
+                  : status === 'unavailable'
+                    ? t("Can't check for errors")
+                    : showTroubleshootingHint
+                      ? t('Still waiting for error')
+                      : t('Waiting for error')}
+              </AnimatedText>
+              {status === 'unavailable' || showTroubleshootingHint ? (
                 <InfoTip
                   size="sm"
                   variant="muted"
@@ -147,8 +147,8 @@ export function FirstEventFooter({
                       : getTroubleshootingTip(project.platform)
                   }
                 />
-              </Container>
-            ) : null}
+              ) : null}
+            </Flex>
           </motion.div>
         )}
       </Flex>
@@ -216,7 +216,6 @@ function OnboardingButtonBar(props: GridProps) {
 const AnimatedText = styled(motion.div, {shouldForwardProp: prop => prop !== 'status'})<{
   status: FirstEventStatus;
 }>`
-  margin-left: ${p => p.theme.space.md};
   font-size: ${p => p.theme.font.size.md};
   color: ${p =>
     p.status === 'received'
