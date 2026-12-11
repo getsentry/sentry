@@ -23,7 +23,10 @@ export type Fiber = {
   type: unknown;
 };
 
-const KEY_LITERAL = /["'`]([a-z][a-z0-9_]*\.[a-z0-9_][a-z0-9_.-]*)["'`]/g;
+// Loose on purpose: only matches that are known event keys count, and real
+// keys use hyphens and capitals (`stack-trace.download_clicked`,
+// `performance_views.transactionEvents.sort`).
+const KEY_LITERAL = /["'`]([\w-]+(?:\.[\w-]+)+)["'`]/g;
 const MAX_HOPS = 25;
 const INTERACTIVE =
   'button, a, input, select, textarea, [role="button"], [role="menuitem"], [role="tab"], [role="option"], [role="switch"], [role="checkbox"]';

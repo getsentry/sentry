@@ -40,6 +40,8 @@ describe('AnalyticsXRayOverlay', () => {
     registerAnalyticsEventMap({
       'test_area.saved': 'Test Area: Saved',
       'test_area.row_opened': 'Test Area: Row Opened',
+      'stack-trace.download_clicked': null,
+      'performance_views.transactionEvents.sort': null,
     });
   });
 
@@ -96,6 +98,36 @@ describe('AnalyticsXRayOverlay', () => {
 
     expect(
       await screen.findByText('on click: test_area.saved ("Test Area: Saved")')
+    ).toBeInTheDocument();
+  });
+
+  it('finds keys with hyphens or capitals', async () => {
+    render(
+      <div>
+        <button
+          type="button"
+          onClick={() => trackSomething('stack-trace.download_clicked')}
+        >
+          Download
+        </button>
+        <button
+          type="button"
+          onClick={() => trackSomething('performance_views.transactionEvents.sort')}
+        >
+          Sort
+        </button>
+        <AnalyticsXRayOverlay />
+      </div>
+    );
+
+    await userEvent.hover(screen.getByRole('button', {name: 'Download'}));
+    expect(
+      await screen.findByText('on click: stack-trace.download_clicked')
+    ).toBeInTheDocument();
+
+    await userEvent.hover(screen.getByRole('button', {name: 'Sort'}));
+    expect(
+      await screen.findByText('on click: performance_views.transactionEvents.sort')
     ).toBeInTheDocument();
   });
 
