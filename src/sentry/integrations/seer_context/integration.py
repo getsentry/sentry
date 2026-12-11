@@ -256,11 +256,9 @@ class SeerContextOrgMonitoringProvider(OAuthGrantOrgMonitoringProvider):
         if not encrypted_header:
             return None
         return [
-            HeaderAuthConnectionData(
-                provider_key=self.provider_key,
+            self.header_auth_connection(
                 url=self.app.api_url,
                 encrypted_auth_headers={"Authorization": encrypted_header},
-                identity_id=None,
                 integration_id=integration.id,
                 auth_method="oauth",
             )

@@ -50,6 +50,24 @@ class OrgMonitoringProvider(abc.ABC):
         separate logging, monitoring, and trace endpoints).
         """
 
+    def header_auth_connection(
+        self,
+        *,
+        url: str,
+        encrypted_auth_headers: dict[str, str],
+        auth_method: str,
+        integration_id: int | None = None,
+    ) -> HeaderAuthConnectionData:
+        return HeaderAuthConnectionData(
+            provider_key=self.provider_key,
+            url=url,
+            encrypted_auth_headers=encrypted_auth_headers,
+            identity_id=None,
+            integration_id=integration_id,
+            auth_method=auth_method,
+            refreshable=self.supports_refresh,
+        )
+
     def is_verified(self, organization: Organization) -> bool:
         """Whether the integration's settings passed the provider's own checks, if it has any."""
         return True
@@ -139,12 +157,8 @@ def get_org_monitoring_connections(
                 exc_info=True,
             )
             continue
-        if result is None:
-            continue
-        for connection in result:
-            if isinstance(connection, HeaderAuthConnectionData):
-                connection.refreshable = provider.supports_refresh
-        connections.extend(result)
+        if result is not None:
+            connections.extend(result)
     return connections
 
 
