@@ -1,5 +1,4 @@
 import * as Sentry from '@sentry/react';
-import type {PaymentIntentResult, Stripe} from '@stripe/stripe-js';
 import {useMutation} from '@tanstack/react-query';
 import camelCase from 'lodash/camelCase';
 import moment from 'moment-timezone';
@@ -51,17 +50,10 @@ import {
   trackOnDemandBudgetAnalytics,
 } from 'getsentry/views/spendLimits/utils';
 
-// Intent details returned by CustomerSubscriptionEndpoint
-// when there is an error and customer card actions are
-// required.
-export type IntentDetails = {paymentIntent: string; paymentSecret: string};
-
 type APIDataProps = {
   formData: CheckoutFormData;
   isPreview?: boolean;
   onDemandBudget?: OnDemandBudgets;
-  paymentIntent?: string;
-  previewToken?: PreviewData['previewToken'];
   referrer?: string;
   shouldUpdateOnDemand?: boolean;
 };
@@ -238,42 +230,9 @@ function recordAnalytics(
   }
 }
 
-export function stripeHandleCardAction(
-  intentDetails: IntentDetails,
-  stripeInstance: Stripe | null,
-  onSuccess?: () => void,
-  onError?: (errorMessage?: string) => void
-) {
-  if (!stripeInstance) {
-    return;
-  }
-  // Use stripe client library to handle additional actions.
-  // This allows us to complete 3DS and MFA during checkout.
-  stripeInstance
-    .handleCardAction(intentDetails.paymentSecret)
-    .then((result: PaymentIntentResult) => {
-      if (result.error) {
-        let message =
-          'Your payment could not be authorized. Please try a different card, or try again later.';
-        if (
-          ['card_error', 'validation_error'].includes(result.error.type) &&
-          result.error.message
-        ) {
-          message = result.error.message;
-        }
-        onError?.(message);
-        return;
-      }
-      // With our intent confirmed we can complete checkout.
-      onSuccess?.();
-    });
-}
-
 export function getCheckoutAPIData({
   formData,
   onDemandBudget,
-  previewToken,
-  paymentIntent,
   referrer,
   shouldUpdateOnDemand = true,
 }: APIDataProps) {
@@ -296,8 +255,6 @@ export function getCheckoutAPIData({
     plan: formData.plan,
     onDemandMaxSpend,
     referrer: referrer || 'billing',
-    ...(previewToken && {previewToken}),
-    ...(paymentIntent && {paymentIntent}),
   };
 
   if (formData.applyNow) {
@@ -334,26 +291,17 @@ export async function fetchPreviewData(
 
 export function normalizeAndGetCheckoutAPIData({
   formData,
-  previewToken,
-  paymentIntent,
   referrer = 'billing',
   shouldUpdateOnDemand = true,
 }: Pick<
   APIDataProps,
-  'formData' | 'previewToken' | 'paymentIntent' | 'referrer' | 'shouldUpdateOnDemand'
+  'formData' | 'referrer' | 'shouldUpdateOnDemand'
 >): CheckoutAPIData {
   let {onDemandBudget} = formData;
   if (onDemandBudget) {
     onDemandBudget = normalizeOnDemandBudget(onDemandBudget);
   }
-  return getCheckoutAPIData({
-    formData,
-    onDemandBudget,
-    previewToken,
-    paymentIntent,
-    referrer,
-    shouldUpdateOnDemand,
-  });
+  return getCheckoutAPIData({formData, onDemandBudget, referrer, shouldUpdateOnDemand});
 }
 
 export function useSubmitCheckout({
@@ -362,14 +310,10 @@ export function useSubmitCheckout({
   previewData,
   onErrorMessage,
   onSubmitting,
-  onHandleCardAction,
-  onFetchPreviewData,
   onSuccess,
   referrer = 'billing',
 }: {
   onErrorMessage: (message: string) => void;
-  onFetchPreviewData: () => void;
-  onHandleCardAction: ({intentDetails}: {intentDetails: IntentDetails}) => void;
   onSubmitting: (b: boolean) => void;
   onSuccess: ({
     isSubmitted,
@@ -440,46 +384,20 @@ export function useSubmitCheckout({
       const body = error.responseJSON;
       onSubmitting?.(false);
 
-      if (body?.previewToken) {
-        onErrorMessage(
-          t('Your preview expired, please review changes and submit again.')
-        );
-        onFetchPreviewData?.();
-      } else if (body?.paymentIntent && body?.paymentSecret && body?.detail) {
-        // When an error response contains payment intent information
-        // we can retry the payment using the client-side confirmation flow
-        // in stripe.
-        // We don't re-enable the button here as we don't want users clicking it
-        // while there are UI transitions happening.
-        if (typeof body.detail === 'string') {
-          onErrorMessage(body.detail);
-        } else {
-          onErrorMessage(
-            body.detail.message ??
-              t('An unknown error occurred while saving your subscription')
-          );
-        }
-        const intent: IntentDetails = {
-          paymentIntent: body.paymentIntent as string,
-          paymentSecret: body.paymentSecret as string,
-        };
-        onHandleCardAction?.({intentDetails: intent});
+      if (typeof body?.detail === 'string') {
+        onErrorMessage(body.detail);
       } else {
-        if (typeof body?.detail === 'string') {
-          onErrorMessage(body.detail);
-        } else {
-          onErrorMessage(
-            body?.detail?.message ??
-              t('An unknown error occurred while saving your subscription')
-          );
-        }
-
-        // TODO: add 402 ignoring once we've confirmed all valid error states
-        Sentry.withScope(scope => {
-          scope.setExtras({data: _variables.data});
-          Sentry.captureException(error);
-        });
+        onErrorMessage(
+          body?.detail?.message ??
+            t('An unknown error occurred while saving your subscription')
+        );
       }
+
+      // TODO: add 402 ignoring once we've confirmed all valid error states
+      Sentry.withScope(scope => {
+        scope.setExtras({data: _variables.data});
+        Sentry.captureException(error);
+      });
     },
   });
 }
