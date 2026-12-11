@@ -302,7 +302,7 @@ it.each([
     />
   );
   await fillSignup();
-  await selectDataResidency('European Union (EU)');
+  await selectDataResidency('European Union');
   await userEvent.click(screen.getByRole('button', {name: 'Create account'}));
 
   await waitFor(() => expect(onComplete).toHaveBeenCalledWith(result));

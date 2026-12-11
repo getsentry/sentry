@@ -17,7 +17,10 @@ import {OrganizationSsoButton} from 'sentry/views/authV2/authLogin/components/or
 import {useAuthOrganization} from 'sentry/views/authV2/authLogin/hooks/useAuthOrganization';
 import type {AuthenticatedResult, MfaMethod} from 'sentry/views/authV2/authLogin/types';
 
-function getSignupHref(authConfig: AuthConfig, returnTo: string): string | undefined {
+export function getSignupHref(
+  authConfig: AuthConfig,
+  returnTo: string
+): string | undefined {
   if (authConfig.canRegister) {
     // Registration reads the post-login destination from the session that this
     // flow's auth config request set, so it needs no `next` param.
@@ -36,7 +39,7 @@ interface OAuthAuthenticationProps {
   authConfig: AuthConfig;
   onAuthenticated: (result: AuthenticatedResult, config: AuthConfig) => void;
   returnTo: string;
-  footer?: (signupLink: ReactNode) => ReactNode;
+  footer?: ReactNode;
   isPreparingConsent?: boolean;
 }
 
@@ -60,11 +63,6 @@ export function OAuthAuthentication({
   const organization = organizationQuery.data;
   const requiresSso = organization?.ssoRequired && !organization.authenticated;
   const signupHref = getSignupHref(authConfig, returnTo);
-  const signupLink = signupHref ? (
-    <ExternalLink href={signupHref} openInNewTab={false}>
-      {t('Create an account')}
-    </ExternalLink>
-  ) : null;
   const pendingMfa =
     mfaMethods === undefined
       ? authConfig.pendingMfa?.mfaMethods
@@ -132,7 +130,7 @@ export function OAuthAuthentication({
           )}
         </AccountAuthentication.Context>
       </AccountAuthentication>
-      {pendingMfa ? null : (
+      {pendingMfa || isPreparingConsent ? null : (
         <Container paddingTop="lg">
           {requiresSso ? (
             <Text as="p" align="center" size="sm" variant="muted">
@@ -145,10 +143,12 @@ export function OAuthAuthentication({
               )}
             </Text>
           ) : footer ? (
-            footer(signupLink)
+            footer
           ) : signupHref ? (
             <Text as="p" align="center" size="sm">
               {tct('New to Sentry? [register:Create an account]', {
+                // ExternalLink covers both targets: the SaaS signup is on another
+                // site, and a full page load into /auth/register/ works too.
                 register: <ExternalLink href={signupHref} openInNewTab={false} />,
               })}
             </Text>

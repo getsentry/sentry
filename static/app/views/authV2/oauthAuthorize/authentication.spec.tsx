@@ -99,7 +99,7 @@ describe('OAuth account authentication', () => {
       await waitFor(() => expect(createAccount).toBeVisible());
       await userEvent.click(createAccount);
       await waitFor(() =>
-        expect(screen.getByText(/Your registration is pending/)).toBeVisible()
+        expect(screen.getByText(/Verify your email to complete/)).toBeVisible()
       );
       expect(screen.getByText('Example Application')).toBeVisible();
 
