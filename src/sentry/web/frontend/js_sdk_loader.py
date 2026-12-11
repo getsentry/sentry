@@ -247,11 +247,14 @@ class JavaScriptSdkLoader(View):
             else None
         )
         if bundle is None:
-            metrics.incr(
-                "js-sdk-loader.bundle-fallback",
-                tags={"reason": "not_in_manifest"},
-                skip_internal=False,
-            )
+            # Releases without bundles in the manifest, such as 4.6.6 or a pinned
+            # JS_SDK_LOADER_SDK_VERSION, are expected to fall back.
+            if available_bundles:
+                metrics.incr(
+                    "js-sdk-loader.bundle-fallback",
+                    tags={"reason": "no_match"},
+                    skip_internal=False,
+                )
             bundle = _guess_bundle(requested, has_debug, sdk_version)
         elif not requested <= bundle.features:
             metrics.incr(

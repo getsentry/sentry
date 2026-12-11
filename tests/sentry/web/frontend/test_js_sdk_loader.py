@@ -572,14 +572,12 @@ class JavaScriptSdkLoaderTest(TestCase):
         )
 
     @mock.patch("sentry.web.frontend.js_sdk_loader.metrics")
-    def test_fallback_metric_without_manifest(self, mock_metrics: MagicMock) -> None:
+    def test_no_fallback_metric_for_release_without_bundles(self, mock_metrics: MagicMock) -> None:
         resp = self.client.get(self.path)
         assert resp.status_code == 200
-        mock_metrics.incr.assert_any_call(
-            "js-sdk-loader.bundle-fallback",
-            tags={"reason": "not_in_manifest"},
-            skip_internal=False,
-        )
+        assert "js-sdk-loader.bundle-fallback" not in {
+            args[0] for args, _ in mock_metrics.incr.call_args_list
+        }
 
     def test_absolute_url(self) -> None:
         assert (
@@ -1034,14 +1032,24 @@ class JavaScriptSdkLoaderBundleManifestTest(TestCase):
         )
 
     @mock.patch("sentry.web.frontend.js_sdk_loader.metrics")
-    def test_falls_back_to_rules_for_versions_missing_from_manifest(
+    def test_falls_back_to_rules_for_versions_without_bundles(
         self, mock_metrics: MagicMock
     ) -> None:
         url, _ = self.render("4.6.6", DynamicSdkLoaderOption.HAS_PERFORMANCE)
         assert url == "https://browser.sentry-cdn.com/4.6.6/bundle.min.js"
+        assert "js-sdk-loader.bundle-fallback" not in {
+            args[0] for args, _ in mock_metrics.incr.call_args_list
+        }
+
+    @mock.patch("sentry.web.frontend.js_sdk_loader.metrics")
+    def test_falls_back_to_rules_when_no_bundle_matches(self, mock_metrics: MagicMock) -> None:
+        url, _ = self.render(
+            "10.78.0", DynamicSdkLoaderOption.HAS_PERFORMANCE, bundles={"bundle.es6.min.js": "h"}
+        )
+        assert url == "https://browser.sentry-cdn.com/10.78.0/bundle.tracing.min.js"
         mock_metrics.incr.assert_any_call(
             "js-sdk-loader.bundle-fallback",
-            tags={"reason": "not_in_manifest"},
+            tags={"reason": "no_match"},
             skip_internal=False,
         )
 
