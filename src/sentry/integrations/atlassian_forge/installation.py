@@ -12,7 +12,7 @@ import time
 from collections.abc import Mapping
 from typing import Any
 
-import meteorjson as orjson
+import meteorjson
 from django.core.cache import cache
 from django.db import router, transaction
 
@@ -47,11 +47,11 @@ def encrypt_installation_payload(payload: Mapping[str, Any]) -> tuple[str, str]:
     """Encrypts a payload carrying a Forge token, so the token stays out of task
     arguments and error reports. Returns the key ID and the encrypted payload."""
     key_id, fernet = FernetKeyStore.get_primary_fernet()
-    return key_id, fernet.encrypt(orjson.dumps(payload)).decode()
+    return key_id, fernet.encrypt(meteorjson.dumps(payload)).decode()
 
 
 def decrypt_installation_payload(key_id: str, encrypted_payload: str) -> dict[str, Any]:
-    return orjson.loads(
+    return meteorjson.loads(
         FernetKeyStore.get_fernet_for_key_id(key_id).decrypt(
             encrypted_payload.encode(), ttl=FORGE_INSTALLATION_PAYLOAD_TTL
         )

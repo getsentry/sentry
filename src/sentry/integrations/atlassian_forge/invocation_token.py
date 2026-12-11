@@ -15,7 +15,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-import meteorjson as orjson
+import meteorjson
 from django.core.cache import cache
 from django.http import HttpRequest
 from jwt import ExpiredSignatureError, PyJWTError
@@ -83,7 +83,7 @@ def _fetch_forge_signing_keys() -> dict[str, str]:
     keys: dict[str, str] = {}
     for jwk in ForgeSigningKeysClient().get_jwks().get("keys", []):
         if jwk.get("kty") == "RSA" and isinstance(jwk.get("kid"), str):
-            keys[jwk["kid"]] = jwt.rsa_key_from_jwk(orjson.dumps(jwk).decode())
+            keys[jwk["kid"]] = jwt.rsa_key_from_jwk(meteorjson.dumps(jwk).decode())
     return keys
 
 
