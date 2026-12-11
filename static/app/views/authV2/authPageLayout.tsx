@@ -3,7 +3,7 @@ import {useLocation, useOutlet} from 'react-router';
 import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconSentry} from '@sentry/icons/sentry';
-import {AnimatePresence, motion} from 'framer-motion';
+import {AnimatePresence, motion} from 'motion/react';
 
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 

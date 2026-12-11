@@ -221,10 +221,10 @@ pnpm dlx shadcn@latest add getsentry/sentry/scraps/backdrop
 ```
 
 The scrim Scraps draws behind drawers and modals. It covers the viewport with
-`position: fixed`, fades in with `framer-motion`, and takes its layer from
+`position: fixed`, fades in with `motion`, and takes its layer from
 `zIndex` (`drawer`, `modal`, or `widgetBuilderDrawer`). It doesn't take
 `className`, `style`, or event props other than `onClick`. Its exit fade only
-runs inside an `AnimatePresence` from the `framer-motion` version that
+runs inside an `AnimatePresence` from the `motion` version that
 `@sentry/scraps` installs.
 
 ```tsx

@@ -21,7 +21,7 @@ from sentry_redis_tools.clients import RedisCluster, StrictRedis
 
 from sentry.utils import hashlib, redis
 
-HANDOFF_LIFETIME = timedelta(minutes=5)
+HANDOFF_LIFETIME = timedelta(minutes=15)
 """Time available to claim a handoff after it is issued."""
 
 EXPIRED_HANDOFF_RETENTION = timedelta(days=1)

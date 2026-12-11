@@ -1,5 +1,5 @@
 import {useCallback, useEffect, useEffectEvent, useMemo, useState} from 'react';
-import {AnimatePresence, LayoutGroup, motion} from 'framer-motion';
+import {AnimatePresence, LayoutGroup, motion} from 'motion/react';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';

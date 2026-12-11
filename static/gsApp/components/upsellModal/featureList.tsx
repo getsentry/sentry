@@ -2,7 +2,7 @@ import {useEffect, useState} from 'react';
 import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconBusiness} from '@sentry/icons/business';
-import {AnimatePresence, motion} from 'framer-motion';
+import {AnimatePresence, motion} from 'motion/react';
 
 import {ProgressRing} from '@sentry/scraps/progressRing';
 

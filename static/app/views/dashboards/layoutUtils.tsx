@@ -2,7 +2,6 @@ import type {Layout} from 'react-grid-layout';
 import {compact} from 'react-grid-layout/build/utils';
 import * as Sentry from '@sentry/react';
 import pickBy from 'lodash/pickBy';
-import zip from 'lodash/zip';
 
 import {defined} from 'sentry/utils/defined';
 import {uniqueId} from 'sentry/utils/guid';
@@ -42,10 +41,13 @@ export function getMobileLayout(desktopLayout: Layout[], widgets: Widget[]) {
     return [];
   }
 
-  const layoutWidgetPairs = zip(desktopLayout, widgets) as Array<[Layout, Widget]>;
+  const layoutWidgetPairs = Array.from(
+    {length: Math.max(desktopLayout.length, widgets.length)},
+    (_, i) => [desktopLayout[i], widgets[i]]
+  ) as Array<[Layout, Widget]>;
 
   const sorted = layoutWidgetPairs.toSorted(([a], [b]) => {
-    // zip pads with undefined when some widgets have no saved layout
+    // Pairs are padded with undefined when some widgets have no saved layout
     if (!a || !b) {
       return Number(!a) - Number(!b);
     }
