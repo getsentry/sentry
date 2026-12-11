@@ -170,6 +170,29 @@ describe('OverviewCardAction', () => {
     expect(postRequest).not.toHaveBeenCalled();
   });
 
+  it('disables a Draft PR card when Sentry can only read the repo', async () => {
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/issues/2/autofix/repos/',
+      body: {repos: [{has_write_access: false, integration_id: 42}]},
+    });
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/integrations/42/',
+      body: GitHubIntegrationFixture({
+        externalId: '654321',
+        provider: {...GitHubIntegrationFixture().provider, key: 'bitbucket'},
+      }),
+    });
+
+    render(<OverviewCardAction run={runFixture()} sectionKey="code_changes_ready" />, {
+      organization,
+    });
+
+    await waitFor(() =>
+      expect(screen.getByRole('button', {name: 'Draft PR'})).toBeDisabled()
+    );
+    expect(screen.queryByRole('button', {name: /permissions/i})).not.toBeInTheDocument();
+  });
+
   it('disables the Draft PR button until the write-access gate resolves', async () => {
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/issues/2/autofix/repos/',

@@ -1,5 +1,6 @@
 import {useCallback} from 'react';
 
+import {t} from 'sentry/locale';
 import type {Group} from 'sentry/types/group';
 import type {OrganizationIntegration} from 'sentry/types/integrations';
 import {useIntegrations} from 'sentry/utils/integrations/useIntegrations';
@@ -26,16 +27,21 @@ export function useAutofixCreatePrGate({
   checkTargetWriteAccess: () => Promise<boolean>;
   isPending: boolean;
   permissionsTarget: PermissionsTarget | null;
+  readOnlyReason: string | null;
 } {
   const {
     data: reposData,
     isPending: isReposPending,
     refetch: refetchRepos,
   } = useAutofixRepos({group, enabled});
-  const integrationIds =
-    reposData?.repos
-      ?.filter(repo => !repo.has_write_access)
-      .map(repo => repo.integration_id) ?? [];
+  const repos = reposData?.repos ?? [];
+  const readOnlyReason =
+    enabled && repos.length > 0 && repos.every(repo => !repo.has_write_access)
+      ? t("Seer can't open a PR because Sentry can only read this repository.")
+      : null;
+  const integrationIds = repos
+    .filter(repo => !repo.has_write_access)
+    .map(repo => repo.integration_id);
   const {integrations, isPending: isIntegrationsPending} = useIntegrations({
     integrationIds,
   });
@@ -71,5 +77,6 @@ export function useAutofixCreatePrGate({
     checkTargetWriteAccess,
     isPending: enabled && (isReposPending || isIntegrationsPending),
     permissionsTarget,
+    readOnlyReason,
   };
 }

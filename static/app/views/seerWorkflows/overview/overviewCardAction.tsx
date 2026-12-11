@@ -69,10 +69,11 @@ export function OverviewCardAction({
   });
 
   const isDraftPr = sectionKey === 'code_changes_ready';
-  const {permissionsTarget, isPending: isCreatePrGatePending} = useAutofixCreatePrGate({
-    group: {id: run.groupId},
-    enabled: isDraftPr,
-  });
+  const {
+    permissionsTarget,
+    readOnlyReason,
+    isPending: isCreatePrGatePending,
+  } = useAutofixCreatePrGate({group: {id: run.groupId}, enabled: isDraftPr});
 
   const menuItems = useMemo<MenuItemProps[]>(() => {
     if (isLoadingOptions) {
@@ -178,13 +179,13 @@ export function OverviewCardAction({
             {t('Open Autofix')}
           </LinkButton>
         ) : (
-          <Tooltip title={config.description} skipWrapper>
+          <Tooltip title={readOnlyReason ?? config.description} skipWrapper>
             <Button
               size="sm"
               variant="secondary"
               icon={<config.Icon />}
               onClick={trigger}
-              disabled={isCreatePrGatePending}
+              disabled={isCreatePrGatePending || defined(readOnlyReason)}
             >
               {config.label}
             </Button>
