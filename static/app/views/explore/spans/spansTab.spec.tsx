@@ -940,6 +940,84 @@ describe('SpansTabContent', () => {
       }
     );
 
+    it('applies a synchronous suggestion when the search agent fails to start', async () => {
+      MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/search-agent/start/',
+        method: 'POST',
+        statusCode: 500,
+      });
+      const translate = MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/search-agent/translate/',
+        method: 'POST',
+        body: {
+          responses: [
+            {
+              query: 'span.op:db',
+              sort: '',
+              group_by: [],
+              stats_period: '24h',
+              start: null,
+              end: null,
+              mode: 'aggregates',
+              visualization: [{chart_type: 0, y_axes: ['avg(span.duration)']}],
+            },
+          ],
+          unsupported_reason: null,
+        },
+      });
+      const timeseries = MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/events-timeseries/',
+        body: {timeSeries: []},
+      });
+      render(<SpansTabContent datePageFilterProps={datePageFilterProps} />, {
+        organization: {
+          ...organization,
+          features: [...organization.features, 'seer-assisted-query-codemode'],
+        },
+        additionalWrapper: Wrapper,
+        initialRouterConfig: {
+          location: {pathname: '/organizations/org-slug/explore/traces/'},
+          route: '/organizations/:orgId/explore/traces/',
+        },
+      });
+
+      await userEvent.click(
+        screen.getByPlaceholderText('Search for spans, users, tags, and more')
+      );
+      await userEvent.click(await screen.findByText(/Ask AI to build your query/));
+      await userEvent.type(
+        screen.getByRole('combobox', {name: 'Ask Seer with Natural Language'}),
+        'average database span duration{Enter}'
+      );
+      await screen.findByText("Describe what you're looking for.");
+      await userEvent.type(
+        screen.getByRole('combobox', {name: 'Ask Seer with Natural Language'}),
+        'average database span duration{Enter}'
+      );
+
+      await userEvent.click(
+        await screen.findByRole('option', {name: /avg\(span.duration\)/})
+      );
+      expect(translate).toHaveBeenCalledWith(
+        '/organizations/org-slug/search-agent/translate/',
+        expect.objectContaining({
+          data: expect.objectContaining({
+            natural_language_query: 'average database span duration',
+          }),
+        })
+      );
+      await waitFor(() =>
+        expect(timeseries).toHaveBeenLastCalledWith(
+          '/organizations/org-slug/events-timeseries/',
+          expect.objectContaining({
+            query: expect.objectContaining({
+              yAxis: ['avg(span.duration)', 'count(span.duration)'],
+            }),
+          })
+        )
+      );
+    });
+
     describe('when the AI features are disabled', () => {
       afterEach(() => {
         ConfigStore.set('isSelfHosted', false);
