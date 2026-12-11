@@ -362,43 +362,6 @@ def start_confirm_email(request: HttpRequest) -> HttpResponse:
 @set_referrer_policy("strict-origin-when-cross-origin")
 @login_required
 @control_silo_view
-def confirm_email(request: HttpRequest, user_id: int, hash: str) -> HttpResponseRedirect:
-    msg = _("Thanks for confirming your email")
-    level = messages.SUCCESS
-    try:
-        if request.user.id != int(user_id):
-            raise InvalidRequest
-        email = UserEmail.objects.get(user=user_id, validation_hash=hash)
-        if not email.hash_is_valid():
-            raise UserEmail.DoesNotExist
-    except UserEmail.DoesNotExist:
-        if request.user.is_anonymous or request.user.has_unverified_emails():
-            msg = ERR_CONFIRMING_EMAIL
-            level = messages.ERROR
-    except InvalidRequest:
-        msg = ERR_CONFIRMING_EMAIL
-        level = messages.ERROR
-    else:
-        email.is_verified = True
-        email.validation_hash = ""
-        email.save(update_fields=["is_verified", "validation_hash"])
-        email_verified.send(email=email.email, sender=email)
-        logger.info(
-            "user.email.confirm",
-            extra={
-                "user_id": user_id,
-                "ip_address": request.META["REMOTE_ADDR"],
-                "useremail_id": email.id,
-                "email": email.email.lower(),
-            },
-        )
-    messages.add_message(request, level, msg)
-    return HttpResponseRedirect(reverse("sentry-account-settings-emails"))
-
-
-@set_referrer_policy("strict-origin-when-cross-origin")
-@login_required
-@control_silo_view
 def confirm_signed_email(
     request: HttpRequest, signed_data: str
 ) -> HttpResponseRedirect | HttpResponse:
