@@ -6,10 +6,10 @@ import {z} from 'zod';
 import {Alert, AlertLink} from '@sentry/scraps/alert';
 import {ProjectAvatar} from '@sentry/scraps/avatar';
 import {
-  defaultFormOptions,
-  setFieldErrors,
+  defaultFormValidators,
+  ScrapsForm,
   useScrapsForm,
-  useStore,
+  useSelector,
   type FieldErrors,
 } from '@sentry/scraps/form';
 import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
@@ -228,38 +228,12 @@ export function MonitorForm({monitor, onSubmitSuccess}: Props) {
         data,
       }),
     onSuccess: data => onSubmitSuccess(data),
-    onError: error => {
-      if (!(error instanceof RequestError)) {
-        toast.error(getRequestErrorUserMessage(error, t('Unable to save monitor.')));
-        return;
-      }
-
-      const errors = getResponseErrors(error, form.state.values);
-      const fieldErrors: FieldErrors<MonitorFormValues> = {};
-      for (const name of getVisibleFields(form.state.values)) {
-        const message = errors.get(name);
-        if (message) {
-          fieldErrors[name] = {message};
-          errors.delete(name);
-        }
-      }
-      setFieldErrors(form, fieldErrors);
-
-      // Errors with no field on screen would otherwise go unseen
-      if (errors.size > 0 || Object.keys(fieldErrors).length === 0) {
-        const [message] = errors.values();
-        toast.error(
-          message ?? getRequestErrorUserMessage(error, t('Unable to save monitor.'))
-        );
-      }
-    },
   });
 
   const form = useScrapsForm({
-    ...defaultFormOptions,
     defaultValues: getDefaultValues(monitor),
-    validators: {onDynamic: schema},
-    onSubmit: ({value}) => {
+    validators: defaultFormValidators(schema),
+    onSubmit: ({value, createValidationError}) => {
       const payload = formValuesToPayload(value);
       // Saving sends the whole config, which marks the monitor as no longer
       // managed in code, so skip the request when nothing changed
@@ -267,20 +241,46 @@ export function MonitorForm({monitor, onSubmitSuccess}: Props) {
         onSubmitSuccess(monitor);
         return;
       }
-      return mutation.mutateAsync(payload).catch(() => {});
+      return mutation.mutateAsync(payload).catch(error => {
+        if (!(error instanceof RequestError)) {
+          toast.error(getRequestErrorUserMessage(error, t('Unable to save monitor.')));
+          return;
+        }
+
+        const errors = getResponseErrors(error, value);
+        const fieldErrors: FieldErrors<MonitorFormValues> = {};
+        for (const name of getVisibleFields(value)) {
+          const message = errors.get(name);
+          if (message) {
+            fieldErrors[name] = {message};
+            errors.delete(name);
+          }
+        }
+
+        // Errors with no field on screen would otherwise go unseen
+        if (errors.size > 0 || Object.keys(fieldErrors).length === 0) {
+          const [message] = errors.values();
+          toast.error(
+            message ?? getRequestErrorUserMessage(error, t('Unable to save monitor.'))
+          );
+        }
+        return Object.keys(fieldErrors).length
+          ? createValidationError({fields: fieldErrors})
+          : undefined;
+      });
     },
   });
 
   // Keep the selected owner loaded, so a member found by search still shows
   // after the search resets
-  const owner = useStore(form.store, state => state.values.owner);
+  const owner = useSelector(form.atom, state => state.values.owner);
   const {teams, members, fetching, onTeamSearch, onMemberSearch} = useOwners({
     currentValue: owner ? [owner] : undefined,
   });
   const ownerOptions = useOwnerOptions({teams, members, avatarProps: {size: 20}});
 
   return (
-    <form.AppForm form={form}>
+    <ScrapsForm form={form}>
       <Stack gap="2xl" paddingBottom="xl">
         <Stack gap="xl" width="800px">
           {monitor.isUpserting && (
@@ -295,20 +295,22 @@ export function MonitorForm({monitor, onSubmitSuccess}: Props) {
               title={t('Add a name and project')}
               description={t('The name will show up in notifications.')}
             >
-              <form.AppField name="name">
+              <form.Field name="name">
                 {field => (
                   <field.Layout.Stack label={t('Name')} required>
                     <field.Input
                       placeholder={t('My Cron Job')}
-                      value={field.state.value}
+                      value={field.value}
                       onChange={field.handleChange}
                     />
                   </field.Layout.Stack>
                 )}
-              </form.AppField>
-              <form.AppField
+              </form.Field>
+              <form.Field
                 name="slug"
-                validators={{onDynamic: z.string().trim().min(1, t('Enter a slug'))}}
+                validators={defaultFormValidators(
+                  z.string().trim().min(1, t('Enter a slug'))
+                )}
               >
                 {field => (
                   <field.Layout.Stack
@@ -321,19 +323,19 @@ export function MonitorForm({monitor, onSubmitSuccess}: Props) {
                   >
                     <field.Input
                       placeholder={t('monitor-slug')}
-                      value={field.state.value}
+                      value={field.value}
                       onChange={value => field.handleChange(slugify(value))}
                     />
                   </field.Layout.Stack>
                 )}
-              </form.AppField>
-              <form.AppField name="project">
+              </form.Field>
+              <form.Field name="project">
                 {field => (
                   <field.Layout.Stack label={t('Project')} required>
                     <field.Select
                       disabled={t('Existing monitors cannot be moved between projects')}
                       placeholder={t('Choose Project')}
-                      value={field.state.value}
+                      value={field.value}
                       onChange={field.handleChange}
                       options={[
                         {
@@ -347,7 +349,7 @@ export function MonitorForm({monitor, onSubmitSuccess}: Props) {
                     />
                   </field.Layout.Stack>
                 )}
-              </form.AppField>
+              </form.Field>
             </FormSection>
 
             <FormSection
@@ -357,16 +359,16 @@ export function MonitorForm({monitor, onSubmitSuccess}: Props) {
                 {link: <ExternalLink href="https://en.wikipedia.org/wiki/Cron" />}
               )}
             >
-              <form.AppField name="config.scheduleType">
+              <form.Field name="config.scheduleType">
                 {field => (
                   <field.Select
                     aria-label={t('Schedule Type')}
                     options={SCHEDULE_OPTIONS}
-                    value={field.state.value}
+                    value={field.value}
                     onChange={field.handleChange}
                   />
                 )}
-              </form.AppField>
+              </form.Field>
               <form.Subscribe selector={state => state.values.config}>
                 {config => {
                   if (config.scheduleType === ScheduleType.INTERVAL) {
@@ -375,9 +377,9 @@ export function MonitorForm({monitor, onSubmitSuccess}: Props) {
                         <Text bold variant="muted">
                           {t('Every')}
                         </Text>
-                        <form.AppField
+                        <form.Field
                           name="config.scheduleFrequency"
-                          validators={{onDynamic: positiveIntegerSchema}}
+                          validators={defaultFormValidators(positiveIntegerSchema)}
                         >
                           {field => (
                             <field.Number
@@ -385,23 +387,23 @@ export function MonitorForm({monitor, onSubmitSuccess}: Props) {
                               aria-required
                               min={1}
                               placeholder="e.g. 1"
-                              value={field.state.value}
+                              value={field.value}
                               onChange={field.handleChange}
                             />
                           )}
-                        </form.AppField>
-                        <form.AppField name="config.scheduleInterval">
+                        </form.Field>
+                        <form.Field name="config.scheduleInterval">
                           {field => (
                             <field.Select
                               aria-label={t('Interval Type')}
                               options={getScheduleIntervals(
                                 config.scheduleFrequency ?? DEFAULT_INTERVAL_FREQUENCY
                               )}
-                              value={field.state.value}
+                              value={field.value}
                               onChange={field.handleChange}
                             />
                           )}
-                        </form.AppField>
+                        </form.Field>
                       </Grid>
                     );
                   }
@@ -409,14 +411,11 @@ export function MonitorForm({monitor, onSubmitSuccess}: Props) {
                   const parsedSchedule = crontabAsText(config.schedule);
                   return (
                     <Grid columns="1fr 2fr" align="center" gap="md">
-                      <form.AppField
+                      <form.Field
                         name="config.schedule"
-                        validators={{
-                          onDynamic: z
-                            .string()
-                            .trim()
-                            .min(1, t('Enter a crontab schedule.')),
-                        }}
+                        validators={defaultFormValidators(
+                          z.string().trim().min(1, t('Enter a crontab schedule.'))
+                        )}
                       >
                         {field => (
                           <field.Input
@@ -424,24 +423,24 @@ export function MonitorForm({monitor, onSubmitSuccess}: Props) {
                             aria-required
                             monospace
                             placeholder="* * * * *"
-                            value={field.state.value}
+                            value={field.value}
                             // Crontab schedules are ASCII only
                             onChange={value =>
                               field.handleChange(value.replace(/\P{ASCII}/gu, ''))
                             }
                           />
                         )}
-                      </form.AppField>
-                      <form.AppField name="config.timezone">
+                      </form.Field>
+                      <form.Field name="config.timezone">
                         {field => (
                           <field.Select
                             aria-label={t('Timezone')}
                             options={timezoneOptions}
-                            value={field.state.value}
+                            value={field.value}
                             onChange={field.handleChange}
                           />
                         )}
-                      </form.AppField>
+                      </form.Field>
                       {parsedSchedule && (
                         <Container column="1 / -1">
                           <Text size="xs" monospace variant="muted">
@@ -460,7 +459,7 @@ export function MonitorForm({monitor, onSubmitSuccess}: Props) {
               description={t('Configure when we mark your monitor as failed or missed.')}
             >
               <form.FieldGroup>
-                <form.AppField name="config.checkinMargin">
+                <form.Field name="config.checkinMargin">
                   {field => (
                     <field.Layout.Row
                       label={t('Grace Period')}
@@ -475,13 +474,13 @@ export function MonitorForm({monitor, onSubmitSuccess}: Props) {
                           'Defaults to %s minutes',
                           DEFAULT_CHECKIN_MARGIN
                         )}
-                        value={field.state.value}
+                        value={field.value}
                         onChange={field.handleChange}
                       />
                     </field.Layout.Row>
                   )}
-                </form.AppField>
-                <form.AppField name="config.maxRuntime">
+                </form.Field>
+                <form.Field name="config.maxRuntime">
                   {field => (
                     <field.Layout.Row
                       label={t('Max Runtime')}
@@ -497,12 +496,12 @@ export function MonitorForm({monitor, onSubmitSuccess}: Props) {
                           'Defaults to %s minutes',
                           DEFAULT_MAX_RUNTIME
                         )}
-                        value={field.state.value}
+                        value={field.value}
                         onChange={field.handleChange}
                       />
                     </field.Layout.Row>
                   )}
-                </form.AppField>
+                </form.Field>
               </form.FieldGroup>
             </FormSection>
 
@@ -511,7 +510,7 @@ export function MonitorForm({monitor, onSubmitSuccess}: Props) {
               description={t('Configure when an issue is created or resolved.')}
             >
               <form.FieldGroup>
-                <form.AppField name="config.failureIssueThreshold">
+                <form.Field name="config.failureIssueThreshold">
                   {field => (
                     <field.Layout.Row
                       label={t('Failure Tolerance')}
@@ -522,13 +521,13 @@ export function MonitorForm({monitor, onSubmitSuccess}: Props) {
                       <field.Number
                         min={1}
                         placeholder="1"
-                        value={field.state.value}
+                        value={field.value}
                         onChange={field.handleChange}
                       />
                     </field.Layout.Row>
                   )}
-                </form.AppField>
-                <form.AppField name="config.recoveryThreshold">
+                </form.Field>
+                <form.Field name="config.recoveryThreshold">
                   {field => (
                     <field.Layout.Row
                       label={t('Recovery Tolerance')}
@@ -539,12 +538,12 @@ export function MonitorForm({monitor, onSubmitSuccess}: Props) {
                       <field.Number
                         min={1}
                         placeholder="1"
-                        value={field.state.value}
+                        value={field.value}
                         onChange={field.handleChange}
                       />
                     </field.Layout.Row>
                   )}
-                </form.AppField>
+                </form.Field>
               </form.FieldGroup>
             </FormSection>
 
@@ -555,7 +554,7 @@ export function MonitorForm({monitor, onSubmitSuccess}: Props) {
               )}
             >
               <form.FieldGroup>
-                <form.AppField name="owner">
+                <form.Field name="owner">
                   {field => (
                     <field.Layout.Row
                       label={t('Owner')}
@@ -575,7 +574,7 @@ export function MonitorForm({monitor, onSubmitSuccess}: Props) {
                               disabled={props.disabled}
                               placeholder={t('Choose Teams and Members')}
                               clearable
-                              value={field.state.value}
+                              value={field.value}
                               onChange={option =>
                                 field.handleChange(option?.value ?? null)
                               }
@@ -592,7 +591,7 @@ export function MonitorForm({monitor, onSubmitSuccess}: Props) {
                       </field.Base>
                     </field.Layout.Row>
                   )}
-                </form.AppField>
+                </form.Field>
               </form.FieldGroup>
             </FormSection>
 
@@ -618,7 +617,7 @@ export function MonitorForm({monitor, onSubmitSuccess}: Props) {
           <form.SubmitButton>{t('Save Changes')}</form.SubmitButton>
         </Flex>
       </Stack>
-    </form.AppForm>
+    </ScrapsForm>
   );
 }
 

@@ -9,7 +9,7 @@ import {
   FruitValue,
   options,
 } from '../../test/selectFixtures';
-import type {SelectAsyncField} from '../form/field/selectAsyncField';
+import type {SelectAsyncLooseField} from '../form/field/selectAsyncField';
 import type {SelectFieldProps} from '../form/field/selectField';
 
 import {createFilter} from './filter';
@@ -30,7 +30,7 @@ it('allows a menu footer only when the menu renders inline', () => {
   type MenuProps = DistributedPick<
     | ControlProps<string>
     | SelectFieldProps<string>
-    | Parameters<typeof SelectAsyncField<unknown, string>>[0],
+    | Parameters<typeof SelectAsyncLooseField<unknown, string>>[0],
     'menuFooter' | 'menuPortalTarget'
   >;
 

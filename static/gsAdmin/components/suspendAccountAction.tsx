@@ -1,7 +1,7 @@
 import {z} from 'zod';
 
 import {Button} from '@sentry/scraps/button';
-import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
+import {ScrapsForm, defaultFormValidators, useScrapsForm} from '@sentry/scraps/form';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {Heading} from '@sentry/scraps/text';
 
@@ -45,9 +45,8 @@ export function SuspendAccountAction({
   onConfirm,
 }: AdminActionModalProps) {
   const form = useScrapsForm({
-    ...defaultFormOptions,
     defaultValues,
-    validators: {onDynamic: schema},
+    validators: defaultFormValidators(schema),
     onSubmit: ({value}) =>
       onConfirm({
         suspensionReason: value.suspensionReason,
@@ -58,15 +57,15 @@ export function SuspendAccountAction({
   });
 
   return (
-    <form.AppForm form={form}>
+    <ScrapsForm form={form}>
       <Header>
         <Heading as="h4">Suspend Account</Heading>
       </Header>
       <Body>
         <Stack gap="xl">
-          <form.AppField name="suspensionReason">
+          <form.Field name="suspensionReason">
             {field => (
-              <field.RadioGroup value={field.state.value} onChange={field.handleChange}>
+              <field.RadioGroup value={field.value} onChange={field.handleChange}>
                 {({Item}) => (
                   <field.Layout.Stack label="Suspension Reason">
                     {suspendReasons.map(([key, label, help]) => (
@@ -78,8 +77,11 @@ export function SuspendAccountAction({
                 )}
               </field.RadioGroup>
             )}
-          </form.AppField>
-          <AdminAuditFields form={form} fields="audit" />
+          </form.Field>
+          <AdminAuditFields
+            form={form}
+            fields={{ticketURL: 'audit.ticketURL', notes: 'audit.notes'}}
+          />
         </Stack>
       </Body>
       <Footer>
@@ -88,6 +90,6 @@ export function SuspendAccountAction({
           <form.SubmitButton variant="danger">Suspend Account</form.SubmitButton>
         </Flex>
       </Footer>
-    </form.AppForm>
+    </ScrapsForm>
   );
 }

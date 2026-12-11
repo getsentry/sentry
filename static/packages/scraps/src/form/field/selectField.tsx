@@ -1,7 +1,8 @@
-import {Fragment, useRef} from 'react';
+import {Fragment, useRef, type ReactNode} from 'react';
 import type {DistributedOmit} from 'type-fest';
 
 import {useAutoSaveContext} from '@sentry/scraps/form/autoSaveContext';
+import {fieldComponent, type FieldWithValue} from '@sentry/scraps/form/formHelpers';
 import {Container} from '@sentry/scraps/layout';
 import {Select} from '@sentry/scraps/select';
 import type {
@@ -10,7 +11,7 @@ import type {
   SelectValue,
 } from '@sentry/scraps/select';
 
-import {BaseField, type BaseFieldProps} from './baseField';
+import {BaseFieldImpl, type BaseFieldProps} from './baseField';
 
 // Base props shared by all select variants
 type BaseSelectFieldProps<TValue, TOption extends SelectValue<TValue>> = DistributedOmit<
@@ -30,6 +31,7 @@ export function SelectField<
   TValue,
   TOption extends SelectValue<TValue> = SelectValue<TValue>,
 >({
+  field,
   onChange,
   disabled,
   multiple,
@@ -38,7 +40,7 @@ export function SelectField<
   value,
   ref,
   ...props
-}: SelectFieldProps<TValue, TOption>) {
+}: SelectFieldProps<TValue, TOption> & {field: FieldWithValue<unknown>}) {
   const autoSaveContext = useAutoSaveContext();
   // The field API still dispatches raw values, including strings entered in creatable selects.
   const changeValue = onChange as (
@@ -54,7 +56,7 @@ export function SelectField<
   const isMenuOpenRef = useRef(false);
 
   return (
-    <BaseField disabled={disabled} ref={ref}>
+    <BaseFieldImpl field={field} disabled={disabled} ref={ref}>
       {({id, ref: fieldRef, ...fieldProps}, {indicator}) => (
         <Container flex={1} minWidth={0}>
           <Select
@@ -111,6 +113,17 @@ export function SelectField<
           />
         </Container>
       )}
-    </BaseField>
+    </BaseFieldImpl>
   );
 }
+
+type SelectLooseField = <
+  TValue,
+  TOption extends SelectValue<TValue> = SelectValue<TValue>,
+>(
+  props: SelectFieldProps<TValue, TOption>
+) => ReactNode;
+export const SelectLooseField = fieldComponent.loose(
+  SelectField,
+  'field'
+) as SelectLooseField;

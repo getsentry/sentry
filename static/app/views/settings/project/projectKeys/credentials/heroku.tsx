@@ -1,7 +1,7 @@
 import {createSerializer, parseAsString} from 'nuqs';
 import {z} from 'zod';
 
-import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
+import {ScrapsForm, useScrapsForm} from '@sentry/scraps/form';
 import {Stack} from '@sentry/scraps/layout';
 import {ExternalLink, Link} from '@sentry/scraps/link';
 import {Heading} from '@sentry/scraps/text';
@@ -26,17 +26,16 @@ export function HerokuTab({integrationEndpoint, publicKey}: HerokuTabProps) {
   const logDrainUrl = `${integrationEndpoint}heroku/logs?sentry_key=${publicKey}`;
 
   const form = useScrapsForm({
-    ...defaultFormOptions,
     defaultValues: {otlpEndpoint: `${integrationEndpoint}otlp`, logDrainUrl},
-    validators: {onChange: herokuSchema},
+    validators: [{run: herokuSchema, triggers: ['change']}],
   });
 
   return (
-    <form.AppForm form={form}>
+    <ScrapsForm form={form}>
       <FieldList>
         <Stack gap="md">
           <Heading as="h3">{t('Fir')}</Heading>
-          <form.AppField name="otlpEndpoint">
+          <form.Field name="otlpEndpoint">
             {field => (
               <field.Layout.Stack
                 label={t('OTLP Endpoint')}
@@ -54,18 +53,18 @@ export function HerokuTab({integrationEndpoint, publicKey}: HerokuTabProps) {
                 <field.Input
                   readOnly
                   dir="ltr"
-                  value={field.state.value}
+                  value={field.value}
                   onClick={event => selectText(event.currentTarget)}
-                  trailingItems={<InputCopyButton text={field.state.value} />}
+                  trailingItems={<InputCopyButton text={field.value} />}
                 />
               </field.Layout.Stack>
             )}
-          </form.AppField>
+          </form.Field>
         </Stack>
 
         <Stack gap="md">
           <Heading as="h3">{t('Cedar')}</Heading>
-          <form.AppField name="logDrainUrl">
+          <form.Field name="logDrainUrl">
             {field => (
               <field.Layout.Stack
                 label={t('Heroku Log Drain URL')}
@@ -81,15 +80,15 @@ export function HerokuTab({integrationEndpoint, publicKey}: HerokuTabProps) {
                 <field.Input
                   readOnly
                   dir="ltr"
-                  value={field.state.value}
+                  value={field.value}
                   onClick={event => selectText(event.currentTarget)}
-                  trailingItems={<InputCopyButton text={field.state.value} />}
+                  trailingItems={<InputCopyButton text={field.value} />}
                 />
               </field.Layout.Stack>
             )}
-          </form.AppField>
+          </form.Field>
         </Stack>
       </FieldList>
-    </form.AppForm>
+    </ScrapsForm>
   );
 }

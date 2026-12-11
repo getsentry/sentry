@@ -5,7 +5,7 @@ import {z} from 'zod';
 import {Alert} from '@sentry/scraps/alert';
 import {Tag} from '@sentry/scraps/badge';
 import {Button} from '@sentry/scraps/button';
-import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
+import {ScrapsForm, defaultFormValidators, useScrapsForm} from '@sentry/scraps/form';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
@@ -233,9 +233,8 @@ function ToggleConsolePlatformsModal({
   };
 
   const form = useScrapsForm({
-    ...defaultFormOptions,
     defaultValues,
-    validators: {onDynamic: schema},
+    validators: defaultFormValidators(schema),
     onSubmit: ({value}) => {
       const {newConsoleSdkInviteQuota, ...platforms} = schema.parse(value);
       return saveMutation
@@ -248,7 +247,7 @@ function ToggleConsolePlatformsModal({
   });
 
   return (
-    <form.AppForm form={form}>
+    <ScrapsForm form={form}>
       <Header closeButton>
         <Flex align="center" gap="xl">
           <h4>Toggle Console Platforms</h4>
@@ -262,59 +261,50 @@ function ToggleConsolePlatformsModal({
           </Text>
           <Stack>
             <form.FieldGroup>
-              <form.AppField name={ConsolePlatform.PLAYSTATION}>
+              <form.Field name={ConsolePlatform.PLAYSTATION}>
                 {field => (
                   <field.Layout.Row
                     label="PlayStation"
                     hintText="Toggle the PlayStation console platform for this organization."
                   >
-                    <field.Switch
-                      checked={field.state.value}
-                      onChange={field.handleChange}
-                    />
+                    <field.Switch checked={field.value} onChange={field.handleChange} />
                   </field.Layout.Row>
                 )}
-              </form.AppField>
-              <form.AppField name={ConsolePlatform.NINTENDO_SWITCH}>
+              </form.Field>
+              <form.Field name={ConsolePlatform.NINTENDO_SWITCH}>
                 {field => (
                   <field.Layout.Row
                     label="Nintendo Switch"
                     hintText="Toggle Nintendo Switch console platform for this organization."
                   >
-                    <field.Switch
-                      checked={field.state.value}
-                      onChange={field.handleChange}
-                    />
+                    <field.Switch checked={field.value} onChange={field.handleChange} />
                   </field.Layout.Row>
                 )}
-              </form.AppField>
-              <form.AppField name={ConsolePlatform.XBOX}>
+              </form.Field>
+              <form.Field name={ConsolePlatform.XBOX}>
                 {field => (
                   <field.Layout.Row
                     label="Xbox"
                     hintText="Toggle the Xbox console platform for this organization."
                   >
-                    <field.Switch
-                      checked={field.state.value}
-                      onChange={field.handleChange}
-                    />
+                    <field.Switch checked={field.value} onChange={field.handleChange} />
                   </field.Layout.Row>
                 )}
-              </form.AppField>
-              <form.AppField name="newConsoleSdkInviteQuota">
+              </form.Field>
+              <form.Field name="newConsoleSdkInviteQuota">
                 {field => (
                   <field.Layout.Row
                     label="GitHub Repo Invite Quota"
                     hintText={`Set the maximum number of GitHub users that can be invited to our console SDK repositories. Currently ${userInvites.length} of ${consoleSdkInviteQuota} invites used.`}
                   >
                     <field.Number
-                      value={field.state.value}
+                      value={field.value}
                       onChange={field.handleChange}
                       min={0}
                     />
                   </field.Layout.Row>
                 )}
-              </form.AppField>
+              </form.Field>
             </form.FieldGroup>
 
             <Table
@@ -360,7 +350,7 @@ function ToggleConsolePlatformsModal({
           <form.SubmitButton>Save</form.SubmitButton>
         </Flex>
       </Footer>
-    </form.AppForm>
+    </ScrapsForm>
   );
 }
 

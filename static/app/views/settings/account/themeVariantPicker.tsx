@@ -2,7 +2,7 @@ import type * as React from 'react';
 import styled from '@emotion/styled';
 import {z} from 'zod';
 
-import {AutoSaveForm, defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
+import {AutoSaveForm, ScrapsForm, useScrapsForm} from '@sentry/scraps/form';
 import {Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 import {themeVariables} from '@sentry/scraps/theme';
@@ -52,7 +52,7 @@ export function ThemeVariantPicker() {
         mutationOptions={mutationOptions}
       >
         {field => (
-          <field.RadioGroup value={field.state.value} onChange={field.handleChange}>
+          <field.RadioGroup value={field.value} onChange={field.handleChange}>
             {({Card}) => (
               <field.Layout.Stack label={t('Dark')}>
                 <ThemeVariantGrid>
@@ -72,16 +72,13 @@ export function ThemeVariantPicker() {
 }
 
 function LightThemeVariants() {
-  const form = useScrapsForm({
-    ...defaultFormOptions,
-    defaultValues: {variant: DEFAULT_VARIANT},
-  });
+  const form = useScrapsForm({defaultValues: {variant: DEFAULT_VARIANT}});
 
   return (
-    <form.AppForm form={form}>
-      <form.AppField name="variant">
+    <ScrapsForm form={form}>
+      <form.Field name="variant">
         {field => (
-          <field.RadioGroup value={field.state.value} onChange={field.handleChange}>
+          <field.RadioGroup value={field.value} onChange={field.handleChange}>
             {({Card}) => (
               <field.Layout.Stack label={t('Light')}>
                 <ThemeVariantGrid>
@@ -95,8 +92,8 @@ function LightThemeVariants() {
             )}
           </field.RadioGroup>
         )}
-      </form.AppField>
-    </form.AppForm>
+      </form.Field>
+    </ScrapsForm>
   );
 }
 

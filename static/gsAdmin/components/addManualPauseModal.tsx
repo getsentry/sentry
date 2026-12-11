@@ -3,7 +3,7 @@ import {useMutation, useQueryClient} from '@tanstack/react-query';
 import {z} from 'zod';
 
 import {Button} from '@sentry/scraps/button';
-import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
+import {defaultFormValidators, ScrapsForm, useScrapsForm} from '@sentry/scraps/form';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {openModal} from '@sentry/scraps/modal';
@@ -67,13 +67,12 @@ function AddManualPauseModal({
 
   const defaultValues: z.input<typeof schema> = {category: ''};
   const form = useScrapsForm({
-    ...defaultFormOptions,
     defaultValues,
-    validators: {
-      onDynamic: project
+    validators: defaultFormValidators(
+      project
         ? schema.extend({category: z.string().min(1, 'Select a data category')})
-        : schema,
-    },
+        : schema
+    ),
     onSubmit: ({value}) => {
       const {category} = schema.parse(value);
       return mutation.mutateAsync(category).catch(() => {});
@@ -81,7 +80,7 @@ function AddManualPauseModal({
   });
 
   return (
-    <form.AppForm form={form}>
+    <ScrapsForm form={form}>
       <Header>
         <Heading as="h2">Add Pause</Heading>
       </Header>
@@ -101,11 +100,11 @@ function AddManualPauseModal({
             )}
           </Text>
           {project && (
-            <form.AppField name="category">
+            <form.Field name="category">
               {field => (
                 <field.Layout.Stack label="Data Category" required>
                   <field.Select
-                    value={field.state.value}
+                    value={field.value}
                     onChange={field.handleChange}
                     options={CATEGORY_OPTIONS}
                     placeholder="Choose a data category"
@@ -113,7 +112,7 @@ function AddManualPauseModal({
                   />
                 </field.Layout.Stack>
               )}
-            </form.AppField>
+            </form.Field>
           )}
         </Stack>
       </Body>
@@ -123,7 +122,7 @@ function AddManualPauseModal({
           <form.SubmitButton variant="danger">Pause</form.SubmitButton>
         </Flex>
       </Footer>
-    </form.AppForm>
+    </ScrapsForm>
   );
 }
 

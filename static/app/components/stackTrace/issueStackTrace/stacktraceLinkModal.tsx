@@ -3,7 +3,7 @@ import {useMutation, useQuery} from '@tanstack/react-query';
 import {z} from 'zod';
 
 import {Button} from '@sentry/scraps/button';
-import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
+import {ScrapsForm, defaultFormValidators, useScrapsForm} from '@sentry/scraps/form';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {ExternalLink, Link} from '@sentry/scraps/link';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
@@ -205,9 +205,8 @@ export function StacktraceLinkModal({
   });
 
   const form = useScrapsForm({
-    ...defaultFormOptions,
     defaultValues: {sourceUrl: ''},
-    validators: {onDynamic: schema},
+    validators: defaultFormValidators(schema),
     onSubmit: ({value}) => {
       trackAnalytics('integrations.stacktrace_submit_config', {
         setup_type: 'automatic',
@@ -220,7 +219,7 @@ export function StacktraceLinkModal({
   });
 
   return (
-    <form.AppForm form={form}>
+    <ScrapsForm form={form}>
       <Header closeButton>
         <Heading as="h4">{t('Set up Code Mapping')}</Heading>
       </Header>
@@ -280,16 +279,16 @@ export function StacktraceLinkModal({
                   </Stack>
                 ) : null}
 
-                <form.AppField name="sourceUrl">
+                <form.Field name="sourceUrl">
                   {field => (
                     <field.Input
                       aria-label={t('File URL')}
-                      value={field.state.value}
+                      value={field.value}
                       onChange={field.handleChange}
                       placeholder={getPlaceholderUrl()}
                     />
                   )}
-                </form.AppField>
+                </form.Field>
               </Stack>
             </ListItem>
           </List>
@@ -301,6 +300,6 @@ export function StacktraceLinkModal({
           <form.SubmitButton>{t('Save mapping')}</form.SubmitButton>
         </Flex>
       </Footer>
-    </form.AppForm>
+    </ScrapsForm>
   );
 }

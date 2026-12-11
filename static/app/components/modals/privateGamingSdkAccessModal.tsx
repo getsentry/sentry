@@ -4,7 +4,7 @@ import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 import {z} from 'zod';
 
 import {Button} from '@sentry/scraps/button';
-import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
+import {ScrapsForm, defaultFormValidators, useScrapsForm} from '@sentry/scraps/form';
 import {Grid} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 import {type ModalRenderProps} from '@sentry/scraps/modal';
@@ -147,9 +147,8 @@ export function PrivateGamingSdkAccessModal({
   };
 
   const form = useScrapsForm({
-    ...defaultFormOptions,
     defaultValues,
-    validators: {onDynamic: schema},
+    validators: defaultFormValidators(schema),
     onSubmit: ({value}) => {
       trackAnalytics('gaming.private_sdk_access_modal_submitted', {
         platform: gamingPlatform,
@@ -191,7 +190,7 @@ export function PrivateGamingSdkAccessModal({
   }, [gamingPlatform, organization, projectId, origin]);
 
   return (
-    <form.AppForm form={form}>
+    <ScrapsForm form={form}>
       <Header closeButton>
         <Heading as="h3" size="xl">
           {tct('Request [sdkName] SDK Access', {sdkName})}
@@ -235,19 +234,19 @@ export function PrivateGamingSdkAccessModal({
                   'Select the gaming platforms you need access to. You will receive GitHub repository invitations for each platform.'
                 )}
               </p>
-              <form.AppField name="platforms">
+              <form.Field name="platforms">
                 {field => (
                   <field.Layout.Stack label={t('Select Gaming Platforms')} required>
                     <field.Select
                       multiple
-                      value={field.state.value}
+                      value={field.value}
                       onChange={field.handleChange}
                       options={platformOptions}
                       placeholder={t('Select one or more gaming platforms')}
                     />
                   </field.Layout.Stack>
                 )}
-              </form.AppField>
+              </form.Field>
             </Fragment>
           ) : (
             <Fragment>
@@ -287,6 +286,6 @@ export function PrivateGamingSdkAccessModal({
           )}
         </Grid>
       </Footer>
-    </form.AppForm>
+    </ScrapsForm>
   );
 }

@@ -5,7 +5,7 @@ import {IconShow} from '@sentry/icons/show';
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
 import {Checkbox} from '@sentry/scraps/checkbox';
-import {setFieldErrors, useScrapsForm} from '@sentry/scraps/form';
+import {ScrapsForm, useScrapsForm} from '@sentry/scraps/form';
 import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 import {Text} from '@sentry/scraps/text';
@@ -84,7 +84,7 @@ export function SignupForm({
   const form = useScrapsForm({
     ...signupFormOptions,
     defaultValues,
-    onSubmit: async ({value, formApi}) => {
+    onSubmit: async ({value, createValidationError, formApi}) => {
       setErrorMessage(null);
       try {
         const result = await submitSignup(value);
@@ -95,7 +95,7 @@ export function SignupForm({
             formApi.setFieldValue(
               'captchaProof',
               {version: 'v2', token: null, attempt: value.captchaProof.attempt + 1},
-              {dontValidate: true}
+              {causeValidation: false}
             );
           }
           onComplete(result);
@@ -105,13 +105,14 @@ export function SignupForm({
 
         // Signup uses 422 for CAPTCHA rejection. The field error opens or refreshes the v2 challenge.
         if (error instanceof RequestError && error.status === 422) {
-          setFieldErrors(formApi, {captchaProof: getCaptchaChallengeError(captchaProof)});
-          return;
+          return createValidationError({
+            fields: {captchaProof: getCaptchaChallengeError(captchaProof)},
+          });
         }
 
         const fieldErrors =
           error instanceof RequestError
-            ? requestErrorToFieldErrors(error, formApi.state.values)
+            ? (requestErrorToFieldErrors(error, value) ?? {})
             : {};
         const hasFieldErrors = Object.keys(fieldErrors).length > 0;
 
@@ -119,19 +120,20 @@ export function SignupForm({
         if (captchaProof?.version === 'v2') {
           fieldErrors.captchaProof = getCaptchaChallengeError(captchaProof);
         }
-        setFieldErrors(formApi, fieldErrors);
 
         if (!hasFieldErrors) {
           const message = t('Could not create your account. Try again.');
           setErrorMessage(getRequestErrorUserMessage(error, message));
         }
+        return createValidationError({fields: fieldErrors});
       }
+      return;
     },
   });
 
   return (
     <Stack width="100%" gap="2xl">
-      <form.AppForm form={form}>
+      <ScrapsForm form={form}>
         <Stack gap="lg">
           {errorMessage && (
             <Alert variant="danger" role="alert">
@@ -139,23 +141,23 @@ export function SignupForm({
             </Alert>
           )}
           <Grid columns="repeat(auto-fit, minmax(min(100%, 150px), 1fr))" gap="lg">
-            <form.AppField name="name">
+            <form.Field name="name">
               {field => (
                 <field.Layout.Stack label={t('Name')} required>
                   <field.Input
-                    value={field.state.value}
+                    value={field.value}
                     onChange={field.handleChange}
                     autoComplete="name"
                     placeholder={t('John Doe')}
                   />
                 </field.Layout.Stack>
               )}
-            </form.AppField>
-            <form.AppField name="organizationName">
+            </form.Field>
+            <form.Field name="organizationName">
               {field => (
                 <field.Layout.Stack label={t('Organization Name')} required>
                   <field.Input
-                    value={field.state.value}
+                    value={field.value}
                     onChange={field.handleChange}
                     autoComplete="organization"
                     data-1p-ignore
@@ -163,33 +165,33 @@ export function SignupForm({
                   />
                 </field.Layout.Stack>
               )}
-            </form.AppField>
+            </form.Field>
           </Grid>
-          <form.AppField name="email">
+          <form.Field name="email">
             {field => (
               <field.Layout.Stack label={t('Email')} required>
                 <field.Input
                   type="email"
-                  value={field.state.value}
+                  value={field.value}
                   onChange={field.handleChange}
                   autoComplete="email"
                   placeholder={t('john@buggy.software')}
                 />
               </field.Layout.Stack>
             )}
-          </form.AppField>
-          <form.AppField name="password">
+          </form.Field>
+          <form.Field name="password">
             {field => (
               <field.Layout.Stack label={t('Password')} required>
                 <field.Input
                   type={isPasswordVisible ? 'text' : 'password'}
-                  value={field.state.value}
+                  value={field.value}
                   onChange={field.handleChange}
                   autoComplete="new-password"
                   placeholder="hunter2"
                   trailingItems={
                     <Fragment>
-                      <PasswordStrengthIndicator value={field.state.value} />
+                      <PasswordStrengthIndicator value={field.value} />
                       <Button
                         size="xs"
                         variant="transparent"
@@ -210,13 +212,16 @@ export function SignupForm({
                 />
               </field.Layout.Stack>
             )}
-          </form.AppField>
-          <DataResidencyField form={form} name="dataStorageLocation" />
+          </form.Field>
+          <DataResidencyField
+            form={form}
+            fields={{dataStorageLocation: 'dataStorageLocation'}}
+          />
           <Stack gap="md" padding="md 0">
-            <form.AppField name="iAgree">
+            <form.Field name="iAgree">
               {field => (
                 <field.Checkbox
-                  checked={field.state.value}
+                  checked={field.value}
                   onChange={field.handleChange}
                   required
                   label={tct(
@@ -228,16 +233,16 @@ export function SignupForm({
                   )}
                 />
               )}
-            </form.AppField>
-            <form.AppField name="subscribe">
+            </form.Field>
+            <form.Field name="subscribe">
               {field => (
                 <field.Checkbox
-                  checked={field.state.value}
+                  checked={field.value}
                   onChange={field.handleChange}
                   label={t('I would like to receive updates via email.')}
                 />
               )}
-            </form.AppField>
+            </form.Field>
             <Grid columns="max-content minmax(0, 1fr)" gap="sm" align="center">
               <Checkbox
                 id={promoCheckboxId}
@@ -255,17 +260,17 @@ export function SignupForm({
                 {t('I have a promo code')}
               </Text>
               <Container id={promoFieldId} column={2} hidden={!showPromoCode}>
-                <form.AppField name="promoCode">
+                <form.Field name="promoCode">
                   {field => (
                     <field.Input
                       aria-label={t('Promo code')}
                       placeholder={t('Promo code')}
                       size="xs"
-                      value={field.state.value}
+                      value={field.value}
                       onChange={field.handleChange}
                     />
                   )}
-                </form.AppField>
+                </form.Field>
               </Container>
             </Grid>
           </Stack>
@@ -278,28 +283,40 @@ export function SignupForm({
               }
             )}
           </Text>
-          <RecaptchaField form={form} name="captchaProof" {...signupCaptcha} />
+          <RecaptchaField
+            form={form}
+            fields={{captchaProof: 'captchaProof'}}
+            getSignupValues={() => form.state.values}
+            {...signupCaptcha}
+          />
         </Stack>
-      </form.AppForm>
+      </ScrapsForm>
       <Flex align="center" justify={secondaryAction ? 'between' : 'end'} gap="md">
         {secondaryAction}
-        <form.Subscribe
-          selector={state =>
-            [state.isSubmitting, state.fieldMeta.captchaProof?.isValid === false] as const
+        <form.Field name="captchaProof">
+          {
+            // oxlint-disable-next-line @sentry/scraps/require-field-component -- This observes CAPTCHA validity for the submit action.
+            field => (
+              <form.Subscribe selector={state => state.isSubmitting}>
+                {isSubmitting => (
+                  <Button
+                    variant="primary"
+                    type="submit"
+                    form={form.formId}
+                    busy={isSubmitting}
+                    disabled={
+                      isSubmitting ||
+                      !field.meta.isValid ||
+                      (field.value?.version === 'v2' && !field.value.token)
+                    }
+                  >
+                    {t('Create account')}
+                  </Button>
+                )}
+              </form.Subscribe>
+            )
           }
-        >
-          {([isSubmitting, isCaptchaInvalid]) => (
-            <Button
-              variant="primary"
-              type="submit"
-              form={form.formId}
-              busy={isSubmitting}
-              disabled={isSubmitting || isCaptchaInvalid}
-            >
-              {t('Create account')}
-            </Button>
-          )}
-        </form.Subscribe>
+        </form.Field>
       </Flex>
     </Stack>
   );

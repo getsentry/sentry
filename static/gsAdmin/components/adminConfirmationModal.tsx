@@ -3,7 +3,7 @@ import {z} from 'zod';
 
 import type {ConfirmMessageRenderProps, OpenConfirmOptions} from '@sentry/scraps/confirm';
 import {Confirm, openConfirmModal} from '@sentry/scraps/confirm';
-import {withFieldGroup} from '@sentry/scraps/form';
+import {defineAppFieldGroup} from '@sentry/scraps/form';
 import {Container, Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 
@@ -38,42 +38,43 @@ export function adminAuditParams({
   return {...(notes && {notes}), ...(ticketURL && {ticketURL})};
 }
 
-const adminAuditFieldsProps: {showTicketURL?: boolean} = {};
-
-export const AdminAuditFields = withFieldGroup({
-  defaultValues: adminAuditDefaults,
-  props: adminAuditFieldsProps,
-  render: function AdminAuditFieldsRender({group, showTicketURL = true}) {
-    return (
-      <Stack gap="lg">
-        {showTicketURL && (
-          <group.AppField name="ticketURL">
-            {field => (
-              <field.Layout.Stack label="TicketURL">
-                <field.Input
-                  type="url"
-                  value={field.state.value}
-                  onChange={field.handleChange}
-                />
-              </field.Layout.Stack>
-            )}
-          </group.AppField>
-        )}
-        <group.AppField name="notes">
+const adminAuditFields = defineAppFieldGroup(({strict}) => ({
+  ticketURL: strict<string>(),
+  notes: strict<string>(),
+}));
+function AdminAuditFieldsRender({
+  fields,
+  showTicketURL = true,
+}: {
+  fields: typeof adminAuditFields.fields;
+  showTicketURL?: boolean;
+}) {
+  return (
+    <Stack gap="lg">
+      {showTicketURL && (
+        <fields.Field name="ticketURL">
           {field => (
-            <field.Layout.Stack label="Notes">
-              <field.TextArea
-                autosize
-                value={field.state.value}
-                onChange={field.handleChange}
-              />
+            <field.Layout.Stack label="TicketURL">
+              <field.Input type="url" value={field.value} onChange={field.handleChange} />
             </field.Layout.Stack>
           )}
-        </group.AppField>
-      </Stack>
-    );
-  },
-});
+        </fields.Field>
+      )}
+      <fields.Field name="notes">
+        {field => (
+          <field.Layout.Stack label="Notes">
+            <field.TextArea autosize value={field.value} onChange={field.handleChange} />
+          </field.Layout.Stack>
+        )}
+      </fields.Field>
+    </Stack>
+  );
+}
+
+export const AdminAuditFields = adminAuditFields.bindComponent(
+  AdminAuditFieldsRender,
+  'fields'
+);
 
 export type AdminActionModalProps = ModalRenderProps & {
   onConfirm: (params: AdminConfirmParams) => Promise<unknown>;

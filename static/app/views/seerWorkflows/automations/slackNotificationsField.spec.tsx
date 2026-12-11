@@ -5,7 +5,7 @@ import {z} from 'zod';
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 import {selectEvent} from 'sentry-test/selectEvent';
 
-import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
+import {ScrapsForm, defaultFormValidators, useScrapsForm} from '@sentry/scraps/form';
 
 import type {SeerWorkflowSlackChannel} from 'sentry/views/seerWorkflows/types';
 
@@ -22,13 +22,12 @@ function TestForm({
   savedDestination?: SeerWorkflowSlackChannel | null;
 }) {
   const form = useScrapsForm({
-    ...defaultFormOptions,
     defaultValues: {slackChannel: getSlackChannelDraft(savedDestination)},
-    validators: {onDynamic: z.object({slackChannel: slackChannelSchema})},
+    validators: defaultFormValidators(z.object({slackChannel: slackChannelSchema})),
     onSubmit: ({value}) => onSubmit?.(value),
   });
   return (
-    <form.AppForm form={form}>
+    <ScrapsForm form={form}>
       <SlackNotificationsField
         fields={{slackChannel: 'slackChannel'}}
         form={form}
@@ -37,7 +36,7 @@ function TestForm({
         savedDestination={savedDestination}
       />
       <form.SubmitButton>Save</form.SubmitButton>
-    </form.AppForm>
+    </ScrapsForm>
   );
 }
 

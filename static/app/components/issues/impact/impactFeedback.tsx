@@ -4,7 +4,7 @@ import {captureFeedback} from '@sentry/react';
 import {z} from 'zod';
 
 import {Button} from '@sentry/scraps/button';
-import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
+import {ScrapsForm, defaultFormValidators, useScrapsForm} from '@sentry/scraps/form';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Text} from '@sentry/scraps/text';
@@ -133,20 +133,19 @@ function CorrectionForm({
     note: '',
   };
   const form = useScrapsForm({
-    ...defaultFormOptions,
     defaultValues,
-    validators: {onDynamic: correctionSchema},
+    validators: defaultFormValidators(correctionSchema),
     onSubmit: ({value}) => onSubmit(correctionSchema.parse(value)),
   });
 
   return (
-    <form.AppForm form={form}>
+    <ScrapsForm form={form}>
       <Stack gap="sm" align="start">
-        <form.AppField name="correctedLevel">
+        <form.Field name="correctedLevel">
           {field => (
             <field.CompactSelect
               size="xs"
-              value={field.state.value}
+              value={field.value}
               onChange={field.handleChange}
               options={IMPACT_LEVELS.map(value => ({
                 value,
@@ -157,37 +156,31 @@ function CorrectionForm({
                 <OverlayTrigger.Button
                   {...triggerProps}
                   size="xs"
-                  icon={
-                    field.state.value ? (
-                      <ImpactIcon level={field.state.value} />
-                    ) : undefined
-                  }
+                  icon={field.value ? <ImpactIcon level={field.value} /> : undefined}
                 >
-                  {field.state.value
-                    ? tct('Should be [level]', {
-                        level: getImpactLevelLabel(field.state.value),
-                      })
+                  {field.value
+                    ? tct('Should be [level]', {level: getImpactLevelLabel(field.value)})
                     : t('What should the level be?')}
                 </OverlayTrigger.Button>
               )}
             />
           )}
-        </form.AppField>
-        <form.AppField name="note">
+        </form.Field>
+        <form.Field name="note">
           {field => (
             <field.TextArea
               size="xs"
               autosize
               rows={2}
               maxLength={1000}
-              value={field.state.value}
+              value={field.value}
               onChange={field.handleChange}
               required
               placeholder={t('What did the assessment get wrong?')}
               aria-label={t('What did the assessment get wrong?')}
             />
           )}
-        </form.AppField>
+        </form.Field>
         <Flex gap="sm" justify="end" width="100%">
           <Button size="xs" onClick={onCancel}>
             {t('Cancel')}
@@ -201,6 +194,6 @@ function CorrectionForm({
           </form.Subscribe>
         </Flex>
       </Stack>
-    </form.AppForm>
+    </ScrapsForm>
   );
 }

@@ -2,7 +2,7 @@ import {useMutation} from '@tanstack/react-query';
 import {z} from 'zod';
 
 import {Button} from '@sentry/scraps/button';
-import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
+import {ScrapsForm, defaultFormValidators, useScrapsForm} from '@sentry/scraps/form';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {openModal} from '@sentry/scraps/modal';
@@ -62,9 +62,8 @@ function ChangeAgenticTriageCohortModal({
 
   const defaultValues: z.input<typeof schema> = {cohort: currentCohort ?? NO_COHORT};
   const form = useScrapsForm({
-    ...defaultFormOptions,
     defaultValues,
-    validators: {onDynamic: schema},
+    validators: defaultFormValidators(schema),
     onSubmit: ({value}) => {
       const {cohort} = schema.parse(value);
       return mutation
@@ -74,7 +73,7 @@ function ChangeAgenticTriageCohortModal({
   });
 
   return (
-    <form.AppForm form={form}>
+    <ScrapsForm form={form}>
       <Header>
         <Heading as="h2">Change Agentic Triage Cohort</Heading>
       </Header>
@@ -88,7 +87,7 @@ function ChangeAgenticTriageCohortModal({
             Legacy and Seat only take effect once the organization is token-billed. Free
             applies regardless of billing.
           </Text>
-          <form.AppField name="cohort">
+          <form.Field name="cohort">
             {field => (
               <field.Layout.Stack
                 label="Cohort"
@@ -96,14 +95,14 @@ function ChangeAgenticTriageCohortModal({
                 required
               >
                 <field.Select
-                  value={field.state.value}
+                  value={field.value}
                   onChange={field.handleChange}
                   options={COHORT_OPTIONS}
                   disabled={mutation.isPending}
                 />
               </field.Layout.Stack>
             )}
-          </form.AppField>
+          </form.Field>
         </Stack>
       </Body>
       <Footer>
@@ -112,7 +111,7 @@ function ChangeAgenticTriageCohortModal({
           <form.SubmitButton>Save</form.SubmitButton>
         </Flex>
       </Footer>
-    </form.AppForm>
+    </ScrapsForm>
   );
 }
 

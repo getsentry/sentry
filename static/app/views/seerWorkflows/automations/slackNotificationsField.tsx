@@ -5,7 +5,7 @@ import {skipToken, useInfiniteQuery} from '@tanstack/react-query';
 
 import {Tag} from '@sentry/scraps/badge';
 import {Button} from '@sentry/scraps/button';
-import {DisplayField, withFieldGroup} from '@sentry/scraps/form';
+import {DisplayField, defineAppFieldGroup} from '@sentry/scraps/form';
 import {Input, InputGroup} from '@sentry/scraps/input';
 import {Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
@@ -21,45 +21,51 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import type {SeerWorkflowSlackChannel} from 'sentry/views/seerWorkflows/types';
 
 import {AlertTargetTag} from './alertTargetTag';
-import {getSlackChannelDraft, type SlackChannelDraft} from './slackChannel';
+import {type SlackChannelDraft} from './slackChannel';
 
-const defaultSlackNotificationsFieldProps: {
+const slackNotificationsFields = defineAppFieldGroup(({strict}) => ({
+  slackChannel: strict<SlackChannelDraft>(),
+}));
+
+function SlackNotificationsFieldRender({
+  fields,
+  hintText,
+  readOnly,
+  savedDestination,
+}: {
+  fields: typeof slackNotificationsFields.fields;
   hintText: string;
   readOnly: boolean;
   savedDestination: SeerWorkflowSlackChannel | null;
-} = {hintText: '', readOnly: true, savedDestination: null};
+}) {
+  return (
+    <fields.Field name="slackChannel">
+      {field => (
+        <DisplayField.Row label={t('Slack notifications')} hintText={hintText}>
+          <field.Base<HTMLDivElement>>
+            {({onBlur, ref}) => (
+              <SlackNotificationsControl
+                key={readOnly ? 'read' : 'edit'}
+                draft={field.value}
+                error={field.errors[0]?.message}
+                onBlur={onBlur}
+                onChange={field.handleChange}
+                readOnly={readOnly}
+                ref={ref}
+                savedDestination={savedDestination}
+              />
+            )}
+          </field.Base>
+        </DisplayField.Row>
+      )}
+    </fields.Field>
+  );
+}
 
-export const SlackNotificationsField = withFieldGroup({
-  defaultValues: {slackChannel: getSlackChannelDraft(null)},
-  props: defaultSlackNotificationsFieldProps,
-  render: ({group, hintText, readOnly, savedDestination}) => (
-    <group.AppField name="slackChannel">
-      {field => {
-        // A field group doesn't carry the parent form's schema or server error type.
-        const errors: ReadonlyArray<{message: string} | undefined> =
-          field.state.meta.errors;
-        return (
-          <DisplayField.Row label={t('Slack notifications')} hintText={hintText}>
-            <field.Base<HTMLDivElement>>
-              {({onBlur, ref}) => (
-                <SlackNotificationsControl
-                  key={readOnly ? 'read' : 'edit'}
-                  draft={field.state.value}
-                  error={errors[0]?.message}
-                  onBlur={onBlur}
-                  onChange={field.handleChange}
-                  readOnly={readOnly}
-                  ref={ref}
-                  savedDestination={savedDestination}
-                />
-              )}
-            </field.Base>
-          </DisplayField.Row>
-        );
-      }}
-    </group.AppField>
-  ),
-});
+export const SlackNotificationsField = slackNotificationsFields.bindComponent(
+  SlackNotificationsFieldRender,
+  'fields'
+);
 
 function SlackNotificationsControl({
   draft,
