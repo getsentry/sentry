@@ -464,7 +464,7 @@ describe('Onboarding', () => {
             name: 'Next.js',
             link: 'https://docs.sentry.io/platforms/javascript/guides/nextjs/',
           },
-          createdProject: {slug: nextJsProject.slug, messagingSelection: undefined},
+          createdProject: {slug: nextJsProject.slug},
         }}
       >
         <OnboardingWithoutContext />
