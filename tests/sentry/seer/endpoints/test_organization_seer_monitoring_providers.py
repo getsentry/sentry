@@ -113,6 +113,20 @@ class TestOrganizationSeerMonitoringConnections(SeerMonitoringProviderEndpointTe
         assert connection["auth_method"] == "api_key"
         assert _decrypt(connection["encrypted_auth_headers"]["DD-API-KEY"]) == "org-api-key"
 
+    def test_organization_scope_includes_shared_integration_shadowed_by_personal_identity(
+        self,
+    ) -> None:
+        response = self.client.get(
+            self._url(),
+            {"scope": "organization"},
+            HTTP_X_VIEWER_CONTEXT=self._user_header(self.member.id),
+        )
+
+        assert response.status_code == 200, response.content
+        [connection] = response.data["connections"]
+        assert connection["identity_id"] is None
+        assert _decrypt(connection["encrypted_auth_headers"]["DD-API-KEY"]) == "org-api-key"
+
     def test_service_account_without_seer_write_is_denied(self) -> None:
         response = self.client.get(
             self._url(), HTTP_X_VIEWER_CONTEXT=self._service_account_header(["seer:read"])

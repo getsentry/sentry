@@ -73,11 +73,14 @@ class OrganizationSeerMonitoringConnectionsEndpoint(SeerMonitoringProviderEndpoi
     def get(self, request: Request, organization: Organization) -> Response:
         """
         The caller's monitoring provider connections: its own identities, then the org's
-        integrations. A service account has no identities, so it gets the org's only.
+        integrations. Pass scope=organization to select only shared integrations, even
+        when the caller has a personal identity for the same provider.
         """
-        connections = get_monitoring_provider_connections(
-            organization, acting_user_id(request.user)
-        )
+        scope = request.query_params.get("scope", "viewer")
+        if scope not in ("viewer", "organization"):
+            return Response({"detail": "Unknown monitoring connection scope."}, status=400)
+        user_id = acting_user_id(request.user) if scope == "viewer" else None
+        connections = get_monitoring_provider_connections(organization, user_id)
         return Response(MonitoringProviderConnectionsResponse(connections=connections).dict())
 
 

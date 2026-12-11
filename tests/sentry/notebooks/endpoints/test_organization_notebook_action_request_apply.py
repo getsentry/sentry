@@ -215,10 +215,13 @@ class OrganizationNotebookActionRequestApplyTest(APITestCase):
     def test_retry_follow_up_only_wakes_a_workflow_that_can_process_it(self) -> None:
         self.notebook.update(source={"snapshot": {"monitor": {"id": str(self.detector.id)}}})
         key = uuid4()
-        followups = {str(key): {"status": "failed", "command": {"type": "rerun"}}}
+        original_actor = self.create_user()
+        self.create_member(user=original_actor, organization=self.organization, role="owner")
+        followup = {"status": "failed", "command": {"type": "rerun"}, "actor": original_actor.id}
+        followups = {str(key): followup}
         run = WorkflowRun.objects.create(
             organization=self.organization,
-            user_id=self.user.id,
+            user_id=original_actor.id,
             uuid=uuid4(),
             request_id=uuid4(),
             checkpoint={"status": "failed", "followups": followups},
@@ -257,7 +260,7 @@ class OrganizationNotebookActionRequestApplyTest(APITestCase):
             if retryable:
                 assert response.status_code == 200, response.data
                 assert writer.next_check_at is not None
-                assert run.checkpoint["followups"][str(key)]["status"] == "accepted"
+                assert run.checkpoint["followups"][str(key)] == {**followup, "status": "accepted"}
             else:
                 assert response.status_code == 409, response.data
                 assert response.data["code"] == "not_retryable"
