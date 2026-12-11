@@ -43,6 +43,7 @@ afterEach(() => {
 it('submits signup from the login page and lets users restart with another email', async () => {
   registerOverride('component:signup-form', () => AuthSignupForm);
   registerOverride('auth:has-signup-form', hasSignupForm);
+  ConfigStore.set('termsUrl', 'https://example.com/terms');
   ConfigStore.set('signupLocalities', ['de']);
   ConfigStore.set('localities', [
     {name: 'us', url: 'https://us.example.com'},
@@ -106,6 +107,7 @@ it('submits signup from the login page and lets users restart with another email
   expect(screen.getByRole('status')).toHaveTextContent(
     'Verify your email to complete your Sentry account and organization creation.'
   );
+  expect(screen.queryByRole('link', {name: 'Terms of Service'})).not.toBeInTheDocument();
   expect(testableWindowLocation.assign).not.toHaveBeenCalled();
   expect(signup).toHaveBeenCalledWith(
     '/signup/',

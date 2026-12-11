@@ -126,19 +126,20 @@ export default function AuthRegister() {
             ) : (
               <Alert variant="warning">{t('Registration is unavailable.')}</Alert>
             )}
+
+            {!isPendingVerification && (termsUrl || privacyUrl) && (
+              <Flex justify="center" gap="md" wrap="wrap">
+                {termsUrl && (
+                  <ExternalLink href={termsUrl}>{t('Terms of Service')}</ExternalLink>
+                )}
+                {privacyUrl && (
+                  <ExternalLink href={privacyUrl}>{t('Privacy Policy')}</ExternalLink>
+                )}
+              </Flex>
+            )}
           </MotionStack>
         </AnimatePresence>
 
-        {(termsUrl || privacyUrl) && (
-          <Flex justify="center" gap="md" wrap="wrap">
-            {termsUrl && (
-              <ExternalLink href={termsUrl}>{t('Terms of Service')}</ExternalLink>
-            )}
-            {privacyUrl && (
-              <ExternalLink href={privacyUrl}>{t('Privacy Policy')}</ExternalLink>
-            )}
-          </Flex>
-        )}
         {!hasSignupForm && <AuthCritter />}
       </Stack>
     </Fragment>
