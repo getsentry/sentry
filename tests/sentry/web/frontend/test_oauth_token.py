@@ -8,28 +8,36 @@ from unittest.mock import patch
 
 import pytest
 from django.db import IntegrityError, router, transaction
+from django.test import RequestFactory
 from django.utils import timezone
 
 from sentry.analytics.events.oauth_setup_code import OAuthSetupCodeRedeemedEvent
+from sentry.api.authentication import ServiceAccountTokenAuthentication
 from sentry.hybridcloud.models import ApiTokenReplica
 from sentry.hybridcloud.models.outbox import ControlOutbox
 from sentry.hybridcloud.outbox.category import OutboxCategory
 from sentry.locks import locks
 from sentry.models.apiapplication import ApiApplication, ApiApplicationStatus
-from sentry.models.apidevicecode import ApiDeviceCode
-from sentry.models.apigrant import ApiGrant
+from sentry.models.apidevicecode import ApiDeviceCode, DeviceCodeStatus
+from sentry.models.apigrant import ApiGrant, InvalidGrantError
 from sentry.models.apisetupcode import ApiSetupCode
 from sentry.models.apitoken import ApiToken
+from sentry.service_accounts.models import ServiceAccountToken
+from sentry.service_accounts.principal import ServiceAccountPrincipal
+from sentry.service_accounts.tokens import SERVICE_ACCOUNT_TOKEN_PREFIX, stored_token_fields
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.analytics import (
     assert_analytics_events_recorded,
     assert_not_analytics_event,
 )
+from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.helpers.options import override_options
 from sentry.testutils.outbox import outbox_runner
+from sentry.testutils.requests import drf_request_from_request
 from sentry.testutils.silo import assume_test_silo_mode, control_silo_test
 from sentry.utils import json
+from sentry.utils.security.orgauthtoken_token import hash_token
 
 if TYPE_CHECKING:
     from django.test.client import _MonkeyPatchedWSGIResponse
@@ -898,6 +906,200 @@ class OAuthTokenOrganizationScopedTest(TestCase):
         assert token.user == self.grant.user
         assert token.get_scopes() == self.grant.get_scopes()
         assert token.organization_id == self.organization.id
+
+
+@control_silo_test
+@with_feature("organizations:service-accounts")
+class OAuthTokenServiceAccountTest(TestCase):
+    @cached_property
+    def path(self) -> str:
+        return "/oauth/token/"
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.application = ApiApplication.objects.create(
+            owner=self.user,
+            name="Sentry MCP",
+            redirect_uris="https://example.com",
+            scopes=["org:read"],
+            requires_org_level_access=True,
+        )
+        self.client_secret = self.application.client_secret
+        self.service_account = self.create_service_account(
+            organization=self.organization, scope_list=["org:read", "event:read"]
+        )
+        self.grant = ApiGrant.objects.create(
+            user=self.user,
+            application=self.application,
+            redirect_uri="https://example.com",
+            organization_id=self.organization.id,
+            scope_list=["org:read"],
+            service_account_id=self.service_account.id,
+        )
+
+    def exchange_code(self) -> _MonkeyPatchedWSGIResponse:
+        return self.client.post(
+            self.path,
+            {
+                "grant_type": "authorization_code",
+                "redirect_uri": "https://example.com",
+                "code": self.grant.code,
+                "client_id": self.application.client_id,
+                "client_secret": self.client_secret,
+            },
+        )
+
+    def refresh(self, refresh_token: str) -> _MonkeyPatchedWSGIResponse:
+        return self.client.post(
+            self.path,
+            {
+                "grant_type": "refresh_token",
+                "refresh_token": refresh_token,
+                "client_id": self.application.client_id,
+                "client_secret": self.client_secret,
+            },
+        )
+
+    def test_code_issues_service_account_token(self) -> None:
+        resp = self.exchange_code()
+
+        assert resp.status_code == 200
+        data = json.loads(resp.content)
+        token = ServiceAccountToken.objects.get(application=self.application)
+        assert token.service_account_id == self.service_account.id
+        assert token.organization_id == self.organization.id
+        assert token.created_by_id == self.user.id
+        assert token.scope_list == ["org:read"]
+        assert token.name == "Sentry MCP"
+        assert token.token_hashed == stored_token_fields(data["access_token"]).token_hashed
+        assert token.refresh_token_hashed == hash_token(data["refresh_token"])
+        assert data["access_token"].startswith(SERVICE_ACCOUNT_TOKEN_PREFIX)
+        assert data["refresh_token"].startswith(SERVICE_ACCOUNT_TOKEN_PREFIX)
+        assert data["service_account_id"] == str(self.service_account.id)
+        assert data["organization_id"] == str(self.organization.id)
+        assert data["scope"] == "org:read"
+        assert data["expires_in"] > 0
+        # The approver isn't who the token acts as.
+        assert "user" not in data
+        assert not ApiToken.objects.filter(application=self.application).exists()
+        assert not ApiGrant.objects.filter(id=self.grant.id).exists()
+
+    def test_token_authenticates_as_account(self) -> None:
+        access_token = json.loads(self.exchange_code().content)["access_token"]
+
+        request = RequestFactory().get("/example")
+        request.META["HTTP_AUTHORIZATION"] = f"Bearer {access_token}"
+        result = ServiceAccountTokenAuthentication().authenticate(drf_request_from_request(request))
+
+        assert result is not None
+        principal, auth = result
+        assert principal == ServiceAccountPrincipal(
+            service_account_id=self.service_account.id,
+            organization_id=self.organization.id,
+            name=self.service_account.name,
+        )
+        assert auth.scopes == ["org:read"]
+
+    def test_refresh_rotates_both_tokens(self) -> None:
+        issued = json.loads(self.exchange_code().content)
+
+        resp = self.refresh(issued["refresh_token"])
+
+        assert resp.status_code == 200
+        refreshed = json.loads(resp.content)
+        assert refreshed["service_account_id"] == str(self.service_account.id)
+        assert refreshed["access_token"] != issued["access_token"]
+        assert refreshed["refresh_token"] != issued["refresh_token"]
+        token = ServiceAccountToken.objects.get(application=self.application)
+        assert token.token_hashed == stored_token_fields(refreshed["access_token"]).token_hashed
+        assert token.refresh_token_hashed == hash_token(refreshed["refresh_token"])
+
+        # The old refresh token was replaced, so reusing it fails.
+        resp = self.refresh(issued["refresh_token"])
+        assert resp.status_code == 400
+        assert json.loads(resp.content)["error"] == "invalid_grant"
+
+    def test_refresh_revoked_token_fails(self) -> None:
+        issued = json.loads(self.exchange_code().content)
+        ServiceAccountToken.objects.filter(application=self.application).update(
+            date_deactivated=timezone.now()
+        )
+
+        resp = self.refresh(issued["refresh_token"])
+
+        assert resp.status_code == 400
+        assert json.loads(resp.content)["error"] == "invalid_grant"
+
+    def test_refresh_deleted_account_fails(self) -> None:
+        issued = json.loads(self.exchange_code().content)
+        assert self.service_account.deactivate()
+
+        resp = self.refresh(issued["refresh_token"])
+
+        assert resp.status_code == 400
+        assert json.loads(resp.content)["error"] == "invalid_grant"
+
+    def test_refresh_other_application_fails(self) -> None:
+        issued = json.loads(self.exchange_code().content)
+        other = ApiApplication.objects.create(owner=self.user, redirect_uris="https://example.com")
+
+        resp = self.client.post(
+            self.path,
+            {
+                "grant_type": "refresh_token",
+                "refresh_token": issued["refresh_token"],
+                "client_id": other.client_id,
+                "client_secret": other.client_secret,
+            },
+        )
+
+        assert resp.status_code == 400
+        assert json.loads(resp.content)["error"] == "invalid_grant"
+
+    def test_code_for_deleted_account_fails(self) -> None:
+        assert self.service_account.deactivate()
+
+        resp = self.exchange_code()
+
+        assert resp.status_code == 400
+        assert json.loads(resp.content)["error"] == "invalid_grant"
+        assert not ServiceAccountToken.objects.filter(application=self.application).exists()
+        assert not ApiToken.objects.filter(application=self.application).exists()
+
+    def test_from_grant_refuses_service_account_grant(self) -> None:
+        with pytest.raises(InvalidGrantError):
+            ApiToken.from_grant(self.grant)
+        assert not ApiToken.objects.filter(application=self.application).exists()
+
+    def test_device_code_issues_service_account_token(self) -> None:
+        device_code = ApiDeviceCode.objects.create(
+            application=self.application,
+            scope_list=["org:read"],
+            status=DeviceCodeStatus.APPROVED,
+            user=self.user,
+            organization_id=self.organization.id,
+            service_account_id=self.service_account.id,
+        )
+
+        resp = self.client.post(
+            self.path,
+            {
+                "grant_type": "urn:ietf:params:oauth:grant-type:device_code",
+                "device_code": device_code.device_code,
+                "client_id": self.application.client_id,
+                "client_secret": self.client_secret,
+            },
+        )
+
+        assert resp.status_code == 200
+        data = json.loads(resp.content)
+        assert data["service_account_id"] == str(self.service_account.id)
+        assert "user" not in data
+        token = ServiceAccountToken.objects.get(application=self.application)
+        assert token.created_by_id == self.user.id
+        assert token.token_hashed == stored_token_fields(data["access_token"]).token_hashed
+        assert not ApiDeviceCode.objects.filter(id=device_code.id).exists()
+        assert not ApiToken.objects.filter(application=self.application).exists()
 
 
 @control_silo_test

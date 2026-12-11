@@ -5,7 +5,7 @@ import hashlib
 import logging
 import re
 import secrets
-from collections.abc import Collection, Mapping
+from collections.abc import Callable, Collection, Mapping
 from datetime import datetime, timedelta
 from typing import Any, ClassVar, TypeGuard
 
@@ -364,117 +364,21 @@ class ApiToken(ReplicatedControlModel, HasApiScopes):
         redirect_uri: str | None = None,
         code_verifier: str | None = None,
     ) -> ApiToken:
-        """Create an ApiToken from an ApiGrant with full OAuth2 validation.
+        """Exchange a grant for an ApiToken. See `exchange_grant` for the validation."""
 
-        This method performs comprehensive validation including:
-        - Application status verification
-        - Grant expiry checks
-        - redirect_uri binding (RFC 6749 §4.1.3)
-        - PKCE verification (RFC 7636 §4.6)
+        def issue(grant: ApiGrant) -> ApiToken:
+            # A service account's grant must become a token that acts as the account, never
+            # one that acts as the approver.
+            if grant.service_account_id is not None:
+                raise InvalidGrantError("grant is for a service account")
+            return cls.objects.create(
+                application=grant.application,
+                user=grant.user,
+                scope_list=grant.get_scopes(),
+                scoping_organization_id=grant.organization_id,
+            )
 
-        All validations occur inside a lock to prevent TOCTOU race conditions.
-        Failed validation attempts invalidate the grant per RFC 6749 §10.5.
-
-        Args:
-            grant: The authorization grant to exchange for a token
-            redirect_uri: Must match grant.redirect_uri if grant has one bound
-            code_verifier: Required if grant.code_challenge exists (PKCE)
-
-        Returns:
-            The created ApiToken
-
-        Raises:
-            InvalidGrantError: If validation fails for any reason
-            ExpiredGrantError: If the grant has expired
-        """
-        lock = locks.get(
-            ApiGrant.get_lock_key(grant.id),
-            duration=10,
-            name="api_grant",
-        )
-
-        try:
-            with lock.acquire():
-                # Re-fetch grant inside lock to prevent TOCTOU race condition
-                # Another request may have already deleted the grant before we acquired the lock
-                try:
-                    grant = ApiGrant.objects.select_related("application").get(id=grant.id)
-                except ApiGrant.DoesNotExist:
-                    raise InvalidGrantError("grant no longer exists")
-
-                # Re-validate inside lock to prevent race conditions
-                if grant.application.status != ApiApplicationStatus.active:
-                    with unguarded_write(using=router.db_for_write(ApiGrant)):
-                        grant.delete()
-                    raise InvalidGrantError("application not active")
-
-                if grant.is_expired():
-                    with unguarded_write(using=router.db_for_write(ApiGrant)):
-                        grant.delete()
-                    raise ExpiredGrantError("grant expired")
-
-                # Validate redirect_uri binding (RFC 6749 §4.1.3)
-                # Only validate if redirect_uri was provided in the token request (not None)
-                # This maintains backward compatibility with direct from_grant() calls.
-                # Compare normalized forms so that cosmetic differences (trailing
-                # slash, percent-encoding case) don't cause spurious mismatches.
-                normalize = grant.application.normalize_url
-                if (
-                    redirect_uri is not None
-                    and grant.redirect_uri
-                    and normalize(grant.redirect_uri) != normalize(redirect_uri)
-                ):
-                    # RFC 6749 §10.5: Authorization codes are single-use and must be invalidated
-                    # on failed exchange attempts to prevent authorization code replay attacks
-                    with unguarded_write(using=router.db_for_write(ApiGrant)):
-                        grant.delete()
-                    raise InvalidGrantError("invalid redirect URI")
-
-                # Validate PKCE (RFC 7636 §4.6)
-                is_valid, error_reason = validate_pkce_challenge(
-                    grant.code_challenge,
-                    grant.code_challenge_method,
-                    code_verifier,
-                )
-                if not is_valid:
-                    # RFC 6749 §10.5: Authorization codes are single-use and must be invalidated
-                    # on failed exchange attempts to prevent brute-force attacks on PKCE verifiers
-                    with unguarded_write(using=router.db_for_write(ApiGrant)):
-                        grant.delete()
-                    raise InvalidGrantError(error_reason)
-
-                api_token: ApiToken | None = None
-                try:
-                    # Create token and delete grant atomically
-                    with outbox_context(transaction.atomic(router.db_for_write(cls))):
-                        api_token = cls.objects.create(
-                            application=grant.application,
-                            user=grant.user,
-                            scope_list=grant.get_scopes(),
-                            scoping_organization_id=grant.organization_id,
-                        )
-
-                        # Remove the ApiGrant from the database to prevent reuse of the same
-                        # authorization code (RFC 6749 §10.5: single-use requirement)
-                        with unguarded_write(using=router.db_for_write(ApiGrant)):
-                            grant.delete()
-                except (OutboxDatabaseError, OutboxFlushError):
-                    # Raised by the post-commit flush; the token's outbox will replicate it later.
-                    if api_token is None:
-                        raise
-                    logger.warning(
-                        "api_token.from_grant.outbox-flush-failure",
-                        extra={"token_id": api_token.id, "application_id": grant.application_id},
-                        exc_info=True,
-                    )
-
-                return api_token
-
-        except UnableToAcquireLock:
-            # If we can't acquire the lock, another request is currently processing this grant.
-            # That request will handle deletion (RFC 6749 §10.5 single-use requirement).
-            # We should not delete here as it could interfere with the lock holder.
-            raise InvalidGrantError("grant already in use")
+        return exchange_grant(grant, redirect_uri, code_verifier, issue)
 
     def is_expired(self) -> bool:
         if not self.expires_at:
@@ -639,3 +543,121 @@ def is_api_token_auth(auth: object) -> TypeGuard[AuthenticatedToken | ApiToken |
     if isinstance(auth, AuthenticatedToken):
         return auth.kind == "api_token"
     return isinstance(auth, ApiToken) or isinstance(auth, ApiTokenReplica)
+
+
+def exchange_grant[T](
+    grant: ApiGrant,
+    redirect_uri: str | None,
+    code_verifier: str | None,
+    issue: Callable[[ApiGrant], T],
+) -> T:
+    """Exchange an ApiGrant for a credential with full OAuth2 validation.
+
+    This performs comprehensive validation including:
+    - Application status verification
+    - Grant expiry checks
+    - redirect_uri binding (RFC 6749 §4.1.3)
+    - PKCE verification (RFC 7636 §4.6)
+
+    All validations occur inside a lock to prevent TOCTOU race conditions.
+    Failed validation attempts invalidate the grant per RFC 6749 §10.5.
+
+    Args:
+        grant: The authorization grant to exchange
+        redirect_uri: Must match grant.redirect_uri if grant has one bound
+        code_verifier: Required if grant.code_challenge exists (PKCE)
+        issue: Creates the credential from the validated grant. It runs in the transaction
+            that deletes the grant, so it can raise InvalidGrantError to refuse it.
+
+    Returns:
+        What `issue` returned
+
+    Raises:
+        InvalidGrantError: If validation fails for any reason
+        ExpiredGrantError: If the grant has expired
+    """
+    lock = locks.get(
+        ApiGrant.get_lock_key(grant.id),
+        duration=10,
+        name="api_grant",
+    )
+
+    try:
+        with lock.acquire():
+            # Re-fetch grant inside lock to prevent TOCTOU race condition
+            # Another request may have already deleted the grant before we acquired the lock
+            try:
+                grant = ApiGrant.objects.select_related("application").get(id=grant.id)
+            except ApiGrant.DoesNotExist:
+                raise InvalidGrantError("grant no longer exists")
+
+            # Re-validate inside lock to prevent race conditions
+            if grant.application.status != ApiApplicationStatus.active:
+                with unguarded_write(using=router.db_for_write(ApiGrant)):
+                    grant.delete()
+                raise InvalidGrantError("application not active")
+
+            if grant.is_expired():
+                with unguarded_write(using=router.db_for_write(ApiGrant)):
+                    grant.delete()
+                raise ExpiredGrantError("grant expired")
+
+            # Validate redirect_uri binding (RFC 6749 §4.1.3)
+            # Only validate if redirect_uri was provided in the token request (not None)
+            # This maintains backward compatibility with direct from_grant() calls.
+            # Compare normalized forms so that cosmetic differences (trailing
+            # slash, percent-encoding case) don't cause spurious mismatches.
+            normalize = grant.application.normalize_url
+            if (
+                redirect_uri is not None
+                and grant.redirect_uri
+                and normalize(grant.redirect_uri) != normalize(redirect_uri)
+            ):
+                # RFC 6749 §10.5: Authorization codes are single-use and must be invalidated
+                # on failed exchange attempts to prevent authorization code replay attacks
+                with unguarded_write(using=router.db_for_write(ApiGrant)):
+                    grant.delete()
+                raise InvalidGrantError("invalid redirect URI")
+
+            # Validate PKCE (RFC 7636 §4.6)
+            is_valid, error_reason = validate_pkce_challenge(
+                grant.code_challenge,
+                grant.code_challenge_method,
+                code_verifier,
+            )
+            if not is_valid:
+                # RFC 6749 §10.5: Authorization codes are single-use and must be invalidated
+                # on failed exchange attempts to prevent brute-force attacks on PKCE verifiers
+                with unguarded_write(using=router.db_for_write(ApiGrant)):
+                    grant.delete()
+                raise InvalidGrantError(error_reason)
+
+            body_finished = False
+            try:
+                # Issue the credential and delete the grant atomically
+                with outbox_context(transaction.atomic(router.db_for_write(ApiGrant))):
+                    issued = issue(grant)
+
+                    # Remove the ApiGrant from the database to prevent reuse of the same
+                    # authorization code (RFC 6749 §10.5: single-use requirement)
+                    with unguarded_write(using=router.db_for_write(ApiGrant)):
+                        grant.delete()
+                    body_finished = True
+            except (OutboxDatabaseError, OutboxFlushError):
+                # Raised by the post-commit flush; the credential's outbox will replicate it
+                # later.
+                if not body_finished:
+                    raise
+                logger.warning(
+                    "api_grant.exchange.outbox-flush-failure",
+                    extra={"grant_id": grant.id, "application_id": grant.application_id},
+                    exc_info=True,
+                )
+
+            return issued
+
+    except UnableToAcquireLock:
+        # If we can't acquire the lock, another request is currently processing this grant.
+        # That request will handle deletion (RFC 6749 §10.5 single-use requirement).
+        # We should not delete here as it could interfere with the lock holder.
+        raise InvalidGrantError("grant already in use")
