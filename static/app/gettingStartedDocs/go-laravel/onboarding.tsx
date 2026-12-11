@@ -51,7 +51,26 @@ func sentryLogHandler(next slog.Handler, env *config.Env) (slog.Handler, error) 
 		LogLevel: []slog.Level{slog.LevelInfo, slog.LevelWarn, slog.LevelError},
 	}.NewSentryHandler(context.Background())
 
-	return slog.NewMultiHandler(next, web.LogHandler(handler)), nil
+	return slog.NewMultiHandler(next, web.LogHandler(sentryHubHandler{handler})), nil
+}
+
+// sentryHubHandler links logs to their trace by adding a hub to contexts that lack one.
+type sentryHubHandler struct{ slog.Handler }
+
+func (h sentryHubHandler) Handle(ctx context.Context, record slog.Record) error {
+	if !sentry.HasHubOnContext(ctx) {
+		ctx = sentry.SetHubOnContext(ctx, sentry.CurrentHub())
+	}
+
+	return h.Handler.Handle(ctx, record)
+}
+
+func (h sentryHubHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
+	return sentryHubHandler{h.Handler.WithAttrs(attrs)}
+}
+
+func (h sentryHubHandler) WithGroup(name string) slog.Handler {
+	return sentryHubHandler{h.Handler.WithGroup(name)}
 }
 
 // sentryMiddleware gives each request its own Sentry hub.
@@ -119,7 +138,7 @@ func Web(route *routing.Router, cfg *config.Config) {
 export const onboarding: OnboardingConfig = {
   introduction: () =>
     tct(
-      'Sentry support for Laravel for Go is in progress, follow it in [link:getsentry/sentry-go#1572]. Until then, this setup reports errors through Laravel’s error hook, sends logs through the [code:sentryslog] handler, and sends traces through Laravel’s OpenTelemetry export.',
+      'Sentry support for Laravel for Go is in progress. Follow it in [link:getsentry/sentry-go#1572]. Until then, this setup reports errors through Laravel’s error hook, sends logs through the [code:sentryslog] handler, and sends traces through Laravel’s OpenTelemetry export.',
       {
         code: <code />,
         link: <ExternalLink href="https://github.com/getsentry/sentry-go/issues/1572" />,
