@@ -21,7 +21,6 @@ class NotificationCategory(StrEnum):
     # TODO(ecosystem): Connect this to NotificationSettingEnum
     DEBUG = "debug"
     DATA_EXPORT = "data-export"
-    DYNAMIC_SAMPLING = "dynamic-sampling"
     REPOSITORY = "repository"
     SEER = "seer"
     ISSUE = "issue"
@@ -51,9 +50,6 @@ class NotificationSource(StrEnum):
     DATA_EXPORT_SUCCESS = "data-export-success"
     DATA_EXPORT_FAILURE = "data-export-failure"
 
-    # DYNAMIC_SAMPLING
-    CUSTOM_RULE_SAMPLES_FULFILLED = "custom-rule-samples-fulfilled"
-
     # REPOSITORY
     UNABLE_TO_DELETE_REPOSITORY = "unable-to-delete-repository"
 
@@ -80,7 +76,6 @@ class NotificationSource(StrEnum):
     SEER_INVESTIGATION_ERROR = "seer-investigation-error"
     SEER_INVESTIGATION_STATUS = "seer-investigation-status"
     SEER_INVESTIGATION_CONCLUSION = "seer-investigation-conclusion"
-    SEER_INVESTIGATION_ANNOUNCEMENT = "seer-investigation-announcement"
     SEER_INVESTIGATION_NEXT_STEPS = "seer-investigation-next-steps"
 
     # SENTRY_APP
@@ -126,9 +121,6 @@ NOTIFICATION_SOURCE_MAP: dict[NotificationCategory, list[NotificationSource]] = 
         NotificationSource.DATA_EXPORT_SUCCESS,
         NotificationSource.DATA_EXPORT_FAILURE,
     ],
-    NotificationCategory.DYNAMIC_SAMPLING: [
-        NotificationSource.CUSTOM_RULE_SAMPLES_FULFILLED,
-    ],
     NotificationCategory.REPOSITORY: [
         NotificationSource.UNABLE_TO_DELETE_REPOSITORY,
     ],
@@ -154,7 +146,6 @@ NOTIFICATION_SOURCE_MAP: dict[NotificationCategory, list[NotificationSource]] = 
         NotificationSource.SEER_INVESTIGATION_ERROR,
         NotificationSource.SEER_INVESTIGATION_STATUS,
         NotificationSource.SEER_INVESTIGATION_CONCLUSION,
-        NotificationSource.SEER_INVESTIGATION_ANNOUNCEMENT,
         NotificationSource.SEER_INVESTIGATION_NEXT_STEPS,
     ],
     NotificationCategory.SENTRY_APP: [

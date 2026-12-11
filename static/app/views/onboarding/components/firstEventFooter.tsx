@@ -3,8 +3,8 @@ import styled from '@emotion/styled';
 import {IconCheckmark} from '@sentry/icons/checkmark';
 import {IconWarning} from '@sentry/icons/warning';
 import {useQuery} from '@tanstack/react-query';
-import type {Variants} from 'framer-motion';
-import {motion} from 'framer-motion';
+import type {Variants} from 'motion/react';
+import {motion} from 'motion/react';
 
 import {Button, LinkButton} from '@sentry/scraps/button';
 import {InfoTip} from '@sentry/scraps/info';

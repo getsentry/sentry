@@ -24,6 +24,10 @@ class ChartType(Enum):
     SLACK_PERFORMANCE_FUNCTION_REGRESSION = "slack:performance.functionRegression"
     SLACK_METRIC_DETECTOR_EVENTS = "slack:metricDetector.events"
     SLACK_METRIC_DETECTOR_SESSIONS = "slack:metricDetector.sessions"
+    SLACK_METRIC_DETECTOR_HIGHER_RESOLUTION_EVENTS = "slack:metricDetector.higherResolutionEvents"
+    SLACK_METRIC_DETECTOR_HIGHER_RESOLUTION_SESSIONS = (
+        "slack:metricDetector.higherResolutionSessions"
+    )
     SLACK_TIMESERIES = "slack:timeseries"
     SLACK_DASHBOARDS_WIDGET = "slack:dashboardsWidget"
     SLACK_HEATMAP = "slack:heatmap"

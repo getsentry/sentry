@@ -6,13 +6,12 @@ import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Pagination} from '@sentry/scraps/pagination';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {SearchBar} from 'sentry/components/searchBar';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {DEFAULT_DEBOUNCE_DURATION} from 'sentry/constants';
 import {t} from 'sentry/locale';
 import type {OrganizationSummary} from 'sentry/types/organization';
@@ -85,18 +84,18 @@ export default function AdminOrganizations() {
       ) : isPending ? (
         <LoadingIndicator />
       ) : (
-        <SimpleTable
+        <Table
           columns={COLUMNS}
           header={
-            <SimpleTable.HeaderRow>
-              <SimpleTable.HeaderCell>{t('Organization')}</SimpleTable.HeaderCell>
-            </SimpleTable.HeaderRow>
+            <Table.HeaderRow>
+              <Table.HeaderCell>{t('Organization')}</Table.HeaderCell>
+            </Table.HeaderRow>
           }
         >
           {data.json.length ? (
             data.json.map(organization => (
-              <SimpleTable.Row key={organization.id}>
-                <SimpleTable.RowCell>
+              <Table.Row key={organization.id}>
+                <Table.RowCell>
                   <Stack>
                     <Link to={`/${organization.slug}/`}>
                       <Text bold variant="accent">
@@ -107,13 +106,13 @@ export default function AdminOrganizations() {
                       {organization.slug}
                     </Text>
                   </Stack>
-                </SimpleTable.RowCell>
-              </SimpleTable.Row>
+                </Table.RowCell>
+              </Table.Row>
             ))
           ) : (
-            <SimpleTable.Empty>{t('No organizations found.')}</SimpleTable.Empty>
+            <Table.Empty>{t('No organizations found.')}</Table.Empty>
           )}
-        </SimpleTable>
+        </Table>
       )}
 
       {data?.headers.Link && <Pagination {...getPaginationProps(data.headers.Link)} />}

@@ -46,7 +46,7 @@ describe('addGiftBudgetAction', () => {
 
     const giftAmount = screen.getByRole('spinbutton', {name: 'Gift Amount ($)'});
     await userEvent.clear(giftAmount);
-    await userEvent.type(giftAmount, '25');
+    await userEvent.type(giftAmount, '19.99');
     await userEvent.type(screen.getByRole('textbox', {name: 'Notes'}), 'Test gift');
     expect(secondOption).toBeChecked();
 
@@ -60,7 +60,7 @@ describe('addGiftBudgetAction', () => {
         data: {
           freeReservedBudget: {
             id: secondBudget.id,
-            freeBudget: 2500,
+            freeBudget: 1999,
             categories: Object.keys(secondBudget.categories),
           },
           ticketUrl: null,

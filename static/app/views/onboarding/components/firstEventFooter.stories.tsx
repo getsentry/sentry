@@ -1,6 +1,6 @@
 import {Fragment} from 'react';
 import {IconArrow} from '@sentry/icons/arrow';
-import {AnimatePresence} from 'framer-motion';
+import {AnimatePresence} from 'motion/react';
 
 import {Button} from '@sentry/scraps/button';
 import {Container} from '@sentry/scraps/layout';

@@ -3,7 +3,6 @@ import type {Theme} from '@emotion/react';
 import {withTheme} from '@emotion/react';
 import type {LineSeriesOption} from 'echarts';
 import isEqual from 'lodash/isEqual';
-import omit from 'lodash/omit';
 
 import {toast} from '@sentry/scraps/toast';
 
@@ -16,6 +15,7 @@ import type {Series} from 'sentry/types/echarts';
 import type {Organization, SessionApiResponse} from 'sentry/types/organization';
 import {SessionFieldWithOperation, SessionStatus} from 'sentry/types/organization';
 import {getPeriod} from 'sentry/utils/duration/getPeriod';
+import {omit} from 'sentry/utils/object/omit';
 import {
   filterSessionsInTimeWindow,
   getCount,
@@ -26,8 +26,13 @@ import {
 import {getCrashFreePercent} from 'sentry/views/explore/releases/utils';
 import {DisplayModes} from 'sentry/views/projectDetail/displayModes';
 
-const omitIgnoredProps = (props: ProjectSessionsChartRequestProps) =>
-  omit(props, ['api', 'organization', 'children', 'selection.datetime.utc']);
+function omitIgnoredProps(props: ProjectSessionsChartRequestProps) {
+  const {selection, ...rest} = omit(props, ['api', 'organization', 'children']);
+  return {
+    ...rest,
+    selection: {...selection, datetime: omit(selection.datetime, ['utc'])},
+  };
+}
 
 type ProjectSessionsChartRequestRenderProps = {
   errored: boolean;
@@ -342,4 +347,5 @@ class ProjectSessionsChartRequest extends Component<
   }
 }
 
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing wrapped default export.
 export default withTheme(ProjectSessionsChartRequest);

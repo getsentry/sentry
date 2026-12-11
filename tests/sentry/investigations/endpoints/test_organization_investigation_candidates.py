@@ -5,14 +5,17 @@ from typing import Any
 from unittest import mock
 from uuid import UUID, uuid4, uuid5
 
+from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework.response import Response
+from rest_framework.test import APIClient
 
 from sentry.incidents.grouptype import MetricIssue
 from sentry.incidents.models.alert_rule import AlertRuleDetectionType
 from sentry.incidents.utils.types import DATA_SOURCE_SNUBA_QUERY_SUBSCRIPTION
 from sentry.investigations.models import InvestigationOrchestrationRun
+from sentry.investigations.services.orchestration import breached_metric_orchestration_source
 from sentry.investigations.services.workflow_runtime import create_run
 from sentry.issues.action_log.types import GroupActionActor, InvestigationStartedAction
 from sentry.models.groupopenperiod import GroupOpenPeriod
@@ -29,10 +32,12 @@ from sentry.snuba.subscriptions import create_snuba_query, create_snuba_subscrip
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.action_log import capture_action_log
 from sentry.testutils.helpers.features import with_feature
+from sentry.viewer_context import Actor, ActorType, ViewerContext, encode_viewer_context
 from sentry.workflow_engine.models.data_condition import Condition
 from sentry.workflow_engine.types import DetectorPriorityLevel
 
 FEATURE = "organizations:investigations"
+SECRET = "candidates-service-test-key-for-signed-requests"
 
 
 @with_feature(FEATURE)
@@ -50,6 +55,12 @@ class OrganizationInvestigationCandidatesTest(APITestCase):
             self.start_route,
             kwargs={"organization_id_or_slug": self.organization.slug},
         )
+        seer = mock.patch(
+            "sentry.investigations.services.workflow_client.forward_workflow_request",
+            return_value=Response({}, status=202),
+        )
+        seer.start()
+        self.addCleanup(seer.stop)
 
     def create_metric_open_period(
         self,
@@ -168,7 +179,7 @@ class OrganizationInvestigationCandidatesTest(APITestCase):
         assert launched.data["filters"] == {}
         investigation = Notebook.objects.get(id=launched.data["id"])
         assert investigation.source_type == NotebookSourceType.METRIC_OPEN_PERIOD
-        assert investigation.source_key == f"metric_open_period:{group.id}:{open_period.id}"
+        assert investigation.source_key == f"v2:metric_open_period:{group.id}:{open_period.id}"
         assert investigation.filters == {}
 
         duplicate = self.client.post(self.start_url, launch_payload, format="json")
@@ -178,16 +189,10 @@ class OrganizationInvestigationCandidatesTest(APITestCase):
 
         response = self.client.post(self.candidates_url, candidate_payload, format="json")
         assert response.data == {
-            "items": [
-                {
-                    "status": "view",
-                    "investigationId": launched.data["id"],
-                    "orchestration": launched.data["orchestration"],
-                }
-            ]
+            "items": [{"status": "investigate", "workflowInvestigationId": launched.data["id"]}]
         }
 
-    def test_v2_uses_the_legacy_monitor_snapshot_and_reopens_its_own_notebook(self) -> None:
+    def test_workflow_start_reopens_its_own_notebook(self) -> None:
         group, period = self.create_metric_open_period()
         end = timezone.now() - timedelta(minutes=1)
         period.update(date_started=end - timedelta(hours=1), date_ended=end)
@@ -197,11 +202,6 @@ class OrganizationInvestigationCandidatesTest(APITestCase):
                 "ref": {"groupId": str(group.id), "openPeriodId": str(period.id)},
             }
         }
-        legacy = self.client.post(self.start_url, payload, format="json")
-        assert legacy.status_code == 201
-        source = InvestigationOrchestrationRun.objects.get(
-            investigation_id=legacy.data["id"]
-        ).source
         url = self.start_url + "?version=2"
         with self.feature({FEATURE: False}):
             assert self.client.post(url, payload, format="json").status_code == 404
@@ -210,6 +210,9 @@ class OrganizationInvestigationCandidatesTest(APITestCase):
             assert (method, path, operation) == ("POST", "/runs", "runs")
             assert data["workflow"] == "breached_metrics"
             notebook_id = data["input"]["notebookId"]
+            source = breached_metric_orchestration_source(
+                Notebook.objects.get(id=notebook_id).source
+            )
             assert data["input"] == {**source, "notebookId": notebook_id}
             run_id = str(uuid5(UUID(data["requestId"]), str(self.organization.id)))
             create_run(
@@ -236,19 +239,16 @@ class OrganizationInvestigationCandidatesTest(APITestCase):
             return Response(status=502)
 
         with mock.patch(
-            "sentry.investigations.endpoints.organization_investigation_start.forward_workflow_request",
+            "sentry.investigations.services.workflow_client.forward_workflow_request",
             side_effect=accept,
         ) as start:
             beta = self.client.post(url, payload, format="json")
             assert beta.status_code == 201, beta.data
             assert "workflowLaunch" not in beta.data
-            assert beta.data["id"] != legacy.data["id"]
             lookup = self.client.post(
                 self.candidates_url, {"sources": [payload["source"]]}, format="json"
             )
-            assert lookup.data["items"][0]["investigationId"] == legacy.data["id"]
             assert lookup.data["items"][0]["workflowInvestigationId"] == beta.data["id"]
-            assert beta.data["source"]["snapshot"] == legacy.data["source"]["snapshot"]
             notebook = Notebook.objects.get(id=beta.data["id"])
             related_project = self.create_project(organization=self.organization)
             open_workflow_notebook(
@@ -322,7 +322,7 @@ class OrganizationInvestigationCandidatesTest(APITestCase):
             assert not NotebookWorkflowRun.objects.get(run_id=run.uuid).preserve_title
             assert notebook.source["snapshot"]["groupTitle"] == group.title
         with mock.patch(
-            "sentry.investigations.endpoints.organization_investigation_start.forward_workflow_request"
+            "sentry.investigations.services.workflow_client.forward_workflow_request"
         ) as start:
             response = self.client.post(
                 self.start_url + "?version=2", {"source": source}, format="json"
@@ -342,7 +342,7 @@ class OrganizationInvestigationCandidatesTest(APITestCase):
         }
         url = self.start_url + "?version=2"
         with mock.patch(
-            "sentry.investigations.endpoints.organization_investigation_start.forward_workflow_request",
+            "sentry.investigations.services.workflow_client.forward_workflow_request",
             side_effect=[
                 Response(status=502),
                 Response({"detail": "Notebook access disabled."}, status=403),
@@ -429,7 +429,7 @@ class OrganizationInvestigationCandidatesTest(APITestCase):
             notebook_id=int(launched.data["id"]),
         )
 
-    def test_metric_open_period_launches_agentic_and_candidates_report_its_run(self) -> None:
+    def test_metric_open_period_launches_a_workflow_notebook(self) -> None:
         group, open_period = self.create_metric_open_period()
         member = self.create_user()
         self.create_member(organization=self.organization, user=member, role="member", teams=[])
@@ -445,40 +445,20 @@ class OrganizationInvestigationCandidatesTest(APITestCase):
         )
 
         assert launched.status_code == 201, launched.data
+        highlight = launched.data["source"]["highlightQuery"]
+        assert highlight["projectId"] == str(group.project_id)
+        assert (
+            highlight["snubaQuery"]["aggregate"]
+            == launched.data["source"]["snapshot"]["monitor"]["aggregate"]
+        )
         assert launched.data["template"] is None
         assert launched.data["source"]["ref"] == source["ref"]
-        assert launched.data["orchestration"] == {
-            "phase": "broad_scan",
-            "status": "pending",
-            "heartbeatAt": None,
-            "notebookRevision": 0,
-        }
+        assert launched.data["orchestration"] is None
         investigation = Notebook.objects.get(id=launched.data["id"])
         assert investigation.source_type == NotebookSourceType.METRIC_OPEN_PERIOD
-        run = InvestigationOrchestrationRun.objects.get(investigation=investigation)
-        assert run.source["type"] == "breached_metric"
-        assert run.source["projectIds"] == [self.project.id]
-        assert run.source["monitor"] == investigation.source["snapshot"]["monitor"]
-        assert run.source["analysisWindow"] == investigation.source["snapshot"]["analysisWindow"]
-        assert run.source["metricQuery"] == investigation.source["snapshot"]["monitor"]["query"]
-        assert run.source["seed"]["sentrySource"] == investigation.source
-
-        candidate = self.client.post(
-            self.candidates_url,
-            {"sources": [source]},
-            format="json",
-        )
-
-        assert candidate.status_code == 200, candidate.data
-        assert candidate.data == {
-            "items": [
-                {
-                    "status": "view",
-                    "investigationId": launched.data["id"],
-                    "orchestration": launched.data["orchestration"],
-                }
-            ]
-        }
+        assert not InvestigationOrchestrationRun.objects.filter(
+            investigation=investigation
+        ).exists()
 
         duplicate = self.client.post(self.start_url, {"source": source}, format="json")
         assert duplicate.status_code == 200, duplicate.data
@@ -632,6 +612,36 @@ class OrganizationInvestigationCandidatesTest(APITestCase):
         )
         assert response.status_code == 404
 
+    @override_settings(SEER_API_SHARED_SECRET=SECRET)
+    @with_feature("organizations:service-accounts")
+    def test_service_accounts_see_workflow_investigations(self) -> None:
+        group, open_period = self.create_metric_open_period()
+        source = {
+            "type": "metric_open_period",
+            "ref": {"groupId": str(group.id), "openPeriodId": str(open_period.id)},
+        }
+        launched = self.client.post(self.start_url, {"source": source}, format="json")
+        assert launched.status_code == 201, launched.data
+        account = self.create_service_account(
+            organization=self.organization, scope_list=["org:read"], all_projects=True
+        )
+        client = APIClient()
+        client.credentials(
+            HTTP_X_VIEWER_CONTEXT=encode_viewer_context(
+                ViewerContext(
+                    actor=Actor(type=ActorType.SERVICE_ACCOUNT, actor_id=account.id),
+                    organization_id=self.organization.id,
+                ),
+                key=SECRET,
+            )
+        )
+
+        response = client.post(self.candidates_url, {"sources": [source]}, format="json")
+
+        assert response.status_code == 200, response.data
+        [item] = response.data["items"]
+        assert item["workflowInvestigationId"] == launched.data["id"]
+
     def test_members_without_project_membership_can_reuse_existing_investigations(self) -> None:
         group, open_period = self.create_metric_open_period()
         source = {
@@ -663,5 +673,4 @@ class OrganizationInvestigationCandidatesTest(APITestCase):
         )
         assert candidate.status_code == 200
         [item] = candidate.data["items"]
-        assert item["status"] == "view"
-        assert item["investigationId"] == str(investigation.id)
+        assert item["workflowInvestigationId"] == str(investigation.id)

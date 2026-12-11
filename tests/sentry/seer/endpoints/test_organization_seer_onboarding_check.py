@@ -184,10 +184,6 @@ class TestHasCodeReviewAccess(TestCase):
     def test_seat_based_seer(self) -> None:
         assert has_code_review_access(self.organization)
 
-    @with_feature("organizations:code-review-beta")
-    def test_code_review_beta(self) -> None:
-        assert has_code_review_access(self.organization)
-
 
 class TestIsAutofixEnabled(TestCase):
     """Unit tests for is_autofix_enabled()"""
@@ -407,20 +403,6 @@ class OrganizationSeerOnboardingCheckTest(APITestCase):
 
     @with_feature("organizations:seat-based-seer-enabled")
     def test_code_review_configures_seer_for_seat_based_org(self) -> None:
-        self.create_github_integration()
-        self.create_code_review_repo()
-
-        response = self.get_response(self.organization.slug)
-
-        assert response.status_code == 200
-        assert response.data == {
-            "hasSupportedScmIntegration": True,
-            "isAutofixEnabled": False,
-            "isSeerConfigured": True,
-        }
-
-    @with_feature("organizations:code-review-beta")
-    def test_code_review_configures_seer_for_code_review_beta_org(self) -> None:
         self.create_github_integration()
         self.create_code_review_repo()
 

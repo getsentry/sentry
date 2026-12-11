@@ -1,7 +1,7 @@
 import {MemoryRouter} from 'react-router';
 import {IconArrow} from '@sentry/icons/arrow';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {AnimatePresence} from 'framer-motion';
+import {AnimatePresence} from 'motion/react';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {ProjectFixture} from 'sentry-fixture/project';
 

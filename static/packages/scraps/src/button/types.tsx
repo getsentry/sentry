@@ -10,8 +10,7 @@ export type {ButtonVariant} from '@sentry/scraps/theme';
 
 export type ButtonSize = 'zero' | 'xs' | 'sm' | 'md';
 
-// eslint-disable-next-line @sentry/naming-convention
-export interface DO_NOT_USE_CommonButtonProps extends AnalyticsProps {
+export interface CommonButtonProps extends AnalyticsProps {
   /**
    * Indicates that the button is "doing" something.
    */
@@ -42,7 +41,7 @@ type ButtonElementProps = Omit<
   'label' | 'size' | 'title'
 >;
 
-interface BaseButtonProps extends DO_NOT_USE_CommonButtonProps, ButtonElementProps {
+interface BaseButtonProps extends CommonButtonProps, ButtonElementProps {
   ref?: React.Ref<HTMLButtonElement>;
 }
 
@@ -55,17 +54,14 @@ interface ButtonPropsWithAriaLabel extends BaseButtonProps {
   children?: never;
 }
 
-// eslint-disable-next-line @sentry/naming-convention
-export type DO_NOT_USE_ButtonProps =
-  | ButtonPropsWithoutAriaLabel
-  | ButtonPropsWithAriaLabel;
+export type ButtonProps = ButtonPropsWithoutAriaLabel | ButtonPropsWithAriaLabel;
 
 type LinkElementProps = Omit<
   React.AnchorHTMLAttributes<HTMLAnchorElement>,
   'label' | 'size' | 'title' | 'href' | 'target'
 >;
 
-interface BaseLinkButtonProps extends DO_NOT_USE_CommonButtonProps, LinkElementProps {
+interface BaseLinkButtonProps extends CommonButtonProps, LinkElementProps {
   /**
    * Determines if the link is disabled.
    */
@@ -98,5 +94,4 @@ interface LinkButtonPropsWithTo extends BaseLinkButtonProps {
   replace?: boolean;
 }
 
-// eslint-disable-next-line @sentry/naming-convention
-export type DO_NOT_USE_LinkButtonProps = LinkButtonPropsWithHref | LinkButtonPropsWithTo;
+export type LinkButtonProps = LinkButtonPropsWithHref | LinkButtonPropsWithTo;

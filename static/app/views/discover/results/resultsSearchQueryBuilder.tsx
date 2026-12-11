@@ -1,6 +1,5 @@
 import {useCallback, useMemo} from 'react';
 import {useQuery} from '@tanstack/react-query';
-import omit from 'lodash/omit';
 
 import {fetchFeatureFlagValues, fetchTagValues} from 'sentry/actionCreators/tags';
 import {makeFeatureFlagSearchKey} from 'sentry/components/events/featureFlags/utils';
@@ -52,6 +51,7 @@ import {
 } from 'sentry/utils/fields';
 import type {Measurements} from 'sentry/utils/measurements/measurements';
 import {getMeasurements} from 'sentry/utils/measurements/measurements';
+import {omit} from 'sentry/utils/object/omit';
 import {useApi} from 'sentry/utils/useApi';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useTags} from 'sentry/utils/useTags';
@@ -65,9 +65,7 @@ type DataProviderProps = {
   customMeasurements?: CustomMeasurementCollection;
   dataset?: DiscoverDatasets;
   fields?: readonly Field[];
-  includeSessionTagsValues?: boolean;
   includeTransactions?: boolean;
-  omitTags?: string[];
   projectIds?: number[] | readonly number[];
 };
 
@@ -136,10 +134,8 @@ export function ResultsSearchQueryBuilder(props: Props) {
   const {
     portalTarget,
     disabled,
-    omitTags,
     fields,
     projectIds,
-    includeSessionTagsValues,
     customMeasurements,
     dataset,
     includeTransactions = true,
@@ -151,10 +147,8 @@ export function ResultsSearchQueryBuilder(props: Props) {
   const {getFilterKeys, getFilterKeySections, getTagValues} =
     useResultsSearchBarDataProvider({
       dataset,
-      omitTags,
       fields,
       projectIds,
-      includeSessionTagsValues,
       customMeasurements,
       includeTransactions,
     });
@@ -219,15 +213,7 @@ export function ResultsSearchQueryBuilder(props: Props) {
 const EXCLUDED_FILTER_KEYS = [FieldKey.ENVIRONMENT, FieldKey.TOTAL_COUNT];
 
 export function useResultsSearchBarDataProvider(props: DataProviderProps): SearchBarData {
-  const {
-    projectIds,
-    dataset,
-    omitTags,
-    fields,
-    includeSessionTagsValues,
-    customMeasurements,
-    includeTransactions,
-  } = props;
+  const {projectIds, dataset, fields, customMeasurements, includeTransactions} = props;
   const api = useApi();
   const organization = useOrganization();
   const projectIdStrings = useMemo(
@@ -242,11 +228,7 @@ export function useResultsSearchBarDataProvider(props: DataProviderProps): Searc
   const includeFeatureFlags = !dataset || dataset === DiscoverDatasets.ERRORS;
 
   const tags = useTags();
-  const filteredTags = useMemo(() => {
-    return omitTags && omitTags.length > 0
-      ? omit(tags, omitTags, EXCLUDED_FILTER_KEYS)
-      : omit(tags, EXCLUDED_FILTER_KEYS);
-  }, [tags, omitTags]);
+  const filteredTags = useMemo(() => omit(tags, EXCLUDED_FILTER_KEYS), [tags]);
   const measurements = useMemo(() => getMeasurements(), []);
   const functionTags = useMemo(() => getFunctionTags(fields), [fields]);
 
@@ -384,8 +366,6 @@ export function useResultsSearchBarDataProvider(props: DataProviderProps): Searc
         projectIds: projectIdStrings,
         // allows searching for tags on transactions as well
         includeTransactions,
-        // allows searching for tags on sessions as well
-        includeSessions: includeSessionTagsValues,
         dataset: dataset ? DiscoverDatasetsToDatasetMap[dataset] : undefined,
       });
 
@@ -401,7 +381,6 @@ export function useResultsSearchBarDataProvider(props: DataProviderProps): Searc
       organization,
       dateTimeParams,
       includeTransactions,
-      includeSessionTagsValues,
       dataset,
       getTagList,
       projectIdStrings,

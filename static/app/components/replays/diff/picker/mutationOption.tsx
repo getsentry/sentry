@@ -57,6 +57,6 @@ export function MutationOption({
 const Label = styled('label')`
   cursor: pointer;
   padding: ${p => p.theme.space.md};
-  font-weight: normal;
+  font-weight: ${p => p.theme.font.weight.sans.regular};
   text-align: left;
 `;

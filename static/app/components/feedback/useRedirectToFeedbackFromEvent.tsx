@@ -4,9 +4,9 @@ import {parseAsString, useQueryState} from 'nuqs';
 
 import type {Event} from 'sentry/types/event';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
+import {makeFeedbackPathname} from 'sentry/utils/url/feedbackPathnames';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {makeFeedbackPathname} from 'sentry/views/feedback/pathnames';
 
 export function useRedirectToFeedbackFromEvent() {
   const organization = useOrganization();

@@ -6,7 +6,7 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
-import {motion} from 'framer-motion';
+import {motion} from 'motion/react';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Button, LinkButton} from '@sentry/scraps/button';
@@ -17,15 +17,19 @@ import {toast} from '@sentry/scraps/toast';
 
 import {Placeholder} from 'sentry/components/placeholder';
 import {t} from 'sentry/locale';
+import type {OrganizationIntegration} from 'sentry/types/integrations';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {canManageIntegrations} from 'sentry/utils/integrationUtil';
 import {fetchMutation} from 'sentry/utils/queryClient';
+import {useReplayForCriticalFlow} from 'sentry/utils/replays/useReplayForCriticalFlow';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import type {
   ConnectScmData,
   PendingUserInput,
   RespondToUserInputOptions,
 } from 'sentry/views/seerExplorer/types';
+import {getProviderConfigUrl} from 'sentry/views/settings/organizationRepositories/getProviderConfigUrl';
+import {organizationIntegrationsQueryOptions} from 'sentry/views/settings/organizationRepositories/hooks/organizationIntegrationsQueryOptions';
 
 import {openConnectScmModal} from './connectScmModal';
 import {
@@ -37,6 +41,8 @@ import {
 // Source control's category in the integrations directory. A member's request sends the owners
 // there, and so does the popup when Seer couldn't open the repo for a reason it can't name.
 const SCM_CATEGORY = 'source code management';
+
+type RequestFailureReason = 'repo_not_in_sentry';
 
 /**
  * The key of a member's requests to the owners during one pause. The requests live in the query
@@ -65,14 +71,39 @@ type Problem = {body: string} & (
        */
       needsInstall: true;
     }
-  | {fix: {label: string; to: string}; needsInstall: false}
+  | {
+      fix: {label: string; to: string} | {href: string; label: string};
+      needsInstall: false;
+      requestReason?: RequestFailureReason;
+    }
 );
+
+function getManageReposUrl(
+  integrations: OrganizationIntegration[],
+  repoName: string
+): string | undefined {
+  const owner = repoName.split('/')[0]?.toLowerCase();
+  return (
+    integrations
+      .filter(
+        i =>
+          i.status === 'active' &&
+          i.domainName?.split('/').slice(1).join('/').toLowerCase() === owner
+      )
+      .map(i => getProviderConfigUrl(i))
+      .find(url => url !== null) ?? undefined
+  );
+}
 
 /**
  * What's stopping Seer from opening the repo, and how to fix it. Null when nothing Sentry can
  * name is, so Continue is the way forward.
  */
-function getProblem(access: RepoAccess, orgSlug: string): Problem | null {
+function getProblem(
+  access: RepoAccess,
+  orgSlug: string,
+  manageReposUrl: string | undefined
+): Problem | null {
   const integrationsPath = `/settings/${orgSlug}/integrations/?category=${encodeURIComponent(SCM_CATEGORY)}`;
 
   if (access.syncFailure) {
@@ -101,12 +132,23 @@ function getProblem(access: RepoAccess, orgSlug: string): Problem | null {
         needsInstall: true,
       };
     case 'repo_not_in_sentry':
+      if (manageReposUrl) {
+        return {
+          body: t(
+            "This repo isn't in Sentry. Check its name. If it's right, give Sentry access to it with Manage repositories."
+          ),
+          fix: {label: t('Manage repositories'), href: manageReposUrl},
+          needsInstall: false,
+          requestReason: 'repo_not_in_sentry',
+        };
+      }
       return {
         body: t(
           "This repo isn't in Sentry. Check its name, and that Sentry has access to it."
         ),
         fix: {label: t('Go to repositories'), to: `/settings/${orgSlug}/repos/`},
         needsInstall: false,
+        requestReason: 'repo_not_in_sentry',
       };
     default:
       return {
@@ -122,11 +164,13 @@ function getProblem(access: RepoAccess, orgSlug: string): Problem | null {
  * source control, with why Seer needs it.
  */
 function RequestInstallButton({
+  failureReason,
   message,
   pauseId,
   repoName,
   requested,
 }: {
+  failureReason: RequestFailureReason | undefined;
   message: string;
   pauseId: string;
   /** Null when there's no repo: a list of repos came back empty. */
@@ -150,6 +194,7 @@ function RequestInstallButton({
           providerSlug: SCM_CATEGORY,
           message: requestMessage,
           repoName: repoName ?? undefined,
+          failureReason,
           // Links the request to the popup in analytics.
           seerInputId: pauseId,
         },
@@ -170,7 +215,13 @@ function RequestInstallButton({
       disabled={request.isPending || requested}
       onClick={() => request.mutate(message)}
     >
-      {requested ? t('Installation requested') : t('Request installation')}
+      {failureReason
+        ? requested
+          ? t('Access requested')
+          : t('Request access')
+        : requested
+          ? t('Installation requested')
+          : t('Request installation')}
     </Button>
   );
 }
@@ -181,8 +232,13 @@ function RequestInstallButton({
  */
 type PromptAction =
   | {label: string; to: string}
+  | {href: string; label: string}
   | {label: string; onClick: () => void}
-  | {requestMessage: string; requested: boolean};
+  | {
+      failureReason: RequestFailureReason | undefined;
+      requestMessage: string;
+      requested: boolean;
+    };
 
 /**
  * How the popup names what Seer couldn't reach: a repo, or, when a list of repos came back empty
@@ -217,7 +273,6 @@ interface Prompt {
   body: string | null;
   title: string;
   variant: 'muted' | 'warning';
-  /** Under the body: how a member gets the problem fixed. */
   hint?: string;
 }
 
@@ -227,6 +282,8 @@ function getPrompt({
   checkFailed,
   repoName,
   orgSlug,
+  manageReposUrl,
+  findingManageReposUrl,
   canInstall,
   requestedMessages,
   onConnect,
@@ -236,6 +293,8 @@ function getPrompt({
   /** Whether the user can install integrations, which members can't. */
   canInstall: boolean;
   checkFailed: boolean;
+  findingManageReposUrl: boolean;
+  manageReposUrl: string | undefined;
   onConnect: () => void;
   onContinue: () => void;
   orgSlug: string;
@@ -276,7 +335,10 @@ function getPrompt({
       actions: [],
     };
   }
-  const problem = getProblem(access, orgSlug);
+  if (findingManageReposUrl) {
+    return {title: titles.checking, variant: 'muted', body: null, actions: []};
+  }
+  const problem = getProblem(access, orgSlug, canInstall ? manageReposUrl : undefined);
   if (!problem) {
     return {
       title: titles.cant,
@@ -288,21 +350,20 @@ function getPrompt({
     };
   }
 
-  // Both problems that need installing source control are ones a member can't fix, so they
-  // request it either way, and the message says which one it is. A new problem (say, the owners
-  // connected a different account) needs a new request, so only a request for this one counts.
-  const mustRequest = problem.needsInstall && !canInstall;
+  const requestReason = problem.needsInstall ? undefined : problem.requestReason;
+  const mustRequest =
+    !canInstall && (problem.needsInstall || requestReason !== undefined);
   const requestMessage = `${titles.requestStart} ${problem.body}`;
   const requested = mustRequest && requestedMessages.includes(requestMessage);
-  const fix: PromptAction = problem.needsInstall
-    ? canInstall
+  const fix: PromptAction = mustRequest
+    ? {requestMessage, requested, failureReason: requestReason}
+    : problem.needsInstall
       ? {label: t('Connect source control'), onClick: onConnect}
-      : {requestMessage, requested}
-    : problem.fix;
+      : problem.fix;
   const hint = mustRequest
-    ? t(
-        'Request it from your Sentry organization owners, and you can continue here once they connect it.'
-      )
+    ? requestReason
+      ? t('Request access from your Sentry organization owners.')
+      : t('Request source control from your Sentry organization owners.')
     : undefined;
 
   return {
@@ -355,6 +416,15 @@ export function ConnectScmBlock({
   });
 
   const canAccess = access?.status === 'found';
+  const canInstall = canManageIntegrations(organization);
+  const needsManageReposUrl =
+    access?.status === 'repo_not_in_sentry' && repoName !== null && canInstall;
+  const {data: integrations, isPending: integrationsPending} = useQuery({
+    ...organizationIntegrationsQueryOptions({organization}),
+    enabled: needsManageReposUrl,
+  });
+  const manageReposUrl =
+    integrations && repoName ? getManageReposUrl(integrations, repoName) : undefined;
   const queryClient = useQueryClient();
   const {data: resumeStatus} = useQuery(
     autoResumeOptions(organization.slug, pendingInput.id)
@@ -378,6 +448,8 @@ export function ConnectScmBlock({
   }, [canAccess]);
 
   const {pipWindow, closePipWindow} = usePictureInPicture();
+
+  useReplayForCriticalFlow({flowName: 'seer_connect_scm'});
 
   function openConnectModal() {
     openConnectScmModal({organization, inputId: pendingInput.id, repoName});
@@ -411,12 +483,17 @@ export function ConnectScmBlock({
         checkFailed,
         repoName,
         orgSlug: organization.slug,
-        canInstall: canManageIntegrations(organization),
+        manageReposUrl,
+        findingManageReposUrl: needsManageReposUrl && integrationsPending,
+        canInstall,
         requestedMessages,
         onConnect: openConnectModal,
         onContinue: () => respondToUserInput(pendingInput.id, {decision: 'retry'}),
       });
   const isChecking = prompt.body === null;
+  const otherWays = repoName
+    ? t('You can also tell Seer to use a different repo or continue without code.')
+    : t('You can also tell Seer to continue without code.');
 
   return (
     <Container padding="0 xl">
@@ -430,16 +507,14 @@ export function ConnectScmBlock({
               ) : (
                 <Text size="sm">{prompt.body}</Text>
               )}
-              {prompt.hint && <Text size="sm">{prompt.hint}</Text>}
-              {!isChecking && (
-                <Text size="sm" variant="muted">
-                  {repoName
-                    ? t(
-                        'Or tell Seer in the chat to use a different repo or to continue without code.'
-                      )
-                    : t('Or tell Seer in the chat to continue without code.')}
-                </Text>
-              )}
+              {!isChecking &&
+                (prompt.hint ? (
+                  <Text size="sm">{`${prompt.hint} ${otherWays}`}</Text>
+                ) : (
+                  <Text size="sm" variant="muted">
+                    {otherWays}
+                  </Text>
+                ))}
             </Stack>
             {isChecking ? (
               <Placeholder height="28px" width="160px" />
@@ -450,6 +525,7 @@ export function ConnectScmBlock({
                     return (
                       <RequestInstallButton
                         key="request-installation"
+                        failureReason={action.failureReason}
                         message={action.requestMessage}
                         pauseId={pendingInput.id}
                         repoName={repoName}
@@ -458,6 +534,19 @@ export function ConnectScmBlock({
                     );
                   }
                   const variant = index === 0 ? 'primary' : undefined;
+                  if ('href' in action) {
+                    return (
+                      <LinkButton
+                        key={action.label}
+                        href={action.href}
+                        external
+                        size="sm"
+                        variant={variant}
+                      >
+                        {action.label}
+                      </LinkButton>
+                    );
+                  }
                   return 'to' in action ? (
                     <LinkButton
                       key={action.label}

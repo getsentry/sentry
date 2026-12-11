@@ -11,7 +11,6 @@ import {Form} from 'sentry/components/forms/form';
 import {FormModel} from 'sentry/components/forms/model';
 
 import {BooleanField} from './booleanField';
-import {CheckboxField} from './checkboxField';
 import {EmailField} from './emailField';
 import {HiddenField} from './hiddenField';
 import {NumberField} from './numberField';
@@ -59,11 +58,6 @@ describe('Field accessibility', () => {
           label="My Textarea"
           help="This is a text area input"
           name="myTextarea"
-        />
-        <CheckboxField
-          label="My Checkbox"
-          help="This is a checkbox (not a switch)"
-          name="myCheckbox"
         />
         <BooleanField
           label="My Boolean"
@@ -141,12 +135,6 @@ describe('Field accessibility', () => {
     await userEvent.type(textarea, 'evan@p.com');
     expect(textarea).toHaveValue('evan@p.com');
     expect(model.getValue('myEmailInput')).toBe('evan@p.com');
-
-    // Checkbox field
-    const checkbox = screen.getByRole('checkbox', {name: 'My Checkbox'});
-    await userEvent.click(checkbox);
-    expect(checkbox).toBeChecked();
-    expect(model.getValue('myCheckbox')).toBe(true);
 
     // Boolean switch field
     const boolean = screen.getByRole('checkbox', {name: 'My Boolean'});
