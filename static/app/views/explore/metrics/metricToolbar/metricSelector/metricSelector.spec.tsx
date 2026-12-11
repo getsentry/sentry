@@ -1328,6 +1328,67 @@ describe('MetricSelector', () => {
       expect(within(option).getByText('millisecond')).toBeInTheDocument();
     });
 
+    it('recreates the selected freeform metric with a new type and unit when its exact name is typed', async () => {
+      const onChange = jest.fn();
+      render(
+        <MetricSelector
+          traceMetric={{name: 'checkout.latency', type: 'counter', unit: 'millisecond'}}
+          onChange={onChange}
+          allowFreeformMetric
+        />,
+        {organization}
+      );
+
+      const trigger = screen.getByRole('button', {name: /checkout\.latency/});
+      expect(await within(trigger).findByText('No recent data')).toBeInTheDocument();
+      await userEvent.click(trigger);
+      const search = await screen.findByPlaceholderText(
+        'Search application metrics\u2026'
+      );
+
+      // A partial name doesn't offer to recreate it.
+      await userEvent.type(search, 'checkout');
+      await screen.findByRole('option', {name: /checkout\.latency/});
+      expect(screen.queryByText(/Recreate freeform metric/)).not.toBeInTheDocument();
+
+      await userEvent.type(search, '.latency');
+      const recreateOption = await screen.findByRole('option', {
+        name: 'Recreate freeform metric checkout.latency',
+      });
+      expect(screen.queryByText(/Use freeform metric/)).not.toBeInTheDocument();
+      await userEvent.click(recreateOption);
+
+      expect(screen.getByText(/Choose a metric type for/)).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('option', {name: /Gauge/}));
+      expect(screen.getByText(/Choose a unit for/)).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('option', {name: 'second'}));
+
+      expect(onChange).toHaveBeenCalledWith({
+        name: 'checkout.latency',
+        type: 'gauge',
+        unit: 'second',
+      });
+    });
+
+    it('does not offer to recreate a selected metric that has data', async () => {
+      render(
+        <MetricSelector
+          traceMetric={{name: 'bar', type: 'distribution', unit: 'millisecond'}}
+          onChange={jest.fn()}
+          allowFreeformMetric
+        />,
+        {organization}
+      );
+
+      await userEvent.click(screen.getByRole('button', {name: 'bar'}));
+      await userEvent.type(
+        await screen.findByPlaceholderText('Search application metrics\u2026'),
+        'bar'
+      );
+      await screen.findByRole('option', {name: 'bar'});
+      expect(screen.queryByText(/Recreate freeform metric/)).not.toBeInTheDocument();
+    });
+
     it('lists an existing metric that is missing from the search results, ignoring case', async () => {
       // Search results match substrings and are capped, so only the exact-name
       // lookup, which ignores case, finds this metric.
