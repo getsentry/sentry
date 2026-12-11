@@ -106,6 +106,10 @@ class ProcessMentionForSlackTest(TestCase):
         assert call_kwargs["organization"] == self.organization
         assert call_kwargs["user"] is mock_user
         assert call_kwargs["prompt"] == "What is causing this issue?"
+        assert call_kwargs["prompt_metadata"] == {
+            "slack_message_ts": "1234567890.654321",
+            "slack_user_id": "U1234567890",
+        }
         assert call_kwargs["on_page_context"] is None
         assert call_kwargs["category_key"] == "slack_thread"
         assert call_kwargs["category_value"] == "C1234567890:1234567890.123456"

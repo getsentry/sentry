@@ -92,6 +92,15 @@ class SlackAutofixCachePayload(TypedDict):
     handoff_target: CodingAgentProviderType | None
 
 
+# Each Slack prompt's own message and sender, kept with its turn in the Seer Agent run.
+SLACK_MESSAGE_TS_KEY = "slack_message_ts"
+SLACK_USER_ID_KEY = "slack_user_id"
+
+
+def build_slack_prompt_metadata(*, message_ts: str, slack_user_id: str) -> dict[str, str]:
+    return {SLACK_MESSAGE_TS_KEY: message_ts, SLACK_USER_ID_KEY: slack_user_id}
+
+
 class SlackAgentCachePayload(TypedDict):
     organization_id: int
     integration_id: int
@@ -900,7 +909,11 @@ def _next_agent_reply(
         approval = _agent_write_approval(pending_user_input)
         if approval is None:
             return key, error
-        slack_user_id = cache_payload.get("slack_user_id")
+        turns = state.get_turns()
+        # Turns sent before prompts carried metadata fall back to the run's latest sender.
+        slack_user_id = (
+            turns[-1].prompt_metadata.get(SLACK_USER_ID_KEY) if turns else None
+        ) or cache_payload.get("slack_user_id")
         if not slack_user_id:
             # Pre-deploy cache entries lack the recipient; never expose approval publicly.
             logger.error(

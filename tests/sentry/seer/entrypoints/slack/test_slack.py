@@ -1190,12 +1190,16 @@ class SlackAutofixEntrypointTest(TestCase):
 
 
 def _agent_state(
-    summary: str | None, pending_user_input: PendingUserInput | None = None
+    summary: str | None,
+    pending_user_input: PendingUserInput | None = None,
+    prompt_metadata: dict[str, str] | None = None,
 ) -> SeerRunState:
     """A finished run with one turn, which ends with `summary` if given."""
     blocks = [
         MemoryBlock(
-            id="b1", message=Message(role="user", content="hi"), timestamp="2024-01-01T00:00:00Z"
+            id="b1",
+            message=Message(role="user", content="hi", metadata=prompt_metadata),
+            timestamp="2024-01-01T00:00:00Z",
         )
     ]
     if summary:
@@ -1481,6 +1485,34 @@ class SlackAgentEntrypointTest(TestCase):
             f"<@{self.slack_user_id}> I need your approval to make changes in Sentry. "
             "I sent you a message."
         )
+
+    @patch("sentry.seer.entrypoints.slack.entrypoint.send_thread_update", return_value="1.1")
+    @patch(
+        "sentry.seer.entrypoints.slack.entrypoint._send_agent_write_approval",
+        return_value="2.2",
+    )
+    def test_on_agent_update_sends_write_approval_to_the_turns_sender(
+        self, mock_send_write_approval: MagicMock, mock_send: MagicMock
+    ) -> None:
+        # The cache holds the thread's latest sender; this turn came from someone else.
+        cache_payload = self._get_entrypoint().create_agent_cache_payload()
+
+        SlackAgentEntrypoint.on_agent_update(
+            cache_payload=cache_payload,
+            run_id=12345,
+            state=_agent_state(
+                None,
+                pending_user_input=PendingUserInput(
+                    id="approval-1",
+                    input_type="agent_write_approval",
+                    data={"required_scopes": ["org:write"], "session_id": "12345"},
+                ),
+                prompt_metadata={"slack_message_ts": "1.0", "slack_user_id": "UASKER"},
+            ),
+        )
+
+        assert mock_send_write_approval.call_args.kwargs["slack_user_id"] == "UASKER"
+        assert mock_send.call_args.kwargs["data"].summary.startswith("<@UASKER>")
 
     @patch("sentry.integrations.slack.integration.SlackIntegration.send_threaded_ephemeral_message")
     @patch("sentry.integrations.slack.integration.SlackIntegration.send_threaded_message")

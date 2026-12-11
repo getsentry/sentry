@@ -619,6 +619,7 @@ class SeerAgentOperator[CachePayloadT]:
         organization: Organization,
         user: User | RpcUser | None,
         prompt: str,
+        prompt_metadata: dict[str, str] | None = None,
         on_page_context: str | None = None,
         category_key: str,
         category_value: str,
@@ -707,6 +708,7 @@ class SeerAgentOperator[CachePayloadT]:
                     run_id = client.continue_run(
                         run_id=thread_run_id,
                         prompt=prompt,
+                        prompt_metadata=prompt_metadata,
                         on_page_context=on_page_context,
                         model_selection=(
                             _get_replaced_thread_model(client, thread_run_id)
@@ -718,6 +720,7 @@ class SeerAgentOperator[CachePayloadT]:
                 else:
                     run_id = client.start_run(
                         prompt=prompt,
+                        prompt_metadata=prompt_metadata,
                         on_page_context=on_page_context,
                         enable_turn_queue=enable_turn_queue,
                         billing_feature=(

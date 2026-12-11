@@ -1684,6 +1684,47 @@ class TestSeerAgentOperatorCodeMode(TestCase):
             == SEER_BILLING_FEATURE_SEER_AGENT_SLACK
         )
 
+    @patch("sentry.seer.entrypoints.operator.SeerAgentClient")
+    def test_start_run_gets_prompt_metadata(self, mock_client_cls: MagicMock) -> None:
+        mock_client = Mock()
+        mock_client.start_run.return_value = Mock(seer_run_state_id=1)
+        mock_client.latest_run.return_value = None
+        mock_client_cls.return_value = mock_client
+
+        self.operator.trigger_agent(
+            organization=self.organization,
+            user=self.user,
+            prompt="hi",
+            prompt_metadata={"slack_message_ts": "1.1"},
+            category_key="slack_thread",
+            category_value="thread-123",
+        )
+
+        assert mock_client.start_run.call_args.kwargs["prompt_metadata"] == {
+            "slack_message_ts": "1.1"
+        }
+
+    @patch("sentry.seer.entrypoints.operator.SeerAgentClient")
+    def test_continue_run_gets_prompt_metadata(self, mock_client_cls: MagicMock) -> None:
+        mock_client = Mock()
+        mock_client.latest_run.return_value = Mock(run=Mock(seer_run_state_id=7))
+        mock_client.continue_run.return_value = Mock(seer_run_state_id=7)
+        mock_client_cls.return_value = mock_client
+
+        run_id = self.operator.trigger_agent(
+            organization=self.organization,
+            user=self.user,
+            prompt="hi again",
+            prompt_metadata={"slack_message_ts": "2.2"},
+            category_key="slack_thread",
+            category_value="thread-123",
+        )
+
+        assert run_id == 7
+        assert mock_client.continue_run.call_args.kwargs["prompt_metadata"] == {
+            "slack_message_ts": "2.2"
+        }
+
     def _trigger_slack(self, mock_client_cls: Mock) -> None:
         mock_client = Mock()
         mock_client.start_run.return_value = Mock(seer_run_state_id=1)
