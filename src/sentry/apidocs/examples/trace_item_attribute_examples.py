@@ -136,12 +136,6 @@ class TraceItemAttributeExamples:
 
     UPDATE_TRACE_ITEM_ATTRIBUTE_CONTEXT = [
         OpenApiExample(
-            "Create or update the context for a custom attribute",
-            value=PAYMENT_PROVIDER_CONTEXT,
-            response_only=True,
-            status_codes=["200", "201"],
-        ),
-        OpenApiExample(
             "Create or update the context for a custom attribute in several datasets",
             value=PAYMENT_PROVIDER_CONTEXTS,
             response_only=True,
