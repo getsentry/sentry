@@ -956,6 +956,7 @@ def _next_agent_reply(
         since = datetime.now(UTC) - timedelta(hours=1)
         answer = answers[0]
         for missed in answers[1:]:
+            # Only look back an hour, or an expired reply cache would get old answers posted again.
             if missed.id in replies or datetime.fromisoformat(missed.timestamp) < since:
                 break
             answer = missed
