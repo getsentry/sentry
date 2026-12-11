@@ -134,6 +134,54 @@ class RevokeExposedTokensTest(TestCase):
         assert entry.data["revoked_by"] == REVOKED_BY_LABEL
         assert ExposedTokenRevocation.objects.get().token_id == token.id
 
+    def create_sa_oauth_token(self, **kwargs: object) -> tuple[str, str, ServiceAccountToken]:
+        service_account = self.create_service_account(organization=self.organization)
+        access_token = generate_service_account_token(self.organization.slug, REGION_URL)
+        refresh_token = generate_service_account_token(self.organization.slug, REGION_URL)
+        stored = stored_token_fields(access_token)
+        with outbox_runner():
+            token = self.create_service_account_token(
+                service_account=service_account,
+                organization_id=self.organization.id,
+                name="Sentry MCP",
+                token_hashed=stored.token_hashed,
+                token_last_characters=stored.token_last_characters,
+                scope_list=["org:read"],
+                application=self.create_api_application(),
+                refresh_token_hashed=hash_token(refresh_token),
+                **kwargs,
+            )
+        return access_token, refresh_token, token
+
+    def test_revokes_service_account_oauth_token_from_its_refresh_token(self) -> None:
+        _, refresh_token, token = self.create_sa_oauth_token()
+
+        results = self.revoke([refresh_token])
+
+        assert results == [
+            TokenResult("sntrym_", Outcome.REVOKED, organization_id=self.organization.id)
+        ]
+        token.refresh_from_db()
+        assert token.date_deactivated is not None
+        with assume_test_silo_mode(SiloMode.CELL):
+            replica = ServiceAccountTokenReplica.objects.get(token_id=token.id)
+        assert replica.date_deactivated is not None
+        assert ExposedTokenRevocation.objects.get().token_hash == hash_token(refresh_token)
+
+    def test_revokes_expired_service_account_oauth_token(self) -> None:
+        # The access token expired, but the refresh token can still mint a new one.
+        access_token, _, token = self.create_sa_oauth_token(
+            date_expires=timezone.now() - timedelta(days=1)
+        )
+
+        results = self.revoke([access_token])
+
+        assert results == [
+            TokenResult("sntrym_", Outcome.REVOKED, organization_id=self.organization.id)
+        ]
+        token.refresh_from_db()
+        assert token.date_deactivated is not None
+
     def test_token_of_deactivated_service_account_is_left_alone(self) -> None:
         plaintext, token = self.create_sa_token()
         with outbox_runner():
