@@ -345,7 +345,8 @@ const FeatureGroupHeading = styled('div')`
   border-bottom: 1px solid ${p => p.theme.colors.gray200};
   background: ${p => p.theme.tokens.background.secondary};
   font-size: 0.9em;
-  padding: 8px 8px 8px 12px;
+  padding: ${p => p.theme.space.md} ${p => p.theme.space.md} ${p => p.theme.space.md}
+    ${p => p.theme.space.lg};
 `;
 
 type GroupListProps = Pick<GroupProps, 'features' | 'className'>;
@@ -364,7 +365,7 @@ const GroupFeatureList = styled(({features, className}: GroupListProps) => (
 `;
 
 const FeatureDescription = styled('li')`
-  padding: 8px 12px;
+  padding: ${p => p.theme.space.md} ${p => p.theme.space.lg};
 
   &:not(:last-child) {
     border-bottom: 1px solid ${p => p.theme.colors.gray200};

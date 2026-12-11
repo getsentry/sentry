@@ -231,6 +231,7 @@ def _new_sts_client(region: str, **credentials: str) -> Any:
 # STS credentials are reusable until they expire, so each process keeps them per
 # (region, principal) instead of exchanging a Google ID token on every operation.
 AWS_WORKLOAD_CREDENTIALS_REFRESH_MARGIN_SECONDS = 120
+AWS_WORKLOAD_REJECTED_CODES = frozenset({"ExpiredToken", "InvalidClientTokenId"})
 _workload_credentials_cache: dict[tuple[str, str], tuple[float, dict[str, str]]] = {}
 _workload_credentials_lock = threading.Lock()
 
@@ -284,6 +285,13 @@ def _sts_client(region: str, principal_arn: str) -> Iterator[Any]:
     client = _new_sts_client(region, **_workload_credentials(region, principal_arn))
     try:
         yield client
+    except ClientError as error:
+        # Cached credentials AWS no longer accepts would otherwise fail every operation
+        # until they expire.
+        if error.response.get("Error", {}).get("Code") in AWS_WORKLOAD_REJECTED_CODES:
+            with _workload_credentials_lock:
+                _workload_credentials_cache.pop((region, principal_arn), None)
+        raise
     finally:
         client.close()
 

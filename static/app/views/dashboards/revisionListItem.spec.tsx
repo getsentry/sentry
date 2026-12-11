@@ -117,6 +117,16 @@ describe('RevisionListItem', () => {
     expect(await screen.findByText('Alice')).toBeInTheDocument();
   });
 
+  it('shows an MCP edit with the user it was made for', async () => {
+    MockApiClient.addMockResponse({url: SNAPSHOT_URL, body: makeSnapshot()});
+    MockApiClient.addMockResponse({url: BASE_SNAPSHOT_URL, body: makeSnapshot()});
+
+    renderItem({revisionSource: 'edit-with-mcp'});
+
+    expect(await screen.findByText('Edit via MCP')).toBeInTheDocument();
+    expect(screen.getByText('Alice')).toBeInTheDocument();
+  });
+
   it('falls back to email when the author has no name', async () => {
     MockApiClient.addMockResponse({url: SNAPSHOT_URL, body: makeSnapshot()});
     MockApiClient.addMockResponse({url: BASE_SNAPSHOT_URL, body: makeSnapshot()});

@@ -27,7 +27,9 @@ from sentry.utils import metrics
 
 logger = logging.getLogger(__name__)
 
-MAX_WAIT_FOR_SNUBA = timedelta(hours=25)
+MERGE_SNUBA_TIMEOUT = timedelta(hours=25)
+# Unmerge waits for old rows to disappear. Snuba can optimize different partitions each night.
+UNMERGE_SNUBA_TIMEOUT = timedelta(hours=72)
 # Give a dispatched task time to start before counting another missed delivery.
 DISPATCH_GRACE = timedelta(minutes=10)
 MAX_RECOVERY_ATTEMPTS = 3
@@ -224,7 +226,8 @@ def advance_if_events_moved(operation: IssueMergeOperation | IssueUnmergeOperati
             historical_cutoff=operation.historical_cutoff.isoformat(),
         )
         return True
-    if timezone.now() < operation.historical_cutoff + MAX_WAIT_FOR_SNUBA:
+    timeout = MERGE_SNUBA_TIMEOUT if is_merge else UNMERGE_SNUBA_TIMEOUT
+    if timezone.now() < operation.historical_cutoff + timeout:
         return False
 
     if operation.update_if_waiting_for_snuba(status=OperationStatus.NEEDS_ATTENTION):

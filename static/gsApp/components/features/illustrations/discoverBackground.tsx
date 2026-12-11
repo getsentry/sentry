@@ -1,7 +1,7 @@
 import {css, keyframes} from '@emotion/react';
 import styled from '@emotion/styled';
-import type {Transition} from 'framer-motion';
-import {motion} from 'framer-motion';
+import type {Transition} from 'motion/react';
+import {motion} from 'motion/react';
 
 // Computed using SVGGeometryElement.getTotalLength()
 const STROKE_LENGTH = 4445;

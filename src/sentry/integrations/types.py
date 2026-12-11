@@ -235,6 +235,7 @@ class IntegrationResponse(Generic[T]):
 
 
 HaltReason = Literal[
+    "authorization_failed",
     "configuration_error",
     "connection_reset",
     "host_timeout",
@@ -243,6 +244,7 @@ HaltReason = Literal[
     "identity_not_valid",
     "installation_not_found",
     "installation_suspended",
+    "not_found",
     "rate_limited",
     "too_many_redirects",
     "unauthorized",

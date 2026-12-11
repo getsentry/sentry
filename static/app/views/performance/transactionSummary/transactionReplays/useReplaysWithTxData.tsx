@@ -1,4 +1,4 @@
-import type {ReplayListRecord} from 'sentry/views/explore/replays/types';
+import type {ReplayListRecord} from 'sentry/types/replay';
 
 import type {EventSpanData} from './useReplaysFromTransaction';
 

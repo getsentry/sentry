@@ -11,11 +11,11 @@ import {
   useExplorerAutofix,
   type AutofixSection,
 } from 'sentry/components/events/autofix/useExplorerAutofix';
-import {useAutofixSetupStep} from 'sentry/components/events/autofix/v3/autofixSetupCard';
 import {ProgressState, type Group} from 'sentry/types/group';
 import type {Project} from 'sentry/types/project';
 import {getConfigForIssueType} from 'sentry/utils/issueTypeConfig';
 import {useAiConfig} from 'sentry/views/issueDetails/hooks/useAiConfig';
+import {useAutofixSetupStep} from 'sentry/views/seer/autofix/autofixSetupCard';
 
 import {
   hidesCodingAgentResultLink,

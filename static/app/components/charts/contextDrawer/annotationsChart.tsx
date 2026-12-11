@@ -1,5 +1,4 @@
 import {useCallback, useMemo, useRef, useState} from 'react';
-import clamp from 'lodash/clamp';
 import {parseAsInteger, useQueryStates} from 'nuqs';
 
 import {EmptyState} from '@sentry/scraps/emptyState';
@@ -68,10 +67,9 @@ export function getAnnotationBucket(
   timeRange: TimeRange
 ): number {
   const bounds = bucketedRange(interval, timeRange);
-  return clamp(
-    Math.floor(time / interval) * interval,
-    bounds.start,
-    bounds.end - interval
+  return Math.max(
+    Math.min(Math.floor(time / interval) * interval, bounds.end - interval),
+    bounds.start
   );
 }
 

@@ -1,8 +1,8 @@
 import {useQuery} from '@tanstack/react-query';
 
+import type {ReplayRecord} from 'sentry/types/replay';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {mapResponseToReplayRecord} from 'sentry/utils/replays/replayDataUtils';
-import type {ReplayRecord} from 'sentry/views/explore/replays/types';
 
 type Props = {enabled: boolean; orgSlug: string; replayId: string};
 

@@ -474,7 +474,7 @@ const ItemHeader = styled('div')`
   justify-content: space-between;
   font-size: ${p => p.theme.font.size.md};
   border-bottom: 1px solid ${p => p.theme.tokens.border.primary};
-  line-height: 1;
+  line-height: ${p => p.theme.font.lineHeight.compressed};
   padding: ${p => p.theme.space.md} ${p => p.theme.space.xl};
 `;
 

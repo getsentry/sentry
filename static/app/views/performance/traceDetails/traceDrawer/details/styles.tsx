@@ -362,7 +362,7 @@ const HiglightsDurationComparison = styled('div')<
   Pick<NonNullable<DurationComparison>, 'status'>
 >`
   white-space: nowrap;
-  border-radius: 12px;
+  border-radius: ${p => p.theme.radius.xl};
   color: ${p => makeDurationComparisonStatusColors(p.theme)[p.status].normal};
   background-color: ${p => makeDurationComparisonStatusColors(p.theme)[p.status].light};
   border: solid 1px ${p => makeDurationComparisonStatusColors(p.theme)[p.status].light};

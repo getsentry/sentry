@@ -15,7 +15,6 @@ import {IconInfo} from '@sentry/icons/info';
 import {IconOpen} from '@sentry/icons/open';
 import {IconSliders} from '@sentry/icons/sliders';
 import groupBy from 'lodash/groupBy';
-import sortBy from 'lodash/sortBy';
 
 import {Tag} from '@sentry/scraps/badge';
 import {Button, LinkButton} from '@sentry/scraps/button';
@@ -213,7 +212,11 @@ function getRepoItems(
       : repositories.filter(r => repoMatches[r.id]);
   const hasMapping = (repoId: string) =>
     (mappedProjectSlugsByRepoId?.[repoId]?.length ?? 0) > 0;
-  const visibleRepos = sortBy(filtered, [r => !hasMapping(r.id), r => r.name]);
+  const visibleRepos = filtered.toSorted(
+    (a, b) =>
+      Number(hasMapping(b.id)) - Number(hasMapping(a.id)) ||
+      (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)
+  );
 
   if (visibleRepos.length === 0) {
     return [{type: 'empty', key: `${id}:empty`, installation}];

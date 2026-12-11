@@ -14,7 +14,7 @@ from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any, Literal, NotRequired, TypedDict, Union, overload
 from urllib.parse import urlparse
 
-import orjson
+import meteorjson as orjson
 from taskbroker_client.scheduler.config import ScheduleConfigMap, crontab
 
 import sentry
@@ -200,6 +200,7 @@ SENTRY_SESSION_STORE_REDIS_CLUSTER = "default"
 SENTRY_AUTH_IDPMIGRATION_REDIS_CLUSTER = "default"
 SENTRY_SNOWFLAKE_REDIS_CLUSTER = "default"
 SENTRY_SCM_REDIS_CLUSTER = "default"
+SENTRY_OUTAGE_DETECTOR_REDIS_CLUSTER = "default"
 # Ephemeral dedup markers for self-chaining tasks (e.g. merge_groups, unmerge).
 SENTRY_SELFCHAIN_IDEMPOTENCY_REDIS_CLUSTER = "default"
 
@@ -836,11 +837,6 @@ LAUNCHPAD_RPC_SHARED_SECRET: list[str] | None = None
 if (val := os.environ.get("LAUNCHPAD_RPC_SHARED_SECRET")) is not None:
     LAUNCHPAD_RPC_SHARED_SECRET = [s.strip() for s in val.split(",") if s.strip()]
 
-# Shared secret used to sign requests from Firetower that create outage annotations.
-FIRETOWER_RPC_SHARED_SECRET: list[str] | None = None
-if (val := os.environ.get("FIRETOWER_RPC_SHARED_SECRET")) is not None:
-    FIRETOWER_RPC_SHARED_SECRET = [s.strip() for s in val.split(",") if s.strip()]
-
 # The protocol, host and port for control silo
 # Usecases include sending requests to the Integration Proxy Endpoint and RPC requests.
 SENTRY_CONTROL_ADDRESS: str | None = os.environ.get("SENTRY_CONTROL_ADDRESS", None)
@@ -1002,6 +998,7 @@ TASKWORKER_IMPORTS: tuple[str, ...] = (
     "sentry.seer_workflow_outputs.tasks",
     "sentry.snuba.query_subscriptions.run",
     "sentry.snuba.tasks",
+    "sentry.security.secret_scanning.tasks",
     "sentry.spans.consumers.process_segments.tasks",
     "sentry.tasks.activity",
     "sentry.tasks.assemble",
@@ -1399,6 +1396,18 @@ TASKWORKER_CONTROL_SCHEDULES: ScheduleConfigMap = {
     "cleanup-pending-users": {
         "task": "auth.control:sentry.tasks.auth.cleanup_pending_users",
         "schedule": crontab("0", "*/1", "*", "*", "*"),
+    },
+    "requeue-stale-partner-findings": {
+        "task": "auth.control:sentry.security.secret_scanning.tasks.requeue_stale_partner_findings",
+        "schedule": crontab("*/10", "*", "*", "*", "*"),
+    },
+    "report-overdue-partner-findings": {
+        "task": "auth.control:sentry.security.secret_scanning.tasks.report_overdue_partner_findings",
+        "schedule": crontab("0", "14", "*", "*", "*"),
+    },
+    "cleanup-partner-findings": {
+        "task": "auth.control:sentry.security.secret_scanning.tasks.cleanup_partner_findings",
+        "schedule": crontab("30", "3", "*", "*", "*"),
     },
 }
 
@@ -2208,6 +2217,7 @@ SENTRY_SCOPE_BUNDLES: dict[str, frozenset[str]] = {
         [
             "alerts:read",
             "dashboard:read",
+            "inbox:read",
             "replay:read",
             "saved_query:read",
             "seer:read",
@@ -2323,8 +2333,8 @@ SENTRY_SCOPE_SETS = (
         (
             "bundle:read_only",
             "Read access to alerts, dashboards, saved queries, session replays, Seer automations, "
-            "teams, and your own stars, recent searches, and dismissed prompts. Sentry may add "
-            "more read-only access to this bundle.",
+            "teams, and your own inbox, stars, recent searches, and dismissed prompts. Sentry may "
+            "add more read-only access to this bundle.",
         ),
     ),
     (("openid", "Confirms authentication status and provides basic information."),),
@@ -2934,6 +2944,9 @@ if SENTRY_DEV_DSN:
     # This is used in case you want to report traces of your development set up to a project of your choice
     SENTRY_SDK_CONFIG["backend_dsn"] = SENTRY_DEV_DSN
 
+# Where each transaction that overflows Postgres's savepoint cache is reported; unset sends nothing.
+SENTRY_SAVEPOINT_OVERFLOW_DSN: str | None = os.environ.get("SENTRY_SAVEPOINT_OVERFLOW_DSN", None)
+
 SENTRY_SDK_THREADING_INTEGRATION = os.environ.get("SENTRY_SDK_DISABLE_THREADING") != "1"
 
 # The sample rate to use for profiles. This is conditional on the usage of
@@ -3514,6 +3527,7 @@ SYMBOLICATOR_POOL_URLS: dict[str, str] = {
     # "default": "...",
     # "js": "...",
     # "jvm": "...",
+    # "tool": "...",
 }
 
 SENTRY_REQUEST_METRIC_ALLOWED_PATHS: tuple[str, ...] = (
@@ -3967,7 +3981,6 @@ if ngrok_host:
 
 if SILO_DEVSERVER or IS_DEV:
     LAUNCHPAD_RPC_SHARED_SECRET = ["launchpad-also-very-long-value-haha"]
-    FIRETOWER_RPC_SHARED_SECRET = ["firetower-also-very-long-value-haha"]
     # Dev only: verifies the grants a local Seer signs. Its private half is committed to Seer's
     # .envrc, in a public repository, so anyone can sign grants this key accepts.
     SCM_GIT_GRANT_PUBLIC_KEYS = [
