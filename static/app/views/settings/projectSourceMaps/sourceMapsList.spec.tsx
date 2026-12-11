@@ -1,3 +1,4 @@
+import {DebugFileFixture} from 'sentry-fixture/debugFile';
 import {SourceMapArchiveFixture} from 'sentry-fixture/sourceMapArchive';
 import {SourceMapsDebugIDBundlesFixture} from 'sentry-fixture/sourceMapsDebugIDBundles';
 
@@ -64,7 +65,28 @@ function renderDebugIdBundlesMockRequests({
   return {artifactBundles, artifactBundlesDeletion};
 }
 
+function mockWasmSourceMapsRequests({
+  orgSlug,
+  projectSlug,
+  body = [],
+}: {
+  orgSlug: string;
+  projectSlug: string;
+  body?: unknown[];
+}) {
+  return MockApiClient.addMockResponse({
+    url: `/projects/${orgSlug}/${projectSlug}/files/dsyms/`,
+    match: [MockApiClient.matchQuery({file_formats: 'wasmsourcemap'})],
+    body,
+  });
+}
+
 describe('ProjectSourceMaps', () => {
+  beforeEach(() => {
+    const {organization, project} = initializeOrg();
+    mockWasmSourceMapsRequests({orgSlug: organization.slug, projectSlug: project.slug});
+  });
+
   describe('Artifact Bundles', () => {
     it('renders default state', async () => {
       const {organization, project, routerProps} = initializeOrg({
@@ -220,6 +242,100 @@ describe('ProjectSourceMaps', () => {
       await userEvent.clear(searchBar);
       await userEvent.keyboard('{enter}');
       await waitFor(() => expect(router.location.query).toEqual({query: ''}));
+    });
+  });
+
+  describe('WebAssembly source maps', () => {
+    function renderPage({
+      wasmFiles,
+      debugFilesRole = 'member',
+    }: {
+      wasmFiles: unknown[];
+      debugFilesRole?: string;
+    }) {
+      const {organization, project} = initializeOrg({
+        organization: {debugFilesRole, orgRole: 'member'},
+      });
+      renderReleaseBundlesMockRequests({
+        orgSlug: organization.slug,
+        projectSlug: project.slug,
+        empty: true,
+      });
+      renderDebugIdBundlesMockRequests({
+        orgSlug: organization.slug,
+        projectSlug: project.slug,
+        empty: true,
+      });
+      const wasmRequest = mockWasmSourceMapsRequests({
+        orgSlug: organization.slug,
+        projectSlug: project.slug,
+        body: wasmFiles,
+      });
+      render(<SourceMapsList project={project} />, {organization});
+      return {organization, project, wasmRequest};
+    }
+
+    it('lists the WebAssembly source maps stored as debug files', async () => {
+      const sourceMap = DebugFileFixture({
+        id: '77',
+        objectName: 'app.wasm.map',
+        symbolType: 'wasmsourcemap',
+        debugId: '128fc9df-bbcc-5bdc-af15-2eba5ced6be8',
+      });
+      const {organization, project, wasmRequest} = renderPage({wasmFiles: [sourceMap]});
+
+      expect(
+        await screen.findByRole('heading', {name: 'WebAssembly Source Maps'})
+      ).toBeInTheDocument();
+      expect(wasmRequest).toHaveBeenCalled();
+      expect(
+        screen.getByText('128fc9df-bbcc-5bdc-af15-2eba5ced6be8')
+      ).toBeInTheDocument();
+      expect(screen.getByText('app.wasm.map')).toBeInTheDocument();
+      expect(screen.getByRole('button', {name: 'Download Source Map'})).toHaveAttribute(
+        'href',
+        `/api/0/projects/${organization.slug}/${project.slug}/files/dsyms/?id=77`
+      );
+      expect(screen.getByRole('link', {name: 'Debug Files'})).toHaveAttribute(
+        'href',
+        `/settings/${organization.slug}/projects/${project.slug}/debug-symbols/`
+      );
+    });
+
+    it('disables the download for users without the debug files role', async () => {
+      renderPage({
+        wasmFiles: [
+          DebugFileFixture({objectName: 'app.wasm.map', symbolType: 'wasmsourcemap'}),
+        ],
+        debugFilesRole: 'admin',
+      });
+
+      const download = await screen.findByRole('button', {name: 'Download Source Map'});
+      expect(download).toHaveAttribute('aria-disabled', 'true');
+      expect(download).not.toHaveAttribute('href');
+    });
+
+    it('shows nothing when the project has no WebAssembly source maps', async () => {
+      const {wasmRequest} = renderPage({wasmFiles: []});
+
+      expect(await screen.findByText('No source maps uploaded')).toBeInTheDocument();
+      await waitFor(() => expect(wasmRequest).toHaveBeenCalled());
+      expect(
+        screen.queryByRole('heading', {name: 'WebAssembly Source Maps'})
+      ).not.toBeInTheDocument();
+    });
+
+    it('ignores other debug files if the server ignores the format filter', async () => {
+      const {wasmRequest} = renderPage({
+        wasmFiles: [DebugFileFixture({objectName: 'libS.so', symbolType: 'elf'})],
+      });
+
+      expect(await screen.findByText('No source maps uploaded')).toBeInTheDocument();
+      await waitFor(() => expect(wasmRequest).toHaveBeenCalled());
+      expect(
+        screen.queryByRole('heading', {name: 'WebAssembly Source Maps'})
+      ).not.toBeInTheDocument();
+      expect(screen.queryByText('libS.so')).not.toBeInTheDocument();
     });
   });
 });
