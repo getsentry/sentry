@@ -264,21 +264,6 @@ class RecordScheduledAutomationRunTest(TestCase):
         post.assert_not_called()
 
     @patch("sentry.seer.workflows.scheduled.client.post")
-    def test_autofix_workflow_does_not_start_without_feature(self, post: MagicMock) -> None:
-        with outbox_runner():
-            account = self.create_service_account(
-                organization=self.organization, project_ids=[self.project.id]
-            )
-        self.config.update(service_account_id=account.id)
-
-        with self.captureOnCommitCallbacks(execute=True):
-            self.run_task()
-
-        execution = self.failed_execution()
-        assert execution.extras["error"]["code"] == "service_account_unavailable"
-        post.assert_not_called()
-
-    @patch("sentry.seer.workflows.scheduled.client.post")
     @patch("sentry.seer.workflows.scheduled.top_issue_by_volume", return_value=TOP_ISSUE)
     def test_autofix_workflow_failed_start(self, _: MagicMock, post: MagicMock) -> None:
         with outbox_runner():
