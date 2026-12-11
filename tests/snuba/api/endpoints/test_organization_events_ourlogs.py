@@ -1464,6 +1464,41 @@ class OrganizationEventsOurLogsEndpointTest(OrganizationEventsEndpointTestBase, 
         assert response.status_code == 200
         assert response.data["data"] == [{"count(message)": 1}]
 
+    def test_eps_and_epm(self) -> None:
+        self.store_eap_items(
+            [
+                self.create_ourlog({"body": "foo"}, timestamp=self.ten_mins_ago),
+                self.create_ourlog({"body": "foo"}, timestamp=self.nine_mins_ago),
+                self.create_ourlog({"body": "bar"}, timestamp=self.nine_mins_ago),
+            ]
+        )
+        request = {
+            "field": ["message", "eps()", "epm()"],
+            "orderby": "message",
+            "project": self.project.id,
+            "dataset": self.dataset,
+            "statsPeriod": "1h",
+        }
+
+        response = self.do_request(request)
+        assert response.status_code == 200, response.content
+        assert response.data["data"] == [
+            {
+                "message": "bar",
+                "eps()": pytest.approx(1 / 3600, rel=1e-3),
+                "epm()": pytest.approx(1 / 60, rel=1e-3),
+            },
+            {
+                "message": "foo",
+                "eps()": pytest.approx(2 / 3600, rel=1e-3),
+                "epm()": pytest.approx(2 / 60, rel=1e-3),
+            },
+        ]
+        assert response.data["meta"]["fields"]["eps()"] == "rate"
+        assert response.data["meta"]["fields"]["epm()"] == "rate"
+        assert response.data["meta"]["units"]["eps()"] == "1/second"
+        assert response.data["meta"]["units"]["epm()"] == "1/minute"
+
     def test_count_if_message(self) -> None:
         self.store_eap_items(
             [
