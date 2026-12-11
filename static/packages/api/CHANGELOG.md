@@ -1,3 +1,7 @@
+## 3.29.1
+
+- No documented changes.
+
 ## 3.29.0
 
 ### New Features ✨
