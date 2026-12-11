@@ -3970,7 +3970,9 @@ describe('Investigation detail', () => {
     await userEvent.click(await screen.findByRole('menuitemradio', {name: 'Delete'}));
     expect(deleteRequest).not.toHaveBeenCalled();
     renderGlobalModal();
-    await userEvent.click(await screen.findByTestId('confirm-button'));
+    await userEvent.click(
+      within(await screen.findByRole('dialog')).getByRole('button', {name: 'Delete'})
+    );
 
     await waitFor(() =>
       expect(deleteRequest).toHaveBeenCalledWith(
