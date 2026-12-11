@@ -85,6 +85,7 @@ from sentry.api.endpoints.release_thresholds.release_threshold_status_index impo
     ReleaseThresholdStatusIndexEndpoint,
 )
 from sentry.api.endpoints.secret_scanning.github import SecretScanningGitHubEndpoint
+from sentry.api.endpoints.secret_scanning.partner import SecretScanningPartnerEndpoint
 from sentry.api.endpoints.source_map_debug import SourceMapDebugEndpoint
 from sentry.auth_v2.urls import AUTH_V2_URLS
 from sentry.conduit.endpoints.organization_conduit_demo import OrganizationConduitDemoEndpoint
@@ -931,6 +932,9 @@ from .endpoints.project_custom_inbound_filters import (
 from .endpoints.project_filter_details import ProjectFilterDetailsEndpoint
 from .endpoints.project_filters import ProjectFiltersEndpoint
 from .endpoints.project_member_index import ProjectMemberIndexEndpoint
+from .endpoints.project_native_tools_metadata import (
+    ProjectNativeToolsMetadataEndpoint,
+)
 from .endpoints.project_performance_general_settings import (
     ProjectPerformanceGeneralSettingsEndpoint,
 )
@@ -3145,6 +3149,11 @@ PROJECT_URLS: list[URLPattern | URLResolver] = [
         name="sentry-api-0-event-attachments",
     ),
     re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/(?P<project_id_or_slug>[^/]+)/native-tools/(?P<event_id>[^/]+)/metadata/$",
+        ProjectNativeToolsMetadataEndpoint.as_view(),
+        name="sentry-api-0-project-native-tools-metadata",
+    ),
+    re_path(
         r"^(?P<organization_id_or_slug>[^/]+)/(?P<project_id_or_slug>[^/]+)/events/(?P<event_id>[^/]+)/reprocessable/$",
         EventReprocessableEndpoint.as_view(),
         name="sentry-api-0-event-reprocessable",
@@ -4147,6 +4156,11 @@ urlpatterns = [
         r"^secret-scanning/github/$",
         SecretScanningGitHubEndpoint.as_view(),
         name="sentry-api-0-secret-scanning-github",
+    ),
+    re_path(
+        r"^secret-scanning/(?P<partner>[\w-]+)/$",
+        SecretScanningPartnerEndpoint.as_view(),
+        name="sentry-api-0-secret-scanning-partner",
     ),
     # Catch all
     re_path(

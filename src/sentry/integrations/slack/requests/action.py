@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-import orjson
+import meteorjson as orjson
 from django.utils.functional import cached_property
 from rest_framework import status
 

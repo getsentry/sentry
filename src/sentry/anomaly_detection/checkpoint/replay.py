@@ -2,6 +2,8 @@
 
 from collections.abc import Collection, Mapping, Sequence
 
+from sentry_sdk import traces
+
 from sentry.anomaly_detection.checkpoint.retention import (
     bound_context,
     evict_stale_series,
@@ -53,6 +55,7 @@ def advance_org(
     return [*scope_closes, *decisions, *stale_closes], snapshot(evaluator, end)
 
 
+@traces.trace
 def snapshot(evaluator: OrgEvaluator, end: Minute) -> Checkpoint:
     """Bound the evaluator's state and capture what a later run needs to resume.
 

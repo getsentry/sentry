@@ -1,6 +1,3 @@
-import max from 'lodash/max';
-import min from 'lodash/min';
-
 import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import type {AreaChartProps} from 'sentry/components/charts/areaChart';
@@ -39,15 +36,19 @@ const multiAxisZoomIndex = [0, 1];
 // adapted from https://stackoverflow.com/questions/11397239/rounding-up-for-a-graph-maximum
 function computeAxisMax(data: Series[]) {
   // assumes min is 0
-  const valuesDict = data.map(value => value.data.map(point => point.value));
-  const maxValue = max(valuesDict.map(max)) as number;
+  const maxValue = data
+    .flatMap(series => series.data.map(point => point.value))
+    .reduce<number | undefined>(
+      (currentMax, value) => (value > (currentMax ?? -Infinity) ? value : currentMax),
+      undefined
+    )!;
 
   if (maxValue <= 1) {
     return 1;
   }
 
   const power = Math.log10(maxValue);
-  const magnitude = min([max([10 ** (power - Math.floor(power)), 0]), 10]);
+  const magnitude = Math.min(Math.max(10 ** (power - Math.floor(power)), 0), 10);
 
   let scale: number;
   if (magnitude <= 2.5) {

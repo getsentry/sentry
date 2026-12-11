@@ -8,7 +8,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING, Annotated, Any, NotRequired, TypedDict, TypeGuard, cast
 
 import jsonschema
-import orjson
+import meteorjson as orjson
 from django.core.files.uploadedfile import UploadedFile
 from django.db import IntegrityError, router
 from django.db.models import Case, Exists, F, IntegerField, Q, QuerySet, TextField, Value, When

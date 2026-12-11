@@ -2,7 +2,7 @@ import datetime
 from datetime import timezone
 from functools import cached_property
 
-import orjson
+import meteorjson as orjson
 import pytest
 import responses
 from requests import PreparedRequest

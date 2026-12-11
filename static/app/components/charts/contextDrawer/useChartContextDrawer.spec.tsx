@@ -83,6 +83,7 @@ function DroppedDataTrigger({
   interval = '1h',
   projects,
   showAnnotationTabs,
+  showDroppedDataTab,
 }: {
   dataset: DiscoverDatasets;
   annotationKinds?: AnnotationKind[];
@@ -90,10 +91,11 @@ function DroppedDataTrigger({
   interval?: string;
   projects?: number[];
   showAnnotationTabs?: boolean;
+  showDroppedDataTab?: boolean;
 }) {
   const openContextDrawer = useChartContextDrawer(
     {dataset, interval, projects},
-    {source: 'explore', annotationKinds, enabled, showAnnotationTabs}
+    {source: 'explore', annotationKinds, enabled, showAnnotationTabs, showDroppedDataTab}
   );
   return (
     <Fragment>
@@ -1014,6 +1016,28 @@ describe('useChartContextDrawer', () => {
       expect(screen.queryByRole('tab', {name: /Dropped Spans/})).not.toBeInTheDocument();
       expect(await screen.findByText('No annotations')).toBeInTheDocument();
       expect(screen.queryByTestId('loading-indicator')).not.toBeInTheDocument();
+    });
+
+    it('leaves out the dropped data tab when the chart does not show dropped data', async () => {
+      render(
+        <DroppedDataTrigger
+          dataset={DiscoverDatasets.SPANS}
+          showAnnotationTabs
+          showDroppedDataTab={false}
+        />,
+        {
+          organization,
+          initialRouterConfig: {
+            location: {pathname: '/explore/traces/', query: {droppedData: 'spans'}},
+          },
+        }
+      );
+
+      expect(await screen.findByRole('tab', {name: /Annotations/})).toHaveAttribute(
+        'aria-selected',
+        'true'
+      );
+      expect(screen.queryByRole('tab', {name: /Dropped Spans/})).not.toBeInTheDocument();
     });
 
     it('shows only dropped data without annotation tabs', async () => {

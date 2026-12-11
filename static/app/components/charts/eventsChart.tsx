@@ -1,4 +1,4 @@
-import {isValidElement, memo, useRef, useState} from 'react';
+import {isValidElement, memo, useMemo, useRef, useState} from 'react';
 import {IconWarning} from '@sentry/icons/warning';
 import type {
   EChartsOption,
@@ -35,12 +35,18 @@ import {
   isEquation,
 } from 'sentry/utils/discover/fields';
 import type {DiscoverDatasets} from 'sentry/utils/discover/types';
+import {parsePeriodToHours} from 'sentry/utils/duration/parsePeriodToHours';
 import {decodeList} from 'sentry/utils/queryString';
 import {ellipsize} from 'sentry/utils/string/ellipsize';
 import {useReleasePageDateZoom} from 'sentry/views/explore/releases/detail/utils';
 
+import type {AnnotationCount, AnnotationItem} from './annotations/types';
+import {barsPerBucketForCount} from './bands/annotationBucketSize';
+import {BAND_Y_AXIS, type BandBucket} from './bands/bandShapes';
 import {useBandTooltips} from './bands/bandTooltip';
 import {mergeChartBands} from './bands/mergeChartBands';
+import {useAnnotationBand} from './bands/useAnnotationBand';
+import {useAnnotationMarkers} from './markers/useAnnotationMarkers';
 import type {AreaChartProps} from './areaChart';
 import {AreaChart} from './areaChart';
 import type {BarChartProps} from './barChart';
@@ -74,6 +80,7 @@ type ChartProps = {
     'end' | 'period' | 'showTimeInTooltip' | 'start' | 'utc'
   >;
   additionalSeries?: LineSeriesOption[];
+  annotationCounts?: AnnotationCount[];
   chartComponent?: ChartComponent;
   chartOptions?: Omit<EChartsOption, 'xAxis' | 'yAxis'> & {
     xAxis?: XAXisComponentOption;
@@ -92,6 +99,8 @@ type ChartProps = {
   interval?: string;
   legendOptions?: LegendComponentOption;
   minutesThresholdToDisplaySeconds?: number;
+  onAnnotationClick?: (range: BandBucket) => void;
+  pinnedAnnotations?: AnnotationItem[];
   previousSeriesTransformer?: (series?: Series | null) => Series | null | undefined;
   previousTimeseriesData?: Series[] | null;
   referrer?: string;
@@ -135,6 +144,10 @@ function Chart({
   forceChartType,
   disableableSeries = [],
   droppedData,
+  annotationCounts,
+  pinnedAnnotations,
+  onAnnotationClick,
+  interval,
   usePageZoom,
   ...props
 }: ChartProps) {
@@ -145,8 +158,32 @@ function Chart({
   const theme = useResolvedTheme();
   const [seriesSelection, setSeriesSelection] = useState<Record<string, boolean>>({});
   const chartRef = useRef<ReactEchartsRef>(null);
+
+  const hasAnnotations =
+    (annotationCounts?.length ?? 0) > 0 || (pinnedAnnotations?.length ?? 0) > 0;
+  const bandBuckets = useMemo(
+    () => (hasAnnotations ? getBandBuckets(timeseriesData, interval) : []),
+    [hasAnnotations, timeseriesData, interval]
+  );
+  const annotationBand = useAnnotationBand({
+    buckets: bandBuckets,
+    barsPerBucket: barsPerBucketForCount(bandBuckets.length),
+    counts: annotationCounts,
+    onClick: onAnnotationClick,
+  });
+  const annotationMarkers = useAnnotationMarkers({
+    buckets: bandBuckets,
+    chartRef,
+    items: pinnedAnnotations,
+    onClick: onAnnotationClick,
+    utc: zoomRenderProps.utc,
+  });
+
   const droppedDataBand = useDroppedDataBand({droppedData});
-  const bands = useBandTooltips([droppedDataBand], {chartRef, utc: zoomRenderProps.utc});
+  const bands = useBandTooltips([droppedDataBand, annotationBand], {
+    chartRef,
+    utc: zoomRenderProps.utc,
+  });
 
   function handleLegendSelectChanged(legendChange: any) {
     const {selected} = legendChange;
@@ -253,12 +290,20 @@ function Chart({
     },
   };
 
+  const mainYAxis = chartOptionsProp?.yAxis ?? defaultYAxis;
   const band = mergeChartBands(
     {
       grid: {left: '24px', right: '24px', top: '32px', bottom: 12},
       xAxis: timeframeXAxis,
-      yAxes: [chartOptionsProp?.yAxis ?? defaultYAxis],
-      series: additionalSeries,
+      yAxes: annotationMarkers ? [mainYAxis, BAND_Y_AXIS] : [mainYAxis],
+      series: annotationMarkers
+        ? [...(additionalSeries ?? []), {...annotationMarkers.series, yAxisIndex: 1}]
+        : additionalSeries,
+      onClick: event => {
+        if (annotationMarkers && event.seriesId === annotationMarkers.series.id) {
+          annotationMarkers.onClick(event.dataIndex);
+        }
+      },
     },
     bands
   );
@@ -319,7 +364,10 @@ const MemoizedChart = memo(Chart, (prevProps, nextProps) => {
     isEqual(prevProps.releaseSeries, nextProps.releaseSeries) &&
     isEqual(prevProps.previousTimeseriesData, nextProps.previousTimeseriesData) &&
     isEqual(prevProps.additionalSeries, nextProps.additionalSeries) &&
-    isEqual(prevProps.droppedData, nextProps.droppedData)
+    isEqual(prevProps.droppedData, nextProps.droppedData) &&
+    isEqual(prevProps.annotationCounts, nextProps.annotationCounts) &&
+    isEqual(prevProps.pinnedAnnotations, nextProps.pinnedAnnotations) &&
+    prevProps.onAnnotationClick === nextProps.onAnnotationClick
   ) {
     return true;
   }
@@ -441,6 +489,9 @@ export type EventsChartProps = {
   | 'minutesThresholdToDisplaySeconds'
   | 'disableableSeries'
   | 'droppedData'
+  | 'annotationCounts'
+  | 'pinnedAnnotations'
+  | 'onAnnotationClick'
   | 'legendOptions'
   | 'chartOptions'
   | 'chartComponent'
@@ -484,6 +535,9 @@ export function EventsChart(props: EventsChartProps) {
     releaseQueryExtra,
     disableableSeries,
     droppedData,
+    annotationCounts,
+    pinnedAnnotations,
+    onAnnotationClick,
     chartComponent,
     usePageZoom,
     height,
@@ -615,6 +669,10 @@ export function EventsChart(props: EventsChartProps) {
               chartOptions={chartOptions}
               disableableSeries={disableableSeries}
               droppedData={droppedData}
+              annotationCounts={annotationCounts}
+              pinnedAnnotations={pinnedAnnotations}
+              onAnnotationClick={onAnnotationClick}
+              interval={intervalVal}
               chartComponent={chartComponent}
               height={height}
               timeframe={timeframe}
@@ -628,4 +686,17 @@ export function EventsChart(props: EventsChartProps) {
       }}
     </EventsRequest>
   );
+}
+
+function getBandBuckets(timeseriesData: Series[], interval?: string): BandBucket[] {
+  const intervalMs = interval ? parsePeriodToHours(interval) * 60 * 60 * 1000 : 0;
+  const [series] = timeseriesData;
+  if (!series || intervalMs <= 0) {
+    return [];
+  }
+
+  return series.data
+    .map(({name}) => Number(name))
+    .toSorted((a, b) => a - b)
+    .map(start => ({start, end: start + intervalMs}));
 }

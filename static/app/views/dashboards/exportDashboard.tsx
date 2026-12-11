@@ -1,5 +1,3 @@
-import cloneDeep from 'lodash/cloneDeep';
-
 import {toast} from '@sentry/scraps/toast';
 
 import {downloadObjectAsJson} from 'sentry/utils/downloadObjectAsJson';
@@ -92,7 +90,7 @@ function normalizeNestedObject(object: any, structure: any) {
   const nestedObjectArray: any[] = [];
 
   for (const index in object) {
-    const nestedObject = cloneDeep(structure);
+    const nestedObject = structuredClone(structure);
 
     for (const property in structure) {
       if (property in object[index]) {

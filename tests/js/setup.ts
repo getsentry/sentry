@@ -7,8 +7,8 @@ import {TextDecoder, TextEncoder} from 'node:util';
 
 import React, {type ReactElement} from 'react';
 import {act, configure as configureRtl} from '@testing-library/react'; // eslint-disable-line no-restricted-imports
-import {MotionGlobalConfig} from 'framer-motion';
 import {enableFetchMocks} from 'jest-fetch-mock';
+import {MotionGlobalConfig} from 'motion/react';
 import {ConfigFixture} from 'sentry-fixture/config';
 
 import {MockResizeObserver, resetResizeObservers} from 'sentry-test/resizeObserver';
@@ -343,11 +343,7 @@ window.ResizeObserver = MockResizeObserver;
 Object.defineProperty(global.self, 'crypto', {value: {subtle: webcrypto.subtle}});
 
 if (typeof globalThis.structuredClone !== 'function') {
-  const nodeUtil = require('node:util') as {
-    structuredClone?: typeof globalThis.structuredClone;
-  };
-  globalThis.structuredClone =
-    nodeUtil.structuredClone ?? ((value: unknown) => JSON.parse(JSON.stringify(value)));
+  globalThis.structuredClone = (value: unknown) => JSON.parse(JSON.stringify(value));
 }
 
 if (globalThis.setImmediate === undefined) {
