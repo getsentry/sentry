@@ -5,10 +5,11 @@ import re
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
+from datetime import datetime
 from typing import Any, TypedDict
 
 import boto3
-import orjson
+import meteorjson as orjson
 from botocore.auth import SigV4Auth
 from botocore.awsrequest import AWSRequest
 from botocore.client import Config
@@ -24,6 +25,7 @@ from sentry import options
 from sentry.http import safe_urlopen
 from sentry.seer.utils import encrypt_access_token_for_seer
 from sentry.shared_integrations.exceptions import IntegrationConfigurationError, IntegrationError
+from sentry.utils import metrics
 
 logger = logging.getLogger(__name__)
 
@@ -226,13 +228,34 @@ def _new_sts_client(region: str, **credentials: str) -> Any:
     )
 
 
+# STS credentials are reusable until they expire, so each process keeps them per
+# (region, principal) instead of exchanging a Google ID token on every operation.
+AWS_WORKLOAD_CREDENTIALS_REFRESH_MARGIN_SECONDS = 120
+_WORKLOAD_REJECTED_CODES = frozenset({"ExpiredToken", "InvalidClientTokenId"})
+_workload_credentials_cache: dict[tuple[str, str], tuple[float, dict[str, str]]] = {}
+
+
 def _workload_credentials(region: str, principal_arn: str) -> dict[str, str]:
+    key = (region, principal_arn)
+    cached = _workload_credentials_cache.get(key)
+    if cached:
+        cached_expires_at, cached_credentials = cached
+        if cached_expires_at - time.time() > AWS_WORKLOAD_CREDENTIALS_REFRESH_MARGIN_SECONDS:
+            metrics.incr("aws.workload_credentials", tags={"outcome": "hit"})
+            return cached_credentials
+    metrics.incr("aws.workload_credentials", tags={"outcome": "miss"})
+    expires_at, credentials = _fetch_workload_credentials(region, principal_arn)
+    _workload_credentials_cache[key] = (expires_at, credentials)
+    return credentials
+
+
+def _fetch_workload_credentials(region: str, principal_arn: str) -> tuple[float, dict[str, str]]:
     """Exchange this cell's Google ID token for its AWS workload role.
 
     Cells run on GKE, so the workload's identity is its Google service account. Unlike a
     Kubernetes service account token, a Google ID token is not a file the pod can mount,
     so the AWS SDK credential chain cannot find it; fetch it from the metadata server.
-    The returned keyword arguments are for `_new_sts_client`.
+    Returns the expiry (epoch seconds) and keyword arguments for `_new_sts_client`.
     """
     try:
         token = google_id_token.fetch_id_token(GoogleAuthRequest(), AWS_WORKLOAD_TOKEN_AUDIENCE)
@@ -249,7 +272,8 @@ def _workload_credentials(region: str, principal_arn: str) -> dict[str, str]:
     except (GoogleAuthError, BotoCoreError, ClientError):
         logger.exception("aws.workload_identity_unavailable")
         raise IntegrationConfigurationError(AWS_NOT_CONFIGURED_MESSAGE) from None
-    return {
+    expiration: datetime = credentials["Expiration"]
+    return expiration.timestamp(), {
         "aws_access_key_id": credentials["AccessKeyId"],
         "aws_secret_access_key": credentials["SecretAccessKey"],
         "aws_session_token": credentials["SessionToken"],
@@ -262,6 +286,13 @@ def _sts_client(region: str, principal_arn: str) -> Iterator[Any]:
     client = _new_sts_client(region, **_workload_credentials(region, principal_arn))
     try:
         yield client
+    except ClientError as error:
+        # Cached credentials AWS no longer accepts would otherwise fail every operation
+        # until they expire.
+        if error.response.get("Error", {}).get("Code") in _WORKLOAD_REJECTED_CODES:
+            metrics.incr("aws.workload_credentials", tags={"outcome": "evicted"})
+            _workload_credentials_cache.pop((region, principal_arn), None)
+        raise
     finally:
         client.close()
 
