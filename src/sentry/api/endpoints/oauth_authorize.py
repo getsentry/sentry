@@ -28,6 +28,11 @@ from sentry.api.helpers.oauth_authorize.transactions import (
     save_authorization_transaction,
 )
 from sentry.api.helpers.oauth_consent import get_organization_options, has_existing_consent
+from sentry.api.helpers.oauth_service_account import (
+    InvalidServiceAccountSelection,
+    audit_service_account_authorization,
+    resolve_service_account_selection,
+)
 from sentry.api.permissions import DisallowImpersonatedTokenCreation, SentryIsAuthenticated
 from sentry.api.serializers import Serializer, serialize
 from sentry.api.serializers.models.oauth_consent import (
@@ -199,8 +204,38 @@ class OAuthAuthorizeEndpoint(Endpoint):
                 client_id=authorization.application.client_id,
             )
 
-        return self.redirect_response(
-            approve_authorization(
-                authorization, request.user.id, decision["selected_organization_id"]
+        try:
+            if (
+                decision["selected_service_account_id"] is not None
+                and authorization.response_type != "code"
+            ):
+                # The implicit flow puts the token in the redirect URL, and it can't be refreshed.
+                raise InvalidServiceAccountSelection(
+                    "Service accounts can only be authorized with an authorization code."
+                )
+            service_account_id = resolve_service_account_selection(
+                request,
+                authorization.application,
+                decision["selected_organization_id"],
+                decision["selected_service_account_id"],
+                authorization.scopes,
             )
+        except InvalidServiceAccountSelection as exc:
+            raise authorization_error(
+                response_type=authorization.response_type,
+                redirect_uri=authorization.redirect_uri,
+                name="access_denied",
+                state=authorization.state,
+                client_id=authorization.application.client_id,
+            ) from exc
+
+        redirect_url = approve_authorization(
+            authorization,
+            request.user.id,
+            decision["selected_organization_id"],
+            service_account_id,
         )
+        audit_service_account_authorization(
+            request, authorization.application, service_account_id, authorization.scopes
+        )
+        return self.redirect_response(redirect_url)
