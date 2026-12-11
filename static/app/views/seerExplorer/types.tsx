@@ -203,6 +203,11 @@ export interface Block {
   author_user_id?: number;
   file_patches?: ExplorerFilePatch[] | null;
   /**
+   * Prototype: images attached to a harness v2 user message. Each is a `blob:` object URL for a
+   * message still being sent, or the Sentry API path of an uploaded image.
+   */
+  images?: string[];
+  /**
    * Calls the in-flight Code Mode execute has made so far, written as they happen so a long run
    * shows progress instead of nothing. Superseded by the tool result's `structuredContent.calls`
    * once the execute finishes.

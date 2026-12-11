@@ -1,4 +1,5 @@
-import {Fragment} from 'react';
+import {Fragment, useEffect, useState} from 'react';
+import styled from '@emotion/styled';
 
 import {UserAvatar} from '@sentry/scraps/avatar';
 import {MessageRow, UserMessage} from '@sentry/scraps/chat';
@@ -11,6 +12,7 @@ import {userDisplayName} from 'sentry/utils/formatters';
 import {useUserFromId} from 'sentry/utils/useUserFromId';
 import {FeedbackList, parseFeedback} from 'sentry/views/seer/autofix/feedbackList';
 import {getBlockChatPrompt} from 'sentry/views/seerExplorer/chatPrompt';
+import {fetchSentryApi} from 'sentry/views/seerExplorer/hooks/useSeerHarnessV2Chat';
 
 import {ChatPromptMessage} from './chatPrompt';
 import type {UserBlockProps} from './shared';
@@ -25,7 +27,16 @@ export function UserBlock({block}: UserBlockProps) {
       {chatPrompt ? <ChatPromptMessage text={chatPrompt.text} /> : null}
       <MessageRow from="user">
         <Stack align="end" gap="xs">
-          <UserMessage>{block.message.content ?? ''}</UserMessage>
+          {block.images?.length ? (
+            <Flex gap="xs" wrap="wrap" justify="end">
+              {block.images.map(src => (
+                <MessageImage key={src} src={src} />
+              ))}
+            </Flex>
+          ) : null}
+          {block.message.content ? (
+            <UserMessage>{block.message.content}</UserMessage>
+          ) : null}
           {block.author_user_id === undefined ? null : (
             <AuthorBadge userId={block.author_user_id} queued={block.queued} />
           )}
@@ -34,6 +45,45 @@ export function UserBlock({block}: UserBlockProps) {
     </Fragment>
   );
 }
+
+/** Uploaded images are served as attachments with credentials, so `<img src>` can't load them. */
+function MessageImage({src}: {src: string}) {
+  const isObjectUrl = src.startsWith('blob:');
+  const [objectUrl, setObjectUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (isObjectUrl) {
+      return;
+    }
+    let url: string | null = null;
+    let cancelled = false;
+    fetchSentryApi(src)
+      .then(response => response.blob())
+      .then(blob => {
+        if (!cancelled) {
+          url = URL.createObjectURL(blob);
+          setObjectUrl(url);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+      if (url) {
+        URL.revokeObjectURL(url);
+      }
+    };
+  }, [src, isObjectUrl]);
+
+  const shown = isObjectUrl ? src : objectUrl;
+  return shown ? <Thumbnail src={shown} alt={t('Attached image')} /> : null;
+}
+
+const Thumbnail = styled('img')`
+  max-width: 240px;
+  max-height: 240px;
+  border-radius: ${p => p.theme.radius.md};
+  border: 1px solid ${p => p.theme.tokens.border.primary};
+`;
 
 function AuthorBadge({userId, queued}: {userId: number; queued?: boolean}) {
   const {data: user} = useUserFromId({id: userId});
