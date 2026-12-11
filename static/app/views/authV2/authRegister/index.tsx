@@ -9,13 +9,13 @@ import {Heading, Text} from '@sentry/scraps/text';
 
 import {OverrideOrDefault} from 'sentry/components/overrideOrDefault';
 import {t, tct} from 'sentry/locale';
+import {getOverride} from 'sentry/overrideRegistry';
 import {ConfigStore} from 'sentry/stores/configStore';
 import type {SignupResult} from 'sentry/types/auth';
 import {testableWindowLocation} from 'sentry/utils/testableWindowLocation';
 import {AuthCritter} from 'sentry/views/authV2/authCritter';
 import {useAuthConfig} from 'sentry/views/authV2/authLogin/hooks/useAuthConfig';
 import {useAuthPageLoading} from 'sentry/views/authV2/useAuthPageLoading';
-import {useHasSignupForm} from 'sentry/views/authV2/useHasSignupForm';
 
 import {RegistrationForm} from './registrationForm';
 
@@ -40,7 +40,7 @@ export default function AuthRegister() {
   useAuthPageLoading(isAuthConfigPending);
 
   const loginConfig = authConfig && !('nextUri' in authConfig) ? authConfig : undefined;
-  const hasSignupForm = useHasSignupForm(loginConfig);
+  const hasSignupForm = getOverride('auth:has-signup-form')?.(loginConfig) ?? false;
   const nextUri = authConfig && 'nextUri' in authConfig ? authConfig.nextUri : null;
   useEffect(() => {
     if (nextUri) {

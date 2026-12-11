@@ -10,15 +10,15 @@ import {SignupForm, type SignupCaptcha} from './signupForm';
 export type SaasAuthConfig = AuthConfig & {signupCaptcha?: SignupCaptcha | null};
 
 type AuthSignupFormProps = Omit<ComponentProps<typeof SignupForm>, 'signupCaptcha'> & {
-  authConfig: AuthConfig;
+  authConfig: SaasAuthConfig;
 };
 
-function getSignupCaptcha(authConfig: AuthConfig | undefined) {
-  const captcha = (authConfig as SaasAuthConfig | undefined)?.signupCaptcha;
+function getSignupCaptcha(authConfig: SaasAuthConfig | undefined) {
+  const captcha = authConfig?.signupCaptcha;
   return captcha?.v2SiteKey && captcha.v3SiteKey ? captcha : null;
 }
 
-export function useHasSignupForm(authConfig: AuthConfig | undefined) {
+export function hasSignupForm(authConfig: SaasAuthConfig | undefined) {
   return getSignupCaptcha(authConfig) !== null;
 }
 

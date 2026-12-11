@@ -223,6 +223,7 @@ type ComponentOverrides = {
  * These are very similar to the component wrapping overrides
  */
 type CustomizationOverrides = {
+  'auth:has-signup-form': (authConfig: AuthConfig | undefined) => boolean;
   'integrations:feature-gates': IntegrationsFeatureGatesOverride;
   'member-invite-button:customization': InviteButtonCustomizationOverride;
   'member-invite-modal:customization': InviteModalCustomizationOverride;
@@ -304,7 +305,6 @@ type ReactHookOverrides = {
   'react-hook:use-default-max-pickable-days': typeof useDefaultMaxPickableDays;
   'react-hook:use-experiment': (options: UseExperimentOptions) => UseExperimentResult;
   'react-hook:use-get-max-retention-days': () => number | undefined;
-  'react-hook:use-has-signup-form': (authConfig: AuthConfig | undefined) => boolean;
   'react-hook:use-max-pickable-days': typeof useMaxPickableDays;
   'react-hook:use-metric-detector-limit': () => {
     detectorCount: number;

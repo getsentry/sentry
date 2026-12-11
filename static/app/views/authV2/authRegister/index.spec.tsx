@@ -41,12 +41,12 @@ describe('AuthRegister', () => {
   });
 
   afterEach(() => {
-    registerOverride('react-hook:use-has-signup-form', () => false);
+    registerOverride('auth:has-signup-form', () => false);
   });
 
   it('renders the signup form override instead of the registration form', async () => {
-    const useHasSignupForm = jest.fn(() => true);
-    registerOverride('react-hook:use-has-signup-form', useHasSignupForm);
+    const hasSignupForm = jest.fn(() => true);
+    registerOverride('auth:has-signup-form', hasSignupForm);
     registerOverride(
       'component:signup-form',
       () =>
@@ -59,7 +59,7 @@ describe('AuthRegister', () => {
     renderRegister();
 
     expect(await screen.findByText('SaaS signup')).toBeInTheDocument();
-    expect(useHasSignupForm).toHaveBeenCalledWith(
+    expect(hasSignupForm).toHaveBeenCalledWith(
       expect.objectContaining({serverHostname: 'sentry.example.com'})
     );
     expect(screen.queryByText('Registration is unavailable.')).not.toBeInTheDocument();

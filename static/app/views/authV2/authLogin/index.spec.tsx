@@ -39,7 +39,7 @@ describe('AuthLogin', () => {
 
   afterEach(() => {
     focusManager.setFocused(undefined);
-    registerOverride('react-hook:use-has-signup-form', () => false);
+    registerOverride('auth:has-signup-form', () => false);
   });
 
   afterAll(() => {
@@ -699,7 +699,7 @@ describe('AuthLogin', () => {
   });
 
   it('links to registration when a signup form is available', async () => {
-    registerOverride('react-hook:use-has-signup-form', () => true);
+    registerOverride('auth:has-signup-form', () => true);
     MockApiClient.addMockResponse({
       url: '/auth/config/',
       body: {
