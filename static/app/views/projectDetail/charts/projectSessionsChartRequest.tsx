@@ -1,8 +1,8 @@
-import {Component} from 'react';
+import {useEffect, useMemo, useState} from 'react';
 import type {Theme} from '@emotion/react';
-import {withTheme} from '@emotion/react';
+import {useTheme} from '@emotion/react';
+import {skipToken, useQuery} from '@tanstack/react-query';
 import type {LineSeriesOption} from 'echarts';
-import isEqual from 'lodash/isEqual';
 
 import {toast} from '@sentry/scraps/toast';
 
@@ -14,8 +14,8 @@ import type {PageFilters} from 'sentry/types/core';
 import type {Series} from 'sentry/types/echarts';
 import type {Organization, SessionApiResponse} from 'sentry/types/organization';
 import {SessionFieldWithOperation, SessionStatus} from 'sentry/types/organization';
+import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getPeriod} from 'sentry/utils/duration/getPeriod';
-import {omit} from 'sentry/utils/object/omit';
 import {
   filterSessionsInTimeWindow,
   getCount,
@@ -25,14 +25,6 @@ import {
 } from 'sentry/utils/sessions';
 import {getCrashFreePercent} from 'sentry/views/explore/releases/utils';
 import {DisplayModes} from 'sentry/views/projectDetail/displayModes';
-
-function omitIgnoredProps(props: ProjectSessionsChartRequestProps) {
-  const {selection, ...rest} = omit(props, ['api', 'organization', 'children']);
-  return {
-    ...rest,
-    selection: {...selection, datetime: omit(selection.datetime, ['utc'])},
-  };
-}
 
 type ProjectSessionsChartRequestRenderProps = {
   errored: boolean;
@@ -57,295 +49,269 @@ export type ProjectSessionsChartRequestProps = {
   onTotalValuesChange: (value: number | null) => void;
   organization: Organization;
   selection: PageFilters;
-  theme: Theme;
   disablePrevious?: boolean;
   query?: string;
 };
 
-type State = {
-  errored: boolean;
-  previousTimeseriesData: Series | null;
-  reloading: boolean;
-  timeseriesData: Series[] | null;
-  totalSessions: number | null;
-};
+function getField(displayMode: ProjectSessionsChartRequestProps['displayMode']) {
+  switch (displayMode) {
+    case DisplayModes.STABILITY_USERS:
+      return SessionFieldWithOperation.CRASH_FREE_RATE_USERS;
+    case DisplayModes.STABILITY:
+      return SessionFieldWithOperation.CRASH_FREE_RATE_SESSIONS;
+    default:
+      return SessionFieldWithOperation.SESSIONS;
+  }
+}
 
-class ProjectSessionsChartRequest extends Component<
-  ProjectSessionsChartRequestProps,
-  State
-> {
-  state: State = {
-    reloading: false,
-    errored: false,
-    timeseriesData: null,
+function transformData(
+  responseData: SessionApiResponse,
+  totalCountResponse: SessionApiResponse | undefined,
+  {
+    displayMode,
+    fetchedWithPrevious,
+    theme,
+  }: {
+    displayMode: ProjectSessionsChartRequestProps['displayMode'];
+    fetchedWithPrevious: boolean;
+    theme: Theme;
+  }
+) {
+  const field = getField(displayMode);
+
+  // Take the floor just in case, but data should always be divisible by 2
+  const dataMiddleIndex = Math.floor(responseData.intervals.length / 2);
+
+  // TODO(project-details): refactor this to avoid duplication as we add more session charts
+  const timeseriesData = [
+    {
+      seriesName: t('This Period'),
+      color: theme.colors.green400,
+      data: responseData.intervals
+        .slice(fetchedWithPrevious ? dataMiddleIndex : 0)
+        .map((interval, i) => {
+          const crashedSessionsPercent =
+            responseData.groups[0]?.series[field]!.slice(
+              fetchedWithPrevious ? dataMiddleIndex : 0
+            )[i]! * 100;
+
+          return {name: interval, value: getCrashFreePercent(crashedSessionsPercent)};
+        }),
+    },
+  ] as Series[]; // TODO(project-detail): Change SeriesDataUnit value to support null
+
+  const previousTimeseriesData = fetchedWithPrevious
+    ? ({
+        seriesName: t('Previous Period'),
+        data: responseData.intervals.slice(0, dataMiddleIndex).map((_interval, i) => {
+          const crashedSessionsPercent =
+            responseData.groups[0]?.series[field]!.slice(0, dataMiddleIndex)[i]! * 100;
+
+          return {
+            name: responseData.intervals[i + dataMiddleIndex],
+            value: getCrashFreePercent(crashedSessionsPercent),
+          };
+        }),
+      } as Series) // TODO(project-detail): Change SeriesDataUnit value to support null
+    : null;
+
+  const totalCount =
+    totalCountResponse?.groups[0]!.totals[
+      displayMode === DisplayModes.STABILITY_USERS
+        ? SessionFieldWithOperation.USERS
+        : SessionFieldWithOperation.SESSIONS
+    ];
+
+  return {timeseriesData, totalCount, previousTimeseriesData};
+}
+
+function transformSessionCountData(responseData: SessionApiResponse, theme: Theme) {
+  const sessionsChart = initSessionsChart(theme);
+  const {intervals, groups} = responseData;
+
+  const totalSessions = getCount(responseData.groups, SessionFieldWithOperation.SESSIONS);
+
+  const chartData = [
+    {
+      ...sessionsChart[SessionStatus.HEALTHY],
+      data: getCountSeries(
+        SessionFieldWithOperation.SESSIONS,
+        groups.find(g => g.by['session.status'] === SessionStatus.HEALTHY),
+        intervals
+      ),
+    },
+    {
+      ...sessionsChart[SessionStatus.ERRORED],
+      data: getCountSeries(
+        SessionFieldWithOperation.SESSIONS,
+        groups.find(g => g.by['session.status'] === SessionStatus.ERRORED),
+        intervals
+      ),
+    },
+    {
+      ...sessionsChart[SessionStatus.ABNORMAL],
+      data: getCountSeries(
+        SessionFieldWithOperation.SESSIONS,
+        groups.find(g => g.by['session.status'] === SessionStatus.ABNORMAL),
+        intervals
+      ),
+    },
+    {
+      ...sessionsChart[SessionStatus.CRASHED],
+      data: getCountSeries(
+        SessionFieldWithOperation.SESSIONS,
+        groups.find(g => g.by['session.status'] === SessionStatus.CRASHED),
+        intervals
+      ),
+    },
+  ];
+
+  return {
+    timeseriesData: chartData,
     previousTimeseriesData: null,
-    totalSessions: null,
+    totalCount: totalSessions,
+  };
+}
+
+export function ProjectSessionsChartRequest({
+  children,
+  displayMode,
+  onTotalValuesChange,
+  organization,
+  selection,
+  disablePrevious,
+  query,
+}: ProjectSessionsChartRequestProps) {
+  const theme = useTheme();
+  const {datetime, projects, environments: environment} = selection;
+  const isCrashFreeRate = [DisplayModes.STABILITY, DisplayModes.STABILITY_USERS].includes(
+    displayMode
+  );
+
+  const shouldFetchWithPrevious =
+    !disablePrevious &&
+    shouldFetchPreviousPeriod({
+      start: datetime.start,
+      end: datetime.end,
+      period: datetime.period,
+    });
+
+  const baseParams = {
+    field: getField(displayMode),
+    groupBy: isCrashFreeRate ? undefined : 'session.status',
+    interval: getSessionsInterval(datetime),
+    project: projects[0],
+    environment,
+    query,
   };
 
-  componentDidMount() {
-    this.fetchData();
-  }
+  const queryParams: Record<string, any> = shouldFetchWithPrevious
+    ? {
+        ...baseParams,
+        statsPeriod: getPeriod(
+          {period: datetime.period, start: undefined, end: undefined},
+          {shouldDoublePeriod: true}
+        ).statsPeriod,
+      }
+    : {...baseParams, ...normalizeDateTimeParams(datetime)};
 
-  componentDidUpdate(prevProps: ProjectSessionsChartRequestProps) {
-    if (!isEqual(omitIgnoredProps(this.props), omitIgnoredProps(prevProps))) {
-      this.fetchData();
+  const sessionsQuery = useQuery(
+    apiOptions.as<SessionApiResponse>()(
+      '/organizations/$organizationIdOrSlug/sessions/',
+      {path: {organizationIdOrSlug: organization.slug}, query: queryParams, staleTime: 0}
+    )
+  );
+
+  // For crash free sessions and users, we need a separate request to get the
+  // total count in the period
+  const totalCountQuery = useQuery(
+    apiOptions.as<SessionApiResponse>()(
+      '/organizations/$organizationIdOrSlug/sessions/',
+      {
+        path: isCrashFreeRate ? {organizationIdOrSlug: organization.slug} : skipToken,
+        query: {
+          ...queryParams,
+          field:
+            displayMode === DisplayModes.STABILITY_USERS
+              ? SessionFieldWithOperation.USERS
+              : SessionFieldWithOperation.SESSIONS,
+          groupBy: undefined,
+          ...(shouldFetchWithPrevious ? {statsPeriod: datetime.period} : {}),
+        },
+        staleTime: 0,
+      }
+    )
+  );
+
+  const isPending =
+    sessionsQuery.isPending || (isCrashFreeRate && totalCountQuery.isPending);
+  const isRequestError = sessionsQuery.isError || totalCountQuery.isError;
+
+  const freshResult = useMemo(() => {
+    if (isPending || isRequestError || !sessionsQuery.data) {
+      return;
     }
-  }
-
-  componentWillUnmount() {
-    this.unmounting = true;
-  }
-
-  private unmounting = false;
-
-  fetchData = async () => {
-    const {
-      api,
-      selection: {datetime},
-      onTotalValuesChange,
-      displayMode,
-      disablePrevious,
-    } = this.props;
-    const shouldFetchWithPrevious =
-      !disablePrevious &&
-      shouldFetchPreviousPeriod({
-        start: datetime.start,
-        end: datetime.end,
-        period: datetime.period,
-      });
-
-    this.setState(state => ({reloading: state.timeseriesData !== null, errored: false}));
 
     try {
-      const queryParams = this.queryParams({shouldFetchWithPrevious});
-      const requests = [api.requestPromise(this.path, {query: queryParams})];
-      // for crash free sessions and users, we need to make a separate request to get the total count in period
-      if (this.isCrashFreeRate) {
-        requests.push(
-          api.requestPromise(this.path, {
-            query: {
-              ...queryParams,
-              field:
-                displayMode === DisplayModes.STABILITY_USERS
-                  ? SessionFieldWithOperation.USERS
-                  : SessionFieldWithOperation.SESSIONS,
-              groupBy: undefined,
-              ...(shouldFetchWithPrevious ? {statsPeriod: datetime.period} : {}),
-            },
-          })
-        );
-      }
-      const [response, totalCountResponse]: SessionApiResponse[] =
-        await Promise.all(requests);
-
       const filteredResponse = filterSessionsInTimeWindow(
-        response!,
+        sessionsQuery.data,
         queryParams.start,
         queryParams.end
       );
 
-      const {timeseriesData, previousTimeseriesData, totalCount} =
-        displayMode === DisplayModes.SESSIONS
-          ? this.transformSessionCountData(filteredResponse)
-          : this.transformData(filteredResponse, totalCountResponse!, {
-              fetchedWithPrevious: shouldFetchWithPrevious,
-            });
-
-      if (this.unmounting) {
-        return;
-      }
-
-      this.setState({
-        reloading: false,
-        timeseriesData,
-        previousTimeseriesData,
-        totalSessions: totalCount!,
-      });
-      onTotalValuesChange(totalCount!);
+      return displayMode === DisplayModes.SESSIONS
+        ? transformSessionCountData(filteredResponse, theme)
+        : transformData(filteredResponse, totalCountQuery.data, {
+            displayMode,
+            fetchedWithPrevious: shouldFetchWithPrevious,
+            theme,
+          });
     } catch {
+      return null;
+    }
+  }, [
+    displayMode,
+    isPending,
+    isRequestError,
+    queryParams.end,
+    queryParams.start,
+    sessionsQuery.data,
+    shouldFetchWithPrevious,
+    theme,
+    totalCountQuery.data,
+  ]);
+
+  const errored = isRequestError || freshResult === null;
+
+  // Keep showing the last result while new data loads, and drop it on error
+  const [lastResult, setLastResult] = useState<typeof freshResult>(undefined);
+  if (freshResult && freshResult !== lastResult) {
+    setLastResult(freshResult);
+  } else if (errored && lastResult) {
+    setLastResult(undefined);
+  }
+
+  const result = freshResult ?? (errored ? undefined : lastResult);
+  const reloading = !freshResult && !errored && !!lastResult;
+
+  useEffect(() => {
+    if (errored) {
       toast.error(t('Error loading chart data'));
-      this.setState({
-        errored: true,
-        reloading: false,
-        timeseriesData: null,
-        previousTimeseriesData: null,
-        totalSessions: null,
-      });
     }
-  };
+  }, [errored]);
 
-  get path() {
-    const {organization} = this.props;
-
-    return `/organizations/${organization.slug}/sessions/`;
-  }
-
-  get field() {
-    const {displayMode} = this.props;
-    switch (displayMode) {
-      case DisplayModes.STABILITY_USERS:
-        return SessionFieldWithOperation.CRASH_FREE_RATE_USERS;
-      case DisplayModes.STABILITY:
-        return SessionFieldWithOperation.CRASH_FREE_RATE_SESSIONS;
-      default:
-        return SessionFieldWithOperation.SESSIONS;
+  useEffect(() => {
+    if (freshResult) {
+      onTotalValuesChange(freshResult.totalCount ?? null);
     }
-  }
+  }, [onTotalValuesChange, freshResult]);
 
-  get isCrashFreeRate() {
-    return [DisplayModes.STABILITY, DisplayModes.STABILITY_USERS].includes(
-      this.props.displayMode
-    );
-  }
-
-  queryParams({shouldFetchWithPrevious = false}): Record<string, any> {
-    const {selection, query} = this.props;
-    const {datetime, projects, environments: environment} = selection;
-
-    const baseParams = {
-      field: this.field,
-      groupBy: this.isCrashFreeRate ? undefined : 'session.status',
-      interval: getSessionsInterval(datetime),
-      project: projects[0],
-      environment,
-      query,
-    };
-
-    if (!shouldFetchWithPrevious) {
-      return {...baseParams, ...normalizeDateTimeParams(datetime)};
-    }
-
-    const {period} = selection.datetime;
-    const doubledPeriod = getPeriod(
-      {period, start: undefined, end: undefined},
-      {shouldDoublePeriod: true}
-    ).statsPeriod;
-
-    return {...baseParams, statsPeriod: doubledPeriod};
-  }
-
-  transformData(
-    responseData: SessionApiResponse,
-    totalCountResponse: SessionApiResponse,
-    {fetchedWithPrevious = false}
-  ) {
-    const {theme} = this.props;
-    const {field} = this;
-
-    // Take the floor just in case, but data should always be divisible by 2
-    const dataMiddleIndex = Math.floor(responseData.intervals.length / 2);
-
-    // TODO(project-details): refactor this to avoid duplication as we add more session charts
-    const timeseriesData = [
-      {
-        seriesName: t('This Period'),
-        color: theme.colors.green400,
-        data: responseData.intervals
-          .slice(fetchedWithPrevious ? dataMiddleIndex : 0)
-          .map((interval, i) => {
-            const crashedSessionsPercent =
-              responseData.groups[0]?.series[field]!.slice(
-                fetchedWithPrevious ? dataMiddleIndex : 0
-              )[i]! * 100;
-
-            return {name: interval, value: getCrashFreePercent(crashedSessionsPercent)};
-          }),
-      },
-    ] as Series[]; // TODO(project-detail): Change SeriesDataUnit value to support null
-
-    const previousTimeseriesData = fetchedWithPrevious
-      ? ({
-          seriesName: t('Previous Period'),
-          data: responseData.intervals.slice(0, dataMiddleIndex).map((_interval, i) => {
-            const crashedSessionsPercent =
-              responseData.groups[0]?.series[field]!.slice(0, dataMiddleIndex)[i]! * 100;
-
-            return {
-              name: responseData.intervals[i + dataMiddleIndex],
-              value: getCrashFreePercent(crashedSessionsPercent),
-            };
-          }),
-        } as Series) // TODO(project-detail): Change SeriesDataUnit value to support null
-      : null;
-
-    const totalCount =
-      totalCountResponse?.groups[0]!.totals[
-        this.props.displayMode === DisplayModes.STABILITY_USERS
-          ? SessionFieldWithOperation.USERS
-          : SessionFieldWithOperation.SESSIONS
-      ];
-
-    return {timeseriesData, totalCount, previousTimeseriesData};
-  }
-
-  transformSessionCountData(responseData: SessionApiResponse) {
-    const {theme} = this.props;
-    const sessionsChart = initSessionsChart(theme);
-    const {intervals, groups} = responseData;
-
-    const totalSessions = getCount(
-      responseData.groups,
-      SessionFieldWithOperation.SESSIONS
-    );
-
-    const chartData = [
-      {
-        ...sessionsChart[SessionStatus.HEALTHY],
-        data: getCountSeries(
-          SessionFieldWithOperation.SESSIONS,
-          groups.find(g => g.by['session.status'] === SessionStatus.HEALTHY),
-          intervals
-        ),
-      },
-      {
-        ...sessionsChart[SessionStatus.ERRORED],
-        data: getCountSeries(
-          SessionFieldWithOperation.SESSIONS,
-          groups.find(g => g.by['session.status'] === SessionStatus.ERRORED),
-          intervals
-        ),
-      },
-      {
-        ...sessionsChart[SessionStatus.ABNORMAL],
-        data: getCountSeries(
-          SessionFieldWithOperation.SESSIONS,
-          groups.find(g => g.by['session.status'] === SessionStatus.ABNORMAL),
-          intervals
-        ),
-      },
-      {
-        ...sessionsChart[SessionStatus.CRASHED],
-        data: getCountSeries(
-          SessionFieldWithOperation.SESSIONS,
-          groups.find(g => g.by['session.status'] === SessionStatus.CRASHED),
-          intervals
-        ),
-      },
-    ];
-
-    return {
-      timeseriesData: chartData,
-      previousTimeseriesData: null,
-      totalCount: totalSessions,
-    };
-  }
-
-  render() {
-    const {children} = this.props;
-    const {timeseriesData, reloading, errored, totalSessions, previousTimeseriesData} =
-      this.state;
-    const loading = timeseriesData === null;
-
-    return children({
-      loading,
-      reloading,
-      errored,
-      totalSessions,
-      previousTimeseriesData,
-      timeseriesData: timeseriesData ?? [],
-    });
-  }
+  return children({
+    loading: !result,
+    reloading,
+    errored,
+    totalSessions: result?.totalCount ?? null,
+    previousTimeseriesData: result?.previousTimeseriesData ?? null,
+    timeseriesData: result?.timeseriesData ?? [],
+  });
 }
-
-// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing wrapped default export.
-export default withTheme(ProjectSessionsChartRequest);
