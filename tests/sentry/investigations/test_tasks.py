@@ -327,8 +327,6 @@ class HandleWorkflowRunEventsTest(TestCase):
                     name: {"value": value, "supporting_evidence": "Because."}
                     for name, value in dimensions.items()
                 },
-                # A copy of the signal verdict, which no longer decides.
-                "final_verdict": signal,
             },
         )
         with (
