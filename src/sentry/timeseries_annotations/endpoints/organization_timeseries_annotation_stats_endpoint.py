@@ -28,6 +28,7 @@ from sentry.models.organization import Organization
 from sentry.models.release import Release
 from sentry.models.releaseprojectenvironment import ReleaseProjectEnvironment
 from sentry.models.releases.release_project import ReleaseProject
+from sentry.timeseries_annotations import outages
 from sentry.timeseries_annotations.endpoints.organization_timeseries_annotation_endpoint import (
     TimeseriesAnnotationPermission,
 )
@@ -118,7 +119,7 @@ class OrganizationTimeseriesAnnotationStatsEndpoint(OrganizationEndpoint):
         pinned_by_bucket: dict[int, list[Mapping[str, Any]]] = {ts: [] for ts in bucket_starts}
 
         if type_filter:
-            annotations = _annotations_in_window(
+            annotations_qs = _annotations_in_window(
                 organization,
                 project_ids,
                 environment_ids,
@@ -127,8 +128,14 @@ class OrganizationTimeseriesAnnotationStatsEndpoint(OrganizationEndpoint):
                 start,
                 end,
             )
-            self._fill_annotations(buckets, annotations, origin, rollup)
-            self._fill_pinned(pinned_by_bucket, annotations, request, rollup)
+            self._fill_annotations(buckets, annotations_qs, origin, rollup)
+            self._fill_pinned(pinned_by_bucket, annotations_qs, request, rollup)
+        if AnnotationType.SENTRY_OUTAGE in type_filter and features.has(
+            outages.EXPOSE_FEATURE, organization, actor=request.user
+        ):
+            self._fill_region_outages(
+                buckets, pinned_by_bucket, organization, request, start, end, rollup
+            )
         if RELEASES_KEY in categories:
             self._fill_releases(
                 buckets, organization, project_ids, environment_ids, start, end, origin, rollup
@@ -196,6 +203,33 @@ class OrganizationTimeseriesAnnotationStatsEndpoint(OrganizationEndpoint):
             if bucket is not None:
                 bucket.append(payload)
 
+    def _fill_region_outages(
+        self,
+        buckets: dict[int, dict[str, int]],
+        pinned_by_bucket: dict[int, list[Mapping[str, Any]]],
+        organization: Organization,
+        request: Request,
+        start: datetime,
+        end: datetime,
+        rollup: int,
+    ) -> None:
+        # Region outages are rare, always pinned, and owned by another org, so they get
+        # the same separate read as the list endpoint and are served under the reader's org.
+        outage_rows = outages.region_outages(start, end)
+        if not outage_rows:
+            return
+        label = _TYPE_LABELS[AnnotationType.SENTRY_OUTAGE]
+        serialized = serialize(outage_rows, request.user, TimeseriesAnnotationSerializer())
+        for annotation, payload in zip(outage_rows, serialized, strict=True):
+            outages.render_for_reader(payload, organization.id)
+            bucket_start = _bucket_start(annotation.start_timestamp, rollup)
+            counts = buckets.get(bucket_start)
+            if counts is not None and label in counts:
+                counts[label] += 1
+            pinned = pinned_by_bucket.get(bucket_start)
+            if pinned is not None:
+                pinned.append(payload)
+
     def _fill_releases(
         self,
         buckets: dict[int, dict[str, int]],
@@ -260,6 +294,8 @@ def _annotations_in_window(
     queryset = (
         TimeseriesAnnotation.objects.within_retention(organization)
         .filter(organization_id=organization.id)
+        # Outages are region-wide, read only through the region path (see get_annotations).
+        .exclude(annotation_type=AnnotationType.SENTRY_OUTAGE)
         .filter(annotation_type__in=type_filter)
         .filter(start_timestamp__gte=start, start_timestamp__lte=end)
         .filter(Q(project_id__in=project_ids) | Q(project_id__isnull=True))

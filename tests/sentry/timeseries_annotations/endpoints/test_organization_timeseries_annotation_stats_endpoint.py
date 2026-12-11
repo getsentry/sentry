@@ -45,7 +45,7 @@ class OrganizationTimeseriesAnnotationStatsEndpointTest(APITestCase):
         day3 = before_now(days=3)
         self._annotation(annotation_type=AnnotationType.INBOUND_FILTER_CHANGE, start_timestamp=day1)
         self._annotation(annotation_type=AnnotationType.FEATURE_FLAG_CHANGE, start_timestamp=day1)
-        self._annotation(annotation_type=AnnotationType.SENTRY_OUTAGE, start_timestamp=day3)
+        self._annotation(annotation_type=AnnotationType.INFRASTRUCTURE_CHANGE, start_timestamp=day3)
         self._release(days_ago=3, version="1.0.0")
 
         response = self.get_success_response(
@@ -62,9 +62,9 @@ class OrganizationTimeseriesAnnotationStatsEndpointTest(APITestCase):
         b3 = by_bucket[_bucket_of(day3)]
         assert b1["inbound_filter_change"] == 1
         assert b1["feature_flag_change"] == 1
-        assert b1["sentry_outage"] == 0
+        assert b1["infrastructure_change"] == 0
         assert b1["releases"] == 0
-        assert b3["sentry_outage"] == 1
+        assert b3["infrastructure_change"] == 1
         assert b3["releases"] == 1
 
     def test_annotation_type_filter_limits_categories(self) -> None:
@@ -215,18 +215,18 @@ class OrganizationTimeseriesAnnotationStatsEndpointTest(APITestCase):
         when = before_now(days=1)
         end = when + timedelta(hours=30)
         pinned = self._annotation(
-            annotation_type=AnnotationType.SENTRY_OUTAGE,
+            annotation_type=AnnotationType.INBOUND_FILTER_CHANGE,
             interval_type=IntervalType.RANGE,
             scope=AnnotationScope.SPANS,
             start_timestamp=when,
             end_timestamp=end,
             pinned=True,
-            title="Region outage",
+            title="Filter pinned",
             description="ingest stalled",
             created_by_label="statuspage",
         )
         pinned_later = self._annotation(
-            annotation_type=AnnotationType.SENTRY_OUTAGE,
+            annotation_type=AnnotationType.INBOUND_FILTER_CHANGE,
             start_timestamp=when,
             pinned=True,
             title="Second pin",
@@ -245,16 +245,16 @@ class OrganizationTimeseriesAnnotationStatsEndpointTest(APITestCase):
 
         by_bucket = {row["bucketStart"]: row for row in response.data}
         bucket = by_bucket[_bucket_of(when)]
-        assert bucket["sentry_outage"] == 2
+        assert bucket["inbound_filter_change"] == 2
         assert bucket["feature_flag_change"] == 1
         assert bucket["releases"] == 0
         assert [row["id"] for row in bucket["pinned"]] == [str(pinned.id), str(pinned_later.id)]
 
         row = bucket["pinned"][0]
-        assert row["title"] == "Region outage"
+        assert row["title"] == "Filter pinned"
         assert row["description"] == "ingest stalled"
         assert row["pinned"] is True
-        assert row["annotationType"] == "sentry_outage"
+        assert row["annotationType"] == "inbound_filter_change"
         assert row["scope"] == "spans"
         assert row["intervalType"] == "range"
         assert row["severity"] == "low"
@@ -273,3 +273,30 @@ class OrganizationTimeseriesAnnotationStatsEndpointTest(APITestCase):
         assert all(
             other["pinned"] == [] for start, other in by_bucket.items() if start != _bucket_of(when)
         )
+
+    @with_feature("organizations:timeseries-annotations-expose-outages")
+    def test_region_outage_counted_and_pinned(self) -> None:
+        when = before_now(days=1)
+        system_org = self.create_organization()
+        system_sa = self.create_service_account(organization=system_org)
+        outage = TimeseriesAnnotation.objects.create(
+            organization_id=system_org.id,
+            annotation_type=AnnotationType.SENTRY_OUTAGE,
+            interval_type=IntervalType.RANGE,
+            start_timestamp=when,
+            end_timestamp=when + timedelta(hours=2),
+            pinned=True,
+            description="Sentry outage",
+            tags={"incident": "INC-9"},
+            created_by_service_account_id=system_sa.id,
+        )
+        with self.options({"timeseries-annotations.outage-service-account-id": system_sa.id}):
+            response = self.get_success_response(
+                self.organization.slug, statsPeriod="7d", interval="1d"
+            )
+        bucket = {row["bucketStart"]: row for row in response.data}[_bucket_of(when)]
+        assert bucket["sentry_outage"] == 1
+        row = next(r for r in bucket["pinned"] if r["id"] == str(outage.id))
+        # Served under the reader's org, tags stripped.
+        assert row["organizationId"] == str(self.organization.id)
+        assert row["tags"] is None
