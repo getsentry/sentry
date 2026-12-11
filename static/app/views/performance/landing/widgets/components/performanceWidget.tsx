@@ -7,7 +7,6 @@ import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {Placeholder} from 'sentry/components/placeholder';
 import type {Organization} from 'sentry/types/organization';
 import {trackAnalytics} from 'sentry/utils/analytics';
-import {getDynamicText} from 'sentry/utils/getDynamicText';
 import {MEPDataProvider} from 'sentry/utils/performance/contexts/metricsEnhancedPerformanceDataContext';
 import {useApi} from 'sentry/utils/useApi';
 import type {
@@ -143,17 +142,12 @@ function DataDisplay<T extends WidgetDataConstraint>(
               trackDataComponentClicks(props.chartSetting, props.organization)
             }
           >
-            {getDynamicText({
-              value: (
-                <Visualization.component
-                  grid={defaultGrid}
-                  queryFields={Visualization.fields}
-                  widgetData={props.widgetData}
-                  height={chartHeight}
-                />
-              ),
-              fixed: <Placeholder height={`${chartHeight}px`} />,
-            })}
+            <Visualization.component
+              grid={defaultGrid}
+              queryFields={Visualization.fields}
+              widgetData={props.widgetData}
+              height={chartHeight}
+            />
           </ContentBodyContainer>
         ))}
         loadingComponent={

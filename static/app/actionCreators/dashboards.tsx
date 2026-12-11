@@ -1,5 +1,4 @@
 import type {QueryClient} from '@tanstack/react-query';
-import omit from 'lodash/omit';
 
 import {toast} from '@sentry/scraps/toast';
 
@@ -12,6 +11,7 @@ import type {Organization} from 'sentry/types/organization';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {defined} from 'sentry/utils/defined';
 import {TOP_N} from 'sentry/utils/discover/types';
+import {omit} from 'sentry/utils/object/omit';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {getStarredDashboardsQueryKey} from 'sentry/views/dashboards/hooks/useGetStarredDashboards';

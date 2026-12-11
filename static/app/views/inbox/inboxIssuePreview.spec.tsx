@@ -538,6 +538,26 @@ describe('InboxIssuePreview', () => {
     ).toBeInTheDocument();
   });
 
+  it('handles missing events cleanly', async () => {
+    mockTelemetryResponses();
+    const eventRequest = MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/issues/${group.id}/events/recommended/`,
+      statusCode: 404,
+    });
+    render(<InboxIssuePreview groupId={group.id} />, {organization});
+
+    await userEvent.click(await screen.findByRole('tab', {name: 'Telemetry'}));
+
+    expect(
+      await screen.findByText("We couldn't track down an event")
+    ).toBeInTheDocument();
+    expect(screen.getByRole('tab', {name: 'Telemetry'})).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+    expect(eventRequest).toHaveBeenCalledTimes(1);
+  });
+
   it('returns to the overview when going back from the telemetry tab', async () => {
     mockTelemetryResponses();
 

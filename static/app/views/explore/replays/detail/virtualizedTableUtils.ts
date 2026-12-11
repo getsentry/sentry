@@ -1,5 +1,4 @@
 import type {VirtualItem} from '@tanstack/react-virtual';
-import classNames from 'classnames';
 
 import type {VisibleRange} from 'sentry/components/replays/useJumpButtons';
 
@@ -53,21 +52,15 @@ export function getTimelineRowClassName({
   isByTimestamp,
   isLastDataRow,
 }: TimelineRowClassNameOpts): string {
-  return classNames({
-    beforeCurrentTime: isByTimestamp ? (isAsc ? hasOccurred : !hasOccurred) : undefined,
-    afterCurrentTime: isByTimestamp ? (isAsc ? !hasOccurred : hasOccurred) : undefined,
-    beforeHoverTime:
-      isByTimestamp && hasHoverTime
-        ? isAsc
-          ? isBeforeHover
-          : !isBeforeHover
-        : undefined,
-    afterHoverTime:
-      isByTimestamp && hasHoverTime
-        ? isAsc
-          ? !isBeforeHover
-          : isBeforeHover
-        : undefined,
-    isLastDataRow,
-  });
+  const isBeforeCurrentTime = isAsc ? hasOccurred : !hasOccurred;
+  const isBeforeHoverTime = isAsc ? isBeforeHover : !isBeforeHover;
+  return [
+    isByTimestamp && (isBeforeCurrentTime ? 'beforeCurrentTime' : 'afterCurrentTime'),
+    isByTimestamp &&
+      hasHoverTime &&
+      (isBeforeHoverTime ? 'beforeHoverTime' : 'afterHoverTime'),
+    isLastDataRow && 'isLastDataRow',
+  ]
+    .filter(Boolean)
+    .join(' ');
 }

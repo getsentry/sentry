@@ -1,6 +1,5 @@
 import {Fragment} from 'react';
 import {useQuery} from '@tanstack/react-query';
-import upperFirst from 'lodash/upperFirst';
 import moment from 'moment-timezone';
 
 import {Tag} from '@sentry/scraps/badge';
@@ -19,6 +18,7 @@ import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getLocalities} from 'sentry/utils/cells';
 import {defined} from 'sentry/utils/defined';
 import {toTitleCase} from 'sentry/utils/string/toTitleCase';
+import {upperFirst} from 'sentry/utils/string/upperFirst';
 
 import {openAdminConfirmModal} from 'admin/components/adminConfirmationModal';
 import {ChangeContractEndDateAction} from 'admin/components/changeContractEndDateAction';
@@ -115,7 +115,7 @@ function SubscriptionSummary({customer, onAction}: SubscriptionSummaryProps) {
           )}
         </DetailLabel>
         {customer.billingPeriodStart && (
-          <DetailLabel title="Contract Period">
+          <DetailLabel title="Billing Period">
             {`${moment(customer.billingPeriodStart).format('ll')} › `}
             {(customer.billingInterval === 'annual' &&
               customer.type === BillingType.INVOICED && (
@@ -860,9 +860,6 @@ export function CustomerOverview({customer, onAction, organization}: Props) {
           </DetailLabel>
           <DetailLabel title="Payment Source">
             {customer.paymentSource ? `··· ${customer.paymentSource.last4}` : 'n/a'}{' '}
-          </DetailLabel>
-          <DetailLabel title="Dynamic Sampling Mode">
-            {organization.samplingMode ?? 'n/a'}
           </DetailLabel>
           <DynamicSampling organization={organization} />
         </DescriptionList>

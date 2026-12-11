@@ -1,6 +1,4 @@
 import {useEffect, useMemo, useRef} from 'react';
-import cloneDeep from 'lodash/cloneDeep';
-import trimStart from 'lodash/trimStart';
 
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import type {PageFilters} from 'sentry/types/core';
@@ -127,7 +125,7 @@ function createBreakdownTableWidgetFromTimeSeriesWidget(widget: Widget): Widget 
     if (query.orderby) {
       // TODO: table requests uses `eventViewFromWidget`, which does not automatically add orderby's to the fields to prevent the error
       // `orderby must also be in the selected columns or groupby`
-      const orderbyField = trimStart(query.orderby, '-');
+      const orderbyField = query.orderby.replace(/^-+/, '');
       if (isAggregateField(orderbyField) && !aggregates.includes(orderbyField)) {
         aggregates.push(orderbyField);
       }
@@ -336,7 +334,7 @@ export function useGenericWidgetQueries<SeriesResponse, TableResponse>(
 }
 
 function cleanWidgetForRequest(widget: Widget): Widget {
-  const _widget = cloneDeep(widget);
+  const _widget = structuredClone(widget);
   _widget.queries.forEach(query => {
     query.aggregates = query.aggregates.filter(field => !!field && field !== 'equation|');
     query.columns = query.columns.filter(field => !!field && field !== 'equation|');
@@ -356,7 +354,7 @@ export function applyDashboardFiltersToWidget(
   let processedWidget = widget;
 
   if (dashboardFilters) {
-    const filtered = cloneDeep(widget);
+    const filtered = structuredClone(widget);
 
     filtered.queries.forEach(query => {
       const dashboardFilterConditions = dashboardFiltersToString(

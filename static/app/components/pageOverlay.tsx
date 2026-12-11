@@ -1,8 +1,8 @@
 import {useEffect, useRef} from 'react';
 import {css} from '@emotion/react';
 import styled from '@emotion/styled';
-import type {Transition, Variants} from 'framer-motion';
-import {motion} from 'framer-motion';
+import type {Transition, Variants} from 'motion/react';
+import {motion} from 'motion/react';
 
 import {Container} from '@sentry/scraps/layout';
 import {Prose} from '@sentry/scraps/text';

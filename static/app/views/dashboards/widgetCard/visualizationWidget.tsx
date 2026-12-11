@@ -2,8 +2,6 @@ import {Fragment, memo} from 'react';
 import {Link} from 'react-router';
 import {IconArrow} from '@sentry/icons/arrow';
 import isEqual from 'lodash/isEqual';
-import omit from 'lodash/omit';
-import trimStart from 'lodash/trimStart';
 
 import {InfoText} from '@sentry/scraps/info';
 import {Container, Flex, Stack, type ContainerProps} from '@sentry/scraps/layout';
@@ -33,6 +31,7 @@ import type {Confidence} from 'sentry/types/organization';
 import {defined} from 'sentry/utils/defined';
 import type {TableDataWithTitle} from 'sentry/utils/discover/discoverQuery';
 import {isAggregateField} from 'sentry/utils/discover/fields';
+import {omit} from 'sentry/utils/object/omit';
 import type {IngestionMeta} from 'sentry/utils/timeSeries/useFetchEventsTimeSeries';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
 import {useLocation} from 'sentry/utils/useLocation';
@@ -641,7 +640,7 @@ function getBreakdownSort(widget: TWidget): {field: string; kind: 'asc' | 'desc'
     return null;
   }
 
-  const field = trimStart(query.orderby, '-');
+  const field = query.orderby.replace(/^-+/, '');
   // A sort on the only plotted aggregate needs no explanation.
   if (
     !isAggregateField(field) ||
