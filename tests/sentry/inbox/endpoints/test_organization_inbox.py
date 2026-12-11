@@ -28,7 +28,7 @@ from sentry.inbox.endpoints.organization_inbox_item_events import (
 )
 from sentry.inbox.event_retention import cleanup_inbox_item_events
 from sentry.inbox.issue import (
-    ISSUE_PR_READY_FOR_REVIEW,
+    ISSUE_USER_PR_READY_FOR_REVIEW,
     IssueAssignedData,
     IssueMentionedData,
     IssuePRReadyForReviewData,
@@ -182,7 +182,7 @@ class OrganizationInboxIndexTest(APITestCase):
                 "organizations:universal-inbox-recording": True,
             }
         ):
-            ISSUE_PR_READY_FOR_REVIEW.record(
+            ISSUE_USER_PR_READY_FOR_REVIEW.record(
                 subject=self.group,
                 data=IssuePRReadyForReviewData(
                     activity_id=456,
@@ -252,12 +252,12 @@ class OrganizationInboxIndexTest(APITestCase):
         unread = self.create_inbox_item(subject_id=str(self.group.id))
         self.create_inbox_item_event(
             inbox_item=unread,
-            type="issue.pr_ready_for_review",
+            type="issue.user_pr_ready_for_review",
             data={"activity_id": 1, "pr_urls": ["https://example.com/pr/1"], "seer_run_id": 1},
         )
         self.create_inbox_item_event(
             inbox_item=unread,
-            type="issue.pr_ready_for_review",
+            type="issue.user_pr_ready_for_review",
             data={"activity_id": 1, "pr_urls": ["https://example.com/pr/1"], "seer_run_id": 1},
         )
         read = self.create_inbox_item(
@@ -268,7 +268,7 @@ class OrganizationInboxIndexTest(APITestCase):
         )
 
         response = self.get_success_response(
-            self.organization.slug, is_read="false", event_type="issue.pr_ready_for_review"
+            self.organization.slug, is_read="false", event_type="issue.user_pr_ready_for_review"
         )
         assert [entry["id"] for entry in response.data] == [str(unread.id)]
         response = self.get_success_response(self.organization.slug, is_read="true")
@@ -278,7 +278,7 @@ class OrganizationInboxIndexTest(APITestCase):
         response = self.get_success_response(
             self.organization.slug,
             id=[str(read.id), str(unread.id)],
-            event_type=["issue.user_assigned", "issue.pr_ready_for_review"],
+            event_type=["issue.user_assigned", "issue.user_pr_ready_for_review"],
             subject_type=["issue", "issue"],
         )
         assert {entry["id"] for entry in response.data} == {str(read.id), str(unread.id)}
@@ -335,6 +335,9 @@ class OrganizationInboxIndexTest(APITestCase):
 
     def test_recipient_filter(self) -> None:
         items_by_recipient: dict[str, list[str]] = {"team": [], "user": []}
+        pr_ready_data = IssuePRReadyForReviewData(
+            activity_id=1, pr_urls=["https://example.com/pr/1"], seer_run_id=1
+        )
         for recipient, event_type, data in (
             (
                 "team",
@@ -342,6 +345,7 @@ class OrganizationInboxIndexTest(APITestCase):
                 IssueAssignedData(assignment_source=None, activity_id=1),
             ),
             ("team", "issue.team_mentioned", IssueMentionedData(comment_id=1)),
+            ("team", "issue.team_pr_ready_for_review", pr_ready_data),
             ("team", "notebook.team_mentioned", NotebookMentionedData(comment_id=1)),
             (
                 "user",
@@ -349,13 +353,7 @@ class OrganizationInboxIndexTest(APITestCase):
                 IssueAssignedData(assignment_source=None, activity_id=1),
             ),
             ("user", "issue.user_mentioned", IssueMentionedData(comment_id=1)),
-            (
-                "user",
-                "issue.pr_ready_for_review",
-                IssuePRReadyForReviewData(
-                    activity_id=1, pr_urls=["https://example.com/pr/1"], seer_run_id=1
-                ),
-            ),
+            ("user", "issue.user_pr_ready_for_review", pr_ready_data),
             ("user", "notebook.completed", NotebookCompletedData(seer_run_id=1, generation=1)),
             ("user", "notebook.user_mentioned", NotebookMentionedData(comment_id=1)),
             (

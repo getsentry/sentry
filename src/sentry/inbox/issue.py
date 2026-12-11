@@ -248,8 +248,16 @@ ISSUE_TEAM_MENTIONED = IssueMentionedEventType(
     notification_setting=NotificationSettingEnum.INBOX_MENTIONS,
     notifier=IssueActivityNotifier[IssueMentionedData](get_activity_id=_get_comment_activity_id),
 )
-ISSUE_PR_READY_FOR_REVIEW = IssuePRReadyForReviewEventType(
-    event_type="issue.pr_ready_for_review",
+ISSUE_USER_PR_READY_FOR_REVIEW = IssuePRReadyForReviewEventType(
+    event_type="issue.user_pr_ready_for_review",
+    item_type=ISSUE,
+    data_class=IssuePRReadyForReviewData,
+    notification_setting=NotificationSettingEnum.INBOX_PULL_REQUESTS_READY,
+    notifier=IssueActivityNotifier[IssuePRReadyForReviewData](get_activity_id=_get_activity_id),
+)
+ISSUE_TEAM_PR_READY_FOR_REVIEW = IssuePRReadyForReviewEventType(
+    recipient="team",
+    event_type="issue.team_pr_ready_for_review",
     item_type=ISSUE,
     data_class=IssuePRReadyForReviewData,
     notification_setting=NotificationSettingEnum.INBOX_PULL_REQUESTS_READY,
@@ -260,6 +268,9 @@ inbox_item_event_type_registry.register(ISSUE_USER_ASSIGNED.event_type)(ISSUE_US
 inbox_item_event_type_registry.register(ISSUE_TEAM_ASSIGNED.event_type)(ISSUE_TEAM_ASSIGNED)
 inbox_item_event_type_registry.register(ISSUE_USER_MENTIONED.event_type)(ISSUE_USER_MENTIONED)
 inbox_item_event_type_registry.register(ISSUE_TEAM_MENTIONED.event_type)(ISSUE_TEAM_MENTIONED)
-inbox_item_event_type_registry.register(ISSUE_PR_READY_FOR_REVIEW.event_type)(
-    ISSUE_PR_READY_FOR_REVIEW
+inbox_item_event_type_registry.register(ISSUE_USER_PR_READY_FOR_REVIEW.event_type)(
+    ISSUE_USER_PR_READY_FOR_REVIEW
+)
+inbox_item_event_type_registry.register(ISSUE_TEAM_PR_READY_FOR_REVIEW.event_type)(
+    ISSUE_TEAM_PR_READY_FOR_REVIEW
 )
