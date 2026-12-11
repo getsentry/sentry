@@ -7,8 +7,9 @@ import {IconWarning} from '@sentry/icons/warning';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Tag} from '@sentry/scraps/badge';
+import {CopyToClipboardButton} from '@sentry/scraps/clipboard';
 import {getDuration} from '@sentry/scraps/duration';
-import {InfoTip} from '@sentry/scraps/info';
+import {InfoText, InfoTip} from '@sentry/scraps/info';
 import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
@@ -18,7 +19,7 @@ import {
   KeyValueTableCardGrid,
   type KeyValueTableDataRowProps,
 } from 'sentry/components/tables/keyValueTable';
-import {t, tn} from 'sentry/locale';
+import {t, tct, tn} from 'sentry/locale';
 import type {RawCrumb} from 'sentry/types/breadcrumbs';
 import {EntryType, type Event, type ExceptionValue} from 'sentry/types/event';
 import {formatBytesBase2} from 'sentry/utils/bytes/formatBytesBase2';
@@ -26,10 +27,11 @@ import {defined} from 'sentry/utils/defined';
 import {SectionKey} from 'sentry/views/issueDetails/context';
 import {FoldSection} from 'sentry/views/issueDetails/foldSection';
 
-import type {
-  FaultCategory,
-  FaultedWarp,
-  GPUCrashContext,
+import {
+  isStoppedWarp,
+  type FaultCategory,
+  type FaultedWarp,
+  type GPUCrashContext,
 } from './contexts/knownContext/gpuCrash';
 
 type ShaderType =
@@ -134,8 +136,140 @@ function getCategoryLabel(category: FaultCategory | undefined): string {
       return t('Device stopped');
     case 'device_removed':
       return t('Device removed');
+    case 'illegal_instruction':
+      return t('Illegal instruction');
+    case 'misaligned_access':
+      return t('Misaligned access');
+    case 'gpu_assert':
+      return t('Device assert');
+    case 'stack_overflow':
+      return t('Stack overflow');
     default:
       return t('Unknown GPU fault');
+  }
+}
+
+function isCudaCrash(crash: GPUCrashContext): boolean {
+  return crash.handler === 'cuda_coredump';
+}
+
+function getXid(crash: GPUCrashContext): string | undefined {
+  if (!defined(crash.xid)) {
+    return undefined;
+  }
+  return crash.xid_source === 'inferred'
+    ? t('Xid %s (inferred from the exception)', crash.xid)
+    : t('Xid %s', crash.xid);
+}
+
+const MAX_KERNEL_LENGTH = 100;
+
+// Drops the arguments, then the middle, the same way the issue title does.
+function shortenKernel(kernel: string): string {
+  if (kernel.length <= MAX_KERNEL_LENGTH) {
+    return kernel;
+  }
+  let short = kernel;
+  if (kernel.endsWith(')')) {
+    let depth = 0;
+    for (let i = kernel.length - 1; i > 0; i--) {
+      depth += Number(kernel[i] === ')') - Number(kernel[i] === '(');
+      if (depth === 0) {
+        short = kernel.slice(0, i);
+        break;
+      }
+    }
+  }
+  if (short.length <= MAX_KERNEL_LENGTH) {
+    return short;
+  }
+  const tail = Math.floor(MAX_KERNEL_LENGTH / 3);
+  return `${short.slice(0, MAX_KERNEL_LENGTH - tail - 1)}…${short.slice(-tail)}`;
+}
+
+function KernelName({kernel, ...props}: {kernel: string; monospace?: boolean}) {
+  const short = shortenKernel(kernel);
+  return short === kernel ? (
+    kernel
+  ) : (
+    <InfoText title={kernel} maxWidth={500} variant="inherit" {...props}>
+      {short}
+    </InfoText>
+  );
+}
+
+function getCudaSummary(crash: GPUCrashContext): ReactNode {
+  const exception = crash.fault_type ?? t('fault');
+  if (crash.kernel) {
+    const kernel = <KernelName kernel={crash.kernel} />;
+    if (isStoppedWarp(crash)) {
+      return crash.source
+        ? tct(
+            'The dump reports no fault. A warp stopped in the CUDA kernel [kernel] at [source].',
+            {kernel, source: crash.source}
+          )
+        : tct('The dump reports no fault. A warp stopped in the CUDA kernel [kernel].', {
+            kernel,
+          });
+    }
+    return crash.source
+      ? tct('The CUDA kernel [kernel] hit a [exception] at [source].', {
+          kernel,
+          exception,
+          source: crash.source,
+        })
+      : tct('The CUDA kernel [kernel] hit a [exception].', {kernel, exception});
+  }
+  if (crash.error_pc ?? crash.pc) {
+    return t(
+      'A CUDA kernel hit a %s at %s, an address in no function: a call through a bad pointer, or code the dump did not keep.',
+      exception,
+      crash.error_pc ?? crash.pc
+    );
+  }
+  return t('A CUDA program crashed, but the dump does not say where.');
+}
+
+function getCudaPosition(crash: GPUCrashContext): string | undefined {
+  return (
+    [
+      crash.block && t('block %s', crash.block),
+      crash.thread && t('thread %s', crash.thread),
+    ]
+      .filter(Boolean)
+      .join(' ') || undefined
+  );
+}
+
+function getCudaLane(crash: GPUCrashContext): string | undefined {
+  return (
+    [
+      defined(crash.device) && t('device %s', crash.device),
+      defined(crash.sm) && t('SM %s', crash.sm),
+      defined(crash.warp) && t('warp %s', crash.warp),
+      defined(crash.lane) && t('lane %s', crash.lane),
+    ]
+      .filter(Boolean)
+      .join(' · ') || undefined
+  );
+}
+
+function getCudaPc(crash: GPUCrashContext): string | undefined {
+  if (crash.error_pc) {
+    return crash.error_pc;
+  }
+  if (!crash.pc) {
+    return undefined;
+  }
+  switch (crash.pc_source) {
+    case 'lane_pc':
+      return t('%s (lane PC, no error PC)', crash.pc);
+    case 'stopped_warp':
+      return t('%s (where a warp stopped)', crash.pc);
+    case 'sm_error_pc':
+      return t('%s (from the SM exception)', crash.pc);
+    default:
+      return crash.pc;
   }
 }
 
@@ -246,10 +380,14 @@ function getFlow(crash: GPUCrashContext): FlowStep[] {
   return steps;
 }
 
-function rows(entries: Array<[string, string, ReactNode]>): KeyValueTableDataRowProps[] {
+function rows(
+  entries: Array<[string, string, ReactNode, actionButton?: ReactNode]>
+): KeyValueTableDataRowProps[] {
   return entries
     .filter(([, , value]) => defined(value) && value !== '')
-    .map(([key, subject, value]) => ({item: {key, subject, value}}));
+    .map(([key, subject, value, actionButton]) => ({
+      item: {key, subject, value, actionButton, actionButtonAlwaysVisible: true},
+    }));
 }
 
 function getMarkerData(crumb: RawCrumb | undefined): MarkerData {
@@ -387,6 +525,29 @@ function Flow({steps}: {steps: FlowStep[]}) {
   );
 }
 
+type Field = [label: string, value: string | undefined];
+
+function FieldGrid({fields}: {fields: Field[]}) {
+  const shown = fields.filter(([, value]) => defined(value) && value !== '');
+  if (!shown.length) {
+    return null;
+  }
+  return (
+    <Grid columns="repeat(auto-fit, minmax(180px, 1fr))" gap="md xl">
+      {shown.map(([label, value]) => (
+        <Stack key={label} gap="2xs">
+          <Text size="xs" variant="muted" uppercase>
+            {label}
+          </Text>
+          <Text monospace wordBreak="break-word">
+            {String(value)}
+          </Text>
+        </Stack>
+      ))}
+    </Grid>
+  );
+}
+
 function FaultPanel({crash}: {crash: GPUCrashContext}) {
   const warps: FaultedWarp[] =
     crash.faulted_warps ??
@@ -397,14 +558,14 @@ function FaultPanel({crash}: {crash: GPUCrashContext}) {
   if (!isMemoryFault && !warps.length) {
     return null;
   }
-  const fields = [
+  const fields: Field[] = [
     [t('Faulting address'), crash.virtual_address],
     [t('Access'), crash.access_type],
     [t('Fault code'), crash.fault_code],
     [t('Engine'), crash.engine],
     [t('Client'), crash.client],
     [t('Resource'), crash.resource],
-  ].filter(([, value]) => defined(value) && value !== '');
+  ];
 
   return (
     <Container borderColor="danger.vibrant" radius="md" padding="lg">
@@ -418,18 +579,7 @@ function FaultPanel({crash}: {crash: GPUCrashContext}) {
             <Tag variant="danger">{t('Use-after-free')}</Tag>
           ) : null}
         </Flex>
-        {fields.length ? (
-          <Grid columns="repeat(auto-fit, minmax(180px, 1fr))" gap="md xl">
-            {fields.map(([label, value]) => (
-              <Stack key={label} gap="2xs">
-                <Text size="xs" variant="muted" uppercase>
-                  {label}
-                </Text>
-                <Text monospace>{String(value)}</Text>
-              </Stack>
-            ))}
-          </Grid>
-        ) : null}
+        <FieldGrid fields={fields} />
         {warps.map((warp, i) => (
           <Stack key={i} gap="xs">
             <Flex gap="sm" align="center" wrap="wrap">
@@ -621,6 +771,136 @@ function DecodeDetails({crash}: {crash: GPUCrashContext}) {
   );
 }
 
+function CudaFault({crash}: {crash: GPUCrashContext}) {
+  const xid = getXid(crash);
+  const stopped = isStoppedWarp(crash);
+  const fields: Field[] = [
+    [t('Source'), crash.source],
+    [stopped ? t('PC') : t('Error PC'), getCudaPc(crash)],
+    [t('Kernel offset'), crash.kernel_offset],
+    [t('Position'), getCudaPosition(crash)],
+    [t('Lane'), getCudaLane(crash)],
+  ];
+
+  return (
+    <Container
+      borderColor={stopped ? 'secondary' : 'danger.vibrant'}
+      radius="md"
+      padding="lg"
+    >
+      <Stack gap="lg">
+        <Flex gap="sm" align="center" wrap="wrap">
+          <IconWarning size="sm" />
+          <Text bold>{crash.fault_type ?? getCategoryLabel(crash.fault_category)}</Text>
+          {xid ? <Tag variant="warning">{xid}</Tag> : null}
+        </Flex>
+        <FieldGrid fields={fields} />
+      </Stack>
+    </Container>
+  );
+}
+
+function CudaCrashReport({crash, event}: {crash: GPUCrashContext; event: Event}) {
+  const {gpu} = event.contexts;
+  const stopped = isStoppedWarp(crash);
+  const category = stopped
+    ? t('No fault reported')
+    : getCategoryLabel(crash.fault_category);
+
+  return (
+    <FoldSection sectionKey={SectionKey.GPU_CRASH_REPORT} title={t('GPU Crash Report')}>
+      <Stack gap="xl">
+        <Stack gap="md">
+          <Text size="lg" density="comfortable" wordBreak="break-word">
+            {getCudaSummary(crash)}
+          </Text>
+          <Flex gap="xs" wrap="wrap">
+            <Tag variant={stopped ? 'muted' : 'danger'}>{category}</Tag>
+            <Tag variant="muted">{t('CUDA kernel')}</Tag>
+            {gpu?.sm_arch ? <Tag variant="muted">{gpu.sm_arch}</Tag> : null}
+          </Flex>
+        </Stack>
+
+        <CudaFault crash={crash} />
+
+        <KeyValueTableCardGrid>
+          <KeyValueTableCard
+            title={stopped ? t('Stop') : t('Fault')}
+            contentItems={rows([
+              ['fault_category', t('Category'), category],
+              ['fault_type', stopped ? t('Type') : t('Exception'), crash.fault_type],
+              ['fault_code', t('Code'), crash.fault_code],
+              ['xid', t('Xid'), getXid(crash)],
+              [
+                'faulting_warps',
+                t('Faulting warps'),
+                stopped ? undefined : crash.faulting_warps,
+              ],
+            ])}
+          />
+          <KeyValueTableCard
+            title={stopped ? t('Where a warp stopped') : t('Where it faulted')}
+            contentItems={rows([
+              [
+                'kernel',
+                t('Kernel'),
+                crash.kernel && <KernelName kernel={crash.kernel} monospace />,
+              ],
+              [
+                'kernel_mangled',
+                t('Symbol'),
+                crash.kernel_mangled && (
+                  <InfoText
+                    title={crash.kernel_mangled}
+                    mode="overflowOnly"
+                    maxWidth={500}
+                    variant="inherit"
+                    monospace
+                  >
+                    {crash.kernel_mangled}
+                  </InfoText>
+                ),
+                crash.kernel_mangled && (
+                  <CopyToClipboardButton
+                    aria-label={t('Copy symbol')}
+                    text={crash.kernel_mangled}
+                    size="zero"
+                    variant="transparent"
+                  />
+                ),
+              ],
+              [
+                'module_signature',
+                t('Cubin'),
+                crash.module_signature && t('signature %s', crash.module_signature),
+              ],
+              ['source', t('Source'), crash.source],
+              ['error_pc', stopped ? t('PC') : t('Error PC'), getCudaPc(crash)],
+              ['kernel_offset', t('Kernel offset'), crash.kernel_offset],
+              ['grid_id', t('Grid'), crash.grid_id],
+              ['position', t('Position'), getCudaPosition(crash)],
+              ['lane', t('Lane'), getCudaLane(crash)],
+            ])}
+          />
+          <KeyValueTableCard
+            title={t('GPU & Environment')}
+            contentItems={rows([
+              ['gpu', t('GPU'), gpu?.name],
+              ['driver', t('Driver'), gpu?.driver_version],
+              ['api', t('Compute API'), gpu?.api_type],
+              ['sm_arch', t('Architecture'), gpu?.sm_arch],
+              ['compute_capability', t('Compute capability'), gpu?.compute_capability],
+              ['uuid', t('GPU UUID'), gpu?.uuid],
+            ])}
+          />
+        </KeyValueTableCardGrid>
+
+        <DecodeDetails crash={crash} />
+      </Stack>
+    </FoldSection>
+  );
+}
+
 export function EventGpuCrashReport({event}: {event: Event}) {
   let exceptions: ExceptionValue[] | undefined;
   let breadcrumbs: RawCrumb[] | undefined;
@@ -635,6 +915,10 @@ export function EventGpuCrashReport({event}: {event: Event}) {
   const {gpu_crash: crash, gpu, unreal, os, app} = event.contexts;
   if (!value || !crash) {
     return null;
+  }
+
+  if (isCudaCrash(crash)) {
+    return <CudaCrashReport crash={crash} event={event} />;
   }
 
   const frame = value.stacktrace?.frames?.at(-1);

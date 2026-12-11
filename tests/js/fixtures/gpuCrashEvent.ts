@@ -192,3 +192,51 @@ export function GpuPageFaultEventFixture(crash: Record<string, unknown> = {}): E
     ]
   );
 }
+
+export function CudaCrashEventFixture(crash: Record<string, unknown> = {}): Event {
+  return gpuCrashEvent(
+    'oob_global_write(int*, int)',
+    '0x100052a77a0',
+    {
+      gpu_crash: {
+        type: 'gpu_crash',
+        fault_category: 'page_fault',
+        fault_type: 'Warp MMU Fault',
+        fault_code: 'CUDBG_EXCEPTION_WARP_MMU_FAULT',
+        kernel: 'oob_global_write(int*, int)',
+        kernel_mangled: '_Z16oob_global_writePii',
+        source: 'crash.cu:23',
+        error_pc: '0x100052a77a0',
+        error_pc_valid: true,
+        kernel_offset: '0xa0',
+        module_signature: '3c7427427afb',
+        pc: '0x100052a77b0',
+        pc_source: 'error_pc',
+        device: 0,
+        sm: 0,
+        warp: 4,
+        lane: 0,
+        grid_id: 1,
+        block: '(0,0,0)',
+        thread: '(128,0,0)',
+        faulting_warps: 4,
+        xid: 31,
+        xid_source: 'inferred',
+        status: 'completed',
+        handler: 'cuda_coredump',
+        decode_time_ms: 6,
+        ...crash,
+      },
+      gpu: {
+        name: 'NVIDIA GeForce RTX 3080',
+        vendor_name: 'NVIDIA',
+        driver_version: '620.70.10',
+        api_type: 'CUDA',
+        sm_arch: 'sm_86',
+        compute_capability: '8.6',
+        uuid: 'GPU-f029aded-0000-0000-0000-000000000000',
+      },
+    },
+    []
+  );
+}

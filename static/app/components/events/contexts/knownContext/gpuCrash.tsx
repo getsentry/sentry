@@ -54,7 +54,33 @@ export type FaultCategory =
   | 'device_reset'
   | 'device_stopped'
   | 'device_removed'
+  | 'illegal_instruction'
+  | 'misaligned_access'
+  | 'gpu_assert'
+  | 'stack_overflow'
   | 'unknown';
+
+export type CudaCrashFields = {
+  block?: string;
+  device?: number;
+  error_pc?: string;
+  error_pc_valid?: boolean;
+  faulting_warps?: number;
+  grid_id?: number;
+  kernel?: string;
+  kernel_mangled?: string;
+  kernel_offset?: string;
+  lane?: number;
+  module_signature?: string;
+  pc?: string;
+  pc_source?: 'error_pc' | 'lane_pc' | 'sm_error_pc' | 'stopped_warp';
+  sm?: number;
+  source?: string;
+  thread?: string;
+  warp?: number;
+  xid?: number;
+  xid_source?: 'reported' | 'inferred';
+};
 
 export type FaultedWarp = {
   fault_detail?: string;
@@ -63,7 +89,7 @@ export type FaultedWarp = {
   shader_mapping?: {File?: string; Line?: number} | null;
 };
 
-export interface GPUCrashContext {
+export interface GPUCrashContext extends CudaCrashFields {
   // Any custom keys users may set
   [key: string]: any;
   [GPUCrashContextKeys.ACCESS_TYPE]?: string;
@@ -106,6 +132,14 @@ export interface GPUCrashContext {
   [GPUCrashContextKeys.WARNINGS]?: Array<{code?: string; message?: string}>;
 }
 
+// A trap or a breakpoint: the dump marks the warp, but reports no exception.
+export function isStoppedWarp(crash: GPUCrashContext): boolean {
+  return crash.pc_source === 'stopped_warp';
+}
+
+// For a stopped warp these only say that there is no fault.
+const FAULT_ONLY_KEYS = ['error_pc_valid', 'fault_category', 'faulting_warps'];
+
 export function getGPUCrashContextData({
   data,
   meta,
@@ -113,7 +147,9 @@ export function getGPUCrashContextData({
   data: GPUCrashContext;
   meta?: Record<keyof GPUCrashContext, any>;
 }): KeyValueListData {
-  return getContextKeys({data}).map(ctxKey => {
+  const stopped = isStoppedWarp(data);
+  const hiddenKeys = stopped ? FAULT_ONLY_KEYS : [];
+  return getContextKeys({data, hiddenKeys}).map(ctxKey => {
     switch (ctxKey) {
       case GPUCrashContextKeys.STATUS:
         return {key: ctxKey, subject: t('Status'), value: data.status};
@@ -124,7 +160,11 @@ export function getGPUCrashContextData({
       case GPUCrashContextKeys.DECODE_TIME_MS:
         return {key: ctxKey, subject: t('Decode Time (ms)'), value: data.decode_time_ms};
       case GPUCrashContextKeys.FAULT_TYPE:
-        return {key: ctxKey, subject: t('Fault Type'), value: data.fault_type};
+        return {
+          key: ctxKey,
+          subject: stopped ? t('Type') : t('Fault Type'),
+          value: data.fault_type,
+        };
       case GPUCrashContextKeys.FAULT_DESCRIPTION:
         return {
           key: ctxKey,
