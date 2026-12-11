@@ -1503,6 +1503,8 @@ def test_flamegraph_oversized_rewrite_preserves_original(
 @pytest.mark.parametrize(
     ("samples", "children", "adjust_caller"),
     [
+        pytest.param((100, 1), [1], True, id="single-child"),
+        pytest.param((80, 1), [1], False, id="single-child-with-sampled-parent"),
         pytest.param((50, 50), [1, 2], True, id="all-samples-continue"),
         pytest.param((80, 20), [1, 2], True, id="uneven-split"),
         pytest.param((40, 40), [1, 2], False, id="some-samples-end-at-caller"),
