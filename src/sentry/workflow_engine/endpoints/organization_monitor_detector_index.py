@@ -38,8 +38,10 @@ class MonitorDetectorResponse(TypedDict):
 
 @cell_silo_endpoint
 class OrganizationMonitorDetectorIndexEndpoint(OrganizationEndpoint):
+    # Only used by the legacy cron page redirects in
+    # static/app/views/alerts/workflowEngineRedirects.tsx. Delete it when those redirects go.
     publish_status = {
-        "GET": ApiPublishStatus.EXPERIMENTAL,
+        "GET": ApiPublishStatus.PRIVATE,
     }
     owner = ApiOwner.CRONS
     permission_classes = (OrganizationDetectorPermission,)
@@ -48,6 +50,7 @@ class OrganizationMonitorDetectorIndexEndpoint(OrganizationEndpoint):
         operation_id="Fetch the Detector for a Cron Monitor",
         parameters=[
             GlobalParams.ORG_ID_OR_SLUG,
+            MonitorDetectorValidator,
         ],
         responses={
             200: inline_sentry_response_serializer("MonitorDetector", MonitorDetectorResponse),
