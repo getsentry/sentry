@@ -3919,6 +3919,15 @@ register(
     flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
 )
 
+# OUTAGE DETECTOR
+# Size of the windows calls are counted in. It's part of the Redis key, so changing it starts new buckets.
+register(
+    "outage_detector.window_seconds",
+    type=Int,
+    default=30,
+    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
+
 
 register(
     "feedback.filter_garbage_messages",
