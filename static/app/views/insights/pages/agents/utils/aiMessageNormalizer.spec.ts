@@ -115,6 +115,183 @@ describe('normalizeToMessages', () => {
     });
   });
 
+  describe('OTel message parts', () => {
+    function normalizeParts(role: string, parts: unknown[]) {
+      return normalizeToMessages(JSON.stringify([{role, parts}]), {defaultRole: 'user'})
+        .messages;
+    }
+
+    it('renders server_tool_call parts like tool calls', () => {
+      const part = {
+        type: 'server_tool_call',
+        id: 'ws_1',
+        name: 'web_search',
+        server_tool_call: {type: 'search', query: 'weather'},
+      };
+
+      expect(normalizeParts('assistant', [part])).toEqual([
+        {role: 'assistant', content: [part]},
+      ]);
+    });
+
+    it('keeps tool_call and server_tool_call parts of one message in order', () => {
+      const serverCall = {
+        type: 'server_tool_call',
+        id: 'fs_1',
+        name: 'file_search',
+        server_tool_call: {type: 'file_search', queries: ['q']},
+      };
+      const toolCall = {
+        type: 'tool_call',
+        id: 'call_1',
+        name: 'get_weather',
+        arguments: {location: 'Vienna'},
+      };
+
+      expect(normalizeParts('assistant', [serverCall, toolCall])).toEqual([
+        {role: 'assistant', content: [serverCall, toolCall]},
+      ]);
+    });
+
+    it('renders the payload of server_tool_call_response parts', () => {
+      expect(
+        normalizeParts('tool', [
+          {
+            type: 'server_tool_call_response',
+            id: 'call_patch_1',
+            server_tool_call_response: {type: 'apply_patch', output: 'patched'},
+          },
+        ])
+      ).toEqual([{role: 'tool', content: {type: 'apply_patch', output: 'patched'}}]);
+    });
+
+    it('keeps object tool responses structured instead of stringifying them', () => {
+      expect(
+        normalizeParts('tool', [
+          {type: 'tool_call_response', id: 'call_1', response: {temperature: '72F'}},
+        ])
+      ).toEqual([{role: 'tool', content: {temperature: '72F'}}]);
+    });
+
+    it('renders a placeholder for tool responses without a value', () => {
+      expect(
+        normalizeParts('tool', [
+          {type: 'tool_call_response', id: 'call_1', response: null},
+        ])
+      ).toEqual([{role: 'tool', content: EMPTY_TEXT_CONTENT}]);
+    });
+
+    it('returns every value when one message has several non-string tool responses', () => {
+      expect(
+        normalizeParts('tool', [
+          {type: 'tool_call_response', id: 'call_1', response: 'sunny'},
+          {type: 'tool_call_response', id: 'call_2', response: {temperature: '72F'}},
+        ])
+      ).toEqual([{role: 'tool', content: ['sunny', {temperature: '72F'}]}]);
+    });
+
+    it('renders reasoning-only messages as their reasoning text', () => {
+      expect(
+        normalizeParts('assistant', [{type: 'reasoning', content: 'Thinking it over.'}])
+      ).toEqual([{role: 'assistant', content: 'Thinking it over.'}]);
+    });
+
+    it('keeps tool calls over reasoning in the same message', () => {
+      const toolCall = {type: 'tool_call', id: 'call_1', name: 'lookup', arguments: {}};
+
+      expect(
+        normalizeParts('assistant', [{type: 'reasoning', content: 'Hmm.'}, toolCall])
+      ).toEqual([{role: 'assistant', content: [toolCall]}]);
+    });
+
+    it('renders provider-prefixed generic parts as structured data', () => {
+      const part = {
+        type: 'openai.mcp_list_tools',
+        id: 'mcp_lt_1',
+        server_label: 'test-server',
+        tools: [{name: 'my_tool'}],
+      };
+
+      expect(normalizeParts('assistant', [part])).toEqual([
+        {role: 'assistant', content: [part]},
+      ]);
+    });
+
+    it('renders part types it does not know, such as compaction', () => {
+      const part = {type: 'compaction', id: 'compact_1'};
+
+      expect(normalizeParts('assistant', [part])).toEqual([
+        {role: 'assistant', content: [part]},
+      ]);
+    });
+
+    it('shows the uri and modality of uri parts', () => {
+      const [message] = normalizeParts('user', [
+        {type: 'text', content: 'What is in this photo?'},
+        {type: 'uri', modality: 'image', uri: 'https://example.com/photo.jpg'},
+      ])!;
+
+      expect(message!.content).toContain('What is in this photo?');
+      expect(message!.content).toContain('[image: https://example.com/photo.jpg]');
+    });
+
+    it('shows the file id and modality of file parts', () => {
+      const [message] = normalizeParts('user', [
+        {type: 'file', modality: 'document', file_id: 'file_123'},
+      ])!;
+
+      expect(message!.content).toContain('[document: file_123]');
+    });
+
+    it('falls back to the modality when a redacted part has no mime type', () => {
+      const [message] = normalizeParts('user', [{type: 'blob', modality: 'audio'}])!;
+
+      expect(message!.content).toContain('[redacted content of type "audio"]');
+    });
+
+    it('renders every message of an OpenAI Responses history', () => {
+      const history = [
+        {role: 'user', parts: [{type: 'text', content: 'Hi'}]},
+        {
+          role: 'assistant',
+          parts: [
+            {
+              type: 'server_tool_call',
+              id: 'ci_1',
+              name: 'code_interpreter',
+              server_tool_call: {type: 'code_interpreter', code: 'print(1)'},
+            },
+          ],
+        },
+        {
+          role: 'tool',
+          parts: [
+            {
+              type: 'server_tool_call_response',
+              id: 'call_shell_1',
+              server_tool_call_response: {type: 'shell'},
+            },
+          ],
+        },
+        {role: 'assistant', parts: [{type: 'tool_call', id: 'call_cu_1', name: 'cu'}]},
+        {
+          role: 'tool',
+          parts: [{type: 'tool_call_response', id: 'call_cu_1', response: null}],
+        },
+        {role: 'assistant', parts: [{type: 'reasoning', content: 'Considering.'}]},
+        {role: 'assistant', parts: [{type: 'compaction', id: 'compact_1'}]},
+        {role: 'assistant', parts: [{type: 'openai.configuration_update', id: null}]},
+        {role: 'assistant', parts: [{type: 'openai.item_reference', id: 'ref_1'}]},
+      ];
+
+      const {messages} = normalizeToMessages(JSON.stringify(history), {
+        defaultRole: 'user',
+      });
+
+      expect(messages?.map(m => m.role)).toEqual(history.map(m => m.role));
+    });
+  });
+
   describe('content-format array', () => {
     it('passes through standard {role, content} messages', () => {
       const input = JSON.stringify([
@@ -473,6 +650,75 @@ describe('extractAssistantOutput', () => {
         {type: 'object', data: {a: 1}},
         {type: 'object', data: {b: 2}},
       ]);
+    });
+  });
+
+  describe('OTel message parts', () => {
+    function extractParts(parts: unknown[]) {
+      return extractAssistantOutput(JSON.stringify([{role: 'assistant', parts}]), {
+        defaultRole: 'assistant',
+      });
+    }
+
+    it('includes server_tool_call parts in tool calls, in order', () => {
+      const toolCall = {type: 'tool_call', id: 'call_1', name: 'get_weather'};
+      const serverCall = {
+        type: 'server_tool_call',
+        id: 'ws_1',
+        name: 'web_search',
+        server_tool_call: {type: 'search', query: 'weather'},
+      };
+
+      const {toolCalls} = extractParts([toolCall, serverCall]);
+
+      expect(JSON.parse(toolCalls!)).toEqual([toolCall, serverCall]);
+    });
+
+    it('returns tool_call_response and server_tool_call_response parts as tool results', () => {
+      const toolResponse = {
+        type: 'tool_call_response',
+        id: 'call_1',
+        response: {temperature: '72F'},
+      };
+      const serverResponse = {
+        type: 'server_tool_call_response',
+        id: 'tso_1',
+        server_tool_call_response: {type: 'tool_search'},
+      };
+
+      const {toolResults, toolCalls} = extractParts([toolResponse, serverResponse]);
+
+      expect(JSON.parse(toolResults!)).toEqual([toolResponse, serverResponse]);
+      expect(toolCalls).toBeNull();
+    });
+
+    it('returns provider-prefixed and unknown parts as other parts', () => {
+      const program = {type: 'openai.program', id: 'prog_1', code: 'return 42'};
+      const compaction = {type: 'compaction', id: 'compact_1'};
+
+      const {otherParts, responseText} = extractParts([
+        {type: 'text', content: 'Done.'},
+        program,
+        compaction,
+      ]);
+
+      expect(responseText).toBe('Done.');
+      expect(JSON.parse(otherParts!)).toEqual([program, compaction]);
+    });
+
+    it('shows the uri of uri parts in the response text', () => {
+      const {responseText} = extractParts([
+        {type: 'uri', modality: 'image', uri: 'https://example.com/out.png'},
+      ]);
+
+      expect(responseText).toContain('[image: https://example.com/out.png]');
+    });
+
+    it('returns null tool results and other parts when there are none', () => {
+      const {toolResults, otherParts} = extractParts([{type: 'text', content: 'Hi'}]);
+
+      expect(toolResults).toBeNull();
+      expect(otherParts).toBeNull();
     });
   });
 
