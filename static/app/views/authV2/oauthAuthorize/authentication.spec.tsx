@@ -3,7 +3,9 @@ import {UserFixture} from 'sentry-fixture/user';
 
 import {act, render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
+import {registerOverride} from 'sentry/overrideRegistry';
 import {ConfigStore} from 'sentry/stores/configStore';
+import type {SignupResult} from 'sentry/types/auth';
 import {mockElementFromPoint} from 'sentry/views/authV2/authLogin/components/testUtils';
 import {waitForAuthorization} from 'sentry/views/authV2/oauth/testUtils';
 import OAuthDevice from 'sentry/views/authV2/oauthDevice';
@@ -37,7 +39,71 @@ describe('OAuth account authentication', () => {
       body: OAuthConsentFixture(),
     });
   });
-  afterEach(() => ConfigStore.loadInitialData(originalConfig));
+  afterEach(() => {
+    registerOverride('auth:has-signup-form', () => false);
+    ConfigStore.loadInitialData(originalConfig);
+  });
+
+  it.each([
+    {
+      name: 'browser',
+      Component: OAuthAuthorize,
+      contextUrl: '/auth/oauth/authorize/context/',
+      consentUrl: '/auth/oauth/authorize/',
+      route: location,
+      context: OAuthContextFixture(),
+      prepared: OAuthConsentFixture(),
+    },
+    {
+      name: 'device',
+      Component: OAuthDevice,
+      contextUrl: '/auth/oauth/device/context/',
+      consentUrl: '/auth/oauth/device/',
+      route: {pathname: '/oauth/device/', query: {user_code: 'ABCD-EFGH'}},
+      context: {...OAuthContextFixture(), userCode: 'ABCD-EFGH'},
+      prepared: {stage: 'consent', userCode: 'ABCD-EFGH', organizationOptions: []},
+    },
+  ])(
+    'returns to $name consent after signup without email verification',
+    async ({Component, contextUrl, consentUrl, route, context, prepared}) => {
+      ConfigStore.set('user', UserFixture({id: '', isAuthenticated: false}));
+      registerOverride('auth:has-signup-form', () => true);
+      function Signup({onComplete}: {onComplete: (result: SignupResult) => void}) {
+        return (
+          <button
+            type="button"
+            onClick={() => onComplete({nextUrl: '/organizations/new-org/'})}
+          >
+            Create account
+          </button>
+        );
+      }
+      registerOverride('component:signup-form', () => Signup);
+
+      MockApiClient.addMockResponse({url: contextUrl, body: context});
+      MockApiClient.addMockResponse({url: consentUrl, statusCode: 403});
+      MockApiClient.addMockResponse({url: '/auth/config/', body: loginConfig});
+      const approve = MockApiClient.addMockResponse({url: consentUrl, method: 'POST'});
+
+      render(<Component />, {initialRouterConfig: {location: route}});
+      await userEvent.click(
+        await screen.findByRole('button', {name: 'Create an account'})
+      );
+      const createAccount = await screen.findByRole('button', {name: 'Create account'});
+      await waitFor(() => expect(createAccount).toBeVisible());
+
+      MockApiClient.addMockResponse({
+        url: '/auth/',
+        body: UserFixture({name: 'New Account'}),
+      });
+      MockApiClient.addMockResponse({url: consentUrl, body: prepared});
+      await userEvent.click(createAccount);
+
+      expect(await waitForAuthorization()).toBeEnabled();
+      await waitFor(() => expect(screen.getByText('New Account')).toBeVisible());
+      expect(approve).not.toHaveBeenCalled();
+    }
+  );
 
   it.each([
     {
