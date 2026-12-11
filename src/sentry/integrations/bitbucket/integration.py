@@ -22,6 +22,7 @@ from scm.types import (
     SearchRepositoriesProtocol,
 )
 
+from sentry.integrations.atlassian_forge.client import ForgeTokenAuth
 from sentry.integrations.base import (
     FeatureDescription,
     IntegrationData,
@@ -143,6 +144,15 @@ class BitbucketIntegration(RepositoryIntegration[BitbucketApiClient], BitbucketI
         return IntegrationProviderSlug.BITBUCKET.value
 
     def get_client(self) -> BitbucketApiClient:
+        forge = self.model.metadata.get("forge")
+        if forge is not None:
+            # A Forge installation. Forge refreshes the token hourly; Bitbucket rejects an
+            # expired one. The base URL was checked to be Bitbucket's API when stored.
+            return BitbucketApiClient(
+                ForgeTokenAuth(forge["system_token"]),
+                base_url=forge["api_base_url"],
+                integration_id=self.model.id,
+            )
         return BitbucketApiClient(
             BitbucketConnectAuth.for_integration(self.model), integration_id=self.model.id
         )
@@ -281,7 +291,11 @@ class BitbucketIntegration(RepositoryIntegration[BitbucketApiClient], BitbucketI
 
         client = self.get_client()
         try:
-            client.get_hooks(repo.config["name"])
+            if self.model.metadata.get("forge") is not None:
+                # The Forge token can't read webhooks.
+                client.get_repo(repo.config["name"])
+            else:
+                client.get_hooks(repo.config["name"])
         except ApiError:
             return False
         return True

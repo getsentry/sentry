@@ -58,6 +58,10 @@ WEBHOOK_NAME = "sentry-bitbucket-repo-hook"
 WEBHOOK_EVENTS = ["repo:push", "pullrequest:fulfilled"]
 
 
+def _is_forge(installation: BitbucketIntegration) -> bool:
+    return installation.model.metadata.get("forge") is not None
+
+
 class BitbucketRepositoryProvider(IntegrationRepositoryProvider["BitbucketIntegration"]):
     name = "Bitbucket"
     repo_provider = IntegrationProviderSlug.BITBUCKET.value
@@ -124,6 +128,10 @@ class BitbucketRepositoryProvider(IntegrationRepositoryProvider["BitbucketIntegr
         if repo.config.get("webhook_id"):
             return
         installation = self.get_installation(repo.integration_id, repo.organization_id)
+        if _is_forge(installation):
+            # Forge delivers pushes through the app's trigger, and its token can't
+            # manage webhooks.
+            return
         secret = installation.model.metadata.get("webhook_secret", "")
         url = absolute_uri(f"/extensions/bitbucket/organizations/{organization.id}/webhook/")
         use_scm = uses_scm_platform(organization, self.repo_provider)
@@ -206,6 +214,8 @@ class BitbucketRepositoryProvider(IntegrationRepositoryProvider["BitbucketIntegr
         if not webhook_id:
             return
         installation = self.get_installation(repo.integration_id, repo.organization_id)
+        if _is_forge(installation):
+            return
         organization = Organization.objects.get_from_cache(id=repo.organization_id)
         try:
             if uses_scm_platform(organization, self.repo_provider):
