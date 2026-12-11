@@ -1,7 +1,7 @@
 import type {ReactNode} from 'react';
 import {Fragment, useCallback, useContext, useEffect, useMemo, useState} from 'react';
 import styled from '@emotion/styled';
-import debounce from 'lodash/debounce';
+import {useDebouncedCallback} from '@tanstack/react-pacer';
 
 import {Tag} from '@sentry/scraps/badge';
 import {
@@ -123,17 +123,12 @@ export function MetricsVisualize() {
     ];
   }, [metricOptionsData, optionFromTraceMetric, traceMetric.name]);
 
-  const debouncedSetSearch = useMemo(
-    () =>
-      debounce((newSearch: string) => {
-        setSearch(newSearch);
-      }, DEFAULT_DEBOUNCE_DURATION),
-    [setSearch]
+  const debouncedSetSearch = useDebouncedCallback(
+    (newSearch: string) => {
+      setSearch(newSearch);
+    },
+    {wait: DEFAULT_DEBOUNCE_DURATION}
   );
-
-  useEffect(() => {
-    return () => debouncedSetSearch.cancel();
-  }, [debouncedSetSearch]);
 
   const operationOptions = useMemo(() => {
     const metricType = traceMetric.type?.toLowerCase() ?? '';
