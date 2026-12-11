@@ -72,7 +72,7 @@ describe('GlobalDrawer', () => {
     await userEvent.click(screen.getByTestId('drawer-test-open'));
 
     expect(await screen.findByTestId('drawer-test-content')).toBeInTheDocument();
-    expect(document.body).toHaveStyle({position: 'fixed', width: '100%'});
+    expect(document.documentElement).toHaveStyle({overflow: 'hidden'});
   });
 
   it('locks document scroll on mobile when opening the drawer', async () => {
@@ -92,7 +92,7 @@ describe('GlobalDrawer', () => {
     await userEvent.click(screen.getByTestId('drawer-test-open'));
 
     expect(await screen.findByTestId('drawer-test-content')).toBeInTheDocument();
-    expect(document.body).toHaveStyle({position: 'fixed', width: '100%'});
+    expect(document.documentElement).toHaveStyle({overflow: 'hidden'});
   });
 
   it('useDrawer hook can open and close the Drawer', async () => {
@@ -202,7 +202,7 @@ describe('GlobalDrawer', () => {
 
     expect(await screen.findByTestId('drawer-test-content')).toBeInTheDocument();
 
-    await userEvent.click(screen.getByTestId('drawer-test-outside'));
+    await userEvent.click(screen.getByTestId('drawer-backdrop'));
     await waitForDrawerToHide(ariaLabel);
 
     expect(closeSpy).toHaveBeenCalled();

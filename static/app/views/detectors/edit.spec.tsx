@@ -324,6 +324,7 @@ describe('DetectorEdit', () => {
       );
       const drawer = await screen.findByRole('complementary', {name: 'Connect Alerts'});
       await userEvent.click(await within(drawer).findByRole('button', {name: 'Connect'}));
+      await userEvent.click(within(drawer).getByRole('button', {name: 'Close Drawer'}));
       await userEvent.click(screen.getByRole('button', {name: 'Save'}));
 
       await waitFor(() => {
