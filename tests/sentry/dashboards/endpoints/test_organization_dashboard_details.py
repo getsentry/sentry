@@ -1703,14 +1703,15 @@ class OrganizationDashboardDetailsPutTest(OrganizationDashboardDetailsTestCase):
         widgets: list[dict[str, Any]] = [{"id": widget_id} for widget_id in self.widget_ids] + [
             {
                 "title": title,
-                "displayType": "line",
+                "displayType": display_type,
                 "widgetType": "error-events",
                 "queries": [self.grouped_query(aggregates)],
             }
-            for title, aggregates in [
-                ("One aggregate", ["count()"]),
-                ("Three aggregates", ["count()", "epm()", "count_unique(user)"]),
-                ("No aggregates", []),
+            for title, display_type, aggregates in [
+                ("One aggregate", "line", ["count()"]),
+                ("Three aggregates", "line", ["count()", "epm()", "count_unique(user)"]),
+                ("No aggregates", "line", []),
+                ("Categorical bar", "categorical_bar", ["count()"]),
             ]
         ]
 
@@ -1722,6 +1723,7 @@ class OrganizationDashboardDetailsPutTest(OrganizationDashboardDetailsTestCase):
         assert limits["One aggregate"] == 5
         assert limits["Three aggregates"] == 3
         assert limits["No aggregates"] == 5
+        assert limits["Categorical bar"] == 20
 
     def test_update_grouped_widget_query_keeps_saved_limit(self) -> None:
         self.widget_1.limit = 3
@@ -1787,6 +1789,50 @@ class OrganizationDashboardDetailsPutTest(OrganizationDashboardDetailsTestCase):
         assert response.status_code == 200, response.data
         self.widget_2.refresh_from_db()
         assert self.widget_2.limit == 10
+
+    def test_update_widget_aggregates_lowers_saved_limit_to_fit_series(self) -> None:
+        self.widget_1.limit = 5
+        self.widget_1.save()
+
+        response = self.do_request(
+            "put",
+            self.url(self.dashboard.id),
+            data={
+                "widgets": [
+                    {
+                        "id": self.widget_1.id,
+                        "queries": [self.grouped_query(["count()", "epm()", "count_unique(user)"])],
+                    }
+                ]
+            },
+        )
+
+        assert response.status_code == 200, response.data
+        self.widget_1.refresh_from_db()
+        # 10 series across 3 aggregates.
+        assert self.widget_1.limit == 3
+
+    def test_update_widget_display_type_to_table_clears_saved_limit(self) -> None:
+        self.widget_1.limit = 5
+        self.widget_1.save()
+
+        response = self.do_request(
+            "put",
+            self.url(self.dashboard.id),
+            data={
+                "widgets": [
+                    {
+                        "id": self.widget_1.id,
+                        "displayType": "table",
+                        "layout": {"x": 0, "y": 0, "w": 1, "h": 2, "minH": 2},
+                    }
+                ]
+            },
+        )
+
+        assert response.status_code == 200, response.data
+        self.widget_1.refresh_from_db()
+        assert self.widget_1.limit is None
 
     def test_update_widget_limit_checks_saved_display_type(self) -> None:
         response = self.do_request(
