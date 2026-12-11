@@ -65,7 +65,7 @@ export function MergedItem({
         columns="minmax(0, 1fr) auto"
         align="center"
         gap="md"
-        background="primary"
+        background={fingerprint.pendingOperation ? 'tertiary' : 'primary'}
         padding="md"
       >
         <Flex align="center" gap="sm" minWidth={0}>
@@ -92,7 +92,11 @@ export function MergedItem({
           </Tooltip>
 
           <Stack gap="xs" minWidth={0}>
-            <Text size="md" data-issue-title-primary>
+            <Text
+              size="md"
+              variant={fingerprint.pendingOperation ? 'secondary' : 'primary'}
+              data-issue-title-primary
+            >
               {latestEvent.title}
             </Text>
             {fingerprint.pendingOperation && (
@@ -157,7 +161,7 @@ export function MergedItem({
           columns={`calc(${theme.space.xl} + ${theme.space.sm} - 2px) minmax(0, 1fr)`}
           align="center"
           gap="sm"
-          background="secondary"
+          background={fingerprint.pendingOperation ? 'tertiary' : 'secondary'}
           borderTopColor="secondary"
           padding="md"
         >

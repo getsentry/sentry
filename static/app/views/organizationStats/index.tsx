@@ -1,7 +1,5 @@
 import {useCallback, type ReactNode} from 'react';
 import type {LocationDescriptorObject} from 'history';
-import omit from 'lodash/omit';
-import pick from 'lodash/pick';
 import moment from 'moment-timezone';
 import {parseAsString} from 'nuqs';
 
@@ -26,6 +24,8 @@ import {t} from 'sentry/locale';
 import {ConfigStore} from 'sentry/stores/configStore';
 import {DataCategory, type DataCategoryInfo} from 'sentry/types/core';
 import type {Project} from 'sentry/types/project';
+import {omit} from 'sentry/utils/object/omit';
+import {pick} from 'sentry/utils/object/pick';
 import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
 import {makeProjectsPathname} from 'sentry/utils/url/projectPathnames';
 import {loadQueryParamsFromLocation} from 'sentry/utils/url/queryParamsFromLocation';

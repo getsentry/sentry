@@ -9,14 +9,27 @@ from django.utils import timezone
 
 from sentry.constants import ObjectStatus
 from sentry.hybridcloud.rpc.service import RpcException
+from sentry.integrations.aws.client import AwsMcpTokenAccessError, AwsRoleAccessError
+from sentry.integrations.aws.integration import AwsOrgMonitoringProvider
 from sentry.integrations.linear.client import LINEAR_TOKEN_URL
+from sentry.integrations.models.integration import Integration
+from sentry.integrations.models.organization_integration import OrganizationIntegration
 from sentry.models.organization import Organization
 from sentry.models.organizationmember import OrganizationMember
-from sentry.seer.agent.monitoring_providers import get_monitoring_provider_connections
+from sentry.seer.agent.monitoring_providers import (
+    get_monitoring_provider_connections,
+    refresh_monitoring_provider_integration_token,
+)
+from sentry.seer.sentry_data_models import (
+    RefreshMonitoringProviderTokenErrorResponse,
+    RefreshMonitoringProviderTokenSuccessResponse,
+)
+from sentry.shared_integrations.exceptions import IntegrationConfigurationError
+from sentry.silo.base import SiloMode
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers import with_feature
 from sentry.testutils.outbox import outbox_runner
-from sentry.testutils.silo import assume_test_silo_mode_of
+from sentry.testutils.silo import assume_test_silo_mode, assume_test_silo_mode_of
 from sentry.users.models.user import User
 
 TEST_FERNET_KEY = Fernet.generate_key().decode("utf-8")
@@ -835,3 +848,198 @@ class TestGetMonitoringProviderConnections(TestCase):
     def test_org_linear_connection_requires_infra_telemetry_flag(self) -> None:
         self._create_org_linear_integration()
         assert get_monitoring_provider_connections(self.organization, None) == []
+
+
+@with_feature("organizations:seer-infra-telemetry")
+@with_feature("organizations:integrations-aws")
+@override_settings(SEER_GHE_ENCRYPT_KEY=TEST_FERNET_KEY)
+class TestAwsMonitoringProviderConnections(TestCase):
+    principal_arn = "arn:aws:iam::987654321098:role/SeerWorkload"
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.enterContext(self.options({"aws-seer.principal-arn": self.principal_arn}))
+        self.config = {
+            "role_arn": "arn:aws:iam::123456789012:role/sentry-seer/SentrySeer",
+            "verified_principal_arn": self.principal_arn,
+            "external_id": "11111111-1111-4111-8111-111111111111",
+            "region": "us-east-1",
+            "connection_status": "connected",
+        }
+
+    def _install(
+        self,
+        *,
+        organization: Organization | None = None,
+        config: dict[str, str] | None = None,
+        status: int = ObjectStatus.ACTIVE,
+    ) -> Integration:
+        org = organization or self.organization
+        return self.create_integration(
+            organization=org,
+            provider="aws",
+            external_id=str(org.id),
+            oi_params={"config": self.config if config is None else config, "status": status},
+        )
+
+    def test_org_connection_includes_the_encrypted_token_for_the_verified_role(self) -> None:
+        integration = self._install()
+        with patch(
+            "sentry.integrations.aws.integration.issue_seer_token",
+            return_value={"encrypted_authorization": "ciphertext", "expires": 1893456000},
+        ) as issue:
+            result = get_monitoring_provider_connections(self.organization, None)
+        issue.assert_called_once_with(
+            self.config["role_arn"], self.config["external_id"], self.config["region"]
+        )
+
+        assert [connection.dict() for connection in result] == [
+            {
+                "type": "header_auth",
+                "provider_key": "aws",
+                "url": "https://aws-mcp.us-east-1.api.aws/mcp",
+                "encrypted_auth_headers": {"Authorization": "ciphertext"},
+                "identity_id": None,
+                "integration_id": integration.id,
+                "auth_method": "aws_assume_role",
+                "refreshable": True,
+            }
+        ]
+
+    def _issue(
+        self, integration: Integration, organization: Organization | None = None
+    ) -> (
+        RefreshMonitoringProviderTokenSuccessResponse | RefreshMonitoringProviderTokenErrorResponse
+    ):
+        return refresh_monitoring_provider_integration_token(
+            organization_id=(organization or self.organization).id, integration_id=integration.id
+        )
+
+    def test_seer_is_issued_a_token_for_the_verified_role(self) -> None:
+        integration = self._install()
+        with patch(
+            "sentry.integrations.aws.integration.issue_seer_token",
+            return_value={"encrypted_authorization": "ciphertext", "expires": 1893456000},
+        ) as issue:
+            result = self._issue(integration)
+
+        issue.assert_called_once_with(
+            self.config["role_arn"], self.config["external_id"], self.config["region"]
+        )
+        assert result.dict() == {
+            "encrypted_auth_headers": {"Authorization": "ciphertext"},
+            "expires": 1893456000,
+        }
+
+    def test_no_token_when_aws_refuses_sentry(self) -> None:
+        integration = self._install()
+        for error in [
+            AwsRoleAccessError("denied"),
+            AwsMcpTokenAccessError("denied"),
+            IntegrationConfigurationError("unset"),
+        ]:
+            with (
+                self.subTest(error=error),
+                patch("sentry.integrations.aws.integration.issue_seer_token", side_effect=error),
+            ):
+                assert get_monitoring_provider_connections(self.organization, None) == []
+                assert self._issue(integration).dict() == {"error": "refresh_failed"}
+
+    def test_no_token_for_a_role_seer_may_not_use(self) -> None:
+        integration = self._install()
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            org_integration = OrganizationIntegration.objects.get(
+                integration_id=integration.id, organization_id=self.organization.id
+            )
+        other_organization = self.create_organization()
+        with patch("sentry.integrations.aws.integration.issue_seer_token") as issue:
+            assert self._issue(integration, other_organization).dict() == {
+                "error": "integration_not_found"
+            }
+            with self.feature({"organizations:integrations-aws": False}):
+                assert self._issue(integration).dict() == {"error": "integration_not_found"}
+            with self.options(
+                {"aws-seer.principal-arn": "arn:aws:iam::987654321098:role/Replacement"}
+            ):
+                assert self._issue(integration).dict() == {"error": "integration_not_found"}
+            for status in ["unverified", "error"]:
+                with self.subTest(status=status):
+                    with assume_test_silo_mode(SiloMode.CONTROL):
+                        org_integration.update(config={**self.config, "connection_status": status})
+                    assert self._issue(integration).dict() == {"error": "integration_not_found"}
+        issue.assert_not_called()
+
+    def test_org_connection_ignores_inactive_integration(self) -> None:
+        integration = self._install()
+        for status in [ObjectStatus.DISABLED, ObjectStatus.PENDING_DELETION]:
+            with self.subTest(status=status):
+                with assume_test_silo_mode(SiloMode.CONTROL):
+                    integration.update(status=status)
+                assert get_monitoring_provider_connections(self.organization, None) == []
+
+    def test_org_connection_ignores_unconfigured_workload_identity(self) -> None:
+        self._install()
+        with self.options({"aws-seer.principal-arn": ""}):
+            assert get_monitoring_provider_connections(self.organization, None) == []
+
+    def test_principal_rotation_requires_reverification(self) -> None:
+        self._install()
+        with self.options({"aws-seer.principal-arn": "arn:aws:iam::987654321098:role/Replacement"}):
+            assert not AwsOrgMonitoringProvider().is_verified(self.organization)
+            assert get_monitoring_provider_connections(self.organization, None) == []
+
+    def test_legacy_connected_config_requires_reverification(self) -> None:
+        self._install(
+            config={k: v for k, v in self.config.items() if k != "verified_principal_arn"}
+        )
+        assert not AwsOrgMonitoringProvider().is_verified(self.organization)
+        assert get_monitoring_provider_connections(self.organization, None) == []
+
+    def test_org_connection_ignores_uninstalled_integration(self) -> None:
+        self._install(status=ObjectStatus.PENDING_DELETION)
+        assert get_monitoring_provider_connections(self.organization, None) == []
+
+    def test_org_connection_ignores_incomplete_configuration(self) -> None:
+        integration = self._install()
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            org_integration = OrganizationIntegration.objects.get(
+                integration_id=integration.id, organization_id=self.organization.id
+            )
+        for missing_field in ["role_arn", "external_id", "region"]:
+            with self.subTest(missing_field=missing_field):
+                config = dict(self.config)
+                del config[missing_field]
+                with assume_test_silo_mode(SiloMode.CONTROL):
+                    org_integration.update(config=config)
+                assert get_monitoring_provider_connections(self.organization, None) == []
+
+    def test_cross_org_isolation(self) -> None:
+        self._install(organization=self.create_organization())
+        assert get_monitoring_provider_connections(self.organization, None) == []
+
+    def test_connection_requires_feature_flags(self) -> None:
+        self._install()
+        for flag in ["integrations-aws", "seer-infra-telemetry"]:
+            with self.subTest(flag=flag), self.feature({f"organizations:{flag}": False}):
+                assert get_monitoring_provider_connections(self.organization, None) == []
+
+    def test_is_verified_requires_recorded_connected_status(self) -> None:
+        provider = AwsOrgMonitoringProvider()
+        assert provider.is_verified(self.organization) is False
+
+        integration = self._install(
+            config={k: v for k, v in self.config.items() if k != "connection_status"}
+        )
+        assert get_monitoring_provider_connections(self.organization, None) == []
+        # No recorded verification status (e.g. settings were changed and not re-verified).
+        assert provider.is_verified(self.organization) is False
+
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            org_integration = OrganizationIntegration.objects.get(
+                integration_id=integration.id, organization_id=self.organization.id
+            )
+        for status, verified in [("unverified", False), ("error", False), ("connected", True)]:
+            with self.subTest(status=status):
+                with assume_test_silo_mode(SiloMode.CONTROL):
+                    org_integration.update(config={**self.config, "connection_status": status})
+                assert provider.is_verified(self.organization) is verified

@@ -59,6 +59,7 @@ from sentry.seer.autofix.single_run import (
     SingleRunStop,
     hands_off_to_coding_agent,
     is_single_run,
+    single_run_had_coding,
     single_run_relevant_repos,
     single_run_root_cause_payload,
     single_run_stop_payload,
@@ -307,10 +308,11 @@ class AutofixOnCompletionHook(AgentOnCompletionHook):
             for pr in format_pull_requests_payload(state)
             if pr["pull_request"]["pr_number"] is not None
         ]
+        agent_run = SeerAgentRun.objects.get_or_none(run=seer_run, source=SINGLE_RUN_FEATURE_ID)
         reached: list[SingleRunStage] = []
         if root_cause is not None:
             reached.append("root_cause")
-        if state.get_diffs_by_repo():
+        if state.get_diffs_by_repo() and single_run_had_coding(agent_run):
             reached.append("coding")
         if pull_requests:
             reached.append("pr_created")
@@ -324,7 +326,6 @@ class AutofixOnCompletionHook(AgentOnCompletionHook):
 
         # The coding agent writes the fix once Seer names a root cause and a repo for it.
         # A stopped run (transient, ambiguous, not a code fix) never hands off.
-        agent_run = SeerAgentRun.objects.get_or_none(run=seer_run, source=SINGLE_RUN_FEATURE_ID)
         ready_to_hand_off = (
             not paused
             and stop is None
