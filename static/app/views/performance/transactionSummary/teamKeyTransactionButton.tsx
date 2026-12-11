@@ -1,3 +1,4 @@
+import {useMemo} from 'react';
 import {IconStar} from '@sentry/icons/star';
 
 import {Button} from '@sentry/scraps/button';
@@ -11,8 +12,9 @@ import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import {defined} from 'sentry/utils/defined';
 import type {EventView} from 'sentry/utils/discover/eventView';
+import {isActiveSuperuser} from 'sentry/utils/isActiveSuperuser';
 import {useProjects} from 'sentry/utils/useProjects';
-import {useTeams} from 'sentry/utils/useTeams';
+import {useUserTeams} from 'sentry/utils/useUserTeams';
 
 type BaseProps = {organization: Organization; transactionName: string};
 
@@ -83,7 +85,11 @@ export function TeamKeyTransactionButton({
   ...props
 }: WrapperProps) {
   const {projects} = useProjects();
-  const {teams, initiallyLoaded} = useTeams({provideUserTeams: true});
+  const {teams: userTeams, isLoading: isLoadingTeams} = useUserTeams();
+  const teams = useMemo(
+    () => (isActiveSuperuser() ? userTeams : userTeams.filter(team => team.isMember)),
+    [userTeams]
+  );
 
   if (eventView.project.length !== 1) {
     return (
@@ -115,7 +121,7 @@ export function TeamKeyTransactionButton({
           <TeamKeyTransactionButtonContent
             organization={organization}
             project={project}
-            isLoading={isLoading || !initiallyLoaded}
+            isLoading={isLoading || isLoadingTeams}
             {...props}
             {...results}
           />

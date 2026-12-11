@@ -20,8 +20,8 @@ import type {CodeOwner} from 'sentry/types/integrations';
 import type {ParsedOwnershipRule} from 'sentry/types/ownership';
 import {defined} from 'sentry/utils/defined';
 import {useMembers} from 'sentry/utils/members/useMembers';
-import {useTeams} from 'sentry/utils/useTeams';
 import {useUser} from 'sentry/utils/useUser';
+import {useUserTeams} from 'sentry/utils/useUserTeams';
 
 import {OwnershipOwnerFilter} from './ownershipOwnerFilter';
 
@@ -55,7 +55,7 @@ export function OwnershipRulesTable({
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(0);
   const [selectedActors, setSelectedActors] = useState<string[] | null>(null);
-  const {teams} = useTeams({provideUserTeams: true});
+  const {teams} = useUserTeams();
 
   const combinedRules = useMemo(() => {
     const codeownerRulesWithId = codeowners.flatMap<MixedOwnershipRule>(owners =>
