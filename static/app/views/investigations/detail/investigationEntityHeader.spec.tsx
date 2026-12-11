@@ -41,7 +41,6 @@ const commonProps = {
   investigation: InvestigationDetailFixture(),
   run: null,
   comments: null,
-  titleType: 'text' as const,
 };
 
 describe('InvestigationEntityHeader', () => {
@@ -64,7 +63,7 @@ describe('InvestigationEntityHeader', () => {
     });
 
     it('links to the investigation in the preview', () => {
-      render(<InvestigationEntityHeader {...commonProps} titleType="link" />);
+      render(<InvestigationEntityHeader {...commonProps} titleTo={pathname} />);
       expect(
         screen.getByRole('link', {name: 'Investigation, Investigate database latency'})
       ).toHaveAttribute('href', pathname);
