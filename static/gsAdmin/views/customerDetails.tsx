@@ -86,6 +86,8 @@ import {
 
 const DEFAULT_ERROR_MESSAGE = 'Unable to update the customer account';
 
+type StripeEnvironment = 'live' | 'test';
+
 function organizationApiOptions(orgId: string) {
   return apiOptions.as<Organization>()('/organizations/$organizationIdOrSlug/', {
     path: {organizationIdOrSlug: orgId},
@@ -202,6 +204,39 @@ export function CustomerDetails() {
     },
     onError: () => {
       toast.error('Could not update the test organization flag. Try again.');
+    },
+  });
+
+  const stripeEnvironmentQueryOptions = apiOptions.as<{environment: StripeEnvironment}>()(
+    '/_admin/customers/$organizationIdOrSlug/stripe-environment/',
+    {path: {organizationIdOrSlug: orgId}, staleTime: 0}
+  );
+  const {data: stripeEnvironment, refetch: refetchStripeEnvironment} = useQuery({
+    ...stripeEnvironmentQueryOptions,
+    enabled: subscription?.hasMigratedToBillingPlatform === true,
+  });
+  const billsThroughTestStripe = stripeEnvironment?.environment === 'test';
+
+  const onSetStripeEnvironmentMutation = useMutation({
+    mutationFn: (params: {environment: StripeEnvironment; notes?: string}) =>
+      fetchMutation<{environment: StripeEnvironment}>({
+        url: getApiUrl('/_admin/customers/$organizationIdOrSlug/stripe-environment/', {
+          path: {organizationIdOrSlug: orgId},
+        }),
+        method: 'PUT',
+        data: params,
+      }),
+    onSuccess: async () => {
+      await Promise.all([refetchStripeEnvironment(), refetchSubscription()]);
+      toast.success('Stripe account updated.');
+    },
+    onError: (error: RequestError) => {
+      const detail = error.responseJSON?.detail;
+      toast.error(
+        typeof detail === 'string'
+          ? detail
+          : 'Could not change the Stripe account. Try again.'
+      );
     },
   });
 
@@ -419,6 +454,12 @@ export function CustomerDetails() {
       visible: subscription.isTest === true,
     },
     {
+      name: 'Test Stripe Billing',
+      level: 'warning',
+      help: 'This organization is billed through the test Stripe account. Its charges move no money.',
+      visible: billsThroughTestStripe,
+    },
+    {
       name: 'Suspended',
       level: 'danger',
       help: subscription.suspensionReason,
@@ -627,6 +668,31 @@ export function CustomerDetails() {
             },
             onAction: ({notes}) =>
               onSetTestFlagMutation.mutate({notes, isTest: !subscription.isTest}),
+          },
+          {
+            key: 'setStripeEnvironment',
+            name: billsThroughTestStripe
+              ? 'Bill through live Stripe'
+              : 'Bill through test Stripe',
+            help: billsThroughTestStripe
+              ? 'Move this organization back to the live Stripe account. Its test card is removed.'
+              : 'Bill this test organization with Stripe test cards. Its card on file is removed.',
+            visible: subscription.hasMigratedToBillingPlatform,
+            disabled:
+              stripeEnvironment === undefined || onSetStripeEnvironmentMutation.isPending,
+            disabledReason:
+              'The Stripe account is unavailable or an update is in progress.',
+            confirmModalOpts: {
+              confirmText: billsThroughTestStripe
+                ? 'Bill through live Stripe'
+                : 'Bill through test Stripe',
+              showTicketURL: false,
+            },
+            onAction: ({notes}) =>
+              onSetStripeEnvironmentMutation.mutate({
+                notes,
+                environment: billsThroughTestStripe ? 'live' : 'test',
+              }),
           },
           {
             key: 'toggleBillingPlatformMigration',

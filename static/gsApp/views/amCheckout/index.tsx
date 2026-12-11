@@ -486,8 +486,10 @@ function AMCheckoutContent(props: Props) {
      * Preload Stripe so it's ready when the subscription + cc form becomes
      * available. `loadStripe` ensures Stripe is not loaded multiple times
      */
-    loadStripe(ConfigStore.get('getsentry.stripePublishKey')!);
-  }, []);
+    loadStripe(
+      subscription.stripePublishKey ?? ConfigStore.get('getsentry.stripePublishKey')!
+    );
+  }, [subscription.stripePublishKey]);
 
   useEffect(() => {
     trackGetsentryAnalytics('am_checkout.viewed', {organization, subscription});
