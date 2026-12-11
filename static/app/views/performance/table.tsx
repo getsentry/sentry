@@ -47,7 +47,6 @@ import {
   normalizeSearchConditionsWithTransactionName,
   transactionSummaryRouteWithQuery,
 } from './transactionSummary/utils';
-import {COLUMN_TITLES} from './data';
 import {
   createUnnamedTransactionsDiscoverTarget,
   getProject,
@@ -58,18 +57,14 @@ import {
 
 type ColumnTitle = {title: string | ReactNode; tooltip?: string | ReactNode};
 
-const COLUMN_TITLES_OPTIONAL_TOOLTIP = COLUMN_TITLES.map(title => {
-  return {title};
-});
-
 type Props = {
+  columnTitles: ColumnTitle[];
   eventView: EventView;
   location: Location;
   organization: Organization;
   projects: Project[];
   setError: (msg: string | undefined) => void;
   withStaticFilters: boolean;
-  columnTitles?: ColumnTitle[];
 };
 
 function getProjectFirstEventGroup(project: Project): '14d' | '30d' | '>30d' {
@@ -116,7 +111,7 @@ type TransactionData = {name: string; threshold: number};
 type ProjectThreshold = [metric: TransactionThresholdMetric, threshold: number];
 
 export function Table({
-  columnTitles = COLUMN_TITLES_OPTIONAL_TOOLTIP,
+  columnTitles,
   organization,
   location,
   withStaticFilters,

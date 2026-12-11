@@ -8,6 +8,10 @@ import {ScrapsProviders} from 'sentry/scrapsProviders';
 import type {OverrideName} from 'sentry/types/overrides';
 import {errorHandler} from 'sentry/utils/errorHandler';
 import {ProvideAriaRouter} from 'sentry/utils/provideAriaRouter';
+import {
+  CONVERSATIONS_DETAIL_SUB_PATH,
+  EXPLORE_AGENTS_SUB_PATH,
+} from 'sentry/utils/url/conversationPathnames';
 import {withDomainRedirect} from 'sentry/utils/withDomainRedirect';
 import {withDomainRequired} from 'sentry/utils/withDomainRequired';
 import {App} from 'sentry/views/app';
@@ -16,10 +20,6 @@ import {AuthenticatedApiErrorHandler} from 'sentry/views/app/authenticatedApiErr
 import {authV2Routes} from 'sentry/views/authV2/routes';
 import {automationRoutes} from 'sentry/views/automations/routes';
 import {detectorRoutes} from 'sentry/views/detectors/routes';
-import {
-  CONVERSATIONS_DETAIL_SUB_PATH,
-  EXPLORE_AGENTS_SUB_PATH,
-} from 'sentry/views/explore/conversations/settings';
 import type {InboxRouteHandle} from 'sentry/views/inbox/types';
 import {MODULE_BASE_URLS} from 'sentry/views/insights/common/utils/useModuleURL';
 import {AGENTS_LANDING_SUB_PATH} from 'sentry/views/insights/pages/agents/settings';
