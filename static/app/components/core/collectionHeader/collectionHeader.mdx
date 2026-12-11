@@ -1,0 +1,243 @@
+---
+title: CollectionHeader
+description: Shared navigation and controls for a collection page.
+category: layout
+source: '@sentry/scraps/collectionHeader'
+resources:
+  js: https://github.com/getsentry/sentry/blob/master/static/app/components/core/collectionHeader/collectionHeader.tsx
+  a11y:
+    WCAG 2.4.3: https://www.w3.org/WAI/WCAG22/Understanding/focus-order.html
+    WCAG 2.4.11: https://www.w3.org/WAI/WCAG22/Understanding/focus-not-obscured-minimum.html
+    WAI-ARIA Tabs: https://www.w3.org/WAI/ARIA/apg/patterns/tabs/
+---
+
+import {Grid} from '@sentry/scraps/layout';
+
+import * as Storybook from 'sentry/stories';
+
+import {
+  AutomationTabsExample,
+  ClassifierActionsExample,
+  InvestigationSearchExample,
+  IssueCollectionExample,
+  StickyCollectionExample,
+} from './__stories__/demos';
+
+export const documentation =
+  import('!!type-loader!@sentry/scraps/collectionHeader/collectionHeader');
+
+`CollectionHeader` gives users one place to navigate a collection, narrow its results, and act on it. It sits directly below `TopBar` and stays visible while the collection scrolls. Pass typed descriptors for the controls the page needs.
+
+```tsx
+<CollectionHeader
+  label={t('Monitor controls')}
+  primaryAction={{type: 'link', label: t('Create monitor'), to: createMonitorUrl}}
+/>
+```
+
+## When to use
+
+Use it above a list, table, or explorer when a control applies to that collection. A page can use it for just navigation tabs, just filters, or a single search field.
+
+- `TopBar` owns breadcrumbs, the page title, and navigation-level actions.
+- `EntityHeader` shows facts about a single entity on its detail page.
+- Table selection and bulk actions belong with the table they operate on. Keep chart settings and other local controls next to the content they change.
+
+## Usage
+
+The header has five control slots plus a primary action. Omit a slot to leave out its controls. A header with no controls renders nothing.
+
+| Slot            | Use it for                                  |
+| --------------- | ------------------------------------------- |
+| `tabs`          | Links between views of the collection       |
+| `filters`       | Project, environment, and date scope        |
+| `search`        | Plain text or a structured query            |
+| `sort`          | One ordering selected from a set of choices |
+| `actions`       | Secondary collection actions                |
+| `primaryAction` | The main action for the collection          |
+
+When tabs are present, the primary action sits at the end of the tab row. Filters, search, sort, and secondary actions share the controls row beneath it. Without tabs, the primary action sits at the end of the controls row. Search takes the available space. At narrower widths the controls wrap in reading order, and long tab lists can overflow into the tab menu. Resize the example to see the layout adapt.
+
+<Storybook.Demo resizable direction="column" align="stretch">
+  <IssueCollectionExample />
+</Storybook.Demo>
+
+```tsx
+<PageFiltersContainer>
+  <CollectionHeader
+    label={t('Issue explorer controls')}
+    filters={{projects: {}, environments: {}, date: {}}}
+    search={{
+      type: 'query',
+      config: {
+        initialQuery: query,
+        placeholder: t('Search issues'),
+        filterKeys,
+        getTagValues,
+        searchSource: 'issue-explorer',
+        onSearch: handleSearch,
+      },
+    }}
+    sort={{
+      label: t('Sort by'),
+      value: sort,
+      options: sortOptions,
+      onChange: handleSortChange,
+    }}
+    primaryAction={{type: 'button', label: t('Save view'), onPress: saveView}}
+  />
+  <IssueTable query={query} sort={sort} />
+</PageFiltersContainer>
+```
+
+Keep query and sort state with the page, often in the URL. Use the same state to render the collection and to populate its controls. Treat pagination resets as part of updating that state.
+
+## Tabs and a primary action
+
+Tabs link to collection views. Each item has a stable `key`, a visible `label`, and a `to` destination. Derive `activeKey` from the current route so the selected tab follows deep links and browser navigation. When the route should retain filter selections, include them in each tab destination.
+
+<Storybook.Demo resizable direction="column" align="stretch">
+  <AutomationTabsExample />
+</Storybook.Demo>
+
+```tsx
+<CollectionHeader
+  label={t('Automation controls')}
+  tabs={{
+    type: 'links',
+    activeKey,
+    items: [
+      {key: 'automations', label: t('Automations'), to: automationsUrl},
+      {key: 'runs', label: t('Runs'), to: automationRunsUrl},
+    ],
+  }}
+  primaryAction={{type: 'link', label: t('Create automation'), to: createAutomationUrl}}
+/>
+```
+
+The example has no filter, search, or sort row. Adding a control later adds the second row and keeps the primary action with the tabs.
+
+## Filters
+
+The three filters use Sentry's existing page selection and always render in project, environment, date order. An empty object enables a filter with its defaults. Omit a key to leave that filter out. Put `PageFiltersContainer` around the header and the content that consumes the selection.
+
+```tsx
+<PageFiltersContainer>
+  <CollectionHeader
+    label={t('Log controls')}
+    filters={{
+      projects: {resetParamsOnChange: ['cursor']},
+      environments: {resetParamsOnChange: ['cursor']},
+      date: {maxPickableDays, resetParamsOnChange: ['cursor']},
+    }}
+    primaryAction={{type: 'button', label: t('Set up logs'), onPress: openSetup}}
+  />
+  <LogsContent />
+</PageFiltersContainer>
+```
+
+Use `resetParamsOnChange` when a new scope invalidates URL state, such as a cursor. Pass date constraints such as `maxPickableDays` when the collection limits the available time range. Set `disabled` on an existing filter when its value still applies but cannot be changed.
+
+## Search and sort
+
+Use `type: 'text'` for free-text matching on a name or title. Pass the current `query`, a descriptive `placeholder`, and `onSearch` to apply the submitted text. Clearing the field submits an empty query.
+
+Use `type: 'query'` for filter tokens and suggestions, as in the issue explorer example. Supply the current `initialQuery`, the supported `filterKeys`, `getTagValues`, a `searchSource` for analytics, a descriptive `placeholder`, and `onSearch`. Use `fieldDefinitionGetter` when the collection defines its own field types or operators.
+
+`sort` is a controlled single select. Pass a `value` that matches an option and update the page when `onChange` receives the new value. The field names and ordering still come from the page.
+
+<Storybook.Demo resizable direction="column" align="stretch">
+  <InvestigationSearchExample />
+</Storybook.Demo>
+
+```tsx
+<CollectionHeader
+  label={t('Investigation controls')}
+  search={{
+    type: 'text',
+    query,
+    placeholder: t('Search investigations'),
+    onSearch: handleSearch,
+  }}
+  sort={{
+    label: t('Sort by'),
+    value: sort,
+    options: sortOptions,
+    onChange: handleSortChange,
+  }}
+/>
+```
+
+## Actions
+
+Both action slots accept the same three descriptors. Use one `primaryAction` for the main task and put the rest in `actions`. Give each secondary action a stable `id` so it keeps its identity as permissions or state change.
+
+| `type`   | Required fields besides `label` | Use it for                                |
+| -------- | ------------------------------- | ----------------------------------------- |
+| `link`   | `to`                            | Navigation                                |
+| `button` | `onPress`                       | A command, drawer, or dialog              |
+| `menu`   | `items`                         | A related set of destinations or commands |
+
+Menu items need a `key`, `label`, and either `to` or `onAction`. Use `disabled` on the relevant action or menu item when the user can see it but cannot invoke it.
+
+<Storybook.Demo resizable direction="column" align="stretch">
+  <ClassifierActionsExample />
+</Storybook.Demo>
+
+```tsx
+<CollectionHeader
+  label={t('Classifier controls')}
+  actions={[
+    {id: 'docs', type: 'link', label: t('View docs'), to: classifierDocsUrl},
+    {id: 'refresh', type: 'button', label: t('Refresh'), onPress: refreshClassifiers},
+  ]}
+  primaryAction={{
+    type: 'menu',
+    label: t('Create classifier'),
+    items: [
+      {key: 'span', label: t('Span classifier'), to: createSpanClassifierUrl},
+      {key: 'log', label: t('Log classifier'), to: createLogClassifierUrl},
+    ],
+  }}
+/>
+```
+
+## Sticky positioning
+
+Place the header and its collection in the same scrolling container. The header uses the TopBar height as its sticky offset. In a context without a TopBar offset, it sticks to the top of its scroll container.
+
+Use `sticky={false}` when the page already provides a sticky wrapper for these controls. Scroll each preview to compare the default and the opt-out.
+
+<Storybook.Demo direction="column" align="stretch">
+  <Grid columns={{zero: '1fr', md: '1fr 1fr'}} gap="md">
+    <StickyCollectionExample />
+    <StickyCollectionExample sticky={false} />
+  </Grid>
+</Storybook.Demo>
+
+```tsx
+<CollectionHeader label={t('Monitor controls')} search={search} />
+
+<ExistingStickyWrapper>
+  <CollectionHeader label={t('Monitor controls')} search={search} sticky={false} />
+</ExistingStickyWrapper>
+```
+
+## Accessibility
+
+- **Region.** The required `label` names the controls in landmark navigation. The tab list uses the same label when present.
+- **Order.** Keyboard focus follows the visible control order when rows wrap. Tabs, menus, and selects use the keyboard interactions of their underlying Scraps components.
+- **Search.** Give the field a description that identifies what it searches, such as “Search investigations.” Text search uses the placeholder as its accessible name.
+- **Actions.** Use labels that name the destination or command. A disabled action retains its label and cannot be activated.
+
+### Developer responsibilities
+
+- Check that the selected tab matches the current route and the sort value matches one of its options.
+- Keep a visible heading in `TopBar` and give the controls region a specific label such as “Monitor controls.”
+- When embedding the header in a custom scroll container, check that it stays below the navigation header and that keyboard focus on the content remains visible while scrolling.
+
+## See also
+
+- [EntityHeader](/scraps/core/entityheader/) for facts about a single entity.
+- [Tabs](/scraps/core/tabs/) for navigating between views within page content.
+- [SearchQueryBuilder](/scraps/product/components/searchquerybuilder/) for configuring structured search and suggestions.
