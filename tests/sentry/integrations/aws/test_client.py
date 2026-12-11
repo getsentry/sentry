@@ -4,7 +4,7 @@ from typing import Any
 from unittest import mock
 
 import boto3
-import meteorjson as orjson
+import orjson
 import pytest
 import responses
 from botocore.exceptions import ClientError
@@ -576,7 +576,7 @@ def test_aws_workload_credentials_callers_cannot_mutate_the_cache(
     )
 
 
-@pytest.mark.parametrize("code", ["ExpiredToken", "InvalidClientTokenId", "AccessDenied"])
+@pytest.mark.parametrize("code", ["ExpiredToken", "InvalidClientTokenId"])
 def test_aws_workload_credentials_are_evicted_when_aws_rejects_them(
     aws_web_identity: Stubber, google_id_token_mock: mock.MagicMock, code: str
 ) -> None:
@@ -584,13 +584,49 @@ def test_aws_workload_credentials_are_evicted_when_aws_rejects_them(
     with pytest.raises(ClientError):
         with _sts_client("us-east-1", AWS_TEST_PRINCIPAL_ARN):
             raise ClientError({"Error": {"Code": code, "Message": "x"}}, "AssumeRole")
-    evicted = code != "AccessDenied"
-    assert (
-        ("us-east-1", AWS_TEST_PRINCIPAL_ARN) not in aws_client._workload_credentials_cache
-    ) == (evicted)
-    if evicted:
-        _add_workload_exchange(aws_web_identity, "ASIASECONDEXAMPLE000", timedelta(minutes=15))
-        credentials = _workload_credentials("us-east-1", AWS_TEST_PRINCIPAL_ARN)
-        assert credentials["aws_access_key_id"] == "ASIASECONDEXAMPLE000"
-    else:
-        aws_web_identity.assert_no_pending_responses()
+    assert ("us-east-1", AWS_TEST_PRINCIPAL_ARN) not in aws_client._workload_credentials_cache
+
+    _add_workload_exchange(aws_web_identity, "ASIASECONDEXAMPLE000", timedelta(minutes=15))
+    credentials = _workload_credentials("us-east-1", AWS_TEST_PRINCIPAL_ARN)
+    assert credentials["aws_access_key_id"] == "ASIASECONDEXAMPLE000"
+    assert google_id_token_mock.call_count == 2
+
+
+def test_aws_workload_credentials_are_kept_for_other_client_errors(
+    aws_web_identity: Stubber, google_id_token_mock: mock.MagicMock
+) -> None:
+    _add_workload_exchange(aws_web_identity, "ASIAFIRSTEXAMPLE000", timedelta(minutes=15))
+    with pytest.raises(ClientError):
+        with _sts_client("us-east-1", AWS_TEST_PRINCIPAL_ARN):
+            raise ClientError({"Error": {"Code": "AccessDenied", "Message": "x"}}, "AssumeRole")
+    credentials = _workload_credentials("us-east-1", AWS_TEST_PRINCIPAL_ARN)
+    assert credentials["aws_access_key_id"] == "ASIAFIRSTEXAMPLE000"
+    assert google_id_token_mock.call_count == 1
+
+
+def test_aws_workload_credentials_are_kept_after_a_successful_operation(
+    aws_web_identity: Stubber, google_id_token_mock: mock.MagicMock
+) -> None:
+    _add_workload_exchange(aws_web_identity, "ASIAFIRSTEXAMPLE000", timedelta(minutes=15))
+    with _sts_client("us-east-1", AWS_TEST_PRINCIPAL_ARN):
+        pass
+    with _sts_client("us-east-1", AWS_TEST_PRINCIPAL_ARN):
+        pass
+    assert google_id_token_mock.call_count == 1
+
+
+def test_aws_operations_share_one_workload_exchange(
+    aws_web_identity: Stubber,
+    aws_signin: responses.RequestsMock,
+    google_id_token_mock: mock.MagicMock,
+) -> None:
+    _add_workload_exchange(aws_web_identity, "ASIAFIRSTEXAMPLE000", timedelta(minutes=15))
+    _aws_assume(aws_web_identity)
+    _aws_assume(aws_web_identity)
+    with (
+        override_options({"aws-seer.principal-arn": AWS_TEST_PRINCIPAL_ARN}),
+        override_settings(SEER_GHE_ENCRYPT_KEY=AWS_TEST_ENCRYPT_KEY),
+    ):
+        issue_seer_token(AWS_TEST_ROLE_ARN, AWS_TEST_EXTERNAL_ID, "us-east-1")
+        issue_seer_token(AWS_TEST_ROLE_ARN, AWS_TEST_EXTERNAL_ID, "us-east-1")
+    assert google_id_token_mock.call_count == 1
