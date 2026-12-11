@@ -253,3 +253,16 @@ def test_episodes_in_the_other_direction_are_not_similar() -> None:
     by_duration = novelty.judge_duration(spike, 60, t + 60 * MINUTE)
     assert by_duration.unusual
     assert by_duration.similar == 0
+
+
+def test_refresh_replaces_the_recorded_snapshot_of_an_episode() -> None:
+    novelty = Novelty()
+    earlier, current = _episode(FLAPPY, T0, 3.0), _episode(FLAPPY, T0 + timedelta(hours=1), 3.0)
+    novelty.record(earlier)
+    novelty.record(current)
+
+    grown = current.replace(peak_ratio=9.0)
+    novelty.refresh(grown)
+
+    assert novelty.state.history[FLAPPY] == [earlier, grown]
+    assert novelty.state.history[FLAPPY][1] is grown

@@ -297,6 +297,10 @@ class Episode:
     __hash__ = None  # type: ignore[assignment]  # Mutable, so unhashable.
 
 
+def episode_key(episode: Episode) -> EpisodeKey:
+    return EpisodeKey(episode.key, episode.change_type, episode.start)
+
+
 # A detector's report on an episode at a minute; every change to an episode comes with one.
 # "update" is a change with nothing else to report, such as a new peak. "routine" is an open
 # episode judged routine, kept as supporting evidence; "expire" ends an episode without

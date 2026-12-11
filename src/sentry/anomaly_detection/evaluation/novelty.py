@@ -27,6 +27,7 @@ from sentry.anomaly_detection.contracts import (
     Minute,
     SeriesKey,
     Signal,
+    episode_key,
     first_minute,
     hour_of,
 )
@@ -216,6 +217,13 @@ class Novelty:
             size_of(episode.peak_ratio),
             lasting_minutes=minutes,
         )
+
+    def refresh(self, episode: Episode) -> None:
+        """Hold `episode` in place of an earlier snapshot of it in the history."""
+        history = self.state.history.get(episode.key)
+        if history:
+            key = episode_key(episode)
+            history[:] = [episode if episode_key(record) == key else record for record in history]
 
     def record(self, episode: Episode) -> None:
         self.state.history.setdefault(episode.key, []).append(episode)

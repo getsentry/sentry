@@ -18,10 +18,11 @@ from sentry.anomaly_detection.contracts import (
     SeriesRow,
     Signal,
     Urgency,
+    episode_key,
     hour_of,
     utc_minute,
 )
-from sentry.anomaly_detection.correlation.correlator import Anomaly, AnomalyAction, episode_key
+from sentry.anomaly_detection.correlation.correlator import Anomaly, AnomalyAction
 from sentry.anomaly_detection.evaluation.deviations import FrozenBaseline, SeriesState
 from sentry.anomaly_detection.evaluation.novelty import Novelty, Verdict
 from sentry.anomaly_detection.evaluation.organization import (
