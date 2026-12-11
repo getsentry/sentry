@@ -259,7 +259,8 @@ def read_recent_call_rates(
                 continue
             # Windows without spans since then count as no calls.
             missed = max(0, (window.bucket - int(last)) // window_seconds - 1)
-            recent = float(rate) * (1 - weight) ** missed
+            # Saved rates have 3 decimal places. Round here so a retry reads the same rate.
+            recent = round(float(rate) * (1 - weight) ** missed, 3)
             if recent < _FORGET_BELOW and not org.real_spans:
                 forget.setdefault(dependency, []).append(str(org_id))
             else:

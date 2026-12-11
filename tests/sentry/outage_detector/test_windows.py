@@ -379,3 +379,23 @@ def test_a_retry_doesnt_add_the_window_to_recent_call_rates_twice(client: Client
     assert client.hgetall(org_rates_key(30, "backend", "stripe")) == once
     # It votes against the recent call rate from before the window, like the first try did.
     assert retry["stripe"].orgs[1].recent_call_rate == 5.0
+
+
+def test_a_retry_votes_the_same_when_the_rate_rounds_up(client: Client) -> None:
+    # Two missed windows decay this to 2.99975, just under org_min_recent_call_rate.
+    client.hset(org_rates_key(30, "backend", "stripe"), "1", f"{BUCKET}:11.999:")
+
+    def scored() -> OrgCounts:
+        leaves = {
+            "stripe": window_from_fields(
+                "stripe", BUCKET + 90, fields((1, 1, ERROR, 1, 3)), FAILURES
+            )
+        }
+        read_recent_call_rates(client, 30, "backend", leaves, 0.5)
+        record_recent_call_rates(client, 30, "backend", leaves, 0.5)
+        return leaves["stripe"].orgs[1]
+
+    first = scored()
+    retry = scored()
+    assert first.recent_call_rate == retry.recent_call_rate == 3.0
+    assert vote_kind(first, SETTINGS) == vote_kind(retry, SETTINGS) == VoteKind.ERRORS_FAILING
