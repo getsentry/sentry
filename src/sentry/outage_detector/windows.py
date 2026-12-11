@@ -4,6 +4,7 @@ from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
+from itertools import batched
 
 from sentry.outage_detector.keys import bucket_key, parse_count_field
 from sentry.outage_detector.outcomes import Outcome
@@ -222,13 +223,15 @@ def read_windows(
     return {window.dependency: window for window in windows if window.orgs}
 
 
-def org_rates_key(window_seconds: int, client_class: str, dependency: str) -> str:
+def org_rates_key(window_seconds: int, client_class: str, dependency: str, bucket: int) -> str:
     """Hash of org ID to `bucket:recent_call_rate:recent_call_rate_before` at its last window."""
-    return f"outage-detector-org-rates:{window_seconds}:{client_class}:{dependency}"
+    period = bucket // ORG_RATES_PERIOD_SECONDS
+    return f"outage-detector-org-rates:{window_seconds}:{client_class}:{dependency}:{period}"
 
 
-ORG_RATES_TTL_SECONDS = 24 * 60 * 60
-# Forget an org once its recent call rate decays below this.
+# Rates go in one hash per period. An org that stops calling expires with its last hash.
+ORG_RATES_PERIOD_SECONDS = 2 * 60 * 60
+# Below this, an org with no spans in the window has no recent call rate.
 _FORGET_BELOW = 0.1
 
 
@@ -242,12 +245,13 @@ def read_recent_call_rates(
     """Fill in the recent call rate of each org in these windows."""
     pipeline = client.pipeline(transaction=False)
     for dependency, window in leaves.items():
-        pipeline.hmget(
-            org_rates_key(window_seconds, client_class, dependency), [str(o) for o in window.orgs]
-        )
-    forget: dict[str, list[str]] = {}
-    for (dependency, window), values in zip(leaves.items(), pipeline.execute()):
-        for (org_id, org), value in zip(window.orgs.items(), values):
+        orgs = [str(o) for o in window.orgs]
+        # An org's last window can be in the period before this one.
+        for bucket in (window.bucket, window.bucket - ORG_RATES_PERIOD_SECONDS):
+            pipeline.hmget(org_rates_key(window_seconds, client_class, dependency, bucket), orgs)
+    for window, (current, previous) in zip(leaves.values(), batched(pipeline.execute(), 2)):
+        for org, in_current, in_previous in zip(window.orgs.values(), current, previous):
+            value = in_current or in_previous
             if value is None:
                 continue
             last, _, rest = value.partition(":")
@@ -261,15 +265,8 @@ def read_recent_call_rates(
             missed = max(0, (window.bucket - int(last)) // window_seconds - 1)
             # Saved rates have 3 decimal places. Round here so a retry reads the same rate.
             recent = round(float(rate) * (1 - weight) ** missed, 3)
-            if recent < _FORGET_BELOW and not org.real_spans:
-                forget.setdefault(dependency, []).append(str(org_id))
-            else:
+            if recent >= _FORGET_BELOW or org.real_spans:
                 org.recent_call_rate = recent
-    if forget:
-        pipeline = client.pipeline(transaction=False)
-        for dependency, fields in forget.items():
-            pipeline.hdel(org_rates_key(window_seconds, client_class, dependency), *fields)
-        pipeline.execute()
 
 
 def record_recent_call_rates(
@@ -282,7 +279,7 @@ def record_recent_call_rates(
     """Add this window's calls to the recent call rate of each org that sent spans in it.
 
     An org that sent only errors keeps its rate, since its calls failed rather than stopped.
-    An org that stops calling stays in the hash until it shows up without spans or the key expires.
+    An org that stops calling isn't written to later hashes, so it expires with its last one.
     """
     pipeline = client.pipeline(transaction=False)
     for dependency, window in leaves.items():
@@ -297,7 +294,8 @@ def record_recent_call_rates(
             elif org.recent_call_rate is not None:
                 rates[str(org_id)] = f"{window.bucket}:{before}:{before}"
         if rates:
-            key = org_rates_key(window_seconds, client_class, dependency)
+            key = org_rates_key(window_seconds, client_class, dependency, window.bucket)
             pipeline.hmset(key, rates)
-            pipeline.expire(key, ORG_RATES_TTL_SECONDS)
+            # The next period still reads this hash.
+            pipeline.expire(key, 2 * ORG_RATES_PERIOD_SECONDS)
     pipeline.execute()

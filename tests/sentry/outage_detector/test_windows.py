@@ -9,6 +9,7 @@ from sentry.outage_detector.outcomes import Outcome
 from sentry.outage_detector.settings import ClassSettings
 from sentry.outage_detector.store import Client
 from sentry.outage_detector.windows import (
+    ORG_RATES_PERIOD_SECONDS,
     OrgCounts,
     VoteKind,
     WindowCounts,
@@ -343,24 +344,22 @@ def test_recent_call_rates(client: Client) -> None:
     for bucket in (BUCKET, BUCKET + 30):
         leaves = window(bucket, (1, 1, OK, 1, 10), (2, 1, ERROR, 1, 5))
         record_recent_call_rates(client, 30, "backend", leaves, 0.5)
-    assert client.hgetall(org_rates_key(30, "backend", "stripe")) == {
-        "1": f"{BUCKET + 30}:7.500:5.000"
-    }
-    assert 0 < client.ttl(org_rates_key(30, "backend", "stripe"))
+    key = org_rates_key(30, "backend", "stripe", BUCKET)
+    assert client.hgetall(key) == {"1": f"{BUCKET + 30}:7.500:5.000"}
+    assert ORG_RATES_PERIOD_SECONDS < client.ttl(key) <= 2 * ORG_RATES_PERIOD_SECONDS
 
     # Two windows with no spans count as no calls. A window with only errors keeps them.
     leaves = window(BUCKET + 120, (1, 1, ERROR, 1, 3), (2, 1, ERROR, 1, 5))
     assert leaves["stripe"].orgs[1].recent_call_rate == 7.5 / 4
     assert leaves["stripe"].orgs[2].recent_call_rate is None
     record_recent_call_rates(client, 30, "backend", leaves, 0.5)
-    assert client.hgetall(org_rates_key(30, "backend", "stripe")) == {
-        "1": f"{BUCKET + 120}:1.875:1.875"
-    }
+    assert client.hgetall(key) == {"1": f"{BUCKET + 120}:1.875:1.875"}
 
-    # Once it decays to almost nothing, the org is forgotten.
+    # Once it decays to almost nothing, the org has no rate, and none is saved for it.
     leaves = window(BUCKET + 300, (1, 1, ERROR, 1, 3))
     assert leaves["stripe"].orgs[1].recent_call_rate is None
-    assert client.hgetall(org_rates_key(30, "backend", "stripe")) == {}
+    record_recent_call_rates(client, 30, "backend", leaves, 0.5)
+    assert client.hgetall(key) == {"1": f"{BUCKET + 120}:1.875:1.875"}
 
 
 def test_a_retry_doesnt_add_the_window_to_recent_call_rates_twice(client: Client) -> None:
@@ -374,16 +373,16 @@ def test_a_retry_doesnt_add_the_window_to_recent_call_rates_twice(client: Client
 
     scored(BUCKET)
     scored(BUCKET + 30)
-    once = client.hgetall(org_rates_key(30, "backend", "stripe"))
+    once = client.hgetall(org_rates_key(30, "backend", "stripe", BUCKET))
     retry = scored(BUCKET + 30)
-    assert client.hgetall(org_rates_key(30, "backend", "stripe")) == once
+    assert client.hgetall(org_rates_key(30, "backend", "stripe", BUCKET)) == once
     # It votes against the recent call rate from before the window, like the first try did.
     assert retry["stripe"].orgs[1].recent_call_rate == 5.0
 
 
 def test_a_retry_votes_the_same_when_the_rate_rounds_up(client: Client) -> None:
     # Two missed windows decay this to 2.99975, just under org_min_recent_call_rate.
-    client.hset(org_rates_key(30, "backend", "stripe"), "1", f"{BUCKET}:11.999:")
+    client.hset(org_rates_key(30, "backend", "stripe", BUCKET), "1", f"{BUCKET}:11.999:")
 
     def scored() -> OrgCounts:
         leaves = {
@@ -399,3 +398,41 @@ def test_a_retry_votes_the_same_when_the_rate_rounds_up(client: Client) -> None:
     retry = scored()
     assert first.recent_call_rate == retry.recent_call_rate == 3.0
     assert vote_kind(first, SETTINGS) == vote_kind(retry, SETTINGS) == VoteKind.ERRORS_FAILING
+
+
+# The first window of a period.
+PERIOD_START = BUCKET - BUCKET % ORG_RATES_PERIOD_SECONDS + ORG_RATES_PERIOD_SECONDS
+
+
+def score(client: Client, bucket: int) -> OrgCounts:
+    """Read and record a window where org 1 made 10 calls."""
+    leaves = {"stripe": window_from_fields("stripe", bucket, fields((1, 1, OK, 1, 10)), FAILURES)}
+    read_recent_call_rates(client, 30, "backend", leaves, 0.5)
+    record_recent_call_rates(client, 30, "backend", leaves, 0.5)
+    return leaves["stripe"].orgs[1]
+
+
+def test_a_new_period_reads_the_rate_from_the_period_before(client: Client) -> None:
+    score(client, PERIOD_START - 30)
+    before = org_rates_key(30, "backend", "stripe", PERIOD_START - 30)
+    after = org_rates_key(30, "backend", "stripe", PERIOD_START)
+    assert before != after
+    assert client.hgetall(before) == {"1": f"{PERIOD_START - 30}:5.000:"}
+
+    assert score(client, PERIOD_START).recent_call_rate == 5.0
+    assert client.hgetall(before) == {"1": f"{PERIOD_START - 30}:5.000:"}
+    assert client.hgetall(after) == {"1": f"{PERIOD_START}:7.500:5.000"}
+
+    # A retry reads the new hash, and gets the same rate as the first try.
+    assert score(client, PERIOD_START).recent_call_rate == 5.0
+    assert client.hgetall(after) == {"1": f"{PERIOD_START}:7.500:5.000"}
+    assert score(client, PERIOD_START + 30).recent_call_rate == 7.5
+
+
+def test_an_org_that_stays_silent_for_two_periods_has_no_rate(client: Client) -> None:
+    score(client, PERIOD_START - 30)
+
+    # A window only reads its own period's hash and the one before it.
+    silent = score(client, PERIOD_START + 2 * ORG_RATES_PERIOD_SECONDS)
+    assert client.exists(org_rates_key(30, "backend", "stripe", PERIOD_START - 30))
+    assert silent.recent_call_rate is None
