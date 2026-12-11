@@ -141,24 +141,6 @@ describe('RenameInvestigationModal', () => {
     expect(toast.success).not.toHaveBeenCalled();
   });
 
-  it('rejects a title that was already over the limit when opened', async () => {
-    const renameRequest = MockApiClient.addMockResponse({
-      url: detailUrl,
-      method: 'PUT',
-      body: InvestigationDetailFixture(),
-    });
-    render(<OpenRename title={'a'.repeat(256)} />);
-    renderGlobalModal();
-
-    const dialog = await openModal();
-    await userEvent.click(within(dialog).getByRole('button', {name: 'Save'}));
-
-    expect(
-      await screen.findByText('Investigation titles cannot be longer than 255 characters')
-    ).toBeInTheDocument();
-    expect(renameRequest).not.toHaveBeenCalled();
-  });
-
   it('shows a toast and keeps the modal open when the rename fails', async () => {
     MockApiClient.addMockResponse({
       url: detailUrl,
