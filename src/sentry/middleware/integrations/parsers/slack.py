@@ -239,6 +239,23 @@ class SlackRequestParser(BaseRequestParser):
 
         return None
 
+    @staticmethod
+    def _filter_to_seer_organization(
+        slack_request: SlackCommandRequest, organizations: list[RpcOrganizationMapping]
+    ) -> list[RpcOrganizationMapping]:
+        """The organization a Seer conversation the user starts would run in, so a command about
+        Seer reaches that organization's cell."""
+        # With one cell there's nothing to choose, so skip lookups that delay Slack's reply.
+        if len({org.cell_name for org in organizations}) <= 1:
+            return organizations
+        try:
+            organization_id, _ = slack_request.resolve_seer_organization()
+        except Exception:
+            logger.exception("slack.control.seer_organization_failed")
+            return organizations
+        seer_organization = next((org for org in organizations if org.id == organization_id), None)
+        return [seer_organization] if seer_organization else organizations
+
     def filter_organizations_from_request(
         self,
         organizations: list[RpcOrganizationMapping],
@@ -264,6 +281,8 @@ class SlackRequestParser(BaseRequestParser):
                 org_input = cmd_input.adjust(commands.UNLINK_TEAM.command_slug)
             elif commands.SET_DEFAULT_ORG.command_slug.does_match(cmd_input):
                 org_input = cmd_input.adjust(commands.SET_DEFAULT_ORG.command_slug)
+            elif commands.SEER_CHAT_MODEL.command_slug.does_match(cmd_input):
+                return self._filter_to_seer_organization(self.slack_request, organizations)
             if not org_input or not org_input.arg_values:
                 return organizations
 

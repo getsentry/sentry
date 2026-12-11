@@ -82,7 +82,7 @@ class SlackRequest:
         self._user: RpcUser | None = None
         self._data: MutableMapping[str, Any] = {}
 
-    def _is_staging_request(self) -> bool:
+    def is_staging_request(self) -> bool:
         path = self.request.path
         return isinstance(path, str) and "/extensions/slack-staging/" in path
 
@@ -90,7 +90,7 @@ class SlackRequest:
     def _provider_slug(self) -> str:
         return (
             IntegrationProviderSlug.SLACK_STAGING.value
-            if self._is_staging_request()
+            if self.is_staging_request()
             else IntegrationProviderSlug.SLACK.value
         )
 
@@ -238,7 +238,7 @@ class SlackRequest:
         # XXX(meredith): Signing secrets are the preferred way
         # but self-hosted could still have an older slack bot
         # app that just has the verification token.
-        if self._is_staging_request():
+        if self.is_staging_request():
             signing_secret = settings.SENTRY_SLACK_STAGING_SIGNING_SECRET
             verification_token = None
         else:

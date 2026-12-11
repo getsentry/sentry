@@ -1771,18 +1771,56 @@ class TestSeerAgentOperatorModelSelection(TestCase):
 
     @with_feature(PICK_MODEL_FEATURES)
     @patch("sentry.seer.entrypoints.operator.SeerAgentClient")
-    def test_new_conversation_runs_on_org_default(self, mock_client_cls: MagicMock) -> None:
+    def test_new_conversation_runs_on_starters_pick(self, mock_client_cls: MagicMock) -> None:
         self.organization.update_option(
             ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION,
             {"model": "opus-5.5", "reasoning_effort": "high"},
         )
-        # Slack runs on the organization's default, never on the user's last pick in the UI.
         set_last_chat_model_selection(
             self.organization.id, self.user.id, {"model": "haiku-5.5", "reasoning_effort": "low"}
         )
 
         mock_client = self._trigger(mock_client_cls)
 
+        assert mock_client.start_run.call_args.kwargs["model_selection"] == {
+            "model": "haiku-5.5",
+            "reasoning_effort": "low",
+        }
+
+    @with_feature(PICK_MODEL_FEATURES)
+    @patch("sentry.seer.entrypoints.operator.SeerAgentClient")
+    def test_new_conversation_without_pick_runs_on_org_default(
+        self, mock_client_cls: MagicMock
+    ) -> None:
+        self.organization.update_option(
+            ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION,
+            {"model": "opus-5.5", "reasoning_effort": "high"},
+        )
+
+        mock_client = self._trigger(mock_client_cls)
+
+        assert mock_client.start_run.call_args.kwargs["model_selection"] == {
+            "model": "opus-5.5",
+            "reasoning_effort": "high",
+        }
+
+    @with_feature(PICK_MODEL_FEATURES)
+    @patch(
+        "sentry.seer.agent.model_selection.get_last_chat_model_selection",
+        side_effect=RuntimeError("control silo unavailable"),
+    )
+    @patch("sentry.seer.entrypoints.operator.SeerAgentClient")
+    def test_new_conversation_runs_on_org_default_when_reading_pick_fails(
+        self, mock_client_cls: MagicMock, mock_get_last: MagicMock
+    ) -> None:
+        self.organization.update_option(
+            ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION,
+            {"model": "opus-5.5", "reasoning_effort": "high"},
+        )
+
+        mock_client = self._trigger(mock_client_cls)
+
+        mock_get_last.assert_called_once()
         assert mock_client.start_run.call_args.kwargs["model_selection"] == {
             "model": "opus-5.5",
             "reasoning_effort": "high",
