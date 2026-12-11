@@ -35,6 +35,9 @@ NOTIFICATION_SETTINGS_TYPE_DEFAULTS = {
     NotificationSettingEnum.BROKEN_MONITORS: NotificationSettingsOptionEnum.ALWAYS,
     NotificationSettingEnum.INBOX: NotificationSettingsOptionEnum.ALWAYS,
     NotificationSettingEnum.INBOX_ASSIGNMENTS: NotificationSettingsOptionEnum.ALWAYS,
+    # Team assignments are often automatic (ownership rules, code owners) and can be noisy, so
+    # they only send email and Slack once the user opts in. They always show up in the Inbox.
+    NotificationSettingEnum.INBOX_TEAM_ASSIGNMENTS: NotificationSettingsOptionEnum.NEVER,
     NotificationSettingEnum.INBOX_MENTIONS: NotificationSettingsOptionEnum.ALWAYS,
     NotificationSettingEnum.INBOX_PULL_REQUESTS_READY: NotificationSettingsOptionEnum.ALWAYS,
     NotificationSettingEnum.INBOX_COMPLETION_STATUS: NotificationSettingsOptionEnum.ALWAYS,

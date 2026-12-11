@@ -12,6 +12,7 @@ from sentry.notifications.defaults import (
     NOTIFICATION_SETTINGS_TYPE_DEFAULTS,
 )
 from sentry.notifications.types import (
+    INBOX_NOTIFICATION_SETTINGS,
     SUBSCRIPTION_REASON_MAP,
     VALID_VALUES_FOR_KEY,
     GroupSubscriptionReason,
@@ -43,6 +44,11 @@ def get_default_for_provider(
     # TODO(Steve): Make sure that all keys are present in NOTIFICATION_SETTINGS_TYPE_DEFAULTS
     if type not in NOTIFICATION_SETTINGS_TYPE_DEFAULTS:
         return NotificationSettingsOptionEnum.NEVER
+
+    # Inbox categories only turn their notifications on or off, and the master `inbox` setting
+    # picks email and Slack, so a category that's off by default still has its providers on.
+    if type in INBOX_NOTIFICATION_SETTINGS and type != NotificationSettingEnum.INBOX:
+        return NotificationSettingsOptionEnum.ALWAYS
 
     # special case to disable reports for non-email providers
     if (
