@@ -24,7 +24,7 @@ export function RequiredOrganizationSso({
         <OrganizationAuth
           authOrganization={authOrganization}
           hideClearButton
-          submitSsoOnEnter
+          submitSsoWithKeyboard
           onClear={onClear}
         />
       </Container>

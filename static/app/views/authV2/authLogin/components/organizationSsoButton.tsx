@@ -8,21 +8,23 @@ import {t} from 'sentry/locale';
 import {getCsrfToken} from 'sentry/utils/getCsrfToken';
 import type {AuthOrganization} from 'sentry/views/authV2/authLogin/hooks/useAuthOrganization';
 
+const SUBMIT_HOTKEYS = ['Enter', 'Space'] as const;
+
 interface OrganizationSsoButtonProps {
   authOrganization: AuthOrganization;
   hideWhenUnavailable?: boolean;
   ssoFormAction?: string;
   /**
-   * Submit the SSO form when Enter is pressed while focus is not on an
-   * interactive element, such as on a page where SSO is the only option.
+   * Submit the SSO form when Enter or Space is pressed while focus is not on
+   * an interactive element, such as on a page where SSO is the only option.
    */
-  submitOnEnter?: boolean;
+  submitWithKeyboard?: boolean;
 }
 
 export function OrganizationSsoButton({
   authOrganization,
   hideWhenUnavailable = false,
-  submitOnEnter = false,
+  submitWithKeyboard = false,
   ssoFormAction,
 }: OrganizationSsoButtonProps) {
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -30,14 +32,14 @@ export function OrganizationSsoButton({
   const {provider} = authOrganization;
 
   useHotkeys(
-    [
-      {
-        hotkey: 'Enter',
-        callback: () => formRef.current?.requestSubmit(),
-        options: {enabled: submitOnEnter && Boolean(provider) && !isSubmitting},
-      },
-    ],
-    {preventDefault: true}
+    SUBMIT_HOTKEYS.map(hotkey => ({
+      hotkey,
+      callback: () => formRef.current?.requestSubmit(),
+    })),
+    {
+      enabled: submitWithKeyboard && Boolean(provider) && !isSubmitting,
+      preventDefault: true,
+    }
   );
 
   if (!provider && hideWhenUnavailable) {

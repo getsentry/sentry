@@ -50,21 +50,28 @@ describe('OrganizationAuth', () => {
     expect(onClear).toHaveBeenCalledTimes(1);
   });
 
-  it('submits SSO on Enter when focus is not on a control', async () => {
-    render(<OrganizationAuth authOrganization={authOrganization} submitSsoOnEnter />);
+  it.each([
+    ['Enter', '{Enter}'],
+    ['Space', ' '],
+  ])('submits SSO on %s when focus is not on a control', async (_name, key) => {
+    render(
+      <OrganizationAuth authOrganization={authOrganization} submitSsoWithKeyboard />
+    );
 
     const ssoButton = screen.getByRole('button', {name: 'SSO'});
     const onSubmit = jest.fn((event: SubmitEvent) => event.preventDefault());
     ssoButton.closest('form')!.addEventListener('submit', onSubmit);
 
-    await userEvent.keyboard('{Enter}');
+    await userEvent.keyboard(key);
 
     expect(onSubmit).toHaveBeenCalledTimes(1);
     expect(ssoButton).toHaveAttribute('aria-busy', 'true');
   });
 
-  it('leaves Enter to the focused control', async () => {
-    render(<OrganizationAuth authOrganization={authOrganization} submitSsoOnEnter />);
+  it('leaves Enter and Space to a focused text field', async () => {
+    render(
+      <OrganizationAuth authOrganization={authOrganization} submitSsoWithKeyboard />
+    );
 
     const onSubmit = jest.fn((event: SubmitEvent) => event.preventDefault());
     screen
@@ -73,7 +80,7 @@ describe('OrganizationAuth', () => {
       .addEventListener('submit', onSubmit);
 
     await userEvent.click(screen.getByRole('button', {name: 'Request to join'}));
-    await userEvent.type(screen.getByRole('textbox', {name: 'Email'}), '{Enter}');
+    await userEvent.type(screen.getByRole('textbox', {name: 'Email'}), ' {Enter}');
 
     expect(onSubmit).not.toHaveBeenCalled();
   });
@@ -87,7 +94,7 @@ describe('OrganizationAuth', () => {
       .closest('form')!
       .addEventListener('submit', onSubmit);
 
-    await userEvent.keyboard('{Enter}');
+    await userEvent.keyboard('{Enter} ');
 
     expect(onSubmit).not.toHaveBeenCalled();
   });
