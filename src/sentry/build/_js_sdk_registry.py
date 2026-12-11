@@ -17,8 +17,7 @@ _BUNDLE_RE = re.compile(r"^bundle(\.[a-z0-9]+)*\.min\.js$")
 
 def _newest_version_per_major(versions: object) -> list[str]:
     # The loader always serves the newest release of the selected major, so those are the
-    # only versions whose bundles it needs to know. This runs without the sentry
-    # dependencies installed, so it can't use `sentry.loader.browsersdkversion`.
+    # only versions whose bundles it needs to know.
     newest: dict[int, tuple[int, ...]] = {}
     if isinstance(versions, list):
         for version in versions:
