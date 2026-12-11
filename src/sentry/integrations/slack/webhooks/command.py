@@ -74,7 +74,7 @@ SEER_MODEL_USAGE_MESSAGE = (
     "use the org default. Your choice also applies to new Seer chats in Sentry."
 )
 SEER_MODEL_SAVED_MESSAGE = (
-    "Got it — new Seer threads in `{slug}` will run on {current}. New Seer chats in Sentry will "
+    "New Seer Agent threads in `{slug}` will run on {current}. New Seer chats in Sentry will "
     "too. Threads that already started keep their model."
 )
 SEER_MODEL_CLEARED_MESSAGE = (
