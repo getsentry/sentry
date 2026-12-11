@@ -1,3 +1,9 @@
+## 3.31.0
+
+### Documentation 📚
+
+- (releases) Document health params on the releases list by @bruno-garcia with @sentry-junior in [#134501](https://github.com/getsentry/sentry/pull/134501)
+
 ## 3.30.0
 
 ### New Features ✨
