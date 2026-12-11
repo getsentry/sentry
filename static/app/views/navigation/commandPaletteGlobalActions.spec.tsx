@@ -691,8 +691,8 @@ describe('GlobalCommandPaletteActions - Analytics XRay Mode gating', () => {
     act(() => setAnalyticsXRayEnabled(false));
   });
 
-  it('lets a Sentry employee in a flagged org turn the mode on', async () => {
-    const organization = OrganizationFixture({features: ['analytics-xray']});
+  it('lets a Sentry employee turn the mode on', async () => {
+    const organization = OrganizationFixture();
     mockOrgApis(organization);
     setUserEmail('employee@sentry.io');
     renderPalette(organization);
@@ -707,23 +707,9 @@ describe('GlobalCommandPaletteActions - Analytics XRay Mode gating', () => {
   });
 
   it('hides the toggle from users who are not Sentry employees', async () => {
-    const organization = OrganizationFixture({features: ['analytics-xray']});
+    const organization = OrganizationFixture();
     mockOrgApis(organization);
     setUserEmail('someone@example.com');
-    renderPalette(organization);
-
-    const input = await screen.findByRole('searchbox', {name: 'Search commands'});
-    await userEvent.type(input, 'analytics xray');
-
-    expect(
-      screen.queryByRole('option', {name: /Analytics XRay Mode/})
-    ).not.toBeInTheDocument();
-  });
-
-  it('hides the toggle without the analytics-xray feature', async () => {
-    const organization = OrganizationFixture({features: []});
-    mockOrgApis(organization);
-    setUserEmail('employee@sentry.io');
     renderPalette(organization);
 
     const input = await screen.findByRole('searchbox', {name: 'Search commands'});

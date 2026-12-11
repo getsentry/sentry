@@ -1,5 +1,4 @@
 import {act} from 'react';
-import {OrganizationFixture} from 'sentry-fixture/organization';
 import {UserFixture} from 'sentry-fixture/user';
 
 import {render, screen} from 'sentry-test/reactTestingLibrary';
@@ -25,31 +24,16 @@ describe('AnalyticsXRayOverlayProvider', () => {
     act(() => setAnalyticsXRayEnabled(false));
   });
 
-  it('shows the overlay to a Sentry employee in a flagged org', async () => {
+  it('shows the overlay to a Sentry employee', async () => {
     setUserEmail('employee@sentry.io');
     render(
       <AnalyticsXRayOverlayProvider>
         <div>app</div>
-      </AnalyticsXRayOverlayProvider>,
-      {organization: OrganizationFixture({features: ['analytics-xray']})}
+      </AnalyticsXRayOverlayProvider>
     );
 
     expect(await screen.findByTestId('analytics-xray-overlay')).toBeInTheDocument();
     expect(isAnalyticsXRayCapturing()).toBe(true);
-  });
-
-  it('ignores a stored "on" value when the org loses the flag', () => {
-    setUserEmail('employee@sentry.io');
-    render(
-      <AnalyticsXRayOverlayProvider>
-        <div>app</div>
-      </AnalyticsXRayOverlayProvider>,
-      {organization: OrganizationFixture({features: []})}
-    );
-
-    expect(screen.getByText('app')).toBeInTheDocument();
-    expect(screen.queryByTestId('analytics-xray-overlay')).not.toBeInTheDocument();
-    expect(isAnalyticsXRayCapturing()).toBe(false);
   });
 
   it('hides the overlay from users who are not Sentry employees', () => {
@@ -57,8 +41,7 @@ describe('AnalyticsXRayOverlayProvider', () => {
     render(
       <AnalyticsXRayOverlayProvider>
         <div>app</div>
-      </AnalyticsXRayOverlayProvider>,
-      {organization: OrganizationFixture({features: ['analytics-xray']})}
+      </AnalyticsXRayOverlayProvider>
     );
 
     expect(screen.queryByTestId('analytics-xray-overlay')).not.toBeInTheDocument();

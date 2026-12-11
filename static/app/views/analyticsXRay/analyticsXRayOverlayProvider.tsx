@@ -5,7 +5,6 @@ import {
   useAnalyticsXRayEnabled,
 } from 'sentry/utils/analytics/analyticsXRay';
 import {useIsSentryEmployee} from 'sentry/utils/useIsSentryEmployee';
-import {useOrganization} from 'sentry/utils/useOrganization';
 
 const AnalyticsXRayOverlay = lazy(() =>
   import('sentry/views/analyticsXRay/analyticsXRayOverlay').then(module => ({
@@ -14,15 +13,11 @@ const AnalyticsXRayOverlay = lazy(() =>
 );
 
 /**
- * Whether the current viewer may use Analytics XRay Mode. The org flag is the
- * hard gate and is rolled out to Sentry staff; the employee check keeps the
- * overlay away from customers even if the flag reaches their org.
+ * Whether the current viewer may use Analytics XRay Mode. One hook so every
+ * Analytics XRay command shares the same gate.
  */
 export function useCanUseAnalyticsXRay(): boolean {
-  // Mounted at the app root, before a route has always loaded an organization.
-  const organization = useOrganization({allowNull: true});
-  const isSentryEmployee = useIsSentryEmployee();
-  return (organization?.features.includes('analytics-xray') ?? false) && isSentryEmployee;
+  return useIsSentryEmployee();
 }
 
 interface AnalyticsXRayOverlayProviderProps {
