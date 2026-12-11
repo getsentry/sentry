@@ -1,6 +1,7 @@
 import logging
 from datetime import timedelta
 
+from django.conf import settings
 from django.utils import timezone
 
 from sentry import options
@@ -38,6 +39,9 @@ def _sync_options(cutoff: int) -> None:
     This **does not** guarantee that the correct value is written into the cache
     though it will correct itself in the next update window.
     """
+    if not settings.SENTRY_SELF_HOSTED:
+        return
+
     cutoff_dt = timezone.now() - timedelta(seconds=cutoff)
     for option in options.default_store.model.objects.filter(
         last_updated__gte=cutoff_dt
