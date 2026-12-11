@@ -48,7 +48,7 @@ AGE_SAMPLE_RATE = 0.01
 MAX_PENDING_AGES = 1000
 HTTP_CLIENT_OP = "http.client"
 # Metrics can't carry an SDK name, so log a few of the spans we can't explain.
-UNLISTED_SDK_LOG_RATE = 0.0001
+UNLISTED_SDK_LOG_RATE = 0.001
 NO_RESP_LOG_RATE = 0.01
 MAX_SAMPLE_LOGS_PER_MINUTE = 10
 MAX_LOGGED_VALUE_LENGTH = 64
