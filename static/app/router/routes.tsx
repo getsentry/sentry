@@ -1053,51 +1053,43 @@ function buildRoutes(): RouteObject[] {
       name: t('Service Accounts'),
       children: [
         {
+          index: true,
           component: make(
-            () =>
-              import('sentry/views/settings/organizationServiceAccounts/serviceAccountsLayout')
+            () => import('sentry/views/settings/organizationServiceAccounts')
           ),
+        },
+        {
+          handle: {
+            settingsBreadcrumb: {
+              type: 'link',
+              label: t('Service Accounts'),
+              to: `/settings/:orgId/${SERVICE_ACCOUNTS_PATH}`,
+            },
+          },
           children: [
             {
-              index: true,
+              path: NEW_SERVICE_ACCOUNT_PATH,
+              name: t('New Service Account'),
               component: make(
-                () => import('sentry/views/settings/organizationServiceAccounts')
+                () =>
+                  import('sentry/views/settings/organizationServiceAccounts/newServiceAccount')
               ),
             },
             {
-              handle: {
-                settingsBreadcrumb: {
-                  type: 'link',
-                  label: t('Service Accounts'),
-                  to: `/settings/:orgId/${SERVICE_ACCOUNTS_PATH}`,
-                },
-              },
-              children: [
-                {
-                  path: NEW_SERVICE_ACCOUNT_PATH,
-                  name: t('New Service Account'),
-                  component: make(
-                    () =>
-                      import('sentry/views/settings/organizationServiceAccounts/newServiceAccount')
-                  ),
-                },
-                {
-                  path: ':serviceAccountId/',
-                  name: t('Service Account'),
-                  component: make(
-                    () =>
-                      import('sentry/views/settings/organizationServiceAccounts/serviceAccountDetails')
-                  ),
-                },
-                {
-                  path: `:serviceAccountId/${EDIT_SERVICE_ACCOUNT_PATH}`,
-                  name: t('Edit Service Account'),
-                  component: make(
-                    () =>
-                      import('sentry/views/settings/organizationServiceAccounts/editServiceAccount')
-                  ),
-                },
-              ],
+              path: ':serviceAccountId/',
+              name: t('Service Account'),
+              component: make(
+                () =>
+                  import('sentry/views/settings/organizationServiceAccounts/serviceAccountDetails')
+              ),
+            },
+            {
+              path: `:serviceAccountId/${EDIT_SERVICE_ACCOUNT_PATH}`,
+              name: t('Edit Service Account'),
+              component: make(
+                () =>
+                  import('sentry/views/settings/organizationServiceAccounts/editServiceAccount')
+              ),
             },
           ],
         },

@@ -167,8 +167,6 @@ function getOrganizationNavigationConfiguration(): NavigationSection[] {
           keywords: [t('service account'), t('bot'), t('automation'), t('token')],
           description: t('Manage non-human accounts for CI, scripts and agents'),
           id: 'service-accounts',
-          show: ({organization}) =>
-            !!organization && organization.features.includes('service-accounts'),
         },
         {
           path: `${organizationSettingsPathPrefix}/security-and-privacy/`,
