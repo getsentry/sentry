@@ -33,6 +33,11 @@ type StageLabels = {active: string; completed: string; pending: string};
 // Each label follows the step's progress: imperative before it starts,
 // present progressive while the agent works on it, and past tense once done.
 const STAGE_LABELS: Record<AgenticProgressStage, StageLabels> = {
+  connect_agent: {
+    pending: t('Connect agent'),
+    active: t('Connecting agent'),
+    completed: t('Connected agent'),
+  },
   connect_mcp: {
     pending: t('Connect agent'),
     active: t('Connecting agent'),

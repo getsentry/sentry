@@ -23,6 +23,7 @@ from typing import TYPE_CHECKING, Literal, NotRequired, TypedDict, overload
 
 import msgspec
 from sentry_protos.snuba.v1.endpoint_time_series_pb2 import TimeSeries
+from sentry_sdk import traces
 from snuba_sdk import (
     And,
     BooleanCondition,
@@ -761,6 +762,7 @@ def collect(
 ) -> list[SeriesRow[Hour]]: ...
 
 
+@traces.trace
 def collect(
     organization: Organization,
     projects: Sequence[Project],

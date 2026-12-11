@@ -69,6 +69,7 @@ import {localStorageWrapper} from 'sentry/utils/localStorage';
 import {useOrganizationSwitcher} from 'sentry/utils/organization/useOrganizationSwitcher';
 import {sortProjects} from 'sentry/utils/project/sortProjects';
 import {fetchMutation} from 'sentry/utils/queryClient';
+import {EXPLORE_AGENTS_SUB_PATH} from 'sentry/utils/url/conversationPathnames';
 import {makeFeedbackPathname} from 'sentry/utils/url/feedbackPathnames';
 import {pageFilterParsers} from 'sentry/utils/url/pageFilterParsers';
 import {makeProjectsPathname} from 'sentry/utils/url/projectPathnames';
@@ -83,7 +84,6 @@ import {useUser} from 'sentry/utils/useUser';
 import {useGetStarredDashboards} from 'sentry/views/dashboards/hooks/useGetStarredDashboards';
 import {DEFAULT_PREBUILT_SORT} from 'sentry/views/dashboards/manage/settings';
 import {DashboardFilter} from 'sentry/views/dashboards/types';
-import {EXPLORE_AGENTS_SUB_PATH} from 'sentry/views/explore/conversations/settings';
 import {
   getSavedQueryKey,
   MAX_STARRED_SAVED_QUERIES_IN_NAV,

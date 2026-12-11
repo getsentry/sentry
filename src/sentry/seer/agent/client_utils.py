@@ -13,7 +13,7 @@ import time
 from collections.abc import Callable, Collection, Mapping, Sequence
 from typing import Any, Literal, NotRequired, TypedDict
 
-import orjson
+import meteorjson as orjson
 from django.conf import settings
 from django.db import router, transaction
 from django.http import HttpRequest
@@ -143,6 +143,7 @@ class AgentRunOptions(TypedDict):
     enable_write_pull_request: NotRequired[bool]
     enable_investigation_tools: NotRequired[bool]
     enable_inbox_tools: NotRequired[bool]
+    enable_automation_tools: NotRequired[bool]
     enable_scm_connect_prompt: NotRequired[bool]
     enable_tool_summary: NotRequired[bool]
     embed_widgets: NotRequired[list[dict[str, Any]] | None]

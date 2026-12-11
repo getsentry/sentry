@@ -10,6 +10,7 @@ import {Link} from '@sentry/scraps/link';
 import {Heading, Text} from '@sentry/scraps/text';
 
 import {t, tct} from 'sentry/locale';
+import {getOverride} from 'sentry/overrideRegistry';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {MarkedText} from 'sentry/utils/marked/markedText';
 import {isNotFoundError} from 'sentry/utils/requestError/requestError';
@@ -18,7 +19,6 @@ import {useLocation} from 'sentry/utils/useLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useParams} from 'sentry/utils/useParams';
 import {AuthCritter} from 'sentry/views/authV2/authCritter';
-import {getSignupPreviewCaptcha} from 'sentry/views/authV2/authRegister/getSignupPreviewCaptcha';
 import {useAuthPageLoading} from 'sentry/views/authV2/useAuthPageLoading';
 
 import {AccountAuthentication} from './components/accountAuthentication';
@@ -57,8 +57,7 @@ export default function AuthLogin() {
   const nextUri = authConfig && 'nextUri' in authConfig ? authConfig.nextUri : undefined;
   const loginConfig = authConfig && !('nextUri' in authConfig) ? authConfig : undefined;
   const canRegister =
-    loginConfig?.canRegister ||
-    getSignupPreviewCaptcha(loginConfig?.signupCaptcha) !== null;
+    loginConfig?.canRegister || getOverride('auth:has-signup-form')?.(loginConfig);
   const singleOrganizationSlug = loginConfig?.singleOrganizationSlug;
   const isSingleOrganization = useSingleOrganizationLogin({
     organizationSlug: orgSlug,

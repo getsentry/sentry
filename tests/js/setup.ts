@@ -343,11 +343,7 @@ window.ResizeObserver = MockResizeObserver;
 Object.defineProperty(global.self, 'crypto', {value: {subtle: webcrypto.subtle}});
 
 if (typeof globalThis.structuredClone !== 'function') {
-  const nodeUtil = require('node:util') as {
-    structuredClone?: typeof globalThis.structuredClone;
-  };
-  globalThis.structuredClone =
-    nodeUtil.structuredClone ?? ((value: unknown) => JSON.parse(JSON.stringify(value)));
+  globalThis.structuredClone = (value: unknown) => JSON.parse(JSON.stringify(value));
 }
 
 if (globalThis.setImmediate === undefined) {

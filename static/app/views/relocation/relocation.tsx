@@ -291,7 +291,7 @@ const PageContainer = styled('div')`
   display: flex;
   flex-direction: column;
   position: relative;
-  background: #faf9fb;
+  background: ${p => p.theme.tokens.background.secondary};
   padding: calc(
       ${p => p.theme.space['3xl']} + ${p => p.theme.space['2xl']} +
         ${p => p.theme.space.xs}

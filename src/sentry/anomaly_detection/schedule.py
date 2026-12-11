@@ -100,7 +100,10 @@ def schedule_anomaly_detectors() -> None:
     for organization_id in organization_ids:
         organization = organizations.get(organization_id)
         if organization is not None and features.has(FEATURE, organization):
-            run_anomaly_detection.delay(organization_id, end)
+            # Each organization's run starts its own trace and sampling decision.
+            run_anomaly_detection.apply_async(
+                args=(organization_id, end), headers={"sentry-propagate-traces": False}
+            )
     # Losing this cursor only reorders the next pass; the worker checkpoint is durable.
     cache.set(cursor_key, organization_ids[-1] if organization_ids else 0, 3600)
 
