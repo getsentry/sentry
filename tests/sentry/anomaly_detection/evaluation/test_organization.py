@@ -380,3 +380,17 @@ def test_unusual_escalation_promotes_routine_episode() -> None:
     assert not evaluator.state.admission.routine
     # The episode keeps what its detector reported.
     assert (episode.open_ratio, episode.detected_at) == (4, minute(0))
+
+
+def test_admission_refresh_replaces_routine_and_harm_snapshots() -> None:
+    errors = Episode(ERRORS, ChangeType.SPIKE, minute(0), 40, 10, 0.9)
+    evaluator = OrgEvaluator(NoFootprints(), projects=(1,))
+    evaluator.state.admission.routine[errors.key] = errors
+    evaluator.admission.note_harm([errors])
+
+    ended = errors.replace(ended_at=minute(9))
+    evaluator.admission.refresh(ended)
+
+    assert evaluator.state.admission.routine[errors.key] is ended
+    ((harm,),) = evaluator.state.admission.harm.values()
+    assert harm is ended
