@@ -67,9 +67,13 @@ export default function AuthLogin() {
 
   // An authenticated user may still need to authenticate with an organization's SSO
   // provider before its APIs will grant access. Keep that organization in focus instead
-  // of following the generic authenticated-user redirect.
+  // of following the generic authenticated-user redirect. Without a provider there is
+  // nothing to finish, so the user can sign in with a different account instead.
   const focusedOrgAuth = Boolean(
-    orgSlug && nextUri && authOrganization && !authOrganization.memberAuthenticated
+    orgSlug &&
+    nextUri &&
+    authOrganization?.provider &&
+    !authOrganization.memberAuthenticated
   );
   const showEmailAuth =
     !focusedOrgAuth || (isSingleOrganization && !authOrganization?.ssoRequired);
@@ -79,19 +83,17 @@ export default function AuthLogin() {
   );
   const hasInitialAuthConfigError = Boolean(authConfigError && !authConfig);
 
+  // The page stays hidden while this redirect is pending, so both must agree.
+  const isRedirectingToNextUri = Boolean(
+    nextUri &&
+    (!orgSlug || authOrganization?.memberAuthenticated || isAuthOrganizationNotFound)
+  );
+
   useEffect(() => {
-    if (
-      nextUri &&
-      (!orgSlug || authOrganization?.memberAuthenticated || isAuthOrganizationNotFound)
-    ) {
+    if (nextUri && isRedirectingToNextUri) {
       testableWindowLocation.assign(nextUri);
     }
-  }, [
-    authOrganization?.memberAuthenticated,
-    isAuthOrganizationNotFound,
-    nextUri,
-    orgSlug,
-  ]);
+  }, [isRedirectingToNextUri, nextUri]);
 
   const navigate = useNavigate();
   const [mfaMethods, setMfaMethods] = useState<MfaMethod[]>();
@@ -183,7 +185,7 @@ export default function AuthLogin() {
     isAuthConfigPending ||
     (orgSlug && isAuthOrganizationPending) ||
     demoLogin.isLoading ||
-    (nextUri && !focusedOrgAuth && !hasAuthOrganizationError)
+    isRedirectingToNextUri
   );
   useAuthPageLoading(!isLoginRenderable);
 
