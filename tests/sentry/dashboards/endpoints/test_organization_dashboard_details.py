@@ -1689,6 +1689,79 @@ class OrganizationDashboardDetailsPutTest(OrganizationDashboardDetailsTestCase):
         assert response.status_code == 400, response.data
         assert b"Ensure this value is greater than or equal to 1" in response.content
 
+    def grouped_query(self, aggregates: list[str]) -> dict[str, Any]:
+        return {
+            "name": "",
+            "fields": ["transaction", *aggregates],
+            "columns": ["transaction"],
+            "aggregates": aggregates,
+            "conditions": "",
+            "orderby": "",
+        }
+
+    def test_add_grouped_widget_without_limit_gets_default_limit(self) -> None:
+        widgets: list[dict[str, Any]] = [{"id": widget_id} for widget_id in self.widget_ids] + [
+            {
+                "title": "Grouped chart",
+                "displayType": "line",
+                "widgetType": "error-events",
+                "queries": [self.grouped_query(["count()"])],
+            },
+            {
+                "title": "Grouped table",
+                "displayType": "table",
+                "widgetType": "error-events",
+                "queries": [self.grouped_query(["count()"])],
+            },
+        ]
+
+        response = self.do_request("put", self.url(self.dashboard.id), data={"widgets": widgets})
+
+        assert response.status_code == 200, response.data
+        limits = {widget["title"]: widget["limit"] for widget in response.data["widgets"]}
+        assert limits["Grouped chart"] == 5
+        assert limits["Grouped table"] is None
+
+    def test_update_grouped_widget_query_keeps_saved_limit(self) -> None:
+        self.widget_1.limit = 3
+        self.widget_1.save()
+
+        response = self.do_request(
+            "put",
+            self.url(self.dashboard.id),
+            data={
+                "widgets": [
+                    {"id": self.widget_1.id, "queries": [self.grouped_query(["count()"])]},
+                    # A grouped table, sent without its display type.
+                    {
+                        "id": self.widget_2.id,
+                        "queries": [self.grouped_query(["count_unique(user)"])],
+                    },
+                ]
+            },
+        )
+
+        assert response.status_code == 200, response.data
+        self.widget_1.refresh_from_db()
+        self.widget_2.refresh_from_db()
+        assert self.widget_1.limit == 3
+        assert self.widget_2.limit == 5
+
+    def test_update_widget_query_to_grouped_without_limit_gets_default_limit(self) -> None:
+        response = self.do_request(
+            "put",
+            self.url(self.dashboard.id),
+            data={
+                "widgets": [
+                    {"id": self.widget_1.id, "queries": [self.grouped_query(["count()"])]},
+                ]
+            },
+        )
+
+        assert response.status_code == 200, response.data
+        self.widget_1.refresh_from_db()
+        assert self.widget_1.limit == 5
+
     def test_add_widget_display_type(self) -> None:
         data = {
             "title": "First dashboard",

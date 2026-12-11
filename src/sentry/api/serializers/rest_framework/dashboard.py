@@ -1,7 +1,7 @@
 import re
+from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta
 from enum import Enum
-from math import floor
 from typing import Annotated, Any, TypedDict, cast
 
 import sentry_sdk
@@ -116,6 +116,28 @@ def validate_id(self: CamelSnakeSerializer[Dashboard], value: str) -> int:
         return int(value)
     except ValueError:
         raise serializers.ValidationError("Invalid ID format. Must be a numeric string")
+
+
+# Display types that show rows or a single value rather than one series per
+# group, so they need no limit. Text widgets have no queries, so no group-by.
+NO_LIMIT_DISPLAY_TYPES = frozenset(
+    {
+        DashboardWidgetDisplayTypes.TABLE,
+        DashboardWidgetDisplayTypes.BIG_NUMBER,
+        DashboardWidgetDisplayTypes.WHEEL,
+        DashboardWidgetDisplayTypes.DETAILS,
+    }
+)
+# The limit of a chart with group-by columns that has none, like the widget
+# builder's DEFAULT_RESULTS_LIMIT. Without one, too many groups can stop the
+# chart from loading.
+DEFAULT_WIDGET_LIMIT = 5
+
+
+def needs_default_limit(display_type: int | None, queries: Sequence[Mapping[str, Any]]) -> bool:
+    return display_type not in NO_LIMIT_DISPLAY_TYPES and any(
+        query.get("columns") for query in queries
+    )
 
 
 def is_table_display_type(display_type: object) -> bool:
@@ -639,8 +661,9 @@ class DashboardWidgetSerializer(CamelSnakeSerializer[Dashboard]):
         required=False,
         allow_null=True,
         help_text=(
-            "Maximum number of series or rows the widget shows. Required on charts with group-by "
-            f"columns. At most {get_max_widget_limit(DashboardWidgetDisplayTypes.TABLE)} for "
+            "Maximum number of series or rows the widget shows. Charts with group-by columns "
+            f"default to {DEFAULT_WIDGET_LIMIT}. "
+            f"At most {get_max_widget_limit(DashboardWidgetDisplayTypes.TABLE)} for "
             "tables, "
             f"{get_max_widget_limit(DashboardWidgetDisplayTypes.CATEGORICAL_BAR_CHART)} for "
             "categorical bar charts, and "
@@ -859,7 +882,6 @@ class DashboardWidgetSerializer(CamelSnakeSerializer[Dashboard]):
             return self._validate_text_widget(data)
 
         query_errors = []
-        has_columns = False
         has_query_error = False
 
         if "interval" in data:
@@ -897,8 +919,6 @@ class DashboardWidgetSerializer(CamelSnakeSerializer[Dashboard]):
 
             # Check each query to see if they have an issue or discover error depending on the type of the widget
             for query in data.get("queries") or []:
-                if len(query.get("columns", [])) > 0:
-                    has_columns = True
                 if (
                     data.get("widget_type") == DashboardWidgetTypes.ISSUE
                     and "issue_query_error" in query
@@ -985,36 +1005,14 @@ class DashboardWidgetSerializer(CamelSnakeSerializer[Dashboard]):
                     {"displayType": "displayType is required during creation."}
                 )
 
-        # Validate limit on chart widgets with group-by columns:
-        # if there are too many groups the server cannot serve the
-        # request to get widget data and hence the chart fails to load.
-        # WHEEL and DETAILS widgets render a single row and don't use `limit`,
-        # so they're exempted from this check.
+        # An existing widget keeps its saved limit when the request leaves it out,
+        # so DashboardDetailsSerializer checks those.
         if (
-            data.get("display_type") != DashboardWidgetDisplayTypes.TABLE
-            and data.get("display_type") != DashboardWidgetDisplayTypes.BIG_NUMBER
-            and data.get("display_type") != DashboardWidgetDisplayTypes.WHEEL
-            and data.get("display_type") != DashboardWidgetDisplayTypes.DETAILS
+            not data.get("id")
             and data.get("limit") is None
-            and has_columns
+            and needs_default_limit(data.get("display_type"), data.get("queries") or [])
         ):
-            defaultLimit = 5
-            maxLimit = 10
-            numQueries = len(data.get("queries", []))
-            numYAxes = len(data.get("queries", [])[0].get("aggregates", []))
-            limit = defaultLimit
-
-            if numQueries == 0 or numYAxes == 0:
-                limit = defaultLimit
-            else:
-                limit = floor(maxLimit / (numQueries * numYAxes))
-
-            sentry_sdk.capture_message(
-                f"Dashboard Widget limit was not set. Suggested maximum limit is {limit}."
-            )
-            raise serializers.ValidationError(
-                {"limit": f"limit is required. The maximum limit is {limit}."}
-            )
+            data["limit"] = DEFAULT_WIDGET_LIMIT
         # Validate limit based on display type: categorical bar charts allow up to 25,
         # tables up to 20, all other chart types up to 10.
         widget_limit = data.get("limit")
@@ -1291,6 +1289,31 @@ class DashboardDetailsSerializer(CamelSnakeSerializer[Dashboard]):
         if any(widget_errors):
             raise serializers.ValidationError({"widgets": widget_errors})
 
+    def default_existing_widget_limits(self, widgets: list[dict[str, Any]]) -> None:
+        """
+        Gives an existing widget whose queries the request changes the default
+        limit when it needs one and has none, saved or in the request.
+        """
+        if not isinstance(self.instance, Dashboard):
+            return
+
+        widget_ids = [widget["id"] for widget in widgets if "id" in widget and "queries" in widget]
+        existing_widgets = DashboardWidget.objects.filter(
+            dashboard=self.instance, id__in=widget_ids
+        ).in_bulk()
+        for widget_data in widgets:
+            existing_widget = existing_widgets.get(widget_data.get("id"))
+            if (
+                existing_widget is not None
+                and "queries" in widget_data
+                and widget_data.get("limit", existing_widget.limit) is None
+                and needs_default_limit(
+                    widget_data.get("display_type", existing_widget.display_type),
+                    widget_data["queries"],
+                )
+            ):
+                widget_data["limit"] = DEFAULT_WIDGET_LIMIT
+
     def validate(self, data: dict[str, Any]) -> dict[str, Any]:
         start = data.get("start")
         end = data.get("end")
@@ -1304,6 +1327,7 @@ class DashboardDetailsSerializer(CamelSnakeSerializer[Dashboard]):
             )
 
         self.validate_widget_layout_updates(data.get("widgets", []))
+        self.default_existing_widget_limits(data.get("widgets", []))
         self.validate_query_transformation_updates(data.get("widgets", []))
 
         permissions = data.get("permissions")
