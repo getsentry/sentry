@@ -40,7 +40,7 @@ def test_produce_to_scm_stream_unsupported_provider() -> None:
         "extra": {},
         "received_at": 0,
         "sentry_meta": [],
-        "type": "bitbucket",
+        "type": "gitlab",
     }
     produce_event_to_scm_stream(
         event,
