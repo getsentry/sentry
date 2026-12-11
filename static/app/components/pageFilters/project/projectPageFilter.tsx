@@ -7,7 +7,6 @@ import {IconMyProjects} from '@sentry/icons/myProjects';
 import {IconOpen} from '@sentry/icons/open';
 import {IconSettings} from '@sentry/icons/settings';
 import {IconStar} from '@sentry/icons/star';
-import sortBy from 'lodash/sortBy';
 import xor from 'lodash/xor';
 
 import {LinkButton} from '@sentry/scraps/button';
@@ -373,16 +372,17 @@ export function ProjectPageFilter({
         ? memberProjectIds(projects)
         : urlProjectSelection;
 
-    // sortBy is stable, so selected projects move to the top and keep their
+    const isLastSelected = (project: Project) =>
+      lastSelected.includes(parseInt(project.id, 10));
+    // toSorted is stable, so selected projects move to the top and keep their
     // relative order.
-    const projectItems = sortBy(
-      sortProjectsByBookmarkAndMembership(
-        [...memberProjectList, ...nonMemberProjectList],
-        // oxlint-disable-next-line react/refs
-        bookmarkedSnapshotRef.current
-      ),
-      project => !lastSelected.includes(parseInt(project.id, 10))
-    ).map(getProjectItem);
+    const projectItems = sortProjectsByBookmarkAndMembership(
+      [...memberProjectList, ...nonMemberProjectList],
+      // oxlint-disable-next-line react/refs
+      bookmarkedSnapshotRef.current
+    )
+      .toSorted((a, b) => Number(isLastSelected(b)) - Number(isLastSelected(a)))
+      .map(getProjectItem);
 
     return [...specialItems, ...projectItems];
     // oxlint-disable-next-line react/memo-dependencies
