@@ -17,7 +17,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
-from tools.api_guidelines.check_new import FindingRow, write_rows
+from tools.api_guidelines.findings import FindingRow, write_rows
 from tools.api_guidelines.rules import RULES, ApiRule
 from tools.api_guidelines.signature import BaselineSignature
 from tools.flake8_plugin import PublishStatus

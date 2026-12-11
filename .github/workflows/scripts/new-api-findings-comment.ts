@@ -14,7 +14,7 @@ import {readFileSync} from 'node:fs';
 // tools/flake8_plugin.py, a literal union since node only runs erasable TS
 type PublishStatus = 'public' | 'public_experimental' | 'private';
 
-// the row check_new writes. Keep in sync with FindingRow in tools/api_guidelines/check_new.py
+// the row every tool writes. Keep in sync with FindingRow in tools/api_guidelines/findings.py
 interface Finding {
   // (rule, path, scope, key) as one JSON string, the same on every push since it has no line
   signature: string;
