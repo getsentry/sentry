@@ -29,6 +29,7 @@ from sentry.seer.agent.model_selection import (
     set_last_chat_model_selection,
 )
 from sentry.seer.agent.slack_model_picker import (
+    describe_invalid_selection,
     describe_seer_models,
     describe_selection,
     parse_selection,
@@ -66,9 +67,6 @@ SEER_MODEL_NO_ORG_MESSAGE = (
     "You aren't in a Sentry organization that can use Seer in this Slack workspace."
 )
 SEER_MODEL_UNAVAILABLE_MESSAGE = "Seer in Slack can't change models for this organization."
-SEER_MODEL_INVALID_MESSAGE = (
-    "Seer can't run that model. Type `/sentry model` to see the models you can use."
-)
 SEER_MODEL_SAVED_MESSAGE = (
     "New Seer Agent threads in `{slug}` will run on {current}. New Seer chats in Sentry will "
     "too. Threads that already started keep their model."
@@ -292,13 +290,14 @@ class SlackCommandsEndpoint(SlackDMEndpoint):
                 slack_request,
                 SEER_MODEL_SAVED_MESSAGE.format(
                     slug=organization.slug,
-                    current=describe_selection(get_org_default_chat_model_selection(organization)),
+                    current="the org default, "
+                    + describe_selection(get_org_default_chat_model_selection(organization)),
                 ),
             )
 
         selection = parse_selection(args)
         if selection is None:
-            return self.reply(slack_request, SEER_MODEL_INVALID_MESSAGE)
+            return self.reply(slack_request, describe_invalid_selection(args))
         set_last_chat_model_selection(organization.id, identity_user.id, selection)
         return self.reply(
             slack_request,

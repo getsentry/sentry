@@ -85,7 +85,6 @@ from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.helpers.options import override_options
 from sentry.testutils.helpers.seer_chat_models import (
     CHAT_MODEL_OPTIONS,
-    DEFAULT_CHAT_MODEL_SELECTION,
     OPUS_6_REPLACES_OPUS_5_5,
     PICK_MODEL_FEATURES,
 )
@@ -1812,13 +1811,18 @@ class TestSeerAgentOperatorModelSelection(TestCase):
     def test_new_conversation_runs_on_org_default_when_reading_pick_fails(
         self, mock_client_cls: MagicMock, mock_get_last: MagicMock
     ) -> None:
+        self.organization.update_option(
+            ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION,
+            {"model": "opus-5.5", "reasoning_effort": "high"},
+        )
+
         mock_client = self._trigger(mock_client_cls)
 
         mock_get_last.assert_called_once()
-        assert (
-            mock_client.start_run.call_args.kwargs["model_selection"]
-            == DEFAULT_CHAT_MODEL_SELECTION
-        )
+        assert mock_client.start_run.call_args.kwargs["model_selection"] == {
+            "model": "opus-5.5",
+            "reasoning_effort": "high",
+        }
 
     @with_feature(PICK_MODEL_FEATURES)
     @patch("sentry.seer.entrypoints.operator.SeerAgentClient")

@@ -1,9 +1,9 @@
 from unittest.mock import MagicMock, patch
 
 from sentry.identity.slack.provider import PREFERRED_ORGANIZATION_ID_KEY
+from sentry.integrations.messaging.metrics import MessageCommandHaltReason
 from sentry.integrations.slack.webhooks.command import (
     LINK_USER_FIRST_MESSAGE,
-    SEER_MODEL_INVALID_MESSAGE,
     SEER_MODEL_NO_ORG_MESSAGE,
     SEER_MODEL_SAVED_MESSAGE,
     SEER_MODEL_UNAVAILABLE_MESSAGE,
@@ -14,8 +14,12 @@ from sentry.seer.agent.model_selection import (
     get_last_chat_model_selection,
     set_last_chat_model_selection,
 )
+from sentry.seer.agent.slack_model_picker import (
+    SEER_MODEL_INVALID_EFFORT_MESSAGE,
+    SEER_MODEL_INVALID_MESSAGE,
+)
 from sentry.silo.base import SiloMode
-from sentry.testutils.asserts import assert_slo_metric
+from sentry.testutils.asserts import assert_halt_metric, assert_slo_metric
 from sentry.testutils.helpers import get_response_text
 from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.helpers.options import override_options
@@ -55,12 +59,11 @@ class SlackCommandsSeerChatModelTest(SlackCommandsTest):
     def test_saves_models_default_effort(self, mock_record: MagicMock, _: MagicMock) -> None:
         self.link_user()
 
-        self.send_slack_message("model Haiku-5.5")
+        with override_options(OPUS_6_REPLACES_OPUS_5_5):
+            self.send_slack_message("model Opus-6")
+            selection = get_last_chat_model_selection(self.organization.id, self.user.id)
 
-        assert get_last_chat_model_selection(self.organization.id, self.user.id) == {
-            "model": "haiku-5.5",
-            "reasoning_effort": "medium",
-        }
+        assert selection == {"model": "opus-6", "reasoning_effort": "high"}
 
     @with_feature(PICK_MODEL_FEATURES)
     def test_default_clears_pick(self, mock_record: MagicMock, _: MagicMock) -> None:
@@ -76,7 +79,25 @@ class SlackCommandsSeerChatModelTest(SlackCommandsTest):
         data = self.send_slack_message("model default")
 
         assert SEER_MODEL_SAVED_MESSAGE.format(
-            slug=self.organization.slug, current="*Opus 5.5* at high effort"
+            slug=self.organization.slug, current="the org default, *Opus 5.5* at high effort"
+        ) in get_response_text(data)
+        assert get_last_chat_model_selection(self.organization.id, self.user.id) is None
+        assert_slo_metric(mock_record, EventLifecycleOutcome.SUCCESS)
+
+    @with_feature(PICK_MODEL_FEATURES)
+    def test_reset_without_pick_uses_org_default(
+        self, mock_record: MagicMock, _: MagicMock
+    ) -> None:
+        self.link_user()
+        self.organization.update_option(
+            ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION,
+            {"model": "opus-5.5", "reasoning_effort": "high"},
+        )
+
+        data = self.send_slack_message("model reset")
+
+        assert SEER_MODEL_SAVED_MESSAGE.format(
+            slug=self.organization.slug, current="the org default, *Opus 5.5* at high effort"
         ) in get_response_text(data)
         assert get_last_chat_model_selection(self.organization.id, self.user.id) is None
         assert_slo_metric(mock_record, EventLifecycleOutcome.SUCCESS)
@@ -99,9 +120,17 @@ class SlackCommandsSeerChatModelTest(SlackCommandsTest):
     def test_lists_org_default_without_pick(self, mock_record: MagicMock, _: MagicMock) -> None:
         self.link_user()
 
+        self.organization.update_option(
+            ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION,
+            {"model": "opus-5.5", "reasoning_effort": "high"},
+        )
+
         text = get_response_text(self.send_slack_message("model"))
 
-        assert "run on *Sonnet 5.5* at medium effort, the org default." in text
+        assert (
+            f"New Seer Agent threads in `{self.organization.slug}` run on *Opus 5.5* at high "
+            "effort, the org default." in text
+        )
 
     @with_feature(PICK_MODEL_FEATURES)
     def test_lists_successor_of_retired_pick(self, mock_record: MagicMock, _: MagicMock) -> None:
@@ -123,7 +152,7 @@ class SlackCommandsSeerChatModelTest(SlackCommandsTest):
 
         assert SEER_MODEL_INVALID_MESSAGE in get_response_text(data)
         assert get_last_chat_model_selection(self.organization.id, self.user.id) is None
-        assert_slo_metric(mock_record, EventLifecycleOutcome.HALTED)
+        assert_halt_metric(mock_record, MessageCommandHaltReason.INVALID_MODEL_SELECTION)
 
     @with_feature(PICK_MODEL_FEATURES)
     def test_halts_on_unsupported_effort(self, mock_record: MagicMock, _: MagicMock) -> None:
@@ -132,9 +161,9 @@ class SlackCommandsSeerChatModelTest(SlackCommandsTest):
         with override_options(OPUS_6_REPLACES_OPUS_5_5):
             data = self.send_slack_message("model opus-6 low")
 
-        assert SEER_MODEL_INVALID_MESSAGE in get_response_text(data)
+        assert SEER_MODEL_INVALID_EFFORT_MESSAGE in get_response_text(data)
         assert get_last_chat_model_selection(self.organization.id, self.user.id) is None
-        assert_slo_metric(mock_record, EventLifecycleOutcome.HALTED)
+        assert_halt_metric(mock_record, MessageCommandHaltReason.INVALID_MODEL_SELECTION)
 
     @with_feature(PICK_MODEL_FEATURES)
     def test_halts_on_extra_arguments(self, mock_record: MagicMock, _: MagicMock) -> None:
@@ -142,8 +171,8 @@ class SlackCommandsSeerChatModelTest(SlackCommandsTest):
 
         data = self.send_slack_message("model opus-5.5 high please")
 
-        assert SEER_MODEL_INVALID_MESSAGE in (get_response_text(data))
-        assert_slo_metric(mock_record, EventLifecycleOutcome.HALTED)
+        assert SEER_MODEL_INVALID_MESSAGE in get_response_text(data)
+        assert_halt_metric(mock_record, MessageCommandHaltReason.INVALID_MODEL_SELECTION)
 
     @with_feature("organizations:token-billed-seer-enabled")
     def test_halts_without_rollout_flag(self, mock_record: MagicMock, _: MagicMock) -> None:
@@ -151,9 +180,9 @@ class SlackCommandsSeerChatModelTest(SlackCommandsTest):
 
         data = self.send_slack_message("model opus-5.5")
 
-        assert SEER_MODEL_UNAVAILABLE_MESSAGE in (get_response_text(data))
+        assert SEER_MODEL_UNAVAILABLE_MESSAGE in get_response_text(data)
         assert get_last_chat_model_selection(self.organization.id, self.user.id) is None
-        assert_slo_metric(mock_record, EventLifecycleOutcome.HALTED)
+        assert_halt_metric(mock_record, MessageCommandHaltReason.MODEL_SELECTION_UNAVAILABLE)
 
     @with_feature(PICK_MODEL_FEATURES)
     def test_halts_without_models(self, mock_record: MagicMock, _: MagicMock) -> None:
@@ -162,15 +191,15 @@ class SlackCommandsSeerChatModelTest(SlackCommandsTest):
         with override_options({"seer.chat.models": [], "seer.chat.default-selection": None}):
             data = self.send_slack_message("model")
 
-        assert SEER_MODEL_UNAVAILABLE_MESSAGE in (get_response_text(data))
-        assert_slo_metric(mock_record, EventLifecycleOutcome.HALTED)
+        assert SEER_MODEL_UNAVAILABLE_MESSAGE in get_response_text(data)
+        assert_halt_metric(mock_record, MessageCommandHaltReason.MODEL_SELECTION_UNAVAILABLE)
 
     @with_feature(PICK_MODEL_FEATURES)
     def test_halts_when_identity_not_linked(self, mock_record: MagicMock, _: MagicMock) -> None:
         data = self.send_slack_message("model opus-5.5")
 
         assert LINK_USER_FIRST_MESSAGE in get_response_text(data)
-        assert_slo_metric(mock_record, EventLifecycleOutcome.HALTED)
+        assert_halt_metric(mock_record, MessageCommandHaltReason.LINK_USER_FIRST)
 
     @with_feature(PICK_MODEL_FEATURES)
     def test_halts_without_seer_access(
@@ -182,7 +211,7 @@ class SlackCommandsSeerChatModelTest(SlackCommandsTest):
         data = self.send_slack_message("model opus-5.5")
 
         assert SEER_MODEL_NO_ORG_MESSAGE in get_response_text(data)
-        assert_slo_metric(mock_record, EventLifecycleOutcome.HALTED)
+        assert_halt_metric(mock_record, MessageCommandHaltReason.NO_SEER_ORG)
 
     @with_feature(PICK_MODEL_FEATURES)
     def test_saves_in_preferred_org(self, mock_record: MagicMock, _: MagicMock) -> None:

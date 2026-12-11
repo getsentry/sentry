@@ -262,9 +262,12 @@ class SlackCommandDispatcher(MessagingIntegrationCommandDispatcher[Response]):
     def SEER_CHAT_MODEL_HALT_MAPPINGS(self) -> dict[str, MessageCommandHaltReason]:
         from sentry.integrations.slack.webhooks.command import (
             LINK_USER_FIRST_MESSAGE,
-            SEER_MODEL_INVALID_MESSAGE,
             SEER_MODEL_NO_ORG_MESSAGE,
             SEER_MODEL_UNAVAILABLE_MESSAGE,
+        )
+        from sentry.seer.agent.slack_model_picker import (
+            SEER_MODEL_INVALID_EFFORT_MESSAGE,
+            SEER_MODEL_INVALID_MESSAGE,
         )
 
         return {
@@ -272,6 +275,7 @@ class SlackCommandDispatcher(MessagingIntegrationCommandDispatcher[Response]):
             SEER_MODEL_NO_ORG_MESSAGE: MessageCommandHaltReason.NO_SEER_ORG,
             SEER_MODEL_UNAVAILABLE_MESSAGE: MessageCommandHaltReason.MODEL_SELECTION_UNAVAILABLE,
             SEER_MODEL_INVALID_MESSAGE: MessageCommandHaltReason.INVALID_MODEL_SELECTION,
+            SEER_MODEL_INVALID_EFFORT_MESSAGE: MessageCommandHaltReason.INVALID_MODEL_SELECTION,
         }
 
     def seer_chat_model_handler(self, input: CommandInput) -> IntegrationResponse[Response]:

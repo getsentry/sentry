@@ -20,6 +20,7 @@ SLASH_COMMANDS = {
     "unlink team <organization_slug>": "Unlink this channel from your Sentry team.",
     "set org <organization_slug>": "Set your default Sentry organization for this Slack Workspace.",
     "unset org": "Clear your default Sentry organization for this Slack Workspace.",
+    "model <model> [effort]": "Choose the model new Seer Agent threads you start run on. Leave out the model to see the list.",
 }
 HELP_COMMANDS = {
     "support": "Get support resources.",

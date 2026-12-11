@@ -245,6 +245,9 @@ class SlackRequestParser(BaseRequestParser):
     ) -> list[RpcOrganizationMapping]:
         """The organization a Seer conversation the user starts would run in, so a command about
         Seer reaches that organization's cell."""
+        # With one cell there's nothing to choose, so skip lookups that delay Slack's reply.
+        if len({org.cell_name for org in organizations}) <= 1:
+            return organizations
         try:
             organization_id, _ = slack_request.resolve_seer_organization()
         except Exception:

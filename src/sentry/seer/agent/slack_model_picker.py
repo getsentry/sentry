@@ -11,7 +11,14 @@ from sentry.seer.agent.model_selection import (
     get_seer_models,
 )
 
-SEER_MODEL_CURRENT_MESSAGE = "New Seer threads in `{slug}` run on {current}, {source}."
+SEER_MODEL_CURRENT_MESSAGE = "New Seer Agent threads in `{slug}` run on {current}, {source}."
+SEER_MODEL_INVALID_MESSAGE = (
+    "Seer can't run that model. Type `/sentry model` to see the models you can use."
+)
+SEER_MODEL_INVALID_EFFORT_MESSAGE = (
+    "Seer can't run that model at that effort. Type `/sentry model` to see the efforts each model "
+    "offers."
+)
 SEER_MODEL_USAGE_MESSAGE = (
     "Type `/sentry model <model> [effort]` to choose one, or `/sentry model default` to "
     "use the org default. Your choice also applies to new Seer chats in Sentry."
@@ -31,6 +38,14 @@ def parse_selection(args: Sequence[str]) -> ModelSelection | None:
     if not serializer.is_valid():
         return None
     return {"model": seer_model.alias, "reasoning_effort": effort}
+
+
+def describe_invalid_selection(args: Sequence[str]) -> str:
+    """Why `parse_selection` refused these args: an effort the model doesn't offer, or the model."""
+    seer_model = get_seer_models().get(args[0])
+    if len(args) == 2 and seer_model is not None and args[1] not in seer_model.efforts:
+        return SEER_MODEL_INVALID_EFFORT_MESSAGE
+    return SEER_MODEL_INVALID_MESSAGE
 
 
 def describe_selection(selection: ModelSelection | None) -> str:
