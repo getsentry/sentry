@@ -2203,3 +2203,61 @@ class TestMetricAlertsUpdateDetectorValidator(TestMetricAlertsDetectorValidator)
         detector.refresh_from_db()
         # Only the valid key is kept
         assert detector.config == {"detection_type": AlertRuleDetectionType.STATIC.value}
+
+
+@with_feature("organizations:classifiers-ui")
+class TestMetricAlertsClassifierValidator(TestMetricAlertsDetectorValidator):
+    def setUp(self) -> None:
+        super().setUp()
+        self.classifier = self.create_telemetry_classifier(project=self.project)
+        self.classifier_data: dict[str, Any] = {
+            **self.valid_data,
+            "dataSources": [
+                {
+                    "queryType": SnubaQuery.Type.PERFORMANCE.value,
+                    "dataset": Dataset.EventsAnalyticsPlatform.value,
+                    "query": "",
+                    "aggregate": "count()",
+                    "timeWindow": 3600,
+                    "environment": None,
+                    "eventTypes": ["trace_item_enrichment"],
+                }
+            ],
+            "config": {"detectionType": "static", "classifierId": self.classifier.id},
+        }
+
+    def _validate(self, data: dict[str, Any], instance: Detector | None = None) -> Any:
+        return MetricIssueDetectorValidator(
+            data=data, context=self.context, instance=instance, partial=instance is not None
+        )
+
+    def test_create_requires_classifier(self) -> None:
+        validator = self._validate({**self.classifier_data, "config": {"detectionType": "static"}})
+        assert not validator.is_valid()
+        assert validator.errors == {"config": ["`classifierId` is required."]}
+
+    def test_rejects_classifier_outside_project(self) -> None:
+        other = self.create_telemetry_classifier(project=self.create_project())
+        unlinked = self.create_detector(project=self.project, type=MetricIssue.slug)
+
+        for classifier_id in (other.id, 2**70, None):
+            config = {"detectionType": "static", "classifierId": classifier_id}
+            for instance in (None, unlinked):
+                validator = self._validate({**self.classifier_data, "config": config}, instance)
+                assert not validator.is_valid()
+                assert list(validator.errors) == ["config"]
+
+    def test_create_rejects_non_object_config(self) -> None:
+        validator = self._validate({**self.classifier_data, "config": 5})
+        assert not validator.is_valid()
+        assert validator.errors == {"config": ["`config` must be an object."]}
+
+    def test_create_links_and_update_keeps_classifier(self) -> None:
+        validator = self._validate(self.classifier_data)
+        assert validator.is_valid(), validator.errors
+        detector = validator.save()
+        assert detector.config["classifier_id"] == self.classifier.id
+
+        update = self._validate({"config": {"detectionType": "static"}}, instance=detector)
+        assert update.is_valid(), update.errors
+        assert update.save().config["classifier_id"] == self.classifier.id

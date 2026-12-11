@@ -6,6 +6,7 @@ from parsimonious.exceptions import ParseError
 from rest_framework import serializers
 from urllib3.exceptions import MaxRetryError, TimeoutError
 
+from sentry.api.utils import to_valid_int_id
 from sentry.auth.principal import has_user
 from sentry.incidents.logic import (
     DEFAULT_CMP_ALERT_RULE_RESOLUTION_MULTIPLIER,
@@ -35,6 +36,7 @@ from sentry.snuba.models import (
 )
 from sentry.snuba.snuba_query_validator import SnubaQueryValidator
 from sentry.snuba.subscriptions import update_snuba_query
+from sentry.telemetry_classifiers.models import TelemetryClassifier
 from sentry.workflow_engine.endpoints.validators.base import (
     BaseDataConditionGroupValidator,
     BaseDetectorTypeValidator,
@@ -212,6 +214,12 @@ class MetricIssueDetectorValidator(BaseDetectorTypeValidator):
             ):
                 aggregate = data_source.get("aggregate")
                 validate_trace_metrics_aggregate(aggregate)
+            elif (
+                SnubaQueryEventType.EventType.TRACE_ITEM_ENRICHMENT in event_types
+                and self.instance is None
+                and "classifier_id" not in attrs.get("config", {})
+            ):
+                raise serializers.ValidationError({"config": ["`classifierId` is required."]})
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         attrs = super().validate(attrs)
@@ -221,12 +229,12 @@ class MetricIssueDetectorValidator(BaseDetectorTypeValidator):
             if len(conditions) > 3:
                 raise serializers.ValidationError("Too many conditions")
 
+        if "config" in attrs:
+            self._validate_config(attrs["config"])
+
         if "data_sources" in attrs:
             self.validate_eap_rule(attrs)
             self._validate_metric_subscription_allowed(attrs)
-
-        if "config" in attrs:
-            self._validate_config(attrs["config"])
 
         return attrs
 
@@ -278,6 +286,14 @@ class MetricIssueDetectorValidator(BaseDetectorTypeValidator):
                     ]
                 }
             )
+
+        if "classifier_id" in config:
+            # `config` is raw JSON, so the value can be of any type.
+            classifier_id = to_valid_int_id("config", str(config["classifier_id"]))
+            if not TelemetryClassifier.objects.filter(
+                id=classifier_id, project=self.context["project"]
+            ).exists():
+                raise serializers.ValidationError({"config": ["Classifier not found in project."]})
 
     def _clean_config(self, config: dict[str, Any]) -> None:
         """
@@ -492,6 +508,9 @@ class MetricIssueDetectorValidator(BaseDetectorTypeValidator):
 
         if "config" in validated_data:
             self._clean_config(validated_data["config"])
+            # A monitor on classifier results always belongs to the classifier it was created for.
+            if "classifier_id" in instance.config:
+                validated_data["config"]["classifier_id"] = instance.config["classifier_id"]
 
         # Handle anomaly detection changes first in case we need to exit before saving so that the instance values do not get updated
         seer_updated = self.update_anomaly_detection(instance, validated_data)
