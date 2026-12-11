@@ -1,3 +1,9 @@
+## 3.30.0
+
+### New Features ✨
+
+- (dashboards) Record dashboard revisions made through the API by @DominikB2014 with @sentry-junior in [#134544](https://github.com/getsentry/sentry/pull/134544)
+
 ## 3.29.1
 
 - No documented changes.
