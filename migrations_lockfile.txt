@@ -41,9 +41,9 @@ seer: 0053_drop_seer_workflow_trigger_binding
 
 seer_workflow_outputs: 0001_initial
 
-sentry: 1285_drop_issue_operation_step
+sentry: 1286_add_oauth_service_account_id
 
-service_accounts: 0008_add_owner_kind
+service_accounts: 0009_add_serviceaccounttoken_oauth_fields
 
 social_auth: 0001_squashed_0003_social_auth_json_field
 

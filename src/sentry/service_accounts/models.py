@@ -355,8 +355,8 @@ class ServiceAccountProjectReplica(Model):
 @control_silo_model
 class ServiceAccountToken(ReplicatedControlModel):
     """
-    A long-lived credential an org admin creates for a service account. Requests made with
-    it act as the account, never as the admin who created it.
+    A credential that acts as a service account, never as the person who created it. An
+    org admin creates one in settings, or an OAuth approval issues one to `application`.
 
     Revoking keeps the row and sets `date_deactivated`, so its history stays. Accounts are
     soft-deleted, so the account foreign key only cascades when the org is deleted.
@@ -379,17 +379,28 @@ class ServiceAccountToken(ReplicatedControlModel):
     scope_list = ArrayField(
         models.TextField(), validators=[validate_grantable_scopes], default=list
     )
-    # Always a human user, never another service account.
+    # Always a human user, never another service account. For an OAuth token, the person
+    # who approved it. The token doesn't depend on them, so deleting them leaves it working.
     created_by = FlexibleForeignKey("sentry.User", null=True, blank=True, on_delete=models.SET_NULL)
     date_added = models.DateTimeField(default=timezone.now)
     date_expires = models.DateTimeField(null=True)
     date_last_used = models.DateTimeField(null=True)
     # Null while the token is active. There's no separate flag that could disagree with it.
     date_deactivated = models.DateTimeField(null=True)
+    # The OAuth application the token was issued to. Null for a token created in settings.
+    # Deleting the application deletes its tokens through its deletion task, which writes
+    # their outboxes so the cell replicas go too.
+    application = FlexibleForeignKey("sentry.ApiApplication", null=True, on_delete=models.CASCADE)
+    # Set only with `application`. Refreshing replaces both hashes and `date_expires`, so an
+    # expired access token still has a usable refresh token.
+    refresh_token_hashed = models.TextField(null=True)
 
     class Meta:
         app_label = "service_accounts"
         db_table = "service_accounts_serviceaccounttoken"
+        indexes = [
+            models.Index(fields=["refresh_token_hashed"], name="sa_token_refresh_hash_idx"),
+        ]
 
     __repr__ = sane_repr("organization_id", "service_account_id", "name")
 

@@ -5,6 +5,7 @@ from sentry.models.apiapplication import ApiApplication, ApiApplicationStatus
 from sentry.models.apigrant import ApiGrant
 from sentry.models.apitoken import ApiToken
 from sentry.sentry_apps.models.servicehook import ServiceHook
+from sentry.service_accounts.models import ServiceAccountToken, ServiceAccountTokenReplica
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import TransactionTestCase
 from sentry.testutils.hybrid_cloud import HybridCloudTestMixin
@@ -37,6 +38,40 @@ class DeleteApiApplicationTest(TransactionTestCase, HybridCloudTestMixin):
         with self.tasks(), assume_test_silo_mode(SiloMode.CELL):
             schedule_hybrid_cloud_foreign_key_jobs()
             assert not ServiceHook.objects.filter(id=sh_id).exists()
+
+    def test_deletes_service_account_oauth_tokens(self) -> None:
+        app = ApiApplication.objects.create(
+            owner=self.user, status=ApiApplicationStatus.pending_deletion
+        )
+        service_account = self.create_service_account(organization=self.organization)
+        with outbox_runner():
+            oauth_token = self.create_service_account_token(
+                service_account=service_account,
+                organization_id=self.organization.id,
+                name="oauth",
+                token_hashed="a" * 64,
+                token_last_characters="aaaa",
+                application=app,
+            )
+            settings_token = self.create_service_account_token(
+                service_account=service_account,
+                organization_id=self.organization.id,
+                name="settings",
+                token_hashed="b" * 64,
+                token_last_characters="bbbb",
+            )
+
+        ScheduledDeletion.schedule(instance=app, days=0)
+
+        with self.tasks(), outbox_runner():
+            run_scheduled_deletions_control()
+
+        assert not ServiceAccountToken.objects.filter(id=oauth_token.id).exists()
+        assert ServiceAccountToken.objects.filter(id=settings_token.id).exists()
+        with self.tasks(), assume_test_silo_mode(SiloMode.CELL):
+            schedule_hybrid_cloud_foreign_key_jobs()
+            assert not ServiceAccountTokenReplica.objects.filter(token_id=oauth_token.id).exists()
+            assert ServiceAccountTokenReplica.objects.filter(token_id=settings_token.id).exists()
 
     def test_simple_custom_scheme_replay_debugger(self) -> None:
         app = ApiApplication.objects.create(
