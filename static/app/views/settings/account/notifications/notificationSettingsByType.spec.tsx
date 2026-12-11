@@ -280,12 +280,13 @@ describe('NotificationSettingsByType', () => {
       ],
     });
 
-    expect(await screen.findByRole('button', {name: 'Assignments'})).toHaveTextContent(
-      'You'
-    );
+    expect(
+      await screen.findByRole('button', {name: 'Issue Assignment'})
+    ).toHaveTextContent('You');
     expect(screen.getByRole('checkbox', {name: 'Mentions'})).not.toBeChecked();
     expect(screen.getByRole('checkbox', {name: 'Pull Requests Ready'})).toBeChecked();
-    expect(screen.getByRole('checkbox', {name: 'Completion Status'})).toBeChecked();
+    expect(screen.getByRole('checkbox', {name: 'Investigation'})).toBeChecked();
+    expect(screen.queryByText('Completion Status')).not.toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Send notifications to'})).toHaveTextContent(
       'Email'
     );
@@ -429,7 +430,7 @@ describe('NotificationSettingsByType', () => {
       },
     });
 
-    await userEvent.click(await screen.findByRole('button', {name: 'Assignments'}));
+    await userEvent.click(await screen.findByRole('button', {name: 'Issue Assignment'}));
     expect(screen.getByRole('option', {name: 'You'})).toHaveAttribute(
       'aria-selected',
       'true'
@@ -456,7 +457,7 @@ describe('NotificationSettingsByType', () => {
     );
     // Only the recipient that changed is saved.
     expect(saveSettingMock).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole('button', {name: 'Assignments'})).toHaveTextContent(
+    expect(screen.getByRole('button', {name: 'Issue Assignment'})).toHaveTextContent(
       'You, Your Team'
     );
   });
@@ -475,9 +476,9 @@ describe('NotificationSettingsByType', () => {
       ],
     });
 
-    expect(await screen.findByRole('button', {name: 'Assignments'})).toHaveTextContent(
-      'None'
-    );
+    expect(
+      await screen.findByRole('button', {name: 'Issue Assignment'})
+    ).toHaveTextContent('None');
   });
 
   it('hides quota notifications on self-hosted', () => {
