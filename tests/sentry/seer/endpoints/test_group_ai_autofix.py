@@ -2066,10 +2066,9 @@ class GroupAutofixEndpointTest(APITestCase, SnubaTestCase):
                 }
                 request = mock_check_seer_credits.call_args.args[0]
                 assert request.feature_id == "unattributed"
-                assert (
-                    request.predicted_credit_usage
-                    == SEER_OPERATION_ESTIMATES[SeerOperation.AUTOFIX_PR_ITERATION]()
-                )
+                assert request.predicted_credit_usage == SEER_OPERATION_ESTIMATES[
+                    SeerOperation.AUTOFIX_PR_ITERATION
+                ](None)
 
     @with_feature("organizations:token-billed-seer-enabled")
     @patch(
