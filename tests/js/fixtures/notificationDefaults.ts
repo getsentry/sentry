@@ -9,6 +9,7 @@ export const NotificationDefaultsFixture = () => ({
     inboxCompletionStatus: 'always',
     inboxMentions: 'always',
     inboxPullRequestsReady: 'always',
+    inboxTeamAssignments: 'never',
     quota: 'always',
     quotaAttachments: 'always',
     quotaErrors: 'always',

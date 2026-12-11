@@ -357,9 +357,12 @@ export const INBOX_FIELDS = [
   {
     name: 'inboxAssignments',
     label: t('Assignments'),
-    help: t(
-      'You or one of your teams are assigned an issue, or added to an investigation.'
-    ),
+    help: t('You are assigned an issue, or added to an investigation.'),
+  },
+  {
+    name: 'inboxTeamAssignments',
+    label: t('Team Assignments'),
+    help: t('One of your teams is assigned an issue.'),
   },
   {
     name: 'inboxMentions',

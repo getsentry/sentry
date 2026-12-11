@@ -250,7 +250,16 @@ export function NotificationSettingsByType({notificationType}: Props) {
         const childMatchedOption = notificationOptionData.find(
           option => option.type === childType && option.scopeType === 'user'
         );
-        return [childType, childMatchedOption ? childMatchedOption.value : defaultValue];
+        if (childMatchedOption) {
+          return [childType, childMatchedOption.value];
+        }
+        // Like the backend, an unset Inbox category uses its own default rather than the
+        // master `inbox` value, since some categories (team assignments) start off.
+        const childDefault =
+          notificationType === 'inbox'
+            ? (defaultSettings?.typeDefaults[childType] ?? defaultValue)
+            : defaultValue;
+        return [childType, childDefault];
       })
     );
 

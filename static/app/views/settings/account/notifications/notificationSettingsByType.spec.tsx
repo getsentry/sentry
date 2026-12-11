@@ -281,6 +281,7 @@ describe('NotificationSettingsByType', () => {
     });
 
     expect(await screen.findByRole('checkbox', {name: 'Assignments'})).toBeChecked();
+    expect(screen.getByRole('checkbox', {name: 'Team Assignments'})).not.toBeChecked();
     expect(screen.getByRole('checkbox', {name: 'Mentions'})).not.toBeChecked();
     expect(screen.getByRole('checkbox', {name: 'Pull Requests Ready'})).toBeChecked();
     expect(screen.getByRole('checkbox', {name: 'Completion Status'})).toBeChecked();
@@ -404,6 +405,40 @@ describe('NotificationSettingsByType', () => {
             scopeType: 'user',
             scopeIdentifier: '1',
             value: 'never',
+          },
+        })
+      )
+    );
+  });
+
+  it('turns on team assignments, which are off by default', async () => {
+    ConfigStore.set('user', UserFixture({id: '1'}));
+    renderComponent({notificationType: 'inbox'});
+    const saveSettingMock = MockApiClient.addMockResponse({
+      url: '/users/me/notification-options/',
+      method: 'PUT',
+      body: {
+        id: '8',
+        scopeIdentifier: '1',
+        scopeType: 'user',
+        type: 'inboxTeamAssignments',
+        value: 'always',
+      },
+    });
+
+    const toggle = await screen.findByRole('checkbox', {name: 'Team Assignments'});
+    expect(toggle).not.toBeChecked();
+    await userEvent.click(toggle);
+
+    await waitFor(() =>
+      expect(saveSettingMock).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          data: {
+            type: 'inboxTeamAssignments',
+            scopeType: 'user',
+            scopeIdentifier: '1',
+            value: 'always',
           },
         })
       )
