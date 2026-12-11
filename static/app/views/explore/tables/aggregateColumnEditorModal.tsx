@@ -5,7 +5,6 @@ import styled from '@emotion/styled';
 import {IconAdd} from '@sentry/icons/add';
 import {IconDelete} from '@sentry/icons/delete';
 import {useDebouncedValue} from '@tanstack/react-pacer';
-import cloneDeep from 'lodash/cloneDeep';
 
 import {Button, LinkButton} from '@sentry/scraps/button';
 import type {SelectKey, SelectOption} from '@sentry/scraps/compactSelect';
@@ -444,7 +443,7 @@ function AggregateSelector({
 
   const handleArgumentChange = (index: number, option: SelectOption<SelectKey>) => {
     if (typeof option.value === 'string') {
-      let args = cloneDeep(parsedFunction?.arguments);
+      let args = structuredClone(parsedFunction?.arguments);
       if (args) {
         args[index] = option.value;
       } else {

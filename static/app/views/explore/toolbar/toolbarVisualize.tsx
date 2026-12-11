@@ -3,7 +3,6 @@ import {useCallback, useMemo, useState} from 'react';
 import styled from '@emotion/styled';
 import {IconHide} from '@sentry/icons/hide';
 import {useDebouncedValue} from '@tanstack/react-pacer';
-import cloneDeep from 'lodash/cloneDeep';
 
 import {Badge} from '@sentry/scraps/badge';
 import {
@@ -323,7 +322,7 @@ function ToolbarVisualizeItem({
       onReplace(
         visualizes.map(v => {
           const parsed = parseConditionalAggregate(v.yAxis);
-          const args = cloneDeep(parsed?.arguments) ?? [];
+          const args = structuredClone(parsed?.arguments) ?? [];
           args[index] = value;
           return v.replace({
             yAxis: buildConditionalAggregate({

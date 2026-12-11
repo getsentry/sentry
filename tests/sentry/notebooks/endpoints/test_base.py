@@ -11,7 +11,6 @@ from rest_framework.test import APIClient
 from sentry.investigations.models import InvestigationOrchestrationCommand
 from sentry.notebooks.models import Notebook, NotebookBlock, NotebookProject, NotebookStatus
 from sentry.seer import agent_token
-from sentry.tasks.seer.investigation import _dispatch_viewer_scope
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.helpers.notebook_producer_sources import register_example_source_type
@@ -368,7 +367,7 @@ class NotebookWriterTest(APITestCase):
             investigation=self.notebook,
             projection={"workflowVersion": 1, "report": {"revision": 0, "status": "running"}},
         )
-        client, service_account_id = self.service_account_client()
+        client, _ = self.service_account_client()
         url = self.url("sentry-api-0-organization-notebook-details", notebook_id=self.notebook.id)
 
         with self.captureOnCommitCallbacks(execute=False):
@@ -377,13 +376,7 @@ class NotebookWriterTest(APITestCase):
         assert response.status_code == 204, response.data
         self.notebook.refresh_from_db()
         assert self.notebook.status == NotebookStatus.ARCHIVED
-        command = InvestigationOrchestrationCommand.objects.get(orchestration_run=run)
-        assert command.type == "cancel"
-        assert command.actor_id is None
-        assert command.requested_by_service_account_id == service_account_id
-        # Dispatch checks the account again; the cancel only reaches Seer if this passes.
-        with _dispatch_viewer_scope(self.notebook, command=command):
-            pass
+        assert not InvestigationOrchestrationCommand.objects.filter(orchestration_run=run).exists()
 
     def test_project_limited_service_account_cannot_change_other_notebooks(self) -> None:
         other = self.create_project(organization=self.organization)

@@ -856,7 +856,7 @@ class GitHubInstallationError(StrEnum):
 
 def get_install_app_url() -> str:
     name = settings.SENTRY_GITHUB_APP_NAME
-    return f"https://github.com/apps/{slugify(name)}"
+    return f"https://github.com/apps/{slugify(name)}/installations/new"
 
 
 def record_event(event: IntegrationPipelineViewType) -> IntegrationPipelineViewEvent:

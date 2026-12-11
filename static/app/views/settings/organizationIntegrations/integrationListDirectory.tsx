@@ -28,6 +28,7 @@ import type {
   SentryApp,
   SentryAppInstallation,
 } from 'sentry/types/integrations';
+import {trackAnalytics} from 'sentry/utils/analytics';
 import {useFetchAllPages} from 'sentry/utils/api/apiFetch';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {uniq} from 'sentry/utils/array/uniq';
@@ -40,7 +41,6 @@ import {
   isDocIntegration,
   isSentryApp,
   sortIntegrations,
-  trackIntegrationAnalytics,
 } from 'sentry/utils/integrationUtil';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
@@ -267,7 +267,7 @@ export default function IntegrationListDirectory() {
     ({value: newCategory}: SelectOption<string>) => {
       setQueryParams({category: newCategory});
       if (newCategory) {
-        trackIntegrationAnalytics('integrations.directory_category_selected', {
+        trackAnalytics('integrations.directory_category_selected', {
           view: 'integrations_directory',
           category: newCategory,
           organization,
@@ -281,7 +281,7 @@ export default function IntegrationListDirectory() {
     (newSearch: string) => {
       setQueryParams({search: newSearch});
       if (newSearch) {
-        trackIntegrationAnalytics('integrations.directory_item_searched', {
+        trackAnalytics('integrations.directory_item_searched', {
           view: 'integrations_directory',
           search_term: newSearch,
           num_results: getDisplayedResults(list, newSearch, category, !!legacyWebhooks)
@@ -313,7 +313,7 @@ export default function IntegrationListDirectory() {
         integrationsInstalled.add('legacy-webhooks');
       }
 
-      trackIntegrationAnalytics(
+      trackAnalytics(
         'integrations.index_viewed',
         {
           view: 'integrations_directory',
