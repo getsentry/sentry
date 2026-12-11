@@ -104,17 +104,14 @@ def _is_not_worth_an_alert(run_id: int, output: Any) -> bool:
         # Alert on a result we can't read.
         return False
     dimensions = result.final_dimensions
-    return (
-        result.final_signal_verdict == "noise"
-        or dimensions.outcome_of_failing_work.value == "done_by_retry_or_fallback"
-        or (
-            dimensions.anomaly_sources.value == "single"
-            and (
-                dimensions.estimated_product_importance.value == "background"
-                or dimensions.failure_history.value == "existing"
-            )
-        )
-    )
+    if result.final_signal_verdict == "noise":
+        return True
+    if dimensions.outcome_of_failing_work.value == "done_by_retry_or_fallback":
+        return True
+    single_source = dimensions.anomaly_sources.value == "single"
+    background_task = dimensions.estimated_product_importance.value == "background"
+    existing_failure = dimensions.failure_history.value == "existing"
+    return single_source and (background_task or existing_failure)
 
 
 def _get_next_steps(run_id: int) -> list[SeerInvestigationNextStep]:
