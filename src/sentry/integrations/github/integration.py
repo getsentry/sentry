@@ -230,7 +230,7 @@ def fetch_repository_info(
         if e.code == 404:
             return None
         raise
-    if raw.get("full_name") != full_name:
+    if not isinstance(raw, Mapping) or raw.get("full_name") != full_name:
         return None
     return {
         "name": raw["name"],
