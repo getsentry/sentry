@@ -1456,7 +1456,7 @@ describe('ScmCreateProject', () => {
         AgenticProgressRunFixture({
           runStatus: 'failed',
           stages: [
-            {stage: 'connect_mcp', status: 'completed', eventNote: null, extra: null},
+            {stage: 'connect_agent', status: 'completed', eventNote: null, extra: null},
           ],
         })
       );
@@ -1486,7 +1486,7 @@ describe('ScmCreateProject', () => {
         body: AgenticProgressRunFixture({
           ...session,
           stages: [
-            {stage: 'connect_mcp', status: 'completed', eventNote: null, extra: null},
+            {stage: 'connect_agent', status: 'completed', eventNote: null, extra: null},
           ],
         }),
       });
@@ -1516,7 +1516,7 @@ describe('ScmCreateProject', () => {
           runStatus: 'completed',
           continueUpdates: false,
           stages: [
-            {stage: 'connect_mcp', status: 'completed', eventNote: null, extra: null},
+            {stage: 'connect_agent', status: 'completed', eventNote: null, extra: null},
             {
               stage: 'create_project',
               status: 'completed',

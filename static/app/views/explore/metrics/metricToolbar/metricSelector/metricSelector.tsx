@@ -46,6 +46,8 @@ import {
   FreeformOptionLabel,
   FreeformTypeDescription,
   getFreeformName,
+  INVALID_FREEFORM_METRIC_NAME_MESSAGE,
+  isValidFreeformMetricName,
 } from 'sentry/views/explore/components/freeform';
 import {useMetricOptions} from 'sentry/views/explore/hooks/useMetricOptions';
 import {NONE_UNIT} from 'sentry/views/explore/metrics/constants';
@@ -561,6 +563,19 @@ export function MetricSelector({
     if (!freeformName) {
       return options;
     }
+    if (!isValidFreeformMetricName(freeformName)) {
+      return [
+        {
+          kind: 'freeform',
+          metricName: freeformName,
+          isInvalid: true,
+          label: INVALID_FREEFORM_METRIC_NAME_MESSAGE,
+          textValue: INVALID_FREEFORM_METRIC_NAME_MESSAGE,
+          value: FREEFORM_OPTION_VALUE,
+        },
+        ...options,
+      ];
+    }
     return [
       {
         kind: 'freeform',
@@ -642,11 +657,15 @@ export function MetricSelector({
   const disabledOptionKeys = useMemo(() => {
     return new Set(
       displayedOptions
-        .filter(option =>
-          option.kind === 'field'
-            ? Boolean(fieldOption?.disabledReason)
-            : Boolean(getOptionDisabledReason(option))
-        )
+        .filter(option => {
+          if (option.kind === 'field') {
+            return Boolean(fieldOption?.disabledReason);
+          }
+          if (option.kind === 'freeform' && option.isInvalid) {
+            return true;
+          }
+          return Boolean(getOptionDisabledReason(option));
+        })
         .map(option => option.value)
     );
   }, [displayedOptions, fieldOption?.disabledReason, getOptionDisabledReason]);
@@ -721,6 +740,9 @@ export function MetricSelector({
       const selectedOption = displayedOptionsMap.get(String(key));
       switch (selectedOption?.kind) {
         case 'freeform':
+          if (selectedOption.isInvalid) {
+            return;
+          }
           setPendingFreeformName(selectedOption.metricName);
           setStepSearchValue('');
           return;

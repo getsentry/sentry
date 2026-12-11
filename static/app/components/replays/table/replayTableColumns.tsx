@@ -6,7 +6,6 @@ import {IconCursorArrow} from '@sentry/icons/cursorArrow';
 import {IconOpen} from '@sentry/icons/open';
 import {IconPlay} from '@sentry/icons/play';
 import type {LocationDescriptor} from 'history';
-import invariant from 'invariant';
 
 import {LinkButton} from '@sentry/scraps/button';
 import {Checkbox} from '@sentry/scraps/checkbox';
@@ -293,10 +292,11 @@ export const ReplayDurationColumn: ReplayTableColumn = {
     if (replay.is_archived) {
       return null;
     }
-    invariant(
-      replay.duration,
-      'For TypeScript: replay.duration is implied because replay.is_archived is false'
-    );
+    if (!replay.duration) {
+      throw new Error(
+        'For TypeScript: replay.duration is implied because replay.is_archived is false'
+      );
+    }
     return (
       <DropdownContainer key="duration">
         <Duration duration={[replay.duration.asMilliseconds(), 'ms']} precision="sec" />
@@ -449,10 +449,11 @@ export const ReplaySessionColumn: ReplayTableColumn = {
       return <ReplayBadge replay={replay} />;
     }
 
-    invariant(
-      replay.started_at,
-      'For TypeScript: replay.started_at is implied because replay.is_archived is false'
-    );
+    if (!replay.started_at) {
+      throw new Error(
+        'For TypeScript: replay.started_at is implied because replay.is_archived is false'
+      );
+    }
 
     const trackNavigationEvent = () =>
       trackAnalytics('replay.list-navigate-to-details', {

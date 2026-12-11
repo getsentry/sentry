@@ -5,7 +5,7 @@ from contextlib import AbstractContextManager, nullcontext
 from datetime import timedelta
 from typing import Any, Literal
 
-import orjson
+import meteorjson as orjson
 from django.db import OperationalError, router, transaction
 from django.db.models import Count, Min
 from django.utils import timezone
