@@ -496,7 +496,7 @@ class CustomInboundFiltersTest(APITestCase):
             {"type": "browser_version", "operator": "lte", "value": ["122.0.6261"]},
         ]
 
-        for data_type in ["all", "error", "span", "log", "metric"]:
+        for data_type in ["all", "error", "span", "log", "metric", "replay"]:
             with (
                 self.feature(
                     [
@@ -767,11 +767,11 @@ class CustomInboundFiltersTest(APITestCase):
                 self.organization.slug,
                 self.project.slug,
                 method="post",
-                dataType="replay",
+                dataType="profile",
                 conditions=[{"type": "release", "operator": "starts_with", "value": ["1."]}],
             )
 
-        assert '"replay" is not a valid choice.' in str(response.data["dataType"][0])
+        assert '"profile" is not a valid choice.' in str(response.data["dataType"][0])
 
     def test_rejects_missing_data_type(self) -> None:
         with self.feature(self.features):

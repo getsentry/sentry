@@ -362,6 +362,7 @@ RELEASE_FIELDS = [
     "event.release",
     "log.attributes.sentry.release.value",
     "trace_metric.attributes.sentry.release.value",
+    "replay.release",
     "span.attributes.sentry.release.value",
 ]
 
@@ -370,6 +371,7 @@ ENVIRONMENT_FIELDS = [
     "event.environment",
     "log.attributes.sentry.environment.value",
     "trace_metric.attributes.sentry.environment.value",
+    "replay.environment",
     "span.attributes.sentry.environment.value",
 ]
 
@@ -378,6 +380,7 @@ BROWSER_NAME_FIELDS = [
     "event.contexts.browser.name",
     "log.attributes.browser.name.value",
     "trace_metric.attributes.browser.name.value",
+    "replay.contexts.browser.name",
     "span.attributes.browser.name.value",
 ]
 
@@ -386,6 +389,7 @@ BROWSER_VERSION_FIELDS = [
     "event.contexts.browser.version",
     "log.attributes.browser.version.value",
     "trace_metric.attributes.browser.version.value",
+    "replay.contexts.browser.version",
     "span.attributes.browser.version.value",
 ]
 
@@ -519,6 +523,35 @@ def release_version_rule_condition(comparator: str, release: str) -> dict[str, o
             [{"type": "release", "value": ["1.*"]}],
             {"op": "glob", "name": "event.release", "value": ["1.*"]},
             id="release_on_errors_reads_the_event_field_only",
+        ),
+        pytest.param(
+            "replay",
+            [
+                {"type": "release", "operator": "lt", "value": ["2.0.0"]},
+                {"type": "environment", "operator": "equals", "value": ["staging"]},
+                {"type": "browser_name", "operator": "equals", "value": ["Chrome"]},
+                {"type": "browser_version", "operator": "lt", "value": ["110"]},
+            ],
+            {
+                "op": "and",
+                "inner": [
+                    {
+                        "op": "release",
+                        "name": "replay.release",
+                        "comparator": "lt",
+                        "value": "2.0.0",
+                    },
+                    {"op": "glob", "name": "replay.environment", "value": ["staging"]},
+                    {"op": "glob", "name": "replay.contexts.browser.name", "value": ["Chrome"]},
+                    {
+                        "op": "release",
+                        "name": "replay.contexts.browser.version",
+                        "comparator": "lt",
+                        "value": "110",
+                    },
+                ],
+            },
+            id="replay_fields",
         ),
         pytest.param(
             "all",
@@ -982,13 +1015,13 @@ RELAY_DATA_TYPES = {
         "feedback",
         "transaction",
         "event",
-        "replay",
         "session",
         "profile",
         "span",
     ],
     "log": ["log"],
     "metric": ["trace_metric"],
+    "replay": ["replay"],
     "span": ["span"],
 }
 
@@ -1045,17 +1078,18 @@ def relay_matches(condition: Mapping[str, Any], item: Mapping[str, str]) -> bool
     )
 
 
-RELEASE_FIELD_BY_DATA_TYPE = dict(zip(["error", "log", "metric", "span"], RELEASE_FIELDS))
+RELEASE_FIELD_BY_DATA_TYPE = dict(zip(["error", "log", "metric", "replay", "span"], RELEASE_FIELDS))
 RELAY_DATA_TYPE_BY_DATA_TYPE = {
     "error": "error",
     "log": "log",
     "metric": "trace_metric",
+    "replay": "replay",
     "span": "span",
 }
 
 
 @django_db_all
-@pytest.mark.parametrize("data_type", ["error", "log", "metric", "span"])
+@pytest.mark.parametrize("data_type", ["error", "log", "metric", "replay", "span"])
 @pytest.mark.parametrize(
     "operator", ["does_not_start_with", "does_not_contain", "does_not_end_with"]
 )
@@ -1136,7 +1170,6 @@ def test_custom_inbound_filter_row_becomes_relay_config(
                                 "feedback",
                                 "transaction",
                                 "event",
-                                "replay",
                                 "session",
                                 "profile",
                                 "span",
