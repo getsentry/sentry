@@ -36,13 +36,21 @@ def _is_commit_diff_unavailable(exc: ApiError, sha: str) -> bool:
     The URL check keeps out failures of other requests made along the way, such as
     minting the installation token. GitHub's error bodies carry a "message"; requiring it
     keeps out errors from our own integration proxy, which answer with a "detail".
-    Other 5xx statuses (502, 503, 504) are left to the task's retries.
+    A 500 only counts when GitHub says it's the diff, so other GitHub incidents, like
+    502, 503 and 504, are left to the task's retries.
     """
     if type(exc) is not ApiError or exc.code not in (404, 422, 500):
         return False
-    if not exc.json or "message" not in exc.json:
+    if not isinstance(exc.json, dict):
         return False
-    return bool(exc.url) and urlparse(exc.url).path.endswith(f"/commits/{sha}")
+    message = exc.json.get("message")
+    if not isinstance(message, str):
+        return False
+    if exc.code == 500 and "diff" not in message.lower():
+        return False
+    if exc.url is None:
+        return False
+    return urlparse(exc.url).path.endswith(f"/commits/{sha}")
 
 
 class GitHubRepositoryProvider(IntegrationRepositoryProvider["GitHubIntegration"]):
@@ -207,11 +215,16 @@ class GitHubRepositoryProvider(IntegrationRepositoryProvider["GitHubIntegration"
         except ApiError as e:
             if not _is_commit_diff_unavailable(e, sha):
                 raise
-            metrics.incr("github.fetch_commits.patchset_unavailable", tags={"status_code": e.code})
+            metrics.incr(
+                "github.fetch_commits.patchset_unavailable",
+                tags={"provider": self.repo_provider, "status_code": str(e.code)},
+            )
             logger.warning(
                 "github.fetch_commits.patchset_unavailable",
                 extra={
+                    "provider": self.repo_provider,
                     "organization_id": repo.organization_id,
+                    "integration_id": repo.integration_id,
                     "repository_id": repo.id,
                     "sha": sha,
                     "status_code": e.code,

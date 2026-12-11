@@ -23,7 +23,12 @@ from sentry.integrations.models.integration import Integration
 from sentry.models.pullrequest import PullRequest
 from sentry.models.repository import Repository
 from sentry.organizations.services.organization.serial import serialize_rpc_organization
-from sentry.shared_integrations.exceptions import ApiError, ApiHostError, IntegrationError
+from sentry.shared_integrations.exceptions import (
+    ApiError,
+    ApiHostError,
+    IntegrationError,
+    ProxiedApiHostError,
+)
 from sentry.silo.base import SiloMode
 from sentry.testutils.asserts import assert_commit_shape
 from sentry.testutils.cases import TestCase
@@ -51,7 +56,13 @@ PROXY_BODY = '{"detail": "Internal Error", "errorId": null}'
         (ApiError(GITHUB_BODY, code=503, url=COMMIT_URL), False),
         (ApiError(GITHUB_BODY, code=410, url=COMMIT_URL), False),
         (ApiError(PROXY_BODY, code=500, url=COMMIT_URL), False),
+        (ApiError('{"message": "Server Error"}', code=500, url=COMMIT_URL), False),
+        (ApiError('{"message": "Not Found"}', code=404, url=COMMIT_URL), True),
         (ApiError("not json", code=500, url=COMMIT_URL), False),
+        (ApiError("5", code=500, url=COMMIT_URL), False),
+        (ApiError('"diff message"', code=500, url=COMMIT_URL), False),
+        (ApiError('["message"]', code=500, url=COMMIT_URL), False),
+        (ApiError('{"message": null}', code=422, url=COMMIT_URL), False),
         (ApiError(GITHUB_BODY, code=500, url=COMMIT_URL.replace(SHA, "b" * 40)), False),
         (
             ApiError(
@@ -62,6 +73,7 @@ PROXY_BODY = '{"detail": "Internal Error", "errorId": null}'
             False,
         ),
         (ApiHostError("unreachable", url=COMMIT_URL), False),
+        (ProxiedApiHostError("unreachable via proxy", url=COMMIT_URL), False),
         (ApiError(GITHUB_BODY, code=500), False),
     ],
 )
@@ -443,7 +455,9 @@ class GitHubAppsProviderTest(TestCase):
         assert [c["patch_set"] for c in result[1:]] == [[], [], []]
         assert [call.kwargs["extra"] for call in log_warning.call_args_list] == [
             {
+                "provider": "github",
                 "organization_id": self.organization.id,
+                "integration_id": self.integration.id,
                 "repository_id": self.repository.id,
                 "sha": commit["sha"],
                 "status_code": status,
