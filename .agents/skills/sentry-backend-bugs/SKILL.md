@@ -228,7 +228,31 @@ Dictionary mutation during iteration, shared mutable state, and unimplemented co
 - Implement all code paths before enabling features
 - Use `list(dict.keys())` for safe iteration when mutation is needed
 
-### Check 11: Logic Correctness -- not pattern-based
+### Check 11: Undefined Row Order -- 8 flaky-test fixes, 5 of them in production code
+
+A query without an `ORDER BY`, or one ordered only by a column with ties, returns rows in whatever order Postgres or ClickHouse reads them. Locally that is usually insertion order, so the bug first shows up as a test that fails now and then on CI. Users see it as lists and exports that change order between requests, and as a "first" item that changes.
+
+**Red flags:**
+
+- A queryset is iterated, serialized, sliced, or indexed (`[0]`, `[:n]`) into an API response, export file, or "first configured" choice without `.order_by(...)`, and the model has no `Meta.ordering`
+- `.order_by("date_added")` or another non-unique column with no unique tiebreaker. Rows written in one request share timestamps.
+- Order taken from `prefetch_related(...)` or a related manager without an ordering
+- Keyset or cursor pagination whose cursor condition compares a column differently from the `ORDER BY` (for example, a UUID sorted as a UUID but compared as a hex string). Pages then skip or repeat rows.
+- `auto_now_add=True` fields passed an explicit value in `create(...)`. Django overwrites it with the insert time.
+
+**Safe patterns:**
+
+- `.order_by(<column>, "id")`: end every ordering with a unique column
+- Ordering in Python after the query, or returning a dict keyed by id
+- The cursor condition and the `ORDER BY` built from the same column expressions
+
+**Not a bug — do not flag:**
+
+- `.first()` and `.last()` on an unordered queryset. Django orders those by primary key.
+- `.get()`, `.exists()`, `.count()`, aggregates, and results that only feed set membership or dict lookups
+- Order that no caller, response, or test depends on. Say who depends on it before reporting.
+
+### Check 12: Logic Correctness -- not pattern-based
 
 After checking all known patterns above, reason about the changed code itself:
 
