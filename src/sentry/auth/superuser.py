@@ -41,6 +41,7 @@ from sentry.users.models.user import User
 from sentry.users.services.user import RpcUser
 from sentry.utils import metrics
 from sentry.utils.auth import has_completed_sso
+from sentry.utils.hashlib import sha256_text
 from sentry.utils.settings import is_self_hosted
 
 logger = logging.getLogger("sentry.superuser")
@@ -169,9 +170,18 @@ class SuperuserAccessFormInvalidJson(SentryAPIException):
     message = "The request contains invalid json"
 
 
+def _hash_token(token: str) -> str:
+    return sha256_text(token).hexdigest()[:16]
+
+
 class Superuser(ElevatedMode):
     allowed_ips = frozenset(ipaddress.ip_network(str(v), strict=False) for v in ALLOWED_IPS)
     org_id = SUPERUSER_ORG_ID
+
+    @property
+    def token_hash(self) -> str | None:
+        """Ties a session's log lines together without writing its token."""
+        return _hash_token(self.token) if self.token else None
 
     def _check_expired_on_org_change(self) -> bool:
         if self.expires is not None:
@@ -180,7 +190,7 @@ class Superuser(ElevatedMode):
             if current_datetime - session_start_time > MAX_AGE_PRIVILEGED_ORG_ACCESS:
                 logger.warning(
                     "superuser.privileged_org_access_expired",
-                    extra={"superuser_token": self.token},
+                    extra={"superuser_token": self.token_hash},
                 )
                 self.set_logged_out()
                 return False
@@ -536,7 +546,7 @@ class Superuser(ElevatedMode):
             logger.info(
                 "superuser.superuser_access",
                 extra={
-                    "superuser_token_id": token,
+                    "superuser_token_id": _hash_token(token),
                     "user_id": request.user.id,
                     "user_email": getattr(request.user, "email", None),
                     "su_access_category": su_access_info.validated_data["superuserAccessCategory"],
