@@ -761,8 +761,25 @@ export const useSeerExplorer = () => {
       updated_at: new Date().toISOString(),
     };
 
+    if (isSendingToCurrentRun && baseSession.status === 'awaiting_user_input') {
+      return {
+        ...baseSession,
+        status: 'processing' as const,
+        pending_user_input: null,
+        blocks: visibleBlocks,
+      };
+    }
+
     return {...baseSession, blocks: visibleBlocks};
-  }, [rawSessionData, runId, lastSentMessage, isPolling, isSendingMessage, isTimedOut]);
+  }, [
+    rawSessionData,
+    runId,
+    lastSentMessage,
+    isPolling,
+    isSendingMessage,
+    isSendingToCurrentRun,
+    isTimedOut,
+  ]);
 
   return {
     sessionData: processedSessionData,
