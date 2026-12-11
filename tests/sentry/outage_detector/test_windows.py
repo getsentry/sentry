@@ -1,4 +1,5 @@
 from collections import Counter
+from itertools import product
 
 import pytest
 
@@ -9,11 +10,17 @@ from sentry.outage_detector.settings import ClassSettings
 from sentry.outage_detector.store import Client
 from sentry.outage_detector.windows import (
     OrgCounts,
+    VoteKind,
     WindowCounts,
     is_active,
     is_failing,
+    org_rates_key,
+    read_recent_call_rates,
     read_windows,
+    record_recent_call_rates,
     rollup_parents,
+    vote_kind,
+    votes,
     window_from_fields,
     with_rollups,
 )
@@ -76,6 +83,94 @@ def test_org_votes(
     assert (counts.failures, counts.calls) == (failures, calls)
     assert is_active(counts, SETTINGS) is active
     assert is_failing(counts, SETTINGS) is failing
+
+
+@pytest.mark.parametrize(
+    "rows,recent_call_rate,verdict",
+    [
+        # Errors without spans vote against the org's recent call rate, but only when it's failing.
+        ([(ERROR, 1, 3)], 100.0, "inactive"),
+        ([(ERROR, 1, 3)], 4.0, "failing"),
+        ([(ERROR, 1, 3)], None, "inactive"),
+        # An org that calls about once an hour, retrying a failed call.
+        ([(ERROR, 1, 3)], 0.1, "inactive"),
+        ([(SERVER_ERROR, 1, 1), (ERROR, 1, 3)], 0.1, "inactive"),
+        # One sampled span only votes for an org that usually calls.
+        ([(OK, 100, 1)], None, "inactive"),
+        ([(SERVER_ERROR, 100, 1)], None, "inactive"),
+        ([(OK, 20, 1), (ERROR, 1, 2)], 20.0, "healthy"),
+        ([(OK, 1, 1), (SERVER_ERROR, 1, 2)], None, "failing"),
+    ],
+)
+def test_org_votes_with_recent_call_rate(
+    rows: list[tuple[Outcome, int, int]], recent_call_rate: float | None, verdict: str
+) -> None:
+    counts = org(*rows)
+    counts.recent_call_rate = recent_call_rate
+    if is_failing(counts, SETTINGS):
+        assert verdict == "failing"
+    elif votes(counts, SETTINGS):
+        assert verdict == "healthy"
+    else:
+        assert verdict == "inactive"
+
+
+def test_an_org_with_only_errors_votes_only_when_failing() -> None:
+    window = window_from_fields(
+        "stripe",
+        BUCKET,
+        fields((1, 1, OK, 1, 10), (2, 1, ERROR, 1, 3), (3, 1, ERROR, 1, 3)),
+        FAILURES,
+    )
+    window.orgs[2].recent_call_rate = 100.0
+    window.orgs[3].recent_call_rate = 4.0
+    assert window.active_orgs(SETTINGS) == 2
+    assert window.failing_orgs(SETTINGS) == 1
+
+
+@pytest.mark.parametrize(
+    "rows,recent_call_rate,kind",
+    [
+        ([(OK, 1, 10)], None, VoteKind.SPANS),
+        ([(OK, 20, 1)], 20.0, VoteKind.ONE_SPAN),
+        ([(ERROR, 1, 3)], 4.0, VoteKind.ERRORS_FAILING),
+        ([(ERROR, 1, 3)], 100.0, VoteKind.ERRORS_QUIET),
+        ([(ERROR, 1, 3)], None, VoteKind.NO_RATE),
+        ([(ERROR, 1, 3)], 0.1, VoteKind.NO_RATE),
+        ([(OK, 100, 1)], None, VoteKind.NO_RATE),
+        ([(OK, 1, 2)], 20.0, VoteKind.TOO_FEW_CALLS),
+        ([(OK, 1, 1)], 20.0, VoteKind.TOO_FEW_CALLS),
+    ],
+)
+def test_vote_kind(
+    rows: list[tuple[Outcome, int, int]], recent_call_rate: float | None, kind: VoteKind
+) -> None:
+    counts = org(*rows)
+    counts.recent_call_rate = recent_call_rate
+    assert vote_kind(counts, SETTINGS) is kind
+
+
+def test_vote_kinds_agree_with_votes() -> None:
+    voting = {VoteKind.SPANS, VoteKind.ONE_SPAN, VoteKind.ERRORS_FAILING}
+    inactive = {VoteKind.NO_RATE, VoteKind.TOO_FEW_CALLS}
+    orgs: dict[int, OrgCounts] = {}
+    for spans, failed, errors, weight, rate in product(
+        (0, 1, 2, 5), (0, 1, 3), (0, 1, 3), (1, 50), (None, 0.1, 3.0, 4.0, 100.0)
+    ):
+        if spans or failed or errors:
+            counts = org((OK, weight, spans), (SERVER_ERROR, weight, failed), (ERROR, 1, errors))
+            counts.recent_call_rate = rate
+            orgs[len(orgs)] = counts
+    window = WindowCounts("stripe", BUCKET, orgs)
+
+    for counts in orgs.values():
+        kind = vote_kind(counts, SETTINGS)
+        assert (kind in voting) is votes(counts, SETTINGS), counts
+        assert (kind in inactive) is not is_active(counts, SETTINGS), counts
+    kinds = window.vote_kinds(SETTINGS)
+    assert set(kinds) == set(VoteKind)
+    assert kinds.total() == len(orgs)
+    assert sum(kinds[kind] for kind in voting) == window.active_orgs(SETTINGS)
 
 
 def test_failure_outcomes_are_configurable() -> None:
@@ -236,3 +331,51 @@ def test_read_windows_leaves_out_a_bucket_it_cant_read(client: Client) -> None:
     write_bucket(client, bucket_key(30, "backend", "stripe", BUCKET), {"garbage": "1"})
 
     assert read_windows(client, 30, "backend", ["stripe"], BUCKET, FAILURES) == {}
+
+
+def test_recent_call_rates(client: Client) -> None:
+    def window(bucket: int, *rows: tuple[int, int, Outcome, int, int]) -> dict[str, WindowCounts]:
+        leaves = {"stripe": window_from_fields("stripe", bucket, fields(*rows), FAILURES)}
+        read_recent_call_rates(client, 30, "backend", leaves, 0.5)
+        return leaves
+
+    # Org 1 sends 10 calls a window. Org 2 only sends errors, so it has no history.
+    for bucket in (BUCKET, BUCKET + 30):
+        leaves = window(bucket, (1, 1, OK, 1, 10), (2, 1, ERROR, 1, 5))
+        record_recent_call_rates(client, 30, "backend", leaves, 0.5)
+    assert client.hgetall(org_rates_key(30, "backend", "stripe")) == {
+        "1": f"{BUCKET + 30}:7.500:5.000"
+    }
+    assert 0 < client.ttl(org_rates_key(30, "backend", "stripe"))
+
+    # Two windows with no spans count as no calls. A window with only errors keeps them.
+    leaves = window(BUCKET + 120, (1, 1, ERROR, 1, 3), (2, 1, ERROR, 1, 5))
+    assert leaves["stripe"].orgs[1].recent_call_rate == 7.5 / 4
+    assert leaves["stripe"].orgs[2].recent_call_rate is None
+    record_recent_call_rates(client, 30, "backend", leaves, 0.5)
+    assert client.hgetall(org_rates_key(30, "backend", "stripe")) == {
+        "1": f"{BUCKET + 120}:1.875:1.875"
+    }
+
+    # Once it decays to almost nothing, the org is forgotten.
+    leaves = window(BUCKET + 300, (1, 1, ERROR, 1, 3))
+    assert leaves["stripe"].orgs[1].recent_call_rate is None
+    assert client.hgetall(org_rates_key(30, "backend", "stripe")) == {}
+
+
+def test_a_retry_doesnt_add_the_window_to_recent_call_rates_twice(client: Client) -> None:
+    def scored(bucket: int) -> dict[str, WindowCounts]:
+        leaves = {
+            "stripe": window_from_fields("stripe", bucket, fields((1, 1, OK, 1, 10)), FAILURES)
+        }
+        read_recent_call_rates(client, 30, "backend", leaves, 0.5)
+        record_recent_call_rates(client, 30, "backend", leaves, 0.5)
+        return leaves
+
+    scored(BUCKET)
+    scored(BUCKET + 30)
+    once = client.hgetall(org_rates_key(30, "backend", "stripe"))
+    retry = scored(BUCKET + 30)
+    assert client.hgetall(org_rates_key(30, "backend", "stripe")) == once
+    # It votes against the recent call rate from before the window, like the first try did.
+    assert retry["stripe"].orgs[1].recent_call_rate == 5.0

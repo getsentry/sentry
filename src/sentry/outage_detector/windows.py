@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
+from enum import StrEnum
 
 from sentry.outage_detector.keys import bucket_key, parse_count_field
 from sentry.outage_detector.outcomes import Outcome
@@ -21,9 +22,13 @@ class OrgCounts:
     # Unweighted spans, and failures counted the same way from unweighted spans and errors.
     real_spans: int = 0
     real_failures: int = 0
+    # The org's average estimated calls per window in the last few minutes, or None with no history.
+    recent_call_rate: float | None = None
     # Failures from spans alone. We use them when a window's errors came long before its spans.
     span_failures: int = 0
     real_failed_spans: int = 0
+    # A retry of this window already added it to the recent call rate.
+    rate_recorded: bool = False
 
     @property
     def calls(self) -> int:
@@ -34,6 +39,8 @@ class OrgCounts:
         self.failures += other.failures
         self.real_spans += other.real_spans
         self.real_failures += other.real_failures
+        if other.recent_call_rate is not None:
+            self.recent_call_rate = (self.recent_call_rate or 0) + other.recent_call_rate
         self.span_failures += other.span_failures
         self.real_failed_spans += other.real_failed_spans
 
@@ -43,20 +50,52 @@ class OrgCounts:
             failures=self.span_failures,
             real_spans=self.real_spans,
             real_failures=self.real_failed_spans,
+            recent_call_rate=self.recent_call_rate,
         )
 
 
 def is_active(org: OrgCounts, settings: ClassSettings) -> bool:
-    # Errors aren't sampled, so an org needs a real span to vote.
-    return org.calls >= settings.org_min_calls and org.real_spans > 0
+    recent = org.recent_call_rate or 0
+    # Errors aren't sampled, so an org with no spans votes against its recent call rate. One span
+    # from an org that rarely calls says too little.
+    if org.real_spans <= 1 and recent < settings.org_min_recent_call_rate:
+        return False
+    return org.real_spans == 0 or org.calls >= settings.org_min_calls
+
+
+def votes(org: OrgCounts, settings: ClassSettings) -> bool:
+    """Errors only show failures, so an org with no spans votes only when it's failing."""
+    return is_active(org, settings) and (org.real_spans > 0 or is_failing(org, settings))
 
 
 def is_failing(org: OrgCounts, settings: ClassSettings) -> bool:
+    calls = org.calls if org.real_spans else max(org.calls, org.recent_call_rate or 0)
     return (
         is_active(org, settings)
         and org.real_failures >= settings.org_min_real_failures
-        and org.failures >= settings.org_min_failed_share * org.calls
+        and org.failures >= settings.org_min_failed_share * calls
     )
+
+
+class VoteKind(StrEnum):
+    """Why an org votes in a window or doesn't. Only the first three vote."""
+
+    SPANS = "spans"
+    ONE_SPAN = "one_span"
+    ERRORS_FAILING = "errors_failing"
+    ERRORS_QUIET = "errors_quiet"
+    NO_RATE = "no_rate"
+    TOO_FEW_CALLS = "too_few_calls"
+
+
+def vote_kind(org: OrgCounts, settings: ClassSettings) -> VoteKind:
+    if org.real_spans <= 1 and (org.recent_call_rate or 0) < settings.org_min_recent_call_rate:
+        return VoteKind.NO_RATE
+    if org.real_spans == 0:
+        return VoteKind.ERRORS_FAILING if is_failing(org, settings) else VoteKind.ERRORS_QUIET
+    if org.calls < settings.org_min_calls:
+        return VoteKind.TOO_FEW_CALLS
+    return VoteKind.ONE_SPAN if org.real_spans == 1 else VoteKind.SPANS
 
 
 @dataclass(frozen=True)
@@ -68,10 +107,13 @@ class WindowCounts:
     outcomes: Mapping[Outcome, int] = field(default_factory=dict)
 
     def active_orgs(self, settings: ClassSettings) -> int:
-        return sum(1 for org in self.orgs.values() if is_active(org, settings))
+        return sum(1 for org in self.orgs.values() if votes(org, settings))
 
     def failing_orgs(self, settings: ClassSettings) -> int:
         return sum(1 for org in self.orgs.values() if is_failing(org, settings))
+
+    def vote_kinds(self, settings: ClassSettings) -> Counter[VoteKind]:
+        return Counter(vote_kind(org, settings) for org in self.orgs.values())
 
     def spans_only(self) -> WindowCounts:
         """Return the window without error events, dropping orgs that have no spans in it."""
@@ -178,3 +220,83 @@ def read_windows(
         for dependency, fields in zip(names, pipeline.execute())
     )
     return {window.dependency: window for window in windows if window.orgs}
+
+
+def org_rates_key(window_seconds: int, client_class: str, dependency: str) -> str:
+    """Hash of org ID to `bucket:recent_call_rate:recent_call_rate_before` at its last window."""
+    return f"outage-detector-org-rates:{window_seconds}:{client_class}:{dependency}"
+
+
+ORG_RATES_TTL_SECONDS = 24 * 60 * 60
+# Forget an org once its recent call rate decays below this.
+_FORGET_BELOW = 0.1
+
+
+def read_recent_call_rates(
+    client: Client,
+    window_seconds: int,
+    client_class: str,
+    leaves: Mapping[str, WindowCounts],
+    weight: float,
+) -> None:
+    """Fill in the recent call rate of each org in these windows."""
+    pipeline = client.pipeline(transaction=False)
+    for dependency, window in leaves.items():
+        pipeline.hmget(
+            org_rates_key(window_seconds, client_class, dependency), [str(o) for o in window.orgs]
+        )
+    forget: dict[str, list[str]] = {}
+    for (dependency, window), values in zip(leaves.items(), pipeline.execute()):
+        for (org_id, org), value in zip(window.orgs.items(), values):
+            if value is None:
+                continue
+            last, _, rest = value.partition(":")
+            rate, _, before = rest.partition(":")
+            if int(last) >= window.bucket:
+                # A retry gets the same rate as the first try, so its votes don't change.
+                org.recent_call_rate = float(before) if before else None
+                org.rate_recorded = True
+                continue
+            # Windows without spans since then count as no calls.
+            missed = max(0, (window.bucket - int(last)) // window_seconds - 1)
+            recent = float(rate) * (1 - weight) ** missed
+            if recent < _FORGET_BELOW and not org.real_spans:
+                forget.setdefault(dependency, []).append(str(org_id))
+            else:
+                org.recent_call_rate = recent
+    if forget:
+        pipeline = client.pipeline(transaction=False)
+        for dependency, fields in forget.items():
+            pipeline.hdel(org_rates_key(window_seconds, client_class, dependency), *fields)
+        pipeline.execute()
+
+
+def record_recent_call_rates(
+    client: Client,
+    window_seconds: int,
+    client_class: str,
+    leaves: Mapping[str, WindowCounts],
+    weight: float,
+) -> None:
+    """Add this window's calls to the recent call rate of each org that sent spans in it.
+
+    An org that sent only errors keeps its rate, since its calls failed rather than stopped.
+    An org that stops calling stays in the hash until it shows up without spans or the key expires.
+    """
+    pipeline = client.pipeline(transaction=False)
+    for dependency, window in leaves.items():
+        rates: dict[str | bytes, str] = {}
+        for org_id, org in window.orgs.items():
+            if org.rate_recorded:
+                continue
+            before = "" if org.recent_call_rate is None else f"{org.recent_call_rate:.3f}"
+            if org.real_spans:
+                recent = weight * org.calls + (1 - weight) * (org.recent_call_rate or 0)
+                rates[str(org_id)] = f"{window.bucket}:{recent:.3f}:{before}"
+            elif org.recent_call_rate is not None:
+                rates[str(org_id)] = f"{window.bucket}:{before}:{before}"
+        if rates:
+            key = org_rates_key(window_seconds, client_class, dependency)
+            pipeline.hmset(key, rates)
+            pipeline.expire(key, ORG_RATES_TTL_SECONDS)
+    pipeline.execute()
