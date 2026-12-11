@@ -83,7 +83,7 @@ export default function AuthRegister() {
 
         {isPendingVerification ? (
           <Stack gap="lg" align="center">
-            <Text as="p" align="center" role="status">
+            <Text as="p" align="center" textWrap="balance" role="status">
               {t(
                 'Verify your email to complete your Sentry account and organization creation.'
               )}
