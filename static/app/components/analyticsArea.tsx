@@ -1,6 +1,10 @@
 import {createContext, useContext, type ReactNode} from 'react';
 
-const AnalyticsAreaContext = createContext('');
+/**
+ * Exported only so Analytics XRay Mode can find area providers in the React
+ * tree; read the area with `useAnalyticsArea`.
+ */
+export const AnalyticsAreaContext = createContext('');
 
 /**
  * Returns a string identifying the UI area from which an analytics event is emitted.
