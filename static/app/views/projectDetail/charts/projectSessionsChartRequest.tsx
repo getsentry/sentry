@@ -302,7 +302,7 @@ export function ProjectSessionsChartRequest({
 
   useEffect(() => {
     if (freshResult) {
-      onTotalValuesChange(freshResult.totalCount!);
+      onTotalValuesChange(freshResult.totalCount ?? null);
     }
   }, [onTotalValuesChange, freshResult]);
 
