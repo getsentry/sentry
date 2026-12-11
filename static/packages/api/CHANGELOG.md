@@ -1,3 +1,9 @@
+## 3.34.0
+
+### New Features ✨
+
+- (attribute-context) Make brief optional by @lzhao-sentry in [#134579](https://github.com/getsentry/sentry/pull/134579)
+
 ## 3.33.0
 
 ### Bug Fixes 🐛
