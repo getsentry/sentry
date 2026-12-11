@@ -109,10 +109,9 @@ describe('useRenameInvestigationMutation', () => {
       statusCode: 409,
       body: {detail: 'Notebook version mismatch.'},
     });
-    const onError = jest.fn();
 
     const {result} = renderHookWithProviders(
-      () => useRenameInvestigationMutation('org-slug', {onError}),
+      () => useRenameInvestigationMutation('org-slug'),
       {
         organization,
         additionalWrapper: ({children}) => (
@@ -120,21 +119,15 @@ describe('useRenameInvestigationMutation', () => {
         ),
       }
     );
-    await act(async () => {
-      await result.current
-        .mutateAsync({
+    await act(() =>
+      expect(
+        result.current.mutateAsync({
           investigation: {id: 'investigation-1', version: 3},
           title: 'Renamed',
         })
-        .catch(() => {});
-    });
-
-    expect(onError).toHaveBeenCalledWith(
-      expect.objectContaining({status: 409}),
-      {investigation: {id: 'investigation-1', version: 3}, title: 'Renamed'},
-      undefined,
-      expect.anything()
+      ).rejects.toMatchObject({status: 409})
     );
+
     expect(queryClient.getQueryData(listOptions.queryKey)?.json).toEqual([listItem]);
   });
 });
