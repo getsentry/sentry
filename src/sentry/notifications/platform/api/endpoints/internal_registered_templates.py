@@ -57,6 +57,10 @@ def _serialize_blocks(blocks: list[NotificationTextBlock]) -> list[dict[str, Any
         serialized_block = {"type": block.type, "text": block.text}
         if isinstance(block, LinkTextBlock):
             serialized_block["url"] = block.url
+        if block.prefix:
+            serialized_block["prefix"] = block.prefix
+        if block.suffix:
+            serialized_block["suffix"] = block.suffix
         serialized_blocks.append(serialized_block)
     return serialized_blocks
 
