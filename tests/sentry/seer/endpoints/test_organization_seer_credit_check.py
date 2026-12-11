@@ -44,9 +44,7 @@ class OrganizationSeerCreditCheckTest(APITestCase):
             CheckSeerCreditsRequest(
                 organization_id=self.organization.id,
                 feature_id="autofix_web",
-                predicted_credit_usage=SEER_OPERATION_ESTIMATES[SeerOperation.AUTOFIX_ROOT_CAUSE](
-                    None
-                ),
+                predicted_credit_usage=SEER_OPERATION_ESTIMATES[SeerOperation.AUTOFIX_ROOT_CAUSE](),
                 take_lease=False,
             )
         )

@@ -32,7 +32,7 @@ from sentry.testutils.helpers.seer_chat_models import CHAT_MODEL_CREDIT_ESTIMATE
 class SeerCreditsTest(TestCase):
     def test_every_operation_has_a_credit_estimate(self) -> None:
         for operation in SeerOperation:
-            assert SEER_OPERATION_ESTIMATES[operation](None) > 0
+            assert SEER_OPERATION_ESTIMATES[operation]() > 0
 
     @override_options(CHAT_MODEL_CREDIT_ESTIMATE_OPTIONS)
     def test_chat_message_operation_without_model_estimate_uses_fallback_estimate(self) -> None:
@@ -73,9 +73,7 @@ class SeerCreditsTest(TestCase):
             CheckSeerCreditsRequest(
                 organization_id=self.organization.id,
                 feature_id="autofix_web",
-                predicted_credit_usage=SEER_OPERATION_ESTIMATES[SeerOperation.AUTOFIX_ROOT_CAUSE](
-                    None
-                ),
+                predicted_credit_usage=SEER_OPERATION_ESTIMATES[SeerOperation.AUTOFIX_ROOT_CAUSE](),
                 take_lease=False,
             )
         )

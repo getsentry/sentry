@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+from collections.abc import Iterable
 from enum import StrEnum
-from typing import Literal, get_args
+from typing import Literal, Protocol, get_args
 
 from sentry_protos.billing.v1.common.v1.seer_billing_feature_pb2 import (
     SEER_BILLING_FEATURE_UNSPECIFIED,
@@ -66,7 +66,7 @@ def billing_feature_label(feature: int) -> str:
 FALLBACK_CHAT_MESSAGE_ESTIMATE = 40
 
 
-def _estimate_chat_message(model_selection: ModelSelection | None) -> int:
+def _estimate_chat_message(model_selection: ModelSelection | None = None) -> int:
     """A chat message's estimate: its model's from seer.chat.models, else the fallback."""
     # We don't know the chat's model, so it runs on Seer's default model.
     if model_selection is None:
@@ -78,20 +78,24 @@ def _estimate_chat_message(model_selection: ModelSelection | None) -> int:
     return model.credit_estimate
 
 
+class _OperationEstimate(Protocol):
+    def __call__(self, model_selection: ModelSelection | None = None) -> int: ...
+
+
 # Credits an operation is expected to use, about the p90 of what one costs. A credit is one cent.
 # The operation and its inputs set the estimate.
 # Callers pass the feature, since an operation can run under more than one feature.
-SEER_OPERATION_ESTIMATES: dict[SeerOperation, Callable[[ModelSelection | None], int]] = {
+SEER_OPERATION_ESTIMATES: dict[SeerOperation, _OperationEstimate] = {
     SeerOperation.AGENT_CHAT_MESSAGE: _estimate_chat_message,
-    SeerOperation.AUTOFIX_ROOT_CAUSE: lambda _: 75,
-    SeerOperation.AUTOFIX_SOLUTION: lambda _: 45,
-    SeerOperation.AUTOFIX_CODE_CHANGES: lambda _: 75,
-    SeerOperation.AUTOFIX_OPEN_PR: lambda _: 15,
-    SeerOperation.AUTOFIX_PR_ITERATION: lambda _: 90,
+    SeerOperation.AUTOFIX_ROOT_CAUSE: lambda model_selection=None: 75,
+    SeerOperation.AUTOFIX_SOLUTION: lambda model_selection=None: 45,
+    SeerOperation.AUTOFIX_CODE_CHANGES: lambda model_selection=None: 75,
+    SeerOperation.AUTOFIX_OPEN_PR: lambda model_selection=None: 15,
+    SeerOperation.AUTOFIX_PR_ITERATION: lambda model_selection=None: 90,
     # TODO(CW-3067): Single-run estimates are guesses until we have real cost data. A run sums
     # root cause, code changes and open PR; a reply is one more turn, like a PR iteration.
-    SeerOperation.AUTOFIX_SINGLE_RUN: lambda _: 165,
-    SeerOperation.AUTOFIX_SINGLE_RUN_REPLY: lambda _: 90,
+    SeerOperation.AUTOFIX_SINGLE_RUN: lambda model_selection=None: 165,
+    SeerOperation.AUTOFIX_SINGLE_RUN_REPLY: lambda model_selection=None: 90,
 }
 
 
