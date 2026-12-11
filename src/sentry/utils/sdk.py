@@ -284,7 +284,7 @@ def before_send_log(log: Log, _: Hint) -> Log | None:
 
 # The low default is for statsd metrics forwarded by SentrySDKMetricsBackend, which fan out
 # across every process. Metrics emitted with sentry_sdk.metrics directly keep the old 5/s.
-_METRICS_DEFAULT_TARGET_PER_SECOND = 0.05
+_METRICS_DEFAULT_TARGET_PER_SECOND = 0.1
 _METRICS_TARGET_PER_SECOND = {
     "viewer_context.observation": 0.4,
     "sentry.billing.service.method.called": 2.0,
