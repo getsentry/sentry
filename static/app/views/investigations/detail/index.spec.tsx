@@ -2201,7 +2201,7 @@ describe('Investigation detail', () => {
 
       expect(await screen.findByRole('heading', {name: 'Activity'})).toBeInTheDocument();
       expect(
-        within(screen.getByRole('list', {name: 'Investigation stats'})).getByRole(
+        await within(screen.getByRole('list', {name: 'Investigation stats'})).findByRole(
           'link',
           {name: '0'}
         )

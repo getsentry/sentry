@@ -38,7 +38,13 @@ const STATUS_TAG_VARIANT = {
 } as const satisfies Record<SeerStatusBlockVariant, string>;
 
 interface InvestigationEntityHeaderProps {
-  comments: {count: number; hasMore: boolean; onClick: () => void} | null;
+  /** `count` is `null` when the comments couldn't be loaded. */
+  comments: {
+    count: number | null;
+    hasMore: boolean;
+    isLoading: boolean;
+    onClick: () => void;
+  } | null;
   investigation: InvestigationDetail;
   run: InvestigationRun | null;
   /** Where the title links to; without it, the title is text. */
@@ -117,13 +123,17 @@ export function InvestigationEntityHeader({
                 label: t('Comments'),
                 value: {
                   type: 'link',
-                  content: comments.hasMore ? `${comments.count}+` : comments.count,
+                  content:
+                    comments.count !== null && comments.hasMore
+                      ? `${comments.count}+`
+                      : comments.count,
                   to: {hash: ACTIVITY_ELEMENT_ID},
                   onClick: event => {
                     event.preventDefault();
                     comments.onClick();
                   },
                 },
+                isLoading: comments.isLoading,
               }
             : null,
         ],

@@ -4,6 +4,7 @@ import {TeamFixture} from 'sentry-fixture/team';
 import {UserFixture} from 'sentry-fixture/user';
 
 import {
+  act,
   render,
   renderGlobalModal,
   screen,
@@ -454,6 +455,39 @@ describe('InvestigationActivity', () => {
         await screen.findByRole('list', {name: 'Investigation stats'})
       ).findByRole('link', {name: '1'})
     ).toBeInTheDocument();
+  });
+
+  it('holds the comment count as a skeleton until the comments arrive', async () => {
+    let releaseComments!: () => void;
+    MockApiClient.addMockResponse({
+      url: commentsUrl,
+      body: [InvestigationCommentFixture()],
+      asyncDelay: new Promise<void>(resolve => {
+        releaseComments = resolve;
+      }),
+    });
+    renderPage();
+
+    const stats = await screen.findByRole('list', {name: 'Investigation stats'});
+    expect(within(stats).queryByText('Comments')).not.toBeInTheDocument();
+    expect(within(stats).queryByRole('link', {name: '0'})).not.toBeInTheDocument();
+
+    act(() => releaseComments());
+    expect(await within(stats).findByRole('link', {name: '1'})).toBeInTheDocument();
+  });
+
+  it('shows no comment count when the comments fail to load', async () => {
+    MockApiClient.addMockResponse({
+      url: commentsUrl,
+      statusCode: 500,
+      body: {detail: 'Internal Error'},
+    });
+    renderPage();
+
+    const stats = await screen.findByRole('list', {name: 'Investigation stats'});
+    expect(await within(stats).findByText('Comments')).toBeInTheDocument();
+    expect(within(stats).getByText('No data')).toBeInTheDocument();
+    expect(within(stats).queryByRole('link', {name: '0'})).not.toBeInTheDocument();
   });
 
   it('scrolls to the activity of an archived investigation from the comment count', async () => {
