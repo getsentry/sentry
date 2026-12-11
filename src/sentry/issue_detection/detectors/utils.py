@@ -7,6 +7,7 @@ from datetime import timedelta
 from typing import Any, TypedDict
 from urllib.parse import ParseResult, parse_qs, urlparse
 
+from sentry import options
 from sentry.utils import metrics
 from sentry.utils.http import is_valid_ip
 from sentry.utils.safe import get_path
@@ -14,6 +15,8 @@ from sentry.utils.safe import get_path
 from ..types import Span
 
 logger = logging.getLogger("issue_detectors")
+
+DB_FINGERPRINT_USE_SPAN_GROUP_OPTION = "performance.issues.db.fingerprint-use-span-group"
 
 
 URL_WITH_BRACKETED_HOSTNAME_REGEX = re.compile(
@@ -418,6 +421,24 @@ def fingerprint_spans(spans: list[Span], unique_only: bool = False) -> str:
             span_hashes.append(hash)
     joined_hashes = "-".join(span_hashes)
     return hashlib.sha1(joined_hashes.encode("utf8")).hexdigest()
+
+
+def get_db_span_fingerprint_hash(span: Span) -> str:
+    """
+    Return the value that identifies a DB span's query in an issue fingerprint.
+
+    Sentry's span `hash` keeps the full select list, so adding a column to a table changes the
+    fingerprint of every query that lists all its columns. Relay's span group collapses select
+    lists, so it stays the same. Transaction event spans carry the group in `sentry_tags`, and
+    segment spans in the `sentry.group` attribute, which the shim event moves into `data`.
+    """
+    if options.get(DB_FINGERPRINT_USE_SPAN_GROUP_OPTION):
+        group = (span.get("sentry_tags") or {}).get("group") or (span.get("data") or {}).get(
+            "sentry.group"
+        )
+        if group:
+            return str(group)
+    return span.get("hash") or ""
 
 
 # Creates a stable fingerprint given the same span details using sha1.
