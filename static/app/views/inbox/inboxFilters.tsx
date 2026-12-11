@@ -16,11 +16,12 @@ import {INBOX_EVENT_TYPES, INBOX_SUBJECT_TYPES, type InboxEventType} from './typ
 import type {InboxFilters, SetInboxFilters} from './useInboxFilters';
 import {INBOX_EVENT_GROUP, INBOX_SUBJECT_CONFIG} from './utils';
 
-const INBOX_OPTIONS = [
-  {value: 'user', label: t('Me'), leadingItems: <IconUser size="xs" />},
-  {value: 'team', label: t('My teams'), leadingItems: <IconGroup size="xs" />},
-  {value: 'all', label: t('Me & my teams'), leadingItems: <IconList size="xs" />},
-] satisfies Array<SelectOption<InboxFilters['recipient']>>;
+const INBOX_OPTIONS_BY_RECIPIENT = {
+  user: {value: 'user', label: t('Me'), leadingItems: <IconUser size="xs" />},
+  team: {value: 'team', label: t('My teams'), leadingItems: <IconGroup size="xs" />},
+  all: {value: 'all', label: t('Me & my teams'), leadingItems: <IconList size="xs" />},
+} satisfies {[Recipient in InboxFilters['recipient']]: SelectOption<Recipient>};
+const INBOX_OPTIONS = Object.values(INBOX_OPTIONS_BY_RECIPIENT);
 
 const STATUS_OPTIONS = [
   {value: 'all', label: t('Unread & read'), leadingItems: <IconList size="xs" />},
@@ -53,7 +54,7 @@ interface InboxFilterControlProps {
 }
 
 export function InboxFilterMenu({filters, setFilters}: InboxFilterControlProps) {
-  const inbox = INBOX_OPTIONS.find(option => option.value === filters.recipient)!;
+  const inbox = INBOX_OPTIONS_BY_RECIPIENT[filters.recipient];
   const selectedGroups = new Set(filters.eventType.map(type => INBOX_EVENT_GROUP[type]));
 
   return (
