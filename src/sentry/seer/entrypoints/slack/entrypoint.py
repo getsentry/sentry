@@ -195,6 +195,16 @@ def _get_handoff_target(project: Project) -> CodingAgentProviderType | None:
     return target
 
 
+def _can_open_pr(cache_payload: SlackAutofixCachePayload, run_id: int) -> bool:
+    from sentry.models.group import Group
+    from sentry.seer.autofix.autofix_agent import can_write_any_repo
+
+    group = Group.objects.get_or_none(
+        id=cache_payload["group_id"], project__organization_id=cache_payload["organization_id"]
+    )
+    return group is None or can_write_any_repo(group, run_id)
+
+
 def _get_missing_scope_settings_url(
     *,
     integration_id: int,
@@ -617,7 +627,8 @@ class SlackAutofixEntrypoint(
                         "hide_next_trigger": single_run_stopping_point(
                             cache_payload["organization_id"], event_payload["run_id"]
                         )
-                        == AutofixStoppingPoint.OPEN_PR,
+                        == AutofixStoppingPoint.OPEN_PR
+                        or not _can_open_pr(cache_payload, event_payload["run_id"]),
                     }
                 )
             # Skipped for now, as it would repeat PR_CREATED's message. Seer will eventually always
