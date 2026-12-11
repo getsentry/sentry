@@ -28,11 +28,9 @@ const MAX_HOPS = 25;
 const INTERACTIVE =
   'button, a, input, select, textarea, [role="button"], [role="menuitem"], [role="tab"], [role="option"], [role="switch"], [role="checkbox"]';
 
-type AnyFunction = (...args: never[]) => unknown;
+const sourceKeysCache = new WeakMap<WeakKey, string[]>();
 
-const sourceKeysCache = new WeakMap<AnyFunction, string[]>();
-
-function keysInFunction(fn: AnyFunction, known: Set<string>): string[] {
+function keysInFunction(fn: WeakKey, known: Set<string>): string[] {
   const cached = sourceKeysCache.get(fn);
   if (cached) {
     return cached;
@@ -44,9 +42,9 @@ function keysInFunction(fn: AnyFunction, known: Set<string>): string[] {
   } catch {
     // Proxies and some host functions refuse toString.
   }
-  for (const match of source.matchAll(KEY_LITERAL)) {
-    if (known.has(match[1]!)) {
-      found.push(match[1]!);
+  for (const [, key] of source.matchAll(KEY_LITERAL)) {
+    if (key && known.has(key)) {
+      found.push(key);
     }
   }
   sourceKeysCache.set(fn, found);
@@ -60,7 +58,7 @@ function keysInFunction(fn: AnyFunction, known: Set<string>): string[] {
 function collectKeys(value: unknown, known: Set<string>, into: Set<string>, depth = 0) {
   try {
     if (typeof value === 'function') {
-      for (const key of keysInFunction(value as AnyFunction, known)) {
+      for (const key of keysInFunction(value, known)) {
         into.add(key);
       }
       return;
@@ -75,28 +73,40 @@ function collectKeys(value: unknown, known: Set<string>, into: Set<string>, dept
       value.slice(0, 50).forEach(item => collectKeys(item, known, into, depth + 1));
       return;
     }
-    const record = value as Record<string, unknown>;
-    for (const prop of Object.keys(record).slice(0, 40)) {
+    for (const [prop, propValue] of Object.entries(value).slice(0, 40)) {
       if (prop === 'children') {
         continue;
       }
       if (
         (prop === 'analyticsEventKey' || prop === 'analyticsEventName') &&
-        typeof record[prop] === 'string'
+        typeof propValue === 'string'
       ) {
-        into.add(record[prop]);
+        into.add(propValue);
         continue;
       }
-      collectKeys(record[prop], known, into, depth + 1);
+      collectKeys(propValue, known, into, depth + 1);
     }
   } catch {
     // Cross-origin frames and exotic objects throw on property access.
   }
 }
 
-export function fiberOf(el: Element): Fiber | null {
-  const key = Object.keys(el).find(k => k.startsWith('__reactFiber$'));
-  return key ? ((el as any)[key] as Fiber) : null;
+export function isFiber(value: unknown): value is Fiber {
+  return !!value && typeof value === 'object' && 'memoizedProps' in value;
+}
+
+/**
+ * React stores its fiber on DOM nodes under a key with a random suffix,
+ * such as `__reactFiber$abc123`.
+ */
+export function readReactKey(el: Element, prefix: string): unknown {
+  const key = Object.keys(el).find(k => k.startsWith(prefix));
+  return key ? Reflect.get(el, key) : undefined;
+}
+
+function fiberOf(el: Element): Fiber | null {
+  const fiber = readReactKey(el, '__reactFiber$');
+  return isFiber(fiber) ? fiber : null;
 }
 
 export interface ScanResult {

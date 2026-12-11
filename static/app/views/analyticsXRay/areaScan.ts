@@ -1,6 +1,6 @@
 import {AnalyticsAreaContext} from 'sentry/components/analyticsArea';
 
-import type {Fiber} from './handlerScan';
+import {type Fiber, isFiber, readReactKey} from './handlerScan';
 
 /**
  * Find the page regions wrapped by each mounted `<AnalyticsArea>`.
@@ -28,11 +28,12 @@ const MAX_FIBERS = 100_000;
 function findRootFibers(): Fiber[] {
   const roots: Fiber[] = [];
   for (const el of document.body.children) {
-    const key = Object.keys(el).find(k => k.startsWith('__reactContainer$'));
-    const hostRoot = key ? ((el as any)[key] as Fiber | null) : null;
-    const current = (hostRoot?.stateNode as {current?: Fiber} | null)?.current;
-    if (current) {
-      roots.push(current);
+    const hostRoot = readReactKey(el, '__reactContainer$');
+    const fiberRoot = isFiber(hostRoot) ? hostRoot.stateNode : null;
+    if (fiberRoot && typeof fiberRoot === 'object' && 'current' in fiberRoot) {
+      if (isFiber(fiberRoot.current)) {
+        roots.push(fiberRoot.current);
+      }
     }
   }
   return roots;
@@ -41,8 +42,7 @@ function findRootFibers(): Fiber[] {
 function topHostElements(provider: Fiber): Element[] {
   const elements: Element[] = [];
   const stack = provider.child ? [provider.child] : [];
-  while (stack.length) {
-    const fiber = stack.pop()!;
+  for (let fiber = stack.pop(); fiber; fiber = stack.pop()) {
     if (fiber.sibling) {
       stack.push(fiber.sibling);
     }
@@ -81,8 +81,9 @@ export function scanAnalyticsAreas(): AreaRegion[] {
   // which is the longest because nested names append to the parent's.
   const byRect = new Map<string, AreaRegion>();
   const stack: Fiber[] = findRootFibers();
-  for (let visited = 0; stack.length && visited < MAX_FIBERS; visited++) {
-    const fiber = stack.pop()!;
+  let visited = 0;
+  for (let fiber = stack.pop(); fiber && visited < MAX_FIBERS; fiber = stack.pop()) {
+    visited++;
     if (fiber.sibling) {
       stack.push(fiber.sibling);
     }
@@ -92,7 +93,9 @@ export function scanAnalyticsAreas(): AreaRegion[] {
     if (fiber.type !== AnalyticsAreaContext) {
       continue;
     }
-    const name = (fiber.memoizedProps as {value?: unknown} | null)?.value;
+    const props = fiber.memoizedProps;
+    const name =
+      props && typeof props === 'object' && 'value' in props ? props.value : null;
     const rect = typeof name === 'string' ? unionRect(topHostElements(fiber)) : null;
     if (typeof name !== 'string' || !rect) {
       continue;
