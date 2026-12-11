@@ -567,7 +567,7 @@ export function CustomerDetails() {
           },
           {
             key: 'endTrialEarly',
-            name: 'End Trial Early',
+            name: 'End Trial Tomorrow',
             help: subscription.hasMigratedToBillingPlatform
               ? 'End the current trial at the next 00:00 UTC. Billing platform trials cannot end sooner.'
               : 'End the current trial immediately.',

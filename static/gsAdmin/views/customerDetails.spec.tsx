@@ -1120,7 +1120,7 @@ describe('Customer Details', () => {
 
       await expectDisabledReason(
         'endTrialEarly',
-        'End Trial Early',
+        'End Trial Tomorrow',
         'This trial already stops at Oct 18, 2017 00:00 UTC, in 21 hours 19 minutes.'
       );
       await expectDisabledReason(
@@ -1137,7 +1137,7 @@ describe('Customer Details', () => {
 
       await expectDisabledReason(
         'endTrialEarly',
-        'End Trial Early',
+        'End Trial Tomorrow',
         'This trial stopped at Oct 17, 2017 00:00 UTC. Reload the page.'
       );
       await expectDisabledReason(
@@ -2183,7 +2183,7 @@ describe('Customer Details', () => {
   });
 
   describe('early end', () => {
-    it('can end trial early', async () => {
+    it('can end trial tomorrow', async () => {
       const trialOrg = OrganizationFixture();
 
       setUpMocks(trialOrg, {trialPlan: 'am1_t'});
@@ -2208,7 +2208,7 @@ describe('Customer Details', () => {
 
       renderGlobalModal();
 
-      await userEvent.click(screen.getByText('End Trial Early'));
+      await userEvent.click(screen.getByText('End Trial Tomorrow'));
 
       await userEvent.click(screen.getByRole('button', {name: 'Confirm'}));
 
