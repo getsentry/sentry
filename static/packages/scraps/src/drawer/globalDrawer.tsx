@@ -14,8 +14,6 @@ import {AnimatePresence} from 'framer-motion';
 import {Backdrop} from '@sentry/scraps/backdrop';
 import {useHotkeys} from '@sentry/scraps/hotkey';
 import {useOverlayContext, type OverlayLocation} from '@sentry/scraps/overlayContext';
-import {useOnClickOutside} from '@sentry/scraps/useOnClickOutside';
-import {useScrollLock} from '@sentry/scraps/useScrollLock';
 
 import {warnMissingOverlayHost} from '../overlayHosts';
 
@@ -59,8 +57,8 @@ export interface DrawerOptions {
    */
   resizable?: boolean;
   /**
-   * Function to determine whether the drawer should close when interacting with
-   * other elements. Only applies in 'blocking' mode.
+   * Called with the backdrop when the user clicks it. Return `false` to keep the
+   * drawer open. Only applies in 'blocking' mode.
    */
   shouldCloseOnInteractOutside?: (interactedElement: Element) => boolean;
   /**
@@ -113,27 +111,6 @@ const DrawerContext = createContext<DrawerContextType>({
   setPlacement: () => {},
 });
 
-/**
- * Resolves an event target to the nearest Element. Mouse/touch event targets
- * are not guaranteed to be Elements (e.g. text nodes or the Document), which
- * lack DOM traversal methods like `closest`. Targets without an Element
- * ancestor fall back to the document's root element.
- */
-function getTargetElement(target: EventTarget | null): Element {
-  if (target instanceof Element) {
-    return target;
-  }
-  if (target instanceof Node && target.parentElement) {
-    return target.parentElement;
-  }
-  return document.documentElement;
-}
-
-function shouldCloseOnInteractOutsideByDefault(element: Element) {
-  const overlay = element.closest('[data-overlay]');
-  return !overlay || overlay.hasAttribute('data-drawer-backdrop');
-}
-
 export interface GlobalDrawerProps {
   children: React.ReactNode;
 }
@@ -156,21 +133,16 @@ export function GlobalDrawer({children}: GlobalDrawerProps) {
   // If no config is set, the global drawer is closed.
   const isDrawerOpen = !!currentDrawerConfig;
   const activeDrawerId = currentDrawerConfig?.callerId ?? null;
-  const scrollLock = useScrollLock(document.body);
   const openDrawer = useCallback<DrawerContextType['openDrawer']>(
     (renderer, options, callerId) => {
-      if (options.mode !== 'passive') {
-        scrollLock.acquire();
-      }
       overwriteDrawerConfig({renderer, options, callerId});
       options.onOpen?.();
     },
-    [scrollLock]
+    []
   );
   const closeDrawer = useCallback<DrawerContextType['closeDrawer']>(() => {
-    scrollLock.release();
     overwriteDrawerConfig(undefined);
-  }, [scrollLock]);
+  }, []);
 
   const handleClose = useCallback(() => {
     currentDrawerConfig?.options?.onClose?.();
@@ -203,27 +175,13 @@ export function GlobalDrawer({children}: GlobalDrawerProps) {
     [closeDrawer, location]
   );
 
-  // Close the drawer when clicking outside the panel (blocking mode only).
   const panelRef = useRef<HTMLDivElement>(null);
-  const handleClickOutside = useCallback(() => {
-    if (currentDrawerConfig?.options?.mode !== 'passive') {
-      handleClose();
-    }
-  }, [currentDrawerConfig, handleClose]);
-  const {shouldCloseOnInteractOutside = shouldCloseOnInteractOutsideByDefault} =
-    currentDrawerConfig?.options ?? {};
-  useOnClickOutside(panelRef, e => {
-    if (!shouldCloseOnInteractOutside(getTargetElement(e.target))) {
-      return;
-    }
-    handleClickOutside();
-  });
 
-  // Close the drawer when escape is pressed.
+  // Blocking drawers close on Escape through useModalOverlay.
   useHotkeys([
     {
       hotkey: 'Escape',
-      options: {enabled: isDrawerOpen},
+      options: {enabled: currentDrawerConfig?.options.mode === 'passive'},
       callback: () => {
         handleClose();
       },
@@ -256,6 +214,9 @@ export function GlobalDrawer({children}: GlobalDrawerProps) {
               drawerMaxWidth={currentDrawerConfig?.options?.drawerMaxWidth}
               drawerKey={currentDrawerConfig?.options?.drawerKey}
               resizable={currentDrawerConfig?.options?.resizable}
+              shouldCloseOnInteractOutside={
+                currentDrawerConfig.options.shouldCloseOnInteractOutside
+              }
             >
               {renderedChild}
             </DrawerComponents.DrawerPanel>
