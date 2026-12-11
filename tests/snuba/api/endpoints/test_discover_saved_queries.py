@@ -416,7 +416,6 @@ class DiscoverSavedQueriesTest(DiscoverSavedQueryBase):
         assert values == [self.user.id, uhoh_user.id, whoops_user.id]
 
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
-    @with_feature("organizations:service-accounts")
     def test_service_account_sorts_by_myqueries(self) -> None:
         service_account = self.create_service_account(
             organization=self.org, project_ids=self.project_ids
@@ -618,7 +617,7 @@ class DiscoverSavedQueriesTest(DiscoverSavedQueryBase):
             ),
             key="service-account-secret",
         )
-        with self.feature([self.feature_name, "organizations:service-accounts"]):
+        with self.feature(self.feature_name):
             response = self.client.post(
                 self.url,
                 {
@@ -640,7 +639,6 @@ class DiscoverSavedQueriesTest(DiscoverSavedQueryBase):
         assert model.created_by_org_auth_token_id is None
 
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
-    @with_feature("organizations:service-accounts")
     def test_post_starred_as_service_account(self) -> None:
         service_account = self.create_service_account(
             organization=self.org, project_ids=self.project_ids

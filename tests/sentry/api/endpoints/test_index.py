@@ -5,7 +5,6 @@ from rest_framework.test import APIClient
 from sentry.models.apikey import ApiKey
 from sentry.models.apitoken import ApiToken
 from sentry.testutils.cases import APITestCase
-from sentry.testutils.helpers import with_feature
 from sentry.testutils.silo import control_silo_test
 from sentry.viewer_context import Actor, ActorType, ViewerContext, encode_viewer_context
 
@@ -61,7 +60,6 @@ class ApiIndexTest(APITestCase):
         assert response.data["auth"]["scopes"] == ["org:read"]
 
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
-    @with_feature("organizations:service-accounts")
     def test_service_account_has_no_user(self) -> None:
         service_account = self.create_service_account(
             organization=self.organization, scope_list=["org:read"]

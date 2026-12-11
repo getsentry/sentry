@@ -284,7 +284,6 @@ class TestSlackMetricAlertHandlerSendAlert(MetricAlertHandlerBase):
         [
             "organizations:investigations",
             "organizations:investigations-slack",
-            "organizations:service-accounts",
         ]
     )
     def test_send_alert_links_automation_output_for_exact_period(self) -> None:

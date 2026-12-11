@@ -266,8 +266,8 @@ class TestSeerAgentClient(TestCase):
         mock_post.side_effect = [self._mock_run_response(1), self._mock_run_response(2)]
 
         for flags, expected in (
-            (["organizations:seer-automations", "organizations:service-accounts"], True),
-            (["organizations:seer-automations"], False),
+            (["organizations:seer-automations"], True),
+            ([], False),
         ):
             with self.feature(flags):
                 client = SeerAgentClient(self.organization, self.user, enable_automation_tools=True)

@@ -21,7 +21,6 @@ from sentry.sentry_apps.models.sentry_app_installation_token import SentryAppIns
 from sentry.silo.base import SiloMode
 from sentry.silo.safety import unguarded_write
 from sentry.testutils.cases import APITestCase
-from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.outbox import outbox_runner
 from sentry.testutils.requests import drf_request_from_request
 from sentry.testutils.silo import assume_test_silo_mode
@@ -32,7 +31,6 @@ class ProjectsListTest(APITestCase):
     endpoint = "sentry-api-0-projects"
 
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
-    @with_feature("organizations:service-accounts")
     def test_service_account_without_open_membership_sees_linked_projects(self) -> None:
         self.organization.flags.allow_joinleave = False
         self.organization.save()

@@ -252,7 +252,6 @@ class RebuildOrchestrationSourceTest(BreachedMetricInvestigationTestCase):
 class ServiceAccountCreationTest(BreachedMetricInvestigationTestCase):
     def setUp(self) -> None:
         super().setUp()
-        self.enterContext(self.feature("organizations:service-accounts"))
         self.organization.flags.allow_joinleave = True
         self.organization.save()
         self.creator = self.account_creator(id=910001, project_ids=[self.project.id])

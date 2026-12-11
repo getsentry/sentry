@@ -47,7 +47,6 @@ from sentry.silo.base import SiloMode
 from sentry.testutils.auth import generate_service_request_signature
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.datetime import freeze_time
-from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.outbox import outbox_runner
 from sentry.testutils.pytest.fixtures import django_db_all
 from sentry.testutils.requests import drf_request_from_request
@@ -437,7 +436,6 @@ class TestOrgAuthTokenAuthentication(TestCase):
             self.auth.authenticate(request)
 
 
-@with_feature("organizations:service-accounts")
 class TestServiceAccountTokenAuthentication(TestCase):
     def setUp(self) -> None:
         super().setUp()
@@ -533,10 +531,6 @@ class TestServiceAccountTokenAuthentication(TestCase):
         with assume_test_silo_mode(SiloMode.CONTROL), outbox_runner():
             assert self.service_account.deactivate()
         self.assert_fails_in_both_silos(self.request())
-
-    def test_without_feature_fails(self) -> None:
-        with with_feature({"organizations:service-accounts": False}):
-            self.assert_fails_in_both_silos(self.request())
 
     def test_own_organization_url_authenticates(self) -> None:
         for org in (self.organization.slug, str(self.organization.id)):
@@ -1431,7 +1425,6 @@ class TestViewerContextAuthentication(TestCase):
         assert ViewerContextAuthentication().authenticate(request) is None
 
     @override_settings(SEER_API_SHARED_SECRET=SHARED_SECRET)
-    @with_feature("organizations:service-accounts")
     def test_service_account_authenticates_as_its_principal(self) -> None:
         service_account = self.create_service_account(
             organization=self.organization, scope_list=["project:read", "event:read"]
@@ -1460,19 +1453,6 @@ class TestViewerContextAuthentication(TestCase):
         assert auth.scopes == ["event:read", "project:read"]
 
     @override_settings(SEER_API_SHARED_SECRET=SHARED_SECRET)
-    def test_service_account_without_feature_returns_none(self) -> None:
-        service_account = self.create_service_account(organization=self.organization)
-        context = ViewerContext(
-            actor=Actor(type=ActorType.SERVICE_ACCOUNT, actor_id=service_account.id),
-            organization_id=self.organization.id,
-        )
-        request = self._make_request(
-            viewer_context=encode_viewer_context(context, key=self.SHARED_SECRET)
-        )
-
-        assert ViewerContextAuthentication().authenticate(request) is None
-
-    @override_settings(SEER_API_SHARED_SECRET=SHARED_SECRET)
     def test_service_account_in_other_org_returns_none(self) -> None:
         service_account = self.create_service_account(organization=self.create_organization())
         context = ViewerContext(
@@ -1484,20 +1464,6 @@ class TestViewerContextAuthentication(TestCase):
         )
 
         assert ViewerContextAuthentication().authenticate(request) is None
-
-    @override_settings(SEER_API_SHARED_SECRET=SHARED_SECRET)
-    def test_service_account_in_control_silo_without_feature_returns_none(self) -> None:
-        service_account = self.create_service_account(organization=self.organization)
-        context = ViewerContext(
-            actor=Actor(type=ActorType.SERVICE_ACCOUNT, actor_id=service_account.id),
-            organization_id=self.organization.id,
-        )
-        request = self._make_request(
-            viewer_context=encode_viewer_context(context, key=self.SHARED_SECRET)
-        )
-
-        with assume_test_silo_mode(SiloMode.CONTROL, can_be_monolith=False):
-            assert ViewerContextAuthentication().authenticate(request) is None
 
     @override_settings(SEER_API_SHARED_SECRET=SHARED_SECRET)
     def test_agent_authenticates_delegate_not_agent_id(self) -> None:

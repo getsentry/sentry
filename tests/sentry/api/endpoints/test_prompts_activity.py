@@ -59,7 +59,6 @@ class GetPromptsActivityTest(PromptsActivityTestBase):
         assert resp.data["detail"] == 'Missing required field "project_id"'
 
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
-    @with_feature("organizations:service-accounts")
     def test_service_account_sees_no_prompt_state(self) -> None:
         PromptsActivity.objects.create(
             user_id=self.user.id,
@@ -116,7 +115,6 @@ class PutPromptsActivityTest(PromptsActivityTestBase):
         assert not PromptsActivity.objects.filter(feature="releases").exists()
 
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
-    @with_feature("organizations:service-accounts")
     def test_service_account_cannot_dismiss(self) -> None:
         service_account = self.create_service_account(
             organization=self.org, scope_list=["user_preference:write"]

@@ -218,7 +218,6 @@ class OrganizationDashboardGenerateScopeTest(APITestCase):
         response = self.client.post(self.url, self.data, format="json")
         assert response.status_code == 200, response.content
 
-    @with_feature("organizations:service-accounts")
     def test_service_account_token_is_user_required(self, mock_client_class: MagicMock) -> None:
         service_account = self.create_service_account(
             organization=self.organization,

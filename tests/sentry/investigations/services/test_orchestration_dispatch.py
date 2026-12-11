@@ -793,7 +793,7 @@ class InvestigationOrchestrationDispatchTest(TestCase):
         )
         connections.assert_called_once_with(self.organization, self.user.id, skip_rpc_errors=False)
 
-    @with_feature(["organizations:investigations", "organizations:service-accounts"])
+    @with_feature("organizations:investigations")
     @override_settings(SEER_API_SHARED_SECRET="saved-actor-test-secret")
     @mock.patch(
         "sentry.investigations.seer_client.get_monitoring_provider_connections", return_value=[]
@@ -859,7 +859,7 @@ class InvestigationOrchestrationDispatchTest(TestCase):
         assert command.error["reason"] == "workflow_version_conflict"
         connections.assert_called_with(self.organization, None, skip_rpc_errors=False)
 
-    @with_feature(["organizations:investigations", "organizations:service-accounts"])
+    @with_feature("organizations:investigations")
     @mock.patch("sentry.tasks.seer.investigation.create_investigation_orchestration_run")
     def test_project_grant_revocation_and_explicit_recovery(self, create_run: mock.Mock) -> None:
         other_project = self.create_project(organization=self.organization)
@@ -908,7 +908,7 @@ class InvestigationOrchestrationDispatchTest(TestCase):
         self.investigation.refresh_from_db()
         assert self.investigation.creator_actor == ActorId(ActorType.SERVICE_ACCOUNT, account.id)
 
-    @with_feature(["organizations:investigations", "organizations:service-accounts"])
+    @with_feature("organizations:investigations")
     @mock.patch("sentry.tasks.seer.investigation.get_investigation_orchestration_run")
     @mock.patch("sentry.tasks.seer.investigation.dispatch_investigation_orchestration_command")
     def test_project_grant_revoked_before_reconciliation(
@@ -952,7 +952,7 @@ class InvestigationOrchestrationDispatchTest(TestCase):
         assert command.error["dispatchReason"] == "actor_access_denied"
         assert command.error["retryable"] is True
 
-    @with_feature(["organizations:investigations", "organizations:service-accounts"])
+    @with_feature("organizations:investigations")
     @mock.patch("sentry.tasks.seer.investigation.create_investigation_orchestration_run")
     def test_empty_selection_requires_explicit_all_projects(self, create_run: mock.Mock) -> None:
         with outbox_runner():

@@ -31,7 +31,6 @@ from sentry.testutils.helpers.analytics import (
 )
 from sentry.testutils.helpers.backups import generate_rsa_key_pair
 from sentry.testutils.helpers.datetime import freeze_time
-from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.helpers.options import override_options
 from sentry.viewer_context import Actor, ActorType, ViewerContext, encode_viewer_context
 
@@ -281,7 +280,6 @@ class GetRelocationsTest(APITestCase):
         assert response.data[0]["status"] == Relocation.Status.IN_PROGRESS.name
 
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
-    @with_feature("organizations:service-accounts")
     def test_service_account_sees_no_relocations(self) -> None:
         organization = self.create_organization(owner=self.owner)
         service_account = self.create_service_account(organization=organization)
