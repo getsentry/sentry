@@ -30,7 +30,9 @@ describe('PasswordReset', () => {
     const password = await screen.findByLabelText('New password');
     expect(password).toHaveAttribute('type', 'password');
     expect(password).toHaveAttribute('autocomplete', 'new-password');
-    expect(screen.getByRole('progressbar', {name: 'Password strength'})).toHaveValue(0);
+    expect(
+      screen.queryByRole('progressbar', {name: 'Password strength'})
+    ).not.toBeInTheDocument();
     await userEvent.type(password, 'password');
     await waitFor(() =>
       expect(
