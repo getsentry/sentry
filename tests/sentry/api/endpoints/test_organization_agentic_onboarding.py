@@ -144,7 +144,7 @@ class OrganizationAgenticOnboardingEndpointTest(APITestCase):
                 {
                     "schemaVersion": 1,
                     "runToken": "abcdefghij",
-                    "stage": "connect_mcp",
+                    "stage": "connect_agent",
                     "status": "completed",
                 },
             )
@@ -287,7 +287,7 @@ class OrganizationAgenticOnboardingEndpointTest(APITestCase):
                 {
                     "schemaVersion": 1,
                     "runToken": token,
-                    "stage": "connect_mcp",
+                    "stage": "connect_agent",
                     "status": "completed",
                     **overrides,
                 },
@@ -337,7 +337,7 @@ class OrganizationAgenticOnboardingEndpointTest(APITestCase):
                 {
                     "schemaVersion": 1,
                     "runToken": "abcdefghij",
-                    "stage": "connect_mcp",
+                    "stage": "connect_agent",
                     "status": "completed",
                 },
             )
@@ -590,10 +590,10 @@ class OrganizationAgenticOnboardingEndpointTest(APITestCase):
             tags={"input": stage_name},
         )
 
-    def test_connect_agent_alias_records_cli_method(self) -> None:
+    def test_connect_agent_records_cli_method(self) -> None:
         self._assert_connect_stage_records_method("connect_agent", "cli")
 
-    def test_connect_mcp_records_mcp_method(self) -> None:
+    def test_connect_mcp_alias_records_mcp_method(self) -> None:
         self._assert_connect_stage_records_method("connect_mcp", "mcp")
 
     def test_connect_stage_rejects_unknown_method(self) -> None:
@@ -604,7 +604,7 @@ class OrganizationAgenticOnboardingEndpointTest(APITestCase):
             onboarding_code="abcdefghij",
         )
         assert token is not None
-        response = self._post_status(token, stage="connect_mcp", extra={"method": "browser"})
+        response = self._post_status(token, stage="connect_agent", extra={"method": "browser"})
 
         assert response.status_code == 400
 
@@ -617,7 +617,7 @@ class OrganizationAgenticOnboardingEndpointTest(APITestCase):
         )
         assert token is not None
         response = self._post_status(
-            token, stage="connect_mcp", extra={"method": "cli", "unknown": True}
+            token, stage="connect_agent", extra={"method": "cli", "unknown": True}
         )
 
         assert response.status_code == 400
@@ -634,7 +634,7 @@ class OrganizationAgenticOnboardingEndpointTest(APITestCase):
         seeded_run = apply_update(
             run,
             ProgressUpdate(
-                stage=Stage.CONNECT_MCP,
+                stage=Stage.CONNECT_AGENT,
                 status=StageStatus.COMPLETED,
                 extra=ConnectExtra(method="cli"),
             ),

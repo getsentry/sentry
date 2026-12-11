@@ -144,13 +144,13 @@ def test_duplicate_update_is_idempotent(service: OnboardingProgressService) -> N
         token=token,
         user_id=1,
         organization_id=2,
-        update=ProgressUpdate(stage=Stage.CONNECT_MCP, status=StageStatus.COMPLETED),
+        update=ProgressUpdate(stage=Stage.CONNECT_AGENT, status=StageStatus.COMPLETED),
     )
     duplicate, duplicate_changed, _ = service.update(
         token=token,
         user_id=1,
         organization_id=2,
-        update=ProgressUpdate(stage=Stage.CONNECT_MCP, status=StageStatus.COMPLETED),
+        update=ProgressUpdate(stage=Stage.CONNECT_AGENT, status=StageStatus.COMPLETED),
     )
 
     assert duplicate == first
@@ -167,14 +167,14 @@ def test_token_and_ownership_are_validated(service: OnboardingProgressService) -
             token="invalid000",
             user_id=1,
             organization_id=2,
-            update=ProgressUpdate(stage=Stage.CONNECT_MCP, status=StageStatus.COMPLETED),
+            update=ProgressUpdate(stage=Stage.CONNECT_AGENT, status=StageStatus.COMPLETED),
         )
     with pytest.raises(RunOwnershipMismatch):
         service.update(
             token=token,
             user_id=9,
             organization_id=2,
-            update=ProgressUpdate(stage=Stage.CONNECT_MCP, status=StageStatus.COMPLETED),
+            update=ProgressUpdate(stage=Stage.CONNECT_AGENT, status=StageStatus.COMPLETED),
         )
 
 
@@ -216,7 +216,7 @@ def test_expiration_is_absolute(service: OnboardingProgressService, frozen_time:
         token=token,
         user_id=1,
         organization_id=2,
-        update=ProgressUpdate(stage=Stage.CONNECT_MCP, status=StageStatus.COMPLETED),
+        update=ProgressUpdate(stage=Stage.CONNECT_AGENT, status=StageStatus.COMPLETED),
     )
 
     state_key = f"agentic-onboarding:run:{{{created.run_id}}}:state"
@@ -330,7 +330,7 @@ def test_corrupted_state_is_treated_as_missing(service: OnboardingProgressServic
             token=token,
             user_id=1,
             organization_id=2,
-            update=ProgressUpdate(stage=Stage.CONNECT_MCP, status=StageStatus.COMPLETED),
+            update=ProgressUpdate(stage=Stage.CONNECT_AGENT, status=StageStatus.COMPLETED),
         )
 
 
@@ -372,7 +372,7 @@ def test_atomic_update_retries_after_a_concurrent_write(
             token=token,
             user_id=1,
             organization_id=2,
-            update=ProgressUpdate(stage=Stage.CONNECT_MCP, status=StageStatus.COMPLETED),
+            update=ProgressUpdate(stage=Stage.CONNECT_AGENT, status=StageStatus.COMPLETED),
         )
 
     assert reads == 2
