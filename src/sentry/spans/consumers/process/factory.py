@@ -15,6 +15,13 @@ from arroyo.processing.strategies.run_task import RunTask
 from arroyo.types import BrokerValue, Commit, FilteredPayload, Message, Partition
 
 from sentry import killswitches
+from sentry.outage_detector.collect import (
+    CollectConfig,
+    collect_config,
+    count_flusher,
+    count_spans,
+    is_http_client,
+)
 from sentry.spans.buffer import SpansBuffer
 from sentry.spans.buffer_types import Span
 from sentry.spans.consumers.process.flusher import ProduceToPipe, SpanFlusher
@@ -144,7 +151,8 @@ class ProcessSpansStrategyFactory(ProcessingStrategyFactory[KafkaPayload]):
 
         # Our entire insertion process into redis is perfectly idempotent. It
         # makes no sense to spend time inserting into redis during rebalancing
-        # when we can just parse and batch again.
+        # when we can just parse and batch again. Outage detector counts
+        # aren't idempotent, so spans we parse again get counted twice.
         return SetJoinTimeout(0.0, add_timestamp)
 
     def shutdown(self) -> None:
@@ -152,15 +160,29 @@ class ProcessSpansStrategyFactory(ProcessingStrategyFactory[KafkaPayload]):
             self.__pool.close()
 
 
-@metrics.wraps("spans.buffer.process_batch")
 def process_batch(
     buffer: SpansBuffer,
     values: Message[ValuesBatch[tuple[int, KafkaPayload]]],
+) -> int:
+    collect = collect_config()
+    with metrics.timer(
+        "spans.buffer.process_batch",
+        tags={"outage_detector": "true" if collect is not None else "false"},
+    ):
+        return _process_batch(buffer, values, collect)
+
+
+def _process_batch(
+    buffer: SpansBuffer,
+    values: Message[ValuesBatch[tuple[int, KafkaPayload]]],
+    collect: CollectConfig | None,
 ) -> int:
     killswitch_config = killswitches.get_killswitch_value("spans.drop-in-buffer")
     min_timestamp = None
     decode_time = 0.0
     spans = []
+    counted: list[OutageDetectorSpanEvent] = []
+    decoder = _PROCESS_SPAN_DECODER if collect is None else OUTAGE_DETECTOR_SPAN_DECODER
 
     for value in values.payload:
         assert isinstance(value, BrokerValue)
@@ -174,8 +196,18 @@ def process_batch(
             # and types); malformed spans raise here and are dropped below. See also:
             # INC-1453, INC-1458.
             decode_start = time.monotonic()
-            span_event = _PROCESS_SPAN_DECODER.decode(payload.value)
-            decode_time += time.monotonic() - decode_start
+            try:
+                span_event = decoder.decode(payload.value)
+            except msgspec.ValidationError:
+                if collect is None:
+                    raise
+                # Our attributes are stricter than the buffer needs, so don't drop the span.
+                span_event = _PROCESS_SPAN_DECODER.decode(payload.value)
+                decode_time += time.monotonic() - decode_start
+                logger.exception("outage_detector.collect.decode_fallback")
+                metrics.incr("outage_detector.collect.decode_fallback")
+            else:
+                decode_time += time.monotonic() - decode_start
 
             if killswitches.value_matches(
                 "spans.drop-in-buffer",
@@ -189,6 +221,9 @@ def process_batch(
                 emit_metrics=False,
             ):
                 continue
+
+            if isinstance(span_event, OutageDetectorSpanEvent) and is_http_client(span_event):
+                counted.append(span_event)
 
             span = Span(
                 trace_id=span_event.trace_id,
@@ -231,6 +266,14 @@ def process_batch(
 
     assert min_timestamp is not None
     buffer.process_spans(spans, now=min_timestamp)
+
+    if collect is not None:
+        with metrics.timer("spans.buffer.process_batch.outage_detector"):
+            try:
+                count_spans(count_flusher, collect, counted, now=time.time())
+            except Exception:
+                logger.exception("outage_detector.collect.count_error")
+
     return min_timestamp
 
 
