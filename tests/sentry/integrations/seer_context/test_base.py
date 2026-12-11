@@ -8,6 +8,11 @@ from typing import Any
 
 from responses import matchers
 
+from sentry.integrations.planetscale.client import PLANETSCALE
+from sentry.integrations.planetscale.integration import (
+    PlanetScaleIntegration,
+    PlanetScaleIntegrationProvider,
+)
 from sentry.integrations.seer_context.integration import (
     SeerContextIntegration,
     SeerContextIntegrationProvider,
@@ -100,4 +105,20 @@ SUPABASE_SPEC = ProviderSpec(
     ),
 )
 
-SPECS = [SUPABASE_SPEC]
+PLANETSCALE_SPEC = ProviderSpec(
+    app=PLANETSCALE,
+    integration_cls=PlanetScaleIntegration,
+    provider_cls=PlanetScaleIntegrationProvider,
+    organization_id_field="id",
+    organization_metadata={"organization_name": ORGANIZATION_NAME},
+    wrap_organizations=lambda organizations: {"data": organizations},
+    token_client_params={"client_id": CLIENT_ID, "client_secret": CLIENT_SECRET},
+    token_client_headers={},
+    token_response_extra={"scope": " ".join(PLANETSCALE.scopes)},
+    revoke_status=200,
+    revoke_matcher=lambda refresh_token: matchers.urlencoded_params_matcher(
+        {"token": refresh_token, "client_id": CLIENT_ID, "client_secret": CLIENT_SECRET}
+    ),
+)
+
+SPECS = [SUPABASE_SPEC, PLANETSCALE_SPEC]

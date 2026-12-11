@@ -1,5 +1,5 @@
 import {useCallback, useEffect, useEffectEvent, useMemo, useState} from 'react';
-import {AnimatePresence, LayoutGroup, motion} from 'framer-motion';
+import {AnimatePresence, LayoutGroup, motion} from 'motion/react';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
@@ -28,15 +28,15 @@ import {t} from 'sentry/locale';
 import type {Repository} from 'sentry/types/integrations';
 import type {OnboardingSelectedSDK} from 'sentry/types/onboarding';
 import {trackAnalytics} from 'sentry/utils/analytics';
+import {
+  buildIntegrationAction,
+  providerDetails,
+} from 'sentry/utils/integrations/messagingIntegrationTypes';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {
   getRequestDataFragment,
   type RequestDataFragment,
 } from 'sentry/views/projectInstall/issueAlertOptions';
-import {
-  buildIntegrationAction,
-  providerDetails,
-} from 'sentry/views/projectInstall/messagingIntegrationTypes';
 
 import {ONBOARDING_ENTER, ONBOARDING_STAGGER} from './animations';
 import type {StepProps} from './types';

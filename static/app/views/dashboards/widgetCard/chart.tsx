@@ -25,7 +25,6 @@ import {
   prettifyParsedFunction,
   stripDerivedMetricsPrefix,
 } from 'sentry/utils/discover/fields';
-import {getDynamicText} from 'sentry/utils/getDynamicText';
 import {decodeSorts} from 'sentry/utils/queryString';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';
@@ -110,15 +109,12 @@ function WidgetCardChart(props: WidgetCardChartProps) {
   }
 
   if (widget.displayType === 'table') {
-    return getDynamicText({
-      value: (
-        <TransitionChart loading={loading} reloading={loading}>
-          <LoadingScreen loading={loading} showLoadingText={showLoadingText} />
-          <TableComponent tableResults={tableResults} {...props} />
-        </TransitionChart>
-      ),
-      fixed: <Placeholder height="200px" testId="skeleton-ui" />,
-    });
+    return (
+      <TransitionChart loading={loading} reloading={loading}>
+        <LoadingScreen loading={loading} showLoadingText={showLoadingText} />
+        <TableComponent tableResults={tableResults} {...props} />
+      </TransitionChart>
+    );
   }
 
   if (widget.displayType === 'big_number') {
@@ -536,6 +532,7 @@ function shouldMemoizeWidgetCardChart(
   return isEqual(currentProps, props);
 }
 
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing wrapped default export.
 export default React.memo(WidgetCardChart, shouldMemoizeWidgetCardChart);
 
 const StyledTransparentLoadingMask = styled((props: any) => (
@@ -587,12 +584,12 @@ const BigNumberResizeWrapper = styled('div')<{noPadding?: boolean}>`
 `;
 
 const BigNumber = styled('div')`
-  line-height: 1;
+  line-height: ${p => p.theme.font.lineHeight.compressed};
   display: inline-flex;
   flex: 1;
   width: 100%;
   min-height: 0;
-  font-size: 32px;
+  font-size: ${p => p.theme.font.size['3xl']};
   color: ${p => p.theme.tokens.content.primary};
 
   * {

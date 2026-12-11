@@ -16,6 +16,7 @@ def test_read_only_bundle_scopes() -> None:
         "alerts:read",
         "attachment:read",
         "dashboard:read",
+        "inbox:read",
         "replay:read",
         "saved_query:read",
         "seer:read",

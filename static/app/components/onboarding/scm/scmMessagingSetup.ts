@@ -1,4 +1,4 @@
-import type {NotificationSelection} from 'sentry/views/projectInstall/messagingIntegrationTypes';
+import type {NotificationSelection} from 'sentry/utils/integrations/messagingIntegrationTypes';
 
 import type {ScmMessagingProviderKey} from './messagingProviders';
 

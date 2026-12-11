@@ -1,5 +1,5 @@
 import styled from '@emotion/styled';
-import {motion} from 'framer-motion';
+import {motion} from 'motion/react';
 
 import {ONBOARDING_ENTER} from 'sentry/views/onboarding/animations';
 

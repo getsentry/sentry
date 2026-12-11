@@ -123,7 +123,7 @@ export function TotalCrashFreeUsers({
 
 const Timeline = styled('div')`
   font-size: ${p => p.theme.font.size.md};
-  line-height: 1.2;
+  line-height: ${p => p.theme.font.lineHeight.default};
 `;
 
 const DOT_SIZE = 10;

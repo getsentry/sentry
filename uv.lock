@@ -2,10 +2,10 @@ version = 1
 revision = 5
 requires-python = ">=3.13"
 resolution-markers = [
-    "python_full_version < '3.14' and (sys_platform == 'darwin' or sys_platform == 'linux')",
+    "(python_full_version < '3.14' and sys_platform == 'darwin') or (python_full_version < '3.14' and sys_platform == 'linux')",
 ]
 supported-markers = [
-    "python_full_version < '3.14' and (sys_platform == 'darwin' or sys_platform == 'linux')",
+    "(python_full_version < '3.14' and sys_platform == 'darwin') or (python_full_version < '3.14' and sys_platform == 'linux')",
 ]
 
 [[package]]
@@ -307,14 +307,14 @@ wheels = [
 
 [[package]]
 name = "django"
-version = "5.2.19"
+version = "5.2.20"
 source = { registry = "https://pypi.devinfra.sentry.io/simple" }
 dependencies = [
     { name = "asgiref" },
     { name = "sqlparse" },
 ]
 wheels = [
-    { url = "https://pypi.devinfra.sentry.io/wheels/django-5.2.19-py3-none-any.whl", hash = "sha256:5965d974a5218a2b68a11dd1276434707f23886525c23f0598eccedaf4f4ca00" },
+    { url = "https://pypi.devinfra.sentry.io/wheels/django-5.2.20-py3-none-any.whl", hash = "sha256:3b06f7a4843dea6bc14e33daf2044a40dc6df8c2105765ea03a29c64b61be0e0" },
 ]
 
 [[package]]
@@ -520,10 +520,10 @@ wheels = [
 
 [[package]]
 name = "filelock"
-version = "4.2.4"
+version = "4.3.0"
 source = { registry = "https://pypi.devinfra.sentry.io/simple" }
 wheels = [
-    { url = "https://pypi.devinfra.sentry.io/wheels/filelock-4.2.4-py3-none-any.whl", hash = "sha256:301241438c57936ef93f4243a94f2559022268bfcf9b375a9a72eb0f8db8358e" },
+    { url = "https://pypi.devinfra.sentry.io/wheels/filelock-4.3.0-py3-none-any.whl", hash = "sha256:f933f39f7e01249a4a49b9abab30edc6d4b874624c3de5dd0b0d137aa8adb979" },
 ]
 
 [[package]]
@@ -1299,6 +1299,19 @@ wheels = [
 ]
 
 [[package]]
+name = "meteorjson"
+version = "3.13.0"
+source = { registry = "https://pypi.devinfra.sentry.io/simple" }
+wheels = [
+    { url = "https://pypi.devinfra.sentry.io/wheels/meteorjson-3.13.0-cp313-cp313-macosx_15_0_arm64.whl", hash = "sha256:e282425a596c044f06d34b416157067225c6ff898bfd80822af2691036cb4870" },
+    { url = "https://pypi.devinfra.sentry.io/wheels/meteorjson-3.13.0-cp313-cp313-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:86f7f639c3a4cb3f11e03a6c217b879b808d452fb67f28547edbe7f4aaf63f7d" },
+    { url = "https://pypi.devinfra.sentry.io/wheels/meteorjson-3.13.0-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:060c6f30fbd96e9413ff34a5320c3074b50e8624c4e5521c01f02579773c0eaf" },
+    { url = "https://pypi.devinfra.sentry.io/wheels/meteorjson-3.13.0-cp314-cp314-macosx_15_0_arm64.whl", hash = "sha256:05126ca8ba5054cdcdaa86d63e6f09713c45b8259f89496a0d1f43a55fb07c7f" },
+    { url = "https://pypi.devinfra.sentry.io/wheels/meteorjson-3.13.0-cp314-cp314-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:f5ed9133ed242a6ccaf1eec93fec75c1041013d5668129734c180495571773fa" },
+    { url = "https://pypi.devinfra.sentry.io/wheels/meteorjson-3.13.0-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:c8e024b2f490f69eae8cdcf7c1c6132bf832f091ff749b63e401daa60ae3312a" },
+]
+
+[[package]]
 name = "milksnake"
 version = "0.1.6"
 source = { registry = "https://pypi.devinfra.sentry.io/simple" }
@@ -1671,13 +1684,13 @@ wheels = [
 
 [[package]]
 name = "punkreq"
-version = "0.4.0"
+version = "0.4.1"
 source = { registry = "https://pypi.devinfra.sentry.io/simple" }
 dependencies = [
     { name = "httpunk" },
 ]
 wheels = [
-    { url = "https://pypi.devinfra.sentry.io/wheels/punkreq-0.4.0-py3-none-any.whl", hash = "sha256:fdb14e11da0e2a5d6924e717b55799942b5641d06b84699d949f625cf7d06e00" },
+    { url = "https://pypi.devinfra.sentry.io/wheels/punkreq-0.4.1-py3-none-any.whl", hash = "sha256:ed16d6bb905755f52617d23beef6a463fa6da3d6661263cbaed640197771d94c" },
 ]
 
 [[package]]
@@ -2217,6 +2230,7 @@ dependencies = [
     { name = "jsonschema" },
     { name = "lxml" },
     { name = "maxminddb" },
+    { name = "meteorjson" },
     { name = "mistune" },
     { name = "mmh3" },
     { name = "msgpack" },
@@ -2354,7 +2368,7 @@ requires-dist = [
     { name = "cryptography", specifier = ">=50.0.0" },
     { name = "cssselect", specifier = ">=1.0.3" },
     { name = "datadog", specifier = ">=0.49.1" },
-    { name = "django", specifier = ">=5.2.19" },
+    { name = "django", specifier = ">=5.2.20" },
     { name = "django-crispy-forms", specifier = ">=1.14.0" },
     { name = "django-csp", specifier = ">=3.8" },
     { name = "django-pg-zero-downtime-migrations", specifier = ">=0.18" },
@@ -2388,6 +2402,7 @@ requires-dist = [
     { name = "jsonschema", specifier = ">=4.20.0" },
     { name = "lxml", specifier = ">=6.1.0" },
     { name = "maxminddb", specifier = ">=2.3.0" },
+    { name = "meteorjson", specifier = ">=3.13.0" },
     { name = "mistune", specifier = ">=3.3.4" },
     { name = "mmh3", specifier = ">=4.0.0" },
     { name = "msgpack", specifier = ">=1.2.3" },
@@ -2421,16 +2436,16 @@ requires-dist = [
     { name = "rfc3339-validator", specifier = ">=0.1.2" },
     { name = "rfc3986-validator", specifier = ">=0.1.1" },
     { name = "sentry-arroyo", specifier = ">=2.50.1" },
-    { name = "sentry-conventions", specifier = ">=0.37.0" },
+    { name = "sentry-conventions", specifier = ">=0.38.0" },
     { name = "sentry-forked-email-reply-parser", specifier = ">=0.5.12.post1" },
     { name = "sentry-kafka-schemas", specifier = ">=3.0.2" },
     { name = "sentry-ophio", specifier = ">=1.3.1" },
     { name = "sentry-options", specifier = ">=1.2.15" },
-    { name = "sentry-protos", specifier = ">=0.135.0" },
+    { name = "sentry-protos", specifier = ">=0.137.0" },
     { name = "sentry-redis-tools", specifier = ">=0.5.0" },
-    { name = "sentry-relay", specifier = ">=0.10.3" },
-    { name = "sentry-scm", specifier = ">=4.2.0" },
-    { name = "sentry-sdk", extras = ["http2"], specifier = ">=3.1.0b3" },
+    { name = "sentry-relay", specifier = ">=0.10.4" },
+    { name = "sentry-scm", specifier = ">=4.6.0" },
+    { name = "sentry-sdk", extras = ["http2"], specifier = ">=3.2.0b1" },
     { name = "sentry-usage-accountant", specifier = ">=0.0.10" },
     { name = "sentry-viewercontext", specifier = ">=0.2.0" },
     { name = "simplejson", specifier = ">=3.17.6" },
@@ -2520,10 +2535,10 @@ wheels = [
 
 [[package]]
 name = "sentry-conventions"
-version = "0.37.0"
+version = "0.38.0"
 source = { registry = "https://pypi.devinfra.sentry.io/simple" }
 wheels = [
-    { url = "https://pypi.devinfra.sentry.io/wheels/sentry_conventions-0.37.0-py3-none-any.whl", hash = "sha256:300318b05326d7a2f58650f164c4f50cdcd31c6eacc1c66cfe80abc68636eaf2" },
+    { url = "https://pypi.devinfra.sentry.io/wheels/sentry_conventions-0.38.0-py3-none-any.whl", hash = "sha256:dedcfe19cbefbfa2bb9e2431221a420cd13054839b1662a4125f60353248b7c0" },
 ]
 
 [[package]]
@@ -2595,7 +2610,7 @@ wheels = [
 
 [[package]]
 name = "sentry-protos"
-version = "0.135.0"
+version = "0.137.0"
 source = { registry = "https://pypi.devinfra.sentry.io/simple" }
 dependencies = [
     { name = "grpc-stubs" },
@@ -2603,7 +2618,7 @@ dependencies = [
     { name = "protobuf" },
 ]
 wheels = [
-    { url = "https://pypi.devinfra.sentry.io/wheels/sentry_protos-0.135.0-py3-none-any.whl", hash = "sha256:93d580ceddcf49486f791db68d8fc2354bf559fa06427693cb82c84938f152ed" },
+    { url = "https://pypi.devinfra.sentry.io/wheels/sentry_protos-0.137.0-py3-none-any.whl", hash = "sha256:952a1718d23e46153c5a831c0edcb0f428a032e4e7db96343365b1fd08a0352b" },
 ]
 
 [[package]]
@@ -2619,20 +2634,20 @@ wheels = [
 
 [[package]]
 name = "sentry-relay"
-version = "0.10.3"
+version = "0.10.4"
 source = { registry = "https://pypi.devinfra.sentry.io/simple" }
 dependencies = [
     { name = "milksnake" },
 ]
 wheels = [
-    { url = "https://pypi.devinfra.sentry.io/wheels/sentry_relay-0.10.3-py2.py3-none-macosx_14_0_arm64.whl", hash = "sha256:c87326fa2cc22fc6bcf4a3c7fe994afa4fdf2c9dab5fdaef896e947e0464dae5" },
-    { url = "https://pypi.devinfra.sentry.io/wheels/sentry_relay-0.10.3-py2.py3-none-manylinux_2_28_aarch64.whl", hash = "sha256:98a9738798f08e0ba282bf2a701fdbaac3bcefe525071d873ca3becb6637a5de" },
-    { url = "https://pypi.devinfra.sentry.io/wheels/sentry_relay-0.10.3-py2.py3-none-manylinux_2_28_x86_64.whl", hash = "sha256:f2e6ce3445f6eb328eb635a634d571acc47b694e5179dbf27b75b6bc95daa9b7" },
+    { url = "https://pypi.devinfra.sentry.io/wheels/sentry_relay-0.10.4-py2.py3-none-macosx_14_0_arm64.whl", hash = "sha256:203ee81d8212549f2d663c4f3f45ed2479f41b0421a8134bd4f9583eac3c68e1" },
+    { url = "https://pypi.devinfra.sentry.io/wheels/sentry_relay-0.10.4-py2.py3-none-manylinux_2_28_aarch64.whl", hash = "sha256:aa74f06712569b5f02e99b26feb7db4eef9ea5de4faa0010eec0b910af2fe786" },
+    { url = "https://pypi.devinfra.sentry.io/wheels/sentry_relay-0.10.4-py2.py3-none-manylinux_2_28_x86_64.whl", hash = "sha256:ed5e00c58324fb1ee96a42ddb58f114bc9ebc9be9f5e730578df1bc32844b47a" },
 ]
 
 [[package]]
 name = "sentry-scm"
-version = "4.2.0"
+version = "4.6.0"
 source = { registry = "https://pypi.devinfra.sentry.io/simple" }
 dependencies = [
     { name = "cryptography" },
@@ -2642,19 +2657,20 @@ dependencies = [
     { name = "urllib3" },
 ]
 wheels = [
-    { url = "https://pypi.devinfra.sentry.io/wheels/sentry_scm-4.2.0-py3-none-any.whl", hash = "sha256:3ef0eae3b4a569a1a47afd4bf77c59c5ad3ea5b5b4284bb1f84246ae38d26713" },
+    { url = "https://pypi.devinfra.sentry.io/wheels/sentry_scm-4.6.0-py3-none-any.whl", hash = "sha256:125c1e14da450a8b79652e46f7cd3f412f4771ad4b4121778e78abd10362133b" },
 ]
 
 [[package]]
 name = "sentry-sdk"
-version = "3.1.0b3"
+version = "3.2.0b1"
 source = { registry = "https://pypi.devinfra.sentry.io/simple" }
 dependencies = [
     { name = "certifi" },
+    { name = "sentry-conventions" },
     { name = "urllib3" },
 ]
 wheels = [
-    { url = "https://pypi.devinfra.sentry.io/wheels/sentry_sdk-3.1.0b3-py3-none-any.whl", hash = "sha256:6a79ca5d7c38b191391afa36741f39712f976b340146391ca29d682db9e03574" },
+    { url = "https://pypi.devinfra.sentry.io/wheels/sentry_sdk-3.2.0b1-py3-none-any.whl", hash = "sha256:4dfff5b1bd270e2a578a718cdcab99a161c73735472c1d70a7259e92761c6735" },
 ]
 
 [package.optional-dependencies]
