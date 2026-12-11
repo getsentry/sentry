@@ -16,6 +16,7 @@ from django.test import override_settings
 from sentry.outage_detector import collect
 from sentry.outage_detector.classify import SkipReason
 from sentry.outage_detector.collect import (
+    MAX_PENDING_AGES,
     MAX_PENDING_KEYS,
     BatchCounts,
     CollectConfig,
@@ -24,6 +25,7 @@ from sentry.outage_detector.collect import (
     count_span,
     count_spans,
 )
+from sentry.outage_detector.outcomes import Outcome
 from sentry.spans.buffer import SpansBuffer
 from sentry.spans.buffer_types import Span
 from sentry.spans.consumers.process import factory
@@ -189,6 +191,35 @@ def test_count_span_counts_late_spans(age: int, late: int) -> None:
     assert len(counts.fields) == 1
 
 
+def test_count_span_counts_calls_by_vendor() -> None:
+    counts = BatchCounts()
+    for span in (
+        _span(),
+        _span(),
+        _span({"http.response.status_code": 503}),
+        _span({"url.full": "https://s3.us-east-1.amazonaws.com/bucket/key"}),
+        _span({"sentry.sdk.name": "sentry.cocoa"}),
+        _span({"url.full": "https://example.com/"}),
+    ):
+        count_span(counts, CONFIG, OUTAGE_DETECTOR_SPAN_DECODER.decode(orjson.dumps(span)), NOW)
+    assert counts.calls == Counter(
+        {
+            ("backend", Outcome.OK, "stripe"): 2,
+            ("backend", Outcome.SERVER_ERROR, "stripe"): 1,
+            ("backend", Outcome.OK, "aws"): 1,
+            ("mobile", Outcome.OK, "stripe"): 1,
+        }
+    )
+
+
+@pytest.mark.parametrize("rate,ages", [(1.0, [("backend", Outcome.OK, 1.0)]), (0.0, [])])
+def test_count_span_samples_call_age(rate: float, ages: list[tuple[str, Outcome, float]]) -> None:
+    counts = BatchCounts()
+    span = OUTAGE_DETECTOR_SPAN_DECODER.decode(orjson.dumps(_span()))
+    count_span(counts, replace(CONFIG, age_sample_rate=rate), span, NOW)
+    assert counts.ages == ages
+
+
 def test_merge_drops_whole_batches_when_full() -> None:
     pending = BatchCounts(fields=Counter({("k", str(i)): 1 for i in range(MAX_PENDING_KEYS)}))
     pending.merge(
@@ -196,6 +227,7 @@ def test_merge_drops_whole_batches_when_full() -> None:
             fields=Counter({("k", "0"): 2, ("k", "new"): 3}),
             volume=Counter({"v": 5}),
             skipped=Counter({SkipReason.NO_URL: 1}),
+            calls=Counter({("backend", Outcome.OK, "stripe"): 5}),
             dropped=1,
         )
     )
@@ -204,6 +236,7 @@ def test_merge_drops_whole_batches_when_full() -> None:
     assert not pending.volume
     assert pending.dropped == 5 + 1
     assert pending.skipped == Counter({SkipReason.NO_URL: 1})
+    assert pending.calls == Counter({("backend", Outcome.OK, "stripe"): 5})
 
 
 def test_merge_adds_batches_below_the_cap() -> None:
@@ -214,6 +247,57 @@ def test_merge_adds_batches_below_the_cap() -> None:
     assert pending.fields == Counter({("k", "0"): 3, ("k", "1"): 1})
     assert pending.volume == Counter({"v": 4})
     assert pending.dropped == 0
+
+
+def test_merge_caps_sampled_ages() -> None:
+    age = ("backend", Outcome.OK, 1.0)
+    pending = BatchCounts(ages=[age] * (MAX_PENDING_AGES - 1))
+    pending.merge(BatchCounts(ages=[age] * 3))
+    assert len(pending.ages) == MAX_PENDING_AGES
+    pending.merge(BatchCounts(ages=[age]))
+    assert len(pending.ages) == MAX_PENDING_AGES
+
+
+def test_flush_emits_calls_and_ages() -> None:
+    flusher = CountFlusher(background=False)
+    flusher.add(
+        BatchCounts(
+            calls=Counter(
+                {("backend", Outcome.OK, "stripe"): 3, ("mobile", Outcome.SERVER_ERROR, "aws"): 1}
+            ),
+            ages=[("backend", Outcome.OK, 2.5), ("mobile", Outcome.SERVER_ERROR, 40.0)],
+        ),
+        CONFIG,
+    )
+    with mock.patch.object(collect, "metrics") as metrics:
+        assert flusher.flush()
+        assert flusher.flush()
+    assert metrics.incr.call_args_list == [
+        mock.call(
+            "outage_detector.collect.calls",
+            amount=3,
+            tags={"class": "backend", "outcome": "ok", "vendor": "stripe"},
+        ),
+        mock.call(
+            "outage_detector.collect.calls",
+            amount=1,
+            tags={"class": "mobile", "outcome": "5xx", "vendor": "aws"},
+        ),
+    ]
+    assert metrics.distribution.call_args_list == [
+        mock.call(
+            "outage_detector.collect.call_age",
+            2.5,
+            tags={"class": "backend", "outcome": "ok"},
+            unit="second",
+        ),
+        mock.call(
+            "outage_detector.collect.call_age",
+            40.0,
+            tags={"class": "mobile", "outcome": "5xx"},
+            unit="second",
+        ),
+    ]
 
 
 def test_flush_logs_dropped_calls(caplog: pytest.LogCaptureFixture) -> None:

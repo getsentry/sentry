@@ -5,7 +5,7 @@ import pytest
 from django.test import override_settings
 
 from sentry.eventstream.types import EventStreamEventType
-from sentry.outage_detector import errors
+from sentry.outage_detector import collect, errors
 from sentry.outage_detector.collect import CountFlusher
 from sentry.outage_detector.errors import failed_host
 from sentry.outage_detector.keys import bucket_key, bucket_start
@@ -393,6 +393,18 @@ class CountErrorEventTest(TestCase):
         key = self._key(event)
         assert self._stored(key) == {f"{self.organization.id}:{self.project.id}:error:1": "1"}
         assert redis.redis_clusters.get("default").ttl(key) > 0
+
+    def test_emits_the_counted_call(self) -> None:
+        event = self._store(REQUESTS_CONNECT_CHAIN)
+        with override_options(COLLECT_OPTIONS):
+            self._post_process(event)
+        with mock.patch.object(collect, "metrics") as metrics:
+            assert self.flusher.flush()
+        metrics.incr.assert_any_call(
+            "outage_detector.collect.calls",
+            amount=1,
+            tags={"class": "backend", "outcome": "error", "vendor": "stripe"},
+        )
 
     def test_classifies_by_sdk_name(self) -> None:
         event = self._store(REQUESTS_CONNECT_CHAIN, sdk_name="sentry.java.android")
