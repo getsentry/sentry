@@ -1,6 +1,6 @@
 ---
 name: notification-platform
-description: Guide for adding notifications, custom renderers, or new providers to Sentry's NotificationPlatform. Use when asked to "add notification", "new notification", "notification platform", "send notification", "notification template", "notification renderer", "notification provider", "NotificationPlatform", "notify user", "send email notification", "send slack notification".
+description: Guide for adding notifications, custom renderers, or new providers to Sentry's NotificationPlatform. Use when asked to "add notification", "new notification", "notification platform", "send notification", "notification template", "notification renderer", "notification provider", "NotificationPlatform", "notify user", "send email notification", "send slack notification", "send a test notification", "preview a notification", "render a notification", "sentry notifications CLI".
 ---
 
 # NotificationPlatform Guide
@@ -304,6 +304,26 @@ def test_get_renderer_returns_custom():
     assert renderer is MyCustomRenderer
 ```
 
+### Check the output with the CLI
+
+`sentry notifications` renders and sends any registered source locally. Output goes to stdout, logs go to stderr, and errors exit non-zero. Run `sentry notifications --help` for every option.
+
+```bash
+# Print what a provider would send, as JSON. Needs no integration.
+sentry notifications render slack -s my-source       # also: email, discord, msteams
+
+# Use data other than example_data: dump it, edit it, then pass it with -d
+sentry notifications example -s my-source > data.json
+sentry notifications render slack -s my-source -d data.json
+
+# Send for real. Integration sends print the message ID, and Slack also prints a permalink.
+sentry notifications send slack -o org-slug -s my-source -d data.json
+sentry notifications send email --preview -s my-source     # opens Mail.app, needs no SMTP
+sentry notifications list integrations -o org-slug --json  # integration names for -i
+```
+
+Sends to integrations take `-i` (integration name) and `-c` (channel). Each falls back to an option in `.sentry/config.yml`: `slack.debug-workspace` and `slack.debug-channel`, or `discord.debug-server` and `discord.debug-channel`. Prefer `render` when you can't see the destination yourself.
+
 ## Step 9: Verify
 
 Pre-flight checklist before submitting:
@@ -318,5 +338,6 @@ Pre-flight checklist before submitting:
 - [ ] Sending code guarded with `NotificationService.has_access()`
 - [ ] Custom renderers pass every Sentry URL through `link_decorator.decorate_url()`
 - [ ] Every linked page type has a `NotificationLink` matched in `classify_link`
+- [ ] `sentry notifications render <provider> -s <source>` output looks right for each provider
 - [ ] Tests pass: `pytest -svv --reuse-db tests/sentry/notifications/platform/`
 - [ ] Pre-commit passes on all modified files
