@@ -1,3 +1,4 @@
+import styled from '@emotion/styled';
 import {useMutation} from '@tanstack/react-query';
 import {z} from 'zod';
 
@@ -605,10 +606,9 @@ type FormSectionProps = {
 
 function FormSection({title, description, children}: FormSectionProps) {
   return (
-    <ListItem>
+    <SectionItem>
       <Stack gap="md">
         <Stack gap="xs">
-          {/* At a 20px line, the heading centers on the list's number */}
           <Text as="div" size="xl" bold density="compressed">
             {title}
           </Text>
@@ -616,6 +616,18 @@ function FormSection({title, description, children}: FormSectionProps) {
         </Stack>
         {children}
       </Stack>
-    </ListItem>
+    </SectionItem>
   );
 }
+
+// The list centers its number on --list-item-line-height. A 24px line (xl at
+// default density) drops the number 2px below the 20px heading's center, onto
+// its lowercase letters, which reads as centered. `&&` outranks the list's
+// `> li` rule.
+const SectionItem = styled(ListItem)`
+  && {
+    --list-item-line-height: calc(
+      ${p => p.theme.font.size.xl} * ${p => p.theme.font.lineHeight.default}
+    );
+  }
+`;
