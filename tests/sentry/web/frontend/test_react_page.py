@@ -358,7 +358,7 @@ class ReactPageViewTest(TestCase):
         def extract_url_names(
             urlpatterns: Sequence[URLPattern | URLResolver],
             parents: list[URLPattern | URLResolver],
-        ) -> Iterator[str]:
+        ) -> Iterator[tuple[str, dict[str, str]]]:
             for pattern in urlpatterns:
                 path = parents[:] + [pattern]
                 if isinstance(pattern, URLResolver):
@@ -371,15 +371,18 @@ class ReactPageViewTest(TestCase):
                         and hasattr(pattern.callback, "view_class")
                         and issubclass(pattern.callback.view_class, ReactMixin)
                     ):
-                        yield url_name
+                        # Placeholder values for routes with URL arguments,
+                        # such as email confirmation links.
+                        kwargs = {name: "1" for name in pattern.pattern.regex.groupindex}
+                        yield url_name, kwargs
 
         url_names = list(extract_url_names(get_resolver().url_patterns, []))
-        for url_name in url_names:
+        for url_name, kwargs in url_names:
             for url_name_pattern in NON_CUSTOMER_DOMAIN_URL_NAMES:
                 if not fnmatch(url_name, url_name_pattern):
                     continue
 
-                path = reverse(url_name)
+                path = reverse(url_name, kwargs=kwargs)
                 # Does not redirect a non-customer domain URL
                 response = self.client.get(path)
 
