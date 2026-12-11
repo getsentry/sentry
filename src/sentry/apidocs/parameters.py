@@ -392,7 +392,7 @@ The six session-based values only work with `flatten=1`, and return a 400 withou
         required=False,
         type=str,
         enum=["0", "1"],
-        description="Set to `1` to include release health in `projects[].healthData`, such as crash-free sessions and users, session and user counts, and adoption. Only `1` turns it on; `true` is ignored. Totals and rates cover `summaryStatsPeriod`.",
+        description="Set to `1` to include release health in `projects[].healthData`, such as crash-free sessions and users, session and user counts, and adoption. Only `1` turns it on; `true` is ignored. `crashFreeSessions`, `crashFreeUsers`, `totalSessions`, `totalUsers`, `sessionsCrashed` and `sessionsErrored` cover `summaryStatsPeriod`. `adoption`, `sessionsAdoption` and the `*24h` totals always cover the last 24 hours.",
     )
     ADOPTION_STAGES = OpenApiParameter(
         name="adoptionStages",
@@ -407,7 +407,7 @@ The six session-based values only work with `flatten=1`, and return a 400 withou
         location="query",
         required=False,
         type=str,
-        description="The period of time used to query summary stats for the release, such as the crash-free rates and totals in `healthData`. By default, this is 14d.",
+        description="The period of time used to query summary stats for the release, such as the crash-free rates and totals in `healthData`, but not adoption or the `*24h` totals. It also sets the window and resolution of the `healthData.stats` series. By default, this is 14d.",
         enum=list(STATS_PERIODS.keys()),
     )
     HEALTH_STATS_PERIOD = OpenApiParameter(
@@ -415,7 +415,7 @@ The six session-based values only work with `flatten=1`, and return a 400 withou
         location="query",
         required=False,
         type=str,
-        description="The period of time used to query health stats for the release. By default, this is 24h if health is enabled.",
+        description='Set to include the `healthData.stats` time series, keyed by this value. The series covers `summaryStatsPeriod`, not this period: with `summaryStatsPeriod=14d&healthStatsPeriod=1h`, `stats["1h"]` holds 14 days of data. By default, this is 24h if health is enabled.',
         enum=list(STATS_PERIODS.keys()),
     )
     HEALTH_STAT = OpenApiParameter(
