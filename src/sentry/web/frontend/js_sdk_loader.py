@@ -121,6 +121,8 @@ def _select_bundle(
         {bundle.features for bundle in bundles},
         key=lambda f: (len(requested - f), len(f), _features_modifier(f)),
     )
+    # Among the builds with those features, match the requested debug setting first, then
+    # prefer an ES5 build when one is published.
     return min(
         (bundle for bundle in bundles if bundle.features == features),
         key=lambda b: (b.is_debug != debug, not b.is_es5),
