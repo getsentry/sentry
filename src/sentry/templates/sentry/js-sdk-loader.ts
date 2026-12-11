@@ -188,8 +188,6 @@ declare const __LOADER__QUEUEABLE_APIS__: any;
     const integrationNames = integrations.map(integration => integration.name);
 
     // Add necessary integrations based on config
-    // Every SDK version the loader serves tracing, replay or feedback bundles for (7.120.4 and up)
-    // exposes these integration functions.
     if (config.tracesSampleRate && integrationNames.indexOf('BrowserTracing') === -1) {
       if (SDK.browserTracingIntegration) {
         integrations.push(SDK.browserTracingIntegration({enableInp: true}));
