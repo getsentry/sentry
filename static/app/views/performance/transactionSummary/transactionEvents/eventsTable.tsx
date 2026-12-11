@@ -7,11 +7,11 @@ import type {Location, LocationDescriptor} from 'history';
 import groupBy from 'lodash/groupBy';
 
 import {LinkButton} from '@sentry/scraps/button';
+import {InfoTip} from '@sentry/scraps/info';
 import {Link} from '@sentry/scraps/link';
 import {Pagination} from '@sentry/scraps/pagination';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
-import {QuestionTooltip} from 'sentry/components/questionTooltip';
 import {DataGrid} from 'sentry/components/tables/dataGrid';
 import {t, tct} from 'sentry/locale';
 import type {IssueAttachment} from 'sentry/types/group';
@@ -83,7 +83,7 @@ function OperationTitle({onClick}: TitleProps) {
   return (
     <div onClick={onClick}>
       <span>{t('Operation duration')}</span>
-      <StyledIconQuestion
+      <StyledInfoTip
         size="xs"
         position="top"
         title={t(
@@ -479,7 +479,7 @@ export function EventsTable({
   );
 }
 
-const StyledIconQuestion = styled(QuestionTooltip)`
+const StyledInfoTip = styled(InfoTip)`
   position: relative;
   top: 1px;
   left: 4px;
