@@ -228,6 +228,8 @@ class MetricIssueDetectorValidator(BaseDetectorTypeValidator):
         if "config" in attrs:
             self._validate_config(attrs["config"])
 
+        self._validate_detection_type_matches_conditions(attrs)
+
         return attrs
 
     def _validate_metric_subscription_allowed(self, attrs: dict[str, Any]) -> None:
@@ -277,6 +279,45 @@ class MetricIssueDetectorValidator(BaseDetectorTypeValidator):
                         + f" not '{detection_type}'."
                     ]
                 }
+            )
+
+    def _validate_detection_type_matches_conditions(self, attrs: dict[str, Any]) -> None:
+        """
+        Dynamic detectors evaluate an anomaly detection condition against a dict payload, and the
+        other detection types evaluate comparison conditions against a number, so a mismatch
+        fails on every subscription update.
+        """
+        if "config" not in attrs and "condition_group" not in attrs:
+            # Leave unrelated edits alone, so a detector that is already mismatched can still be
+            # renamed or disabled.
+            return
+
+        if "config" in attrs:
+            detection_type = attrs["config"].get("detection_type")
+        else:
+            assert self.instance is not None, "creates always set `config`, which defaults to {}"
+            detection_type = self.instance.config.get("detection_type")
+        if detection_type is None:
+            # The config schema requires `detection_type` and reports a clearer error.
+            return
+
+        if "condition_group" in attrs:
+            condition_types = {
+                condition["type"] for condition in attrs["condition_group"].get("conditions", [])
+            }
+        else:
+            assert self.instance is not None, "creates require `condition_group`"
+            condition_types = {condition.type for condition in self.instance.get_conditions()}
+
+        has_anomaly_detection = Condition.ANOMALY_DETECTION in condition_types
+        if detection_type == AlertRuleDetectionType.DYNAMIC and not has_anomaly_detection:
+            raise serializers.ValidationError(
+                "Detectors with `detectionType` 'dynamic' require an anomaly detection condition."
+            )
+        if detection_type != AlertRuleDetectionType.DYNAMIC and has_anomaly_detection:
+            raise serializers.ValidationError(
+                "Anomaly detection conditions require `detectionType` 'dynamic',"
+                + f" not '{detection_type}'."
             )
 
     def _clean_config(self, config: dict[str, Any]) -> None:
