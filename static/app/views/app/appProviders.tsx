@@ -44,8 +44,6 @@ export function AppProviders({preloadData, children}: AppProvidersProps) {
       LLMContextProvider,
       // Reads the tree LLMContextProvider maintains, so must render inside it.
       SeerXRayOverlayProvider,
-      // Reads the organization for its feature flag, so must render inside
-      // OrganizationProvider.
       AnalyticsXRayOverlayProvider,
       GlobalAlertProvider,
     ];
