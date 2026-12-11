@@ -452,10 +452,12 @@ class CreateDebugFileTest(APITestCase):
         get_session.return_value.delete.assert_called_once_with("storage-path")
 
     @requires_objectstore
-    @patch("sentry.utils.retries.time.sleep")
+    # Patch the module's own `time` reference. Patching `time.sleep` would also count the sleeps of
+    # every other thread in the test process.
+    @patch("sentry.utils.retries.time")
     @patch("sentry.models.debugfile.get_session")
     def test_exclusive_objectstore_write_failure_does_not_create_file(
-        self, get_session: MagicMock, sleep: MagicMock
+        self, get_session: MagicMock, retries_time: MagicMock
     ) -> None:
         get_session.return_value.put.side_effect = RuntimeError
         with (
@@ -465,7 +467,7 @@ class CreateDebugFileTest(APITestCase):
             self.create_dif_from_fileobj(BytesIO(b"objectstore-dif-content"))
 
         assert get_session.return_value.put.call_count == 3
-        assert sleep.call_count == 2
+        assert retries_time.sleep.call_count == 2
         assert not ProjectDebugFile.objects.filter(project_id=self.project.id).exists()
         assert not File.objects.filter(type="project.dif").exists()
 

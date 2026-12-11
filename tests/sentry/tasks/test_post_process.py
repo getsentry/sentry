@@ -3712,21 +3712,23 @@ class PostProcessGroupErrorTest(
         assert reprocessed_job["event"].group_id == new_group.id
         assert reprocessed_job["is_reprocessed"] is True
 
+    # The retry tests patch the retry policy's own `time` reference. Patching `time.sleep` would also
+    # record the sleeps of every other thread in the test process.
     @patch("sentry.tasks.post_process.run_post_process_job")
-    @patch("sentry.utils.retries.time.sleep")
-    def test_retries_missing_event(self, mock_sleep: MagicMock, mock_run_job: MagicMock) -> None:
+    @patch("sentry.utils.retries.time")
+    def test_retries_missing_event(self, mock_time: MagicMock, mock_run_job: MagicMock) -> None:
         event = self.create_event(data={"message": "testing"}, project_id=self.project.id)
         with patch.object(nodestore.backend, "get", side_effect=[None, dict(event.data)]) as fetch:
             self.call_post_process_group(True, False, True, event)
 
         assert fetch.call_count == 2
-        mock_sleep.assert_called_once_with(1.0)
+        mock_time.sleep.assert_called_once_with(1.0)
         mock_run_job.assert_called_once()
 
     @patch("sentry.tasks.post_process.run_post_process_job")
-    @patch("sentry.utils.retries.time.sleep")
+    @patch("sentry.utils.retries.time")
     def test_retries_unavailable_nodestore(
-        self, mock_sleep: MagicMock, mock_run_job: MagicMock
+        self, mock_time: MagicMock, mock_run_job: MagicMock
     ) -> None:
         event = self.create_event(data={"message": "testing"}, project_id=self.project.id)
         with patch.object(
@@ -3737,13 +3739,13 @@ class PostProcessGroupErrorTest(
             self.call_post_process_group(True, False, True, event)
 
         assert fetch.call_count == 2
-        mock_sleep.assert_called_once_with(1.0)
+        mock_time.sleep.assert_called_once_with(1.0)
         mock_run_job.assert_called_once()
 
     @patch("sentry.tasks.post_process.run_post_process_job")
-    @patch("sentry.utils.retries.time.sleep")
+    @patch("sentry.utils.retries.time")
     def test_missing_event_fails_after_retries(
-        self, mock_sleep: MagicMock, mock_run_job: MagicMock
+        self, mock_time: MagicMock, mock_run_job: MagicMock
     ) -> None:
         event = self.create_event(data={"message": "testing"}, project_id=self.project.id)
         with (
@@ -3753,13 +3755,13 @@ class PostProcessGroupErrorTest(
             self.call_post_process_group(True, False, True, event)
 
         assert fetch.call_count == 4
-        assert mock_sleep.call_args_list == [mock.call(1.0), mock.call(2.0), mock.call(4.0)]
+        assert mock_time.sleep.call_args_list == [mock.call(1.0), mock.call(2.0), mock.call(4.0)]
         mock_run_job.assert_not_called()
 
     @patch("sentry.tasks.post_process.run_post_process_job")
-    @patch("sentry.utils.retries.time.sleep")
+    @patch("sentry.utils.retries.time")
     def test_unavailable_nodestore_fails_after_retries(
-        self, mock_sleep: MagicMock, mock_run_job: MagicMock
+        self, mock_time: MagicMock, mock_run_job: MagicMock
     ) -> None:
         event = self.create_event(data={"message": "testing"}, project_id=self.project.id)
         with (
@@ -3773,7 +3775,7 @@ class PostProcessGroupErrorTest(
             self.call_post_process_group(True, False, True, event)
 
         assert fetch.call_count == 4
-        assert mock_sleep.call_args_list == [mock.call(1.0), mock.call(2.0), mock.call(4.0)]
+        assert mock_time.sleep.call_args_list == [mock.call(1.0), mock.call(2.0), mock.call(4.0)]
         mock_run_job.assert_not_called()
 
     @patch("sentry.seer.autofix.utils.is_seer_seat_based_tier_enabled", return_value=True)
@@ -4051,9 +4053,9 @@ class PostProcessGroupGenericTest(
         assert mock_run_job.call_args_list[1].args[0]["event"].occurrence.id == second_occurrence.id
 
     @patch("sentry.tasks.post_process.run_post_process_job")
-    @patch("sentry.utils.retries.time.sleep")
+    @patch("sentry.utils.retries.time")
     def test_occurrence_fetch_retries_missing_event(
-        self, mock_sleep: MagicMock, mock_run_job: MagicMock
+        self, mock_time: MagicMock, mock_run_job: MagicMock
     ) -> None:
         event = self.create_event(data={"message": "testing"}, project_id=self.project.id)
         retrieved = Event(
@@ -4072,7 +4074,7 @@ class PostProcessGroupGenericTest(
             skip_transaction_groupevent=True,
             occurrence_id=require_occurrence(event).id,
         )
-        mock_sleep.assert_called_once_with(1.0)
+        mock_time.sleep.assert_called_once_with(1.0)
         assert mock_run_job.call_args.args[0]["event"].occurrence.id == require_occurrence(event).id
 
     @patch("sentry.tasks.post_process.handle_owner_assignment")
