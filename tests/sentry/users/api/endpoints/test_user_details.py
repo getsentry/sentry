@@ -6,6 +6,7 @@ from django.test import override_settings
 from django.urls import reverse
 from pytest import fixture
 
+import sentry.hybridcloud.rpc.caching as caching_module
 from sentry import audit_log
 from sentry.conf.types.sentry_config import SentryMode
 from sentry.deletions.tasks.hybrid_cloud import schedule_hybrid_cloud_foreign_key_jobs
@@ -20,7 +21,7 @@ from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.options import override_options
 from sentry.testutils.hybrid_cloud import HybridCloudTestMixin
 from sentry.testutils.outbox import outbox_runner
-from sentry.testutils.silo import assume_test_silo_mode, control_silo_test
+from sentry.testutils.silo import assume_test_silo_mode, control_silo_test, create_test_cells
 from sentry.users.api.endpoints.user_details import UserOptionsSerializer
 from sentry.users.api.parsers.display_preference import (
     DISPLAY_PREFERENCE_OPTION_KEYS,
@@ -1308,3 +1309,31 @@ class UserDetailsDeleteTest(UserDetailsTest, HybridCloudTestMixin):
         user = User.objects.get(id=self.user.id)
         assert not user.is_active
         assert not AuthIdentity.objects.filter(id=auth_identity.id).exists()
+
+
+@control_silo_test(cells=create_test_cells("na", "eu"))
+class UserDetailsDeactivationCellsTest(UserDetailsTest):
+    method = "delete"
+
+    @override_options({"staff.ga-rollout": True})
+    def test_deactivation_reaches_every_cell(self) -> None:
+        org = self.create_organization(cell="na")
+        member = self.create_member(user=self.user, organization=org)
+        self.login_as(user=self.staff_user, staff=True)
+        # drain outboxes queued by setup, or their cells count as cleared by the deactivation
+        with outbox_runner():
+            pass
+
+        with patch.object(caching_module, "cell_caching_service") as mock_caching_service:
+            with outbox_runner():
+                self.get_success_response(self.user.id, organizations=[], status_code=204)
+
+        cache_key = f"user_service.get_user:{self.user.id}"
+        calls = mock_caching_service.clear_key.call_args_list
+        cleared_cells = {
+            call.kwargs["cell_name"] for call in calls if call.kwargs["key"] == cache_key
+        }
+        assert cleared_cells == {"na", "eu"}
+        with assume_test_silo_mode(SiloMode.CELL):
+            member.refresh_from_db()
+        assert not member.user_is_active
