@@ -364,6 +364,7 @@ RELEASE_FIELDS = [
     "trace_metric.attributes.sentry.release.value",
     "replay.release",
     "span.attributes.sentry.release.value",
+    "transaction.release",
 ]
 
 
@@ -373,6 +374,7 @@ ENVIRONMENT_FIELDS = [
     "trace_metric.attributes.sentry.environment.value",
     "replay.environment",
     "span.attributes.sentry.environment.value",
+    "transaction.environment",
 ]
 
 
@@ -382,6 +384,7 @@ BROWSER_NAME_FIELDS = [
     "trace_metric.attributes.browser.name.value",
     "replay.contexts.browser.name",
     "span.attributes.browser.name.value",
+    "transaction.contexts.browser.name",
 ]
 
 
@@ -391,7 +394,21 @@ BROWSER_VERSION_FIELDS = [
     "trace_metric.attributes.browser.version.value",
     "replay.contexts.browser.version",
     "span.attributes.browser.version.value",
+    "transaction.contexts.browser.version",
 ]
+
+
+def span_condition(
+    attribute: str, transaction_field: str, **condition: object
+) -> dict[str, object]:
+    """A span filter's field: the attribute of a span or the field of a transaction."""
+    return {
+        "op": "or",
+        "inner": [
+            {**condition, "name": f"span.attributes.{attribute}.value"},
+            {**condition, "name": f"transaction.{transaction_field}"},
+        ],
+    }
 
 
 def release_rule_condition(values: list[str]) -> dict[str, object]:
@@ -515,8 +532,18 @@ def release_version_rule_condition(comparator: str, release: str) -> dict[str, o
         pytest.param(
             "span",
             [{"type": "release", "value": ["1.2.3"]}],
-            {"op": "glob", "name": "span.attributes.sentry.release.value", "value": ["1.2.3"]},
-            id="release_on_spans",
+            {
+                "op": "or",
+                "inner": [
+                    {
+                        "op": "glob",
+                        "name": "span.attributes.sentry.release.value",
+                        "value": ["1.2.3"],
+                    },
+                    {"op": "glob", "name": "transaction.release", "value": ["1.2.3"]},
+                ],
+            },
+            id="release_on_spans_reads_the_span_and_the_transaction",
         ),
         pytest.param(
             "error",
@@ -584,11 +611,7 @@ def release_version_rule_condition(comparator: str, release: str) -> dict[str, o
         pytest.param(
             "span",
             [{"type": "environment", "operator": "glob", "value": ["staging-*"]}],
-            {
-                "op": "glob",
-                "name": "span.attributes.sentry.environment.value",
-                "value": ["staging-*"],
-            },
+            span_condition("sentry.environment", "environment", op="glob", value=["staging-*"]),
             id="environment_on_spans",
         ),
         pytest.param(
@@ -673,12 +696,9 @@ def release_version_rule_condition(comparator: str, release: str) -> dict[str, o
         pytest.param(
             "span",
             [{"type": "release", "operator": "lt", "value": ["3.0.0"]}],
-            {
-                "op": "release",
-                "name": "span.attributes.sentry.release.value",
-                "comparator": "lt",
-                "value": "3.0.0",
-            },
+            span_condition(
+                "sentry.release", "release", op="release", comparator="lt", value="3.0.0"
+            ),
             id="release_version_comparison_on_spans",
         ),
         pytest.param(
@@ -722,7 +742,9 @@ def release_version_rule_condition(comparator: str, release: str) -> dict[str, o
         pytest.param(
             "span",
             [{"type": "browser_name", "operator": "glob", "value": ["Edge?Mobile"]}],
-            {"op": "glob", "name": "span.attributes.browser.name.value", "value": ["Edge?Mobile"]},
+            span_condition(
+                "browser.name", "contexts.browser.name", op="glob", value=["Edge?Mobile"]
+            ),
             id="browser_name_single_character_wildcard",
         ),
         pytest.param(
@@ -741,23 +763,23 @@ def release_version_rule_condition(comparator: str, release: str) -> dict[str, o
             {
                 "op": "and",
                 "inner": [
-                    {
-                        "op": "glob",
-                        "name": "span.attributes.browser.name.value",
-                        "value": ["Chrome*"],
-                    },
-                    {
-                        "op": "release",
-                        "name": "span.attributes.browser.version.value",
-                        "comparator": "gte",
-                        "value": "120",
-                    },
-                    {
-                        "op": "release",
-                        "name": "span.attributes.browser.version.value",
-                        "comparator": "lte",
-                        "value": "122.0.6261",
-                    },
+                    span_condition(
+                        "browser.name", "contexts.browser.name", op="glob", value=["Chrome*"]
+                    ),
+                    span_condition(
+                        "browser.version",
+                        "contexts.browser.version",
+                        op="release",
+                        comparator="gte",
+                        value="120",
+                    ),
+                    span_condition(
+                        "browser.version",
+                        "contexts.browser.version",
+                        op="release",
+                        comparator="lte",
+                        value="122.0.6261",
+                    ),
                 ],
             },
             id="browser_version_range_on_spans",
@@ -1013,16 +1035,14 @@ RELAY_DATA_TYPES = {
         "default",
         "csp",
         "feedback",
-        "transaction",
         "event",
         "session",
         "profile",
-        "span",
     ],
     "log": ["log"],
     "metric": ["trace_metric"],
     "replay": ["replay"],
-    "span": ["span"],
+    "span": ["span", "transaction"],
 }
 
 
@@ -1124,6 +1144,37 @@ def test_negated_condition_drops_only_items_of_its_data_type(
 
 
 @django_db_all
+@pytest.mark.parametrize(
+    ("data_type", "dropped"),
+    [("error", {"error"}), ("span", {"span", "transaction"}), ("replay", {"replay"})],
+)
+def test_filter_drops_only_the_items_of_its_data_type(
+    default_project: Project, factories: Factories, data_type: str, dropped: set[str]
+) -> None:
+    factories.create_project_custom_inbound_filter(
+        default_project,
+        data_type=data_type,
+        conditions=[{"type": "release", "operator": "starts_with", "value": ["1."]}],
+    )
+    [generic_filter] = get_custom_inbound_filter_generic_filters(default_project)
+    condition = generic_filter["condition"]
+    assert condition is not None
+
+    # Relay answers `event.*` for errors, transactions and replays alike.
+    items = {
+        "error": {"$datatype": "error", "event.release": "1.0", "error.release": "1.0"},
+        "transaction": {
+            "$datatype": "transaction",
+            "event.release": "1.0",
+            "transaction.release": "1.0",
+        },
+        "replay": {"$datatype": "replay", "event.release": "1.0", "replay.release": "1.0"},
+        "span": {"$datatype": "span", "span.attributes.sentry.release.value": "1.0"},
+    }
+    assert {name for name, item in items.items() if relay_matches(condition, item)} == dropped
+
+
+@django_db_all
 def test_custom_inbound_filter_row_becomes_relay_config(
     default_project: Project, factories: Factories
 ) -> None:
@@ -1168,11 +1219,9 @@ def test_custom_inbound_filter_row_becomes_relay_config(
                                 "default",
                                 "csp",
                                 "feedback",
-                                "transaction",
                                 "event",
                                 "session",
                                 "profile",
-                                "span",
                             ],
                         },
                         {
