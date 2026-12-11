@@ -23,6 +23,7 @@ import type {Organization} from 'sentry/types/organization';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {SavedQueryDatasets} from 'sentry/utils/discover/types';
+import {pick} from 'sentry/utils/object/pick';
 import {getPaginationProps} from 'sentry/utils/pagination';
 import {pageFilterParsers} from 'sentry/utils/url/pageFilterParsers';
 import {loadQueryParamsFromLocation} from 'sentry/utils/url/queryParamsFromLocation';
@@ -118,13 +119,7 @@ export function ProjectIssues({organization, location, projectId, query = ''}: P
         sort: '-count',
         query: discoverQuery,
         display: 'top5',
-        ...normalizeDateTimeParams(
-          Object.fromEntries(
-            Object.values(URL_PARAM)
-              .filter(key => key in location.query)
-              .map(key => [key, location.query[key]])
-          )
-        ),
+        ...normalizeDateTimeParams(pick(location.query, Object.values(URL_PARAM))),
         ...appendQueryDatasetParam(organization, SavedQueryDatasets.ERRORS),
       },
     };
@@ -137,11 +132,7 @@ export function ProjectIssues({organization, location, projectId, query = ''}: P
   const queryParams = {
     limit: 5,
     ...normalizeDateTimeParams(
-      Object.fromEntries(
-        [...Object.values(URL_PARAM), 'cursor']
-          .filter(key => key in location.query)
-          .map(key => [key, location.query[key]])
-      )
+      pick(location.query, [...Object.values(URL_PARAM), 'cursor'])
     ),
     query: issueQuery,
     sort: 'freq',

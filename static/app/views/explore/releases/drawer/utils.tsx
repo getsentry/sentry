@@ -1,5 +1,6 @@
 import {parseAsString} from 'nuqs';
 
+import {omit} from 'sentry/utils/object/omit';
 import {parseAsStringArray} from 'sentry/utils/url/parseAsStringArray';
 
 export enum ReleasesDrawerFields {
@@ -53,12 +54,10 @@ export function cleanReleaseCursors(
 ) {
   // Keep this list explicit: ACTIVE_REPO is parsed separately from
   // RELEASES_DRAWER_PARSERS but must be cleared with the cursor state.
-  const {
-    [ReleasesDrawerFields.COMMIT_CURSOR]: _commitCursor,
-    [ReleasesDrawerFields.FILES_CURSOR]: _filesCursor,
-    [ReleasesDrawerFields.LIST_CURSOR]: _listCursor,
-    [ReleasesDrawerFields.ACTIVE_REPO]: _activeRepo,
-    ...rest
-  } = query;
-  return rest;
+  return omit(query, [
+    ReleasesDrawerFields.COMMIT_CURSOR,
+    ReleasesDrawerFields.FILES_CURSOR,
+    ReleasesDrawerFields.LIST_CURSOR,
+    ReleasesDrawerFields.ACTIVE_REPO,
+  ]);
 }

@@ -23,6 +23,7 @@ import {t} from 'sentry/locale';
 import type {Organization, OrganizationSummary} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import {trackAnalytics} from 'sentry/utils/analytics';
+import {omit} from 'sentry/utils/object/omit';
 import {getOrganizationItemProps} from 'sentry/utils/organization/getOrganizationItemProps';
 import {
   type CreateOrganizationLink,
@@ -97,9 +98,7 @@ export function OrganizationDropdown(props: OrganizationDropdownProps) {
       setPendingBookmarks(prev => ({...prev, [project.id]: isBookmarked}));
     },
     onSettled: ({project}) => {
-      setPendingBookmarks(prev =>
-        Object.fromEntries(Object.entries(prev).filter(([key]) => key !== project.id))
-      );
+      setPendingBookmarks(prev => omit(prev, [project.id]));
     },
   });
 

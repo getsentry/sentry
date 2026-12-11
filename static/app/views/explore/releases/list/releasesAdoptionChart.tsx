@@ -40,6 +40,7 @@ import {t, tct, tn} from 'sentry/locale';
 import type {PageFilters} from 'sentry/types/core';
 import type {EChartClickHandler} from 'sentry/types/echarts';
 import type {Organization, SessionApiResponse} from 'sentry/types/organization';
+import {pick} from 'sentry/utils/object/pick';
 import {getAdoptionSeries, getCount} from 'sentry/utils/sessions';
 import {pageFilterParsers} from 'sentry/utils/url/pageFilterParsers';
 import {loadQueryParamsFromLocation} from 'sentry/utils/url/queryParamsFromLocation';
@@ -190,13 +191,7 @@ export function ReleasesAdoptionChart({
     interval,
     groupBy: ['release'],
     field: [field],
-    ...normalizeDateTimeParams(
-      Object.fromEntries(
-        Object.values(URL_PARAM)
-          .filter(key => key in location.query)
-          .map(key => [key, location.query[key]])
-      )
-    ),
+    ...normalizeDateTimeParams(pick(location.query, Object.values(URL_PARAM))),
   });
 
   useEffect(() => {

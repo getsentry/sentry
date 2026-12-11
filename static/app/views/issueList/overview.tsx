@@ -37,6 +37,7 @@ import {defined} from 'sentry/utils/defined';
 import {getCurrentSentryReactRootSpan} from 'sentry/utils/getCurrentSentryReactRootSpan';
 import {useProjectMembersQueryOptions} from 'sentry/utils/members/projectMembers';
 import {indexMembersByProject} from 'sentry/utils/members/shared';
+import {omit} from 'sentry/utils/object/omit';
 import {parseApiError} from 'sentry/utils/parseApiError';
 import {parseLinkHeader} from 'sentry/utils/parseLinkHeader';
 import {makeIssuesINPObserver} from 'sentry/utils/performanceForSentry';
@@ -460,11 +461,7 @@ function IssueListOverviewInner(props: Props) {
               referrer: 'issue-list',
               // The issue list's date range may come from pinned filters, let
               // issue details fall back to its own default instead
-              ...Object.fromEntries(
-                Object.entries(extractSelectionParameters(location.query)).filter(
-                  ([key]) => !DATE_TIME_KEYS.includes(key)
-                )
-              ),
+              ...omit(extractSelectionParameters(location.query), DATE_TIME_KEYS),
             })}`,
           },
           {replace: true}
@@ -681,9 +678,8 @@ function IssueListOverviewInner(props: Props) {
   );
 
   const transitionTo = (newParams: Partial<EndpointParams> = {}) => {
-    const {page: _page, cursor: _cursor, ...locationQuery} = location.query;
     const queryData = {
-      ...locationQuery,
+      ...omit(location.query, ['page', 'cursor']),
       referrer: 'issue-list',
       ...getEndpointParams(),
       ...newParams,

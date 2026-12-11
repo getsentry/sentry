@@ -13,6 +13,7 @@ import {t, tn} from 'sentry/locale';
 import type {EntryRequestDataGraphQl, Event} from 'sentry/types/event';
 import {uniq} from 'sentry/utils/array/uniq';
 import {defined} from 'sentry/utils/defined';
+import {omit} from 'sentry/utils/object/omit';
 
 type GraphQlBodyProps = {data: EntryRequestDataGraphQl['data']; event: Event};
 
@@ -130,15 +131,14 @@ export function GraphQlRequestBody({data, event}: GraphQlBodyProps) {
       </pre>
       <ErrorsAlert errors={errors} />
       <Grid columns="fit-content(50%) 1fr" gap="0 lg">
-        {sortBy(
-          Object.entries(data).filter(([key]) => key !== 'query'),
-          ([key]) => key.toLowerCase()
-        ).map(([key, value]) => (
-          <KeyValueTableDataRow
-            key={key}
-            item={{key, subject: key, value: value as React.ReactNode}}
-          />
-        ))}
+        {sortBy(Object.entries(omit(data, ['query'])), ([key]) => key.toLowerCase()).map(
+          ([key, value]) => (
+            <KeyValueTableDataRow
+              key={key}
+              item={{key, subject: key, value: value as React.ReactNode}}
+            />
+          )
+        )}
       </Grid>
     </Stack>
   );

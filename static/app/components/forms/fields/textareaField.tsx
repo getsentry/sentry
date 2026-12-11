@@ -4,6 +4,7 @@ import type {TextAreaProps} from '@sentry/scraps/textarea';
 import {FormField} from 'sentry/components/forms/formField';
 import {FormFieldControlState} from 'sentry/components/forms/formField/controlState';
 import type {FormModel} from 'sentry/components/forms/model';
+import {omit} from 'sentry/utils/object/omit';
 
 // XXX(epurkhiser): This is wrong, it should not be inheriting these props
 import type {InputFieldProps} from './inputField';
@@ -26,18 +27,16 @@ export function TextareaField({
         children: _children,
         model,
         name,
-        onKeyDown: _onKeyDown,
         ...fieldProps
       }: {
         children: React.ReactNode;
         model: FormModel;
         name: string;
-        onKeyDown?: React.KeyboardEventHandler;
       }) => (
         <InputGroup>
           <InputGroup.TextArea
             {...{monospace, rows, autosize, name}}
-            {...fieldProps}
+            {...omit(fieldProps, ['onKeyDown', 'children'])}
             // Do not forward required to avoid default browser behavior
             required={undefined}
           />

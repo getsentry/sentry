@@ -22,6 +22,7 @@ import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import type {LocationQuery} from 'sentry/utils/discover/eventView';
 import type {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {getPeriod} from 'sentry/utils/duration/getPeriod';
+import {pick} from 'sentry/utils/object/pick';
 import {PERFORMANCE_URL_PARAM} from 'sentry/utils/performance/constants';
 import type {RequestError} from 'sentry/utils/requestError/requestError';
 import {useApi} from 'sentry/utils/useApi';
@@ -185,9 +186,7 @@ export function fetchTotalCount(
   orgSlug: string,
   query: EventQuery & LocationQuery
 ): Promise<number> {
-  const urlParams = Object.fromEntries(
-    Object.entries(query).filter(([key]) => PERFORMANCE_URL_PARAM.includes(key))
-  );
+  const urlParams = pick(query, Object.values(PERFORMANCE_URL_PARAM));
 
   const queryOption = {...urlParams, query: query.query};
 
@@ -216,12 +215,7 @@ export function eventsMetaApiOptions({
     '/organizations/$organizationIdOrSlug/events-meta/',
     {
       path: {organizationIdOrSlug: orgSlug},
-      query: {
-        ...Object.fromEntries(
-          Object.entries(query).filter(([key]) => PERFORMANCE_URL_PARAM.includes(key))
-        ),
-        query: query.query,
-      },
+      query: {...pick(query, PERFORMANCE_URL_PARAM), query: query.query},
       staleTime,
     }
   );

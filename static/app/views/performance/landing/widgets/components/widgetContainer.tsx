@@ -10,6 +10,8 @@ import type {Organization} from 'sentry/types/organization';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import type {EventView} from 'sentry/utils/discover/eventView';
 import {DisplayModes, SavedQueryDatasets} from 'sentry/utils/discover/types';
+import {omit} from 'sentry/utils/object/omit';
+import {pick} from 'sentry/utils/object/pick';
 import {usePerformanceDisplayType} from 'sentry/utils/performance/contexts/performanceDisplayContext';
 import {encodeSort} from 'sentry/utils/queryString';
 import * as qs from 'sentry/utils/url/qs';
@@ -127,10 +129,7 @@ export function WidgetContainer(props: Props) {
   };
 
   const passedProps = {
-    eventView: props.eventView,
-    location: props.location,
-    chartHeight,
-    withStaticFilters: props.withStaticFilters,
+    ...pick(props, ['eventView', 'location', 'chartHeight', 'withStaticFilters']),
     organization,
   };
 
@@ -252,9 +251,9 @@ const getEventViewDiscoverPath = (
   // `EventView#getResultsViewUrlTarget` omits those! Get them manually
   discoverUrlTarget.query.query = eventView.getQueryWithAdditionalConditions();
 
-  // Column widths are not useful in this case
-  const {widths: _widths, ...query} = discoverUrlTarget.query;
-  return `${discoverUrlTarget.pathname}?${qs.stringify(query)}`;
+  return `${discoverUrlTarget.pathname}?${qs.stringify(
+    omit(discoverUrlTarget.query, ['widths']) // Column widths are not useful in this case
+  )}`;
 };
 
 /**

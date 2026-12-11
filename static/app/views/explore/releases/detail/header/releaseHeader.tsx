@@ -18,6 +18,7 @@ import type {Organization} from 'sentry/types/organization';
 import type {Release, ReleaseMeta, ReleaseProject} from 'sentry/types/release';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {formatAbbreviatedNumber} from 'sentry/utils/formatters';
+import {pick} from 'sentry/utils/object/pick';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {formatVersion} from 'sentry/utils/versions/formatVersion';
 import {isMobileRelease} from 'sentry/views/explore/releases/utils';
@@ -148,11 +149,7 @@ export function ReleaseHeader({
   const getTabUrl = (path: string) =>
     normalizeUrl({
       pathname: releasePath + path,
-      query: Object.fromEntries(
-        Object.values(URL_PARAM)
-          .filter(key => key in location.query)
-          .map(key => [key, location.query[key]])
-      ),
+      query: pick(location.query, Object.values(URL_PARAM)),
     });
 
   const getActiveTabTo = () => {

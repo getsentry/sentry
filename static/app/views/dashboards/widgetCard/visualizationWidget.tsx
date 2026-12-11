@@ -27,6 +27,7 @@ import type {Confidence} from 'sentry/types/organization';
 import {defined} from 'sentry/utils/defined';
 import type {TableDataWithTitle} from 'sentry/utils/discover/discoverQuery';
 import {isAggregateField} from 'sentry/utils/discover/fields';
+import {omit} from 'sentry/utils/object/omit';
 import type {IngestionMeta} from 'sentry/utils/timeSeries/useFetchEventsTimeSeries';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
 import {useLocation} from 'sentry/utils/useLocation';
@@ -220,13 +221,10 @@ function shouldMemoizeVisualizationWidget(
   // Title and description are rendered by the surrounding frame, so editing them
   // (e.g. typing a name in the widget builder) shouldn't re-run the series
   // transforms and redraw the chart
-  const {
-    title: _prevTitle,
-    description: _prevDescription,
-    ...prevWidget
-  } = prevProps.widget;
-  const {title: _nextTitle, description: _nextDescription, ...nextWidget} = props.widget;
-  return isEqual({...prevProps, widget: prevWidget}, {...props, widget: nextWidget});
+  return isEqual(
+    {...prevProps, widget: omit(prevProps.widget, ['title', 'description'])},
+    {...props, widget: omit(props.widget, ['title', 'description'])}
+  );
 }
 
 export const VisualizationWidget = memo(

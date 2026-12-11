@@ -16,6 +16,7 @@ import {selectEvent} from 'sentry-test/selectEvent';
 import {ConfigStore} from 'sentry/stores/configStore';
 import type {Organization} from 'sentry/types/organization';
 import {generateOrgSlugUrl} from 'sentry/utils';
+import {pick} from 'sentry/utils/object/pick';
 import {testableWindowLocation} from 'sentry/utils/testableWindowLocation';
 import IntegrationOrganizationLink from 'sentry/views/integrationOrganizationLink';
 
@@ -85,8 +86,8 @@ describe('IntegrationOrganizationLink', () => {
 
   beforeEach(() => {
     MockApiClient.clearMockResponses();
-    const org1Lite = {slug: org1.slug, name: org1.name, id: org1.id};
-    const org2Lite = {slug: org2.slug, name: org2.name, id: org2.id};
+    const org1Lite = pick(org1, ['slug', 'name', 'id']);
+    const org2Lite = pick(org2, ['slug', 'name', 'id']);
     getOrgsMock = MockApiClient.addMockResponse({
       url: '/organizations/',
       body: [org1Lite, org2Lite],

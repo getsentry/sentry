@@ -37,6 +37,7 @@ import {
   type IntegrationChannel,
   type NotificationSelection,
 } from 'sentry/utils/integrations/messagingIntegrationTypes';
+import {omit} from 'sentry/utils/object/omit';
 import {isDisabledGamingPlatform} from 'sentry/utils/platform';
 import {useDetailedProject} from 'sentry/utils/project/useDetailedProject';
 import {useRouteAnalyticsEventNames} from 'sentry/utils/routeAnalytics/useRouteAnalyticsEventNames';
@@ -547,10 +548,9 @@ export function CreateProject() {
         return;
       }
 
-      const {id: _id, ...platformDetails} = value;
       setFormData(prev => ({
         ...prev,
-        platform: {...platformDetails, key: value.id},
+        platform: {...omit(value, ['id']), key: value.id},
         projectName: hasUserModifiedProjectName.current ? prev.projectName : value.id,
       }));
     },

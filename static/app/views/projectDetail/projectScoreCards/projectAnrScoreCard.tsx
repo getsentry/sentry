@@ -16,6 +16,7 @@ import type {PlatformKey} from 'sentry/types/platform';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {defined} from 'sentry/utils/defined';
 import {getPeriod} from 'sentry/utils/duration/getPeriod';
+import {pick} from 'sentry/utils/object/pick';
 import {BigNumberWidgetVisualization} from 'sentry/views/dashboards/widgets/bigNumberWidget/bigNumberWidgetVisualization';
 import {Widget} from 'sentry/views/dashboards/widgets/widget/widget';
 import {
@@ -142,13 +143,7 @@ export function ProjectAnrScoreCard({
   const issueQuery = [getANRIssueQueryText(platform), query].join(' ').trim();
 
   const queryParams = {
-    ...normalizeDateTimeParams(
-      Object.fromEntries(
-        Object.values(URL_PARAM)
-          .filter(key => key in location.query)
-          .map(key => [key, location.query[key]])
-      )
-    ),
+    ...normalizeDateTimeParams(pick(location.query, [...Object.values(URL_PARAM)])),
     query: issueQuery,
     sort: 'freq',
   };

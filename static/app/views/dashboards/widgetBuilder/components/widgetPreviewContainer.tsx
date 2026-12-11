@@ -8,6 +8,7 @@ import {Container} from '@sentry/scraps/layout';
 import {useMedia} from '@sentry/scraps/useMedia';
 
 import {t} from 'sentry/locale';
+import {omit} from 'sentry/utils/object/omit';
 import {useLocation} from 'sentry/utils/useLocation';
 import {
   DisplayType,
@@ -144,10 +145,17 @@ export function WidgetPreviewContainer({
   };
 
   // check if the state is in the url because the state variable has default values
-  const hasUrlParams = Object.keys(location.query).some(
-    key =>
-      !['environment', 'project', 'release', 'start', 'end', 'statsPeriod'].includes(key)
-  );
+  const hasUrlParams =
+    Object.keys(
+      omit(location.query, [
+        'environment',
+        'project',
+        'release',
+        'start',
+        'end',
+        'statsPeriod',
+      ])
+    ).length > 0;
 
   const getPreviewHeight = () => {
     if (isDragEnabled) {

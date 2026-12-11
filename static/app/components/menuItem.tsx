@@ -5,6 +5,8 @@ import {Flex} from '@sentry/scraps/layout';
 import type {LinkProps} from '@sentry/scraps/link';
 import {Link} from '@sentry/scraps/link';
 
+import {omit} from 'sentry/utils/object/omit';
+
 type MenuItemProps = {
   /**
    * Enable to allow default event on click
@@ -81,8 +83,17 @@ export function MenuItem({
   children,
   ...props
 }: Props) {
-  const {to, href, title, onSelect, eventKey, ...listItemProps} = props;
-  const {withBorder, disabled, allowDefaultEvent, stopPropagation} = listItemProps;
+  const {
+    to,
+    href,
+    title,
+    withBorder,
+    disabled,
+    onSelect,
+    eventKey,
+    allowDefaultEvent,
+    stopPropagation,
+  } = props;
 
   const handleClick = (e: React.MouseEvent): void => {
     if (disabled) {
@@ -147,7 +158,7 @@ export function MenuItem({
       divider={divider}
       noAnchor={noAnchor}
       header={header}
-      {...listItemProps}
+      {...omit(props, ['href', 'title', 'onSelect', 'eventKey', 'to', 'as'])}
     >
       {renderChildren}
     </MenuListItem>

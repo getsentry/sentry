@@ -14,6 +14,7 @@ import type {PlatformKey} from 'sentry/types/platform';
 import type {Release, SemverVersion, VersionInfo} from 'sentry/types/release';
 import {ReleaseStatus} from 'sentry/types/release';
 import {defined} from 'sentry/utils/defined';
+import {pick} from 'sentry/utils/object/pick';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
 import {IssueSortOptions} from 'sentry/views/issueList/utils';
 
@@ -173,11 +174,11 @@ type GetReleaseParams = {location: Location; releaseBounds: ReleaseBounds};
 
 export function getReleaseParams({location, releaseBounds}: GetReleaseParams) {
   const params = normalizeDateTimeParams(
-    Object.fromEntries(
-      [...Object.values(URL_PARAM), ...Object.values(PAGE_URL_PARAM), 'cursor']
-        .filter(key => key in location.query)
-        .map(key => [key, location.query[key]])
-    ),
+    pick(location.query, [
+      ...Object.values(URL_PARAM),
+      ...Object.values(PAGE_URL_PARAM),
+      'cursor',
+    ]),
     {allowAbsolutePageDatetime: true, allowEmptyPeriod: true}
   );
   if (

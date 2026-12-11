@@ -1,5 +1,6 @@
 import type {SessionApiResponse} from 'sentry/types/organization';
 import type {TableData} from 'sentry/utils/discover/discoverQuery';
+import {omit} from 'sentry/utils/object/omit';
 import type {DatasetConfig} from 'sentry/views/dashboards/datasetConfig/base';
 import type {WidgetQuery} from 'sentry/views/dashboards/types';
 import {transformSessionsResponseToSeries} from 'sentry/views/dashboards/utils/transformSessionsResponseToSeries';
@@ -29,11 +30,7 @@ export function transformSessionsResponseToTable(
     // derived status metrics through the Sessions API,
     // they are injected into the payload and need to be
     // stripped.
-    ...Object.fromEntries(
-      Object.entries(mapDerivedMetricsToFields(group.totals)).filter(
-        ([key]) => !injectedFields.includes(key)
-      )
-    ),
+    ...omit(mapDerivedMetricsToFields(group.totals), injectedFields),
     // if session.status is a groupby, some post processing
     // is needed to calculate the status derived metrics
     // from grouped results of `sum(session)` or `count_unique(user)`
@@ -41,12 +38,9 @@ export function transformSessionsResponseToTable(
   }));
 
   const singleRow = rows[0];
-  const singleRowFields = singleRow
-    ? Object.fromEntries(Object.entries(singleRow).filter(([key]) => key !== 'id'))
-    : undefined;
   const meta = {
-    ...changeObjectValuesToTypes(singleRowFields),
-    fields: changeObjectValuesToTypes(singleRowFields),
+    ...changeObjectValuesToTypes(omit(singleRow, ['id'])),
+    fields: changeObjectValuesToTypes(omit(singleRow, ['id'])),
   };
   return {meta, data: rows};
 }

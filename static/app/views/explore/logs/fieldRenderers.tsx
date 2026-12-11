@@ -27,6 +27,7 @@ import {type ColumnValueType} from 'sentry/utils/discover/fields';
 import {VersionContainer} from 'sentry/utils/discover/styles';
 import {ViewReplayLink} from 'sentry/utils/discover/viewReplayLink';
 import {getShortEventId} from 'sentry/utils/events';
+import {omit} from 'sentry/utils/object/omit';
 import {releaseApiOptions} from 'sentry/utils/releaseApiOptions';
 import {makeReplaysPathname} from 'sentry/utils/replays/pathnames';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
@@ -457,14 +458,7 @@ export function SpanIDRenderer(props: LogFieldRendererProps) {
 }
 
 function stripDateParamsFromLocation(location: Location): Location {
-  return {
-    ...location,
-    query: Object.fromEntries(
-      Object.entries(location.query).filter(
-        ([key]) => !ALL_DATE_TIME_QUERY_KEYS.includes(key)
-      )
-    ),
-  };
+  return {...location, query: omit(location.query, ALL_DATE_TIME_QUERY_KEYS)};
 }
 
 function ReleaseRenderer(props: LogFieldRendererProps) {

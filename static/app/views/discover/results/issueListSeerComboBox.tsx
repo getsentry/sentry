@@ -26,6 +26,7 @@ import {ConfigStore} from 'sentry/stores/configStore';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {getAggregateAlias} from 'sentry/utils/discover/fields';
+import {omit} from 'sentry/utils/object/omit';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {decodeList} from 'sentry/utils/queryString';
 import {useLocation} from 'sentry/utils/useLocation';
@@ -147,11 +148,7 @@ export function IssueListSeerComboBox({onSearch}: IssueListSeerComboBoxProps) {
       onSearch(queryToUse);
 
       const newQueryParams: Record<string, string | string[] | null | undefined> = {
-        ...Object.fromEntries(
-          Object.entries(location.query).filter(
-            ([key]) => !ALL_DATE_TIME_QUERY_KEYS.includes(key)
-          )
-        ),
+        ...omit(location.query, ALL_DATE_TIME_QUERY_KEYS),
         ...timeParams,
         query: queryToUse,
       };

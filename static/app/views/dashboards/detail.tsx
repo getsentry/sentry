@@ -32,6 +32,8 @@ import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {defined} from 'sentry/utils/defined';
+import {omit} from 'sentry/utils/object/omit';
+import {pick} from 'sentry/utils/object/pick';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {scheduleMicroTask} from 'sentry/utils/scheduleMicroTask';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
@@ -161,20 +163,16 @@ function getDashboardLocation({
   dashboardId?: string;
 }) {
   // Preserve important filter params
-  const filterParams = Object.fromEntries(
-    [
-      'release',
-      'environment',
-      'project',
-      'statsPeriod',
-      'start',
-      'end',
-      'interval',
-      'queryPriority',
-    ]
-      .filter(key => key in location.query)
-      .map(key => [key, location.query[key]])
-  );
+  const filterParams = pick(location.query, [
+    'release',
+    'environment',
+    'project',
+    'statsPeriod',
+    'start',
+    'end',
+    'interval',
+    'queryPriority',
+  ]);
 
   const commonPath = defined(dashboardId)
     ? `/dashboard/${dashboardId}/`
@@ -287,11 +285,7 @@ class DashboardDetail extends Component<Props, State> {
   closeFullScreenView = () => {
     const {location, navigate} = this.props;
     // Filter out Widget Viewer Modal query params when exiting the Modal
-    const query = Object.fromEntries(
-      Object.entries(location.query).filter(
-        ([key]) => !Object.values<string>(WidgetViewerQueryField).includes(key)
-      )
-    );
+    const query = omit(location.query, Object.values(WidgetViewerQueryField));
     navigate(
       {pathname: location.pathname.replace(/widget\/\d+\/$/, ''), query},
       {preventScrollReset: true}
@@ -511,14 +505,9 @@ class DashboardDetail extends Component<Props, State> {
       hasDashboardChanged = !isEqual(
         {
           ...modifiedDashboard,
-          widgets: modifiedDashboard?.widgets.map(
-            ({layout: _layout, ...widget}) => widget
-          ),
+          widgets: modifiedDashboard?.widgets.map(widget => omit(widget, ['layout'])),
         },
-        {
-          ...dashboard,
-          widgets: dashboard.widgets.map(({layout: _layout, ...widget}) => widget),
-        }
+        {...dashboard, widgets: dashboard.widgets.map(widget => omit(widget, ['layout']))}
       );
     }
 
@@ -899,12 +888,7 @@ class DashboardDetail extends Component<Props, State> {
                 navigate(
                   normalizeUrl({
                     pathname: `/organizations/${organization.slug}/dashboard/${newDashboard.id}/`,
-                    query: Object.fromEntries(
-                      Object.entries(location.query).filter(
-                        ([key]) =>
-                          !Object.values<string>(DashboardFilterKeys).includes(key)
-                      )
-                    ),
+                    query: omit(location.query, Object.values(DashboardFilterKeys)),
                   }),
                   {replace: true}
                 );
@@ -1181,13 +1165,9 @@ class DashboardDetail extends Component<Props, State> {
                               this.props.navigate(
                                 normalizeUrl({
                                   pathname: `/organizations/${organization.slug}/dashboard/${newDashboard.id}/`,
-                                  query: Object.fromEntries(
-                                    Object.entries(location.query).filter(
-                                      ([key]) =>
-                                        !Object.values<string>(
-                                          DashboardFilterKeys
-                                        ).includes(key)
-                                    )
+                                  query: omit(
+                                    location.query,
+                                    Object.values(DashboardFilterKeys)
                                   ),
                                 }),
                                 {replace: true}

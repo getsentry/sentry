@@ -11,6 +11,7 @@ import type {Organization} from 'sentry/types/organization';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {defined} from 'sentry/utils/defined';
 import {TOP_N} from 'sentry/utils/discover/types';
+import {omit} from 'sentry/utils/object/omit';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {getStarredDashboardsQueryKey} from 'sentry/views/dashboards/hooks/useGetStarredDashboards';
@@ -78,9 +79,7 @@ export function createDashboard(
       method: 'POST',
       data: {
         title,
-        widgets: widgets
-          .map(({tempId: _tempId, ...widget}) => widget)
-          .map(_enforceWidgetLimit),
+        widgets: widgets.map(widget => omit(widget, ['tempId'])).map(_enforceWidgetLimit),
         projects,
         environment,
         period,
@@ -125,7 +124,7 @@ export function validateDashboard(
     method: 'POST',
     data: {
       title,
-      widgets: widgets.map(({tempId: _tempId, ...widget}) => widget),
+      widgets: widgets.map(widget => omit(widget, ['tempId'])),
       projects,
       environment,
       period,
@@ -249,7 +248,7 @@ export function updateDashboard(
   }
   if (widgets) {
     data.widgets = widgets
-      .map(({tempId: _tempId, ...widget}) => widget)
+      .map(widget => omit(widget, ['tempId']))
       .map(_enforceWidgetLimit);
   }
 

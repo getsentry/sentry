@@ -25,6 +25,7 @@ import {
   stripDerivedMetricsPrefix,
 } from 'sentry/utils/discover/fields';
 import {getDynamicText} from 'sentry/utils/getDynamicText';
+import {omit} from 'sentry/utils/object/omit';
 import {decodeSorts} from 'sentry/utils/queryString';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';
@@ -526,12 +527,13 @@ function shouldMemoizeWidgetCardChart(
   }
 
   // Widget title changes should not update the WidgetCardChart component tree
-  const {windowWidth: _prevWindowWidth, ...currentProps} = prevProps;
-  const {windowWidth: _nextWindowWidth, ...nextProps} = props;
-  return isEqual(
-    {...currentProps, widget: {...prevProps.widget, title: ''}},
-    {...nextProps, widget: {...props.widget, title: ''}}
-  );
+  const currentProps = {
+    ...omit(prevProps, ['windowWidth']),
+    widget: {...prevProps.widget, title: ''},
+  };
+
+  props = {...omit(props, ['windowWidth']), widget: {...props.widget, title: ''}};
+  return isEqual(currentProps, props);
 }
 
 // oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing wrapped default export.

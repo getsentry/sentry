@@ -35,6 +35,7 @@ import {normalizeTimestampToSeconds} from 'sentry/utils/dates';
 import {defined} from 'sentry/utils/defined';
 import type {EventsMetaType} from 'sentry/utils/discover/eventView';
 import {FieldValueType} from 'sentry/utils/fields';
+import {omit} from 'sentry/utils/object/omit';
 import {encodeSort} from 'sentry/utils/queryString';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
 import {getPageUrlWithParams} from 'sentry/utils/url/getPageUrlWithParams';
@@ -693,7 +694,7 @@ export const LogRowContent = memo(function LogRowContentImpl({
         highlighted={isPseudoRow}
         error={isErrorRow}
         pinned={isPinned}
-        {...rowInteractProps}
+        {...omit(rowInteractProps, ['className'])}
         className={classNames(rowInteractProps.className, replayTimeClasses)}
         onMouseEnter={e => {
           setShouldRenderHoverElements(true);

@@ -451,11 +451,6 @@ function createMergedDataFromBuffer(
       if (mergedData[aggregateKey] && originalGroupedTimeSeries[0]) {
         mergedData[aggregateKey].push({
           ...(originalSeries ?? {
-            ...Object.fromEntries(
-              Object.entries(originalGroupedTimeSeries[0]).filter(([key]) =>
-                ['dataScanned', 'confidence'].includes(key)
-              )
-            ),
             ...(groupedTimeSeries.some(
               series => series.requestedTransformations !== undefined
             )

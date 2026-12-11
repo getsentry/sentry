@@ -20,6 +20,7 @@ import type {TeamWithProjects} from 'sentry/types/project';
 import {uniq} from 'sentry/utils/array/uniq';
 import {isActiveSuperuser} from 'sentry/utils/isActiveSuperuser';
 import {localStorageWrapper} from 'sentry/utils/localStorage';
+import {pick} from 'sentry/utils/object/pick';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -117,9 +118,7 @@ export function TeamStatsControls({
     pageUtc?: boolean | null;
     team?: string;
   }): LocationDescriptorObject {
-    const nextQueryParams = Object.fromEntries(
-      Object.entries(nextState).filter(([key]) => PAGE_QUERY_PARAMS.includes(key))
-    );
+    const nextQueryParams = pick(nextState, PAGE_QUERY_PARAMS);
 
     const nextLocation = {...location, query: {...query, ...nextQueryParams}};
 

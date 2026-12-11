@@ -16,6 +16,7 @@ import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import {getAttributeValue} from 'sentry/utils/fields/getAttributeValue';
+import {omit} from 'sentry/utils/object/omit';
 import {SQLishFormatter} from 'sentry/utils/sqlish';
 import {useLocalStorageState} from 'sentry/utils/useLocalStorageState';
 import type {TraceItemResponseAttribute} from 'sentry/views/explore/hooks/useTraceItemDetails';
@@ -115,11 +116,7 @@ export function SpanDescription({
             // Omit the query from the target url, as we dont know where it may have came from
             // and if its syntax is supported on the target page. In this example, txn search does
             // not support is:filter type expressions (and possibly other expressions we dont know about)
-            query: Object.fromEntries(
-              Object.entries(location.query).filter(
-                ([key]) => !Object.values(PAGE_URL_PARAM).concat('query').includes(key)
-              )
-            ),
+            query: omit(location.query, Object.values(PAGE_URL_PARAM).concat('query')),
             projectID: String(node.value.project_id),
           })}
         >

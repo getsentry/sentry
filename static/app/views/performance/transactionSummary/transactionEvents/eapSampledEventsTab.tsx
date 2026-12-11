@@ -19,6 +19,7 @@ import {DataCategory, type PageFilters} from 'sentry/types/core';
 import type {Organization} from 'sentry/types/organization';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {type EventView} from 'sentry/utils/discover/eventView';
+import {omit} from 'sentry/utils/object/omit';
 import {removeHistogramQueryStrings} from 'sentry/utils/performance/histogram';
 import {decodeScalar, decodeSorts, encodeSort} from 'sentry/utils/queryString';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
@@ -144,9 +145,7 @@ function FilterBar(props: FilterBarProps) {
     const queryParams = normalizeDateTimeParams({...location.query, query});
 
     // do not propagate pagination when making a new search
-    const searchQueryParams = Object.fromEntries(
-      Object.entries(queryParams).filter(([key]) => key !== SEGMENT_SPANS_CURSOR)
-    );
+    const searchQueryParams = omit(queryParams, [SEGMENT_SPANS_CURSOR]);
 
     navigate({pathname: location.pathname, query: searchQueryParams});
   };

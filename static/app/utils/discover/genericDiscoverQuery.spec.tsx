@@ -2,6 +2,8 @@ import {LocationFixture} from 'sentry-fixture/locationFixture';
 
 import {act, render, screen, waitFor} from 'sentry-test/reactTestingLibrary';
 
+import {omit} from 'sentry/utils/object/omit';
+
 import {EventView} from './eventView';
 import {
   doDiscoverQuery,
@@ -46,8 +48,7 @@ describe('GenericDiscoverQuery', () => {
     eventView,
     location: payloadLocation,
   }: Pick<DiscoverQueryProps, 'eventView' | 'location'>) {
-    const {field: _field, ...payload} = eventView.getEventsAPIPayload(payloadLocation);
-    return payload;
+    return omit(eventView.getEventsAPIPayload(payloadLocation), ['field']);
   }
 
   function renderQuery(props: {

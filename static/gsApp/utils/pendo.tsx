@@ -2,6 +2,7 @@ import {DataCategory} from 'sentry/types/core';
 import type {Organization} from 'sentry/types/organization';
 import {getDaysSinceDate} from 'sentry/utils/getDaysSinceDate';
 import {getOrganizationAge} from 'sentry/utils/getOrganizationAge';
+import {pick} from 'sentry/utils/object/pick';
 
 import type {Subscription} from 'getsentry/types';
 
@@ -96,15 +97,17 @@ export function getPendoAccountFields(
 ) {
   // add basic fields as-is
   const baseAccountFields = {
-    isFree: subscription.isFree,
-    isManaged: subscription.isManaged,
-    isEnterpriseTrial: subscription.isEnterpriseTrial,
-    isSuspended: subscription.isSuspended,
-    canTrial: subscription.canTrial,
-    canSelfServe: subscription.canSelfServe,
-    plan: subscription.plan,
+    ...pick(subscription, [
+      'isFree',
+      'isManaged',
+      'isEnterpriseTrial',
+      'isSuspended',
+      'canTrial',
+      'canSelfServe',
+      'plan',
+    ]),
     isTrial: isTrial(subscription),
-    isEarlyAdopter: organization.isEarlyAdopter,
+    ...pick(organization, ['isEarlyAdopter']),
   };
   const bucketedFields: Partial<Record<BucketField, Size>> = {};
   // for fields with bucketing, we need to encode the value so

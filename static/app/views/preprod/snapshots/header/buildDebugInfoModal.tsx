@@ -7,6 +7,7 @@ import {Heading} from '@sentry/scraps/text';
 
 import {StructuredEventData} from 'sentry/components/structuredEventData';
 import {t} from 'sentry/locale';
+import {pick} from 'sentry/utils/object/pick';
 import type {SnapshotDetailsApiResponse} from 'sentry/views/preprod/types/snapshotTypes';
 
 const VISIBLE_FIELDS: Array<keyof SnapshotDetailsApiResponse> = [
@@ -22,13 +23,7 @@ const VISIBLE_FIELDS: Array<keyof SnapshotDetailsApiResponse> = [
 type Props = ModalRenderProps & {data: SnapshotDetailsApiResponse};
 
 function BuildDebugInfoModal({Header, Body, data}: Props) {
-  const filteredData = useMemo(
-    () =>
-      Object.fromEntries(
-        VISIBLE_FIELDS.filter(key => key in data).map(key => [key, data[key]])
-      ),
-    [data]
-  );
+  const filteredData = useMemo(() => pick(data, VISIBLE_FIELDS), [data]);
 
   return (
     <Fragment>

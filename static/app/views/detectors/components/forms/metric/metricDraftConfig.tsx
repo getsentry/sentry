@@ -4,6 +4,7 @@ import {
   DataConditionType,
   DetectorPriorityLevel,
 } from 'sentry/types/workflowEngine/dataConditions';
+import {omit} from 'sentry/utils/object/omit';
 import {
   AlertRuleSensitivity,
   AlertRuleThresholdType,
@@ -50,23 +51,17 @@ export const METRIC_DETECTOR_DRAFT_SCHEMA: DetectorDraftSchema<MetricDetectorFor
   })
   .transform(values => {
     if (values.dataset === undefined) {
-      const {
-        aggregateFunction: _aggregateFunction,
-        detectionType: _detectionType,
-        extrapolationMode: _extrapolationMode,
-        query: _query,
-        ...rest
-      } = values;
-      return rest;
+      return omit(values, [
+        'aggregateFunction',
+        'detectionType',
+        'extrapolationMode',
+        'query',
+      ]);
     }
-    if (
-      values.detectionType === undefined ||
+    return values.detectionType === undefined ||
       getDatasetConfig(values.dataset).supportedDetectionTypes.includes(
         values.detectionType
       )
-    ) {
-      return values;
-    }
-    const {detectionType: _detectionType, ...rest} = values;
-    return rest;
+      ? values
+      : omit(values, ['detectionType']);
   });

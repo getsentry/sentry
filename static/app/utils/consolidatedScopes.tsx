@@ -7,6 +7,8 @@ import {
 } from 'sentry/constants';
 import type {Permissions, PermissionValue} from 'sentry/types/integrations';
 
+import {pick} from './object/pick';
+
 const PERMISSION_LEVELS: Record<string, number> = {
   'no-access': 0,
   read: 1,
@@ -150,14 +152,12 @@ function toResourcePermissions(scopes: string[]): Permissions {
  *    }
  */
 function toPermissions(scopes: string[]): PermissionLevelResources {
-  const permissions = invertBy(toResourcePermissions(scopes));
+  const defaultPermissions = {read: [], write: [], admin: []};
+  const resourcePermissions = toResourcePermissions(scopes);
 
   // Filter out the 'no-access' permissions
-  return {
-    read: permissions.read ?? [],
-    write: permissions.write ?? [],
-    admin: permissions.admin ?? [],
-  };
+  const permissions = pick(invertBy(resourcePermissions), ['read', 'write', 'admin']);
+  return {...defaultPermissions, ...permissions};
 }
 
 function getSpecialPermissions(scopes: string[]): SpecialPermissionObj[] {

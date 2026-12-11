@@ -51,6 +51,7 @@ import {
 } from 'sentry/utils/fields';
 import type {Measurements} from 'sentry/utils/measurements/measurements';
 import {getMeasurements} from 'sentry/utils/measurements/measurements';
+import {omit} from 'sentry/utils/object/omit';
 import {useApi} from 'sentry/utils/useApi';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useTags} from 'sentry/utils/useTags';
@@ -209,7 +210,7 @@ export function ResultsSearchQueryBuilder(props: Props) {
   );
 }
 
-const EXCLUDED_FILTER_KEYS: string[] = [FieldKey.ENVIRONMENT, FieldKey.TOTAL_COUNT];
+const EXCLUDED_FILTER_KEYS = [FieldKey.ENVIRONMENT, FieldKey.TOTAL_COUNT];
 
 export function useResultsSearchBarDataProvider(props: DataProviderProps): SearchBarData {
   const {projectIds, dataset, fields, customMeasurements, includeTransactions} = props;
@@ -227,13 +228,7 @@ export function useResultsSearchBarDataProvider(props: DataProviderProps): Searc
   const includeFeatureFlags = !dataset || dataset === DiscoverDatasets.ERRORS;
 
   const tags = useTags();
-  const filteredTags = useMemo(
-    () =>
-      Object.fromEntries(
-        Object.entries(tags).filter(([key]) => !EXCLUDED_FILTER_KEYS.includes(key))
-      ),
-    [tags]
-  );
+  const filteredTags = useMemo(() => omit(tags, EXCLUDED_FILTER_KEYS), [tags]);
   const measurements = useMemo(() => getMeasurements(), []);
   const functionTags = useMemo(() => getFunctionTags(fields), [fields]);
 

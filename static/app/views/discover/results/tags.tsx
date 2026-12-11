@@ -21,6 +21,7 @@ import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import type {EventView} from 'sentry/utils/discover/eventView';
+import {pick} from 'sentry/utils/object/pick';
 import {PERFORMANCE_URL_PARAM} from 'sentry/utils/performance/constants';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 
@@ -43,9 +44,7 @@ export function Tags({
 }: Props) {
   const eventsPayload = eventView.getEventsAPIPayload(location);
   const query = {
-    ...Object.fromEntries(
-      Object.entries(eventsPayload).filter(([key]) => PERFORMANCE_URL_PARAM.includes(key))
-    ),
+    ...pick(eventsPayload, PERFORMANCE_URL_PARAM),
     query: eventsPayload.query,
   };
 

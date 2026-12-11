@@ -5,6 +5,7 @@ import {z} from 'zod';
 
 import type {FormModel} from 'sentry/components/forms/model';
 import {DEFAULT_DEBOUNCE_DURATION} from 'sentry/constants';
+import {omit} from 'sentry/utils/object/omit';
 import {useIsMountedRef} from 'sentry/utils/useIsMountedRef';
 import {useDetectorFormContext} from 'sentry/views/detectors/components/forms/context';
 
@@ -59,11 +60,7 @@ export function useDetectorDraft<TFormData>(
   const writeDraft = useDebouncedCallback(
     (draftSchema: DetectorDraftSchema<TFormData>) => {
       const values = draftSchema.parse(formModel.getData());
-      setDraft(
-        getHasSetDetectorName()
-          ? values
-          : Object.fromEntries(Object.entries(values).filter(([key]) => key !== 'name'))
-      );
+      setDraft(getHasSetDetectorName() ? values : omit(values, ['name']));
     },
     {wait: DEFAULT_DEBOUNCE_DURATION}
   );

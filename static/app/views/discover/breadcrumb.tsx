@@ -5,6 +5,7 @@ import type {Organization, SavedQuery} from 'sentry/types/organization';
 import {defined} from 'sentry/utils/defined';
 import {EventView} from 'sentry/utils/discover/eventView';
 import {getDiscoverLandingUrl} from 'sentry/utils/discover/urls';
+import {omit} from 'sentry/utils/object/omit';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {useApi} from 'sentry/utils/useApi';
 import {useNavigate} from 'sentry/utils/useNavigate';
@@ -69,12 +70,11 @@ export function DiscoverBreadcrumb({
   }
 
   const value = eventView.name || NAME_DEFAULT;
-  const {homepage: _homepage, ...locationQuery} = location.query;
   const discoverTarget = organization.features.includes('discover-query')
     ? {
         pathname: getDiscoverLandingUrl(organization),
         query: {
-          ...locationQuery,
+          ...omit(location.query, ['homepage']),
           ...eventView.generateBlankQueryStringObject(),
           ...eventView.getPageFiltersQuery(),
         },

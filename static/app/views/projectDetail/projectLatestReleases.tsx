@@ -20,6 +20,7 @@ import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import type {Release} from 'sentry/types/release';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
+import {pick} from 'sentry/utils/object/pick';
 import {makeReleasesPathname} from 'sentry/views/explore/releases/utils/pathnames';
 
 import {MissingReleasesButtons} from './missingFeatureButtons/missingReleasesButtons';
@@ -163,14 +164,7 @@ export function ProjectLatestReleases({
       '/projects/$organizationIdOrSlug/$projectIdOrSlug/releases/',
       {
         path: {organizationIdOrSlug: organization.slug, projectIdOrSlug: projectSlug},
-        query: {
-          ...Object.fromEntries(
-            Object.values(URL_PARAM)
-              .filter(key => key in location.query)
-              .map(key => [key, location.query[key]])
-          ),
-          per_page: 5,
-        },
+        query: {...pick(location.query, Object.values(URL_PARAM)), per_page: 5},
         staleTime: 0,
       }
     ),

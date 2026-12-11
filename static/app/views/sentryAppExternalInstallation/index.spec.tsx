@@ -9,6 +9,7 @@ import {textWithMarkupMatcher} from 'sentry-test/utils';
 import {ConfigStore} from 'sentry/stores/configStore';
 import type {Organization as TOrganization} from 'sentry/types/organization';
 import {generateOrgSlugUrl} from 'sentry/utils';
+import {pick} from 'sentry/utils/object/pick';
 import {testableWindowLocation} from 'sentry/utils/testableWindowLocation';
 import SentryAppExternalInstallation from 'sentry/views/sentryAppExternalInstallation';
 
@@ -31,8 +32,8 @@ describe('SentryAppExternalInstallation', () => {
 
     org2 = OrganizationFixture({slug: 'org2', name: 'Organization 2'});
 
-    org1Lite = {slug: org1.slug, name: org1.name, id: org1.id};
-    org2Lite = {slug: org2.slug, name: org2.name, id: org2.id};
+    org1Lite = pick(org1, ['slug', 'name', 'id']);
+    org2Lite = pick(org2, ['slug', 'name', 'id']);
 
     sentryApp = SentryAppFixture({
       status: 'published',

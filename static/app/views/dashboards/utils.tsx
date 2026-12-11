@@ -33,6 +33,7 @@ import {DisplayModes, type SavedQueryDatasets} from 'sentry/utils/discover/types
 import {parsePeriodToHours} from 'sentry/utils/duration/parsePeriodToHours';
 import {FieldKind} from 'sentry/utils/fields';
 import {getMeasurements} from 'sentry/utils/measurements/measurements';
+import {omit} from 'sentry/utils/object/omit';
 import {decodeList} from 'sentry/utils/queryString';
 import * as qs from 'sentry/utils/url/qs';
 import type {ReactRouter3Navigate} from 'sentry/utils/useNavigate';
@@ -525,19 +526,20 @@ export function dashboardFiltersToString(
 ): string {
   let dashboardFilterConditions = '';
 
-  const {
-    [DashboardFilterKeys.GLOBAL_FILTER]: globalFilters,
-    ...pinnedFilters
-  }: DashboardFilters = dashboardFilters ?? {};
-  for (const [key, activeFilters] of Object.entries(pinnedFilters)) {
-    if (activeFilters.length === 1) {
-      dashboardFilterConditions += `${key}:"${activeFilters[0]}" `;
-    } else if (activeFilters.length > 1) {
-      dashboardFilterConditions += `${key}:[${activeFilters
-        .map(f => `"${f}"`)
-        .join(',')}] `;
+  const pinnedFilters = omit(dashboardFilters, [DashboardFilterKeys.GLOBAL_FILTER]);
+  if (pinnedFilters) {
+    for (const [key, activeFilters] of Object.entries(pinnedFilters)) {
+      if (activeFilters.length === 1) {
+        dashboardFilterConditions += `${key}:"${activeFilters[0]}" `;
+      } else if (activeFilters.length > 1) {
+        dashboardFilterConditions += `${key}:[${activeFilters
+          .map(f => `"${f}"`)
+          .join(',')}] `;
+      }
     }
   }
+
+  const globalFilters = dashboardFilters?.[DashboardFilterKeys.GLOBAL_FILTER];
 
   // If widgetType is provided, concatenate global filters that apply
   if (widgetType && globalFilters) {

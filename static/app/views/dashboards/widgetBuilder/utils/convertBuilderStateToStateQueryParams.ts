@@ -1,3 +1,4 @@
+import {omit} from 'sentry/utils/object/omit';
 import {WidgetType} from 'sentry/views/dashboards/types';
 import {parseAsTransformations} from 'sentry/views/dashboards/utils/transformations';
 import {
@@ -18,11 +19,10 @@ export function convertBuilderStateToStateQueryParams(
 ): WidgetBuilderStateQueryParams {
   const {fields, yAxis, sort, thresholds, linkedDashboards, transformations, ...rest} =
     state;
-  const allowedRemainingParams = Object.fromEntries(
-    Object.entries(rest).filter(
-      // all state params that use session storage instead of url query params
-      ([key]) => !Object.keys(WIDGET_BUILDER_SESSION_STORAGE_KEY_MAP).includes(key)
-    )
+  const allowedRemainingParams = omit(
+    rest,
+    // all state params that use session storage instead of url query params
+    Object.keys(WIDGET_BUILDER_SESSION_STORAGE_KEY_MAP)
   );
   return {
     ...allowedRemainingParams,

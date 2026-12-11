@@ -5,6 +5,7 @@ import type {LinkProps} from '@sentry/scraps/link';
 
 import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
+import {omit} from 'sentry/utils/object/omit';
 import {makeFeedbackPathname} from 'sentry/utils/url/feedbackPathnames';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {parseAsSingleScalar} from 'sentry/utils/url/parseAsSingleScalar';
@@ -81,16 +82,11 @@ function getInsightsModuleName(source: string | null) {
 }
 
 function getBreadCrumbTarget(pathname: string, query: Location['query']) {
-  // Remove traceView specific query parameters that are not needed when navigating back.
-  const {
-    node: _node,
-    fov: _fov,
-    timestamp: _timestamp,
-    eventId: _eventId,
-    pinnedAttribute: _pinnedAttribute,
-    ...rest
-  } = query;
-  return {pathname, query: rest};
+  return {
+    pathname,
+    // Remove traceView specific query parameters that are not needed when navigating back.
+    query: {...omit(query, ['node', 'fov', 'timestamp', 'eventId', 'pinnedAttribute'])},
+  };
 }
 
 function getPerformanceBreadCrumbs(

@@ -2,6 +2,7 @@ import type {LocationDescriptor} from 'history';
 
 import {MutableSearch} from 'sentry/components/searchSyntax/mutableSearch';
 import {FieldKind} from 'sentry/utils/fields';
+import {pick} from 'sentry/utils/object/pick';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import * as qs from 'sentry/utils/url/qs';
 import type {
@@ -77,13 +78,16 @@ export function getLinkedDashboardUrl({
   }
 
   // Preserve project, environment, and time range query params
-  const filterParams: Record<string, unknown> = locationQuery
-    ? Object.fromEntries(
-        ['release', 'environment', 'project', 'statsPeriod', 'start', 'end']
-          .filter(key => key in locationQuery)
-          .map(key => [key, locationQuery[key]])
-      )
-    : {};
+  const filterParams = locationQuery
+    ? pick(locationQuery, [
+        'release',
+        'environment',
+        'project',
+        'statsPeriod',
+        'start',
+        'end',
+      ])
+    : ({} as Record<string, unknown>);
 
   // Override project if provided (e.g., from table row data)
   if (projectIdOverride) {

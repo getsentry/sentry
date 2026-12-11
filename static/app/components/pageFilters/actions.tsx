@@ -17,6 +17,8 @@ import {parsePeriodToHours} from 'sentry/utils/duration/parsePeriodToHours';
 import {DAY as DAY_IN_MS} from 'sentry/utils/formatters';
 import {isActiveSuperuser} from 'sentry/utils/isActiveSuperuser';
 import {navigateIfQueryChanged} from 'sentry/utils/navigateIfQueryChanged';
+import {omit} from 'sentry/utils/object/omit';
+import {pick} from 'sentry/utils/object/pick';
 import type {ReactRouter3Navigate} from 'sentry/utils/useNavigate';
 
 import type {PageFilterAdjustments} from './adjustments';
@@ -217,10 +219,9 @@ export function initializeUrlState({
     pageFilters.datetime.period = null;
   }
 
-  const hasDatetimeInUrl = DATE_TIME_KEYS.some(key => key in queryParams);
-  const hasProjectOrEnvironmentInUrl = [URL_PARAM.PROJECT, URL_PARAM.ENVIRONMENT].some(
-    key => key in queryParams
-  );
+  const hasDatetimeInUrl = Object.keys(pick(queryParams, DATE_TIME_KEYS)).length > 0;
+  const hasProjectOrEnvironmentInUrl =
+    Object.keys(pick(queryParams, [URL_PARAM.PROJECT, URL_PARAM.ENVIRONMENT])).length > 0;
 
   const adjustments: PageFilterAdjustments = {};
 
@@ -567,9 +568,7 @@ function getNewQueryParams(
   const {resetParams, keepCursor} = options;
 
   const cleanCurrentQuery = resetParams?.length
-    ? Object.fromEntries(
-        Object.entries(currentQuery).filter(([key]) => !resetParams.includes(key))
-      )
+    ? omit(currentQuery, resetParams)
     : currentQuery;
 
   // Normalize existing query parameters
@@ -582,9 +581,7 @@ function getNewQueryParams(
   const cursorParam = keepCursor ? null : 'cursor';
   const omittedParameters = [...Object.values(URL_PARAM), cursorParam].filter(defined);
 
-  const extraParams = Object.fromEntries(
-    Object.entries(cleanCurrentQuery).filter(([key]) => !omittedParameters.includes(key))
-  );
+  const extraParams = omit(cleanCurrentQuery, omittedParameters);
 
   // Override parameters
   const {project, environment, start, end, utc} = {...currentQueryState, ...obj};

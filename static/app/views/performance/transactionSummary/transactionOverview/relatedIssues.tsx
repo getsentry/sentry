@@ -16,6 +16,7 @@ import {getDefaultRelativePeriodLabel} from 'sentry/components/timeRangeSelector
 import {t, tct} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import {trackAnalytics} from 'sentry/utils/analytics';
+import {pick} from 'sentry/utils/object/pick';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
 import {loadQueryParamsFromLocation} from 'sentry/utils/url/queryParamsFromLocation';
 import {removeTracingKeysFromSearch} from 'sentry/views/performance/utils';
@@ -46,11 +47,7 @@ export function RelatedIssues({
       statsPeriod,
       limit: 5,
       sort: 'trends',
-      ...Object.fromEntries(
-        [...Object.values(URL_PARAM), 'cursor']
-          .filter(key => key in location.query)
-          .map(key => [key, location.query[key]])
-      ),
+      ...pick(location.query, [...Object.values(URL_PARAM), 'cursor']),
     };
     const currentFilter = new MutableSearch(
       loadQueryParamsFromLocation(relatedIssuesParsers, location).query

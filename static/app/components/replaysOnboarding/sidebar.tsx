@@ -37,6 +37,7 @@ import {
 } from 'sentry/stores/onboardingDrawerStore';
 import type {PlatformKey} from 'sentry/types/platform';
 import type {Project} from 'sentry/types/project';
+import {omit} from 'sentry/utils/object/omit';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {pickPlatformOptions} from './pickPlatformOptions';
@@ -258,8 +259,6 @@ function OnboardingContent({
     orgSlug: organization.slug,
     productType: 'replay',
   });
-  const {installationMode: _installationMode, ...jsFrameworkPlatformOptions} =
-    jsFrameworkDocs?.platformOptions ?? {};
 
   const showRadioButtons =
     currentProject.platform &&
@@ -296,7 +295,9 @@ function OnboardingContent({
                     })}
                     {jsFrameworkDocs?.platformOptions && (
                       <PlatformOptionDropdown
-                        platformOptions={jsFrameworkPlatformOptions}
+                        platformOptions={omit(jsFrameworkDocs.platformOptions, [
+                          'installationMode',
+                        ])}
                         disabled={setupMode === 'jsLoader'}
                       />
                     )}

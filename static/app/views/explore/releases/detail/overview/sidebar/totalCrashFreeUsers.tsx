@@ -14,6 +14,7 @@ import type {Organization} from 'sentry/types/organization';
 import type {CrashFreeTimeBreakdown} from 'sentry/types/release';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {defined} from 'sentry/utils/defined';
+import {pick} from 'sentry/utils/object/pick';
 import {displayCrashFreePercent} from 'sentry/views/explore/releases/utils';
 
 type Props = {
@@ -45,10 +46,9 @@ export function TotalCrashFreeUsers({
           version,
         },
         query: {
-          ...normalizeDateTimeParams({
-            [URL_PARAM.PROJECT]: location.query[URL_PARAM.PROJECT],
-            [URL_PARAM.ENVIRONMENT]: location.query[URL_PARAM.ENVIRONMENT],
-          }),
+          ...normalizeDateTimeParams(
+            pick(location.query, [URL_PARAM.PROJECT, URL_PARAM.ENVIRONMENT])
+          ),
           type: 'sessions',
         },
         staleTime: 0,

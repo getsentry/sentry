@@ -15,6 +15,7 @@ import {t} from 'sentry/locale';
 import {DataCategory} from 'sentry/types/core';
 import type {Organization} from 'sentry/types/organization';
 import type {EventView} from 'sentry/utils/discover/eventView';
+import {omit} from 'sentry/utils/object/omit';
 import {decodeScalar} from 'sentry/utils/queryString';
 import {projectSupportsReplay} from 'sentry/utils/replays/projectSupportsReplay';
 import {useDatePageFilterProps} from 'sentry/utils/useDatePageFilterProps';
@@ -69,7 +70,7 @@ export function EAPSummaryContent({
       const queryParams = normalizeDateTimeParams({...location.query, query});
 
       // do not propagate pagination when making a new search
-      const {cursor: _cursor, ...searchQueryParams} = queryParams;
+      const searchQueryParams = omit(queryParams, ['cursor']);
 
       navigate({pathname: location.pathname, query: searchQueryParams});
     },

@@ -1,4 +1,6 @@
 import type {Location} from 'history';
+import identity from 'lodash/identity';
+import pickBy from 'lodash/pickBy';
 import moment from 'moment-timezone';
 
 import {DEFAULT_STATS_PERIOD} from 'sentry/constants';
@@ -6,6 +8,7 @@ import type {PageFilters, PageFilterDatetime} from 'sentry/types/core';
 import {toArray} from 'sentry/utils/array/toArray';
 import {getUtcToLocalDateObject} from 'sentry/utils/dates';
 import {defined} from 'sentry/utils/defined';
+import {pick} from 'sentry/utils/object/pick';
 
 import {DATE_TIME_KEYS, URL_PARAM} from './constants';
 import type {PageFiltersState} from './types';
@@ -327,11 +330,7 @@ export function getStateFromQuery(
  * when building another URL.
  */
 export function extractSelectionParameters(query: Location['query']) {
-  return Object.fromEntries(
-    Object.values(URL_PARAM)
-      .filter(key => query[key])
-      .map(key => [key, query[key]])
-  );
+  return pickBy(pick(query, Object.values(URL_PARAM)), identity);
 }
 
 /**

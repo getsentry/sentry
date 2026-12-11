@@ -22,6 +22,7 @@ import {
   prettifyTagKey,
   type FieldDefinition,
 } from 'sentry/utils/fields';
+import {pick} from 'sentry/utils/object/pick';
 import type {SearchBarData} from 'sentry/views/dashboards/datasetConfig/base';
 import {WidgetType, type GlobalFilter} from 'sentry/views/dashboards/types';
 import {shouldExcludeTracingKeys} from 'sentry/views/performance/utils';
@@ -186,13 +187,7 @@ export function AddFilter({
 
                       const newFilter: GlobalFilter = {
                         dataset: selectedDataset,
-                        tag: {
-                          key: selectedFilterKey.key,
-                          name: selectedFilterKey.name,
-                          ...('kind' in selectedFilterKey
-                            ? {kind: selectedFilterKey.kind}
-                            : {}),
-                        },
+                        tag: pick(selectedFilterKey, ['key', 'name', 'kind']),
                         value: defaultFilterValue,
                       };
                       onAddFilter(newFilter);

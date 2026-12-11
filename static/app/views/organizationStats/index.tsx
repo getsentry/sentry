@@ -24,6 +24,8 @@ import {t} from 'sentry/locale';
 import {ConfigStore} from 'sentry/stores/configStore';
 import {DataCategory, type DataCategoryInfo} from 'sentry/types/core';
 import type {Project} from 'sentry/types/project';
+import {omit} from 'sentry/utils/object/omit';
+import {pick} from 'sentry/utils/object/pick';
 import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
 import {makeProjectsPathname} from 'sentry/utils/url/projectPathnames';
 import {loadQueryParamsFromLocation} from 'sentry/utils/url/queryParamsFromLocation';
@@ -277,13 +279,11 @@ export function OrganizationStatsInner({
     (project: Project): Record<string, LocationDescriptorObject> => {
       const nextLocation: LocationDescriptorObject = {
         ...location,
-        // Do not leak out page-specific keys
-        query: Object.fromEntries(
-          Object.entries({...location.query, project: project.id}).filter(
-            ([key]) => !PAGE_QUERY_PARAMS.includes(key)
-          )
-        ),
+        query: {...location.query, project: project.id},
       };
+
+      // Do not leak out page-specific keys
+      nextLocation.query = omit(nextLocation.query, PAGE_QUERY_PARAMS);
 
       return {
         performance: {
@@ -309,9 +309,7 @@ export function OrganizationStatsInner({
    */
   const setStateOnUrl = useCallback<SetStateOnUrl>(
     (nextState, options = {willUpdateRouter: true}) => {
-      const nextQueryParams = Object.fromEntries(
-        Object.entries(nextState).filter(([key]) => PAGE_QUERY_PARAMS.includes(key))
-      );
+      const nextQueryParams = pick(nextState, PAGE_QUERY_PARAMS);
 
       const nextLocation = {...location, query: {...location?.query, ...nextQueryParams}};
 

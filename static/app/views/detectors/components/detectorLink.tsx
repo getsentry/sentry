@@ -23,6 +23,7 @@ import type {
   UptimeDetector,
 } from 'sentry/types/workflowEngine/detectors';
 import {defined} from 'sentry/utils/defined';
+import {pick} from 'sentry/utils/object/pick';
 import {middleEllipsis} from 'sentry/utils/string/middleEllipsis';
 import {unreachable} from 'sentry/utils/unreachable';
 import {useLocation} from 'sentry/utils/useLocation';
@@ -257,11 +258,7 @@ export function DetectorLink({detector, className, openInNewTab}: DetectorLinkPr
       : detector.name;
 
   // Preserve page filters when navigating to detector details
-  const query = Object.fromEntries(
-    ['start', 'end', 'statsPeriod', 'environment']
-      .filter(key => key in location.query)
-      .map(key => [key, location.query[key]])
-  );
+  const query = pick(location.query, ['start', 'end', 'statsPeriod', 'environment']);
 
   const detectorLink =
     detector.type === 'issue_stream'

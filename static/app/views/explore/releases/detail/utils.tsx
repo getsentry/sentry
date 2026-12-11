@@ -11,6 +11,7 @@ import type {Series} from 'sentry/types/echarts';
 import type {Commit, CommitFile, FilesByRepository} from 'sentry/types/integrations';
 import type {ReleaseProject, ReleaseWithHealth} from 'sentry/types/release';
 import {ReleaseComparisonChartType} from 'sentry/types/release';
+import {pick} from 'sentry/utils/object/pick';
 import {parseAsStringArray} from 'sentry/utils/url/parseAsStringArray';
 import {loadQueryParamsFromLocation} from 'sentry/utils/url/queryParamsFromLocation';
 import {
@@ -74,14 +75,7 @@ export function getCommitsByRepository(commitList: Commit[]): CommitsByRepositor
 type GetQueryProps = {location: Location};
 
 export function getQuery({location}: GetQueryProps) {
-  const query = {
-    ...Object.fromEntries(
-      Object.values(URL_PARAM)
-        .filter(key => key in location.query)
-        .map(key => [key, location.query[key]])
-    ),
-    per_page: 40,
-  };
+  const query = {...pick(location.query, Object.values(URL_PARAM)), per_page: 40};
 
   return query;
 }

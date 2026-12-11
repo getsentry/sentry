@@ -13,6 +13,7 @@ import {t, tn} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import {useFetchAllPages} from 'sentry/utils/api/apiFetch';
 import {formatPercentage} from 'sentry/utils/number/formatPercentage';
+import {omit} from 'sentry/utils/object/omit';
 import {useLocation} from 'sentry/utils/useLocation';
 import {ReleaseContext} from 'sentry/views/explore/releases/detail';
 import {getReleaseParams} from 'sentry/views/explore/releases/utils';
@@ -28,15 +29,11 @@ type Props = {organization: Organization; version: string};
 export function SdkVersions({organization, version}: Props) {
   const location = useLocation();
   const {releaseBounds} = useContext(ReleaseContext);
-  const {cursor: _cursor, ...pageFilterParams} = getReleaseParams({
-    location,
-    releaseBounds,
-  });
 
   const result = useInfiniteQuery({
     ...releaseSdkVersionsApiOptions({
       organization,
-      pageFilterParams,
+      pageFilterParams: omit(getReleaseParams({location, releaseBounds}), ['cursor']),
       referrer: 'api.releases.release-details-sdk-versions',
       versions: [version],
     }),

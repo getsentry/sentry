@@ -7,6 +7,7 @@ import type {SelectorItems} from 'sentry/components/timeRangeSelector/selectorIt
 import type {TimeRangeItem} from 'sentry/components/timeRangeSelector/types';
 import {DEFAULT_RELATIVE_PERIODS, MAX_PICKABLE_DAYS} from 'sentry/constants';
 import {t} from 'sentry/locale';
+import {omit} from 'sentry/utils/object/omit';
 
 import {UpsellProvider} from 'getsentry/components/upsellProvider';
 import {useSubscription} from 'getsentry/hooks/useSubscription';
@@ -43,9 +44,7 @@ export function DisabledSelectorItems({
   );
   const shouldOmitPremiumPeriods = !hasFeature && hasPremiumPeriods;
   const omittedRelativePeriods = shouldOmitPremiumPeriods
-    ? Object.fromEntries(
-        Object.entries(relativePeriods).filter(([key]) => !PREMIUM_PERIODS.includes(key))
-      )
+    ? omit(relativePeriods, PREMIUM_PERIODS)
     : relativePeriods;
   const omittedRelativeArr = Object.entries(omittedRelativePeriods);
 

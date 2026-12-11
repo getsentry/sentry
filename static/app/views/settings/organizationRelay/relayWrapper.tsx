@@ -18,6 +18,7 @@ import type {Organization} from 'sentry/types/organization';
 import type {Relay, RelayActivity} from 'sentry/types/relay';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
+import {omit} from 'sentry/utils/object/omit';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
@@ -240,7 +241,7 @@ function RelayUsageList({
     }) => {
       const trustedRelays = currentRelays
         .filter(relay => relay.publicKey !== publicKey)
-        .map(({created: _created, lastModified: _lastModified, ...relay}) => relay);
+        .map(relay => omit(relay, ['created', 'lastModified']));
       return fetchMutation<Organization>({
         url: getApiUrl('/organizations/$organizationIdOrSlug/', {
           path: {organizationIdOrSlug: orgSlug},
