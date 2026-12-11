@@ -30,6 +30,7 @@ from sentry.auth.superuser import (
 from sentry.auth.system import is_system_auth
 from sentry.constants import ObjectStatus
 from sentry.data_secrecy.logic import should_allow_superuser_access
+from sentry.demo_mode.utils import get_readonly_scopes, is_demo_mode_enabled, is_demo_org
 from sentry.models.apiscopes import add_scope_hierarchy
 from sentry.models.organization import Organization
 from sentry.models.organizationmember import OrganizationMember
@@ -1020,6 +1021,28 @@ class ApiOrganizationGlobalMembership(ApiBackedOrganizationGlobalAccess):
         return self.has_project_access(project)
 
 
+class DemoOrganizationViewerAccess(ApiBackedOrganizationGlobalAccess):
+    """Read-only access for a signed-in non-member viewing a demo organization.
+
+    Membership is simulated so "my projects" queries cover the whole demo
+    organization, since the viewer belongs to none of its teams.
+    """
+
+    @property
+    def team_ids_with_membership(self) -> frozenset[int]:
+        return self.accessible_team_ids
+
+    @property
+    def project_ids_with_team_membership(self) -> frozenset[int]:
+        return self.accessible_project_ids
+
+    def has_team_membership(self, team: Team) -> bool:
+        return self.has_team_access(team)
+
+    def has_project_membership(self, project: Project) -> bool:
+        return self.has_project_access(project)
+
+
 @dataclass
 class OrganizationlessAccess(Access):
     auth_state: RpcAuthState
@@ -1240,12 +1263,38 @@ def from_request_org_and_scopes(
     if request.auth is not None and not has_user(request.user):
         return from_rpc_auth(request.auth, rpc_user_org_context)
 
+    if is_demo_organization_viewer(request, rpc_user_org_context):
+        return DemoOrganizationViewerAccess(
+            rpc_user_organization_context=rpc_user_org_context,
+            auth_state=access_service.get_user_auth_state(
+                user_id=request.user.id,
+                organization_id=rpc_user_org_context.organization.id,
+                is_superuser=False,
+                is_staff=is_staff,
+                org_member=None,
+            ),
+            scopes=get_readonly_scopes(),
+        )
+
     return from_user_and_rpc_user_org_context(
         user=request.user,
         rpc_user_org_context=rpc_user_org_context,
         is_superuser=False,
         is_staff=is_staff,
         scopes=scopes,
+    )
+
+
+def is_demo_organization_viewer(
+    request: HttpRequest, rpc_user_org_context: RpcUserOrganizationContext
+) -> bool:
+    """A signed-in user browsing a demo organization they don't belong to."""
+    return (
+        request.auth is None
+        and rpc_user_org_context.member is None
+        and normalize_valid_user(request.user) is not None
+        and is_demo_mode_enabled()
+        and is_demo_org(rpc_user_org_context.organization)
     )
 
 
