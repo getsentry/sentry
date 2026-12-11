@@ -1,4 +1,5 @@
 import {useRef, useState} from 'react';
+import {IconReturn} from '@sentry/icons/return';
 
 import {Button} from '@sentry/scraps/button';
 import {useHotkeys} from '@sentry/scraps/hotkey';
@@ -62,6 +63,7 @@ export function OrganizationSsoButton({
         <Button
           busy={isSubmitting}
           disabled={!provider}
+          icon={submitWithKeyboard ? <IconReturn /> : undefined}
           type="submit"
           variant={provider ? 'primary' : undefined}
         >
