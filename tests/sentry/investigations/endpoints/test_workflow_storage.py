@@ -11,6 +11,7 @@ from sentry.investigations.models import WorkflowNodeRun, WorkflowRun, WorkflowR
 from sentry.investigations.services.workflow_report import notebook_report
 from sentry.investigations.services.workflow_runtime import workflow_launch_request_id
 from sentry.investigations.tasks import handle_workflow_run_events
+from sentry.models.project import Project
 from sentry.notebooks.models import Notebook, NotebookSourceType, NotebookWorkflowRun
 from sentry.notebooks.services.notebooks import default_notebook_title
 from sentry.notifications.models.inboxitem import InboxItem
@@ -28,6 +29,8 @@ from sentry.testutils.factories import Factories
 from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.outbox import outbox_runner
 from sentry.viewer_context import Actor, ActorType, ViewerContext, encode_viewer_context
+from sentry.workflow_engine.models import Detector
+from sentry.workflow_engine.types import DetectorType
 
 
 @override_settings(SEER_API_SHARED_SECRET="signed-system-workflow-integration-test")
@@ -152,6 +155,7 @@ class WorkflowStorageTest(APITestCase):
         self.payload["destination"]["projectIds"] = [self.project.id]
         self.checkpoint["input"] = {
             "type": "anomaly",
+            "detector_id": self.create_anomaly_detector().id,
             "project_ids": [self.project.id],
             "environment": "",
             "query_windows": {
@@ -309,6 +313,86 @@ class WorkflowStorageTest(APITestCase):
         assert not NotebookWorkflowRun.objects.get(
             notebook=notebook, run_id=self.run_id
         ).preserve_title
+
+    def create_anomaly_detector(self, project: Project | None = None) -> Detector:
+        return self.create_detector(
+            project=project or self.project, type=DetectorType.ANOMALY_DETECTION.value
+        )
+
+    def anomaly_input(self, detector_id: int) -> dict[str, Any]:
+        # The anomaly as Seer saves it in the run's input: snake_case, with Seer's own extras.
+        return {
+            "type": "anomaly",
+            "detector_id": detector_id,
+            "project_ids": [self.project.id],
+            "environment": "production",
+            "group_key": "group",
+            "urgency": "medium",
+            "detected_at": "2026-01-01T12:00:00Z",
+            "evidence": {
+                "signal": "errors",
+                "change_type": "spike",
+                "started_at": "2026-01-01T11:57:00Z",
+                "metric": "count",
+                "series": {"dataset": "errors", "aggregate": "count()", "query": ""},
+            },
+            "query_windows": {},
+        }
+
+    def test_anomaly_run_opens_a_detector_notebook(self) -> None:
+        detector = self.create_anomaly_detector()
+        self.checkpoint["input"] = self.anomaly_input(detector.id)
+        self.payload["destination"] = {"projectIds": [self.project.id]}
+
+        response = self.client.post(self.url, self.payload, format="json", **self.system)
+
+        assert response.status_code == 200, response.data
+        notebook = Notebook.objects.get(
+            pk=WorkflowRun.objects.get(uuid=self.run_id).checkpoint["notebook_id"]
+        )
+        assert notebook.source_type == NotebookSourceType.DETECTOR
+        assert notebook.source_key == UUID(self.checkpoint["request_id"]).hex
+        assert notebook.source["ref"] == {
+            "detectorId": detector.id,
+            "occurrenceId": notebook.source_key,
+        }
+        assert notebook.source["snapshot"] == {
+            "type": "anomaly",
+            "detector_id": detector.id,
+            "project_ids": [self.project.id],
+            "environment": "production",
+            "evidence": {
+                "signal": "errors",
+                "change_type": "spike",
+                "metric": "count",
+                "dimension_value": None,
+            },
+        }
+        assert notebook.created_by_id == self.user.id
+        assert notebook.title == "Investigating errors spike (production)"
+        assert list(notebook.projects.all()) == [self.project]
+        assert not NotebookWorkflowRun.objects.get(
+            notebook=notebook, run_id=self.run_id
+        ).preserve_title
+
+    def test_anomaly_run_for_another_organizations_detector_is_rejected(self) -> None:
+        other = self.create_project(organization=self.create_organization())
+        self.checkpoint["input"] = self.anomaly_input(self.create_anomaly_detector(other).id)
+        self.payload["destination"] = {"projectIds": [self.project.id]}
+
+        response = self.client.post(self.url, self.payload, format="json", **self.system)
+
+        assert response.status_code == 400, response.data
+        assert not Notebook.objects.filter(organization=self.organization).exists()
+
+    def test_anomaly_run_for_another_detector_type_is_rejected(self) -> None:
+        self.checkpoint["input"] = self.anomaly_input(self.create_detector(project=self.project).id)
+        self.payload["destination"] = {"projectIds": [self.project.id]}
+
+        response = self.client.post(self.url, self.payload, format="json", **self.system)
+
+        assert response.status_code == 400, response.data
+        assert not Notebook.objects.filter(organization=self.organization).exists()
 
     def test_atomic_creation_checkpoint_activity_and_notebook_projection(self) -> None:
         def create() -> Response:

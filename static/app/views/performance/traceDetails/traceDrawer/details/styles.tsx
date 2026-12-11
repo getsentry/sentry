@@ -13,6 +13,7 @@ import {Button, LinkButton} from '@sentry/scraps/button';
 import {CopyToClipboardButton} from '@sentry/scraps/clipboard';
 import {DropdownMenu, type MenuItemProps} from '@sentry/scraps/dropdownMenu';
 import {getDuration} from '@sentry/scraps/duration';
+import {InfoTip} from '@sentry/scraps/info';
 import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 import {
@@ -32,7 +33,6 @@ import ProjectBadge from 'sentry/components/idBadge/projectBadge';
 import {Panel} from 'sentry/components/panels/panel';
 import {PanelBody} from 'sentry/components/panels/panelBody';
 import {pickBarColor} from 'sentry/components/performance/waterfall/utils';
-import {QuestionTooltip} from 'sentry/components/questionTooltip';
 import {StructuredData} from 'sentry/components/structuredEventData';
 import {getDefaultExpanded} from 'sentry/components/structuredEventData/utils';
 import {
@@ -362,7 +362,7 @@ const HiglightsDurationComparison = styled('div')<
   Pick<NonNullable<DurationComparison>, 'status'>
 >`
   white-space: nowrap;
-  border-radius: 12px;
+  border-radius: ${p => p.theme.radius.xl};
   color: ${p => makeDurationComparisonStatusColors(p.theme)[p.status].normal};
   background-color: ${p => makeDurationComparisonStatusColors(p.theme)[p.status].light};
   border: solid 1px ${p => makeDurationComparisonStatusColors(p.theme)[p.status].light};
@@ -865,7 +865,7 @@ function SectionTitleWithQuestionTooltip({
   return (
     <Flex gap="xs" align="center">
       <div>{title}</div>
-      <QuestionTooltip title={tooltipText} size="sm" />
+      <InfoTip title={tooltipText} size="sm" />
     </Flex>
   );
 }

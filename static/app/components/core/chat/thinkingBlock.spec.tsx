@@ -121,6 +121,34 @@ describe('ThinkingBlock', () => {
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
   });
 
+  it('starts closed while active with defaultExpanded={false}, and stays as the viewer left it', async () => {
+    jest.useRealTimers();
+    const start = new Date();
+
+    const {rerender} = render(
+      <ThinkingBlock title="Thinking" startTime={start} defaultExpanded={false}>
+        <div>inner content</div>
+      </ThinkingBlock>
+    );
+
+    expect(screen.getByText('inner content')).not.toBeVisible();
+    await userEvent.click(screen.getByText('Thinking'));
+    expect(screen.getByText('inner content')).toBeVisible();
+
+    rerender(
+      <ThinkingBlock
+        title="Thinking"
+        startTime={start}
+        endTime={new Date()}
+        defaultExpanded={false}
+      >
+        <div>inner content</div>
+      </ThinkingBlock>
+    );
+
+    expect(screen.getByText('inner content')).toBeVisible();
+  });
+
   it('can be manually toggled after collapsing', async () => {
     jest.useRealTimers();
     const start = new Date();

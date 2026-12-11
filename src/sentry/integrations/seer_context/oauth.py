@@ -10,7 +10,7 @@ from abc import ABC, abstractmethod
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any, TypedDict
 
-import orjson
+import meteorjson as orjson
 from django.conf import settings
 from django.db import router, transaction
 from django.utils import timezone

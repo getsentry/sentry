@@ -20,7 +20,7 @@ from sentry.workflow_engine.types import DetectorInvestigation
 
 if TYPE_CHECKING:
     from sentry.anomaly_detection.evaluation.organization import AnomalyDecision
-    from sentry.investigations.services.orchestration import AnomalyInput
+    from sentry.investigations.services.anomaly import AnomalyInput
 
 # The detector config key naming the service account that creates investigations.
 SERVICE_ACCOUNT_CONFIG_KEY = "service_account_id"

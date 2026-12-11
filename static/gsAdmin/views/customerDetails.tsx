@@ -64,6 +64,7 @@ import {triggerProvisionSubscription} from 'admin/components/provisionSubscripti
 import {refundVercelRequest} from 'admin/components/refundVercelRequestModal';
 import {SelectableContainer} from 'admin/components/selectableContainer';
 import {SendWeeklyEmailAction} from 'admin/components/sendWeeklyEmailAction';
+import {SetContractBillingDayAction} from 'admin/components/setContractBillingDayAction';
 import {SetContractPackageAction} from 'admin/components/setContractPackageAction';
 import {triggerSimulateLlmUsageModal} from 'admin/components/simulateLlmUsageAction';
 import {SponsorshipAction} from 'admin/components/sponsorshipAction';
@@ -273,6 +274,32 @@ export function CustomerDetails() {
       const detail =
         error.responseJSON?.detail ??
         (Array.isArray(packageUidErrors) ? packageUidErrors[0] : undefined);
+      toast.error(typeof detail === 'string' ? detail : DEFAULT_ERROR_MESSAGE);
+    },
+  });
+
+  const onSetContractBillingDayMutation = useMutation({
+    mutationFn: (params: Record<string, any>) =>
+      fetchMutation<{billingPeriodEnd: string; onDemandPeriodEnd: string}>({
+        url: getApiUrl('/_admin/customers/$organizationIdOrSlug/contract/billing-day/', {
+          path: {organizationIdOrSlug: orgId},
+        }),
+        method: 'POST',
+        data: params,
+      }),
+    onMutate: () => toast.loading('Saving changes\u2026'),
+    onSuccess: (data, variables) => {
+      toast.success(
+        `Set the billing day to ${variables.billingDayOfMonth}. The on-demand period now ends ${moment(data.onDemandPeriodEnd).format('ll')} and the billing period ends ${moment(data.billingPeriodEnd).format('ll')}.`
+      );
+      reloadData();
+      setContractsKey(key => key + 1);
+    },
+    onError: (error: RequestError) => {
+      const billingDayErrors = error.responseJSON?.billingDayOfMonth;
+      const detail =
+        error.responseJSON?.detail ??
+        (Array.isArray(billingDayErrors) ? billingDayErrors[0] : undefined);
       toast.error(typeof detail === 'string' ? detail : DEFAULT_ERROR_MESSAGE);
     },
   });
@@ -663,6 +690,20 @@ export function CustomerDetails() {
               renderModalSpecificContent: deps => <SetContractPackageAction {...deps} />,
             },
             onAction: params => onSetContractPackageMutation.mutate(params),
+            ...actionRequiresBillingAdmin,
+          },
+          {
+            key: 'setContractBillingDay',
+            name: 'Set Billing Day',
+            help: 'Move the current billing platform contract to a new billing day of month. The on-demand and billing periods end on the new day.',
+            visible: subscription.hasMigratedToBillingPlatform,
+            confirmModalOpts: {
+              showTicketURL: false,
+              renderModalSpecificContent: deps => (
+                <SetContractBillingDayAction {...deps} />
+              ),
+            },
+            onAction: params => onSetContractBillingDayMutation.mutate(params),
             ...actionRequiresBillingAdmin,
           },
           {
@@ -1074,7 +1115,6 @@ export function CustomerDetails() {
               />
             ),
           },
-          {noPanel: true, content: <ManualPausesTable orgId={orgId} />},
           {noPanel: true, content: <CustomerMembers orgId={orgId} />},
           {noPanel: true, content: <CustomerProjects orgId={orgId} />},
           {noPanel: true, content: <CustomerIntegrationDebugDetails orgId={orgId} />},
@@ -1084,6 +1124,7 @@ export function CustomerDetails() {
             content: <CustomerContracts key={contractsKey} orgId={orgId} />,
           },
           {noPanel: true, content: billingDetails},
+          {noPanel: true, content: <ManualPausesTable orgId={orgId} />},
           {noPanel: true, content: <CustomerPolicies orgId={orgId} />},
           {
             name: 'Admin Audit Log',

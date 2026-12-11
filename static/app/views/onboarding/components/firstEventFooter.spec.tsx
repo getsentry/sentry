@@ -162,6 +162,69 @@ describe('FirstEventFooter', () => {
     });
   });
 
+  describe('when the project cannot be loaded', () => {
+    beforeEach(() => {
+      jest.useFakeTimers();
+    });
+
+    afterEach(() => {
+      try {
+        cleanup();
+        jest.runOnlyPendingTimers();
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it('explains that Sentry stopped checking and offers a reload', async () => {
+      const user = userEvent.setup({advanceTimers: jest.advanceTimersByTime});
+      const project = ProjectFixture({firstEvent: null, platform: 'python'});
+
+      render(
+        <FirstEventFooter
+          organization={organization}
+          project={project}
+          isProjectUnavailable
+          onClickSetupLater={jest.fn()}
+        />,
+        {organization}
+      );
+
+      expect(screen.getByText("Can't check for errors")).toBeInTheDocument();
+      expect(screen.queryByText('Waiting for error')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', {name: 'Reload'})).toBeInTheDocument();
+      expect(screen.getByRole('button', {name: 'Set up later'})).toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', {name: 'View Sample Error'})
+      ).not.toBeInTheDocument();
+
+      await user.hover(screen.getByRole('img', {name: 'More information'}));
+      act(() => jest.advanceTimersByTime(1000));
+      expect(
+        await screen.findByText(/may have been deleted, or you may no longer have access/)
+      ).toBeInTheDocument();
+    });
+
+    it('does not show the waiting troubleshooting help', () => {
+      const project = ProjectFixture({firstEvent: null, platform: 'python'});
+
+      render(
+        <FirstEventFooter
+          organization={organization}
+          project={project}
+          isProjectUnavailable
+          onClickSetupLater={jest.fn()}
+        />,
+        {organization}
+      );
+
+      act(() => jest.advanceTimersByTime(2 * 60 * 1000));
+
+      expect(screen.queryByText('Still waiting for error')).not.toBeInTheDocument();
+      expect(screen.getByText("Can't check for errors")).toBeInTheDocument();
+    });
+  });
+
   describe('onboarding session', () => {
     function setUpOnboardingSession() {
       const project = ProjectFixture({firstEvent: '2026-04-21T00:00:00Z'});

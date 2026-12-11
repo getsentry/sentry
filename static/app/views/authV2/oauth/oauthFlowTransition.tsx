@@ -1,6 +1,6 @@
 import type {ReactNode} from 'react';
 import {useTheme} from '@emotion/react';
-import {AnimatePresence, motion} from 'framer-motion';
+import {AnimatePresence, motion} from 'motion/react';
 
 import {Stack} from '@sentry/scraps/layout';
 

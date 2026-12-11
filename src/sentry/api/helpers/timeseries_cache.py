@@ -3,13 +3,14 @@ import math
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, fields
 from datetime import datetime, timedelta, timezone
-from typing import Any, TypedDict, cast
+from typing import Any, NotRequired, TypedDict, cast
 
 import sentry_sdk
 from django.utils import timezone as django_timezone
 from rest_framework.request import Request
 from sentry_sdk import traces
 
+from sentry import options
 from sentry.api.endpoints.timeseries import INGESTION_DELAY
 from sentry.cache import default_cache
 from sentry.ingestion_delay.status import IngestionDelayStatus
@@ -36,7 +37,6 @@ DASHBOARD_TIMESERIES_REFERRER_PREFIX = "api.dashboards.widget."
 CACHE_VERSION = 2
 # Snuba's error message for a routing hint it can't decode.
 REJECTED_ROUTING_HINT_MESSAGE = "invalid routing_hint"
-INCREMENTAL_CACHE_TTL = int(timedelta(hours=24).total_seconds())
 # We can only store 50mb in cache, a timestamp & 1 aggregate is about 52 bytes, so the actual max is closer to one
 # million, doing 500k so we have room to grow
 MAX_CACHE_LENGTH = 500_000
@@ -46,6 +46,10 @@ RECENT_END_BUCKETS = 2
 CACHEABLE_DATASETS = {Spans, OurLogs, TraceMetrics}
 
 logger = logging.getLogger(__name__)
+
+
+def max_cache_ttl() -> int:
+    return options.get("explore.incremental-timeseries.cache-ttl-seconds")
 
 
 def is_dashboard_chart_referrer(referrer: str) -> bool:
@@ -183,6 +187,8 @@ class StoredSeries(TypedDict):
     rows: list[dict[str, Any]]
     # The routing hint of the query that first wrote the series.
     routing_hint: str | None
+    # Longest request window merged into the series, in seconds. No request reuses it after that.
+    window: NotRequired[int]
 
 
 @dataclass
@@ -193,6 +199,7 @@ class SeriesCache:
     merge_from: int | None
     # The routing hint of the query that first wrote the series.
     routing_hint: str | None = None
+    window: int | None = None
 
 
 @traces.trace
@@ -206,7 +213,9 @@ def inspect_cached_series(
     record_cache_read_size(cached)
     cached_timestamps = sorted(int(row["time"]) for row in cached["rows"])
     stored = [dict(row) for row in cached["rows"]]
-    state = SeriesCache(cache_key, stored, cached_timestamps, None, cached["routing_hint"])
+    state = SeriesCache(
+        cache_key, stored, cached_timestamps, None, cached["routing_hint"], cached.get("window")
+    )
     # Haven't queried this start before, so don't narrow the scan.
     if not cached_timestamps or cached_timestamps[0] > snuba_params.start_date.timestamp():
         return state, None
@@ -239,6 +248,9 @@ class TimeseriesCache:
     routing_hint: str | None = None
     # Set on the Other series of a top events query.
     is_other: bool = False
+    window: int | None = None
+    # Set when the series is written, so its cutoff expires with it.
+    ttl: int | None = None
 
 
 def drop_cached_series(loaded: TimeseriesCache) -> TimeseriesCache:
@@ -330,14 +342,25 @@ def update_result_with_cache(
         processed.sample_count = sample_count
         processed.sampling_rate = sampling_rate
         processed.confidence = confidence
+    window = math.ceil(end_ts - start_ts)
+    if loaded.cached:
+        window = max(window, loaded.window or 0)
     # Keep the hint the series was first read with for as long as it is stored, since
     # every refresh merges into rows from that tier.
     stored: StoredSeries = {
         "rows": cached,
         # Snuba sends an empty string when there is no hint.
         "routing_hint": loaded.routing_hint or result.data.get("routing_hint") or None,
+        "window": window,
     }
-    default_cache.set(cache_key, stored, timeout=INCREMENTAL_CACHE_TTL)
+    loaded.ttl = min(max_cache_ttl(), window)
+    default_cache.set(cache_key, stored, timeout=loaded.ttl)
+    sentry_sdk.metrics.distribution(
+        "events.timeseries.cache.ttl",
+        loaded.ttl,
+        unit="second",
+        attributes={"merged": bool(loaded.cached)},
+    )
     record_cache_write_size(stored, merged=bool(loaded.cached))
     result.data["data"] = final_result
     result.data["is_cached"] = bool(loaded.cached) and loaded.merge_from is not None
@@ -377,7 +400,7 @@ def update_complete_through_cache(loaded: TimeseriesCache, complete_through: flo
     if complete_through is None:
         default_cache.delete(key)
     else:
-        default_cache.set(key, complete_through, timeout=INCREMENTAL_CACHE_TTL)
+        default_cache.set(key, complete_through, timeout=loaded.ttl or max_cache_ttl())
 
 
 def store_complete_through(
@@ -449,6 +472,7 @@ def read_timeseries_cache(
         loaded.cache_key = state.cache_key
         loaded.cached = state.cached
         loaded.cached_timestamps = state.cached_timestamps
+        loaded.window = state.window
         loaded.merge_from = state.merge_from if loaded.filter_start is not None else None
         if (
             loaded.cached_timestamps
@@ -561,6 +585,7 @@ def read_top_events_cache(
             cached=state.cached,
             cached_timestamps=state.cached_timestamps,
             is_other=is_other,
+            window=state.window,
         )
 
     if len(narrowable_starts) != len(result_keys):

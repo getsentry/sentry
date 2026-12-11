@@ -99,14 +99,9 @@ def open_workflow_notebook(
                 binding.update(preserve_title=False)
         if notebook.status != "active":
             raise ConflictError("Archived notebooks are read-only.")
-        # A monitor launch creates its draft before the workflow starts. Only that
-        # launch may replace the untouched placeholder, even if the open is retried.
-        if (
-            created
-            and generate_placeholder_title
-            and notebook.version == 1
-            and has_default_notebook_title(notebook)
-        ):
+        # Only the launch that created the draft may replace its untouched placeholder,
+        # even if the open is retried.
+        if created and generate_placeholder_title and has_default_notebook_title(notebook):
             binding.update(preserve_title=False)
         evidence = _validate_project_ids(organization.id, project_ids)
         validate_evidence_scope(list(notebook.projects.values_list("id", flat=True)), evidence)

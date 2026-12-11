@@ -2,7 +2,7 @@ import {Fragment, useCallback, useEffect, useState} from 'react';
 import {closestCorners, DndContext} from '@dnd-kit/core';
 import {css, Global, useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
-import {AnimatePresence} from 'framer-motion';
+import {AnimatePresence} from 'motion/react';
 
 import {Backdrop} from '@sentry/scraps/backdrop';
 import {Container, Flex} from '@sentry/scraps/layout';
@@ -175,7 +175,14 @@ export function WidgetBuilderV2({
                     onDragMove={handleDragMove}
                     collisionDetection={closestCorners}
                   >
-                    <Flex justify="center" align="center" width="100%" height="100%">
+                    <Flex
+                      justify="center"
+                      align="center"
+                      width="100%"
+                      minWidth="0"
+                      height="100%"
+                      padding="0 xl"
+                    >
                       <WidgetPreviewContainer
                         dashboardFilters={dashboardFilters}
                         dashboard={dashboard}

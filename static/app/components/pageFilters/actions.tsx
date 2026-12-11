@@ -1,8 +1,5 @@
 import * as Sentry from '@sentry/react';
 import type {Location} from 'history';
-import isInteger from 'lodash/isInteger';
-import omit from 'lodash/omit';
-import pick from 'lodash/pick';
 
 import {OrganizationStore} from 'sentry/stores/organizationStore';
 import type {
@@ -19,6 +16,8 @@ import {parsePeriodToHours} from 'sentry/utils/duration/parsePeriodToHours';
 import {DAY as DAY_IN_MS} from 'sentry/utils/formatters';
 import {isActiveSuperuser} from 'sentry/utils/isActiveSuperuser';
 import {navigateIfQueryChanged} from 'sentry/utils/navigateIfQueryChanged';
+import {omit} from 'sentry/utils/object/omit';
+import {pick} from 'sentry/utils/object/pick';
 import type {ReactRouter3Navigate} from 'sentry/utils/useNavigate';
 
 import type {PageFilterAdjustments} from './adjustments';
@@ -424,7 +423,7 @@ export function initializeUrlState({
 }
 
 function isProjectsValid(projects: number[]) {
-  return Array.isArray(projects) && projects.every(isInteger);
+  return Array.isArray(projects) && projects.every(Number.isInteger);
 }
 
 /**

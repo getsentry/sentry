@@ -1,4 +1,3 @@
-import type {Platform} from 'sentry/components/platformPicker';
 import {
   backend,
   desktop,
@@ -8,6 +7,7 @@ import {
   PlatformCategory,
   serverless,
 } from 'sentry/data/platformCategories';
+import type {Platform} from 'sentry/data/platformPickerCategories';
 import type {PlatformKey} from 'sentry/types/platform';
 
 /**

@@ -1,7 +1,6 @@
 import {Fragment} from 'react';
 import styled from '@emotion/styled';
 import {IconCheckmark} from '@sentry/icons/checkmark';
-import groupBy from 'lodash/groupBy';
 import partition from 'lodash/partition';
 
 import {t, tct} from 'sentry/locale';
@@ -148,7 +147,7 @@ function mapFeatureGroups({
 
   // Group premium features by the plans they belong to. `plans` is price
   // sorted, so the first match is the cheapest plan offering the feature.
-  const groupedPlanFeatures = groupBy(
+  const groupedPlanFeatures = Map.groupBy(
     premiumFeatures,
     feature => plans.find(p => planOffers(p, feature.featureGate))?.id
   );
@@ -158,11 +157,13 @@ function mapFeatureGroups({
   // features also have associated organization feature flags, indicating that
   // the features are enabled.
   const gatedFeatureGroups = plans
-    .filter(plan => groupedPlanFeatures[plan.id] !== undefined)
+    .filter(plan => groupedPlanFeatures.has(plan.id))
     .map<GatedFeatureGroup>(plan => ({
       plan,
-      features: groupedPlanFeatures[plan.id]!,
-      hasFeatures: !groupedPlanFeatures[plan.id]!.map(f => f.featureGate)
+      features: groupedPlanFeatures.get(plan.id)!,
+      hasFeatures: !groupedPlanFeatures
+        .get(plan.id)!
+        .map(f => f.featureGate)
         .map(f => organization.features.includes(f))
         .some(v => !v),
     }));
@@ -345,7 +346,8 @@ const FeatureGroupHeading = styled('div')`
   border-bottom: 1px solid ${p => p.theme.colors.gray200};
   background: ${p => p.theme.tokens.background.secondary};
   font-size: 0.9em;
-  padding: 8px 8px 8px 12px;
+  padding: ${p => p.theme.space.md} ${p => p.theme.space.md} ${p => p.theme.space.md}
+    ${p => p.theme.space.lg};
 `;
 
 type GroupListProps = Pick<GroupProps, 'features' | 'className'>;
@@ -364,7 +366,7 @@ const GroupFeatureList = styled(({features, className}: GroupListProps) => (
 `;
 
 const FeatureDescription = styled('li')`
-  padding: 8px 12px;
+  padding: ${p => p.theme.space.md} ${p => p.theme.space.lg};
 
   &:not(:last-child) {
     border-bottom: 1px solid ${p => p.theme.colors.gray200};

@@ -6,17 +6,19 @@ from typing import Annotated, Any, TypedDict, cast
 
 import sentry_sdk
 from django.db.models import Max
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 from sentry_sdk import traces
 
 from sentry import features
 from sentry.api.helpers.creator import get_creator_reference
+from sentry.api.helpers.projects import filter_projects_by_permissions
 from sentry.api.helpers.timeseries_transformations import parse_transformations
 from sentry.api.serializers.rest_framework import CamelSnakeSerializer
 from sentry.api.serializers.rest_framework.base import convert_dict_key_case, snake_to_camel_case
 from sentry.apidocs.descriptions import ApiDescription
 from sentry.apidocs.omissions import sentry_schema_serializer
-from sentry.constants import ALL_ACCESS_PROJECTS
+from sentry.constants import ALL_ACCESS_PROJECTS, ObjectStatus
 from sentry.discover.arithmetic import ArithmeticError, categorize_columns
 from sentry.exceptions import InvalidSearchQuery
 from sentry.issues.issue_search import parse_search_query
@@ -137,6 +139,32 @@ _DEFAULT_CHART_AND_TABLE_TYPES: frozenset[int] = frozenset(
         DashboardWidgetDisplayTypes.CATEGORICAL_BAR_CHART,
     }
 )
+
+
+# Display types that only built-in widgets use. The API accepts them, but the
+# widget builder doesn't offer them, so the public API schema leaves them out.
+INTERNAL_DISPLAY_TYPES: frozenset[int] = frozenset(
+    {
+        DashboardWidgetDisplayTypes.WHEEL,
+        DashboardWidgetDisplayTypes.RAGE_AND_DEAD_CLICKS,
+        DashboardWidgetDisplayTypes.SERVER_TREE,
+        DashboardWidgetDisplayTypes.AGENTS_TRACES_TABLE,
+    }
+)
+
+
+@extend_schema_field(
+    {
+        "type": "string",
+        "enum": [
+            name
+            for type_id, name in DashboardWidgetDisplayTypes.TYPES
+            if type_id not in INTERNAL_DISPLAY_TYPES
+        ],
+    }
+)
+class DisplayTypeField(serializers.ChoiceField):
+    pass
 
 
 class DatasetConfig(TypedDict):
@@ -577,7 +605,7 @@ class DashboardWidgetSerializer(CamelSnakeSerializer[Dashboard]):
     thresholds = serializers.JSONField(
         required=False, allow_null=True, help_text="Thresholds that color the widget's values."
     )
-    display_type = serializers.ChoiceField(
+    display_type = DisplayTypeField(
         choices=DashboardWidgetDisplayTypes.as_text_choices(),
         required=False,
         help_text="How the widget is displayed, such as line, area, bar, table or big_number.",
@@ -1160,7 +1188,24 @@ class DashboardDetailsSerializer(CamelSnakeSerializer[Dashboard]):
     def validate_projects(self, projects: list[int]) -> set[int]:
         from sentry.api.validators import validate_project_ids
 
-        return validate_project_ids(projects, {project.id for project in self.context["projects"]})
+        allowed_project_ids = {project.id for project in self.context["projects"]}
+        # Without a `project` query param, `projects` holds only the member's team
+        # projects. Open membership also grants access to the rest of the org's projects.
+        unchecked_project_ids = set(projects) - allowed_project_ids - ALL_ACCESS_PROJECTS
+        if unchecked_project_ids:
+            requested_projects = Project.objects.filter(
+                organization_id=self.context["organization"].id,
+                id__in=unchecked_project_ids,
+                status=ObjectStatus.ACTIVE,
+            )
+            allowed_project_ids.update(
+                project.id
+                for project in filter_projects_by_permissions(
+                    list(requested_projects), self.context["request"], include_all_accessible=True
+                )
+            )
+
+        return validate_project_ids(projects, allowed_project_ids)
 
     def validate_query_transformation_updates(self, widgets: list[dict[str, Any]]) -> None:
         # We only want to count queries that have an id, those without one are duplicates

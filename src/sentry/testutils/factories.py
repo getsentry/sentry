@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, Any
 from unittest import mock
 from uuid import uuid4
 
-import orjson
+import meteorjson as orjson
 import petname
 import requests
 from django.conf import settings
@@ -194,6 +194,7 @@ from sentry.preprod.models import (
     PreprodSnapshotMetrics,
 )
 from sentry.replays.models import DeletionJobStatus, ReplayDeletionJobModel
+from sentry.security.models.exposedtokenpartnerfinding import ExposedTokenPartnerFinding
 from sentry.seer.autofix.constants import CodingAgentStatus
 from sentry.seer.models.agent_write_grant import SeerAgentWriteGrant
 from sentry.seer.models.autofix_issue_data import SeerAutofixIssueData
@@ -567,6 +568,46 @@ class Factories:
 
     @staticmethod
     @assume_test_silo_mode(SiloMode.CELL)
+    def create_legacy_investigation(
+        organization: Organization, created_by: User, prompt: str = "Investigate latency"
+    ) -> tuple[Notebook, InvestigationOrchestrationRun]:
+        source = {"type": "manual", "prompt": prompt}
+        notebook = Factories.create_notebook(
+            organization=organization, created_by=created_by, title=prompt, source=source
+        )
+        run = Factories.create_investigation_orchestration_run(
+            notebook,
+            phase="broad_scan",
+            source={**source, "projectScope": {"type": "investigation"}, "seed": {}},
+            projection={
+                "runId": None,
+                "investigationId": str(notebook.id),
+                "sourceType": "manual",
+                "workflowVersion": 1,
+                "generation": 1,
+                "phase": "broad_scan",
+                "status": "pending",
+                "broadScan": {"status": "queued", "summary": None, "error": None},
+                "hypotheses": [],
+                "report": {
+                    "revision": 0,
+                    "status": "not_started",
+                    "includedHypothesisIds": [],
+                    "primaryHypothesisId": None,
+                    "currentBlockKey": None,
+                    "notebookRevision": 0,
+                    "metadata": {"status": "not_started"},
+                    "error": None,
+                },
+                "pendingInput": None,
+                "errors": [],
+                "heartbeatAt": None,
+            },
+        )
+        return notebook, run
+
+    @staticmethod
+    @assume_test_silo_mode(SiloMode.CELL)
     def create_workflow_run(
         organization: Organization, user: User, status: str = "running", **kwargs: Any
     ) -> WorkflowRun:
@@ -843,6 +884,17 @@ class Factories:
     @assume_test_silo_mode(SiloMode.CONTROL)
     def create_org_auth_token(*args: Any, **kwargs: Any) -> OrgAuthToken:
         return OrgAuthToken.objects.create(*args, **kwargs)
+
+    @staticmethod
+    @assume_test_silo_mode(SiloMode.CONTROL)
+    def create_exposed_token_partner_finding(**kwargs: Any) -> ExposedTokenPartnerFinding:
+        kwargs.setdefault("partner", "truffle")
+        kwargs.setdefault("finding_id", uuid.uuid4().hex)
+        kwargs.setdefault("token_type", "sntrys_")
+        kwargs.setdefault("hashes", [uuid.uuid4().hex + uuid.uuid4().hex])
+        kwargs.setdefault("url", "https://example.com/repo")
+        kwargs.setdefault("source", "github")
+        return ExposedTokenPartnerFinding.objects.create(**kwargs)
 
     @staticmethod
     @assume_test_silo_mode(SiloMode.CONTROL)

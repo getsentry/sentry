@@ -145,7 +145,7 @@ export function WebVitalDescription({score, value, webVital}: Props) {
 
 const Value = styled('h2')`
   margin-bottom: 0;
-  line-height: 1;
+  line-height: ${p => p.theme.font.lineHeight.compressed};
 `;
 
 const WebVitalName = styled('h6')`

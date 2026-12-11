@@ -1,6 +1,6 @@
 from uuid import uuid4
 
-import orjson
+import meteorjson as orjson
 from django.conf import settings
 from django.test import override_settings
 from django.urls import reverse
