@@ -1,15 +1,4 @@
-import {useCallback, useRef, useState} from 'react';
-
-function maybeCleanupObserver(
-  observerRef: React.MutableRefObject<IntersectionObserver | null>
-) {
-  if (!observerRef.current) {
-    return;
-  }
-
-  observerRef.current.disconnect();
-  observerRef.current = null;
-}
+import {useCallback, useState} from 'react';
 
 function supportsIntersectionObserver(): boolean {
   return 'IntersectionObserver' in window;
@@ -60,12 +49,10 @@ export function LazyRender(props: LazyRenderProps) {
     !!props.disabled || !supportsIntersectionObserver()
   );
   const [hiddenHeight, setHiddenHeight] = useState<number | undefined>(undefined);
-  const observerRef = useRef<IntersectionObserver | null>(null);
   const keepObserving = !props.disabled && !!props.unmountWhenHidden;
 
   const onRefNode = useCallback(
     (node: HTMLDivElement | null) => {
-      maybeCleanupObserver(observerRef);
       if (!node || (visible && !keepObserving) || !supportsIntersectionObserver()) {
         return;
       }
@@ -76,7 +63,7 @@ export function LazyRender(props: LazyRenderProps) {
         ...props.observerOptions,
       };
 
-      observerRef.current = new IntersectionObserver(entries => {
+      const observer = new IntersectionObserver(entries => {
         const entry = entries.at(-1);
         if (entry?.isIntersecting) {
           setVisible(true);
@@ -86,7 +73,8 @@ export function LazyRender(props: LazyRenderProps) {
           setVisible(false);
         }
       }, observerOptions);
-      observerRef.current.observe(node);
+      observer.observe(node);
+      return () => observer.disconnect();
     },
     [visible, keepObserving, props.observeScrollParent, props.observerOptions]
   );
