@@ -119,14 +119,13 @@ def validate_id(self: CamelSnakeSerializer[Dashboard], value: str) -> int:
 
 
 # Display types that show rows or a single value rather than one series per
-# group, so they need no limit.
+# group, so they need no limit. Text widgets have no queries, so no group-by.
 NO_LIMIT_DISPLAY_TYPES = frozenset(
     {
         DashboardWidgetDisplayTypes.TABLE,
         DashboardWidgetDisplayTypes.BIG_NUMBER,
         DashboardWidgetDisplayTypes.WHEEL,
         DashboardWidgetDisplayTypes.DETAILS,
-        DashboardWidgetDisplayTypes.TEXT,
     }
 )
 # The limit of a chart with group-by columns that has none, like the widget
