@@ -77,7 +77,10 @@ class MeasurementStream:
 
 
 def step(det: MeasurementStream, start: int, end: int) -> list[EpisodeAction]:
-    return [action for i in range(start, end) for action in det.step(minute(i))]
+    """Lifecycle actions over [start, end), without updates."""
+    return [
+        action for i in range(start, end) for action in det.step(minute(i)) if action[0] != "update"
+    ]
 
 
 @pytest.mark.parametrize(("value", "change"), [(100.0, ChangeType.DROP), (0.0, ChangeType.SILENCE)])

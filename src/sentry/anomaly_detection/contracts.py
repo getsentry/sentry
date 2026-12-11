@@ -297,9 +297,11 @@ class Episode:
     __hash__ = None  # type: ignore[assignment]  # Mutable, so unhashable.
 
 
-# A detector's report on an episode at a minute. "routine" is an open episode judged routine,
-# kept as supporting evidence; "expire" ends an episode without observing recovery.
-EpisodeActionKind = Literal["open", "routine", "escalate", "close", "expire"]
+# A detector's report on an episode at a minute; every change to an episode comes with one.
+# "update" is a change with nothing else to report, such as a new peak. "routine" is an open
+# episode judged routine, kept as supporting evidence; "expire" ends an episode without
+# observing recovery.
+EpisodeActionKind = Literal["open", "routine", "escalate", "update", "close", "expire"]
 EpisodeAction = tuple[EpisodeActionKind, Episode]
 
 

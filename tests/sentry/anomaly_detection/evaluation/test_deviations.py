@@ -35,12 +35,12 @@ def steady(value: float, end: int, changes: dict[int, float] | None = None) -> M
 def run_actions(
     tracker: DeviationTracker, key: SeriesKey, end: int, start: int = -60
 ) -> list[tuple[int, str]]:
-    """Step the series through [start, end) and return each minute's action."""
+    """Step the series through [start, end) and return each minute's lifecycle action."""
     rule = tracker.state.watched_rules[key]
     return [
         (i, action[0])
         for i in range(start, end)
-        if (action := tracker.step_series(key, rule, minute(i)))
+        if (action := tracker.step_series(key, rule, minute(i))) and action[0] != "update"
     ]
 
 
@@ -90,6 +90,24 @@ def test_drop_opens_on_eight_flagged_minutes_and_is_silence_only_at_zero(
         if (action := tracker.step_series(REQUESTS, rule, minute(i))) and action[0] == "open"
     ]
     assert opened == expected_actions
+
+
+def test_open_episode_reports_each_change_as_an_update() -> None:
+    # Opens at the third spiking minute. Only the jump to 500 changes the episode, with a new
+    # peak; minutes that repeat a level report nothing.
+    spikes = {0: 300.0, 1: 300.0, 2: 300.0, 3: 300.0, 4: 500.0, 5: 500.0}
+    tracker = DeviationTracker({USERS: steady(100.0, 40, spikes)}, Baseline({}))
+    rule = tracker.state.watched_rules[USERS]
+    actions = [
+        (i, action)
+        for i in range(-60, 40)
+        if (action := tracker.step_series(USERS, rule, minute(i)))
+    ]
+
+    (_, (_, episode)), *_ = actions
+    assert [(i, kind) for i, (kind, _) in actions] == [(2, "open"), (4, "update"), (18, "close")]
+    assert all(action_episode is episode for _, (_, action_episode) in actions)
+    assert episode.peak_ratio == pytest.approx(4.96, abs=0.01)
 
 
 def test_each_flagged_minute_extends_recovery() -> None:
@@ -258,7 +276,7 @@ def test_episode_held_between_its_thresholds_expires_after_chronic_hours() -> No
     actions = [
         action
         for i in range(-120, end)
-        if (action := tracker.step_series(ENDPOINT_P95, rule, minute(i)))
+        if (action := tracker.step_series(ENDPOINT_P95, rule, minute(i))) and action[0] != "update"
     ]
 
     [(opened, episode), (expired, expired_episode)] = actions
