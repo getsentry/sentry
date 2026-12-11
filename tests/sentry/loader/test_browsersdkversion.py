@@ -18,6 +18,7 @@ MOCK_VERSIONS = [
     "5.0.2-beta1",
     "5.1.1",
     "5.10.1",
+    "7.120.4",
     "8.0.1-beta2",
     "8.1.1",
     "10.2.3",
@@ -50,7 +51,7 @@ class BrowserSdkVersionTestCase(TestCase):
         assert str(match_selected_version_to_browser_sdk_version("10.x")) == "10.2.3"
         assert str(match_selected_version_to_browser_sdk_version("11.x")) == "11.1.0"
         assert (
-            str(match_selected_version_to_browser_sdk_version("latest")) == "5.10.1"
+            str(match_selected_version_to_browser_sdk_version("latest")) == "7.120.4"
         )  # Should not select version 8, since v8 is the first version that doesn't support latest
 
     @mock.patch(

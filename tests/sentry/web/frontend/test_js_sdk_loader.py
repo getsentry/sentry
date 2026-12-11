@@ -184,13 +184,12 @@ class JavaScriptSdkLoaderTest(TestCase):
     @override_settings(
         JS_SDK_LOADER_DEFAULT_SDK_URL="https://browser.sentry-cdn.com/%s/bundle%s.min.js"
     )
-    def test_returns_latest_pre_v8_version_when_latest_is_selected_with_no_available_v7_version(
+    def test_latest_without_v7_version_is_a_registry_miss(
         self, load_version_from_file: MagicMock, get_selected_browser_sdk_version: MagicMock
     ) -> None:
         resp = self.client.get(self.path)
         assert resp.status_code == 200
-        self.assertTemplateUsed(resp, "sentry/js-sdk-loader.js.tmpl")
-        assert b"/6.1.0/bundle.min.js" in resp.content
+        self.assertTemplateUsed(resp, "sentry/js-sdk-loader-noop.js.tmpl")
 
     @mock.patch(
         "sentry.loader.browsersdkversion.load_version_from_file",
