@@ -814,7 +814,7 @@ class RecordTest(TestCase):
         group = self.group
         user_ids = [self.user.id]
         for comment_id in (123, 456):
-            with self.assertNumQueries(7):
+            with self.assertNumQueries(8):
                 ISSUE_USER_MENTIONED.record(
                     subject=group,
                     data=IssueMentionedData(comment_id=comment_id),
@@ -838,7 +838,7 @@ class RecordTest(TestCase):
         item.refresh_from_db()
         assert item.last_activity_at == activity_at
 
-    def test_duplicate_preserves_event_and_refreshes_item(self) -> None:
+    def test_duplicate_preserves_event_and_last_activity(self) -> None:
         data = IssueMentionedData(comment_id=123)
         with freeze_time(before_now(minutes=1)):
             ISSUE_USER_MENTIONED.record(
@@ -865,7 +865,7 @@ class RecordTest(TestCase):
         assert item.status == ObjectStatus.ACTIVE
         assert item.is_archived
         assert item.last_read_at == read_at
-        assert item.last_activity_at > read_at
+        assert item.last_activity_at == read_at
         assert InboxItemEvent.objects.values().get() == before_event
 
     def test_custom_event_type_controls_idempotency(self) -> None:
@@ -911,12 +911,16 @@ class RecordTest(TestCase):
     def test_replayed_fanout_only_records_new_recipients(self) -> None:
         first, second, third = [self.create_user() for _ in range(3)]
         data = IssueMentionedData(comment_id=123)
-        ISSUE_USER_MENTIONED.record(
-            subject=self.group,
-            data=data,
-            recipient_user_ids=[first.id, second.id],
-            actor=SYSTEM_ACTOR,
-        )
+        with freeze_time(before_now(minutes=1)):
+            ISSUE_USER_MENTIONED.record(
+                subject=self.group,
+                data=data,
+                recipient_user_ids=[first.id, second.id],
+                actor=SYSTEM_ACTOR,
+            )
+        duplicate_item = InboxItem.objects.get(user_id=second.id)
+        original_activity_at = duplicate_item.last_activity_at
+        duplicate_item.update(is_archived=True)
         recorded = ISSUE_USER_MENTIONED.record(
             subject=self.group,
             data=data,
@@ -926,6 +930,10 @@ class RecordTest(TestCase):
 
         assert len(recorded) == 1
         assert recorded[0].inbox_item.user_id == third.id
+        assert recorded[0].inbox_item.last_activity_at > original_activity_at
+        duplicate_item.refresh_from_db()
+        assert duplicate_item.last_activity_at == original_activity_at
+        assert duplicate_item.is_archived
         assert InboxItemEvent.objects.count() == 3
 
     def test_rollback_does_not_count_processed_events(self) -> None:
