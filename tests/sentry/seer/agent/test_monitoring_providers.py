@@ -14,10 +14,13 @@ from sentry.integrations.aws.integration import AwsOrgMonitoringProvider
 from sentry.integrations.linear.client import LINEAR_TOKEN_URL
 from sentry.integrations.models.integration import Integration
 from sentry.integrations.models.organization_integration import OrganizationIntegration
+from sentry.integrations.types import REFRESHABLE_ORG_MONITORING_PROVIDERS
 from sentry.models.organization import Organization
 from sentry.models.organizationmember import OrganizationMember
 from sentry.seer.agent.monitoring_providers import (
+    OAuthGrantOrgMonitoringProvider,
     get_monitoring_provider_connections,
+    org_monitoring_provider_registry,
     refresh_monitoring_provider_integration_token,
 )
 from sentry.seer.sentry_data_models import (
@@ -848,6 +851,14 @@ class TestGetMonitoringProviderConnections(TestCase):
     def test_org_linear_connection_requires_infra_telemetry_flag(self) -> None:
         self._create_org_linear_integration()
         assert get_monitoring_provider_connections(self.organization, None) == []
+
+
+def test_oauth_grant_providers_match_control_silo_allowlist() -> None:
+    assert {
+        key
+        for key, provider_cls in org_monitoring_provider_registry.registrations.items()
+        if issubclass(provider_cls, OAuthGrantOrgMonitoringProvider)
+    } == REFRESHABLE_ORG_MONITORING_PROVIDERS
 
 
 @with_feature("organizations:seer-infra-telemetry")
