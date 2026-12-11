@@ -107,6 +107,9 @@ export default function AuthRegister() {
                 >
                   {t('Use a different email')}
                 </Button>
+                <Text as="p" size="sm" variant="muted" align="center" textWrap="balance">
+                  {t('You can close this window once you’ve verified your email.')}
+                </Text>
               </Stack>
             ) : authConfigError ? (
               <Alert variant="danger">
