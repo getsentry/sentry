@@ -8,6 +8,7 @@ import pytest
 import responses
 from django.urls import reverse
 
+from sentry.constants import ObjectStatus
 from sentry.integrations.bitbucket.integration import (
     BitbucketIntegration,
     BitbucketIntegrationProvider,
@@ -16,6 +17,8 @@ from sentry.integrations.models.integration import Integration
 from sentry.integrations.models.organization_integration import OrganizationIntegration
 from sentry.integrations.pipeline import IntegrationPipeline
 from sentry.integrations.services.integration.model import RpcIntegration
+from sentry.integrations.services.repository.model import RpcRepository
+from sentry.integrations.tasks.migrate_repo import migrate_repo
 from sentry.integrations.utils.atlassian_connect import AtlassianConnectValidationError
 from sentry.models.repository import Repository
 from sentry.shared_integrations.exceptions import (
@@ -647,6 +650,85 @@ class BitbucketIntegrationTest(APITestCase):
         with pytest.raises(ApiUnauthorized) as e:
             installation.get_repositories("stuf")
         assert installation.is_broken_integration_error(e.value) == "unauthorized"
+
+    def disabled_legacy_repo(self) -> RpcRepository:
+        return RpcRepository(
+            id=1,
+            organization_id=self.organization.id,
+            name="sentryuser/newsdiffs",
+            external_id="{repo-uuid}",
+            config={"name": "sentryuser/newsdiffs"},
+            integration_id=None,
+            provider="bitbucket",
+            status=ObjectStatus.DISABLED,
+            url=None,
+        )
+
+    @with_feature("organizations:scm-platform-bitbucket")
+    @responses.activate
+    def test_has_repo_access_with_scm(self) -> None:
+        responses.add(
+            responses.GET,
+            "https://api.bitbucket.org/2.0/repositories/sentryuser/newsdiffs/hooks",
+            json={"values": []},
+        )
+        installation = self.integration.get_installation(self.organization.id)
+        assert isinstance(installation, BitbucketIntegration)
+
+        assert installation.has_repo_access(self.disabled_legacy_repo())
+
+    @with_feature("organizations:scm-platform-bitbucket")
+    @responses.activate
+    def test_has_repo_access_with_scm_denied(self) -> None:
+        responses.add(
+            responses.GET,
+            "https://api.bitbucket.org/2.0/repositories/sentryuser/newsdiffs/hooks",
+            status=403,
+            json={},
+        )
+        installation = self.integration.get_installation(self.organization.id)
+        assert isinstance(installation, BitbucketIntegration)
+
+        assert not installation.has_repo_access(self.disabled_legacy_repo())
+
+    @with_feature("organizations:scm-platform-bitbucket")
+    @responses.activate
+    def test_migrate_repo_with_scm(self) -> None:
+        hooks_url = "https://api.bitbucket.org/2.0/repositories/sentryuser/newsdiffs/hooks"
+        responses.add(responses.GET, hooks_url, json={"values": []})
+        responses.add(
+            responses.POST,
+            hooks_url,
+            status=201,
+            json={
+                "uuid": "{hook-uuid}",
+                "url": "https://example.com/hook",
+                "events": ["repo:push", "pullrequest:fulfilled"],
+                "active": True,
+            },
+        )
+        with assume_test_silo_mode(SiloMode.CELL):
+            repo = Repository.objects.create(
+                organization_id=self.organization.id,
+                name="sentryuser/newsdiffs",
+                provider="bitbucket",
+                external_id="{repo-uuid}",
+                config={"name": "sentryuser/newsdiffs"},
+                status=ObjectStatus.DISABLED,
+            )
+
+        migrate_repo(
+            repo_id=repo.id,
+            integration_id=self.integration.id,
+            organization_id=self.organization.id,
+        )
+
+        with assume_test_silo_mode(SiloMode.CELL):
+            repo.refresh_from_db()
+        assert repo.integration_id == self.integration.id
+        assert repo.status == ObjectStatus.ACTIVE
+        assert repo.config == {"name": "sentryuser/newsdiffs", "webhook_id": "{hook-uuid}"}
+        assert [call.request.method for call in responses.calls] == ["GET", "POST"]
 
     @responses.activate
     def test_source_url_matches(self) -> None:

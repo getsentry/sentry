@@ -7,7 +7,7 @@ from typing import Any, Protocol, cast
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
-import orjson
+import meteorjson as orjson
 import pytest
 from django.test import Client
 from django.urls import reverse

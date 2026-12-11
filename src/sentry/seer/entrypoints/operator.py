@@ -622,6 +622,7 @@ class SeerAgentOperator[CachePayloadT]:
         on_page_context: str | None = None,
         category_key: str,
         category_value: str,
+        enable_turn_queue: bool = False,
     ) -> int | None:
         """
         Start or continue a Seer Agent run and return the run_id.
@@ -643,11 +644,13 @@ class SeerAgentOperator[CachePayloadT]:
 
             enable_code_mode_tools = "off"
             enable_investigation_tools = False
+            enable_automation_tools = False
             has_create_pr = False
             if category_key == "slack_thread":
                 enable_code_mode_tools = "only"
                 # Same as Ask Seer; the client still checks the investigations feature and open membership.
                 enable_investigation_tools = True
+                enable_automation_tools = True
                 # Same gate as Ask Seer. Seer only exposes write_pull_request when coding is also on.
                 has_create_pr = features.has(
                     "organizations:ask-seer-create-pr", organization, actor=user
@@ -678,6 +681,7 @@ class SeerAgentOperator[CachePayloadT]:
                     enable_write_pull_request=enable_coding,
                     enable_code_mode_tools=enable_code_mode_tools,
                     enable_investigation_tools=enable_investigation_tools,
+                    enable_automation_tools=enable_automation_tools,
                     # Entrypoints (e.g. Slack) render responses as plain markdown and
                     # can't display embed widgets, so the raw Markdoc tags would leak as
                     # text. Don't ask the agent to emit them in the first place.
@@ -715,6 +719,7 @@ class SeerAgentOperator[CachePayloadT]:
                     run_id = client.start_run(
                         prompt=prompt,
                         on_page_context=on_page_context,
+                        enable_turn_queue=enable_turn_queue,
                         billing_feature=(
                             SEER_BILLING_FEATURE_SEER_AGENT_SLACK
                             if self.entrypoint.key == SeerEntrypointKey.SLACK

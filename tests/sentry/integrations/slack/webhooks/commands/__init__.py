@@ -5,7 +5,7 @@ from typing import Any
 from unittest.mock import patch
 from urllib.parse import urlencode
 
-import orjson
+import meteorjson as orjson
 import pytest
 from django.conf import settings
 from django.http.response import HttpResponse

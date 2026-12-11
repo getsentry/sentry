@@ -2,7 +2,7 @@ import {Fragment, type CSSProperties} from 'react';
 import {useDraggable, useDroppable} from '@dnd-kit/core';
 import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
-import {motion, type MotionNodeAnimationOptions} from 'framer-motion';
+import {motion, type MotionNodeAnimationOptions} from 'motion/react';
 
 import {Container} from '@sentry/scraps/layout';
 import {useMedia} from '@sentry/scraps/useMedia';

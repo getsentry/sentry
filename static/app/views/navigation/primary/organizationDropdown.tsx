@@ -4,7 +4,6 @@ import {mergeProps, mergeRefs} from '@react-aria/utils';
 import {IconAdd} from '@sentry/icons/add';
 import {IconBuilding} from '@sentry/icons/building';
 import {IconSettings} from '@sentry/icons/settings';
-import orderBy from 'lodash/orderBy';
 import partition from 'lodash/partition';
 
 import {getOrganizationAvatarProps, ProjectAvatar} from '@sentry/scraps/avatar';
@@ -253,16 +252,20 @@ export function OrganizationDropdown(props: OrganizationDropdownProps) {
                   children: [
                     {
                       key: 'active-orgs',
-                      children: orderBy(activeOrgs, ['name']).map(
-                        makeOrganizationMenuItem
-                      ),
+                      children: activeOrgs
+                        .toSorted((a, b) =>
+                          a.name < b.name ? -1 : a.name > b.name ? 1 : 0
+                        )
+                        .map(makeOrganizationMenuItem),
                       hidden: activeOrgs.length === 0,
                     },
                     {
                       key: 'inactive-orgs',
-                      children: orderBy(inactiveOrgs, ['name']).map(
-                        makeOrganizationMenuItem
-                      ),
+                      children: inactiveOrgs
+                        .toSorted((a, b) =>
+                          a.name < b.name ? -1 : a.name > b.name ? 1 : 0
+                        )
+                        .map(makeOrganizationMenuItem),
                       hidden: inactiveOrgs.length === 0,
                     },
                   ],

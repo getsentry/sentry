@@ -1,6 +1,6 @@
 import {act, Fragment, useState} from 'react';
 import {QueryClientProvider} from '@tanstack/react-query';
-import {motion} from 'framer-motion';
+import {motion} from 'motion/react';
 import {AutomationFixture} from 'sentry-fixture/automations';
 import {IssueStreamDetectorFixture} from 'sentry-fixture/detectors';
 import {IntegrationProviderFixture} from 'sentry-fixture/integrationProvider';

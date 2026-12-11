@@ -11,7 +11,7 @@ from contextlib import nullcontext
 from datetime import timezone
 from typing import Any, Protocol
 
-import orjson
+import meteorjson as orjson
 import sentry_sdk
 from dateutil.parser import parse as parse_date
 from django.conf import settings

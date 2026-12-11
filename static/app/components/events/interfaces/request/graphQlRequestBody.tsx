@@ -1,6 +1,5 @@
 import {useEffect, useRef} from 'react';
 import styled from '@emotion/styled';
-import sortBy from 'lodash/sortBy';
 import Prism from 'prismjs';
 
 import {Alert} from '@sentry/scraps/alert';
@@ -22,6 +21,12 @@ type GraphQlError = {
   message?: string;
   path?: string[];
 };
+
+function compareLowercase(a: string, b: string) {
+  const aLower = a.toLowerCase();
+  const bLower = b.toLowerCase();
+  return aLower < bLower ? -1 : aLower > bLower ? 1 : 0;
+}
 
 function getGraphQlErrorsFromResponseContext(event: Event): GraphQlError[] {
   const responseData = event.contexts?.response?.data;
@@ -131,14 +136,14 @@ export function GraphQlRequestBody({data, event}: GraphQlBodyProps) {
       </pre>
       <ErrorsAlert errors={errors} />
       <Grid columns="fit-content(50%) 1fr" gap="0 lg">
-        {sortBy(Object.entries(omit(data, ['query'])), ([key]) => key.toLowerCase()).map(
-          ([key, value]) => (
+        {Object.entries(omit(data, ['query']))
+          .toSorted(([a], [b]) => compareLowercase(a, b))
+          .map(([key, value]) => (
             <KeyValueTableDataRow
               key={key}
               item={{key, subject: key, value: value as React.ReactNode}}
             />
-          )
-        )}
+          ))}
       </Grid>
     </Stack>
   );

@@ -1,7 +1,7 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import styled from '@emotion/styled';
+import {useDebouncedCallback} from '@tanstack/react-pacer';
 import {useQuery} from '@tanstack/react-query';
-import debounce from 'lodash/debounce';
 import isEqual from 'lodash/isEqual';
 import {parseAsString, useQueryStates} from 'nuqs';
 import {PlatformIcon} from 'platformicons';
@@ -278,8 +278,7 @@ export function CreateProject() {
   const isNotifyingViaIntegration =
     alertRuleConfig.shouldCreateRule &&
     notificationProps.actions?.includes(MultipleCheckboxOptions.INTEGRATION);
-  // Memoized so the creation callbacks, and the debounce built on them, stay
-  // stable across renders.
+  // Memoized so the creation callbacks stay stable across renders.
   const {provider, integration, channel} = notificationProps;
   const notificationSelection = useMemo(
     () =>
@@ -514,11 +513,11 @@ export function CreateProject() {
     ]
   );
 
-  const debounceHandleProjectCreation = useMemo(
-    // oxlint-disable-next-line react/refs
-    () => debounce(handleProjectCreation, 2000, {leading: true, trailing: false}),
-    [handleProjectCreation]
-  );
+  const debounceHandleProjectCreation = useDebouncedCallback(handleProjectCreation, {
+    wait: 2000,
+    leading: true,
+    trailing: false,
+  });
 
   const handlePlatformChange = useCallback(
     (value: Platform | null) => {
@@ -645,7 +644,6 @@ export function CreateProject() {
             gap="xl"
             align="end"
             padding="2xl 0"
-            background="primary"
           >
             <div>
               <FormLabel>{t('Project slug')}</FormLabel>

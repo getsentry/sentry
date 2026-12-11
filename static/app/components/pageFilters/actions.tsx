@@ -1,6 +1,5 @@
 import * as Sentry from '@sentry/react';
 import type {Location} from 'history';
-import isInteger from 'lodash/isInteger';
 
 import {OrganizationStore} from 'sentry/stores/organizationStore';
 import type {
@@ -424,7 +423,7 @@ export function initializeUrlState({
 }
 
 function isProjectsValid(projects: number[]) {
-  return Array.isArray(projects) && projects.every(isInteger);
+  return Array.isArray(projects) && projects.every(Number.isInteger);
 }
 
 /**

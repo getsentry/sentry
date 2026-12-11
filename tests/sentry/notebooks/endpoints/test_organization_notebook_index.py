@@ -4,7 +4,7 @@ from datetime import timedelta
 from typing import Any
 from unittest import mock
 
-import orjson
+import meteorjson as orjson
 from django.urls import reverse
 from django.utils import timezone
 from drf_spectacular.settings import patched_settings

@@ -2,7 +2,7 @@ from typing import assert_type
 from unittest.mock import patch
 from uuid import uuid4
 
-import orjson
+import meteorjson as orjson
 import pytest
 from openapi_schema_validator import OAS30Validator
 

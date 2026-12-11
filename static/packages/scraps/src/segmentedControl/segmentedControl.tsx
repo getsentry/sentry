@@ -9,7 +9,7 @@ import {ListCollection} from '@react-stately/list';
 import type {RadioGroupProps, RadioGroupState} from '@react-stately/radio';
 import {useRadioGroupState} from '@react-stately/radio';
 import type {CollectionChildren, Node} from '@react-types/shared';
-import {LayoutGroup} from 'framer-motion';
+import {LayoutGroup} from 'motion/react';
 
 import {getButtonStyles} from '@sentry/scraps/button/styles';
 import type {FormSize, Theme} from '@sentry/scraps/theme';
