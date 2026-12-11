@@ -134,7 +134,11 @@ export function OnboardingWithoutContext() {
 
   const projectSlug = stepObj?.id === 'setup-docs' ? createdProjectSlug : undefined;
 
-  const {project: recentCreatedProject, isProjectActive} = useRecentCreatedProject({
+  const {
+    project: recentCreatedProject,
+    isProjectActive,
+    isProjectUnavailable: isRecentCreatedProjectUnavailable,
+  } = useRecentCreatedProject({
     orgSlug: organization.slug,
     projectSlug,
     // Wait until the first event is received as we have an UI element that depends on it
@@ -333,6 +337,7 @@ export function OnboardingWithoutContext() {
                   }
                 }}
                 recentCreatedProject={recentCreatedProject}
+                isRecentCreatedProjectUnavailable={isRecentCreatedProjectUnavailable}
                 genBackButton={genBackButton}
               />
             )}
