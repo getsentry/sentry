@@ -3,6 +3,7 @@ from uuid import UUID
 
 from drf_spectacular.utils import extend_schema
 from rest_framework import serializers, status
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -29,9 +30,11 @@ from sentry.apidocs.constants import (
     RESPONSE_NOT_FOUND,
 )
 from sentry.auth.principal import require_user
+from sentry.models.group import Group, parse_short_id
 from sentry.models.organization import Organization
 from sentry.onboarding.agentic_progress.model import (
     MAX_EVENT_NOTE_LENGTH,
+    MAX_STAGE_EXTRA_VALUES,
     STAGE_INDEX,
     ConnectionMethod,
     InvalidProgressUpdate,
@@ -53,8 +56,19 @@ from sentry.onboarding.agentic_progress.service import (
     get_onboarding_progress_service,
 )
 from sentry.utils import metrics
+from sentry.utils.numbers import base32_encode
 
 INVALID_PROGRESS_UPDATE_DETAIL = "Invalid onboarding progress update"
+
+# Long enough for a short ID with the longest project slug.
+MAX_ISSUE_ID_LENGTH = 128
+
+ReportProblem = Literal["unknown_project", "unknown_issue"]
+
+REPORT_PROBLEM_DETAILS: dict[ReportProblem, str] = {
+    "unknown_project": "Project slugs must name projects in this organization",
+    "unknown_issue": "Issue IDs must name issues in this organization",
+}
 
 StageValue = Literal[
     "connect_agent",
@@ -108,16 +122,37 @@ class AgenticOnboardingRunRequestSerializer(CamelSnakeSerializer[AgenticOnboardi
     origin = serializers.ChoiceField(choices=list(RunOrigin), required=False, default=None)
 
 
+def _canonical_issue_id(issue_id: str) -> str:
+    """Return the one spelling an issue ID is stored in, so an issue isn't held twice."""
+    if issue_id.isdecimal():
+        return str(int(issue_id))
+    short_id = parse_short_id(issue_id)
+    if short_id is None:
+        return issue_id
+    return f"{short_id.project_slug.upper()}-{base32_encode(short_id.short_id)}"
+
+
 class ConnectExtraSerializer(CamelSnakeSerializer[dict[str, Any]]):
     method = serializers.ChoiceField(choices=get_args(ConnectionMethod))
 
 
 class CreateProjectExtraSerializer(CamelSnakeSerializer[dict[str, Any]]):
-    project_slugs = serializers.ListField(child=serializers.SlugField())
+    project_slugs = serializers.ListField(
+        child=serializers.SlugField(), max_length=MAX_STAGE_EXTRA_VALUES
+    )
+
+    def validate_project_slugs(self, project_slugs: list[str]) -> list[str]:
+        return list(dict.fromkeys(project_slugs))
 
 
 class VerificationErrorExtraSerializer(CamelSnakeSerializer[dict[str, Any]]):
-    issue_ids = serializers.ListField(child=serializers.CharField())
+    issue_ids = serializers.ListField(
+        child=serializers.CharField(max_length=MAX_ISSUE_ID_LENGTH),
+        max_length=MAX_STAGE_EXTRA_VALUES,
+    )
+
+    def validate_issue_ids(self, issue_ids: list[str]) -> list[str]:
+        return list(dict.fromkeys(_canonical_issue_id(issue_id) for issue_id in issue_ids))
 
 
 EXTRA_SERIALIZER_BY_STAGE = {
@@ -193,6 +228,68 @@ def _project_slugs(run: OnboardingRun) -> list[str]:
         run.stages[STAGE_INDEX[Stage.CREATE_PROJECT]]
     )
     return list(extra.project_slugs) if extra is not None else []
+
+
+def _issue_ids(run: OnboardingRun) -> list[str]:
+    extra = get_stage_definition(Stage.RECEIVE_VERIFICATION_ERROR).extra_from(
+        run.stages[STAGE_INDEX[Stage.RECEIVE_VERIFICATION_ERROR]]
+    )
+    return list(extra.issue_ids) if extra is not None else []
+
+
+def _reported_project_slugs(update: ProgressUpdate[Any]) -> set[str]:
+    if update.stage is not Stage.CREATE_PROJECT:
+        return set()
+    extra = get_stage_definition(Stage.CREATE_PROJECT).extra_for_update(update)
+    return set(extra.project_slugs) if extra is not None else set()
+
+
+def _reported_issue_ids(update: ProgressUpdate[Any]) -> set[str]:
+    if update.stage is not Stage.RECEIVE_VERIFICATION_ERROR:
+        return set()
+    extra = get_stage_definition(Stage.RECEIVE_VERIFICATION_ERROR).extra_for_update(update)
+    return set(extra.issue_ids) if extra is not None else set()
+
+
+def _can_access_issues(request: Request, organization: Organization, issue_ids: set[str]) -> bool:
+    # An ID is either numeric or a short ID like REACT-1, as on the issue details API.
+    numeric_ids = {int(issue_id) for issue_id in issue_ids if issue_id.isdecimal()}
+    max_id = Group._meta.get_field("id").MAX_VALUE
+    if any(numeric_id > max_id for numeric_id in numeric_ids):
+        return False
+    groups = list(
+        Group.objects.filter(
+            project__organization_id=organization.id, id__in=numeric_ids
+        ).select_related("project")
+    )
+    if len(groups) != len(numeric_ids):
+        return False
+
+    short_ids = [issue_id for issue_id in issue_ids if not issue_id.isdecimal()]
+    if short_ids:
+        try:
+            # Access to each issue's project is checked below.
+            groups.extend(
+                Group.objects.by_qualified_short_id_bulk(
+                    organization.id, short_ids, project_ids=None
+                )
+            )
+        except Group.DoesNotExist:
+            return False
+
+    return request.access.has_projects_access(group.project for group in groups)
+
+
+def _find_issue_problem(
+    request: Request,
+    organization: Organization,
+    run: OnboardingRun,
+    update: ProgressUpdate[Any],
+) -> ReportProblem | None:
+    new = _reported_issue_ids(update) - set(_issue_ids(run))
+    if new and not _can_access_issues(request, organization, new):
+        return "unknown_issue"
+    return None
 
 
 def _record_progress_analytics(
@@ -321,6 +418,13 @@ class OrganizationAgenticOnboardingStatusEndpoint(OrganizationEndpoint):
                 tags={"input": values["stage_input"]},
             )
 
+        problem = self._find_report_problem(
+            request, organization, token=values["run_token"], update=values["update"]
+        )
+        if problem is not None:
+            metrics.incr("agentic_onboarding.report_rejected", tags={"problem": problem})
+            return Response({"detail": REPORT_PROBLEM_DETAILS[problem]}, status=400)
+
         try:
             run, changed, stage_status_changed = get_onboarding_progress_service().update(
                 token=values["run_token"],
@@ -348,3 +452,40 @@ class OrganizationAgenticOnboardingStatusEndpoint(OrganizationEndpoint):
 
         snapshot = serialize(run, request.user, AgenticOnboardingRunSerializer())
         return Response(snapshot)
+
+    def _find_report_problem(
+        self,
+        request: Request,
+        organization: Organization,
+        *,
+        token: str,
+        update: ProgressUpdate[Any],
+    ) -> ReportProblem | None:
+        if update.extra is None:
+            return None
+
+        run = get_onboarding_progress_service().get_active_by_token(
+            token=token, user_id=require_user(request).id, organization_id=organization.id
+        )
+        if run is None:
+            # The update itself reports why this run can't take the report.
+            return None
+
+        project_problem = self._find_project_problem(request, organization, run, update)
+        return project_problem or _find_issue_problem(request, organization, run, update)
+
+    def _find_project_problem(
+        self,
+        request: Request,
+        organization: Organization,
+        run: OnboardingRun,
+        update: ProgressUpdate[Any],
+    ) -> ReportProblem | None:
+        # Values the run already holds were checked when they were first reported.
+        new = _reported_project_slugs(update) - set(_project_slugs(run))
+        if new:
+            try:
+                self.get_projects(request, organization, project_slugs=new)
+            except PermissionDenied:
+                return "unknown_project"
+        return None
