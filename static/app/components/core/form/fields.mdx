@@ -113,6 +113,23 @@ Password input with a built-in show/hide toggle.
 </form.AppField>
 ```
 
+Set `showStrength` where people choose a new password, such as sign up or password reset. It adds a strength meter next to the toggle.
+
+```jsx
+<form.AppField name="password">
+  {field => (
+    <field.Layout.Stack label={t('Password')} required>
+      <field.Password
+        value={field.state.value}
+        onChange={field.handleChange}
+        autoComplete="new-password"
+        showStrength
+      />
+    </field.Layout.Stack>
+  )}
+</form.AppField>
+```
+
 ## TextArea
 
 Multi-line text input. Use `rows` to control the default height.
