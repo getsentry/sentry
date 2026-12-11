@@ -25,6 +25,7 @@ from sentry import options
 from sentry.http import safe_urlopen
 from sentry.seer.utils import encrypt_access_token_for_seer
 from sentry.shared_integrations.exceptions import IntegrationConfigurationError, IntegrationError
+from sentry.utils import metrics
 
 logger = logging.getLogger(__name__)
 
@@ -238,7 +239,9 @@ def _workload_credentials(region: str, principal_arn: str) -> dict[str, str]:
     key = (region, principal_arn)
     cached = _workload_credentials_cache.get(key)
     if cached and cached[0] - time.time() > AWS_WORKLOAD_CREDENTIALS_REFRESH_MARGIN_SECONDS:
+        metrics.incr("aws.workload_credentials", tags={"outcome": "hit"})
         return cached[1]
+    metrics.incr("aws.workload_credentials", tags={"outcome": "miss"})
     expires_at, credentials = _fetch_workload_credentials(region, principal_arn)
     _workload_credentials_cache[key] = (expires_at, credentials)
     return credentials
@@ -285,6 +288,7 @@ def _sts_client(region: str, principal_arn: str) -> Iterator[Any]:
         # Cached credentials AWS no longer accepts would otherwise fail every operation
         # until they expire.
         if error.response.get("Error", {}).get("Code") in _WORKLOAD_REJECTED_CODES:
+            metrics.incr("aws.workload_credentials", tags={"outcome": "evicted"})
             _workload_credentials_cache.pop((region, principal_arn), None)
         raise
     finally:
