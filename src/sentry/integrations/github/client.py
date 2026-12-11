@@ -414,12 +414,15 @@ class GithubProxyClient(IntegrationProxyClient):
         access_token = data["token"]
         expires_at = datetime.strptime(data["expires_at"], "%Y-%m-%dT%H:%M:%SZ").isoformat()
         permissions = data.get("permissions")
+        # "all" or "selected": whether the installation can see every repo or only chosen ones.
+        repository_selection = data.get("repository_selection")
         last_refresh_at = deprecated_utcnow().isoformat()
         integration.metadata.update(
             {
                 "access_token": access_token,
                 "expires_at": expires_at,
                 "permissions": permissions,
+                "repository_selection": repository_selection,
                 "last_refresh_at": last_refresh_at,
             }
         )
@@ -430,6 +433,7 @@ class GithubProxyClient(IntegrationProxyClient):
         integration.debug_data.update(
             {
                 "permissions": permissions,
+                "repository_selection": repository_selection,
                 "expires_at": expires_at,
                 "last_refresh_at": last_refresh_at,
             }

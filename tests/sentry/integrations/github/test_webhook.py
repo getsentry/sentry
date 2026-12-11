@@ -242,6 +242,7 @@ class InstallationEventWebhookTest(APITestCase):
         assert integration.name == "octocat"
         assert integration.metadata["sender"]["id"] == 1
         assert integration.metadata["sender"]["login"] == "octocat"
+        assert integration.metadata["repository_selection"] == "selected"
         assert integration.status == ObjectStatus.ACTIVE
 
         assert_success_metric(mock_record)
