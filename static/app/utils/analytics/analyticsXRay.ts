@@ -167,4 +167,25 @@ export function recordAnalyticsXRayEvent({
   };
   events = [captured, ...events].slice(0, MAX_CAPTURED_EVENTS);
   emitChange();
+  logToConsole(captured);
+}
+
+const CONSOLE_BADGE_STYLE =
+  'background: #e1567c; color: #fff; border-radius: 3px; padding: 0 4px;';
+
+/**
+ * The console is the event log: it holds every event without covering the
+ * page, and production builds keep `console.log`. The target is logged as a
+ * DOM node so devtools can reveal the element that emitted the event.
+ */
+function logToConsole({eventKey, eventName, params, target}: CapturedAnalyticsEvent) {
+  // oxlint-disable-next-line no-console -- opt-in debug output for staff
+  console.log(
+    '%cAnalytics XRay%c %s %s',
+    CONSOLE_BADGE_STYLE,
+    '',
+    eventKey,
+    eventName ? `"${eventName}"` : '(Reload only)',
+    {params, target: target ?? 'no interaction (effect, timer or request)'}
+  );
 }

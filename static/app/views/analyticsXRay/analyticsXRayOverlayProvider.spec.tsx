@@ -34,9 +34,7 @@ describe('AnalyticsXRayOverlayProvider', () => {
       {organization: OrganizationFixture({features: ['analytics-xray']})}
     );
 
-    expect(
-      await screen.findByRole('region', {name: 'Analytics XRay'})
-    ).toBeInTheDocument();
+    expect(await screen.findByTestId('analytics-xray-overlay')).toBeInTheDocument();
     expect(isAnalyticsXRayCapturing()).toBe(true);
   });
 
@@ -50,9 +48,7 @@ describe('AnalyticsXRayOverlayProvider', () => {
     );
 
     expect(screen.getByText('app')).toBeInTheDocument();
-    expect(
-      screen.queryByRole('region', {name: 'Analytics XRay'})
-    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId('analytics-xray-overlay')).not.toBeInTheDocument();
     expect(isAnalyticsXRayCapturing()).toBe(false);
   });
 
@@ -65,9 +61,7 @@ describe('AnalyticsXRayOverlayProvider', () => {
       {organization: OrganizationFixture({features: ['analytics-xray']})}
     );
 
-    expect(
-      screen.queryByRole('region', {name: 'Analytics XRay'})
-    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId('analytics-xray-overlay')).not.toBeInTheDocument();
     expect(isAnalyticsXRayCapturing()).toBe(false);
   });
 });

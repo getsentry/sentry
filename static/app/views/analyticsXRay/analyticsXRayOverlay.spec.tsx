@@ -1,12 +1,4 @@
-import {act} from 'react';
-
-import {
-  cleanup,
-  render,
-  screen,
-  userEvent,
-  within,
-} from 'sentry-test/reactTestingLibrary';
+import {cleanup, render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
 import {AnalyticsArea} from 'sentry/components/analyticsArea';
 import {
@@ -89,33 +81,24 @@ describe('AnalyticsXRayOverlay', () => {
     // Both areas wrap the same nodes, so only the more specific one is drawn.
     expect(await screen.findByText('area: feedback.details')).toBeInTheDocument();
     expect(screen.queryByText('area: feedback')).not.toBeInTheDocument();
-
-    await userEvent.click(screen.getByRole('button', {name: 'Hide areas'}));
-
-    expect(screen.queryByText('area: feedback.details')).not.toBeInTheDocument();
   });
 
-  it('logs emitted events with sensitive params masked until revealed', async () => {
-    render(<AnalyticsXRayOverlay />);
-
-    act(() =>
-      recordAnalyticsXRayEvent({
-        eventKey: 'test_area.saved',
-        eventName: 'Test Area: Saved',
-        search_query: 'user@example.com',
-        count: 3,
-      })
+  it('flashes the clicked element with the events it emitted', async () => {
+    jest.spyOn(console, 'log').mockImplementation(() => {});
+    render(
+      <div>
+        <button
+          type="button"
+          onClick={() => recordAnalyticsXRayEvent({eventKey: 'test_area.saved'})}
+        >
+          Save
+        </button>
+        <AnalyticsXRayOverlay />
+      </div>
     );
 
-    const panel = screen.getByRole('region', {name: 'Analytics XRay'});
-    expect(within(panel).getByText('test_area.saved')).toBeInTheDocument();
-    expect(within(panel).getByText(/"search_query": "•••"/)).toBeInTheDocument();
-    expect(within(panel).queryByText(/user@example\.com/)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', {name: 'Save'}));
 
-    await userEvent.click(within(panel).getByRole('button', {name: 'Show values'}));
-
-    expect(
-      within(panel).getByText(/"search_query": "user@example\.com"/)
-    ).toBeInTheDocument();
+    expect(await screen.findByText('fired: test_area.saved')).toBeInTheDocument();
   });
 });

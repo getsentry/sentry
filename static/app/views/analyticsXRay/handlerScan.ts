@@ -28,11 +28,6 @@ const MAX_HOPS = 25;
 const INTERACTIVE =
   'button, a, input, select, textarea, [role="button"], [role="menuitem"], [role="tab"], [role="option"], [role="switch"], [role="checkbox"]';
 
-/**
- * Marks the overlay's own DOM so the scan never labels the overlay's buttons.
- */
-export const OVERLAY_ATTRIBUTE = 'data-analytics-xray-overlay';
-
 type AnyFunction = (...args: never[]) => unknown;
 
 const sourceKeysCache = new WeakMap<AnyFunction, string[]>();
@@ -118,9 +113,6 @@ export interface ScanResult {
 export function scanInteractiveElements(known: Set<string>): ScanResult[] {
   const results: ScanResult[] = [];
   document.querySelectorAll(INTERACTIVE).forEach(el => {
-    if (el.closest(`[${OVERLAY_ATTRIBUTE}]`)) {
-      return;
-    }
     const fiber = fiberOf(el);
     if (!fiber) {
       return;
