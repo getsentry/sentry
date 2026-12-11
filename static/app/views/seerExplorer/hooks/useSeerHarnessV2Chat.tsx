@@ -11,6 +11,7 @@ import {uniqueId} from 'sentry/utils/guid';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {useOrganization} from 'sentry/utils/useOrganization';
+import {useUser} from 'sentry/utils/useUser';
 import {
   useSeerExplorerChatDispatch,
   useSeerExplorerChatState,
@@ -119,6 +120,8 @@ function toBlocks(messages: HarnessMessage[]): Block[] {
         id: message.id,
         timestamp: message.dateCreated,
         message: {role: 'user', content: textOf(message.content)},
+        author_user_id: message.actor?.actorId ?? undefined,
+        queued: message.status === 'queued',
       });
       continue;
     }
@@ -193,6 +196,7 @@ export function useSeerHarnessV2Chat(): ReturnType<typeof useSeerExplorer> {
   const queryClient = useQueryClient();
   const organization = useOrganization({allowNull: true});
   const orgSlug = organization?.slug ?? '';
+  const user = useUser();
 
   // Share Explorer's run id, so deep links and session switching reach the conversation.
   const {runId} = useSeerExplorerChatState();
@@ -323,6 +327,8 @@ export function useSeerHarnessV2Chat(): ReturnType<typeof useSeerExplorer> {
         id: `pending-user-${message.id}`,
         timestamp: message.sentAt,
         message: {role: 'user' as const, content: message.query},
+        author_user_id: Number(user.id),
+        queued: !!conversationId,
       }))
     );
     return {
@@ -330,7 +336,7 @@ export function useSeerHarnessV2Chat(): ReturnType<typeof useSeerExplorer> {
       updated_at: lastActivity,
       blocks,
     };
-  }, [conversationId, visiblePending, messages, queued, isProcessing, finished]);
+  }, [conversationId, visiblePending, messages, queued, isProcessing, finished, user.id]);
 
   // TODO: Explorer's retry options (`_retry`) are ignored.
   const sendMessage = useCallback(

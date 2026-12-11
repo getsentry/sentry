@@ -1,3 +1,6 @@
+import {OrganizationFixture} from 'sentry-fixture/organization';
+import {UserFixture} from 'sentry-fixture/user';
+
 import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
 import {BlockComponent} from 'sentry/views/seerExplorer/components/chat';
@@ -18,6 +21,24 @@ describe('UserBlock', () => {
     render(<BlockComponent block={createBlock()} blockIndex={0} />);
     expect(screen.getByText('What is this error about?')).toBeInTheDocument();
     expect(screen.queryByTestId('pr-feedback-notice')).not.toBeInTheDocument();
+  });
+
+  it('shows who sent a message, and whether it is queued', async () => {
+    const organization = OrganizationFixture();
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/users/42/`,
+      body: UserFixture({id: '42', name: 'Ada Lovelace', email: ''}),
+    });
+
+    render(
+      <BlockComponent
+        block={createBlock({author_user_id: 42, queued: true})}
+        blockIndex={0}
+      />,
+      {organization}
+    );
+
+    expect(await screen.findByText('Ada Lovelace · Queued')).toBeInTheDocument();
   });
 
   it('calls onClick when clicked', async () => {
