@@ -42,6 +42,7 @@ from sentry.inbox.types import SYSTEM_ACTOR
 from sentry.notifications.models.inboxitem import InboxItem
 from sentry.notifications.models.inboxitemevent import InboxItemEvent
 from sentry.silo.base import SiloMode
+from sentry.tasks.merge import merge_groups
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.datetime import before_now, freeze_time
 from sentry.testutils.helpers.features import with_feature
@@ -583,6 +584,39 @@ class OrganizationInboxIndexTest(APITestCase):
         response = self.get_success_response(self.organization.slug)
 
         assert [entry["id"] for entry in response.data] == [str(item.id)]
+
+    def test_merge_consolidates_inbox_items(self) -> None:
+        source = self.create_group()
+        source_item = self.create_inbox_item(subject_id=str(source.id))
+        destination_item = self.create_inbox_item(
+            subject_id=str(self.group.id),
+            last_activity_at=before_now(minutes=1),
+            last_read_at=before_now(),
+        )
+        assignment = self.create_inbox_item_event(
+            destination_item, data={"assignment_source": None, "activity_id": 1}
+        )
+        self.create_inbox_item_event(
+            source_item, data=assignment.data, idempotency_key=assignment.idempotency_key
+        )
+        mention = self.create_inbox_item_event(
+            source_item, type="issue.user_mentioned", data={"comment_id": 2}
+        )
+
+        with (
+            patch("sentry.tasks.merge.project_uses_seer_similarity", return_value=True),
+            self.tasks(),
+        ):
+            merge_groups([source.id], self.group.id)
+
+        (item,) = self.get_success_response(self.organization.slug).data
+        assert item["id"] == str(destination_item.id)
+        assert item["isUnread"]
+        assert not InboxItem.objects.filter(id=source_item.id).exists()
+        assert set(destination_item.events.values_list("id", flat=True)) == {
+            assignment.id,
+            mention.id,
+        }
 
     def test_empty_inbox_pagination(self) -> None:
         response = self.get_success_response(self.organization.slug)
