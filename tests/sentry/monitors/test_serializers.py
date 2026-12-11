@@ -1,12 +1,22 @@
+from django.db import connections, router
+from django.test.utils import CaptureQueriesContext
+
 from sentry.api.serializers import serialize
 from sentry.monitors.logic.checkin_config import get_checkin_config_id
-from sentry.monitors.models import CheckInStatus, MonitorEnvironment, ScheduleType
+from sentry.monitors.models import (
+    CheckInStatus,
+    Monitor,
+    MonitorEnvironment,
+    ScheduleType,
+)
 from sentry.monitors.serializers import (
     MonitorCheckInSerializer,
     MonitorEnvironmentSerializer,
     MonitorSerializer,
 )
+from sentry.monitors.utils import ensure_cron_detector
 from sentry.testutils.cases import TestCase
+from sentry.workflow_engine.models import DataSourceDetector
 
 
 class MonitorEnvironmentSerializerTest(TestCase):
@@ -169,3 +179,46 @@ class MonitorCheckInSerializerTest(TestCase):
         result = serialize([checkin], self.user, MonitorCheckInSerializer())
 
         assert dict(result[0]["monitorConfig"]) == {}
+
+
+class MonitorSerializerDetectorIdTest(TestCase):
+    def test_serialize_with_detector(self) -> None:
+        monitor = self.create_monitor()
+        detector = ensure_cron_detector(monitor)
+        assert detector is not None
+
+        result = serialize(monitor, self.user, MonitorSerializer())
+
+        assert result["detectorId"] == str(detector.id)
+
+    def test_serialize_without_detector(self) -> None:
+        monitor = self.create_monitor()
+
+        result = serialize(monitor, self.user, MonitorSerializer())
+
+        assert result["detectorId"] is None
+
+    def test_serialize_many_resolves_detectors_in_one_query(self) -> None:
+        def count_detector_queries(monitors: list[Monitor]) -> int:
+            connection = connections[router.db_for_read(DataSourceDetector)]
+            with CaptureQueriesContext(connection) as ctx:
+                serialize(monitors, self.user, MonitorSerializer())
+            return sum(
+                1
+                for query in ctx.captured_queries
+                if DataSourceDetector._meta.db_table in query["sql"]
+            )
+
+        one = [self.create_monitor()]
+        many = [self.create_monitor() for _ in range(3)]
+        ensure_cron_detector(one[0])
+        detectors = [ensure_cron_detector(monitor) for monitor in many[:2]]
+
+        assert count_detector_queries(one) == 1
+        assert count_detector_queries(many) == 1
+
+        result = serialize(many, self.user, MonitorSerializer())
+        assert [item["detectorId"] for item in result] == [
+            *(str(detector.id) for detector in detectors if detector),
+            None,
+        ]
