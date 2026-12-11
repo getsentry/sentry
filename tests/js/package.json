@@ -23,6 +23,7 @@
     "./autofixSetupFixture": "./fixtures/autofixSetupFixture.ts",
     "./automations": "./fixtures/automations.ts",
     "./availableNotificationActions": "./fixtures/availableNotificationActions.ts",
+    "./awsSeerResponses": "./fixtures/awsSeerResponses.ts",
     "./broadcast": "./fixtures/broadcast.ts",
     "./builtInSymbolSources": "./fixtures/builtInSymbolSources.ts",
     "./categoricalSeries": "./fixtures/categoricalSeries.ts",

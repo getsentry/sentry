@@ -1,3 +1,4 @@
+import {AwsSeerResponses} from 'sentry-fixture/awsSeerResponses';
 import {OrganizationIntegrationsFixture} from 'sentry-fixture/organizationIntegrations';
 
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
@@ -136,4 +137,21 @@ it.each([
   expect(screen.queryAllByText('Require the external ID.')).toHaveLength(
     errorDetail ? 1 : 0
   );
+});
+
+it('renders the configuration the backend serves for an installed integration', () => {
+  const {configData, configOrganization} = AwsSeerResponses.settings_get.body;
+  render(
+    <AwsConnectionSettings
+      {...getProps()}
+      integration={OrganizationIntegrationsFixture({configData, configOrganization})}
+    />
+  );
+
+  expect(screen.getByRole('status')).toHaveTextContent('Connected');
+  expect(screen.getByRole('textbox', {name: 'IAM Role ARN'})).toHaveValue(
+    configData.role_arn
+  );
+  expect(screen.getByText(configData.external_id)).toBeInTheDocument();
+  expect(screen.getByRole('button', {name: 'Verify connection'})).toBeInTheDocument();
 });
