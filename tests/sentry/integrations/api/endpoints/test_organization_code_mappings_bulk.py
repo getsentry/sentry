@@ -416,18 +416,16 @@ class OrganizationCodeMappingsBulkTest(APITestCase):
             name=new_repo_name, organization_id=self.organization.id
         ).exists()
 
-        mock_repos = [
-            {
-                "name": "new-repo",
-                "identifier": new_repo_name,
-                "external_id": "99999",
-                "default_branch": "main",
-            }
-        ]
+        repo_info = {
+            "name": "new-repo",
+            "identifier": new_repo_name,
+            "external_id": "99999",
+            "default_branch": "main",
+        }
 
         with mock.patch(
-            "sentry.integrations.github.integration.GitHubIntegration.get_repositories",
-            return_value=mock_repos,
+            "sentry.integrations.github.integration.GitHubIntegration.get_repository_info",
+            return_value=repo_info,
         ):
             response = self.make_post(
                 {

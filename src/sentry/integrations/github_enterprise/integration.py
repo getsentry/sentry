@@ -27,6 +27,7 @@ from sentry.integrations.github.constants import (
 from sentry.integrations.github.integration import (
     GitHubIntegrationProvider,
     build_repository_query,
+    fetch_repository_info,
 )
 from sentry.integrations.github.issue_sync import GitHubIssueSyncSpec
 from sentry.integrations.github.issues import GitHubIssuesSpec
@@ -321,6 +322,13 @@ class GitHubEnterpriseIntegration(
             }
             for i in response.get("items", [])
         ]
+
+    def get_repository_info(self, repo_name: str) -> RepositoryInfo | None:
+        # Only "owner/repo" maps onto GET /repos/{owner}/{repo}; anything else
+        # (a bare name, extra path segments) still goes through search.
+        if repo_name.count("/") != 1:
+            return super().get_repository_info(repo_name)
+        return fetch_repository_info(self, self.get_client(), repo_name)
 
     def source_url_matches(self, url: str) -> bool:
         return url_is_under(url, f"https://{self.model.metadata['domain_name']}")

@@ -240,6 +240,36 @@ class GitHubEnterpriseIntegrationTest(IntegrationTestCase):
     @patch("sentry.integrations.github_enterprise.integration.get_jwt", return_value="jwt_token_1")
     @patch("sentry.integrations.github_enterprise.client.get_jwt", return_value="jwt_token_1")
     @responses.activate
+    def test_get_repository_info_fetches_repo_directly(
+        self, mock_jwtm: MagicMock, _: MagicMock
+    ) -> None:
+        responses.add(
+            responses.GET,
+            f"{self.base_url}/repos/test/example",
+            json={
+                "id": 10,
+                "name": "example",
+                "full_name": "test/example",
+                "default_branch": "main",
+            },
+        )
+        # In production the integration is named after the installed account's login.
+        self.integration.update(name="test")
+        installation = get_installation_of_type(
+            GitHubEnterpriseIntegration, self.integration, self.organization.id
+        )
+
+        assert installation.get_repository_info("test/example") == {
+            "name": "example",
+            "identifier": "test/example",
+            "external_id": "10",
+            "default_branch": "main",
+        }
+        assert not any("/search/repositories" in call.request.url for call in responses.calls)
+
+    @patch("sentry.integrations.github_enterprise.integration.get_jwt", return_value="jwt_token_1")
+    @patch("sentry.integrations.github_enterprise.client.get_jwt", return_value="jwt_token_1")
+    @responses.activate
     def test_get_stacktrace_link_file_exists(self, get_jwt: MagicMock, _: MagicMock) -> None:
         with assume_test_silo_mode(SiloMode.CELL):
             repo = Repository.objects.create(

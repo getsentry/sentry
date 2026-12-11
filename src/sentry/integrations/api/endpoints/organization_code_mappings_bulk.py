@@ -180,12 +180,10 @@ class OrganizationCodeMappingsBulkEndpoint(OrganizationEndpoint):
 
         # Verify the repo exists on the provider
         try:
-            repositories = install.get_repositories(query=repo_name)
+            repo_info = install.get_repository_info(repo_name)
         except Exception:
             logger.exception("bulk_code_mappings.auto_create_repo.get_repositories_error")
             return None, None
-
-        repo_info = RepositoryIntegration.find_repo_info(repositories, repo_name)
 
         if not repo_info:
             return None, None  # Repo doesn't exist on provider, fall through to 404

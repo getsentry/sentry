@@ -196,6 +196,37 @@ def build_repository_query(metadata: Mapping[str, Any], name: str, query: str) -
     return f"fork:true {account_type}:{name} {query}".encode()
 
 
+def fetch_repository_info(
+    installation: RepositoryIntegration[Any], client: GitHubBaseClient, full_name: str
+) -> RepositoryInfo | None:
+    """
+    Fetch one repository by its full name ("owner/repo") instead of searching for it.
+    https://docs.github.com/en/rest/repos/repos#get-a-repository
+
+    Matches what searching did (build_repository_query scopes the search to the
+    installed account) by returning None when the repo belongs to another account,
+    when it is missing or the app can't see it (GitHub answers 404 for both), or
+    when GitHub resolves the name to a different repo (a rename or a case mismatch).
+    """
+    owner = full_name.split("/", 1)[0]
+    if owner.lower() != installation.model.name.lower():
+        return None
+    try:
+        raw = client.get_repo(full_name)
+    except ApiError as e:
+        if e.code == 404:
+            return None
+        raise
+    if raw.get("full_name") != full_name:
+        return None
+    return {
+        "name": raw["name"],
+        "identifier": raw["full_name"],
+        "external_id": installation.get_repo_external_id(raw),
+        "default_branch": raw.get("default_branch"),
+    }
+
+
 # Github App docs and list of available endpoints
 # https://docs.github.com/en/rest/apps/installations
 # https://docs.github.com/en/rest/overview/endpoints-available-for-github-apps
@@ -372,15 +403,12 @@ class GitHubIntegration(
         response = client.search_repositories(full_query)
         return to_repo_info(response.get("items", []))
 
-    def get_repository_default_branch(self, repo: Repository) -> str | None:
-        """
-        Fetch the repository directly instead of going through the Search API, which is
-        fuzzy, heavily rate limited, and rejects queries GitHub cannot resolve.
-        https://docs.github.com/en/rest/repos/repos#get-a-repository
-        """
-        repo_name = (repo.config or {}).get("name") or repo.name
-        response = self.get_client().get_repo(repo_name)
-        return response.get("default_branch") or None
+    def get_repository_info(self, repo_name: str) -> RepositoryInfo | None:
+        # Only "owner/repo" maps onto GET /repos/{owner}/{repo}; anything else
+        # (a bare name, extra path segments) still goes through search.
+        if repo_name.count("/") != 1:
+            return super().get_repository_info(repo_name)
+        return fetch_repository_info(self, self.get_client(), repo_name)
 
     def has_repo_access(self, repo: RpcRepository) -> bool:
         client = self.get_client()
