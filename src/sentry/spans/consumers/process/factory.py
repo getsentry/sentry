@@ -362,6 +362,7 @@ class OutageDetectorSpanAttributes(SpanAttributes, gc=False):
     )
     platform: StrAttributeValue | None = msgspec.field(name="sentry.platform", default=None)
     sdk_name: StrAttributeValue | None = msgspec.field(name="sentry.sdk.name", default=None)
+    origin: StrAttributeValue | None = msgspec.field(name="sentry.origin", default=None)
 
 
 class OutageDetectorSpanEvent(ProcessSpanEvent, gc=False):
