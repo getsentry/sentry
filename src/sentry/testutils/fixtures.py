@@ -354,6 +354,11 @@ class Fixtures:
     ) -> InvestigationOrchestrationRun:
         return Factories.create_investigation_orchestration_run(*args, **kwargs)
 
+    def create_legacy_investigation(
+        self, *args: Any, **kwargs: Any
+    ) -> tuple[Notebook, InvestigationOrchestrationRun]:
+        return Factories.create_legacy_investigation(*args, **kwargs)
+
     def create_workflow_run(self, *args: Any, **kwargs: Any) -> WorkflowRun:
         return Factories.create_workflow_run(*args, **kwargs)
 
