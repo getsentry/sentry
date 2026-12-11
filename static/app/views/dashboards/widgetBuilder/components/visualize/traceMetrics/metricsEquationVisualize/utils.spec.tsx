@@ -50,6 +50,16 @@ describe('prepareQueriesForEquationMode', () => {
     );
   });
 
+  it('replaces last with the default aggregate for the metric type', () => {
+    const queries = [makeQuery('last', 'my_gauge', 'gauge')];
+    const result = prepareQueriesForEquationMode(queries);
+
+    expect(result).toHaveLength(1);
+    expect(result[0]!.queryParams.visualizes[0]?.yAxis).toBe(
+      'avg(value,my_gauge,gauge,none)'
+    );
+  });
+
   it('does not modify non-rate aggregates', () => {
     const queries = [
       makeQuery('sum', 'my_counter', 'counter'),

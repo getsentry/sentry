@@ -12,7 +12,10 @@ import {EQUATION_PREFIX} from 'sentry/utils/discover/fields';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {SectionLabel} from 'sentry/views/detectors/components/forms/sectionLabel';
 import {ToolbarVisualizeAddChart} from 'sentry/views/explore/components/toolbar/toolbarVisualize';
-import {DEFAULT_EQUATION_LABEL} from 'sentry/views/explore/metrics/constants';
+import {
+  DEFAULT_EQUATION_LABEL,
+  ORDERED_AGGREGATES,
+} from 'sentry/views/explore/metrics/constants';
 import {EquationBuilder} from 'sentry/views/explore/metrics/equationBuilder';
 import {
   extractReferenceLabels,
@@ -46,6 +49,13 @@ import {
 import {useWebVitalsDataset} from 'sentry/views/insights/browser/webVitals/utils/useWebVitalsDataset';
 
 import {METRIC_DETECTOR_FORM_FIELDS} from './metricFormFields';
+
+const DISABLED_DETECTOR_AGGREGATES: Record<string, string> = Object.fromEntries(
+  Array.from(ORDERED_AGGREGATES, agg => [
+    agg,
+    t('Metric monitors do not support this aggregate yet'),
+  ])
+);
 
 const FUNCTION_GRID_COLUMNS = '24px 24px 3fr 2fr 6fr 40px';
 const EQUATION_GRID_COLUMNS = '24px 24px 5fr 6fr 40px';
@@ -402,7 +412,11 @@ function MetricToolbar({
               }
             />
           </Flex>
-          <AggregateDropdown traceMetric={traceMetric} singleSelect />
+          <AggregateDropdown
+            traceMetric={traceMetric}
+            singleSelect
+            disabledAggregates={DISABLED_DETECTOR_AGGREGATES}
+          />
           <Filter
             traceMetric={traceMetric}
             projectIds={projectIds}
