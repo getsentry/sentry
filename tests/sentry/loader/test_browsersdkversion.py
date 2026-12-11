@@ -1,9 +1,10 @@
 from unittest import TestCase, mock
 
-from django.test import override_settings
+from packaging.version import Version
 
 from sentry.loader.browsersdkversion import (
     get_all_browser_sdk_version_versions,
+    get_available_bundles,
     get_highest_browser_sdk_version,
     match_selected_version_to_browser_sdk_version,
 )
@@ -53,10 +54,24 @@ class BrowserSdkVersionTestCase(TestCase):
         )  # Should not select version 8, since v8 is the first version that doesn't support latest
 
     @mock.patch("sentry.loader.browsersdkversion.load_version_from_file", return_value=[])
-    @override_settings(JS_SDK_LOADER_SDK_VERSION="0.5.2")
     def test_get_highest_selected_version_no_version(
         self, load_version_from_file: mock.MagicMock
     ) -> None:
-        assert str(match_selected_version_to_browser_sdk_version("4.x")) == "0.5.2"
-        assert str(match_selected_version_to_browser_sdk_version("5.x")) == "0.5.2"
-        assert str(match_selected_version_to_browser_sdk_version("latest")) == "0.5.2"
+        assert match_selected_version_to_browser_sdk_version("4.x") is None
+        assert match_selected_version_to_browser_sdk_version("5.x") is None
+        assert match_selected_version_to_browser_sdk_version("latest") is None
+
+    @mock.patch(
+        "sentry.loader.browsersdkversion.load_bundle_manifest",
+        return_value={"versions": {"10.78.0": {"bundle.min.js": "abc"}, "4.6.6": {}}},
+    )
+    def test_get_available_bundles(self, load_bundle_manifest: mock.MagicMock) -> None:
+        assert get_available_bundles(Version("10.78.0")) == {"bundle.min.js": "abc"}
+        assert get_available_bundles(Version("4.6.6")) is None
+        assert get_available_bundles(Version("9.47.2")) is None
+
+    @mock.patch("sentry.loader.browsersdkversion.load_bundle_manifest", return_value=None)
+    def test_get_available_bundles_without_manifest(
+        self, load_bundle_manifest: mock.MagicMock
+    ) -> None:
+        assert get_available_bundles(Version("10.78.0")) is None

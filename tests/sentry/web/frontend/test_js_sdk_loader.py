@@ -1,7 +1,9 @@
+from collections.abc import Generator
 from functools import cached_property
 from unittest import mock
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
+import pytest
 import responses
 from django.test import override_settings
 from django.urls import reverse
@@ -17,10 +19,20 @@ from sentry.utils import json
 
 
 @override_settings(
-    JS_SDK_LOADER_SDK_VERSION="0.5.2",
     JS_SDK_LOADER_DEFAULT_SDK_URL="https://s3.amazonaws.com/getsentry-cdn/@sentry/browser/%s/bundle.min.js",
 )
 class JavaScriptSdkLoaderTest(TestCase):
+    @pytest.fixture(autouse=True)
+    def _sdk_registry(self) -> Generator[None]:
+        # Tests that need other SDK versions or a bundle manifest patch these again.
+        with (
+            mock.patch(
+                "sentry.loader.browsersdkversion.load_version_from_file", return_value=["11.0.0"]
+            ),
+            mock.patch("sentry.loader.browsersdkversion.load_bundle_manifest", return_value=None),
+        ):
+            yield
+
     @cached_property
     def public_key(self) -> str:
         assert self.projectkey.public_key is not None
@@ -46,7 +58,6 @@ class JavaScriptSdkLoaderTest(TestCase):
         self.assertTemplateUsed(resp, "sentry/js-sdk-loader-noop.js.tmpl")
 
     @override_settings(
-        JS_SDK_LOADER_SDK_VERSION="0.5.2",
         JS_SDK_LOADER_DEFAULT_SDK_URL="https://s3.amazonaws.com/getsentry-cdn/@sentry/browser/0.0.0/bundle.min.js",
     )
     def test_no_replace(self) -> None:
@@ -245,7 +256,6 @@ class JavaScriptSdkLoaderTest(TestCase):
     )
     @override_settings(
         JS_SDK_LOADER_DEFAULT_SDK_URL="https://browser.sentry-cdn.com/%s/bundle%s.min.js",
-        JS_SDK_LOADER_SDK_VERSION="7.32.0",
     )
     def test_bundle_kind_modifiers(
         self, load_version_from_file: MagicMock, get_selected_browser_sdk_version: MagicMock
@@ -375,7 +385,7 @@ class JavaScriptSdkLoaderTest(TestCase):
                     "autoInjectFeedback": True,
                 },
             ),
-            # Note: bundle.replay.feedback DOES exist, so we don't need to force tracing
+            # Note: bundle.replay.feedback only exists from 10.9.0 on.
             (
                 {
                     "dynamicSdkLoaderOptions": {
@@ -383,7 +393,7 @@ class JavaScriptSdkLoaderTest(TestCase):
                         DynamicSdkLoaderOption.HAS_FEEDBACK.value: True,
                     }
                 },
-                b"/7.37.0/bundle.replay.feedback.min.js",
+                b"/7.37.0/bundle.tracing.replay.feedback.min.js",
                 {
                     "dsn": dsn,
                     "replaysSessionSampleRate": 0.1,
@@ -482,13 +492,7 @@ class JavaScriptSdkLoaderTest(TestCase):
             assert b"configureScope" not in resp.content
             assert b'"captureException"' in resp.content
 
-    @patch("sentry.loader.browsersdkversion.load_version_from_file")
-    def test_headers(self, mock_load_version_from_file: MagicMock) -> None:
-        #  We want to always load the major version here since otherwise we fall back to
-        #  the default value which isn't correct.
-        mocked_version = "4.9.9"
-        mock_load_version_from_file.return_value = [mocked_version]
-
+    def test_headers(self) -> None:
         resp = self.client.get(self.path)
         assert resp.status_code == 200, resp
         assert "*" in resp["Access-Control-Allow-Origin"]
@@ -502,6 +506,26 @@ class JavaScriptSdkLoaderTest(TestCase):
         assert "Content-Encoding" not in resp
         assert "Set-Cookie" not in resp
         assert "Vary" not in resp, f"Found Vary header: {resp['Vary']}"
+
+    @mock.patch("sentry.web.frontend.js_sdk_loader.metrics")
+    @mock.patch("sentry.loader.browsersdkversion.load_version_from_file", return_value=[])
+    def test_noop_without_registry(
+        self, load_version_from_file: MagicMock, mock_metrics: MagicMock
+    ) -> None:
+        resp = self.client.get(self.path)
+        assert resp.status_code == 200
+        self.assertTemplateUsed(resp, "sentry/js-sdk-loader-noop.js.tmpl")
+        mock_metrics.incr.assert_any_call("js-sdk-loader.no-sdk-version", skip_internal=False)
+
+    @mock.patch("sentry.web.frontend.js_sdk_loader.metrics")
+    def test_fallback_metric_without_manifest(self, mock_metrics: MagicMock) -> None:
+        resp = self.client.get(self.path)
+        assert resp.status_code == 200
+        mock_metrics.incr.assert_any_call(
+            "js-sdk-loader.bundle-fallback",
+            tags={"reason": "not_in_manifest"},
+            skip_internal=False,
+        )
 
     def test_absolute_url(self) -> None:
         assert (
@@ -519,7 +543,6 @@ class JavaScriptSdkLoaderTest(TestCase):
     )
     @override_settings(
         JS_SDK_LOADER_DEFAULT_SDK_URL="https://browser.sentry-cdn.com/%s/bundle%s.min.js",
-        JS_SDK_LOADER_SDK_VERSION="10.0.0",
     )
     def test_logs_and_metrics_bundle_modifiers(
         self, load_version_from_file: MagicMock, get_selected_browser_sdk_version: MagicMock
@@ -695,7 +718,6 @@ class JavaScriptSdkLoaderTest(TestCase):
     )
     @override_settings(
         JS_SDK_LOADER_DEFAULT_SDK_URL="https://browser.sentry-cdn.com/%s/bundle%s.min.js",
-        JS_SDK_LOADER_SDK_VERSION="11.0.0",
     )
     def test_v11_logs_and_metrics_omit_enable_logs(
         self, load_version_from_file: MagicMock, get_selected_browser_sdk_version: MagicMock
@@ -723,7 +745,6 @@ class JavaScriptSdkLoaderTest(TestCase):
     )
     @override_settings(
         JS_SDK_LOADER_DEFAULT_SDK_URL="https://browser.sentry-cdn.com/%s/bundle%s.min.js",
-        JS_SDK_LOADER_SDK_VERSION="9.99.0",
     )
     def test_logs_and_metrics_not_available_before_v10(
         self, load_version_from_file: MagicMock, get_selected_browser_sdk_version: MagicMock
@@ -750,7 +771,6 @@ class JavaScriptSdkLoaderTest(TestCase):
     )
     @override_settings(
         JS_SDK_LOADER_DEFAULT_SDK_URL="https://browser.sentry-cdn.com/%s/bundle%s.min.js",
-        JS_SDK_LOADER_SDK_VERSION="8.10.0",
     )
     def test_logs_and_metrics_not_available_on_v8(
         self, load_version_from_file: MagicMock, get_selected_browser_sdk_version: MagicMock
@@ -772,6 +792,199 @@ class JavaScriptSdkLoaderTest(TestCase):
         assert b"/8.10.0/bundle.min.js" in resp.content
 
 
+def _bundle_files(*modifiers: str) -> dict[str, str]:
+    return {
+        f"bundle{modifier}{variant}.min.js": f"hash{modifier}{variant}"
+        for modifier in modifiers
+        for variant in ("", ".debug")
+    }
+
+
+_V7_BUNDLES = _bundle_files(
+    "",
+    ".es5",
+    ".tracing",
+    ".tracing.es5",
+    ".replay",
+    ".feedback",
+    ".tracing.replay",
+    ".tracing.replay.feedback",
+)
+_V8_BUNDLES = _bundle_files(
+    "", ".tracing", ".replay", ".feedback", ".tracing.replay", ".tracing.replay.feedback"
+)
+_V10_BUNDLES = {
+    **_V8_BUNDLES,
+    **_bundle_files(
+        ".replay.feedback",
+        ".logs.metrics",
+        ".tracing.logs.metrics",
+        ".replay.logs.metrics",
+        ".tracing.replay.logs.metrics",
+        ".tracing.replay.feedback.logs.metrics",
+    ),
+}
+
+MOCK_BUNDLE_MANIFEST = {
+    "versions": {
+        "5.30.0": {
+            "bundle.min.js": "hash",
+            "bundle.es6.min.js": "hash",
+            "bundle.tracing.min.js": "hash",
+        },
+        "6.19.7": _bundle_files("", ".es6", ".tracing", ".tracing.es6"),
+        "7.120.4": _V7_BUNDLES,
+        "8.55.2": _V8_BUNDLES,
+        "9.47.2": _V8_BUNDLES,
+        "10.70.0": _V10_BUNDLES,
+        "10.78.0": _V10_BUNDLES,
+        "11.26.0": _V10_BUNDLES,
+    }
+}
+
+
+@override_settings(
+    JS_SDK_LOADER_DEFAULT_SDK_URL="https://browser.sentry-cdn.com/%s/bundle%s.min.js"
+)
+class JavaScriptSdkLoaderBundleManifestTest(TestCase):
+    @pytest.fixture(autouse=True)
+    def _bundle_manifest(self) -> Generator[None]:
+        with mock.patch(
+            "sentry.loader.browsersdkversion.load_bundle_manifest",
+            return_value=MOCK_BUNDLE_MANIFEST,
+        ):
+            yield
+
+    def render(
+        self, version: str, *options: DynamicSdkLoaderOption
+    ) -> tuple[str, dict[str, object]]:
+        assert self.projectkey.public_key is not None
+        self.projectkey.data = {
+            "browserSdkVersion": f"{version.split('.')[0]}.x",
+            "dynamicSdkLoaderOptions": {option.value: True for option in options},
+        }
+        self.projectkey.save()
+        with mock.patch(
+            "sentry.loader.browsersdkversion.load_version_from_file", return_value=[version]
+        ):
+            resp = self.client.get(
+                reverse("sentry-js-sdk-loader", args=[self.projectkey.public_key])
+            )
+        assert resp.status_code == 200
+        self.assertTemplateUsed(resp, "sentry/js-sdk-loader.js.tmpl")
+        return resp.context["jsSdkUrl"], resp.context["config"]
+
+    def test_replay_and_feedback_before_v10_serves_tracing_bundle(self) -> None:
+        dsn = self.projectkey.get_dsn(public=True)
+        for version in ("7.120.4", "8.55.2", "9.47.2"):
+            url, config = self.render(
+                version, DynamicSdkLoaderOption.HAS_REPLAY, DynamicSdkLoaderOption.HAS_FEEDBACK
+            )
+            assert (
+                url
+                == f"https://browser.sentry-cdn.com/{version}/bundle.tracing.replay.feedback.min.js"
+            )
+            assert config == {
+                "dsn": dsn,
+                "replaysSessionSampleRate": 0.1,
+                "replaysOnErrorSampleRate": 1,
+                "autoInjectFeedback": True,
+            }
+
+    def test_replay_and_feedback_from_v10_serves_replay_feedback_bundle(self) -> None:
+        url, _ = self.render(
+            "10.78.0", DynamicSdkLoaderOption.HAS_REPLAY, DynamicSdkLoaderOption.HAS_FEEDBACK
+        )
+        assert url == "https://browser.sentry-cdn.com/10.78.0/bundle.replay.feedback.min.js"
+
+    def test_v7_prefers_es5(self) -> None:
+        url, _ = self.render(
+            "7.120.4", DynamicSdkLoaderOption.HAS_PERFORMANCE, DynamicSdkLoaderOption.HAS_DEBUG
+        )
+        assert url == "https://browser.sentry-cdn.com/7.120.4/bundle.tracing.es5.debug.min.js"
+
+        url, _ = self.render("7.120.4", DynamicSdkLoaderOption.HAS_REPLAY)
+        assert url == "https://browser.sentry-cdn.com/7.120.4/bundle.replay.min.js"
+
+    def test_features_below_their_minimum_version_get_no_bundle_or_config(self) -> None:
+        dsn = self.projectkey.get_dsn(public=True)
+        url, config = self.render(
+            "6.19.7", DynamicSdkLoaderOption.HAS_PERFORMANCE, DynamicSdkLoaderOption.HAS_DEBUG
+        )
+        assert url == "https://browser.sentry-cdn.com/6.19.7/bundle.debug.min.js"
+        assert config == {"dsn": dsn, "debug": True}
+
+        url, config = self.render("9.47.2", DynamicSdkLoaderOption.HAS_LOGS_AND_METRICS)
+        assert url == "https://browser.sentry-cdn.com/9.47.2/bundle.min.js"
+        assert config == {"dsn": dsn}
+
+    def test_missing_debug_variant_serves_regular_bundle(self) -> None:
+        url, config = self.render("5.30.0", DynamicSdkLoaderOption.HAS_DEBUG)
+        assert url == "https://browser.sentry-cdn.com/5.30.0/bundle.min.js"
+        assert config == {"dsn": self.projectkey.get_dsn(public=True), "debug": True}
+
+    def test_logs_and_metrics_set_enable_logs_only_before_its_default(self) -> None:
+        dsn = self.projectkey.get_dsn(public=True)
+        url, config = self.render("10.70.0", DynamicSdkLoaderOption.HAS_LOGS_AND_METRICS)
+        assert url == "https://browser.sentry-cdn.com/10.70.0/bundle.logs.metrics.min.js"
+        assert config == {"dsn": dsn, "enableLogs": True}
+
+        for version in ("10.78.0", "11.26.0"):
+            url, config = self.render(version, DynamicSdkLoaderOption.HAS_LOGS_AND_METRICS)
+            assert url == f"https://browser.sentry-cdn.com/{version}/bundle.logs.metrics.min.js"
+            assert config == {"dsn": dsn}
+
+    def test_config_follows_served_bundle(self) -> None:
+        url, config = self.render(
+            "10.78.0",
+            DynamicSdkLoaderOption.HAS_PERFORMANCE,
+            DynamicSdkLoaderOption.HAS_FEEDBACK,
+            DynamicSdkLoaderOption.HAS_LOGS_AND_METRICS,
+        )
+        assert (
+            url
+            == "https://browser.sentry-cdn.com/10.78.0/bundle.tracing.replay.feedback.logs.metrics.min.js"
+        )
+        assert config == {
+            "dsn": self.projectkey.get_dsn(public=True),
+            "tracesSampleRate": 1,
+            "autoInjectFeedback": True,
+        }
+
+    @mock.patch("sentry.web.frontend.js_sdk_loader.metrics")
+    def test_serves_closest_bundle_when_none_has_every_feature(
+        self, mock_metrics: MagicMock
+    ) -> None:
+        with mock.patch(
+            "sentry.loader.browsersdkversion.load_bundle_manifest",
+            return_value={"versions": {"10.78.0": _bundle_files("", ".tracing", ".replay")}},
+        ):
+            url, config = self.render(
+                "10.78.0",
+                DynamicSdkLoaderOption.HAS_PERFORMANCE,
+                DynamicSdkLoaderOption.HAS_FEEDBACK,
+            )
+        assert url == "https://browser.sentry-cdn.com/10.78.0/bundle.tracing.min.js"
+        assert config == {"dsn": self.projectkey.get_dsn(public=True), "tracesSampleRate": 1}
+        mock_metrics.incr.assert_any_call(
+            "js-sdk-loader.bundle-fallback",
+            tags={"reason": "missing_features"},
+            skip_internal=False,
+        )
+
+    @mock.patch("sentry.web.frontend.js_sdk_loader.metrics")
+    def test_falls_back_to_rules_for_versions_missing_from_manifest(
+        self, mock_metrics: MagicMock
+    ) -> None:
+        url, _ = self.render("4.6.6", DynamicSdkLoaderOption.HAS_PERFORMANCE)
+        assert url == "https://browser.sentry-cdn.com/4.6.6/bundle.min.js"
+        mock_metrics.incr.assert_any_call(
+            "js-sdk-loader.bundle-fallback",
+            tags={"reason": "not_in_manifest"},
+            skip_internal=False,
+        )
+
+
 def _get_incr_calls(mock_metrics: mock.MagicMock) -> set[tuple[str, tuple[tuple[str, str], ...]]]:
     return {
         (args[0], tuple(sorted(kwargs["tags"].items())))
@@ -780,7 +993,6 @@ def _get_incr_calls(mock_metrics: mock.MagicMock) -> set[tuple[str, tuple[tuple[
 
 
 @control_silo_test(cells=[ApiGatewayTestCase.CELL])
-@override_settings(JS_SDK_LOADER_SDK_VERSION="0.5.2")
 class JavaScriptSdkLoaderProxyTest(ApiGatewayTestCase):
     def _create_project_key_with_mapping(self) -> ProjectKey:
         with outbox_runner():

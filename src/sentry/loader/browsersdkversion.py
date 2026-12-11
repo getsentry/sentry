@@ -6,7 +6,6 @@ from collections.abc import Sequence
 from typing import TYPE_CHECKING, TypedDict
 
 import meteorjson as orjson
-from django.conf import settings
 from packaging.version import Version
 
 import sentry
@@ -25,6 +24,11 @@ class _SDKRegistry(TypedDict, total=False):
     versions: list[str]
 
 
+class _BundleManifest(TypedDict):
+    # SDK version -> bundle file name -> base64 sha384 of the file
+    versions: dict[str, dict[str, str]]
+
+
 @functools.lru_cache(maxsize=10)
 def load_registry(path: str) -> _SDKRegistry | None:
     if "/" in path:
@@ -37,13 +41,26 @@ def load_registry(path: str) -> _SDKRegistry | None:
         return None
 
 
-def get_highest_browser_sdk_version(versions: Sequence[str]) -> Version:
+@functools.lru_cache(maxsize=1)
+def load_bundle_manifest() -> _BundleManifest | None:
+    try:
+        with open(os.path.join(LOADER_FOLDER, "_bundles.json"), "rb") as f:
+            return orjson.loads(f.read())
+    except OSError:
+        return None
+
+
+def get_available_bundles(version: Version) -> dict[str, str] | None:
+    """Returns the CDN bundles published for `version` with their hashes, or None if unknown"""
+    manifest = load_bundle_manifest()
+    if manifest is None:
+        return None
+    return manifest["versions"].get(str(version)) or None
+
+
+def get_highest_browser_sdk_version(versions: Sequence[str]) -> Version | None:
     full_versions = [x for x in versions if _version_regexp.match(x)]
-    return (
-        max(map(Version, full_versions))
-        if full_versions
-        else Version(settings.JS_SDK_LOADER_SDK_VERSION)
-    )
+    return max(map(Version, full_versions)) if full_versions else None
 
 
 def get_all_browser_sdk_version_versions() -> list[str]:
@@ -75,7 +92,7 @@ def load_version_from_file() -> list[str]:
     return []
 
 
-def match_selected_version_to_browser_sdk_version(selected_version: str) -> Version:
+def match_selected_version_to_browser_sdk_version(selected_version: str) -> Version | None:
     versions = load_version_from_file()
     if selected_version == "latest":
         # "latest" as an option is phased out before the v8 release of the JS SDK, meaning that we pin people to the latest pre-v8-version when they have "latest" selected
@@ -86,14 +103,15 @@ def match_selected_version_to_browser_sdk_version(selected_version: str) -> Vers
     )
 
 
-def get_browser_sdk_version(project_key: "ProjectKey") -> Version:
+def get_browser_sdk_version(project_key: "ProjectKey") -> Version | None:
+    """Returns the SDK version to serve, or None if the registry has no release for it"""
     selected_version = get_selected_browser_sdk_version(project_key)
 
     try:
         return match_selected_version_to_browser_sdk_version(selected_version)
     except Exception:
         logger.exception("error occurred while trying to read js sdk information from the registry")
-        return Version(settings.JS_SDK_LOADER_SDK_VERSION)
+        return None
 
 
 def get_selected_browser_sdk_version(project_key: "ProjectKey") -> str:

@@ -3385,8 +3385,6 @@ GEOIP_PATH_MMDB: str | None = None
 # the full url will look like this: https://js.sentry-cdn.com/<public_key>.min.js
 # otherwise django reverse url lookup will be used.
 JS_SDK_LOADER_CDN_URL = ""
-# Version of the SDK - Used in header Surrogate-Key sdk/JS_SDK_LOADER_SDK_VERSION
-JS_SDK_LOADER_SDK_VERSION = ""
 # This should be the url pointing to the JS SDK. It may contain up to two "%s".
 # The first "%s" will be replaced with the SDK version, the second one is used
 # to inject a bundle modifier in the JS SDK CDN loader. e.g:

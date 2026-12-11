@@ -1,6 +1,10 @@
 from __future__ import annotations
 
+import re
 import time
+from collections.abc import Iterable
+from dataclasses import dataclass
+from enum import StrEnum
 from typing import Any, Callable, NotRequired, TypedDict
 
 from django.conf import settings
@@ -13,7 +17,7 @@ from sentry import analytics
 from sentry.hybridcloud.apigateway.cell_request_resolvers import (
     CellRequestResolver,
 )
-from sentry.loader.browsersdkversion import get_browser_sdk_version
+from sentry.loader.browsersdkversion import get_available_bundles, get_browser_sdk_version
 from sentry.loader.dynamic_sdk_options import DynamicSdkLoaderOption, get_dynamic_sdk_loader_option
 from sentry.models.project import Project
 from sentry.models.projectkey import ProjectKey
@@ -41,6 +45,119 @@ QUEUEABLE_SDK_APIS = (
     "withScope",
     "showReportDialog",
 )
+
+
+class BundleFeature(StrEnum):
+    # In the order in which they appear in bundle names
+    TRACING = "tracing"
+    REPLAY = "replay"
+    FEEDBACK = "feedback"
+    LOGS_AND_METRICS = "logs.metrics"
+
+
+# The loader option that turns each feature on, and the oldest SDK version we serve it for.
+_BUNDLE_FEATURE_OPTIONS: dict[BundleFeature, tuple[DynamicSdkLoaderOption, Version]] = {
+    BundleFeature.TRACING: (DynamicSdkLoaderOption.HAS_PERFORMANCE, Version("7.0.0")),
+    BundleFeature.REPLAY: (DynamicSdkLoaderOption.HAS_REPLAY, Version("7.0.0")),
+    BundleFeature.FEEDBACK: (DynamicSdkLoaderOption.HAS_FEEDBACK, Version("7.0.0")),
+    BundleFeature.LOGS_AND_METRICS: (
+        DynamicSdkLoaderOption.HAS_LOGS_AND_METRICS,
+        Version("10.0.0"),
+    ),
+}
+
+_ENABLE_LOGS_DEFAULT_VERSION = Version("10.71.0")
+_REPLAY_FEEDBACK_BUNDLE_VERSION = Version("10.9.0")
+
+# Bundle names put features first, then variants, in a fixed order. Bundles with any other
+# part, such as the `.es6` builds of old majors, are never served.
+_BUNDLE_NAME_RE = re.compile(
+    r"^bundle(?P<tracing>\.tracing)?(?P<replay>\.replay)?(?P<feedback>\.feedback)?"
+    r"(?P<logs_and_metrics>\.logs\.metrics)?(?P<es5>\.es5)?(?P<debug>\.debug)?\.min\.js$"
+)
+
+
+def _features_modifier(features: frozenset[BundleFeature]) -> str:
+    return "".join(f".{feature}" for feature in BundleFeature if feature in features)
+
+
+@dataclass(frozen=True)
+class _Bundle:
+    features: frozenset[BundleFeature]
+    is_es5: bool
+    is_debug: bool
+
+    @property
+    def modifier(self) -> str:
+        """The part of the file name between `bundle` and `.min.js`"""
+        return (
+            _features_modifier(self.features)
+            + (".es5" if self.is_es5 else "")
+            + (".debug" if self.is_debug else "")
+        )
+
+
+def _parse_bundle_name(name: str) -> _Bundle | None:
+    match = _BUNDLE_NAME_RE.match(name)
+    if match is None:
+        return None
+    return _Bundle(
+        features=frozenset(feature for feature in BundleFeature if match[feature.name.lower()]),
+        is_es5=match["es5"] is not None,
+        is_debug=match["debug"] is not None,
+    )
+
+
+def _select_bundle(
+    names: Iterable[str],
+    requested: frozenset[BundleFeature],
+    debug: bool,
+    sdk_version: Version,
+) -> _Bundle | None:
+    """Picks the smallest published bundle with every requested feature, or else the one
+    with the most of them"""
+    bundles = {bundle for name in names if (bundle := _parse_bundle_name(name)) is not None}
+    if not bundles:
+        return None
+
+    features = min(
+        {bundle.features for bundle in bundles},
+        key=lambda f: (len(requested - f), len(f), _features_modifier(f)),
+    )
+    # The loader serves ES5 for v7, where the default bundles are ES6. Later majors only
+    # publish one build.
+    prefer_es5 = sdk_version.major == 7
+    return min(
+        (bundle for bundle in bundles if bundle.features == features),
+        key=lambda b: (b.is_debug != debug, b.is_es5 != prefer_es5),
+    )
+
+
+def _guess_bundle(
+    requested: frozenset[BundleFeature], debug: bool, sdk_version: Version
+) -> _Bundle:
+    """Builds the bundle name from rules, for SDK versions missing from the bundle manifest"""
+    # https://docs.sentry.io/platforms/javascript/install/cdn/
+    features = set(requested)
+    # There is no tracing+feedback bundle without replay.
+    if {BundleFeature.TRACING, BundleFeature.FEEDBACK} <= features:
+        features.add(BundleFeature.REPLAY)
+    # There is no replay+feedback bundle without tracing before 10.9.0.
+    if {BundleFeature.REPLAY, BundleFeature.FEEDBACK} <= features and (
+        sdk_version < _REPLAY_FEEDBACK_BUNDLE_VERSION
+    ):
+        features.add(BundleFeature.TRACING)
+    # The only logs+metrics bundle with feedback is the full one.
+    if {BundleFeature.LOGS_AND_METRICS, BundleFeature.FEEDBACK} <= features:
+        features |= {BundleFeature.TRACING, BundleFeature.REPLAY}
+
+    return _Bundle(
+        features=frozenset(features),
+        # v7 publishes no ES5 build of the replay and feedback bundles.
+        is_es5=sdk_version.major == 7
+        and not features & {BundleFeature.REPLAY, BundleFeature.FEEDBACK},
+        is_debug=debug,
+    )
 
 
 class SdkConfig(TypedDict):
@@ -99,7 +216,7 @@ class JavaScriptSdkLoader(View):
     def _get_loader_config(
         self, key: ProjectKey | None, sdk_version: Version | None
     ) -> LoaderInternalConfig:
-        """Returns a string that is used to modify the bundle name"""
+        """Picks the SDK bundle to serve and the features to configure in `init`"""
 
         if not key or not sdk_version:
             return {
@@ -116,114 +233,49 @@ class JavaScriptSdkLoader(View):
                 "userEnabledLogsAndMetrics": False,
             }
 
-        is_v7_sdk = sdk_version >= Version("7.0.0") and sdk_version < Version("8.0.0")
-        is_greater_or_equal_v7_sdk = sdk_version >= Version("7.0.0")
-        is_greater_or_equal_v10_sdk = sdk_version >= Version("10.0.0")
-
-        is_lazy = True
-        bundle_kind_modifier = ""
-        has_replay = get_dynamic_sdk_loader_option(key, DynamicSdkLoaderOption.HAS_REPLAY)
-        has_performance = get_dynamic_sdk_loader_option(key, DynamicSdkLoaderOption.HAS_PERFORMANCE)
         has_debug = get_dynamic_sdk_loader_option(key, DynamicSdkLoaderOption.HAS_DEBUG)
-        has_feedback = get_dynamic_sdk_loader_option(key, DynamicSdkLoaderOption.HAS_FEEDBACK)
-        has_logs_and_metrics = get_dynamic_sdk_loader_option(
-            key, DynamicSdkLoaderOption.HAS_LOGS_AND_METRICS
+        requested = frozenset(
+            feature
+            for feature, (option, min_version) in _BUNDLE_FEATURE_OPTIONS.items()
+            if sdk_version >= min_version and get_dynamic_sdk_loader_option(key, option)
         )
 
-        # Store the user's original preferences before we modify them for bundle selection.
-        # We only want to enable features that the user explicitly requested.
-        user_enabled_performance = has_performance
-        user_enabled_replay = has_replay
-        user_enabled_feedback = has_feedback
-        user_enabled_logs_and_metrics = has_logs_and_metrics
+        available_bundles = get_available_bundles(sdk_version)
+        bundle = (
+            _select_bundle(available_bundles, requested, has_debug, sdk_version)
+            if available_bundles
+            else None
+        )
+        if bundle is None:
+            metrics.incr(
+                "js-sdk-loader.bundle-fallback",
+                tags={"reason": "not_in_manifest"},
+                skip_internal=False,
+            )
+            bundle = _guess_bundle(requested, has_debug, sdk_version)
+        elif not requested <= bundle.features:
+            metrics.incr(
+                "js-sdk-loader.bundle-fallback",
+                tags={"reason": "missing_features"},
+                skip_internal=False,
+            )
 
-        # The order in which these modifiers are added is important, as the
-        # bundle name is built up from left to right.
-        # https://docs.sentry.io/platforms/javascript/install/cdn/
-
-        # Available bundles:
-        # - bundle (base)
-        # - bundle.feedback
-        # - bundle.logs.metrics
-        # - bundle.replay
-        # - bundle.replay.feedback
-        # - bundle.replay.logs.metrics
-        # - bundle.tracing
-        # - bundle.tracing.logs.metrics
-        # - bundle.tracing.replay
-        # - bundle.tracing.replay.feedback
-        # - bundle.tracing.replay.feedback.logs.metrics
-        # - bundle.tracing.replay.logs.metrics
-        #
-        # Note: There is NO bundle.tracing.feedback (tracing + feedback without replay).
-        # If feedback is combined with tracing (without replay), we must use the full bundle.
-        #
-        # Note: There is NO bundle.feedback.logs.metrics, bundle.tracing.feedback.logs.metrics,
-        # or bundle.replay.feedback.logs.metrics. If feedback is combined with logs+metrics,
-        # we must use the full bundle (tracing.replay.feedback.logs.metrics).
-
-        # Feedback bundles require SDK >= 7.85.0, but the frontend only allows selecting
-        # major versions (7.x, 8.x), which resolve to versions that support feedback.
-
-        # When feedback is combined with tracing (but not replay), we must serve the full bundle
-        # which includes tracing, replay, and feedback. Update the flags accordingly.
-        feedback_with_tracing_no_replay = has_feedback and has_performance and not has_replay
-        if is_greater_or_equal_v7_sdk and feedback_with_tracing_no_replay:
-            has_replay = True
-
-        # Logs and metrics bundles require SDK >= 10.0.0.
-        # When logs+metrics is combined with feedback, we must serve the full bundle
-        # (tracing.replay.feedback.logs.metrics) because there's no feedback.logs.metrics bundle.
-        logs_metrics_with_feedback = has_logs_and_metrics and has_feedback
-        if is_greater_or_equal_v10_sdk and logs_metrics_with_feedback:
-            has_performance = True
-            has_replay = True
-
-        # We depend on fixes in the tracing bundle that are only available in v7
-        if is_greater_or_equal_v7_sdk and has_performance:
-            bundle_kind_modifier += ".tracing"
-            is_lazy = False
-
-        # If the project does not have a v7 sdk set, we cannot load the replay bundle.
-        if is_greater_or_equal_v7_sdk and has_replay:
-            bundle_kind_modifier += ".replay"
-            is_lazy = False
-
-        if is_greater_or_equal_v7_sdk and has_feedback:
-            bundle_kind_modifier += ".feedback"
-            is_lazy = False
-
-        if is_greater_or_equal_v10_sdk and has_logs_and_metrics:
-            bundle_kind_modifier += ".logs.metrics"
-            is_lazy = False
-        else:
-            # If SDK < 10.0.0, disable logs+metrics feature even if user requested it
-            has_logs_and_metrics = False
-            user_enabled_logs_and_metrics = False
-
-        # In JavaScript SDK version 7, the default bundle code is ES6, however, in the loader we
-        # want to provide the ES5 version. This is why we need to modify the requested bundle name here.
-        #
-        # If we are loading replay or feedback, do not add the es5 modifier, as those bundles are ES6 only.
-        # Note: logs+metrics bundles don't exist for v7 (they require v10+)
-        if is_v7_sdk and not has_replay and not has_feedback:
-            bundle_kind_modifier += ".es5"
-
-        if has_debug:
-            bundle_kind_modifier += ".debug"
-
+        # The served bundle may ship features the user didn't turn on, because there's no
+        # smaller bundle with everything they did turn on. Only features that were both
+        # turned on and are in the bundle get configured.
+        enabled = requested & bundle.features
         return {
-            "bundleKindModifier": bundle_kind_modifier,
-            "isLazy": is_lazy,
-            "hasPerformance": has_performance,
-            "hasReplay": has_replay,
+            "bundleKindModifier": bundle.modifier,
+            "isLazy": not bundle.features,
+            "hasPerformance": BundleFeature.TRACING in bundle.features,
+            "hasReplay": BundleFeature.REPLAY in bundle.features,
             "hasDebug": has_debug,
-            "hasFeedback": has_feedback,
-            "hasLogsAndMetrics": has_logs_and_metrics,
-            "userEnabledPerformance": user_enabled_performance,
-            "userEnabledReplay": user_enabled_replay,
-            "userEnabledFeedback": user_enabled_feedback,
-            "userEnabledLogsAndMetrics": user_enabled_logs_and_metrics,
+            "hasFeedback": BundleFeature.FEEDBACK in bundle.features,
+            "hasLogsAndMetrics": BundleFeature.LOGS_AND_METRICS in bundle.features,
+            "userEnabledPerformance": BundleFeature.TRACING in enabled,
+            "userEnabledReplay": BundleFeature.REPLAY in enabled,
+            "userEnabledFeedback": BundleFeature.FEEDBACK in enabled,
+            "userEnabledLogsAndMetrics": BundleFeature.LOGS_AND_METRICS in enabled,
         }
 
     def _get_queueable_apis(self, sdk_version: Version) -> list[str]:
@@ -285,8 +337,13 @@ class JavaScriptSdkLoader(View):
         if loader_config["userEnabledFeedback"]:
             config["autoInjectFeedback"] = True
 
-        # v11 removed enableLogs; logging APIs and integrations enable logs by usage.
-        if loader_config["userEnabledLogsAndMetrics"] and sdk_version.major < 11:
+        # `enableLogs` defaults to true from 10.71.0 on, and v11 removed it. `enableMetrics`
+        # is never set: it defaults to true since 10.24.0, which predates every SDK that we
+        # serve a logs+metrics bundle for.
+        if (
+            loader_config["userEnabledLogsAndMetrics"]
+            and sdk_version < _ENABLE_LOGS_DEFAULT_VERSION
+        ):
             config["enableLogs"] = True
 
         return (
@@ -315,6 +372,8 @@ class JavaScriptSdkLoader(View):
             key.project = Project.objects.get_from_cache(id=key.project_id)
 
         sdk_version = get_browser_sdk_version(key) if key else None
+        if key and not sdk_version:
+            metrics.incr("js-sdk-loader.no-sdk-version", skip_internal=False)
         loader_config = self._get_loader_config(key, sdk_version)
         context, sdk_url = self._get_context(key, sdk_version, loader_config)
 
