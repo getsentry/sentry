@@ -1,0 +1,30 @@
+import type {Organization} from 'sentry/types/organization';
+import {makeReplaysPathname} from 'sentry/utils/replays/pathnames';
+import * as qs from 'sentry/utils/url/qs';
+import type {EmbedOutput} from 'sentry/views/seer/markdown/embeds/utils';
+
+export type ReplaysQueryData = EmbedOutput<'replaysQuery'>;
+
+/**
+ * The replays list takes its page filters as plain query params rather than
+ * through the Explore URL builders, so this doesn't go via `toPageFilters`.
+ */
+export function getReplaysQueryHref(
+  data: ReplaysQueryData,
+  organization: Organization
+): string {
+  const {query, sort, projects, environments, statsPeriod, start, end} = data;
+
+  return qs.stringifyUrl({
+    url: makeReplaysPathname({organization, path: '/'}),
+    query: {
+      query,
+      sort,
+      project: projects,
+      environment: environments,
+      statsPeriod,
+      start,
+      end,
+    },
+  });
+}

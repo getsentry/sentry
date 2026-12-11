@@ -19,14 +19,12 @@ import {trackAnalytics} from 'sentry/utils/analytics';
 import {defined} from 'sentry/utils/defined';
 import {makeReplaysPathname} from 'sentry/utils/replays/pathnames';
 import {unreachable} from 'sentry/utils/unreachable';
+import {EXPLORE_AGENTS_SUB_PATH} from 'sentry/utils/url/conversationPathnames';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
-import {
-  CONVERSATIONS_SIDEBAR_LABEL,
-  EXPLORE_AGENTS_SUB_PATH,
-} from 'sentry/views/explore/conversations/settings';
+import {CONVERSATIONS_SIDEBAR_LABEL} from 'sentry/views/explore/conversations/settings';
 import {useDeleteQuery} from 'sentry/views/explore/hooks/useDeleteQuery';
 import {
   getSavedQueryTraceItemDataset,
