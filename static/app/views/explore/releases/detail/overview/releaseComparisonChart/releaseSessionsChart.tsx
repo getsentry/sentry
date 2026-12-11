@@ -8,16 +8,17 @@ import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import type {AreaChartProps} from 'sentry/components/charts/areaChart';
 import {AreaChart} from 'sentry/components/charts/areaChart';
-import {ChartZoom} from 'sentry/components/charts/chartZoom';
 import {StackedAreaChart} from 'sentry/components/charts/stackedAreaChart';
 import {HeaderTitleLegend, HeaderValue} from 'sentry/components/charts/styles';
 import {TransitionChart} from 'sentry/components/charts/transitionChart';
 import {TransparentLoadingMask} from 'sentry/components/charts/transparentLoadingMask';
+import {useChartZoom} from 'sentry/components/charts/useChartZoom';
 import {t} from 'sentry/locale';
 import type {SessionApiResponse} from 'sentry/types/organization';
 import {SessionFieldWithOperation, SessionStatus} from 'sentry/types/organization';
 import type {ReleaseProject, ReleaseWithHealth} from 'sentry/types/release';
 import {ReleaseComparisonChartType} from 'sentry/types/release';
+import {getUtcToLocalDateObject} from 'sentry/utils/dates';
 import {defined} from 'sentry/utils/defined';
 import {
   getCountSeries,
@@ -32,6 +33,7 @@ import {
   releaseComparisonChartHelp,
   releaseComparisonChartTitles,
   releaseMarkLinesLabels,
+  useReleasePageDateZoom,
 } from 'sentry/views/explore/releases/detail/utils';
 import {displayCrashFreePercent} from 'sentry/views/explore/releases/utils';
 
@@ -47,6 +49,7 @@ type Props = {
   reloading: boolean;
   theme: Theme;
   value: React.ReactNode;
+  zoomRenderProps: ReturnType<typeof useChartZoom>;
   end?: string;
   period?: string | null;
   start?: string;
@@ -629,8 +632,18 @@ class BaseReleaseSessionsChart extends Component<Props> {
   }
 
   render() {
-    const {chartType, period, start, end, utc, value, diff, loading, reloading} =
-      this.props;
+    const {
+      chartType,
+      period,
+      start,
+      end,
+      utc,
+      value,
+      diff,
+      loading,
+      reloading,
+      zoomRenderProps,
+    } = this.props;
 
     const Chart = this.getChart();
     const {series, previousSeries, markLines} = this.getSeries(chartType);
@@ -660,30 +673,42 @@ class BaseReleaseSessionsChart extends Component<Props> {
           {value} {diff}
         </HeaderValue>
 
-        <ChartZoom period={period} utc={utc} start={start} end={end} usePageDate>
-          {zoomRenderProps => (
-            <Chart
-              legend={legend}
-              series={[...(series ?? []), ...(markLines ?? [])]}
-              previousPeriod={previousSeries ?? []}
-              {...zoomRenderProps}
-              grid={{left: '10px', right: '10px', top: '70px', bottom: '0px'}}
-              minutesThresholdToDisplaySeconds={MINUTES_THRESHOLD_TO_DISPLAY_SECONDS}
-              yAxis={this.getYAxis()}
-              tooltip={{valueFormatter: this.formatTooltipValue}}
-              colors={this.getColors()}
-              transformSinglePointToBar
-              height={240}
-            />
-          )}
-        </ChartZoom>
+        <Chart
+          legend={legend}
+          series={[...(series ?? []), ...(markLines ?? [])]}
+          previousPeriod={previousSeries ?? []}
+          {...zoomRenderProps}
+          period={period}
+          start={start ? getUtcToLocalDateObject(start) : undefined}
+          end={end ? getUtcToLocalDateObject(end) : undefined}
+          utc={utc}
+          showTimeInTooltip
+          grid={{left: '10px', right: '10px', top: '70px', bottom: '0px'}}
+          minutesThresholdToDisplaySeconds={MINUTES_THRESHOLD_TO_DISPLAY_SECONDS}
+          yAxis={this.getYAxis()}
+          tooltip={{valueFormatter: this.formatTooltipValue}}
+          colors={this.getColors()}
+          transformSinglePointToBar
+          height={240}
+        />
       </TransitionChart>
     );
   }
 }
 
-export function ReleaseSessionsChart(props: Omit<Props, 'location' | 'theme'>) {
+export function ReleaseSessionsChart(
+  props: Omit<Props, 'location' | 'theme' | 'zoomRenderProps'>
+) {
   const location = useLocation();
   const theme = useResolvedTheme();
-  return <BaseReleaseSessionsChart {...props} theme={theme} location={location} />;
+  const handlePageDateZoom = useReleasePageDateZoom();
+  const zoomRenderProps = useChartZoom({onZoom: handlePageDateZoom});
+  return (
+    <BaseReleaseSessionsChart
+      {...props}
+      theme={theme}
+      location={location}
+      zoomRenderProps={zoomRenderProps}
+    />
+  );
 }

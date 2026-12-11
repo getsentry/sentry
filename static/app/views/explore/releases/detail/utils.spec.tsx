@@ -2,7 +2,18 @@ import {LocationFixture} from 'sentry-fixture/locationFixture';
 import {ReleaseFixture} from 'sentry-fixture/release';
 import {ThemeFixture} from 'sentry-fixture/theme';
 
-import {generateReleaseMarkLines, releaseMarkLinesLabels} from './utils';
+import {
+  act,
+  cleanup,
+  renderHookWithProviders,
+  waitFor,
+} from 'sentry-test/reactTestingLibrary';
+
+import {
+  generateReleaseMarkLines,
+  releaseMarkLinesLabels,
+  useReleasePageDateZoom,
+} from './utils';
 
 const theme = ThemeFixture();
 
@@ -83,6 +94,70 @@ describe('releases/detail/utils', () => {
       );
 
       expect(marklines).toEqual([]);
+    });
+  });
+
+  describe('useReleasePageDateZoom', () => {
+    const start = Date.UTC(2026, 6, 3, 11, 1);
+    const end = Date.UTC(2026, 6, 3, 16, 55);
+
+    it('pushes the zoomed range into the page date params when called', async () => {
+      const onNuqsUrlUpdate = jest.fn();
+      const {result, router} = renderHookWithProviders(useReleasePageDateZoom, {
+        onNuqsUrlUpdate,
+        initialRouterConfig: {
+          location: {
+            pathname: '/organizations/org-slug/releases/1.0.0/',
+            query: {project: '1', pageStatsPeriod: '14d'},
+          },
+        },
+      });
+
+      act(() => result.current({start, end}));
+
+      await waitFor(() =>
+        expect(router.location.query).toEqual({
+          project: '1',
+          pageStart: '2026-07-03T11:01:00',
+          pageEnd: '2026-07-03T16:55:00',
+        })
+      );
+      expect(onNuqsUrlUpdate).toHaveBeenLastCalledWith(
+        expect.objectContaining({options: expect.objectContaining({history: 'push'})})
+      );
+    });
+
+    describe('with fake timers', () => {
+      beforeEach(() => {
+        jest.useFakeTimers();
+      });
+
+      afterEach(async () => {
+        try {
+          cleanup();
+          await act(() => jest.runOnlyPendingTimersAsync());
+        } finally {
+          jest.useRealTimers();
+        }
+      });
+
+      it('skips the URL update when the zoomed range matches the page date params', async () => {
+        const onNuqsUrlUpdate = jest.fn();
+        const {result} = renderHookWithProviders(useReleasePageDateZoom, {
+          onNuqsUrlUpdate,
+          initialRouterConfig: {
+            location: {
+              pathname: '/organizations/org-slug/releases/1.0.0/',
+              query: {pageStart: '2026-07-03T11:01:00', pageEnd: '2026-07-03T16:55:00'},
+            },
+          },
+        });
+
+        act(() => result.current({start, end}));
+        await act(() => jest.advanceTimersByTimeAsync(100));
+
+        expect(onNuqsUrlUpdate).not.toHaveBeenCalled();
+      });
     });
   });
 });
