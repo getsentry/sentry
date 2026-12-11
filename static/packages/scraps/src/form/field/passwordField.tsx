@@ -18,30 +18,42 @@ const PasswordStrengthRing = lazy(() =>
 
 type PasswordFieldProps = DistributedOmit<InputFieldProps, 'type' | 'trailingItems'> & {
   /**
-   * Shows a strength meter next to the visibility toggle. Use it where people
+   * Shows a button that reveals the password as plain text.
+   *
+   * @default true
+   */
+  allowShowHide?: boolean;
+  /**
+   * Shows a password strength meter in the field. Use it where people
    * choose a new password, such as sign up and password reset.
    */
   showStrength?: boolean;
 };
 
-export function PasswordField({showStrength, ...props}: PasswordFieldProps) {
+export function PasswordField({
+  allowShowHide = true,
+  showStrength,
+  ...props
+}: PasswordFieldProps) {
   const [isFieldVisible, setisFieldVisible] = useState(false);
   const {t} = useTranslation();
 
   return (
     <InputField
       {...props}
-      type={isFieldVisible ? 'text' : 'password'}
+      type={allowShowHide && isFieldVisible ? 'text' : 'password'}
       trailingItems={
         <Fragment>
           {showStrength && <PasswordStrengthIndicator value={props.value} />}
-          <Button
-            size="xs"
-            variant="transparent"
-            icon={isFieldVisible ? <IconShow size="xs" /> : <IconHide size="xs" />}
-            aria-label={isFieldVisible ? t('Hide password') : t('Show password')}
-            onClick={() => setisFieldVisible(v => !v)}
-          />
+          {allowShowHide && (
+            <Button
+              size="xs"
+              variant="transparent"
+              icon={isFieldVisible ? <IconShow size="xs" /> : <IconHide size="xs" />}
+              aria-label={isFieldVisible ? t('Hide password') : t('Show password')}
+              onClick={() => setisFieldVisible(v => !v)}
+            />
+          )}
         </Fragment>
       }
     />

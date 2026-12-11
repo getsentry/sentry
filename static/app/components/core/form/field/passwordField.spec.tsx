@@ -3,6 +3,7 @@ import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrar
 import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
 
 interface TestFormProps {
+  allowShowHide?: boolean;
   defaultValue?: string;
   disabled?: boolean | string;
   label?: string;
@@ -10,6 +11,7 @@ interface TestFormProps {
 }
 
 function TestForm({
+  allowShowHide,
   defaultValue = '',
   disabled,
   label = 'Password',
@@ -29,6 +31,7 @@ function TestForm({
               value={field.state.value}
               onChange={field.handleChange}
               disabled={disabled}
+              allowShowHide={allowShowHide}
               showStrength={showStrength}
             />
           </field.Layout.Row>
@@ -84,6 +87,15 @@ describe('PasswordField', () => {
     await userEvent.type(screen.getByLabelText('Password'), 'secret123');
 
     expect(screen.getByLabelText('Password')).toHaveValue('secret123');
+  });
+});
+
+describe('PasswordField allowShowHide', () => {
+  it('hides the visibility toggle when allowShowHide is false', () => {
+    render(<TestForm allowShowHide={false} />);
+
+    expect(screen.getByLabelText('Password')).toHaveAttribute('type', 'password');
+    expect(screen.queryByRole('button', {name: 'Show password'})).not.toBeInTheDocument();
   });
 });
 
