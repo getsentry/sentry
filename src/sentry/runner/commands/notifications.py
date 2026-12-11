@@ -1,4 +1,6 @@
 #!/usr/bin/env python
+import os
+import sys
 from typing import Any
 
 import click
@@ -6,10 +8,24 @@ from django.conf import settings
 
 
 @click.group()
-def notifications() -> None:
+@click.option("-v", "--verbose", is_flag=True, help="Show INFO logs (on stderr)")
+def notifications(verbose: bool) -> None:
     """
     Utilities to debug notifications locally.
+    Command output goes to stdout and logs go to stderr.
     """
+    if not verbose:
+        os.environ.setdefault("SENTRY_LOG_LEVEL", "WARNING")
+
+
+def _configure() -> None:
+    import structlog
+
+    from sentry.runner import configure
+
+    configure()
+    # Keep logs out of stdout, so the command output can be piped or parsed.
+    structlog.configure(logger_factory=structlog.PrintLoggerFactory(sys.stderr))
 
 
 data_option = click.option(
@@ -34,9 +50,7 @@ def example(source: str) -> None:
     """
     Print a source's example data as JSON, to edit and pass to `send --data`.
     """
-    from sentry.runner import configure
-
-    configure()
+    _configure()
 
     click.echo(_get_template(source).example_data.json(indent=2, exclude={"notification_uuid"}))
 
@@ -55,9 +69,7 @@ def render(provider: str, source: str, data_path: str | None) -> None:
     Print the payload a provider would send for a notification as JSON, without sending it.
     Needs no integration or network access.
     """
-    from sentry.runner import configure
-
-    configure()
+    _configure()
 
     import meteorjson as orjson
     from django.core.mail import EmailMultiAlternatives
@@ -104,9 +116,8 @@ def send_email(source: str, data_path: str | None, email: str) -> None:
     Note: Requires configuring SMTP settings in .sentry/config.yml.
     """
     from sentry import options
-    from sentry.runner import configure
 
-    configure()
+    _configure()
 
     from sentry.notifications.platform.target import GenericNotificationTarget
     from sentry.notifications.platform.types import (
@@ -321,9 +332,7 @@ def send_slack(
     Send a Slack notification.
     """
 
-    from sentry.runner import configure
-
-    configure()
+    _configure()
 
     from sentry.integrations.types import IntegrationProviderSlug
     from sentry.notifications.platform.types import NotificationProviderKey
@@ -362,9 +371,7 @@ def send_slack_staging(
     Send a Slack (Staging) notification.
     """
 
-    from sentry.runner import configure
-
-    configure()
+    _configure()
 
     from sentry.integrations.types import IntegrationProviderSlug
     from sentry.notifications.platform.types import NotificationProviderKey
@@ -410,9 +417,7 @@ def send_discord(
     """
     Send a Discord notification.
     """
-    from sentry.runner import configure
-
-    configure()
+    _configure()
 
     from sentry.integrations.types import IntegrationProviderSlug
     from sentry.notifications.platform.target import IntegrationNotificationTarget
@@ -478,9 +483,7 @@ def list_registry(as_json: bool) -> None:
     """
     Lists all registered notification providers and templates.
     """
-    from sentry.runner import configure
-
-    configure()
+    _configure()
 
     from sentry.notifications.platform.registry import provider_registry, template_registry
     from sentry.notifications.platform.types import NotificationCategory
@@ -530,9 +533,7 @@ def list_integrations(organization_slug: str, as_json: bool) -> None:
     """
     Lists integration data for an organization.
     """
-    from sentry.runner import configure
-
-    configure()
+    _configure()
 
     from sentry.constants import ObjectStatus
     from sentry.integrations.models.organization_integration import OrganizationIntegration
