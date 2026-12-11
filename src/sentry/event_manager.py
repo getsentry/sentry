@@ -3064,8 +3064,12 @@ def save_transaction_events(
     projects: ProjectsMapping,
     skip_send_first_transaction: bool = False,
 ) -> Sequence[Job]:
-    from .ingest.types import ConsumerType
-
+    """
+    Saves transaction events in two phases. The first works out each event: releases,
+    users, tags, span grouping, metadata, environment and release models, and event
+    metrics. The second, `_persist_transaction_events`, stores and publishes the
+    finalized events.
+    """
     organization_ids = {project.organization_id for project in projects.values()}
     organizations = {o.id: o for o in Organization.objects.get_many_from_cache(organization_ids)}
 
@@ -3092,6 +3096,26 @@ def save_transaction_events(
     _get_or_create_environment_many(jobs, projects)
     _get_or_create_release_associated_models(jobs, projects)
     _materialize_event_metrics(jobs)
+    _persist_transaction_events(jobs, projects, skip_send_first_transaction)
+
+    return jobs
+
+
+@traces.trace
+def _persist_transaction_events(
+    jobs: Sequence[Job],
+    projects: ProjectsMapping,
+    skip_send_first_transaction: bool = False,
+) -> None:
+    """
+    Store and publish transaction events whose payloads have already been finalized.
+
+    Writes the events to nodestore, inserts them into the eventstream, saves pending
+    attachments, tracks accepted outcomes, detects performance problems and records
+    transaction info.
+    """
+    from .ingest.types import ConsumerType
+
     _nodestore_save_many(jobs=jobs, app_feature="transactions")
     _eventstream_insert_many(jobs)
 
@@ -3120,8 +3144,6 @@ def save_transaction_events(
     _detect_performance_problems(jobs, projects)
     _send_occurrence_to_platform(jobs, projects)
     _record_transaction_info(jobs, projects, skip_send_first_transaction)
-
-    return jobs
 
 
 @traces.trace
