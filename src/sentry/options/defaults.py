@@ -976,6 +976,11 @@ register(
 register("discord.debug-server", flags=FLAG_AUTOMATOR_MODIFIABLE)
 register("discord.debug-channel", flags=FLAG_AUTOMATOR_MODIFIABLE)
 
+# Microsoft Teams Integration
+# Debug values are used for the Notification Debug CLI
+register("msteams.debug-team", flags=FLAG_AUTOMATOR_MODIFIABLE)
+register("msteams.debug-channel", flags=FLAG_AUTOMATOR_MODIFIABLE)
+
 # AWS Lambda Integration
 register(
     "aws-lambda.node.layer-name",
