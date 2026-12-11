@@ -31,7 +31,15 @@ from typing import TYPE_CHECKING, NamedTuple
 
 import msgspec
 
-from sentry.anomaly_detection.contracts import Hour, Metric, SeriesKey, Service, Signal, as_hour
+from sentry.anomaly_detection.contracts import (
+    Hour,
+    Metric,
+    SeriesKey,
+    Service,
+    ShapeMultiplier,
+    Signal,
+    as_hour,
+)
 from sentry.anomaly_detection.evaluation.series import HourSeries, build, is_rate
 from sentry.anomaly_detection.inputs.measurements import collect
 from sentry.anomaly_detection.inputs.query import project_map
@@ -77,7 +85,8 @@ class SeriesShape(NamedTuple):
     factors: bytes  # One per hour from first_hour; see the module docstring.
 
     def at(self, hour: Hour) -> float | None:
-        """The shape of the hour starting at `hour`, or None without one."""
+        """The usual value of the hour starting at `hour`, in the series' units, or None
+        without one. Detection uses `carried`, which is relative to the scale."""
         index, offset = divmod(hour - self.first_hour, HOUR)
         if offset or not 0 <= index < len(self.factors):
             return None
@@ -86,8 +95,8 @@ class SeriesShape(NamedTuple):
             return None
         return self.scale * _relative(factor)
 
-    def carried(self, t: datetime) -> float | None:
-        """The shape of t's hour relative to the scale, or a neighbour's when it has none.
+    def carried(self, t: datetime) -> ShapeMultiplier | None:
+        """The multiplier of t's hour, or a neighbour's when it has none.
 
         An hour without a shape takes the nearest earlier covered hour's, so a level keeps
         its recent units; before the first shaped hour it takes that hour's. None if no
@@ -101,8 +110,8 @@ class SeriesShape(NamedTuple):
         return None
 
 
-def _relative(factor: int) -> float:
-    return 2 ** ((factor - _CENTER) / _STEPS_PER_DOUBLING)
+def _relative(factor: int) -> ShapeMultiplier:
+    return ShapeMultiplier(2 ** ((factor - _CENTER) / _STEPS_PER_DOUBLING))
 
 
 @dataclass(frozen=True)

@@ -27,6 +27,7 @@ from sentry.anomaly_detection.contracts import (
     Minute,
     SeriesKey,
     Signal,
+    Size,
     first_minute,
     hour_of,
 )
@@ -104,7 +105,7 @@ class NoveltyConfig:
     # Episodes whose similarity cutoff (size / comparable) is at most this size get the full
     # default_episodes_per_day. Bigger ones get proportionally less: a 3x episode has a cutoff
     # of 2x, so it gets 1.5 / 2 = 0.75 of the default.
-    base_size: float = 1.5
+    base_size: Size = Size(1.5)
     # The same as base_size, for duration: episodes whose similarity cutoff
     # (minutes / comparable) is at most this many minutes get the full default, and longer ones
     # proportionally less.
@@ -120,7 +121,7 @@ class Verdict:
     unusual: bool
     # How big the episode is, as a multiple of normal in either direction: 3 for 3x above or
     # 3x below (see size_of).
-    size: float
+    size: Size
     # The model's best estimate of how many days pass between similar episodes on this series;
     # inf when there is no evidence of any.
     days_between_similar: float
@@ -183,7 +184,7 @@ class Novelty:
         end = min(episode.ended_at, now) if episode.ended_at is not None else now
         return self._covered_minutes(episode.key, episode.start, end)
 
-    def judge(self, episode: Episode, size: float, t: Minute) -> Verdict:
+    def judge(self, episode: Episode, size: Size, t: Minute) -> Verdict:
         cfg = self.cfg
         cutoff = size / cfg.comparable
         default_rate = cfg.default_episodes_per_day
@@ -277,7 +278,7 @@ class Novelty:
         t: Minute,
         similar: Callable[[Episode], bool],
         default_rate: float,
-        size: float,
+        size: Size,
         lasting_minutes: float | None = None,
     ) -> Verdict:
         cfg, key = self.cfg, episode.key
@@ -372,11 +373,11 @@ def kind_of(key: SeriesKey) -> NoveltyKind:
     return NoveltyKind(key.signal, key.metric)
 
 
-def size_of(ratio: float) -> float:
+def size_of(ratio: float) -> Size:
     """A change's size in either direction: 3x up and 3x down are both 3."""
     if not ratio or ratio <= 0:
-        return 1.0
-    return max(ratio, 1 / ratio)
+        return Size(1.0)
+    return Size(max(ratio, 1 / ratio))
 
 
 def coverage_between(
