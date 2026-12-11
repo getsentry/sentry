@@ -125,7 +125,8 @@ function InvestigationDetailPageInner({
                 leadingItems: <IconInput />,
                 disabled: Boolean(renameDisabledReason),
                 tooltip: renameDisabledReason,
-                onAction: () => openRenameModal(investigation),
+                onAction: () =>
+                  openRenameModal({...investigation, title: displayedTitle}),
               },
               {
                 key: 'duplicate',

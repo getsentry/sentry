@@ -448,7 +448,7 @@ describe('Explore Investigations', () => {
   });
 
   it.each(['pending', 'running'] as const)(
-    'disables rename while a %s workflow writes the title',
+    'enables rename while a %s workflow runs',
     async workflowStatus => {
       MockApiClient.addMockResponse({
         url: listUrl,
@@ -459,13 +459,10 @@ describe('Explore Investigations', () => {
       await userEvent.click(
         await screen.findByLabelText('More options for Database latency investigation')
       );
-      const rename = await screen.findByRole('menuitemradio', {name: 'Rename'});
-      expect(rename).toHaveAttribute('aria-disabled', 'true');
 
-      await userEvent.hover(within(rename).getByText('Rename'));
       expect(
-        await screen.findByText('Seer is still writing the title')
-      ).toBeInTheDocument();
+        await screen.findByRole('menuitemradio', {name: 'Rename'})
+      ).not.toHaveAttribute('aria-disabled');
     }
   );
 
@@ -492,7 +489,6 @@ describe('Explore Investigations', () => {
     expect(
       await screen.findByText("Archived investigations can't be renamed")
     ).toBeInTheDocument();
-    expect(screen.queryByText('Seer is still writing the title')).not.toBeInTheDocument();
   });
 
   it.each([

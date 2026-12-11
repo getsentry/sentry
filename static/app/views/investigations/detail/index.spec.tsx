@@ -3821,10 +3821,9 @@ describe('Investigation detail', () => {
     expect(
       await screen.findByText("Archived investigations can't be renamed")
     ).toBeInTheDocument();
-    expect(screen.queryByText('Seer is still writing the title')).not.toBeInTheDocument();
   });
 
-  it('disables rename while a workflow runs, before Seer drafts a title', async () => {
+  it('enables rename while a workflow runs, before Seer drafts a title', async () => {
     MockApiClient.addMockResponse({
       url: detailUrl,
       body: InvestigationDetailFixture({
@@ -3845,16 +3844,13 @@ describe('Investigation detail', () => {
 
     renderView();
     await userEvent.click(await screen.findByLabelText('Investigation actions'));
-    const rename = await screen.findByRole('menuitemradio', {name: 'Rename'});
-    expect(rename).toHaveAttribute('aria-disabled', 'true');
 
-    await userEvent.hover(within(rename).getByText('Rename'));
     expect(
-      await screen.findByText('Seer is still writing the title')
-    ).toBeInTheDocument();
+      await screen.findByRole('menuitemradio', {name: 'Rename'})
+    ).not.toHaveAttribute('aria-disabled');
   });
 
-  it('disables rename while Seer is still writing the title', async () => {
+  it('renames from the title Seer is still writing', async () => {
     MockApiClient.addMockResponse({
       url: detailUrl,
       body: InvestigationDetailFixture({
@@ -3874,6 +3870,7 @@ describe('Investigation detail', () => {
     });
 
     renderView();
+    renderGlobalModal();
     expect(
       await screen.findByRole('heading', {
         level: 1,
@@ -3881,13 +3878,11 @@ describe('Investigation detail', () => {
       })
     ).toBeInTheDocument();
     await userEvent.click(screen.getByLabelText('Investigation actions'));
-    const rename = await screen.findByRole('menuitemradio', {name: 'Rename'});
-    expect(rename).toHaveAttribute('aria-disabled', 'true');
+    await userEvent.click(await screen.findByRole('menuitemradio', {name: 'Rename'}));
 
-    await userEvent.hover(within(rename).getByText('Rename'));
     expect(
-      await screen.findByText('Seer is still writing the title')
-    ).toBeInTheDocument();
+      within(await screen.findByRole('dialog')).getByRole('textbox', {name: 'Title'})
+    ).toHaveValue('Checkout latency after deploy');
   });
 
   it('enables rename once the workflow has finished writing the title', async () => {

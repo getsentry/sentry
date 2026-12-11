@@ -2,7 +2,7 @@ import {t} from 'sentry/locale';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
-import type {InvestigationDetail} from './types';
+import type {InvestigationDetail, InvestigationListItem} from './types';
 
 export function getInvestigationsPath(organizationSlug: string) {
   return normalizeUrl(`/organizations/${organizationSlug}/seer/investigations/`);
@@ -19,23 +19,13 @@ export function getInvestigationDisplayTitle(investigation: InvestigationDetail)
   return investigation.workflowReport?.titlePreview ?? investigation.title;
 }
 
-/**
- * Why "Rename" is unavailable, if it is. A workflow overwrites the title when
- * it finishes, so a rename while it runs would be lost.
- */
+/** Why "Rename" is unavailable, if it is. */
 export function getRenameDisabledReason(
-  investigation: Pick<InvestigationDetail, 'status' | 'workflowReport' | 'workflowStatus'>
+  investigation: Pick<InvestigationListItem, 'status'>
 ) {
-  if (investigation.status === 'archived') {
-    return t("Archived investigations can't be renamed");
-  }
-  const workflowStatus =
-    investigation.workflowReport?.status ?? investigation.workflowStatus;
-  const isWritingTitle =
-    workflowStatus === 'pending' ||
-    workflowStatus === 'running' ||
-    Boolean(investigation.workflowReport?.titlePreview);
-  return isWritingTitle ? t('Seer is still writing the title') : undefined;
+  return investigation.status === 'archived'
+    ? t("Archived investigations can't be renamed")
+    : undefined;
 }
 
 export function useInvestigationsEnabled() {
