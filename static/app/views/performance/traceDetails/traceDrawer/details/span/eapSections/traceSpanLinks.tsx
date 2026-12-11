@@ -18,13 +18,12 @@ import {
   type TraceItemResponseAttribute,
   type TraceItemResponseLink,
 } from 'sentry/views/explore/hooks/useTraceItemDetails';
-import {SectionKey} from 'sentry/views/issueDetails/context';
-import {FoldSection} from 'sentry/views/issueDetails/foldSection';
 import {
   getSpanLinkType,
   isSpanLinkTypeAttribute,
 } from 'sentry/views/performance/traceDetails/getSpanLinkType';
 import {TraceDrawerComponents} from 'sentry/views/performance/traceDetails/traceDrawer/details/styles';
+import {TraceDrawerSection} from 'sentry/views/performance/traceDetails/traceDrawer/details/traceDrawerSection';
 import type {TraceTree} from 'sentry/views/performance/traceDetails/traceModels/traceTree';
 import type {BaseNode} from 'sentry/views/performance/traceDetails/traceModels/traceTreeNode/baseNode';
 import type {EapSpanNode} from 'sentry/views/performance/traceDetails/traceModels/traceTreeNode/eapSpanNode';
@@ -174,8 +173,9 @@ export function TraceSpanLinks({
   );
 
   return (
-    <FoldSection
-      sectionKey={SectionKey.SPAN_LINKS}
+    <TraceDrawerSection
+      sectionKey="span-links"
+      persistCollapse
       initialCollapse
       title={
         <TraceDrawerComponents.SectionTitleWithQuestionTooltip
@@ -193,6 +193,6 @@ export function TraceSpanLinks({
         rendererExtra={{theme, location, navigate, organization}}
         renderers={customRenderers}
       />
-    </FoldSection>
+    </TraceDrawerSection>
   );
 }

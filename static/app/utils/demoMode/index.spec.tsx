@@ -1,4 +1,5 @@
 import {ConfigStore} from 'sentry/stores/configStore';
+import * as isActiveSuperuserModule from 'sentry/utils/isActiveSuperuser';
 
 import {
   extraQueryParameter,
@@ -63,17 +64,13 @@ describe('Demo Mode Functions', () => {
   describe('isDemoModeActive', () => {
     it('returns true if demoMode is enabled and user is not a superuser', () => {
       jest.spyOn(ConfigStore, 'get').mockReturnValue(true);
-      jest
-        .spyOn(require('sentry/utils/isActiveSuperuser'), 'isActiveSuperuser')
-        .mockReturnValue(false);
+      jest.spyOn(isActiveSuperuserModule, 'isActiveSuperuser').mockReturnValue(false);
       expect(isDemoModeActive()).toBe(true);
     });
 
     it('returns false if demoMode is enabled but user is a superuser', () => {
       jest.spyOn(ConfigStore, 'get').mockReturnValue(true);
-      jest
-        .spyOn(require('sentry/utils/isActiveSuperuser'), 'isActiveSuperuser')
-        .mockReturnValue(true);
+      jest.spyOn(isActiveSuperuserModule, 'isActiveSuperuser').mockReturnValue(true);
       expect(isDemoModeActive()).toBe(false);
     });
 

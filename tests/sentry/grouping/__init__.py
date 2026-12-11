@@ -7,7 +7,7 @@ from os import path
 from typing import Any
 from unittest import mock
 
-import orjson
+import meteorjson as orjson
 import pytest
 from django.utils.functional import cached_property
 

@@ -17,7 +17,11 @@ from sentry.identity.oauth2 import OAuth2Provider
 from sentry.identity.services.identity import identity_service
 from sentry.identity.services.identity.model import IdentityFilterArgs
 from sentry.integrations.services.integration import integration_service
-from sentry.integrations.types import MONITORING_PROVIDERS, REFRESHABLE_ORG_MONITORING_PROVIDERS
+from sentry.integrations.types import (
+    MONITORING_PROVIDERS,
+    REFRESHABLE_ORG_MONITORING_PROVIDERS,
+    IntegrationProviderSlug,
+)
 from sentry.models.organization import Organization
 from sentry.seer.sentry_data_models import (
     HeaderAuthConnectionData,
@@ -51,6 +55,20 @@ class OrgMonitoringProvider(abc.ABC):
     def is_verified(self, organization: Organization) -> bool:
         """Whether the integration's settings passed the provider's own checks, if it has any."""
         return True
+
+    def issue_credentials(
+        self, organization_id: int, integration_id: int
+    ) -> (
+        RefreshMonitoringProviderTokenSuccessResponse
+        | RefreshMonitoringProviderTokenErrorResponse
+        | None
+    ):
+        """
+        Issue Seer fresh credentials for a provider that has no integration access token.
+
+        None means the provider authenticates with its integration's access token.
+        """
+        return None
 
 
 org_monitoring_provider_registry = Registry[type[OrgMonitoringProvider]]()
@@ -193,18 +211,28 @@ def get_monitoring_provider_connections(
 def refresh_monitoring_provider_integration_token(
     *, organization_id: int, integration_id: int
 ) -> RefreshMonitoringProviderTokenSuccessResponse | RefreshMonitoringProviderTokenErrorResponse:
-    """Replace an org integration's rejected MCP token without a user identity."""
+    """Issue an org integration's MCP credentials anew, without a user identity."""
     if not settings.SEER_GHE_ENCRYPT_KEY:
         return RefreshMonitoringProviderTokenErrorResponse(error="encryption_failed")
     integrations = integration_service.get_integrations(
         integration_ids=[integration_id],
         organization_id=organization_id,
-        providers=sorted(REFRESHABLE_ORG_MONITORING_PROVIDERS),
+        # AWS is not backed by an OAuth grant, so it stays out of
+        # REFRESHABLE_ORG_MONITORING_PROVIDERS; it issues its own credentials below.
+        providers=[
+            *sorted(REFRESHABLE_ORG_MONITORING_PROVIDERS),
+            IntegrationProviderSlug.AWS.value,
+        ],
         status=ObjectStatus.ACTIVE,
         org_integration_status=ObjectStatus.ACTIVE,
     )
     if not integrations:
         return RefreshMonitoringProviderTokenErrorResponse(error="integration_not_found")
+    issued = org_monitoring_provider_registry.get(integrations[0].provider)().issue_credentials(
+        organization_id, integration_id
+    )
+    if issued is not None:
+        return issued
     token = integration_service.get_access_token(
         organization_id=organization_id, integration_id=integration_id, force_refresh=True
     )

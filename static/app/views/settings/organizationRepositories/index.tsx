@@ -9,8 +9,6 @@ import {
 } from 'react';
 import {IconAdd} from '@sentry/icons/add';
 import {useInfiniteQuery, useQuery, useQueryClient} from '@tanstack/react-query';
-import sortBy from 'lodash/sortBy';
-import uniq from 'lodash/uniq';
 
 import {Button} from '@sentry/scraps/button';
 import {Input} from '@sentry/scraps/input';
@@ -247,13 +245,14 @@ export default function OrganizationRepositories() {
 
   const scmProviders = useMemo(() => {
     const providers = (providersQuery.data?.providers ?? []).filter(isScmProvider);
-    return sortBy(providers, [
-      p => {
-        const idx = SCM_PROVIDER_ORDER.indexOf(p.key);
-        return idx === -1 ? SCM_PROVIDER_ORDER.length : idx;
-      },
-      p => p.name,
-    ]);
+    const getOrder = (p: (typeof providers)[number]) => {
+      const idx = SCM_PROVIDER_ORDER.indexOf(p.key);
+      return idx === -1 ? SCM_PROVIDER_ORDER.length : idx;
+    };
+    return providers.toSorted(
+      (a, b) =>
+        getOrder(a) - getOrder(b) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)
+    );
   }, [providersQuery.data]);
 
   const scmProviderKeys = useMemo(() => scmProviders.map(p => p.key), [scmProviders]);
@@ -307,13 +306,13 @@ export default function OrganizationRepositories() {
     return Object.fromEntries(
       Object.entries(byRepoId).map(([repoId, ms]) => [
         repoId,
-        uniq((ms ?? []).map(m => m.projectSlug)),
+        [...new Set((ms ?? []).map(m => m.projectSlug))],
       ])
     );
   }, [codeMappingsQuery.data]);
 
   const allMappedSlugs = useMemo(
-    () => uniq(Object.values(mappedProjectSlugsByRepoId).flat()),
+    () => [...new Set(Object.values(mappedProjectSlugsByRepoId).flat())],
     [mappedProjectSlugsByRepoId]
   );
   const {projects: mappedProjects} = useProjects({slugs: allMappedSlugs});

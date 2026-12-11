@@ -5,7 +5,7 @@ from io import BytesIO
 from typing import Any
 from unittest import mock
 
-import orjson
+import meteorjson as orjson
 from django.core.files.base import ContentFile
 from django.db import connections, router
 from django.test.utils import CaptureQueriesContext

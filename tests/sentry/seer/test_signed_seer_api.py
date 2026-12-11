@@ -1,7 +1,7 @@
 from typing import Any, Literal
 from unittest.mock import MagicMock, Mock, patch
 
-import orjson
+import meteorjson as orjson
 import pytest
 import sentry_sdk
 from django.test import override_settings

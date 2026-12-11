@@ -1,5 +1,5 @@
 import {Fragment, useEffect, useRef} from 'react';
-import {Outlet, useMatches} from 'react-router';
+import {Navigate, Outlet, useMatches} from 'react-router';
 import {useTheme} from '@emotion/react';
 import {IconArrow} from '@sentry/icons/arrow';
 import {IconChevron} from '@sentry/icons/chevron';
@@ -131,9 +131,7 @@ function InboxList({filters, setFilters, selectedSubject}: InboxListProps) {
           query={query}
           items={items}
           filters={filters}
-          onClearFilters={() =>
-            void setFilters({subjectType: null, eventType: null, recipient: null})
-          }
+          onClearFilters={() => void setFilters(null)}
           selectedItemId={selectedItem?.id ?? null}
         />
       </Container>
@@ -253,7 +251,7 @@ function InboxListBody({
 }
 
 function InboxContent() {
-  const [filters, setFilters] = useInboxFilters();
+  const {filters, setFilters, restoreLocation} = useInboxFilters();
   const previewMatch = useMatches().at(-1);
   const handle = previewMatch?.handle;
   const subjectType =
@@ -272,10 +270,15 @@ function InboxContent() {
     INBOX_LIST_DEFAULT_SIZE
   );
 
+  if (restoreLocation) {
+    return <Navigate replace to={restoreLocation} state={restoreLocation.state} />;
+  }
+
   const list = (
     <Stack
       as="section"
       aria-label={t('Inbox items')}
+      background="primary"
       flex={1}
       minWidth={0}
       minHeight={0}
@@ -370,7 +373,7 @@ export default function Inbox() {
           trailingActions: {type: 'badge', element: <FeatureBadge type="alpha" />},
         }}
       />
-      <Stack flex={1} minHeight={0} background="primary" overflow="hidden" contain="size">
+      <Stack flex={1} minHeight={0} overflow="hidden" contain="size">
         <InboxContent />
       </Stack>
     </SentryDocumentTitle>

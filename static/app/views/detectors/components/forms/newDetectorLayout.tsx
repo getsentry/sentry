@@ -1,6 +1,5 @@
 import {useMemo, useState} from 'react';
 import {useTheme} from '@emotion/react';
-import orderBy from 'lodash/orderBy';
 import {useQueryStates} from 'nuqs';
 
 import type {FormProps} from 'sentry/components/forms/form';
@@ -72,10 +71,10 @@ export function NewDetectorLayout<
     if (requestedProjectId) {
       return requestedProjectId;
     }
-    const sorted = orderBy(
-      writableProjects,
-      ['isMember', 'isBookmarked'],
-      ['desc', 'desc']
+    const sorted = writableProjects.toSorted(
+      (a, b) =>
+        Number(b.isMember) - Number(a.isMember) ||
+        Number(b.isBookmarked) - Number(a.isBookmarked)
     );
     return sorted[0]?.id ?? '';
   }, [draftFormData, urlProjectIds, organization, projects]);

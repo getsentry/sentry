@@ -9,8 +9,6 @@ import {IconSubtract} from '@sentry/icons/subtract';
 import {IconTerminal} from '@sentry/icons/terminal';
 import {IconWarning} from '@sentry/icons/warning';
 import {useMutation, type UseQueryResult} from '@tanstack/react-query';
-import classNames from 'classnames';
-import omit from 'lodash/omit';
 
 import {Button, LinkButton} from '@sentry/scraps/button';
 import type {MenuItemProps} from '@sentry/scraps/dropdownMenu';
@@ -36,6 +34,7 @@ import {normalizeTimestampToSeconds} from 'sentry/utils/dates';
 import {defined} from 'sentry/utils/defined';
 import type {EventsMetaType} from 'sentry/utils/discover/eventView';
 import {FieldValueType} from 'sentry/utils/fields';
+import {omit} from 'sentry/utils/object/omit';
 import {encodeSort} from 'sentry/utils/queryString';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
 import {getPageUrlWithParams} from 'sentry/utils/url/getPageUrlWithParams';
@@ -662,7 +661,7 @@ export const LogRowContent = memo(function LogRowContentImpl({
     <IconChevron size={buttonSize} direction={expanded ? 'down' : 'right'} />
   );
 
-  let replayTimeClasses = {};
+  let replayTimeClasses = '';
   if (
     embeddedOptions?.replay?.displayReplayTimeIndicator &&
     embeddedOptions.replay.timestampRelativeTo &&
@@ -677,12 +676,13 @@ export const LogRowContent = memo(function LogRowContentImpl({
     const hasOccurred = currentTime >= offsetMs;
     const isBeforeHover = currentHoverTime === undefined || currentHoverTime >= offsetMs;
 
-    replayTimeClasses = {
-      beforeCurrentTime: hasOccurred,
-      afterCurrentTime: !hasOccurred,
-      beforeHoverTime: currentHoverTime !== undefined && isBeforeHover,
-      afterHoverTime: currentHoverTime !== undefined && !isBeforeHover,
-    };
+    replayTimeClasses = [
+      hasOccurred ? 'beforeCurrentTime' : 'afterCurrentTime',
+      currentHoverTime !== undefined &&
+        (isBeforeHover ? 'beforeHoverTime' : 'afterHoverTime'),
+    ]
+      .filter(Boolean)
+      .join(' ');
   }
 
   return (
@@ -694,8 +694,10 @@ export const LogRowContent = memo(function LogRowContentImpl({
         highlighted={isPseudoRow}
         error={isErrorRow}
         pinned={isPinned}
-        {...omit(rowInteractProps, 'className')}
-        className={classNames(rowInteractProps.className, replayTimeClasses)}
+        {...omit(rowInteractProps, ['className'])}
+        className={[rowInteractProps.className, replayTimeClasses]
+          .filter(Boolean)
+          .join(' ')}
         onMouseEnter={e => {
           setShouldRenderHoverElements(true);
           rowInteractProps.onMouseEnter?.(e);

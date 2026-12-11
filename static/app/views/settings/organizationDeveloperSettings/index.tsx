@@ -18,11 +18,11 @@ import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {t, tct} from 'sentry/locale';
 import type {SentryApp} from 'sentry/types/integrations';
 import type {Organization} from 'sentry/types/organization';
+import {trackAnalytics} from 'sentry/utils/analytics';
 import {
   platformEventLinkMap,
   PlatformEvents,
 } from 'sentry/utils/analytics/integrations/platformAnalyticsEvents';
-import {trackIntegrationAnalytics} from 'sentry/utils/integrationUtil';
 import {useApi} from 'sentry/utils/useApi';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
@@ -141,7 +141,7 @@ export default function OrganizationDeveloperSettings() {
                 <ExternalLink
                   href={platformEventLinkMap[PlatformEvents.DOCS]}
                   onClick={() => {
-                    trackIntegrationAnalytics(PlatformEvents.DOCS, {
+                    trackAnalytics(PlatformEvents.DOCS, {
                       organization,
                       view: analyticsView,
                     });

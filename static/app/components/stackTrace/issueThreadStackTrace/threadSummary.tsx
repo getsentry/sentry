@@ -7,12 +7,12 @@ import {IconPlay} from '@sentry/icons/play';
 import {IconTimer} from '@sentry/icons/timer';
 
 import {Button, ButtonBar} from '@sentry/scraps/button';
+import {InfoTip} from '@sentry/scraps/info';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {Heading, Text} from '@sentry/scraps/text';
 
 import {Pill} from 'sentry/components/pill';
 import {Pills} from 'sentry/components/pills';
-import {QuestionTooltip} from 'sentry/components/questionTooltip';
 import {t} from 'sentry/locale';
 import {defined} from 'sentry/utils/defined';
 
@@ -127,12 +127,10 @@ function ThreadState() {
         <ThreadStateIcon state={threadStateDisplay} />
         <Text ellipsis>{threadStateDisplay}</Text>
         {threadStateDisplay && (
-          <QuestionTooltip
+          <InfoTip
             position="top"
             size="xs"
-            containerDisplayMode="block"
             title={getThreadStateHelpText(threadStateDisplay)}
-            skipWrapper
           />
         )}
         {lockReason ? (

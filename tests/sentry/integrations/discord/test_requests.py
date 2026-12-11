@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Any
 from unittest import mock
 
-import orjson
+import meteorjson as orjson
 import pytest
 
 from sentry.integrations.discord.requests.base import DiscordRequest, DiscordRequestError

@@ -1,314 +1,229 @@
-import fs from 'node:fs/promises';
-import path, {resolve} from 'node:path'; // Added for module check
-import {fileURLToPath} from 'node:url';
+/**
+ * Extracts translatable strings from the frontend into build/javascript.po.
+ *
+ * `make merge-locale-catalogs` merges that file into the Django catalog sent to
+ * Transifex. po-catalog-loader only ships a translation to the frontend when
+ * one of its references is a JS/TS file, so every entry keeps its `file:line`
+ * references.
+ */
+import {readFile, writeFile} from 'node:fs/promises';
+import path from 'node:path';
 
 import {ATTRIBUTE_SEARCH_METADATA} from '@sentry/conventions/attributes/search';
 import {po} from 'gettext-parser';
-import type {GetTextTranslation, GetTextTranslations} from 'gettext-parser';
+import type {GetTextTranslations} from 'gettext-parser';
 import {glob} from 'tinyglobby';
-import ts from 'typescript';
+import {
+  getLeadingCommentRanges,
+  isCallExpression,
+  isIdentifier,
+  isNoSubstitutionTemplateLiteral,
+  isPropertyAccessExpression,
+  isStringLiteral,
+} from 'tsrs/ast';
+import type {CallExpression, Node, SourceFile} from 'tsrs/ast';
+import {API} from 'tsrs/sync';
 
-const FUNCTION_NAMES: Record<string, string[]> = {
-  gettext: ['msgid'],
-  dgettext: ['domain', 'msgid'],
-  ngettext: ['msgid', 'msgid_plural', 'count'],
-  dngettext: ['domain', 'msgid', 'msgid_plural', 'count'],
-  pgettext: ['msgctxt', 'msgid'],
-  dpgettext: ['domain', 'msgctxt', 'msgid'],
-  npgettext: ['msgctxt', 'msgid', 'msgid_plural', 'count'],
-  dnpgettext: ['domain', 'msgctxt', 'msgid', 'msgid_plural', 'count'],
-  // Sentry specific
-  gettextComponentTemplate: ['msgid'],
-  t: ['msgid'],
-  tn: ['msgid', 'msgid_plural', 'count'],
-  tct: ['msgid'],
-  tctCode: ['msgid'],
-};
+const ROOT = path.dirname(import.meta.dirname);
+const OUTPUT_FILE = 'build/javascript.po';
 
-function getTsScriptKind(filePath: string): ts.ScriptKind {
-  const ext = path.extname(filePath).toLowerCase();
-  switch (ext) {
-    case '.tsx':
-      return ts.ScriptKind.TSX;
-    case '.ts':
-      return ts.ScriptKind.TS;
-    case '.jsx':
-      return ts.ScriptKind.JSX;
-    case '.js':
-      return ts.ScriptKind.JS;
-    case '.json':
-      return ts.ScriptKind.JSON;
-    default:
-      return ts.ScriptKind.Unknown;
-  }
+interface ArgumentPositions {
+  msgid: number;
+  msgctxt?: number;
+  msgidPlural?: number;
 }
 
-function getTranslatorCommentFromTsNode(
-  node: ts.Node,
-  sourceFile: ts.SourceFile
-): string | null {
-  const fullText = sourceFile.getFullText();
-  const commentRanges = ts.getLeadingCommentRanges(fullText, node.getFullStart());
-  if (!commentRanges) {
-    return null;
-  }
+// Translation functions matched by name, with the positions of their string
+// arguments. `t`, `tn` and `tct` come from sentry/locale and `pgettext` from
+// the scraps Translation helpers. `gettext` and `ngettext` only match method
+// calls on the Gettext class (`i18n.gettext(...)`). `td` is left out on
+// purpose: its strings are the attribute briefs added below.
+const FUNCTIONS = new Map<string, ArgumentPositions>([
+  ['t', {msgid: 0}],
+  ['tn', {msgid: 0, msgidPlural: 1}],
+  ['tct', {msgid: 0}],
+  ['gettext', {msgid: 0}],
+  ['ngettext', {msgid: 0, msgidPlural: 1}],
+  ['pgettext', {msgctxt: 0, msgid: 1}],
+]);
 
+// Matches a call like `t(` or `tn (` in the raw text. Most files make no
+// translation calls, and this skips them without building an AST.
+const CALL_PATTERN = new RegExp(
+  String.raw`\b(?:${[...FUNCTIONS.keys()].join('|')})\s*\(`
+);
+
+interface Entry {
+  msgctxt: string;
+  msgid: string;
+  msgidPlural: string | undefined;
+  references: Set<string>;
+  translatorComments: Set<string>;
+}
+
+function getArgumentPositions(call: CallExpression) {
+  const callee = call.expression;
+  if (isIdentifier(callee)) {
+    return FUNCTIONS.get(callee.text);
+  }
+  // Method calls too: scraps calls `snapshot.messages.t('%s ago', ...)`.
+  if (isPropertyAccessExpression(callee) && isIdentifier(callee.name)) {
+    return FUNCTIONS.get(callee.name.text);
+  }
+  return undefined;
+}
+
+// Only plain string literals can be extracted; anything computed is skipped.
+function getStringArgument(call: CallExpression, index: number | undefined) {
+  if (index === undefined) {
+    return undefined;
+  }
+  const arg = call.arguments[index];
+  if (arg && (isStringLiteral(arg) || isNoSubstitutionTemplateLiteral(arg))) {
+    return arg.text;
+  }
+  return undefined;
+}
+
+// `// translators: ...` or `/* translators: ... */` directly before a node.
+function getTranslatorComment(node: Node, text: string) {
   const comments: string[] = [];
-  commentRanges.forEach(range => {
-    const commentText = fullText.substring(range.pos, range.end);
-    let commentValue = '';
-    if (commentText.startsWith('//')) {
-      commentValue = commentText.substring(2);
-    } else if (commentText.startsWith('/*')) {
-      commentValue = commentText.substring(2, commentText.length - 2);
+  for (const {pos, end} of getLeadingCommentRanges(text, node.getFullStart()) ?? []) {
+    const comment = text.slice(pos, end);
+    const body = comment.startsWith('//') ? comment.slice(2) : comment.slice(2, -2);
+    const match = /^\s*translators:\s*(.*?)\s*$/im.exec(body);
+    if (match?.[1]) {
+      comments.push(match[1]);
     }
-    const match = commentValue.match(/^\s*translators:\s*(.*?)\s*$/im);
-    if (match) {
-      comments.push(match[1].trim());
-    }
-  });
-
-  return comments.length > 0 ? comments.join(`\n`) : null;
+  }
+  return comments.join('\n');
 }
 
-function extractTranslationsFromFileContent(
-  filePath: string,
-  code: string,
-  gettextData: GetTextTranslations, // Modified in place
-  nplurals: number,
-  baseDirectory: string
-): void {
-  const relativePath = path.relative(baseDirectory, filePath);
-  const sourceFile = ts.createSourceFile(
-    path.basename(filePath),
-    code,
-    ts.ScriptTarget.Latest,
-    true, // setParentNodes
-    getTsScriptKind(filePath)
+function addCall(
+  entries: Map<string, Entry>,
+  call: CallExpression,
+  sourceFile: SourceFile,
+  file: string
+) {
+  const positions = getArgumentPositions(call);
+  if (!positions) {
+    return;
+  }
+  const msgid = getStringArgument(call, positions.msgid);
+  if (!msgid) {
+    return;
+  }
+
+  const msgctxt = getStringArgument(call, positions.msgctxt) ?? '';
+  // \u0004 is gettext's separator between a context and its msgid.
+  const entry = entries.getOrInsertComputed(`${msgctxt}\u0004${msgid}`, () => ({
+    msgctxt,
+    msgid,
+    msgidPlural: undefined,
+    references: new Set(),
+    translatorComments: new Set(),
+  }));
+  entry.msgidPlural ??= getStringArgument(call, positions.msgidPlural);
+
+  const {line} = sourceFile.getLineAndCharacterOfPosition(call.getStart(sourceFile));
+  entry.references.add(`${file}:${line + 1}`);
+
+  // The comment usually sits before the statement holding the call.
+  const translatorComment =
+    getTranslatorComment(call, sourceFile.text) ||
+    getTranslatorComment(call.parent, sourceFile.text);
+  if (translatorComment) {
+    entry.translatorComments.add(translatorComment);
+  }
+}
+
+async function extractEntries(files: string[]) {
+  const entries = new Map<string, Entry>();
+  let parsedFiles = 0;
+
+  using api = new API({cwd: ROOT});
+  for (const file of files) {
+    const text = await readFile(path.join(ROOT, file), 'utf8');
+    if (!CALL_PATTERN.test(text)) {
+      continue;
+    }
+
+    using retained = api.createSourceFile(file, text);
+    const {sourceFile} = retained;
+    const visit = (node: Node) => {
+      if (isCallExpression(node)) {
+        addCall(entries, node, sourceFile, file);
+      }
+      node.forEachChild(visit);
+    };
+    visit(sourceFile);
+    parsedFiles++;
+  }
+
+  console.log(
+    `Parsed ${parsedFiles.toLocaleString()} of ${files.length.toLocaleString()} files`
   );
-
-  const visit = (node: ts.Node) => {
-    if (ts.isCallExpression(node)) {
-      let funcName: string | null = null;
-
-      if (ts.isIdentifier(node.expression)) {
-        funcName = node.expression.text;
-      } else if (
-        ts.isPropertyAccessExpression(node.expression) &&
-        ts.isIdentifier(node.expression.name)
-      ) {
-        funcName = node.expression.name.text;
-      }
-
-      if (funcName && FUNCTION_NAMES.hasOwnProperty(funcName)) {
-        const functionArgsInfo = FUNCTION_NAMES[funcName];
-        const translate: Partial<GetTextTranslation> & {comments?: any} = {
-          msgid: '',
-          msgstr: [''],
-        };
-
-        for (let i = 0; i < functionArgsInfo.length; i++) {
-          const name = functionArgsInfo[i];
-          const argNode = node.arguments[i];
-
-          if (!argNode) {
-            continue;
-          }
-
-          if (name === 'msgid' || name === 'msgid_plural' || name === 'msgctxt') {
-            let value: string | null = null;
-            if (
-              ts.isStringLiteral(argNode) ||
-              ts.isNoSubstitutionTemplateLiteral(argNode)
-            ) {
-              value = argNode.text;
-            }
-
-            if (value !== null) {
-              translate[name] = value;
-            }
-          }
-        }
-
-        if (typeof translate.msgid !== 'string' || !translate.msgid) {
-          return;
-        }
-
-        if (translate.msgid_plural) {
-          translate.msgstr = Array(nplurals).fill('');
-        }
-
-        const {line} = sourceFile.getLineAndCharacterOfPosition(
-          node.getStart(sourceFile)
-        );
-        translate.comments = translate.comments || {};
-        translate.comments.reference = `${relativePath}:${line + 1}`;
-
-        let translatorComment = getTranslatorCommentFromTsNode(node, sourceFile);
-        if (!translatorComment && node.parent) {
-          translatorComment = getTranslatorCommentFromTsNode(node.parent, sourceFile);
-        }
-
-        if (translatorComment) {
-          translate.comments.translator = translatorComment;
-        }
-
-        const msgctxt = translate.msgctxt ?? '';
-        const currentContext = (gettextData.translations[msgctxt] =
-          gettextData.translations[msgctxt] ?? {});
-
-        const finalTranslateEntry = translate as GetTextTranslation;
-
-        if (currentContext[finalTranslateEntry.msgid]) {
-          const existingEntry = currentContext[finalTranslateEntry.msgid];
-          const newRef = finalTranslateEntry.comments?.reference;
-          if (newRef) {
-            let currentRefs = (existingEntry.comments?.reference || '')
-              .split(`\n`)
-              .filter(Boolean);
-            if (!currentRefs.includes(newRef)) {
-              currentRefs.push(newRef);
-              if (!existingEntry.comments) {
-                existingEntry.comments = {};
-              }
-              existingEntry.comments.reference = currentRefs.sort().join(`\n`);
-            }
-          }
-          if (
-            translate.comments?.translator &&
-            !existingEntry.comments?.translator?.includes(translate.comments.translator)
-          ) {
-            if (!existingEntry.comments) {
-              existingEntry.comments = {};
-            }
-            existingEntry.comments.translator =
-              (existingEntry.comments.translator
-                ? existingEntry.comments.translator + `\n`
-                : '') + translate.comments.translator;
-          }
-          // Preserve msgid_plural if the new entry has one
-          if (finalTranslateEntry.msgid_plural && !existingEntry.msgid_plural) {
-            existingEntry.msgid_plural = finalTranslateEntry.msgid_plural;
-            existingEntry.msgstr = finalTranslateEntry.msgstr;
-          }
-        } else {
-          currentContext[finalTranslateEntry.msgid] = finalTranslateEntry;
-        }
-      }
-    }
-
-    ts.forEachChild(node, visit);
-  };
-
-  visit(sourceFile);
+  return entries;
 }
 
-function extractBriefsFromAttributeMetadata(
-  gettextData: GetTextTranslations,
-  nplurals: number
-): void {
-  const context = gettextData.translations[''] ?? {};
+function toTranslations(entries: Map<string, Entry>) {
+  const translations: GetTextTranslations['translations'] = {'': {}};
 
-  for (const [attributeName, metadata] of Object.entries(ATTRIBUTE_SEARCH_METADATA)) {
-    const brief = metadata.brief;
-
-    if (!brief || typeof brief !== 'string') {
-      continue;
-    }
-
-    // Skip if already exists
-    if (context[brief]) {
-      continue;
-    }
-
-    const translate: GetTextTranslation = {
-      msgid: brief,
-      msgstr: [''],
+  for (const entry of entries.values()) {
+    const {msgctxt, msgid, msgidPlural} = entry;
+    translations[msgctxt] ??= {};
+    // gettext-parser leaves out empty fields, such as the default '' context
+    // or a missing plural.
+    translations[msgctxt][msgid] = {
+      msgctxt,
+      msgid,
+      msgid_plural: msgidPlural,
+      // One empty string per plural form in the Plural-Forms header.
+      msgstr: msgidPlural ? ['', ''] : [''],
       comments: {
-        extracted: `Attribute \`${attributeName}\` metadata description from @sentry/conventions/attributes/search`,
+        reference: [...entry.references].sort().join('\n'),
+        translator: [...entry.translatorComments].join('\n'),
       },
     };
-
-    context[brief] = translate;
   }
 
-  gettextData.translations[''] = context;
-}
-
-const OUTPUT_FILE = 'build/javascript.po';
-const BASE_DIRECTORY = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-
-async function getFilesToProcess() {
-  const files = await glob('static/**/*.{js,jsx,ts,tsx}', {
-    cwd: BASE_DIRECTORY,
-    absolute: true,
-    ignore: ['**/node_modules/**'],
-    onlyFiles: true,
-  });
-  console.log(`Found ${files.length.toLocaleString()} files to process`);
-  return files;
-}
-
-async function main() {
-  const gettextData: GetTextTranslations = {
-    charset: 'UTF-8',
-    headers: {
-      'content-type': 'text/plain; charset=UTF-8',
-      'plural-forms': 'nplurals=2; plural=(n!=1)',
-    },
-    translations: {'': {}},
-  };
-
-  const pluralFormsHeader = gettextData.headers['plural-forms'] || '';
-  const npluralsMatch = pluralFormsHeader.match(/nplurals\s*=\s*(\d+)/);
-  const nplurals = npluralsMatch ? parseInt(npluralsMatch[1], 10) : 2;
-
-  const files = await getFilesToProcess();
-
-  const processFile = async (filePath: string) => {
-    try {
-      const code = await fs.readFile(filePath, 'utf8');
-      extractTranslationsFromFileContent(
-        filePath,
-        code,
-        gettextData,
-        nplurals,
-        BASE_DIRECTORY
-      );
-    } catch (error: unknown) {
-      const relativePath = path.relative(BASE_DIRECTORY, filePath);
-      console.error(
-        `Error processing file ${relativePath} with TypeScript API:`,
-        error instanceof Error ? error.message : String(error)
-      );
+  const defaultContext = translations['']!;
+  for (const [attribute, {brief}] of Object.entries(ATTRIBUTE_SEARCH_METADATA)) {
+    if (brief && !Object.hasOwn(defaultContext, brief)) {
+      defaultContext[brief] = {
+        msgid: brief,
+        msgstr: [''],
+        comments: {
+          extracted: `Attribute \`${attribute}\` metadata description from @sentry/conventions/attributes/search`,
+        },
+      };
     }
-  };
+  }
 
-  await Promise.all(files.map(processFile));
-
-  // Extract briefs from ATTRIBUTE_SEARCH_METADATA
-  extractBriefsFromAttributeMetadata(gettextData, nplurals);
-
-  const outputFilePath = path.resolve(BASE_DIRECTORY, OUTPUT_FILE);
-  const compiledPoBuffer = po.compile(gettextData, {sort: true});
-  await fs.writeFile(outputFilePath, compiledPoBuffer, 'utf8');
-
-  const numberOfTranslations = Object.keys(gettextData.translations['']).length;
-  return numberOfTranslations;
+  return translations;
 }
 
-const currentFilePath = fileURLToPath(import.meta.url);
-const scriptPath = resolve(process.argv[1]);
+const files = await glob('static/**/*.{js,jsx,ts,tsx}', {
+  cwd: ROOT,
+  ignore: ['**/node_modules/**'],
+});
+// glob's order isn't guaranteed, and entries that share a msgid (in different
+// contexts) come out in the order they're found: the .po sort only compares
+// msgids.
+files.sort();
+const translations = toTranslations(await extractEntries(files));
 
-if (currentFilePath === scriptPath) {
-  main()
-    .then(numberOfTranslations => {
-      console.log(
-        `Successfully wrote ${numberOfTranslations.toLocaleString()} translations to ${OUTPUT_FILE}`
-      );
-    })
-    .catch(err => {
-      console.error('An unexpected error occurred:', err);
-      process.exit(1);
-    });
-}
+const catalog: GetTextTranslations = {
+  charset: 'UTF-8',
+  headers: {
+    'content-type': 'text/plain; charset=UTF-8',
+    'plural-forms': 'nplurals=2; plural=(n!=1)',
+  },
+  translations,
+};
+await writeFile(path.join(ROOT, OUTPUT_FILE), po.compile(catalog, {sort: true}));
+
+const count = Object.keys(translations['']!).length;
+console.log(
+  `Successfully wrote ${count.toLocaleString()} translations to ${OUTPUT_FILE}`
+);
