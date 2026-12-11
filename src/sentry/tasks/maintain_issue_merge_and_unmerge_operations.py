@@ -239,13 +239,14 @@ def advance_if_events_moved(operation: IssueMergeOperation | IssueUnmergeOperati
         return False
 
     if operation.update_if_waiting_for_snuba(
-        status=OperationStatus.NEEDS_ATTENTION, failure_reason=OperationFailureReason.SNUBA_TIMEOUT
+        status=OperationStatus.NEEDS_ATTENTION,
+        failure_reason=OperationFailureReason.SNUBA_MOVE_CONFIRMATION_TIMED_OUT,
     ):
         log_operation(
             operation,
             "issue_merge.needs_attention" if is_merge else "issue_unmerge.needs_attention",
             level=logging.WARNING,
-            reason=OperationFailureReason.SNUBA_TIMEOUT,
+            reason=OperationFailureReason.SNUBA_MOVE_CONFIRMATION_TIMED_OUT,
             historical_cutoff=operation.historical_cutoff.isoformat(),
         )
     return False

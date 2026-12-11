@@ -70,7 +70,7 @@ def refresh_unmerge_source_group_records(project_id: int, operation_id: int) -> 
     if source_group is None:
         if owned.update(
             status=OperationStatus.NEEDS_ATTENTION,
-            failure_reason=OperationFailureReason.REFRESH_SOURCE_MISSING,
+            failure_reason=OperationFailureReason.SOURCE_ISSUE_MISSING_DURING_REFRESH,
             worker_token=None,
             lease_expires_at=None,
             date_updated=Now(),
@@ -79,7 +79,7 @@ def refresh_unmerge_source_group_records(project_id: int, operation_id: int) -> 
                 operation,
                 "issue_unmerge.needs_attention",
                 level=logging.WARNING,
-                reason=OperationFailureReason.REFRESH_SOURCE_MISSING,
+                reason=OperationFailureReason.SOURCE_ISSUE_MISSING_DURING_REFRESH,
             )
         return
     org_id = source_group.project.organization_id

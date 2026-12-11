@@ -358,7 +358,9 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
             run_unmerge_operation(self.project.id, operation.id)
             operation.refresh_from_db()
             assert operation.status == OperationStatus.NEEDS_ATTENTION
-            assert operation.failure_reason == OperationFailureReason.HASHES_UNAVAILABLE
+            assert (
+                operation.failure_reason == OperationFailureReason.SELECTED_FINGERPRINTS_UNAVAILABLE
+            )
             assert operation.batch_cursor == {}
             assert operation.worker_token is None
             assert operation.lease_expires_at is None
@@ -368,7 +370,9 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
             operation.refresh_from_db()
             group_hash.refresh_from_db()
             assert operation.status == OperationStatus.NEEDS_ATTENTION
-            assert operation.failure_reason == OperationFailureReason.HASHES_UNAVAILABLE
+            assert (
+                operation.failure_reason == OperationFailureReason.SELECTED_FINGERPRINTS_UNAVAILABLE
+            )
             assert operation.batch_cursor == {}
             assert operation.destination_group_id is None
             assert group_hash.state != GroupHash.State.LOCKED_IN_MIGRATION
@@ -404,7 +408,7 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
             dispatch.assert_not_called()
         operation.refresh_from_db()
         assert operation.status == OperationStatus.NEEDS_ATTENTION
-        assert operation.failure_reason == OperationFailureReason.GROUP_MISSING
+        assert operation.failure_reason == OperationFailureReason.SOURCE_MISSING
         assert operation.worker_token is None
         assert operation.batch_cursor == {}
 
@@ -626,7 +630,7 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
             end.assert_not_called()
         operation.refresh_from_db()
         assert operation.status == OperationStatus.NEEDS_ATTENTION
-        assert operation.failure_reason == OperationFailureReason.GROUP_MISSING
+        assert operation.failure_reason == OperationFailureReason.DESTINATION_MISSING
 
     def test_missing_eventstream_state_releases_hashes(self) -> None:
         event = self.store_group_event({"message": "selected"})
@@ -643,7 +647,7 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
         operation.refresh_from_db()
         group_hash.refresh_from_db()
         assert operation.status == OperationStatus.NEEDS_ATTENTION
-        assert operation.failure_reason == OperationFailureReason.EVENTSTREAM_STATE_MISSING
+        assert operation.failure_reason == OperationFailureReason.END_UNMERGE_INPUTS_MISSING
         assert group_hash.state == GroupHash.State.UNLOCKED
         assert group_hash.group_id == operation.destination_group_id
 
@@ -869,7 +873,9 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
         refresh_unmerge_source_group_records(self.project.id, operation.id)
         operation.refresh_from_db()
         assert operation.status == OperationStatus.NEEDS_ATTENTION
-        assert operation.failure_reason == OperationFailureReason.REFRESH_SOURCE_MISSING
+        assert (
+            operation.failure_reason == OperationFailureReason.SOURCE_ISSUE_MISSING_DURING_REFRESH
+        )
         assert operation.worker_token is None
         assert operation.lease_expires_at is None
 

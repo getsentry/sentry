@@ -259,7 +259,7 @@ class MergeCompletionTest(TestCase, SnubaTestCase):
             poll_issue_merge_operation("unmerge", operation.id, operation.project_id)
         operation.refresh_from_db()
         assert operation.status == OperationStatus.NEEDS_ATTENTION
-        assert operation.failure_reason == OperationFailureReason.SNUBA_TIMEOUT
+        assert operation.failure_reason == OperationFailureReason.SNUBA_MOVE_CONFIRMATION_TIMED_OUT
 
     def test_unmerge_uses_received_time_for_the_cutoff(self) -> None:
         with freeze_time(before_now(days=1)):
