@@ -991,6 +991,19 @@ class TestAutofixOnCompletionHookPipeline(TestCase):
     @override_settings(SENTRY_SELF_HOSTED=False)
     @patch("sentry.seer.agent.client.make_agent_repos_request")
     @patch("sentry.seer.autofix.on_completion_hook.trigger_push_changes")
+    def test_push_changes_pushes_when_repo_access_is_unknown(
+        self, mock_push_changes: MagicMock, mock_repos: MagicMock
+    ) -> None:
+        mock_repos.return_value = seer_repos_response(
+            [{"repo_name": "test-repo", "has_write_access": None}]
+        )
+
+        assert AutofixOnCompletionHook._push_changes(self.group, 123, self._open_pr_state())
+        mock_push_changes.assert_called_once()
+
+    @override_settings(SENTRY_SELF_HOSTED=False)
+    @patch("sentry.seer.agent.client.make_agent_repos_request")
+    @patch("sentry.seer.autofix.on_completion_hook.trigger_push_changes")
     def test_push_changes_pushes_when_seer_cannot_report_access(
         self, mock_push_changes: MagicMock, mock_repos: MagicMock
     ) -> None:
