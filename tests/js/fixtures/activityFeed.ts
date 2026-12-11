@@ -3,7 +3,7 @@ import {ProjectFixture} from 'sentry-fixture/project';
 import {UserFixture} from 'sentry-fixture/user';
 
 import {EventOrGroupType} from 'sentry/types/event';
-import type {Activity, GroupActivityNote} from 'sentry/types/group';
+import type {GroupActivity, GroupActivityNote} from 'sentry/types/group';
 import {
   GroupActivityType,
   GroupStatus,
@@ -13,15 +13,17 @@ import {
 } from 'sentry/types/group';
 
 /**
- * Generic so the conditional distributes over the Activity union.
+ * Generic so the conditional distributes over the GroupActivity union.
  * The result is:
  * - For GroupActivityNote, everything is optional
- * - For other Activity constituents, their 'data' and 'type' are required; everything else is optional
+ * - For other GroupActivity constituents, their 'data' and 'type' are required; everything else is optional
  */
-type ActivityFeedFixtureParams<T extends Activity = Activity> =
+type ActivityFeedFixtureParams<T extends GroupActivity = GroupActivity> =
   T extends GroupActivityNote ? Partial<T> : Partial<T> & Pick<T, 'data' | 'type'>;
 
-export function ActivityFeedFixture(params: ActivityFeedFixtureParams = {}): Activity {
+export function ActivityFeedFixture(
+  params: ActivityFeedFixtureParams = {}
+): GroupActivity {
   const note: GroupActivityNote = {
     commentId: params.id ?? '42',
     data: {text: 'Very interesting comment'},

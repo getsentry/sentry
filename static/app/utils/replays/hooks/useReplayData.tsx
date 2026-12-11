@@ -67,7 +67,7 @@ export function replayAttachmentsApiOptions({
   replayId: string;
   query?: {cursor: string; download: boolean; per_page: number};
 }) {
-  return apiOptions.as<unknown>()(
+  return apiOptions(
     '/projects/$organizationIdOrSlug/$projectIdOrSlug/replays/$replayId/recording-segments/',
     {path: {organizationIdOrSlug, projectIdOrSlug, replayId}, query, staleTime: Infinity}
   );

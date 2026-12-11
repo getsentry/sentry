@@ -26,7 +26,6 @@ import {getPaginationProps} from 'sentry/utils/pagination';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 
-import type {UsageSeries} from './types';
 import type {TableStat} from './usageTable';
 import {CellProject, CellStat, UsageTable} from './usageTable';
 import {getOffsetFromCursor, getPaginationPageLink} from './utils';
@@ -99,7 +98,7 @@ export function UsageStatsProjects({
     error,
     isPending: loading,
   } = useQuery(
-    apiOptions.as<UsageSeries>()('/organizations/$organizationIdOrSlug/stats_v2/', {
+    apiOptions('/organizations/$organizationIdOrSlug/stats_v2/', {
       path: {organizationIdOrSlug: organization.slug},
       // We do not need more granularity in the data so interval is '1d'
       query: endpointQuery,

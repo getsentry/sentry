@@ -5,7 +5,6 @@ import {Text} from '@sentry/scraps/text';
 
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import type {Event} from 'sentry/types/event';
-import type {Group} from 'sentry/types/group';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {groupEventApiOptions} from 'sentry/views/issueDetails/utils';
@@ -23,7 +22,7 @@ const STORY_TAG_KEYS = ['browser', 'os', 'device', 'release', 'url', 'environmen
 const STORY_TAG_KEY_COUNT = 3;
 
 function recentIssueApiOptions(organizationSlug: string) {
-  return apiOptions.as<Group[]>()('/organizations/$organizationIdOrSlug/issues/', {
+  return apiOptions('/organizations/$organizationIdOrSlug/issues/', {
     path: {organizationIdOrSlug: organizationSlug},
     query: {
       project: '-1',

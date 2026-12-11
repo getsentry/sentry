@@ -3,14 +3,41 @@ import {expectTypeOf} from 'expect-type';
 
 import {renderHookWithProviders, waitFor} from 'sentry-test/reactTestingLibrary';
 
+import type {ApiContracts} from './apiContracts';
 import type {ApiResponse} from './apiFetch';
 import {apiOptions, selectJsonWithHeaders} from './apiOptions';
 import {parseQueryKey} from './apiQueryKey';
+import type {KnownGetsentryApiUrls} from './knownGetsentryApiUrls';
+import type {KnownSentryApiUrls} from './knownSentryApiUrls.generated';
 
 type Promisable<T> = T | Promise<T>;
 type QueryFunctionResult<T> = Promisable<ApiResponse<T>>;
 
 describe('apiOptions', () => {
+  it('infers the response type from the published API contract', () => {
+    const options = apiOptions('/organizations/$organizationIdOrSlug/teams/', {
+      staleTime: 0,
+      path: {organizationIdOrSlug: 'org-slug'},
+    });
+
+    type Expected =
+      ApiContracts['/organizations/$organizationIdOrSlug/teams/']['GET']['responses'][200];
+    expectTypeOf(options.queryFn).returns.toEqualTypeOf<QueryFunctionResult<Expected>>();
+  });
+
+  it('rejects routes without a published GET', () => {
+    // @ts-expect-error `/api-tokens/` isn't in the published spec
+    apiOptions('/api-tokens/', {staleTime: 0});
+  });
+
+  it('maps every published route onto a known frontend route', () => {
+    // A published path whose params don't camelCase to the frontend's names
+    // would leave its contract unusable.
+    expectTypeOf<
+      Exclude<keyof ApiContracts, KnownSentryApiUrls | KnownGetsentryApiUrls>
+    >().toEqualTypeOf<never>();
+  });
+
   it('should encode path parameters correctly', () => {
     const options = apiOptions.as<unknown>()(
       '/organizations/$organizationIdOrSlug/releases/$version/',

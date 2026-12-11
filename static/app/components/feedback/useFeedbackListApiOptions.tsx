@@ -61,16 +61,11 @@ export function useFeedbackListApiOptions(props: Props) {
   const {fixedQueryView, mailbox, orgSlug, prefetch} = useFeedbackListQuery(props);
 
   return useMemo(() => {
-    return apiOptions.as<FeedbackIssueListItem[]>()(
-      '/organizations/$organizationIdOrSlug/issues/',
-      {
-        path: fixedQueryView ? {organizationIdOrSlug: orgSlug} : skipToken,
-        query: fixedQueryView
-          ? buildQuery({fixedQueryView, mailbox, prefetch})
-          : undefined,
-        staleTime: 0,
-      }
-    );
+    return apiOptions('/organizations/$organizationIdOrSlug/issues/', {
+      path: fixedQueryView ? {organizationIdOrSlug: orgSlug} : skipToken,
+      query: fixedQueryView ? buildQuery({fixedQueryView, mailbox, prefetch}) : undefined,
+      staleTime: 0,
+    });
   }, [orgSlug, prefetch, fixedQueryView, mailbox]);
 }
 

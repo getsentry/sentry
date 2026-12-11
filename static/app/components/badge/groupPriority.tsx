@@ -15,7 +15,6 @@ import {Tooltip} from '@sentry/scraps/tooltip';
 import {OverrideOrDefault} from 'sentry/components/overrideOrDefault';
 import {Placeholder} from 'sentry/components/placeholder';
 import {t, tct} from 'sentry/locale';
-import type {Activity} from 'sentry/types/group';
 import {GroupActivityType, PriorityLevel} from 'sentry/types/group';
 import type {AvatarUser} from 'sentry/types/user';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
@@ -59,10 +58,10 @@ function useLastEditedBy({
 }: Pick<GroupPriorityDropdownProps, 'groupId' | 'lastEditedBy'>) {
   const organization = useOrganization();
   const {data} = useQuery({
-    ...apiOptions.as<{activity: Activity[]}>()(
-      '/organizations/$organizationIdOrSlug/issues/$issueId/activities/',
-      {path: {organizationIdOrSlug: organization.slug, issueId: groupId}, staleTime: 0}
-    ),
+    ...apiOptions('/organizations/$organizationIdOrSlug/issues/$issueId/activities/', {
+      path: {organizationIdOrSlug: organization.slug, issueId: groupId},
+      staleTime: 0,
+    }),
     enabled: !defined(incomingLastEditedBy),
   });
 

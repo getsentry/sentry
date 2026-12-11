@@ -151,22 +151,19 @@ export function useConversations({
     error,
     refetch,
   } = useQuery({
-    ...apiOptions.as<Conversation[]>()(
-      '/organizations/$organizationIdOrSlug/agents/conversations/',
-      {
-        path: {organizationIdOrSlug: organization.slug},
-        query: {
-          cursor,
-          query: combinedQuery,
-          project: pageFilters.selection.projects,
-          environment: pageFilters.selection.environments,
-          per_page: perPage,
-          sort: [sort],
-          ...normalizeDateTimeParams(pageFilters.selection.datetime),
-        },
-        staleTime: 60_000,
-      }
-    ),
+    ...apiOptions('/organizations/$organizationIdOrSlug/agents/conversations/', {
+      path: {organizationIdOrSlug: organization.slug},
+      query: {
+        cursor,
+        query: combinedQuery,
+        project: pageFilters.selection.projects,
+        environment: pageFilters.selection.environments,
+        per_page: perPage,
+        sort: [sort],
+        ...normalizeDateTimeParams(pageFilters.selection.datetime),
+      },
+      staleTime: 60_000,
+    }),
     enabled,
     select: selectJsonWithHeaders,
   });

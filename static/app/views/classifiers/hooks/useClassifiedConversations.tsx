@@ -109,25 +109,22 @@ export function useClassifiedConversations(classifier: TelemetryClassifier) {
   const conversationIds = [...classifications.keys()];
 
   const conversationsQuery = useQuery(
-    apiOptions.as<Conversation[]>()(
-      '/organizations/$organizationIdOrSlug/agents/conversations/',
-      {
-        path:
-          conversationIds.length > 0
-            ? {organizationIdOrSlug: organization.slug}
-            : skipToken,
-        query: {
-          query: new MutableSearch('')
-            .addFilterValueList(CONVERSATION_ID_FIELD, conversationIds)
-            .formatString(),
-          project,
-          per_page: conversationIds.length,
-          environment: selection.environments,
-          ...datetimeParams,
-        },
-        staleTime: 60_000,
-      }
-    )
+    apiOptions('/organizations/$organizationIdOrSlug/agents/conversations/', {
+      path:
+        conversationIds.length > 0
+          ? {organizationIdOrSlug: organization.slug}
+          : skipToken,
+      query: {
+        query: new MutableSearch('')
+          .addFilterValueList(CONVERSATION_ID_FIELD, conversationIds)
+          .formatString(),
+        project,
+        per_page: conversationIds.length,
+        environment: selection.environments,
+        ...datetimeParams,
+      },
+      staleTime: 60_000,
+    })
   );
 
   const data = useMemo<ClassifiedConversation[]>(() => {

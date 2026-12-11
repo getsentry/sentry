@@ -3,8 +3,6 @@ import {skipToken} from '@tanstack/react-query';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import type {IntegrationChannel} from 'sentry/utils/integrations/messagingIntegrationTypes';
 
-type Response = {valid: boolean; detail?: string};
-
 /**
  * Returns the query options for checking whether a manually entered integration
  * channel (e.g., Slack channel, Discord server) is valid.
@@ -18,7 +16,7 @@ export function validateChannelQueryOptions({
   channel?: IntegrationChannel;
   integrationId?: string;
 }) {
-  return apiOptions.as<Response>()(
+  return apiOptions(
     '/organizations/$organizationIdOrSlug/integrations/$integrationId/channel-validate/',
     {
       path: integrationId

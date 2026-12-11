@@ -59,14 +59,11 @@ export function useScmMessagingProviders(): {
 
   const providerQueries = useQueries({
     queries: SCM_MESSAGING_PROVIDER_KEYS.map(providerKey =>
-      apiOptions.as<{providers: IntegrationProvider[]}>()(
-        '/organizations/$organizationIdOrSlug/config/integrations/',
-        {
-          path: {organizationIdOrSlug: organization.slug},
-          query: {provider_key: providerKey},
-          staleTime: Infinity,
-        }
-      )
+      apiOptions('/organizations/$organizationIdOrSlug/config/integrations/', {
+        path: {organizationIdOrSlug: organization.slug},
+        query: {provider_key: providerKey},
+        staleTime: Infinity,
+      })
     ),
     // Preserve index → key association so order always matches SCM_MESSAGING_PROVIDER_KEYS.
     combine: results => ({
