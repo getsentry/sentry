@@ -290,8 +290,8 @@ def pytest_configure(config: pytest.Config) -> None:
     settings.SENTRY_ENCRYPTION_SCHEMES = ()
 
     settings.CACHES = {
-        "default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"},
-        "nodedata": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"},
+        "default": {"BACKEND": "sentry.testutils.pydantic_cache_guard.PydanticGuardLocMemCache"},
+        "nodedata": {"BACKEND": "sentry.testutils.pydantic_cache_guard.PydanticGuardLocMemCache"},
     }
 
     settings.SENTRY_RATELIMITER = "sentry.ratelimits.redis.RedisRateLimiter"
