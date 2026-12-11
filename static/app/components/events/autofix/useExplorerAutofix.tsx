@@ -15,6 +15,7 @@ import {isArrayOf, isString} from 'sentry/types/utils';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
+import {getDateFromTimestampAssumeUtc} from 'sentry/utils/dates';
 import {defined} from 'sentry/utils/defined';
 import {isDemoModeActive} from 'sentry/utils/demoMode';
 import {
@@ -273,6 +274,15 @@ const ACTIVE_POLL_INTERVAL = 1000;
  */
 const PR_POLL_INTERVAL = 10000;
 
+/**
+ * Each PR-watch poll reloads the whole run state in Seer, so a tab left open on
+ * a long run must not poll it forever. Polling slows down once the run has been
+ * quiet for a while and stops after an hour. Focusing the window refetches.
+ */
+const PR_POLL_IDLE_INTERVAL = 60_000;
+const PR_POLL_IDLE_AFTER_MS = 10 * 60_000;
+const PR_POLL_STOP_AFTER_MS = 60 * 60_000;
+
 export function explorerAutofixApiOptions(orgSlug: string, groupId: string) {
   return apiOptions.as<ExplorerAutofixResponse>()(
     '/organizations/$organizationIdOrSlug/issues/$issueId/autofix/',
@@ -442,7 +452,13 @@ export const getPollInterval = ({
   }
 
   if (shouldPollPR) {
-    return PR_POLL_INTERVAL;
+    const updatedAt = getDateFromTimestampAssumeUtc(autofixState?.updated_at);
+    const idleMs =
+      updatedAt && !isNaN(updatedAt.getTime()) ? Date.now() - updatedAt.getTime() : 0;
+    if (idleMs >= PR_POLL_STOP_AFTER_MS) {
+      return false;
+    }
+    return idleMs >= PR_POLL_IDLE_AFTER_MS ? PR_POLL_IDLE_INTERVAL : PR_POLL_INTERVAL;
   }
 
   return false;
@@ -973,6 +989,7 @@ export function useExplorerAutofix(
     ...explorerAutofixApiOptions(orgSlug, groupId),
     retry: false,
     enabled,
+    refetchOnWindowFocus: pollPR,
     refetchInterval: query => {
       if (!enabled) {
         return false;
