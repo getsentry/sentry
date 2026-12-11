@@ -373,6 +373,8 @@ def count_span(
                 "duration_ms": round((span.end_timestamp - span.start_timestamp) * 1000),
                 "organization_id": span.organization_id,
                 "project_id": span.project_id,
+                "trace_id": span.trace_id,
+                "span_id": span.span_id,
             },
         )
 

@@ -309,6 +309,8 @@ def test_count_span_logs_a_sample_of_no_resp_calls(
         "duration_ms": 1000,
         "organization_id": 1,
         "project_id": 12,
+        "trace_id": "b" * 32,
+        "span_id": "a" * 16,
     }
     assert {name: log[name] for name in expected} == expected
 
