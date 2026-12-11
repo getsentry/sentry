@@ -1692,10 +1692,9 @@ function buildRoutes(): RouteObject[] {
           // Kept as a redirect: the MS Teams installation card links here, and
           // Adaptive Card buttons cannot be rewritten once delivered.
           index: true,
-          component: make(() =>
-            import('sentry/views/alerts/workflowEngineRedirects').then(m => ({
-              default: m.MonitorsListRedirect,
-            }))
+          component: make(
+            () =>
+              import('sentry/views/alerts/workflowEngineRedirectWrappers/alertRulesListRedirect')
           ),
         },
         {
@@ -1744,20 +1743,18 @@ function buildRoutes(): RouteObject[] {
             },
             {
               path: 'existing-or-create/',
-              component: make(() =>
-                import('sentry/views/alerts/workflowEngineRedirects').then(m => ({
-                  default: m.UptimeMonitorCreateRedirect,
-                }))
+              component: make(
+                () =>
+                  import('sentry/views/alerts/workflowEngineRedirectWrappers/uptimeExistingOrCreate')
               ),
             },
           ],
         },
         {
           path: 'crons/:projectId/:monitorSlug/details/',
-          component: make(() =>
-            import('sentry/views/alerts/workflowEngineRedirects').then(m => ({
-              default: m.CronMonitorDetailsRedirect,
-            }))
+          component: make(
+            () =>
+              import('sentry/views/alerts/workflowEngineRedirectWrappers/cronMonitorDetailsRedirect')
           ),
         },
       ],
@@ -1812,18 +1809,16 @@ function buildRoutes(): RouteObject[] {
     },
     {
       path: 'crons-rules/:projectId/:monitorSlug/',
-      component: make(() =>
-        import('sentry/views/alerts/workflowEngineRedirects').then(m => ({
-          default: m.CronMonitorEditRedirect,
-        }))
+      component: make(
+        () =>
+          import('sentry/views/alerts/workflowEngineRedirectWrappers/cronMonitorEditRedirect')
       ),
     },
     {
       path: 'wizard/',
-      component: make(() =>
-        import('sentry/views/alerts/workflowEngineRedirects').then(m => ({
-          default: m.MonitorCreateRedirect,
-        }))
+      component: make(
+        () =>
+          import('sentry/views/alerts/workflowEngineRedirectWrappers/monitorCreateRedirect')
       ),
     },
     {
@@ -1837,10 +1832,9 @@ function buildRoutes(): RouteObject[] {
         },
         {
           path: ':alertType/',
-          component: make(() =>
-            import('sentry/views/alerts/workflowEngineRedirects').then(m => ({
-              default: m.MonitorCreateRedirect,
-            }))
+          component: make(
+            () =>
+              import('sentry/views/alerts/workflowEngineRedirectWrappers/monitorCreateRedirect')
           ),
         },
       ],
@@ -1853,18 +1847,16 @@ function buildRoutes(): RouteObject[] {
     },
     {
       path: ':projectId/new/',
-      component: make(() =>
-        import('sentry/views/alerts/workflowEngineRedirects').then(m => ({
-          default: m.MonitorCreateRedirect,
-        }))
+      component: make(
+        () =>
+          import('sentry/views/alerts/workflowEngineRedirectWrappers/monitorCreateRedirect')
       ),
     },
     {
       path: ':projectId/wizard/',
-      component: make(() =>
-        import('sentry/views/alerts/workflowEngineRedirects').then(m => ({
-          default: m.MonitorCreateRedirect,
-        }))
+      component: make(
+        () =>
+          import('sentry/views/alerts/workflowEngineRedirectWrappers/monitorCreateRedirect')
       ),
     },
   ];
