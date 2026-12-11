@@ -242,6 +242,14 @@ _PERMISSION_RESOURCES = (
         },
     ),
     OAuthPermissionResource(
+        "telemetry",
+        "Telemetry",
+        ("telemetry:read",),
+        access_descriptions={
+            "read": "View errors, spans, logs, trace metrics, and profiles.",
+        },
+    ),
+    OAuthPermissionResource(
         "inbox",
         "Your inbox",
         ("inbox:read", "inbox:write"),

@@ -124,6 +124,14 @@ class ProjectEventPermission(ProjectPermission):
     }
 
 
+class ProjectTelemetryPermission(ProjectPermission):
+    """For project endpoints that only read telemetry, such as profiles."""
+
+    scope_map = {
+        "GET": ["project:read", "project:write", "project:admin", "telemetry:read"],
+    }
+
+
 class ProjectSettingPermission(ProjectPermission):
     scope_map = {
         "GET": ["project:read", "project:write", "project:admin"],

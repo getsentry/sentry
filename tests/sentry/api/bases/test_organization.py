@@ -27,6 +27,8 @@ from sentry.api.bases.organization import (
     OrganizationEndpoint,
     OrganizationPermission,
     OrganizationReleasesBaseEndpoint,
+    OrganizationTelemetryPermission,
+    can_read_issue_data,
 )
 from sentry.api.endpoints.organization_recent_searches import OrganizationRecentSearchPermission
 from sentry.api.endpoints.prompts_activity import PromptsActivityPermission
@@ -72,6 +74,7 @@ from sentry.issues.endpoints import (
 )
 from sentry.issues.endpoints.bases.group_search_view import GroupSearchViewPermission
 from sentry.models.apikey import ApiKey
+from sentry.models.apitoken import ApiToken
 from sentry.models.authidentity import AuthIdentity
 from sentry.models.authprovider import AuthProvider
 from sentry.models.environment import Environment
@@ -595,6 +598,81 @@ class RejectsDeprecatedScopesTest(TestCase):
         assert self.allowed_scopes(OrganizationPermission) == {"org:read", "org:write", "org:admin"}
 
 
+class OrganizationTelemetryPermissionTest(TestCase):
+    def has_perm(
+        self, scope_list: list[str], dataset: str | None = None, api_key: bool = False
+    ) -> bool:
+        return self.authorized_request(scope_list, dataset, api_key) is not None
+
+    def authorized_request(
+        self, scope_list: list[str], dataset: str | None = None, api_key: bool = False
+    ) -> Request | None:
+        user: User | None = self.user
+        auth: ApiKey | ApiToken
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            if api_key:
+                user = None
+                auth = ApiKey.objects.create(
+                    organization_id=self.organization.id, scope_list=scope_list
+                )
+            else:
+                auth = self.create_user_auth_token(user=self.user, scope_list=scope_list)
+        request = drf_request_from_request(
+            self.make_request(
+                user=user,
+                auth=auth,
+                method="GET",
+                GET={"dataset": dataset} if dataset else None,
+            )
+        )
+        permission = OrganizationTelemetryPermission()
+        if permission.has_permission(request, APIView()) and permission.has_object_permission(
+            request, APIView(), self.organization
+        ):
+            return request
+        return None
+
+    def test_telemetry_read_reads_telemetry_datasets(self) -> None:
+        assert self.has_perm(["telemetry:read"])
+        for dataset in ("errors", "discover", "spans", "logs", "tracemetrics", "preprodSize"):
+            assert self.has_perm(["telemetry:read"], dataset), dataset
+
+    def test_telemetry_read_does_not_read_issue_datasets(self) -> None:
+        for dataset in ("issuePlatform", "occurrences"):
+            assert not self.has_perm(["telemetry:read"], dataset), dataset
+
+    def test_org_read_reads_issue_datasets(self) -> None:
+        for dataset in ("issuePlatform", "occurrences"):
+            assert self.has_perm(["org:read"], dataset), dataset
+
+    def test_api_key_with_telemetry_read_does_not_read_issue_datasets(self) -> None:
+        assert self.has_perm(["telemetry:read"], "spans", api_key=True)
+        for dataset in ("issuePlatform", "occurrences"):
+            assert not self.has_perm(["telemetry:read"], dataset, api_key=True), dataset
+            assert self.has_perm(["org:read"], dataset, api_key=True), dataset
+
+    def test_member_scopes_must_allow_issue_datasets(self) -> None:
+        request = drf_request_from_request(
+            self.make_request(user=self.user, method="GET", GET={"dataset": "issuePlatform"})
+        )
+        allowed_scopes = OrganizationTelemetryPermission().get_allowed_scopes(
+            request, self.organization
+        )
+        assert "telemetry:read" not in allowed_scopes
+        assert "org:read" in allowed_scopes
+
+    def test_can_read_issue_data(self) -> None:
+        for scope_list, api_key, expected in (
+            (["telemetry:read"], False, False),
+            (["telemetry:read"], True, False),
+            (["org:read"], False, True),
+            (["org:read"], True, True),
+        ):
+            request = self.authorized_request(scope_list, "spans", api_key)
+            assert request is not None
+            assert can_read_issue_data(request) is expected, (scope_list, api_key)
+
+
 # Every permission class that stops accepting deprecated scopes in orgs with granular scopes.
 OPTED_IN_PERMISSIONS: list[type[OrganizationPermission]] = [
     OrganizationDashboardsPermission,
@@ -714,6 +792,20 @@ def test_membership_permissions_accept_one_membership_scope() -> None:
         )
     }
     assert wrong == set()
+
+
+def test_telemetry_read_only_replaces_org_read() -> None:
+    """org:read translates to telemetry:read, so telemetry:read must not open anything that
+    org:read doesn't already open. The one exception is project telemetry, which lets org:read
+    tokens read project profiles that they can already read through the org profiling
+    endpoints."""
+    broadened = {
+        (permission_cls.__qualname__, method)
+        for permission_cls in _all_permission_classes()
+        for method, scopes in permission_cls.scope_map.items()
+        if "telemetry:read" in scopes and "org:read" not in scopes
+    }
+    assert broadened == {("ProjectTelemetryPermission", "GET")}
 
 
 class BaseOrganizationEndpointTest(TestCase):
