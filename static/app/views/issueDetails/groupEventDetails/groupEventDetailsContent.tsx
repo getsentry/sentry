@@ -32,8 +32,6 @@ import {TRACE_WATERFALL_PREFERENCES_KEY} from 'sentry/components/events/interfac
 import {Request} from 'sentry/components/events/interfaces/request';
 import {Template} from 'sentry/components/events/interfaces/template';
 import {isAndroidAnrMechanism} from 'sentry/components/events/interfaces/utils';
-import {MetricsSection} from 'sentry/components/events/metrics/metricsSection';
-import {OurlogsSection} from 'sentry/components/events/ourlogs/ourlogsSection';
 import {EventPackageData} from 'sentry/components/events/packageData';
 import {EventRRWebIntegration} from 'sentry/components/events/rrwebIntegration';
 import {EventUserFeedback} from 'sentry/components/events/userFeedback';
@@ -62,6 +60,9 @@ import {
 import {ProfilePreviewSection} from 'sentry/views/issueDetails/profilePreviewSection';
 import {DEFAULT_TRACE_VIEW_PREFERENCES} from 'sentry/views/performance/traceDetails/traceState/tracePreferences';
 import {TraceStateProvider} from 'sentry/views/performance/traceDetails/traceState/traceStateProvider';
+
+import {MetricsSection} from './metrics/metricsSection';
+import {OurlogsSection} from './ourlogs/ourlogsSection';
 
 // Only rendered for specific issue types or event data
 const LazyEventGpuCrashReport = lazy(() =>
@@ -232,6 +233,7 @@ export function EventDetailsContent({
         </ErrorBoundary>
       )}
       <EventStackTrace event={event} group={group} projectSlug={projectSlug} />
+      <EventFlamegraph event={event} project={project} />
       <ScreenshotDataSection event={event} projectSlug={project.slug} />
       {isANR && (
         <TraceStateProvider
@@ -342,7 +344,6 @@ export function EventDetailsContent({
         <EventFeatureFlagSection group={group} project={project} event={event} />
       </ErrorBoundary>
       <EventExtraData event={event} />
-      <EventFlamegraph event={event} project={project} />
       <EventViewHierarchy event={event} project={project} />
       {group.issueCategory === IssueCategory.PREPROD && (
         <Fragment>

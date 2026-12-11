@@ -64,6 +64,35 @@ For those suites:
 - Rate assertions (`epm`/`eps`/`tpm`/…) must use the **actual request window** (usually `EAP_DEFAULT_STATS_PERIOD_DAYS`), not a shorter hardcoded period.
 - If you must query **>30d**, set the window **and** either send `standard_retention_days` (up to 90) or explicitly assert tier-8 / downsampled behavior. Do not weaken assertions just to make CI green.
 
+## Tests That Don't Flake
+
+These tests pass locally and fail now and then on CI, where workers run in parallel on loaded machines. Every rule below comes from a flaky test that had to be fixed.
+
+### Row order
+
+Postgres returns rows without an `ORDER BY` in whatever order its plan reads them. That's usually insertion order, so the test passes locally, until a different plan or a reused row slot reverses two rows.
+
+- If the test asserts a list's order, the code under test must sort it, ending with a unique column: `.order_by("date_added", "id")`, not `.order_by("date_added")`. Rows created in one request, or under `freeze_time`, share timestamps.
+- If users see the order (API responses, exports, UI lists), fix the query. If the order means nothing, compare without it, with `sorted(...)` or sets.
+- Don't rely on `.first()`, `[0]`, or "the first configured" item from an unordered queryset or `prefetch_related`.
+
+### Time
+
+- **Read the clock once.** Rate limiters (`RedisRateLimiter`, `ratelimits.backend.is_limited`, the metrics writes limiter, circuit breakers), `int(time() / window)` keys, and minute or hour buckets reset at fixed boundaries. Two calls that straddle a boundary land in different windows. Wrap every call in one `freeze_time(...)` from `sentry.testutils.helpers.datetime`, set to the start of a window: `freeze_time("2000-01-01")` when the test doesn't read Snuba, or a `before_now(...)` value truncated to the window otherwise.
+- **Redis TTLs run on real time**, even under `freeze_time`. A one-second window can expire its counter while the test runs. Use windows of a minute or more in tests, and move the frozen clock forward (`with freeze_time(...) as frozen:` then `frozen.shift(seconds)`) instead of calling `time.sleep`.
+- **Don't compare two clock reads.** `(timezone.now() + ttl).replace(second=0)` in the test against an expiry the code computed a moment later differs by a minute when a boundary falls between them. Freeze the clock around both.
+- **Take `before_now()` once** and offset from it. Separate `before_now(seconds=...)` calls drift apart by however long the stores between them take.
+- **`auto_now_add` ignores the value you pass.** `create(date_added=...)` stores the insert time. To control it, freeze the clock or call `.update(date_added=...)` after the insert.
+
+### Threads and global patches
+
+- **Patch the module under test, not a global.** `patch("time.sleep")` also replaces the sleeps of background threads (DogStatsd, thread pools), so call counts include them. Patch the reference the code uses: `patch("sentry.foo.service.time")`, then assert on `mock_time.sleep`.
+- **Wait for background work explicitly.** Join the thread, wait on a `threading.Event`, or drain the executor before you assert. Never assert right after starting work, or after a fixed sleep.
+
+### Acceptance tests
+
+- Wait for the element you're about to check before you wait for loading indicators to disappear. The indicator can disappear before the content renders.
+
 ## Use Factories Instead of Directly Calling `Model.objects.create`
 
 In Sentry Python tests, you MUST use factory methods in this priority order:

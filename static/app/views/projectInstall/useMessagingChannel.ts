@@ -4,13 +4,13 @@ import {skipToken, useQuery, useQueryClient} from '@tanstack/react-query';
 import {t} from 'sentry/locale';
 import type {OrganizationIntegration} from 'sentry/types/integrations';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
-import {useOrganization} from 'sentry/utils/useOrganization';
-
 import {
   type ChannelIdentityField,
   getChannelSelectedBy,
   type IntegrationChannel,
-} from './messagingIntegrationTypes';
+} from 'sentry/utils/integrations/messagingIntegrationTypes';
+import {useOrganization} from 'sentry/utils/useOrganization';
+
 import {validateChannelQueryOptions} from './useValidateChannel';
 
 type Channel = {display: string; id: string; name: string; type: string};

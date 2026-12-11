@@ -4,7 +4,7 @@ from datetime import timedelta
 from typing import Any
 from unittest import mock
 
-import orjson
+import meteorjson as orjson
 from django.urls import reverse
 from django.utils import timezone
 from drf_spectacular.settings import patched_settings
@@ -646,16 +646,21 @@ class OrganizationNotebookIndexTest(APITestCase):
             self.client.put(detail_url + "presence/"), "put", detail_path + "presence/"
         )
 
-        agentic = self.client.post(
-            reverse(
-                "sentry-api-0-organization-investigations",
-                kwargs={"organization_id_or_slug": self.organization.slug},
-            ),
-            data={"source": {"type": "manual"}},
-            format="json",
-        )
+        with mock.patch(
+            "sentry.investigations.endpoints.organization_investigation_start.start_workflow_run",
+            return_value=Response({}, status=202),
+        ):
+            agentic = self.client.post(
+                reverse(
+                    "sentry-api-0-organization-investigations",
+                    kwargs={"organization_id_or_slug": self.organization.slug},
+                ),
+                data={"source": {"type": "manual", "prompt": "Investigate latency"}},
+                format="json",
+            )
         validate_response(
             agentic, "post", "/api/0/organizations/{organization_id_or_slug}/investigations/"
         )
-        orchestration = self.client.get(self.orchestration_url(agentic.data["id"]))
+        legacy, _ = self.create_legacy_investigation(self.organization, self.user)
+        orchestration = self.client.get(self.orchestration_url(legacy.id))
         validate_response(orchestration, "get", orchestration_path)

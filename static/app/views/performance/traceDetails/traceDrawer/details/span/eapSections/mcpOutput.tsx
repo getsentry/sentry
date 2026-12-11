@@ -3,9 +3,8 @@ import type {EventTransaction} from 'sentry/types/event';
 import type {TraceItemResponseAttribute} from 'sentry/views/explore/hooks/useTraceItemDetails';
 import {ensureAttributeObject} from 'sentry/views/insights/pages/agents/utils/aiTraceNodes';
 import {getIsMCPNode} from 'sentry/views/insights/pages/mcp/utils/mcpTraceNodes';
-import {SectionKey} from 'sentry/views/issueDetails/context';
-import {FoldSection} from 'sentry/views/issueDetails/foldSection';
 import {TraceDrawerComponents} from 'sentry/views/performance/traceDetails/traceDrawer/details/styles';
+import {TraceDrawerSection} from 'sentry/views/performance/traceDetails/traceDrawer/details/traceDrawerSection';
 import type {EapSpanNode} from 'sentry/views/performance/traceDetails/traceModels/traceTreeNode/eapSpanNode';
 
 const TOOL_OUTPUT_ATTRIBUTE = 'gen_ai.tool.call.result';
@@ -43,11 +42,7 @@ export function MCPOutputSection({
   }
 
   return (
-    <FoldSection
-      sectionKey={SectionKey.MCP_OUTPUT}
-      title={t('Output')}
-      disableCollapsePersistence
-    >
+    <TraceDrawerSection sectionKey="mcp-output" title={t('Output')}>
       {toolOutput ? (
         <TraceDrawerComponents.MultilineJSON value={toolOutput} maxDefaultDepth={2} />
       ) : null}
@@ -57,6 +52,6 @@ export function MCPOutputSection({
           maxDefaultDepth={2}
         />
       ) : null}
-    </FoldSection>
+    </TraceDrawerSection>
   );
 }

@@ -1,5 +1,4 @@
 import {useImperativeHandle, useRef} from 'react';
-import classNames from 'classnames';
 
 import {selectText} from 'sentry/utils/selectText';
 
@@ -34,7 +33,7 @@ export function AutoSelectText({children, className, ref, ...props}: Props) {
     <div
       {...props}
       onClick={handleClick}
-      className={classNames('auto-select-text', className)}
+      className={['auto-select-text', className].filter(Boolean).join(' ')}
     >
       <span ref={element}>{children}</span>
     </div>

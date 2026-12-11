@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from hashlib import md5
 from typing import TYPE_CHECKING, Any, Literal, cast, overload
 
-import orjson
+import meteorjson as orjson
 from dateutil.parser import parse as parse_date
 from django.conf import settings
 from django.utils.encoding import force_str

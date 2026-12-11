@@ -26,6 +26,7 @@ import {
   TraceMetricKnownFieldKey,
   type TraceMetricEventsResponseItem,
 } from 'sentry/views/explore/metrics/types';
+import {webVitalScoreMetric} from 'sentry/views/explore/metrics/virtualMetrics';
 import {Mode} from 'sentry/views/explore/queryParams/mode';
 import {ReadableQueryParams} from 'sentry/views/explore/queryParams/readableQueryParams';
 import {
@@ -499,6 +500,41 @@ describe('MetricPanel', () => {
 
     expect(await screen.findByText(project.slug)).toBeInTheDocument();
     expect(screen.getAllByText(/ago$/).length).toBeGreaterThan(0);
+  });
+
+  it('filters by the score from a web vital score sample', async () => {
+    const scoreMetric = webVitalScoreMetric('lcp');
+    const metricFixtures = createTraceMetricFixtures(organization, project, new Date());
+    setupEventsMock(
+      [{...metricFixtures.detailedFixtures[0]!, [scoreMetric.attribute]: 0.85}],
+      [MockApiClient.matchQuery({referrer: 'api.explore.metric-samples-table'})]
+    );
+    const setQueryParams = jest.fn();
+
+    render(
+      <MultiMetricsQueryParamsProvider>
+        <MetricsQueryParamsProvider
+          traceMetric={scoreMetric}
+          queryParams={queryParams}
+          setQueryParams={setQueryParams}
+          setTraceMetric={() => {}}
+          removeMetric={() => {}}
+        >
+          <MetricsSamplesTable traceMetric={scoreMetric} />
+        </MetricsQueryParamsProvider>
+      </MultiMetricsQueryParamsProvider>,
+      {organization}
+    );
+
+    const valueCell = await screen.findByRole('cell', {name: /85%/});
+    await userEvent.click(within(valueCell).getByRole('button', {name: 'Actions'}));
+    await userEvent.click(
+      screen.getByRole('menuitemradio', {name: 'Show values less than'})
+    );
+
+    expect(setQueryParams).toHaveBeenCalledWith(
+      expect.objectContaining({query: 'tags[score.ratio.lcp,number]:<0.85'})
+    );
   });
 
   it('adds trace waterfall metric-name actions for connected traces and explore', async () => {

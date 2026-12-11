@@ -1,8 +1,10 @@
 import logging
 from collections import Counter
 from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 
+import meteorjson as orjson
 from django.db.models import Count, F, Q, QuerySet
 from django.utils import timezone
 
@@ -16,6 +18,8 @@ from sentry.security.exposed_token_notices import (
 from sentry.security.exposed_tokens import ExposedToken, revoke_exposed_tokens
 from sentry.security.models.exposedtokenpartnerfinding import (
     FINDING_ID_MAX_LENGTH,
+    SOURCE_MAX_LENGTH,
+    URL_MAX_LENGTH,
     ExposedTokenPartnerFinding,
     PartnerFindingOutcome,
     PartnerFindingStatus,
@@ -36,6 +40,7 @@ _RESOLVED_OUTCOMES = (
     PartnerFindingOutcome.UNRECOGNIZED,
 )
 
+MAX_FINDINGS = 100
 # Findings per processing task. Each one is revoked in its own transaction.
 TASK_BATCH_SIZE = 10
 
@@ -57,6 +62,65 @@ CLEANUP_MAX_BATCHES = 50
 REPORT_FINDING_IDS = 100
 
 
+class InvalidPayload(Exception):
+    pass
+
+
+class TooManyFindings(InvalidPayload):
+    pass
+
+
+@dataclass(frozen=True)
+class ParsedFinding:
+    finding_id: str
+    token_type: str
+    hashes: frozenset[str]
+    url: str
+    source: str
+
+
+def parse_findings(payload: bytes) -> list[ParsedFinding]:
+    """
+    Parse a partner delivery, a JSON array of {id, token, url, source}, into
+    findings that hold only the token's type and hashes. Raises InvalidPayload
+    when the body isn't an array. Malformed findings are skipped, so they don't
+    hold up the rest of the delivery.
+    """
+    try:
+        items = orjson.loads(payload)
+    except orjson.JSONDecodeError as e:
+        raise InvalidPayload("Body is not JSON") from e
+    if not isinstance(items, list):
+        raise InvalidPayload("Body is not a JSON array")
+    if len(items) > MAX_FINDINGS:
+        raise TooManyFindings(f"At most {MAX_FINDINGS} findings per request")
+    findings = []
+    for item in items:
+        try:
+            findings.append(_parse_finding(item))
+        except InvalidPayload:
+            metrics.incr("secret_scanning.partner.invalid_findings")
+    return findings
+
+
+def _parse_finding(item: object) -> ParsedFinding:
+    if not isinstance(item, dict):
+        raise InvalidPayload("Finding is not an object")
+    token = item.get("token")
+    token = token.strip() if isinstance(token, str) else ""
+    if not token:
+        raise InvalidPayload("Finding has no token")
+    token_type, hashes = _classify(token)
+    # Anything else that's off is fixed up rather than dropping a live token.
+    return ParsedFinding(
+        finding_id=normalize_finding_id(item.get("id"), hashes),
+        token_type=token_type,
+        hashes=hashes,
+        url=_text(item.get("url"))[:URL_MAX_LENGTH],
+        source=_text(item.get("source"))[:SOURCE_MAX_LENGTH],
+    )
+
+
 def _text(value: object) -> str:
     return remove_null(value) if isinstance(value, str) else ""
 
@@ -72,20 +136,69 @@ def normalize_finding_id(value: object, hashes: frozenset[str] = frozenset()) ->
     return finding_id or ("token:" + min(hashes) if hashes else "")
 
 
+def _classify(token: str) -> tuple[str, frozenset[str]]:
+    exposed = ExposedToken.recognize(token)
+    if exposed is not None:
+        return exposed.token_type, exposed.hashes
+    # Recorded rather than rejected, so the partner doesn't retry it forever.
+    return UNRECOGNIZED_TOKEN_TYPE, frozenset({hash_token(token)})
+
+
+def save_findings(partner: str, findings: Sequence[ParsedFinding]) -> list[int]:
+    """
+    Save new findings as pending and return the ids of the partner's findings
+    that are still pending. A finding the partner delivered before is not saved
+    again.
+    """
+    if not findings:
+        return []
+    ExposedTokenPartnerFinding.objects.bulk_create(
+        [
+            ExposedTokenPartnerFinding(
+                partner=partner,
+                finding_id=finding.finding_id,
+                token_type=finding.token_type,
+                hashes=sorted(finding.hashes),
+                url=finding.url,
+                source=finding.source,
+            )
+            for finding in findings
+        ],
+        ignore_conflicts=True,
+    )
+    return list(
+        ExposedTokenPartnerFinding.objects.filter(
+            partner=partner,
+            finding_id__in=[finding.finding_id for finding in findings],
+            status=PartnerFindingStatus.PENDING,
+        )
+        .order_by("id")
+        .values_list("id", flat=True)
+    )
+
+
+def is_dry_run() -> bool:
+    return options.get("secret-scanning.partners.dry-run")
+
+
 def process_findings(finding_ids: Sequence[int]) -> None:
     """
     Revoke the token of each pending finding and record the outcome. A finding
     that fails goes back to pending for the sweeper to retry. Notices are left
     to the sweeper, so an organization gets one email per sweep rather than one
     per token.
+
+    In a dry run, log the outcome a revocation would have, revoke nothing, and
+    leave the finding pending.
     """
+    dry_run = is_dry_run()
     rows = ExposedTokenPartnerFinding.objects.in_bulk(finding_ids)
     for finding_id in finding_ids:
         finding = rows.get(finding_id)
         if finding is None or not _claim(finding):
             continue
         try:
-            outcome = _process(finding)
+            outcome = _process(finding, dry_run=dry_run)
         except Exception:
             logger.exception(
                 "secret_scanning.partner.finding-failure", extra={"finding": finding.id}
@@ -96,10 +209,17 @@ def process_findings(finding_ids: Sequence[int]) -> None:
                 )
             )
             continue
-        _finish(finding, outcome)
+        if dry_run:
+            _release(finding)
+            logger.info(
+                "secret_scanning.partner.dry-run",
+                extra={"finding": finding.id, "partner": finding.partner, "outcome": outcome},
+            )
+        else:
+            _finish(finding, outcome)
         metrics.incr(
             "secret_scanning.partner.findings",
-            tags={"partner": finding.partner, "outcome": outcome},
+            tags={"partner": finding.partner, "outcome": outcome, "dry_run": dry_run},
         )
 
 
@@ -113,7 +233,7 @@ def _claim(finding: ExposedTokenPartnerFinding) -> bool:
     )
 
 
-def _process(finding: ExposedTokenPartnerFinding) -> PartnerFindingOutcome:
+def _process(finding: ExposedTokenPartnerFinding, *, dry_run: bool) -> PartnerFindingOutcome:
     if finding.token_type == UNRECOGNIZED_TOKEN_TYPE:
         return PartnerFindingOutcome.UNRECOGNIZED
 
@@ -122,7 +242,7 @@ def _process(finding: ExposedTokenPartnerFinding) -> PartnerFindingOutcome:
         [ExposedToken.from_hashes(finding.token_type, finding.hashes)],
         reference=reference,
         source=f"{finding.source} {finding.url}".strip(),
-        dry_run=False,
+        dry_run=dry_run,
     )
     outcome = PartnerFindingOutcome(result.outcome)
     if (
@@ -145,6 +265,12 @@ def _finish(finding: ExposedTokenPartnerFinding, outcome: PartnerFindingOutcome)
         processed_at=now,
         resolved_at=now if outcome in _RESOLVED_OUTCOMES else None,
     )
+
+
+def _release(finding: ExposedTokenPartnerFinding) -> None:
+    ExposedTokenPartnerFinding.objects.filter(
+        id=finding.id, status=PartnerFindingStatus.PROCESSING
+    ).update(status=PartnerFindingStatus.PENDING, processed_at=None)
 
 
 def _record_failed_attempt(rows: QuerySet[ExposedTokenPartnerFinding]) -> None:

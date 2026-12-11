@@ -3,7 +3,7 @@ from unittest import mock
 from unittest.mock import ANY, MagicMock, patch
 from urllib.parse import quote
 
-import orjson
+import meteorjson as orjson
 from django.core import mail
 from django.core.mail.message import EmailMultiAlternatives
 

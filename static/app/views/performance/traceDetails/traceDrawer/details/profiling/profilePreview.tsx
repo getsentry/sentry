@@ -5,6 +5,7 @@ import emptyStateImg from 'sentry-images/spot/profiling-empty-state.svg';
 
 import {LinkButton} from '@sentry/scraps/button';
 import {Flex} from '@sentry/scraps/layout';
+import {Separator} from '@sentry/scraps/separator';
 
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {Panel} from 'sentry/components/panels/panel';
@@ -28,7 +29,7 @@ import {Rect} from 'sentry/utils/profiling/speedscope';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProfileGroup} from 'sentry/views/explore/profiling/profileGroupProvider';
 import {useProfiles} from 'sentry/views/explore/profiling/profilesProvider';
-import {SectionDivider, FoldSection} from 'sentry/views/issueDetails/foldSection';
+import {TraceDrawerSection} from 'sentry/views/performance/traceDetails/traceDrawer/details/traceDrawerSection';
 import type {EapSpanNode} from 'sentry/views/performance/traceDetails/traceModels/traceTreeNode/eapSpanNode';
 import type {NoInstrumentationNode} from 'sentry/views/performance/traceDetails/traceModels/traceTreeNode/noInstrumentationNode';
 
@@ -161,10 +162,11 @@ export function ProfilePreview({
     return (
       <FlamegraphThemeProvider>
         {message}
-        <SectionDivider orientation="horizontal" />
-        <FoldSection
+        <Separator orientation="horizontal" margin="lg 0" />
+        <TraceDrawerSection
           title={t('Profile')}
           sectionKey="no_instrumentation_profile"
+          persistCollapse
           actions={
             <LinkButton size="xs" onClick={handleGoToProfile} to={target}>
               {t('Open in Profiling')}
@@ -187,7 +189,7 @@ export function ProfilePreview({
               )}
             </FlamegraphContainer>
           </div>
-        </FoldSection>
+        </TraceDrawerSection>
       </FlamegraphThemeProvider>
     );
   }
