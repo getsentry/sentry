@@ -68,8 +68,8 @@ function RenameInvestigationModal({
     defaultValues: {title: currentTitle},
     validators: {onDynamic: schema},
     onSubmit: async ({value, formApi}) => {
-      const title = value.title.trim();
-      if (title === currentTitle.trim()) {
+      const {title} = schema.parse(value);
+      if (title === currentTitle) {
         closeModal();
         return;
       }
