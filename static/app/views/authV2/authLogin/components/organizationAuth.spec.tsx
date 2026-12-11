@@ -50,6 +50,48 @@ describe('OrganizationAuth', () => {
     expect(onClear).toHaveBeenCalledTimes(1);
   });
 
+  it('submits SSO on Enter when focus is not on a control', async () => {
+    render(<OrganizationAuth authOrganization={authOrganization} submitSsoOnEnter />);
+
+    const ssoButton = screen.getByRole('button', {name: 'SSO'});
+    const onSubmit = jest.fn((event: SubmitEvent) => event.preventDefault());
+    ssoButton.closest('form')!.addEventListener('submit', onSubmit);
+
+    await userEvent.keyboard('{Enter}');
+
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(ssoButton).toHaveAttribute('aria-busy', 'true');
+  });
+
+  it('leaves Enter to the focused control', async () => {
+    render(<OrganizationAuth authOrganization={authOrganization} submitSsoOnEnter />);
+
+    const onSubmit = jest.fn((event: SubmitEvent) => event.preventDefault());
+    screen
+      .getByRole('button', {name: 'SSO'})
+      .closest('form')!
+      .addEventListener('submit', onSubmit);
+
+    await userEvent.click(screen.getByRole('button', {name: 'Request to join'}));
+    await userEvent.type(screen.getByRole('textbox', {name: 'Email'}), '{Enter}');
+
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it('does not submit SSO on Enter unless enabled', async () => {
+    render(<OrganizationAuth authOrganization={authOrganization} />);
+
+    const onSubmit = jest.fn((event: SubmitEvent) => event.preventDefault());
+    screen
+      .getByRole('button', {name: 'SSO'})
+      .closest('form')!
+      .addEventListener('submit', onSubmit);
+
+    await userEvent.keyboard('{Enter}');
+
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
   it('submits a join request from the organization card', async () => {
     const postMock = MockApiClient.addMockResponse({
       url: '/organizations/acme/join-request/',
