@@ -114,8 +114,11 @@ def get_gitlab_external_id(
         # to find data on our side so we embed one in the token.
         token = request.META["HTTP_X_GITLAB_TOKEN"]
         # e.g. "example.gitlab.com:group-x:webhook_secret_from_sentry_integration_table"
-        instance, group_path, secret = token.split(":")
-        external_id = f"{instance}:{group_path}"
+        # Split from the right: the host is `netloc`, which carries a port on
+        # self-hosted instances, but the secret never contains a colon.
+        external_id, secret = token.rsplit(":", 1)
+        if ":" not in external_id:
+            raise ValueError("external_id is missing its host:scope separator")
         return (external_id, secret)
     except KeyError:
         extra["webhook.reason"] = "The customer needs to set a Secret Token in their webhook."

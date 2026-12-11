@@ -357,6 +357,24 @@ class GitlabRequestParserTest(TestCase):
 
     @override_settings(SILO_MODE=SiloMode.CONTROL)
     @override_cells(cell_config)
+    def test_get_integration_from_request_with_port_in_host(self) -> None:
+        integration = self.get_integration()
+        external_id = "gitlab.example.com:8443:1-1"
+        integration.update(external_id=external_id)
+        request = self.factory.post(
+            self.path,
+            data=PUSH_EVENT,
+            content_type="application/json",
+            HTTP_X_GITLAB_TOKEN=f"{external_id}:{WEBHOOK_SECRET}",
+            HTTP_X_GITLAB_EVENT="Push Hook",
+        )
+        parser = GitlabRequestParser(request=request, response_handler=self.get_response)
+        result = parser.get_integration_from_request()
+        assert result is not None
+        assert result.id == integration.id
+
+    @override_settings(SILO_MODE=SiloMode.CONTROL)
+    @override_cells(cell_config)
     @responses.activate
     def test_webhook_outbox_creation(self) -> None:
         request = self.factory.post(

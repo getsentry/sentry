@@ -144,6 +144,34 @@ class WebhookTest(GitLabWebhookTestCase):
         assert extra["webhook.repo.web_url"] == "http://example.com/cool-group/sentry"
         assert extra["webhook.object_kind"] == "push"
 
+    def test_token_without_scope_is_malformed(self) -> None:
+        response = self.client.post(
+            self.url,
+            data=PUSH_EVENT,
+            content_type="application/json",
+            HTTP_X_GITLAB_TOKEN="example.gitlab.com:secret",
+            HTTP_X_GITLAB_EVENT="Push Hook",
+        )
+        assert response.status_code == 400
+        assert response.reason_phrase == "The customer's Secret Token is malformed."
+
+    def test_token_with_port_in_host(self) -> None:
+        external_id = "gitlab.example.com:8443:1-1"
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            self.integration.update(external_id=external_id)
+        self.create_gitlab_repo("getsentry/sentry")
+
+        response = self.client.post(
+            self.url,
+            data=PUSH_EVENT,
+            content_type="application/json",
+            HTTP_X_GITLAB_TOKEN=f"{external_id}:{self.integration.metadata['webhook_secret']}",
+            HTTP_X_GITLAB_EVENT="Push Hook",
+        )
+
+        assert response.status_code == 204
+        assert Commit.objects.count() == 2
+
     @patch("sentry.integrations.gitlab.webhooks.logger")
     def test_valid_id_invalid_secret(self, mock_logger: MagicMock) -> None:
         with assume_test_silo_mode(SiloMode.CONTROL):
