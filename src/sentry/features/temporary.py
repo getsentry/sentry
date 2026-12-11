@@ -35,8 +35,14 @@ def register_temporary_features(manager: FeatureManager) -> None:
     # Controls whether or not the relocation endpoints can be used.
     manager.add("relocation:enabled", SystemFeature, FeatureHandlerStrategy.INTERNAL)
 
+    # Advertise CIMD capability in the public authorization server metadata.
+    manager.add("authorization-cimd-metadata", SystemFeature, FeatureHandlerStrategy.INTERNAL)
+
     # Organization scoped features that are in development or in customer trials. #
     ###############################################################################
+
+    # Restrict CIMD authorization and token issuance to eligible organizations.
+    manager.add("organizations:authorization-cimd", OrganizationFeature, FeatureHandlerStrategy.FLAGPOLE)
 
     # Enable the agent handoff prompt in the traces empty state
     manager.add("organizations:agent-handoff-empty-states-tracing", OrganizationFeature, FeatureHandlerStrategy.FLAGPOLE, api_expose=True)
