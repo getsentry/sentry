@@ -64,14 +64,19 @@ export function ScmFeatureSelectionPanel({
   trailing,
 }: ScmFeatureSelectionPanelProps) {
   const organization = useOrganization();
-  // Trial/billing framing (the "unlimited volume" banner and per-feature volume
-  // limits) only makes sense during new-org onboarding, where a fresh trial is
-  // always active. In SCM-first project creation the viewer is an existing org
-  // on an unknown plan, so we hide that framing rather than show numbers that
-  // may not apply.
+  // Billing framing (per-feature volume limits) only makes sense during new-org
+  // onboarding, where the org is on a trial or the free plan. In SCM-first
+  // project creation the viewer is an existing org on an unknown plan, so we
+  // hide that framing rather than show numbers that may not apply.
   const isOnboarding = analyticsFlow === 'onboarding';
   const productsHeadingId = useId();
-  const {meta: featureMeta, isLoading: isFeatureMetaLoading} = useScmFeatureMeta();
+  const {
+    meta: featureMeta,
+    isLoading: isFeatureMetaLoading,
+    hasActiveTrial,
+  } = useScmFeatureMeta();
+  // Only signups start on a trial; an org created in the UI is on the free plan.
+  const volumeLabel = hasActiveTrial ? t('After 14 days') : t('Free plan');
 
   const currentFeatures = useMemo(
     () => selectedFeatures ?? DEFAULT_SCM_FEATURES,
@@ -191,7 +196,7 @@ export function ScmFeatureSelectionPanel({
           {t('Your setup wizard will ask which of these to turn on in the next step.')}
         </Text>
       ) : null}
-      {isInformational ? null : (
+      {hasActiveTrial && !isInformational ? (
         <Text size="lg" variant="muted" density="comfortable">
           {tct(
             'You’ve got [promo:unlimited volume for 14 days]. After that, free plan volumes apply. No card required.',
@@ -204,7 +209,7 @@ export function ScmFeatureSelectionPanel({
             }
           )}
         </Text>
-      )}
+      ) : null}
     </Stack>
   ) : null;
 
@@ -219,6 +224,7 @@ export function ScmFeatureSelectionPanel({
         featureMeta={featureMeta}
         isVolumeLoading={isFeatureMetaLoading}
         isOnboarding={isOnboarding}
+        volumeLabel={volumeLabel}
         labelledBy={productsHeadingId}
       />
     );
@@ -230,6 +236,7 @@ export function ScmFeatureSelectionPanel({
         featureMeta={featureMeta}
         isVolumeLoading={isFeatureMetaLoading}
         isOnboarding={isOnboarding}
+        volumeLabel={volumeLabel}
       />
     );
   }

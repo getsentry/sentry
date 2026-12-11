@@ -27,6 +27,10 @@ interface ScmFeatureSelectionCardsProps {
   isOnboarding: boolean;
   onToggleFeature: (feature: ProductSolution) => void;
   selectedFeatures: ProductSolution[];
+  /**
+   * Shown beside each card's volume, saying when or on which plan it applies.
+   */
+  volumeLabel: string;
   isVolumeLoading?: boolean;
   /**
    * Names the card group. The heading it points at lives in the panel above,
@@ -43,6 +47,7 @@ export function ScmFeatureSelectionCards({
   featureMeta,
   isVolumeLoading,
   isOnboarding,
+  volumeLabel,
   labelledBy,
 }: ScmFeatureSelectionCardsProps) {
   const groupId = useId();
@@ -108,7 +113,7 @@ export function ScmFeatureSelectionCards({
                       <Separator orientation="horizontal" borderColor="primary" />
                       <Flex align="center" justify="between" gap="md">
                         <Text variant="muted" size="sm">
-                          {t('After 14 days')}
+                          {volumeLabel}
                         </Text>
                         {isVolumeLoading ? (
                           <Placeholder height="18px" width="88px" />
