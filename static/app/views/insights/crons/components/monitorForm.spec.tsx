@@ -325,6 +325,62 @@ describe('MonitorForm', () => {
     });
   });
 
+  it('shows config errors that have no field in a toast', async () => {
+    const errorToast = jest.spyOn(toast, 'error');
+    MockApiClient.addMockResponse({
+      url: monitorEndpoint,
+      method: 'PUT',
+      statusCode: 400,
+      body: {config: ['Invalid config: bad']},
+    });
+
+    render(<MonitorForm monitor={monitor} onSubmitSuccess={jest.fn()} />, {organization});
+
+    await userEvent.click(screen.getByRole('button', {name: 'Save Changes'}));
+
+    await waitFor(() => {
+      expect(errorToast).toHaveBeenCalledWith('Invalid config: bad');
+    });
+  });
+
+  it('keeps showing an owner found by search', async () => {
+    const searchedMember = MemberFixture({
+      id: '2',
+      user: UserFixture({id: '2', name: 'Jane Doe', email: 'jane@example.com'}),
+    });
+    for (const query of ['Jane', `user.id:${searchedMember.user?.id}`]) {
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/members/`,
+        body: [searchedMember],
+        match: [MockApiClient.matchQuery({query})],
+      });
+    }
+    const updateMonitor = MockApiClient.addMockResponse({
+      url: monitorEndpoint,
+      method: 'PUT',
+      body: monitor,
+    });
+
+    render(<MonitorForm monitor={monitor} onSubmitSuccess={jest.fn()} />, {organization});
+
+    const ownerSelect = screen.getByRole('combobox', {name: 'Owner'});
+    await userEvent.type(ownerSelect, 'Jane');
+    await userEvent.click(await screen.findByRole('option', {name: 'Jane Doe'}));
+
+    expect(await screen.findByText('Jane Doe')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', {name: 'Save Changes'}));
+
+    await waitFor(() => {
+      expect(updateMonitor).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          data: expect.objectContaining({owner: `user:${searchedMember.user?.id}`}),
+        })
+      );
+    });
+  });
+
   it('filters non-ASCII characters from crontab schedule', async () => {
     render(<MonitorForm monitor={monitor} onSubmitSuccess={jest.fn()} />, {organization});
 

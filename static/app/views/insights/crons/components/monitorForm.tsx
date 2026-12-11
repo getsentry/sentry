@@ -8,6 +8,7 @@ import {
   defaultFormOptions,
   setFieldErrors,
   useScrapsForm,
+  useStore,
   type FieldErrors,
 } from '@sentry/scraps/form';
 import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
@@ -30,7 +31,6 @@ import {isRecord} from 'sentry/utils/object/isRecord';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {getRequestErrorUserMessage} from 'sentry/utils/requestError/getRequestErrorUserMessage';
 import {RequestError} from 'sentry/utils/requestError/requestError';
-import {requestErrorToFieldErrors} from 'sentry/utils/requestError/requestErrorToFieldErrors';
 import {slugify} from 'sentry/utils/slugify';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useOwnerOptions} from 'sentry/utils/useOwnerOptions';
@@ -95,46 +95,61 @@ type MonitorPayload = {
   slug: string;
 };
 
-const CONFIG_ERROR_KEYS = [
-  'scheduleType',
-  'schedule',
-  'timezone',
-  'checkinMargin',
-  'maxRuntime',
-  'failureIssueThreshold',
-  'recoveryThreshold',
-] as const;
+type FieldName = keyof FieldErrors<MonitorFormValues>;
+
+/**
+ * The fields on screen, which depend on the schedule type.
+ */
+function getVisibleFields(values: MonitorFormValues): FieldName[] {
+  return [
+    'name',
+    'slug',
+    'project',
+    'owner',
+    'config.scheduleType',
+    ...(values.config.scheduleType === ScheduleType.INTERVAL
+      ? (['config.scheduleFrequency', 'config.scheduleInterval'] as const)
+      : (['config.schedule', 'config.timezone'] as const)),
+    'config.checkinMargin',
+    'config.maxRuntime',
+    'config.failureIssueThreshold',
+    'config.recoveryThreshold',
+  ];
+}
 
 function firstErrorMessage(value: unknown) {
-  const message = Array.isArray(value) ? value[0] : value;
+  const message: unknown = Array.isArray(value) ? value[0] : value;
   return typeof message === 'string' ? message : undefined;
 }
 
 /**
- * The API nests config errors under `config`. Put them on the matching
- * `config.*` fields, and put schedule errors on whichever schedule input is
- * showing.
+ * Collects every error message in the response. The API nests config errors
+ * under `config`; those go to the matching `config.*` name, and schedule errors
+ * go to whichever schedule input is showing.
  */
-function getConfigFieldErrors(error: RequestError, values: MonitorFormValues) {
-  const fieldErrors: FieldErrors<MonitorFormValues> = {};
-  const config = error.responseJSON?.config;
-  if (!isRecord(config)) {
-    return fieldErrors;
-  }
-
-  for (const key of CONFIG_ERROR_KEYS) {
-    const message = firstErrorMessage(config[key]);
-    if (!message) {
+function getResponseErrors(error: RequestError, values: MonitorFormValues) {
+  const errors = new Map<string, string>();
+  for (const [key, value] of Object.entries(error.responseJSON ?? {})) {
+    if (key !== 'config' || !isRecord(value)) {
+      const message = firstErrorMessage(value);
+      if (message) {
+        errors.set(key, message);
+      }
       continue;
     }
-    const name =
-      key === 'schedule' && values.config.scheduleType === ScheduleType.INTERVAL
-        ? 'config.scheduleFrequency'
-        : (`config.${key}` as const);
-    fieldErrors[name] = {message};
+    for (const [configKey, configValue] of Object.entries(value)) {
+      const message = firstErrorMessage(configValue);
+      if (!message) {
+        continue;
+      }
+      const name =
+        configKey === 'schedule' && values.config.scheduleType === ScheduleType.INTERVAL
+          ? 'config.scheduleFrequency'
+          : `config.${configKey}`;
+      errors.set(name, message);
+    }
   }
-
-  return fieldErrors;
+  return errors;
 }
 
 function formValuesToPayload(values: MonitorFormValues): MonitorPayload {
@@ -156,10 +171,8 @@ function formValuesToPayload(values: MonitorFormValues): MonitorPayload {
       config.scheduleType === ScheduleType.INTERVAL
         ? {
             ...commonConfig,
-            schedule: [
-              config.scheduleFrequency ?? DEFAULT_INTERVAL_FREQUENCY,
-              config.scheduleInterval,
-            ],
+            // The frequency field rejects an empty value before submit
+            schedule: [config.scheduleFrequency!, config.scheduleInterval],
           }
         : {...commonConfig, schedule: config.schedule, timezone: config.timezone},
   };
@@ -196,12 +209,6 @@ type Props = {monitor: Monitor; onSubmitSuccess: (monitor: Monitor) => void};
 
 export function MonitorForm({monitor, onSubmitSuccess}: Props) {
   const organization = useOrganization();
-  // Make sure the saved owner is loaded so the select can show it
-  const savedOwner = getMonitorOwner(monitor);
-  const {teams, members, fetching, onTeamSearch, onMemberSearch} = useOwners({
-    currentValue: savedOwner ? [savedOwner] : undefined,
-  });
-  const ownerOptions = useOwnerOptions({teams, members, avatarProps: {size: 20}});
 
   const mutation = useMutation({
     mutationFn: (data: MonitorPayload) =>
@@ -221,17 +228,29 @@ export function MonitorForm({monitor, onSubmitSuccess}: Props) {
       }),
     onSuccess: data => onSubmitSuccess(data),
     onError: error => {
-      if (error instanceof RequestError) {
-        const values = form.state.values;
-        const handled = setFieldErrors(form, {
-          ...requestErrorToFieldErrors(error, values),
-          ...getConfigFieldErrors(error, values),
-        });
-        if (handled) {
-          return;
+      if (!(error instanceof RequestError)) {
+        toast.error(getRequestErrorUserMessage(error, t('Unable to save monitor.')));
+        return;
+      }
+
+      const errors = getResponseErrors(error, form.state.values);
+      const fieldErrors: FieldErrors<MonitorFormValues> = {};
+      for (const name of getVisibleFields(form.state.values)) {
+        const message = errors.get(name);
+        if (message) {
+          fieldErrors[name] = {message};
+          errors.delete(name);
         }
       }
-      toast.error(getRequestErrorUserMessage(error, t('Unable to save monitor.')));
+      setFieldErrors(form, fieldErrors);
+
+      // Errors with no field on screen would otherwise go unseen
+      if (errors.size > 0 || Object.keys(fieldErrors).length === 0) {
+        const [message] = errors.values();
+        toast.error(
+          message ?? getRequestErrorUserMessage(error, t('Unable to save monitor.'))
+        );
+      }
     },
   });
 
@@ -242,6 +261,14 @@ export function MonitorForm({monitor, onSubmitSuccess}: Props) {
     onSubmit: ({value}) =>
       mutation.mutateAsync(formValuesToPayload(value)).catch(() => {}),
   });
+
+  // Keep the selected owner loaded, so a member found by search still shows
+  // after the search resets
+  const owner = useStore(form.store, state => state.values.owner);
+  const {teams, members, fetching, onTeamSearch, onMemberSearch} = useOwners({
+    currentValue: owner ? [owner] : undefined,
+  });
+  const ownerOptions = useOwnerOptions({teams, members, avatarProps: {size: 20}});
 
   return (
     <form.AppForm form={form}>
@@ -294,35 +321,21 @@ export function MonitorForm({monitor, onSubmitSuccess}: Props) {
               <form.AppField name="project">
                 {field => (
                   <field.Layout.Stack label={t('Project')} required>
-                    <field.Base<HTMLInputElement>
+                    <field.Select
                       disabled={t('Existing monitors cannot be moved between projects')}
-                    >
-                      {props => (
-                        <Container flex={1} minWidth={0}>
-                          <Select
-                            id={props.id}
-                            name={props.name}
-                            aria-invalid={props['aria-invalid']}
-                            aria-describedby={props['aria-describedby']}
-                            inputRef={props.ref}
-                            onBlur={props.onBlur}
-                            disabled={props.disabled}
-                            placeholder={t('Choose Project')}
-                            value={field.state.value || null}
-                            onChange={option => field.handleChange(option.value)}
-                            options={[
-                              {
-                                value: monitor.project.slug,
-                                label: monitor.project.slug,
-                                leadingItems: (
-                                  <ProjectAvatar project={monitor.project} size={20} />
-                                ),
-                              },
-                            ]}
-                          />
-                        </Container>
-                      )}
-                    </field.Base>
+                      placeholder={t('Choose Project')}
+                      value={field.state.value}
+                      onChange={field.handleChange}
+                      options={[
+                        {
+                          value: monitor.project.slug,
+                          label: monitor.project.slug,
+                          leadingItems: (
+                            <ProjectAvatar project={monitor.project} size={20} />
+                          ),
+                        },
+                      ]}
+                    />
                   </field.Layout.Stack>
                 )}
               </form.AppField>
@@ -539,8 +552,9 @@ export function MonitorForm({monitor, onSubmitSuccess}: Props) {
                       label={t('Owner')}
                       hintText={t('Automatically assign issues to a team or user.')}
                     >
+                      {/* field.Select takes a flat option list, and owner options are grouped into teams and members */}
                       <field.Base<HTMLInputElement>>
-                        {props => (
+                        {(props, {indicator}) => (
                           <Container flex={1} minWidth={0}>
                             <Select
                               id={props.id}
@@ -562,6 +576,7 @@ export function MonitorForm({monitor, onSubmitSuccess}: Props) {
                               }}
                               isLoading={fetching}
                               options={ownerOptions}
+                              trailingItems={indicator}
                             />
                           </Container>
                         )}
