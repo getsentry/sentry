@@ -154,6 +154,49 @@ describe('TableAdapter', () => {
     expect(mutationOptions.mutationFn).not.toHaveBeenCalled();
   });
 
+  it('blur saves a saved row with a blank secret column', async () => {
+    render(
+      <BackendJsonAutoSaveForm
+        field={makeConfig({secretColumnKeys: ['integration_key']})}
+        initialValue={[{id: '1', service: 'My Service'}]}
+        mutationOptions={mutationOptions}
+      />,
+      {organization: org}
+    );
+
+    const inputs = screen.getAllByRole('textbox');
+    expect(inputs[1]).toHaveAttribute(
+      'placeholder',
+      'Leave blank to keep the current value'
+    );
+    await userEvent.clear(inputs[0]!);
+    await userEvent.type(inputs[0]!, 'Updated Service');
+    await userEvent.click(document.body); // blur
+
+    await waitFor(() => {
+      expect(mutationOptions.mutationFn).toHaveBeenCalledWith(
+        {service_table: [{id: '1', service: 'Updated Service'}]},
+        expect.anything()
+      );
+    });
+  });
+
+  it('blur does NOT save a new row with a blank secret column', async () => {
+    render(
+      <BackendJsonAutoSaveForm
+        field={makeConfig({secretColumnKeys: ['integration_key']})}
+        initialValue={[{id: '', service: 'New Service', integration_key: ''}]}
+        mutationOptions={mutationOptions}
+      />,
+      {organization: org}
+    );
+
+    await userEvent.click(screen.getAllByRole('textbox')[0]!);
+    await userEvent.click(document.body); // blur
+
+    expect(mutationOptions.mutationFn).not.toHaveBeenCalled();
+  });
+
   it('delete row triggers mutation after confirmation', async () => {
     render(
       <BackendJsonAutoSaveForm

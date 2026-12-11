@@ -116,6 +116,11 @@ interface JsonFormAdapterTable extends JsonFormAdapterBase {
   columnKeys?: string[];
   columnLabels?: Record<string, string>;
   confirmDeleteMessage?: string;
+  /**
+   * Columns the backend leaves out of saved rows. A saved row may leave them
+   * blank, and the backend keeps the stored value.
+   */
+  secretColumnKeys?: string[];
 }
 
 /**

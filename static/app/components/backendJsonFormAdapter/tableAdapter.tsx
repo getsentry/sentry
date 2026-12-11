@@ -70,6 +70,10 @@ export function TableHeaderRow({
 export function TableBody({config, value, onUpdate, onSave, disabled}: TableBodyProps) {
   const columnKeys = config.columnKeys ?? [];
   const columnLabels = config.columnLabels ?? {};
+  const secretColumnKeys = config.secretColumnKeys ?? [];
+
+  const keepsStoredValue = (row: Record<string, unknown>, key: string): boolean =>
+    Boolean(row.id) && secretColumnKeys.includes(key);
 
   if (value.length === 0) {
     return null;
@@ -78,7 +82,9 @@ export function TableBody({config, value, onUpdate, onSave, disabled}: TableBody
   const allNonIdFieldsFilled = (rows: TableValue): boolean =>
     rows.every(row =>
       columnKeys.every(
-        key => row[key] !== '' && row[key] !== null && row[key] !== undefined
+        key =>
+          keepsStoredValue(row, key) ||
+          (row[key] !== '' && row[key] !== null && row[key] !== undefined)
       )
     );
 
@@ -118,6 +124,11 @@ export function TableBody({config, value, onUpdate, onSave, disabled}: TableBody
             <Flex flex="1 0 0" key={key}>
               <Input
                 value={(row[key] as string) ?? ''}
+                placeholder={
+                  keepsStoredValue(row, key)
+                    ? t('Leave blank to keep the current value')
+                    : undefined
+                }
                 onChange={e => handleCellChange(rowIndex, key, e.currentTarget.value)}
                 onBlur={handleCellBlur}
                 onKeyDown={e => {
