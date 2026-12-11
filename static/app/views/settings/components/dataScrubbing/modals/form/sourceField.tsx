@@ -1,4 +1,4 @@
-import {Component, Fragment} from 'react';
+import {Fragment, useState} from 'react';
 import styled from '@emotion/styled';
 
 import {Input} from '@sentry/scraps/input';
@@ -38,300 +38,266 @@ type Props = {
   value: string;
 };
 
-type State = {
-  activeSuggestion: number;
-  fieldValues: Array<SourceSuggestion | SourceSuggestion[]>;
-  help: string;
-  showSuggestions: boolean;
-  suggestions: SourceSuggestion[];
-};
+type FieldValue = SourceSuggestion | SourceSuggestion[];
 
-export class SourceField extends Component<Props, State> {
-  state: State = {
-    suggestions: [],
-    fieldValues: [],
-    activeSuggestion: 0,
-    showSuggestions: false,
-    help: '',
-  };
+function getFilteredSuggestions(
+  valueSuggestions: SourceSuggestion[],
+  value: string,
+  type: SourceSuggestionType
+) {
+  let valuesToBeFiltered: SourceSuggestion[] = [];
 
-  componentDidMount() {
-    this.loadFieldValues(this.props.value);
-    this.toggleSuggestions(false);
-  }
-
-  componentDidUpdate(prevProps: Props) {
-    if (prevProps.suggestions !== this.props.suggestions) {
-      this.loadFieldValues(this.props.value);
-      this.toggleSuggestions(false);
+  switch (type) {
+    case SourceSuggestionType.BINARY: {
+      valuesToBeFiltered = binarySuggestions;
+      break;
     }
-
-    if (
-      prevProps.isRegExMatchesSelected !== this.props.isRegExMatchesSelected ||
-      prevProps.value !== this.props.value
-    ) {
-      this.checkPossiblyRegExMatchExpression(this.props.value);
+    case SourceSuggestionType.VALUE: {
+      valuesToBeFiltered = valueSuggestions;
+      break;
+    }
+    case SourceSuggestionType.UNARY: {
+      valuesToBeFiltered = unarySuggestions;
+      break;
+    }
+    default: {
+      valuesToBeFiltered = [...valueSuggestions, ...unarySuggestions];
     }
   }
 
-  getAllSuggestions() {
-    return [...this.getValueSuggestions(), ...unarySuggestions, ...binarySuggestions];
+  return valuesToBeFiltered.filter(s =>
+    s.value.toLowerCase().includes(value.toLowerCase())
+  );
+}
+
+function getNewSuggestions(
+  valueSuggestions: SourceSuggestion[],
+  fieldValues: FieldValue[]
+): SourceSuggestion[] {
+  const lastFieldValue = fieldValues[fieldValues.length - 1]!;
+  const penultimateFieldValue = fieldValues[fieldValues.length - 2]!;
+
+  if (Array.isArray(lastFieldValue)) {
+    // recursion
+    return getNewSuggestions(valueSuggestions, lastFieldValue);
   }
 
-  getValueSuggestions() {
-    return this.props.suggestions || [];
-  }
-
-  getFilteredSuggestions(value: string, type: SourceSuggestionType) {
-    let valuesToBeFiltered: SourceSuggestion[] = [];
-
-    switch (type) {
-      case SourceSuggestionType.BINARY: {
-        valuesToBeFiltered = binarySuggestions;
-        break;
-      }
-      case SourceSuggestionType.VALUE: {
-        valuesToBeFiltered = this.getValueSuggestions();
-        break;
-      }
-      case SourceSuggestionType.UNARY: {
-        valuesToBeFiltered = unarySuggestions;
-        break;
-      }
-      default: {
-        valuesToBeFiltered = [...this.getValueSuggestions(), ...unarySuggestions];
-      }
-    }
-
-    const filteredSuggestions = valuesToBeFiltered.filter(s =>
-      s.value.toLowerCase().includes(value.toLowerCase())
-    );
-
-    return filteredSuggestions;
-  }
-
-  getNewSuggestions(
-    fieldValues: Array<SourceSuggestion | SourceSuggestion[]>
-  ): SourceSuggestion[] {
-    const lastFieldValue = fieldValues[fieldValues.length - 1]!;
-    const penultimateFieldValue = fieldValues[fieldValues.length - 2]!;
-
-    if (Array.isArray(lastFieldValue)) {
-      // recursion
-      return this.getNewSuggestions(lastFieldValue);
-    }
-
-    if (Array.isArray(penultimateFieldValue)) {
-      if (lastFieldValue?.type === 'binary') {
-        // returns filtered values
-        return this.getFilteredSuggestions(
-          lastFieldValue?.value,
-          SourceSuggestionType.VALUE
-        );
-      }
-      // returns all binaries without any filter
-      return this.getFilteredSuggestions('', SourceSuggestionType.BINARY);
-    }
-
-    if (lastFieldValue?.type === 'value' && penultimateFieldValue?.type === 'unary') {
+  if (Array.isArray(penultimateFieldValue)) {
+    if (lastFieldValue?.type === 'binary') {
       // returns filtered values
-      return this.getFilteredSuggestions(
+      return getFilteredSuggestions(
+        valueSuggestions,
         lastFieldValue?.value,
         SourceSuggestionType.VALUE
       );
     }
-
-    if (lastFieldValue?.type === 'unary') {
-      // returns all values without any filter
-      return this.getFilteredSuggestions('', SourceSuggestionType.VALUE);
-    }
-
-    if (lastFieldValue?.type === 'string' && penultimateFieldValue?.type === 'value') {
-      // returns all binaries without any filter
-      return this.getFilteredSuggestions('', SourceSuggestionType.BINARY);
-    }
-
-    if (
-      lastFieldValue?.type === 'string' &&
-      penultimateFieldValue?.type === 'string' &&
-      !penultimateFieldValue?.value
-    ) {
-      // returns all values without any filter
-      return this.getFilteredSuggestions('', SourceSuggestionType.STRING);
-    }
-
-    if (
-      (penultimateFieldValue?.type === 'string' && !lastFieldValue?.value) ||
-      (penultimateFieldValue?.type === 'value' && !lastFieldValue?.value) ||
-      lastFieldValue?.type === 'binary'
-    ) {
-      // returns filtered binaries
-      return this.getFilteredSuggestions(
-        lastFieldValue?.value,
-        SourceSuggestionType.BINARY
-      );
-    }
-
-    return this.getFilteredSuggestions(lastFieldValue?.value, lastFieldValue?.type);
+    // returns all binaries without any filter
+    return getFilteredSuggestions(valueSuggestions, '', SourceSuggestionType.BINARY);
   }
 
-  loadFieldValues(newValue: string) {
-    const fieldValues: Array<SourceSuggestion | SourceSuggestion[]> = [];
-
-    const splittedValue = newValue.split(' ');
-
-    for (const value of splittedValue) {
-      const lastFieldValue = fieldValues[fieldValues.length - 1]!;
-
-      if (
-        lastFieldValue &&
-        !Array.isArray(lastFieldValue) &&
-        !lastFieldValue.value &&
-        !value
-      ) {
-        continue;
-      }
-
-      if (value.includes('!') && !!value.split('!')[1]) {
-        const valueAfterUnaryOperator = value.split('!')[1]!;
-        const selector = this.getAllSuggestions().find(
-          s => s.value === valueAfterUnaryOperator
-        );
-        if (!selector) {
-          fieldValues.push([
-            unarySuggestions[0]!,
-            {type: SourceSuggestionType.STRING, value: valueAfterUnaryOperator},
-          ]);
-          continue;
-        }
-        fieldValues.push([unarySuggestions[0]!, selector]);
-        continue;
-      }
-
-      const selector = this.getAllSuggestions().find(s => s.value === value);
-      if (selector) {
-        fieldValues.push(selector);
-        continue;
-      }
-
-      fieldValues.push({type: SourceSuggestionType.STRING, value});
-    }
-
-    const filteredSuggestions = this.getNewSuggestions(fieldValues);
-
-    this.setState({fieldValues, activeSuggestion: 0, suggestions: filteredSuggestions});
+  if (lastFieldValue?.type === 'value' && penultimateFieldValue?.type === 'unary') {
+    // returns filtered values
+    return getFilteredSuggestions(
+      valueSuggestions,
+      lastFieldValue?.value,
+      SourceSuggestionType.VALUE
+    );
   }
 
-  changeParentValue() {
-    const {onChange} = this.props;
-    const {fieldValues} = this.state;
-    const newValue: string[] = [];
-
-    for (const fieldValue of fieldValues) {
-      if (Array.isArray(fieldValue)) {
-        if (fieldValue[0]?.value || fieldValue[1]?.value) {
-          newValue.push(`${fieldValue[0]?.value ?? ''}${fieldValue[1]?.value ?? ''}`);
-        }
-        continue;
-      }
-      newValue.push(fieldValue.value);
-    }
-
-    onChange(newValue.join(' '));
+  if (lastFieldValue?.type === 'unary') {
+    // returns all values without any filter
+    return getFilteredSuggestions(valueSuggestions, '', SourceSuggestionType.VALUE);
   }
 
-  getNewFieldValues(
-    suggestion: SourceSuggestion
-  ): Array<SourceSuggestion | SourceSuggestion[]> {
-    const fieldValues = [...this.state.fieldValues];
+  if (lastFieldValue?.type === 'string' && penultimateFieldValue?.type === 'value') {
+    // returns all binaries without any filter
+    return getFilteredSuggestions(valueSuggestions, '', SourceSuggestionType.BINARY);
+  }
+
+  if (
+    lastFieldValue?.type === 'string' &&
+    penultimateFieldValue?.type === 'string' &&
+    !penultimateFieldValue?.value
+  ) {
+    // returns all values without any filter
+    return getFilteredSuggestions(valueSuggestions, '', SourceSuggestionType.STRING);
+  }
+
+  if (
+    (penultimateFieldValue?.type === 'string' && !lastFieldValue?.value) ||
+    (penultimateFieldValue?.type === 'value' && !lastFieldValue?.value) ||
+    lastFieldValue?.type === 'binary'
+  ) {
+    // returns filtered binaries
+    return getFilteredSuggestions(
+      valueSuggestions,
+      lastFieldValue?.value,
+      SourceSuggestionType.BINARY
+    );
+  }
+
+  return getFilteredSuggestions(
+    valueSuggestions,
+    lastFieldValue?.value,
+    lastFieldValue?.type
+  );
+}
+
+type ParsedValue = {
+  activeSuggestion: number;
+  fieldValues: FieldValue[];
+  suggestions: SourceSuggestion[];
+};
+
+function parseValue(valueSuggestions: SourceSuggestion[], newValue: string): ParsedValue {
+  const allSuggestions = [...valueSuggestions, ...unarySuggestions, ...binarySuggestions];
+  const fieldValues: FieldValue[] = [];
+
+  const splittedValue = newValue.split(' ');
+
+  for (const value of splittedValue) {
     const lastFieldValue = fieldValues[fieldValues.length - 1]!;
 
-    if (!defined(lastFieldValue)) {
-      return [suggestion];
+    if (
+      lastFieldValue &&
+      !Array.isArray(lastFieldValue) &&
+      !lastFieldValue.value &&
+      !value
+    ) {
+      continue;
     }
 
-    if (Array.isArray(lastFieldValue)) {
-      fieldValues[fieldValues.length - 1] = [lastFieldValue[0]!, suggestion];
-      return fieldValues;
+    if (value.includes('!') && !!value.split('!')[1]) {
+      const valueAfterUnaryOperator = value.split('!')[1]!;
+      const selector = allSuggestions.find(s => s.value === valueAfterUnaryOperator);
+      if (!selector) {
+        fieldValues.push([
+          unarySuggestions[0]!,
+          {type: SourceSuggestionType.STRING, value: valueAfterUnaryOperator},
+        ]);
+        continue;
+      }
+      fieldValues.push([unarySuggestions[0]!, selector]);
+      continue;
     }
 
-    if (lastFieldValue?.type === 'unary') {
-      fieldValues[fieldValues.length - 1] = [lastFieldValue, suggestion];
+    const selector = allSuggestions.find(s => s.value === value);
+    if (selector) {
+      fieldValues.push(selector);
+      continue;
     }
 
-    if (lastFieldValue?.type === 'string' && !lastFieldValue?.value) {
-      fieldValues[fieldValues.length - 1] = suggestion;
-      return fieldValues;
-    }
+    fieldValues.push({type: SourceSuggestionType.STRING, value});
+  }
 
-    if (suggestion.type === 'value' && lastFieldValue?.value !== suggestion.value) {
-      return [suggestion];
-    }
+  return {
+    fieldValues,
+    activeSuggestion: 0,
+    suggestions: getNewSuggestions(valueSuggestions, fieldValues),
+  };
+}
 
+function serializeFieldValues(fieldValues: FieldValue[]) {
+  const newValue: string[] = [];
+
+  for (const fieldValue of fieldValues) {
+    if (Array.isArray(fieldValue)) {
+      if (fieldValue[0]?.value || fieldValue[1]?.value) {
+        newValue.push(`${fieldValue[0]?.value ?? ''}${fieldValue[1]?.value ?? ''}`);
+      }
+      continue;
+    }
+    newValue.push(fieldValue.value);
+  }
+
+  return newValue.join(' ');
+}
+
+function getNewFieldValues(
+  currentFieldValues: FieldValue[],
+  suggestion: SourceSuggestion
+): FieldValue[] {
+  const fieldValues = [...currentFieldValues];
+  const lastFieldValue = fieldValues[fieldValues.length - 1]!;
+
+  if (!defined(lastFieldValue)) {
+    return [suggestion];
+  }
+
+  if (Array.isArray(lastFieldValue)) {
+    fieldValues[fieldValues.length - 1] = [lastFieldValue[0]!, suggestion];
     return fieldValues;
   }
 
-  checkPossiblyRegExMatchExpression(value: string) {
-    const {isRegExMatchesSelected} = this.props;
-    const {help} = this.state;
-
-    if (isRegExMatchesSelected) {
-      if (help) {
-        this.setState({help: ''});
-      }
-      return;
-    }
-
-    const isMaybeRegExp = new RegExp('^/.*/g?$').test(value);
-
-    if (help) {
-      if (!isMaybeRegExp) {
-        this.setState({help: ''});
-      }
-      return;
-    }
-
-    if (isMaybeRegExp) {
-      this.setState({
-        help: t("You might want to change Data Type's value to 'Regex matches'"),
-      });
-    }
+  if (lastFieldValue?.type === 'unary') {
+    fieldValues[fieldValues.length - 1] = [lastFieldValue, suggestion];
   }
 
-  toggleSuggestions(showSuggestions: boolean) {
-    this.setState({showSuggestions});
+  if (lastFieldValue?.type === 'string' && !lastFieldValue?.value) {
+    fieldValues[fieldValues.length - 1] = suggestion;
+    return fieldValues;
   }
 
-  handleChange = (value: string) => {
-    this.loadFieldValues(value);
-    this.props.onChange(value);
+  if (suggestion.type === 'value' && lastFieldValue?.value !== suggestion.value) {
+    return [suggestion];
+  }
+
+  return fieldValues;
+}
+
+function scrollActiveSuggestionIntoView(node: HTMLLIElement | null) {
+  node?.scrollIntoView?.({behavior: 'smooth', block: 'nearest', inline: 'start'});
+}
+
+export function SourceField({
+  fieldProps,
+  isRegExMatchesSelected,
+  onChange,
+  suggestions: suggestionsProp,
+  value,
+}: Props) {
+  const valueSuggestions = suggestionsProp || [];
+  const [parsed, setParsed] = useState(() => parseValue(valueSuggestions, value));
+  const [showSuggestions, setShowSuggestions] = useState(false);
+  const [prevSuggestionsProp, setPrevSuggestionsProp] = useState(suggestionsProp);
+
+  if (prevSuggestionsProp !== suggestionsProp) {
+    setPrevSuggestionsProp(suggestionsProp);
+    setParsed(parseValue(valueSuggestions, value));
+    setShowSuggestions(false);
+  }
+
+  const {fieldValues, suggestions, activeSuggestion} = parsed;
+
+  const help =
+    !isRegExMatchesSelected && /^\/.*\/g?$/.test(value)
+      ? t("You might want to change Data Type's value to 'Regex matches'")
+      : '';
+
+  const handleChange = (newValue: string) => {
+    setParsed(parseValue(valueSuggestions, newValue));
+    onChange(newValue);
   };
 
-  handleClickOutside = () => {
-    this.setState({showSuggestions: false});
+  const handleClickSuggestionItem = (suggestion: SourceSuggestion) => {
+    const newFieldValues = getNewFieldValues(fieldValues, suggestion);
+    setParsed(prev => ({...prev, fieldValues: newFieldValues, activeSuggestion: 0}));
+    setShowSuggestions(false);
+    onChange(serializeFieldValues(newFieldValues));
   };
 
-  handleClickSuggestionItem = (suggestion: SourceSuggestion) => {
-    const fieldValues = this.getNewFieldValues(suggestion);
-    this.setState(
-      {fieldValues, activeSuggestion: 0, showSuggestions: false},
-      this.changeParentValue
-    );
-  };
-
-  handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
     const {key} = event;
-    const {activeSuggestion, suggestions, showSuggestions} = this.state;
 
     if (key === 'Backspace' || key === ' ') {
-      this.toggleSuggestions(true);
+      setShowSuggestions(true);
       return;
     }
 
     if (key === 'Enter') {
       if (showSuggestions && suggestions.length > 0) {
         event.preventDefault();
-        this.handleClickSuggestionItem(suggestions[activeSuggestion]!);
+        handleClickSuggestionItem(suggestions[activeSuggestion]!);
       }
       return;
     }
@@ -340,7 +306,7 @@ export class SourceField extends Component<Props, State> {
       if (activeSuggestion === 0) {
         return;
       }
-      this.setState({activeSuggestion: activeSuggestion - 1});
+      setParsed(prev => ({...prev, activeSuggestion: activeSuggestion - 1}));
       return;
     }
 
@@ -350,81 +316,66 @@ export class SourceField extends Component<Props, State> {
       if (activeSuggestion >= lastRenderedIndex) {
         return;
       }
-      this.setState({activeSuggestion: activeSuggestion + 1});
+      setParsed(prev => ({...prev, activeSuggestion: activeSuggestion + 1}));
       return;
     }
   };
 
-  handleFocus = () => {
-    this.toggleSuggestions(true);
-  };
-
-  scrollActiveSuggestionIntoView = (node: HTMLLIElement | null) => {
-    node?.scrollIntoView?.({behavior: 'smooth', block: 'nearest', inline: 'start'});
-  };
-
-  render() {
-    const {value, fieldProps} = this.props;
-    const {showSuggestions, suggestions, activeSuggestion, help} = this.state;
-
-    return (
-      <Container width="100%" position="relative">
-        <StyledInput
-          {...fieldProps}
-          data-test-id="source-field"
-          aria-label={t('Source')}
-          placeholder={t('Enter a custom attribute, variable or header name')}
-          onChange={e => this.handleChange(e.target.value)}
-          autoComplete="off"
-          value={value}
-          onKeyDown={this.handleKeyDown}
-          onBlur={fieldProps.onBlur}
-          onFocus={this.handleFocus}
-        />
-        {help && (
-          <Text size="sm" variant="muted">
-            {help}
-          </Text>
-        )}
-        {showSuggestions && suggestions.length > 0 && (
-          <Fragment>
-            <Suggestions data-test-id="source-suggestions">
-              {suggestions.slice(0, MAX_RENDERED_SUGGESTIONS).map((suggestion, index) => (
-                <Suggestion
-                  key={suggestion.value}
-                  ref={
-                    index === activeSuggestion
-                      ? this.scrollActiveSuggestionIntoView
-                      : undefined
-                  }
-                  onClick={event => {
-                    event.preventDefault();
-                    this.handleClickSuggestionItem(suggestion);
-                  }}
-                  active={index === activeSuggestion}
-                  tabIndex={-1}
-                >
-                  <TextOverflow>{suggestion.value}</TextOverflow>
-                  {suggestion.description && (
-                    <SuggestionDescription>
-                      (<TextOverflow>{suggestion.description}</TextOverflow>)
-                    </SuggestionDescription>
-                  )}
-                  {suggestion.examples && suggestion.examples.length > 0 && (
-                    <SourceSuggestionExamples
-                      examples={suggestion.examples}
-                      sourceName={suggestion.value}
-                    />
-                  )}
-                </Suggestion>
-              ))}
-            </Suggestions>
-            <SuggestionsOverlay onClick={this.handleClickOutside} />
-          </Fragment>
-        )}
-      </Container>
-    );
-  }
+  return (
+    <Container width="100%" position="relative">
+      <StyledInput
+        {...fieldProps}
+        data-test-id="source-field"
+        aria-label={t('Source')}
+        placeholder={t('Enter a custom attribute, variable or header name')}
+        onChange={e => handleChange(e.target.value)}
+        autoComplete="off"
+        value={value}
+        onKeyDown={handleKeyDown}
+        onBlur={fieldProps.onBlur}
+        onFocus={() => setShowSuggestions(true)}
+      />
+      {help && (
+        <Text size="sm" variant="muted">
+          {help}
+        </Text>
+      )}
+      {showSuggestions && suggestions.length > 0 && (
+        <Fragment>
+          <Suggestions data-test-id="source-suggestions">
+            {suggestions.slice(0, MAX_RENDERED_SUGGESTIONS).map((suggestion, index) => (
+              <Suggestion
+                key={suggestion.value}
+                ref={
+                  index === activeSuggestion ? scrollActiveSuggestionIntoView : undefined
+                }
+                onClick={event => {
+                  event.preventDefault();
+                  handleClickSuggestionItem(suggestion);
+                }}
+                active={index === activeSuggestion}
+                tabIndex={-1}
+              >
+                <TextOverflow>{suggestion.value}</TextOverflow>
+                {suggestion.description && (
+                  <SuggestionDescription>
+                    (<TextOverflow>{suggestion.description}</TextOverflow>)
+                  </SuggestionDescription>
+                )}
+                {suggestion.examples && suggestion.examples.length > 0 && (
+                  <SourceSuggestionExamples
+                    examples={suggestion.examples}
+                    sourceName={suggestion.value}
+                  />
+                )}
+              </Suggestion>
+            ))}
+          </Suggestions>
+          <SuggestionsOverlay onClick={() => setShowSuggestions(false)} />
+        </Fragment>
+      )}
+    </Container>
+  );
 }
 
 const StyledInput = styled(Input)`
