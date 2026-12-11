@@ -1,5 +1,5 @@
 import {Fragment} from 'react';
-import {useMutation, useQuery} from '@tanstack/react-query';
+import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 import {z} from 'zod';
 
 import {Button} from '@sentry/scraps/button';
@@ -87,12 +87,12 @@ function GrantLedgerCreditModal({
   Footer,
 }: GrantLedgerCreditModalProps) {
   const ledgerGrantsUrl = '/_admin/customers/$organizationIdOrSlug/ledger-grants/';
-  const {data, isPending, isError, refetch} = useQuery(
-    apiOptions.as<{lineItems: LedgerLineItem[]}>()(ledgerGrantsUrl, {
-      path: {organizationIdOrSlug: orgId},
-      staleTime: 0,
-    })
+  const ledgerGrantsQuery = apiOptions.as<{lineItems: LedgerLineItem[]}>()(
+    ledgerGrantsUrl,
+    {path: {organizationIdOrSlug: orgId}, staleTime: 0}
   );
+  const queryClient = useQueryClient();
+  const {data, isPending, isError, refetch} = useQuery(ledgerGrantsQuery);
 
   const mutation = useMutation({
     mutationFn: (grant: GrantData) =>
@@ -102,6 +102,8 @@ function GrantLedgerCreditModal({
         data: grant,
       }),
     onSuccess: () => {
+      // The customer page's Credit Ledger panel reads the same query.
+      queryClient.invalidateQueries({queryKey: ledgerGrantsQuery.queryKey});
       toast.success('Ledger credit granted');
       onSuccess();
       closeModal();

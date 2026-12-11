@@ -41,6 +41,7 @@ import {CloseAccountInfo} from 'admin/components/closeAccountInfo';
 import {CustomerAuditLog} from 'admin/components/customers/customerAuditLog';
 import {CustomerCharges} from 'admin/components/customers/customerCharges';
 import {CustomerContracts} from 'admin/components/customers/customerContracts';
+import {CustomerCreditLedger} from 'admin/components/customers/customerCreditLedger';
 import {CustomerHistory} from 'admin/components/customers/customerHistory';
 import {CustomerIntegrationDebugDetails} from 'admin/components/customers/customerIntegrationDebugDetails';
 import {CustomerInvoices} from 'admin/components/customers/customerInvoices';
@@ -1126,6 +1127,11 @@ export function CustomerDetails() {
           {noPanel: true, content: billingDetails},
           {noPanel: true, content: <ManualPausesTable orgId={orgId} />},
           {noPanel: true, content: <CustomerPolicies orgId={orgId} />},
+          {
+            name: 'Credit Ledger',
+            visible: subscription.hasMigratedToBillingPlatform,
+            content: <CustomerCreditLedger orgId={orgId} />,
+          },
           {
             name: 'Admin Audit Log',
             content: <CustomerAuditLog targetId={organization.id} orgSlug={orgId} />,

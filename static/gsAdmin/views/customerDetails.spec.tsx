@@ -532,6 +532,10 @@ function setUpMocks(
     body: [],
   });
   MockApiClient.addMockResponse({
+    url: `/_admin/customers/${organization.slug}/ledger-grants/`,
+    body: {lineItems: []},
+  });
+  MockApiClient.addMockResponse({
     url: `/customers/${organization.slug}/invoices/`,
     body: [InvoiceFixture()],
   });
