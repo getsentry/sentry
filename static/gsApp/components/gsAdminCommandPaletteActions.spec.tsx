@@ -92,4 +92,30 @@ describe('GsAdminCommandPaletteActions', () => {
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(detail));
     expect(testableWindowLocation.assign).not.toHaveBeenCalled();
   });
+
+  it('stays put when the dialog is closed before the org is created', async () => {
+    const {promise: creation, resolve: finishCreation} = Promise.withResolvers<void>();
+    MockApiClient.addMockResponse({
+      url: '/_admin/test-orgs/',
+      method: 'POST',
+      body: {slug: 'test-org-tester', onboardingUrl: ONBOARDING_URL},
+      asyncDelay: creation,
+    });
+    jest.spyOn(toast, 'success');
+
+    render(<PaletteWithAdminActions />, {organization: OrganizationFixture()});
+    await confirmCreateTestOrg();
+    await userEvent.click(await screen.findByRole('button', {name: 'Close'}));
+    finishCreation();
+
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith(
+        'Created test org test-org-tester.',
+        expect.objectContaining({
+          action: expect.objectContaining({label: 'Open onboarding'}),
+        })
+      )
+    );
+    expect(testableWindowLocation.assign).not.toHaveBeenCalled();
+  });
 });
