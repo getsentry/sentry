@@ -160,6 +160,7 @@ class SdkConfig(TypedDict):
     replaysOnErrorSampleRate: NotRequired[float]
     debug: NotRequired[bool]
     autoInjectFeedback: NotRequired[bool]
+    enableLogs: NotRequired[bool]
 
 
 class LoaderInternalConfig(TypedDict):
@@ -331,6 +332,10 @@ class JavaScriptSdkLoader(View):
 
         if loader_config["userEnabledFeedback"]:
             config["autoInjectFeedback"] = True
+
+        # v11 removed enableLogs; logging APIs and integrations enable logs by usage.
+        if loader_config["userEnabledLogsAndMetrics"] and sdk_version.major < 11:
+            config["enableLogs"] = True
 
         return (
             {
