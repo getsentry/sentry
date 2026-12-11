@@ -58,7 +58,11 @@ export type BaseSelectProps<
   minMenuHeight?: number;
   name?: string;
   noOptionsMessage?: (state: {inputValue: string}) => React.ReactNode;
-  /** Called when focus leaves the input or moves out of the open menu. */
+  /**
+   * Called when focus leaves the input or moves out of the open menu.
+   * On touch devices, it runs when focus leaves the trigger. Closing the bottom
+   * sheet without a choice cancels and clears the typed text before that.
+   */
   onBlur?: React.FocusEventHandler<HTMLInputElement | HTMLDivElement>;
   onCreateOption?: (input: string) => void;
   onFocus?: React.FocusEventHandler<HTMLInputElement>;
