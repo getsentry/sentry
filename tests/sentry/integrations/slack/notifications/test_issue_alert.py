@@ -95,8 +95,11 @@ class SlackIssueAlertNotificationTest(SlackActivityNotificationTest, Performance
             header_text
             == f"Alert triggered <http://testserver/organizations/{event.organization.slug}/monitors/alerts/{self.workflow.id}/|ja rule>"
         )
-        assert self.mock_post.call_args.kwargs["text"] == f"[{event.project.slug}] Hello world"
         assert event.group
+        assert (
+            self.mock_post.call_args.kwargs["text"]
+            == f"{event.group.qualified_short_id} - Hello world"
+        )
         assert (
             blocks[1]["text"]["text"]
             == f":red_circle: <http://testserver/organizations/{event.organization.slug}/issues/{event.group.id}/?referrer=issue_alert-slack&notification_uuid={notification_uuid}&workflow_id={self.workflow.id}&alert_type=issue|*Hello world*>"
@@ -224,7 +227,7 @@ class SlackIssueAlertNotificationTest(SlackActivityNotificationTest, Performance
         )
         assert (
             self.mock_post.call_args.kwargs["text"]
-            == f"[{event.project.slug}] {TEST_ISSUE_OCCURRENCE.issue_title}"
+            == f"{event.group.qualified_short_id} - {TEST_ISSUE_OCCURRENCE.issue_title}"
         )
 
         self.assert_generic_issue_blocks(
