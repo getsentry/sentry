@@ -238,3 +238,53 @@ jobs:
               findingsPath: process.env.SCHEMA_DIFF_FINDINGS,
               checkFailed: process.env.CHECK_FAILED === 'true',
             });
+
+  # Labels the PR when it changes what @sentry/api ships, so Craft puts it in
+  # the package's changelog (`includeLabels` in .craft.yml), and unlabels it
+  # when a later push undoes that. Fork and Dependabot PRs get a read-only
+  # token, so a maintainer labels those by hand.
+  api-changelog-label:
+    name: Label @sentry/api changes for the changelog
+    needs: build
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login != 'dependabot[bot]' &&
+      (needs.build.outputs.api_docs == 'true' ||
+       contains(github.event.pull_request.labels.*.name, 'changelog: @sentry/api'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write # used to add and remove the label
+    steps:
+      - uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 # v4.1.7
+        with:
+          sparse-checkout: .github/workflows/scripts
+          persist-credentials: false
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        if: needs.build.outputs.api_docs == 'true'
+        with:
+          name: ${{ env.DIFF_ARTIFACT }}
+
+      - name: Sync the changelog label
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          LABEL: 'changelog: @sentry/api'
+          SCHEMAS_BUILT: ${{ needs.build.outputs.api_docs }}
+          PR_SPEC: tests/apidocs/openapi-derefed.json
+        with:
+          script: |
+            const {syncApiChangelogLabel} = await import(
+              `${process.env.GITHUB_WORKSPACE}/.github/workflows/scripts/api-changelog-label.ts`
+            );
+            await syncApiChangelogLabel({
+              github,
+              context,
+              core,
+              label: process.env.LABEL,
+              schemasBuilt: process.env.SCHEMAS_BUILT === 'true',
+              baselineDir: process.env.BASELINE_DIR,
+              prSpecPath: process.env.PR_SPEC,
+              prRpcSchemaPath: process.env.RPC_SCHEMA,
+            });
