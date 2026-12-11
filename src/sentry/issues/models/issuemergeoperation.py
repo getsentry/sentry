@@ -256,15 +256,21 @@ class UnfinishedIssueOperations(NamedTuple):
     unmerges: list[IssueUnmergeOperation]
 
 
+def unfinished_unmerges(project_id: int) -> models.QuerySet[IssueUnmergeOperation]:
+    # The destination and fingerprint locks commit together. A failure before
+    # that transaction leaves the source available for a new request.
+    return IssueUnmergeOperation.objects.filter(
+        project_id=project_id, status__in=UNFINISHED_STATUSES
+    ).exclude(status=OperationStatus.NEEDS_ATTENTION, destination_group_id__isnull=True)
+
+
 def unfinished_operations_for_group(*, project_id: int, group_id: int) -> UnfinishedIssueOperations:
     merges = IssueMergeOperation.objects.filter(
         Q(source_group_ids__contains=[group_id]) | Q(destination_group_id=group_id),
         project_id=project_id,
         status__in=UNFINISHED_STATUSES,
     )
-    unmerges = IssueUnmergeOperation.objects.filter(
-        Q(source_group_id=group_id) | Q(destination_group_id=group_id),
-        project_id=project_id,
-        status__in=UNFINISHED_STATUSES,
+    unmerges = unfinished_unmerges(project_id).filter(
+        Q(source_group_id=group_id) | Q(destination_group_id=group_id)
     )
     return UnfinishedIssueOperations(merges=list(merges), unmerges=list(unmerges))

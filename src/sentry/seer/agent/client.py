@@ -285,6 +285,7 @@ class SeerAgentClient:
             enable_embeds: Allow the agent to emit rich inline embed widgets (e.g. formatted timestamps) as Markdoc tags. Only enable for surfaces that render these embeds (the Explorer chat in the Sentry UI). Disable for plaintext/markdown surfaces like Slack, where the tags would leak as raw text. Default is True.
             enable_investigation_tools: Let Code Mode read and change investigations: notebooks, cells and their runs, the agent workflow, and comments. Only takes effect where the investigation endpoints themselves would answer, i.e. with the organizations:investigations feature and open membership. Default is False.
             enable_inbox_tools: Let Code Mode read and update the user's personal inbox. Only takes effect where the inbox endpoints themselves would answer, i.e. for a user with the organizations:universal-inbox feature. Default is False.
+            enable_automation_tools: Let Code Mode list, create, update and run Seer automations. Only takes effect where the automation endpoints themselves would answer, i.e. with the organizations:seer-automations and organizations:service-accounts features. Default is False.
             enable_scm_connect_prompt: Let an interactive agent pause and ask the user to fix access when a tool cannot open a repository: no source control is connected, the repository's account isn't connected, or the repository isn't in Sentry. Pass True only when the user can install integrations (the org:integrations scope). Default is False.
     """
 
@@ -310,6 +311,7 @@ class SeerAgentClient:
         enable_streaming: bool | None = None,
         enable_investigation_tools: bool = False,
         enable_inbox_tools: bool = False,
+        enable_automation_tools: bool = False,
         enable_scm_connect_prompt: bool = False,
     ):
         self.organization = organization
@@ -352,6 +354,12 @@ class SeerAgentClient:
             and user is not None
             and has_user(user)
             and features.has("organizations:universal-inbox", organization, actor=user)
+        )
+        # Creating an automation also grants its service account, which needs both features.
+        self.enable_automation_tools = (
+            enable_automation_tools
+            and features.has("organizations:seer-automations", organization, actor=user)
+            and features.has("organizations:service-accounts", organization, actor=user)
         )
 
         self.enable_scm_connect_prompt = enable_scm_connect_prompt
@@ -433,6 +441,7 @@ class SeerAgentClient:
             "enable_write_pull_request": self.enable_write_pull_request,
             "enable_investigation_tools": self.enable_investigation_tools,
             "enable_inbox_tools": self.enable_inbox_tools,
+            "enable_automation_tools": self.enable_automation_tools,
             "enable_scm_connect_prompt": self.enable_scm_connect_prompt,
         }
 
@@ -794,6 +803,7 @@ class SeerAgentClient:
             "enable_write_pull_request": self.enable_write_pull_request,
             "enable_investigation_tools": self.enable_investigation_tools,
             "enable_inbox_tools": self.enable_inbox_tools,
+            "enable_automation_tools": self.enable_automation_tools,
             "enable_scm_connect_prompt": self.enable_scm_connect_prompt,
             "enable_assisted_query_code_mode": self.enable_assisted_query_code_mode,
         }

@@ -77,6 +77,7 @@ export function PipelineModal<
     description,
   });
   const {stepDefinition} = pipeline;
+  const canRestart = pipeline.definition.restartable !== false;
   // Keeps `onError` out of the deps below. Every distinct error is reported, so a
   // retry that fails again reports again.
   const reportError = useEffectEvent((error: string) => {
@@ -155,7 +156,7 @@ export function PipelineModal<
                     style={{margin: 0, height: 20, width: 20}}
                   />
                 )}
-                {pipeline.stepIndex !== 0 && (
+                {canRestart && pipeline.stepIndex !== 0 && (
                   <Button
                     size="zero"
                     variant="transparent"
@@ -174,7 +175,11 @@ export function PipelineModal<
               variant="danger"
               role="alert"
               trailingItems={
-                <Alert.Button onClick={pipeline.restart}>{t('Start over')}</Alert.Button>
+                canRestart && (
+                  <Alert.Button onClick={pipeline.restart}>
+                    {t('Start over')}
+                  </Alert.Button>
+                )
               }
             >
               {pipeline.error}

@@ -5,6 +5,7 @@ from unittest.mock import patch
 from django.core import mail
 from django.core.management import call_command
 
+from sentry.models.orgauthtoken import OrgAuthToken
 from sentry.security.exposed_token_notices import send_preview_notice
 from sentry.security.exposed_tokens import Outcome
 from sentry.security.models.exposedtokenpartnerfinding import (
@@ -37,6 +38,7 @@ class PartnerFindingsTest(TestCase):
     def setUp(self) -> None:
         super().setUp()
         self.enterContext(freeze_time(NOW))
+        self.enterContext(override_options({"secret-scanning.partners.dry-run": False}))
         self.owner = self.create_user(email="owner@example.com")
         self.organization = self.create_organization(owner=self.owner)
 
@@ -69,6 +71,49 @@ class PartnerFindingsTest(TestCase):
         # Notices wait for the sweeper.
         assert record.notification_status == ExposedTokenNotificationStatus.PENDING
         assert not mail.outbox
+
+    def test_dry_run_revokes_nothing_and_leaves_finding_pending(self) -> None:
+        finding = self.create_org_token_finding()
+
+        with (
+            override_options({"secret-scanning.partners.dry-run": True}),
+            self.tasks(),
+            outbox_runner(),
+        ):
+            findings.process_findings([finding.id])
+
+        assert not ExposedTokenRevocation.objects.exists()
+        token = OrgAuthToken.objects.get()
+        assert token.date_deactivated is None
+        finding.refresh_from_db()
+        assert finding.status == PartnerFindingStatus.PENDING
+        assert (finding.outcome, finding.processed_at, finding.attempts) == (None, None, 0)
+
+    def test_sweeper_revokes_dry_run_findings_once_the_dry_run_ends(self) -> None:
+        finding = self.create_org_token_finding()
+        with override_options({"secret-scanning.partners.dry-run": True}):
+            findings.process_findings([finding.id])
+        self.create_exposed_token_partner_finding(
+            received_at=NOW - timedelta(days=1),
+            status=PartnerFindingStatus.PROCESSED,
+            outcome=PartnerFindingOutcome.NOT_FOUND,
+        )
+
+        with freeze_time(NOW + timedelta(minutes=30)):
+            with (
+                override_options({"secret-scanning.partners.dry-run": True}),
+                patch(QUEUE) as queue,
+            ):
+                requeue_stale_partner_findings()
+                report_overdue_partner_findings()
+            queue.delay.assert_not_called()
+
+            with self.tasks(), outbox_runner():
+                requeue_stale_partner_findings()
+
+        finding.refresh_from_db()
+        assert finding.outcome == PartnerFindingOutcome.REVOKED
+        assert OrgAuthToken.objects.get().date_deactivated is not None
 
     def test_failed_finding_goes_back_to_pending(self) -> None:
         finding = self.create_exposed_token_partner_finding()

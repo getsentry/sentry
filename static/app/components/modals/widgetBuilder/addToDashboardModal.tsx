@@ -2,7 +2,6 @@ import {Fragment, useCallback, useEffect, useState, type ReactNode} from 'react'
 import {css} from '@emotion/react';
 import styled from '@emotion/styled';
 import type {Location} from 'history';
-import cloneDeep from 'lodash/cloneDeep';
 
 import {Button} from '@sentry/scraps/button';
 import {Input} from '@sentry/scraps/input';
@@ -409,7 +408,7 @@ export function AddToDashboardModal({
   // Used to refresh sort in table widgets
   const getUpdatedWidgetQueries = () => {
     if (orderBy && widget.queries[0]?.orderby) {
-      const queries = cloneDeep(widget.queries);
+      const queries = structuredClone(widget.queries);
       queries[0]!.orderby = orderBy;
       return queries;
     }

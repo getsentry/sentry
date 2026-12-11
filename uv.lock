@@ -1299,6 +1299,19 @@ wheels = [
 ]
 
 [[package]]
+name = "meteorjson"
+version = "3.13.0"
+source = { registry = "https://pypi.devinfra.sentry.io/simple" }
+wheels = [
+    { url = "https://pypi.devinfra.sentry.io/wheels/meteorjson-3.13.0-cp313-cp313-macosx_15_0_arm64.whl", hash = "sha256:e282425a596c044f06d34b416157067225c6ff898bfd80822af2691036cb4870" },
+    { url = "https://pypi.devinfra.sentry.io/wheels/meteorjson-3.13.0-cp313-cp313-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:86f7f639c3a4cb3f11e03a6c217b879b808d452fb67f28547edbe7f4aaf63f7d" },
+    { url = "https://pypi.devinfra.sentry.io/wheels/meteorjson-3.13.0-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:060c6f30fbd96e9413ff34a5320c3074b50e8624c4e5521c01f02579773c0eaf" },
+    { url = "https://pypi.devinfra.sentry.io/wheels/meteorjson-3.13.0-cp314-cp314-macosx_15_0_arm64.whl", hash = "sha256:05126ca8ba5054cdcdaa86d63e6f09713c45b8259f89496a0d1f43a55fb07c7f" },
+    { url = "https://pypi.devinfra.sentry.io/wheels/meteorjson-3.13.0-cp314-cp314-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:f5ed9133ed242a6ccaf1eec93fec75c1041013d5668129734c180495571773fa" },
+    { url = "https://pypi.devinfra.sentry.io/wheels/meteorjson-3.13.0-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:c8e024b2f490f69eae8cdcf7c1c6132bf832f091ff749b63e401daa60ae3312a" },
+]
+
+[[package]]
 name = "milksnake"
 version = "0.1.6"
 source = { registry = "https://pypi.devinfra.sentry.io/simple" }
@@ -1671,13 +1684,13 @@ wheels = [
 
 [[package]]
 name = "punkreq"
-version = "0.4.0"
+version = "0.4.1"
 source = { registry = "https://pypi.devinfra.sentry.io/simple" }
 dependencies = [
     { name = "httpunk" },
 ]
 wheels = [
-    { url = "https://pypi.devinfra.sentry.io/wheels/punkreq-0.4.0-py3-none-any.whl", hash = "sha256:fdb14e11da0e2a5d6924e717b55799942b5641d06b84699d949f625cf7d06e00" },
+    { url = "https://pypi.devinfra.sentry.io/wheels/punkreq-0.4.1-py3-none-any.whl", hash = "sha256:ed16d6bb905755f52617d23beef6a463fa6da3d6661263cbaed640197771d94c" },
 ]
 
 [[package]]
@@ -2217,6 +2230,7 @@ dependencies = [
     { name = "jsonschema" },
     { name = "lxml" },
     { name = "maxminddb" },
+    { name = "meteorjson" },
     { name = "mistune" },
     { name = "mmh3" },
     { name = "msgpack" },
@@ -2388,6 +2402,7 @@ requires-dist = [
     { name = "jsonschema", specifier = ">=4.20.0" },
     { name = "lxml", specifier = ">=6.1.0" },
     { name = "maxminddb", specifier = ">=2.3.0" },
+    { name = "meteorjson", specifier = ">=3.13.0" },
     { name = "mistune", specifier = ">=3.3.4" },
     { name = "mmh3", specifier = ">=4.0.0" },
     { name = "msgpack", specifier = ">=1.2.3" },
@@ -2429,7 +2444,7 @@ requires-dist = [
     { name = "sentry-protos", specifier = ">=0.137.0" },
     { name = "sentry-redis-tools", specifier = ">=0.5.0" },
     { name = "sentry-relay", specifier = ">=0.10.3" },
-    { name = "sentry-scm", specifier = ">=4.5.0" },
+    { name = "sentry-scm", specifier = ">=4.6.0" },
     { name = "sentry-sdk", extras = ["http2"], specifier = ">=3.1.0b3" },
     { name = "sentry-usage-accountant", specifier = ">=0.0.10" },
     { name = "sentry-viewercontext", specifier = ">=0.2.0" },
@@ -2632,7 +2647,7 @@ wheels = [
 
 [[package]]
 name = "sentry-scm"
-version = "4.5.0"
+version = "4.6.0"
 source = { registry = "https://pypi.devinfra.sentry.io/simple" }
 dependencies = [
     { name = "cryptography" },
@@ -2642,7 +2657,7 @@ dependencies = [
     { name = "urllib3" },
 ]
 wheels = [
-    { url = "https://pypi.devinfra.sentry.io/wheels/sentry_scm-4.5.0-py3-none-any.whl", hash = "sha256:df41963022d9bd35162fa0c3d6da6da1936e476a448c8ef801b65f69526d2535" },
+    { url = "https://pypi.devinfra.sentry.io/wheels/sentry_scm-4.6.0-py3-none-any.whl", hash = "sha256:125c1e14da450a8b79652e46f7cd3f412f4771ad4b4121778e78abd10362133b" },
 ]
 
 [[package]]

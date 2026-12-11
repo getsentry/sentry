@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
-import orjson
+import meteorjson as orjson
 import pytest
 from django.test import override_settings
 from django.urls import reverse

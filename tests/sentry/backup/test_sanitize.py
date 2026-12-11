@@ -4,7 +4,7 @@ from typing import Any
 from unittest import TestCase
 from unittest.mock import Mock, patch
 
-import orjson
+import meteorjson as orjson
 import pytest
 from django.core.serializers import serialize
 from django.db import models
