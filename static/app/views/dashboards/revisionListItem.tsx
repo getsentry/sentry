@@ -42,6 +42,9 @@ function formatRevisionSource(source: DashboardRevision['source']): string {
   if (source === 'edit-with-agent') {
     return t('Edit with Seer');
   }
+  if (source === 'edit-with-mcp') {
+    return t('Edit via MCP');
+  }
   return t('Edit');
 }
 
