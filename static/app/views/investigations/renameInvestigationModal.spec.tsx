@@ -41,7 +41,7 @@ describe('RenameInvestigationModal', () => {
     jest.restoreAllMocks();
   });
 
-  it('prefills the displayed title and caps typed input at 200 characters', async () => {
+  it('prefills the displayed title and caps typed input at 255 characters', async () => {
     render(<OpenRename />);
     renderGlobalModal();
 
@@ -49,7 +49,7 @@ describe('RenameInvestigationModal', () => {
     const input = within(dialog).getByRole('textbox', {name: 'Title'});
 
     expect(input).toHaveValue('Investigate database latency');
-    expect(input).toHaveAttribute('maxLength', '200');
+    expect(input).toHaveAttribute('maxLength', '255');
   });
 
   it('renames, closes and shows a toast', async () => {
@@ -124,14 +124,14 @@ describe('RenameInvestigationModal', () => {
       method: 'PUT',
       body: InvestigationDetailFixture(),
     });
-    render(<OpenRename title={'a'.repeat(201)} />);
+    render(<OpenRename title={'a'.repeat(256)} />);
     renderGlobalModal();
 
     const dialog = await openModal();
     await userEvent.click(within(dialog).getByRole('button', {name: 'Save'}));
 
     expect(
-      await screen.findByText('Investigation titles cannot be longer than 200 characters')
+      await screen.findByText('Investigation titles cannot be longer than 255 characters')
     ).toBeInTheDocument();
     expect(renameRequest).not.toHaveBeenCalled();
   });

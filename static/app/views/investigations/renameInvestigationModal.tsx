@@ -17,7 +17,8 @@ import type {InvestigationListItem} from './types';
 
 type RenameableInvestigation = Pick<InvestigationListItem, 'id' | 'title' | 'version'>;
 
-const MAX_TITLE_LENGTH = 200;
+// Matches the title's `max_length` in `src/sentry/notebooks/endpoints/validators/notebook.py`.
+const MAX_TITLE_LENGTH = 255;
 
 const schema = z.object({
   title: z
