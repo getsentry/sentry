@@ -99,11 +99,6 @@ class ScmCreateProjectTest(AcceptanceTestCase):
         }
 
         with (
-            self.feature(
-                {
-                    "organizations:onboarding-scm-project-creation": True,
-                }
-            ),
             mock.patch(
                 "sentry.integrations.github.integration.GitHubIntegration.get_repositories",
                 return_value=self.mock_repos,
@@ -180,38 +175,32 @@ class ScmCreateProjectTest(AcceptanceTestCase):
             self.create_scm_project("Django", "python-django", "sentry")
 
     def test_create_without_repository(self) -> None:
-        with self.feature({"organizations:onboarding-scm-project-creation": True}):
-            self.load_project_creation_page()
+        self.load_project_creation_page()
 
-            platform_input = self.browser.element('input[aria-autocomplete="list"]')
-            platform_input.send_keys("React")
-            react_option = '[role="option"][data-test-id="javascript-react"]'
-            self.browser.wait_until(react_option)
-            self.browser.click(react_option)
+        platform_input = self.browser.element('input[aria-autocomplete="list"]')
+        platform_input.send_keys("React")
+        react_option = '[role="option"][data-test-id="javascript-react"]'
+        self.browser.wait_until(react_option)
+        self.browser.click(react_option)
 
-            self.browser.wait_until(
-                xpath='//*[@role="checkbox" or (self::label and .//input[@type="checkbox"])][.//*[text()="Tracing"]]'
-            )
-            self.browser.click(
-                xpath='//*[@role="checkbox" or (self::label and .//input[@type="checkbox"])][.//*[text()="Tracing"]]'
-            )
-            self.browser.wait_until_script_execution(
-                """return Array.from(document.querySelectorAll(
-                    '[role="checkbox"][aria-checked="true"], '
-                    + 'label:has(input[type="checkbox"]:checked)'
-                )).some(card => card.textContent.includes('Tracing'));"""
-            )
-            self.create_scm_project("React", "javascript-react", "javascript-react")
+        self.browser.wait_until(
+            xpath='//*[@role="checkbox" or (self::label and .//input[@type="checkbox"])][.//*[text()="Tracing"]]'
+        )
+        self.browser.click(
+            xpath='//*[@role="checkbox" or (self::label and .//input[@type="checkbox"])][.//*[text()="Tracing"]]'
+        )
+        self.browser.wait_until_script_execution(
+            """return Array.from(document.querySelectorAll(
+                '[role="checkbox"][aria-checked="true"], '
+                + 'label:has(input[type="checkbox"]:checked)'
+            )).some(card => card.textContent.includes('Tracing'));"""
+        )
+        self.create_scm_project("React", "javascript-react", "javascript-react")
 
     def test_create_with_existing_integration(self) -> None:
         self.create_github_integration()
 
         with (
-            self.feature(
-                {
-                    "organizations:onboarding-scm-project-creation": True,
-                }
-            ),
             mock.patch(
                 "sentry.integrations.github.integration.GitHubIntegration.get_repositories",
                 return_value=self.mock_repos,
