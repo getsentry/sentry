@@ -91,6 +91,7 @@ export function AIInputSection({
   return (
     <TraceDrawerSection
       key={node.id}
+      sectionKey="ai-input"
       title={t('Input')}
       initialCollapse={initialCollapse}
     >

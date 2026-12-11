@@ -34,6 +34,7 @@ export function Contexts({
 
   return (
     <TraceDrawerSection
+      sectionKey="contexts"
       title={
         <TraceDrawerComponents.SectionTitleWithQuestionTooltip
           title={t('Contexts')}

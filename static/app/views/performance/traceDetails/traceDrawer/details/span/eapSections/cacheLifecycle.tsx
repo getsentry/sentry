@@ -193,6 +193,7 @@ function LifecycleSection({
 }) {
   return (
     <TraceDrawerSection
+      sectionKey="cache-lifecycle"
       title={
         <Flex gap="sm" align="center">
           <TraceDrawerComponents.SectionTitleWithQuestionTooltip

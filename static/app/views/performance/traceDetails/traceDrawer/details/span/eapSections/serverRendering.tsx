@@ -68,7 +68,10 @@ export function ServerRenderingSection(props: ServerRenderingSectionProps) {
   ) : null;
 
   return (
-    <TraceDrawerSection title={<SectionTitle type={serverRendering.type} />}>
+    <TraceDrawerSection
+      sectionKey="server-rendering"
+      title={<SectionTitle type={serverRendering.type} />}
+    >
       {sharedRender ? (
         <Stack
           gap="md"

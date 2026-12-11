@@ -139,7 +139,11 @@ export function BreadCrumbs({
 
   return (
     <BreadcrumbsContainer>
-      <TraceDrawerSection title={t('Breadcrumbs')} actions={actions}>
+      <TraceDrawerSection
+        sectionKey="breadcrumbs"
+        title={t('Breadcrumbs')}
+        actions={actions}
+      >
         <ScrollContainer ref={setContainer}>
           {displayCrumbs.length === 0 ? (
             <Container padding="xl">

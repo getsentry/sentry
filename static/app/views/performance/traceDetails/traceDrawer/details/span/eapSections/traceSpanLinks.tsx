@@ -171,7 +171,8 @@ export function TraceSpanLinks({
 
   return (
     <TraceDrawerSection
-      storageKey="span-links"
+      sectionKey="span-links"
+      persistCollapse
       initialCollapse
       title={
         <TraceDrawerComponents.SectionTitleWithQuestionTooltip

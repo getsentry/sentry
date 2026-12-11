@@ -55,7 +55,7 @@ export function MCPInputSection({
   const inputAttributesObject = Object.fromEntries(inputAttributes);
 
   return (
-    <TraceDrawerSection title={t('Input')}>
+    <TraceDrawerSection sectionKey="mcp-input" title={t('Input')}>
       <TraceDrawerComponents.MultilineJSON
         value={inputAttributesObject}
         maxDefaultDepth={1}

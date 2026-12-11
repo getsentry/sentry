@@ -56,7 +56,7 @@ export function ReplayPreview({
 
   return (
     <ReplayAccess>
-      <TraceDrawerSection title={t('Session Replay')}>
+      <TraceDrawerSection sectionKey="trace_session_replay" title={t('Session Replay')}>
         <ReplaySection
           replayId={replayId}
           eventTimestampMs={eventTimestampMs}

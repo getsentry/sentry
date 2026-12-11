@@ -13,7 +13,7 @@ export function LogDetails() {
     return null;
   }
   return (
-    <TraceDrawerSection title={t('Logs')}>
+    <TraceDrawerSection sectionKey="logs" title={t('Logs')}>
       <Stack maxHeight="30rem">
         <LogsInfiniteTable
           embedded

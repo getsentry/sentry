@@ -79,6 +79,7 @@ interface AttributesProps {
 export function AttributesSection(props: AttributesProps) {
   return (
     <TraceDrawerSection
+      sectionKey="span-attributes"
       title={
         <TraceDrawerComponents.SectionTitleWithQuestionTooltip
           title={t('Attributes')}

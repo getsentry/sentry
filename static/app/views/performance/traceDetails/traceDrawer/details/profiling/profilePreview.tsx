@@ -160,7 +160,8 @@ export function ProfilePreview({
         <Separator orientation="horizontal" margin="lg 0" />
         <TraceDrawerSection
           title={t('Profile')}
-          storageKey="no_instrumentation_profile"
+          sectionKey="no_instrumentation_profile"
+          persistCollapse
           actions={
             <LinkButton size="xs" onClick={handleGoToProfile} to={target}>
               {t('Open in Profiling')}

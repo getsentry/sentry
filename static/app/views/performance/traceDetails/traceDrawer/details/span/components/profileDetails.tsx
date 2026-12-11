@@ -27,7 +27,7 @@ export function ProfileDetails({
   }
 
   return (
-    <TraceDrawerSection title={t('Profile')}>
+    <TraceDrawerSection sectionKey="span_profile_details" title={t('Profile')}>
       <EmbededContentWrapper>
         <SpanProfileDetails metadata={metadata} span={span} />
       </EmbededContentWrapper>

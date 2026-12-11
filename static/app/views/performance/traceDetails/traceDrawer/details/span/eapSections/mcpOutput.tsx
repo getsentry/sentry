@@ -42,7 +42,7 @@ export function MCPOutputSection({
   }
 
   return (
-    <TraceDrawerSection title={t('Output')}>
+    <TraceDrawerSection sectionKey="mcp-output" title={t('Output')}>
       {toolOutput ? (
         <TraceDrawerComponents.MultilineJSON value={toolOutput} maxDefaultDepth={2} />
       ) : null}

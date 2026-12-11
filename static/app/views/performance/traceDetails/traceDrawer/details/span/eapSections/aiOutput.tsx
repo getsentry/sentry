@@ -73,6 +73,7 @@ export function AIOutputSection({
   return (
     <TraceDrawerSection
       key={node.id}
+      sectionKey="ai-output"
       title={t('Output')}
       initialCollapse={initialCollapse}
     >
