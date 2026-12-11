@@ -14,6 +14,7 @@ class UnsafeOperationException(Exception): ...
 
 class PGLock:
     sql: str
+    use_timeouts: bool
     def __init__(
         self,
         sql: str,
@@ -26,6 +27,7 @@ class PGLock:
     def format(self, *args: object, **kwargs: object) -> PGLock: ...
 
 class PGAccessExclusive(PGLock): ...
+class PGShareUpdateExclusive(PGLock): ...
 
 class DatabaseSchemaEditorMixin:
     def _create_index_name(
