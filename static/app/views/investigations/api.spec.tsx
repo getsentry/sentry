@@ -98,6 +98,40 @@ describe('useRenameInvestigationMutation', () => {
     });
   });
 
+  it('sends the cached detail’s version when it is newer than the one passed in', async () => {
+    const queryClient = makeTestQueryClient();
+    queryClient.setQueryData(
+      getInvestigationDetailQueryOptions('org-slug', 'investigation-1').queryKey,
+      {headers: {}, json: InvestigationDetailFixture({version: 6})}
+    );
+    const renameRequest = MockApiClient.addMockResponse({
+      url: detailUrl,
+      method: 'PUT',
+      body: InvestigationDetailFixture({title: 'Renamed', version: 7}),
+    });
+
+    const {result} = renderHookWithProviders(
+      () => useRenameInvestigationMutation('org-slug'),
+      {
+        organization,
+        additionalWrapper: ({children}) => (
+          <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+        ),
+      }
+    );
+    await act(() =>
+      result.current.mutateAsync({
+        investigation: {id: 'investigation-1', version: 4},
+        title: 'Renamed',
+      })
+    );
+
+    expect(renameRequest).toHaveBeenCalledWith(
+      detailUrl,
+      expect.objectContaining({data: {title: 'Renamed', notebookVersion: 6}})
+    );
+  });
+
   it('leaves the caches alone when the rename fails', async () => {
     const queryClient = makeTestQueryClient();
     const listOptions = investigationListQueryOptions({organizationSlug: 'org-slug'});

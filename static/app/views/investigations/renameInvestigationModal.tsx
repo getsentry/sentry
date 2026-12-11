@@ -84,7 +84,7 @@ function RenameInvestigationModal({
           toast.error(
             error instanceof RequestError && error.status === 409
               ? t(
-                  'This investigation changed since you opened it. Refresh and try again.'
+                  'Someone else changed this investigation while you were editing. Close this and try again.'
                 )
               : t('Unable to rename investigation.')
           );

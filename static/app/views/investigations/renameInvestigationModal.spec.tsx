@@ -202,7 +202,7 @@ describe('RenameInvestigationModal', () => {
 
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith(
-        'This investigation changed since you opened it. Refresh and try again.'
+        'Someone else changed this investigation while you were editing. Close this and try again.'
       )
     );
     expect(screen.getByRole('dialog')).toBeInTheDocument();
