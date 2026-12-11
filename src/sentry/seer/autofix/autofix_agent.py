@@ -375,7 +375,7 @@ def can_write_any_repo(group: Group, run_id: int) -> bool:
         if response.status >= 400:
             return True
         repos: list[SeerRepoAccess] = response.json().get("repos", [])
-        return not repos or any(repo["has_write_access"] for repo in repos)
+        return not repos or any(repo["has_write_access"] is not False for repo in repos)
     except Exception:
         logger.warning(
             "autofix.repo_access_check_failed",
