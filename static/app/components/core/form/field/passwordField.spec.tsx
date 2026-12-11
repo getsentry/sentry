@@ -111,10 +111,6 @@ describe('PasswordField strength', () => {
   it('grades the password as it is typed', async () => {
     render(<TestForm showStrength />);
 
-    expect(
-      await screen.findByRole('progressbar', {name: 'Password strength'})
-    ).toHaveAttribute('aria-valuetext', 'No password entered');
-
     await userEvent.type(
       screen.getByLabelText('Password'),
       'correct-horse-battery-staple'
@@ -124,6 +120,26 @@ describe('PasswordField strength', () => {
       expect(
         screen.getByRole('progressbar', {name: 'Password strength'})
       ).toHaveAttribute('aria-valuetext', 'Very Strong')
+    );
+  });
+
+  it('shows the meter only while the field has a value', async () => {
+    render(<TestForm showStrength />);
+
+    expect(
+      screen.queryByRole('progressbar', {name: 'Password strength'})
+    ).not.toBeInTheDocument();
+
+    await userEvent.type(screen.getByLabelText('Password'), 'a');
+    expect(
+      await screen.findByRole('progressbar', {name: 'Password strength'})
+    ).toBeInTheDocument();
+
+    await userEvent.clear(screen.getByLabelText('Password'));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('progressbar', {name: 'Password strength'})
+      ).not.toBeInTheDocument()
     );
   });
 });

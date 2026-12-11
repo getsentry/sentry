@@ -1,11 +1,14 @@
 import {Fragment, lazy, Suspense, useState} from 'react';
+import {useTheme} from '@emotion/react';
 import {IconHide} from '@sentry/icons/hide';
 import {IconShow} from '@sentry/icons/show';
 import {useDebouncedValue} from '@tanstack/react-pacer';
+import {AnimatePresence, motion} from 'motion/react';
 import type {DistributedOmit} from 'type-fest';
 
 import {Button} from '@sentry/scraps/button';
 import {InputField} from '@sentry/scraps/form/field/inputField';
+import {Flex} from '@sentry/scraps/layout';
 import {ProgressRing} from '@sentry/scraps/progressRing';
 import {useTranslation} from '@sentry/scraps/translation/useTranslation';
 
@@ -16,6 +19,8 @@ const PasswordStrengthRing = lazy(() =>
   import('./passwordStrength').then(module => ({default: module.PasswordStrengthRing}))
 );
 
+const MotionFlex = motion.create(Flex);
+
 type PasswordFieldProps = DistributedOmit<InputFieldProps, 'type' | 'trailingItems'> & {
   /**
    * Shows a button that reveals the password as plain text.
@@ -24,8 +29,8 @@ type PasswordFieldProps = DistributedOmit<InputFieldProps, 'type' | 'trailingIte
    */
   allowShowHide?: boolean;
   /**
-   * Shows a password strength meter in the field. Use it where people
-   * choose a new password, such as sign up and password reset.
+   * Shows a password strength meter in the field once something is typed. Use
+   * it where people choose a new password, such as sign up and password reset.
    */
   showStrength?: boolean;
 };
@@ -37,6 +42,7 @@ export function PasswordField({
 }: PasswordFieldProps) {
   const [isFieldVisible, setisFieldVisible] = useState(false);
   const {t} = useTranslation();
+  const theme = useTheme();
 
   return (
     <InputField
@@ -44,7 +50,19 @@ export function PasswordField({
       type={allowShowHide && isFieldVisible ? 'text' : 'password'}
       trailingItems={
         <Fragment>
-          {showStrength && <PasswordStrengthIndicator value={props.value} />}
+          <AnimatePresence initial={false}>
+            {showStrength && props.value !== '' && (
+              <MotionFlex
+                key="strength"
+                initial={{opacity: 0}}
+                animate={{opacity: 1}}
+                exit={{opacity: 0}}
+                transition={theme.motion.framer.smooth.fast}
+              >
+                <PasswordStrengthIndicator value={props.value} />
+              </MotionFlex>
+            )}
+          </AnimatePresence>
           {allowShowHide && (
             <Button
               size="xs"
