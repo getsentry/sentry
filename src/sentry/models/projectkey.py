@@ -3,14 +3,12 @@ from __future__ import annotations
 import enum
 import re
 import secrets
-from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any, ClassVar, cast
 from urllib.parse import urlparse
 
 import petname
 from django.conf import settings
 from django.db import ProgrammingError, models
-from django.db.models.signals import pre_delete
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
@@ -23,13 +21,13 @@ from sentry.backup.scopes import ImportScope, RelocationScope
 from sentry.db.models import (
     BoundedPositiveIntegerField,
     FlexibleForeignKey,
+    Model,
     cell_silo_model,
     sane_repr,
 )
 from sentry.db.models.fields.bounded import I64_MAX
 from sentry.db.models.fields.jsonfield import LegacyTextJSONField
-from sentry.hybridcloud.outbox.base import CellOutboxProducingManager, ReplicatedCellModel
-from sentry.hybridcloud.outbox.category import OutboxCategory
+from sentry.db.models.manager.base import BaseManager
 from sentry.silo.base import SiloMode
 from sentry.tasks.relay import schedule_invalidate_project_config
 
@@ -49,7 +47,7 @@ class ProjectKeyStatus:
     INACTIVE = 1
 
 
-class ProjectKeyManager(CellOutboxProducingManager["ProjectKey"]):
+class ProjectKeyManager(BaseManager["ProjectKey"]):
     def post_save(self, *, instance: ProjectKey, created: bool, **kwargs: object) -> None:
         schedule_invalidate_project_config(
             public_key=instance.public_key, trigger="projectkey.post_save"
@@ -85,10 +83,8 @@ class UseCase(enum.Enum):
 
 
 @cell_silo_model
-class ProjectKey(ReplicatedCellModel):
+class ProjectKey(Model):
     __relocation_scope__ = RelocationScope.Organization
-
-    category = OutboxCategory.PROJECT_KEY_UPDATE
 
     project = FlexibleForeignKey("sentry.Project", related_name="key_set")
     label = models.CharField(max_length=64, blank=True, null=True)
@@ -198,35 +194,7 @@ class ProjectKey(ReplicatedCellModel):
             return (self.rate_limit_count, self.rate_limit_window)
         return (0, 0)
 
-    def payload_for_update(self) -> dict[str, Any] | None:
-        return {"public_key": self.public_key}
-
-    @classmethod
-    def handle_async_deletion(
-        cls, identifier: int, shard_identifier: int, payload: Mapping[str, Any] | None
-    ) -> None:
-        from sentry.hybridcloud.services.replica import control_replica_service
-        from sentry.types.cell import get_local_cell
-
-        control_replica_service.delete_project_key_mapping(
-            project_key_id=identifier,
-            cell_name=get_local_cell().name,
-        )
-
-    def handle_async_replication(self, shard_identifier: int) -> None:
-        from sentry.hybridcloud.services.project_key_mapping import RpcProjectKeyMapping
-        from sentry.hybridcloud.services.replica import control_replica_service
-        from sentry.types.cell import get_local_cell
-
-        control_replica_service.upsert_project_key_mapping(
-            project_key=RpcProjectKeyMapping(
-                id=self.id,
-                public_key=self.public_key,
-                cell_name=get_local_cell().name,
-            ),
-        )
-
-    def save(self, *args: object, **kwargs: object) -> None:
+    def save(self, *args: Any, **kwargs: Any) -> None:
         if not self.public_key:
             self.public_key = ProjectKey.generate_api_key()
         if not self.secret_key:
@@ -401,11 +369,3 @@ class ProjectKey(ReplicatedCellModel):
 
         self.save(force_insert=True)
         return (self.pk, ImportKind.Inserted)
-
-
-# Also handle cascade deletes — Django's collector bypasses model delete().
-pre_delete.connect(
-    lambda instance, **k: instance.outbox_for_update().save(),
-    sender=ProjectKey,
-    weak=False,
-)
