@@ -30,9 +30,17 @@ describe('MonitorForm', () => {
   const team = TeamFixture({slug: 'test-team'});
   const {project} = initializeOrg({organization});
 
-  const createEndpoint = getApiUrl('/organizations/$organizationIdOrSlug/monitors/', {
-    path: {organizationIdOrSlug: organization.slug},
-  });
+  const monitor = MonitorFixture({project});
+  const monitorEndpoint = getApiUrl(
+    '/projects/$organizationIdOrSlug/$projectIdOrSlug/monitors/$monitorIdOrSlug/',
+    {
+      path: {
+        organizationIdOrSlug: organization.slug,
+        projectIdOrSlug: monitor.project.slug,
+        monitorIdOrSlug: monitor.slug,
+      },
+    }
+  );
 
   beforeEach(() => {
     OrganizationStore.onUpdate(organization, {replace: true});
@@ -50,37 +58,23 @@ describe('MonitorForm', () => {
 
   it('shows validation errors on required fields when saving', async () => {
     const submitMock = MockApiClient.addMockResponse({
-      url: createEndpoint,
-      method: 'POST',
+      url: monitorEndpoint,
+      method: 'PUT',
     });
 
-    render(
-      <MonitorForm
-        apiMethod="POST"
-        apiEndpoint={createEndpoint}
-        onSubmitSuccess={jest.fn()}
-      />,
-      {organization}
-    );
+    render(<MonitorForm monitor={monitor} onSubmitSuccess={jest.fn()} />, {organization});
 
+    await userEvent.clear(screen.getByRole('textbox', {name: 'Name'}));
     await userEvent.clear(screen.getByRole('textbox', {name: 'Crontab Schedule'}));
     await userEvent.click(screen.getByRole('button', {name: 'Save Changes'}));
 
     expect(await screen.findByText('Enter a name')).toBeInTheDocument();
-    expect(screen.getByText('Select a project')).toBeInTheDocument();
     expect(screen.getByText('Enter a crontab schedule.')).toBeInTheDocument();
     expect(submitMock).not.toHaveBeenCalled();
   });
 
   it('displays human readable schedule', async () => {
-    render(
-      <MonitorForm
-        apiMethod="POST"
-        apiEndpoint={createEndpoint}
-        onSubmitSuccess={jest.fn()}
-      />,
-      {organization}
-    );
+    render(<MonitorForm monitor={monitor} onSubmitSuccess={jest.fn()} />, {organization});
 
     const schedule = screen.getByRole('textbox', {name: 'Crontab Schedule'});
 
@@ -89,74 +83,62 @@ describe('MonitorForm', () => {
     expect(screen.getByText('"At 5 minutes past the hour"')).toBeInTheDocument();
   });
 
-  it('submits a new monitor', async () => {
+  it('submits edited fields', async () => {
     const mockHandleSubmitSuccess = jest.fn();
 
-    render(
-      <MonitorForm
-        apiMethod="POST"
-        apiEndpoint={createEndpoint}
-        onSubmitSuccess={mockHandleSubmitSuccess}
-      />,
-      {organization}
-    );
+    render(<MonitorForm monitor={monitor} onSubmitSuccess={mockHandleSubmitSuccess} />, {
+      organization,
+    });
 
-    await userEvent.type(screen.getByRole('textbox', {name: 'Name'}), 'My Monitor');
-
-    await selectEvent.select(
-      screen.getByRole('combobox', {name: 'Project'}),
-      project.slug
-    );
+    const name = screen.getByRole('textbox', {name: 'Name'});
+    await userEvent.clear(name);
+    await userEvent.type(name, 'My Monitor');
 
     const schedule = screen.getByRole('textbox', {name: 'Crontab Schedule'});
     await userEvent.clear(schedule);
     await userEvent.type(schedule, '5 * * * *');
 
-    await userEvent.type(
-      screen.getByRole('combobox', {name: 'Timezone'}),
-      'Los Angeles{Enter}'
-    );
+    await userEvent.type(screen.getByRole('combobox', {name: 'Timezone'}), 'UTC{Enter}');
 
-    await userEvent.type(screen.getByRole('spinbutton', {name: 'Grace Period'}), '5');
-    await userEvent.type(screen.getByRole('spinbutton', {name: 'Max Runtime'}), '20');
-
-    await userEvent.type(
-      screen.getByRole('spinbutton', {name: 'Failure Tolerance'}),
-      '4'
-    );
-    await userEvent.type(
-      screen.getByRole('spinbutton', {name: 'Recovery Tolerance'}),
-      '2'
-    );
-
-    await selectEvent.select(screen.getByRole('combobox', {name: 'Owner'}), 'John Smith');
+    const numberFields: Array<[string, string]> = [
+      ['Grace Period', '7'],
+      ['Max Runtime', '20'],
+      ['Failure Tolerance', '4'],
+      ['Recovery Tolerance', '3'],
+    ];
+    for (const [label, value] of numberFields) {
+      const input = screen.getByRole('spinbutton', {name: label});
+      await userEvent.clear(input);
+      await userEvent.type(input, value);
+    }
 
     const submitMock = MockApiClient.addMockResponse({
-      url: createEndpoint,
-      method: 'POST',
-      body: MonitorFixture({project}),
+      url: monitorEndpoint,
+      method: 'PUT',
+      body: monitor,
     });
 
     await userEvent.click(screen.getByRole('button', {name: 'Save Changes'}));
 
     await waitFor(() => {
-      expect(mockHandleSubmitSuccess).toHaveBeenCalled();
+      expect(mockHandleSubmitSuccess).toHaveBeenCalledWith(monitor);
     });
     expect(submitMock).toHaveBeenCalledWith(
-      createEndpoint,
+      monitorEndpoint,
       expect.objectContaining({
         data: {
           name: 'My Monitor',
-          project: 'project-slug',
+          slug: monitor.slug,
+          project: project.slug,
           owner: `user:${member.user?.id}`,
           config: {
-            checkinMargin: 5,
+            checkinMargin: 7,
             maxRuntime: 20,
             failureIssueThreshold: 4,
-            recoveryThreshold: 2,
+            recoveryThreshold: 3,
             schedule: '5 * * * *',
             scheduleType: 'crontab',
-            timezone: 'America/Los_Angeles',
+            timezone: 'UTC',
           },
         },
       })
@@ -164,20 +146,8 @@ describe('MonitorForm', () => {
   });
 
   it('submits an interval schedule without a timezone', async () => {
-    render(
-      <MonitorForm
-        apiMethod="POST"
-        apiEndpoint={createEndpoint}
-        onSubmitSuccess={jest.fn()}
-      />,
-      {organization}
-    );
+    render(<MonitorForm monitor={monitor} onSubmitSuccess={jest.fn()} />, {organization});
 
-    await userEvent.type(screen.getByRole('textbox', {name: 'Name'}), 'My Monitor');
-    await selectEvent.select(
-      screen.getByRole('combobox', {name: 'Project'}),
-      project.slug
-    );
     await selectEvent.select(
       screen.getByRole('combobox', {name: 'Schedule Type'}),
       'Interval'
@@ -192,23 +162,23 @@ describe('MonitorForm', () => {
     );
 
     const submitMock = MockApiClient.addMockResponse({
-      url: createEndpoint,
-      method: 'POST',
-      body: MonitorFixture({project}),
+      url: monitorEndpoint,
+      method: 'PUT',
+      body: monitor,
     });
 
     await userEvent.click(screen.getByRole('button', {name: 'Save Changes'}));
 
     await waitFor(() => {
       expect(submitMock).toHaveBeenCalledWith(
-        createEndpoint,
+        monitorEndpoint,
         expect.objectContaining({
           data: expect.objectContaining({
             config: {
-              checkinMargin: null,
-              maxRuntime: null,
-              failureIssueThreshold: null,
-              recoveryThreshold: null,
+              checkinMargin: monitor.config.checkin_margin,
+              maxRuntime: monitor.config.max_runtime,
+              failureIssueThreshold: monitor.config.failure_issue_threshold,
+              recoveryThreshold: monitor.config.recovery_threshold,
               schedule: [2, 'hour'],
               scheduleType: 'interval',
             },
@@ -219,33 +189,15 @@ describe('MonitorForm', () => {
   });
 
   it('prefills with an existing monitor', async () => {
-    const monitor = MonitorFixture({project});
     const mockHandleSubmitSuccess = jest.fn();
-
-    const apiEndpoint = getApiUrl(
-      '/projects/$organizationIdOrSlug/$projectIdOrSlug/monitors/$monitorIdOrSlug/',
-      {
-        path: {
-          organizationIdOrSlug: organization.slug,
-          projectIdOrSlug: monitor.project.slug,
-          monitorIdOrSlug: monitor.slug,
-        },
-      }
-    );
 
     if (monitor.config.schedule_type !== ScheduleType.CRONTAB) {
       throw new Error('Fixture is not crontab');
     }
 
-    render(
-      <MonitorForm
-        monitor={monitor}
-        apiMethod="PUT"
-        apiEndpoint={apiEndpoint}
-        onSubmitSuccess={mockHandleSubmitSuccess}
-      />,
-      {organization}
-    );
+    render(<MonitorForm monitor={monitor} onSubmitSuccess={mockHandleSubmitSuccess} />, {
+      organization,
+    });
 
     // Name and slug
     expect(screen.getByRole('textbox', {name: 'Name'})).toHaveValue(monitor.name);
@@ -293,7 +245,7 @@ describe('MonitorForm', () => {
     );
 
     const submitMock = MockApiClient.addMockResponse({
-      url: apiEndpoint,
+      url: monitorEndpoint,
       method: 'PUT',
       body: monitor,
     });
@@ -311,7 +263,7 @@ describe('MonitorForm', () => {
       expect(mockHandleSubmitSuccess).toHaveBeenCalledWith(monitor);
     });
     expect(submitMock).toHaveBeenCalledWith(
-      apiEndpoint,
+      monitorEndpoint,
       expect.objectContaining({
         data: {
           name: monitor.name,
@@ -333,20 +285,9 @@ describe('MonitorForm', () => {
   });
 
   it('shows nested config errors from the server on their fields', async () => {
-    const monitor = MonitorFixture({project});
     const errorToast = jest.spyOn(toast, 'error');
-    const apiEndpoint = getApiUrl(
-      '/projects/$organizationIdOrSlug/$projectIdOrSlug/monitors/$monitorIdOrSlug/',
-      {
-        path: {
-          organizationIdOrSlug: organization.slug,
-          projectIdOrSlug: monitor.project.slug,
-          monitorIdOrSlug: monitor.slug,
-        },
-      }
-    );
     MockApiClient.addMockResponse({
-      url: apiEndpoint,
+      url: monitorEndpoint,
       method: 'PUT',
       statusCode: 400,
       body: {
@@ -355,15 +296,7 @@ describe('MonitorForm', () => {
       },
     });
 
-    render(
-      <MonitorForm
-        monitor={monitor}
-        apiMethod="PUT"
-        apiEndpoint={apiEndpoint}
-        onSubmitSuccess={jest.fn()}
-      />,
-      {organization}
-    );
+    render(<MonitorForm monitor={monitor} onSubmitSuccess={jest.fn()} />, {organization});
 
     await userEvent.click(screen.getByRole('button', {name: 'Save Changes'}));
 
@@ -374,65 +307,16 @@ describe('MonitorForm', () => {
     expect(errorToast).not.toHaveBeenCalled();
   });
 
-  it('shows slug errors on the name when creating a monitor', async () => {
-    MockApiClient.addMockResponse({
-      url: createEndpoint,
-      method: 'POST',
-      statusCode: 400,
-      body: {slug: ['The slug "my-monitor" is already in use.']},
-    });
-
-    render(
-      <MonitorForm
-        apiMethod="POST"
-        apiEndpoint={createEndpoint}
-        onSubmitSuccess={jest.fn()}
-      />,
-      {organization}
-    );
-
-    await userEvent.type(screen.getByRole('textbox', {name: 'Name'}), 'My Monitor');
-    await selectEvent.select(
-      screen.getByRole('combobox', {name: 'Project'}),
-      project.slug
-    );
-    await userEvent.click(screen.getByRole('button', {name: 'Save Changes'}));
-
-    expect(
-      await screen.findByText('The slug "my-monitor" is already in use.')
-    ).toBeInTheDocument();
-    expect(screen.queryByRole('textbox', {name: 'Slug'})).not.toBeInTheDocument();
-  });
-
   it('shows request errors without a field in a toast', async () => {
-    const monitor = MonitorFixture({project});
     const errorToast = jest.spyOn(toast, 'error');
-    const apiEndpoint = getApiUrl(
-      '/projects/$organizationIdOrSlug/$projectIdOrSlug/monitors/$monitorIdOrSlug/',
-      {
-        path: {
-          organizationIdOrSlug: organization.slug,
-          projectIdOrSlug: monitor.project.slug,
-          monitorIdOrSlug: monitor.slug,
-        },
-      }
-    );
     MockApiClient.addMockResponse({
-      url: apiEndpoint,
+      url: monitorEndpoint,
       method: 'PUT',
       statusCode: 400,
       body: {detail: 'Monitor limit reached'},
     });
 
-    render(
-      <MonitorForm
-        monitor={monitor}
-        apiMethod="PUT"
-        apiEndpoint={apiEndpoint}
-        onSubmitSuccess={jest.fn()}
-      />,
-      {organization}
-    );
+    render(<MonitorForm monitor={monitor} onSubmitSuccess={jest.fn()} />, {organization});
 
     await userEvent.click(screen.getByRole('button', {name: 'Save Changes'}));
 
@@ -442,14 +326,7 @@ describe('MonitorForm', () => {
   });
 
   it('filters non-ASCII characters from crontab schedule', async () => {
-    render(
-      <MonitorForm
-        apiMethod="POST"
-        apiEndpoint={createEndpoint}
-        onSubmitSuccess={jest.fn()}
-      />,
-      {organization}
-    );
+    render(<MonitorForm monitor={monitor} onSubmitSuccess={jest.fn()} />, {organization});
 
     const schedule = screen.getByRole('textbox', {name: 'Crontab Schedule'});
 

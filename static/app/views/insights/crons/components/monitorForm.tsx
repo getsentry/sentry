@@ -19,14 +19,11 @@ import {toast} from '@sentry/scraps/toast';
 
 import {List} from 'sentry/components/list';
 import {ListItem} from 'sentry/components/list/listItem';
-import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {Panel} from 'sentry/components/panels/panel';
 import {PanelBody} from 'sentry/components/panels/panelBody';
 import {timezoneOptions} from 'sentry/data/timezones';
 import {t, tct, tn} from 'sentry/locale';
-import type {Project} from 'sentry/types/project';
-import type {getApiUrl} from 'sentry/utils/api/getApiUrl';
-import {isActiveSuperuser} from 'sentry/utils/isActiveSuperuser';
+import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {
   DEFAULT_CHECKIN_MARGIN,
   DEFAULT_MAX_RUNTIME,
@@ -41,14 +38,11 @@ import {slugify} from 'sentry/utils/slugify';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useOwnerOptions} from 'sentry/utils/useOwnerOptions';
 import {useOwners} from 'sentry/utils/useOwners';
-import {useProjects} from 'sentry/utils/useProjects';
 import {makeAlertsPathname} from 'sentry/views/alerts/pathnames';
 import type {Monitor} from 'sentry/views/insights/crons/types';
 import {ScheduleType} from 'sentry/views/insights/crons/types';
 import {getScheduleIntervals} from 'sentry/views/insights/crons/utils';
 import {crontabAsText} from 'sentry/views/insights/crons/utils/crontabAsText';
-
-import {platformsWithGuides} from './monitorQuickStartGuide';
 
 const SCHEDULE_OPTIONS = [
   {value: ScheduleType.CRONTAB, label: t('Crontab')},
@@ -66,7 +60,7 @@ const positiveIntegerSchema = z.int(positiveIntegerError).min(1, positiveInteger
 const schema = z.object({
   name: z.string().trim().min(1, t('Enter a name')),
   slug: z.string(),
-  project: z.string().min(1, t('Select a project')),
+  project: z.string(),
   owner: z.string().nullable(),
   config: z.object({
     scheduleType: z.enum(ScheduleType),
@@ -101,7 +95,7 @@ type MonitorPayload = {
   name: string;
   owner: string | null;
   project: string;
-  slug?: string;
+  slug: string;
 };
 
 const CONFIG_ERROR_KEYS = [
@@ -146,10 +140,7 @@ function getConfigFieldErrors(error: RequestError, values: MonitorFormValues) {
   return fieldErrors;
 }
 
-function formValuesToPayload(
-  values: MonitorFormValues,
-  includeSlug: boolean
-): MonitorPayload {
+function formValuesToPayload(values: MonitorFormValues): MonitorPayload {
   const {config} = values;
   const commonConfig = {
     scheduleType: config.scheduleType,
@@ -161,7 +152,7 @@ function formValuesToPayload(
 
   return {
     name: values.name,
-    ...(includeSlug ? {slug: values.slug} : {}),
+    slug: values.slug,
     project: values.project,
     owner: values.owner,
     config:
@@ -177,34 +168,11 @@ function formValuesToPayload(
   };
 }
 
-function getMonitorOwner(monitor: Monitor | undefined) {
-  return monitor?.owner ? `${monitor.owner.type}:${monitor.owner.id}` : null;
+function getMonitorOwner(monitor: Monitor) {
+  return monitor.owner ? `${monitor.owner.type}:${monitor.owner.id}` : null;
 }
 
-function getDefaultValues(
-  monitor: Monitor | undefined,
-  selectedProject: Project | null | undefined
-): MonitorFormValues {
-  if (!monitor) {
-    return {
-      name: '',
-      slug: '',
-      project: selectedProject?.slug ?? '',
-      owner: null,
-      config: {
-        scheduleType: ScheduleType.CRONTAB,
-        schedule: DEFAULT_CRONTAB,
-        timezone: DEFAULT_TIMEZONE,
-        scheduleFrequency: DEFAULT_INTERVAL_FREQUENCY,
-        scheduleInterval: DEFAULT_INTERVAL_UNIT,
-        checkinMargin: null,
-        maxRuntime: null,
-        failureIssueThreshold: null,
-        recoveryThreshold: null,
-      },
-    };
-  }
-
+function getDefaultValues(monitor: Monitor): MonitorFormValues {
   const {config} = monitor;
   const isInterval = config.schedule_type === ScheduleType.INTERVAL;
 
@@ -227,41 +195,19 @@ function getDefaultValues(
   };
 }
 
-type Props = {
-  apiEndpoint: ReturnType<typeof getApiUrl>;
-  apiMethod: 'POST' | 'PUT';
-  onSubmitSuccess: (monitor: Monitor) => void;
-  monitor?: Monitor;
-};
+type Props = {monitor: Monitor; onSubmitSuccess: (monitor: Monitor) => void};
 
-export function MonitorForm({monitor, apiEndpoint, apiMethod, onSubmitSuccess}: Props) {
+export function MonitorForm({monitor, onSubmitSuccess}: Props) {
   const organization = useOrganization();
-  const {projects} = useProjects();
-  const {selection} = usePageFilters();
-
-  const selectedProjectId = monitor?.project.id ?? selection.projects[0];
-  const selectedProject = selectedProjectId
-    ? projects.find(p => p.id === selectedProjectId.toString())
-    : null;
-
-  const isSuperuser = isActiveSuperuser();
-  const filteredProjects = projects.filter(project => isSuperuser || project.isMember);
+  // Monitors can't move between projects, so the disabled picker only needs
+  // the monitor's own project.
   const projectOptions = [
-    {key: 'suggested', label: t('Suggested Projects')},
-    {key: 'other', label: t('Other Projects')},
-  ].map(({key, label}) => ({
-    label,
-    options: filteredProjects
-      .filter(
-        project =>
-          (platformsWithGuides.includes(project.platform) ? 'suggested' : 'other') === key
-      )
-      .map(project => ({
-        value: project.slug,
-        label: project.slug,
-        leadingItems: <ProjectAvatar project={project} size={20} />,
-      })),
-  }));
+    {
+      value: monitor.project.slug,
+      label: monitor.project.slug,
+      leadingItems: <ProjectAvatar project={monitor.project} size={20} />,
+    },
+  ];
 
   // Make sure the saved owner is loaded so the select can show it
   const savedOwner = getMonitorOwner(monitor);
@@ -276,20 +222,26 @@ export function MonitorForm({monitor, apiEndpoint, apiMethod, onSubmitSuccess}: 
 
   const mutation = useMutation({
     mutationFn: (data: MonitorPayload) =>
-      fetchMutation<Monitor>({url: apiEndpoint, method: apiMethod, data}),
+      fetchMutation<Monitor>({
+        url: getApiUrl(
+          '/projects/$organizationIdOrSlug/$projectIdOrSlug/monitors/$monitorIdOrSlug/',
+          {
+            path: {
+              organizationIdOrSlug: organization.slug,
+              projectIdOrSlug: monitor.project.slug,
+              monitorIdOrSlug: monitor.slug,
+            },
+          }
+        ),
+        method: 'PUT',
+        data,
+      }),
     onSuccess: data => onSubmitSuccess(data),
     onError: error => {
       if (error instanceof RequestError) {
         const values = form.state.values;
-        const {slug: slugError, ...fieldErrors} = requestErrorToFieldErrors(
-          error,
-          values
-        );
         const handled = setFieldErrors(form, {
-          ...fieldErrors,
-          // The slug field only shows when editing. A new monitor's slug comes
-          // from its name, so show slug errors on the name.
-          ...(slugError ? {[monitor ? 'slug' : 'name']: slugError} : {}),
+          ...requestErrorToFieldErrors(error, values),
           ...getConfigFieldErrors(error, values),
         });
         if (handled) {
@@ -302,16 +254,16 @@ export function MonitorForm({monitor, apiEndpoint, apiMethod, onSubmitSuccess}: 
 
   const form = useScrapsForm({
     ...defaultFormOptions,
-    defaultValues: getDefaultValues(monitor, selectedProject),
+    defaultValues: getDefaultValues(monitor),
     validators: {onDynamic: schema},
     onSubmit: ({value}) =>
-      mutation.mutateAsync(formValuesToPayload(value, !!monitor)).catch(() => {}),
+      mutation.mutateAsync(formValuesToPayload(value)).catch(() => {}),
   });
 
   return (
     <form.AppForm form={form}>
       <StyledList symbol="colored-numeric">
-        {monitor?.isUpserting && (
+        {monitor.isUpserting && (
           <Alert.Container>
             <Alert variant="warning">
               {t(
@@ -337,38 +289,32 @@ export function MonitorForm({monitor, apiEndpoint, apiMethod, onSubmitSuccess}: 
               </field.Layout.Stack>
             )}
           </form.AppField>
-          {monitor && (
-            <form.AppField
-              name="slug"
-              validators={{onDynamic: z.string().trim().min(1, t('Enter a slug'))}}
-            >
-              {field => (
-                <field.Layout.Stack
-                  label={t('Slug')}
-                  hintText={tct(
-                    'The [strong:monitor-slug] is used to uniquely identify your monitor within your organization. Changing this slug will require updates to any instrumented check-in calls.',
-                    {strong: <strong />}
-                  )}
-                  required
-                >
-                  <field.Input
-                    placeholder={t('monitor-slug')}
-                    value={field.state.value}
-                    onChange={value => field.handleChange(slugify(value))}
-                  />
-                </field.Layout.Stack>
-              )}
-            </form.AppField>
-          )}
+          <form.AppField
+            name="slug"
+            validators={{onDynamic: z.string().trim().min(1, t('Enter a slug'))}}
+          >
+            {field => (
+              <field.Layout.Stack
+                label={t('Slug')}
+                hintText={tct(
+                  'The [strong:monitor-slug] is used to uniquely identify your monitor within your organization. Changing this slug will require updates to any instrumented check-in calls.',
+                  {strong: <strong />}
+                )}
+                required
+              >
+                <field.Input
+                  placeholder={t('monitor-slug')}
+                  value={field.state.value}
+                  onChange={value => field.handleChange(slugify(value))}
+                />
+              </field.Layout.Stack>
+            )}
+          </form.AppField>
           <form.AppField name="project">
             {field => (
               <field.Layout.Stack label={t('Project')} required>
                 <field.Base<HTMLInputElement>
-                  disabled={
-                    monitor
-                      ? t('Existing monitors cannot be moved between projects')
-                      : undefined
-                  }
+                  disabled={t('Existing monitors cannot be moved between projects')}
                 >
                   {props => (
                     <Container flex={1} minWidth={0}>
@@ -649,7 +595,7 @@ export function MonitorForm({monitor, apiEndpoint, apiMethod, onSubmitSuccess}: 
           </Panel>
         </Stack>
 
-        {!!monitor?.config.alert_rule_id && (
+        {!!monitor.config.alert_rule_id && (
           <Fragment>
             <StyledListItem>{t('Notifications')}</StyledListItem>
             <Container paddingLeft="3xl">
