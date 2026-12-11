@@ -1,4 +1,4 @@
-import {Fragment, useEffect, useRef, useState} from 'react';
+import {Activity, Fragment, useEffect, useRef, useState} from 'react';
 import {useTheme} from '@emotion/react';
 import {IconArrow} from '@sentry/icons/arrow';
 import {
@@ -98,58 +98,59 @@ export default function AuthRegister() {
         maxWidth={hasSignupForm ? '400px' : '360px'}
         gap="2xl"
       >
-        {/* The signup form stays mounted while hidden, so its values return with it. */}
-        <MotionContainer
-          ref={signupPanel}
-          hidden={isSignupHidden}
-          inert={isPendingVerification}
-          initial={false}
-          animate={isPendingVerification || isSignupHidden ? 'hidden' : 'visible'}
-          variants={signupPanelVariants}
-          transition={theme.motion.framer.smooth.moderate}
-          onAnimationStart={selectEmail}
-          onAnimationComplete={definition => {
-            if (definition === 'hidden') {
-              setSignupHidden(true);
-            }
-          }}
-        >
-          <Stack gap="2xl">
-            <Heading as="h1" size="3xl" align="center">
-              {t('Create your Account')}
-            </Heading>
+        {/* Activity keeps the signup form's state while it is hidden. */}
+        <Activity mode={isSignupHidden ? 'hidden' : 'visible'}>
+          <MotionContainer
+            ref={signupPanel}
+            inert={isPendingVerification}
+            initial={false}
+            animate={isPendingVerification || isSignupHidden ? 'hidden' : 'visible'}
+            variants={signupPanelVariants}
+            transition={theme.motion.framer.smooth.moderate}
+            onAnimationStart={selectEmail}
+            onAnimationComplete={definition => {
+              if (definition === 'hidden') {
+                setSignupHidden(true);
+              }
+            }}
+          >
+            <Stack gap="2xl">
+              <Heading as="h1" size="3xl" align="center">
+                {t('Create your Account')}
+              </Heading>
 
-            {authConfigError ? (
-              <Alert variant="danger">
-                {t('Unable to load registration. Try again.')}
-              </Alert>
-            ) : hasSignupForm && loginConfig ? (
-              <SignupForm
-                authConfig={loginConfig}
-                onComplete={completeSignup}
-                secondaryAction={secondaryAction}
-              />
-            ) : loginConfig?.canRegister ? (
-              <RegistrationForm
-                hasNewsletter={loginConfig.hasNewsletter}
-                secondaryAction={secondaryAction}
-              />
-            ) : (
-              <Alert variant="warning">{t('Registration is unavailable.')}</Alert>
-            )}
+              {authConfigError ? (
+                <Alert variant="danger">
+                  {t('Unable to load registration. Try again.')}
+                </Alert>
+              ) : hasSignupForm && loginConfig ? (
+                <SignupForm
+                  authConfig={loginConfig}
+                  onComplete={completeSignup}
+                  secondaryAction={secondaryAction}
+                />
+              ) : loginConfig?.canRegister ? (
+                <RegistrationForm
+                  hasNewsletter={loginConfig.hasNewsletter}
+                  secondaryAction={secondaryAction}
+                />
+              ) : (
+                <Alert variant="warning">{t('Registration is unavailable.')}</Alert>
+              )}
 
-            {(termsUrl || privacyUrl) && (
-              <Flex justify="center" gap="md" wrap="wrap">
-                {termsUrl && (
-                  <ExternalLink href={termsUrl}>{t('Terms of Service')}</ExternalLink>
-                )}
-                {privacyUrl && (
-                  <ExternalLink href={privacyUrl}>{t('Privacy Policy')}</ExternalLink>
-                )}
-              </Flex>
-            )}
-          </Stack>
-        </MotionContainer>
+              {(termsUrl || privacyUrl) && (
+                <Flex justify="center" gap="md" wrap="wrap">
+                  {termsUrl && (
+                    <ExternalLink href={termsUrl}>{t('Terms of Service')}</ExternalLink>
+                  )}
+                  {privacyUrl && (
+                    <ExternalLink href={privacyUrl}>{t('Privacy Policy')}</ExternalLink>
+                  )}
+                </Flex>
+              )}
+            </Stack>
+          </MotionContainer>
+        </Activity>
 
         <AnimatePresence initial={false} onExitComplete={() => setSignupHidden(false)}>
           {isPendingVerification && isSignupHidden && (
