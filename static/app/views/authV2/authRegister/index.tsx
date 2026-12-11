@@ -1,8 +1,12 @@
-import {Fragment, useEffect} from 'react';
+import {Fragment, useEffect, useState} from 'react';
+import {useTheme} from '@emotion/react';
+import {IconArrow} from '@sentry/icons/arrow';
+import {AnimatePresence, motion} from 'framer-motion';
 import {useStore} from 'zustand';
 import {useShallow} from 'zustand/react/shallow';
 
 import {Alert} from '@sentry/scraps/alert';
+import {Button} from '@sentry/scraps/button';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {ExternalLink, Link} from '@sentry/scraps/link';
 import {Heading, Text} from '@sentry/scraps/text';
@@ -21,13 +25,9 @@ import {RegistrationForm} from './registrationForm';
 
 const SignupForm = OverrideOrDefault({overrideName: 'component:signup-form'});
 
-function completeSignup(result: SignupResult) {
-  testableWindowLocation.assign(
-    'pendingVerification' in result ? result.verifyUrl : result.nextUrl
-  );
-}
-
 export default function AuthRegister() {
+  const theme = useTheme();
+  const [isPendingVerification, setPendingVerification] = useState(false);
   const {termsUrl, privacyUrl} = useStore(
     ConfigStore,
     useShallow(state => ({termsUrl: state.termsUrl, privacyUrl: state.privacyUrl}))
@@ -55,6 +55,15 @@ export default function AuthRegister() {
     return null;
   }
 
+  function completeSignup(result: SignupResult) {
+    if ('pendingVerification' in result) {
+      setPendingVerification(true);
+      return;
+    }
+
+    testableWindowLocation.assign(result.nextUrl);
+  }
+
   const secondaryAction = (
     <Text as="div" size="sm">
       {tct('Already have an account? [login:Sign in]', {
@@ -71,39 +80,73 @@ export default function AuthRegister() {
         maxWidth={hasSignupForm ? '400px' : '360px'}
         gap="2xl"
       >
-        <Heading as="h1" size="3xl" align="center">
-          {t('Create your Account')}
-        </Heading>
+        <AnimatePresence initial={false} mode="wait">
+          <MotionStack
+            key={isPendingVerification ? 'pending-verification' : 'signup'}
+            gap="2xl"
+            initial={{opacity: 0, y: 12}}
+            animate={{opacity: 1, y: 0}}
+            exit={{opacity: 0, y: -12}}
+            transition={theme.motion.framer.smooth.moderate}
+          >
+            <Heading as="h1" size="3xl" align="center">
+              {isPendingVerification ? t('Check Your Email') : t('Create your Account')}
+            </Heading>
 
-        {authConfigError ? (
-          <Alert variant="danger">{t('Unable to load registration. Try again.')}</Alert>
-        ) : hasSignupForm && loginConfig ? (
-          <SignupForm
-            authConfig={loginConfig}
-            onComplete={completeSignup}
-            secondaryAction={secondaryAction}
-          />
-        ) : loginConfig?.canRegister ? (
-          <RegistrationForm
-            hasNewsletter={loginConfig.hasNewsletter}
-            secondaryAction={secondaryAction}
-          />
-        ) : (
-          <Alert variant="warning">{t('Registration is unavailable.')}</Alert>
-        )}
+            {isPendingVerification ? (
+              <Stack gap="lg" align="center">
+                <Text as="p" align="center" textWrap="balance" role="status">
+                  {t(
+                    'Verify your email to complete your Sentry account and organization creation.'
+                  )}
+                </Text>
+                <Button
+                  variant="transparent"
+                  icon={<IconArrow direction="left" />}
+                  onClick={() => setPendingVerification(false)}
+                >
+                  {t('Use a different email')}
+                </Button>
+                <Text as="p" size="sm" variant="muted" align="center" textWrap="balance">
+                  {t('You can close this page now.')}
+                </Text>
+              </Stack>
+            ) : authConfigError ? (
+              <Alert variant="danger">
+                {t('Unable to load registration. Try again.')}
+              </Alert>
+            ) : hasSignupForm && loginConfig ? (
+              <SignupForm
+                authConfig={loginConfig}
+                onComplete={completeSignup}
+                secondaryAction={secondaryAction}
+              />
+            ) : loginConfig?.canRegister ? (
+              <RegistrationForm
+                hasNewsletter={loginConfig.hasNewsletter}
+                secondaryAction={secondaryAction}
+              />
+            ) : (
+              <Alert variant="warning">{t('Registration is unavailable.')}</Alert>
+            )}
 
-        {(termsUrl || privacyUrl) && (
-          <Flex justify="center" gap="md" wrap="wrap">
-            {termsUrl && (
-              <ExternalLink href={termsUrl}>{t('Terms of Service')}</ExternalLink>
+            {!isPendingVerification && (termsUrl || privacyUrl) && (
+              <Flex justify="center" gap="md" wrap="wrap">
+                {termsUrl && (
+                  <ExternalLink href={termsUrl}>{t('Terms of Service')}</ExternalLink>
+                )}
+                {privacyUrl && (
+                  <ExternalLink href={privacyUrl}>{t('Privacy Policy')}</ExternalLink>
+                )}
+              </Flex>
             )}
-            {privacyUrl && (
-              <ExternalLink href={privacyUrl}>{t('Privacy Policy')}</ExternalLink>
-            )}
-          </Flex>
-        )}
+          </MotionStack>
+        </AnimatePresence>
+
         {!hasSignupForm && <AuthCritter />}
       </Stack>
     </Fragment>
   );
 }
+
+const MotionStack = motion.create(Stack);

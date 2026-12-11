@@ -39,9 +39,10 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-it('submits the signup options from the login page and opens email verification', async () => {
+it('submits signup from the login page and lets users restart with another email', async () => {
   registerOverride('component:signup-form', () => AuthSignupForm);
   registerOverride('auth:has-signup-form', hasSignupForm);
+  ConfigStore.set('termsUrl', 'https://example.com/terms');
   ConfigStore.set('signupLocalities', ['de']);
   ConfigStore.set('localities', [
     {name: 'us', url: 'https://us.example.com'},
@@ -100,9 +101,14 @@ it('submits the signup options from the login page and opens email verification'
   await userEvent.type(screen.getByRole('textbox', {name: 'Promo code'}), '  LAUNCH  ');
   await userEvent.click(screen.getByRole('button', {name: 'Create account'}));
 
-  await waitFor(() =>
-    expect(testableWindowLocation.assign).toHaveBeenCalledWith(verifyUrl)
+  const heading = await screen.findByRole('heading', {name: 'Check Your Email'});
+  await waitFor(() => expect(heading).toBeVisible());
+  expect(screen.getByRole('status')).toHaveTextContent(
+    'Verify your email to complete your Sentry account and organization creation.'
   );
+  expect(screen.getByText('You can close this page now.')).toBeInTheDocument();
+  expect(screen.queryByRole('link', {name: 'Terms of Service'})).not.toBeInTheDocument();
+  expect(testableWindowLocation.assign).not.toHaveBeenCalled();
   expect(signup).toHaveBeenCalledWith(
     '/signup/',
     expect.objectContaining({
@@ -122,6 +128,11 @@ it('submits the signup options from the login page and opens email verification'
       },
     })
   );
+
+  await userEvent.click(screen.getByRole('button', {name: 'Use a different email'}));
+  const signupHeading = await screen.findByRole('heading', {name: 'Create your Account'});
+  await waitFor(() => expect(signupHeading).toBeVisible());
+  expect(screen.getByRole('textbox', {name: 'Email'})).toHaveValue('');
 });
 
 it('shows the startup v2 challenge in the active theme and resets it on a theme change', async () => {
