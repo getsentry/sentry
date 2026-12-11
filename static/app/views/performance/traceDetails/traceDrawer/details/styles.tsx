@@ -404,7 +404,7 @@ function HighlightEAPUnaccountedTime({
               style: 'short',
             }),
             percentage: formatPercentage(unaccountedDuration / node.space[1], 0),
-            link: <ExternalLink href={getCustomInstrumentationLink(project)} />,
+            link: <ExternalLink href={getCustomInstrumentationLink(project)} underline />,
           }
         )}
       </Text>
