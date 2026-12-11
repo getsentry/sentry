@@ -109,6 +109,7 @@ class ServiceAccount(ReplicatedControlModel):
 
     __relocation_scope__ = RelocationScope.Organization
     category = OutboxCategory.SERVICE_ACCOUNT_UPDATE
+    default_flush = True
 
     organization_id = HybridCloudForeignKey("sentry.Organization", null=False, on_delete="CASCADE")
     name = models.CharField(max_length=MAX_NAME_LENGTH)
@@ -269,6 +270,7 @@ class ServiceAccountProject(DefaultFieldsModel, ControlOutboxProducingModel):
     """
 
     __relocation_scope__ = RelocationScope.Organization
+    default_flush = True
 
     objects: ClassVar[ControlOutboxProducingManager[Self]] = ControlOutboxProducingManager()
 
@@ -365,6 +367,7 @@ class ServiceAccountToken(ReplicatedControlModel):
     # A relocated token would need a new secret, so admins create new tokens instead.
     __relocation_scope__ = RelocationScope.Excluded
     category = OutboxCategory.SERVICE_ACCOUNT_TOKEN_UPDATE
+    default_flush = True
 
     service_account = FlexibleForeignKey(
         "service_accounts.ServiceAccount", on_delete=models.CASCADE

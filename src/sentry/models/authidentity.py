@@ -25,6 +25,7 @@ _MEANINGFUL_UPDATE_FIELDS = frozenset({"user", "user_id", "ident", "data"})
 class AuthIdentity(ReplicatedControlModel):
     __relocation_scope__ = RelocationScope.Global
     category = OutboxCategory.AUTH_IDENTITY_UPDATE
+    default_flush = True
     replication_version = 2
 
     # NOTE: not a fk to sentry user
