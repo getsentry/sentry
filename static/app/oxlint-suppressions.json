@@ -2156,11 +2156,6 @@
   "views/insights/crons/components/detailsTimelineLegend.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
-  "views/insights/crons/components/monitorForm.tsx": {
-    "@sentry/scraps/no-dom-coupling": {"count": 2},
-    "@sentry/scraps/no-raw-values": {"count": 1},
-    "@sentry/scraps/prefer-primitives": {"count": 1}
-  },
   "views/insights/crons/components/onboarding.tsx": {
     "@sentry/scraps/no-legacy-colors": {"count": 1},
     "@sentry/scraps/prefer-primitives": {"count": 1}

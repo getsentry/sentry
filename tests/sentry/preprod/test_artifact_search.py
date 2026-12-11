@@ -695,3 +695,31 @@ class ArtifactSearchKeyValidationTest(TestCase):
                 apply_filters(
                     PreprodArtifact.objects.get_queryset(), [search_filter], self.organization
                 )
+
+
+class ArtifactMatchesQueryWildcardInFilterTest(TestCase):
+    def test_contains_in_filter(self) -> None:
+        first = self.create_preprod_artifact(project=self.project, build_version="7.5.0")
+        second = self.create_preprod_artifact(project=self.project, build_version="7.6.0")
+        other = self.create_preprod_artifact(project=self.project, build_version="7.7.0")
+        query = "build_version:[*7.5.0*, *7.6.0*]"
+
+        assert artifact_matches_query(first, query, self.organization)
+        assert artifact_matches_query(second, query, self.organization)
+        assert not artifact_matches_query(other, query, self.organization)
+
+    def test_negated_contains_in_filter(self) -> None:
+        first = self.create_preprod_artifact(project=self.project, build_version="7.5.0")
+        other = self.create_preprod_artifact(project=self.project, build_version="7.7.0")
+        query = "!build_version:[*7.5.0*, *7.6.0*]"
+
+        assert not artifact_matches_query(first, query, self.organization)
+        assert artifact_matches_query(other, query, self.organization)
+
+    def test_exact_in_filter(self) -> None:
+        first = self.create_preprod_artifact(project=self.project, build_version="7.5.0")
+        partial = self.create_preprod_artifact(project=self.project, build_version="7.5.0.1")
+        query = "build_version:[7.5.0, 7.6.0]"
+
+        assert artifact_matches_query(first, query, self.organization)
+        assert not artifact_matches_query(partial, query, self.organization)
