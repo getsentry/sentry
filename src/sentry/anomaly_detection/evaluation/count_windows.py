@@ -7,8 +7,8 @@ from collections import deque
 from collections.abc import Callable
 from typing import TYPE_CHECKING, NamedTuple
 
-from sentry.anomaly_detection.contracts import ExpectedValue, Minute, SeriesKey, hour_of
-from sentry.anomaly_detection.evaluation.baseline import MINUTE, Baseline, weight_key
+from sentry.anomaly_detection.contracts import ExpectedValue, Minute, SeriesKey
+from sentry.anomaly_detection.evaluation.baseline import MINUTE, weight_key
 from sentry.anomaly_detection.evaluation.distributions import (
     beta_binomial_sf,
     negative_binomial_sf,
@@ -39,6 +39,8 @@ class WindowPrefixSum(NamedTuple):
     missing_minutes: int
     normalized_volume: float
     seasonal_denominator: float
+    # Raw, so rates over a window don't depend on shapes reloaded since its minutes.
+    denominator: float
     baseline_level: float | None
 
 
@@ -135,6 +137,7 @@ def record_observation(
         extrapolation_samples,
         normalized_volume,
         denominator * shape,
+        denominator,
         expectation.expected / shape,
     )
 
@@ -161,7 +164,6 @@ def evaluate_pooled_recovery(
     state: SeriesState,
     expectation: ExpectedValue,
     config: DeviationTrackerConfig,
-    baseline: Baseline,
 ) -> PooledRecoveryCheck:
     """Return whether a window is measurable and whether it still shows an excess."""
     prefix_sums = state.count_prefix_sums
@@ -186,7 +188,6 @@ def evaluate_pooled_recovery(
             state,
             expectation,
             config,
-            baseline,
             config.window_hold_max_p,
             fixed_window_minutes=window_minutes,
         )
@@ -198,7 +199,6 @@ def detect_window_excess(
     state: SeriesState,
     expectation: ExpectedValue,
     config: DeviationTrackerConfig,
-    baseline: Baseline,
     max_p_value: float,
     *,
     fixed_window_minutes: int | None = None,
@@ -221,7 +221,7 @@ def detect_window_excess(
             )
         else:
             window_hit = _test_event_count_window(
-                config, baseline, state, expectation, window_minutes, min_excess_events, max_p_value
+                config, state, expectation, window_minutes, min_excess_events, max_p_value
             )
         if window_hit is not None:
             return window_hit
@@ -230,7 +230,6 @@ def detect_window_excess(
 
 def _test_event_count_window(
     config: DeviationTrackerConfig,
-    baseline: Baseline,
     state: SeriesState,
     expectation: ExpectedValue,
     window_minutes: int,
@@ -292,11 +291,7 @@ def _test_event_count_window(
     if tail_probability < max_p_value:
         rate_denominator: float = window_minutes
         if weight_key(expectation.key):
-            rate_denominator = sum(
-                (prefix_sums[i].seasonal_denominator - prefix_sums[i - 1].seasonal_denominator)
-                / baseline.shape(expectation.key, hour_of(prefix_sums[i].minute or expectation.ts))
-                for i in range(-window_minutes, 0)
-            )
+            rate_denominator = window_end.denominator - before_window.denominator
         if rate_denominator:
             return WindowHit(
                 window_minutes,
@@ -430,6 +425,7 @@ def _append_prefix_sum(
     extrapolation_samples: float = 0.0,
     normalized_volume: float = 0.0,
     seasonal_denominator: float = 0.0,
+    denominator: float = 0.0,
     baseline_level: float | None = None,
     *,
     is_missing: bool = False,
@@ -444,6 +440,7 @@ def _append_prefix_sum(
             previous.missing_minutes + is_missing,
             previous.normalized_volume + normalized_volume,
             previous.seasonal_denominator + seasonal_denominator,
+            previous.denominator + denominator,
             baseline_level,
         )
     )
