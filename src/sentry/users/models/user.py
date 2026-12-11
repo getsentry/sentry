@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 import secrets
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from string import ascii_letters, digits
 from typing import Any, ClassVar
 
@@ -58,6 +58,14 @@ MAX_USERNAME_LENGTH = 128
 MAX_EMAIL_LENGTH = 200
 RANDOM_PASSWORD_ALPHABET = ascii_letters + digits
 RANDOM_PASSWORD_LENGTH = 32
+STAFF_ACCESS_FIELDS = frozenset(("is_staff", "is_superuser"))
+
+
+def _writes_staff_access(written_fields: Iterable[str] | None) -> bool:
+    # None means a full save, which writes every field
+    if written_fields is None:
+        return True
+    return not STAFF_ACCESS_FIELDS.isdisjoint(written_fields)
 
 
 class UserManager(BaseManager["User"], DjangoUserManager["User"]):
@@ -218,8 +226,12 @@ class User(Model, AbstractBaseUser):
             transaction.atomic(using=router.db_for_write(User)),
             flush=False,
         ):
+            if _writes_staff_access(kwds.keys()):
+                was_staff = User.read_staff_access(self.pk)
+            else:
+                was_staff = self.is_staff or self.is_superuser
             result = super().update(*args, **kwds)
-            for outbox in self.outboxes_for_update():
+            for outbox in self.outboxes_for_update(was_staff=was_staff):
                 outbox.save()
             return result
 
@@ -247,8 +259,13 @@ class User(Model, AbstractBaseUser):
                             if User.objects.filter(email=self.email).count() == 1
                             else None
                         )
+                written_fields = kwargs.get("update_fields")
+                if self.pk is not None and _writes_staff_access(written_fields):
+                    was_staff = User.read_staff_access(self.pk)
+                else:
+                    was_staff = self.is_staff or self.is_superuser
                 result = super().save(*args, **kwargs)
-                for outbox in self.outboxes_for_update():
+                for outbox in self.outboxes_for_update(was_staff=was_staff):
                     outbox.save()
                 return result
         except IntegrityError:
@@ -365,8 +382,11 @@ class User(Model, AbstractBaseUser):
             return False
         return any(stored_flags)
 
-    def outboxes_for_update(self, is_user_delete: bool = False) -> list[ControlOutboxBase]:
-        involves_staff = self.is_staff or self.is_superuser
+    def outboxes_for_update(
+        self, is_user_delete: bool = False, was_staff: bool = False
+    ) -> list[ControlOutboxBase]:
+        is_staff_now = self.is_staff or self.is_superuser
+        involves_staff = was_staff or is_staff_now
         return User.outboxes_for_user_update(
             self.id, is_user_delete=is_user_delete, involves_staff=involves_staff
         )
@@ -380,7 +400,8 @@ class User(Model, AbstractBaseUser):
         # a member of any organizations in that cell.
         if is_user_delete:
             user_cells = set(find_all_cell_names())
-        # Staff can open _admin in any cell, so any cell may cache them.
+        # Staff can open _admin in any cell, so any cell may cache them, including
+        # a user whose staff access this change removes.
         elif involves_staff:
             user_cells = set(find_all_cell_names())
         else:

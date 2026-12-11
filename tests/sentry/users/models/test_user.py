@@ -234,6 +234,26 @@ class UserUpdateCellsTest(TestCase):
         assert self.cells_cleared_by(lambda: promoted.update(is_staff=True)) == {"na", "eu"}
         assert self.cells_cleared_by(lambda: superuser.update(is_superuser=True)) == {"na", "eu"}
 
+    def test_losing_staff_access_reaches_every_cell(self) -> None:
+        saved = self.create_na_member(is_staff=True)
+        saved_fields = self.create_na_member(is_superuser=True)
+        updated = self.create_na_member(is_staff=True)
+        stale = self.create_na_member()
+        User.objects.get(id=stale.id).update(is_staff=True)
+
+        def save_without_staff() -> None:
+            saved.is_staff = False
+            saved.save()
+
+        def save_field_without_superuser() -> None:
+            saved_fields.is_superuser = False
+            saved_fields.save(update_fields=["is_superuser"])
+
+        assert self.cells_cleared_by(save_without_staff) == {"na", "eu"}
+        assert self.cells_cleared_by(save_field_without_superuser) == {"na", "eu"}
+        assert self.cells_cleared_by(lambda: updated.update(is_staff=False)) == {"na", "eu"}
+        assert self.cells_cleared_by(lambda: stale.update(is_staff=False)) == {"na", "eu"}
+
 
 @control_silo_test
 class UserDetailsTest(TestCase):
