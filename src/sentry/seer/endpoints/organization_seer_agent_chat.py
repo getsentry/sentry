@@ -510,6 +510,9 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
                 enable_coding=enable_coding,
                 enable_write_pull_request=has_create_pr,
                 enable_code_mode_tools=enable_code_mode_tools,
+                # Dashboard generation runs start read-only; follow-ups keep that, since Seer applies
+                # the latest request's options.
+                code_mode_read_only=is_dashboard_generate_run,
                 enable_investigation_tools=True,
                 enable_inbox_tools=True,
                 # Members are asked too: they can't install integrations, but the popup lets them
