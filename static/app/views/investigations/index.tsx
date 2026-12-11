@@ -51,9 +51,9 @@ import {
   investigationListQueryOptions,
   useDeleteInvestigationMutation,
   useDuplicateInvestigationMutation,
+  updateInvestigationCache,
   useSetInvestigationFavoriteMutation,
 } from './api';
-import {updateInvestigationCache} from './investigationCache';
 import {useOpenRenameInvestigationModal} from './renameInvestigationModal';
 import type {InvestigationListItem, InvestigationTrigger} from './types';
 import {

@@ -2,6 +2,7 @@ import {
   queryOptions,
   useMutation,
   useQueryClient,
+  type QueryClient,
   type UseMutationOptions,
 } from '@tanstack/react-query';
 import {z} from 'zod';
@@ -12,7 +13,6 @@ import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 
-import {updateInvestigationCache} from './investigationCache';
 import type {
   InvestigationActionRequest,
   InvestigationActionRequestApplyResponse,
@@ -65,6 +65,31 @@ export function getInvestigationDetailQueryOptions(
       path: {organizationIdOrSlug: organizationSlug, notebookId: investigationId},
       staleTime: 30_000,
     }
+  );
+}
+
+/** Updates the investigation in the detail cache and in every cached list page. */
+export function updateInvestigationCache(
+  queryClient: QueryClient,
+  organizationSlug: string,
+  investigationId: string,
+  update: <T extends InvestigationListItem>(current: T) => T
+) {
+  queryClient.setQueryData(
+    getInvestigationDetailQueryOptions(organizationSlug, investigationId).queryKey,
+    previous => previous && {...previous, json: update(previous.json)}
+  );
+  queryClient.setQueriesData(
+    apiOptions.queryFilter('/organizations/$organizationIdOrSlug/notebooks/', {
+      path: {organizationIdOrSlug: organizationSlug},
+    }),
+    (previous: ApiResponse<InvestigationListItem[]> | undefined) =>
+      previous && {
+        ...previous,
+        json: previous.json.map(item =>
+          item.id === investigationId ? update(item) : item
+        ),
+      }
   );
 }
 
