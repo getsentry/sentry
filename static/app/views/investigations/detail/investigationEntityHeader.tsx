@@ -147,10 +147,8 @@ export function InvestigationEntityHeader({
                   type: 'link',
                   content: comments.hasMore ? `${comments.count}+` : comments.count,
                   to: {hash: ACTIVITY_ELEMENT_ID},
-                  // EntityHeader forwards the click event to the underlying Link,
-                  // though its type doesn't declare it.
-                  onClick: (event?: React.MouseEvent) => {
-                    event?.preventDefault();
+                  onClick: event => {
+                    event.preventDefault();
                     if (investigation.status === 'archived') {
                       activityRef.current?.scrollIntoView?.({behavior: 'smooth'});
                       return;
