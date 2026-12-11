@@ -111,6 +111,32 @@ describe('MilestoneToast', () => {
     );
   });
 
+  it('disables Draft PR when Sentry can only read the repo', async () => {
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/issues/2/autofix/repos/',
+      body: {repos: [{has_write_access: false, integration_id: 42}]},
+    });
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/integrations/42/',
+      body: GitHubIntegrationFixture({
+        externalId: '654321',
+        provider: {...GitHubIntegrationFixture().provider, key: 'bitbucket'},
+      }),
+    });
+
+    render(<MilestoneToast run={run()} toMilestone="autofix_code_changes" />, {
+      organization,
+    });
+
+    await waitFor(() =>
+      expect(screen.getByRole('button', {name: 'Draft PR'})).toHaveAttribute(
+        'aria-disabled',
+        'true'
+      )
+    );
+    expect(screen.queryByRole('button', {name: /permissions/i})).not.toBeInTheDocument();
+  });
+
   it('routes Draft PR to grant permissions when write access is missing', async () => {
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/issues/2/autofix/repos/',

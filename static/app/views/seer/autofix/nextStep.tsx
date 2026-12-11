@@ -304,10 +304,8 @@ function SolutionNextStep({autofix, group, runId, section, referrer}: NextStepPr
 function CodeChangesNextStep({autofix, group, runId, section, referrer}: NextStepProps) {
   const artifact = useMemo(() => getAutofixArtifactFromSection(section), [section]);
 
-  const {permissionsTarget, isPending, checkTargetWriteAccess} = useAutofixCreatePrGate({
-    group,
-    enabled: defined(artifact),
-  });
+  const {permissionsTarget, readOnlyReason, isPending, checkTargetWriteAccess} =
+    useAutofixCreatePrGate({group, enabled: defined(artifact)});
   const creditsDisabled = useAutofixCreditsDisabled('create_pr', {
     billingFeature: autofix.runState?.billing_feature,
     enabled: defined(artifact),
@@ -329,6 +327,7 @@ function CodeChangesNextStep({autofix, group, runId, section, referrer}: NextSte
       section={section}
       referrer={referrer}
       permissionsTarget={permissionsTarget}
+      readOnlyReason={readOnlyReason}
       checkTargetWriteAccess={checkTargetWriteAccess}
       creditsDisabled={creditsDisabled}
     />
@@ -339,6 +338,7 @@ interface CodeChangesNextStepContentProps extends NextStepProps {
   checkTargetWriteAccess: () => Promise<boolean>;
   creditsDisabled: boolean;
   permissionsTarget: PermissionsTarget | null;
+  readOnlyReason: string | null;
 }
 
 function CodeChangesActionButton({
@@ -348,6 +348,7 @@ function CodeChangesActionButton({
   isPolling,
   onClick,
   permissionsTarget,
+  readOnlyReason,
   readyLabel,
 }: {
   checkTargetWriteAccess: () => Promise<boolean>;
@@ -356,6 +357,7 @@ function CodeChangesActionButton({
   isPolling: boolean;
   onClick: () => void;
   permissionsTarget: PermissionsTarget | null;
+  readOnlyReason: string | null;
   readyLabel: string;
 }) {
   if (permissionsTarget) {
@@ -373,7 +375,12 @@ function CodeChangesActionButton({
   }
 
   return (
-    <Button variant="primary" disabled={isPolling || creditsDisabled} onClick={onClick}>
+    <Button
+      variant="primary"
+      disabled={isPolling || creditsDisabled || defined(readOnlyReason)}
+      tooltipProps={readOnlyReason ? {title: readOnlyReason} : undefined}
+      onClick={onClick}
+    >
       {readyLabel}
     </Button>
   );
@@ -388,6 +395,7 @@ function CodeChangesNextStepContent({
   checkTargetWriteAccess,
   creditsDisabled,
   permissionsTarget,
+  readOnlyReason,
 }: CodeChangesNextStepContentProps) {
   const organization = useOrganization();
   const {isPolling, createPR, startStep} = autofix;
@@ -428,6 +436,7 @@ function CodeChangesNextStepContent({
       onClickNo={handleNoClick}
       yesButton={
         <CodeChangesActionButton
+          readOnlyReason={readOnlyReason}
           checkTargetWriteAccess={checkTargetWriteAccess}
           creditsDisabled={creditsDisabled}
           getPermissionsLabel={providerName =>
@@ -441,6 +450,7 @@ function CodeChangesNextStepContent({
       }
       nevermindButton={
         <CodeChangesActionButton
+          readOnlyReason={readOnlyReason}
           checkTargetWriteAccess={checkTargetWriteAccess}
           creditsDisabled={creditsDisabled}
           getPermissionsLabel={providerName => t('View %s permissions', providerName)}

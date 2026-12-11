@@ -23,6 +23,7 @@ const FEATURE_GATED_PROVIDERS: Array<{flag: string; providerIds: string[]}> = [
     flag: 'seer-cursor-origin-support',
     providerIds: ['cursor_origin', 'integrations:cursor_origin'],
   },
+  {flag: 'seer-bitbucket-support', providerIds: ['bitbucket', 'integrations:bitbucket']},
 ];
 
 /**
