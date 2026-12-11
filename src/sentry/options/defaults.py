@@ -4226,6 +4226,28 @@ register(
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 
+# Maximum active projects per organization; 0 means no limit. The organization's
+# projects-limit-large or projects-limit-xlarge flag picks the larger limits, see
+# sentry.projects.limits.
+register(
+    "projects.max_per_org.default",
+    type=Int,
+    default=0,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+register(
+    "projects.max_per_org.large",
+    type=Int,
+    default=0,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+register(
+    "projects.max_per_org.xlarge",
+    type=Int,
+    default=0,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+
 # Restrict uptime issue creation for specific host provider identifiers. Items
 # in this list map to the `host_provider_id` column in the UptimeSubscription
 # table.

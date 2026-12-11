@@ -8,6 +8,7 @@ from sentry.core.endpoints.project_transfer import SALT
 from sentry.models.options.project_option import ProjectOption
 from sentry.models.project import Project
 from sentry.testutils.cases import APITestCase, PermissionTestCase
+from sentry.testutils.helpers.options import override_options
 from sentry.testutils.skips import requires_snuba
 from sentry.utils.signing import sign
 
@@ -160,6 +161,27 @@ class AcceptTransferProjectTest(APITestCase):
         assert p.organization_id == self.to_organization.id
         assert ProjectOption.objects.get_value(p, "sentry:project-transfer-transaction-id") is None
         assert send_robust.called
+
+    @override_options({"projects.max_per_org.default": 1})
+    def test_project_limit(self) -> None:
+        self.create_project(organization=self.to_organization, teams=[self.to_team])
+        self.login_as(self.owner)
+        url_data = sign(
+            salt=SALT,
+            actor_id=self.member.user_id,
+            from_organization_id=self.from_organization.id,
+            project_id=self.project.id,
+            user_id=self.owner.id,
+            transaction_id=self.transaction_id,
+        )
+
+        resp = self.client.post(
+            self.path, data={"organization": self.to_organization.slug, "data": url_data}
+        )
+
+        assert resp.status_code == 403
+        assert resp.data["detail"] == "You may not exceed 1 projects per organization."
+        assert Project.objects.get(id=self.project.id).organization_id == self.from_organization.id
 
     @patch("sentry.signals.project_transferred.send_robust")
     def test_use_org_when_team_and_org_provided(self, send_robust: MagicMock) -> None:
