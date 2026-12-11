@@ -9,6 +9,7 @@ import {Container, Flex} from '@sentry/scraps/layout';
 import {useMedia} from '@sentry/scraps/useMedia';
 
 import {useDimensions} from 'sentry/utils/useDimensions';
+import {useWindowSize} from 'sentry/utils/window/useWindowSize';
 import {
   type DashboardDetails,
   type DashboardFilters,
@@ -24,6 +25,11 @@ import {
 } from './common/draggableUtils';
 import {WidgetBuilderSlideout} from './widgetBuilderSlideout';
 import {WidgetPreviewContainer} from './widgetPreviewContainer';
+
+const SLIDEOUT_WIDTH_RATIO = 0.4;
+const SLIDEOUT_MIN_WIDTH = 450;
+const MIN_PREVIEW_COLUMN_WIDTH = 250;
+const MIN_PREVIEW_COLUMN_HEIGHT = 500;
 
 export interface ThresholdMetaState {
   dataType?: string;
@@ -80,6 +86,48 @@ export function WidgetBuilderV2({
 
     return measureNavigation(navigationElement);
   }, [measureNavigation]);
+
+  const [contentPaneInsets, setContentPaneInsets] = useState({bottom: 0, right: 0});
+
+  useEffect(() => {
+    const contentPane = document.querySelector(
+      '[data-seer-explorer-component="content-pane"]'
+    );
+    if (!contentPane) {
+      return;
+    }
+
+    const measure = () => {
+      const {bottom, right} = contentPane.getBoundingClientRect();
+      const {clientHeight, clientWidth} = document.documentElement;
+      setContentPaneInsets({
+        bottom: Math.max(0, clientHeight - bottom),
+        right: Math.max(0, clientWidth - right),
+      });
+    };
+
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(contentPane);
+    window.addEventListener('resize', measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, []);
+
+  const {
+    ref: measureBuilder,
+    width: builderWidth,
+    height: builderHeight,
+  } = useDimensions();
+  const {innerWidth} = useWindowSize();
+  const isCompact =
+    isSmallScreen ||
+    (contentPaneInsets.right > 0 &&
+      builderWidth - Math.max(innerWidth * SLIDEOUT_WIDTH_RATIO, SLIDEOUT_MIN_WIDTH) <
+        MIN_PREVIEW_COLUMN_WIDTH) ||
+    (contentPaneInsets.bottom > 0 && builderHeight < MIN_PREVIEW_COLUMN_HEIGHT);
 
   const {contentTop} = useTopOffset();
 
@@ -139,19 +187,23 @@ export function WidgetBuilderV2({
           <Backdrop zIndex="widgetBuilderDrawer" />
           <WidgetBuilderProvider>
             <ContainerWithoutSidebar
+              ref={measureBuilder}
               data-test-id="widget-builder-container"
               left={{zero: '0', 'screen:md': 'auto'}}
-              style={
-                hasNavigation
+              style={{
+                ...(hasNavigation
                   ? isMediumScreen
                     ? {left: 0, top: contentTop, willChange: 'top'}
                     : {left: `${dimensions.width}px`, top: contentTop, willChange: 'left'}
-                  : undefined
-              }
+                  : {}),
+                bottom: `${contentPaneInsets.bottom}px`,
+                right: `${contentPaneInsets.right}px`,
+              }}
             >
               <WidgetBuilderContainer>
-                <Container height="100%">
+                <Container height="100%" width={isCompact ? '100%' : undefined}>
                   <WidgetBuilderSlideout
+                    isCompact={isCompact}
                     onClose={() => {
                       onClose();
                       setTranslate(DEFAULT_WIDGET_DRAG_POSITIONING);
@@ -169,7 +221,7 @@ export function WidgetBuilderV2({
                     thresholdMetaState={thresholdMetaState}
                   />
                 </Container>
-                {(!isSmallScreen || isPreviewDraggable) && (
+                {(!isCompact || (isSmallScreen && isPreviewDraggable)) && (
                   <DndContext
                     onDragEnd={handleDragEnd}
                     onDragMove={handleDragMove}
@@ -182,8 +234,11 @@ export function WidgetBuilderV2({
                       minWidth="0"
                       height="100%"
                       padding="0 xl"
+                      overflowX="hidden"
+                      overflowY="auto"
                     >
                       <WidgetPreviewContainer
+                        isCompact={isCompact}
                         dashboardFilters={dashboardFilters}
                         dashboard={dashboard}
                         widgetInterval={widgetInterval}
