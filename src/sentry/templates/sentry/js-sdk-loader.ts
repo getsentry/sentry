@@ -188,25 +188,28 @@ declare const __LOADER__QUEUEABLE_APIS__: any;
     const integrationNames = integrations.map(integration => integration.name);
 
     // Add necessary integrations based on config
-    if (config.tracesSampleRate && integrationNames.indexOf('BrowserTracing') === -1) {
-      if (SDK.browserTracingIntegration) {
-        integrations.push(SDK.browserTracingIntegration({enableInp: true}));
-      }
+    if (
+      config.tracesSampleRate &&
+      integrationNames.indexOf('BrowserTracing') === -1 &&
+      SDK.browserTracingIntegration
+    ) {
+      integrations.push(SDK.browserTracingIntegration({enableInp: true}));
     }
 
     if (
       (config.replaysSessionSampleRate || config.replaysOnErrorSampleRate) &&
-      integrationNames.indexOf('Replay') === -1
+      integrationNames.indexOf('Replay') === -1 &&
+      SDK.replayIntegration
     ) {
-      if (SDK.replayIntegration) {
-        integrations.push(SDK.replayIntegration());
-      }
+      integrations.push(SDK.replayIntegration());
     }
 
-    if (config.autoInjectFeedback && integrationNames.indexOf('Feedback') === -1) {
-      if (SDK.feedbackIntegration) {
-        integrations.push(SDK.feedbackIntegration());
-      }
+    if (
+      config.autoInjectFeedback &&
+      integrationNames.indexOf('Feedback') === -1 &&
+      SDK.feedbackIntegration
+    ) {
+      integrations.push(SDK.feedbackIntegration());
     }
 
     config.integrations = integrations;
