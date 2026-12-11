@@ -13,7 +13,7 @@ import {Text} from '@sentry/scraps/text';
 
 import {PasswordStrengthIndicator} from 'sentry/components/passwordStrengthIndicator';
 import {t, tct} from 'sentry/locale';
-import type {SignupCaptcha, SignupResult} from 'sentry/types/auth';
+import type {SignupResult} from 'sentry/types/auth';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {getSignupLocalities} from 'sentry/utils/cells';
 import {fetchMutation} from 'sentry/utils/queryClient';
@@ -28,6 +28,8 @@ import {
   signupFormOptions,
   type SignupValues,
 } from './signupFormOptions';
+
+export type SignupCaptcha = {v2SiteKey: string; v3SiteKey: string};
 
 type Props = {
   onComplete: (result: SignupResult) => void;

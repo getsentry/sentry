@@ -37,7 +37,10 @@ import {PrimaryNavSeerConfigReminder} from 'getsentry/components/primaryNavSeerC
 import {ProductSelectionAvailability} from 'getsentry/components/productSelectionAvailability';
 import {ProductUnavailableCTA} from 'getsentry/components/productUnavailableCTA';
 import {ReplayInit} from 'getsentry/components/replayInit';
-import {SignupForm} from 'getsentry/components/signupForm/signupForm';
+import {
+  AuthSignupForm,
+  useHasSignupForm,
+} from 'getsentry/components/signupForm/authSignupForm';
 import {
   shouldExcludeOrg,
   SuperuserWarning,
@@ -244,11 +247,12 @@ const GETSENTRY_OVERRIDES: Partial<Overrides> = {
   'react-hook:use-experiment': useExperiment,
   'react-hook:use-replay-for-critical-flow': useReplayForCriticalFlow,
   'react-hook:use-scm-feature-meta': useScmFeatureMeta,
+  'react-hook:use-has-signup-form': useHasSignupForm,
   'component:partnership-agreement': p => (
     <LazyLoad LazyComponent={PartnershipAgreement} {...p} />
   ),
   'component:dashboards-limit-provider': () => DashboardsLimitProvider,
-  'component:signup-form': () => SignupForm,
+  'component:signup-form': () => AuthSignupForm,
   'component:data-consent-banner': () => DataConsentBanner,
   'component:data-consent-priority-learn-more': () => DataConsentPriorityLearnMore,
   'component:organization-membership-settings': () => OrganizationMembershipSettingsForm,

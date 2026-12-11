@@ -24,7 +24,7 @@ import type {OrganizationStatsProps} from 'sentry/views/organizationStats/types'
 import type {RouteAnalyticsContext} from 'sentry/views/routeAnalyticsContextProvider';
 import type {NavigationSection} from 'sentry/views/settings/types';
 
-import type {SignupCaptcha, SignupResult} from './auth';
+import type {AuthConfig, SignupResult} from './auth';
 import type {Integration, IntegrationProvider} from './integrations';
 import type {Member, Organization, OrgRole} from './organization';
 import type {DetailedProject, Project} from './project';
@@ -154,6 +154,12 @@ export type MembershipSettingsProps = {
   organization: Organization;
 };
 
+type SignupFormProps = {
+  authConfig: AuthConfig;
+  onComplete: (result: SignupResult) => void;
+  secondaryAction: React.ReactNode;
+};
+
 type DashboardLimitProviderProps = {
   children:
     | ((limitData: {
@@ -204,11 +210,7 @@ type ComponentOverrides = {
   'component:scm-github-multi-org-install': () => React.ComponentType<ScmGithubMultiOrgInstallProps>;
   'component:seer-out-of-credits-cta': () => React.ComponentType<SeerOutOfCreditsCtaProps>;
   'component:seer-trial-cta': () => React.ComponentType | null;
-  'component:signup-form': () => React.ComponentType<{
-    onComplete: (result: SignupResult) => void;
-    secondaryAction: React.ReactNode;
-    signupCaptcha: SignupCaptcha;
-  }>;
+  'component:signup-form': () => React.ComponentType<SignupFormProps>;
   'component:superuser-access-category': React.ComponentType<SuperuserAccessCategoryProps>;
   'component:superuser-warning': React.ComponentType<any>;
   'component:superuser-warning-excluded': SuperuserWarningExcluded;
@@ -302,6 +304,10 @@ type ReactHookOverrides = {
   'react-hook:use-default-max-pickable-days': typeof useDefaultMaxPickableDays;
   'react-hook:use-experiment': (options: UseExperimentOptions) => UseExperimentResult;
   'react-hook:use-get-max-retention-days': () => number | undefined;
+  /**
+   * Whether `component:signup-form` can create an account with this auth config.
+   */
+  'react-hook:use-has-signup-form': (authConfig: AuthConfig | undefined) => boolean;
   'react-hook:use-max-pickable-days': typeof useMaxPickableDays;
   'react-hook:use-metric-detector-limit': () => {
     detectorCount: number;

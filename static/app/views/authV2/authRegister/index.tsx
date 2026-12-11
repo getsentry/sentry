@@ -15,8 +15,8 @@ import {testableWindowLocation} from 'sentry/utils/testableWindowLocation';
 import {AuthCritter} from 'sentry/views/authV2/authCritter';
 import {useAuthConfig} from 'sentry/views/authV2/authLogin/hooks/useAuthConfig';
 import {useAuthPageLoading} from 'sentry/views/authV2/useAuthPageLoading';
+import {useHasSignupForm} from 'sentry/views/authV2/useHasSignupForm';
 
-import {getSignupCaptcha} from './getSignupCaptcha';
 import {RegistrationForm} from './registrationForm';
 
 const SignupForm = OverrideOrDefault({overrideName: 'component:signup-form'});
@@ -39,7 +39,8 @@ export default function AuthRegister() {
   } = useAuthConfig();
   useAuthPageLoading(isAuthConfigPending);
 
-  const loginConfig = authConfig && !('nextUri' in authConfig) ? authConfig : null;
+  const loginConfig = authConfig && !('nextUri' in authConfig) ? authConfig : undefined;
+  const hasSignupForm = useHasSignupForm(loginConfig);
   const nextUri = authConfig && 'nextUri' in authConfig ? authConfig.nextUri : null;
   useEffect(() => {
     if (nextUri) {
@@ -54,7 +55,6 @@ export default function AuthRegister() {
     return null;
   }
 
-  const signupCaptcha = getSignupCaptcha(loginConfig?.signupCaptcha);
   const secondaryAction = (
     <Text as="div" size="sm">
       {tct('Already have an account? [login:Sign in]', {
@@ -68,7 +68,7 @@ export default function AuthRegister() {
       <Stack
         position="relative"
         width="100%"
-        maxWidth={signupCaptcha ? '400px' : '360px'}
+        maxWidth={hasSignupForm ? '400px' : '360px'}
         gap="2xl"
       >
         <Heading as="h1" size="3xl" align="center">
@@ -77,11 +77,11 @@ export default function AuthRegister() {
 
         {authConfigError ? (
           <Alert variant="danger">{t('Unable to load registration. Try again.')}</Alert>
-        ) : signupCaptcha ? (
+        ) : hasSignupForm && loginConfig ? (
           <SignupForm
+            authConfig={loginConfig}
             onComplete={completeSignup}
             secondaryAction={secondaryAction}
-            signupCaptcha={signupCaptcha}
           />
         ) : loginConfig?.canRegister ? (
           <RegistrationForm
@@ -102,7 +102,7 @@ export default function AuthRegister() {
             )}
           </Flex>
         )}
-        {!signupCaptcha && <AuthCritter />}
+        {!hasSignupForm && <AuthCritter />}
       </Stack>
     </Fragment>
   );

@@ -39,6 +39,7 @@ describe('AuthLogin', () => {
 
   afterEach(() => {
     focusManager.setFocused(undefined);
+    registerOverride('react-hook:use-has-signup-form', () => false);
   });
 
   afterAll(() => {
@@ -697,14 +698,8 @@ describe('AuthLogin', () => {
     ).toEqual(['GitHub', 'Example IdP']);
   });
 
-  it('links to registration when SaaS signup is configured', async () => {
-    registerOverride(
-      'component:signup-form',
-      () =>
-        function MockSignupForm() {
-          return null;
-        }
-    );
+  it('links to registration when a signup form is available', async () => {
+    registerOverride('react-hook:use-has-signup-form', () => true);
     MockApiClient.addMockResponse({
       url: '/auth/config/',
       body: {
@@ -712,7 +707,6 @@ describe('AuthLogin', () => {
         hasNewsletter: false,
         pendingMfa: null,
         serverHostname: 'sentry.example.com',
-        signupCaptcha: {v2SiteKey: 'v2-key', v3SiteKey: 'v3-key'},
       } satisfies AuthConfig,
     });
 

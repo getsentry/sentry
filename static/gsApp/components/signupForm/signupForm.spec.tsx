@@ -8,12 +8,12 @@ import {darkTheme, lightTheme} from '@sentry/scraps/theme';
 import {BrandPageLayout} from 'sentry/components/brandPageLayout';
 import {registerOverride} from 'sentry/overrideRegistry';
 import {ConfigStore} from 'sentry/stores/configStore';
-import type {AuthConfig} from 'sentry/types/auth';
 import {testableWindowLocation} from 'sentry/utils/testableWindowLocation';
 import AuthLogin from 'sentry/views/authV2/authLogin';
 import AuthRegister from 'sentry/views/authV2/authRegister';
 
 import * as recaptcha from './recaptcha/loadRecaptcha';
+import {AuthSignupForm, type SaasAuthConfig, useHasSignupForm} from './authSignupForm';
 import {SignupForm} from './signupForm';
 
 const signupCaptcha = {v2SiteKey: 'v2-site-key', v3SiteKey: 'v3-site-key'};
@@ -41,7 +41,8 @@ afterEach(() => {
 });
 
 it('submits the signup options from the login page and opens email verification', async () => {
-  registerOverride('component:signup-form', () => SignupForm);
+  registerOverride('component:signup-form', () => AuthSignupForm);
+  registerOverride('react-hook:use-has-signup-form', useHasSignupForm);
   ConfigStore.set('signupLocalities', ['de']);
   ConfigStore.set('localities', [
     {name: 'us', url: 'https://us.example.com'},
@@ -62,7 +63,7 @@ it('submits the signup options from the login page and opens email verification'
       pendingMfa: null,
       serverHostname: 'sentry.example.com',
       signupCaptcha,
-    } satisfies AuthConfig,
+    } satisfies SaasAuthConfig,
   });
   const verifyUrl = '/auth/signup/verify-email/';
   const signup = MockApiClient.addMockResponse({
