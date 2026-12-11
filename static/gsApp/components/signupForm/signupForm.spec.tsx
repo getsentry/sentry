@@ -107,9 +107,7 @@ it('submits signup from the login page and lets users restart with another email
   expect(screen.getByRole('status')).toHaveTextContent(
     'Verify your email to complete your Sentry account and organization creation.'
   );
-  expect(
-    screen.getByText('You can close this window once you’ve verified your email.')
-  ).toBeInTheDocument();
+  expect(screen.getByText('You can close this page now.')).toBeInTheDocument();
   expect(screen.queryByRole('link', {name: 'Terms of Service'})).not.toBeInTheDocument();
   expect(testableWindowLocation.assign).not.toHaveBeenCalled();
   expect(signup).toHaveBeenCalledWith(
