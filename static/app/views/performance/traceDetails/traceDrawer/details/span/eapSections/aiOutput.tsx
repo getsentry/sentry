@@ -14,9 +14,8 @@ import {
   LEGACY_TOOL_OUTPUT_ATTRIBUTE,
   TOOL_CALL_RESULT_ATTRIBUTE,
 } from 'sentry/views/insights/pages/agents/utils/toolOutput';
-import {SectionKey} from 'sentry/views/issueDetails/context';
-import {FoldSection} from 'sentry/views/issueDetails/foldSection';
 import {TraceDrawerComponents} from 'sentry/views/performance/traceDetails/traceDrawer/details/styles';
+import {TraceDrawerSection} from 'sentry/views/performance/traceDetails/traceDrawer/details/traceDrawerSection';
 import type {EapSpanNode} from 'sentry/views/performance/traceDetails/traceModels/traceTreeNode/eapSpanNode';
 
 import {AIContentRenderer} from './aiContentRenderer';
@@ -72,11 +71,9 @@ export function AIOutputSection({
   }
 
   return (
-    <FoldSection
+    <TraceDrawerSection
       key={node.id}
-      sectionKey={SectionKey.AI_OUTPUT}
       title={t('Output')}
-      disableCollapsePersistence
       initialCollapse={initialCollapse}
     >
       {reasoningText && (
@@ -112,7 +109,7 @@ export function AIOutputSection({
         </Fragment>
       )}
       {hasToolOutput ? <ToolOutput value={toolOutput} /> : null}
-    </FoldSection>
+    </TraceDrawerSection>
   );
 }
 

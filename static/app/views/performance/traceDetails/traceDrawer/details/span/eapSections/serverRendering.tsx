@@ -14,7 +14,6 @@ import type {
   TraceItemResponseAttribute,
   TraceItemResponseLink,
 } from 'sentry/views/explore/hooks/useTraceItemDetails';
-import {FoldSection} from 'sentry/views/issueDetails/foldSection';
 import {
   getPageServerRendering,
   type ServerRender,
@@ -22,6 +21,7 @@ import {
   type StaticPart,
 } from 'sentry/views/performance/traceDetails/serverRendering/serverRendering';
 import {TraceDrawerComponents} from 'sentry/views/performance/traceDetails/traceDrawer/details/styles';
+import {TraceDrawerSection} from 'sentry/views/performance/traceDetails/traceDrawer/details/traceDrawerSection';
 import type {TraceTree} from 'sentry/views/performance/traceDetails/traceModels/traceTree';
 import type {BaseNode} from 'sentry/views/performance/traceDetails/traceModels/traceTreeNode/baseNode';
 import type {EapSpanNode} from 'sentry/views/performance/traceDetails/traceModels/traceTreeNode/eapSpanNode';
@@ -68,11 +68,7 @@ export function ServerRenderingSection(props: ServerRenderingSectionProps) {
   ) : null;
 
   return (
-    <FoldSection
-      sectionKey="server-rendering"
-      disableCollapsePersistence
-      title={<SectionTitle type={serverRendering.type} />}
-    >
+    <TraceDrawerSection title={<SectionTitle type={serverRendering.type} />}>
       {sharedRender ? (
         <Stack
           gap="md"
@@ -96,7 +92,7 @@ export function ServerRenderingSection(props: ServerRenderingSectionProps) {
       ) : (
         requestBlock
       )}
-    </FoldSection>
+    </TraceDrawerSection>
   );
 }
 
