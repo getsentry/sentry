@@ -311,6 +311,70 @@ class HandleWorkflowRunEventsTest(TestCase):
 
         post.assert_not_called()
 
+    def assert_skeptic_result(self, *, alerts: bool, signal: str = "real", **values: str) -> None:
+        dimensions = {
+            "anomaly_sources": "many",
+            "outcome_of_failing_work": "not_done",
+            "estimated_product_importance": "critical",
+            **values,
+        }
+        self.add_node(
+            "verdict_skeptic",
+            output={
+                "outcome": "upheld",
+                "final_signal_verdict": signal,
+                "final_dimensions": {
+                    name: {"value": value, "supporting_evidence": "Because."}
+                    for name, value in dimensions.items()
+                },
+                # A copy of the signal verdict, which no longer decides.
+                "final_verdict": signal,
+            },
+        )
+        with (
+            self.feature("organizations:investigations-first-class-slack"),
+            mock_slack_response("chat_postMessage", body={"ok": True, "ts": ALERT_TS}) as post,
+            self.tasks(),
+        ):
+            self.judge(("A deploy broke checkout", "supported", 0.9))
+
+        assert post.called is alerts
+
+    def test_alert_is_posted_for_a_real_signal_worth_alerting_on(self) -> None:
+        self.assert_skeptic_result(alerts=True)
+
+    def test_alert_is_posted_for_one_source_on_a_customer_facing_feature(self) -> None:
+        self.assert_skeptic_result(
+            alerts=True, anomaly_sources="single", estimated_product_importance="customer_facing"
+        )
+
+    def test_nothing_is_posted_when_the_signal_is_noise(self) -> None:
+        self.assert_skeptic_result(alerts=False, signal="noise")
+
+    def test_nothing_is_posted_when_a_retry_or_fallback_did_the_work(self) -> None:
+        self.assert_skeptic_result(
+            alerts=False, outcome_of_failing_work="done_by_retry_or_fallback"
+        )
+
+    def test_nothing_is_posted_for_one_source_on_a_background_task(self) -> None:
+        self.assert_skeptic_result(
+            alerts=False, anomaly_sources="single", estimated_product_importance="background"
+        )
+
+    def test_alert_is_posted_when_the_skeptic_result_cannot_be_read(self) -> None:
+        self.add_node(
+            "verdict_skeptic",
+            output={"final_signal_verdict": "noise", "final_dimensions": {}},
+        )
+        with (
+            self.feature("organizations:investigations-first-class-slack"),
+            mock_slack_response("chat_postMessage", body={"ok": True, "ts": ALERT_TS}) as post,
+            self.tasks(),
+        ):
+            self.judge(("A deploy broke checkout", "supported", 0.9))
+
+        post.assert_called_once()
+
     def test_alert_is_posted_when_the_skeptic_breaks_a_noise_call(self) -> None:
         self.add_node(
             "verdict_skeptic",
