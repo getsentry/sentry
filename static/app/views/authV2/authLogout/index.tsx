@@ -48,9 +48,7 @@ export default function AuthLogout() {
   useAuthPageLoading(!isAuthenticated);
 
   const redirectUrl = getSafeRedirectUrl(next);
-  const logoutMutation = useMutation({
-    mutationFn: () => logout(api, {redirectUrl}),
-  });
+  const logoutMutation = useMutation({mutationFn: () => logout(api, {redirectUrl})});
 
   if (!isAuthenticated) {
     return <Redirect to="/auth/login/" />;
