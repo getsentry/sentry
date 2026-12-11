@@ -64,7 +64,7 @@ export default function AuthLogout() {
         <Text align="center" variant="muted">
           {t('Are you sure you want to sign out of Sentry?')}
         </Text>
-        <Stack border="secondary" radius="md" padding="lg">
+        <Stack borderColor="secondary" radius="md" padding="lg">
           <UserBadge user={user} avatarSize={32} />
         </Stack>
         {logoutMutation.isError && (
