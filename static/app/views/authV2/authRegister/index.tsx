@@ -1,7 +1,7 @@
 import {Fragment, useEffect, useState} from 'react';
 import {useTheme} from '@emotion/react';
 import {IconArrow} from '@sentry/icons/arrow';
-import {AnimatePresence, motion} from 'framer-motion';
+import {AnimatePresence, motion} from 'motion/react';
 import {useStore} from 'zustand';
 import {useShallow} from 'zustand/react/shallow';
 
