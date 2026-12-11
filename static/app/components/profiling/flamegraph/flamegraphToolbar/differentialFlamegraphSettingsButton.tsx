@@ -62,7 +62,6 @@ export function DifferentialFlamegraphSettingsButton(
         ? createPortal(
             <div ref={setDropdownRef} style={floatingStyles}>
               <DifferentialFlamegraphMenu
-                onClose={onClose}
                 contextMenu={contextMenu}
                 frameFilter={props.frameFilter}
                 onFrameFilterChange={props.onFrameFilterChange}

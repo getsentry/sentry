@@ -296,7 +296,6 @@ export function FlamegraphContextMenu(props: FlamegraphContextMenuProps) {
 interface DifferentialFlamegraphMenuProps {
   contextMenu: ReturnType<typeof useContextMenu>;
   frameFilter: 'application' | 'system' | 'all';
-  onClose: () => void;
   onFrameFilterChange: (type: 'application' | 'system' | 'all') => void;
 }
 export function DifferentialFlamegraphMenu(props: DifferentialFlamegraphMenuProps) {

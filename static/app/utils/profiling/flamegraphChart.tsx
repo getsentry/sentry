@@ -48,7 +48,7 @@ export class FlamegraphChart {
   timelineFormatter: (value: number) => string;
   series: Series[];
   status: 'no metrics' | 'empty metrics' | 'insufficient data' | 'ok' = 'no metrics';
-  domains: {x: [number, number]; y: [number, number]} = {x: [0, 0], y: [0, 0]};
+  domains: {y: [number, number]} = {y: [0, 0]};
 
   static MIN_RENDERABLE_POINTS = 2;
   static Empty = new FlamegraphChart(Rect.empty(), [], [[0, 0, 0, 0]]);
@@ -109,14 +109,6 @@ export class FlamegraphChart {
         }
         if (m.value < this.domains.y[0]) {
           this.domains.y[0] = m.value;
-        }
-
-        // Track and update X domain max and min
-        if (m.elapsed > this.domains.x[1]) {
-          this.domains.x[1] = m.elapsed;
-        }
-        if (m.elapsed < this.domains.x[0]) {
-          this.domains.x[1] = m.elapsed;
         }
 
         this.series[j]!.points[i] = {x: m.elapsed, y: m.value};
