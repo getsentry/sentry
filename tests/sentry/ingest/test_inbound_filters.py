@@ -18,8 +18,9 @@ from sentry.ingest.inbound_filters import (
     get_custom_inbound_filter_generic_filters,
     get_generic_filters,
     get_global_generic_filters,
+    get_supported_condition_types,
 )
-from sentry.models.custominboundfilter import LegacyFilter
+from sentry.models.custominboundfilter import ConditionType, DataType, LegacyFilter
 from sentry.models.project import Project
 from sentry.testutils.factories import Factories
 from sentry.testutils.pytest.fixtures import django_db_all
@@ -1041,6 +1042,19 @@ def limited_to_data_type(
     inner = condition["inner"] if len(conditions) > 1 else [condition]
     assert isinstance(inner, list)
     return {"op": "and", "inner": [data_type_condition, *inner]}
+
+
+def test_catch_all_condition_types_are_stable() -> None:
+    # A filter on all data types accepts a condition type only if every data type has a
+    # field for it. A new data type that lacks one of these fields removes the condition
+    # type here, and stored catch-all filters that use it stop reaching Relay.
+    assert get_supported_condition_types(DataType.ALL) == [
+        ConditionType.RELEASE,
+        ConditionType.ENVIRONMENT,
+        ConditionType.IP_ADDRESS,
+        ConditionType.BROWSER_NAME,
+        ConditionType.BROWSER_VERSION,
+    ]
 
 
 def relay_matches(condition: Mapping[str, Any], item: Mapping[str, str]) -> bool:
