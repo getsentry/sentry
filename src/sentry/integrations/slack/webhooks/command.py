@@ -77,9 +77,6 @@ SEER_MODEL_SAVED_MESSAGE = (
     "New Seer Agent threads in `{slug}` will run on {current}. New Seer chats in Sentry will "
     "too. Threads that already started keep their model."
 )
-SEER_MODEL_CLEARED_MESSAGE = (
-    "All set — new Seer threads in `{slug}` will run on the org default, {current}."
-)
 SEER_MODEL_DEFAULT_ARGS = frozenset({"default", "reset"})
 
 
@@ -297,7 +294,7 @@ class SlackCommandsEndpoint(SlackDMEndpoint):
             set_last_chat_model_selection(organization.id, identity_user.id, None)
             return self.reply(
                 slack_request,
-                SEER_MODEL_CLEARED_MESSAGE.format(
+                SEER_MODEL_SAVED_MESSAGE.format(
                     slug=organization.slug,
                     current=_describe_selection(get_org_default_chat_model_selection(organization)),
                 ),

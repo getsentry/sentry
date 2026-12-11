@@ -3,7 +3,6 @@ from unittest.mock import MagicMock, patch
 from sentry.identity.slack.provider import PREFERRED_ORGANIZATION_ID_KEY
 from sentry.integrations.slack.webhooks.command import (
     LINK_USER_FIRST_MESSAGE,
-    SEER_MODEL_CLEARED_MESSAGE,
     SEER_MODEL_INVALID_MESSAGE,
     SEER_MODEL_NO_ORG_MESSAGE,
     SEER_MODEL_SAVED_MESSAGE,
@@ -76,7 +75,7 @@ class SlackCommandsSeerChatModelTest(SlackCommandsTest):
 
         data = self.send_slack_message("model default")
 
-        assert SEER_MODEL_CLEARED_MESSAGE.format(
+        assert SEER_MODEL_SAVED_MESSAGE.format(
             slug=self.organization.slug, current="*Opus 5.5* at high effort"
         ) in get_response_text(data)
         assert get_last_chat_model_selection(self.organization.id, self.user.id) is None
