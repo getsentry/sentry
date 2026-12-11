@@ -153,6 +153,45 @@ describe('autogrouping', () => {
       expect(tree.build().serialize()).toMatchSnapshot();
     });
 
+    it('collapsing parent autogroup keeps the children of its collapsed tail', () => {
+      const tree = TraceTree.FromTrace(
+        makeEAPTrace([
+          makeEAPSpan({
+            op: 'db',
+            description: 'redis',
+            event_id: '0000',
+            children: [
+              makeEAPSpan({
+                op: 'db',
+                description: 'redis',
+                event_id: '0001',
+                parent_span_id: '0000',
+                children: [
+                  makeEAPSpan({
+                    op: 'http.server',
+                    description: 'redis',
+                    event_id: '0002',
+                    parent_span_id: '0001',
+                  }),
+                ],
+              }),
+            ],
+          }),
+        ]),
+        traceMetadata
+      );
+      TraceTree.AutogroupDirectChildrenSpanNodes(tree.root);
+      tree.build();
+      const autogroup = tree.root.findChild(isParentAutogroupedNode)!;
+
+      autogroup.expand(true, tree);
+      autogroup.tail.expand(false, tree);
+      autogroup.expand(false, tree);
+
+      expect(tree.list.map(node => node.id)).toContain('0002');
+      expect(tree.list).toEqual(tree.root.visibleChildren);
+    });
+
     it('removes collapsed parent autogroup', () => {
       const tree = TraceTree.FromTrace(
         makeEAPTrace(parentAutogroupEAPSpans),
