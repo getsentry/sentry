@@ -35,9 +35,8 @@ export default function SavedQueryBlock({data}: {data: SavedQueryData}) {
     return <SavedQueryLink data={data} />;
   }
 
-  // Multi-query saved queries exist but only Explore's compare mode renders
-  // them; the saved-queries table shows the first and so does this. The link
-  // still resolves to the compare view, which is what the URL builder does.
+  // The saved-queries table shows only the first query of a multi-query saved
+  // query, and so does this.
   const query = savedQuery.query[0];
   const yAxes = query.visualize.flatMap(visualize =>
     visualize.yAxes.map(yAxis =>
