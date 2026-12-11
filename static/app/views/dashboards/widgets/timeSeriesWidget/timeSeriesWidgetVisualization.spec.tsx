@@ -232,6 +232,29 @@ describe('TimeSeriesWidgetVisualization', () => {
       expect(plottedLines()[0]?.lineStyle?.opacity).toBeUndefined();
     });
 
+    it('keeps several lines solid', () => {
+      render(
+        <TimeSeriesWidgetVisualization
+          plottables={[
+            ...lowConfidencePlottables,
+            new Line(
+              TimeSeriesFixture({
+                yAxis: 'p50(span.duration)',
+                values: [
+                  {timestamp: 1729796400000, value: 5},
+                  {timestamp: 1729798200000, value: 15},
+                  {timestamp: 1729800000000, value: 25},
+                ],
+              })
+            ),
+          ]}
+          showConfidence
+        />
+      );
+
+      expect(plottedLines().map(item => item.lineStyle)).toEqual([undefined, undefined]);
+    });
+
     it('keeps stacked areas stacked when their low-confidence buckets differ', () => {
       const timestamps = [1729796400000, 1729798200000, 1729800000000, 1729801800000];
       const stackedAreas = [0, 2].map(

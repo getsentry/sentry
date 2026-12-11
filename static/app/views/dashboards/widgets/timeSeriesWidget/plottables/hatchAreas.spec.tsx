@@ -1,15 +1,17 @@
-import type {CustomSeriesRenderItemAPI, CustomSeriesRenderItemParams} from 'echarts';
-
-import {BAND_Z, HATCH_Z2} from 'sentry/components/charts/bands/bandShapes';
+import type {
+  CustomSeriesOption,
+  CustomSeriesRenderItemAPI,
+  CustomSeriesRenderItemParams,
+} from 'echarts';
 
 import {HatchAreas} from './hatchAreas';
 
 describe('HatchAreas', () => {
   const config = {
     name: 'areas',
-    color: '#f0f0f2',
+    color: '#dad9de',
+    fillColor: '#f6f5fa',
     dataType: 'number' as const,
-    fadeColor: '#ffffff',
   };
 
   it('clips areas to the bounds it is plotted with', () => {
@@ -34,21 +36,9 @@ describe('HatchAreas', () => {
     expect(new HatchAreas([], config).isEmpty).toBe(true);
   });
 
-  it('draws a wash with stripes over the data', () => {
-    const [series] = new HatchAreas([{start: 1_000, end: 3_000}], config).toSeries();
-
-    expect(series).toEqual(
-      expect.objectContaining({
-        data: [[1_000, 3_000]],
-        encode: {x: [0, 1]},
-        silent: true,
-        tooltip: {show: false},
-        z: BAND_Z - 1,
-      })
-    );
-
+  function renderItem(series: CustomSeriesOption | undefined) {
     const values = [1_000, 3_000];
-    const item = series!.renderItem!(
+    return series!.renderItem!(
       {
         dataIndex: 0,
         coordSys: {type: 'cartesian2d', x: 0, y: 10, width: 500, height: 200},
@@ -58,27 +48,31 @@ describe('HatchAreas', () => {
         coord: ([time]: number[]) => [(time ?? 0) / 10, 0],
       } as unknown as CustomSeriesRenderItemAPI
     );
+  }
 
-    const shape = {x: 100, y: 10, width: 200, height: 200};
-    expect(item).toEqual({
-      type: 'group',
-      children: [
-        expect.objectContaining({
-          type: 'rect',
-          z2: HATCH_Z2,
-          shape,
-          style: {fill: '#ffffff', opacity: 0.5},
-        }),
-        expect.objectContaining({
-          type: 'rect',
-          z2: HATCH_Z2,
-          shape,
-          style: expect.objectContaining({
-            opacity: 0.6,
-            decal: expect.objectContaining({color: '#f0f0f2', dashArrayY: [2, 2]}),
-          }),
-        }),
-      ],
-    });
+  it('draws hatched columns under the data and the grid lines', () => {
+    const [series] = new HatchAreas([{start: 1_000, end: 3_000}], config).toSeries();
+
+    expect(series).toEqual(
+      expect.objectContaining({
+        id: 'areas',
+        data: [[1_000, 3_000]],
+        encode: {x: [0, 1]},
+        silent: true,
+        tooltip: {show: false},
+        z: -1,
+      })
+    );
+
+    expect(renderItem(series)).toEqual(
+      expect.objectContaining({
+        type: 'rect',
+        shape: {x: 100, y: 10, width: 200, height: 200},
+        style: {
+          fill: '#f6f5fa',
+          decal: expect.objectContaining({color: '#dad9de', dashArrayY: [1, 5]}),
+        },
+      })
+    );
   });
 });
