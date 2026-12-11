@@ -1538,6 +1538,46 @@ class OrganizationAIConversationsEndpointTest(BaseAIConversationsTestCase):
         assert conversation["firstInput"] == new_user_content
         assert conversation["lastOutput"] == new_response_text
 
+    def test_orders_messages_within_the_same_second(self) -> None:
+        now = before_now(days=18).replace(microsecond=0)
+        conversation_id = uuid4().hex
+        trace_id = uuid4().hex
+
+        def text_message(role: str, content: str) -> list[dict[str, object]]:
+            return [{"role": role, "parts": [{"type": "text", "content": content}]}]
+
+        # Store the later span first so insertion order cannot pick the right one.
+        self.store_ai_span(
+            conversation_id=conversation_id,
+            timestamp=now - timedelta(seconds=1) + timedelta(milliseconds=600),
+            op="gen_ai.chat",
+            operation_type="ai_client",
+            trace_id=trace_id,
+            input_messages=text_message("user", "Second question"),
+            output_messages=text_message("assistant", "Final answer"),
+        )
+        self.store_ai_span(
+            conversation_id=conversation_id,
+            timestamp=now - timedelta(seconds=1) + timedelta(milliseconds=100),
+            op="gen_ai.chat",
+            operation_type="ai_client",
+            trace_id=trace_id,
+            input_messages=text_message("user", "First question"),
+            output_messages=text_message("assistant", "Intermediate answer"),
+        )
+
+        query = {
+            "project": [self.project.id],
+            "start": (now - timedelta(hours=1)).isoformat(),
+            "end": (now + timedelta(hours=1)).isoformat(),
+        }
+
+        response = self.do_request(query)
+        assert response.status_code == 200, response.data
+        (conversation,) = response.data
+        assert conversation["firstInput"] == "First question"
+        assert conversation["lastOutput"] == "Final answer"
+
     def test_structured_user_part_populates_first_input(self) -> None:
         now = before_now(days=19).replace(microsecond=0)
         conversation_id = uuid4().hex
