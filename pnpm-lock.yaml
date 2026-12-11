@@ -208,8 +208,8 @@ importers:
         specifier: 11.25.0
         version: 11.25.0
       '@sentry/conventions':
-        specifier: ^0.37.0
-        version: 0.37.0
+        specifier: ^0.38.0
+        version: 0.38.0
       '@sentry/sqlish':
         specifier: 1.0.1
         version: 1.0.1(react@19.3.0)
@@ -522,8 +522,8 @@ importers:
         specifier: 11.25.0
         version: 11.25.0
       '@sentry/conventions':
-        specifier: ^0.37.0
-        version: 0.37.0
+        specifier: ^0.38.0
+        version: 0.38.0
       '@sentry/core':
         specifier: 11.25.0
         version: 11.25.0
@@ -4019,10 +4019,6 @@ packages:
         optional: true
       webpack:
         optional: true
-
-  '@sentry/conventions@0.37.0':
-    resolution: {integrity: sha512-5bJK79u1g3ATUn9pbv7v5DrBSBjc30Ae9NkjSj6YhR6PlZO80gHyppXnl7O6hsujwuRHhb9hVWIUA1dlkD1YFQ==}
-    engines: {node: '>=14'}
 
   '@sentry/conventions@0.38.0':
     resolution: {integrity: sha512-JMjECG8vRRZUffebxoqx9BVorVd0J0u4t9xJGY3E2VAGce47v/C6JutV+5muoEXHgDrx68OnMFaQA8qNeD/0tw==}
@@ -11652,8 +11648,6 @@ snapshots:
       magic-string: 1.4.5
       oxc-parser: 0.152.0
       sentry: 0.50.0
-
-  '@sentry/conventions@0.37.0': {}
 
   '@sentry/conventions@0.38.0': {}
 
