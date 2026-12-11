@@ -332,6 +332,39 @@ class TestExtractAssistantOutput:
         assert result["response_text"] == "Completion text"
 
 
+class TestInvalidEscapes:
+    def test_parses_json_with_escape_letter_replaced_by_scrubbing(self) -> None:
+        raw = r'[{"role": "user", "content": "Status \ud83d\udfe2 sent to\[email]"}]'
+        assert normalize_to_messages(raw, "user") == [
+            {"role": "user", "content": "Status \U0001f7e2 sent to\\[email]"}
+        ]
+
+    def test_replaces_unpaired_surrogate_escapes(self) -> None:
+        raw = r'[{"role": "assistant", "content": "Cut \ud83d and \udfe2"}]'
+        result = extract_assistant_output(raw, "assistant")
+        assert result["response_text"] == "Cut \ufffd and \ufffd"
+
+    def test_replaces_unpaired_surrogate_escapes_in_nested_json(self) -> None:
+        raw = json_string(
+            [
+                {
+                    "role": "assistant",
+                    "content": json_string([{"type": "text", "text": "Cut \ud83d"}]),
+                }
+            ]
+        )
+        result = extract_assistant_output(raw, "assistant")
+        assert result["response_text"] == "Cut \ufffd"
+
+    def test_keeps_escaped_backslash_before_u(self) -> None:
+        raw = r'[{"role": "user", "content": "C:\\ud83d"}]'
+        assert normalize_to_messages(raw, "user") == [{"role": "user", "content": r"C:\ud83d"}]
+
+    def test_rejects_python_literal_with_surrogate_escapes(self) -> None:
+        raw = r"[{'role': 'user', 'content': 'Hi \ud83d'}]"
+        assert normalize_to_messages(raw, "user") is None
+
+
 class TestReasoningParts:
     def test_reasoning_excluded_from_normalize_to_messages(self) -> None:
         messages = json_string(

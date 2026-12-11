@@ -1,5 +1,6 @@
 import ast
 import json  # noqa: S003
+import re
 from typing import Any, TypedDict
 
 FILTERED = "[Filtered]"
@@ -9,6 +10,15 @@ FILTERED = "[Filtered]"
 EMPTY_TEXT_CONTENT = "(no value)"
 FILE_CONTENT_PARTS = ("blob", "uri", "file")
 _INVALID_JSON = object()
+# One backslash escape in JSON text: a surrogate pair, another `\uXXXX`, or a
+# single character. Matching left to right keeps an escaped backslash (`\\`)
+# together, so the character after it is never read as an escape.
+_JSON_ESCAPE_RE = re.compile(
+    r"\\(?:u[dD][89abAB][0-9a-fA-F]{2}\\u[dD][c-fC-F][0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|.?)",
+    re.DOTALL,
+)
+_JSON_SURROGATE_ESCAPE_RE = re.compile(r"\\u[dD][89a-fA-F]")
+_PYTHON_SURROGATE_ESCAPE_RE = re.compile(r"\\(?:u|U0000)[dD][89a-fA-F]")
 
 
 class AIMessage(TypedDict):
@@ -400,13 +410,47 @@ def _append_output_from_parts(
 
 
 def _parse_json_string(value: str, *, fallback: Any) -> Any:
+    # json.loads decodes an unpaired surrogate escape into a lone surrogate,
+    # which no response can encode as UTF-8.
+    if _JSON_SURROGATE_ESCAPE_RE.search(value):
+        value = _sanitize_json_escapes(value)
     try:
         return json.loads(value)
+    except (json.JSONDecodeError, TypeError, RecursionError):
+        pass
+    if "\\" not in value:
+        return fallback
+    try:
+        return json.loads(_sanitize_json_escapes(value))
     except (json.JSONDecodeError, TypeError, RecursionError):
         return fallback
 
 
+def _sanitize_json_escapes(value: str) -> str:
+    """Rewrite escapes that json.loads rejects or decodes into lone surrogates.
+
+    PII scrubbing can replace the letter of an escape, so `\\nuser@example.com`
+    is stored as `\\[email]`. The backslash of such an invalid escape is kept as
+    text, and an unpaired surrogate becomes U+FFFD.
+    """
+
+    def fix(match: re.Match[str]) -> str:
+        escape = match.group()
+        if len(escape) == 6:
+            is_surrogate = escape[2] in "dD" and escape[3] in "89abcdefABCDEF"
+            return "\\ufffd" if is_surrogate else escape
+        if len(escape) == 2 and escape[1] not in '"\\/bfnrt':
+            return "\\" + escape
+        return escape
+
+    return _JSON_ESCAPE_RE.sub(fix, value)
+
+
 def _try_literal_eval(value: str) -> Any:
+    # Python reprs print emoji as-is, so a surrogate escape here can only
+    # decode to a lone surrogate.
+    if _PYTHON_SURROGATE_ESCAPE_RE.search(value):
+        return _INVALID_JSON
     try:
         result = ast.literal_eval(value)
     except (ValueError, SyntaxError, RecursionError):
