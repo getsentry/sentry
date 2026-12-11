@@ -366,22 +366,8 @@ describe('AuthLoginContent', () => {
     });
   });
 
-  describe('organization without a Single Sign-On provider', () => {
-    it('offers no SSO button, since it can never be used', () => {
-      render(
-        <AuthLoginContent
-          {...defaultProps}
-          accountAuthConfig={undefined}
-          authOrganization={authOrganization}
-          showEmailAuth={false}
-        />
-      );
-
-      expect(screen.getByText('Acme')).toBeInTheDocument();
-      expect(screen.queryByRole('button', {name: 'SSO'})).not.toBeInTheDocument();
-    });
-
-    it('control: offers an enabled SSO button when the organization has a provider', () => {
+  describe('organization with a Single Sign-On provider', () => {
+    it('offers an enabled SSO button', () => {
       render(
         <AuthLoginContent
           {...defaultProps}

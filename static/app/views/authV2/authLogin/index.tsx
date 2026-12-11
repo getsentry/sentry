@@ -130,6 +130,18 @@ function useTrackLoginRendered({
  * An authenticated user has nothing left to do on this page once their session
  * covers the organization in the route, or the organization does not exist.
  */
+function isAuthenticatedForRoute({
+  isAuthOrganizationNotFound,
+  isMemberAuthenticated,
+  orgSlug,
+}: {
+  isAuthOrganizationNotFound: boolean;
+  isMemberAuthenticated: boolean | undefined;
+  orgSlug: string | undefined;
+}) {
+  return !orgSlug || isMemberAuthenticated || isAuthOrganizationNotFound;
+}
+
 function useRedirectAuthenticatedUserToNextUri({
   authOrganization,
   isAuthOrganizationNotFound,
@@ -144,7 +156,11 @@ function useRedirectAuthenticatedUserToNextUri({
   useEffect(() => {
     if (
       nextUri &&
-      (!orgSlug || authOrganization?.memberAuthenticated || isAuthOrganizationNotFound)
+      isAuthenticatedForRoute({
+        isAuthOrganizationNotFound,
+        isMemberAuthenticated: authOrganization?.memberAuthenticated,
+        orgSlug,
+      })
     ) {
       testableWindowLocation.assign(nextUri);
     }
@@ -226,9 +242,13 @@ export default function AuthLogin() {
 
   // An authenticated user may still need to authenticate with an organization's SSO
   // provider before its APIs will grant access. Keep that organization in focus instead
-  // of following the generic authenticated-user redirect.
+  // of following the generic authenticated-user redirect. Without a provider there is
+  // nothing to focus on, so the user can sign in with a different account.
   const focusedOrgAuth = Boolean(
-    orgSlug && nextUri && authOrganization && !authOrganization.memberAuthenticated
+    orgSlug &&
+    nextUri &&
+    authOrganization?.provider &&
+    !authOrganization.memberAuthenticated
   );
   const showEmailAuth =
     !focusedOrgAuth || (isSingleOrganization && !authOrganization?.ssoRequired);
@@ -263,7 +283,12 @@ export default function AuthLogin() {
     isAuthConfigPending ||
     (orgSlug && isAuthOrganizationPending) ||
     demoLogin.isLoading ||
-    (nextUri && !focusedOrgAuth && !hasAuthOrganizationError)
+    (nextUri &&
+      isAuthenticatedForRoute({
+        isAuthOrganizationNotFound,
+        isMemberAuthenticated: authOrganization?.memberAuthenticated,
+        orgSlug,
+      }))
   );
   useAuthPageLoading(!isLoginRenderable);
   useTrackLoginRendered({isLoginRenderable, mainState, orgSlug});

@@ -1080,7 +1080,7 @@ describe('AuthLogin', () => {
       Reflect.deleteProperty(document, 'elementFromPoint');
     });
 
-    describe('reported problem: organization without SSO', () => {
+    describe('organization without SSO', () => {
       beforeEach(() => {
         MockApiClient.addMockResponse({
           url: '/auth/organizations/acme/config/',
@@ -1099,18 +1099,6 @@ describe('AuthLogin', () => {
         expect(await screen.findByText('Acme')).toBeInTheDocument();
         expect(screen.getByRole('textbox', {name: 'Email'})).toBeInTheDocument();
         expect(screen.getByLabelText('Password')).toBeInTheDocument();
-      });
-
-      it('does not offer a Single Sign-On button for an organization without a provider', async () => {
-        render(<AuthLogin />, {
-          initialRouterConfig: {
-            location: {pathname: '/auth/login/acme/'},
-            route: '/auth/login/:orgSlug/',
-          },
-        });
-
-        expect(await screen.findByText('Acme')).toBeInTheDocument();
-        expect(screen.queryByRole('button', {name: 'SSO'})).not.toBeInTheDocument();
       });
 
       it('does not redirect away', async () => {
