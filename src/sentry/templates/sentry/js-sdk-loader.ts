@@ -3,6 +3,7 @@ declare const __LOADER__SDK_URL__: any;
 declare const __LOADER__CONFIG__: any;
 declare const __LOADER__IS_LAZY__: any;
 declare const __LOADER__QUEUEABLE_APIS__: any;
+declare const __LOADER__SDK_INTEGRITY__: any;
 
 (function sentryLoader(
   _window,
@@ -14,7 +15,8 @@ declare const __LOADER__QUEUEABLE_APIS__: any;
   _sdkBundleUrl,
   _loaderInitConfig,
   _lazy,
-  _queueableApis
+  _queueableApis,
+  _sdkIntegrity
 ) {
   let lazy = _lazy;
 
@@ -167,12 +169,26 @@ declare const __LOADER__QUEUEABLE_APIS__: any;
     const cdnScriptTag = _document.createElement('script') as HTMLScriptElement;
     cdnScriptTag.src = getTrustedSdkBundleUrl();
     cdnScriptTag.crossOrigin = 'anonymous';
+    // Only set when the backend knows the hash of the exact CDN file it serves
+    if (_sdkIntegrity) {
+      cdnScriptTag.integrity = _sdkIntegrity;
+    }
 
     // Once our SDK is loaded
     cdnScriptTag.addEventListener('load', onSentryCDNScriptLoaded, {
       once: true,
       passive: true,
     });
+    // Network errors and integrity mismatches would otherwise leave the SDK silently missing
+    cdnScriptTag.addEventListener(
+      'error',
+      () => {
+        console.error(
+          'Sentry Loader: Could not load the SDK bundle from ' + _sdkBundleUrl
+        );
+      },
+      {once: true, passive: true}
+    );
     firstScriptTagInDom.parentNode!.insertBefore(cdnScriptTag, firstScriptTagInDom);
   }
 
@@ -371,5 +387,6 @@ declare const __LOADER__QUEUEABLE_APIS__: any;
   __LOADER__SDK_URL__,
   __LOADER__CONFIG__,
   __LOADER__IS_LAZY__,
-  __LOADER__QUEUEABLE_APIS__
+  __LOADER__QUEUEABLE_APIS__,
+  __LOADER__SDK_INTEGRITY__
 );
