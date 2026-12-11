@@ -1,13 +1,15 @@
 from smtplib import SMTPServerDisconnected
+from typing import Any
 from unittest.mock import MagicMock, call, patch
 
 import pytest
 from django.core.mail import EmailMultiAlternatives
 
 from sentry.testutils.cases import TestCase
-from sentry.testutils.silo import control_silo_test
+from sentry.testutils.silo import cell_silo_test, control_silo_test
+from sentry.utils import json
 from sentry.utils.email import send_mail
-from sentry.utils.email.send import send_messages
+from sentry.utils.email.send import send_messages, tag_sender_region
 
 
 @control_silo_test
@@ -84,3 +86,67 @@ class SendMessagesTest(TestCase):
             call("email.sent", 1, skip_internal=False, tags={"success": True}),
             call("email.sent", 1, skip_internal=False, tags={"success": False}),
         ]
+
+
+def _smtpapi(message: EmailMultiAlternatives) -> dict[str, Any]:
+    return json.loads(message.extra_headers["X-SMTPAPI"])
+
+
+@control_silo_test
+class TagSenderRegionTest(TestCase):
+    def test_adds_header_when_missing(self) -> None:
+        message = _message()
+        tag_sender_region(message, "control")
+        assert _smtpapi(message) == {"unique_args": {"sender_region": "control"}}
+
+    def test_merges_with_existing_category(self) -> None:
+        message = _message()
+        message.extra_headers["X-SMTPAPI"] = json.dumps(
+            {"category": "metric_alert_email", "unique_args": {"other": "value"}}
+        )
+        tag_sender_region(message, "us")
+        assert _smtpapi(message) == {
+            "category": "metric_alert_email",
+            "unique_args": {"other": "value", "sender_region": "us"},
+        }
+
+    def test_keeps_existing_sender_region(self) -> None:
+        message = _message()
+        message.extra_headers["X-SMTPAPI"] = json.dumps({"unique_args": {"sender_region": "de"}})
+        tag_sender_region(message, "us")
+        assert _smtpapi(message) == {"unique_args": {"sender_region": "de"}}
+
+    def test_leaves_invalid_header_alone(self) -> None:
+        message = _message()
+        message.extra_headers["X-SMTPAPI"] = "not json"
+        tag_sender_region(message, "us")
+        assert message.extra_headers["X-SMTPAPI"] == "not json"
+
+
+@control_silo_test
+class SendMessagesSenderRegionControlTest(TestCase):
+    @patch("sentry.utils.email.send.get_connection")
+    def test_tags_control(self, get_connection: MagicMock) -> None:
+        get_connection.return_value.send_messages.return_value = 1
+        message = _message()
+        send_messages([message])
+        assert _smtpapi(message)["unique_args"]["sender_region"] == "control"
+
+
+@cell_silo_test
+class SendMessagesSenderRegionCellTest(TestCase):
+    @patch("sentry.utils.email.send.get_connection")
+    def test_tags_local_cell(self, get_connection: MagicMock) -> None:
+        get_connection.return_value.send_messages.return_value = 1
+        message = _message()
+        with self.settings(SENTRY_LOCAL_CELL="us"):
+            send_messages([message])
+        assert _smtpapi(message)["unique_args"]["sender_region"] == "us"
+
+    @patch("sentry.utils.email.send.get_connection")
+    def test_skips_without_local_cell(self, get_connection: MagicMock) -> None:
+        get_connection.return_value.send_messages.return_value = 1
+        message = _message()
+        with self.settings(SENTRY_LOCAL_CELL=None):
+            send_messages([message])
+        assert "X-SMTPAPI" not in message.extra_headers
