@@ -2,7 +2,6 @@ import {useCallback, useMemo} from 'react';
 import {useTheme} from '@emotion/react';
 import * as Sentry from '@sentry/react';
 import {useQueryClient} from '@tanstack/react-query';
-import orderBy from 'lodash/orderBy';
 import {Observer} from 'mobx-react-lite';
 import {parseAsNativeArrayOf, parseAsString, useQueryState} from 'nuqs';
 
@@ -96,10 +95,10 @@ function useInitialFormData() {
   }
 
   // Otherwise use the first project where the user can create an alert.
-  const sortedUserProjects = orderBy(
-    writableProjects,
-    ['isMember', 'isBookmarked'],
-    ['desc', 'desc']
+  const sortedUserProjects = writableProjects.toSorted(
+    (a, b) =>
+      Number(b.isMember) - Number(a.isMember) ||
+      Number(b.isBookmarked) - Number(a.isBookmarked)
   );
   const firstUserProject = sortedUserProjects[0];
   return {

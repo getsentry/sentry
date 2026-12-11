@@ -8,7 +8,7 @@ import {IconSpan} from '@sentry/icons/span';
 import {IconTerminal} from '@sentry/icons/terminal';
 import {IconTimer} from '@sentry/icons/timer';
 import {IconWarning} from '@sentry/icons/warning';
-import {AnimatePresence, motion} from 'framer-motion';
+import {AnimatePresence, motion} from 'motion/react';
 
 import {FeatureBadge} from '@sentry/scraps/badge';
 import {Button, LinkButton} from '@sentry/scraps/button';

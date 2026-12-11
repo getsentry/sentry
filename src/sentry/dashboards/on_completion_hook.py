@@ -502,7 +502,13 @@ class DashboardOnCompletionHook(AgentOnCompletionHook):
     @classmethod
     def _request_fix(cls, organization: Organization, run_id: int, error: str) -> None:
         try:
-            client = SeerAgentClient(organization=organization, user=None)
+            # Seer applies each request's run options, so the fix turn repeats the run's options.
+            client = SeerAgentClient(
+                organization=organization,
+                user=None,
+                enable_code_mode_tools="only",
+                code_mode_read_only=True,
+            )
             client.continue_run(
                 run_id,
                 prompt=(f"{FIX_PROMPT} {FIX_PROMPT_SECONDARY}\n\n{error}"),

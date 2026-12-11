@@ -1,7 +1,3 @@
-import groupBy from 'lodash/groupBy';
-import invertBy from 'lodash/invertBy';
-import pick from 'lodash/pick';
-
 import {
   SPECIAL_SENTRY_APP_PERMISSIONS,
   type SpecialPermissionObj,
@@ -74,8 +70,8 @@ const comparePermissionLevels = (
  *      ['project:write', 'team:admin']
  */
 function topScopes(scopeList: string[]) {
-  return Object.values(groupBy(scopeList, scope => scope.split(':')[0]))
-    .map(scopes => scopes.sort(compareScopes))
+  return Object.values(Object.groupBy(scopeList, scope => scope.split(':')[0]!))
+    .map(scopes => (scopes ?? []).sort(compareScopes))
     .map(scopes => scopes.pop());
 }
 
@@ -151,12 +147,13 @@ function toResourcePermissions(scopes: string[]): Permissions {
  *    }
  */
 function toPermissions(scopes: string[]): PermissionLevelResources {
-  const defaultPermissions = {read: [], write: [], admin: []};
-  const resourcePermissions = toResourcePermissions(scopes);
-
-  // Filter out the 'no-access' permissions
-  const permissions = pick(invertBy(resourcePermissions), ['read', 'write', 'admin']);
-  return {...defaultPermissions, ...permissions};
+  const permissions: PermissionLevelResources = {read: [], write: [], admin: []};
+  for (const [resource, permission] of Object.entries(toResourcePermissions(scopes))) {
+    if (permission === 'read' || permission === 'write' || permission === 'admin') {
+      permissions[permission].push(resource);
+    }
+  }
+  return permissions;
 }
 
 function getSpecialPermissions(scopes: string[]): SpecialPermissionObj[] {

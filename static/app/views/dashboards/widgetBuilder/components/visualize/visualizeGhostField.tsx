@@ -54,8 +54,8 @@ export function VisualizeGhostField({
   const draggableMatchingAggregate = useMemo(() => {
     let matchingAggregate: any;
     if (
-      draggingField!.kind === FieldValueKind.FUNCTION &&
-      FieldValueKind.FUNCTION in draggingField!
+      draggingField?.kind === FieldValueKind.FUNCTION &&
+      FieldValueKind.FUNCTION in draggingField
     ) {
       matchingAggregate = aggregates.find(
         option => option.value.meta.name === parsedDraggingFunction?.name
@@ -71,10 +71,10 @@ export function VisualizeGhostField({
       draggableMatchingAggregate?.value.meta.name === 'user_misery';
 
     return (
-      (draggingField!.kind === FieldValueKind.FUNCTION &&
+      (draggingField?.kind === FieldValueKind.FUNCTION &&
         !isApdexOrUserMisery &&
         draggableMatchingAggregate?.value.meta.parameters.length !== 0) ||
-      draggingField!.kind === FieldValueKind.FIELD
+      draggingField?.kind === FieldValueKind.FIELD
     );
   }, [draggableMatchingAggregate, draggingField]);
 
@@ -90,6 +90,12 @@ export function VisualizeGhostField({
       draggableMatchingAggregate?.value.meta.name === 'user_misery'
     );
   }, [draggableMatchingAggregate]);
+
+  // The dragged index can briefly point past the end of `fields` (e.g. when the
+  // fields change mid-drag), so there is nothing to render for the overlay.
+  if (!draggingField) {
+    return null;
+  }
 
   return (
     <Ghost>

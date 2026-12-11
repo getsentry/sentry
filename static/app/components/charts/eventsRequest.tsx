@@ -1,6 +1,5 @@
 import {PureComponent} from 'react';
 import isEqual from 'lodash/isEqual';
-import omitBy from 'lodash/omitBy';
 
 import {toast} from '@sentry/scraps/toast';
 
@@ -263,7 +262,9 @@ const propNamesToIgnore = [
   'generatePathname',
 ];
 const omitIgnoredProps = (props: EventsRequestProps) =>
-  omitBy(props, (_value, key) => propNamesToIgnore.includes(key));
+  Object.fromEntries(
+    Object.entries(props).filter(([key]) => !propNamesToIgnore.includes(key))
+  );
 
 export class EventsRequest extends PureComponent<EventsRequestProps, EventsRequestState> {
   static defaultProps: DefaultProps = {
