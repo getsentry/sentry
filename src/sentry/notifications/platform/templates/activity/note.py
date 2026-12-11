@@ -60,6 +60,7 @@ class NoteActivityTemplate(NotificationTemplate[ActivityNotificationData]):
             subject=get_note_subject(data),
             email_headers=data.email_headers,
             email_subject_prefix=data.email_subject_prefix,
+            email_subject=data.email_subject,
             body=[
                 ParagraphSection(
                     blocks=[

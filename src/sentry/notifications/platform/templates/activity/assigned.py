@@ -87,6 +87,7 @@ class AssignedActivityTemplate(NotificationTemplate[AssignedNotificationData]):
             subject=get_assigned_subject(data),
             email_headers=data.email_headers,
             email_subject_prefix=data.email_subject_prefix,
+            email_subject=data.email_subject,
             body=[
                 ParagraphSection(blocks=get_assigned_body_blocks(data=data)),
                 *get_issue_description(data=data),

@@ -26,6 +26,7 @@ from sentry.utils.safe import safe_execute
 
 if TYPE_CHECKING:
     from sentry.inbox.response_types import InboxSubjectResponse
+    from sentry.notifications.platform.threading import ThreadKey
     from sentry.notifications.platform.types import NotificationData, NotificationTarget
 
 
@@ -117,6 +118,10 @@ class InboxNotifier[SubjectT, DataT: InboxEventData](ABC):
         target: NotificationTarget,
     ) -> NotificationData:
         """`url` links to the event in the recipient's inbox."""
+
+    @abstractmethod
+    def get_thread_key(self, *, subject: SubjectT) -> ThreadKey:
+        """Threads each recipient's emails about the subject together."""
 
 
 @dataclass(frozen=True, kw_only=True)

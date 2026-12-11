@@ -17,13 +17,16 @@ from sentry.integrations.types import ExternalProviders
 from sentry.models.activity import Activity
 from sentry.models.group import Group
 from sentry.models.groupassignee import GroupAssignee
+from sentry.models.groupemailthread import GroupEmailThread
 from sentry.models.groupowner import GroupOwnerType
 from sentry.models.organizationmemberteam import OrganizationMemberTeam
 from sentry.notifications.models.inboxitemevent import InboxItemEvent
 from sentry.notifications.models.notificationsettingoption import NotificationSettingOption
+from sentry.notifications.models.notificationthread import NotificationThreadObjectType
 from sentry.notifications.notifications.activity.note import NoteActivityNotification
 from sentry.notifications.platform.inbox import create_inbox_items, get_inbox_notified_user_ids
 from sentry.notifications.platform.service import NotificationService
+from sentry.notifications.platform.threading import ThreadingOptions, ThreadKey
 from sentry.notifications.platform.types import NotificationSource
 from sentry.notifications.types import (
     NotificationScopeEnum,
@@ -234,6 +237,19 @@ class InboxNotificationsTest(TestCase):
         ]
 
     @with_feature(INBOX_FEATURES)
+    def test_threads_emails_by_issue(self, notify_async: MagicMock) -> None:
+        self._mention()
+
+        assert notify_async.call_args.kwargs["threading_options"] == ThreadingOptions(
+            thread_key=ThreadKey(
+                key_type=NotificationSource.ISSUE,
+                key_data={"inbox_group_id": self.group.id},
+                object_type=NotificationThreadObjectType.GROUP,
+                object_id=self.group.id,
+            )
+        )
+
+    @with_feature(INBOX_FEATURES)
     def test_links_to_inbox_activity_and_inbox_settings(self, notify_async: MagicMock) -> None:
         note = self._mention()
 
@@ -280,6 +296,71 @@ class InboxNotificationsTest(TestCase):
 
         assert InboxItemEvent.objects.filter(inbox_item__user_id=self.recipient.id).exists()
         assert _sent(notify_async) == []
+
+
+@patch("sentry.notifications.platform.email.provider.send_messages")
+class InboxEmailThreadingTest(TestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.recipient = self.create_user(email="recipient@example.com")
+        self.create_member(organization=self.organization, user=self.recipient)
+
+    def _mention(self) -> None:
+        note = self.create_group_activity(
+            type=ActivityType.NOTE.value,
+            user_id=self.user.id,
+            data={
+                "text": "hi",
+                "mentions": [{"id": self.recipient.id, "actor_type": ActorType.USER.value}],
+            },
+        )
+        with self.tasks():
+            create_inbox_items(
+                event_type=ISSUE_USER_MENTIONED,
+                subject=self.group,
+                data=IssueMentionedData(comment_id=note.id),
+                user_ids=[self.recipient.id],
+                actor=InboxActor.user(self.user.id),
+            )
+
+    @with_feature(INBOX_FEATURES)
+    def test_emails_about_an_issue_share_a_thread_and_subject(
+        self, send_messages: MagicMock
+    ) -> None:
+        self._mention()
+        pr_ready = self.create_group_activity(
+            type=ActivityType.SEER_PR_READY_FOR_REVIEW.value, data={"pull_requests": []}
+        )
+        with self.tasks():
+            create_inbox_items(
+                event_type=ISSUE_PR_READY_FOR_REVIEW,
+                subject=self.group,
+                data=IssuePRReadyForReviewData(activity_id=pr_ready.id, pr_urls=[], seer_run_id=1),
+                user_ids=[self.recipient.id],
+                actor=SYSTEM_ACTOR,
+            )
+
+        first, second = [call.args[0][0] for call in send_messages.call_args_list]
+        assert "In-Reply-To" not in first.extra_headers
+        assert second.extra_headers["In-Reply-To"] == first.extra_headers["Message-Id"]
+        assert second.extra_headers["References"] == first.extra_headers["Message-Id"]
+        assert first.subject == second.subject
+        assert first.subject.endswith(f"{self.group.qualified_short_id} - {self.group.title}")
+
+    @with_feature(INBOX_FEATURES)
+    def test_keeps_out_of_legacy_issue_email_thread(self, send_messages: MagicMock) -> None:
+        GroupEmailThread.objects.create(
+            email=self.recipient.email,
+            group=self.group,
+            project=self.project,
+            msgid="<legacy@example.com>",
+        )
+
+        self._mention()
+
+        [[email]] = [call.args[0] for call in send_messages.call_args_list]
+        assert "In-Reply-To" not in email.extra_headers
+        assert GroupEmailThread.objects.get(group=self.group).msgid == "<legacy@example.com>"
 
 
 class GetInboxNotifiedUserIdsTest(TestCase):
