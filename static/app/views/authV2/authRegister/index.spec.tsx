@@ -40,23 +40,29 @@ describe('AuthRegister', () => {
     ConfigStore.loadInitialData(configState);
   });
 
-  it.each([
-    null,
-    {v2SiteKey: 'v2-key', v3SiteKey: ''},
-    {v2SiteKey: '', v3SiteKey: 'v3-key'},
-  ])('requires both CAPTCHA keys for SaaS signup (%#)', async signupCaptcha => {
+  afterEach(() => {
+    registerOverride('auth:has-signup-form', () => false);
+  });
+
+  it('renders the signup form override instead of the registration form', async () => {
+    const hasSignupForm = jest.fn(() => true);
+    registerOverride('auth:has-signup-form', hasSignupForm);
     registerOverride(
       'component:signup-form',
       () =>
         function SignupForm() {
-          return null;
+          return <div>SaaS signup</div>;
         }
     );
-    mockAuthConfig({canRegister: false, signupCaptcha});
+    mockAuthConfig({canRegister: false});
 
     renderRegister();
 
-    expect(await screen.findByText('Registration is unavailable.')).toBeVisible();
+    expect(await screen.findByText('SaaS signup')).toBeInTheDocument();
+    expect(hasSignupForm).toHaveBeenCalledWith(
+      expect.objectContaining({serverHostname: 'sentry.example.com'})
+    );
+    expect(screen.queryByText('Registration is unavailable.')).not.toBeInTheDocument();
   });
 
   it('registers an account and follows the destination from the API', async () => {
