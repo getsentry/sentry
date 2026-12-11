@@ -472,7 +472,17 @@ export function useRenameInvestigationMutation(
           path: {organizationIdOrSlug: organizationSlug, notebookId: investigation.id},
         }),
         method: 'PUT',
-        data: {title, notebookVersion: investigation.version},
+        data: {
+          title,
+          // The page may have saved other changes since the modal opened.
+          notebookVersion: Math.max(
+            investigation.version,
+            queryClient.getQueryData(
+              getInvestigationDetailQueryOptions(organizationSlug, investigation.id)
+                .queryKey
+            )?.json.version ?? 0
+          ),
+        },
       }),
     onSuccess: async (updated, variables, onMutateResult, context) => {
       // Only the title and version change, so newer block state stays put.
