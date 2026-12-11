@@ -7,6 +7,7 @@ import {toast} from '@sentry/scraps/toast';
 import {openSaveQueryModal} from 'sentry/actionCreators/modal';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {t} from 'sentry/locale';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {defined} from 'sentry/utils/defined';
 import {parseFunction, prettifyParsedFunction} from 'sentry/utils/discover/fields';
@@ -22,7 +23,6 @@ import {
   isVisualizeFunction,
 } from 'sentry/views/explore/queryParams/visualize';
 import {getVisualizeLabel} from 'sentry/views/explore/toolbar/toolbarVisualize';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 import {getSaveAsAlertMenuItem} from 'sentry/views/explore/utils/saveAsAlertMenuItem';
 import {getAlertsUrl} from 'sentry/views/insights/common/utils/getAlertsUrl';
 
@@ -118,6 +118,8 @@ export function useSaveAsMetricItems(options: UseSaveAsMetricItemsOptions) {
     }
 
     const alertsUrls = metricQueries
+      // Alerts don't support histogram metrics yet
+      .filter(metricQuery => metricQuery.metric.type !== 'histogram')
       .filter(
         metricQuery =>
           canUseMetricsEquationsInAlerts(organization) ||

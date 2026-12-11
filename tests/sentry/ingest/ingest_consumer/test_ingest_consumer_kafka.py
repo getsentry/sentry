@@ -5,8 +5,8 @@ import uuid
 from collections.abc import Callable
 from typing import ContextManager
 
+import meteorjson as orjson
 import msgpack
-import orjson
 import pytest
 from confluent_kafka import Producer
 from django.conf import settings

@@ -15,6 +15,7 @@ def test_read_only_bundle_scopes() -> None:
     assert READ_ONLY_BUNDLE == {
         "alerts:read",
         "dashboard:read",
+        "inbox:read",
         "replay:read",
         "saved_query:read",
         "seer:read",

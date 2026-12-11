@@ -105,7 +105,7 @@ export function InvestigationActivity({
                     ? blockTitles.get(entry.comment.blockId)
                     : undefined
                 }
-                onDeleted={() => composerRef?.current?.focus()}
+                getFocusTargetAfterDelete={() => composerRef?.current}
               />
             ) : (
               <AppliedActionRow
@@ -209,11 +209,11 @@ function CommentRow({
   investigationId,
   readOnly,
   blockTitle,
-  onDeleted,
+  getFocusTargetAfterDelete,
 }: {
   comment: InvestigationComment;
+  getFocusTargetAfterDelete: () => HTMLElement | null | undefined;
   investigationId: string;
-  onDeleted: () => void;
   readOnly: boolean;
   blockTitle?: string;
 }) {
@@ -290,7 +290,7 @@ function CommentRow({
             investigationId={investigationId}
             editing={editing}
             onEdit={() => setEditing(true)}
-            onDeleted={onDeleted}
+            getFocusTargetAfterDelete={getFocusTargetAfterDelete}
             triggerRef={actionsRef}
           />
         ) : null}
@@ -307,7 +307,7 @@ function CommentRow({
           />
         ) : (
           <Container
-            background="secondary"
+            background="primary"
             borderColor="primary"
             radius="lg"
             padding="sm md"

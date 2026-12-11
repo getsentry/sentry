@@ -27,6 +27,8 @@ class Deploy(Model):
     name = models.CharField(max_length=64, null=True, blank=True)
     url = models.URLField(null=True, blank=True)
     notified = models.BooleanField(null=True, db_index=True, default=False)
+    # The client that created the deploy, like `Release.user_agent`.
+    user_agent = models.TextField(null=True)
 
     class Meta:
         app_label = "sentry"

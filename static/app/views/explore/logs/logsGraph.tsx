@@ -18,6 +18,7 @@ import {DroppedDataLLMContext} from 'sentry/components/droppedData/droppedDataLL
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {t} from 'sentry/locale';
 import type {NewQuery} from 'sentry/types/organization';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {defined} from 'sentry/utils/defined';
 import {EventView} from 'sentry/utils/discover/eventView';
@@ -71,7 +72,6 @@ import {isGroupBy} from 'sentry/views/explore/queryParams/groupBy';
 import {Mode} from 'sentry/views/explore/queryParams/mode';
 import {isVisualize, type Visualize} from 'sentry/views/explore/queryParams/visualize';
 import {EXPLORE_CHART_TYPE_OPTIONS} from 'sentry/views/explore/spans/charts';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 import type {RawCounts} from 'sentry/views/explore/useRawCounts';
 import {
   combineConfidenceForSeries,
@@ -244,7 +244,14 @@ function Graph({
   ]);
 
   const plottables = useChartVisualizationPlottables(chartInfo);
-  const {droppedData, layerControl, showConfidence} = useChartLayers({
+  const {
+    droppedData,
+    annotationCounts,
+    pinnedAnnotations,
+    layerControl,
+    onAnnotationClick,
+    showConfidence,
+  } = useChartLayers({
     dataset: DiscoverDatasets.OURLOGS,
     interval: chartInterval,
     plottables,
@@ -358,6 +365,9 @@ function Graph({
               droppedData={droppedData.band}
               plottables={plottables}
               isDroppedDataLoading={droppedData.isLoading}
+              annotationCounts={annotationCounts}
+              pinnedAnnotations={pinnedAnnotations}
+              onAnnotationClick={onAnnotationClick}
               showConfidence={showConfidence}
             />
           )

@@ -3,7 +3,7 @@ from __future__ import annotations
 import time
 from typing import Any
 
-import orjson
+import meteorjson as orjson
 import pytest
 import responses
 from cryptography.hazmat.primitives.asymmetric import rsa

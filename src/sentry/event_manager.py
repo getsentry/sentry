@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING, Any, Literal, NotRequired, TypedDict, overload
 
-import orjson
+import meteorjson as orjson
 import psycopg2.errors
 import sentry_sdk
 from django.conf import settings

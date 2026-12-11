@@ -1,5 +1,4 @@
 import {Fragment} from 'react';
-import upperFirst from 'lodash/upperFirst';
 
 import {InfoTip} from '@sentry/scraps/info';
 import {ExternalLink} from '@sentry/scraps/link';
@@ -9,6 +8,7 @@ import type {Field} from 'sentry/components/forms/types';
 import {DATA_CATEGORY_INFO} from 'sentry/constants';
 import {t, tct} from 'sentry/locale';
 import {DataCategoryExact} from 'sentry/types/core';
+import {upperFirst} from 'sentry/utils/string/upperFirst';
 
 import {getPricingDocsLinkForEventType} from './utils';
 
