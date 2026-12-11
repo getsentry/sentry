@@ -9,13 +9,19 @@ from sentry.workflow_engine.caches.workflow import (
     invalidate_processing_workflows,
 )
 from sentry.workflow_engine.models import Detector, Workflow
+from sentry.workflow_engine.types import WorkflowType
 
 
 @receiver(pre_save, sender=Workflow)
 def enforce_workflow_config_schema(
     sender: type[Workflow], instance: Workflow, **kwargs: Any
 ) -> None:
-    instance.validate_config(instance.config_schema)
+    schema = (
+        instance.inbox_config_schema
+        if instance.type == WorkflowType.INBOX
+        else instance.config_schema
+    )
+    instance.validate_config(schema)
 
 
 @receiver(pre_delete, sender=Workflow)
