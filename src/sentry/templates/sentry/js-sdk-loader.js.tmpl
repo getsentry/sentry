@@ -274,4 +274,4 @@
             injectCDNScriptTag();
         });
     }
-})(window, document, 'error', 'unhandledrejection', 'Sentry', '{{ publicKey|safe }}', '{{ jsSdkUrl|safe }}', {{ config|to_json|safe }}, {{ isLazy|safe|lower }}, {{ queueableApis|to_json|safe }}, '{{ sdkIntegrity|safe }}');
+})(window, document, 'error', 'unhandledrejection', 'Sentry', '{{ publicKey|safe }}', '{{ jsSdkUrl|safe }}', {{ config|to_json|safe }}, {{ isLazy|safe|lower }}, {{ queueableApis|to_json|safe }}, {{ sdkIntegrity|to_json|safe }});

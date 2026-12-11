@@ -1020,7 +1020,15 @@ class JavaScriptSdkLoaderBundleManifestTest(TestCase):
     def test_sets_integrity_of_bundle_from_manifest(self) -> None:
         resp = self.get_loader("10.78.0", DynamicSdkLoaderOption.HAS_REPLAY)
         assert resp.context["sdkIntegrity"] == "sha384-hash.replay"
-        assert b"'sha384-hash.replay'" in resp.content
+        assert b'"sha384-hash.replay"' in resp.content
+
+    def test_integrity_is_escaped(self) -> None:
+        payload = "x';alert(1);'</script>"
+        integrity = f"sha384-{payload}"
+        resp = self.get_loader("10.78.0", bundles={"bundle.min.js": payload})
+        assert resp.context["sdkIntegrity"] == integrity
+        assert integrity.encode() not in resp.content
+        assert json.dumps_htmlsafe(integrity).encode() in resp.content
 
     def test_no_integrity_for_bundles_missing_from_manifest(self) -> None:
         resp = self.get_loader("4.6.6")
