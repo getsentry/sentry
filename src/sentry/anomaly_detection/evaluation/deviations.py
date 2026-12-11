@@ -380,7 +380,7 @@ class DeviationTracker:
         )
         if uses_count_windows and state.count_prefix_sums is None:
             state.count_prefix_sums = deque(
-                [WindowPrefixSum(None, 0, 0, 0, 0, 0, 0, None)],
+                [WindowPrefixSum(None, 0, 0, 0, 0, 0, 0, 0, None)],
                 maxlen=max(config.count_window_minutes) + count_windows.LOOKBACK_MINUTES + 1,
             )
         prefix_sums = state.count_prefix_sums if uses_count_windows else None
@@ -473,7 +473,6 @@ class DeviationTracker:
                         state,
                         expectation,
                         config,
-                        self.baseline,
                         config.window_open_max_p,
                         fixed_window_minutes=state.active_window_minutes,
                     )
@@ -484,7 +483,7 @@ class DeviationTracker:
                     state.active_window_minutes is not None or not support.has_min_samples
                 ):
                     recovery_check = count_windows.evaluate_pooled_recovery(
-                        state, expectation, config, self.baseline
+                        state, expectation, config
                     )
                     can_count_recovery = recovery_check.is_measurable
                     blocks_recovery = blocks_recovery or recovery_check.is_still_elevated

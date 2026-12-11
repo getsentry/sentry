@@ -403,7 +403,7 @@ def test_series_and_count_windows_round_trip_at_full_history_depth() -> None:
         state.frozen_trial_reference = TrialReference(2.0, 400.0)
         state.count_prefix_sums = deque(
             (
-                WindowPrefixSum(minute, i, i / 2, 20 * i, 0, i, 24 * i, 0.05)
+                WindowPrefixSum(minute, i, i / 2, 20 * i, 0, i, 24 * i, 20 * i, 0.05)
                 for i, minute in enumerate(minutes[-rolling_length:])
             ),
             maxlen=rolling_length,
