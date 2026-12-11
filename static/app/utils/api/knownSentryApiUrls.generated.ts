@@ -267,6 +267,7 @@ export type KnownSentryApiUrls =
   | '/organizations/$organizationIdOrSlug/metrics-compatibility/'
   | '/organizations/$organizationIdOrSlug/metrics/data/'
   | '/organizations/$organizationIdOrSlug/missing-members/'
+  | '/organizations/$organizationIdOrSlug/monitor-detector/'
   | '/organizations/$organizationIdOrSlug/monitoring-providers/'
   | '/organizations/$organizationIdOrSlug/monitoring-providers/$providerKey/'
   | '/organizations/$organizationIdOrSlug/monitoring-providers/gcp/verify-connection/'

@@ -1751,14 +1751,11 @@ function buildRoutes(): RouteObject[] {
           ],
         },
         {
-          path: 'crons/',
-          component: make(() => import('sentry/views/alerts/rules/crons')),
-          children: [
-            {
-              path: ':projectId/:monitorSlug/details/',
-              component: make(() => import('sentry/views/alerts/rules/crons/details')),
-            },
-          ],
+          path: 'crons/:projectId/:monitorSlug/details/',
+          component: make(
+            () =>
+              import('sentry/views/alerts/workflowEngineRedirectWrappers/cronMonitorDetailsRedirect')
+          ),
         },
       ],
     },
@@ -1811,19 +1808,11 @@ function buildRoutes(): RouteObject[] {
       ],
     },
     {
-      path: 'crons-rules/',
-      children: [
-        {
-          path: ':projectId/',
-          component: make(() => import('sentry/views/alerts/builder/projectProvider')),
-          children: [
-            {
-              path: ':monitorSlug/',
-              component: make(() => import('sentry/views/alerts/edit')),
-            },
-          ],
-        },
-      ],
+      path: 'crons-rules/:projectId/:monitorSlug/',
+      component: make(
+        () =>
+          import('sentry/views/alerts/workflowEngineRedirectWrappers/cronMonitorEditRedirect')
+      ),
     },
     {
       path: 'wizard/',

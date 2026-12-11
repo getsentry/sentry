@@ -1379,9 +1379,6 @@
     "@sentry/scraps/no-raw-values": {"count": 4},
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
-  "views/alerts/rules/crons/details.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 1}
-  },
   "views/app/globalAlerts.spec.tsx": {"@sentry/require-fake-timer-cleanup": {"count": 1}},
   "views/app/index.tsx": {"@sentry/scraps/prefer-primitives": {"count": 1}},
   "views/auth/layout.tsx": {
@@ -2176,19 +2173,10 @@
   "views/insights/crons/components/checkInCell.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 2}
   },
-  "views/insights/crons/components/detailsSidebar.tsx": {
-    "@sentry/scraps/no-dom-coupling": {"count": 1},
-    "@sentry/scraps/prefer-primitives": {"count": 2}
-  },
   "views/insights/crons/components/detailsTimeline.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 1}
   },
   "views/insights/crons/components/detailsTimelineLegend.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 1}
-  },
-  "views/insights/crons/components/monitorForm.tsx": {
-    "@sentry/scraps/no-dom-coupling": {"count": 2},
-    "@sentry/scraps/no-raw-values": {"count": 1},
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
   "views/insights/crons/components/onboarding.tsx": {
