@@ -9,7 +9,6 @@ import {useTranslation} from '@sentry/scraps/translation/useTranslation';
 import {Placeholder} from 'sentry/components/placeholder';
 
 import type {
-  EntityHeaderLinkClickHandler,
   EntityHeaderTextBehavior,
   EntityHeaderTextTypography,
 } from './entityHeaderText';
@@ -44,7 +43,7 @@ type EntityHeaderStatTextBehavior = {type: 'text'};
 
 type EntityHeaderStatLinkBehavior = {
   type: 'link';
-  onClick?: EntityHeaderLinkClickHandler;
+  onClick?: React.MouseEventHandler<HTMLAnchorElement>;
 } & LinkDestination;
 
 /**

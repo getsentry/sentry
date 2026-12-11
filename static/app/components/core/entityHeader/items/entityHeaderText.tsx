@@ -31,12 +31,6 @@ export type EntityHeaderTextTypography = DistributedPick<
 >;
 
 /**
- * Receives the click event, so an in-page link can call `preventDefault` and
- * handle the click itself.
- */
-export type EntityHeaderLinkClickHandler = React.MouseEventHandler<HTMLAnchorElement>;
-
-/**
  * How a run of header text behaves: whether it navigates, and whether it
  * explains. Only text takes a colour, since a link is always accent, so its
  * colour says it navigates. Only a link takes a name of its own.
@@ -52,7 +46,7 @@ export type EntityHeaderTextBehavior = {
   | ({
       type: 'link';
       'aria-label'?: string;
-      onClick?: EntityHeaderLinkClickHandler;
+      onClick?: React.MouseEventHandler<HTMLAnchorElement>;
     } & LinkDestination)
 );
 
@@ -72,7 +66,7 @@ interface EntityHeaderDestinationLinkProps {
   destination: LinkDestination;
   'aria-label'?: string;
   className?: string;
-  onClick?: EntityHeaderLinkClickHandler;
+  onClick?: React.MouseEventHandler<HTMLAnchorElement>;
 }
 
 /**
