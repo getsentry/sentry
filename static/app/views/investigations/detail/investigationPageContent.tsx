@@ -211,9 +211,10 @@ export function InvestigationPageContent({
   const queryClient = useQueryClient();
   const composerRef = useRef<HTMLDivElement>(null);
   const activityRef = useRef<HTMLElement>(null);
-  const {data: comments} = useInvestigationComments(investigation.id, {
-    shouldPoll: investigation.status !== 'archived',
-  });
+  const {data: comments, isPending: commentsPending} = useInvestigationComments(
+    investigation.id,
+    {shouldPoll: investigation.status !== 'archived'}
+  );
   const commentCount = comments?.json.length ?? 0;
   const hasMoreComments =
     parseLinkHeader(comments?.headers.Link ?? null).next?.results === true;
@@ -391,8 +392,9 @@ export function InvestigationPageContent({
         comments={
           showActivity && !(isArchived && commentCount === 0)
             ? {
-                count: commentCount,
+                count: comments ? commentCount : null,
                 hasMore: hasMoreComments,
+                isLoading: commentsPending,
                 onClick: () => {
                   if (isArchived) {
                     activityRef.current?.scrollIntoView?.({behavior: 'smooth'});

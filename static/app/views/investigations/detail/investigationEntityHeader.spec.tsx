@@ -152,11 +152,33 @@ describe('InvestigationEntityHeader', () => {
       render(
         <InvestigationEntityHeader
           {...commonProps}
-          comments={{count: 50, hasMore: true, onClick: jest.fn()}}
+          comments={{count: 50, hasMore: true, isLoading: false, onClick: jest.fn()}}
         />
       );
       expect(screen.getByText('Comments')).toBeInTheDocument();
       expect(screen.getByRole('link', {name: '50+'})).toBeInTheDocument();
+    });
+
+    it('holds a skeleton while the comments load', () => {
+      render(
+        <InvestigationEntityHeader
+          {...commonProps}
+          comments={{count: null, hasMore: false, isLoading: true, onClick: jest.fn()}}
+        />
+      );
+      expect(screen.queryByText('Comments')).not.toBeInTheDocument();
+      expect(screen.queryByRole('link', {name: '0'})).not.toBeInTheDocument();
+    });
+
+    it('shows no data when the count is unknown', () => {
+      render(
+        <InvestigationEntityHeader
+          {...commonProps}
+          comments={{count: null, hasMore: false, isLoading: false, onClick: jest.fn()}}
+        />
+      );
+      expect(screen.getByText('Comments')).toBeInTheDocument();
+      expect(screen.getByText('No data')).toBeInTheDocument();
     });
 
     it('calls onClick once without following the link', async () => {
@@ -164,7 +186,7 @@ describe('InvestigationEntityHeader', () => {
       const {router} = render(
         <InvestigationEntityHeader
           {...commonProps}
-          comments={{count: 3, hasMore: false, onClick}}
+          comments={{count: 3, hasMore: false, isLoading: false, onClick}}
         />,
         {initialRouterConfig: {location: {pathname}}}
       );
