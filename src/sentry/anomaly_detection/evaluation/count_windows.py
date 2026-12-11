@@ -7,7 +7,16 @@ from collections import deque
 from collections.abc import Callable
 from typing import TYPE_CHECKING, NamedTuple
 
-from sentry.anomaly_detection.contracts import ExpectedValue, Minute, SeriesKey, hour_of
+from sentry.anomaly_detection.contracts import (
+    ExpectedValue,
+    Level,
+    Minute,
+    SeriesKey,
+    ShapeMultiplier,
+    expected_for,
+    hour_of,
+    level_of,
+)
 from sentry.anomaly_detection.evaluation.baseline import MINUTE, Baseline, weight_key
 from sentry.anomaly_detection.evaluation.distributions import (
     beta_binomial_sf,
@@ -39,7 +48,7 @@ class WindowPrefixSum(NamedTuple):
     missing_minutes: int
     normalized_volume: float
     seasonal_denominator: float
-    baseline_level: float | None
+    baseline_level: Level | None
 
 
 class Deviation(NamedTuple):
@@ -63,7 +72,7 @@ class WindowHit(NamedTuple):
     deviation: Deviation
     trial_reference: TrialReference | None = None
     # Deseasonalized level the window was judged against.
-    baseline_level: float | None = None
+    baseline_level: Level | None = None
 
 
 class PooledRecoveryCheck(NamedTuple):
@@ -100,7 +109,7 @@ def record_observation(
     observation: MinuteObservation,
     *,
     config: DeviationTrackerConfig,
-    shape: float,
+    shape: ShapeMultiplier,
     episode_open: bool,
     last_closed_at: Minute | None,
 ) -> None:
@@ -125,7 +134,9 @@ def record_observation(
         if not episode_open:
             # A sparse median understates volume; size the windows by the recent mean too.
             trailing_level = _trailing_mean_baseline_level(prefix_sums, last_closed_at, 0)
-            expected_events = max(expected_events, (trailing_level or 0.0) * shape)
+            expected_events = max(
+                expected_events, expected_for(trailing_level or Level(0.0), shape)
+            )
         normalized_volume = expected_events / config.min_excess_events
     _append_prefix_sum(
         prefix_sums,
@@ -135,7 +146,7 @@ def record_observation(
         extrapolation_samples,
         normalized_volume,
         denominator * shape,
-        expectation.expected / shape,
+        level_of(expectation.expected, shape),
     )
 
 
@@ -430,7 +441,7 @@ def _append_prefix_sum(
     extrapolation_samples: float = 0.0,
     normalized_volume: float = 0.0,
     seasonal_denominator: float = 0.0,
-    baseline_level: float | None = None,
+    baseline_level: Level | None = None,
     *,
     is_missing: bool = False,
 ) -> None:
@@ -512,7 +523,7 @@ def _history_start(
 
 def _trailing_mean_baseline_level(
     prefix_sums: deque[WindowPrefixSum], last_closed_at: Minute | None, window_minutes: int
-) -> float | None:
+) -> Level | None:
     """Mean events per seasonal denominator in the minutes after `last_closed_at` before the window."""
     history_end = len(prefix_sums) - 1 - window_minutes
     history_start = _history_start(prefix_sums, last_closed_at, history_end)
@@ -520,7 +531,9 @@ def _trailing_mean_baseline_level(
         return None
     before_history, history_last = prefix_sums[history_start], prefix_sums[history_end]
     denominator = history_last.seasonal_denominator - before_history.seasonal_denominator
-    return (history_last.events - before_history.events) / denominator if denominator > 0 else 0.0
+    if not denominator > 0:
+        return Level(0.0)
+    return Level((history_last.events - before_history.events) / denominator)
 
 
 def _measured_minutes(prefix_sums: deque[WindowPrefixSum], start_index: int, end_index: int) -> int:

@@ -14,11 +14,13 @@ from sentry.anomaly_detection.contracts import (
     EpisodeAction,
     ExpectedValue,
     Hour,
+    Level,
     Metric,
     Minute,
     SeriesKey,
     Signal,
     hour_of,
+    level_of,
 )
 from sentry.anomaly_detection.evaluation import count_windows, quality
 from sentry.anomaly_detection.evaluation.baseline import MINUTE, Baseline, weight_key
@@ -127,7 +129,7 @@ class MinuteSupport(NamedTuple):
 class FrozenBaseline:
     """Baseline snapshot frozen when an episode opens, used until it closes."""
 
-    level: float
+    level: Level
     sigma: float
     point_count: int
 
@@ -603,8 +605,8 @@ class DeviationTracker:
         )
         if anchor_expectation is None:
             anchor_minute, anchor_expectation = minute, expectation
-        frozen_level = anchor_expectation.expected / self.baseline.shape(
-            key, hour_of(anchor_minute)
+        frozen_level = level_of(
+            anchor_expectation.expected, self.baseline.shape(key, hour_of(anchor_minute))
         )
         if window_hit is not None and window_hit.baseline_level is not None:
             # The window's excess predates the anchor and inflates its baseline; hold the

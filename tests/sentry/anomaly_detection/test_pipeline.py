@@ -12,11 +12,13 @@ from sentry.anomaly_detection.contracts import (
     AnomalyKey,
     ChangeType,
     Episode,
+    Level,
     Metric,
     Minute,
     SeriesKey,
     SeriesRow,
     Signal,
+    Size,
     Urgency,
     hour_of,
     utc_minute,
@@ -450,7 +452,7 @@ def test_shape_support_keeps_shapes_of_open_totals_and_slices() -> None:
     for key in (total, endpoint):
         series_states[key] = SeriesState(
             active_episode=Episode(key, ChangeType.SPIKE, T0, 2.0, 1.0, 0.9),
-            frozen_baseline=FrozenBaseline(level=1.0, sigma=0.1, point_count=60),
+            frozen_baseline=FrozenBaseline(level=Level(1.0), sigma=0.1, point_count=60),
         )
     series_states[idle] = SeriesState()
     evaluator.shapes.update(dict.fromkeys((total, endpoint, idle), shape))
@@ -471,7 +473,7 @@ def test_simultaneous_episodes_do_not_change_each_others_prior() -> None:
         evaluator.novelty.observe(right_key, minute)
     earlier = episode.replace(start=T0 + MINUTE)
     evaluator.novelty.record(earlier)
-    prior = evaluator.novelty.judge(episode, 1.0, episode_start)
+    prior = evaluator.novelty.judge(episode, Size(1.0), episode_start)
 
     # Drive the production minute step with both endpoints opening in the same minute.
     with (

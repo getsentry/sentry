@@ -17,18 +17,26 @@ Terms:
     decision: what Workflow Engine is told about an anomaly at a minute (`AnomalyDecision`).
 """
 
+from __future__ import annotations
+
 import math
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
-from typing import Any, Literal, NamedTuple, NewType, TypeGuard
+from typing import TYPE_CHECKING, Any, Literal, NamedTuple, NewType, TypeGuard, overload
 
-# The start of a one-minute bucket, UTC. Arithmetic keeps the type without checking
-# alignment, so add only whole minutes; check external values with `as_minute`.
 Minute = NewType("Minute", datetime)
-# The start of a one-hour bucket, UTC. Hours identify different data than minutes, so
-# the types don't mix: convert with `hour_of` and `first_minute`. Add only whole hours;
-# check external values with `as_hour`.
+"""The start of a one-minute bucket, UTC.
+
+Arithmetic keeps the type without checking alignment, so add only whole minutes; check
+external values with `as_minute`.
+"""
+
 Hour = NewType("Hour", datetime)
+"""The start of a one-hour bucket, UTC.
+
+Hours identify different data than minutes, so the types don't mix: convert with `hour_of`
+and `first_minute`. Add only whole hours; check external values with `as_hour`.
+"""
 
 
 def _is_utc(t: datetime) -> bool:
@@ -129,7 +137,7 @@ class SeriesSlice(NamedTuple):
     # Endpoint, database, domain, release or issue; empty means a project/environment total.
     dim_value: str = ""
 
-    def series(self, metric: Metric) -> "SeriesKey":
+    def series(self, metric: Metric) -> SeriesKey:
         return SeriesKey(self.project_id, self.env, self.signal, metric, self.dim_value)
 
 
@@ -175,8 +183,89 @@ class Service(NamedTuple):
         return f"{self.project_id}/{self.env}"
 
 
-# Stable identity of a correlated anomaly; also the Workflow Engine detector group key.
 AnomalyKey = NewType("AnomalyKey", str)
+"""Stable identity of a correlated anomaly; also the Workflow Engine detector group key."""
+
+if TYPE_CHECKING:
+    # Static-only. At runtime these are the `NewType`s below, i.e. plain floats, so
+    # checkpoints serialize them as floats and arithmetic in the per-minute loops costs no
+    # more than float arithmetic. Each class must therefore expose only a subset of float's
+    # API: unwrap with `float(x)`, never a new attribute, which would type-check and then
+    # raise AttributeError. The operators listed are the only ones allowed.
+
+    class ShapeMultiplier:
+        """How high a series usually runs in an hour, relative to its median hour; unitless.
+
+        1.0 is a typical hour and 1.5 one that usually runs 50% higher. Series without a
+        stored shape use 1.0 for every hour.
+        """
+
+        def __init__(self, value: float, /) -> None: ...
+        def __float__(self) -> float: ...
+        def __lt__(self, other: ShapeMultiplier, /) -> bool: ...
+        def __le__(self, other: ShapeMultiplier, /) -> bool: ...
+        def __gt__(self, other: ShapeMultiplier, /) -> bool: ...
+        def __ge__(self, other: ShapeMultiplier, /) -> bool: ...
+        def __mul__(self, other: Level | float, /) -> float: ...
+        def __rmul__(self, other: float, /) -> float: ...
+        def __rtruediv__(self, other: float, /) -> float: ...
+
+    class Level:
+        """A series' usual value with the time-of-day pattern removed, in the series' units.
+
+        A level times an hour's `ShapeMultiplier` is the expected value in that hour.
+        Convert a single value with `level_of` and `expected_for`.
+        """
+
+        def __init__(self, value: float, /) -> None: ...
+        def __float__(self) -> float: ...
+        def __bool__(self) -> bool: ...
+        def __lt__(self, other: Level, /) -> bool: ...
+        def __le__(self, other: Level, /) -> bool: ...
+        def __gt__(self, other: Level, /) -> bool: ...
+        def __ge__(self, other: Level, /) -> bool: ...
+        def __add__(self, other: Level, /) -> Level: ...
+        def __sub__(self, other: Level, /) -> Level: ...
+        # Anything times a level is in the series' units, not a level: wrap the result again
+        # only when it is one, as a weighted mean is.
+        def __mul__(self, other: ShapeMultiplier | float, /) -> float: ...
+        def __rmul__(self, other: float, /) -> float: ...
+        def __truediv__(self, other: Level, /) -> float: ...
+
+    class Size:
+        """How far a change moved from normal in either direction, as a multiple.
+
+        3x up and 3x down both have size 3.0, and 1.0 is no change. Make one from a ratio with
+        `novelty.size_of`, which never returns less than 1.0; a size divided by a factor, such
+        as a similarity cutoff, can be.
+        """
+
+        def __init__(self, value: float, /) -> None: ...
+        def __float__(self) -> float: ...
+        def __lt__(self, other: Size, /) -> bool: ...
+        def __le__(self, other: Size, /) -> bool: ...
+        def __gt__(self, other: Size, /) -> bool: ...
+        def __ge__(self, other: Size, /) -> bool: ...
+        @overload
+        def __truediv__(self, other: Size, /) -> float: ...
+        @overload
+        def __truediv__(self, other: float, /) -> Size: ...
+        def __truediv__(self, other: Size | float, /) -> Size | float: ...
+
+else:
+    ShapeMultiplier = NewType("ShapeMultiplier", float)
+    Level = NewType("Level", float)
+    Size = NewType("Size", float)
+
+
+def level_of(value: float, shape: ShapeMultiplier) -> Level:
+    """The level behind a value observed in an hour with the given shape."""
+    return Level(value / shape)
+
+
+def expected_for(level: Level, shape: ShapeMultiplier) -> float:
+    """The value a level is expected to have in an hour with the given shape."""
+    return level * shape
 
 
 class ExpectedValue(NamedTuple):
@@ -279,7 +368,7 @@ class Episode:
         self.sustained_at = sustained_at
         self.issue_ids = issue_ids
 
-    def replace(self, **changes: Any) -> "Episode":
+    def replace(self, **changes: Any) -> Episode:
         """A new, independent episode with the given fields changed.
 
         Copies the escalations list; every other field is immutable.
