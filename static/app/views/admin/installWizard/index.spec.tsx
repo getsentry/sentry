@@ -338,4 +338,53 @@ describe('InstallWizard', () => {
     expect(await screen.findByText('Enter a value')).toBeInTheDocument();
     expect(saveRequest).not.toHaveBeenCalled();
   });
+
+  it('does not save a non-numeric SMTP port', async () => {
+    MockApiClient.addMockResponse({
+      url: '/internal/options/',
+      match: [MockApiClient.matchQuery({query: 'is:required'})],
+      body: InstallWizardFixture({'mail.port': {field: requiredField, value: ''}}),
+    });
+    const saveRequest = MockApiClient.addMockResponse({
+      url: '/internal/options/',
+      method: 'PUT',
+    });
+
+    render(<InstallWizard onConfigured={jest.fn()} />);
+
+    const port = await screen.findByRole('textbox', {name: 'SMTP Port'});
+    await userEvent.clear(port);
+    await userEvent.type(port, 'abc');
+    await userEvent.click(screen.getByRole('button', {name: 'Continue'}));
+
+    expect(await screen.findByText('Enter a port number')).toBeInTheDocument();
+    expect(saveRequest).not.toHaveBeenCalled();
+  });
+
+  it('skips a required option it has no field for', async () => {
+    MockApiClient.addMockResponse({
+      url: '/internal/options/',
+      match: [MockApiClient.matchQuery({query: 'is:required'})],
+      body: {
+        'mail.host': {field: requiredField, value: 'smtp.example.com'},
+        'unknown.option': {field: requiredField, value: ''},
+      },
+    });
+    const saveRequest = MockApiClient.addMockResponse({
+      url: '/internal/options/',
+      method: 'PUT',
+    });
+
+    render(<InstallWizard onConfigured={jest.fn()} />);
+
+    expect(await screen.findByRole('textbox', {name: 'SMTP Host'})).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', {name: 'Continue'}));
+
+    await waitFor(() =>
+      expect(saveRequest).toHaveBeenCalledWith(
+        '/internal/options/',
+        expect.objectContaining({data: {'mail.host': 'smtp.example.com'}})
+      )
+    );
+  });
 });

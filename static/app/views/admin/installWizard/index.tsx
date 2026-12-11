@@ -26,8 +26,28 @@ type InstallWizardProps = {onConfigured: () => void};
 
 export type InstallWizardOptions = Record<string, OptionResponse>;
 
+/**
+ * The options registered with `FLAG_REQUIRED` in
+ * `src/sentry/options/defaults.py`. The wizard has a field for each one, so a
+ * newly required option needs a field here too; until then it is not shown.
+ */
+const WIZARD_OPTION_KEYS = new Set([
+  'system.url-prefix',
+  'system.admin-email',
+  'mail.from',
+  'mail.host',
+  'mail.port',
+  'mail.username',
+  'mail.password',
+  'mail.use-tls',
+  'mail.use-ssl',
+  'auth.allow-registration',
+  'beacon.anonymous',
+  'beacon.record_cpu_ram_usage',
+]);
+
 function getShownKeys(options: InstallWizardOptions) {
-  const entries = Object.entries(options);
+  const entries = Object.entries(options).filter(([key]) => WIZARD_OPTION_KEYS.has(key));
   const missing = entries.filter(([, option]) => !option.field.isSet);
   // On a fresh install the backend reports every required option as set, so
   // prompt for all of them to have the admin confirm the values.
@@ -241,7 +261,13 @@ function InstallWizardForm({
               {show('mail.port') && (
                 <form.AppField
                   name="mail.port"
-                  validators={{onDynamic: z.string().trim().min(1, t('Enter a value'))}}
+                  validators={{
+                    onDynamic: z
+                      .string()
+                      .trim()
+                      .min(1, t('Enter a value'))
+                      .regex(/^\d+$/, t('Enter a port number')),
+                  }}
                 >
                   {field => (
                     <field.Layout.Row label={t('SMTP Port')} required>
