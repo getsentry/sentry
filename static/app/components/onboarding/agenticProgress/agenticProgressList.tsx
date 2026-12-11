@@ -38,11 +38,6 @@ const STAGE_LABELS: Record<AgenticProgressStage, StageLabels> = {
     active: t('Connecting agent'),
     completed: t('Connected agent'),
   },
-  connect_mcp: {
-    pending: t('Connect agent'),
-    active: t('Connecting agent'),
-    completed: t('Connected agent'),
-  },
   analyze_project: {
     pending: t('Analyze application'),
     active: t('Analyzing application'),
