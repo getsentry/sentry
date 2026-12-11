@@ -3,7 +3,7 @@ from datetime import timedelta
 from typing import NotRequired
 from uuid import uuid4
 
-import orjson
+import meteorjson as orjson
 from django.db import IntegrityError, router, transaction
 from django.db.models import Exists, OuterRef, Q
 from django.utils import timezone

@@ -58,6 +58,7 @@ import {
   isDashboardQueryPriority,
   SavedDashboardQueryPriorityProvider,
 } from './hooks/useDashboardQueryPriority';
+import {enforceLayoutMinHeight} from './utils/enforceLayoutMinHeight';
 import {WidgetQueryQueueProvider} from './utils/widgetQueryQueue';
 import {WidgetBuilderV2} from './widgetBuilder/components/newWidgetBuilder';
 import {
@@ -81,6 +82,7 @@ import {
   assignTempId,
   calculateColumnDepths,
   getDashboardLayout,
+  getDefaultWidgetHeight,
 } from './layoutUtils';
 import type {
   DashboardDetails,
@@ -722,20 +724,27 @@ class DashboardDetail extends Component<Props, State> {
     const currentDashboard = this.state.modifiedDashboard ?? this.props.dashboard;
 
     // Get the "base" widget and merge the changes to persist information like tempIds and layout
-    const baseWidget = defined(index) ? currentDashboard.widgets[index] : {};
+    const baseWidget = defined(index) ? currentDashboard.widgets[index] : undefined;
+    const displayTypeHeightChanged =
+      defined(baseWidget) &&
+      getDefaultWidgetHeight(baseWidget.displayType) !==
+        getDefaultWidgetHeight(widget.displayType);
     const mergedWidget = assignTempId({...baseWidget, ...widget});
+    const nextWidgets = defined(index)
+      ? [
+          ...currentDashboard.widgets.slice(0, index),
+          mergedWidget,
+          ...currentDashboard.widgets.slice(index + 1),
+        ]
+      : [...currentDashboard.widgets, mergedWidget];
 
     // Always ensure added widgets in the save flow have a layout
     // This sets the layout for the request, as well as the optimistic
     // update on save
     const newWidgets = assignDefaultLayout(
-      defined(index)
-        ? [
-            ...currentDashboard.widgets.slice(0, index),
-            mergedWidget,
-            ...currentDashboard.widgets.slice(index + 1),
-          ]
-        : [...currentDashboard.widgets, mergedWidget],
+      displayTypeHeightChanged
+        ? enforceLayoutMinHeight(nextWidgets, w => w === mergedWidget)
+        : nextWidgets,
       calculateColumnDepths(getDashboardLayout(currentDashboard.widgets))
     );
 
@@ -1027,7 +1036,7 @@ class DashboardDetail extends Component<Props, State> {
         const dashboard = cloneDashboard(state.modifiedDashboard ?? this.props.dashboard);
         const updatedDashboard = {
           ...dashboard,
-          widgets,
+          widgets: enforceLayoutMinHeight(widgets),
           ...(title === undefined ? {} : {title}),
         };
         return {
@@ -1099,6 +1108,7 @@ class DashboardDetail extends Component<Props, State> {
             {/* Mirrors ExploreBodySearch, the sticky controls pattern shared by Logs,
                             Traces, and Replays. */}
             <Layout.Body
+              background="primary"
               borderBottomColor="primary"
               flexGrow={0}
               padding="0"
