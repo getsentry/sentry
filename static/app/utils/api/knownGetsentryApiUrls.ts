@@ -34,6 +34,7 @@ export type KnownGetsentryApiUrls =
   | '/broadcasts/$broadcastId/'
   | '/customers/'
   | '/_admin/customers/$organizationIdOrSlug/contract/'
+  | '/_admin/customers/$organizationIdOrSlug/contract/billing-day/'
   | '/_admin/customers/$organizationIdOrSlug/contract/package/'
   | '/_admin/customers/$organizationIdOrSlug/contracts/'
   | '/_admin/customers/$organizationIdOrSlug/ledger-grants/'

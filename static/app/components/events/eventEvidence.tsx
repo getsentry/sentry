@@ -12,23 +12,13 @@ import {FoldSection} from 'sentry/views/issueDetails/foldSection';
 
 import {ProfileEventEvidence} from './profileEventEvidence';
 
-type EvidenceProps = {
-  event: Event;
-  project: Project;
-  disableCollapsePersistence?: boolean;
-  group?: Group;
-};
+type EvidenceProps = {event: Event; project: Project; group?: Group};
 
 /**
  * This component is rendered whenever an `event.occurrence.evidenceDisplay` is
  * present and the issue type config is set up to use evidenceDisplay.
  */
-export function EventEvidence({
-  event,
-  group,
-  project,
-  disableCollapsePersistence,
-}: EvidenceProps) {
+export function EventEvidence({event, group, project}: EvidenceProps) {
   if (!event.occurrence) {
     return null;
   }
@@ -47,11 +37,7 @@ export function EventEvidence({
   }
 
   return (
-    <FoldSection
-      sectionKey={SectionKey.EVIDENCE}
-      title={config.title}
-      disableCollapsePersistence={disableCollapsePersistence}
-    >
+    <FoldSection sectionKey={SectionKey.EVIDENCE} title={config.title}>
       <KeyValueTableCard
         variant="label"
         contentItems={evidenceDisplay.map(item => ({

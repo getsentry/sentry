@@ -895,7 +895,12 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
           {props.tree.type === 'loading' || onLoadScrollStatus === 'pending' ? (
             <TraceWaterfallState.Loading trace={props.trace} />
           ) : props.tree.type === 'error' ? (
-            <TraceWaterfallState.Error trace={props.trace} />
+            <TraceWaterfallState.Error
+              trace={props.trace}
+              spansCount={
+                props.source === 'replay' ? undefined : props.meta.data?.spansCount
+              }
+            />
           ) : props.tree.type === 'empty' ? (
             <TraceWaterfallState.Empty
               showCrossEventHelp={props.source === 'performance'}

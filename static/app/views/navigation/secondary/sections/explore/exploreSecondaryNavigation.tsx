@@ -2,8 +2,8 @@ import {Fragment} from 'react';
 
 import {Feature} from 'sentry/components/acl/feature';
 import {t} from 'sentry/locale';
+import {EXPLORE_AGENTS_SUB_PATH} from 'sentry/utils/url/conversationPathnames';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {EXPLORE_AGENTS_SUB_PATH} from 'sentry/views/explore/conversations/settings';
 import {
   MAX_STARRED_SAVED_QUERIES_IN_NAV,
   useGetSavedQueries,
