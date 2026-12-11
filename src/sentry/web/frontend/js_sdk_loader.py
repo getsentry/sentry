@@ -121,7 +121,6 @@ def _select_bundle(
         {bundle.features for bundle in bundles},
         key=lambda f: (len(requested - f), len(f), _features_modifier(f)),
     )
-    # Only v7 publishes `.es5` builds, next to its ES6 default builds.
     return min(
         (bundle for bundle in bundles if bundle.features == features),
         key=lambda b: (b.is_debug != debug, not b.is_es5),
