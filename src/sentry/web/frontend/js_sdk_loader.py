@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import re
 import time
 from collections.abc import Iterable
@@ -27,6 +28,8 @@ from sentry.utils import metrics
 from sentry.web.frontend.analytics import JsSdkLoaderRendered
 from sentry.web.frontend.base import cell_silo_view
 from sentry.web.helpers import render_to_response
+
+logger = logging.getLogger(__name__)
 
 CACHE_CONTROL = (
     "public, max-age=3600, s-maxage=60, stale-while-revalidate=315360000, stale-if-error=315360000"
@@ -151,6 +154,21 @@ def _guess_bundle(
     )
 
 
+def _log_bundle_fallback(
+    reason: str, sdk_version: Version, requested: frozenset[BundleFeature]
+) -> None:
+    # Every release in the registry has a bundle for each feature combination we serve, so
+    # this means the registry or the bundle naming changed.
+    logger.error(
+        "js-sdk-loader.bundle-fallback",
+        extra={
+            "reason": reason,
+            "sdk_version": str(sdk_version),
+            "requested": sorted(requested),
+        },
+    )
+
+
 class SdkConfig(TypedDict):
     dsn: str
     tracesSampleRate: NotRequired[float]
@@ -236,18 +254,10 @@ class JavaScriptSdkLoader(View):
             # Releases without bundles in the manifest, such as 4.6.6 or a pinned
             # JS_SDK_LOADER_SDK_VERSION, are expected to fall back.
             if available_bundles:
-                metrics.incr(
-                    "js-sdk-loader.bundle-fallback",
-                    tags={"reason": "no_match"},
-                    skip_internal=False,
-                )
+                _log_bundle_fallback("no_match", sdk_version, requested)
             bundle = _guess_bundle(requested, has_debug, sdk_version)
         elif not requested <= bundle.features:
-            metrics.incr(
-                "js-sdk-loader.bundle-fallback",
-                tags={"reason": "missing_features"},
-                skip_internal=False,
-            )
+            _log_bundle_fallback("missing_features", sdk_version, requested)
 
         # The served bundle may ship features the user didn't turn on, because there's no
         # smaller bundle with everything they did turn on. Only features that were both
