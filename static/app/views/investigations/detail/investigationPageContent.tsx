@@ -5,7 +5,6 @@ import {IconIssues} from '@sentry/icons/issues';
 import {useIsFetching, useQuery, useQueryClient} from '@tanstack/react-query';
 
 import {Button} from '@sentry/scraps/button';
-import {DateTime} from '@sentry/scraps/dateTime';
 import {Input} from '@sentry/scraps/input';
 import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
@@ -14,6 +13,7 @@ import {Heading, Text} from '@sentry/scraps/text';
 
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
 import * as Layout from 'sentry/components/layouts/thirds';
+import {TimeSince} from 'sentry/components/timeSince';
 import {t, tct, tn} from 'sentry/locale';
 import {parseLinkHeader} from 'sentry/utils/parseLinkHeader';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
@@ -447,7 +447,7 @@ export function InvestigationPageContent({
             <MetaDivider />
             <Text variant="muted">
               {tct('Last update: [date]', {
-                date: <DateTime date={investigation.dateUpdated} year="always" />,
+                date: <TimeSince date={investigation.dateUpdated} />,
               })}
             </Text>
             {!showActivity ||
