@@ -14,7 +14,6 @@ from sentry.notebooks.contracts import ActionRequestItem
 from sentry.notebooks.models import (
     Notebook,
     NotebookActionRequest,
-    NotebookActionRequestAnchorType,
     NotebookActionRequestState,
     NotebookWorkflowRun,
 )
@@ -75,24 +74,6 @@ def _supersede(queryset: QuerySet[NotebookActionRequest]) -> int:
     )
 
 
-def supersede_action_requests_before(notebook: Notebook, report_revision: int) -> int:
-    """Supersede requests that belonged to an older report.
-
-    Only the primary and block-anchored requests go away with the old report. A re-run can
-    ask for hypothesis and unanchored requests before its new report starts, so we keep
-    those until Seer re-sends, withdraws, or leaves them out of a snapshot. Stale requests
-    all go, since the re-check was for the old report.
-    """
-
-    older = NotebookActionRequest.objects.filter(
-        notebook=notebook, workflow_run__isnull=True, producer_revision__lt=report_revision
-    )
-    _drop_stale(older)
-    return _supersede(
-        older.filter(Q(primary=True) | Q(anchor_type=NotebookActionRequestAnchorType.BLOCK))
-    )
-
-
 def _replace_primary(notebook: Notebook, row: NotebookActionRequest) -> None:
     """Make `row` the only live primary.
 
@@ -123,24 +104,8 @@ def _after_upsert(rows: Sequence[NotebookActionRequest]) -> None:
             kind.after_upsert(row)
 
 
-def upsert_action_request(notebook: Notebook, item: ActionRequestItem) -> NotebookActionRequest:
-    """Create or update the request with this key. Callers must hold the investigation and
-    run locks.
-
-    Applied requests are never touched. Failed, withdrawn, or errored requests only come back
-    if Seer changes the action, so replaying an event can't bring them back.
-    """
-
-    row, changed = _upsert(notebook, item)
-    if item["primary"]:
-        _replace_primary(notebook, row)
-    if changed:
-        _after_upsert([row])
-    return row
-
-
 def _upsert(
-    notebook: Notebook, item: ActionRequestItem, workflow_run: NotebookWorkflowRun | None = None
+    notebook: Notebook, item: ActionRequestItem, workflow_run: NotebookWorkflowRun
 ) -> tuple[NotebookActionRequest, bool]:
     """Create or update the request with this key, and say whether Seer changed it."""
 
@@ -217,32 +182,13 @@ def _upsert(
     return row, changed
 
 
-def withdraw_action_request(notebook: Notebook, key: str, reason: str) -> bool:
-    """Withdraw a suggested or stale request that Seer no longer stands behind. Applied and
-    failed requests are left alone.
-    """
-
-    return bool(
-        NotebookActionRequest.objects.filter(
-            Q(state=NotebookActionRequestState.SUGGESTED) | STALE,
-            notebook=notebook,
-            workflow_run__isnull=True,
-            key=key,
-        ).update(
-            state=NotebookActionRequestState.WITHDRAWN,
-            reason=reason,
-            date_updated=timezone.now(),
-        )
-    )
-
-
 def sync_snapshot_action_requests(
     notebook: Notebook,
     items: Sequence[ActionRequestItem],
     *,
-    workflow_run: NotebookWorkflowRun | None = None,
+    workflow_run: NotebookWorkflowRun,
 ) -> None:
-    """Replace this producer's suggestions. Legacy orchestration owns the unbound rows."""
+    """Replace this producer's suggestions."""
 
     primaries: list[NotebookActionRequest] = []
     changed: list[NotebookActionRequest] = []
@@ -272,20 +218,6 @@ def sync_snapshot_action_requests(
         )
     )
     _after_upsert(changed)
-
-
-def supersede_block_action_requests(notebook: Notebook, block_keys: Sequence[str]) -> int:
-    """Supersede the requests anchored to blocks that were just removed, since their anchor is
-    gone and the UI would have nowhere to show them.
-    """
-
-    return _supersede(
-        NotebookActionRequest.objects.filter(
-            notebook=notebook,
-            anchor_type=NotebookActionRequestAnchorType.BLOCK,
-            anchor_id__in=block_keys,
-        )
-    )
 
 
 _REASON_DETAILS = {

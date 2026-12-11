@@ -19,11 +19,13 @@ from sentry.investigations.services.action_kinds.connect_telemetry import teleme
 from sentry.notebooks.contracts import ActionRequestItem
 from sentry.notebooks.endpoints.serializers.notebook import NotebookDetailsSerializer
 from sentry.notebooks.models import (
+    Notebook,
     NotebookActionRequest,
     NotebookActionRequestState,
     NotebookStatus,
+    NotebookWorkflowRun,
 )
-from sentry.notebooks.services.action_requests import upsert_action_request
+from sentry.notebooks.services.action_requests import sync_snapshot_action_requests
 from sentry.notebooks.services.workflow import content_revision, deliver_finalizer, link_writer_run
 from sentry.signals import integration_added
 from sentry.tasks.seer.investigation import (
@@ -526,6 +528,10 @@ class MarkInvestigationTelemetryConnectedTaskTest(TelemetryFixtures):
     def connect_request_state(self) -> str:
         return NotebookActionRequest.objects.get(notebook=self.investigation).state
 
+    def bind_workflow_run(self, notebook: Notebook) -> NotebookWorkflowRun:
+        run = self.create_workflow_run(self.organization, self.user)
+        return self.create_notebook_workflow_run(notebook, run)
+
     @with_feature(FEATURE)
     def test_applies_requests_once_connected(self) -> None:
         self.create_datadog()
@@ -604,19 +610,23 @@ class MarkInvestigationTelemetryConnectedTaskTest(TelemetryFixtures):
     @mock.patch("sentry.tasks.seer.investigation.mark_investigation_telemetry_connected.delay")
     def test_a_new_connect_request_schedules_one_check(self, delay: mock.MagicMock) -> None:
         with self.capture_on_commit_callbacks(execute=True):
-            row = upsert_action_request(
+            sync_snapshot_action_requests(
                 self.investigation,
-                {
-                    "key": "connect-telemetry-gcp-r0",
-                    "reportRevision": 0,
-                    "title": "Connect Google Cloud",
-                    "rationale": "Logs live there.",
-                    "impact": None,
-                    "primary": False,
-                    "anchor": None,
-                    "action": {"kind": "connect_telemetry", "provider": "gcp"},
-                },
+                [
+                    {
+                        "key": "connect-telemetry-gcp-r0",
+                        "reportRevision": 0,
+                        "title": "Connect Google Cloud",
+                        "rationale": "Logs live there.",
+                        "impact": None,
+                        "primary": False,
+                        "anchor": None,
+                        "action": {"kind": "connect_telemetry", "provider": "gcp"},
+                    }
+                ],
+                workflow_run=self.bind_workflow_run(self.investigation),
             )
+        row = NotebookActionRequest.objects.get(key="connect-telemetry-gcp-r0")
 
         delay.assert_called_once_with(
             organization_id=self.organization.id,
@@ -641,9 +651,11 @@ class MarkInvestigationTelemetryConnectedTaskTest(TelemetryFixtures):
             "action": {"kind": "connect_telemetry", "provider": "gcp"},
         }
 
-        upsert_action_request(self.orchestration_run.investigation, item)
-        upsert_action_request(
-            self.orchestration_run.investigation, {**item, "title": "Connect GCP"}
+        notebook = self.orchestration_run.investigation
+        binding = self.bind_workflow_run(notebook)
+        sync_snapshot_action_requests(notebook, [item], workflow_run=binding)
+        sync_snapshot_action_requests(
+            notebook, [{**item, "title": "Connect GCP"}], workflow_run=binding
         )
 
         suggested = [
