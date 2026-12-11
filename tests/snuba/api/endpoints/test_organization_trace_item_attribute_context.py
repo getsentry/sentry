@@ -366,6 +366,58 @@ class OrganizationTraceItemAttributeContextEndpointTest(
         assert response.status_code == 400, response.data
         assert "reserved sentry attribute" in response.data["detail"]
 
+    def test_rejects_custom_attribute_named_like_a_sentry_alias(self) -> None:
+        response = self.do_request(
+            "tags[organization.id,string]",
+            {
+                "dataset": "spans",
+                "attributeType": "string",
+                "brief": "My custom attribute",
+            },
+        )
+
+        assert response.status_code == 400, response.data
+        assert "reserved sentry attribute" in response.data["detail"]
+        assert not TraceItemAttributeContext.objects.filter(
+            attribute_key="organization.id"
+        ).exists()
+
+    def test_rejects_attribute_sentry_renames(self) -> None:
+        self.store_log_attribute(**{"sentry.message.parameter.0": "value"})
+
+        response = self.do_request(
+            "message.parameter.0",
+            {
+                "dataset": "logs",
+                "attributeType": "string",
+                "brief": "My custom attribute",
+            },
+        )
+
+        assert response.status_code == 400, response.data
+        assert response.data["detail"] == (
+            "`message.parameter.0` is a reserved sentry attribute in logs."
+        )
+        assert not TraceItemAttributeContext.objects.exists()
+
+    def test_saves_no_context_when_any_dataset_reserves_the_attribute(self) -> None:
+        self.store_log_attribute(is_starred_transaction="value")
+
+        response = self.do_request(
+            "is_starred_transaction",
+            {
+                "datasets": ["logs", "spans"],
+                "attributeType": "string",
+                "brief": "My custom attribute",
+            },
+        )
+
+        assert response.status_code == 400, response.data
+        assert response.data["detail"] == (
+            "`is_starred_transaction` is a reserved sentry attribute in spans."
+        )
+        assert not TraceItemAttributeContext.objects.exists()
+
     def test_rejects_nonexistent_attribute(self) -> None:
         self.store_attribute(my_custom_attr="value")
 
@@ -777,6 +829,56 @@ class OrganizationTraceItemAttributeContextEndpointTest(
 
         assert response.status_code == 204, response.data
         assert not TraceItemAttributeContext.objects.filter(attribute_key="my_custom_attr").exists()
+
+    def test_delete_rejects_array_attribute_type(self) -> None:
+        response = self.do_delete("my_custom_attr", attributeType="array")
+
+        assert response.status_code == 400, response.data
+        assert "attributeType" in response.data
+
+    def test_delete_rejects_sentry_convention_attribute(self) -> None:
+        response = self.do_delete("span.op")
+
+        assert response.status_code == 400, response.data
+        assert response.data["detail"] == "`span.op` is a reserved sentry attribute in spans."
+
+    def test_delete_rejects_sentry_defined_column_without_convention(self) -> None:
+        response = self.do_delete("span.duration", attributeType="number")
+
+        assert response.status_code == 400, response.data
+        assert "reserved sentry attribute" in response.data["detail"]
+
+    def test_delete_rejects_custom_attribute_named_like_a_sentry_alias(self) -> None:
+        response = self.do_delete("tags[organization.id,string]")
+
+        assert response.status_code == 400, response.data
+        assert "reserved sentry attribute" in response.data["detail"]
+
+    def test_delete_rejects_attribute_sentry_renames(self) -> None:
+        response = self.do_delete("message.parameter.0", dataset="logs")
+
+        assert response.status_code == 400, response.data
+        assert response.data["detail"] == (
+            "`message.parameter.0` is a reserved sentry attribute in logs."
+        )
+
+    def test_delete_keeps_context_when_any_dataset_reserves_the_attribute(self) -> None:
+        self.store_log_attribute(is_starred_transaction="value")
+        response = self.do_request(
+            "is_starred_transaction",
+            {"dataset": "logs", "attributeType": "string", "brief": "My custom attribute"},
+        )
+        assert response.status_code == 201, response.data
+
+        response = self.do_delete("is_starred_transaction", dataset=["logs", "spans"])
+
+        assert response.status_code == 400, response.data
+        assert response.data["detail"] == (
+            "`is_starred_transaction` is a reserved sentry attribute in spans."
+        )
+        assert TraceItemAttributeContext.objects.filter(
+            attribute_key="is_starred_transaction"
+        ).exists()
 
     def test_delete_returns_204_when_there_is_no_context(self) -> None:
         response = self.do_delete("my_custom_attr")
