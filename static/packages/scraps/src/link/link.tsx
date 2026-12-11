@@ -39,6 +39,7 @@ export interface LinkProps
   reloadDocument?: boolean;
   replace?: boolean;
   state?: unknown;
+  underline?: boolean;
 }
 
 /**
@@ -53,12 +54,15 @@ export type LinkDestination =
 const getLinkStyles = ({
   disabled,
   theme,
+  underline,
 }: {
   theme: Theme;
   disabled?: LinkProps['disabled'];
+  underline?: LinkProps['underline'];
 }) => css`
   border-radius: 2px;
   pointer-events: ${disabled ? 'none' : undefined};
+  text-decoration: ${underline ? 'underline' : undefined};
   color: ${
     disabled ? theme.tokens.content.disabled : theme.tokens.interactive.link.accent.rest
   };
@@ -85,7 +89,7 @@ const getLinkTextStyles = ({theme}: {theme: Theme}) => css`
 
 const Anchor = styled('a', {
   shouldForwardProp: prop => isPropValid(prop) && prop !== 'disabled',
-})<{disabled?: LinkProps['disabled']}>`
+})<{disabled?: LinkProps['disabled']; underline?: LinkProps['underline']}>`
   ${getLinkTextStyles}
   ${getLinkStyles}
 `;
@@ -106,6 +110,7 @@ function LinkBase(props: LinkPropsWithButtonBehavior) {
     analyticsParams: _analyticsParams,
     busy: _busy,
     variant: _variant,
+    underline: _underline,
     ...linkProps
   } = props.disabled ? props : propsWithBehavior;
 
@@ -136,6 +141,7 @@ export function Link(props: LinkProps) {
 interface ExternalLinkProps extends React.AnchorHTMLAttributes<HTMLAnchorElement> {
   disabled?: LinkProps['disabled'];
   openInNewTab?: boolean;
+  underline?: LinkProps['underline'];
 }
 
 export function ExternalLink({openInNewTab = true, ...props}: ExternalLinkProps) {
