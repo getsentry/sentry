@@ -54,6 +54,38 @@ describe('EmailAuth', () => {
     );
   });
 
+  it('allows a non-email username to be submitted', async () => {
+    const request = MockApiClient.addMockResponse({
+      url: '/auth/login/',
+      method: 'POST',
+      body: {nextUri: '/organizations/', user: UserFixture()},
+    });
+    render(<EmailAuth onAuthResult={jest.fn()} />);
+
+    const usernameInput = screen.getByRole('textbox', {name: 'Email'});
+    expect(usernameInput).toHaveAttribute('type', 'text');
+    expect(usernameInput).toHaveAttribute('autocomplete', 'username');
+
+    await userEvent.click(screen.getByRole('button', {name: 'Forgot password?'}));
+    expect(usernameInput).toHaveAttribute('type', 'email');
+    await userEvent.click(screen.getByRole('button', {name: 'Back to Login'}));
+    expect(usernameInput).toHaveAttribute('type', 'text');
+
+    await userEvent.type(usernameInput, 'local-user');
+    await userEvent.type(screen.getByLabelText('Password'), 'secret');
+    await userEvent.click(screen.getByRole('button', {name: 'Log in to Sentry'}));
+
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith(
+        '/auth/login/',
+        expect.objectContaining({
+          method: 'POST',
+          data: {username: 'local-user', password: 'secret', orgSlug: null},
+        })
+      )
+    );
+  });
+
   it('allows password managers to submit immediately after autofill', async () => {
     const request = MockApiClient.addMockResponse({
       url: '/auth/login/',
