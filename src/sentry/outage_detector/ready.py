@@ -42,8 +42,8 @@ class VolumeGated:
     def __call__(self, window: ReadyInput, settings: ClassSettings) -> Readiness:
         if window.seconds_since_end < settings.ready_min_wait:
             return Readiness.WAIT
-        if window.recent_volume is None:
-            # With no history and no spans, the span consumer may be stalled.
+        if not window.recent_volume:
+            # With no recent volume and no spans, the span consumer may be stalled.
             if window.volume > 0:
                 return Readiness.READY
         elif window.volume >= settings.ready_volume_share * window.recent_volume:

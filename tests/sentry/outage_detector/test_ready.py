@@ -25,6 +25,11 @@ TIMED_OUT = Readiness.TIMED_OUT
         (5, 1, None, READY),
         (5, 0, None, WAIT),
         (180, 0, None, TIMED_OUT),
+        # A recent volume of zero is treated like no history.
+        (5, 1, 0, READY),
+        (5, 0, 0, WAIT),
+        (179, 0, 0, WAIT),
+        (180, 0, 0, TIMED_OUT),
     ],
 )
 def test_volume_gated(
