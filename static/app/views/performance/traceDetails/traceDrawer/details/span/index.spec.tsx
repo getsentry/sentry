@@ -14,6 +14,7 @@ import {
 
 import {ProjectsStore} from 'sentry/stores/projectsStore';
 import {makeSentrySampledProfile} from 'sentry/utils/profiling/profile/testUtils';
+import {TraceTree} from 'sentry/views/performance/traceDetails/traceModels/traceTree';
 import type {TraceTreeNodeExtra} from 'sentry/views/performance/traceDetails/traceModels/traceTreeNode/baseNode';
 import {EapSpanNode} from 'sentry/views/performance/traceDetails/traceModels/traceTreeNode/eapSpanNode';
 import {makeEAPSpan} from 'sentry/views/performance/traceDetails/traceModels/traceTreeTestUtils';
@@ -106,6 +107,191 @@ describe('SpanNodeDetails', () => {
       expect(screen.getByText('db.query')).toBeInTheDocument();
 
       expect(screen.getByText(/SELECT \* FROM users/)).toBeInTheDocument();
+    }
+  );
+
+  it.each([
+    {
+      condition: 'one child covers 50ms of a 1s span',
+      children: [{start: 0, end: 50}],
+      expected: 'Child spans leave 950.00ms (95%) of this span unaccounted for.',
+    },
+    {
+      condition: 'overlapping children cover 400ms of a 1s span',
+      children: [
+        {start: 0, end: 300},
+        {start: 200, end: 400},
+      ],
+      expected: 'Child spans leave 600.00ms (60%) of this span unaccounted for.',
+    },
+    {
+      condition: 'children outside the span cover 200ms of it',
+      children: [
+        {start: -200, end: 100},
+        {start: 900, end: 1200},
+      ],
+      expected: 'Child spans leave 800.00ms (80%) of this span unaccounted for.',
+    },
+    {
+      condition: 'a No Instrumentation row sits between two children',
+      children: [
+        {start: 0, end: 50},
+        {start: 900, end: 950},
+      ],
+      missingInstrumentation: true,
+      expected: 'Child spans leave 900.00ms (90%) of this span unaccounted for.',
+    },
+    {
+      condition: 'autogrouped siblings cover 50ms of a 1s span',
+      children: [0, 200, 400, 600, 800].map(start => ({start, end: start + 10})),
+      autogroup: true,
+      expected: 'Child spans leave 950.00ms (95%) of this span unaccounted for.',
+    },
+  ])(
+    'shows the unaccounted time when $condition',
+    async ({children, missingInstrumentation = false, autogroup = false, expected}) => {
+      const organization = OrganizationFixture();
+      const project = ProjectFixture({id: '1', slug: 'project_slug', platform: 'python'});
+      const startTimestamp = Date.parse('2022-09-01T09:45:00.000Z') / 1000;
+      const tree = TraceTree.FromTrace(
+        [
+          makeEAPSpan({
+            event_id: 'parent-span-id',
+            project_id: 1,
+            project_slug: project.slug,
+            start_timestamp: startTimestamp,
+            end_timestamp: startTimestamp + 1,
+            children: children.map(child =>
+              makeEAPSpan({
+                start_timestamp: startTimestamp + child.start / 1e3,
+                end_timestamp: startTimestamp + child.end / 1e3,
+              })
+            ),
+          }),
+        ],
+        {
+          organization,
+          replay: null,
+          preferences: {
+            missing_instrumentation: missingInstrumentation,
+            autogroup: {parent: false, sibling: autogroup},
+          },
+        }
+      );
+      const node = tree.root.findChild(
+        (child): child is EapSpanNode => child.id === 'parent-span-id'
+      )!;
+      act(() => ProjectsStore.loadInitialData([project]));
+      MockApiClient.addMockResponse({
+        url: `/projects/${organization.slug}/${project.slug}/trace-items/parent-span-id/`,
+        body: {
+          itemId: 'parent-span-id',
+          timestamp: new Date(startTimestamp * 1000).toISOString(),
+          attributes: [],
+          meta: {},
+        },
+      });
+
+      render(
+        <TraceStateProvider initialPreferences={DEFAULT_TRACE_VIEW_PREFERENCES}>
+          <EAPSpanNodeDetails
+            node={node}
+            organization={organization}
+            onTabScrollToNode={jest.fn()}
+            traceId="test-trace-id"
+            tree={tree}
+          />
+        </TraceStateProvider>
+      );
+
+      expect(await screen.findByText(/Child spans leave/)).toHaveTextContent(expected);
+      expect(
+        screen.getByRole('link', {name: 'add more spans using custom instrumentation'})
+      ).toHaveAttribute(
+        'href',
+        'https://docs.sentry.io/platforms/python/tracing/instrumentation/custom-instrumentation/'
+      );
+    }
+  );
+
+  it.each([
+    {
+      condition: 'children leave less than 100ms of the span unaccounted for',
+      durationMs: 1000,
+      children: [{start: 0, end: 950}],
+      sdkName: 'sentry.python',
+    },
+    {
+      condition: 'children leave less than half of the span unaccounted for',
+      durationMs: 10_000,
+      children: [{start: 0, end: 6000}],
+      sdkName: 'sentry.python',
+    },
+    {
+      condition: 'the span has no children',
+      durationMs: 1000,
+      children: [],
+      sdkName: 'sentry.python',
+    },
+    {
+      condition: 'the span comes from a browser SDK',
+      durationMs: 1000,
+      children: [{start: 0, end: 50}],
+      sdkName: 'sentry.javascript.browser',
+    },
+  ])(
+    'does not show the unaccounted time when $condition',
+    async ({durationMs, children, sdkName}) => {
+      const organization = OrganizationFixture();
+      const project = ProjectFixture({id: '1', slug: 'project_slug', platform: 'python'});
+      const startTimestamp = Date.parse('2022-09-01T09:45:00.000Z') / 1000;
+      const tree = TraceTree.FromTrace(
+        [
+          makeEAPSpan({
+            event_id: 'parent-span-id',
+            project_id: 1,
+            project_slug: project.slug,
+            sdk_name: sdkName,
+            start_timestamp: startTimestamp,
+            end_timestamp: startTimestamp + durationMs / 1e3,
+            children: children.map(child =>
+              makeEAPSpan({
+                start_timestamp: startTimestamp + child.start / 1e3,
+                end_timestamp: startTimestamp + child.end / 1e3,
+              })
+            ),
+          }),
+        ],
+        {organization, replay: null}
+      );
+      const node = tree.root.findChild(
+        (child): child is EapSpanNode => child.id === 'parent-span-id'
+      )!;
+      act(() => ProjectsStore.loadInitialData([project]));
+      MockApiClient.addMockResponse({
+        url: `/projects/${organization.slug}/${project.slug}/trace-items/parent-span-id/`,
+        body: {
+          itemId: 'parent-span-id',
+          timestamp: new Date(startTimestamp * 1000).toISOString(),
+          attributes: [],
+          meta: {},
+        },
+      });
+
+      render(
+        <TraceStateProvider initialPreferences={DEFAULT_TRACE_VIEW_PREFERENCES}>
+          <EAPSpanNodeDetails
+            node={node}
+            organization={organization}
+            onTabScrollToNode={jest.fn()}
+            traceId="test-trace-id"
+            tree={tree}
+          />
+        </TraceStateProvider>
+      );
+
+      expect(await screen.findByText(/ID: parent-span-id/)).toBeInTheDocument();
+      expect(screen.queryByText(/Child spans leave/)).not.toBeInTheDocument();
     }
   );
 

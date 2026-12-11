@@ -14,7 +14,7 @@ import {CopyToClipboardButton} from '@sentry/scraps/clipboard';
 import {DropdownMenu, type MenuItemProps} from '@sentry/scraps/dropdownMenu';
 import {getDuration} from '@sentry/scraps/duration';
 import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
-import {Link} from '@sentry/scraps/link';
+import {ExternalLink, Link} from '@sentry/scraps/link';
 import {
   Markdown,
   markdownRendersVisibleContent,
@@ -39,12 +39,13 @@ import {
   KeyValueTableCard,
   type KeyValueTableDataRowProps,
 } from 'sentry/components/tables/keyValueTable';
-import {t} from 'sentry/locale';
+import {t, tct} from 'sentry/locale';
 import type {KeyValueListData} from 'sentry/types/group';
 import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {resolveHostname} from 'sentry/utils/api/resolveHostname';
+import {formatPercentage} from 'sentry/utils/number/formatPercentage';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
@@ -53,12 +54,21 @@ import {getIsAiNode} from 'sentry/views/insights/pages/agents/utils/aiTraceNodes
 import {getIsMCPNode} from 'sentry/views/insights/pages/mcp/utils/mcpTraceNodes';
 import {ClockDriftTag} from 'sentry/views/performance/traceDetails/clockDriftIndicators';
 import {traceAnalytics} from 'sentry/views/performance/traceDetails/traceAnalytics';
+import {getCustomInstrumentationLink} from 'sentry/views/performance/traceDetails/traceConfigurations';
 import {
   makeTraceContinuousProfilingLink,
   makeTransactionProfilingLink,
 } from 'sentry/views/performance/traceDetails/traceDrawer/traceProfilingLink';
-import {isEAPSpanNode} from 'sentry/views/performance/traceDetails/traceGuards';
+import {
+  isEAPSpanNode,
+  isMissingInstrumentationNode,
+  isSiblingAutogroupedNode,
+} from 'sentry/views/performance/traceDetails/traceGuards';
 import {getRecordedSubtreeSpace} from 'sentry/views/performance/traceDetails/traceModels/clockDriftCorrection';
+import {
+  shouldAddMissingInstrumentationSpan,
+  TraceTree,
+} from 'sentry/views/performance/traceDetails/traceModels/traceTree';
 import type {BaseNode} from 'sentry/views/performance/traceDetails/traceModels/traceTreeNode/baseNode';
 import type {EapSpanNode} from 'sentry/views/performance/traceDetails/traceModels/traceTreeNode/eapSpanNode';
 import {
@@ -352,6 +362,79 @@ function HighLightEAPOpsBreakdown({node}: {node: EapSpanNode}) {
       </Flex>
     </Stack>
   );
+}
+
+const MIN_UNACCOUNTED_RATIO = 0.5;
+
+function HighlightEAPUnaccountedTime({
+  node,
+  project,
+}: {
+  node: EapSpanNode;
+  project: Project | undefined;
+}) {
+  const childSpaces = node.children.flatMap(child => {
+    if (isMissingInstrumentationNode(child)) {
+      return [];
+    }
+    if (isSiblingAutogroupedNode(child)) {
+      return child.children.map(groupedChild => groupedChild.space);
+    }
+    return [child.space];
+  });
+  const unaccountedDuration = getUnaccountedDuration(node.space, childSpaces);
+
+  if (
+    childSpaces.length === 0 ||
+    unaccountedDuration < TraceTree.MISSING_INSTRUMENTATION_THRESHOLD_MS ||
+    unaccountedDuration / node.space[1] < MIN_UNACCOUNTED_RATIO ||
+    !shouldAddMissingInstrumentationSpan(node.sdkName)
+  ) {
+    return null;
+  }
+
+  return (
+    <Stack marginTop="lg">
+      <Text as="p" size="md">
+        {tct(
+          "Child spans leave [duration] ([percentage]) of this span unaccounted for. This might be a missing service or just idle time. If you know there's something going on, you can [link:add more spans using custom instrumentation].",
+          {
+            duration: getDuration(unaccountedDuration / 1e3, {
+              precision: 2,
+              style: 'short',
+            }),
+            percentage: formatPercentage(unaccountedDuration / node.space[1], 0),
+            link: <ExternalLink href={getCustomInstrumentationLink(project)} underline />,
+          }
+        )}
+      </Text>
+    </Stack>
+  );
+}
+
+function getUnaccountedDuration(
+  [start, duration]: [number, number],
+  childSpaces: Array<[number, number]>
+): number {
+  const end = start + duration;
+  const childIntervals = childSpaces
+    .map(([childStart, childDuration]): [number, number] => [
+      Math.max(childStart, start),
+      Math.min(childStart + childDuration, end),
+    ])
+    .filter(([childStart, childEnd]) => childEnd > childStart)
+    .sort((a, b) => a[0] - b[0]);
+
+  let accounted = 0;
+  let accountedUntil = start;
+  for (const [childStart, childEnd] of childIntervals) {
+    if (childEnd > accountedUntil) {
+      accounted += childEnd - Math.max(childStart, accountedUntil);
+      accountedUntil = childEnd;
+    }
+  }
+
+  return duration - accounted;
 }
 
 const StyledIconCircleFill = styled(IconCircleFill)<{fill: string}>`
@@ -877,6 +960,7 @@ export const TraceDrawerComponents = {
   HeaderContainer,
   Highlights,
   HighLightEAPOpsBreakdown,
+  HighlightEAPUnaccountedTime,
   NodeActions,
   SectionTitleWithQuestionTooltip,
   TitleText,

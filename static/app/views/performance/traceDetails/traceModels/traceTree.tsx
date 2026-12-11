@@ -1502,7 +1502,7 @@ function hasPreferredOp(node: BaseNode): boolean {
   return !!op && CANDIDATE_TRACE_TITLE_OPS.includes(op);
 }
 
-function shouldAddMissingInstrumentationSpan(sdk: string | undefined): boolean {
+export function shouldAddMissingInstrumentationSpan(sdk: string | undefined): boolean {
   if (!sdk) {
     return true;
   }

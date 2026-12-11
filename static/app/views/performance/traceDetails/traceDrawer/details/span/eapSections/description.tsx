@@ -271,7 +271,15 @@ export function SpanDescription({
       headerContent={value}
       bodyContent={actions}
       hideNodeActions={hideNodeActions}
-      footerContent={<TraceDrawerComponents.HighLightEAPOpsBreakdown node={node} />}
+      footerContent={
+        <Fragment>
+          <TraceDrawerComponents.HighLightEAPOpsBreakdown node={node} />
+          <TraceDrawerComponents.HighlightEAPUnaccountedTime
+            node={node}
+            project={project}
+          />
+        </Fragment>
+      }
       comparisonDescription={t('Average duration for this span over the last 24 hours')}
       highlightedAttributes={getHighlightedSpanAttributes({
         attributes,
