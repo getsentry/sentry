@@ -66,8 +66,6 @@ _BUNDLE_FEATURE_OPTIONS: dict[BundleFeature, tuple[DynamicSdkLoaderOption, Versi
     ),
 }
 
-_ENABLE_LOGS_DEFAULT_VERSION = Version("10.71.0")
-_REPLAY_FEEDBACK_BUNDLE_VERSION = Version("10.9.0")
 
 # Bundle names put features first, then variants, in a fixed order. Bundles with any other
 # part, such as the `.es6` builds of old majors, are never served.
@@ -142,11 +140,6 @@ def _guess_bundle(
     # There is no tracing+feedback bundle without replay.
     if {BundleFeature.TRACING, BundleFeature.FEEDBACK} <= features:
         features.add(BundleFeature.REPLAY)
-    # There is no replay+feedback bundle without tracing before 10.9.0.
-    if {BundleFeature.REPLAY, BundleFeature.FEEDBACK} <= features and (
-        sdk_version < _REPLAY_FEEDBACK_BUNDLE_VERSION
-    ):
-        features.add(BundleFeature.TRACING)
     # The only logs+metrics bundle with feedback is the full one.
     if {BundleFeature.LOGS_AND_METRICS, BundleFeature.FEEDBACK} <= features:
         features |= {BundleFeature.TRACING, BundleFeature.REPLAY}
@@ -167,7 +160,6 @@ class SdkConfig(TypedDict):
     replaysOnErrorSampleRate: NotRequired[float]
     debug: NotRequired[bool]
     autoInjectFeedback: NotRequired[bool]
-    enableLogs: NotRequired[bool]
 
 
 class LoaderInternalConfig(TypedDict):
@@ -339,15 +331,6 @@ class JavaScriptSdkLoader(View):
 
         if loader_config["userEnabledFeedback"]:
             config["autoInjectFeedback"] = True
-
-        # `enableLogs` defaults to true from 10.71.0 on, and v11 removed it. `enableMetrics`
-        # is never set: it defaults to true since 10.24.0, which predates every SDK that we
-        # serve a logs+metrics bundle for.
-        if (
-            loader_config["userEnabledLogsAndMetrics"]
-            and sdk_version < _ENABLE_LOGS_DEFAULT_VERSION
-        ):
-            config["enableLogs"] = True
 
         return (
             {
