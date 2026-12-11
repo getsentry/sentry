@@ -3,7 +3,6 @@ import styled from '@emotion/styled';
 import {useDebouncedCallback} from '@tanstack/react-pacer';
 import {useQuery} from '@tanstack/react-query';
 import isEqual from 'lodash/isEqual';
-import omit from 'lodash/omit';
 import {parseAsString, useQueryStates} from 'nuqs';
 import {PlatformIcon} from 'platformicons';
 
@@ -38,6 +37,7 @@ import {
   type IntegrationChannel,
   type NotificationSelection,
 } from 'sentry/utils/integrations/messagingIntegrationTypes';
+import {omit} from 'sentry/utils/object/omit';
 import {isDisabledGamingPlatform} from 'sentry/utils/platform';
 import {useDetailedProject} from 'sentry/utils/project/useDetailedProject';
 import {useRouteAnalyticsEventNames} from 'sentry/utils/routeAnalytics/useRouteAnalyticsEventNames';
@@ -549,7 +549,7 @@ export function CreateProject() {
 
       setFormData(prev => ({
         ...prev,
-        platform: {...omit(value, 'id'), key: value.id},
+        platform: {...omit(value, ['id']), key: value.id},
         projectName: hasUserModifiedProjectName.current ? prev.projectName : value.id,
       }));
     },
