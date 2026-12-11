@@ -1,10 +1,11 @@
-import {useState} from 'react';
-import {fireEvent, render, screen, waitFor, within} from '@testing-library/react';
+import {createRef, useState} from 'react';
+import {act, fireEvent, render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import {options, ThemeWrapper} from '../../test/selectFixtures';
 
 import {Select} from './select';
+import type {SelectHandle} from './types';
 
 const originalMatchMedia = Object.getOwnPropertyDescriptor(window, 'matchMedia');
 
@@ -258,4 +259,24 @@ it('keeps inline options below an editable input', () => {
   expect(screen.getByRole('combobox', {name: 'Fruit'})).toBeInTheDocument();
   expect(screen.getByRole('listbox')).toBeInTheDocument();
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+});
+
+it('closes the sheet when the handle blurs', async () => {
+  const ref = createRef<SelectHandle>();
+  render(
+    <Select
+      ref={ref}
+      aria-label="Fruit"
+      options={options}
+      value={null}
+      onChange={jest.fn()}
+    />,
+    {wrapper: ThemeWrapper}
+  );
+
+  await userEvent.click(screen.getByRole('button', {name: 'Fruit'}));
+  expect(screen.getByRole('dialog', {name: 'Fruit'})).toBeInTheDocument();
+
+  act(() => ref.current?.blur());
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 });

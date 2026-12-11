@@ -246,9 +246,14 @@ export function useSelectState<TValue, TOption extends SelectValue<TValue>>(
     selectHandleRef,
     () => ({
       focus: () => inputRef.current?.focus(),
-      blur: () => inputRef.current?.blur(),
+      blur: () => {
+        // Blur first so onBlur still sees the typed text. The sheet trigger has
+        // no focus while the sheet is open, so only closing dismisses it.
+        inputRef.current?.blur();
+        overlayState.close();
+      },
     }),
-    [inputRef]
+    [inputRef, overlayState]
   );
 
   const selectedOptionKey = selectedKeys.find(
