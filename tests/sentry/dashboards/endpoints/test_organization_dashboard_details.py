@@ -1689,6 +1689,122 @@ class OrganizationDashboardDetailsPutTest(OrganizationDashboardDetailsTestCase):
         assert response.status_code == 400, response.data
         assert b"Ensure this value is greater than or equal to 1" in response.content
 
+    def grouped_query(self, aggregates: list[str]) -> dict[str, Any]:
+        return {
+            "name": "",
+            "fields": ["transaction", *aggregates],
+            "columns": ["transaction"],
+            "aggregates": aggregates,
+            "conditions": "",
+            "orderby": "",
+        }
+
+    def test_add_grouped_widget_without_limit_gets_default_limit(self) -> None:
+        widgets: list[dict[str, Any]] = [{"id": widget_id} for widget_id in self.widget_ids] + [
+            {
+                "title": title,
+                "displayType": "line",
+                "widgetType": "error-events",
+                "queries": [self.grouped_query(aggregates)],
+            }
+            for title, aggregates in [
+                ("One aggregate", ["count()"]),
+                ("Three aggregates", ["count()", "epm()", "count_unique(user)"]),
+                ("No aggregates", []),
+            ]
+        ]
+
+        response = self.do_request("put", self.url(self.dashboard.id), data={"widgets": widgets})
+
+        assert response.status_code == 200, response.data
+        limits = {widget["title"]: widget["limit"] for widget in response.data["widgets"]}
+        # 10 series across the aggregates, or 5 when there are none.
+        assert limits["One aggregate"] == 10
+        assert limits["Three aggregates"] == 3
+        assert limits["No aggregates"] == 5
+
+    def test_update_grouped_widget_query_keeps_saved_limit(self) -> None:
+        self.widget_1.limit = 3
+        self.widget_1.save()
+
+        response = self.do_request(
+            "put",
+            self.url(self.dashboard.id),
+            data={
+                "widgets": [
+                    {"id": self.widget_1.id, "queries": [self.grouped_query(["count()"])]},
+                    # A grouped table, sent without its display type.
+                    {
+                        "id": self.widget_2.id,
+                        "queries": [self.grouped_query(["count_unique(user)"])],
+                    },
+                ]
+            },
+        )
+
+        assert response.status_code == 200, response.data
+        self.widget_1.refresh_from_db()
+        self.widget_2.refresh_from_db()
+        assert self.widget_1.limit == 3
+        assert self.widget_2.limit == 5
+
+    def test_update_widget_query_to_grouped_without_limit_gets_default_limit(self) -> None:
+        response = self.do_request(
+            "put",
+            self.url(self.dashboard.id),
+            data={
+                "widgets": [
+                    {
+                        "id": self.widget_1.id,
+                        "queries": [self.grouped_query(["count()", "epm()"])],
+                    }
+                ]
+            },
+        )
+
+        assert response.status_code == 200, response.data
+        self.widget_1.refresh_from_db()
+        assert self.widget_1.limit == 5
+
+    def test_update_widget_display_type_lowers_saved_limit_to_its_maximum(self) -> None:
+        self.widget_2.limit = 20
+        self.widget_2.save()
+
+        response = self.do_request(
+            "put",
+            self.url(self.dashboard.id),
+            data={
+                "widgets": [
+                    {
+                        "id": self.widget_2.id,
+                        "displayType": "line",
+                        "layout": {"x": 1, "y": 0, "w": 1, "h": 2, "minH": 2},
+                    }
+                ]
+            },
+        )
+
+        assert response.status_code == 200, response.data
+        self.widget_2.refresh_from_db()
+        assert self.widget_2.limit == 10
+
+    def test_update_widget_limit_checks_saved_display_type(self) -> None:
+        response = self.do_request(
+            "put",
+            self.url(self.dashboard.id),
+            data={
+                "widgets": [
+                    # A table allows 20 rows.
+                    {"id": self.widget_2.id, "limit": 20},
+                    # A line chart allows 10 series.
+                    {"id": self.widget_1.id, "limit": 11},
+                ]
+            },
+        )
+
+        assert response.status_code == 400, response.data
+        assert b"The maximum limit for this display type is 10" in response.content
+
     def test_add_widget_display_type(self) -> None:
         data = {
             "title": "First dashboard",
