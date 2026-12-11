@@ -604,6 +604,50 @@ describe('conversationMessages utilities', () => {
       expect(parseAssistantContent(node as any).content).toBeNull();
     });
 
+    it.each([
+      {
+        name: 'object content',
+        output: [{role: 'assistant', content: {city: 'Sydney', temp: 21}}],
+        expected: {city: 'Sydney', temp: 21},
+      },
+      {
+        name: 'JSON string content',
+        output: [{role: 'assistant', content: '{"city":"Sydney"}'}],
+        expected: {city: 'Sydney'},
+      },
+      {
+        name: 'object parts',
+        output: [
+          {role: 'assistant', parts: [{type: 'object', content: {city: 'Sydney'}}]},
+        ],
+        expected: {type: 'object', content: {city: 'Sydney'}},
+      },
+    ])('returns structured output.messages with $name as JSON', ({output, expected}) => {
+      const node = createMockNode({
+        id: 'node-1',
+        attributes: {[SpanFields.GEN_AI_OUTPUT_MESSAGES]: JSON.stringify(output)},
+      });
+      const {content} = parseAssistantContent(node as any);
+      expect(JSON.parse(content!)).toEqual(expected);
+    });
+
+    it('prefers text over structured output in output.messages', () => {
+      const messages = JSON.stringify([
+        {
+          role: 'assistant',
+          parts: [
+            {type: 'text', text: 'Here is the forecast'},
+            {type: 'object', content: {city: 'Sydney'}},
+          ],
+        },
+      ]);
+      const node = createMockNode({
+        id: 'node-1',
+        attributes: {[SpanFields.GEN_AI_OUTPUT_MESSAGES]: messages},
+      });
+      expect(parseAssistantContent(node as any).content).toBe('Here is the forecast');
+    });
+
     it('returns text when output.messages has both text and tool calls', () => {
       const messages = JSON.stringify([
         {
