@@ -73,7 +73,10 @@ class SearchAgentStateEndpointTest(APITestCase):
 
         response = self.get_success_response(self.organization.slug, str(run.uuid))
 
-        assert response.json() == {"sentry_run_id": str(run.uuid), "session": session}
+        assert orjson.loads(response.content) == {
+            "sentry_run_id": str(run.uuid),
+            "session": session,
+        }
         assert mock_request.call_args.args[0]["run_id"] == 99
 
     def test_unknown_uuid_returns_404(self) -> None:
