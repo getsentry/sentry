@@ -3531,6 +3531,7 @@ SYMBOLICATOR_POOL_URLS: dict[str, str] = {
     # "default": "...",
     # "js": "...",
     # "jvm": "...",
+    # "tool": "...",
 }
 
 SENTRY_REQUEST_METRIC_ALLOWED_PATHS: tuple[str, ...] = (
