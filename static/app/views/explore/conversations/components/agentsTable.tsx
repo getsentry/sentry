@@ -25,8 +25,14 @@ import {getAiClientSpansFilter} from 'sentry/views/insights/pages/agents/utils/q
 import {SpanFields} from 'sentry/views/insights/types';
 
 import {ConversationsTable} from './conversationsTable';
+import {PromptCacheTable} from './promptCacheTable';
 
-export const AGENTS_TABLE_TABS = ['conversations', 'traces', 'spans'] as const;
+export const AGENTS_TABLE_TABS = [
+  'conversations',
+  'traces',
+  'spans',
+  'promptCache',
+] as const;
 export type AgentsTableTab = (typeof AGENTS_TABLE_TABS)[number];
 
 const TRACES_TABLE_LIMIT = 20;
@@ -51,6 +57,7 @@ interface AgentsTableProps {
   onConversationOnboardingDismiss: () => void;
   onTabChange: (tab: AgentsTableTab) => void;
   searchBar?: React.ReactNode;
+  showPromptCacheTab?: boolean;
 }
 
 export function AgentsTable({
@@ -61,6 +68,7 @@ export function AgentsTable({
   onConversationOnboardingDismiss,
   onTabChange,
   searchBar,
+  showPromptCacheTab = false,
 }: AgentsTableProps) {
   if (!hasAgenticSpans) {
     return (
@@ -84,6 +92,9 @@ export function AgentsTable({
             <TabList.Item key="conversations">{t('Conversations')}</TabList.Item>
             <TabList.Item key="traces">{t('Traces')}</TabList.Item>
             <TabList.Item key="spans">{t('LLM Calls')}</TabList.Item>
+            <TabList.Item key="promptCache" hidden={!showPromptCacheTab}>
+              {t('Prompt Cache')}
+            </TabList.Item>
           </TabList>
         )}
       </Tabs>
@@ -98,6 +109,7 @@ export function AgentsTable({
         <TracesTable agentFilterMode="page-agent" limit={TRACES_TABLE_LIMIT} />
       )}
       {activeTab === 'spans' && <AgentsSpansTable />}
+      {activeTab === 'promptCache' && <PromptCacheTable />}
     </Stack>
   );
 }
