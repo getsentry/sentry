@@ -978,6 +978,7 @@ export function CustomerDetails() {
                   ? 'Gift to the reserved budget'
                   : `Plan does not support gifted ${displayName}.`,
               confirmModalOpts: {
+                disableConfirmButton: true,
                 renderModalSpecificContent: deps => (
                   <AddGiftEventsAction
                     billedCategoryInfo={categoryInfo}
