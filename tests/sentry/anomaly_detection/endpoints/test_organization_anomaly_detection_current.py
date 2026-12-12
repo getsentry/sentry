@@ -4,12 +4,19 @@ from unittest.mock import patch
 from sentry.anomaly_detection.evaluation.organization import AnomalyDecision, AnomalyEvidence
 from sentry.anomaly_detection.state import AnomalyDetectionState
 from sentry.testutils.cases import APITestCase
+from sentry.testutils.helpers import parse_link_header
 from sentry.testutils.helpers.features import with_feature
 
 
-def _decision(project_id: int, *, resolved: bool = False) -> AnomalyDecision:
+def _decision(
+    project_id: int,
+    *,
+    resolved: bool = False,
+    group_key: str = "endpoints/p95_duration//api/checkout/production",
+    started_at: str = "2024-01-01T11:57:00+00:00",
+) -> AnomalyDecision:
     return AnomalyDecision(
-        group_key="endpoints/p95_duration//api/checkout/production",
+        group_key=group_key,
         project_id=project_id,
         timestamp=datetime(2024, 1, 1, 12, 0, tzinfo=UTC),
         urgency="high",
@@ -18,7 +25,7 @@ def _decision(project_id: int, *, resolved: bool = False) -> AnomalyDecision:
         evidence=AnomalyEvidence(
             signal="endpoints",
             change_type="slowdown",
-            started_at="2024-01-01T11:57:00+00:00",
+            started_at=started_at,
             actual=1200.5,
             expected=400.0,
             confidence=4.8,
@@ -79,6 +86,42 @@ class OrganizationAnomalyDetectionCurrentTest(APITestCase):
         assert a["evidence"]["signal"] == "endpoints"
         assert a["evidence"]["actual"] == 1200.5
         assert a["evidence"]["expected"] == 400.0
+
+    def test_paginates_newest_first(self) -> None:
+        older = _decision(
+            self.project.id, group_key="older", started_at="2024-01-01T11:30:00+00:00"
+        )
+        newer = _decision(
+            self.project.id, group_key="newer", started_at="2024-01-01T11:50:00+00:00"
+        )
+        next_minute = datetime(2024, 1, 1, 12, 1, tzinfo=UTC)
+
+        with (
+            patch(
+                "sentry.anomaly_detection.endpoints.organization_anomaly_detection_current.get_state"
+            ) as mock_get_state,
+            patch(
+                "sentry.anomaly_detection.endpoints.organization_anomaly_detection_current.decode"
+            ) as mock_decode,
+        ):
+            mock_get_state.return_value = AnomalyDetectionState(
+                next_minute=next_minute, checkpoint=b""
+            )
+            mock_decode.return_value.state.published = {"older": older, "newer": newer}
+
+            first = self.get_success_response(self.organization.slug, qs_params={"per_page": 1})
+            links = {
+                link["rel"]: link for link in parse_link_header(first.headers["Link"]).values()
+            }
+            second = self.get_success_response(
+                self.organization.slug,
+                qs_params={"per_page": 1, "cursor": links["next"]["cursor"]},
+            )
+
+        assert first.data["evaluatedTo"] == next_minute.isoformat()
+        assert [a["groupKey"] for a in first.data["anomalies"]] == ["newer"]
+        assert links["next"]["results"] == "true"
+        assert [a["groupKey"] for a in second.data["anomalies"]] == ["older"]
 
     def test_empty_when_no_state(self) -> None:
         with patch(
