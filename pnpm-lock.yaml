@@ -597,8 +597,8 @@ importers:
         specifier: ^1.0.1
         version: 1.0.2
       cbor2:
-        specifier: ^1.12.0
-        version: 1.12.0
+        specifier: ^2.4.2
+        version: 2.4.2
       color:
         specifier: 5.0.2
         version: 5.0.2
@@ -1973,6 +1973,10 @@ packages:
     engines: {node: '>=18'}
     peerDependencies:
       postcss-selector-parser: ^7.0.0
+
+  '@cto.af/wtf8@1.0.1':
+    resolution: {integrity: sha512-kl6pH/D6SOCqArCVBcx7E45urbzBAPNr4xkMMaRAjrFSeI3y/s2+x78x5H0/UNr6F4GCgdxooTutPCNRymVzMg==}
+    engines: {node: '>=22'}
 
   '@ctrl/tinycolor@4.2.1':
     resolution: {integrity: sha512-Vh5uy9Y1JBMId6J1f68TMXnZrTCvNdo9Fu2k0d1YnJngR+sM5kWTKl441c/3TFs+cG0NWOjRWgQ/iaWhbYx+7A==}
@@ -5435,9 +5439,9 @@ packages:
     resolution: {integrity: sha512-PiT/hQmTonHhl/HFGN+Lx3JJUznrVYJ3+AQsnthneZbvW7x+f08Tk7yLJTLEOUvBTbduLeeBkxEaYXUOUrRq6g==}
     engines: {node: 6.* || 8.* || >= 10.*}
 
-  cbor2@1.12.0:
-    resolution: {integrity: sha512-3Cco8XQhi27DogSp9Ri6LYNZLi/TBY/JVnDe+mj06NkBjW/ZYOtekaEU4wZ4xcRMNrFkDv8KNtOAqHyDfz3lYg==}
-    engines: {node: '>=18.7'}
+  cbor2@2.4.2:
+    resolution: {integrity: sha512-fuz4FXnURAEvtFA8rS+3R85eSZAKZRL4vI9AU6eokOE1TghPsp7WZSh+VvB/3ltKaWZreWtjR/kahn/ogmsgsQ==}
+    engines: {node: '>=22'}
 
   ccount@2.0.1:
     resolution: {integrity: sha512-eyrF0jiFpY+3drT6383f1qhkbGsLSifNAjA61IUjZjmLCWjItY6LB9ft9YhoDgwfmclB2zhu51Lc7+95b8NRAg==}
@@ -9833,6 +9837,8 @@ snapshots:
     dependencies:
       postcss-selector-parser: 7.1.6
 
+  '@cto.af/wtf8@1.0.1': {}
+
   '@ctrl/tinycolor@4.2.1': {}
 
   '@dnd-kit/accessibility@3.1.0(react@19.3.0)':
@@ -13064,7 +13070,9 @@ snapshots:
     dependencies:
       rsvp: 4.8.5
 
-  cbor2@1.12.0: {}
+  cbor2@2.4.2:
+    dependencies:
+      '@cto.af/wtf8': 1.0.1
 
   ccount@2.0.1: {}
 
