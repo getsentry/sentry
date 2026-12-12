@@ -1,7 +1,6 @@
 import {getOverride} from 'sentry/overrideRegistry';
 import type {Organization} from 'sentry/types/organization';
 import type {Overrides} from 'sentry/types/overrides';
-import {localStorageWrapper} from 'sentry/utils/localStorage';
 
 /**
  * Should NOT be used directly. Instead, use makeAnalyticsFunction to generate
@@ -13,8 +12,6 @@ import {localStorageWrapper} from 'sentry/utils/localStorage';
  */
 const rawTrackAnalyticsEvent: Overrides['analytics:raw-track-event'] = (data, options) =>
   getOverride('analytics:raw-track-event')?.(data, options);
-
-const hasAnalyticsDebug = () => localStorageWrapper.getItem('DEBUG_ANALYTICS') === '1';
 
 type OptionalOrg = {organization: Organization | string | null};
 type Options = Parameters<Overrides['analytics:raw-track-event']>[1];
@@ -44,11 +41,6 @@ export function makeAnalyticsFunction<
   ) => {
     const eventName = eventKeyToNameMap[eventKey];
     const params = {eventKey, eventName, ...analyticsParams};
-
-    if (hasAnalyticsDebug()) {
-      // eslint-disable-next-line no-console
-      console.log('analyticsEvent', params);
-    }
 
     // only apply options if required to make mock assertions easier
     if (options) {

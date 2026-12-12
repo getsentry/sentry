@@ -7,12 +7,12 @@ import type {Overrides} from 'sentry/types/overrides';
 import type {User} from 'sentry/types/user';
 import {getDaysSinceDate} from 'sentry/utils/getDaysSinceDate';
 import {uniqueId} from 'sentry/utils/guid';
-import {localStorageWrapper} from 'sentry/utils/localStorage';
 import {sessionStorageWrapper} from 'sentry/utils/sessionStorage';
 import {parseAsSingleScalar} from 'sentry/utils/url/parseAsSingleScalar';
 import {readStorageValue} from 'sentry/utils/useSessionStorage';
 
 import type {Subscription} from 'getsentry/types';
+import {logAnalyticsSend} from 'getsentry/utils/analyticsDebug';
 import {isTrial} from 'getsentry/utils/billing';
 
 import {trackAmplitudeEvent} from './trackAmplitudeEvent';
@@ -67,8 +67,6 @@ const startAnalyticsSession = () => {
 };
 
 const getAnalyticsSessionId = () => sessionStorageWrapper.getItem(ANALYTICS_SESSION);
-
-const hasAnalyticsDebug = () => localStorageWrapper.getItem('DEBUG_ANALYTICS') === '1';
 
 const getCustomReferrer = () => {
   const {referrer} = createLoader({referrer: parseAsSingleScalar})(
@@ -202,12 +200,6 @@ export function rawTrackAnalyticsEvent(
       // since Amplitude is an external vendor
     }
 
-    // debug mode will console.log the event parameters
-    if (hasAnalyticsDebug()) {
-      // eslint-disable-next-line no-console
-      console.log('rawTrackAnalyticsEvent', {eventKey, eventName, ...data});
-    }
-
     // Prepare reloads data payload. If the organization_id is passed we include
     // that in the data payload.
     const user = ConfigStore.get('user');
@@ -224,6 +216,13 @@ export function rawTrackAnalyticsEvent(
         ...data,
       };
       trackReloadEvent(eventKey, reloadData);
+    } else {
+      logAnalyticsSend(
+        'Reload',
+        eventKey ?? String(eventName),
+        data,
+        eventKey ? 'no user or organization id' : 'no eventKey'
+      );
     }
     if (eventName && organization_id !== undefined) {
       const orgAge = getOrganizationAge(organization);
@@ -238,6 +237,13 @@ export function rawTrackAnalyticsEvent(
       };
       trackAmplitudeEvent(eventName, organization_id, dataWithUrl, {time});
       trackPendoEvent(eventName, data);
+    } else {
+      logAnalyticsSend(
+        'Amplitude',
+        eventName ?? String(eventKey),
+        data,
+        eventName ? 'no organization' : 'no eventName'
+      );
     }
     // using the eventName for marketing event names
     if (eventName && MARKETING_EVENT_NAMES.has(eventName)) {

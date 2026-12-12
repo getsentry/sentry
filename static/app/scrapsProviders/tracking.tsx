@@ -4,27 +4,12 @@ import {
 } from '@sentry/scraps/trackingContext';
 
 import {getOverride} from 'sentry/overrideRegistry';
-import {localStorageWrapper} from 'sentry/utils/localStorage';
 
-function logButtonClick(props: TrackingProps) {
-  const hasAnalyticsDebug = localStorageWrapper.getItem('DEBUG_ANALYTICS') === '1';
-  const hasCustomAnalytics =
-    props.analyticsEventName || props.analyticsEventKey || props.analyticsParams;
-  if (hasCustomAnalytics && hasAnalyticsDebug) {
-    // eslint-disable-next-line no-console
-    console.log('buttonAnalyticsEvent', {
-      clickType: props.clickType,
-      eventKey: props.analyticsEventKey,
-      eventName: props.analyticsEventName,
-      variant: props.variant,
-      href: props.href,
-      ...props.analyticsParams,
-    });
-  }
-}
+// Without getsentry nothing is sent, so a click has nothing to track.
+function ignoreButtonClick(_props: TrackingProps) {}
 
 function useDefaultButtonTracking() {
-  return logButtonClick;
+  return ignoreButtonClick;
 }
 
 export function SentryTrackingProvider({children}: {children: React.ReactNode}) {
