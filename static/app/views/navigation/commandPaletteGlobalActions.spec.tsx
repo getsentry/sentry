@@ -620,63 +620,15 @@ describe('GlobalCommandPaletteActions - settings scopes', () => {
   });
 });
 
-describe('GlobalCommandPaletteActions - Seer XRay Mode gating', () => {
-  beforeEach(() => {
-    ConfigStore.set('user', UserFixture({isStaff: false}));
-  });
-
-  function renderPalette(organization: ReturnType<typeof OrganizationFixture>) {
-    render(
-      <CommandPaletteProvider>
-        <GlobalCommandPaletteActions />
-        <SlotOutlets />
-        <CommandPalette {...makeRenderProps(jest.fn())} />
-      </CommandPaletteProvider>,
-      {
-        organization,
-        initialRouterConfig: {
-          location: {pathname: `/organizations/${organization.slug}/issues/`},
-        },
-      }
-    );
-  }
-
-  it('shows the toggle when the org has the seer-xray feature', async () => {
-    const organization = OrganizationFixture({features: ['seer-xray']});
-    mockOrgApis(organization);
-    renderPalette(organization);
-
-    const input = await screen.findByRole('searchbox', {name: 'Search commands'});
-    await userEvent.type(input, 'xray');
-
-    expect(
-      await screen.findByRole('option', {name: /Enable Seer XRay Mode/})
-    ).toBeInTheDocument();
-  });
-
-  it('hides the toggle without the seer-xray feature', async () => {
-    const organization = OrganizationFixture({features: []});
-    mockOrgApis(organization);
-    renderPalette(organization);
-
-    const input = await screen.findByRole('searchbox', {name: 'Search commands'});
-    await userEvent.type(input, 'xray');
-
-    expect(
-      screen.queryByRole('option', {name: /Seer XRay Mode/})
-    ).not.toBeInTheDocument();
-  });
-});
-
 describe('GlobalCommandPaletteActions - UI Debugging', () => {
-  const organization = OrganizationFixture({features: ['seer-xray']});
+  const organization = OrganizationFixture();
 
   beforeEach(() => {
     mockOrgApis(organization);
-    ConfigStore.set('user', UserFixture({isStaff: true}));
   });
 
-  it('lists the debug tools in the UI Debugging section', async () => {
+  it('lists the debug tools in the UI Debugging section for staff', async () => {
+    ConfigStore.set('user', UserFixture({isStaff: true}));
     render(
       <CommandPaletteProvider>
         <GlobalCommandPaletteActions />
@@ -691,23 +643,51 @@ describe('GlobalCommandPaletteActions - UI Debugging', () => {
       }
     );
 
-    const analyticsToggle = await screen.findByRole('option', {
-      name: 'Enable Analytics Debug Mode',
-    });
-    const xrayToggle = screen.getByRole('option', {name: 'Enable Seer XRay Mode'});
-    const translationMarkers = screen.getByRole('option', {
-      name: 'Toggle Translation Markers',
-    });
+    const items = [
+      await screen.findByRole('option', {name: 'Enable Analytics Debug Mode'}),
+      screen.getByRole('option', {name: 'Enable Seer XRay Mode'}),
+      screen.getByRole('option', {name: 'Open my current replay session'}),
+      screen.getByRole('option', {name: 'Toggle Translation Markers'}),
+    ];
     const options = screen.getAllByRole('option');
     const sectionIndex = options.indexOf(
       screen.getByRole('option', {name: 'UI Debugging'})
     );
     const nextSectionIndex = options.indexOf(screen.getByRole('option', {name: 'Add'}));
 
-    for (const toggle of [analyticsToggle, xrayToggle, translationMarkers]) {
-      expect(options.indexOf(toggle)).toBeGreaterThan(sectionIndex);
-      expect(options.indexOf(toggle)).toBeLessThan(nextSectionIndex);
+    for (const item of items) {
+      expect(options.indexOf(item)).toBeGreaterThan(sectionIndex);
+      expect(options.indexOf(item)).toBeLessThan(nextSectionIndex);
     }
+  });
+
+  it('hides the UI Debugging section from non-staff', async () => {
+    ConfigStore.set(
+      'user',
+      UserFixture({
+        isStaff: false,
+        emails: [{id: '1', email: 'employee@sentry.io', is_verified: true}],
+      })
+    );
+    render(
+      <CommandPaletteProvider>
+        <GlobalCommandPaletteActions />
+        <SlotOutlets />
+        <CommandPalette {...makeRenderProps(jest.fn())} />
+      </CommandPaletteProvider>,
+      {
+        organization,
+        initialRouterConfig: {
+          location: {pathname: `/organizations/${organization.slug}/issues/`},
+        },
+      }
+    );
+
+    expect(await screen.findByRole('option', {name: 'Add'})).toBeInTheDocument();
+    expect(screen.queryByRole('option', {name: 'UI Debugging'})).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('option', {name: /Seer XRay Mode/})
+    ).not.toBeInTheDocument();
   });
 });
 
@@ -750,7 +730,7 @@ describe('GlobalCommandPaletteActions - Open my current replay session', () => {
     ConfigStore.set(
       'user',
       UserFixture({
-        isStaff: false,
+        isStaff: true,
         emails: [{id: '1', email: 'employee@sentry.io', is_verified: true}],
       })
     );

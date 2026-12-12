@@ -13,7 +13,6 @@ import {t, toggleLocaleDebug} from 'sentry/locale';
 import {useNotificationPermission} from 'sentry/serviceWorker/client/useNotificationPermission';
 import {localStorageWrapper} from 'sentry/utils/localStorage';
 import {copyToClipboard} from 'sentry/utils/useCopyToClipboard';
-import {useIsSentryEmployee} from 'sentry/utils/useIsSentryEmployee';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useUser} from 'sentry/utils/useUser';
@@ -57,87 +56,57 @@ async function openCurrentReplay() {
 }
 
 /**
- * The cmd+k "UI Debugging" group. Each item keeps its own audience (staff,
- * Sentry employees, a feature flag, or the build environment), so the group
- * renders whenever at least one item is visible.
+ * The cmd+k "UI Debugging" group of staff-only tools. Open in Production and
+ * Open in Development only show where the other environment is a different
+ * site, and Browser Notifications only where the browser supports them.
  */
 export function UIDebuggingCommandPaletteActions() {
   const organization = useOrganization();
   const user = useUser();
-  const isSentryEmployee = useIsSentryEmployee();
   const location = useLocation();
   const {supportsNotifications, permission, askNotificationPermission} =
     useNotificationPermission();
   const xrayModeEnabled = useXRayModeEnabled();
 
-  const showAnalyticsDebug = user.isStaff;
-  const showXRay = organization.features.includes('seer-xray');
-  const showCurrentReplay = isSentryEmployee;
-  const showOpenInProduction = NODE_ENV === 'development' || !!DEPLOY_PREVIEW_CONFIG;
-  const showOpenInDevelopment = NODE_ENV === 'production' && user.isStaff;
-  const showTranslationMarkers = NODE_ENV === 'development' || user.isStaff;
-  const showBrowserNotifications = user.isStaff && supportsNotifications;
-
-  if (
-    !showAnalyticsDebug &&
-    !showXRay &&
-    !showCurrentReplay &&
-    !showOpenInProduction &&
-    !showOpenInDevelopment &&
-    !showTranslationMarkers &&
-    !showBrowserNotifications
-  ) {
+  if (!user.isStaff) {
     return null;
   }
 
   return (
     <CMDKAction display={{label: t('UI Debugging')}}>
-      {showAnalyticsDebug &&
-        (localStorageWrapper.getItem('DEBUG_ANALYTICS') === '1' ? (
-          <CMDKAction
-            display={{label: 'Disable Analytics Debug Mode', icon: <IconOpen />}}
-            keywords={['analytics', 'debug', 'toggle', 'amplitude', 'reload']}
-            onAction={() => {
-              localStorageWrapper.setItem('DEBUG_ANALYTICS', '0');
-            }}
-          />
-        ) : (
-          <CMDKAction
-            display={{label: 'Enable Analytics Debug Mode', icon: <IconOpen />}}
-            keywords={['analytics', 'debug', 'toggle', 'amplitude', 'reload']}
-            onAction={() => {
-              localStorageWrapper.setItem('DEBUG_ANALYTICS', '1');
-            }}
-          />
-        ))}
-      {showXRay && (
+      {localStorageWrapper.getItem('DEBUG_ANALYTICS') === '1' ? (
         <CMDKAction
-          display={{
-            label: xrayModeEnabled
-              ? t('Disable Seer XRay Mode')
-              : t('Enable Seer XRay Mode'),
-            icon: <IconSeer />,
+          display={{label: 'Disable Analytics Debug Mode', icon: <IconOpen />}}
+          keywords={['analytics', 'debug', 'toggle', 'amplitude', 'reload']}
+          onAction={() => {
+            localStorageWrapper.setItem('DEBUG_ANALYTICS', '0');
           }}
-          keywords={[
-            'xray',
-            'x-ray',
-            'seer',
-            'llm context',
-            'debug',
-            'inspect',
-            'overlay',
-          ]}
-          onAction={() => toggleXRayMode()}
         />
-      )}
-      {showCurrentReplay && (
+      ) : (
         <CMDKAction
-          display={{label: t('Open my current replay session'), icon: <IconPlay />}}
-          keywords={[t('replay'), t('session'), t('bug'), t('report'), t('share')]}
-          onAction={openCurrentReplay}
+          display={{label: 'Enable Analytics Debug Mode', icon: <IconOpen />}}
+          keywords={['analytics', 'debug', 'toggle', 'amplitude', 'reload']}
+          onAction={() => {
+            localStorageWrapper.setItem('DEBUG_ANALYTICS', '1');
+          }}
         />
       )}
-      {showOpenInProduction && (
+      <CMDKAction
+        display={{
+          label: xrayModeEnabled
+            ? t('Disable Seer XRay Mode')
+            : t('Enable Seer XRay Mode'),
+          icon: <IconSeer />,
+        }}
+        keywords={['xray', 'x-ray', 'seer', 'llm context', 'debug', 'inspect', 'overlay']}
+        onAction={() => toggleXRayMode()}
+      />
+      <CMDKAction
+        display={{label: t('Open my current replay session'), icon: <IconPlay />}}
+        keywords={[t('replay'), t('session'), t('bug'), t('report'), t('share')]}
+        onAction={openCurrentReplay}
+      />
+      {(NODE_ENV === 'development' || DEPLOY_PREVIEW_CONFIG) && (
         <CMDKAction
           display={{label: t('Open in Production'), icon: <IconOpen />}}
           keywords={['production', 'prod', 'live']}
@@ -150,7 +119,7 @@ export function UIDebuggingCommandPaletteActions() {
           }}
         />
       )}
-      {showOpenInDevelopment && (
+      {NODE_ENV === 'production' && (
         <CMDKAction
           display={{label: t('Open in Development'), icon: <IconOpen />}}
           keywords={['development', 'dev', 'dev-ui', 'localhost', 'local']}
@@ -163,16 +132,14 @@ export function UIDebuggingCommandPaletteActions() {
           }}
         />
       )}
-      {showTranslationMarkers && (
-        <CMDKAction
-          display={{label: t('Toggle Translation Markers'), icon: <IconFlag />}}
-          keywords={['locale', 'debug', 'i18n', 'translation', 'markers']}
-          onAction={() => {
-            toggleLocaleDebug();
-          }}
-        />
-      )}
-      {showBrowserNotifications &&
+      <CMDKAction
+        display={{label: t('Toggle Translation Markers'), icon: <IconFlag />}}
+        keywords={['locale', 'debug', 'i18n', 'translation', 'markers']}
+        onAction={() => {
+          toggleLocaleDebug();
+        }}
+      />
+      {supportsNotifications &&
         (permission === 'granted' ? (
           <CMDKAction
             display={{label: 'Browser Notifications (granted)', icon: <IconSubscribed />}}
