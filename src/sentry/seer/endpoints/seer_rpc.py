@@ -3,7 +3,7 @@ import hashlib
 import hmac
 import logging
 import uuid
-from typing import Any, TypedDict
+from typing import Any
 
 import sentry_sdk
 from django.conf import settings
@@ -143,22 +143,6 @@ from sentry.viewer_context import (
 )
 
 logger = logging.getLogger(__name__)
-
-
-class ColumnDict(TypedDict):
-    name: str
-    type: str
-
-
-class SortDict(TypedDict):
-    name: str
-    type: str
-    descending: bool
-
-
-class SpansResponse(TypedDict):
-    data: list[dict[str, Any]]
-    meta: dict[str, Any]
 
 
 def compare_signature(url: str, body: bytes, signature: str) -> bool:
@@ -512,11 +496,6 @@ def get_organization_features(
                 feature_set.add(name[len(_ORGANIZATION_SCOPE_PREFIX) :])
 
     return OrganizationFeaturesResponse(features=sorted(feature_set))
-
-
-class SentryOrganizaionIdsAndSlugs(TypedDict):
-    org_ids: list[int]
-    org_slugs: list[str]
 
 
 def get_attributes_for_span(

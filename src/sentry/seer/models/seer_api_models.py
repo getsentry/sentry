@@ -71,31 +71,6 @@ class SeerRepoDefinition(BaseModel):
     )
 
 
-class SpanInsight(BaseModel):
-    explanation: str
-    span_id: str
-    span_op: str
-
-
-class SummarizeTraceResponse(BaseModel):
-    trace_id: str
-    summary: str
-    key_observations: str
-    performance_characteristics: str
-    suggested_investigations: list[SpanInsight]
-
-
-class PageWebVitalsInsight(SpanInsight):
-    trace_id: str
-    suggestions: list[str]
-    reference_url: str | None = None
-
-
-class SummarizePageWebVitalsResponse(BaseModel):
-    trace_ids: list[str]
-    suggested_investigations: list[PageWebVitalsInsight]
-
-
 class AutofixHandoffPoint(StrEnum):
     ROOT_CAUSE = "root_cause"
 
@@ -113,9 +88,8 @@ class SeerProjectPreference(BaseModel):
     repositories: list[SeerRepoDefinition]
     automated_run_stopping_point: str | None = None
     automation_handoff: SeerAutomationHandoffConfiguration | None = None
-    # Currently we correctly get autofix_automation_tuning in the read path - but
-    # not the write path.
-    # TODO(AIML-2753): Support this field in the write path and not just the read path.
+    # Read from the sentry:autofix_automation_tuning project option. That option is
+    # written by update_seer_project_settings; write_preference_to_sentry_db ignores it.
     autofix_automation_tuning: AutofixAutomationTuningSettings = AutofixAutomationTuningSettings.OFF
 
 
@@ -137,14 +111,6 @@ class SeerApiError(Exception):
 
 class SeerUnavailableError(SeerApiError):
     """Seer kept answering with a server error (5xx) after retrying."""
-
-
-class SeerApiResponseValidationError(Exception):
-    def __init__(self, message: str):
-        self.message = message
-
-    def __str__(self) -> str:
-        return f"Seer API response validation error: {self.message}"
 
 
 class SeerPermissionError(Exception):
