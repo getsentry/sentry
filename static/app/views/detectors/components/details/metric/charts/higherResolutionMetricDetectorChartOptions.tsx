@@ -16,6 +16,7 @@ import {
   shouldScaleAlertChart,
 } from 'sentry/views/alerts/utils';
 import {isCrashFreeAlert} from 'sentry/views/detectors/utils/isCrashFreeAlert';
+import {getMetricDetectorThresholdSeries} from 'sentry/views/detectors/utils/metricDetectorThresholdSeries';
 import {shiftSeriesToBucketEnd} from 'sentry/views/detectors/utils/shiftSeriesToBucketEnd';
 
 import type {MetricDetectorChartData} from './metricDetectorChartOptions';
@@ -33,20 +34,6 @@ function createStatusAreaSeries(
       silent: true,
       lineStyle: {color: lineColor, type: 'solid', width: 4},
       data: [[{coord: [startTime, yPosition]}, {coord: [endTime, yPosition]}]],
-    }),
-    data: [],
-  };
-}
-
-function createThresholdSeries(lineColor: string, threshold: number): AreaChartSeries {
-  return {
-    seriesName: 'Threshold Line',
-    type: 'line',
-    markLine: markLine({
-      silent: true,
-      lineStyle: {color: lineColor, type: 'dashed', width: 1},
-      data: [{yAxis: threshold}],
-      label: {show: false},
     }),
     data: [],
   };
@@ -88,9 +75,6 @@ export function getHigherResolutionMetricDetectorChartOption(
   );
   const warningCondition = detector.conditionGroup?.conditions?.find(
     condition => condition.conditionResult === DetectorPriorityLevel.MEDIUM
-  );
-  const resolutionCondition = detector.conditionGroup?.conditions?.find(
-    condition => condition.conditionResult === DetectorPriorityLevel.OK
   );
 
   const dataSource = detector.dataSources[0];
@@ -222,44 +206,15 @@ export function getHigherResolutionMetricDetectorChartOption(
         });
       });
   }
-  let maxThresholdValue = 0;
-  if (
-    detector.config.detectionType === 'static' &&
-    typeof warningCondition?.comparison === 'number'
-  ) {
-    const warningThreshold = warningCondition.comparison;
-    const warningThresholdLine = createThresholdSeries(
-      theme.tokens.graphics.warning.vibrant,
-      warningThreshold
-    );
-    series.push(warningThresholdLine);
-    maxThresholdValue = Math.max(maxThresholdValue, warningThreshold);
-  }
 
-  if (
-    detector.config.detectionType === 'static' &&
-    typeof criticalCondition?.comparison === 'number'
-  ) {
-    const criticalThreshold = criticalCondition.comparison;
-    const criticalThresholdLine = createThresholdSeries(
-      theme.tokens.graphics.danger.vibrant,
-      criticalThreshold
-    );
-    series.push(criticalThresholdLine);
-    maxThresholdValue = Math.max(maxThresholdValue, criticalThreshold);
-  }
+  const thresholdSeries = getMetricDetectorThresholdSeries({
+    aggregate: snubaQuery.aggregate,
+    conditions: detector.conditionGroup?.conditions,
+    detectionType: detector.config.detectionType,
+    theme,
+  });
 
-  if (
-    detector.config.detectionType === 'static' &&
-    typeof resolutionCondition?.comparison === 'number'
-  ) {
-    const resolveThresholdLine = createThresholdSeries(
-      theme.tokens.graphics.success.vibrant,
-      resolutionCondition.comparison
-    );
-    series.push(resolveThresholdLine);
-    maxThresholdValue = Math.max(maxThresholdValue, resolutionCondition.comparison);
-  }
+  const maxThresholdValue = thresholdSeries.maxValue ?? 0;
 
   const yAxis: YAXisComponentOption = {
     axisLabel: {
@@ -274,5 +229,12 @@ export function getHigherResolutionMetricDetectorChartOption(
     min: minChartValue || undefined,
   };
 
-  return {series, additionalSeries: [], yAxis, additionalYAxes: [], xAxis: {}, grid: {}};
+  return {
+    series,
+    additionalSeries: thresholdSeries.additionalSeries,
+    yAxis,
+    additionalYAxes: [],
+    xAxis: {},
+    grid: {},
+  };
 }
