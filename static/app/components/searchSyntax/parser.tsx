@@ -80,6 +80,8 @@ export const comparisonOperators = [
  */
 const MAX_REGEX_PATTERN_LENGTH = 64;
 
+const MAX_REGEX_FILTERS_PER_QUERY = 16;
+
 function getRegexPatternLength(pattern: string) {
   return pattern.replaceAll(/\\./g, '_').length;
 }
@@ -270,6 +272,7 @@ export enum InvalidReason {
   INVALID_DATE_FORMAT = 'invalid-date-format',
   PARENS_NOT_ALLOWED = 'parens-not-allowed',
   REGEX_PATTERN_TOO_LONG = 'regex-pattern-too-long',
+  TOO_MANY_REGEX_FILTERS = 'too-many-regex-filters',
   INVALID_REGEX = 'invalid-regex',
 }
 
@@ -358,6 +361,11 @@ export class TokenConverter {
   text: TextFn;
   location: LocationFn;
   config: SearchConfig;
+  // Keyed by offset because paren groups parse their filters again.
+  regexFilterResults = new Map<
+    number,
+    ReturnType<TokenConverter['getInvalidRegexPattern']>
+  >();
 
   constructor({text, location, config}: TokenConverterOpts) {
     this.text = text;
@@ -1051,14 +1059,33 @@ export class TokenConverter {
       };
     }
 
-    if (getRegexPatternLength(value.value) > MAX_REGEX_PATTERN_LENGTH) {
+    const {offset} = value.location.start;
+    const cached = this.regexFilterResults.get(offset);
+    if (cached !== undefined) {
+      return cached;
+    }
+
+    const result = this.getInvalidRegexPattern(value.value);
+    this.regexFilterResults.set(offset, result);
+    return result;
+  };
+
+  getInvalidRegexPattern = (pattern: string) => {
+    if (this.regexFilterResults.size >= MAX_REGEX_FILTERS_PER_QUERY) {
+      return {
+        type: InvalidReason.TOO_MANY_REGEX_FILTERS,
+        reason: this.config.invalidMessages[InvalidReason.TOO_MANY_REGEX_FILTERS],
+      };
+    }
+
+    if (getRegexPatternLength(pattern) > MAX_REGEX_PATTERN_LENGTH) {
       return {
         type: InvalidReason.REGEX_PATTERN_TOO_LONG,
         reason: this.config.invalidMessages[InvalidReason.REGEX_PATTERN_TOO_LONG],
       };
     }
 
-    const invalidRegexReason = this.config.validateRegexPattern?.(value.value);
+    const invalidRegexReason = this.config.validateRegexPattern?.(pattern);
     if (invalidRegexReason) {
       return {
         type: InvalidReason.INVALID_REGEX,
@@ -1558,6 +1585,10 @@ export const defaultConfig: SearchConfig = {
     [InvalidReason.REGEX_PATTERN_TOO_LONG]: t(
       'Regex patterns are limited to %s characters. To search for a literal value that starts with //, quote it: "//..."',
       MAX_REGEX_PATTERN_LENGTH
+    ),
+    [InvalidReason.TOO_MANY_REGEX_FILTERS]: t(
+      'Queries are limited to %s regex filters.',
+      MAX_REGEX_FILTERS_PER_QUERY
     ),
     [InvalidReason.INVALID_REGEX]: t('Invalid regex (RE2 syntax)'),
   },
