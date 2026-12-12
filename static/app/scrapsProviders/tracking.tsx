@@ -4,23 +4,25 @@ import {
 } from '@sentry/scraps/trackingContext';
 
 import {getOverride} from 'sentry/overrideRegistry';
-import {localStorageWrapper} from 'sentry/utils/localStorage';
+import {logEventWithoutDestinations} from 'sentry/utils/analytics/analyticsDebug';
 
-function logButtonClick(props: TrackingProps) {
-  const hasAnalyticsDebug = localStorageWrapper.getItem('DEBUG_ANALYTICS') === '1';
-  const hasCustomAnalytics =
-    props.analyticsEventName || props.analyticsEventKey || props.analyticsParams;
-  if (hasCustomAnalytics && hasAnalyticsDebug) {
-    // eslint-disable-next-line no-console
-    console.log('buttonAnalyticsEvent', {
-      clickType: props.clickType,
-      eventKey: props.analyticsEventKey,
-      eventName: props.analyticsEventName,
-      variant: props.variant,
-      href: props.href,
-      ...props.analyticsParams,
-    });
+// Without getsentry nothing is sent, but Analytics Debug Mode still shows
+// clicks on buttons that declare their own analytics event.
+function logButtonClick({
+  analyticsEventKey,
+  analyticsEventName,
+  analyticsParams,
+  clickType,
+}: TrackingProps) {
+  if (analyticsEventKey === undefined && analyticsEventName === undefined) {
+    return;
   }
+  logEventWithoutDestinations({
+    eventKey: analyticsEventKey,
+    eventName: analyticsEventName ?? null,
+    clickType,
+    ...analyticsParams,
+  });
 }
 
 function useDefaultButtonTracking() {

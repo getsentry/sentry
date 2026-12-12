@@ -1,6 +1,7 @@
 import * as Amplitude from '@amplitude/analytics-browser';
 
 import {ConfigStore} from 'sentry/stores/configStore';
+import {SENT, skipped, type SendResult} from 'sentry/utils/analytics/analyticsDebug';
 
 // keep track of the last org id so we can update the group if it changes
 let lastOrganizationId: number | null = null;
@@ -10,15 +11,20 @@ export function trackAmplitudeEvent(
   organization_id: number | null | undefined,
   data: Record<PropertyKey, unknown>,
   eventOptions?: {time?: number}
-) {
+): SendResult {
   // quit early if analytics is disabled
   if (!ConfigStore.get('enableAnalytics')) {
-    return;
+    return skipped('analytics disabled');
+  }
+  // analyticsInitUser never initializes Amplitude without a key, so a track
+  // call would only sit in Amplitude's queue.
+  if (!ConfigStore.get('getsentry.amplitudeApiKey')) {
+    return skipped('not loaded');
   }
   // Amplitude is only initialized for authenticated users, see analyticsInitUser
   const user = ConfigStore.get('user');
   if (!user) {
-    return;
+    return skipped('no user');
   }
   Amplitude.setUserId(user.id);
 
@@ -27,7 +33,7 @@ export function trackAmplitudeEvent(
   // of error we require the caller to be explicit about the org. To intentionally not record
   // an org, organization_id can be set to null.
   if (organization_id === undefined) {
-    return;
+    return skipped('no organization_id');
   }
 
   // if the org id has changed, we need to update the group
@@ -36,4 +42,5 @@ export function trackAmplitudeEvent(
     lastOrganizationId = organization_id;
   }
   Amplitude.track(event_type, data, eventOptions);
+  return SENT;
 }
