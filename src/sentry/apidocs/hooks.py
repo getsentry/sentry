@@ -21,6 +21,7 @@ from sentry.apidocs.omission_guard import (
     omissions_enabled,
     recording_omissions,
 )
+from sentry.apidocs.scopes import SENTRY_API_SCOPE_COMPONENT, sentry_api_scope_schema
 from sentry.apidocs.utils import SentryApiBuildError
 from sentry.silo.base import SiloLimit, SiloMode
 
@@ -476,6 +477,7 @@ def custom_postprocessing_hook(
     # Fetch schema component references
     schema_components = result["components"]["schemas"]
     schema_components[SENTRY_API_ERROR_COMPONENT] = sentry_api_error_schema()
+    schema_components[SENTRY_API_SCOPE_COMPONENT] = sentry_api_scope_schema()
 
     # The API docs derive each page's URL slug from its summary, so two public
     # operations sharing a summary would collide on the same docs URL.

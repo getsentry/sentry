@@ -24,6 +24,7 @@ from sentry.apidocs.hooks import (
     custom_preprocessing_hook,
     relative_paths_hook,
 )
+from sentry.apidocs.scopes import SENTRY_API_SCOPE_COMPONENT, sentry_api_scope_schema
 from sentry.apidocs.utils import SentryApiBuildError
 from sentry.core.endpoints.organization_index import OrganizationIndexEndpoint
 from sentry.core.endpoints.project_details import ProjectDetailsEndpoint
@@ -806,7 +807,12 @@ class FixIssueRoutesTest(TestCase):
                     }
                 },
             },
-            "components": {"schemas": {SENTRY_API_ERROR_COMPONENT: sentry_api_error_schema()}},
+            "components": {
+                "schemas": {
+                    SENTRY_API_ERROR_COMPONENT: sentry_api_error_schema(),
+                    SENTRY_API_SCOPE_COMPONENT: sentry_api_scope_schema(),
+                }
+            },
         }
         assert custom_postprocessing_hook(BEFORE, None) == AFTER
 
