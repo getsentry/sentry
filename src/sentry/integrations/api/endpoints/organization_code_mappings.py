@@ -122,9 +122,7 @@ class RepositoryProjectPathConfigSerializer(CamelSnakeModelSerializer[Repository
         # edits (e.g. changing only the default branch).
         query = RepositoryProjectPathConfig.objects.filter(
             project_repository__project_id=cast("str | int", attrs.get("project_id")),
-            project_repository__repository_id=cast(
-                "str | int", attrs.get("repository_id")
-            ),
+            project_repository__repository_id=cast("str | int", attrs.get("repository_id")),
             stack_root=attrs.get("stack_root"),
             source_root=attrs.get("source_root"),
         )

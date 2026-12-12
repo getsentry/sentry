@@ -403,9 +403,7 @@ class OrganizationCodeMappingsTest(APITestCase):
             organization_id=self.organization.id,
             integration_id=self.integration.id,
         )
-        response = self.make_post(
-            {"repositoryId": repo2.id, "stackRoot": "", "sourceRoot": ""}
-        )
+        response = self.make_post({"repositoryId": repo2.id, "stackRoot": "", "sourceRoot": ""})
         assert response.status_code == 201, response.content
 
     def test_space_in_stack_root(self) -> None:
