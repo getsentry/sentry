@@ -480,17 +480,13 @@ class TestConfigureSeerForExistingOrg(SentryTestCase):
 
         assert SeerProjectRepository.objects.filter(id=seer_repository.id).exists()
 
-    @pytest.mark.skip("DO NOT override autofix automation tuning off")
-    def test_overrides_autofix_off_to_medium(self) -> None:
-        """Test that projects with autofix set to off are migrated to medium."""
+    def test_preserves_autofix_off(self) -> None:
         project = self.create_project(organization=self.organization)
         project.update_option("sentry:autofix_automation_tuning", "off")
 
         configure_seer_for_existing_org(organization_id=self.organization.id)
 
-        # autofix_automation_tuning should be migrated to medium for new pricing
-        assert project.get_option("sentry:autofix_automation_tuning") == "medium"
-        # Scanner should be enabled
+        assert project.get_option("sentry:autofix_automation_tuning") == "off"
         assert project.get_option("sentry:seer_scanner_automation") is True
 
     def test_skips_project_with_valid_stopping_point_and_no_default_handoff(self) -> None:
