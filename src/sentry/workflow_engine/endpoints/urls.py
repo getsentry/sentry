@@ -13,6 +13,7 @@ from .organization_incident_groupopenperiod_index import (
     OrganizationIncidentGroupOpenPeriodIndexEndpoint,
 )
 from .organization_metric_detector_quota import OrganizationMetricDetectorQuotaEndpoint
+from .organization_monitor_detector_index import OrganizationMonitorDetectorIndexEndpoint
 from .organization_open_periods import OrganizationOpenPeriodsEndpoint
 from .organization_project_detector_index import OrganizationProjectDetectorIndexEndpoint
 from .organization_test_fire_action import OrganizationTestFireActionsEndpoint
@@ -118,6 +119,11 @@ organization_urlpatterns = [
         r"^(?P<organization_id_or_slug>[^/]+)/alert-rule-detector/$",
         OrganizationAlertRuleDetectorIndexEndpoint.as_view(),
         name="sentry-api-0-organization-alert-rule-detector-index",
+    ),
+    re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/monitor-detector/$",
+        OrganizationMonitorDetectorIndexEndpoint.as_view(),
+        name="sentry-api-0-organization-monitor-detector-index",
     ),
     re_path(
         r"^(?P<organization_id_or_slug>[^/]+)/incident-groupopenperiod/$",
