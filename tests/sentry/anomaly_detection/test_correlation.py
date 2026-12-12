@@ -77,8 +77,8 @@ class _Traces:
         self.calls: list[tuple[SeriesKey, Minute]] = []
 
     def footprint(self, episode: Episode, observation_end: Minute) -> FootprintResult:
-        self.calls.append((episode.key, observation_end))
-        return self.footprints.get(episode.key)
+        self.calls.append((episode.series_key, observation_end))
+        return self.footprints.get(episode.series_key)
 
 
 def _checkout_footprint(target: SeriesKey = ORDERS, share: float = 0.8) -> TraceFootprint:
@@ -398,7 +398,7 @@ def test_deferred_footprint_is_retried_after_checkpoint_restore() -> None:
         SeriesKey(3, "production", Signal.ENDPOINTS, LATENCY, "/help"), START + MINUTE
     )
     traces = _Traces({CHECKOUT: FOOTPRINT_DEFERRED})
-    projects = (CHECKOUT.project_id, ORDERS.project_id, unrelated.key.project_id)
+    projects = (CHECKOUT.project_id, ORDERS.project_id, unrelated.series_key.project_id)
     evaluator = OrgEvaluator(traces, projects=projects)
     (opened,) = evaluator.correlator.step(checkout.start, [("open", checkout)])
     evaluator.correlator.step(unrelated.start, [("open", unrelated)])
@@ -411,7 +411,7 @@ def test_deferred_footprint_is_retried_after_checkpoint_restore() -> None:
     actions = restored.correlator.step(orders.start, [("open", orders)])
 
     assert (CHECKOUT, orders.start + MINUTE) in next_traces.calls
-    assert all(key != unrelated.key for key, _ in next_traces.calls)
+    assert all(key != unrelated.series_key for key, _ in next_traces.calls)
     assert actions[0].kind == "join"
     assert actions[0].anomaly.id == opened.anomaly.id
     assert actions[0].root is orders

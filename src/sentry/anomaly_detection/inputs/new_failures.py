@@ -295,7 +295,7 @@ def collect_new_failure_modes(
             sample_rate=1.0,
         )
     return sorted(
-        new_episodes, key=lambda episode: (episode.detected_at or episode.start, episode.key)
+        new_episodes, key=lambda episode: (episode.detected_at or episode.start, episode.series_key)
     )
 
 
@@ -692,7 +692,7 @@ def _collect_title_crossings(
         if not scope.start < detected_at <= scope.end:
             continue
         yield Episode(
-            key=SeriesKey(
+            series_key=SeriesKey(
                 scope.project.id,
                 scope.environment,
                 Signal.NEW_ISSUE,
