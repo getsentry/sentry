@@ -10,7 +10,7 @@ import {useGroup} from 'sentry/views/issueDetails/useGroup';
 
 import {GroupEventAttachments} from './groupEventAttachments';
 
-function GroupEventAttachmentsContainer() {
+export default function GroupEventAttachmentsContainer() {
   const organization = useOrganization();
   const groupId = useGroupId();
 
@@ -37,7 +37,12 @@ function GroupEventAttachmentsContainer() {
         <FeatureDisabled {...props} featureName={t('Event Attachments')} />
       )}
     >
-      <Layout.Body border="primary" radius="md" padding={{zero: 'xl 0', '3xs': 'xl'}}>
+      <Layout.Body
+        background="primary"
+        borderColor="primary"
+        radius="md"
+        padding={{zero: 'xl 0', '3xs': 'xl'}}
+      >
         <Layout.Main width="full">
           <GroupEventAttachments project={group.project} group={group} />
         </Layout.Main>
@@ -45,5 +50,3 @@ function GroupEventAttachmentsContainer() {
     </Feature>
   );
 }
-
-export default GroupEventAttachmentsContainer;

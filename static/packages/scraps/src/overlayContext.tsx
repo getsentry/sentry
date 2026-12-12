@@ -25,10 +25,7 @@ export interface OverlayContextValue {
   };
   headerHeight?: string;
   location?: OverlayLocation;
-  modal?: {
-    boundaryComponent?: React.ComponentType<ModalBoundaryProps>;
-    getAppElement?: () => HTMLElement | null;
-  };
+  modal?: {boundaryComponent?: React.ComponentType<ModalBoundaryProps>};
 }
 
 const OverlayContext = createContext<OverlayContextValue>({});

@@ -7,9 +7,9 @@ import {
   getAutofixArtifactFromSection,
   isRootCauseArtifact,
 } from 'sentry/components/events/autofix/useExplorerAutofix';
-import {AutofixEvidence} from 'sentry/components/events/autofix/v3/autofixEvidence';
-import {useAutofixSectionEvidence} from 'sentry/components/events/autofix/v3/useAutofixSectionEvidence';
 import {t} from 'sentry/locale';
+import {AutofixEvidence} from 'sentry/views/seer/autofix/autofixEvidence';
+import {useAutofixSectionEvidence} from 'sentry/views/seer/autofix/useAutofixSectionEvidence';
 
 import {IssuePreviewSection} from './issuePreviewSection';
 import {WorkingIndicator} from './workingIndicator';

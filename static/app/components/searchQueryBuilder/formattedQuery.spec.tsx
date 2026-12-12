@@ -7,12 +7,7 @@ import {getFieldDefinition} from 'sentry/utils/fields';
 
 import {FormattedQuery, type FormattedQueryProps} from './formattedQuery';
 
-const FILTER_KEYS: TagCollection = {
-  lastSeen: {
-    key: 'lastSeen',
-    name: 'Last Seen',
-  },
-};
+const FILTER_KEYS: TagCollection = {lastSeen: {key: 'lastSeen', name: 'Last Seen'}};
 
 let mockAllowRegexOperators = false;
 
@@ -22,15 +17,11 @@ jest.mock('sentry/components/searchQueryBuilder/context', () => ({
     filterKeys: {},
     getFieldDefinition: () => null,
   }),
-  useSearchQueryBuilderLayout: () => ({
-    size: 'normal',
-  }),
+  useSearchQueryBuilderLayout: () => ({size: 'normal'}),
 }));
 
 describe('FormattedQuery', () => {
-  const defaultProps: Partial<FormattedQueryProps> = {
-    filterKeys: FILTER_KEYS,
-  };
+  const defaultProps: Partial<FormattedQueryProps> = {filterKeys: FILTER_KEYS};
 
   beforeEach(() => {
     mockAllowRegexOperators = false;
@@ -163,7 +154,6 @@ describe('FormattedQuery', () => {
   });
 
   it('renders an escaped asterisk with the escape visible', () => {
-    // oxlint-disable-next-line react/jsx-curly-brace-presence -- Preserve the escaped string exactly.
     render(<FormattedQuery {...defaultProps} query={'message:foo\\*bar'} />);
 
     expect(screen.getByText('foo\\*bar')).toBeInTheDocument();

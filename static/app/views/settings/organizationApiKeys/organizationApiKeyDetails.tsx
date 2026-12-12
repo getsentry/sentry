@@ -21,9 +21,7 @@ import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageH
 
 import type {DeprecatedApiKey} from './types';
 
-type RouteParams = {
-  apiKey: string;
-};
+type RouteParams = {apiKey: string};
 
 const scopeListSchema = z.array(z.string());
 const apiKeySchema = z.object({
@@ -35,7 +33,7 @@ const apiKeySchema = z.object({
 
 type ApiKeyFormValues = z.infer<typeof apiKeySchema>;
 
-function OrganizationApiKeyDetails() {
+export default function OrganizationApiKeyDetails() {
   const organization = useOrganization();
   const params = useParams<RouteParams>();
   const {
@@ -177,5 +175,3 @@ function OrganizationApiKeyForm({
     </form.AppForm>
   );
 }
-
-export default OrganizationApiKeyDetails;

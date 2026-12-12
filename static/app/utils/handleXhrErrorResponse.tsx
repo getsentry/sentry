@@ -3,9 +3,10 @@ import * as Sentry from '@sentry/react';
 import type {RequestError} from './requestError/requestError';
 
 export function handleXhrErrorResponse(message: string, err: RequestError): void {
+  const detail = err?.responseJSON?.detail;
+
   // Sudo errors are handled separately elsewhere
-  // @ts-expect-error TS(2339): Property 'code' does not exist on type 'string | {... Remove this comment to see the full error message
-  if (!err || err.responseJSON?.detail?.code === 'sudo-required') {
+  if (!err || (typeof detail !== 'string' && detail?.code === 'sudo-required')) {
     return;
   }
 
@@ -15,18 +16,12 @@ export function handleXhrErrorResponse(message: string, err: RequestError): void
     // Turn `GET /dogs/are/great 500` into just `GET /dogs/are/great`
     const endpoint = causeMessage?.replace(new RegExp(` ${status}$`), '');
 
-    scope.setTags({
-      responseStatus: status,
-      endpoint,
-    });
+    scope.setTags({responseStatus: status, endpoint});
 
     // TODO: If we discover that undefind response bodies don't break anything,
     // we can revert to bailing when `responseJSON` is falsy and always calling `setExtras`
     if (err.name !== 'UndefinedResponseBodyError') {
-      scope.setExtras({
-        status,
-        responseJSON,
-      });
+      scope.setExtras({status, responseJSON});
     }
 
     Sentry.captureException(

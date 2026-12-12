@@ -7,7 +7,7 @@ from unittest import mock
 from unittest.mock import MagicMock, call
 from urllib.parse import parse_qs, quote_plus
 
-import orjson
+import meteorjson as orjson
 import pytest
 import responses
 from django.test import override_settings

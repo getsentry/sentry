@@ -1,5 +1,4 @@
 import {queryOptions} from '@tanstack/react-query';
-import invariant from 'invariant';
 
 import {
   CodingAgentProvider,
@@ -53,8 +52,12 @@ export function parseAgentOption(
   }
 
   const [provider, integrationId] = agentOption.split('::');
-  invariant(isPreferredAgentProvider(provider), 'Invalid agent option');
-  invariant(integrationId, 'Invalid agent option');
+  if (!isPreferredAgentProvider(provider)) {
+    throw new Error('Invalid agent option');
+  }
+  if (!integrationId) {
+    throw new Error('Invalid agent option');
+  }
   return {agent: provider, integrationId} as const;
 }
 
@@ -71,10 +74,7 @@ function selectAgentIntegrations(
     ...(data.json.integrations ?? [])
       .filter(integration => integration.id)
       .map(integration => {
-        return {
-          ...integration,
-          provider: mapProvider[integration.provider],
-        };
+        return {...integration, provider: mapProvider[integration.provider]};
       }),
   ];
 }
@@ -88,12 +88,10 @@ export function knownAgentIntegrationsQueryOptions({
   organization: Organization;
 }) {
   return queryOptions({
-    ...apiOptions.as<{
-      integrations: CodingAgentIntegration[];
-    }>()('/organizations/$organizationIdOrSlug/integrations/coding-agents/', {
-      path: {organizationIdOrSlug: organization.slug},
-      staleTime: 5 * 60 * 1000,
-    }),
+    ...apiOptions.as<{integrations: CodingAgentIntegration[]}>()(
+      '/organizations/$organizationIdOrSlug/integrations/coding-agents/',
+      {path: {organizationIdOrSlug: organization.slug}, staleTime: 5 * 60 * 1000}
+    ),
     select: selectAgentIntegrations,
   });
 }
@@ -165,10 +163,7 @@ export function seerAgentIntegrationsSelectQueryOptions({
       {value: 'seer' as const, label: t('Seer')},
       ...selectAgentIntegrations(data)
         .filter(i => isPreferredAgentProvider(i.provider)) // filter out copilot, it cannot be saved.
-        .map(i => ({
-          value: `${i.provider}::${i.id}` as const,
-          label: i.name,
-        })),
+        .map(i => ({value: `${i.provider}::${i.id}` as const, label: i.name})),
     ],
   });
 }

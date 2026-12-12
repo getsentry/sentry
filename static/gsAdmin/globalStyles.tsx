@@ -3,6 +3,8 @@ import {css, Global} from '@emotion/react';
 
 const styles = (theme: Theme) => css`
   body {
+    --legacy-table-bg: ${theme.tokens.background.primary};
+
     color: ${theme.tokens.content.primary};
     background: ${theme.tokens.background.secondary};
   }

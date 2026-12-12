@@ -80,7 +80,6 @@ export function ChartLegend({
 }: ChartLegendProps) {
   const theme = useTheme();
 
-  const wrapperRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
 
@@ -89,7 +88,7 @@ export function ChartLegend({
 
   // ResizeObserver (via useDimensions) updates wrapperWidth on resize,
   // which triggers the useLayoutEffect below to recompute overflow.
-  const {width: wrapperWidth} = useDimensions({elementRef: wrapperRef});
+  const {ref: wrapperRef, width: wrapperWidth} = useDimensions();
   const [firstOverflowIndex, setFirstOverflowIndex] = useState<number | null>(null);
 
   useLayoutEffect(() => {
@@ -141,10 +140,7 @@ export function ChartLegend({
   const overflowSet = new Set(overflowItems.map(item => item.name));
 
   const toggleItem = (name: string) => {
-    onSelectionChange({
-      ...selected,
-      [name]: selected[name] === false ? true : false,
-    });
+    onSelectionChange({...selected, [name]: selected[name] === false ? true : false});
   };
 
   const overflowOptions: Array<SelectOption<string>> = overflowItems.map(item => ({
@@ -224,9 +220,7 @@ export function ChartLegend({
             align="center"
             gap="xs"
             flexShrink={0}
-            style={{
-              visibility: overflowSet.has(item.name) ? 'hidden' : 'visible',
-            }}
+            style={{visibility: overflowSet.has(item.name) ? 'hidden' : 'visible'}}
             onClick={() => toggleItem(item.name)}
             role="button"
             aria-label={t('Toggle %s', getLegendItemText(item))}

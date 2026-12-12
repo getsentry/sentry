@@ -4,9 +4,7 @@
 {% load sentry_helpers %}
 {% load sentry_assets %}
 
-{% block action %}
-  <a href="{{ activity_link }}" class="btn">View on Sentry</a>
-{% endblock %}
+{% block view_on_sentry_url %}{{ activity_link }}{% endblock %}
 
 {% block activity %}
 

@@ -5,6 +5,7 @@ import {IconChevron} from '@sentry/icons/chevron';
 import {Button} from '@sentry/scraps/button';
 import {Flex} from '@sentry/scraps/layout';
 import {Pagination} from '@sentry/scraps/pagination';
+import {Table} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
@@ -12,7 +13,6 @@ import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {Placeholder} from 'sentry/components/placeholder';
 import {getNextDirection} from 'sentry/components/tables/getNextSort';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {COLUMN_ALIGN_JUSTIFY} from 'sentry/components/tables/sortableHeaderCell';
 import {t} from 'sentry/locale';
 import type {TagCollection} from 'sentry/types/group';
@@ -22,11 +22,14 @@ import {fieldAlignment} from 'sentry/utils/discover/fields';
 import {getQueryErrorMessage} from 'sentry/utils/discover/genericDiscoverQuery';
 import {FieldValueType, getFieldDefinition, prettifyTagKey} from 'sentry/utils/fields';
 import {getPaginationProps} from 'sentry/utils/pagination';
+import {encodeSort} from 'sentry/utils/queryString';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import type {TableColumn} from 'sentry/views/discover/table/types';
 import type {SpansTableResult} from 'sentry/views/explore/hooks/useExploreSpansTable';
 import {usePaginationAnalytics} from 'sentry/views/explore/hooks/usePaginationAnalytics';
+import {serializeAggregateFields} from 'sentry/views/explore/queryParams/aggregateField';
 import {
+  useQueryParamsAggregateFields,
   useQueryParamsCursor,
   useQueryParamsFields,
   useQueryParamsQuery,
@@ -35,6 +38,7 @@ import {
   useSetQueryParamsSortBys,
 } from 'sentry/views/explore/queryParams/context';
 
+import type {SimilarEventsQueryParams} from './tracesTable/utils';
 import {FieldRenderer} from './fieldRenderer';
 import {SpanItemDetails} from './spanItemDetails';
 
@@ -70,12 +74,23 @@ export function SpansTable({
   const query = useQueryParamsQuery();
   const cursor = useQueryParamsCursor();
   const sortBys = useQueryParamsSortBys();
+  const aggregateFields = useQueryParamsAggregateFields();
   const setFields = useSetQueryParamsFields();
   const setSortBys = useSetQueryParamsSortBys();
 
   const visibleFields = useMemo(
     () => (fields.includes('id') ? [...fields] : ['id', ...fields]),
     [fields]
+  );
+
+  const similarEventsQueryParams = useMemo<SimilarEventsQueryParams>(
+    () => ({
+      query,
+      field: [...fields],
+      sort: sortBys.map(encodeSort),
+      aggregateField: serializeAggregateFields(aggregateFields),
+    }),
+    [query, fields, sortBys, aggregateFields]
   );
 
   const {eventView, requestIdentityKey, result} = spansTableResult;
@@ -171,11 +186,7 @@ export function SpansTable({
   }, [addedFields, lastResolvedTable, result.error, result.isError, setFields]);
 
   const meta = useMemo(
-    () =>
-      addValidatedFieldTypesToMeta({
-        meta: displayedMeta ?? {},
-        validatedFieldTypes,
-      }),
+    () => addValidatedFieldTypesToMeta({meta: displayedMeta ?? {}, validatedFieldTypes}),
     [displayedMeta, validatedFieldTypes]
   );
   const columnsFromEventView = useMemo(
@@ -189,7 +200,7 @@ export function SpansTable({
 
   return (
     <Fragment>
-      <SimpleTable
+      <Table
         aria-busy={result.isFetching}
         columns={visibleFields.map(field => ({key: field, resizable: true}))}
         data-test-id="spans-table"
@@ -197,12 +208,12 @@ export function SpansTable({
         prependColumnWidths={[`${SPAN_DETAILS_COLUMN_WIDTH}px`]}
         scrollable
         header={
-          <SimpleTable.HeaderRow>
+          <Table.HeaderRow>
             <SpanDetailsToggleHeadCell aria-label={t('Span details')} />
             {visibleFields.map((field, i) => {
               // Hide column names before alignment is determined
               if (result.isPending || isLoadingDifferentTable) {
-                return <SimpleTable.HeaderCell key={i} />;
+                return <Table.HeaderCell key={i} />;
               }
 
               const fieldType = meta.fields?.[field];
@@ -219,7 +230,7 @@ export function SpansTable({
               const label = tag?.name ?? prettifyTagKey(field);
 
               return (
-                <SimpleTable.HeaderCell
+                <Table.HeaderCell
                   align={align}
                   columnIndex={i}
                   key={i}
@@ -243,16 +254,16 @@ export function SpansTable({
                       />
                     ) : null}
                   </Flex>
-                </SimpleTable.HeaderCell>
+                </Table.HeaderCell>
               );
             })}
-          </SimpleTable.HeaderRow>
+          </Table.HeaderRow>
         }
       >
         {result.isError && !isRetainedError ? (
-          <SimpleTable.Error message={getQueryErrorMessage(result.error)} />
+          <Table.Error message={getQueryErrorMessage(result.error)} />
         ) : (result.isPending || isLoadingDifferentTable) && !displayedData ? (
-          <SimpleTable.Loading />
+          <Table.Loading />
         ) : displayedData?.length ? (
           displayedData.map((row, i) => (
             <SpanSampleRow
@@ -263,12 +274,13 @@ export function SpansTable({
               pendingFields={pendingFields}
               meta={meta}
               routingHint={routingHint}
+              similarEventsQueryParams={similarEventsQueryParams}
             />
           ))
         ) : (
-          <SimpleTable.Empty>{emptyMessage ?? t('No spans found')}</SimpleTable.Empty>
+          <Table.Empty>{emptyMessage ?? t('No spans found')}</Table.Empty>
         )}
-      </SimpleTable>
+      </Table>
       {isRetainedError && !isFieldAdditionError ? (
         <LoadingError
           message={
@@ -294,12 +306,14 @@ function SpanSampleRow({
   pendingFields,
   meta,
   routingHint,
+  similarEventsQueryParams,
 }: {
   columns: Array<TableColumn<string>>;
   data: EventData;
   fields: readonly string[];
   meta: MetaType;
   pendingFields: ReadonlySet<string>;
+  similarEventsQueryParams: SimilarEventsQueryParams;
   routingHint?: string;
 }) {
   const organization = useOrganization();
@@ -307,7 +321,7 @@ function SpanSampleRow({
 
   return (
     <Fragment>
-      <SimpleTable.Row>
+      <Table.Row>
         <SpanDetailsToggleCell>
           <Button
             aria-expanded={isExpanded}
@@ -325,7 +339,7 @@ function SpanSampleRow({
           />
         </SpanDetailsToggleCell>
         {fields.map((field, index) => (
-          <SimpleTable.RowCell key={field}>
+          <Table.RowCell key={field}>
             {pendingFields.has(field) ? (
               <Placeholder height="14px" width="60%" />
             ) : (
@@ -334,17 +348,18 @@ function SpanSampleRow({
                 data={data}
                 unit={meta.units?.[field]}
                 meta={meta}
+                similarEventsQueryParams={similarEventsQueryParams}
               />
             )}
-          </SimpleTable.RowCell>
+          </Table.RowCell>
         ))}
-      </SimpleTable.Row>
+      </Table.Row>
       {isExpanded ? (
-        <SimpleTable.Row>
+        <Table.Row>
           <SpanDetailsCell>
             <SpanItemDetails dataRow={data} routingHint={routingHint} />
           </SpanDetailsCell>
-        </SimpleTable.Row>
+        </Table.Row>
       ) : null}
     </Fragment>
   );
@@ -356,18 +371,18 @@ function getSpanKey(row: EventData, index: number) {
   );
 }
 
-const SpanDetailsToggleHeadCell = styled(SimpleTable.HeaderCell)`
+const SpanDetailsToggleHeadCell = styled(Table.HeaderCell)`
   align-items: center;
   padding: 0;
 `;
 
-const SpanDetailsToggleCell = styled(SimpleTable.RowCell)`
+const SpanDetailsToggleCell = styled(Table.RowCell)`
   align-items: center;
   justify-content: center;
   padding: 0;
 `;
 
-const SpanDetailsCell = styled(SimpleTable.FullWidthCell)`
+const SpanDetailsCell = styled(Table.FullWidthCell)`
   background-color: ${p => p.theme.colors.gray100};
   padding: ${p => p.theme.space.md};
 `;

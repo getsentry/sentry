@@ -36,9 +36,7 @@ const initialRouterConfig = {
 };
 
 describe('useSaveAsMetricItems', () => {
-  const organization = OrganizationFixture({
-    features: ['tracemetrics-enabled'],
-  });
+  const organization = OrganizationFixture({features: ['tracemetrics-enabled']});
   const project = ProjectFixture({id: '1'});
 
   function Wrapper({children}: {children: ReactNode}) {
@@ -107,10 +105,7 @@ describe('useSaveAsMetricItems', () => {
         ...initialRouterConfig,
         location: {
           ...initialRouterConfig.location,
-          query: {
-            ...initialRouterConfig.location.query,
-            id: 'test-query-id',
-          },
+          query: {...initialRouterConfig.location.query, id: 'test-query-id'},
         },
       },
     });
@@ -163,10 +158,7 @@ describe('useSaveAsMetricItems', () => {
         ...initialRouterConfig,
         location: {
           ...initialRouterConfig.location,
-          query: {
-            ...initialRouterConfig.location.query,
-            metric: [encodedMetricQuery],
-          },
+          query: {...initialRouterConfig.location.query, metric: [encodedMetricQuery]},
         },
       },
     });
@@ -218,10 +210,7 @@ describe('useSaveAsMetricItems', () => {
         ...initialRouterConfig,
         location: {
           ...initialRouterConfig.location,
-          query: {
-            ...initialRouterConfig.location.query,
-            metric: encodedMetricQueries,
-          },
+          query: {...initialRouterConfig.location.query, metric: encodedMetricQueries},
         },
       },
     });
@@ -229,13 +218,7 @@ describe('useSaveAsMetricItems', () => {
     const addToDashboardItem = result.current.find(
       item => item.key === 'add-to-dashboard'
     ) as
-      | {
-          children?: Array<{
-            key: string;
-            label: string;
-            onAction: () => void;
-          }>;
-        }
+      | {children?: Array<{key: string; label: string; onAction: () => void}>}
       | undefined;
 
     const equationChild = addToDashboardItem?.children?.find(
@@ -248,9 +231,7 @@ describe('useSaveAsMetricItems', () => {
 
     expect(mockHandleAddQueryToDashboard).toHaveBeenCalledWith(
       expect.objectContaining({
-        eventView: expect.objectContaining({
-          yAxis: equation,
-        }),
+        eventView: expect.objectContaining({yAxis: equation}),
         yAxis: equation,
       })
     );
@@ -275,16 +256,19 @@ describe('useSaveAsMetricItems', () => {
     );
   });
 
-  it('enables the alert option when there are aggregates', () => {
+  it.each([
+    {type: 'counter', disabled: false, alerts: 1},
+    {type: 'histogram', disabled: true, alerts: 0},
+  ])('sets the alert option for $type aggregates', ({type, disabled, alerts}) => {
     const encodedMetricQuery = encodeMetricQueryParams({
-      metric: {name: 'metric.a', type: 'counter'},
+      metric: {name: 'metric.a', type},
       queryParams: new ReadableQueryParams({
         extrapolate: true,
         mode: Mode.AGGREGATE,
         query: 'release:1.2.3',
         aggregateCursor: '',
-        aggregateFields: [new VisualizeFunction('sum(value,metric.a,counter,none)')],
-        aggregateSortBys: [{field: 'sum(value,metric.a,counter,none)', kind: 'desc'}],
+        aggregateFields: [new VisualizeFunction(`sum(value,metric.a,${type},none)`)],
+        aggregateSortBys: [{field: `sum(value,metric.a,${type},none)`, kind: 'desc'}],
         cursor: '',
         fields: [],
         sortBys: [],
@@ -299,10 +283,7 @@ describe('useSaveAsMetricItems', () => {
         ...initialRouterConfig,
         location: {
           ...initialRouterConfig.location,
-          query: {
-            ...initialRouterConfig.location.query,
-            metric: [encodedMetricQuery],
-          },
+          query: {...initialRouterConfig.location.query, metric: [encodedMetricQuery]},
         },
       },
     });
@@ -311,8 +292,8 @@ describe('useSaveAsMetricItems', () => {
       | {children: unknown[]; disabled: boolean}
       | undefined;
 
-    expect(alertItem?.disabled).toBe(false);
-    expect(alertItem?.children).toHaveLength(1);
+    expect(alertItem?.disabled).toBe(disabled);
+    expect(alertItem?.children).toHaveLength(alerts);
   });
 
   it('formats alerts submenu labels for equations', () => {
@@ -342,10 +323,7 @@ describe('useSaveAsMetricItems', () => {
         ...initialRouterConfig,
         location: {
           ...initialRouterConfig.location,
-          query: {
-            ...initialRouterConfig.location.query,
-            metric: [encodedMetricQuery],
-          },
+          query: {...initialRouterConfig.location.query, metric: [encodedMetricQuery]},
         },
       },
     });

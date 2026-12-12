@@ -12,7 +12,7 @@ import click
 
 # We have to use the default JSON interface to enable pretty-printing on export. When loading JSON,
 # we still use the one from `sentry.utils`, imported as `json` below.
-import orjson  # noqa: S003
+import meteorjson as orjson  # noqa: S003
 
 from sentry.backup.comparators import get_default_comparators
 from sentry.backup.crypto import (

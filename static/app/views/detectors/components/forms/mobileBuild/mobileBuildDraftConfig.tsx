@@ -1,6 +1,6 @@
-import omit from 'lodash/omit';
 import {z} from 'zod';
 
+import {omit} from 'sentry/utils/object/omit';
 import {
   draftDescription,
   draftField,

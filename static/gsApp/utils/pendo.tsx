@@ -1,9 +1,8 @@
-import pick from 'lodash/pick';
-
 import {DataCategory} from 'sentry/types/core';
 import type {Organization} from 'sentry/types/organization';
 import {getDaysSinceDate} from 'sentry/utils/getDaysSinceDate';
 import {getOrganizationAge} from 'sentry/utils/getOrganizationAge';
+import {pick} from 'sentry/utils/object/pick';
 
 import type {Subscription} from 'getsentry/types';
 
@@ -29,10 +28,17 @@ const CUSTOM_BUCKET_FIELDS = {
   reservedTransactions: getReservedTransactions,
   reservedErrors: getReservedErrors,
 };
-type CustomFields = keyof typeof CUSTOM_BUCKET_FIELDS;
+const BUCKET_FIELDS = [
+  'totalMembers',
+  'reservedErrors',
+  'reservedTransactions',
+  'arr',
+  'accountCredit',
+] as const;
+type BucketField = (typeof BUCKET_FIELDS)[number];
 type Size = (typeof SIZES)[keyof typeof SIZES];
 type BucketRecord = Array<[number, Size]>;
-type BucketMap = Partial<Record<keyof Subscription | CustomFields, BucketRecord>>;
+type BucketMap = Record<BucketField, BucketRecord>;
 
 // the values in the bucket are the max values for each bucket inclusive
 // soo arr = 1,000 is small and 1,001 is medium
@@ -103,22 +109,19 @@ export function getPendoAccountFields(
     isTrial: isTrial(subscription),
     ...pick(organization, ['isEarlyAdopter']),
   };
+  const bucketedFields: Partial<Record<BucketField, Size>> = {};
   // for fields with bucketing, we need to encode the value so
   // we can obfuscate this information
-  for (const field in BUCKET_MAP) {
-    // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
+  for (const field of BUCKET_FIELDS) {
     const buckets = BUCKET_MAP[field];
-    let value: number | undefined;
+    let value: number | null | undefined;
     if (field in subscription) {
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-      value = subscription[field];
-    } else if (field in CUSTOM_BUCKET_FIELDS) {
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
+      value = (subscription as Partial<Record<BucketField, number | null>>)[field];
+    } else if (field !== 'totalMembers') {
       value = CUSTOM_BUCKET_FIELDS[field](subscription);
     }
     if (value !== undefined) {
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-      baseAccountFields[field] = getBucketValue(value, buckets);
+      bucketedFields[field] = getBucketValue(value, buckets);
     }
   }
 
@@ -169,6 +172,7 @@ export function getPendoAccountFields(
 
   return {
     ...baseAccountFields,
+    ...bucketedFields,
     trialDaysLeft: getTrialDaysLeftFromSub(subscription),
     organizationAge: getOrganizationAge(organization),
     // don't want to send in actual on-demand spend
@@ -195,14 +199,14 @@ export function getPendoAccountFields(
   };
 }
 
-function getBucketValue(value: number, buckets: BucketRecord): Size {
+function getBucketValue(value: number | null, buckets: BucketRecord): Size {
   // if 0, use special case
   if (value === 0) {
     return SIZES.NONE;
   }
   for (const bucket of buckets) {
     // if our value is less than or equal to the bucket, use it
-    if (value <= bucket[0]) {
+    if ((value ?? 0) <= bucket[0]) {
       return bucket[1];
     }
   }

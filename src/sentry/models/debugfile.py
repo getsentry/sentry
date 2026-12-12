@@ -17,12 +17,12 @@ from typing import (
     IO,
     TYPE_CHECKING,
     Any,
-    BinaryIO,
     ClassVar,
     cast,
     overload,
 )
 
+from django.conf import settings
 from django.db import models
 from django.db.models import ProtectedError, Q
 from django.db.models.functions import Now
@@ -38,7 +38,7 @@ from symbolic.debuginfo import (
 )
 from symbolic.exceptions import ObjectErrorUnsupportedObject, SymbolicError
 
-from sentry import features, options
+from sentry import features
 from sentry.backup.scopes import RelocationScope
 from sentry.constants import KNOWN_DIF_FORMATS
 from sentry.db.models import (
@@ -69,6 +69,20 @@ DIF_MIMETYPES = {v: k for k, v in KNOWN_DIF_FORMATS.items()}
 
 _proguard_file_re = re.compile(r"/proguard/(?:mapping-)?(.*?)\.txt$")
 
+_DXIL_HEADER = b"DXBC"
+_SHADER_CODE_ID_RE = re.compile(r"^[0-9a-f]{16}$")
+
+
+def normalize_shader_code_id(code_id: str | None) -> str | None:
+    """The `code_id` of a `dxil` file in lower case, or None unless it is 16 hex characters."""
+    if code_id is None:
+        return None
+    code_id = code_id.lower()
+    return code_id if _SHADER_CODE_ID_RE.match(code_id) else None
+
+
+SHADER_GROUP_MAX_LENGTH = 512
+
 
 def _dif_file_extension(file_format: str, file_type: str | None) -> str:
     if file_format == "breakpad":
@@ -95,6 +109,8 @@ def _dif_file_extension(file_format: str, file_type: str | None) -> str:
         return ".json"
     if file_format == "dartsymbolmap":
         return ".json"
+    if file_format == "dxil":
+        return ".dxil"
 
     return ""
 
@@ -410,7 +426,8 @@ class ProjectDebugFile(Model):
     def delete(self, *args: Any, **kwargs: Any) -> tuple[int, dict[str, int]]:
         ret = super().delete(*args, **kwargs)
 
-        if self.storage_path is not None:
+        # Retention cleanup leaves the object to expire. Explicit deletions remove it.
+        if self.storage_path is not None and not os.environ.get("_SENTRY_CLEANUP"):
             # Objectstore-backed files cannot be referenced by multiple debug file rows.
             try:
                 self.get_objectstore_session().delete(self.storage_path)
@@ -444,6 +461,7 @@ def clean_redundant_difs(project: Project, debug_id: str) -> None:
     bcsymbolmap_seen = False
     uuidmap_seen = False
     il2cpp_seen = False
+    dxil_seen = False
     for i, dif in enumerate(difs):
         mime_type = dif.get_content_type()
         if mime_type == DIF_MIMETYPES["bcsymbolmap"]:
@@ -461,6 +479,11 @@ def clean_redundant_difs(project: Project, debug_id: str) -> None:
                 il2cpp_seen = True
             else:
                 dif.delete()
+        elif mime_type == DIF_MIMETYPES["dxil"]:
+            if not dxil_seen:
+                dxil_seen = True
+            else:
+                dif.delete()
         else:
             # We always keep the latest file. If it has no features, likely the
             # previous files did not have features either and will be removed, or we
@@ -475,9 +498,13 @@ def detect_single_dif_from_path(
     path: str,
     name: str | None = None,
     debug_id: str | None = None,
+    code_id: str | None = None,
+    shader_group: str | None = None,
 ) -> DifMeta:
     """Like :func:`detect_dif_from_path`, but requires exactly one architecture."""
-    result = detect_dif_from_path(path, name=name, debug_id=debug_id)
+    result = detect_dif_from_path(
+        path, name=name, debug_id=debug_id, code_id=code_id, shader_group=shader_group
+    )
 
     if len(result) != 1:
         raise BadDif("Object contains %s architectures (1 expected)" % len(result))
@@ -500,6 +527,7 @@ def _get_dif_object_name(meta: DifMeta) -> str:
         "uuidmap",
         "il2cpp",
         "dartsymbolmap",
+        "dxil",
     ):
         return meta.name
     if meta.file_format == "breakpad":
@@ -544,9 +572,7 @@ def create_dif_from_file(
     """Creates a legacy-backed ``ProjectDebugFile`` from an existing ``File``.
 
     Use this when the DIF has already been written to Sentry's legacy ``File`` storage. The
-    existing ``File`` is retained. If the double-write flag is enabled, its contents are also
-    uploaded to Objectstore, but an Objectstore upload failure does not prevent creation of the
-    legacy-backed DIF. To create an Objectstore-only DIF from a file-like object, use
+    existing ``File`` is retained. To create an Objectstore-only DIF from a file-like object, use
     ``create_dif_from_fileobj`` instead.
     """
     file_size = file.size
@@ -573,50 +599,18 @@ def create_dif_from_file(
         unit="byte",
     )
 
-    objectstore_metadata: dict[str, Any] = {}
-    session: Session | None = None
-    storage_path: str | None = None
-    if features.has("organizations:objectstore-debugfiles-write", project.organization):
-        session = get_session(UsecaseId.DEBUG_FILES, project)
-        try:
-            with file.getfile() as source:
-                storage_path = session.put(
-                    source,
-                    content_type=content_type,
-                    filename=get_dif_download_filename(meta),
-                )
-        except Exception:
-            logger.exception("Failed to dual-write debug file to Objectstore")
-        else:
-            objectstore_metadata = {
-                "storage_path": storage_path,
-                "content_type": content_type,
-                "file_size": file_size,
-                "date_created": timezone.now(),
-            }
-
-    try:
-        dif = ProjectDebugFile.objects.create(
-            file=file,
-            checksum=checksum,
-            debug_id=meta.debug_id,
-            code_id=meta.code_id,
-            wasm_legacy_code_id=meta.legacy_code_id,
-            wasm_legacy_debug_id=meta.legacy_debug_id,
-            cpu_name=meta.arch,
-            object_name=object_name,
-            project_id=project.id,
-            data=meta.data,
-            **objectstore_metadata,
-        )
-    except Exception:
-        if storage_path is not None:
-            assert session is not None
-            try:
-                session.delete(storage_path)
-            except Exception:
-                logger.exception("Failed to clean up Objectstore debug file after database error")
-        raise
+    dif = ProjectDebugFile.objects.create(
+        file=file,
+        checksum=checksum,
+        debug_id=meta.debug_id,
+        code_id=meta.code_id,
+        wasm_legacy_code_id=meta.legacy_code_id,
+        wasm_legacy_debug_id=meta.legacy_debug_id,
+        cpu_name=meta.arch,
+        object_name=object_name,
+        project_id=project.id,
+        data=meta.data,
+    )
 
     # The DIF we've just created might actually be removed here again. But since
     # this can happen at any time in near or distant future, we don't care and
@@ -864,6 +858,7 @@ class DifKind(enum.Enum):
     UuidMap = enum.auto()
     Il2Cpp = enum.auto()
     DartSymbolMap = enum.auto()
+    Dxil = enum.auto()
     # TODO(flub): should we include proguard?  The tradeoff is that we'd be matching the
     # regex of it twice.  That cost is probably not too great to worry about.
 
@@ -883,8 +878,19 @@ def determine_dif_kind(path: str) -> DifKind:
             return DifKind.Il2Cpp
         elif data.startswith(b"["):
             return DifKind.DartSymbolMap
+        elif data.startswith(_DXIL_HEADER):
+            return DifKind.Dxil
         else:
             return DifKind.Object
+
+
+def _shader_debug_id(debug_id: str | None) -> str:
+    if debug_id is None:
+        raise BadDif("Missing debug_id for dxil")
+    try:
+        return normalize_debug_id(debug_id)
+    except SymbolicError as e:
+        raise BadDif(f"Invalid debug_id for dxil: {e}")
 
 
 def detect_dif_from_path(
@@ -892,6 +898,8 @@ def detect_dif_from_path(
     name: str | None = None,
     debug_id: str | None = None,
     accept_unknown: bool = False,
+    code_id: str | None = None,
+    shader_group: str | None = None,
 ) -> list[DifMeta]:
     """Detects which kind of Debug Information File (DIF) the file at `path` is.
 
@@ -1006,6 +1014,31 @@ def detect_dif_from_path(
                     data=data,
                 )
             ]
+    elif dif_kind == DifKind.Dxil:
+        if code_id is not None:
+            code_id = normalize_shader_code_id(code_id)
+            if code_id is None:
+                raise BadDif("Invalid code_id for dxil (expected 16 hex characters)")
+        shader_group = (shader_group or "").strip()
+        if len(shader_group) > SHADER_GROUP_MAX_LENGTH:
+            raise BadDif(
+                f"Invalid shader_group for dxil (max {SHADER_GROUP_MAX_LENGTH} characters)"
+            )
+        logger.debug("File loaded as dxil: %s", path)
+        dxil_data: dict[str, Any] = {"features": ["symtab"]}
+        if shader_group:
+            dxil_data["shader_group"] = shader_group
+        return [
+            DifMeta(
+                file_format="dxil",
+                arch="any",
+                debug_id=_shader_debug_id(debug_id),
+                code_id=code_id,
+                name=name,
+                path=path,
+                data=dxil_data,
+            )
+        ]
     else:
         # native debug information files (MachO, ELF or Breakpad)
         try:
@@ -1067,7 +1100,7 @@ def create_debug_file_from_dif(
 
 
 def create_files_from_dif_zip(
-    fileobj: BinaryIO | zipfile.ZipFile, project: Project, accept_unknown: bool = False
+    fileobj: IO[bytes] | zipfile.ZipFile, project: Project, accept_unknown: bool = False
 ) -> list[ProjectDebugFile]:
     """Creates all missing debug files from the given zip file.  This
     returns a list of all files created.
@@ -1100,7 +1133,7 @@ def create_files_from_dif_zip(
 class DIFCache:
     @property
     def cache_path(self) -> str:
-        cache_path = options.get("dsym.cache-path")
+        cache_path = settings.SENTRY_DSYM_CACHE_PATH
         return cache_path
 
     def get_project_path(self, project: Project) -> str:

@@ -4,8 +4,7 @@ import {t} from 'sentry/locale';
 import {LogsAnalyticsPageSource} from 'sentry/utils/analytics/logsAnalyticsEvent';
 import {useLogsPageDataQueryResult} from 'sentry/views/explore/contexts/logs/logsPageData';
 import {LogsInfiniteTable} from 'sentry/views/explore/logs/tables/logsInfiniteTable';
-import {SectionKey} from 'sentry/views/issueDetails/context';
-import {FoldSection} from 'sentry/views/issueDetails/foldSection';
+import {TraceDrawerSection} from 'sentry/views/performance/traceDetails/traceDrawer/details/traceDrawerSection';
 
 export function LogDetails() {
   const logsQueryResult = useLogsPageDataQueryResult();
@@ -14,17 +13,13 @@ export function LogDetails() {
     return null;
   }
   return (
-    <FoldSection
-      sectionKey={SectionKey.LOGS}
-      title={t('Logs')}
-      disableCollapsePersistence
-    >
+    <TraceDrawerSection sectionKey="logs" title={t('Logs')}>
       <Stack maxHeight="30rem">
         <LogsInfiniteTable
           embedded
           analyticsPageSource={LogsAnalyticsPageSource.TRACE_DETAILS}
         />
       </Stack>
-    </FoldSection>
+    </TraceDrawerSection>
   );
 }

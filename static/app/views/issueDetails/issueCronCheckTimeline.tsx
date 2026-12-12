@@ -1,4 +1,4 @@
-import {Fragment, useMemo, useRef} from 'react';
+import {Fragment, useMemo} from 'react';
 import styled from '@emotion/styled';
 import {useDebouncedValue} from '@tanstack/react-pacer';
 import {useQuery} from '@tanstack/react-query';
@@ -100,8 +100,7 @@ function useCronLegendStatuses({
 }
 
 export function IssueCronCheckTimeline({group}: {group: Group}) {
-  const elementRef = useRef<HTMLDivElement>(null);
-  const {width: containerWidth} = useDimensions({elementRef});
+  const {ref: elementRef, width: containerWidth} = useDimensions();
   const [timelineWidth] = useDebouncedValue(containerWidth, {wait: 500});
   const timeWindowConfig = useIssueTimeWindowConfig({timelineWidth, group});
 
@@ -128,9 +127,7 @@ export function IssueCronCheckTimeline({group}: {group: Group}) {
     return [...envSet];
   }, [cronStats]);
 
-  const legendStatuses = useCronLegendStatuses({
-    bucketStats: cronStats,
-  });
+  const legendStatuses = useCronLegendStatuses({bucketStats: cronStats});
 
   return (
     <ChartContainer envCount={statEnvironments.length}>
@@ -167,17 +164,13 @@ export function IssueCronCheckTimeline({group}: {group: Group}) {
                 {statEnvironments.length > 1 && (
                   <EnvironmentLabel
                     title={tct('Environment: [env]', {env})}
-                    style={{
-                      top: envIndex * totalHeight + timelineHeight,
-                    }}
+                    style={{top: envIndex * totalHeight + timelineHeight}}
                   >
                     {env}
                   </EnvironmentLabel>
                 )}
                 <CheckInTimeline
-                  style={{
-                    top: envIndex * (environmentHeight + paddingHeight),
-                  }}
+                  style={{top: envIndex * (environmentHeight + paddingHeight)}}
                   bucketedData={stats && env ? selectCheckInData(cronStats, env) : []}
                   statusLabel={statusToText}
                   statusStyle={tickStyle}

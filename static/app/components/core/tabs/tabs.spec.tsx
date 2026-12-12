@@ -35,7 +35,12 @@ function LinkedTabs({
   value?: string;
 }) {
   return (
-    <LinkTabs value={value} disabled={disabled} onChange={onChange}>
+    <LinkTabs
+      aria-label="Issue details"
+      value={value}
+      disabled={disabled}
+      onChange={onChange}
+    >
       {({TabList, TabPanels}) => (
         <Fragment>
           <TabList>
@@ -65,7 +70,7 @@ describe('Tabs routing', () => {
   it('keeps an empty destination as a link to the current page', async () => {
     const onChange = jest.fn();
     const {router} = render(
-      <LinkTabs value="details" onChange={onChange}>
+      <LinkTabs aria-label="Issue details" value="details" onChange={onChange}>
         {({TabList}) => (
           <TabList>
             <TabList.Item key="details" to="">

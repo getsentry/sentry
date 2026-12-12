@@ -234,7 +234,7 @@ function ContentWrapper({
   timelineWidthTrackerRef,
 }: {
   children: React.ReactNode;
-  timelineWidthTrackerRef: React.RefObject<HTMLDivElement | null>;
+  timelineWidthTrackerRef: React.Ref<HTMLDivElement>;
 }) {
   const stickyContainerRef = useRef<HTMLDivElement>(null);
   const isIntersecting = useStickyBottomIntersection(stickyContainerRef);
@@ -245,7 +245,7 @@ function ContentWrapper({
       width="100%"
       height="138px"
       background="primary"
-      border="primary"
+      borderColor="primary"
       radius={isIntersecting ? 'md md 0 0' : 'md'}
       ref={stickyContainerRef}
     >
@@ -292,7 +292,7 @@ const OpenPeriodBar = styled('div')`
 
 const OpenPeriodLabel = styled('div')`
   font-size: ${p => p.theme.font.size.sm};
-  line-height: 1.4;
+  line-height: ${p => p.theme.font.lineHeight.comfortable};
   white-space: nowrap;
   text-overflow: ellipsis;
   overflow: hidden;

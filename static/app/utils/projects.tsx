@@ -211,9 +211,7 @@ export function Projects({
     let fetchError = null;
 
     try {
-      const {results} = await fetchProjects(api, orgId, {
-        slugs: Array.from(queue),
-      });
+      const {results} = await fetchProjects(api, orgId, {slugs: Array.from(queue)});
       fetched = results;
     } catch (err) {
       console.error(err); // eslint-disable-line no-console
@@ -301,13 +299,14 @@ export function Projects({
   // Equivalent of componentDidMount: perform the initial load once
   useEffect(() => {
     if (slugs?.length) {
+      // oxlint-disable-next-line react/set-state-in-effect
       loadSpecificProjects();
     } else if (projectIds?.length) {
       loadSpecificProjectsFromIds();
     } else {
       loadAllProjects();
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, []);
 
   // Equivalent of componentDidUpdate: update projects when the store emits updates
@@ -319,6 +318,7 @@ export function Projects({
     prevProjectsRef.current = projects;
 
     if (allProjects) {
+      // oxlint-disable-next-line react/set-state-in-effect
       setState({fetchedProjects: projects});
       return;
     }
@@ -329,7 +329,7 @@ export function Projects({
       const projectsFromStore = slugs.map(slug => projectsMap.get(slug)).filter(defined);
       setState({projectsFromStore});
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, [projects]);
 
   /**
@@ -361,10 +361,7 @@ export function Projects({
     } catch (err) {
       console.error(err); // eslint-disable-line no-console
 
-      setState({
-        fetching: false,
-        fetchError: err as RequestError,
-      });
+      setState({fetching: false, fetchError: err as RequestError});
     }
   };
 
@@ -443,10 +440,7 @@ async function fetchProjects(
     const loading = ProjectsStore.isLoading();
     // If the projects store is loaded then return all projects from the store
     if (!loading) {
-      return {
-        results: projects,
-        hasMore: false,
-      };
+      return {results: projects, hasMore: false};
     }
     // Otherwise mark the query to fetch all projects from the API
     query.all_projects = 1;
@@ -458,10 +452,7 @@ async function fetchProjects(
     getApiUrl('/organizations/$organizationIdOrSlug/projects/', {
       path: {organizationIdOrSlug: orgId},
     }),
-    {
-      includeAllArgs: true,
-      query,
-    }
+    {includeAllArgs: true, query}
   );
 
   const pageLinks = resp?.getResponseHeader('Link');
@@ -478,11 +469,7 @@ async function fetchProjects(
     ProjectsStore.loadInitialData(data);
   }
 
-  return {
-    results: data,
-    hasMore,
-    nextCursor,
-  };
+  return {results: data, hasMore, nextCursor};
 }
 
 interface ProjectAnalyticsData {

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 
-import orjson
+import meteorjson as orjson
 from arroyo import Topic as ArroyoTopic
 from arroyo.backends.kafka import KafkaPayload, KafkaProducer
 from django.conf import settings

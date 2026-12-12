@@ -23,6 +23,7 @@ from sentry.search.eap.columns import (
     TraceMetricFormulaDefinition,
     ValueArgumentDefinition,
     extract_trace_metric_aggregate_arguments,
+    is_histogram_metric,
 )
 from sentry.search.eap.spans.utils import operate_multiple_columns
 from sentry.search.eap.trace_metrics.config import TraceMetricsSearchResolverConfig
@@ -67,6 +68,9 @@ def _rate_internal(
         )
         if trace_metric.metric_type == "counter":
             aggregate = Function.FUNCTION_SUM
+            key = AttributeKey(type=AttributeKey.TYPE_DOUBLE, name="sentry.value")
+        elif is_histogram_metric(search_config, trace_metric):
+            aggregate = Function.FUNCTION_COUNT
             key = AttributeKey(type=AttributeKey.TYPE_DOUBLE, name="sentry.value")
         else:
             aggregate = Function.FUNCTION_COUNT
@@ -122,22 +126,33 @@ def per_minute(args: ResolvedArguments, settings: ResolverSettings) -> Column.Bi
 
 WEB_VITALS = ["lcp", "fcp", "cls", "ttfb", "inp"]
 
+# Each web vital metric carries its score ratio (0 to 1) as a numeric attribute.
 WEB_VITAL_SCORE_METRICS: dict[str, TraceMetric] = {
     vital: TraceMetric(
-        metric_name=f"browser.web_vital.{vital}.score",
+        metric_name=f"browser.web_vital.{vital}",
         metric_type="distribution",
-        metric_unit="ratio",
+        metric_unit=None,
     )
     for vital in WEB_VITALS
 }
 
-VALUE_KEY = AttributeKey(name="sentry.value", type=AttributeKey.TYPE_DOUBLE)
+
+def find_virtual_trace_metric_name(attribute: str, metric_name: str) -> str | None:
+    """
+    The name the metric selectors give an attribute they offer as a metric of
+    its own, e.g. `browser.web_vital.lcp.score`.
+    """
+    for vital, metric in WEB_VITAL_SCORE_METRICS.items():
+        if metric_name == metric.metric_name and attribute.startswith(f"tags[score.ratio.{vital},"):
+            return f"{metric_name}.score"
+    return None
+
 
 TOTAL_SCORE_COUNTS_CACHE_KEY = "trace_metrics_total_score_counts"
 
 
 def _score_count_column(vital: str) -> str:
-    return f"count(value,browser.web_vital.{vital}.score,distribution,ratio)"
+    return f"count(tags[score.ratio.{vital},number],browser.web_vital.{vital},distribution,-)"
 
 
 def _score_aggregate(
@@ -146,7 +161,7 @@ def _score_aggregate(
     return Column(
         conditional_aggregation=AttributeConditionalAggregation(
             aggregate=aggregate,
-            key=VALUE_KEY,
+            key=AttributeKey(name=f"score.ratio.{vital}", type=AttributeKey.TYPE_DOUBLE),
             filter=WEB_VITAL_SCORE_METRICS[vital].get_filter(),
             extrapolation_mode=settings["extrapolation_mode"],
         )
@@ -286,6 +301,7 @@ TRACE_METRICS_FORMULA_DEFINITIONS: dict[str, FormulaDefinition] = {
                     "string",
                     "number",
                     "integer",
+                    "percentage",
                 },
             ),
             ValueArgumentDefinition(argument_types={"string"}, default_arg=""),
@@ -297,6 +313,7 @@ TRACE_METRICS_FORMULA_DEFINITIONS: dict[str, FormulaDefinition] = {
                         "counter",
                         "gauge",
                         "distribution",
+                        "histogram",
                     ]
                 ),
                 default_arg="",
@@ -316,6 +333,7 @@ TRACE_METRICS_FORMULA_DEFINITIONS: dict[str, FormulaDefinition] = {
                     "string",
                     "number",
                     "integer",
+                    "percentage",
                 },
             ),
             ValueArgumentDefinition(argument_types={"string"}, default_arg=""),
@@ -327,6 +345,7 @@ TRACE_METRICS_FORMULA_DEFINITIONS: dict[str, FormulaDefinition] = {
                         "counter",
                         "gauge",
                         "distribution",
+                        "histogram",
                     ]
                 ),
                 default_arg="",

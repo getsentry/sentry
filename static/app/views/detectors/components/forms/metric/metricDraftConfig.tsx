@@ -1,10 +1,10 @@
-import omit from 'lodash/omit';
 import {z} from 'zod';
 
 import {
   DataConditionType,
   DetectorPriorityLevel,
 } from 'sentry/types/workflowEngine/dataConditions';
+import {omit} from 'sentry/utils/object/omit';
 import {
   AlertRuleSensitivity,
   AlertRuleThresholdType,

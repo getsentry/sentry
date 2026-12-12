@@ -3,6 +3,7 @@ from __future__ import annotations
 import datetime
 import uuid
 from collections.abc import Generator
+from typing import Any
 from unittest.mock import MagicMock, Mock, patch
 
 import pytest
@@ -11,7 +12,7 @@ from taskbroker_client.worker.workerchild import ProcessingDeadlineExceeded
 
 from sentry.replays.lib.storage import RecordingSegmentStorageMeta, StorageBlob
 from sentry.replays.models import DeletionJobStatus, ReplayDeletionJobModel
-from sentry.replays.tasks import run_bulk_replay_delete_job
+from sentry.replays.tasks import BULK_DELETE_MAX_BATCH_SIZE, run_bulk_replay_delete_job
 from sentry.replays.testutils import mock_replay
 from sentry.replays.usecases.delete import (
     MatchedRows,
@@ -22,7 +23,7 @@ from sentry.replays.usecases.delete import (
     fetch_rows_matching_pattern,
 )
 from sentry.testutils.cases import APITestCase, ReplaysSnubaTestCase
-from sentry.testutils.helpers import TaskRunner
+from sentry.testutils.helpers import TaskRunner, override_options
 from sentry.utils import json
 
 # Stand-in for rows whose timestamp the test does not care about.
@@ -245,13 +246,82 @@ class TestDeleteReplaysBulk(APITestCase, ReplaysSnubaTestCase):
             mock_replay(t1, self.project.id, replay_id4, segment_id=None, environment="prod")
         )
 
-        with TaskRunner():
-            run_bulk_replay_delete_job.delay(self.job.id, limit=1)
+        with TaskRunner(), override_options({"replay.bulk-delete.batch-size": 1}):
+            run_bulk_replay_delete_job.delay(self.job.id)
 
         # Runs were chained.
         self.job.refresh_from_db()
         assert self.job.status == "completed"
         assert self.job.offset == 2
+
+    def _run_job_with_batch_size(self, batch_size: int) -> None:
+        t1 = self.range_start + datetime.timedelta(seconds=10)
+        self.store_replays(
+            mock_replay(t1, self.project.id, uuid.uuid4().hex, segment_id=0, environment="prod")
+        )
+        self.store_replays(
+            mock_replay(t1, self.project.id, uuid.uuid4().hex, segment_id=0, environment="prod")
+        )
+
+        with TaskRunner(), override_options({"replay.bulk-delete.batch-size": batch_size}):
+            run_bulk_replay_delete_job.delay(self.job.id)
+
+        self.job.refresh_from_db()
+        assert self.job.status == "completed"
+        assert self.job.offset == 2
+
+    def test_run_bulk_replay_delete_job_zero_batch_size(self) -> None:
+        self._run_job_with_batch_size(0)
+
+    def test_run_bulk_replay_delete_job_batch_size_above_max(self) -> None:
+        with patch(
+            "sentry.replays.tasks.fetch_rows_matching_pattern", wraps=fetch_rows_matching_pattern
+        ) as fetch:
+            self._run_job_with_batch_size(BULK_DELETE_MAX_BATCH_SIZE * 100)
+
+        assert {call.kwargs["limit"] for call in fetch.call_args_list} == {
+            BULK_DELETE_MAX_BATCH_SIZE
+        }
+
+    @patch("sentry.replays.tasks.metrics")
+    def test_run_bulk_replay_delete_job_batch_size_changed_mid_job(
+        self, mock_metrics: MagicMock
+    ) -> None:
+        t1 = self.range_start + datetime.timedelta(seconds=10)
+        for _ in range(5):
+            self.store_replays(
+                mock_replay(t1, self.project.id, uuid.uuid4().hex, segment_id=0, environment="prod")
+            )
+
+        limits: list[int] = []
+        # override_options reads this dict on every lookup, so mutating it stands in for an
+        # automator change.
+        overrides = {"replay.bulk-delete.batch-size": 1}
+
+        def fetch_then_resize(**kwargs: Any) -> MatchedRows:
+            limits.append(kwargs["limit"])
+            overrides["replay.bulk-delete.batch-size"] = 3
+            return fetch_rows_matching_pattern(**kwargs)
+
+        with (
+            TaskRunner(),
+            override_options(overrides),
+            patch(
+                "sentry.replays.tasks.fetch_rows_matching_pattern", side_effect=fetch_then_resize
+            ),
+        ):
+            run_bulk_replay_delete_job.delay(self.job.id)
+
+        assert limits[:2] == [1, 3]
+        self.job.refresh_from_db()
+        assert self.job.status == "completed"
+        assert self.job.offset == 5
+        rows_deleted = sum(
+            call.kwargs["amount"]
+            for call in mock_metrics.incr.call_args_list
+            if call.args[0] == "replays.bulk_delete_job.rows_deleted"
+        )
+        assert rows_deleted == 5
 
     def test_run_bulk_replay_delete_job_already_failed(self) -> None:
         t1 = datetime.datetime.now() - datetime.timedelta(seconds=10)
@@ -264,7 +334,7 @@ class TestDeleteReplaysBulk(APITestCase, ReplaysSnubaTestCase):
         self.job.save()
 
         with TaskRunner():
-            run_bulk_replay_delete_job.delay(self.job.id, limit=0)
+            run_bulk_replay_delete_job.delay(self.job.id)
 
         # Runs were chained.
         self.job.refresh_from_db()
@@ -662,8 +732,8 @@ class TestDeleteReplaysBulk(APITestCase, ReplaysSnubaTestCase):
         mock_response.status = 204
         mock_make_seer_api_request.return_value = mock_response
 
-        with TaskRunner():
-            run_bulk_replay_delete_job.delay(self.job.id, limit=2, has_seer_data=True)
+        with TaskRunner(), override_options({"replay.bulk-delete.batch-size": 2}):
+            run_bulk_replay_delete_job.delay(self.job.id, has_seer_data=True)
 
         # Runs were chained.
         self.job.refresh_from_db()
@@ -827,8 +897,8 @@ class TestDeleteReplaysBulk(APITestCase, ReplaysSnubaTestCase):
 
         mock_fetch_rows.side_effect = row_generator()
 
-        with TaskRunner():
-            run_bulk_replay_delete_job.delay(job.id, limit=1)
+        with TaskRunner(), override_options({"replay.bulk-delete.batch-size": 1}):
+            run_bulk_replay_delete_job.delay(job.id)
 
         job.refresh_from_db()
         assert job.status == "completed"
@@ -893,8 +963,8 @@ class TestDeleteReplaysBulk(APITestCase, ReplaysSnubaTestCase):
 
         mock_fetch_rows.side_effect = row_generator()
 
-        with TaskRunner():
-            run_bulk_replay_delete_job.delay(self.job.id, limit=2, has_seer_data=False)
+        with TaskRunner(), override_options({"replay.bulk-delete.batch-size": 2}):
+            run_bulk_replay_delete_job.delay(self.job.id, has_seer_data=False)
 
         # Runs were chained.
         self.job.refresh_from_db()

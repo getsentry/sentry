@@ -110,7 +110,7 @@ const CollapsibleDataContainer = styled('span')`
 const NumItemsButton = styled(Button)`
   background: none;
   border: none;
-  padding: 0 2px;
+  padding: 0 ${p => p.theme.space['2xs']};
   border-radius: 2px;
   font-weight: ${p => p.theme.font.weight.sans.regular};
   box-shadow: none;

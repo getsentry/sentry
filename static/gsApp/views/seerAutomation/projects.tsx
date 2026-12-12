@@ -9,6 +9,7 @@ import {AnalyticsArea} from 'sentry/components/analyticsArea';
 import {SeerProjectTable} from 'sentry/components/seer/projectTable/seerProjectTable';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {t, tct} from 'sentry/locale';
+import {useShowAutomationSteps} from 'sentry/utils/seer/automationSteps';
 import {isTokenBilledSeerEnabled} from 'sentry/utils/seer/isTokenBilledSeerEnabled';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -19,6 +20,7 @@ import {SeerSettingsPageBanners} from 'getsentry/views/seerAutomation/components
 export default function SeerAutomationProjects() {
   const location = useLocation();
   const organization = useOrganization();
+  const showAutomationSteps = useShowAutomationSteps();
   const subtitleLinks = {
     rca: (
       <ExternalLink href="https://docs.sentry.io/product/ai-in-sentry/seer/autofix/#root-cause-analysis" />
@@ -46,13 +48,18 @@ export default function SeerAutomationProjects() {
           </LinkButton>
         }
         subtitle={
-          isTokenBilledSeerEnabled(organization)
-            ? tct(
-                'Configure [rca:Autofix] for your projects. Seer reads code from the repositories linked to each project, which gives the coding agent context for Root Cause Analysis, Solution generation, and PR creation. Enable Autofix Handoff to automatically process and fix actionable issues as they are detected. [docs:Read the docs] to learn what Seer can do.',
-                subtitleLinks
-              )
+          showAutomationSteps
+            ? isTokenBilledSeerEnabled(organization)
+              ? tct(
+                  'Configure [rca:Autofix] for your projects. Seer reads code from the repositories linked to each project, which gives the coding agent context for Root Cause Analysis, Solution generation, and PR creation. Enable Autofix Handoff to automatically process and fix actionable issues as they are detected. [docs:Read the docs] to learn what Seer can do.',
+                  subtitleLinks
+                )
+              : tct(
+                  'Configure [rca:Autofix] by connecting your repositories with projects. Connecting your source code is required and gives the coding agent context for Root Cause Analysis, Solution generation, and PR creation. Enable Autofix Handoff to automatically process and fix actionable issues as they are detected. [docs:Read the docs] to learn what Seer can do.',
+                  subtitleLinks
+                )
             : tct(
-                'Configure [rca:Autofix] by connecting your repositories with projects. Connecting your source code is required and gives the coding agent context for Root Cause Analysis, Solution generation, and PR creation. Enable Autofix Handoff to automatically process and fix actionable issues as they are detected. [docs:Read the docs] to learn what Seer can do.',
+                'Configure [rca:Autofix] for your projects. Seer reads code from the repositories linked to each project, which gives the coding agent context for Root Cause Analysis, Solution generation, and PR creation. Run Autofix on any issue to find its root cause and propose a fix. [docs:Read the docs] to learn what Seer can do.',
                 subtitleLinks
               )
         }

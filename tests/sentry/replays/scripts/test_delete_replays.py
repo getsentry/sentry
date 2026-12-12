@@ -80,6 +80,10 @@ class TestDeleteReplays(ReplaysSnubaTestCase):
         self.default_end_time = datetime.datetime.utcnow() + datetime.timedelta(seconds=5)
         self.small_batch_size = 10
 
+        seer_delete_patcher = patch("sentry.replays.scripts.delete_replays.delete_seer_replay_data")
+        seer_delete_patcher.start()
+        self.addCleanup(seer_delete_patcher.stop)
+
     def test_deletion_replays_basic(self) -> None:
         # store replay to be deleted
         to_delete = uuid4().hex
@@ -328,35 +332,15 @@ class TestDeleteReplays(ReplaysSnubaTestCase):
         self.assert_recording_not_deleted(replay_id_outside_timerange)
 
     @patch("sentry.replays.scripts.delete_replays.delete_seer_replay_data")
-    def test_deletion_replays_seer_delete_gated(self, mock_delete_seer: object) -> None:
-        to_delete = uuid4().hex
-        self.store_replay_segments(
-            to_delete,
-            self.project.id,
-            datetime.datetime.now() - datetime.timedelta(seconds=10),
-        )
-
-        # Without the feature flag Seer deletion is not attempted.
-        with TaskRunner():
-            delete_replays(
-                project_id=self.project.id,
-                batch_size=self.small_batch_size,
-                environment=[],
-                tags=[],
-                start_utc=self.default_start_time,
-                end_utc=self.default_end_time,
-                dry_run=False,
-            )
-        assert mock_delete_seer.call_count == 0  # type: ignore[attr-defined]
-
-        # With the feature flag we call Seer with the canonical dashed replay ids.
+    def test_deletion_replays_seer_delete(self, mock_delete_seer: object) -> None:
+        # We call Seer with the canonical dashed replay ids.
         deletable = uuid4().hex
         self.store_replay_segments(
             deletable,
             self.project.id,
             datetime.datetime.now() - datetime.timedelta(seconds=10),
         )
-        with self.feature("organizations:replay-ai-summaries"), TaskRunner():
+        with TaskRunner():
             delete_replays(
                 project_id=self.project.id,
                 batch_size=self.small_batch_size,

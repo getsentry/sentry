@@ -15,7 +15,7 @@ import {
 } from 'sentry-test/reactTestingLibrary';
 
 import {ProductSolution} from 'sentry/components/onboarding/gettingStartedDoc/types';
-import type {CreatedProject} from 'sentry/components/onboarding/scm/scmMessagingSetup';
+import type {CreatedProject} from 'sentry/components/onboarding/scm/useScmProjectCreation';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
 import {TeamStore} from 'sentry/stores/teamStore';
 import type {Repository} from 'sentry/types/integrations';
@@ -72,7 +72,6 @@ function defaultProps(state: StateOverrides = {}) {
     selectedPlatform: state.selectedPlatform,
     selectedFeatures: state.selectedFeatures,
     createdProject: state.createdProject,
-    deferProjectCreation: false,
     onPlatformChange: jest.fn(),
     onFeaturesChange: jest.fn(),
     onCreatedProjectChange: jest.fn(),
@@ -284,9 +283,7 @@ describe('ScmPlatformFeatures', () => {
   it('continue button is enabled when platform is selected', async () => {
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/repos/42/platforms/`,
-      body: {
-        platforms: [DetectedPlatformFixture()],
-      },
+      body: {platforms: [DetectedPlatformFixture()]},
     });
 
     render(
@@ -339,7 +336,7 @@ describe('ScmPlatformFeatures', () => {
     await screen.findByText('Search');
 
     // Type into the Select to search and pick a base language
-    await userEvent.type(screen.getByRole('textbox'), 'JavaScript');
+    await userEvent.type(screen.getByRole('combobox'), 'JavaScript');
     await userEvent.click(await screen.findByText('Browser JavaScript'));
 
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
@@ -348,16 +345,14 @@ describe('ScmPlatformFeatures', () => {
   it('opens console modal when selecting a disabled gaming platform', async () => {
     render(<ScmPlatformFeatures {...defaultProps()} />, {
       // No enabledConsolePlatforms — all console platforms are blocked
-      organization: OrganizationFixture({
-        features: ['session-replay', 'profiling-view'],
-      }),
+      organization: OrganizationFixture({features: ['session-replay', 'profiling-view']}),
     });
     renderGlobalModal();
 
     await screen.findByText('Search');
 
     // Type into the Select to search and pick a console platform
-    await userEvent.type(screen.getByRole('textbox'), 'Nintendo');
+    await userEvent.type(screen.getByRole('combobox'), 'Nintendo');
     await userEvent.click(await screen.findByText('Nintendo Switch'));
 
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
@@ -450,10 +445,7 @@ describe('ScmPlatformFeatures', () => {
 
       expect(trackAnalyticsSpy).toHaveBeenCalledWith(
         'onboarding.scm_platform_selected',
-        expect.objectContaining({
-          platform: 'python-django',
-          source: 'detected',
-        })
+        expect.objectContaining({platform: 'python-django', source: 'detected'})
       );
     });
 
@@ -623,31 +615,6 @@ describe('ScmPlatformFeatures', () => {
       });
     });
 
-    it('defers project creation for the messaging treatment', async () => {
-      const createRequest = MockApiClient.addMockResponse({
-        url: `/teams/${organization.slug}/${adminTeam.slug}/projects/`,
-        method: 'POST',
-        body: ProjectFixture(),
-      });
-      const props = {
-        ...defaultProps({
-          selectedPlatform: nextJsPlatform,
-          selectedFeatures: [ProductSolution.ERROR_MONITORING],
-        }),
-        deferProjectCreation: true,
-      };
-
-      render(<ScmPlatformFeatures {...props} />, {organization});
-
-      await userEvent.click(screen.getByRole('button', {name: 'Continue'}));
-
-      expect(createRequest).not.toHaveBeenCalled();
-      expect(props.onCreatedProjectChange).not.toHaveBeenCalled();
-      expect(props.onComplete).toHaveBeenCalledWith(nextJsPlatform, {
-        product: [ProductSolution.ERROR_MONITORING],
-      });
-    });
-
     it('auto-creates the project on Continue and forwards selected features', async () => {
       const createdProject = ProjectFixture({
         slug: 'javascript-nextjs',
@@ -688,7 +655,6 @@ describe('ScmPlatformFeatures', () => {
       });
       expect(props.onCreatedProjectChange).toHaveBeenCalledWith({
         slug: createdProject.slug,
-        messagingSelection: undefined,
       });
     });
 
@@ -737,10 +703,7 @@ describe('ScmPlatformFeatures', () => {
 
       expect(repoLinkRequest).toHaveBeenCalledWith(
         `/projects/${organization.slug}/${createdProject.slug}/repo/`,
-        expect.objectContaining({
-          method: 'POST',
-          data: {repositoryId: mockRepository.id},
-        })
+        expect.objectContaining({method: 'POST', data: {repositoryId: mockRepository.id}})
       );
     });
 
@@ -805,7 +768,7 @@ describe('ScmPlatformFeatures', () => {
       const props = defaultProps({
         selectedPlatform: nextJsPlatform,
         selectedFeatures: [ProductSolution.ERROR_MONITORING],
-        createdProject: {slug: existingProject.slug, messagingSelection: undefined},
+        createdProject: {slug: existingProject.slug},
       });
       render(<ScmPlatformFeatures {...props} />, {organization});
 
@@ -823,10 +786,7 @@ describe('ScmPlatformFeatures', () => {
     });
 
     it('creates a new project when the platform changed from the existing one', async () => {
-      const stalePythonProject = ProjectFixture({
-        slug: 'python',
-        platform: 'python',
-      });
+      const stalePythonProject = ProjectFixture({slug: 'python', platform: 'python'});
       ProjectsStore.loadInitialData([stalePythonProject]);
       const newProject = ProjectFixture({
         slug: 'javascript-nextjs',
@@ -841,7 +801,7 @@ describe('ScmPlatformFeatures', () => {
       const props = defaultProps({
         selectedPlatform: nextJsPlatform,
         selectedFeatures: [ProductSolution.ERROR_MONITORING],
-        createdProject: {slug: stalePythonProject.slug, messagingSelection: undefined},
+        createdProject: {slug: stalePythonProject.slug},
       });
       render(<ScmPlatformFeatures {...props} />, {organization});
 

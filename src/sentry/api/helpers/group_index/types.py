@@ -1,10 +1,19 @@
 from typing import Annotated, NotRequired, TypedDict
 
-from sentry.api.helpers.group_index.validators.status_details import StatusDetailsResult
+from sentry.api.helpers.group_index.validators.status_details import StatusDetailsFields
 from sentry.api.serializers.models.actor import ActorSerializerResponse
+from sentry.api.serializers.models.commit import CommitSerializerResponseWithReleases
 from sentry.apidocs.descriptions import ApiDescription
 from sentry.issues.merge import MergedGroup
 from sentry.notifications.helpers import SubscriptionDetails
+
+
+class MutateIssueStatusDetailsResponse(StatusDetailsFields):
+    inCommit: NotRequired[
+        Annotated[
+            CommitSerializerResponseWithReleases, ApiDescription("Commit that resolves the issues")
+        ]
+    ]
 
 
 # This type isn't being enforced, but is necessary to publish the API.
@@ -19,7 +28,6 @@ class MutateIssueResponse(TypedDict):
     hasSeen: NotRequired[
         Annotated[bool, ApiDescription("Whether the requesting user has now seen the issues")]
     ]
-    inbox: NotRequired[Annotated[bool, ApiDescription("Whether the issues are now in the inbox")]]
     isBookmarked: NotRequired[
         Annotated[bool, ApiDescription("Whether the requesting user has now bookmarked the issues")]
     ]
@@ -50,7 +58,7 @@ class MutateIssueResponse(TypedDict):
     status: NotRequired[Annotated[str, ApiDescription("New status of the issues")]]
     statusDetails: NotRequired[
         Annotated[
-            StatusDetailsResult,
+            MutateIssueStatusDetailsResponse,
             ApiDescription(
                 "Details of the new status, such as the release that resolves the issues or when an ignore expires"
             ),

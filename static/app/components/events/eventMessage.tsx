@@ -61,7 +61,7 @@ const LevelMessageContainer = styled('div')`
   display: flex;
   gap: ${p => p.theme.space.xs};
   align-items: center;
-  line-height: 1.2;
+  line-height: ${p => p.theme.font.lineHeight.default};
   overflow: hidden;
 `;
 

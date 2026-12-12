@@ -3,6 +3,7 @@ import {useCallback} from 'react';
 import {defined} from 'sentry/utils/defined';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {determineSeriesSampleCountAndIsSampled} from 'sentry/utils/timeSeries/determineSeriesSampleCount';
+import {useShouldSkipTimeseriesCache} from 'sentry/utils/timeSeries/useShouldSkipTimeseriesCache';
 import {useExploreQuerySpeed} from 'sentry/views/explore/hooks/useExploreQuerySpeed';
 import {
   useProgressiveQuery,
@@ -65,10 +66,7 @@ export function useLogsTimeseries({
   const timeseriesResult = useProgressiveQuery<typeof useLogsTimeseriesImpl>({
     queryHookImplementation: useLogsTimeseriesImpl, // oxlint-disable-line react/hooks -- useProgressiveQuery takes the query hook as a value and calls it per accuracy tier.
     queryHookArgs: {enabled: enabled && querySpeedReady, timeseriesIngestDelay},
-    queryOptions: {
-      canTriggerHighAccuracy,
-      samplingMode,
-    },
+    queryOptions: {canTriggerHighAccuracy, samplingMode},
   });
 
   return useStreamingTimeseriesResult(
@@ -83,19 +81,14 @@ function useLogsTimeseriesImpl({
   queryExtras,
   timeseriesIngestDelay,
 }: UseLogsTimeseriesImplOptions) {
-  const request = useLogsTimeseriesRequest({
-    enabled,
-    queryExtras,
-    timeseriesIngestDelay,
-  });
+  const request = useLogsTimeseriesRequest({enabled, queryExtras, timeseriesIngestDelay});
 
+  const skipCache = useShouldSkipTimeseriesCache(DiscoverDatasets.OURLOGS);
   const timeseriesResult = useSortedTimeSeries(
-    request,
+    {...request, skipCache},
     'api.explore.ourlogs-timeseries',
     DiscoverDatasets.OURLOGS
   );
 
-  return {
-    result: timeseriesResult,
-  };
+  return {result: timeseriesResult};
 }

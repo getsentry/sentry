@@ -49,7 +49,6 @@ from .issue_auto_resolved import *  # noqa: F401,F403
 from .issue_deleted import *  # noqa: F401,F403
 from .issue_escalating import *  # noqa: F401,F403
 from .issue_ignored import *  # noqa: F401,F403
-from .issue_mark_reviewed import *  # noqa: F401,F403
 from .issue_priority import *  # noqa: F401,F403
 from .issue_resolved import *  # noqa: F401,F403
 from .issue_search_endpoint_queried import *  # noqa: F401,F403
@@ -91,6 +90,7 @@ from .rule_disable_opt_out import *  # noqa: F401,F403
 from .rule_reenable import *  # noqa: F401,F403
 from .search_saved import *  # noqa: F401,F403
 from .second_platform_added import *  # noqa: F401,F403
+from .seer_scm_connect_events import *  # noqa: F401,F403
 from .sentry_app_created import *  # noqa: F401,F403
 from .sentry_app_deleted import *  # noqa: F401,F403
 from .sentry_app_installation_token_created import *  # noqa: F401,F403

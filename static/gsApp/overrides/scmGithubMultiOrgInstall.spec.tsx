@@ -47,17 +47,17 @@ describe('ScmGithubMultiOrgInstall', () => {
   function renderComponent({
     hasFeature = false,
     installations = makeInstallations(),
-    withSubscription = true,
+    seedSubscription = true,
   }: {
     hasFeature?: boolean;
     installations?: ReturnType<typeof makeInstallations>;
-    withSubscription?: boolean;
+    seedSubscription?: boolean;
   } = {}) {
     const organization = OrganizationFixture({
       features: hasFeature ? ['integrations-scm-multi-org'] : [],
     });
 
-    if (withSubscription) {
+    if (seedSubscription) {
       const subscription = SubscriptionFixture({organization});
       SubscriptionStore.set(organization.slug, subscription);
 
@@ -93,11 +93,7 @@ describe('ScmGithubMultiOrgInstall', () => {
     renderComponent({
       installations: [
         makeInstallation({installationId: '100', githubAccount: 'my-org', count: 0}),
-        makeInstallation({
-          installationId: '200',
-          githubAccount: 'other-org',
-          count: 0,
-        }),
+        makeInstallation({installationId: '200', githubAccount: 'other-org', count: 0}),
       ],
     });
 

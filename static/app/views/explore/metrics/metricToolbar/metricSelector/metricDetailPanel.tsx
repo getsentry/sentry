@@ -66,8 +66,8 @@ export function MetricDetailPanel({metric}: {metric: MetricSelectorOption | null
         </Flex>
       )}
       <MetricAttributesSection
-        metricName={metric.metricName}
-        metricType={metric.metricType}
+        metricName={metric.sourceMetric?.name ?? metric.metricName}
+        metricType={metric.sourceMetric?.type ?? metric.metricType}
       />
     </Stack>
   );
@@ -80,10 +80,7 @@ function MetricAttributesSection({
   metricName: string;
   metricType: string;
 }) {
-  const traceMetricFilter = createTraceMetricFilter({
-    name: metricName,
-    type: metricType,
-  });
+  const traceMetricFilter = createTraceMetricFilter({name: metricName, type: metricType});
 
   const [debouncedTraceMetricFilter] = useDebouncedValue(traceMetricFilter, {
     wait: METRIC_ATTRIBUTES_DEBOUNCE_DURATION,

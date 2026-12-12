@@ -18,7 +18,7 @@ export interface CreateTeamAccessRequestModalProps
   teamId: string;
 }
 
-function CreateTeamAccessRequestModal(props: CreateTeamAccessRequestModalProps) {
+export function CreateTeamAccessRequestModal(props: CreateTeamAccessRequestModalProps) {
   const {memberId, orgId, teamId, closeModal, Body, Footer} = props;
 
   const {mutate: createRequest, isPending} = useMutation({
@@ -59,5 +59,3 @@ function CreateTeamAccessRequestModal(props: CreateTeamAccessRequestModalProps) 
     </Fragment>
   );
 }
-
-export default CreateTeamAccessRequestModal;

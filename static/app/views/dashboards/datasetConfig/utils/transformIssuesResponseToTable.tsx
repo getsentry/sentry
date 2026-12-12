@@ -33,19 +33,13 @@ export function transformIssuesResponseToTable(
       ...resultProps
     }) => {
       const transformedResultProps: Omit<TableDataRow, 'id'> = {};
-      Object.keys(resultProps)
-        // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-        .filter(key => ['number', 'string'].includes(typeof resultProps[key]))
-        .forEach(key => {
-          // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-          transformedResultProps[key] = resultProps[key];
-        });
+      Object.entries<unknown>(resultProps).forEach(([key, value]) => {
+        if (typeof value === 'number' || typeof value === 'string') {
+          transformedResultProps[key] = value;
+        }
+      });
 
-      issueRowMetadata[id] = {
-        assignedTo,
-        owners,
-        links: annotations ?? [],
-      };
+      issueRowMetadata[id] = {assignedTo, owners, links: annotations ?? []};
 
       const transformedTableResult: TableDataRow = {
         ...transformedResultProps,

@@ -1,5 +1,5 @@
+import plistlib
 from datetime import timedelta
-from typing import cast
 
 from django.utils import timezone
 
@@ -100,6 +100,23 @@ class ProjectInstallablePreprodArtifactDownloadEndpointTest(TestCase):
         self.installable.refresh_from_db()
         assert self.installable.download_count == initial_count
 
+    def test_download_plist_escapes_xml_special_characters(self) -> None:
+        self.mobile_app_info.app_name = "A&B <App>"
+        self.mobile_app_info.save()
+
+        url = self._get_url() + "?response_format=plist"
+        response = self.client.get(url)
+
+        assert response.status_code == 200
+        manifest = plistlib.loads(response.content)
+        assert manifest["items"][0]["metadata"] == {
+            "bundle-identifier": "com.example.TestApp",
+            "bundle-version": "1.2.3",
+            "kind": "software",
+            "platform-identifier": "com.apple.platform.iphoneos",
+            "title": "A&B <App>",
+        }
+
     def test_installable_not_found(self) -> None:
         url = self._get_url(url_path="nonexistent-path")
         response = self.client.get(url)
@@ -118,7 +135,7 @@ class ProjectInstallablePreprodArtifactDownloadEndpointTest(TestCase):
         assert response.json()["error"] == "Install link expired"
 
     def test_no_installable_file(self) -> None:
-        self.preprod_artifact.installable_app_file_id = cast("int", None)
+        self.preprod_artifact.installable_app_file_id = None
         self.preprod_artifact.save()
 
         url = self._get_url()

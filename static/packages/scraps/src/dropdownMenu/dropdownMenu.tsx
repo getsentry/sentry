@@ -10,6 +10,8 @@ import type {TriggerProps} from '@sentry/scraps/overlayTrigger';
 import type {UseOverlayProps} from '@sentry/scraps/useOverlay';
 import {useOverlay} from '@sentry/scraps/useOverlay';
 
+import {ThemeScopePortalContents} from '../theme/themeScope';
+
 import {DropdownMenuContent} from './content';
 import {DropdownMenuContext} from './context';
 import type {MenuItemProps} from './item';
@@ -64,7 +66,7 @@ interface BaseDropdownMenuProps
   /**
    * Reference to the container element that the portal should be rendered into.
    */
-  portalContainerRef?: React.RefObject<HTMLElement | null>;
+  portalContainerRef?: React.RefObject<Element | DocumentFragment | null>;
   /**
    * Tag name for the outer wrap, defaults to `div`
    */
@@ -95,6 +97,16 @@ type DropdownMenuTriggerProps =
       trigger?: never;
     }
   | {
+      /**
+       * Replaces the default trigger button. Return `OverlayTrigger.Button` or
+       * `OverlayTrigger.IconButton` from `@sentry/scraps/overlayTrigger` and
+       * spread `props` onto it; other components fail type-checking.
+       *
+       * @example
+       * trigger={props => (
+       *   <OverlayTrigger.Button {...props}>Actions</OverlayTrigger.Button>
+       * )}
+       */
       trigger: (props: TriggerProps, isOpen: boolean) => React.ReactNode;
       triggerLabel?: never;
     };
@@ -173,13 +185,7 @@ function DropdownMenu({
   // Avoids the menu from focusing before Floating UI has placed it in the correct position
   const resolvedMenuProps = {...menuProps, autoFocus: false as const};
 
-  const {buttonProps} = useButton(
-    {
-      isDisabled,
-      ...menuTriggerProps,
-    },
-    triggerRef
-  );
+  const {buttonProps} = useButton({isDisabled, ...menuTriggerProps}, triggerRef);
 
   function renderMenu() {
     if (!isOpen) {
@@ -206,7 +212,10 @@ function DropdownMenu({
     );
 
     return usePortal
-      ? createPortal(menu, portalContainerRef?.current ?? document.body)
+      ? createPortal(
+          <ThemeScopePortalContents>{menu}</ThemeScopePortalContents>,
+          portalContainerRef?.current ?? document.body
+        )
       : menu;
   }
 

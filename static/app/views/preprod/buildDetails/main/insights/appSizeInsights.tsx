@@ -1,6 +1,6 @@
 import {useCallback} from 'react';
-import {useSearchParams} from 'react-router';
 import {IconSettings} from '@sentry/icons/settings';
+import {parseAsString, useQueryState} from 'nuqs';
 
 import {Button} from '@sentry/scraps/button';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
@@ -28,8 +28,8 @@ export function AppSizeInsights({
   platform,
   projectType,
 }: AppSizeInsightsProps) {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const isSidebarOpen = searchParams.get('insights') === 'open';
+  const [insights, setInsights] = useQueryState('insights', parseAsString);
+  const isSidebarOpen = insights === 'open';
   const organization = useOrganization();
 
   const openSidebar = () => {
@@ -39,30 +39,20 @@ export function AppSizeInsights({
       source: 'insight_table',
       project_type: projectType,
     });
-    const newParams = new URLSearchParams(searchParams);
-    newParams.set('insights', 'open');
-    setSearchParams(newParams);
+    setInsights('open', {history: 'push'});
   };
 
   const closeSidebar = useCallback(() => {
-    const newParams = new URLSearchParams(searchParams);
-    newParams.delete('insights');
-    setSearchParams(newParams);
-  }, [searchParams, setSearchParams]);
+    setInsights(null, {history: 'push'});
+  }, [setInsights]);
 
   const hasInsights = processedInsights.length > 0;
   // Only show top 5 insights, show the rest in the sidebar
   const topInsights = processedInsights.slice(0, 5);
 
   return (
-    <Container background="primary" radius="md" padding="lg" border="muted">
-      <Flex
-        align="center"
-        justify="between"
-        style={{
-          marginBottom: '16px',
-        }}
-      >
+    <Container background="primary" radius="md" padding="lg" borderColor="secondary">
+      <Flex align="center" justify="between" marginBottom="xl">
         <Heading as="h2" size="lg">
           {t('Top insights')}
         </Heading>
@@ -75,9 +65,7 @@ export function AppSizeInsights({
       <Stack
         gap="2xs"
         css={theme => ({
-          '& > :nth-child(odd)': {
-            backgroundColor: theme.tokens.background.secondary,
-          },
+          '& > :nth-child(odd)': {backgroundColor: theme.tokens.background.secondary},
         })}
       >
         {topInsights.map(insight => (

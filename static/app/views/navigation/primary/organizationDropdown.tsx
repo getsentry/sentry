@@ -4,52 +4,44 @@ import {mergeProps, mergeRefs} from '@react-aria/utils';
 import {IconAdd} from '@sentry/icons/add';
 import {IconBuilding} from '@sentry/icons/building';
 import {IconSettings} from '@sentry/icons/settings';
-import omit from 'lodash/omit';
-import orderBy from 'lodash/orderBy';
 import partition from 'lodash/partition';
-import {useStore} from 'zustand';
 
-import {
-  getOrganizationAvatarProps,
-  OrganizationAvatar,
-  ProjectAvatar,
-} from '@sentry/scraps/avatar';
+import {getOrganizationAvatarProps, ProjectAvatar} from '@sentry/scraps/avatar';
 import {AvatarButton} from '@sentry/scraps/avatarButton';
 import {
   DropdownMenu,
   type DropdownMenuProps,
   type MenuItemProps,
 } from '@sentry/scraps/dropdownMenu';
-import {InfoTip} from '@sentry/scraps/info';
-import {Flex, Stack} from '@sentry/scraps/layout';
 import type {MenuItemTrailingAction} from '@sentry/scraps/menu';
 import {useSizeContext} from '@sentry/scraps/sizeContext';
-import {Text} from '@sentry/scraps/text';
 
 import {BookmarkStarIcon} from 'sentry/components/projects/bookmarkStar';
 import {useUpdateProjectBookmark} from 'sentry/components/projects/useUpdateProjectBookmark';
-import {CUSTOM_REFERRER_KEY} from 'sentry/constants';
-import {t, tn} from 'sentry/locale';
-import {ConfigStore} from 'sentry/stores/configStore';
-import {OrganizationsStore} from 'sentry/stores/organizationsStore';
+import {t} from 'sentry/locale';
 import type {Organization, OrganizationSummary} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import {trackAnalytics} from 'sentry/utils/analytics';
-import {isDemoModeActive} from 'sentry/utils/demoMode';
+import {omit} from 'sentry/utils/object/omit';
+import {getOrganizationItemProps} from 'sentry/utils/organization/getOrganizationItemProps';
+import {
+  type CreateOrganizationLink,
+  useCreateOrganizationLink,
+} from 'sentry/utils/organization/useCreateOrganizationLink';
+import {useOrganizationSwitcher} from 'sentry/utils/organization/useOrganizationSwitcher';
+import {groupProjectsByMembership} from 'sentry/utils/project/groupProjectsByMembership';
 import {sortProjectsByBookmarkAndMembership} from 'sentry/utils/project/sortProjects';
-import {localizeDomain, resolveRoute} from 'sentry/utils/resolveRoute';
+import {resolveRoute} from 'sentry/utils/resolveRoute';
+import {makeProjectsPathname} from 'sentry/utils/url/projectPathnames';
 import {useCanCreateProject} from 'sentry/utils/useCanCreateProject';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
+import {useOrganizations} from 'sentry/utils/useOrganizations';
 import {useProjects} from 'sentry/utils/useProjects';
-import {useSessionStorage} from 'sentry/utils/useSessionStorage';
 import {
   SettingsNavigationTourElement,
   useSettingsNavigationTour,
 } from 'sentry/views/navigation/settingsNavigationTour';
-import {makeProjectsPathname} from 'sentry/views/projects/pathname';
 import {getSettingsScopeTitle} from 'sentry/views/settings/settingsScope';
-import {useSettingsV3} from 'sentry/views/settings/useSettingsV3';
 
 import {NavigationMenuHeader} from './navigationMenuHeader';
 
@@ -61,16 +53,16 @@ type OrgMenuProjectSource = 'quick_access' | 'all_projects';
 
 interface OrganizationDropdownProps {
   /**
-   * When true, hides the links into the current organization. Without
-   * settings-v3, these are settings, projects, members, teams, and billing.
-   * With settings-v3, these are settings and project settings.
+   * When true, hides the links into the current organization: settings and
+   * project settings.
    */
   hideCurrentOrganizationLinks?: boolean;
 }
 
 export function OrganizationDropdown(props: OrganizationDropdownProps) {
-  const navigate = useNavigate();
-  const singleOrganization = useStore(ConfigStore, state => state.singleOrganization);
+  const organizations = useOrganizations();
+  const {canSwitch} = useOrganizationSwitcher();
+  const createOrganizationLink = useCreateOrganizationLink();
   const theme = useTheme();
   const portalContainerRef = useRef<HTMLElement | null>(null);
 
@@ -79,11 +71,9 @@ export function OrganizationDropdown(props: OrganizationDropdownProps) {
   }, []);
 
   const organization = useOrganization();
-  const settingsV3 = useSettingsV3();
   const settingsTour = useSettingsNavigationTour();
   const [isMenuOpen, setMenuOpen] = useState(false);
   const isProjectTourActive = settingsTour?.currentStepId === 'projects';
-  const organizations = useStore(OrganizationsStore, state => state.organizations);
 
   const [activeOrgs, inactiveOrgs] = partition(
     organizations.filter(org => org.slug !== organization.slug),
@@ -93,7 +83,6 @@ export function OrganizationDropdown(props: OrganizationDropdownProps) {
   const {projects, initiallyLoaded} = useProjects();
   const hasNoProjects = initiallyLoaded && projects.length === 0;
   const canCreateProject = useCanCreateProject();
-  const [, setReferrer] = useSessionStorage<string | null>(CUSTOM_REFERRER_KEY, null);
 
   // Bookmark state for in-flight toggles, keyed by project ID. Cleared once the
   // request settles: on success ProjectsStore has the new value, on error the
@@ -108,7 +97,7 @@ export function OrganizationDropdown(props: OrganizationDropdownProps) {
       setPendingBookmarks(prev => ({...prev, [project.id]: isBookmarked}));
     },
     onSettled: ({project}) => {
-      setPendingBookmarks(prev => omit(prev, project.id));
+      setPendingBookmarks(prev => omit(prev, [project.id]));
     },
   });
 
@@ -170,284 +159,165 @@ export function OrganizationDropdown(props: OrganizationDropdownProps) {
       )}
     </SettingsNavigationTourElement>
   );
-  const createOrganizationItem = makeCreateOrganizationMenuItem();
+  const createOrganizationItem =
+    createOrganizationLink && makeCreateOrganizationMenuItem(createOrganizationLink);
 
-  if (settingsV3) {
-    const memberProjects = sortProjectsByBookmarkAndMembership(
-      projects.filter(project => project.isMember),
-      bookmarkedSnapshot
-    );
-    const otherProjects = sortProjectsByBookmarkAndMembership(
-      projects.filter(project => !project.isMember),
-      bookmarkedSnapshot
-    );
-    // Unbookmarked projects fill the remaining slots, so the list is not empty
-    // when nothing is bookmarked.
-    const quickAccessProjects = sortProjectsByBookmarkAndMembership(
-      projects,
-      bookmarkedSnapshot
-    ).slice(0, QUICK_ACCESS_PROJECT_LIMIT);
-
-    return (
-      <SettingsNavigationTourElement
-        id="projects"
-        position="right"
-        title={
-          hasNoProjects
-            ? getSettingsScopeTitle('project')
-            : t('Quick settings-access for your important Projects')
-        }
-        description={
-          hasNoProjects
-            ? canCreateProject
-              ? t(
-                  'Create your first project from this menu. Then star projects to pin their settings shortcuts to this list.'
-                )
-              : t(
-                  'Project settings shortcuts will appear here when projects are available to you. Star projects to pin them to this list.'
-                )
-            : t(
-                'Pin your important Projects to this list, by starring them in the Project page filter.'
-              )
-        }
-      >
-        {projectsTourProps => (
-          <DropdownMenu
-            isOpen={isProjectTourActive || isMenuOpen}
-            onOpenChange={open => {
-              setMenuOpen(open);
-              if (open) {
-                setBookmarkedSnapshot(
-                  new Set(
-                    projects
-                      .filter(project => project.isBookmarked)
-                      .map(project => project.id)
-                  )
-                );
-              }
-              if (!open && isProjectTourActive) {
-                settingsTour?.endTour();
-              }
-            }}
-            // Keep the menu open while the tour points into it.
-            isDismissable={!isProjectTourActive}
-            shouldCloseOnBlur={!isProjectTourActive}
-            usePortal
-            portalContainerRef={portalContainerRef}
-            zIndex={theme.zIndex.modal}
-            trigger={trigger}
-            maxWidth={ORGANIZATION_MENU_MAX_WIDTH}
-            menuTitle={
-              <NavigationMenuHeader
-                organization={organization}
-                projectCount={projects.length}
-              />
-            }
-            items={[
-              {
-                key: 'organization',
-                textValue: organization.name,
-                children: [
-                  {
-                    key: 'settings',
-                    label: t('Settings'),
-                    leadingItems: <IconSettings />,
-                    to: `/settings/${organization.slug}/`,
-                    onAction: () =>
-                      trackAnalytics('settings.entry_point_clicked', {
-                        organization,
-                        entry_point: 'org_menu',
-                      }),
-                    hidden:
-                      props.hideCurrentOrganizationLinks ||
-                      !organization.access?.includes('org:read'),
-                  },
-                  {
-                    key: 'switch-organization',
-                    label: t('Switch'),
-                    leadingItems: <IconBuilding />,
-                    submenu: true,
-                    hidden:
-                      singleOrganization ||
-                      isDemoModeActive() ||
-                      (activeOrgs.length === 0 && inactiveOrgs.length === 0),
-                    children: [
-                      {
-                        key: 'active-orgs',
-                        children: orderBy(activeOrgs, ['name']).map(
-                          makeOrganizationMenuItem
-                        ),
-                        hidden: activeOrgs.length === 0,
-                      },
-                      {
-                        key: 'inactive-orgs',
-                        children: orderBy(inactiveOrgs, ['name']).map(
-                          makeInactiveOrganizationMenuItem
-                        ),
-                        hidden: inactiveOrgs.length === 0,
-                      },
-                    ],
-                  },
-                  createOrganizationItem,
-                ],
-              },
-              {
-                key: 'project-settings',
-                label: getSettingsScopeTitle('project'),
-                ref: projectsTourProps.ref,
-                hidden: props.hideCurrentOrganizationLinks,
-                children: [
-                  ...quickAccessProjects.map(project =>
-                    makeSettingsProjectMenuItem(project, 'quick_access')
-                  ),
-                  {
-                    key: 'view-all-projects',
-                    label: t('View All Projects'),
-                    leadingItems: <span aria-hidden="true" />,
-                    submenu: {
-                      title: t('All Projects'),
-                      emptyMessage: t('No projects found'),
-                      search: {placeholder: t('Search')},
-                      maxWidth: ORGANIZATION_MENU_MAX_WIDTH,
-                    },
-                    hidden: projects.length === 0,
-                    children: [
-                      {
-                        key: 'my-projects',
-                        label: t('My Projects'),
-                        hidden: memberProjects.length === 0,
-                        children: memberProjects.map(project =>
-                          makeSettingsProjectMenuItem(project, 'all_projects')
-                        ),
-                      },
-                      {
-                        key: 'other-projects',
-                        label: t('Other Projects'),
-                        hidden: otherProjects.length === 0,
-                        children: otherProjects.map(project =>
-                          makeSettingsProjectMenuItem(project, 'all_projects')
-                        ),
-                      },
-                    ],
-                  },
-                  {
-                    key: 'create-project',
-                    label: t('Create Project'),
-                    leadingItems: <IconAdd />,
-                    to: canCreateProject
-                      ? makeProjectsPathname({path: '/new/', organization})
-                      : undefined,
-                    disabled: !canCreateProject,
-                  },
-                ],
-              },
-            ]}
-          />
-        )}
-      </SettingsNavigationTourElement>
-    );
-  }
+  // Unbookmarked projects fill the remaining slots, so the list is not empty
+  // when nothing is bookmarked.
+  const quickAccessProjects = sortProjectsByBookmarkAndMembership(
+    projects,
+    bookmarkedSnapshot
+  ).slice(0, QUICK_ACCESS_PROJECT_LIMIT);
 
   return (
-    <DropdownMenu
-      usePortal
-      portalContainerRef={portalContainerRef}
-      zIndex={theme.zIndex.modal}
-      trigger={trigger}
-      position="right-start"
-      minMenuWidth={200}
-      items={[
-        {
-          key: 'organization',
-          textValue: organization.name,
-          label: (
-            <Flex align="center" gap="md">
-              <OrganizationAvatar organization={organization} size={32} />
-              <Stack gap="xs">
-                <Text size="sm" bold uppercase variant="primary">
-                  {organization.name}
-                </Text>
-                <Text size="xs" variant="muted">
-                  {tn('%s Project', '%s Projects', projects.length)}
-                </Text>
-              </Stack>
-            </Flex>
-          ),
-          children: [
-            ...(props.hideCurrentOrganizationLinks
-              ? []
-              : [
-                  {
-                    key: 'organization-settings',
-                    label: t('Organization Settings'),
-                    to: `/settings/${organization.slug}/`,
-                    onAction: () =>
-                      trackAnalytics('settings.entry_point_clicked', {
-                        organization,
-                        entry_point: 'org_menu',
-                      }),
-                    hidden: !organization.access?.includes('org:read'),
-                  },
-                  {
-                    key: 'projects',
-                    label: t('Projects'),
-                    onAction: () => {
-                      setReferrer('org-dropdown');
-                      navigate(makeProjectsPathname({path: '/', organization}));
-                    },
-                  },
-                  {
-                    key: 'members',
-                    label: t('Members'),
-                    to: `/settings/${organization.slug}/members/`,
-                    hidden: !organization.access?.includes('member:read'),
-                  },
-                  {
-                    key: 'teams',
-                    label: t('Teams'),
-                    to: `/settings/${organization.slug}/teams/`,
-                    hidden: !organization.access?.includes('team:read'),
-                  },
-                  {
-                    key: 'billing',
-                    label: t('Usage & Billing'),
-                    to: `/settings/${organization.slug}/billing/`,
-                    hidden: !organization.access?.includes('org:billing'),
-                  },
-                ]),
+    <SettingsNavigationTourElement
+      id="projects"
+      position="right"
+      title={
+        hasNoProjects
+          ? getSettingsScopeTitle('project')
+          : t('Quick settings-access for your important Projects')
+      }
+      description={
+        hasNoProjects
+          ? canCreateProject
+            ? t(
+                'Create your first project from this menu. Then star projects to pin their settings shortcuts to this list.'
+              )
+            : t(
+                'Project settings shortcuts will appear here when projects are available to you. Star projects to pin them to this list.'
+              )
+          : t(
+              'Pin your important Projects to this list, by starring them in the Project page filter.'
+            )
+      }
+    >
+      {projectsTourProps => (
+        <DropdownMenu
+          isOpen={isProjectTourActive || isMenuOpen}
+          onOpenChange={open => {
+            setMenuOpen(open);
+            if (open) {
+              setBookmarkedSnapshot(
+                new Set(
+                  projects
+                    .filter(project => project.isBookmarked)
+                    .map(project => project.id)
+                )
+              );
+            }
+            if (!open && isProjectTourActive) {
+              settingsTour?.endTour();
+            }
+          }}
+          // Keep the menu open while the tour points into it.
+          isDismissable={!isProjectTourActive}
+          shouldCloseOnBlur={!isProjectTourActive}
+          usePortal
+          portalContainerRef={portalContainerRef}
+          zIndex={theme.zIndex.modal}
+          trigger={trigger}
+          maxWidth={ORGANIZATION_MENU_MAX_WIDTH}
+          menuTitle={
+            <NavigationMenuHeader
+              organization={organization}
+              projectCount={projects.length}
+            />
+          }
+          items={[
             {
-              key: 'switch-organization',
-              label: t('Switch Organization'),
-              submenu: true,
-              hidden: singleOrganization || isDemoModeActive(),
+              key: 'organization',
+              textValue: organization.name,
               children: [
                 {
-                  key: 'active-orgs',
-                  children: orderBy(activeOrgs, ['name']).map(makeOrganizationMenuItem),
-                  // Hide entire submenu if there are no active organizations
-                  hidden: activeOrgs.length === 0,
+                  key: 'settings',
+                  label: t('Settings'),
+                  leadingItems: <IconSettings />,
+                  to: `/settings/${organization.slug}/`,
+                  onAction: () =>
+                    trackAnalytics('settings.entry_point_clicked', {
+                      organization,
+                      entry_point: 'org_menu',
+                    }),
+                  hidden:
+                    props.hideCurrentOrganizationLinks ||
+                    !organization.access?.includes('org:read'),
                 },
                 {
-                  key: 'inactive-ogs',
-                  children: orderBy(inactiveOrgs, ['name']).map(
-                    makeInactiveOrganizationMenuItem
-                  ),
-                  // Hide entire submenu if there are no inactive organizations
-                  hidden: inactiveOrgs.length === 0,
-                },
-                {
-                  key: 'create-organization-section',
+                  key: 'switch-organization',
+                  label: t('Switch'),
+                  leadingItems: <IconBuilding />,
+                  submenu: true,
+                  hidden: !canSwitch,
                   children: [
-                    {...createOrganizationItem, label: t('Create a new organization')},
+                    {
+                      key: 'active-orgs',
+                      children: activeOrgs
+                        .toSorted((a, b) =>
+                          a.name < b.name ? -1 : a.name > b.name ? 1 : 0
+                        )
+                        .map(makeOrganizationMenuItem),
+                      hidden: activeOrgs.length === 0,
+                    },
+                    {
+                      key: 'inactive-orgs',
+                      children: inactiveOrgs
+                        .toSorted((a, b) =>
+                          a.name < b.name ? -1 : a.name > b.name ? 1 : 0
+                        )
+                        .map(makeOrganizationMenuItem),
+                      hidden: inactiveOrgs.length === 0,
+                    },
                   ],
-                  hidden: createOrganizationItem.hidden,
+                },
+                ...(createOrganizationItem ? [createOrganizationItem] : []),
+              ],
+            },
+            {
+              key: 'project-settings',
+              label: getSettingsScopeTitle('project'),
+              ref: projectsTourProps.ref,
+              hidden: props.hideCurrentOrganizationLinks,
+              children: [
+                ...quickAccessProjects.map(project =>
+                  makeSettingsProjectMenuItem(project, 'quick_access')
+                ),
+                {
+                  key: 'view-all-projects',
+                  label: t('View All Projects'),
+                  leadingItems: <span aria-hidden="true" />,
+                  submenu: {
+                    title: t('All Projects'),
+                    emptyMessage: t('No projects found'),
+                    search: {placeholder: t('Search')},
+                    maxWidth: ORGANIZATION_MENU_MAX_WIDTH,
+                  },
+                  hidden: projects.length === 0,
+                  children: groupProjectsByMembership(projects, bookmarkedSnapshot).map(
+                    group => ({
+                      key: group.key,
+                      label: group.label,
+                      children: group.projects.map(project =>
+                        makeSettingsProjectMenuItem(project, 'all_projects')
+                      ),
+                    })
+                  ),
+                },
+                {
+                  key: 'create-project',
+                  label: t('Create Project'),
+                  leadingItems: <IconAdd />,
+                  to: canCreateProject
+                    ? makeProjectsPathname({path: '/new/', organization})
+                    : undefined,
+                  disabled: !canCreateProject,
                 },
               ],
             },
-          ],
-        },
-      ]}
-    />
+          ]}
+        />
+      )}
+    </SettingsNavigationTourElement>
   );
 }
 
@@ -469,37 +339,16 @@ function makeProjectMenuItem(
 function makeOrganizationMenuItem(org: OrganizationSummary): MenuItemProps {
   return {
     key: org.id,
-    label: org.name,
-    // The avatar goes in the leading slot, not the label, so these rows line up
-    // with items that have icons instead of getting an empty slot before the badge.
-    leadingItems: <OrganizationAvatar organization={org} size={16} />,
+    ...getOrganizationItemProps(org),
     to: resolveRoute(`/organizations/${org.slug}/issues/`, null, org),
   };
 }
 
-function makeInactiveOrganizationMenuItem(org: OrganizationSummary): MenuItemProps {
+function makeCreateOrganizationMenuItem(link: CreateOrganizationLink): MenuItemProps {
   return {
-    ...makeOrganizationMenuItem(org),
-    trailingItems: <InfoTip size="sm" title={org.status.name} />,
-  };
-}
-
-function makeCreateOrganizationMenuItem(): MenuItemProps {
-  const configFeatures = ConfigStore.get('features');
-
-  const menuItemProps: MenuItemProps = {
     key: 'create-organization',
     leadingItems: <IconAdd />,
     label: t('Create Organization'),
-    hidden: !configFeatures.has('organizations:create'),
+    ...('href' in link ? {externalHref: link.href} : {to: link.to}),
   };
-
-  if (configFeatures.has('system:multi-region')) {
-    menuItemProps.externalHref =
-      localizeDomain(ConfigStore.get('links').sentryUrl) + '/organizations/new/';
-  } else {
-    menuItemProps.to = '/organizations/new/';
-  }
-
-  return menuItemProps;
 }

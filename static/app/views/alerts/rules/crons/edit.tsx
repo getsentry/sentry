@@ -23,10 +23,7 @@ type Props = {
 };
 
 export function CronRulesEdit({onChangeTitle, project, organization}: Props) {
-  const {monitorSlug, projectId} = useParams<{
-    monitorSlug: string;
-    projectId: string;
-  }>();
+  const {monitorSlug} = useParams<{monitorSlug: string; projectId: string}>();
 
   const navigate = useNavigate();
   const {selection} = usePageFilters();
@@ -43,11 +40,7 @@ export function CronRulesEdit({onChangeTitle, project, organization}: Props) {
     isError,
     data: monitor,
     refetch,
-  } = useQuery({
-    ...monitorOptions,
-    gcTime: 0,
-    staleTime: 0,
-  });
+  } = useQuery({...monitorOptions, gcTime: 0, staleTime: 0});
 
   useEffect(
     () => onChangeTitle(monitor?.name ?? t('Editing Monitor')),
@@ -66,10 +59,7 @@ export function CronRulesEdit({onChangeTitle, project, organization}: Props) {
           path: `/rules/crons/${data.project.slug}/${data.slug}/details/`,
           organization,
         }),
-        query: {
-          environment: selection.environments,
-          project: selection.projects,
-        },
+        query: {environment: selection.environments, project: selection.projects},
       })
     );
   }
@@ -84,12 +74,7 @@ export function CronRulesEdit({onChangeTitle, project, organization}: Props) {
 
   return (
     <Layout.Main width="full">
-      <MonitorForm
-        monitor={monitor}
-        apiMethod="PUT"
-        apiEndpoint={`/projects/${organization.slug}/${projectId}/monitors/${monitor.slug}/`}
-        onSubmitSuccess={onSubmitSuccess}
-      />
+      <MonitorForm monitor={monitor} onSubmitSuccess={onSubmitSuccess} />
     </Layout.Main>
   );
 }

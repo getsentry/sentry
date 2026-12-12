@@ -12,12 +12,13 @@ import {Container, Flex} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 
 import {ChartLayersControl} from 'sentry/components/charts/chartLayersControl';
+import {useChartLayers} from 'sentry/components/charts/useChartLayers';
 import {DroppedDataFilterNote} from 'sentry/components/droppedData/droppedDataFilterNote';
 import {DroppedDataLLMContext} from 'sentry/components/droppedData/droppedDataLLMContext';
-import {useDroppedDataLayer} from 'sentry/components/droppedData/useDroppedDataLayer';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {t} from 'sentry/locale';
 import type {NewQuery} from 'sentry/types/organization';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {defined} from 'sentry/utils/defined';
 import {EventView} from 'sentry/utils/discover/eventView';
@@ -71,7 +72,6 @@ import {isGroupBy} from 'sentry/views/explore/queryParams/groupBy';
 import {Mode} from 'sentry/views/explore/queryParams/mode';
 import {isVisualize, type Visualize} from 'sentry/views/explore/queryParams/visualize';
 import {EXPLORE_CHART_TYPE_OPTIONS} from 'sentry/views/explore/spans/charts';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 import type {RawCounts} from 'sentry/views/explore/useRawCounts';
 import {
   combineConfidenceForSeries,
@@ -82,6 +82,7 @@ import {
   getConditionalFilterInvalidSeriesMessageForYAxis,
   isConditionalAggregateYAxisValid,
 } from 'sentry/views/explore/utils/conditionalAggregate';
+import {isFormulaAggregate} from 'sentry/views/explore/utils/formulaAggregate';
 import {getSaveAsAlertMenuItem} from 'sentry/views/explore/utils/saveAsAlertMenuItem';
 import {visualizesToWidgetTransformations} from 'sentry/views/explore/utils/visualizesToWidgetTransformations';
 import {ChartType} from 'sentry/views/insights/common/components/chart';
@@ -184,10 +185,6 @@ function Graph({
   const groupBys = useQueryParamsGroupBys();
 
   const [chartInterval, setChartInterval, intervalOptions] = useChartInterval();
-  const droppedData = useDroppedDataLayer(
-    {dataset: DiscoverDatasets.OURLOGS, interval: chartInterval},
-    {source: 'explore', hidden: tableIsEmpty || tableIsPending}
-  );
 
   // Invalid `_if` filters skip the backend request; surface that as a chart error
   // instead of an empty/no-data state.
@@ -212,10 +209,7 @@ function Graph({
     const samplingMeta = determineSeriesSampleCountAndIsSampled(series, isTopEvents);
     const resultForChart = (
       hasValidConditionalFilter
-        ? {
-            ...timeseriesResult,
-            isPending: timeseriesResult.isPending || tableIsPending,
-          }
+        ? {...timeseriesResult, isPending: timeseriesResult.isPending || tableIsPending}
         : {
             ...timeseriesResult,
             error: new Error(getConditionalFilterInvalidSeriesMessageForYAxis(aggregate)),
@@ -250,6 +244,20 @@ function Graph({
   ]);
 
   const plottables = useChartVisualizationPlottables(chartInfo);
+  const {
+    droppedData,
+    annotationCounts,
+    pinnedAnnotations,
+    layerControl,
+    onAnnotationClick,
+    showConfidence,
+  } = useChartLayers({
+    dataset: DiscoverDatasets.OURLOGS,
+    interval: chartInterval,
+    plottables,
+    source: 'explore',
+    hidden: tableIsEmpty || tableIsPending,
+  });
   const hasExtrapolationConfidenceFooter = useHasExtrapolationConfidenceFooter();
 
   const Title = (
@@ -286,9 +294,7 @@ function Graph({
 
   const Actions = visualize.visible ? (
     <Fragment>
-      {droppedData.layerControl ? (
-        <ChartLayersControl {...droppedData.layerControl} />
-      ) : null}
+      {layerControl ? <ChartLayersControl {...layerControl} /> : null}
       <CompactSelect
         trigger={triggerProps => (
           <OverlayTrigger.Button
@@ -346,7 +352,7 @@ function Graph({
   const chartRemountKey = `${period}|${start}|${end}|${userQuery}|${aggregate}|${visualize.chartType}|${chartInterval}|${topEventsLimit}|${groupBys.join(',')}`;
 
   return (
-    <Container minWidth="0" border="primary" radius="md" background="primary">
+    <Container minWidth="0" borderColor="primary" radius="md" background="primary">
       <Widget
         Title={Title}
         TitleBadges={TitleBadges}
@@ -359,6 +365,10 @@ function Graph({
               droppedData={droppedData.band}
               plottables={plottables}
               isDroppedDataLoading={droppedData.isLoading}
+              annotationCounts={annotationCounts}
+              pinnedAnnotations={pinnedAnnotations}
+              onAnnotationClick={onAnnotationClick}
+              showConfidence={showConfidence}
             />
           )
         }
@@ -456,7 +466,7 @@ function ContextMenu({interval, visualize}: {interval: string; visualize: Visual
     return [
       {
         ...getSaveAsAlertMenuItem({
-          disabled: hasTransformations,
+          disabled: hasTransformations || isFormulaAggregate(visualize.yAxis),
           to: getAlertsUrl({
             project,
             query: search.formatString(),

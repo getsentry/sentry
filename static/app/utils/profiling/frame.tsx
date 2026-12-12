@@ -1,5 +1,5 @@
-import {trimPackage} from 'sentry/components/events/interfaces/frame/utils';
 import type {SymbolicatorStatus} from 'sentry/components/events/interfaces/types';
+import {trimPackage} from 'sentry/components/stackTrace/frame/utils';
 import {t} from 'sentry/locale';
 import {defined} from 'sentry/utils/defined';
 
@@ -32,11 +32,7 @@ export class Frame {
   readonly totalCallDuration?: number;
   readonly averageCallDuration?: number;
 
-  static Root = new Frame({
-    key: ROOT_KEY,
-    name: ROOT_KEY,
-    is_application: false,
-  });
+  static Root = new Frame({key: ROOT_KEY, name: ROOT_KEY, is_application: false});
 
   constructor(
     frame: Profiling.Frame,

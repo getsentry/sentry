@@ -7,7 +7,6 @@ import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {Placeholder} from 'sentry/components/placeholder';
 import type {Organization} from 'sentry/types/organization';
 import {trackAnalytics} from 'sentry/utils/analytics';
-import {getDynamicText} from 'sentry/utils/getDynamicText';
 import {MEPDataProvider} from 'sentry/utils/performance/contexts/metricsEnhancedPerformanceDataContext';
 import {useApi} from 'sentry/utils/useApi';
 import type {
@@ -41,6 +40,7 @@ export function GenericPerformanceWidget<T extends WidgetDataConstraint>(
       const _widgetData = widgetDataRef.current;
       const newWidgetData = {..._widgetData, [dataKey]: result};
       widgetDataRef.current = newWidgetData;
+      // oxlint-disable-next-line react/memo-dependencies
       setWidgetData({[props.chartSetting]: newWidgetData});
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -52,6 +52,7 @@ export function GenericPerformanceWidget<T extends WidgetDataConstraint>(
       const newWidgetData = {..._widgetData};
       delete newWidgetData[dataKey];
       widgetDataRef.current = newWidgetData;
+      // oxlint-disable-next-line react/memo-dependencies
       setWidgetData({[props.chartSetting]: newWidgetData});
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -141,17 +142,12 @@ function DataDisplay<T extends WidgetDataConstraint>(
               trackDataComponentClicks(props.chartSetting, props.organization)
             }
           >
-            {getDynamicText({
-              value: (
-                <Visualization.component
-                  grid={defaultGrid}
-                  queryFields={Visualization.fields}
-                  widgetData={props.widgetData}
-                  height={chartHeight}
-                />
-              ),
-              fixed: <Placeholder height={`${chartHeight}px`} />,
-            })}
+            <Visualization.component
+              grid={defaultGrid}
+              queryFields={Visualization.fields}
+              widgetData={props.widgetData}
+              height={chartHeight}
+            />
           </ContentBodyContainer>
         ))}
         loadingComponent={
@@ -182,12 +178,7 @@ function DefaultErrorComponent(props: {height: number}) {
   );
 }
 
-const defaultGrid = {
-  left: 0,
-  right: 0,
-  top: '16px',
-  bottom: '8px',
-};
+const defaultGrid = {left: 0, right: 0, top: '16px', bottom: '8px'};
 
 const ErrorPanelWithMinHeight = styled(ErrorPanel)<{minHeight: string}>`
   min-height: ${p => p.minHeight};

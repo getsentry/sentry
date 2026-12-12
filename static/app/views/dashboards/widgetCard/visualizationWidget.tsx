@@ -1,24 +1,37 @@
 import {Fragment, memo} from 'react';
 import {Link} from 'react-router';
-import {useTheme} from '@emotion/react';
+import {IconArrow} from '@sentry/icons/arrow';
 import isEqual from 'lodash/isEqual';
-import omit from 'lodash/omit';
 
+import {InfoText} from '@sentry/scraps/info';
 import {Container, Flex, Stack, type ContainerProps} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
+import {useResolvedTheme} from '@sentry/scraps/theme';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
+import type {
+  AnnotationCount,
+  AnnotationItem,
+} from 'sentry/components/charts/annotations/types';
+import type {BandBucket} from 'sentry/components/charts/bands/bandShapes';
 import {
   ChartLayersControl,
   type ChartLayersControlProps,
 } from 'sentry/components/charts/chartLayersControl';
+import {
+  DroppedDataFilterNote,
+  type DroppedDataFilterNoteProps,
+} from 'sentry/components/droppedData/droppedDataFilterNote';
 import type {DroppedDataProps} from 'sentry/components/droppedData/types';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
+import {t} from 'sentry/locale';
 import type {PageFilters} from 'sentry/types/core';
 import type {EChartDataZoomHandler} from 'sentry/types/echarts';
 import type {Confidence} from 'sentry/types/organization';
 import {defined} from 'sentry/utils/defined';
 import type {TableDataWithTitle} from 'sentry/utils/discover/discoverQuery';
+import {isAggregateField} from 'sentry/utils/discover/fields';
+import {omit} from 'sentry/utils/object/omit';
 import type {IngestionMeta} from 'sentry/utils/timeSeries/useFetchEventsTimeSeries';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
 import {useLocation} from 'sentry/utils/useLocation';
@@ -53,7 +66,10 @@ import type {Plottable} from 'sentry/views/dashboards/widgets/timeSeriesWidget/p
 import {Thresholds} from 'sentry/views/dashboards/widgets/timeSeriesWidget/plottables/thresholds';
 import {TimeSeriesWidgetVisualization} from 'sentry/views/dashboards/widgets/timeSeriesWidget/timeSeriesWidgetVisualization';
 import {Widget} from 'sentry/views/dashboards/widgets/widget/widget';
-import {ExtrapolationConfidenceFooter} from 'sentry/views/explore/components/chart/extrapolationConfidenceFooter';
+import {
+  ExtrapolationConfidenceFooter,
+  hasLowConfidencePlottables,
+} from 'sentry/views/explore/components/chart/extrapolationConfidenceFooter';
 import {useIncompleteBucketTooltipDetails} from 'sentry/views/explore/components/chart/incompleteBucketTooltip';
 import {useHasExtrapolationConfidenceFooter} from 'sentry/views/explore/components/chart/useHasExtrapolationConfidenceFooter';
 import {getExploreUrl} from 'sentry/views/explore/utils';
@@ -77,20 +93,26 @@ import {WidgetCardDataLoader} from './widgetCardDataLoader';
 interface VisualizationWidgetProps {
   selection: PageFilters;
   widget: TWidget;
+  annotationCounts?: AnnotationCount[];
   dashboardFilters?: DashboardFilters;
   droppedData?: DroppedDataProps;
+  droppedDataFilterNote?: DroppedDataFilterNoteProps;
   isDroppedDataLoading?: boolean;
   isFullScreen?: boolean;
   layerControl?: ChartLayersControlProps;
   legendSelection?: LegendSelection;
+  onAnnotationClick?: (range: BandBucket) => void;
   onDataFetchStart?: () => void;
   onDataFetched?: (results: {
+    breakdownTotal?: number | null;
     pageLinks?: string;
     tableResults?: any[];
     timeseriesResults?: WidgetTimeSeries[];
   }) => void;
   onLegendSelectionChange?: (selection: LegendSelection) => void;
   onZoom?: EChartDataZoomHandler;
+  pinnedAnnotations?: AnnotationItem[];
+  showConfidence?: boolean;
   showConfidenceWarning?: boolean;
   showReleases?: boolean;
   tableItemLimit?: number;
@@ -111,8 +133,13 @@ function VisualizationWidgetComponent({
   onLegendSelectionChange,
   isFullScreen,
   droppedData,
+  droppedDataFilterNote,
   isDroppedDataLoading,
+  annotationCounts,
+  pinnedAnnotations,
+  onAnnotationClick,
   layerControl,
+  showConfidence,
   showReleases = true,
 }: VisualizationWidgetProps) {
   const onWidgetError = useWidgetErrorCallback();
@@ -136,10 +163,7 @@ function VisualizationWidgetComponent({
   });
 
   const releases =
-    releasesWithDate?.map(({date, version}) => ({
-      timestamp: date,
-      version,
-    })) ?? [];
+    releasesWithDate?.map(({date, version}) => ({timestamp: date, version})) ?? [];
 
   return (
     <WidgetCardDataLoader
@@ -177,6 +201,7 @@ function VisualizationWidgetComponent({
             releases={releases}
             showReleaseAs={showReleases ? 'bubble' : 'none'}
             dashboardFilters={dashboardFilters}
+            showConfidence={showConfidence}
             showConfidenceWarning={showConfidenceWarning}
             confidence={confidence}
             dataScanned={dataScanned}
@@ -188,7 +213,11 @@ function VisualizationWidgetComponent({
             onLegendSelectionChange={handleLegendSelectionChange}
             isFullScreen={isFullScreen}
             droppedData={droppedData}
+            droppedDataFilterNote={droppedDataFilterNote}
             isDroppedDataLoading={isDroppedDataLoading}
+            annotationCounts={annotationCounts}
+            pinnedAnnotations={pinnedAnnotations}
+            onAnnotationClick={onAnnotationClick}
             layerControl={layerControl}
             widgetInterval={timeseriesInterval ?? widgetInterval}
           />
@@ -222,10 +251,12 @@ interface VisualizationWidgetContentProps {
   showReleaseAs: LoadableChartWidgetProps['showReleaseAs'];
   timeseriesResults: WidgetTimeSeries[];
   widget: TWidget;
+  annotationCounts?: AnnotationCount[];
   confidence?: Confidence;
   dashboardFilters?: DashboardFilters;
   dataScanned?: 'full' | 'partial';
   droppedData?: DroppedDataProps;
+  droppedDataFilterNote?: DroppedDataFilterNoteProps;
   errorMessage?: string;
   ingestion?: IngestionMeta;
   isDroppedDataLoading?: boolean;
@@ -233,9 +264,12 @@ interface VisualizationWidgetContentProps {
   isSampled?: boolean | null;
   layerControl?: ChartLayersControlProps;
   legendSelection?: LegendSelection;
+  onAnnotationClick?: (range: BandBucket) => void;
   onLegendSelectionChange?: (selection: LegendSelection) => void;
   onZoom?: EChartDataZoomHandler;
+  pinnedAnnotations?: AnnotationItem[];
   sampleCount?: number;
+  showConfidence?: boolean;
   showConfidenceWarning?: boolean;
   tableResults?: TableDataWithTitle[];
   widgetInterval?: string;
@@ -250,6 +284,7 @@ function VisualizationWidgetContent({
   releases,
   showReleaseAs,
   dashboardFilters,
+  showConfidence,
   showConfidenceWarning,
   confidence,
   dataScanned,
@@ -261,11 +296,15 @@ function VisualizationWidgetContent({
   onLegendSelectionChange,
   isFullScreen,
   droppedData,
+  droppedDataFilterNote,
   isDroppedDataLoading,
+  annotationCounts,
+  pinnedAnnotations,
+  onAnnotationClick,
   layerControl,
   widgetInterval,
 }: VisualizationWidgetContentProps) {
-  const theme = useTheme();
+  const theme = useResolvedTheme();
   const organization = useOrganization();
   const hasExtrapolationConfidenceFooter = useHasExtrapolationConfidenceFooter();
   const location = useLocation();
@@ -323,6 +362,8 @@ function VisualizationWidgetContent({
     tableResults &&
     tableResults.length > 0;
 
+  const breakdownSort = showBreakdownData ? getBreakdownSort(widget) : null;
+
   const footerTable = showBreakdownData ? (
     <WidgetFooterTable>
       {timeSeriesWithPlottable.map((series, index) => {
@@ -340,10 +381,7 @@ function VisualizationWidgetContent({
         )?.value;
 
         const value = tableDataRows
-          ? matchTimeSeriesToTableRowValue({
-              tableDataRows,
-              timeSeries,
-            })
+          ? matchTimeSeriesToTableRowValue({tableDataRows, timeSeries})
           : null;
         const dataType = timeSeries.meta.valueType;
         const dataUnit = timeSeries.meta.valueUnit ?? undefined;
@@ -413,11 +451,7 @@ function VisualizationWidgetContent({
         return (
           <Fragment key={plottable.name}>
             <Container>
-              <SeriesColorIndicator
-                style={{
-                  backgroundColor: colorPalette[index],
-                }}
-              />
+              <SeriesColorIndicator style={{backgroundColor: colorPalette[index]}} />
             </Container>
             <Tooltip title={label} showOnlyOnOverflow>
               {labelContent}
@@ -479,9 +513,10 @@ function VisualizationWidgetContent({
 
   let confidenceFooter: React.ReactNode = null;
   if (showConfidenceWarning && hasExtrapolationConfidenceFooter) {
-    confidenceFooter = loading ? null : (
-      <ExtrapolationConfidenceFooter plottables={plottables} />
-    );
+    confidenceFooter =
+      loading || !hasLowConfidencePlottables(plottables) ? null : (
+        <ExtrapolationConfidenceFooter plottables={plottables} />
+      );
   } else if (showConfidenceWarning) {
     confidenceFooter = (
       <WidgetCardConfidenceFooter
@@ -502,6 +537,17 @@ function VisualizationWidgetContent({
     <ChartLayersControl triggerLabel="title" {...layerControl} />
   ) : undefined;
 
+  const footer = (
+    <Container {...timeseriesContainerPadding}>
+      <Flex align="center" gap="sm">
+        {confidenceFooter}
+        {droppedDataFilterNote ? (
+          <DroppedDataFilterNote {...droppedDataFilterNote} showIcon={false} />
+        ) : null}
+      </Flex>
+    </Container>
+  );
+
   if (showBreakdownData) {
     return (
       <Stack height="100%">
@@ -517,12 +563,38 @@ function VisualizationWidgetContent({
             onLegendSelectionChange={onLegendSelectionChange}
             renderTooltipSeriesDetails={renderTooltipSeriesDetails}
             droppedData={droppedData}
+            annotationCounts={annotationCounts}
+            pinnedAnnotations={pinnedAnnotations}
+            onAnnotationClick={onAnnotationClick}
+            showConfidence={showConfidence}
             legendActions={legendActions}
           />
         </Container>
-        <Container {...timeseriesContainerPadding}>{confidenceFooter}</Container>
-        <Stack flex={1} borderTop="primary" overflowY="auto">
+        {footer}
+        <Stack flex={1} borderTopColor="primary" overflowY="auto">
           <Container flex={1} width="100%">
+            {breakdownSort && (
+              <Container padding="sm xl" borderBottomColor="primary">
+                <InfoText
+                  size="sm"
+                  variant="muted"
+                  title={t(
+                    'Every series shows the same top groups, ranked by %s',
+                    breakdownSort.field
+                  )}
+                >
+                  {t('Sorted by %s', breakdownSort.field)}{' '}
+                  <IconArrow
+                    aria-label={
+                      breakdownSort.kind === 'desc' ? t('High to low') : t('Low to high')
+                    }
+                    direction={breakdownSort.kind === 'desc' ? 'down' : 'up'}
+                    size="xs"
+                    variant="muted"
+                  />
+                </InfoText>
+              </Container>
+            )}
             {footerTable}
           </Container>
         </Stack>
@@ -543,12 +615,41 @@ function VisualizationWidgetContent({
           onLegendSelectionChange={onLegendSelectionChange}
           renderTooltipSeriesDetails={renderTooltipSeriesDetails}
           droppedData={droppedData}
+          annotationCounts={annotationCounts}
+          pinnedAnnotations={pinnedAnnotations}
+          onAnnotationClick={onAnnotationClick}
+          showConfidence={showConfidence}
           legendActions={legendActions}
         />
       </Container>
-      <Container {...timeseriesContainerPadding}>{confidenceFooter}</Container>
+      {footer}
     </Stack>
   );
+}
+
+/**
+ * Returns the sort that picks the top groups of a grouped time series widget,
+ * when the breakdown legend should say what it is. The same top groups are
+ * shown for every aggregate, so without it it looks like each aggregate has
+ * its own ranking.
+ */
+function getBreakdownSort(widget: TWidget): {field: string; kind: 'asc' | 'desc'} | null {
+  // Each query has its own sort, so one sort only describes a single query.
+  const query = widget.queries[0];
+  if (widget.queries.length !== 1 || !query?.orderby || query.columns.length === 0) {
+    return null;
+  }
+
+  const field = query.orderby.replace(/^-+/, '');
+  // A sort on the only plotted aggregate needs no explanation.
+  if (
+    !isAggregateField(field) ||
+    query.aggregates.every(aggregate => aggregate === field)
+  ) {
+    return null;
+  }
+
+  return {field, kind: query.orderby.startsWith('-') ? 'desc' : 'asc'};
 }
 
 /**

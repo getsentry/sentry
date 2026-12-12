@@ -1,6 +1,6 @@
 import {Fragment} from 'react';
-import styled from '@emotion/styled';
 
+import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {Count} from 'sentry/components/count';
@@ -26,7 +26,11 @@ type Props = {
 };
 
 export function ConfidenceFooter(props: Props) {
-  return <Container>{confidenceMessage(props)}</Container>;
+  return (
+    <Text variant="muted" size="sm">
+      {confidenceMessage(props)}
+    </Text>
+  );
 }
 
 function confidenceMessage({
@@ -73,12 +77,7 @@ function confidenceMessage({
     if (isTopN) {
       return tct(
         '[maybeWarning]Estimated for top [topEvents] groups from [maybeTooltip:[matchingSpansCount]]',
-        {
-          maybeWarning,
-          topEvents,
-          maybeTooltip,
-          matchingSpansCount,
-        }
+        {maybeWarning, topEvents, maybeTooltip, matchingSpansCount}
       );
     }
 
@@ -161,24 +160,13 @@ function confidenceMessage({
       if (isTopN) {
         return tct(
           '[maybeWarning]Estimated for top [topEvents] groups from [maybeTooltip:[matchingSpansCount]] of [totalSpansCount]',
-          {
-            maybeWarning,
-            topEvents,
-            maybeTooltip,
-            matchingSpansCount,
-            totalSpansCount,
-          }
+          {maybeWarning, topEvents, maybeTooltip, matchingSpansCount, totalSpansCount}
         );
       }
 
       return tct(
         '[maybeWarning]Estimated from [maybeTooltip:[matchingSpansCount]] of [totalSpansCount]',
-        {
-          maybeWarning,
-          maybeTooltip,
-          matchingSpansCount,
-          totalSpansCount,
-        }
+        {maybeWarning, maybeTooltip, matchingSpansCount, totalSpansCount}
       );
     }
 
@@ -192,12 +180,7 @@ function confidenceMessage({
     if (isTopN) {
       return tct(
         '[maybeWarning]Estimated for top [topEvents] groups from [maybeTooltip:[matchingSpansCount]]',
-        {
-          maybeWarning,
-          maybeTooltip,
-          topEvents,
-          matchingSpansCount,
-        }
+        {maybeWarning, maybeTooltip, topEvents, matchingSpansCount}
       );
     }
 
@@ -255,13 +238,7 @@ function confidenceMessage({
 
     return tct(
       '[maybeWarning]Estimated from [maybeTooltip:[matchingSpansCount]] after scanning [scannedSpansCount] of [totalSpansCount]',
-      {
-        maybeWarning,
-        maybeTooltip,
-        matchingSpansCount,
-        scannedSpansCount,
-        totalSpansCount,
-      }
+      {maybeWarning, maybeTooltip, matchingSpansCount, scannedSpansCount, totalSpansCount}
     );
   }
 
@@ -285,24 +262,13 @@ function confidenceMessage({
   if (isTopN) {
     return tct(
       '[maybeWarning]Estimated for top [topEvents] groups from [maybeTooltip:[matchingSpansCount]] of [totalSpansCount]',
-      {
-        maybeWarning,
-        topEvents,
-        maybeTooltip,
-        matchingSpansCount,
-        totalSpansCount,
-      }
+      {maybeWarning, topEvents, maybeTooltip, matchingSpansCount, totalSpansCount}
     );
   }
 
   return tct(
     '[maybeWarning]Estimated from [maybeTooltip:[matchingSpansCount]] of [totalSpansCount]',
-    {
-      maybeWarning,
-      maybeTooltip,
-      matchingSpansCount,
-      totalSpansCount,
-    }
+    {maybeWarning, maybeTooltip, matchingSpansCount, totalSpansCount}
   );
 }
 
@@ -360,8 +326,3 @@ function _LowAccuracyFullTooltip({
     </Tooltip>
   );
 }
-
-const Container = styled('span')`
-  color: ${p => p.theme.tokens.content.secondary};
-  font-size: ${p => p.theme.font.size.sm};
-`;

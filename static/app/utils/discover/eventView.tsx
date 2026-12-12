@@ -1,7 +1,5 @@
 import type {Location, Query} from 'history';
 import isEqual from 'lodash/isEqual';
-import omit from 'lodash/omit';
-import pick from 'lodash/pick';
 import uniqBy from 'lodash/uniqBy';
 import moment from 'moment-timezone';
 import {createMultiParser, parseAsString} from 'nuqs';
@@ -10,7 +8,10 @@ import type {SelectValue} from '@sentry/scraps/select';
 import {COL_WIDTH_UNDEFINED} from '@sentry/scraps/table';
 
 import type {EventQuery} from 'sentry/actionCreators/events';
-import {ALL_ACCESS_PROJECTS, URL_PARAM} from 'sentry/components/pageFilters/constants';
+import {
+  ALL_ACCESS_PROJECTS,
+  type URL_PARAM,
+} from 'sentry/components/pageFilters/constants';
 import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
 import {DEFAULT_PER_PAGE} from 'sentry/constants';
 import {t} from 'sentry/locale';
@@ -20,6 +21,8 @@ import type {Project} from 'sentry/types/project';
 import type {User} from 'sentry/types/user';
 import {statsPeriodToDays} from 'sentry/utils/duration/statsPeriodToDays';
 import {AggregationKey} from 'sentry/utils/fields';
+import {omit} from 'sentry/utils/object/omit';
+import {pick} from 'sentry/utils/object/pick';
 import {
   decodeList,
   decodeScalar,
@@ -28,24 +31,17 @@ import {
   type QueryValue,
 } from 'sentry/utils/queryString';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
-import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
+import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
 import {parseAsStringArray} from 'sentry/utils/url/parseAsStringArray';
+import {loadQueryParamsFromLocation} from 'sentry/utils/url/queryParamsFromLocation';
 import type {WidgetType} from 'sentry/views/dashboards/types';
 import {makeDiscoverPathname} from 'sentry/views/discover/pathnames';
 import {
   getDatasetFromLocationOrSavedQueryDataset,
   getSavedQueryDatasetFromLocationOrDataset,
 } from 'sentry/views/discover/savedQuery/datasets';
-import type {TableColumn, TableColumnSort} from 'sentry/views/discover/table/types';
+import type {TableColumn} from 'sentry/views/discover/table/types';
 import {FieldValueKind} from 'sentry/views/discover/table/types';
-import {
-  loadQueryParamsFromLocation,
-  parseAsScalar,
-} from 'sentry/views/explore/queryParams/parsers';
-import type {DomainView} from 'sentry/views/insights/pages/useFilters';
-import type {SpanOperationBreakdownFilter} from 'sentry/views/performance/transactionSummary/filter';
-import {getTransactionSummaryBaseUrl} from 'sentry/views/performance/transactionSummary/pathnames';
-import type {EventsDisplayFilterName} from 'sentry/views/performance/transactionSummary/transactionEvents/utils';
 
 import {decodeColumnOrder} from './decodeColumnOrder';
 import type {Column, ColumnType, Field, Sort} from './fields';
@@ -137,10 +133,7 @@ const fieldToSort = (
     return void 0;
   }
 
-  return {
-    kind: kind || 'desc',
-    field: sortKey,
-  };
+  return {kind: kind || 'desc', field: sortKey};
 };
 
 function getSortKeyFromField(field: Field, tableMeta?: MetaType): string | null {
@@ -179,10 +172,7 @@ const eventViewQueryParsers = {
   yAxis: parseAsScalar,
 };
 
-const dateSelectionQueryParsers = {
-  period: parseAsScalar,
-  utc: parseAsScalar,
-};
+const dateSelectionQueryParsers = {period: parseAsScalar, utc: parseAsScalar};
 
 const decodeFields = ({
   field: fields,
@@ -207,9 +197,12 @@ const decodeFields = ({
 
 const encodeSorts = (sorts: readonly Sort[]): string[] => sorts.map(encodeSort);
 
-function stringifyQueryParams(
-  query: Record<string, string | number | string[] | number[] | undefined>
-) {
+type QueryStringParams = Record<
+  string,
+  string | number | string[] | number[] | undefined
+>;
+
+function stringifyQueryParams(query: QueryStringParams) {
   for (const field in query) {
     if (Array.isArray(query[field])) {
       query[field] = query[field].map((v: string | number) => v.toString());
@@ -501,12 +494,7 @@ export class EventView {
           params.statsPeriod.length ||
           params.utc.length
           ? location.query
-          : {
-              start: saved.start,
-              end: saved.end,
-              statsPeriod: saved.range,
-              utc: saved.utc,
-            }
+          : {start: saved.start, end: saved.end, statsPeriod: saved.range, utc: saved.utc}
       );
       return new EventView({
         id: params.id || saved.id,
@@ -543,26 +531,30 @@ export class EventView {
   }
 
   isEqualTo(other: EventView, omitList: string[] = []): boolean {
-    const defaults = {
-      id: undefined,
-      name: undefined,
-      query: undefined,
-      statsPeriod: undefined,
-      fields: undefined,
-      sorts: undefined,
-      project: undefined,
-      environment: undefined,
-      interval: undefined,
+    const comparedKeys = [
+      'id',
+      'name',
+      'query',
+      'statsPeriod',
+      'fields',
+      'sorts',
+      'project',
+      'environment',
+      'interval',
+      'yAxis',
+      'display',
+      'topEvents',
+      'dataset',
+    ] as const;
+    const defaults: Partial<Pick<EventView, (typeof comparedKeys)[number]>> = {
       yAxis: 'count()',
       display: DisplayModes.DEFAULT,
       topEvents: '5',
       dataset: DiscoverDatasets.DISCOVER,
     };
-    const keys = Object.keys(defaults).filter(key => !omitList.includes(key));
+    const keys = comparedKeys.filter(key => !omitList.includes(key));
     for (const key of keys) {
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
       const currentValue = this[key] ?? defaults[key];
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
       const otherValue = other[key] ?? defaults[key];
 
       if (!isEqual(currentValue, otherValue)) {
@@ -572,12 +564,10 @@ export class EventView {
 
     // compare datetime selections using moment
 
-    const dateTimeKeys = ['start', 'end'];
+    const dateTimeKeys = ['start', 'end'] as const;
 
     for (const key of dateTimeKeys) {
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
       const currentValue = this[key];
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
       const otherValue = other[key];
 
       if (currentValue && otherValue) {
@@ -671,7 +661,7 @@ export class EventView {
   }
 
   generateBlankQueryStringObject(): Query {
-    const output = {
+    const output: Record<string, undefined> = {
       id: undefined,
       name: undefined,
       field: undefined,
@@ -686,7 +676,6 @@ export class EventView {
     };
 
     for (const field of EXTERNAL_QUERY_STRING_KEYS) {
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
       output[field] = undefined;
     }
 
@@ -694,7 +683,7 @@ export class EventView {
   }
 
   generateQueryStringObject(): Query {
-    const output = {
+    const output: QueryStringParams = {
       id: this.id,
       name: this.name,
       field: this.getFields(),
@@ -710,11 +699,10 @@ export class EventView {
       interval: this.interval,
     };
 
-    for (const field of EXTERNAL_QUERY_STRING_KEYS) {
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-      if (this[field]?.length) {
-        // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-        output[field] = this[field];
+    for (const field of DATETIME_QUERY_STRING_KEYS) {
+      const value = this[field];
+      if (typeof value !== 'boolean' && value?.length) {
+        output[field] = value;
       }
     }
 
@@ -766,10 +754,6 @@ export class EventView {
 
   hasIdField() {
     return this.fields.some(field => field.field === 'id');
-  }
-
-  numOfColumns(): number {
-    return this.fields.length;
   }
 
   getColumns(meta?: MetaType): Array<TableColumn<string>> {
@@ -873,32 +857,9 @@ export class EventView {
 
   withNewColumn(newColumn: Column): EventView {
     const fieldAsString = generateFieldAsString(newColumn);
-    const newField: Field = {
-      field: fieldAsString,
-      width: COL_WIDTH_UNDEFINED,
-    };
+    const newField: Field = {field: fieldAsString, width: COL_WIDTH_UNDEFINED};
     const newEventView = this.clone();
     newEventView.fields = [...newEventView.fields, newField];
-
-    return newEventView;
-  }
-
-  withResizedColumn(columnIndex: number, newWidth: number) {
-    const field = this.fields[columnIndex];
-    const newEventView = this.clone();
-    if (!field) {
-      return newEventView;
-    }
-
-    const updateWidth = field.width !== newWidth;
-    if (updateWidth) {
-      const fields = [...newEventView.fields];
-      fields[columnIndex] = {
-        ...field,
-        width: newWidth,
-      };
-      newEventView.fields = fields;
-    }
 
     return newEventView;
   }
@@ -921,10 +882,7 @@ export class EventView {
 
     const newEventView = this.clone();
 
-    const updatedField: Field = {
-      field: fieldAsString,
-      width: COL_WIDTH_UNDEFINED,
-    };
+    const updatedField: Field = {field: fieldAsString, width: COL_WIDTH_UNDEFINED};
 
     const fields = [...newEventView.fields];
     fields[columnIndex] = updatedField;
@@ -1064,19 +1022,6 @@ export class EventView {
     return newEventView;
   }
 
-  withTeams(teams: Array<'myteams' | number>): EventView {
-    const newEventView = this.clone();
-    newEventView.team = teams;
-    return newEventView;
-  }
-
-  getSorts(): Array<TableColumnSort<string | number>> {
-    return this.sorts.map(sort => ({
-      key: sort.field,
-      order: sort.kind,
-    }));
-  }
-
   normalizeDateSelection(location: Location) {
     const {period, utc} = loadQueryParamsFromLocation(
       dateSelectionQueryParsers,
@@ -1090,11 +1035,7 @@ export class EventView {
 
     // an eventview's date selection has higher precedence than the date selection in the query string
     const dateSelection = hasDateSelection
-      ? {
-          start: this.start,
-          end: this.end,
-          statsPeriod: this.statsPeriod,
-        }
+      ? {start: this.start, end: this.end, statsPeriod: this.statsPeriod}
       : {
           start: picked.start,
           end: picked.end,
@@ -1103,10 +1044,7 @@ export class EventView {
         };
 
     // normalize datetime selection
-    return normalizeDateTimeParams({
-      ...dateSelection,
-      utc: utc ?? undefined,
-    });
+    return normalizeDateTimeParams({...dateSelection, utc: utc ?? undefined});
   }
 
   // Takes an EventView instance and converts it into the format required for the events API
@@ -1169,10 +1107,7 @@ export class EventView {
       query.queryDataset = queryDataset;
     }
     return {
-      pathname: makeDiscoverPathname({
-        path: target ? `/${target}/` : '/',
-        organization,
-      }),
+      pathname: makeDiscoverPathname({path: target ? `/${target}/` : '/', organization}),
       query,
     };
   }
@@ -1182,59 +1117,26 @@ export class EventView {
     query: Query;
   } {
     const output: any = {id: this.id};
-    for (const field of [...Object.values(URL_PARAM), 'cursor']) {
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-      if (this[field]?.length) {
-        // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-        output[field] = this[field];
+    const fields = Object.values({
+      START: 'start',
+      END: 'end',
+      UTC: 'utc',
+      PERIOD: 'statsPeriod',
+      PROJECT: 'project',
+      ENVIRONMENT: 'environment',
+    } as const satisfies Record<keyof typeof URL_PARAM, keyof EventView>);
+    for (const field of fields) {
+      const value = this[field];
+      if (typeof value !== 'boolean' && value?.length) {
+        output[field] = value;
       }
     }
 
     stringifyQueryParams(output);
 
     return {
-      pathname: makeDiscoverPathname({
-        path: '/results/',
-        organization,
-      }),
+      pathname: makeDiscoverPathname({path: '/results/', organization}),
       query: structuredClone(output),
-    };
-  }
-
-  getPerformanceTransactionEventsViewUrlTarget(
-    organization: Organization,
-    options: {
-      breakdown?: SpanOperationBreakdownFilter;
-      showTransactions?: EventsDisplayFilterName;
-      view?: DomainView;
-    }
-  ): {pathname: string; query: Query} {
-    const {showTransactions, breakdown} = options;
-    const output = {
-      sort: encodeSorts(this.sorts),
-      project: [...this.project],
-      query: this.query,
-      transaction: this.name,
-      showTransactions,
-      breakdown,
-    };
-
-    for (const field of EXTERNAL_QUERY_STRING_KEYS) {
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-      if (this[field]?.length) {
-        // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-        output[field] = this[field];
-      }
-    }
-
-    stringifyQueryParams(output);
-
-    const query = structuredClone(output as any);
-    return {
-      pathname: normalizeUrl(
-        `${getTransactionSummaryBaseUrl(organization, options.view)}/events/`
-      ),
-      query,
     };
   }
 
@@ -1359,9 +1261,9 @@ export class EventView {
     const mode = this.display ?? DisplayModes.DEFAULT;
     const displayOptions = this.getDisplayOptions();
 
-    let display = (Object.values(DisplayModes) as string[]).includes(mode)
-      ? mode
-      : DisplayModes.DEFAULT;
+    let display =
+      Object.values(DisplayModes).find(displayMode => displayMode === mode) ??
+      DisplayModes.DEFAULT;
     const cond = (option: any) => option.value === display;
 
     // Just in case we define a fallback chain that results in an infinite loop.
@@ -1372,7 +1274,6 @@ export class EventView {
       if (selectedOption && !selectedOption.disabled) {
         return display;
       }
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
       display = DISPLAY_MODE_FALLBACK_OPTIONS[display];
     }
 
@@ -1457,12 +1358,10 @@ export const isAPIPayloadSimilar = (
   }
 
   for (const key of currentKeys) {
-    // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-    const currentValue = current[key];
-    // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-    const otherValue = other[key];
+    const currentValue = current[key as keyof typeof current];
+    const otherValue = other[key as keyof typeof other];
     if (key === 'field') {
-      if (!isFieldsSimilar(currentValue, otherValue)) {
+      if (!isFieldsSimilar(current.field, other.field)) {
         return false;
       }
     } else {

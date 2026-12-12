@@ -122,6 +122,8 @@ export type OurLogsAggregate =
   | AggregationKey.P99
   | AggregationKey.MIN
   | AggregationKey.MAX
+  | AggregationKey.EPS
+  | AggregationKey.EPM
   | AggregationKey.ANY;
 
 type OurLogsAggregateKeys = `${OurLogsAggregate}(${OurLogFieldKey})`;

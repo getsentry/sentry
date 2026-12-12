@@ -16,7 +16,6 @@ from sentry.issues.action_log import SYSTEM_ACTOR, ActionSource, action_context_
 from sentry.models.activity import Activity
 from sentry.models.group import Group, GroupStatus
 from sentry.models.grouphistory import GroupHistoryStatus, record_group_history
-from sentry.models.groupinbox import GroupInboxRemoveAction, remove_group_from_inbox
 from sentry.models.groupopenperiod import update_group_open_period
 from sentry.models.options.project_option import ProjectOption
 from sentry.models.project import Project
@@ -126,7 +125,6 @@ def auto_resolve_project_issues(
         group.status = GroupStatus.RESOLVED
         group.resolved_at = resolution_time
         group.substatus = None
-        remove_group_from_inbox(group, action=GroupInboxRemoveAction.RESOLVED)
 
         with action_context_scope(ActionSource.SYSTEM, SYSTEM_ACTOR):
             Activity.objects.create(

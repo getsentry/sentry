@@ -2,6 +2,7 @@ import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {PreprodSearchBar} from 'sentry/components/preprod/preprodSearchBar';
 import type {TagCollection} from 'sentry/types/group';
 import type {Organization} from 'sentry/types/organization';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import type {CustomMeasurementCollection} from 'sentry/utils/customMeasurements/customMeasurements';
 import type {TableData} from 'sentry/utils/discover/discoverQuery';
 import type {Aggregation, QueryFieldValue} from 'sentry/utils/discover/fields';
@@ -19,7 +20,6 @@ import {generateFieldOptions} from 'sentry/views/discover/utils';
 import {useTraceItemSearchQueryBuilderProps} from 'sentry/views/explore/components/traceItemSearchQueryBuilder';
 import {HIDDEN_PREPROD_ATTRIBUTES} from 'sentry/views/explore/constants';
 import {usePreprodItemAttributes} from 'sentry/views/explore/hooks/useTraceItemAttributes';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 
 import {handleOrderByReset} from './utils/handleOrderByReset';
 import {mobileAppSizeResponseTransforms} from './utils/mobileAppSizeResponseTransforms';
@@ -91,10 +91,7 @@ function getPrimaryFieldOptions(
   const mobileAppSizeFields: Record<string, FieldValueOption> = {
     'measurement:install_size': {
       label: 'install_size',
-      value: {
-        kind: FieldValueKind.TAG,
-        meta: {name: 'install_size', dataType: 'number'},
-      },
+      value: {kind: FieldValueKind.TAG, meta: {name: 'install_size', dataType: 'number'}},
     },
     'measurement:download_size': {
       label: 'download_size',

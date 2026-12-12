@@ -1,10 +1,18 @@
-import {OrganizationFixture} from 'sentry-fixture/organization';
-
-import {act, render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
+import {
+  act,
+  cleanup,
+  render,
+  screen,
+  userEvent,
+  waitFor,
+} from 'sentry-test/reactTestingLibrary';
 
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
+import {trackAnalytics} from 'sentry/utils/analytics';
 
 import {ConversationViewContent} from './conversationView';
+
+jest.mock('sentry/utils/analytics');
 
 const CONVERSATION_ID = 'conv-1';
 const originalIntersectionObserver = window.IntersectionObserver;
@@ -62,12 +70,17 @@ const CONVERSATION_BODY = [
 
 function mockConversation(
   spans = CONVERSATION_BODY,
-  {cursor, nextCursor}: {cursor?: string; nextCursor?: string} = {}
+  {
+    asyncDelay,
+    cursor,
+    nextCursor,
+  }: {asyncDelay?: number; cursor?: string; nextCursor?: string} = {}
 ) {
   const url = `/organizations/org-slug/agents/conversations/${CONVERSATION_ID}/`;
   const request = MockApiClient.addMockResponse({
     url,
     match: [MockApiClient.matchQuery({cursor})],
+    asyncDelay,
     body: {conversationId: CONVERSATION_ID, title: null, spans},
     headers: nextCursor
       ? {
@@ -80,24 +93,8 @@ function mockConversation(
     url: '/organizations/org-slug/trace-items/attributes/',
     body: [],
   });
-  MockApiClient.addMockResponse({
-    url: '/organizations/org-slug/projects/',
-    body: [],
-  });
+  MockApiClient.addMockResponse({url: '/organizations/org-slug/projects/', body: []});
   return request;
-}
-
-function renderView(
-  props: Partial<React.ComponentProps<typeof ConversationViewContent>> = {}
-) {
-  return render(
-    <ConversationViewContent
-      conversation={{conversationId: CONVERSATION_ID}}
-      activeTab="transcript"
-      {...props}
-    />,
-    {organization: OrganizationFixture()}
-  );
 }
 
 // The detail pane's Close button is the stable signal that a span is open.
@@ -120,10 +117,7 @@ describe('ConversationViewContent', () => {
       PageFiltersStore.init();
     });
     mockConversation();
-    MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/dashboards/',
-      body: [],
-    });
+    MockApiClient.addMockResponse({url: '/organizations/org-slug/dashboards/', body: []});
   });
 
   afterAll(() => {
@@ -131,10 +125,16 @@ describe('ConversationViewContent', () => {
   });
 
   it('opens no span by default on the transcript', async () => {
-    renderView({activeTab: 'transcript'});
+    render(
+      <ConversationViewContent
+        conversation={{conversationId: CONVERSATION_ID}}
+        activeTab="transcript"
+      />
+    );
 
     expect(await screen.findByText('First answer')).toBeInTheDocument();
     expect(detailPane()).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Jump to end'})).not.toBeInTheDocument();
   });
 
   it('requests a Code Mode summary only when its details are opened', async () => {
@@ -191,7 +191,12 @@ describe('ConversationViewContent', () => {
       nextCursor: 'last',
     });
 
-    renderView({activeTab: 'timeline'});
+    render(
+      <ConversationViewContent
+        conversation={{conversationId: CONVERSATION_ID}}
+        activeTab="timeline"
+      />
+    );
     expect(await screen.findByRole('button', {name: 'Close'})).toBeInTheDocument();
     expect(nextRequest).not.toHaveBeenCalled();
 
@@ -208,37 +213,59 @@ describe('ConversationViewContent', () => {
     ).toBeInTheDocument();
   });
 
-  it('keeps loaded spans visible and offers retry when pagination fails', async () => {
-    MockApiClient.clearMockResponses();
-    mockConversation([CONVERSATION_BODY[0]!], {nextCursor: 'next'});
-    const nextRequest = MockApiClient.addMockResponse({
-      url: `/organizations/org-slug/agents/conversations/${CONVERSATION_ID}/`,
-      match: [MockApiClient.matchQuery({cursor: 'next'})],
-      statusCode: 500,
-    });
+  it.each([
+    {
+      name: 'scrolling',
+      failedRequests: 1,
+      load: () => Promise.resolve(act(() => triggerIntersection?.(true))),
+    },
+    {
+      name: 'jumping to the end',
+      failedRequests: 2,
+      load: async () => {
+        await userEvent.click(screen.getByRole('button', {name: 'Jump to end'}));
+        await waitFor(() => expect(Element.prototype.scrollTo).toHaveBeenCalled());
+      },
+    },
+  ])(
+    'keeps loaded spans and offers retry when $name fails',
+    async ({failedRequests, load}) => {
+      MockApiClient.clearMockResponses();
+      mockConversation([CONVERSATION_BODY[0]!], {nextCursor: 'next'});
+      const nextRequest = MockApiClient.addMockResponse({
+        url: `/organizations/org-slug/agents/conversations/${CONVERSATION_ID}/`,
+        match: [MockApiClient.matchQuery({cursor: 'next'})],
+        statusCode: 500,
+      });
 
-    renderView();
-    expect(await screen.findByText('First answer')).toBeInTheDocument();
+      render(
+        <ConversationViewContent
+          conversation={{conversationId: CONVERSATION_ID}}
+          activeTab="transcript"
+        />
+      );
+      expect(await screen.findByText('First answer')).toBeInTheDocument();
 
-    act(() => triggerIntersection?.(true));
+      await load();
 
-    const retry = await screen.findByRole('button', {name: 'Retry'});
-    expect(screen.getByText('First answer')).toBeInTheDocument();
-    expect(nextRequest).toHaveBeenCalledTimes(1);
+      const retry = await screen.findByRole('button', {name: 'Retry'});
+      expect(screen.getByText('First answer')).toBeInTheDocument();
+      await waitFor(() => expect(nextRequest).toHaveBeenCalledTimes(failedRequests));
 
-    await userEvent.click(retry);
-    await waitFor(() => expect(nextRequest).toHaveBeenCalledTimes(2));
-  });
-
-  it('opens the first span by default on the timeline', async () => {
-    renderView({activeTab: 'timeline'});
-
-    expect(await screen.findByRole('button', {name: 'Close'})).toBeInTheDocument();
-  });
+      await userEvent.click(retry);
+      await waitFor(() => expect(nextRequest).toHaveBeenCalledTimes(failedRequests + 1));
+    }
+  );
 
   it('does not write the timeline default into the URL selection', async () => {
     const onSelectSpan = jest.fn();
-    renderView({activeTab: 'timeline', onSelectSpan});
+    render(
+      <ConversationViewContent
+        conversation={{conversationId: CONVERSATION_ID}}
+        activeTab="timeline"
+        onSelectSpan={onSelectSpan}
+      />
+    );
 
     // Wait until the default detail pane has opened.
     expect(await screen.findByRole('button', {name: 'Close'})).toBeInTheDocument();
@@ -247,21 +274,223 @@ describe('ConversationViewContent', () => {
     expect(onSelectSpan).not.toHaveBeenCalled();
   });
 
-  it('opens a deep-linked span on the transcript', async () => {
-    renderView({activeTab: 'transcript', selectedSpanId: 'span-a'});
-
-    expect(await screen.findByRole('button', {name: 'Close'})).toBeInTheDocument();
-  });
-
   it('loads later pages to resolve a deep-linked span', async () => {
     MockApiClient.clearMockResponses();
     mockConversation([CONVERSATION_BODY[0]!], {nextCursor: 'next'});
     const nextRequest = mockConversation([CONVERSATION_BODY[1]!], {cursor: 'next'});
 
-    renderView({activeTab: 'transcript', selectedSpanId: 'span-b'});
+    render(
+      <ConversationViewContent
+        conversation={{conversationId: CONVERSATION_ID}}
+        activeTab="transcript"
+        selectedSpanId="span-b"
+      />
+    );
 
     expect(await screen.findByText('ID: span-b')).toBeInTheDocument();
     expect(nextRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it('searches the transcript and selects the span with the match', async () => {
+    const onSelectSpan = jest.fn();
+    render(
+      <ConversationViewContent
+        conversation={{conversationId: CONVERSATION_ID}}
+        activeTab="transcript"
+        onSelectSpan={onSelectSpan}
+      />
+    );
+    await screen.findByText('Second answer');
+
+    await userEvent.type(
+      screen.getByRole('textbox', {name: 'Search in transcript'}),
+      'second answer{Enter}'
+    );
+
+    expect(await screen.findByText('1/1')).toBeInTheDocument();
+    expect(onSelectSpan).toHaveBeenCalledWith('span-b');
+
+    await userEvent.clear(screen.getByRole('textbox', {name: 'Search in transcript'}));
+    expect(screen.queryByText('1/1')).not.toBeInTheDocument();
+  });
+
+  it('searches the system prompt and selects the span it came from', async () => {
+    mockConversation([
+      spanFixture({
+        ...CONVERSATION_BODY[0],
+        'gen_ai.input.messages': JSON.stringify([
+          {role: 'system', content: 'You sort emails into labels.'},
+          {role: 'user', content: 'First?'},
+        ]),
+      }),
+      CONVERSATION_BODY[1]!,
+    ]);
+    const onSelectSpan = jest.fn();
+    render(
+      <ConversationViewContent
+        conversation={{conversationId: CONVERSATION_ID}}
+        activeTab="transcript"
+        onSelectSpan={onSelectSpan}
+      />
+    );
+    await screen.findByText('First answer');
+
+    await userEvent.type(
+      screen.getByRole('textbox', {name: 'Search in transcript'}),
+      'sort emails{Enter}'
+    );
+
+    expect(await screen.findByText('1/1')).toBeInTheDocument();
+    expect(onSelectSpan).toHaveBeenCalledWith('span-a');
+  });
+
+  it('loads later pages until the search finds a match', async () => {
+    MockApiClient.clearMockResponses();
+    mockConversation([CONVERSATION_BODY[0]!], {nextCursor: 'next'});
+    const nextRequest = mockConversation([CONVERSATION_BODY[1]!], {cursor: 'next'});
+    const onSelectSpan = jest.fn();
+    render(
+      <ConversationViewContent
+        conversation={{conversationId: CONVERSATION_ID}}
+        activeTab="transcript"
+        onSelectSpan={onSelectSpan}
+      />
+    );
+    await screen.findByText('First answer');
+
+    await userEvent.type(
+      screen.getByRole('textbox', {name: 'Search in transcript'}),
+      'second answer{Enter}'
+    );
+
+    expect(await screen.findByText('1/1')).toBeInTheDocument();
+    expect(nextRequest).toHaveBeenCalledTimes(1);
+    expect(onSelectSpan).toHaveBeenCalledWith('span-b');
+  });
+
+  it('shows no results once every page is searched', async () => {
+    MockApiClient.clearMockResponses();
+    mockConversation([CONVERSATION_BODY[0]!], {nextCursor: 'next'});
+    const nextRequest = mockConversation([CONVERSATION_BODY[1]!], {cursor: 'next'});
+    const onSelectSpan = jest.fn();
+    render(
+      <ConversationViewContent
+        conversation={{conversationId: CONVERSATION_ID}}
+        activeTab="transcript"
+        onSelectSpan={onSelectSpan}
+      />
+    );
+    await screen.findByText('First answer');
+
+    await userEvent.type(
+      screen.getByRole('textbox', {name: 'Search in transcript'}),
+      'not in this conversation{Enter}'
+    );
+
+    expect(await screen.findByText('No results')).toBeInTheDocument();
+    expect(nextRequest).toHaveBeenCalledTimes(1);
+    expect(onSelectSpan).not.toHaveBeenCalled();
+    expect(trackAnalytics).not.toHaveBeenCalledWith(
+      'conversations.detail.span-limit-reached',
+      expect.anything()
+    );
+  });
+
+  describe('jump to end', () => {
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    it('adds the remaining pages in one update and scrolls, across a tab switch', async () => {
+      jest.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(5000);
+      MockApiClient.clearMockResponses();
+      mockConversation([CONVERSATION_BODY[0]!], {nextCursor: 'page-2'});
+      mockConversation([CONVERSATION_BODY[1]!], {cursor: 'page-2', nextCursor: 'page-3'});
+      const lastPage = mockConversation([], {cursor: 'page-3', asyncDelay: 50});
+      const {rerender} = render(
+        <ConversationViewContent
+          conversation={{conversationId: CONVERSATION_ID}}
+          activeTab="transcript"
+        />
+      );
+      await screen.findByText('First answer');
+
+      await userEvent.click(screen.getByRole('button', {name: 'Jump to end'}));
+
+      await waitFor(() => expect(lastPage).toHaveBeenCalledTimes(1));
+      expect(screen.queryByText('Second answer')).not.toBeInTheDocument();
+      rerender(
+        <ConversationViewContent
+          conversation={{conversationId: CONVERSATION_ID}}
+          activeTab="timeline"
+        />
+      );
+      expect(await screen.findByText('second turn')).toBeInTheDocument();
+      await waitFor(() =>
+        expect(Element.prototype.scrollTo).toHaveBeenCalledWith({top: 5000})
+      );
+      expect(trackAnalytics).toHaveBeenCalledWith(
+        'conversations.detail.jump-to-end',
+        expect.anything()
+      );
+    });
+  });
+
+  describe('at the span limit', () => {
+    afterEach(() => {
+      try {
+        cleanup();
+        jest.runOnlyPendingTimers();
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it('reports when the span limit stops a search', async () => {
+      MockApiClient.clearMockResponses();
+      mockConversation([CONVERSATION_BODY[0]!], {nextCursor: 'next'});
+      let page = 1;
+      const nextRequest = MockApiClient.addMockResponse({
+        url: `/organizations/org-slug/agents/conversations/${CONVERSATION_ID}/`,
+        match: [MockApiClient.matchQuery({cursor: 'next'})],
+        body: () => {
+          page++;
+          return {
+            conversationId: CONVERSATION_ID,
+            title: null,
+            spans: [{...CONVERSATION_BODY[1]!, span_id: `span-${page}`}],
+          };
+        },
+        headers: {
+          Link: `</organizations/org-slug/agents/conversations/${CONVERSATION_ID}/?cursor=next>; rel="next"; results="true"; cursor="next"`,
+        },
+      });
+      jest.useFakeTimers();
+      render(
+        <ConversationViewContent
+          conversation={{conversationId: CONVERSATION_ID}}
+          activeTab="transcript"
+          onSelectSpan={jest.fn()}
+        />
+      );
+      await screen.findByText('First answer');
+
+      await userEvent.type(
+        screen.getByRole('textbox', {name: 'Search in transcript'}),
+        'not in this conversation{Enter}',
+        {delay: null}
+      );
+      await act(() => jest.runAllTimersAsync());
+
+      expect(screen.getByText('No results')).toBeInTheDocument();
+      expect(screen.queryByTestId('loading-indicator')).not.toBeInTheDocument();
+      expect(nextRequest).toHaveBeenCalledTimes(99);
+      expect(trackAnalytics).toHaveBeenCalledTimes(1);
+      expect(trackAnalytics).toHaveBeenCalledWith(
+        'conversations.detail.span-limit-reached',
+        expect.objectContaining({organization: expect.anything()})
+      );
+    });
   });
 
   it('does not show the timeline default while a deep link is unresolved', async () => {
@@ -273,7 +502,13 @@ describe('ConversationViewContent', () => {
       statusCode: 500,
     });
 
-    renderView({activeTab: 'timeline', selectedSpanId: 'span-b'});
+    render(
+      <ConversationViewContent
+        conversation={{conversationId: CONVERSATION_ID}}
+        activeTab="timeline"
+        selectedSpanId="span-b"
+      />
+    );
 
     expect(await screen.findByRole('button', {name: 'Retry'})).toBeInTheDocument();
     expect(screen.queryByText('ID: span-a')).not.toBeInTheDocument();
@@ -281,7 +516,13 @@ describe('ConversationViewContent', () => {
   });
 
   it('shows the span ID of the open span', async () => {
-    renderView({activeTab: 'transcript', selectedSpanId: 'span-a'});
+    render(
+      <ConversationViewContent
+        conversation={{conversationId: CONVERSATION_ID}}
+        activeTab="transcript"
+        selectedSpanId="span-a"
+      />
+    );
 
     expect(await screen.findByRole('button', {name: 'Close'})).toBeInTheDocument();
 
@@ -291,7 +532,13 @@ describe('ConversationViewContent', () => {
 
   it('writes a sticky selection when the user picks a span', async () => {
     const onSelectSpan = jest.fn();
-    renderView({activeTab: 'transcript', onSelectSpan});
+    render(
+      <ConversationViewContent
+        conversation={{conversationId: CONVERSATION_ID}}
+        activeTab="transcript"
+        onSelectSpan={onSelectSpan}
+      />
+    );
 
     await userEvent.click(await screen.findByText('First answer'));
 
@@ -299,10 +546,13 @@ describe('ConversationViewContent', () => {
   });
 
   it('scrolls the selected span into view when switching tabs', async () => {
-    const {rerender} = renderView({
-      activeTab: 'transcript',
-      selectedSpanId: 'span-a',
-    });
+    const {rerender} = render(
+      <ConversationViewContent
+        conversation={{conversationId: CONVERSATION_ID}}
+        activeTab="transcript"
+        selectedSpanId="span-a"
+      />
+    );
 
     // Wait for the deep-linked selection to render before asserting the switch.
     expect(await screen.findByRole('button', {name: 'Close'})).toBeInTheDocument();
@@ -326,7 +576,12 @@ describe('ConversationViewContent', () => {
     // The timeline opens on a default span, but that view-local default is not a
     // real selection: entering the timeline must restore its saved offset rather
     // than scroll the default span into view.
-    const {rerender} = renderView({activeTab: 'transcript'});
+    const {rerender} = render(
+      <ConversationViewContent
+        conversation={{conversationId: CONVERSATION_ID}}
+        activeTab="transcript"
+      />
+    );
     expect(await screen.findByText('First answer')).toBeInTheDocument();
 
     jest.mocked(Element.prototype.scrollIntoView).mockClear();
@@ -345,7 +600,12 @@ describe('ConversationViewContent', () => {
   });
 
   it('does not scroll into view when returning to a tab with no selection', async () => {
-    const {rerender} = renderView({activeTab: 'transcript'});
+    const {rerender} = render(
+      <ConversationViewContent
+        conversation={{conversationId: CONVERSATION_ID}}
+        activeTab="transcript"
+      />
+    );
     expect(await screen.findByText('First answer')).toBeInTheDocument();
 
     // Neither switch has a sticky selection, so both restore the saved offset
@@ -373,7 +633,13 @@ describe('ConversationViewContent', () => {
 
   it('closes the timeline default and does not reopen it', async () => {
     const onDeselectSpan = jest.fn();
-    renderView({activeTab: 'timeline', onDeselectSpan});
+    render(
+      <ConversationViewContent
+        conversation={{conversationId: CONVERSATION_ID}}
+        activeTab="timeline"
+        onDeselectSpan={onDeselectSpan}
+      />
+    );
 
     await userEvent.click(await screen.findByRole('button', {name: 'Close'}));
 

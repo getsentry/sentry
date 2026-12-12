@@ -1,11 +1,18 @@
 from rest_framework.exceptions import NotFound, PermissionDenied
+from rest_framework.permissions import BasePermission
 from rest_framework.request import Request
 
 from sentry import features
 from sentry.api.api_owners import ApiOwner
-from sentry.api.bases.organization import OrganizationEndpoint
+from sentry.api.bases.organization import OrganizationEndpoint, OrganizationPermission
 from sentry.models.organization import Organization
 from sentry.replays.permissions import has_replay_permission
+
+
+class OrganizationReplayPermission(OrganizationPermission):
+    scope_map = {
+        "GET": ["org:read", "org:write", "org:admin", "replay:read"],
+    }
 
 
 class OrganizationReplayEndpoint(OrganizationEndpoint):
@@ -18,6 +25,7 @@ class OrganizationReplayEndpoint(OrganizationEndpoint):
     """
 
     owner = ApiOwner.DATA_BROWSING
+    permission_classes: tuple[type[BasePermission], ...] = (OrganizationReplayPermission,)
 
     def check_replay_access(self, request: Request, organization: Organization) -> None:
         """

@@ -83,7 +83,7 @@ class OrganizationServiceAccountViewerContextEndpoint(OrganizationEndpoint):
     publish_status = {
         "POST": ApiPublishStatus.PRIVATE,
     }
-    owner = ApiOwner.COMMUNITY
+    owner = ApiOwner.OWNERS_API
     authentication_classes = (SeerRpcViewerContextAuthentication,)
     permission_classes = (SeerSystemViewerContextPermission,)
 

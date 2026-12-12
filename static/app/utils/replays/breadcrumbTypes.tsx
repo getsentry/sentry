@@ -1,6 +1,6 @@
 export const BREADCRUMB_TYPE_LABELS = {
   start: 'Replay Start',
-  feedback: 'User Feedback',
+  feedback: 'Feedback',
   replay: 'Replay',
   issue: 'Error',
   console: 'Console',

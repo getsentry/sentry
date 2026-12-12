@@ -3,6 +3,7 @@ import styled from '@emotion/styled';
 
 import {Tag} from '@sentry/scraps/badge';
 import {Tooltip} from '@sentry/scraps/tooltip';
+import {tn} from '@sentry/scraps/translation';
 
 import type {Actor} from 'sentry/types/core';
 import type {Team} from 'sentry/types/organization';
@@ -11,41 +12,58 @@ import type {AvatarUser} from 'sentry/types/user';
 import {TeamAvatar} from './teamAvatar';
 import {UserAvatar, type UserAvatarProps} from './userAvatar';
 
-type Props = {
+export type AvatarVariant = 'default' | 'muted';
+
+type Props<U extends Actor | AvatarUser> = {
   avatarSize?: number;
   className?: string;
+  /**
+   * Fades users who matter less right now, such as earlier viewers beside the
+   * ones viewing now. Muted avatars return to full opacity on hover. Teams
+   * always use the default look.
+   *
+   * @default every user is 'default'
+   */
+  getAvatarVariant?: (user: U) => AvatarVariant;
   maxVisibleAvatars?: number;
-  renderTooltip?: UserAvatarProps['renderTooltip'];
+  renderTooltip?: (user: U) => React.ReactNode;
   teams?: Team[];
   tooltipOptions?: UserAvatarProps['tooltipOptions'];
-  typeAvatars?: string;
-  users?: Array<Actor | AvatarUser>;
+  /**
+   * How many users there are in all, when `users` is only the first page.
+   * Teams are counted on top, one avatar each. The overflow chip counts
+   * everyone who isn't shown. A value below `users.length` is ignored.
+   */
+  totalUsers?: number;
+  users?: U[];
 };
 
 export function CollapsedAvatars({
   ref,
   children,
-}: {
+  ...props
+}: React.HTMLAttributes<HTMLDivElement> & {
   children: React.ReactNode;
   ref?: React.Ref<HTMLDivElement>;
 }) {
   return (
-    <Tag ref={ref} data-test-id="avatarList-collapsedavatars" variant="muted">
+    <Tag {...props} ref={ref} data-test-id="avatarList-collapsedavatars" variant="muted">
       {children}
     </Tag>
   );
 }
 
-export function AvatarList({
+export function AvatarList<U extends Actor | AvatarUser = Actor | AvatarUser>({
   avatarSize = 28,
   maxVisibleAvatars = 5,
-  typeAvatars = 'users',
   tooltipOptions = {},
   className,
   users = [],
   teams = [],
+  totalUsers,
   renderTooltip,
-}: Props) {
+  getAvatarVariant,
+}: Props<U>) {
   const numTeams = teams.length;
   const numVisibleTeams = maxVisibleAvatars - numTeams > 0 ? numTeams : maxVisibleAvatars;
   const maxVisibleUsers =
@@ -54,10 +72,13 @@ export function AvatarList({
   // Reverse the order since css flex-reverse is used to display the avatars
   const visibleTeamAvatars = teams.slice(0, numVisibleTeams).reverse();
   const visibleUserAvatars = users.slice(0, maxVisibleUsers).reverse();
+  const numVisible = visibleUserAvatars.length + visibleTeamAvatars.length;
+  const numKnown = users.length + teams.length;
   let numCollapsedAvatars =
-    users.length + teams.length - (visibleUserAvatars.length + visibleTeamAvatars.length);
+    Math.max(totalUsers ?? users.length, users.length) + teams.length - numVisible;
 
-  if (numCollapsedAvatars === 1) {
+  // Only fold the last hidden person into the list when they're loaded
+  if (numCollapsedAvatars === 1 && numKnown - numVisible === 1) {
     if (visibleTeamAvatars.length < teams.length) {
       // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
       visibleTeamAvatars.unshift(teams[teams.length - 1]!);
@@ -73,7 +94,7 @@ export function AvatarList({
   return (
     <AvatarListWrapper className={className}>
       {!!numCollapsedAvatars && (
-        <Tooltip title={`${numCollapsedAvatars} other ${typeAvatars}`} skipWrapper>
+        <Tooltip title={tn('%s other', '%s others', numCollapsedAvatars)} skipWrapper>
           <CollapsedAvatars data-test-id="avatarList-collapsedavatars">
             {numCollapsedAvatars < 99 && '+'}
             {numCollapsedAvatars}
@@ -87,7 +108,8 @@ export function AvatarList({
           user={user}
           size={avatarSize}
           tooltipOptions={resolvedTooltipOptions}
-          renderTooltip={renderTooltip}
+          renderTooltip={renderTooltip ? () => renderTooltip(user) : undefined}
+          variant={getAvatarVariant?.(user) ?? 'default'}
           hasTooltip
         />
       ))}
@@ -131,10 +153,28 @@ const AvatarStyle = (p: {theme: Theme}) => css`
   }
 `;
 
-const StyledUserAvatar = styled(UserAvatar)`
+const StyledUserAvatar = styled(UserAvatar, {
+  shouldForwardProp: prop => prop !== 'variant',
+})<{variant: AvatarVariant}>`
   overflow: hidden;
   border-radius: 50%;
   ${AvatarStyle};
+
+  ${p =>
+    p.variant === 'muted' &&
+    css`
+      /* Fade only the contents on a solid backing, so overlapping avatars never show through */
+      background: ${p.theme.tokens.background.primary};
+
+      > * {
+        opacity: 0.5;
+        transition: opacity 0.3s;
+      }
+
+      &:hover > * {
+        opacity: 1;
+      }
+    `}
 `;
 
 const StyledTeamAvatar = styled(TeamAvatar)`

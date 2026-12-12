@@ -276,8 +276,8 @@ const ValueString = styled('span')`
 const ValueMultiLineString = styled('pre')`
   display: block;
   overflow: auto;
-  border-radius: 4px;
-  padding: 2px 4px;
+  border-radius: ${p => p.theme.radius.xs};
+  padding: ${p => p.theme.space['2xs']} ${p => p.theme.space.xs};
   background-color: transparent;
   color: ${p => p.theme.tokens.content.primary};
 `;

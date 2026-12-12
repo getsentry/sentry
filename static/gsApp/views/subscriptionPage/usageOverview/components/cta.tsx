@@ -56,7 +56,7 @@ function Cta({
       padding="xl"
       direction={isBanner ? 'row' : 'column'}
       gap={isBanner ? {zero: 'xl', '5xl': '3xl'} : 'xl'}
-      borderBottom={isBanner ? 'primary' : undefined}
+      borderBottomColor={isBanner ? 'primary' : undefined}
       radius={isBanner ? '0 0 md md' : 'md'}
       align="center"
       justify={isBanner ? 'between' : 'center'}
@@ -374,9 +374,7 @@ function SetupCta({
           variant="primary"
           analyticsEventName="Subscription Settings: Set Up Button Clicked"
           analyticsEventKey="subscription_settings.set_up_button_clicked"
-          analyticsParams={{
-            product: selectedProduct,
-          }}
+          analyticsParams={{product: selectedProduct}}
         >
           {t('Set Up Seer')}
         </LinkButton>

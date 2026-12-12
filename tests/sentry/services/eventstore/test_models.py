@@ -6,7 +6,7 @@ from contextlib import AbstractContextManager, contextmanager
 from typing import Any, cast
 from unittest import mock
 
-import orjson
+import meteorjson as orjson
 import pytest
 
 from sentry import nodestore

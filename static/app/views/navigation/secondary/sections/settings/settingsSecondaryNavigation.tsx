@@ -4,17 +4,16 @@ import {OrganizationSettingsNavigation} from 'sentry/views/settings/organization
 import {getUserNavigationConfiguration} from 'sentry/views/settings/organization/userOrgNavigationConfiguration';
 import {ProjectSettingsNavigation} from 'sentry/views/settings/project/projectSettingsNavigation';
 import {useSettingsScope} from 'sentry/views/settings/useSettingsScope';
-import {useSettingsV3} from 'sentry/views/settings/useSettingsV3';
 
 export function SettingsSecondaryNavigation() {
   const organization = useOrganization({allowNull: true});
   const {scope} = useSettingsScope();
-  const settingsV3 = useSettingsV3();
 
-  if (!organization || (settingsV3 && scope === 'account')) {
+  if (!organization || scope === 'account') {
     return (
       <SettingsNavigation
-        navigationObjects={getUserNavigationConfiguration({settingsV3})}
+        navigationObjects={getUserNavigationConfiguration()}
+        organization={organization ?? undefined}
         hookConfigs={[]}
         hooks={[]}
       />

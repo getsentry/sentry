@@ -3,17 +3,14 @@ import {ReplayRecordFixture} from 'sentry-fixture/replayRecord';
 
 import {renderHookWithProviders, waitFor} from 'sentry-test/reactTestingLibrary';
 
-import type {HydratedReplayRecord} from 'sentry/views/explore/replays/types';
+import type {HydratedReplayRecord} from 'sentry/types/replay';
 
 import {usePollReplayRecord} from './usePollReplayRecord';
 
 const organization = OrganizationFixture();
 
 function replayRecordFixture(replayRecord?: Partial<HydratedReplayRecord>) {
-  return ReplayRecordFixture({
-    ...replayRecord,
-    project_id: '1',
-  });
+  return ReplayRecordFixture({...replayRecord, project_id: '1'});
 }
 
 jest.useFakeTimers();
@@ -24,9 +21,7 @@ describe('usePollReplayRecord', () => {
   });
   it('should fetch count_segments', async () => {
     const countSegments = 10;
-    const replayRecord = replayRecordFixture({
-      count_segments: countSegments,
-    });
+    const replayRecord = replayRecordFixture({count_segments: countSegments});
 
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/replays/${replayRecord.id}/`,

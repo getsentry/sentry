@@ -20,6 +20,7 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 // tour is a string that tells which tour the user is completing in the walkthrough
 type Props = ModalRenderProps & {tour: string};
 
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
 export default function DemoEndingModal({tour, closeModal, CloseButton}: Props) {
   const navigate = useNavigate();
   const org = useOrganization();
@@ -67,12 +68,7 @@ export default function DemoEndingModal({tour, closeModal, CloseButton}: Props) 
         };
 
       default:
-        return {
-          cardTitle: '',
-          body: '',
-          guides: [''],
-          path: '',
-        };
+        return {cardTitle: '', body: '', guides: [''], path: ''};
     }
   }, [org.slug, tour]);
 
@@ -81,9 +77,7 @@ export default function DemoEndingModal({tour, closeModal, CloseButton}: Props) 
   }, [path, navigate]);
 
   function handleRestart() {
-    trackAnalytics('growth.end_modal_restart_tours', {
-      organization: null,
-    });
+    trackAnalytics('growth.end_modal_restart_tours', {organization: null});
 
     closeModal?.();
 
@@ -95,9 +89,7 @@ export default function DemoEndingModal({tour, closeModal, CloseButton}: Props) 
   const handleMoreTours = () => {
     closeModal?.();
     OnboardingDrawerStore.toggle(OnboardingDrawerKey.ONBOARDING_WIZARD);
-    trackAnalytics('growth.end_modal_more_tours', {
-      organization: null,
-    });
+    trackAnalytics('growth.end_modal_more_tours', {organization: null});
   };
 
   return (
@@ -105,9 +97,7 @@ export default function DemoEndingModal({tour, closeModal, CloseButton}: Props) 
       <CloseButton
         size="zero"
         onClick={() => {
-          trackAnalytics('growth.end_modal_close', {
-            organization: null,
-          });
+          trackAnalytics('growth.end_modal_close', {organization: null});
           if (closeModal) {
             closeModal();
           }
@@ -125,9 +115,7 @@ export default function DemoEndingModal({tour, closeModal, CloseButton}: Props) 
           external
           href="https://sentry.io/signup/"
           onClick={() => {
-            trackAnalytics('growth.end_modal_signup', {
-              organization: null,
-            });
+            trackAnalytics('growth.end_modal_signup', {organization: null});
           }}
         >
           {t('Sign up for Sentry')}
@@ -159,7 +147,7 @@ const EndModal = styled('div')`
 
 const ModalHeader = styled('div')`
   p {
-    font-size: 16px;
+    font-size: ${p => p.theme.font.size.lg};
     text-align: center;
     margin: 0;
   }

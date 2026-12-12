@@ -1,4 +1,5 @@
 import {useEffect, useRef} from 'react';
+import {useNavigate} from 'react-router';
 import styled from '@emotion/styled';
 import {IconOpen} from '@sentry/icons/open';
 import {skipToken, useQuery} from '@tanstack/react-query';
@@ -27,7 +28,6 @@ import {stripAnsi} from 'sentry/utils/ansiEscapeCodes';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getAnalyticsDataForGroup, getMessage, getTitle} from 'sentry/utils/events';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useNewIssuePriorityAndAssigneeUI} from 'sentry/utils/useNewIssuePriorityAndAssigneeUI';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
@@ -42,7 +42,10 @@ import {GroupHeaderAssigneeSelector} from 'sentry/views/issueDetails/header/assi
 import {EventUserCounts} from 'sentry/views/issueDetails/header/eventUserCounts';
 import {GroupStatusSubtitle} from 'sentry/views/issueDetails/header/groupStatusSubtitle';
 import {IssueIdBreadcrumb} from 'sentry/views/issueDetails/header/issueIdBreadcrumb';
-import {groupApiOptions} from 'sentry/views/issueDetails/useGroup';
+import {
+  groupApiOptions,
+  shouldExpandDerivedData,
+} from 'sentry/views/issueDetails/useGroup';
 import {useMarkGroupSeen} from 'sentry/views/issueDetails/useMarkGroupSeen';
 import {
   getGroupReprocessingStatus,
@@ -59,6 +62,15 @@ import {IssuePreviewTimeline} from './issuePreviewTimeline';
 
 interface IssuePreviewProps {
   groupId: string;
+}
+
+const ISSUE_REFERRER = 'inbox';
+
+function makeInboxIssueLocation(orgSlug: string, groupId: string) {
+  return {
+    pathname: normalizeUrl(`/organizations/${orgSlug}/issues/${groupId}/`),
+    search: `?referrer=${ISSUE_REFERRER}`,
+  };
 }
 
 function useMarkPreviewedGroupSeen(group: Group | undefined) {
@@ -105,27 +117,21 @@ export function IssuePreview({groupId}: IssuePreviewProps) {
       groupId,
       // The inbox list spans all environments, regardless of URL filters.
       environments: [],
-      expandDerivedData: organization.features.includes('issue-inbox'),
+      expandDerivedData: shouldExpandDerivedData(organization),
     }),
     gcTime: 30_000,
     retry: false,
   });
   const {projects} = useProjects();
   const project = projects.find(p => p.id === group?.project.id) ?? group?.project;
-  const issueDetailsUrl = normalizeUrl(
-    `/organizations/${organization.slug}/issues/${groupId}/`
-  );
-  const issueDetailsLocation = {
-    pathname: issueDetailsUrl,
-    query: {referrer: 'inbox'},
-  };
+  const issueDetailsLocation = makeInboxIssueLocation(organization.slug, groupId);
 
   useMarkPreviewedGroupSeen(group);
   useTrackPreviewedGroup(group);
 
   return (
     <AnalyticsArea name="issue_inbox" overrideParent>
-      <Container padding="xs 2xl" borderBottom="muted">
+      <Container padding="xs 2xl" borderBottomColor="secondary">
         <Flex align="center" justify="between" flex="1" gap="md">
           {group && project ? (
             <IssueIdBreadcrumb group={group} project={project} />
@@ -202,20 +208,14 @@ function IssuePreviewContent() {
   });
   const shouldUseNewUI = useNewIssuePriorityAndAssigneeUI();
 
-  const issueDetailsUrl = normalizeUrl(
-    `/organizations/${organization.slug}/issues/${group.id}/`
-  );
-  const issueDetailsLocation = {
-    pathname: issueDetailsUrl,
-    query: {referrer: 'inbox'},
-  };
+  const issueDetailsLocation = makeInboxIssueLocation(organization.slug, group.id);
   function openSeer(action?: string) {
     navigate(
       makeSeerLocation({
         organization,
         groupId: group.id,
         action,
-        query: issueDetailsLocation.query,
+        query: {referrer: ISSUE_REFERRER},
       })
     );
   }
@@ -275,7 +275,7 @@ function IssuePreviewContent() {
       <Flex
         paddingTop="sm"
         paddingBottom="lg"
-        borderBottom="muted"
+        borderBottomColor="secondary"
         justify="between"
         align="center"
         wrap="wrap"
@@ -334,7 +334,7 @@ function IssuePreviewContent() {
               </ErrorBoundary>
             </Container>
           )}
-          <Container borderTop="muted" paddingTop="xl">
+          <Container borderTopColor="secondary" paddingTop="xl">
             <IssuePreviewTimeline
               key={group.id}
               group={group}

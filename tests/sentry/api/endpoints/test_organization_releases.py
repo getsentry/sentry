@@ -10,6 +10,7 @@ from rest_framework.response import Response
 
 from sentry.api.bases.organization import OrganizationReleasesBaseEndpoint
 from sentry.api.endpoints.organization_releases import (
+    OrganizationReleasesEndpoint,
     ReleaseSerializerWithProjects,
     debounce_update_release_health_data,
 )
@@ -242,6 +243,38 @@ class OrganizationReleaseListTest(APITestCase, BaseMetricsTestCase):
         )
         self.assert_expected_versions(response, [release_3, release_2])
 
+    def test_release_list_session_sorts_require_flatten(self) -> None:
+        self.login_as(user=self.user)
+        self.create_release(version="1")
+
+        for sort in OrganizationReleasesEndpoint.SESSION_SORTS:
+            response = self.get_error_response(self.organization.slug, sort=sort, status_code=400)
+            assert "flatten=1" in response.data["detail"]
+            self.get_success_response(self.organization.slug, sort=sort, flatten="1")
+
+    def test_release_list_invalid_sort(self) -> None:
+        self.login_as(user=self.user)
+        self.create_release(version="1")
+
+        response = self.get_error_response(self.organization.slug, sort="bogus", status_code=400)
+        assert response.data == {"detail": "invalid sort"}
+
+    def test_release_list_flatten(self) -> None:
+        self.login_as(user=self.user)
+        other_project = self.create_project(teams=[self.team], organization=self.organization)
+        release = self.create_release(version="1", additional_projects=[other_project])
+
+        for params in ({}, {"flatten": "0"}, {"flatten": "true"}):
+            response = self.get_success_response(self.organization.slug, **params)
+            assert [len(item["projects"]) for item in response.data] == [2]
+
+        response = self.get_success_response(self.organization.slug, flatten="1")
+        self.assert_expected_versions(response, [release, release])
+        assert sorted(item["projects"][0]["slug"] for item in response.data) == sorted(
+            [self.project.slug, other_project.slug]
+        )
+        assert all(len(item["projects"]) == 1 for item in response.data)
+
     def test_release_list_order_by_build_number(self) -> None:
         self.login_as(user=self.user)
         release_1 = self.create_release(version="test@1.2+1000")
@@ -412,6 +445,16 @@ class OrganizationReleaseListTest(APITestCase, BaseMetricsTestCase):
                 project1_latest_release,
             ],
         )
+
+    def test_latest_release_filter_no_releases(self) -> None:
+        self.login_as(user=self.user)
+
+        self.create_project(teams=[self.team], organization=self.organization)
+
+        response = self.get_success_response(
+            self.organization.slug, query=f"{RELEASE_ALIAS}:latest"
+        )
+        self.assert_expected_versions(response, [])
 
     def test_latest_release_filter_with_environment(self) -> None:
         self.login_as(user=self.user)
@@ -2759,6 +2802,34 @@ class OrganizationReleaseListEnvironmentsTest(APITestCase):
             end=datetime.now().isoformat() + "Z",
         )
         self.assert_releases(response, [self.release4, self.release5])
+
+    def test_stats_period(self) -> None:
+        response = self.get_success_response(self.org.slug, statsPeriod="1d")
+        self.assert_releases(response, [self.release4, self.release5])
+
+    def test_date_range_filters_on_date_created_inclusively(self) -> None:
+        # release3 was created on the 12th and released on the 15th.
+        response = self.get_success_response(
+            self.org.slug,
+            start=self.release3.date_added.isoformat(),
+            end=self.release1.date_added.isoformat(),
+        )
+        self.assert_releases(response, [self.release1, self.release3])
+
+    def test_stats_period_overrides_date_range(self) -> None:
+        response = self.get_success_response(
+            self.org.slug,
+            statsPeriod="1d",
+            start=self.release3.date_added.isoformat(),
+            end=self.release1.date_added.isoformat(),
+        )
+        self.assert_releases(response, [self.release4, self.release5])
+
+    def test_date_range_needs_start_and_end(self) -> None:
+        start = self.release3.date_added.isoformat()
+        self.get_error_response(self.org.slug, start=start, status_code=400)
+        self.get_error_response(self.org.slug, end=start, status_code=400)
+        self.get_error_response(self.org.slug, start=start, end=start, status_code=400)
 
     def test_invalid_date_range(self) -> None:
         self.get_error_response(self.org.slug, start="null", end="null", status_code=400)

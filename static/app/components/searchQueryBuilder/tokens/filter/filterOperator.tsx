@@ -8,7 +8,7 @@ import type {Node} from '@react-types/shared';
 
 import {CompactSelect} from '@sentry/scraps/compactSelect';
 
-import InteractionStateLayer from 'sentry/components/interactionStateLayer';
+import {InteractionStateLayer} from 'sentry/components/interactionStateLayer';
 import {
   useSearchQueryBuilderConfig,
   useSearchQueryBuilderState,
@@ -141,12 +141,7 @@ export function FilterOperator({state, item, token, onOpenChange}: FilterOperato
           type: 'UPDATE_FILTER_OP',
           token,
           op: option.value,
-          focusOverride: focusValue
-            ? {
-                itemKey: `${item.key}`,
-                part: 'value',
-              }
-            : undefined,
+          focusOverride: focusValue ? {itemKey: `${item.key}`, part: 'value'} : undefined,
           shouldCommitQuery: !focusValue,
         });
         initialOpSettingRef.current = false;
@@ -160,15 +155,16 @@ export function FilterOperator({state, item, token, onOpenChange}: FilterOperato
   );
 }
 
-const OpButton = styled(UnstyledButton, {
-  shouldForwardProp: isPropValid,
-})<{onlyOperator?: boolean}>`
+const OpButton = styled(UnstyledButton, {shouldForwardProp: isPropValid})<{
+  onlyOperator?: boolean;
+}>`
   padding: 0 ${p => p.theme.space['2xs']} 0 ${p => p.theme.space.xs};
   height: 100%;
   border-left: 1px solid transparent;
   border-right: 1px solid transparent;
 
-  border-radius: ${p => (p.onlyOperator ? '3px 0 0 3px' : 0)};
+  border-radius: ${p =>
+    p.onlyOperator ? `${p.theme.radius['2xs']} 0 0 ${p.theme.radius['2xs']}` : 0};
 
   :focus {
     background-color: ${p => p.theme.colors.gray100};

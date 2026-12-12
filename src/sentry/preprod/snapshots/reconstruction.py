@@ -4,7 +4,7 @@ from concurrent.futures import as_completed
 from dataclasses import dataclass
 from typing import NamedTuple
 
-import orjson
+import meteorjson as orjson
 from objectstore_client import RequestError
 from pydantic import ValidationError
 

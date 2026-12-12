@@ -35,10 +35,8 @@ function McpOverviewPage() {
   );
 }
 
-function PageWithProviders() {
-  const maxPickableDays = useMaxPickableDays({
-    dataCategories: [DataCategory.SPANS],
-  });
+export default function PageWithProviders() {
+  const maxPickableDays = useMaxPickableDays({dataCategories: [DataCategory.SPANS]});
   const datePageFilterProps = useDatePageFilterProps(maxPickableDays);
 
   return (
@@ -47,5 +45,3 @@ function PageWithProviders() {
     </DomainOverviewPageProviders>
   );
 }
-
-export default PageWithProviders;

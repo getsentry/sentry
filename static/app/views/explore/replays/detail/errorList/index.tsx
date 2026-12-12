@@ -1,6 +1,7 @@
 import {useCallback, useMemo} from 'react';
 
 import {Stack} from '@sentry/scraps/layout';
+import {TABLE_HEADER_ROW_HEIGHT, Table} from '@sentry/scraps/table';
 
 import {Placeholder} from 'sentry/components/placeholder';
 import {JumpButtons} from 'sentry/components/replays/jumpButtons';
@@ -11,10 +12,6 @@ import {
 } from 'sentry/components/replays/useJumpButtons';
 import {GridTable} from 'sentry/components/replays/virtualizedGrid/gridTable';
 import {OverflowHidden} from 'sentry/components/replays/virtualizedGrid/overflowHidden';
-import {
-  SIMPLE_TABLE_HEADER_ROW_HEIGHT,
-  SimpleTable,
-} from 'sentry/components/tables/simpleTable';
 import {t} from 'sentry/locale';
 import {useCrumbHandlers} from 'sentry/utils/replays/hooks/useCrumbHandlers';
 import {useReplayReader} from 'sentry/utils/replays/playback/providers/replayReaderProvider';
@@ -100,8 +97,8 @@ export function ErrorList() {
               ref={scrollContainerRef}
               scrollable
             >
-              <SimpleTable.Head sticky>
-                <SimpleTable.HeaderRow>
+              <Table.Head sticky>
+                <Table.HeaderRow>
                   {TABLE_COLUMNS.map((_, columnIndex) => (
                     <ErrorHeaderCell
                       key={columnIndex}
@@ -110,21 +107,21 @@ export function ErrorList() {
                       sortConfig={sortConfig}
                     />
                   ))}
-                </SimpleTable.HeaderRow>
-              </SimpleTable.Head>
+                </Table.HeaderRow>
+              </Table.Head>
               {items.length === 0 ? (
-                <SimpleTable.Body>
-                  <SimpleTable.Empty>
+                <Table.Body>
+                  <Table.Empty>
                     <NoRowRenderer
                       unfilteredItems={errorFrames}
                       clearSearchTerm={clearSearchTerm}
                     >
                       {t('No errors! Go make some.')}
                     </NoRowRenderer>
-                  </SimpleTable.Empty>
-                </SimpleTable.Body>
+                  </Table.Empty>
+                </Table.Body>
               ) : (
-                <SimpleTable.Body style={{paddingBottom, paddingTop}}>
+                <Table.Body style={{paddingBottom, paddingTop}}>
                   {virtualRows.map(virtualRow => {
                     const error = items[virtualRow.index];
                     if (!error) {
@@ -168,14 +165,14 @@ export function ErrorList() {
                       </VirtualTable.BodyRow>
                     );
                   })}
-                </SimpleTable.Body>
+                </Table.Body>
               )}
             </VirtualTable.Table>
             {sortConfig.by === 'timestamp' && items.length ? (
               <JumpButtons
                 jump={showJumpUpButton ? 'up' : showJumpDownButton ? 'down' : undefined}
                 onClick={onClickToJump}
-                tableHeaderHeight={SIMPLE_TABLE_HEADER_ROW_HEIGHT.compressed}
+                tableHeaderHeight={TABLE_HEADER_ROW_HEIGHT.compressed}
               />
             ) : null}
           </OverflowHidden>

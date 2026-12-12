@@ -2,9 +2,10 @@
 import 'echarts/lib/component/markPoint';
 
 import {useMemo} from 'react';
-import {useTheme} from '@emotion/react';
 import type {GridComponentOption} from 'echarts';
 import set from 'lodash/set';
+
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import type {SeriesDataUnit} from 'sentry/types/echarts';
 import {formatAbbreviatedNumber} from 'sentry/utils/formatters';
@@ -55,9 +56,7 @@ function makeBaseChartOptions({
           },
     yAxis: {
       max: yAxisMax ?? getYAxisMaxFn(height),
-      splitLine: {
-        show: false,
-      },
+      splitLine: {show: false},
       ...yAxisOptions,
     },
     grid: grid ?? {
@@ -72,38 +71,18 @@ function makeBaseChartOptions({
       axisLine: showXAxisLine
         ? {
             show: true,
-            lineStyle: {
-              color: xAxisLineColor,
-            },
+            lineStyle: {color: xAxisLineColor},
             onZero: false, // Enables offset for x-axis line
           }
         : {show: false},
-      axisTick: {
-        show: false,
-        alignWithLabel: true,
-      },
+      axisTick: {show: false, alignWithLabel: true},
       offset: showXAxisLine ? -1 : 0,
-      axisLabel: {
-        show: false,
-      },
-      axisPointer: {
-        type: 'line' as const,
-        label: {
-          show: false,
-        },
-        lineStyle: {
-          width: 0,
-        },
-      },
+      axisLabel: {show: false},
+      axisPointer: {type: 'line' as const, label: {show: false}, lineStyle: {width: 0}},
     },
     options: animateBars
-      ? {
-          animation: true,
-          animationEasing: 'circularOut',
-        }
-      : {
-          animation: false,
-        },
+      ? {animation: true, animationEasing: 'circularOut'}
+      : {animation: false},
   };
 }
 
@@ -123,11 +102,7 @@ function makeLabelYAxisOptions(tooltipFormatter: Props['tooltipFormatter']) {
   };
 }
 
-const noLabelYAxisOptions = {
-  axisLabel: {
-    show: false,
-  },
-};
+const noLabelYAxisOptions = {axisLabel: {show: false}};
 
 interface Props extends Omit<BaseChartProps, 'css' | 'colors' | 'series' | 'height'> {
   /**
@@ -259,12 +234,7 @@ function updateDataItemBorderRadius(
     const isLastStackedItem = lastNonZeroIndex === serieIndex;
 
     if (allAreZero || isLastStackedItem) {
-      return {
-        ...dataItem,
-        itemStyle: {
-          borderRadius: [1, 1, 0, 0],
-        },
-      };
+      return {...dataItem, itemStyle: {borderRadius: [1, 1, 0, 0]}};
     }
 
     return dataItem;
@@ -291,7 +261,7 @@ export function MiniBarChart({
   yAxisMax,
   ...props
 }: Props) {
-  const theme = useTheme();
+  const theme = useResolvedTheme();
   const xAxisLineColor = theme.tokens.border.transparent.neutral.muted;
 
   const updatedSeries = useMemo(() => {
@@ -313,11 +283,7 @@ export function MiniBarChart({
 
     for (let i = 0; i < series.length; i++) {
       const original = series[i]!;
-      const updated: BarChartSeries = {
-        ...original,
-        cursor: 'normal',
-        type: 'bar',
-      };
+      const updated: BarChartSeries = {...original, cursor: 'normal', type: 'bar'};
 
       if (i === 0) {
         updated.barMinHeight = 1;

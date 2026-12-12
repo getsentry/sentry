@@ -46,22 +46,14 @@ export function useInstallationSettings(
     const integrationQueryOptions = apiOptions.as<OrganizationIntegration>()(
       '/organizations/$organizationIdOrSlug/integrations/$integrationId/',
       {
-        path: {
-          organizationIdOrSlug: organization.slug,
-          integrationId: integration.id,
-        },
+        path: {organizationIdOrSlug: organization.slug, integrationId: integration.id},
         staleTime: 60_000,
       }
     );
 
     const integrationEndpoint = getApiUrl(
       '/organizations/$organizationIdOrSlug/integrations/$integrationId/',
-      {
-        path: {
-          organizationIdOrSlug: organization.slug,
-          integrationId: integration.id,
-        },
-      }
+      {path: {organizationIdOrSlug: organization.slug, integrationId: integration.id}}
     );
     const integrationMutationOptions = mutationOptions({
       mutationFn: (data: Record<string, unknown>) =>
@@ -98,7 +90,7 @@ export function useInstallationSettings(
                 <Container
                   key={fieldConfig.name}
                   padding="xl 0"
-                  borderBottom={index < fields.length - 1 ? 'secondary' : undefined}
+                  borderBottomColor={index < fields.length - 1 ? 'secondary' : undefined}
                 >
                   <BackendJsonAutoSaveForm
                     field={fieldConfig}

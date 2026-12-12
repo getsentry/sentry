@@ -163,10 +163,7 @@ export function FlamegraphContextMenu(props: FlamegraphContextMenuProps) {
                 onClick: () => {
                   trackAnalytics(
                     'profiling_views.flamegraph.click.highlight_all_occurrences',
-                    {
-                      organization,
-                      profile_type: props.profileType,
-                    }
+                    {organization, profile_type: props.profileType}
                   );
                   props.onHighlightAllOccurrencesClick();
                 },
@@ -198,10 +195,7 @@ export function FlamegraphContextMenu(props: FlamegraphContextMenuProps) {
                 onClick: () => {
                   trackAnalytics(
                     'profiling_views.flamegraph.click.copy_function_source',
-                    {
-                      organization,
-                      profile_type: props.profileType,
-                    }
+                    {organization, profile_type: props.profileType}
                   );
                   props.onCopyFunctionSource();
                   // This is a button, so close the context menu.
@@ -225,9 +219,7 @@ export function FlamegraphContextMenu(props: FlamegraphContextMenuProps) {
                       : undefined
                   : t('Open in GitHub is not supported for this platform')
               }
-              {...props.contextMenu.getMenuItemProps({
-                onClick: onOpenInGithubClick,
-              })}
+              {...props.contextMenu.getMenuItemProps({onClick: onOpenInGithubClick})}
               icon={
                 sourceCodeLink.isLoading ? (
                   <StyledLoadingIndicator size={10} />
@@ -482,9 +474,7 @@ export function ContinuousFlamegraphContextMenu(props: FlamegraphContextMenuProp
                     ? t('Could not find source code location in GitHub')
                     : undefined
               }
-              {...props.contextMenu.getMenuItemProps({
-                onClick: onOpenInGithubClick,
-              })}
+              {...props.contextMenu.getMenuItemProps({onClick: onOpenInGithubClick})}
               icon={
                 sourceCodeLink.isLoading ? (
                   <StyledLoadingIndicator size={10} />
@@ -568,10 +558,9 @@ const StyledLoadingIndicator = styled(LoadingIndicator)`
   }
 `;
 
-function makeProjectIdLookupTable(projects: Project[]): Record<number, Project> {
-  const table: Record<number, Project> = {};
+function makeProjectIdLookupTable(projects: Project[]): Record<string, Project> {
+  const table: Record<string, Project> = {};
   for (const project of projects) {
-    // @ts-expect-error TS(7015): Element implicitly has an 'any' type because index... Remove this comment to see the full error message
     table[project.id] = project;
   }
   return table;

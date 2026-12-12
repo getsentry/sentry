@@ -40,15 +40,11 @@ import {SnubaQueryType} from './components/forms/metric/metricFormData';
 import DetectorEdit from './edit';
 
 describe('DetectorEdit', () => {
-  const organization = OrganizationFixture({
-    features: ['visibility-explore-view'],
-  });
+  const organization = OrganizationFixture({features: ['visibility-explore-view']});
   const project = ProjectFixture({id: '1', organization, environments: ['production']});
   const initialRouterConfig = {
     route: '/organizations/:orgId/monitors/:detectorId/edit/',
-    location: {
-      pathname: '/organizations/org-slug/monitors/1/edit/',
-    },
+    location: {pathname: '/organizations/org-slug/monitors/1/edit/'},
   };
 
   beforeEach(() => {
@@ -248,10 +244,7 @@ describe('DetectorEdit', () => {
         body: mockDetector,
       });
 
-      render(<DetectorEdit />, {
-        organization: readOnlyOrganization,
-        initialRouterConfig,
-      });
+      render(<DetectorEdit />, {organization: readOnlyOrganization, initialRouterConfig});
 
       await screen.findAllByText(mockDetector.name);
 
@@ -316,10 +309,7 @@ describe('DetectorEdit', () => {
         body: mockDetector,
       });
 
-      const {router} = render(<DetectorEdit />, {
-        organization,
-        initialRouterConfig,
-      });
+      const {router} = render(<DetectorEdit />, {organization, initialRouterConfig});
 
       await screen.findAllByText(name);
 
@@ -332,9 +322,7 @@ describe('DetectorEdit', () => {
       await userEvent.click(
         screen.getByRole('button', {name: 'Connect Existing Alerts'})
       );
-      const drawer = await screen.findByRole('complementary', {
-        name: 'Connect Alerts',
-      });
+      const drawer = await screen.findByRole('complementary', {name: 'Connect Alerts'});
       await userEvent.click(await within(drawer).findByRole('button', {name: 'Connect'}));
       await userEvent.click(screen.getByRole('button', {name: 'Save'}));
 
@@ -343,10 +331,7 @@ describe('DetectorEdit', () => {
           `/organizations/${organization.slug}/detectors/1/`,
           expect.objectContaining({
             method: 'PUT',
-            data: expect.objectContaining({
-              type: 'error',
-              workflowIds: ['100'],
-            }),
+            data: expect.objectContaining({type: 'error', workflowIds: ['100']}),
           })
         );
       });
@@ -455,16 +440,10 @@ describe('DetectorEdit', () => {
       const updateRequest = MockApiClient.addMockResponse({
         url: `/organizations/${organization.slug}/detectors/${mockDetector.id}/`,
         method: 'PUT',
-        body: {
-          ...mockDetector,
-          name: 'Updated Detector Name',
-        },
+        body: {...mockDetector, name: 'Updated Detector Name'},
       });
 
-      const {router} = render(<DetectorEdit />, {
-        organization,
-        initialRouterConfig,
-      });
+      const {router} = render(<DetectorEdit />, {organization, initialRouterConfig});
 
       await screen.findAllByText(name);
 
@@ -483,9 +462,7 @@ describe('DetectorEdit', () => {
 
       // Update environment
       await userEvent.click(screen.getByText('All Environments'));
-      await userEvent.click(
-        await screen.findByRole('menuitemradio', {name: 'production'})
-      );
+      await userEvent.click(await screen.findByRole('option', {name: 'production'}));
 
       await userEvent.click(screen.getByRole('button', {name: 'Save'}));
 
@@ -503,9 +480,7 @@ describe('DetectorEdit', () => {
               projectId: project.id,
               type: 'metric_issue',
               workflowIds: mockDetector.workflowIds,
-              config: {
-                detectionType: 'static',
-              },
+              config: {detectionType: 'static'},
               dataSources: [
                 {
                   environment: 'production',
@@ -541,21 +516,18 @@ describe('DetectorEdit', () => {
         body: mockDetector,
       });
 
-      render(<DetectorEdit />, {
-        organization,
-        initialRouterConfig,
-      });
+      render(<DetectorEdit />, {organization, initialRouterConfig});
 
       await screen.findAllByText(name);
 
       // Start with errors dataset and select 1 minute interval
       const datasetField = screen.getByLabelText('Dataset');
       await userEvent.click(datasetField);
-      await userEvent.click(screen.getByRole('menuitemradio', {name: 'Errors'}));
+      await userEvent.click(screen.getByRole('option', {name: 'Errors'}));
 
       const intervalField = screen.getByLabelText('Interval');
       await userEvent.click(intervalField);
-      await userEvent.click(screen.getByRole('menuitemradio', {name: '1 minute'}));
+      await userEvent.click(screen.getByRole('option', {name: '1 minute'}));
 
       // For errors dataset with 1 minute interval, verify the display options
       const initialDisplayButton = screen.getByRole('button', {name: /Display/});
@@ -570,7 +542,7 @@ describe('DetectorEdit', () => {
 
       // Switch to spans dataset
       await userEvent.click(datasetField);
-      await userEvent.click(screen.getByRole('menuitemradio', {name: 'Spans'}));
+      await userEvent.click(screen.getByRole('option', {name: 'Spans'}));
 
       // Verify interval automatically changed from 1 minute to 5 minutes (spans excludes 1 minute)
       expect(await screen.findByText('5 minutes')).toBeInTheDocument();
@@ -678,9 +650,7 @@ describe('DetectorEdit', () => {
         expect(eventsStatsRequest).toHaveBeenCalledWith(
           `/organizations/${organization.slug}/events-stats/`,
           expect.objectContaining({
-            query: expect.objectContaining({
-              comparisonDelta: 3600,
-            }),
+            query: expect.objectContaining({comparisonDelta: 3600}),
           })
         );
       });
@@ -747,7 +717,7 @@ describe('DetectorEdit', () => {
       // Change dataset to releases
       const datasetField = screen.getByLabelText('Dataset');
       await userEvent.click(datasetField);
-      await userEvent.click(screen.getByRole('menuitemradio', {name: 'Releases'}));
+      await userEvent.click(screen.getByRole('option', {name: 'Releases'}));
 
       // Verify detection type options are no longer available
       expect(screen.queryByText('Change')).not.toBeInTheDocument();
@@ -780,10 +750,7 @@ describe('DetectorEdit', () => {
         body: spansDetector,
       });
 
-      render(<DetectorEdit />, {
-        organization,
-        initialRouterConfig,
-      });
+      render(<DetectorEdit />, {organization, initialRouterConfig});
 
       await screen.findAllByText(spansDetector.name);
 
@@ -808,17 +775,14 @@ describe('DetectorEdit', () => {
         body: [],
       });
 
-      render(<DetectorEdit />, {
-        organization,
-        initialRouterConfig,
-      });
+      render(<DetectorEdit />, {organization, initialRouterConfig});
 
       await screen.findAllByText(name);
 
       // Set interval to 1 day
       const intervalField = screen.getByLabelText('Interval');
       await userEvent.click(intervalField);
-      await userEvent.click(screen.getByRole('menuitemradio', {name: '1 day'}));
+      await userEvent.click(screen.getByRole('option', {name: '1 day'}));
 
       // Switch to dynamic detection
       await userEvent.click(screen.getByRole('radio', {name: 'Dynamic'}));
@@ -831,9 +795,7 @@ describe('DetectorEdit', () => {
       const dynamicDetector = MetricDetectorFixture({
         name: 'Dynamic Detector',
         projectId: project.id,
-        config: {
-          detectionType: 'dynamic',
-        },
+        config: {detectionType: 'dynamic'},
         conditionGroup: {
           id: 'cg-dynamic',
           logicType: DataConditionGroupLogicType.ANY,
@@ -925,10 +887,7 @@ describe('DetectorEdit', () => {
         body: [],
       });
 
-      render(<DetectorEdit />, {
-        organization,
-        initialRouterConfig,
-      });
+      render(<DetectorEdit />, {organization, initialRouterConfig});
 
       await screen.findAllByText(name);
 
@@ -975,17 +934,14 @@ describe('DetectorEdit', () => {
           body: mockDetector,
         });
 
-        render(<DetectorEdit />, {
-          organization,
-          initialRouterConfig,
-        });
+        render(<DetectorEdit />, {organization, initialRouterConfig});
 
         await screen.findAllByText(name);
 
         // Change dataset to releases
         const datasetField = screen.getByLabelText('Dataset');
         await userEvent.click(datasetField);
-        await userEvent.click(screen.getByRole('menuitemradio', {name: 'Releases'}));
+        await userEvent.click(screen.getByRole('option', {name: 'Releases'}));
 
         await userEvent.click(screen.getByRole('button', {name: 'Save'}));
 
@@ -1011,11 +967,7 @@ describe('DetectorEdit', () => {
       });
     });
 
-    it('shows transactions dataset when editing existing transactions detector even with deprecation flag enabled', async () => {
-      const organizationWithDeprecation = OrganizationFixture({
-        features: ['visibility-explore-view', 'discover-saved-queries-deprecation'],
-      });
-
+    it('shows transactions dataset when editing existing transactions detector', async () => {
       const existingTransactionsDetector = MetricDetectorFixture({
         id: '123',
         name: 'Transactions Detector',
@@ -1039,21 +991,16 @@ describe('DetectorEdit', () => {
       });
 
       MockApiClient.addMockResponse({
-        url: `/organizations/${organizationWithDeprecation.slug}/detectors/123/`,
+        url: `/organizations/${organization.slug}/detectors/123/`,
         body: existingTransactionsDetector,
       });
 
       const editRouterConfig = {
         route: '/organizations/:orgId/monitors/:detectorId/edit/',
-        location: {
-          pathname: `/organizations/${organizationWithDeprecation.slug}/monitors/123/edit/`,
-        },
+        location: {pathname: `/organizations/${organization.slug}/monitors/123/edit/`},
       };
 
-      render(<DetectorEdit />, {
-        organization: organizationWithDeprecation,
-        initialRouterConfig: editRouterConfig,
-      });
+      render(<DetectorEdit />, {organization, initialRouterConfig: editRouterConfig});
 
       // Wait for the detector to load
       await screen.findAllByText('Transactions Detector');
@@ -1063,14 +1010,12 @@ describe('DetectorEdit', () => {
       await userEvent.click(datasetField);
 
       // Verify transactions option IS available when editing existing transactions detector
-      expect(
-        screen.getByRole('menuitemradio', {name: 'Transactions'})
-      ).toBeInTheDocument();
+      expect(screen.getByRole('option', {name: 'Transactions'})).toBeInTheDocument();
 
       // Verify other datasets are also available
-      expect(screen.getByRole('menuitemradio', {name: 'Errors'})).toBeInTheDocument();
-      expect(screen.getByRole('menuitemradio', {name: 'Spans'})).toBeInTheDocument();
-      expect(screen.getByRole('menuitemradio', {name: 'Releases'})).toBeInTheDocument();
+      expect(screen.getByRole('option', {name: 'Errors'})).toBeInTheDocument();
+      expect(screen.getByRole('option', {name: 'Spans'})).toBeInTheDocument();
+      expect(screen.getByRole('option', {name: 'Releases'})).toBeInTheDocument();
     });
 
     it('disables interval, aggregate, and query when using the transactions dataset', async () => {

@@ -1,507 +1,657 @@
-import {Fragment, useState} from 'react';
-import {css, useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
-import {Observer} from 'mobx-react-lite';
+import {useMutation} from '@tanstack/react-query';
+import isEqual from 'lodash/isEqual';
+import {z} from 'zod';
 
 import {Alert, AlertLink} from '@sentry/scraps/alert';
+import {ProjectAvatar} from '@sentry/scraps/avatar';
+import {
+  defaultFormOptions,
+  setFieldErrors,
+  useScrapsForm,
+  useStore,
+  type FieldErrors,
+} from '@sentry/scraps/form';
+import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
-import type {SelectValue} from '@sentry/scraps/select';
+import {Select} from '@sentry/scraps/select';
 import {Text} from '@sentry/scraps/text';
+import {toast} from '@sentry/scraps/toast';
 
-import {FieldWrapper} from 'sentry/components/forms/fieldGroup/fieldWrapper';
-import {NumberField} from 'sentry/components/forms/fields/numberField';
-import {SelectField} from 'sentry/components/forms/fields/selectField';
-import {SentryMemberTeamSelectorField} from 'sentry/components/forms/fields/sentryMemberTeamSelectorField';
-import {SentryProjectSelectorField} from 'sentry/components/forms/fields/sentryProjectSelectorField';
-import {TextField} from 'sentry/components/forms/fields/textField';
-import type {FormProps} from 'sentry/components/forms/form';
-import {Form} from 'sentry/components/forms/form';
-import {FormModel} from 'sentry/components/forms/model';
-import {useFormEagerValidation} from 'sentry/components/forms/useFormEagerValidation';
 import {List} from 'sentry/components/list';
 import {ListItem} from 'sentry/components/list/listItem';
-import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
-import {Panel} from 'sentry/components/panels/panel';
-import {PanelBody} from 'sentry/components/panels/panelBody';
 import {timezoneOptions} from 'sentry/data/timezones';
 import {t, tct, tn} from 'sentry/locale';
-import {isActiveSuperuser} from 'sentry/utils/isActiveSuperuser';
+import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {
   DEFAULT_CHECKIN_MARGIN,
   DEFAULT_MAX_RUNTIME,
   MAX_RUNTIME_LIMIT,
 } from 'sentry/utils/monitor/cron';
+import {isRecord} from 'sentry/utils/object/isRecord';
+import {fetchMutation} from 'sentry/utils/queryClient';
+import {getRequestErrorUserMessage} from 'sentry/utils/requestError/getRequestErrorUserMessage';
+import {RequestError} from 'sentry/utils/requestError/requestError';
 import {slugify} from 'sentry/utils/slugify';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {useProjects} from 'sentry/utils/useProjects';
+import {useOwnerOptions} from 'sentry/utils/useOwnerOptions';
+import {useOwners} from 'sentry/utils/useOwners';
 import {makeAlertsPathname} from 'sentry/views/alerts/pathnames';
-import type {
-  IntervalConfig,
-  Monitor,
-  MonitorConfig,
-} from 'sentry/views/insights/crons/types';
+import type {Monitor} from 'sentry/views/insights/crons/types';
 import {ScheduleType} from 'sentry/views/insights/crons/types';
 import {getScheduleIntervals} from 'sentry/views/insights/crons/utils';
 import {crontabAsText} from 'sentry/views/insights/crons/utils/crontabAsText';
 
-import {platformsWithGuides} from './monitorQuickStartGuide';
-
-const SCHEDULE_OPTIONS: Array<SelectValue<string>> = [
+const SCHEDULE_OPTIONS = [
   {value: ScheduleType.CRONTAB, label: t('Crontab')},
   {value: ScheduleType.INTERVAL, label: t('Interval')},
 ];
 
 const DEFAULT_CRONTAB = '0 0 * * *';
+const DEFAULT_TIMEZONE = 'UTC';
+const DEFAULT_INTERVAL_FREQUENCY = 1;
+const DEFAULT_INTERVAL_UNIT = 'day';
 
-const CHECKIN_MARGIN_MINIMUM = 1;
-const TIMEOUT_MINIMUM = 1;
+const positiveIntegerError = t('Enter a whole number of 1 or more.');
+const positiveIntegerSchema = z.int(positiveIntegerError).min(1, positiveIntegerError);
 
-type Props = {
-  apiEndpoint: string;
-  apiMethod: FormProps['apiMethod'];
-  onSubmitSuccess: FormProps['onSubmitSuccess'];
-  monitor?: Monitor;
+const schema = z.object({
+  name: z.string().trim().min(1, t('Enter a name')),
+  slug: z.string(),
+  project: z.string(),
+  owner: z.string().nullable(),
+  config: z.object({
+    scheduleType: z.enum(ScheduleType),
+    schedule: z.string(),
+    timezone: z.string(),
+    scheduleFrequency: z.number().nullable(),
+    scheduleInterval: z.string(),
+    checkinMargin: positiveIntegerSchema.nullable(),
+    maxRuntime: positiveIntegerSchema
+      .max(MAX_RUNTIME_LIMIT, t('Enter no more than %s minutes.', MAX_RUNTIME_LIMIT))
+      .nullable(),
+    failureIssueThreshold: positiveIntegerSchema.nullable(),
+    recoveryThreshold: positiveIntegerSchema.nullable(),
+  }),
+});
+
+type MonitorFormValues = z.infer<typeof schema>;
+
+/**
+ * The monitor endpoints accept camelCase config keys.
+ */
+type MonitorPayload = {
+  config: {
+    checkinMargin: number | null;
+    failureIssueThreshold: number | null;
+    maxRuntime: number | null;
+    recoveryThreshold: number | null;
+    schedule: string | [number, string];
+    scheduleType: ScheduleType;
+    timezone?: string;
+  };
+  name: string;
+  owner: string | null;
+  project: string;
+  slug: string;
 };
 
-interface TransformedData extends Partial<Omit<Monitor, 'config'>> {
-  config?: Partial<Monitor['config']>;
+type FieldName = keyof FieldErrors<MonitorFormValues>;
+
+/**
+ * The fields on screen, which depend on the schedule type.
+ */
+function getVisibleFields(values: MonitorFormValues): FieldName[] {
+  return [
+    'name',
+    'slug',
+    'project',
+    'owner',
+    'config.scheduleType',
+    ...(values.config.scheduleType === ScheduleType.INTERVAL
+      ? (['config.scheduleFrequency', 'config.scheduleInterval'] as const)
+      : (['config.schedule', 'config.timezone'] as const)),
+    'config.checkinMargin',
+    'config.maxRuntime',
+    'config.failureIssueThreshold',
+    'config.recoveryThreshold',
+  ];
+}
+
+function firstErrorMessage(value: unknown) {
+  const message: unknown = Array.isArray(value) ? value[0] : value;
+  return typeof message === 'string' ? message : undefined;
 }
 
 /**
- * Transform sub-fields for what the API expects
+ * Collects every error message in the response. The API nests config errors
+ * under `config`; those go to the matching `config.*` name, and schedule errors
+ * go to whichever schedule input is showing.
  */
-function transformMonitorFormData(_data: Record<string, any>, model: FormModel) {
-  const schedType = model.getValue('config.scheduleType');
-  // Remove interval fields if the monitor schedule is crontab
-  const filteredFields = model.fields
-    .toJSON()
-    .filter(
-      ([k, _v]) =>
-        (schedType === ScheduleType.CRONTAB &&
-          k !== 'config.schedule.interval' &&
-          k !== 'config.schedule.frequency') ||
-        schedType === ScheduleType.INTERVAL
-    );
-
-  const result = filteredFields.reduce<TransformedData>((data, [k, v]) => {
-    data.config ??= {};
-
-    if (k === 'config.schedule.frequency' || k === 'config.schedule.interval') {
-      if (!Array.isArray(data.config.schedule)) {
-        data.config.schedule = [1, 'hour'];
+function getResponseErrors(error: RequestError, values: MonitorFormValues) {
+  const errors = new Map<string, string>();
+  for (const [key, value] of Object.entries(error.responseJSON ?? {})) {
+    if (key !== 'config' || !isRecord(value)) {
+      const message = firstErrorMessage(value);
+      if (message) {
+        errors.set(key, message);
       }
+      continue;
     }
-
-    if (Array.isArray(data.config.schedule) && k === 'config.schedule.frequency') {
-      data.config.schedule[0] = parseInt(v as string, 10);
-      return data;
+    for (const [configKey, configValue] of Object.entries(value)) {
+      const message = firstErrorMessage(configValue);
+      if (!message) {
+        continue;
+      }
+      const name =
+        configKey === 'schedule' && values.config.scheduleType === ScheduleType.INTERVAL
+          ? 'config.scheduleFrequency'
+          : `config.${configKey}`;
+      errors.set(name, message);
     }
-
-    if (Array.isArray(data.config.schedule) && k === 'config.schedule.interval') {
-      data.config.schedule[1] = v as IntervalConfig['schedule'][1];
-      return data;
-    }
-
-    if (k.startsWith('config.')) {
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-      data.config[k.substring(7)] = v;
-      return data;
-    }
-
-    // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-    data[k] = v;
-    return data;
-  }, {});
-
-  return result;
-}
-
-/**
- * Transform config field errors from the error response
- */
-function mapMonitorFormErrors(responseJson?: any) {
-  if (responseJson.config === undefined) {
-    return responseJson;
   }
-
-  // Bring nested config entries to the top
-  const {config, ...responseRest} = responseJson;
-  const configErrors = Object.fromEntries(
-    Object.entries(config).map(([key, value]) => [`config.${key}`, value])
-  );
-
-  return {...responseRest, ...configErrors};
+  return errors;
 }
 
-export function MonitorForm({monitor, apiEndpoint, apiMethod, onSubmitSuccess}: Props) {
-  const theme = useTheme();
+function formValuesToPayload(values: MonitorFormValues): MonitorPayload {
+  const {config} = values;
+  const commonConfig = {
+    scheduleType: config.scheduleType,
+    checkinMargin: config.checkinMargin,
+    maxRuntime: config.maxRuntime,
+    failureIssueThreshold: config.failureIssueThreshold,
+    recoveryThreshold: config.recoveryThreshold,
+  };
+
+  return {
+    name: values.name,
+    slug: values.slug,
+    project: values.project,
+    owner: values.owner,
+    config:
+      config.scheduleType === ScheduleType.INTERVAL
+        ? {
+            ...commonConfig,
+            // The frequency field rejects an empty value before submit
+            schedule: [config.scheduleFrequency!, config.scheduleInterval],
+          }
+        : {...commonConfig, schedule: config.schedule, timezone: config.timezone},
+  };
+}
+
+function getMonitorOwner(monitor: Monitor) {
+  return monitor.owner ? `${monitor.owner.type}:${monitor.owner.id}` : null;
+}
+
+function getDefaultValues(monitor: Monitor): MonitorFormValues {
+  const {config} = monitor;
+  const isInterval = config.schedule_type === ScheduleType.INTERVAL;
+
+  return {
+    name: monitor.name,
+    slug: monitor.slug,
+    project: monitor.project.slug,
+    owner: getMonitorOwner(monitor),
+    config: {
+      scheduleType: config.schedule_type ?? ScheduleType.CRONTAB,
+      schedule: isInterval ? DEFAULT_CRONTAB : config.schedule,
+      timezone: (isInterval ? null : config.timezone) ?? DEFAULT_TIMEZONE,
+      scheduleFrequency: isInterval ? config.schedule[0] : DEFAULT_INTERVAL_FREQUENCY,
+      scheduleInterval: isInterval ? config.schedule[1] : DEFAULT_INTERVAL_UNIT,
+      checkinMargin: config.checkin_margin,
+      maxRuntime: config.max_runtime,
+      failureIssueThreshold: config.failure_issue_threshold ?? null,
+      recoveryThreshold: config.recovery_threshold ?? null,
+    },
+  };
+}
+
+type Props = {monitor: Monitor; onSubmitSuccess: (monitor: Monitor) => void};
+
+export function MonitorForm({monitor, onSubmitSuccess}: Props) {
   const organization = useOrganization();
-  const [form] = useState(() => new FormModel({transformData: transformMonitorFormData}));
-  const {onFieldChange} = useFormEagerValidation(form);
 
-  const {projects} = useProjects();
-  const {selection} = usePageFilters();
+  const mutation = useMutation({
+    mutationFn: (data: MonitorPayload) =>
+      fetchMutation<Monitor>({
+        url: getApiUrl(
+          '/projects/$organizationIdOrSlug/$projectIdOrSlug/monitors/$monitorIdOrSlug/',
+          {
+            path: {
+              organizationIdOrSlug: organization.slug,
+              projectIdOrSlug: monitor.project.slug,
+              monitorIdOrSlug: monitor.slug,
+            },
+          }
+        ),
+        method: 'PUT',
+        data,
+      }),
+    onSuccess: data => onSubmitSuccess(data),
+    onError: error => {
+      if (!(error instanceof RequestError)) {
+        toast.error(getRequestErrorUserMessage(error, t('Unable to save monitor.')));
+        return;
+      }
 
-  function formDataFromConfig(config: MonitorConfig) {
-    const rv: Record<string, MonitorConfig[keyof MonitorConfig]> = {};
-    rv['config.scheduleType'] = config.schedule_type;
-    rv['config.checkinMargin'] = config.checkin_margin;
-    rv['config.maxRuntime'] = config.max_runtime;
-    rv['config.failureIssueThreshold'] = config.failure_issue_threshold;
-    rv['config.recoveryThreshold'] = config.recovery_threshold;
+      const errors = getResponseErrors(error, form.state.values);
+      const fieldErrors: FieldErrors<MonitorFormValues> = {};
+      for (const name of getVisibleFields(form.state.values)) {
+        const message = errors.get(name);
+        if (message) {
+          fieldErrors[name] = {message};
+          errors.delete(name);
+        }
+      }
+      setFieldErrors(form, fieldErrors);
 
-    switch (config.schedule_type) {
-      case 'interval':
-        rv['config.schedule.frequency'] = config.schedule[0];
-        rv['config.schedule.interval'] = config.schedule[1];
-        break;
-      case 'crontab':
-      default:
-        rv['config.schedule'] = config.schedule;
-        rv['config.timezone'] = config.timezone;
-    }
-    return rv;
-  }
+      // Errors with no field on screen would otherwise go unseen
+      if (errors.size > 0 || Object.keys(fieldErrors).length === 0) {
+        const [message] = errors.values();
+        toast.error(
+          message ?? getRequestErrorUserMessage(error, t('Unable to save monitor.'))
+        );
+      }
+    },
+  });
 
-  const selectedProjectId = monitor?.project.id ?? selection.projects[0];
-  const selectedProject = selectedProjectId
-    ? projects.find(p => p.id === selectedProjectId.toString())
-    : null;
+  const form = useScrapsForm({
+    ...defaultFormOptions,
+    defaultValues: getDefaultValues(monitor),
+    validators: {onDynamic: schema},
+    onSubmit: ({value}) => {
+      const payload = formValuesToPayload(value);
+      // Saving sends the whole config, which marks the monitor as no longer
+      // managed in code, so skip the request when nothing changed
+      if (isEqual(payload, formValuesToPayload(getDefaultValues(monitor)))) {
+        onSubmitSuccess(monitor);
+        return;
+      }
+      return mutation.mutateAsync(payload).catch(() => {});
+    },
+  });
 
-  const isSuperuser = isActiveSuperuser();
-  const filteredProjects = projects.filter(project => isSuperuser || project.isMember);
-
-  const owner = monitor?.owner ? `${monitor.owner.type}:${monitor.owner.id}` : null;
+  // Keep the selected owner loaded, so a member found by search still shows
+  // after the search resets
+  const owner = useStore(form.store, state => state.values.owner);
+  const {teams, members, fetching, onTeamSearch, onMemberSearch} = useOwners({
+    currentValue: owner ? [owner] : undefined,
+  });
+  const ownerOptions = useOwnerOptions({teams, members, avatarProps: {size: 20}});
 
   return (
-    <Form
-      allowUndo
-      requireChanges
-      apiEndpoint={apiEndpoint}
-      apiMethod={apiMethod}
-      model={form}
-      onFieldChange={onFieldChange}
-      initialData={
-        monitor
-          ? {
-              name: monitor.name,
-              slug: monitor.slug,
-              owner,
-              project: monitor.project.slug,
-              ...formDataFromConfig(monitor.config),
-            }
-          : {
-              project: selectedProject ? selectedProject.slug : null,
-            }
-      }
-      onSubmitSuccess={onSubmitSuccess}
-      mapFormErrors={mapMonitorFormErrors}
-    >
-      <StyledList symbol="colored-numeric">
-        {monitor?.isUpserting && (
-          <Alert.Container>
+    <form.AppForm form={form}>
+      <Stack gap="2xl" paddingBottom="xl">
+        <Stack gap="xl" width="800px">
+          {monitor.isUpserting && (
             <Alert variant="warning">
               {t(
                 'This monitor is managed in code and updates automatically with each check-in. Changes made here may be overwritten!'
               )}
             </Alert>
-          </Alert.Container>
-        )}
-
-        <StyledListItem>{t('Add a name and project')}</StyledListItem>
-        <ListItemSubText>{t('The name will show up in notifications.')}</ListItemSubText>
-        <InputGroup noPadding>
-          <TextField
-            name="name"
-            label={t('Name')}
-            placeholder={t('My Cron Job')}
-            required
-            stacked
-            inline={false}
-          />
-          {monitor && (
-            <TextField
-              name="slug"
-              label={t('Slug')}
-              help={tct(
-                'The [strong:monitor-slug] is used to uniquely identify your monitor within your organization. Changing this slug will require updates to any instrumented check-in calls.',
-                {strong: <strong />}
-              )}
-              placeholder={t('monitor-slug')}
-              required
-              stacked
-              inline={false}
-              transformInput={slugify}
-            />
           )}
-          <SentryProjectSelectorField
-            name="project"
-            label={t('Project')}
-            groupProjects={project =>
-              platformsWithGuides.includes(project.platform) ? 'suggested' : 'other'
-            }
-            groups={[
-              {key: 'suggested', label: t('Suggested Projects')},
-              {key: 'other', label: t('Other Projects')},
-            ]}
-            projects={filteredProjects}
-            placeholder={t('Choose Project')}
-            disabled={!!monitor}
-            disabledReason={t('Existing monitors cannot be moved between projects')}
-            valueIsSlug
-            required
-            stacked
-            inline={false}
-          />
-        </InputGroup>
-        <StyledListItem>{t('Set your schedule')}</StyledListItem>
-        <ListItemSubText>
-          {tct('You can use [link:the crontab syntax] or our interval schedule.', {
-            link: <ExternalLink href="https://en.wikipedia.org/wiki/Cron" />,
-          })}
-        </ListItemSubText>
-        <InputGroup noPadding>
-          <SelectField
-            name="config.scheduleType"
-            label={t('Schedule Type')}
-            hideLabel
-            options={SCHEDULE_OPTIONS}
-            defaultValue={ScheduleType.CRONTAB}
-            required
-            stacked
-            inline={false}
-          />
-          <Observer>
-            {() => {
-              const scheduleType = form.getValue('config.scheduleType');
-
-              const parsedSchedule =
-                scheduleType === 'crontab'
-                  ? crontabAsText(
-                      form.getValue<string>('config.schedule')?.toString() ?? ''
-                    )
-                  : null;
-
-              if (scheduleType === 'crontab') {
-                return (
-                  <MultiColumnInput columns="1fr 2fr">
-                    <TextField
-                      name="config.schedule"
-                      label={t('Crontab Schedule')}
-                      hideLabel
-                      placeholder="* * * * *"
-                      defaultValue={DEFAULT_CRONTAB}
-                      transformInput={(value: string) =>
-                        // Remove non-ASCII characters from crontab schedule
-                        // eslint-disable-next-line no-control-regex
-                        value.replace(/[^\x00-\x7F]/g, '')
-                      }
-                      css={css`
-                        input {
-                          font-family: ${theme.font.family.mono};
-                        }
-                      `}
-                      required
-                      stacked
-                      inline={false}
+          <List symbol="colored-numeric" gap="3xl">
+            <FormSection
+              title={t('Add a name and project')}
+              description={t('The name will show up in notifications.')}
+            >
+              <form.AppField name="name">
+                {field => (
+                  <field.Layout.Stack label={t('Name')} required>
+                    <field.Input
+                      placeholder={t('My Cron Job')}
+                      value={field.state.value}
+                      onChange={field.handleChange}
                     />
-                    <SelectField
-                      name="config.timezone"
-                      label={t('Timezone')}
-                      hideLabel
-                      defaultValue="UTC"
-                      options={timezoneOptions}
-                      required
-                      stacked
-                      inline={false}
-                    />
-                    {parsedSchedule && <CronstrueText>"{parsedSchedule}"</CronstrueText>}
-                  </MultiColumnInput>
-                );
-              }
-              if (scheduleType === 'interval') {
-                return (
-                  <MultiColumnInput columns="auto 1fr 2fr">
-                    <LabelText>{t('Every')}</LabelText>
-                    <NumberField
-                      name="config.schedule.frequency"
-                      label={t('Interval Frequency')}
-                      hideLabel
-                      placeholder="e.g. 1"
-                      defaultValue="1"
-                      min={1}
-                      required
-                      stacked
-                      inline={false}
-                    />
-                    <SelectField
-                      name="config.schedule.interval"
-                      label={t('Interval Type')}
-                      hideLabel
-                      options={getScheduleIntervals(
-                        Number(form.getValue('config.schedule.frequency') ?? 1)
-                      )}
-                      defaultValue="day"
-                      required
-                      stacked
-                      inline={false}
-                    />
-                  </MultiColumnInput>
-                );
-              }
-              return null;
-            }}
-          </Observer>
-        </InputGroup>
-        <StyledListItem>{t('Set margins')}</StyledListItem>
-        <ListItemSubText>
-          {t('Configure when we mark your monitor as failed or missed.')}
-        </ListItemSubText>
-        <InputGroup>
-          <Panel>
-            <PanelBody>
-              <NumberField
-                name="config.checkinMargin"
-                min={CHECKIN_MARGIN_MINIMUM}
-                placeholder={tn(
-                  'Defaults to %s minute',
-                  'Defaults to %s minutes',
-                  DEFAULT_CHECKIN_MARGIN
+                  </field.Layout.Stack>
                 )}
-                help={t('Number of minutes before a check-in is considered missed.')}
-                label={t('Grace Period')}
-              />
-              <NumberField
-                name="config.maxRuntime"
-                min={TIMEOUT_MINIMUM}
-                max={MAX_RUNTIME_LIMIT}
-                placeholder={tn(
-                  'Defaults to %s minute',
-                  'Defaults to %s minutes',
-                  DEFAULT_MAX_RUNTIME
-                )}
-                help={t(
-                  'Number of minutes before an in-progress check-in is marked timed out. The maximum is 10080 minutes (7 days).'
-                )}
-                label={t('Max Runtime')}
-              />
-            </PanelBody>
-          </Panel>
-        </InputGroup>
-        <Fragment>
-          <StyledListItem>{t('Set thresholds')}</StyledListItem>
-          <ListItemSubText>
-            {t('Configure when an issue is created or resolved.')}
-          </ListItemSubText>
-          <InputGroup>
-            <Panel>
-              <PanelBody>
-                <NumberField
-                  name="config.failureIssueThreshold"
-                  min={1}
-                  placeholder="1"
-                  help={t(
-                    'Create a new issue when this many consecutive missed or error check-ins are processed.'
-                  )}
-                  label={t('Failure Tolerance')}
-                />
-                <NumberField
-                  name="config.recoveryThreshold"
-                  min={1}
-                  placeholder="1"
-                  help={t(
-                    'Resolve the issue when this many consecutive healthy check-ins are processed.'
-                  )}
-                  label={t('Recovery Tolerance')}
-                />
-              </PanelBody>
-            </Panel>
-          </InputGroup>
-        </Fragment>
-        <StyledListItem>{t('Set Owner')}</StyledListItem>
-        <ListItemSubText>
-          {t(
-            'Choose a team or member as the monitor owner. Issues created will be automatically assigned to the owner.'
-          )}
-        </ListItemSubText>
-        <InputGroup>
-          <Panel>
-            <PanelBody>
-              <SentryMemberTeamSelectorField
-                name="owner"
-                label={t('Owner')}
-                help={t('Automatically assign issues to a team or user.')}
-              />
-            </PanelBody>
-          </Panel>
-        </InputGroup>
-        {!!monitor?.config.alert_rule_id && (
-          <Fragment>
-            <StyledListItem>{t('Notifications')}</StyledListItem>
-            <ListItemSubText>
-              {t('Manage notification configuration in Alerts.')}
-            </ListItemSubText>
-            <InputGroup>
-              <AlertLink
-                variant="muted"
-                to={makeAlertsPathname({
-                  path: `/rules/${monitor.project.slug}/${monitor.config.alert_rule_id}/`,
-                  organization,
-                })}
+              </form.AppField>
+              <form.AppField
+                name="slug"
+                validators={{onDynamic: z.string().trim().min(1, t('Enter a slug'))}}
               >
-                {t('Customize notification configuration in Alerts')}
-              </AlertLink>
-            </InputGroup>
-          </Fragment>
-        )}
-      </StyledList>
-    </Form>
+                {field => (
+                  <field.Layout.Stack
+                    label={t('Slug')}
+                    hintText={tct(
+                      'The [strong:monitor-slug] is used to uniquely identify your monitor within your organization. Changing this slug will require updates to any instrumented check-in calls.',
+                      {strong: <strong />}
+                    )}
+                    required
+                  >
+                    <field.Input
+                      placeholder={t('monitor-slug')}
+                      value={field.state.value}
+                      onChange={value => field.handleChange(slugify(value))}
+                    />
+                  </field.Layout.Stack>
+                )}
+              </form.AppField>
+              <form.AppField name="project">
+                {field => (
+                  <field.Layout.Stack label={t('Project')} required>
+                    <field.Select
+                      disabled={t('Existing monitors cannot be moved between projects')}
+                      placeholder={t('Choose Project')}
+                      value={field.state.value}
+                      onChange={field.handleChange}
+                      options={[
+                        {
+                          value: monitor.project.slug,
+                          label: monitor.project.slug,
+                          leadingItems: (
+                            <ProjectAvatar project={monitor.project} size={20} />
+                          ),
+                        },
+                      ]}
+                    />
+                  </field.Layout.Stack>
+                )}
+              </form.AppField>
+            </FormSection>
+
+            <FormSection
+              title={t('Set your schedule')}
+              description={tct(
+                'You can use [link:the crontab syntax] or our interval schedule.',
+                {link: <ExternalLink href="https://en.wikipedia.org/wiki/Cron" />}
+              )}
+            >
+              <form.AppField name="config.scheduleType">
+                {field => (
+                  <field.Select
+                    aria-label={t('Schedule Type')}
+                    options={SCHEDULE_OPTIONS}
+                    value={field.state.value}
+                    onChange={field.handleChange}
+                  />
+                )}
+              </form.AppField>
+              <form.Subscribe selector={state => state.values.config}>
+                {config => {
+                  if (config.scheduleType === ScheduleType.INTERVAL) {
+                    return (
+                      <Grid columns="auto 1fr 2fr" align="center" gap="md">
+                        <Text bold variant="muted">
+                          {t('Every')}
+                        </Text>
+                        <form.AppField
+                          name="config.scheduleFrequency"
+                          validators={{onDynamic: positiveIntegerSchema}}
+                        >
+                          {field => (
+                            <field.Number
+                              aria-label={t('Interval Frequency')}
+                              aria-required
+                              min={1}
+                              placeholder="e.g. 1"
+                              value={field.state.value}
+                              onChange={field.handleChange}
+                            />
+                          )}
+                        </form.AppField>
+                        <form.AppField name="config.scheduleInterval">
+                          {field => (
+                            <field.Select
+                              aria-label={t('Interval Type')}
+                              options={getScheduleIntervals(
+                                config.scheduleFrequency ?? DEFAULT_INTERVAL_FREQUENCY
+                              )}
+                              value={field.state.value}
+                              onChange={field.handleChange}
+                            />
+                          )}
+                        </form.AppField>
+                      </Grid>
+                    );
+                  }
+
+                  const parsedSchedule = crontabAsText(config.schedule);
+                  return (
+                    <Grid columns="1fr 2fr" align="center" gap="md">
+                      <form.AppField
+                        name="config.schedule"
+                        validators={{
+                          onDynamic: z
+                            .string()
+                            .trim()
+                            .min(1, t('Enter a crontab schedule.')),
+                        }}
+                      >
+                        {field => (
+                          <field.Input
+                            aria-label={t('Crontab Schedule')}
+                            aria-required
+                            monospace
+                            placeholder="* * * * *"
+                            value={field.state.value}
+                            // Crontab schedules are ASCII only
+                            onChange={value =>
+                              field.handleChange(value.replace(/\P{ASCII}/gu, ''))
+                            }
+                          />
+                        )}
+                      </form.AppField>
+                      <form.AppField name="config.timezone">
+                        {field => (
+                          <field.Select
+                            aria-label={t('Timezone')}
+                            options={timezoneOptions}
+                            value={field.state.value}
+                            onChange={field.handleChange}
+                          />
+                        )}
+                      </form.AppField>
+                      {parsedSchedule && (
+                        <Container column="1 / -1">
+                          <Text size="xs" monospace variant="muted">
+                            "{parsedSchedule}"
+                          </Text>
+                        </Container>
+                      )}
+                    </Grid>
+                  );
+                }}
+              </form.Subscribe>
+            </FormSection>
+
+            <FormSection
+              title={t('Set margins')}
+              description={t('Configure when we mark your monitor as failed or missed.')}
+            >
+              <form.FieldGroup>
+                <form.AppField name="config.checkinMargin">
+                  {field => (
+                    <field.Layout.Row
+                      label={t('Grace Period')}
+                      hintText={t(
+                        'Number of minutes before a check-in is considered missed.'
+                      )}
+                    >
+                      <field.Number
+                        min={1}
+                        placeholder={tn(
+                          'Defaults to %s minute',
+                          'Defaults to %s minutes',
+                          DEFAULT_CHECKIN_MARGIN
+                        )}
+                        value={field.state.value}
+                        onChange={field.handleChange}
+                      />
+                    </field.Layout.Row>
+                  )}
+                </form.AppField>
+                <form.AppField name="config.maxRuntime">
+                  {field => (
+                    <field.Layout.Row
+                      label={t('Max Runtime')}
+                      hintText={t(
+                        'Number of minutes before an in-progress check-in is marked timed out. The maximum is 10080 minutes (7 days).'
+                      )}
+                    >
+                      <field.Number
+                        min={1}
+                        max={MAX_RUNTIME_LIMIT}
+                        placeholder={tn(
+                          'Defaults to %s minute',
+                          'Defaults to %s minutes',
+                          DEFAULT_MAX_RUNTIME
+                        )}
+                        value={field.state.value}
+                        onChange={field.handleChange}
+                      />
+                    </field.Layout.Row>
+                  )}
+                </form.AppField>
+              </form.FieldGroup>
+            </FormSection>
+
+            <FormSection
+              title={t('Set thresholds')}
+              description={t('Configure when an issue is created or resolved.')}
+            >
+              <form.FieldGroup>
+                <form.AppField name="config.failureIssueThreshold">
+                  {field => (
+                    <field.Layout.Row
+                      label={t('Failure Tolerance')}
+                      hintText={t(
+                        'Create a new issue when this many consecutive missed or error check-ins are processed.'
+                      )}
+                    >
+                      <field.Number
+                        min={1}
+                        placeholder="1"
+                        value={field.state.value}
+                        onChange={field.handleChange}
+                      />
+                    </field.Layout.Row>
+                  )}
+                </form.AppField>
+                <form.AppField name="config.recoveryThreshold">
+                  {field => (
+                    <field.Layout.Row
+                      label={t('Recovery Tolerance')}
+                      hintText={t(
+                        'Resolve the issue when this many consecutive healthy check-ins are processed.'
+                      )}
+                    >
+                      <field.Number
+                        min={1}
+                        placeholder="1"
+                        value={field.state.value}
+                        onChange={field.handleChange}
+                      />
+                    </field.Layout.Row>
+                  )}
+                </form.AppField>
+              </form.FieldGroup>
+            </FormSection>
+
+            <FormSection
+              title={t('Set Owner')}
+              description={t(
+                'Choose a team or member as the monitor owner. Issues created will be automatically assigned to the owner.'
+              )}
+            >
+              <form.FieldGroup>
+                <form.AppField name="owner">
+                  {field => (
+                    <field.Layout.Row
+                      label={t('Owner')}
+                      hintText={t('Automatically assign issues to a team or user.')}
+                    >
+                      {/* field.Select takes a flat option list, and owner options are grouped into teams and members */}
+                      <field.Base<HTMLInputElement>>
+                        {(props, {indicator}) => (
+                          <Container flex={1} minWidth={0}>
+                            <Select
+                              id={props.id}
+                              name={props.name}
+                              aria-invalid={props['aria-invalid']}
+                              aria-describedby={props['aria-describedby']}
+                              inputRef={props.ref}
+                              onBlur={props.onBlur}
+                              disabled={props.disabled}
+                              placeholder={t('Choose Teams and Members')}
+                              clearable
+                              value={field.state.value}
+                              onChange={option =>
+                                field.handleChange(option?.value ?? null)
+                              }
+                              onInputChange={value => {
+                                onMemberSearch(value);
+                                onTeamSearch(value);
+                              }}
+                              isLoading={fetching}
+                              options={ownerOptions}
+                              trailingItems={indicator}
+                            />
+                          </Container>
+                        )}
+                      </field.Base>
+                    </field.Layout.Row>
+                  )}
+                </form.AppField>
+              </form.FieldGroup>
+            </FormSection>
+
+            {!!monitor.config.alert_rule_id && (
+              <FormSection
+                title={t('Notifications')}
+                description={t('Manage notification configuration in Alerts.')}
+              >
+                <AlertLink
+                  variant="muted"
+                  to={makeAlertsPathname({
+                    path: `/rules/${monitor.project.slug}/${monitor.config.alert_rule_id}/`,
+                    organization,
+                  })}
+                >
+                  {t('Customize notification configuration in Alerts')}
+                </AlertLink>
+              </FormSection>
+            )}
+          </List>
+        </Stack>
+        <Flex justify="end" borderTopColor="secondary" paddingTop="xl">
+          <form.SubmitButton>{t('Save Changes')}</form.SubmitButton>
+        </Flex>
+      </Stack>
+    </form.AppForm>
   );
 }
 
-const StyledList = styled(List)`
-  width: 800px;
-`;
+type FormSectionProps = {
+  children: React.ReactNode;
+  description: React.ReactNode;
+  title: React.ReactNode;
+};
 
-const StyledListItem = styled(ListItem)`
-  font-size: ${p => p.theme.font.size.xl};
-  font-weight: ${p => p.theme.font.weight.sans.medium};
-  line-height: 1.3;
-`;
+function FormSection({title, description, children}: FormSectionProps) {
+  return (
+    <SectionItem>
+      <Stack gap="md">
+        <Stack gap="xs">
+          <Text as="div" size="xl" bold density="compressed">
+            {title}
+          </Text>
+          <Text variant="muted">{description}</Text>
+        </Stack>
+        {children}
+      </Stack>
+    </SectionItem>
+  );
+}
 
-const LabelText = styled(Text)`
-  font-weight: ${p => p.theme.font.weight.sans.medium};
-  color: ${p => p.theme.tokens.content.secondary};
-`;
-
-const ListItemSubText = styled(Text)`
-  padding-left: ${p => p.theme.space['3xl']};
-  color: ${p => p.theme.tokens.content.secondary};
-`;
-
-const InputGroup = styled('div')<{noPadding?: boolean}>`
-  padding-left: ${p => p.theme.space['3xl']};
-  margin-top: ${p => p.theme.space.md};
-  margin-bottom: ${p => p.theme.space['3xl']};
-  display: flex;
-  flex-direction: column;
-  gap: ${p => p.theme.space.md};
-
-  ${FieldWrapper} {
-    ${p => p.noPadding && 'padding: 0;'};
+// The list centers its number on --list-item-line-height. A 24px line (xl at
+// default density) drops the number 2px below the 20px heading's center, onto
+// its lowercase letters, which reads as centered. `&&` outranks the list's
+// `> li` rule.
+const SectionItem = styled(ListItem)`
+  && {
+    --list-item-line-height: calc(
+      ${p => p.theme.font.size.xl} * ${p => p.theme.font.lineHeight.default}
+    );
   }
-`;
-
-const MultiColumnInput = styled('div')<{columns?: string}>`
-  display: grid;
-  align-items: center;
-  gap: ${p => p.theme.space.md};
-  grid-template-columns: ${p => p.columns};
-`;
-
-const CronstrueText = styled(LabelText)`
-  font-weight: ${p => p.theme.font.weight.sans.regular};
-  font-size: ${p => p.theme.font.size.xs};
-  font-family: ${p => p.theme.font.family.mono};
-  grid-column: auto / span 2;
 `;

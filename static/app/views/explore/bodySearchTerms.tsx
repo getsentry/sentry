@@ -1,6 +1,9 @@
 import {TokenType, type MutableSearch} from 'sentry/utils/tokenizeSearch';
 
-export function getBodySearchTerms(search: MutableSearch, bodyField: string): string[] {
+export function getBodySearchTerms(
+  search: MutableSearch,
+  bodyFields: readonly string[]
+): string[] {
   const terms: string[] = [];
 
   // Raw text search is stored as a wildcard filter (`*billing*success*`), so
@@ -16,7 +19,7 @@ export function getBodySearchTerms(search: MutableSearch, bodyField: string): st
   search.freeText.forEach(addSegments);
 
   for (const token of search.tokens) {
-    if (token.key !== bodyField) {
+    if (!token.key || !bodyFields.includes(token.key)) {
       continue;
     }
 

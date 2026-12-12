@@ -5,6 +5,7 @@ from typing import Any
 
 from django.utils import timezone
 
+from sentry import features
 from sentry.api.base import logger
 from sentry.api.client import client
 from sentry.api.utils import get_datetime_from_stats_period
@@ -33,6 +34,11 @@ SESSION_AGGREGATE_TO_FIELD = {
     CRASH_FREE_USERS: "count_unique(user)",
 }
 
+
+HIGHER_RESOLUTION_CHART_TYPES = {
+    ChartType.SLACK_METRIC_DETECTOR_EVENTS: ChartType.SLACK_METRIC_DETECTOR_HIGHER_RESOLUTION_EVENTS,
+    ChartType.SLACK_METRIC_DETECTOR_SESSIONS: ChartType.SLACK_METRIC_DETECTOR_HIGHER_RESOLUTION_SESSIONS,
+}
 
 API_INTERVAL_POINTS_LIMIT = 10000
 API_INTERVAL_POINTS_MIN = 150
@@ -184,6 +190,9 @@ def build_metric_alert_chart(
         else ChartType.SLACK_METRIC_DETECTOR_EVENTS
     )
 
+    if features.has("organizations:higher-resolution-metric-monitor-chart", organization):
+        style = HIGHER_RESOLUTION_CHART_TYPES[style]
+
     if open_period_context:
         time_period = incident_date_range(
             snuba_query.time_window,
@@ -259,7 +268,7 @@ def build_metric_alert_chart(
         )
     else:
         if query_type == SnubaQuery.Type.PERFORMANCE and dataset == Dataset.PerformanceMetrics:
-            query_params["dataset"] = "metrics"
+            query_params["dataset"] = "transactions"
         elif (
             query_type == SnubaQuery.Type.PERFORMANCE
             and dataset == Dataset.EventsAnalyticsPlatform

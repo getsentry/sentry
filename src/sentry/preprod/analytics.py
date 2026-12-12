@@ -194,7 +194,7 @@ class PreprodStatusCheckApprovalCreatedEvent(analytics.Event):
     project_id: int
     artifact_id: int
     product: Literal["size", "snapshots"]
-    source: Literal["web", "vcs", "auto"]
+    source: Literal["web", "api", "vcs", "auto"]
 
 
 analytics.register(PreprodArtifactApiAssembleEvent)

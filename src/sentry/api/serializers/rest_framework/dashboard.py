@@ -1,5 +1,4 @@
 import re
-from collections.abc import Sequence
 from datetime import datetime, timedelta
 from enum import Enum
 from math import floor
@@ -7,17 +6,19 @@ from typing import Annotated, Any, TypedDict, cast
 
 import sentry_sdk
 from django.db.models import Max
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 from sentry_sdk import traces
 
-from sentry import features, options
+from sentry import features
 from sentry.api.helpers.creator import get_creator_reference
+from sentry.api.helpers.projects import filter_projects_by_permissions
 from sentry.api.helpers.timeseries_transformations import parse_transformations
 from sentry.api.serializers.rest_framework import CamelSnakeSerializer
 from sentry.api.serializers.rest_framework.base import convert_dict_key_case, snake_to_camel_case
 from sentry.apidocs.descriptions import ApiDescription
 from sentry.apidocs.omissions import sentry_schema_serializer
-from sentry.constants import ALL_ACCESS_PROJECTS
+from sentry.constants import ALL_ACCESS_PROJECTS, ObjectStatus
 from sentry.discover.arithmetic import ArithmeticError, categorize_columns
 from sentry.exceptions import InvalidSearchQuery
 from sentry.issues.issue_search import parse_search_query
@@ -29,7 +30,6 @@ from sentry.models.dashboard_widget import (
     DashboardWidgetDisplayTypes,
     DashboardWidgetLegendType,
     DashboardWidgetQuery,
-    DashboardWidgetQueryOnDemand,
     DashboardWidgetTypes,
     DatasetSourcesTypes,
     get_max_widget_limit,
@@ -37,7 +37,6 @@ from sentry.models.dashboard_widget import (
 )
 from sentry.models.project import Project
 from sentry.models.team import Team
-from sentry.relay.config.metric_extraction import get_current_widget_specs, widget_exceeds_max_specs
 from sentry.search.eap.constants import QueryPriorities
 from sentry.search.eap.trace_metrics.validator import extract_trace_metric_from_aggregate
 from sentry.search.events.builder.discover import UnresolvedQuery
@@ -45,12 +44,8 @@ from sentry.search.events.fields import is_function
 from sentry.search.events.types import ParamsType, QueryBuilderConfig
 from sentry.snuba.dataset import Dataset
 from sentry.snuba.errors import PARSER_CONFIG_OVERRIDES as ERROR_PARSER_CONFIG_OVERRIDES
-from sentry.tasks.on_demand_metrics import (
-    _get_widget_on_demand_specs,
-    check_field_cardinality,
-    set_or_create_on_demand_state,
-)
 from sentry.utils.dates import parse_stats_period
+from sentry.utils.sdk import sdk_logger
 from sentry.utils.snuba import UnqualifiedQueryError
 from sentry.utils.strings import oxfordize_list
 
@@ -58,24 +53,17 @@ AGGREGATE_PATTERN = r"^(\w+)\((.*)?\)$"
 AGGREGATE_BASE = r".*(\w+)\((.*)?\)"
 EQUATION_PREFIX = "equation|"
 
-OnDemandExtractionState = DashboardWidgetQueryOnDemand.OnDemandExtractionState
 DATASET_SOURCE_MAP = {source[1]: source[0] for source in DatasetSourcesTypes.as_choices()}
 
 
 class QueryWarning(TypedDict):
     queries: Annotated[
         list[str | None],
-        ApiDescription(
-            "One entry per widget query, in order: the reason on-demand metric extraction is "
-            "disabled for that query, or null if there is nothing to warn about."
-        ),
+        ApiDescription("One entry per widget query, in order. Null indicates no warning."),
     ]
     columns: Annotated[
         dict[str, str],
-        ApiDescription(
-            "Columns that disable on-demand metric extraction, mapped to the reason, such as "
-            "high cardinality."
-        ),
+        ApiDescription("Widget query columns mapped to their warnings."),
     ]
 
 
@@ -137,6 +125,8 @@ def is_table_display_type(display_type: object) -> bool:
 
 
 MAX_WIDGET_COLS = 6
+MAX_WIDGET_DESCRIPTION_LENGTH = 350
+MAX_TEXT_WIDGET_DESCRIPTION_LENGTH = 15_000
 
 
 _DEFAULT_CHART_AND_TABLE_TYPES: frozenset[int] = frozenset(
@@ -149,6 +139,32 @@ _DEFAULT_CHART_AND_TABLE_TYPES: frozenset[int] = frozenset(
         DashboardWidgetDisplayTypes.CATEGORICAL_BAR_CHART,
     }
 )
+
+
+# Display types that only built-in widgets use. The API accepts them, but the
+# widget builder doesn't offer them, so the public API schema leaves them out.
+INTERNAL_DISPLAY_TYPES: frozenset[int] = frozenset(
+    {
+        DashboardWidgetDisplayTypes.WHEEL,
+        DashboardWidgetDisplayTypes.RAGE_AND_DEAD_CLICKS,
+        DashboardWidgetDisplayTypes.SERVER_TREE,
+        DashboardWidgetDisplayTypes.AGENTS_TRACES_TABLE,
+    }
+)
+
+
+@extend_schema_field(
+    {
+        "type": "string",
+        "enum": [
+            name
+            for type_id, name in DashboardWidgetDisplayTypes.TYPES
+            if type_id not in INTERNAL_DISPLAY_TYPES
+        ],
+    }
+)
+class DisplayTypeField(serializers.ChoiceField):
+    pass
 
 
 class DatasetConfig(TypedDict):
@@ -316,22 +332,88 @@ def validate_transformation_indices(
 
 class DashboardWidgetQuerySerializer(CamelSnakeSerializer[Dashboard]):
     # Is a string because output serializers also make it a string.
-    id = serializers.CharField(required=False)
-    fields = serializers.ListField(child=serializers.CharField(), required=False)  # type: ignore[assignment]  # XXX: clobbering Serializer.fields
+    id = serializers.CharField(
+        required=False, help_text="ID of an existing query. Omit it to create a new query."
+    )
+    fields = serializers.ListField(  # type: ignore[assignment]  # XXX: clobbering Serializer.fields
+        child=serializers.CharField(),
+        required=False,
+        help_text=(
+            "Every field the query selects: its `columns` and `aggregates`. Tables list all of "
+            "them in display order. Charts list the aggregates and any group-by columns."
+        ),
+    )
     aggregates = serializers.ListField(
-        child=serializers.CharField(), required=False, allow_null=True
+        child=serializers.CharField(),
+        required=False,
+        allow_null=True,
+        help_text=(
+            "Aggregate functions or `equation|<expr>` expressions to compute, such as "
+            "`count()` or `p95(span.duration)`. Charts plot them on the Y axis, and tables "
+            "show them as columns. Which functions are valid depends on the widget's dataset.\n\n"
+            "- In `spans` and `logs`, refer to a numeric custom attribute as "
+            "`tags[<name>,number]`, such as `p95(tags[queue_wait_ms,number])`. A bare custom "
+            "attribute is a string, so numeric aggregates over it fail.\n"
+            "- `issue` charts take only `count(new_issues)` or `count(resolved_issues)`. Issue "
+            "tables take none.\n"
+            "- `tracemetrics` aggregates take four arguments: "
+            "`func(value, metric_name, metric_type, metric_unit)`, such as "
+            "`p95(value, my.app.latency, distribution, millisecond)`. `metric_type` is "
+            "`counter`, `gauge`, or `distribution`. Use `none` as the unit when the metric has "
+            "none. Each type supports only these functions:\n"
+            "  - `counter`: `sum`, `per_second`, `per_minute`\n"
+            "  - `gauge`: `avg`, `min`, `max`, `per_second`, `per_minute`\n"
+            "  - `distribution`: `p50`, `p75`, `p90`, `p95`, `p99`, `avg`, `min`, `max`, `sum`, "
+            "`count`, `per_second`, `per_minute`"
+        ),
     )
     transformations = serializers.DictField(
         child=TransformationListField(),
         required=False,
     )
-    columns = serializers.ListField(child=serializers.CharField(), required=False, allow_null=True)
-    field_aliases = serializers.ListField(
-        child=serializers.CharField(allow_blank=True), required=False, allow_null=True
+    columns = serializers.ListField(
+        child=serializers.CharField(),
+        required=False,
+        allow_null=True,
+        help_text=(
+            "Non-aggregate fields to group by. They identify the rows of a table and split a "
+            "chart into one series per group."
+        ),
     )
-    name = serializers.CharField(required=False, allow_blank=True)
-    conditions = serializers.CharField(required=False, allow_blank=True)
-    orderby = serializers.CharField(required=False, allow_blank=True)
+    field_aliases = serializers.ListField(
+        child=serializers.CharField(allow_blank=True),
+        required=False,
+        allow_null=True,
+        help_text=(
+            "Display names for `fields`, in the same order. An empty string keeps the field's name."
+        ),
+    )
+    name = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        help_text=(
+            "Legend name for this query's series. Queries on one widget differ only by `name` "
+            "and `conditions`."
+        ),
+    )
+    conditions = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        help_text=(
+            "Filter in [Sentry search syntax](https://docs.sentry.io/concepts/search/), such as "
+            "`level:error transaction:/checkout*`. Terms are ANDed; use parentheses with `OR` "
+            "for other logic. An empty string matches everything."
+        ),
+    )
+    orderby = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        help_text=(
+            "Field, aggregate, or `equation|<expr>` to sort by, with a leading `-` for "
+            "descending. An empty string means no explicit sort. `issue` widgets sort only by "
+            "`date`, `new`, `trends`, `freq`, or `user`, with no `-`."
+        ),
+    )
 
     is_hidden = serializers.BooleanField(required=False)
 
@@ -438,10 +520,6 @@ class DashboardWidgetQuerySerializer(CamelSnakeSerializer[Dashboard]):
                 DashboardWidgetTypes.ERROR_EVENTS
             ):
                 config.parser_config_overrides = ERROR_PARSER_CONFIG_OVERRIDES
-            elif self.context.get("widget_type") == DashboardWidgetTypes.get_type_name(
-                DashboardWidgetTypes.TRANSACTION_LIKE
-            ):
-                config.has_metrics = True
             builder = UnresolvedQuery(
                 dataset=Dataset.Discover,
                 params=params,
@@ -515,12 +593,19 @@ class DashboardWidgetSerializer(CamelSnakeSerializer[Dashboard]):
         required=False, allow_blank=True, max_length=255, help_text="Title of the widget."
     )
     description = serializers.CharField(
-        required=False, allow_null=True, allow_blank=True, help_text="Description of the widget."
+        required=False,
+        allow_null=True,
+        allow_blank=True,
+        help_text=(
+            f"Description of the widget, shown as a tooltip, up to "
+            f"{MAX_WIDGET_DESCRIPTION_LENGTH:,} characters. For a text widget, its markdown "
+            f"content, up to {MAX_TEXT_WIDGET_DESCRIPTION_LENGTH:,} characters."
+        ),
     )
     thresholds = serializers.JSONField(
         required=False, allow_null=True, help_text="Thresholds that color the widget's values."
     )
-    display_type = serializers.ChoiceField(
+    display_type = DisplayTypeField(
         choices=DashboardWidgetDisplayTypes.as_text_choices(),
         required=False,
         help_text="How the widget is displayed, such as line, area, bar, table or big_number.",
@@ -531,19 +616,36 @@ class DashboardWidgetSerializer(CamelSnakeSerializer[Dashboard]):
         help_text="Time interval for the widget's series, such as 5m.",
     )
     queries = DashboardWidgetQuerySerializer(
-        many=True, required=False, help_text="Queries that provide the widget's data."
+        many=True,
+        required=False,
+        help_text=(
+            "Queries that provide the widget's data, one per series. All queries on a widget "
+            "share the same `aggregates`, `columns`, and `orderby`. To plot several aggregates, "
+            "put them in one query's `aggregates`."
+        ),
     )
     widget_type = serializers.ChoiceField(
         choices=DashboardWidgetTypes.as_text_choices(),
         required=False,
         allow_null=True,
-        help_text="Dataset the widget queries, such as error-events, spans, logs or issue.",
+        help_text=(
+            "Dataset the widget queries: `spans` for most widgets, `error-events` for errors, "
+            "`logs`, `tracemetrics` for application metrics, or `issue` for issues. `discover` "
+            "and `transaction-like` are deprecated. Text widgets have none."
+        ),
     )
     limit = serializers.IntegerField(
         min_value=1,
         required=False,
         allow_null=True,
-        help_text="Maximum number of series or rows the widget shows.",
+        help_text=(
+            "Maximum number of series or rows the widget shows. Required on charts with group-by "
+            f"columns. At most {get_max_widget_limit(DashboardWidgetDisplayTypes.TABLE)} for "
+            "tables, "
+            f"{get_max_widget_limit(DashboardWidgetDisplayTypes.CATEGORICAL_BAR_CHART)} for "
+            "categorical bar charts, and "
+            f"{get_max_widget_limit(DashboardWidgetDisplayTypes.LINE_CHART)} for other charts."
+        ),
     )
     layout: BaseWidgetLayoutSerializer = WidgetLayoutSerializer(
         required=False,
@@ -674,9 +776,11 @@ class DashboardWidgetSerializer(CamelSnakeSerializer[Dashboard]):
             )
 
         description = data.get("description")
-        if description is not None and len(description) > 15000:
+        if description is not None and len(description) > MAX_TEXT_WIDGET_DESCRIPTION_LENGTH:
             raise serializers.ValidationError(
-                {"description": "Description must not exceed 15,000 characters"}
+                {
+                    "description": f"Description must not exceed {MAX_TEXT_WIDGET_DESCRIPTION_LENGTH:,} characters"
+                }
             )
 
         queries = data.get("queries")
@@ -696,16 +800,29 @@ class DashboardWidgetSerializer(CamelSnakeSerializer[Dashboard]):
 
         return data
 
+    def _has_unified_tracemetrics_visualize_feature(self) -> bool:
+        return features.has(
+            "organizations:dashboards-trace-metrics-unified-visualize",
+            self.context["organization"],
+            actor=self.context["request"].user,
+        )
+
     def _validate_tracemetrics_constraints(self, data: dict[str, Any]) -> dict[str, Any]:
         if not data.get("widget_type") == DashboardWidgetTypes.TRACEMETRICS:
             return data
 
-        # Tracemetrics timeseries widgets only support a single equation per query
-        if data.get("display_type") in {
-            DashboardWidgetDisplayTypes.LINE_CHART,
-            DashboardWidgetDisplayTypes.AREA_CHART,
-            DashboardWidgetDisplayTypes.BAR_CHART,
-        }:
+        # The legacy builder shows a timeseries equation on its own, so it only
+        # supports a single equation per query. The unified list mixes metrics
+        # and equations, so the limit does not apply behind its feature.
+        if (
+            data.get("display_type")
+            in {
+                DashboardWidgetDisplayTypes.LINE_CHART,
+                DashboardWidgetDisplayTypes.AREA_CHART,
+                DashboardWidgetDisplayTypes.BAR_CHART,
+            }
+            and not self._has_unified_tracemetrics_visualize_feature()
+        ):
             for query in data.get("queries") or []:
                 aggregates = query.get("aggregates") or []
                 if any(is_equation(aggregate) for aggregate in aggregates) and len(aggregates) > 1:
@@ -742,12 +859,8 @@ class DashboardWidgetSerializer(CamelSnakeSerializer[Dashboard]):
             return self._validate_text_widget(data)
 
         query_errors = []
-        all_columns: set[str] = set()
         has_columns = False
         has_query_error = False
-        max_cardinality_allowed = options.get("on_demand.max_widget_cardinality.on_query_count")
-        current_widget_specs = None
-        organization = self.context["organization"]
 
         if "interval" in data:
             self._validate_interval(data)
@@ -756,19 +869,7 @@ class DashboardWidgetSerializer(CamelSnakeSerializer[Dashboard]):
         if "widget_type" in data:
             data["widget_type"] = self._validate_widget_type(data)
 
-        ondemand_feature = features.has(
-            "organizations:on-demand-metrics-extraction-widgets", organization
-        )
-
-        if (
-            features.has(
-                "organizations:discover-saved-queries-deprecation",
-                self.context["organization"],
-                actor=self.context["request"].user,
-            )
-            and not data.get("id")
-            and data.get("widget_type") == DashboardWidgetTypes.TRANSACTION_LIKE
-        ):
+        if not data.get("id") and data.get("widget_type") == DashboardWidgetTypes.TRANSACTION_LIKE:
             raise serializers.ValidationError(
                 {
                     "widget_type": "The transactions dataset is being deprecated. Please use the spans dataset with the `is_transaction:true` filter instead."
@@ -777,9 +878,11 @@ class DashboardWidgetSerializer(CamelSnakeSerializer[Dashboard]):
 
         description = data.get("description")
         description_length = len(description) if description else 0
-        if description_length > 350:
+        if description_length > MAX_WIDGET_DESCRIPTION_LENGTH:
             raise serializers.ValidationError(
-                {"description": "Ensure description has no more than 350 characters."}
+                {
+                    "description": f"Ensure description has no more than {MAX_WIDGET_DESCRIPTION_LENGTH} characters."
+                }
             )
 
         if data.get("queries"):
@@ -864,42 +967,7 @@ class DashboardWidgetSerializer(CamelSnakeSerializer[Dashboard]):
                 else:
                     query_errors.append({})
 
-                if (
-                    ondemand_feature
-                    and data.get("widget_type")
-                    in [DashboardWidgetTypes.DISCOVER, DashboardWidgetTypes.TRANSACTION_LIKE]
-                    and not query.get("on_demand_extraction_disabled", False)
-                ):
-                    if query.get("columns"):
-                        all_columns = all_columns.union(query.get("columns"))
-                    # If this query wants ondemand check if we'll go over spec
-                    widget_query = DashboardWidgetQuery(
-                        fields=query["fields"],
-                        aggregates=query.get("aggregates"),
-                        columns=query.get("columns"),
-                        field_aliases=query.get("field_aliases"),
-                        conditions=query["conditions"],
-                        name=query.get("name", ""),
-                        orderby=query.get("orderby", ""),
-                    )
-                    # Get widget specs if we haven't yet
-
-                    if current_widget_specs is None:
-                        current_widget_specs = get_current_widget_specs(organization)
-                    widget_specs = _get_widget_on_demand_specs(widget_query, organization)
-                    if len(widget_specs) == 0:
-                        # Disabled since there are no applicable widgets
-                        self.query_warnings["queries"].append(
-                            OnDemandExtractionState.DISABLED_NOT_APPLICABLE
-                        )
-                    elif widget_exceeds_max_specs(widget_specs, current_widget_specs, organization):
-                        self.query_warnings["queries"].append(
-                            OnDemandExtractionState.DISABLED_SPEC_LIMIT
-                        )
-                    else:
-                        self.query_warnings["queries"].append(None)
-                else:
-                    self.query_warnings["queries"].append(None)
+                self.query_warnings["queries"].append(None)
         if has_query_error:
             raise serializers.ValidationError({"queries": query_errors})
         if not data.get("id"):
@@ -1023,16 +1091,6 @@ class DashboardWidgetSerializer(CamelSnakeSerializer[Dashboard]):
                         }
                     }
                 )
-        if len(all_columns) > 0:
-            field_cardinality = check_field_cardinality(
-                list(all_columns), self.context["organization"], max_cardinality_allowed
-            )
-            for field, low_cardinality in field_cardinality.items():
-                if not low_cardinality:
-                    self.query_warnings["columns"][field] = (
-                        OnDemandExtractionState.DISABLED_HIGH_CARDINALITY
-                    )
-
         widget_type = data.get("widget_type")
         if widget_type and widget_type in {
             DashboardWidgetTypes.ERROR_EVENTS,
@@ -1130,7 +1188,24 @@ class DashboardDetailsSerializer(CamelSnakeSerializer[Dashboard]):
     def validate_projects(self, projects: list[int]) -> set[int]:
         from sentry.api.validators import validate_project_ids
 
-        return validate_project_ids(projects, {project.id for project in self.context["projects"]})
+        allowed_project_ids = {project.id for project in self.context["projects"]}
+        # Without a `project` query param, `projects` holds only the member's team
+        # projects. Open membership also grants access to the rest of the org's projects.
+        unchecked_project_ids = set(projects) - allowed_project_ids - ALL_ACCESS_PROJECTS
+        if unchecked_project_ids:
+            requested_projects = Project.objects.filter(
+                organization_id=self.context["organization"].id,
+                id__in=unchecked_project_ids,
+                status=ObjectStatus.ACTIVE,
+            )
+            allowed_project_ids.update(
+                project.id
+                for project in filter_projects_by_permissions(
+                    list(requested_projects), self.context["request"], include_all_accessible=True
+                )
+            )
+
+        return validate_project_ids(projects, allowed_project_ids)
 
     def validate_query_transformation_updates(self, widgets: list[dict[str, Any]]) -> None:
         # We only want to count queries that have an id, those without one are duplicates
@@ -1158,14 +1233,11 @@ class DashboardDetailsSerializer(CamelSnakeSerializer[Dashboard]):
         widget_errors: list[dict[str, Any]] = [{} for _ in widgets]
         for widget_index, widget in enumerate(widgets):
             queries = widget.get("queries", [])
-            queries = cast("list[dict[str, Any]]", queries)
             query_errors: list[dict[str, Any] | list[Any]] = [{} for _ in queries]
             for query_index, data in enumerate(queries):
                 if "aggregates" not in data and "transformations" not in data:
                     continue
-                query = existing_queries.get(
-                    (cast("int | None", widget.get("id")), cast("int | None", data.get("id")))
-                )
+                query = existing_queries.get((widget.get("id"), data.get("id")))
                 try:
                     validate_transformation_indices(
                         data.get("transformations", query.transformations if query else None) or {},
@@ -1367,25 +1439,17 @@ class DashboardDetailsSerializer(CamelSnakeSerializer[Dashboard]):
                     # Create a new widget.
                     self.create_widget(instance, data)
                 else:
-                    sentry_sdk.set_context(
-                        "dashboard",
-                        {
-                            "org_slug": instance.organization.slug,
-                            "dashboard_id": instance.id,
-                            "widget_id": widget_id,
-                            "existing_widget_ids": list(existing_map.keys()),
-                            "requested_widget_ids": widget_ids,
+                    # Usually a client saving a stale copy of the dashboard after one of its
+                    # widgets was deleted elsewhere, so log it instead of creating an error.
+                    sdk_logger.info(
+                        "dashboard.update_widgets.widget_not_in_dashboard",
+                        attributes={
+                            "dashboard.org_slug": instance.organization.slug,
+                            "dashboard.dashboard_id": instance.id,
+                            "dashboard.widget_id": widget_id,
+                            "dashboard.existing_widget_ids": str(list(existing_map.keys())),
+                            "dashboard.requested_widget_ids": str(widget_ids),
                         },
-                    )
-                    sentry_sdk.set_attribute("dashboard.org_slug", instance.organization.slug)
-                    sentry_sdk.set_attribute("dashboard.dashboard_id", instance.id)
-                    sentry_sdk.set_attribute("dashboard.widget_id", widget_id)
-                    sentry_sdk.set_attribute(
-                        "dashboard.existing_widget_ids", str(list(existing_map.keys()))
-                    )
-                    sentry_sdk.set_attribute("dashboard.requested_widget_ids", str(widget_ids))
-                    sentry_sdk.capture_message(
-                        "Attempted to update widget not belonging to dashboard."
                     )
                     raise serializers.ValidationError(
                         "You cannot update widgets that are not part of this dashboard."
@@ -1407,13 +1471,12 @@ class DashboardDetailsSerializer(CamelSnakeSerializer[Dashboard]):
             description=widget_data.get("description", None),
             thresholds=widget_data.get("thresholds", None),
             interval=widget_data.get("interval", "5m"),
-            widget_type=cast(
-                "int",
+            widget_type=(
                 None
                 if is_text_widget
-                else widget_data.get("widget_type", DashboardWidgetTypes.ERROR_EVENTS),
+                else widget_data.get("widget_type", DashboardWidgetTypes.ERROR_EVENTS)
             ),
-            discover_widget_split=cast("int", widget_data.get("discover_widget_split", None)),
+            discover_widget_split=widget_data.get("discover_widget_split", None),
             limit=widget_data.get("limit", None),
             detail={
                 "layout": widget_data.get("layout"),
@@ -1455,36 +1518,6 @@ class DashboardDetailsSerializer(CamelSnakeSerializer[Dashboard]):
                 self._update_or_create_field_links(
                     query_obj, query_data.get("linked_dashboards", []), widget
                 )
-
-        if widget.widget_type in [
-            DashboardWidgetTypes.DISCOVER,
-            DashboardWidgetTypes.TRANSACTION_LIKE,
-        ]:
-            self._check_query_cardinality(new_queries)
-
-    def _check_query_cardinality(self, new_queries: Sequence[DashboardWidgetQuery]) -> None:
-        organization = self.context["organization"]
-
-        max_cardinality_allowed = options.get("on_demand.max_widget_cardinality.on_query_count")
-        # To match the format of the extraction state function in ondemand
-        ondemand_feature = features.has(
-            "organizations:on-demand-metrics-extraction-widgets", organization
-        )
-        current_widget_specs = get_current_widget_specs(organization)
-
-        for new_query in new_queries:
-            query_cardinality = all(
-                check_field_cardinality(
-                    new_query.columns, organization, max_cardinality_allowed
-                ).values()
-            )
-            set_or_create_on_demand_state(
-                new_query,
-                organization,
-                query_cardinality,
-                ondemand_feature,
-                current_widget_specs,
-            )
 
     def _update_or_create_field_links(
         self,
@@ -1728,12 +1761,6 @@ class DashboardDetailsSerializer(CamelSnakeSerializer[Dashboard]):
                     query_entry["query_data"].get("linked_dashboards", []),
                     widget,
                 )
-
-        if widget.widget_type in [
-            DashboardWidgetTypes.DISCOVER,
-            DashboardWidgetTypes.TRANSACTION_LIKE,
-        ]:
-            self._check_query_cardinality(new_queries + update_queries)
 
     def update_widget_query(
         self, query: DashboardWidgetQuery, data: dict[str, Any], order: int

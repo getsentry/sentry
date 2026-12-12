@@ -43,13 +43,13 @@ export function AppIcon({appName, appIconId, projectId, size = 24}: AppIconProps
 }
 
 const AppIconImg = styled('img')`
-  border-radius: 4px;
+  border-radius: ${p => p.theme.radius.xs};
 `;
 
 const AppIconPlaceholder = styled('div')`
   width: 24px;
   height: 24px;
-  border-radius: 4px;
+  border-radius: ${p => p.theme.radius.xs};
   display: flex;
   align-items: center;
   justify-content: center;

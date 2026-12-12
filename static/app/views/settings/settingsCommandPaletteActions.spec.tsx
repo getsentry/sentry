@@ -12,8 +12,8 @@ function getSection(sections: ReturnType<typeof getSettingsFieldSections>, key: 
 }
 
 describe('getSettingsFieldSections', () => {
-  it('names shared titles after their scope with settings-v3', () => {
-    const sections = getSettingsFieldSections('org-slug', true);
+  it('names shared titles after their scope', () => {
+    const sections = getSettingsFieldSections('org-slug');
 
     expect(getSection(sections, '/settings/:orgId/').title).toBe(
       'Organization Settings › General'
@@ -27,23 +27,9 @@ describe('getSettingsFieldSections', () => {
     );
   });
 
-  it('keeps the original titles without settings-v3', () => {
-    const sections = getSettingsFieldSections('org-slug', false);
-
-    expect(getSection(sections, '/settings/:orgId/').title).toBe('General Settings');
-    expect(getSection(sections, '/settings/account/details/').title).toBe(
-      'Account Details'
-    );
+  it('gives the General pages their scope icon', () => {
+    const sections = getSettingsFieldSections('org-slug');
+    expect(getSection(sections, '/settings/:orgId/').icon).toEqual(<IconBuilding />);
+    expect(getSection(sections, '/settings/account/details/').icon).toEqual(<IconUser />);
   });
-
-  it.each([true, false])(
-    'gives the General pages their scope icon (settings-v3: %s)',
-    settingsV3 => {
-      const sections = getSettingsFieldSections('org-slug', settingsV3);
-      expect(getSection(sections, '/settings/:orgId/').icon).toEqual(<IconBuilding />);
-      expect(getSection(sections, '/settings/account/details/').icon).toEqual(
-        <IconUser />
-      );
-    }
-  );
 });

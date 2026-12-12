@@ -1,7 +1,7 @@
 import {useMemo, useState} from 'react';
 import {useTheme, type Theme} from '@emotion/react';
 import styled from '@emotion/styled';
-import {motion, type HTMLMotionProps} from 'framer-motion';
+import {motion, type HTMLMotionProps} from 'motion/react';
 
 import {Button, ButtonBar} from '@sentry/scraps/button';
 import {CompactSelect} from '@sentry/scraps/compactSelect';
@@ -36,7 +36,7 @@ export function MotionPlayground() {
         width="100%"
         wrap="wrap"
         background="tertiary"
-        border="primary"
+        borderColor="primary"
         padding="xl 2xl"
         radius="0 0 xl xl"
         gap="xl"
@@ -45,10 +45,7 @@ export function MotionPlayground() {
           <Control label="Easing">
             <CompactSelect
               options={(['smooth', 'snap', 'spring', 'enter', 'exit'] as const).map(
-                value => ({
-                  value,
-                  label: value,
-                })
+                value => ({value, label: value})
               )}
               value={easing}
               onChange={opt => setEasing(opt.value)}
@@ -124,14 +121,8 @@ function createAnimation({
   const transition = tokens.framer[easing][duration];
 
   return {
-    initial: {
-      ...defaultState,
-      ...makeTargetState({property, state: 'start', easing}),
-    },
-    animate: {
-      ...defaultState,
-      ...makeTargetState({property, state: 'end', easing}),
-    },
+    initial: {...defaultState, ...makeTargetState({property, state: 'start', easing})},
+    animate: {...defaultState, ...makeTargetState({property, state: 'end', easing})},
     transition: {
       ...transition,
       delay,
@@ -191,8 +182,5 @@ const TARGET_CONFIGS: Record<string, TargetConfig> = {
 
 function makeTargetState({property, state, easing}: TargetStateOptions) {
   const config = TARGET_CONFIGS[property as keyof typeof TARGET_CONFIGS] ?? TARGET_AXIS;
-  return {
-    [property]: config[easing][state],
-    opacity: TARGET_OPACITY[easing][state],
-  };
+  return {[property]: config[easing][state], opacity: TARGET_OPACITY[easing][state]};
 }

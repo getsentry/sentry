@@ -374,6 +374,53 @@ export default Storybook.story('RevisionListItem', story => {
     );
   });
 
+  story('MCP revision (Edit via MCP)', () => {
+    const [selected, setSelected] = useState(false);
+    const snapshot = base({
+      widgets: [
+        {
+          id: '11',
+          title: 'Errors by Release',
+          displayType: DisplayType.BAR,
+          queries: [
+            {
+              name: '',
+              fields: [],
+              columns: ['release'],
+              aggregates: ['count()'],
+              conditions: '',
+              orderby: '',
+            },
+          ],
+          interval: '1h',
+          layout: null,
+          thresholds: null,
+          description: '',
+          tempId: undefined,
+          widgetType: undefined,
+          limit: undefined,
+        },
+      ],
+    });
+    const prevSnapshot = base();
+    return (
+      <ItemContainer>
+        <RevisionListItem
+          isSelected={selected}
+          onSelect={() => setSelected(s => !s)}
+          revisionSource="edit-with-mcp"
+          createdBy={ALICE}
+          dateCreated={DATE}
+          dashboardId={DASHBOARD_ID}
+          baseRevisionId="prev"
+          revisionId="rev-mcp"
+          snapshotOverride={snapshot}
+          baseSnapshotOverride={prevSnapshot}
+        />
+      </ItemContainer>
+    );
+  });
+
   story('Revert Dashboard revision', () => {
     const [selected, setSelected] = useState(false);
     const snapshot = base();

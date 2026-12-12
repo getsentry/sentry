@@ -8,13 +8,12 @@ import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Pagination} from '@sentry/scraps/pagination';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {SearchBar} from 'sentry/components/searchBar';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {DEFAULT_DEBOUNCE_DURATION} from 'sentry/constants';
 import {t} from 'sentry/locale';
 import type {User} from 'sentry/types/user';
@@ -104,20 +103,20 @@ export default function AdminUsers() {
       ) : isPending ? (
         <LoadingIndicator />
       ) : (
-        <SimpleTable
+        <Table
           columns={USERS_COLUMNS}
           header={
-            <SimpleTable.HeaderRow>
-              <SimpleTable.HeaderCell>{t('User')}</SimpleTable.HeaderCell>
-              <SimpleTable.HeaderCell>{t('Joined')}</SimpleTable.HeaderCell>
-              <SimpleTable.HeaderCell>{t('Last Login')}</SimpleTable.HeaderCell>
-            </SimpleTable.HeaderRow>
+            <Table.HeaderRow>
+              <Table.HeaderCell>{t('User')}</Table.HeaderCell>
+              <Table.HeaderCell>{t('Joined')}</Table.HeaderCell>
+              <Table.HeaderCell>{t('Last Login')}</Table.HeaderCell>
+            </Table.HeaderRow>
           }
         >
           {users?.length ? (
             users.map(user => (
-              <SimpleTable.Row key={user.id}>
-                <SimpleTable.RowCell>
+              <Table.Row key={user.id}>
+                <Table.RowCell>
                   <Stack>
                     <Link to={`/manage/users/${user.id}/`}>
                       <Text bold variant="accent">
@@ -130,19 +129,15 @@ export default function AdminUsers() {
                       </Text>
                     )}
                   </Stack>
-                </SimpleTable.RowCell>
-                <SimpleTable.RowCell>
-                  {moment(user.dateJoined).format('ll')}
-                </SimpleTable.RowCell>
-                <SimpleTable.RowCell>
-                  {moment(user.lastLogin).format('ll')}
-                </SimpleTable.RowCell>
-              </SimpleTable.Row>
+                </Table.RowCell>
+                <Table.RowCell>{moment(user.dateJoined).format('ll')}</Table.RowCell>
+                <Table.RowCell>{moment(user.lastLogin).format('ll')}</Table.RowCell>
+              </Table.Row>
             ))
           ) : (
-            <SimpleTable.Empty>{t('No users found.')}</SimpleTable.Empty>
+            <Table.Empty>{t('No users found.')}</Table.Empty>
           )}
-        </SimpleTable>
+        </Table>
       )}
 
       {pageLinks && <Pagination {...getPaginationProps(pageLinks)} />}

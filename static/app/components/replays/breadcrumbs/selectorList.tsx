@@ -4,10 +4,10 @@ import {Link} from '@sentry/scraps/link';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {t} from 'sentry/locale';
+import {makeReplaysPathname} from 'sentry/utils/replays/pathnames';
 import type {ClickFrame} from 'sentry/utils/replays/types';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {makeReplaysPathname} from 'sentry/views/explore/replays/pathnames';
 
 export function SelectorList({frame}: {frame: ClickFrame}) {
   const location = useLocation();
@@ -30,14 +30,8 @@ export function SelectorList({frame}: {frame: ClickFrame}) {
       <Tooltip title={t('Search by this component')} containerDisplayMode="inline">
         <Link
           to={{
-            pathname: makeReplaysPathname({
-              path: '/',
-              organization,
-            }),
-            query: {
-              ...location.query,
-              query: `click.component_name:${componentName}`,
-            },
+            pathname: makeReplaysPathname({path: '/', organization}),
+            query: {...location.query, query: `click.component_name:${componentName}`},
           }}
         >
           {componentName}

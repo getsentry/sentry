@@ -1,94 +1,119 @@
-import {useMemo, useState} from 'react';
+import {useState} from 'react';
 
-import {
-  DROPPED_DATA_LAYER,
-  useDroppedDataLayer,
-} from 'sentry/components/droppedData/useDroppedDataLayer';
-import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
+import {useDroppedDataLayer} from 'sentry/components/droppedData/useDroppedDataLayer';
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import type {DroppedDataAnalyticsSource} from 'sentry/utils/analytics/exploreAnalyticsEvents';
-import {defined} from 'sentry/utils/defined';
-import type {DiscoverDatasets} from 'sentry/utils/discover/types';
+import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {useReleaseStats} from 'sentry/utils/useReleaseStats';
+import type {Plottable} from 'sentry/views/dashboards/widgets/timeSeriesWidget/plottables/plottable';
+import {hasLowConfidencePlottables} from 'sentry/views/explore/components/chart/extrapolationConfidenceFooter';
 
-import type {AnnotationItem} from './annotations/types';
+import {useAnnotationClick, useAnnotationLayer} from './annotations/useAnnotationLayer';
 import type {ChartLayer, ChartLayersControlProps} from './chartLayersControl';
 
-const RELEASES_LAYER = 'releases';
+const CONFIDENCE_LAYER = 'confidence';
+
+const ANNOTATION_DATASETS = new Set<DiscoverDatasets>([
+  DiscoverDatasets.ERRORS,
+  DiscoverDatasets.SPANS,
+  DiscoverDatasets.OURLOGS,
+  DiscoverDatasets.TRACEMETRICS,
+]);
+
+// Only sampled, extrapolated datasets have low-confidence data points.
+const CONFIDENCE_DATASETS = new Set<DiscoverDatasets>([
+  DiscoverDatasets.SPANS,
+  DiscoverDatasets.OURLOGS,
+  DiscoverDatasets.TRACEMETRICS,
+]);
 
 interface UseChartLayersParams {
   dataset: DiscoverDatasets;
   interval: string;
+  /**
+   * The chart's plotted data. The Confidence layer can only be selected when some of it is low confidence.
+   */
+  plottables: Plottable[];
   source: DroppedDataAnalyticsSource;
   enabled?: boolean;
   hidden?: boolean;
 }
 
 /**
- * The context layers drawn on a time series chart, and the single Layers
- * control that toggles them.
+ * The context layers drawn on a time series chart, and the Layers control for
+ * the ones people can turn off. The dataset and the organization's feature
+ * flags decide which layers the chart offers.
  */
 export function useChartLayers({
   dataset,
   interval,
+  plottables,
   source,
   enabled = true,
   hidden = false,
 }: UseChartLayersParams) {
   const organization = useOrganization();
-  const {selection} = usePageFilters();
-  const droppedData = useDroppedDataLayer({dataset, interval}, {source, enabled, hidden});
-
-  const isReleasesEnabled =
-    enabled && organization.features.includes('timeseries-annotations');
-  const {releases: releaseStats} = useReleaseStats(selection, {
-    enabled: isReleasesEnabled,
+  const annotations = useAnnotationLayer({
+    dataset,
+    interval,
+    enabled: enabled && ANNOTATION_DATASETS.has(dataset),
+    hidden,
   });
-  const [isReleasesLayerOn, setIsReleasesLayerOn] = useState(true);
-  const hasReleases = (releaseStats?.length ?? 0) > 0;
-  const areReleasesShown = hasReleases && isReleasesLayerOn && !hidden;
 
-  const annotations = useMemo(
-    () =>
-      areReleasesShown
-        ? releaseStats?.map(({date, version}): AnnotationItem => ({
-            id: `release:${version}`,
-            kind: 'release',
-            start: new Date(date).getTime(),
-            title: version,
-          }))
-        : undefined,
-    [areReleasesShown, releaseStats]
+  const isConfidenceEnabled =
+    enabled &&
+    CONFIDENCE_DATASETS.has(dataset) &&
+    organization.features.includes('data-browsing-time-series-confidence');
+  const [isConfidenceLayerOn, setIsConfidenceLayerOn] = useState(true);
+  const hasLowConfidence = hasLowConfidencePlottables(plottables);
+  const isConfidenceLayerSelected = hasLowConfidence && isConfidenceLayerOn;
+
+  const droppedData = useDroppedDataLayer(
+    {dataset, interval},
+    {
+      source,
+      annotationKinds: annotations.annotationKinds,
+      enabled,
+      hidden,
+      showAnnotationTabs: annotations.isEnabled,
+    }
   );
 
-  const releasesLayer: ChartLayer | undefined =
-    isReleasesEnabled && defined(releaseStats)
-      ? {
-          value: RELEASES_LAYER,
-          label: t('Releases'),
-          selected: hasReleases && isReleasesLayerOn,
-          disabled: !hasReleases,
-          tooltip: hasReleases ? undefined : t('No releases in this time range'),
-        }
-      : undefined;
-
-  const layers = [...(droppedData.layerControl?.layers ?? []), releasesLayer].filter(
-    defined
-  );
+  const confidenceLayer: ChartLayer | undefined = isConfidenceEnabled
+    ? {
+        value: CONFIDENCE_LAYER,
+        label: t('Confidence'),
+        selected: isConfidenceLayerSelected,
+        disabled: !hasLowConfidence,
+        tooltip: hasLowConfidence ? undefined : t('No low-confidence data in this chart'),
+      }
+    : undefined;
 
   function onLayerChange(value: string, selected: boolean) {
-    if (value === DROPPED_DATA_LAYER) {
-      droppedData.layerControl?.onChange(value, selected);
-    } else if (value === RELEASES_LAYER) {
-      setIsReleasesLayerOn(selected);
-      trackAnalytics('releases.bubbles_legend', {organization, selected});
+    if (value === CONFIDENCE_LAYER) {
+      setIsConfidenceLayerOn(selected);
+      trackAnalytics('explore.confidence.layer_toggled', {
+        organization,
+        dataset,
+        source,
+        selected,
+      });
     }
   }
 
-  const layerControl: ChartLayersControlProps | undefined =
-    layers.length > 0 ? {layers, onChange: onLayerChange} : undefined;
+  const layerControl: ChartLayersControlProps | undefined = confidenceLayer
+    ? {layers: [confidenceLayer], onChange: onLayerChange}
+    : undefined;
 
-  return {droppedData, annotations, layerControl};
+  const onAnnotationClick = useAnnotationClick(droppedData.openContextDrawer);
+
+  return {
+    droppedData,
+    annotationCounts: annotations.annotationCounts,
+    pinnedAnnotations: annotations.pinnedAnnotations,
+    layerControl,
+    onAnnotationClick,
+    showConfidence: isConfidenceEnabled && isConfidenceLayerSelected,
+  };
 }

@@ -36,10 +36,7 @@ export default function OrganizationJoinRequest() {
         data,
       }),
     onSuccess: () => {
-      trackAnalytics('join_request.created', {
-        organization: orgId,
-        referrer,
-      });
+      trackAnalytics('join_request.created', {organization: orgId, referrer});
     },
     onError: () => {
       toast.error(t('Request to join failed'));
@@ -90,9 +87,7 @@ export default function OrganizationJoinRequest() {
             {t('Request to Join')}
           </Heading>
           <Text as="p">
-            {tct('Ask the admins if you can join the [orgId] organization.', {
-              orgId,
-            })}
+            {tct('Ask the admins if you can join the [orgId] organization.', {orgId})}
           </Text>
         </Stack>
         <form.AppForm form={form}>
@@ -109,7 +104,7 @@ export default function OrganizationJoinRequest() {
                 </field.Layout.Stack>
               )}
             </form.AppField>
-            <Container borderTop="secondary" paddingTop="xl" paddingBottom="xl">
+            <Container borderTopColor="secondary" paddingTop="xl" paddingBottom="xl">
               <Flex gap="md" justify="end">
                 <Button onClick={handleCancel}>{t('Cancel')}</Button>
                 <form.SubmitButton>{t('Request to Join')}</form.SubmitButton>

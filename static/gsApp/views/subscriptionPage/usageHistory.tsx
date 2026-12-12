@@ -27,8 +27,9 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
 
-import {withSubscription} from 'getsentry/components/withSubscription';
+import {SubscriptionLoadingFallback} from 'getsentry/components/subscriptionLoadingFallback';
 import {RESERVED_BUDGET_QUOTA, UNLIMITED, UNLIMITED_ONDEMAND} from 'getsentry/constants';
+import {useSubscription} from 'getsentry/hooks/useSubscription';
 import type {
   BillingHistory,
   BillingMetricHistory,
@@ -50,10 +51,6 @@ import {ContactBillingMembers} from 'getsentry/views/contactBillingMembers';
 import {SubscriptionPageContainer} from 'getsentry/views/subscriptionPage/components/subscriptionPageContainer';
 
 import {StripedTable} from './styles';
-
-interface Props {
-  subscription: Subscription;
-}
 
 function usagePercentage(usage: number, prepaid: number | null): string {
   if (prepaid === null || prepaid === 0) {
@@ -87,8 +84,9 @@ function getCategoryDisplay({
     : displayName;
 }
 
-function UsageHistory({subscription}: Props) {
+export default function UsageHistory() {
   const organization = useOrganization();
+  const subscription = useSubscription();
   const [cursor] = useQueryState('cursor');
 
   const {data, isPending, isError, refetch} = useQuery({
@@ -103,6 +101,10 @@ function UsageHistory({subscription}: Props) {
   const usageListPageLinks = data?.headers.Link;
   const hasBillingPerms = organization.access?.includes('org:billing');
 
+  if (!subscription) {
+    return <SubscriptionLoadingFallback />;
+  }
+
   return (
     <SubscriptionPageContainer>
       <SentryDocumentTitle title={t('Usage History')} orgSlug={organization.slug} />
@@ -113,7 +115,7 @@ function UsageHistory({subscription}: Props) {
         <LoadingError onRetry={refetch} />
       ) : hasBillingPerms ? (
         <Fragment>
-          <Container background="primary" border="primary" radius="md">
+          <Container background="primary" borderColor="primary" radius="md">
             {data.json.map(row => (
               <UsageHistoryRow key={row.id} history={row} subscription={subscription} />
             ))}
@@ -129,10 +131,7 @@ function UsageHistory({subscription}: Props) {
   );
 }
 
-type RowProps = {
-  history: BillingHistory;
-  subscription: Subscription;
-};
+type RowProps = {history: BillingHistory; subscription: Subscription};
 
 function OnDemandUsage({
   history,
@@ -177,9 +176,7 @@ function OnDemandUsage({
         <tr>
           <th>
             {tct('[budgetTerm] Spend[suffix]', {
-              budgetTerm: displayBudgetName(history.planDetails, {
-                title: true,
-              }),
+              budgetTerm: displayBudgetName(history.planDetails, {title: true}),
               suffix: history.planDetails?.hasOnDemandModes
                 ? history.onDemandBudgetMode === OnDemandBudgetMode.PER_CATEGORY
                   ? ' (Per-Category)'
@@ -272,10 +269,7 @@ function UsageHistoryRow({history}: RowProps) {
                 {t('Download Project Breakdown')}
               </OverlayTrigger.Button>
             )}
-            search={{
-              placeholder: t('Filter projects'),
-              onChange: onProjectSearch,
-            }}
+            search={{placeholder: t('Filter projects'), onChange: onProjectSearch}}
             options={projects.map(project => ({
               value: project.slug,
               label: project.slug,
@@ -363,8 +357,6 @@ function UsageHistoryRow({history}: RowProps) {
     </StyledPanelItem>
   );
 }
-
-export default withSubscription(UsageHistory);
 
 const StyledPanelItem = styled(PanelItem)`
   flex-direction: column;

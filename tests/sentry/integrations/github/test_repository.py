@@ -3,7 +3,7 @@ from functools import cached_property
 from typing import Any
 from unittest import mock
 
-import orjson
+import meteorjson as orjson
 import pytest
 import responses
 from django.utils import timezone

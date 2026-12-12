@@ -30,6 +30,7 @@ const LONG_NAME_CONFIG = SeerWorkflowConfigFixture({
   strategy: 'breached_metric_investigation',
   name: 'Investigate every checkout, payments and inventory metric breach',
   monitorIds: [1, 2, 3, 4, 5, 6, 7],
+  nextFireAt: null,
   dateLastRun: minutesAgo(60 * 24 * 12),
   updatedBy: editor.id,
 });
@@ -43,6 +44,7 @@ const CONFIGS: Record<string, SeerWorkflowConfigResponse> = {
   'scheduled-paused-never-run': SeerWorkflowConfigFixture({
     id: '7',
     enabled: false,
+    nextFireAt: null,
     projects: [1, 2, 3],
   }),
   'metric-active-updated-by-user': SeerWorkflowConfigFixture({
@@ -50,6 +52,7 @@ const CONFIGS: Record<string, SeerWorkflowConfigResponse> = {
     strategy: 'breached_metric_investigation',
     name: 'Checkout health',
     monitorIds: [1, 2],
+    nextFireAt: null,
     dateLastRun: minutesAgo(5),
     createdBy: '3',
     updatedBy: editor.id,
@@ -58,7 +61,7 @@ const CONFIGS: Record<string, SeerWorkflowConfigResponse> = {
   'unknown-strategy-and-user': SeerWorkflowConfigFixture({
     id: '7',
     strategy: 'not_a_known_strategy',
-    schedule: 'hourly',
+    nextFireAt: null,
     createdBy: '424242',
   }),
 };
@@ -67,18 +70,20 @@ function renderDetail(
   width: number,
   result: Partial<ReturnType<typeof useFetchConfigs>>
 ) {
-  jest.mocked(useFetchConfigs).mockReturnValue({
-    data: undefined,
-    isPending: false,
-    isError: false,
-    refetch: jest.fn(),
-    ...result,
-  } as ReturnType<typeof useFetchConfigs>);
+  jest
+    .mocked(useFetchConfigs)
+    .mockReturnValue({
+      data: undefined,
+      isPending: false,
+      isError: false,
+      refetch: jest.fn(),
+      ...result,
+    } as ReturnType<typeof useFetchConfigs>);
 
   const queryClient = makeSnapshotQueryClient([
     [
       apiOptions.as<User>()('/organizations/$organizationIdOrSlug/users/$userId/', {
-        path: {organizationIdOrSlug: snapshotOrganization.slug, userId: 7},
+        path: {organizationIdOrSlug: snapshotOrganization.slug, userId: '7'},
         staleTime: Infinity,
       }).queryKey,
       {json: editor, headers: {}},

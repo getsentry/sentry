@@ -2,7 +2,6 @@ import {useEffect, useRef} from 'react';
 
 import {useDrawer} from '@sentry/scraps/drawer';
 
-import {SeerDrawer} from 'sentry/components/events/autofix/v3/drawer';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t} from 'sentry/locale';
@@ -12,6 +11,7 @@ import {useLocation} from 'sentry/utils/useLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useGroup} from 'sentry/views/issueDetails/useGroup';
+import {SeerDrawer} from 'sentry/views/seer/autofix/drawer';
 
 function SeerDrawerLoader({groupId}: {groupId: string}) {
   const {data: group, isPending, isError} = useGroup({groupId});

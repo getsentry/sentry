@@ -26,6 +26,7 @@ from sentry.killswitches import (
     killswitch_matches_context,
     value_matches,
 )
+from sentry.outage_detector.errors import count_error_event
 from sentry.replays.lib.event_linking import transform_event_for_linking_payload
 from sentry.replays.lib.kafka import publish_replay_event
 from sentry.signals import event_processed, issue_unignored
@@ -50,9 +51,9 @@ from sentry.viewer_context import Actor, ActorType, ViewerContext, viewer_contex
 
 if TYPE_CHECKING:
     from sentry.eventstream.base import GroupState
+    from sentry.issues.lifecycle import SnoozeDetails
     from sentry.issues.ownership.grammar import Rule
     from sentry.models.group import Group
-    from sentry.models.groupinbox import InboxReasonDetails
     from sentry.models.project import Project
     from sentry.models.team import Team
     from sentry.services.eventstore.models import Event, GroupEvent
@@ -845,43 +846,21 @@ def update_event_group(event: Event, group_state: GroupState) -> GroupEvent:
     return event.for_group(rebound_group)
 
 
-def process_inbox_adds(job: PostProcessJob) -> None:
+def process_issue_regression(job: PostProcessJob) -> None:
     from sentry.models.group import GroupStatus
     from sentry.types.group import GroupSubStatus
 
-    with traces.start_span(
-        name="tasks.post_process_group.add_group_to_inbox",
-        attributes={"sentry.op": "tasks.post_process_group.add_group_to_inbox"},
+    event = job["event"]
+    if (
+        event.group
+        and not job["is_reprocessed"]
+        and not job["has_reappeared"]
+        and not job["group_state"]["is_new"]
+        and job["group_state"]["is_regression"]
     ):
-        event = job["event"]
-        is_reprocessed = job["is_reprocessed"]
-        is_new = job["group_state"]["is_new"]
-        is_regression = job["group_state"]["is_regression"]
-        has_reappeared = job["has_reappeared"]
-
-        from sentry.models.groupinbox import GroupInboxReason, add_group_to_inbox
-
-        if not event.group:
-            logger.error(
-                "Group not found on event while processing inbox adds",
-                extra={"event_id": event.event_id},
-            )
-            return
-
-        if is_reprocessed and is_new:
-            # keep Group.status=UNRESOLVED and Group.substatus=ONGOING if its reprocessed
-            add_group_to_inbox(event.group, GroupInboxReason.REPROCESSED)
-        elif (
-            not is_reprocessed and not has_reappeared
-        ):  # If true, we added the .ONGOING reason already
-            if is_new:
-                add_group_to_inbox(event.group, GroupInboxReason.NEW)
-            elif is_regression:
-                # we don't need to update the group since that should've already been
-                # handled on event ingest
-                event.group.status = GroupStatus.UNRESOLVED
-                event.group.substatus = GroupSubStatus.REGRESSED
-                add_group_to_inbox(event.group, GroupInboxReason.REGRESSION)
+        # Keep the event's cached group in sync with the transition made during ingest.
+        event.group.status = GroupStatus.UNRESOLVED
+        event.group.substatus = GroupSubStatus.REGRESSED
 
 
 def _noop_malicious_issue_detection_hook(job: PostProcessJob) -> bool:
@@ -916,8 +895,8 @@ def process_snoozes(job: PostProcessJob) -> None:
         return
 
     from sentry.issues.escalating.escalating import is_escalating, manage_issue_states
+    from sentry.issues.lifecycle import IssueStateChange
     from sentry.models.group import GroupStatus
-    from sentry.models.groupinbox import GroupInboxReason
     from sentry.models.groupsnooze import GroupSnooze
     from sentry.types.group import GroupSubStatus
 
@@ -944,7 +923,7 @@ def process_snoozes(job: PostProcessJob) -> None:
         escalating, forecast = is_escalating(group)
         if escalating:
             manage_issue_states(
-                group, GroupInboxReason.ESCALATING, event, activity_data={"forecast": forecast}
+                group, IssueStateChange.ESCALATING, event, activity_data={"forecast": forecast}
             )
             job["has_escalated"] = True
         return
@@ -980,7 +959,7 @@ def process_snoozes(job: PostProcessJob) -> None:
         )
 
         if not snooze_condition_still_applies:
-            snooze_details: InboxReasonDetails = {
+            snooze_details: SnoozeDetails = {
                 "until": (
                     snooze.until.replace(microsecond=0).isoformat()
                     if snooze.until is not None
@@ -993,12 +972,12 @@ def process_snoozes(job: PostProcessJob) -> None:
             }
 
             # issues snoozed with a specific time duration should be marked ONGOING when the window expires
-            reason = (
-                GroupInboxReason.ONGOING
+            state_change = (
+                IssueStateChange.ONGOING
                 if snooze.until is not None
-                else GroupInboxReason.ESCALATING
+                else IssueStateChange.ESCALATING
             )
-            manage_issue_states(group, reason, event, snooze_details)
+            manage_issue_states(group, state_change, event, snooze_details)
 
             snooze.delete()
 
@@ -1010,7 +989,7 @@ def process_snoozes(job: PostProcessJob) -> None:
                 sender="process_snoozes",
             )
 
-            if reason == GroupInboxReason.ESCALATING:
+            if state_change == IssueStateChange.ESCALATING:
                 job["has_escalated"] = True
             job["has_reappeared"] = True
             return
@@ -1553,7 +1532,6 @@ def detect_new_escalation(job: PostProcessJob) -> None:
     from sentry.models.activity import Activity
     from sentry.models.group import GroupStatus
     from sentry.models.grouphistory import GroupHistoryStatus, record_group_history
-    from sentry.models.groupinbox import GroupInboxReason, add_group_to_inbox
     from sentry.types.activity import ActivityType
 
     group = job["event"].group
@@ -1587,7 +1565,6 @@ def detect_new_escalation(job: PostProcessJob) -> None:
                 job["has_escalated"] = True
                 group.update(status=GroupStatus.UNRESOLVED, substatus=GroupSubStatus.ESCALATING)
                 # TODO(snigdha): reuse manage_issue_states when we allow escalating from other statuses
-                add_group_to_inbox(group, GroupInboxReason.ESCALATING)
                 record_group_history(group, GroupHistoryStatus.ESCALATING)
                 Activity.objects.create_group_activity(
                     group=group,
@@ -1712,13 +1689,22 @@ def process_siem_security_logging(job: PostProcessJob) -> None:
     _siem_security_log_hook(job)
 
 
+def count_dependency_errors(job: PostProcessJob) -> None:
+    # We counted a reprocessed event the first time, if it was recent enough to matter.
+    if job["is_reprocessed"]:
+        return
+    count_error_event(job["event"])
+
+
 GROUP_CATEGORY_POST_PROCESS_PIPELINE: dict[
     GroupCategory, list[Callable[[PostProcessJob], None]]
 ] = {
     GroupCategory.ERROR: [
         _capture_group_stats,
+        # Run this early so a step that stops the pipeline doesn't skip it.
+        count_dependency_errors,
         process_snoozes,
-        process_inbox_adds,
+        process_issue_regression,
         process_malicious_issue_detection,
         detect_new_escalation,
         process_commits,
@@ -1745,7 +1731,7 @@ GROUP_CATEGORY_POST_PROCESS_PIPELINE: dict[
     GroupCategory.FEEDBACK: [
         update_existing_attachments,
         feedback_filter_decorator(process_snoozes),
-        feedback_filter_decorator(process_inbox_adds),
+        feedback_filter_decorator(process_issue_regression),
         feedback_filter_decorator(process_workflow_engine),
         feedback_filter_decorator(process_resource_change_bounds),
     ],
@@ -1753,7 +1739,7 @@ GROUP_CATEGORY_POST_PROCESS_PIPELINE: dict[
 
 GENERIC_POST_PROCESS_PIPELINE: list[Callable[[PostProcessJob], None]] = [
     process_snoozes,
-    process_inbox_adds,
+    process_issue_regression,
     kick_off_seer_automation,
     process_workflow_engine,
     process_resource_change_bounds,

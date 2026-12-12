@@ -30,6 +30,7 @@ class ApiOwner(Enum):
     MESSAGING_INTEGRATIONS = "messaging-integrations"
     ML_AI = "machine-learning-ai"
     NOTIFICATIONS = "notifications"
+    OWNERS_API = "owners-api"
     OWNERS_INGEST = "ingest"
     OWNERS_SNUBA = "owners-snuba"
     PROFILING = "profiling"

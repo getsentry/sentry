@@ -1,10 +1,10 @@
 import {ActorAvatar} from '@sentry/scraps/avatar';
 import {Flex, Stack} from '@sentry/scraps/layout';
+import {Table} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
 import {ShortId} from 'sentry/components/group/inboxBadges/shortId';
 import ProjectBadge from 'sentry/components/idBadge/projectBadge';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t} from 'sentry/locale';
 import type {Actor} from 'sentry/types/core';
 import type {AvatarProject} from 'sentry/types/project';
@@ -26,21 +26,21 @@ export function DetectorIssuePreview({
   const shortId = `${projectSlug.toUpperCase()}-D3M0`;
 
   return (
-    <SimpleTable
+    <Table
       style={{gridTemplateColumns: '1fr auto auto auto auto auto'}}
       header={
-        <SimpleTable.HeaderRow>
-          <SimpleTable.HeaderCell>{t('Issue')}</SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell>{t('Last Seen')}</SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell>{t('Age')}</SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell>{t('Events')}</SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell>{t('Users')}</SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell>{t('Assignee')}</SimpleTable.HeaderCell>
-        </SimpleTable.HeaderRow>
+        <Table.HeaderRow>
+          <Table.HeaderCell>{t('Issue')}</Table.HeaderCell>
+          <Table.HeaderCell>{t('Last Seen')}</Table.HeaderCell>
+          <Table.HeaderCell>{t('Age')}</Table.HeaderCell>
+          <Table.HeaderCell>{t('Events')}</Table.HeaderCell>
+          <Table.HeaderCell>{t('Users')}</Table.HeaderCell>
+          <Table.HeaderCell>{t('Assignee')}</Table.HeaderCell>
+        </Table.HeaderRow>
       }
     >
-      <SimpleTable.Row>
-        <SimpleTable.RowCell>
+      <Table.Row>
+        <Table.RowCell>
           <Stack gap="xs">
             <Text bold size="lg">
               {issueTitle}
@@ -53,15 +53,15 @@ export function DetectorIssuePreview({
               </Text>
             </Flex>
           </Stack>
-        </SimpleTable.RowCell>
-        <SimpleTable.RowCell justify="end">2min ago</SimpleTable.RowCell>
-        <SimpleTable.RowCell justify="end">4h</SimpleTable.RowCell>
-        <SimpleTable.RowCell justify="end">1.2k</SimpleTable.RowCell>
-        <SimpleTable.RowCell justify="end">620</SimpleTable.RowCell>
-        <SimpleTable.RowCell justify="center">
+        </Table.RowCell>
+        <Table.RowCell justify="end">2min ago</Table.RowCell>
+        <Table.RowCell justify="end">4h</Table.RowCell>
+        <Table.RowCell justify="end">1.2k</Table.RowCell>
+        <Table.RowCell justify="end">620</Table.RowCell>
+        <Table.RowCell justify="center">
           {assignee && <ActorAvatar actor={assignee} size={20} />}
-        </SimpleTable.RowCell>
-      </SimpleTable.Row>
-    </SimpleTable>
+        </Table.RowCell>
+      </Table.Row>
+    </Table>
   );
 }

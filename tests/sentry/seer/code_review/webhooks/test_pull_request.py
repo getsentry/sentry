@@ -1,7 +1,7 @@
 from collections.abc import Generator
 from unittest.mock import patch
 
-import orjson
+import meteorjson as orjson
 import pytest
 
 from fixtures.github import PULL_REQUEST_OPENED_EVENT_EXAMPLE

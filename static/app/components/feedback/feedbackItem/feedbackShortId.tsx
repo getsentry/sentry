@@ -11,10 +11,10 @@ import ProjectBadge from 'sentry/components/idBadge/projectBadge';
 import {TextOverflow} from 'sentry/components/textOverflow';
 import {t} from 'sentry/locale';
 import type {FeedbackIssue} from 'sentry/utils/feedback/types';
+import {makeFeedbackPathname} from 'sentry/utils/url/feedbackPathnames';
 import * as qs from 'sentry/utils/url/qs';
 import {useCopyToClipboard} from 'sentry/utils/useCopyToClipboard';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {makeFeedbackPathname} from 'sentry/views/feedback/pathnames';
 
 interface Props {
   feedbackItem: FeedbackIssue;
@@ -45,10 +45,7 @@ export function FeedbackShortId({className, feedbackItem, style}: Props) {
   // or other options are passed, which breaks the copy-paste.
   const feedbackUrl =
     window.location.origin +
-    makeFeedbackPathname({
-      path: '/',
-      organization,
-    }) +
+    makeFeedbackPathname({path: '/', organization}) +
     qs.stringifyUrl({
       url: '?',
       query: {
@@ -89,9 +86,7 @@ export function FeedbackShortId({className, feedbackItem, style}: Props) {
             key: 'copy-url',
             label: t('Copy Feedback URL'),
             onAction: () =>
-              copy(feedbackUrl, {
-                successMessage: t('Copied Feedback URL to clipboard'),
-              }),
+              copy(feedbackUrl, {successMessage: t('Copied Feedback URL to clipboard')}),
           },
           {
             key: 'copy-short-id',

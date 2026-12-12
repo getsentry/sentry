@@ -1,7 +1,10 @@
 from sentry.constants import ObjectStatus
 from sentry.models.projectrepository import ProjectRepository, ProjectRepositorySource
 from sentry.models.repository import Repository
+from sentry.seer.scm_connect import SCM_CONNECT_HEADER
+from sentry.silo.base import SiloMode
 from sentry.testutils.cases import APITestCase
+from sentry.testutils.silo import assume_test_silo_mode
 
 
 class ProjectRepoPostTest(APITestCase):
@@ -116,6 +119,17 @@ class ProjectRepoGetTest(APITestCase):
     def test_empty(self) -> None:
         response = self.get_success_response(self.organization.slug, self.project.slug)
         assert response.data == []
+        # Source control is connected, so connecting it wouldn't fill the list.
+        assert SCM_CONNECT_HEADER not in response
+
+    def test_empty_without_source_control(self) -> None:
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            self.integration.update(status=ObjectStatus.DISABLED)
+
+        response = self.get_success_response(self.organization.slug, self.project.slug)
+
+        assert response.data == []
+        assert response[SCM_CONNECT_HEADER] == "no_scm_integration"
 
     def test_returns_linked_repo_without_count(self) -> None:
         ProjectRepository.objects.create(
@@ -215,3 +229,36 @@ class ProjectRepoGetTest(APITestCase):
 
         response = self.get_success_response(self.organization.slug, self.project.slug)
         assert response.data == []
+
+    def _link_integrationless_repo(self) -> Repository:
+        repo = Repository.objects.create(
+            organization_id=self.organization.id,
+            name="getsentry/orphaned",
+            provider="integrations:github",
+            external_id="999",
+        )
+        ProjectRepository.objects.create(
+            project=self.project, repository=repo, source=ProjectRepositorySource.MANUAL
+        )
+        return repo
+
+    def test_seer_leaves_out_repo_without_integration(self) -> None:
+        ProjectRepository.objects.create(
+            project=self.project, repository=self.repo, source=ProjectRepositorySource.MANUAL
+        )
+        self._link_integrationless_repo()
+
+        response = self.get_success_response(
+            self.organization.slug,
+            self.project.slug,
+            extra_headers={"HTTP_X_SEER_REFERRER": "seer-agent"},
+        )
+
+        assert [row["repoName"] for row in response.data] == ["getsentry/sentry"]
+
+    def test_user_still_sees_repo_without_integration(self) -> None:
+        self._link_integrationless_repo()
+
+        response = self.get_success_response(self.organization.slug, self.project.slug)
+
+        assert [row["repoName"] for row in response.data] == ["getsentry/orphaned"]

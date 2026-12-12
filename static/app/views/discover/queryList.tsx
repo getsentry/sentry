@@ -64,14 +64,8 @@ function getTimelineSubtitle(eventView: EventView) {
   );
 }
 
-function isDeprecatedTransactionQuery(
-  organization: Organization,
-  queryDataset: SavedQueryDatasets | undefined
-) {
-  return (
-    organization.features.includes('discover-saved-queries-deprecation') &&
-    queryDataset === SavedQueryDatasets.TRANSACTIONS
-  );
+function isDeprecatedTransactionQuery(queryDataset: SavedQueryDatasets | undefined) {
+  return queryDataset === SavedQueryDatasets.TRANSACTIONS;
 }
 
 function getWidgetType(
@@ -80,8 +74,7 @@ function getWidgetType(
   query: SavedQuery | NewQuery
 ) {
   return hasDatasetSelector(organization)
-    ? // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-      SAVED_QUERY_DATASET_TO_WIDGET_TYPE[
+    ? SAVED_QUERY_DATASET_TO_WIDGET_TYPE[
         getSavedQueryDataset(organization, location, query)
       ]
     : undefined;
@@ -120,10 +113,7 @@ function useSavedQueryActions({
 
     handleCreateQuery(api, organization, copy, yAxis).then(() => {
       refetchSavedQueries();
-      navigate({
-        pathname: location.pathname,
-        query: {},
-      });
+      navigate({pathname: location.pathname, query: {}});
     });
   };
 
@@ -193,7 +183,7 @@ function PrebuiltQueryCard({
           widgetType: getWidgetType(organization, location, newQuery),
           source: DashboardWidgetSource.DISCOVERV2,
         }),
-      disabled: isDeprecatedTransactionQuery(organization, view.queryDataset),
+      disabled: isDeprecatedTransactionQuery(view.queryDataset),
     },
     {
       key: 'set-as-default',
@@ -241,10 +231,7 @@ function SavedQueryCard({
 }) {
   const savedQuery = getSavedQueryWithDataset(query)!;
   const eventView = EventView.fromSavedQuery(savedQuery);
-  const deprecateTransactionQuery = isDeprecatedTransactionQuery(
-    organization,
-    savedQuery.queryDataset
-  );
+  const deprecateTransactionQuery = isDeprecatedTransactionQuery(savedQuery.queryDataset);
 
   const menuItems: MenuItemProps[] = [
     {
@@ -392,10 +379,7 @@ export function QueryList({
             delete newQuery.cursor;
           }
 
-          navigate({
-            pathname: path,
-            query: newQuery,
-          });
+          navigate({pathname: path, query: newQuery});
         }}
       />
     </Fragment>

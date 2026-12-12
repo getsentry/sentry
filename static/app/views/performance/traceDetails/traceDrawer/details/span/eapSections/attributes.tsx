@@ -21,6 +21,7 @@ import {FieldKey} from 'sentry/utils/fields';
 import {getAttributeValue} from 'sentry/utils/fields/getAttributeValue';
 import {formatDollars} from 'sentry/utils/formatters';
 import {generateProfileFlamechartRoute} from 'sentry/utils/profiling/routes';
+import {makeReplaysPathname} from 'sentry/utils/replays/pathnames';
 import {ellipsize} from 'sentry/utils/string/ellipsize';
 import {looksLikeAJSONArray} from 'sentry/utils/string/looksLikeAJSONArray';
 import {looksLikeAJSONObject} from 'sentry/utils/string/looksLikeAJSONObject';
@@ -30,11 +31,9 @@ import {AssertionFailureTree} from 'sentry/views/detectors/components/uptime/ass
 import type {AttributesFieldRendererProps} from 'sentry/views/explore/components/traceItemAttributes/attributesTree';
 import {AttributesTree} from 'sentry/views/explore/components/traceItemAttributes/attributesTree';
 import type {TraceItemResponseAttribute} from 'sentry/views/explore/hooks/useTraceItemDetails';
-import {makeReplaysPathname} from 'sentry/views/explore/replays/pathnames';
 import {SpanFields} from 'sentry/views/insights/types';
-import {SectionKey} from 'sentry/views/issueDetails/context';
-import {FoldSection} from 'sentry/views/issueDetails/foldSection';
 import {TraceDrawerComponents} from 'sentry/views/performance/traceDetails/traceDrawer/details/styles';
+import {TraceDrawerSection} from 'sentry/views/performance/traceDetails/traceDrawer/details/traceDrawerSection';
 import {
   getTraceAttributesTreeActions,
   sortAttributes,
@@ -79,8 +78,8 @@ interface AttributesProps {
 
 export function AttributesSection(props: AttributesProps) {
   return (
-    <FoldSection
-      sectionKey={SectionKey.SPAN_ATTRIBUTES}
+    <TraceDrawerSection
+      sectionKey="span-attributes"
       title={
         <TraceDrawerComponents.SectionTitleWithQuestionTooltip
           title={t('Attributes')}
@@ -89,10 +88,9 @@ export function AttributesSection(props: AttributesProps) {
           )}
         />
       }
-      disableCollapsePersistence
     >
       <AttributesContent {...props} />
-    </FoldSection>
+    </TraceDrawerSection>
   );
 }
 
@@ -156,12 +154,7 @@ export function AttributesContent({
       return (
         <StyledLink
           data-test-id="view-profile"
-          to={{
-            pathname: target,
-            query: {
-              spanId: node.value.event_id,
-            },
-          }}
+          to={{pathname: target, query: {spanId: node.value.event_id}}}
           onClick={() =>
             trackAnalytics('profiling_views.go_to_flamegraph', {
               organization,
@@ -181,19 +174,13 @@ export function AttributesContent({
         spanId: node.value.event_id,
         timestamp: node.value.start_timestamp,
         dateSelection: normalizeDateTimeParams(selection.datetime),
-        location: {
-          ...currentLocation,
-          query: {},
-        },
+        location: {...currentLocation, query: {}},
       });
       return <StyledLink to={target}>{props.item.value}</StyledLink>;
     },
     [FieldKey.REPLAY_ID]: (props: CustomRenderersProps) => {
       const target: LocationDescriptorObject = {
-        pathname: makeReplaysPathname({
-          path: `/${props.item.value}/`,
-          organization,
-        }),
+        pathname: makeReplaysPathname({path: `/${props.item.value}/`, organization}),
         query: {
           event_t: node.value.start_timestamp,
           referrer: 'performance.trace_view.details',
@@ -264,6 +251,7 @@ export function AttributesContent({
               location,
               navigate,
               organization,
+              projectSlug: project?.slug,
             }}
             getCustomActions={content => {
               const actions = getTraceAttributesTreeActions({

@@ -33,6 +33,7 @@ import {
   STATUS_TEXT,
 } from 'sentry/views/insights/browser/webVitals/utils/scoreToStatus';
 
+import {CLOCK_DRIFT_ICON_GAP_PX} from './traceModels/clockDriftCorrection';
 import {TraceTree} from './traceModels/traceTree';
 import type {BaseNode} from './traceModels/traceTreeNode/baseNode';
 import type {TraceEvents, TraceScheduler} from './traceRenderers/traceScheduler';
@@ -157,12 +158,15 @@ export function Trace({
   const colorMode = useStore(ConfigStore, state => state.theme);
 
   const rerenderRef = useRef(rerender);
+  // oxlint-disable-next-line react/refs
   rerenderRef.current = rerender;
 
   const treeRef = useRef(trace);
+  // oxlint-disable-next-line react/refs
   treeRef.current = trace;
 
   const traceStateRef = useRef(traceState);
+  // oxlint-disable-next-line react/refs
   traceStateRef.current = traceState;
 
   const traceStart = trace.root.space[0];
@@ -191,9 +195,11 @@ export function Trace({
   ]);
 
   const timeCompressionOptionsRef = useRef(timeCompressionOptions);
+  // oxlint-disable-next-line react/refs
   timeCompressionOptionsRef.current = timeCompressionOptions;
 
   useLayoutEffect(() => {
+    // oxlint-disable-next-line react/immutability
     manager.timeCompressionOptions = timeCompressionOptions;
     manager.recomputeTimeCompression(timeCompressionOptions);
     manager.recomputeTimelineIntervals();
@@ -329,6 +335,7 @@ export function Trace({
           onExpand={onNodeExpand}
           onRowClick={onRowClick}
           onRowKeyDown={onRowKeyDown}
+          // oxlint-disable-next-line react/memo-dependencies
           tree={trace}
           trace_id={trace_id}
         />
@@ -596,7 +603,7 @@ function RenderTraceRow(props: {
   const onExpandProp = props.onExpand;
   const onExpand = useCallback(
     (e: React.MouseEvent) => {
-      onExpandProp(e, node, !node.canCollapse);
+      onExpandProp(e, node, !node.expanded);
     },
     [node, onExpandProp]
   );
@@ -874,7 +881,7 @@ const TraceStylingWrapper = styled('div')`
     .TraceScrollbarHandle {
       width: 24px;
       height: 12px;
-      border-radius: 6px;
+      border-radius: ${p => p.theme.radius.md};
     }
   }
 
@@ -957,9 +964,9 @@ const TraceStylingWrapper = styled('div')`
     font-weight: ${p => p.theme.font.weight.sans.regular};
     color: ${p => p.theme.tokens.content.secondary};
     background-color: ${p => p.theme.tokens.background.primary};
-    line-height: 1;
+    line-height: ${p => p.theme.font.lineHeight.compressed};
     white-space: nowrap;
-    padding: 2px 6px;
+    padding: ${p => p.theme.space['2xs']} ${p => p.theme.space.sm};
     border-radius: 100px;
     border: 1px solid ${p => p.theme.tokens.border.primary};
     cursor: default;
@@ -976,8 +983,8 @@ const TraceStylingWrapper = styled('div')`
     border-radius: 100px;
     border: 1px solid ${p => p.theme.tokens.border.primary};
     display: inline-block;
-    line-height: 1;
-    margin-top: 2px;
+    line-height: ${p => p.theme.font.lineHeight.compressed};
+    margin-top: ${p => p.theme.space['2xs']};
     white-space: nowrap;
     pointer-events: auto;
     cursor: pointer;
@@ -1043,7 +1050,7 @@ const TraceStylingWrapper = styled('div')`
   }
 
   .TraceIndicatorLabel {
-    padding: 2px;
+    padding: ${p => p.theme.space['2xs']};
     border-radius: 100px;
     user-select: none;
   }
@@ -1322,7 +1329,7 @@ const TraceStylingWrapper = styled('div')`
       }
 
       &.profile svg {
-        margin-left: 2px;
+        margin-left: ${p => p.theme.space['2xs']};
       }
 
       &.info,
@@ -1342,7 +1349,7 @@ const TraceStylingWrapper = styled('div')`
       transform: translate(-50%, -50%) scaleX(var(--inverse-span-scale)) translateZ(0);
       display: flex;
       align-items: center;
-      gap: 2px;
+      gap: ${p => p.theme.space['2xs']};
       height: 18px;
       min-width: 18px;
       padding: 0 5px 0 5px;
@@ -1617,7 +1624,7 @@ const TraceStylingWrapper = styled('div')`
     transition: 60ms ease-out;
     font-size: ${p => p.theme.font.size.md};
     color: ${p => p.theme.tokens.content.secondary};
-    padding: 0 2px;
+    padding: 0 ${p => p.theme.space['2xs']};
     display: flex;
     align-items: center;
 
@@ -1634,14 +1641,33 @@ const TraceStylingWrapper = styled('div')`
     }
   }
 
+  /* Centered on the middle of the row, like the span bar */
   .TraceBarDuration {
-    display: inline-block;
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    display: flex;
+    align-items: center;
+    gap: ${CLOCK_DRIFT_ICON_GAP_PX}px;
     transform-origin: left center;
     font-size: ${p => p.theme.font.size.xs};
+    line-height: ${p => p.theme.font.lineHeight.compressed};
     color: ${p => p.theme.tokens.content.secondary};
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
-    position: absolute;
+  }
+
+  /*
+   * Trims the text's box to the height of its digits, so centering the box centers the digits.
+   * Without this, the box includes space for descenders that durations don't have, and the digits
+   * sit above the center.
+   */
+  .TraceBarDurationText {
+    text-box: trim-both cap alphabetic;
+  }
+
+  .TraceClockDriftIcon {
+    display: flex;
   }
 
   .TraceChildrenCount {
@@ -1652,7 +1678,7 @@ const TraceStylingWrapper = styled('div')`
     align-items: center;
     justify-content: center;
     border-radius: 99px;
-    padding: 0px 4px;
+    padding: 0px ${p => p.theme.space.xs};
     transition: all 0.15s ease-in-out;
     background: ${p => p.theme.tokens.background.primary};
     border: 1.5px solid var(--row-children-button-border-color);
@@ -1660,11 +1686,11 @@ const TraceStylingWrapper = styled('div')`
     z-index: 1;
     font-size: 10px;
     box-shadow: ${p => p.theme.shadow.low};
-    margin-right: 8px;
+    margin-right: ${p => p.theme.space.md};
 
     .TraceChildrenCountContent {
       + .TraceChildrenCountAction {
-        margin-left: 2px;
+        margin-left: ${p => p.theme.space['2xs']};
       }
     }
 
@@ -1697,7 +1723,7 @@ const TraceStylingWrapper = styled('div')`
       }
 
       .scraps-spinner-ring {
-        border-width: 2px;
+        border-width: ${p => p.theme.border.xl};
       }
 
       .scraps-spinner-message {
@@ -1794,7 +1820,7 @@ const TraceStylingWrapper = styled('div')`
     height: 50%;
     width: 2px;
     border-left: 2px solid ${p => p.theme.tokens.border.neutral.muted};
-    border-bottom-left-radius: 4px;
+    border-bottom-left-radius: ${p => p.theme.radius.xs};
   }
 
   .TraceExpandedVerticalConnector {
@@ -1807,18 +1833,18 @@ const TraceStylingWrapper = styled('div')`
   }
 
   .TraceOperation {
-    margin-left: 4px;
+    margin-left: ${p => p.theme.space.xs};
     text-overflow: ellipsis;
     white-space: nowrap;
     font-weight: ${p => p.theme.font.weight.sans.medium};
   }
 
   .TraceEmDash {
-    margin-left: 4px;
+    margin-left: ${p => p.theme.space.xs};
   }
 
   .TraceDescription {
-    margin-left: 4px;
+    margin-left: ${p => p.theme.space.xs};
     white-space: nowrap;
     text-overflow: ellipsis;
   }

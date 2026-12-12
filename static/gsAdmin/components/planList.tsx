@@ -1,9 +1,7 @@
-import {useEffect, useMemo} from 'react';
 import styled from '@emotion/styled';
 
 import {Container} from '@sentry/scraps/layout';
 
-import {CheckboxField} from 'sentry/components/forms/fields/checkboxField';
 import {InputField} from 'sentry/components/forms/fields/inputField';
 import {RadioField} from 'sentry/components/forms/fields/radioField';
 import {SelectField} from 'sentry/components/forms/fields/selectField';
@@ -15,12 +13,7 @@ import {defined} from 'sentry/utils/defined';
 import {toTitleCase} from 'sentry/utils/string/toTitleCase';
 
 import {ANNUAL} from 'getsentry/constants';
-import {
-  AddOnCategory,
-  type BillingConfig,
-  type Plan,
-  type Subscription,
-} from 'getsentry/types';
+import type {BillingConfig, Plan, Subscription} from 'getsentry/types';
 import {
   getPlanCategoryName,
   isByteCategory,
@@ -51,26 +44,6 @@ export function PlanList({
   tierPlans,
   onPlanChange,
 }: Props) {
-  const availableAddOns = useMemo(
-    () =>
-      Object.values(activePlan?.addOnCategories || {})
-        .filter(
-          productInfo => subscription.addOns?.[productInfo.apiName]?.isAvailable ?? false
-        )
-        .map(productInfo => {
-          return productInfo;
-        }),
-    [activePlan?.addOnCategories, subscription.addOns]
-  );
-
-  useEffect(() => {
-    availableAddOns.forEach(productInfo => {
-      const addOnKey = `addOn${toTitleCase(productInfo.apiName, {allowInnerUpperCase: true})}`;
-      const enabled = subscription.addOns?.[productInfo.apiName]?.enabled;
-      formModel.setValue(addOnKey, enabled);
-    });
-  }, [availableAddOns, subscription.addOns, formModel]);
-
   return (
     <Form
       onSubmit={onSubmit}
@@ -118,10 +91,7 @@ export function PlanList({
             {activePlan.categories
               .filter(category => isCheckoutCategory(category, activePlan))
               .map(category => {
-                const titleCategory = getPlanCategoryName({
-                  plan: activePlan,
-                  category,
-                });
+                const titleCategory = getPlanCategoryName({plan: activePlan, category});
                 const reservedKey = `reserved${toTitleCase(category, {
                   allowInnerUpperCase: true,
                 })}`;
@@ -158,32 +128,6 @@ export function PlanList({
               })}
           </StyledFormSection>
         )}
-      {availableAddOns.length > 0 && (
-        <StyledFormSection>
-          <h4>Available Products</h4>
-          {availableAddOns.map(productInfo => {
-            const addOnKey = `addOn${toTitleCase(productInfo.apiName, {allowInnerUpperCase: true})}`;
-            const titleCaseName = toTitleCase(productInfo.productName, {
-              allowInnerUpperCase: true,
-            });
-            const label =
-              productInfo.apiName === AddOnCategory.LEGACY_SEER
-                ? `${titleCaseName} (Legacy)`
-                : titleCaseName;
-            return (
-              <CheckboxField
-                key={productInfo.apiName}
-                data-test-id={`checkbox-${productInfo.productName}`}
-                label={label}
-                name={addOnKey}
-                onChange={(value: any) => {
-                  formModel.setValue(addOnKey, value.target.checked);
-                }}
-              />
-            );
-          })}
-        </StyledFormSection>
-      )}
       <Container marginTop="xl">
         <InputField
           data-test-id="url-field"
@@ -228,7 +172,7 @@ const PlanLabel = styled('label')`
 `;
 
 const SubText = styled('small')`
-  font-weight: normal;
+  font-weight: ${p => p.theme.font.weight.sans.regular};
   color: #999;
 `;
 

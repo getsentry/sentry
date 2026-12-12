@@ -37,7 +37,7 @@ export function getClientSetupSnippet(params: DocsParams) {
 
   if (params.isFeedbackSelected) {
     integrationsList.push(`
-    // User Feedback
+    // Feedback
     Sentry.feedbackIntegration({
       // Additional SDK configuration goes in here, for example:
       colorScheme: "system",

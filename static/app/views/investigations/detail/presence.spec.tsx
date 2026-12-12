@@ -3,69 +3,91 @@ import {UserFixture} from 'sentry-fixture/user';
 
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
-import {InvestigationViewers} from './presence';
+import {InvestigationPeople} from './presence';
 
 const presenceUrl = '/organizations/org-slug/notebooks/investigation-1/presence/';
-const active = UserFixture({id: '2', name: 'Alice Smith', email: 'alice@example.com'});
-const earlier = UserFixture({id: '3', name: 'Bob Jones', email: 'bob@example.com'});
+const viewer = UserFixture({id: '2', name: 'Alice Smith', email: 'alice@example.com'});
 
-function mockPresence(body: Record<string, unknown>) {
+function mockPresence(total: number) {
   return MockApiClient.addMockResponse({
     url: presenceUrl,
     method: 'PUT',
-    body: {heartbeatIntervalMs: 5000, ...body},
+    body: {
+      heartbeatIntervalMs: 5000,
+      total,
+      viewers: total
+        ? [{userId: viewer.id, lastSeen: '2024-01-01T00:00:00Z', active: false}]
+        : [],
+    },
   });
 }
 
-describe('InvestigationViewers', () => {
-  it('shows active and earlier viewers after the separator', async () => {
-    const heartbeat = mockPresence({
-      total: 2,
-      viewers: [
-        {userId: '2', lastSeen: '2026-09-30T12:00:00Z', active: true},
-        {userId: '3', lastSeen: '2026-09-30T10:00:00Z', active: false},
-      ],
-    });
+describe('InvestigationPeople', () => {
+  it('opens distinct lists for viewers and workflow participants', async () => {
+    mockPresence(1);
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/members/',
-      body: [MemberFixture({user: active}), MemberFixture({user: earlier})],
+      body: [MemberFixture({user: viewer})],
     });
 
-    render(<InvestigationViewers investigationId="investigation-1" separator="|" />);
-
-    await userEvent.hover(await screen.findByTitle('Alice Smith'));
-    expect(await screen.findByText('Alice Smith is viewing now')).toBeInTheDocument();
-    await userEvent.hover(screen.getByTitle('Bob Jones'));
-    expect(await screen.findByText(/Bob Jones viewed/)).toBeInTheDocument();
-    expect(screen.getByText('|')).toBeInTheDocument();
-    expect(heartbeat).toHaveBeenCalledWith(
-      presenceUrl,
-      expect.objectContaining({query: {limit: 6}})
+    render(
+      <InvestigationPeople
+        investigationId="investigation-1"
+        participants={[{name: 'Sam Lee'}, {name: 'Alex Chen', email: 'alex@example.com'}]}
+        separator="|"
+      />
     );
+
+    const viewed = await screen.findByRole('button', {name: 'viewed'});
+    const participating = screen.getByRole('button', {name: 'participating'});
+    expect(viewed).toAppearBefore(participating);
+    await userEvent.click(viewed);
+    expect(await screen.findByText('Alice Smith')).toBeInTheDocument();
+    expect(screen.getByText('Jan 1, 2024 12:00 AM')).toBeInTheDocument();
+    expect(screen.queryByText('Sam Lee')).not.toBeInTheDocument();
+
+    await userEvent.click(participating);
+    expect(await screen.findByText('Sam Lee')).toBeInTheDocument();
+    expect(screen.getByText('alex@example.com')).toBeInTheDocument();
   });
 
-  it('counts the viewers beyond the ones shown', async () => {
-    mockPresence({
-      total: 9,
-      viewers: [{userId: '2', lastSeen: '2026-09-30T12:00:00Z', active: true}],
-    });
+  it('includes viewers beyond the presence limit in the overflow count', async () => {
+    mockPresence(9);
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/members/',
-      body: [MemberFixture({user: active})],
+      body: [MemberFixture({user: viewer})],
     });
 
-    render(<InvestigationViewers investigationId="investigation-1" />);
+    render(<InvestigationPeople investigationId="investigation-1" />);
 
-    await userEvent.hover(await screen.findByText('+8'));
-    expect(await screen.findByText('8 other viewers')).toBeInTheDocument();
+    expect(await screen.findByText('+8')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', {name: 'viewed'}));
+    expect(await screen.findByText('Showing 1 of 9')).toBeInTheDocument();
+    expect(screen.queryByText('participating')).not.toBeInTheDocument();
   });
 
-  it('renders nothing, not even the separator, when nobody else has viewed it', async () => {
-    const heartbeat = mockPresence({total: 0, viewers: []});
+  it('shows participants when nobody else has viewed the notebook', async () => {
+    mockPresence(0);
+    render(
+      <InvestigationPeople
+        investigationId="investigation-1"
+        participants={[{name: 'Sam Lee'}]}
+        separator="|"
+      />
+    );
 
-    render(<InvestigationViewers investigationId="investigation-1" separator="|" />);
+    expect(screen.getByText('|')).toBeInTheDocument();
+    expect(screen.queryByText('viewed')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', {name: 'participating'}));
+    expect(await screen.findByText('Sam Lee')).toBeInTheDocument();
+  });
+
+  it('omits the groups and separators when both lists are empty', async () => {
+    const heartbeat = mockPresence(0);
+    render(<InvestigationPeople investigationId="investigation-1" separator="|" />);
 
     await waitFor(() => expect(heartbeat).toHaveBeenCalled());
     expect(screen.queryByText('|')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 });

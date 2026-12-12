@@ -36,7 +36,6 @@ describe('CustomerOverview', () => {
 
     expect(screen.getByText('Balance')).toBeInTheDocument();
     expect(screen.getByText('Billing Period')).toBeInTheDocument();
-    expect(screen.getByText('Contract Period')).toBeInTheDocument();
     expect(screen.getByText('On-Demand')).toBeInTheDocument();
     expect(screen.getByText('Gifted Errors')).toBeInTheDocument();
     expect(screen.getByText('Gifted Transactions')).toBeInTheDocument();
@@ -84,9 +83,7 @@ describe('CustomerOverview', () => {
 
   it('renders soft cap type details', () => {
     const organization = OrganizationFixture();
-    const subscription = SubscriptionFixture({
-      organization,
-    });
+    const subscription = SubscriptionFixture({organization});
     subscription.categories.errors = MetricHistoryFixture({
       ...subscription.categories.errors,
       softCapType: 'ON_DEMAND',
@@ -108,9 +105,7 @@ describe('CustomerOverview', () => {
 
   it('renders soft cap type details all categories', () => {
     const organization = OrganizationFixture();
-    const subscription = SubscriptionFixture({
-      organization,
-    });
+    const subscription = SubscriptionFixture({organization});
     subscription.categories.errors = MetricHistoryFixture({
       ...subscription.categories.errors,
       softCapType: 'TRUE_FORWARD',
@@ -250,11 +245,7 @@ describe('CustomerOverview', () => {
       partner: {
         externalId: '123',
         name: 'test',
-        partnership: {
-          id: 'XX',
-          displayName: 'XX',
-          supportNote: '',
-        },
+        partnership: {id: 'XX', displayName: 'XX', supportNote: ''},
         isActive: true,
       },
       sponsoredType: 'XX',
@@ -282,11 +273,7 @@ describe('CustomerOverview', () => {
       partner: {
         externalId: '123',
         name: 'test',
-        partnership: {
-          id: 'XX',
-          displayName: 'XX',
-          supportNote: '',
-        },
+        partnership: {id: 'XX', displayName: 'XX', supportNote: ''},
         isActive: false,
       },
     });
@@ -318,11 +305,7 @@ describe('CustomerOverview', () => {
       partner: {
         externalId: '123',
         name: 'test',
-        partnership: {
-          id: 'XX',
-          displayName: 'XX',
-          supportNote: '',
-        },
+        partnership: {id: 'XX', displayName: 'XX', supportNote: ''},
         isActive: false,
       },
     });
@@ -344,9 +327,7 @@ describe('CustomerOverview', () => {
     await userEvent.click(screen.getByText('Reset partner billing to self-serve'));
 
     expect(mockOnAction).toHaveBeenCalledWith(
-      expect.objectContaining({
-        deactivatePartnerAccount: true,
-      })
+      expect.objectContaining({deactivatePartnerAccount: true})
     );
   });
 
@@ -360,11 +341,7 @@ describe('CustomerOverview', () => {
       partner: {
         externalId: '123',
         name: 'test',
-        partnership: {
-          id: 'XX',
-          displayName: 'XX',
-          supportNote: '',
-        },
+        partnership: {id: 'XX', displayName: 'XX', supportNote: ''},
         isActive: false,
       },
     });
@@ -393,11 +370,7 @@ describe('CustomerOverview', () => {
       partner: {
         externalId: '123',
         name: 'test',
-        partnership: {
-          id: 'XX',
-          displayName: 'XX',
-          supportNote: '',
-        },
+        partnership: {id: 'XX', displayName: 'XX', supportNote: ''},
         isActive: true,
       },
       sponsoredType: 'XX',
@@ -415,9 +388,7 @@ describe('CustomerOverview', () => {
     await userEvent.click(screen.getByText('Deactivate Partner'));
 
     expect(mockOnAction).toHaveBeenCalledWith(
-      expect.objectContaining({
-        deactivatePartnerAccount: true,
-      })
+      expect.objectContaining({deactivatePartnerAccount: true})
     );
   });
 
@@ -442,14 +413,18 @@ describe('CustomerOverview', () => {
       />
     );
 
-    const budgetSection = within(screen.getByTestId('reserved-budgets-data'));
-    expect(budgetSection.getByText('Seer Budget')).toBeInTheDocument();
-    expect(budgetSection.getByText('Reserved Budget')).toBeInTheDocument();
-    expect(budgetSection.getByText('$25.00')).toBeInTheDocument();
-    expect(budgetSection.getByText('Gifted Budget')).toBeInTheDocument();
-    expect(budgetSection.getByText('$15.00')).toBeInTheDocument();
-    expect(budgetSection.getByText('Total Used')).toBeInTheDocument();
-    expect(budgetSection.getByText('$20.00 / $40.00 (50.00%)')).toBeInTheDocument();
+    expect(screen.getByText('Seer Budget')).toBeInTheDocument();
+    const reservedBudgets = screen.getAllByText('Reserved Budget', {selector: 'dt'});
+    expect(reservedBudgets).toHaveLength(2);
+    for (const budget of reservedBudgets) {
+      expect(budget.nextSibling).toHaveTextContent('$25.00');
+    }
+    expect(screen.getByText('Gifted Budget')).toBeInTheDocument();
+    expect(screen.getByText('$15.00')).toBeInTheDocument();
+    expect(screen.getByText('Total Used')).toBeInTheDocument();
+    expect(screen.getByText('Total Used').nextSibling).toHaveTextContent(
+      '$20.00 / $40.00 (50.00%)'
+    );
     expect(screen.getByText('Reserved Issue fixes')).toBeInTheDocument();
     expect(screen.getByText('Reserved Cost-Per-Event Issue fixes')).toBeInTheDocument();
     expect(screen.getByText('$1.00000000')).toBeInTheDocument();
@@ -467,10 +442,7 @@ describe('CustomerOverview', () => {
 
   it('renders no product trials for pre-performance account', () => {
     const organization = OrganizationFixture();
-    const mm2_subscription = SubscriptionFixture({
-      organization,
-      plan: 'mm2_f',
-    });
+    const mm2_subscription = SubscriptionFixture({organization, plan: 'mm2_f'});
 
     render(
       <CustomerOverview
@@ -553,9 +525,7 @@ describe('CustomerOverview', () => {
         allowTrialButton: within(definition).getByRole('button', {name: 'Allow Trial'}),
         startTrialButton: within(definition).getByRole('button', {name: 'Start Trial'}),
         stopTrialButton: within(definition).getByRole('button', {name: 'Stop Trial'}),
-        extendTrialButton: within(definition).getByRole('button', {
-          name: 'Extend Trial',
-        }),
+        extendTrialButton: within(definition).getByRole('button', {name: 'Extend Trial'}),
       };
     };
 
@@ -642,10 +612,7 @@ describe('CustomerOverview', () => {
     const organization = OrganizationFixture({
       features: [], // No feature flags needed
     });
-    const subscription = SubscriptionFixture({
-      organization,
-      plan: 'am3_f',
-    });
+    const subscription = SubscriptionFixture({organization, plan: 'am3_f'});
 
     render(
       <CustomerOverview
@@ -699,10 +666,7 @@ describe('CustomerOverview', () => {
         },
       ],
     });
-    am3Subscription.addOns!.seer = {
-      ...am3Subscription.addOns!.seer!,
-      isAvailable: false,
-    };
+    am3Subscription.addOns!.seer = {...am3Subscription.addOns!.seer!, isAvailable: false};
 
     render(
       <CustomerOverview
@@ -803,9 +767,8 @@ describe('CustomerOverview', () => {
     });
     Object.values(am3Subscription.addOns || {}).forEach(addOn => {
       const formattedDisplayName =
-        toTitleCase(addOn.productName, {
-          allowInnerUpperCase: true,
-        }) + (addOn.apiName === AddOnCategory.LEGACY_SEER ? ' (Legacy)' : '');
+        toTitleCase(addOn.productName, {allowInnerUpperCase: true}) +
+        (addOn.apiName === AddOnCategory.LEGACY_SEER ? ' (Legacy)' : '');
       assertProductTrialActions(addOn.apiName, formattedDisplayName);
     });
 
@@ -830,10 +793,7 @@ describe('CustomerOverview', () => {
       features: ['dynamic-sampling'],
       desiredSampleRate: 0.75,
     });
-    const am3Subscription = SubscriptionFixture({
-      organization,
-      plan: 'am3_team',
-    });
+    const am3Subscription = SubscriptionFixture({organization, plan: 'am3_team'});
 
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/sampling/effective-sample-rate/`,
@@ -861,9 +821,7 @@ describe('CustomerOverview', () => {
       features: ['dynamic-sampling'],
       desiredSampleRate: 1,
     });
-    const subscription = SubscriptionFixture({
-      organization,
-    });
+    const subscription = SubscriptionFixture({organization});
 
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/sampling/effective-sample-rate/`,
@@ -891,9 +849,7 @@ describe('CustomerOverview', () => {
       features: ['dynamic-sampling'],
       desiredSampleRate: 0.6,
     });
-    const subscription = SubscriptionFixture({
-      organization,
-    });
+    const subscription = SubscriptionFixture({organization});
 
     // Simulates floating-point imprecision: 0.600001 * 100 !== 0.6 * 100
     MockApiClient.addMockResponse({
@@ -922,9 +878,7 @@ describe('CustomerOverview', () => {
       features: ['dynamic-sampling'],
       desiredSampleRate: 0.6,
     });
-    const subscription = SubscriptionFixture({
-      organization,
-    });
+    const subscription = SubscriptionFixture({organization});
 
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/sampling/effective-sample-rate/`,
@@ -946,9 +900,7 @@ describe('CustomerOverview', () => {
       features: ['dynamic-sampling'],
       desiredSampleRate: 0.6,
     });
-    const subscription = SubscriptionFixture({
-      organization,
-    });
+    const subscription = SubscriptionFixture({organization});
 
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/sampling/effective-sample-rate/`,
@@ -970,9 +922,7 @@ describe('CustomerOverview', () => {
       features: ['dynamic-sampling'],
       desiredSampleRate: 0.75,
     });
-    const subscription = SubscriptionFixture({
-      organization,
-    });
+    const subscription = SubscriptionFixture({organization});
 
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/sampling/effective-sample-rate/`,
@@ -998,9 +948,7 @@ describe('CustomerOverview', () => {
       features: ['dynamic-sampling'],
       desiredSampleRate: 0.75,
     });
-    const subscription = SubscriptionFixture({
-      organization,
-    });
+    const subscription = SubscriptionFixture({organization});
 
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/sampling/effective-sample-rate/`,
@@ -1029,10 +977,7 @@ describe('CustomerOverview', () => {
 
   it('renders retention settings', () => {
     const organization = OrganizationFixture({});
-    const subscription = SubscriptionFixture({
-      organization,
-      plan: 'am3_f',
-    });
+    const subscription = SubscriptionFixture({organization, plan: 'am3_f'});
 
     subscription.categories.spans = MetricHistoryFixture({
       ...subscription.categories.spans,
@@ -1060,7 +1005,10 @@ describe('CustomerOverview', () => {
       />
     );
 
-    expect(screen.getByText('Retention Settings')).toBeInTheDocument();
+    const table = within(screen.getByRole('table', {name: 'Retention Settings'}));
+    expect(table.getByRole('columnheader', {name: 'Category'})).toBeInTheDocument();
+    expect(table.getByRole('columnheader', {name: 'Standard'})).toBeInTheDocument();
+    expect(table.getByRole('columnheader', {name: 'Downsampled'})).toBeInTheDocument();
 
     // categories standard/downsampled for span and logs in document, but not for errors
     expect(screen.getByText('13579')).toBeInTheDocument();
@@ -1094,9 +1042,7 @@ describe('CustomerOverview', () => {
       plan: 'am3_f',
       orgRetention: {standard: null, downsampled: null},
       categories: {
-        errors: MetricHistoryFixture({
-          retention: {standard: 987, downsampled: null},
-        }),
+        errors: MetricHistoryFixture({retention: {standard: 987, downsampled: null}}),
       },
     });
 
@@ -1161,15 +1107,14 @@ describe('CustomerOverview', () => {
         />
       );
 
-      const seerSection = within(screen.getByTestId('seer-plan-summary'));
-      const status = seerSection.getByText('Seat-based').nextSibling;
+      const status = screen.getByText('Seat-based').nextSibling;
       expect(status).toHaveTextContent('Enabled');
       expect(status).not.toHaveTextContent('Trial');
-      expect(seerSection.getByText('Reserved Seats').nextSibling).toHaveTextContent('5');
+      expect(screen.getByText('Reserved Seats').nextSibling).toHaveTextContent('5');
       expect(
-        seerSection.getByText('Active Contributors (billed this period)').nextSibling
+        screen.getByText('Active Contributors (billed this period)').nextSibling
       ).toHaveTextContent('3');
-      expect(seerSection.getByText('Gifted Seats')).toBeInTheDocument();
+      expect(screen.getByText('Gifted Seats')).toBeInTheDocument();
     });
 
     it('shows zeroed seat figures when enabled before any usage accrues', () => {
@@ -1186,10 +1131,9 @@ describe('CustomerOverview', () => {
         />
       );
 
-      const seerSection = within(screen.getByTestId('seer-plan-summary'));
-      expect(seerSection.getByText('Reserved Seats').nextSibling).toHaveTextContent('0');
+      expect(screen.getByText('Reserved Seats').nextSibling).toHaveTextContent('0');
       expect(
-        seerSection.getByText('Active Contributors (billed this period)').nextSibling
+        screen.getByText('Active Contributors (billed this period)').nextSibling
       ).toHaveTextContent('0');
     });
 
@@ -1208,12 +1152,15 @@ describe('CustomerOverview', () => {
         />
       );
 
-      const seerSection = within(screen.getByTestId('seer-plan-summary'));
-      expect(seerSection.getByText('Legacy (budget)').nextSibling).toHaveTextContent(
+      expect(screen.getByText('Legacy (budget)').nextSibling).toHaveTextContent(
         'Enabled'
       );
-      expect(seerSection.getByText('Reserved Budget')).toBeInTheDocument();
-      expect(seerSection.getByText('Budget Used')).toBeInTheDocument();
+      const reservedBudgets = screen.getAllByText('Reserved Budget', {selector: 'dt'});
+      expect(reservedBudgets).toHaveLength(2);
+      for (const budget of reservedBudgets) {
+        expect(budget.nextSibling).toHaveTextContent('$25.00');
+      }
+      expect(screen.getByText('Budget Used')).toBeInTheDocument();
     });
 
     it('flags a purchased legacy add-on that is missing its budget', () => {
@@ -1232,10 +1179,7 @@ describe('CustomerOverview', () => {
         />
       );
 
-      const seerSection = within(screen.getByTestId('seer-plan-summary'));
-      expect(
-        seerSection.getByText('Enabled but no budget data found')
-      ).toBeInTheDocument();
+      expect(screen.getByText('Enabled but no budget data found')).toBeInTheDocument();
     });
 
     it('shows a legacy trial as Trial without flagging a missing budget', () => {
@@ -1253,12 +1197,9 @@ describe('CustomerOverview', () => {
         />
       );
 
-      const seerSection = within(screen.getByTestId('seer-plan-summary'));
-      expect(seerSection.getByText('Legacy (budget)').nextSibling).toHaveTextContent(
-        'Trial'
-      );
+      expect(screen.getByText('Legacy (budget)').nextSibling).toHaveTextContent('Trial');
       expect(
-        seerSection.queryByText('Enabled but no budget data found')
+        screen.queryByText('Enabled but no budget data found')
       ).not.toBeInTheDocument();
     });
 
@@ -1274,11 +1215,8 @@ describe('CustomerOverview', () => {
         />
       );
 
-      const seerSection = within(screen.getByTestId('seer-plan-summary'));
-      expect(seerSection.getByText('Seat-based').nextSibling).toHaveTextContent(
-        'Available'
-      );
-      expect(seerSection.queryByText('Reserved Seats')).not.toBeInTheDocument();
+      expect(screen.getByText('Seat-based').nextSibling).toHaveTextContent('Available');
+      expect(screen.queryByText('Reserved Seats')).not.toBeInTheDocument();
     });
 
     it('does not show budget figures for an unpurchased legacy add-on', () => {
@@ -1294,12 +1232,11 @@ describe('CustomerOverview', () => {
         />
       );
 
-      const seerSection = within(screen.getByTestId('seer-plan-summary'));
-      expect(seerSection.getByText('Legacy (budget)').nextSibling).toHaveTextContent(
+      expect(screen.getByText('Legacy (budget)').nextSibling).toHaveTextContent(
         'Available'
       );
-      expect(seerSection.queryByText('Reserved Budget')).not.toBeInTheDocument();
-      expect(seerSection.queryByText('Budget Used')).not.toBeInTheDocument();
+      expect(screen.getAllByText('Reserved Budget', {selector: 'dt'})).toHaveLength(1);
+      expect(screen.queryByText('Budget Used')).not.toBeInTheDocument();
     });
 
     it('shows an ineligible add-on as Unavailable', () => {
@@ -1315,10 +1252,7 @@ describe('CustomerOverview', () => {
         />
       );
 
-      const seerSection = within(screen.getByTestId('seer-plan-summary'));
-      expect(seerSection.getByText('Seat-based').nextSibling).toHaveTextContent(
-        'Unavailable'
-      );
+      expect(screen.getByText('Seat-based').nextSibling).toHaveTextContent('Unavailable');
     });
 
     it('replaces the section with a note when the plan offers no Seer', () => {
@@ -1333,12 +1267,11 @@ describe('CustomerOverview', () => {
         />
       );
 
-      const seerSection = within(screen.getByTestId('seer-plan-summary'));
-      expect(seerSection.getByText('Plan').nextSibling).toHaveTextContent(
+      expect(screen.getByText('Plan').nextSibling).toHaveTextContent(
         `Not available on the ${subscription.planDetails.name} plan`
       );
-      expect(seerSection.queryByText('Seat-based')).not.toBeInTheDocument();
-      expect(seerSection.queryByText('Legacy (budget)')).not.toBeInTheDocument();
+      expect(screen.queryByText('Seat-based')).not.toBeInTheDocument();
+      expect(screen.queryByText('Legacy (budget)')).not.toBeInTheDocument();
     });
 
     it('renders both add-ons independently, with neither hiding the other', () => {
@@ -1357,13 +1290,16 @@ describe('CustomerOverview', () => {
         />
       );
 
-      const seerSection = within(screen.getByTestId('seer-plan-summary'));
-      expect(seerSection.getByText('Legacy (budget)').nextSibling).toHaveTextContent(
+      expect(screen.getByText('Legacy (budget)').nextSibling).toHaveTextContent(
         'Enabled'
       );
-      expect(seerSection.getByText('Seat-based').nextSibling).toHaveTextContent('Trial');
-      expect(seerSection.getByText('Reserved Budget')).toBeInTheDocument();
-      expect(seerSection.getByText('Reserved Seats')).toBeInTheDocument();
+      expect(screen.getByText('Seat-based').nextSibling).toHaveTextContent('Trial');
+      const reservedBudgets = screen.getAllByText('Reserved Budget', {selector: 'dt'});
+      expect(reservedBudgets).toHaveLength(2);
+      for (const budget of reservedBudgets) {
+        expect(budget.nextSibling).toHaveTextContent('$25.00');
+      }
+      expect(screen.getByText('Reserved Seats')).toBeInTheDocument();
     });
   });
 });

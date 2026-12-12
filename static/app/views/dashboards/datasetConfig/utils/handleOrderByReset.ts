@@ -1,5 +1,3 @@
-import trimStart from 'lodash/trimStart';
-
 import {isEquation} from 'sentry/utils/discover/fields';
 import type {WidgetQuery} from 'sentry/views/dashboards/types';
 import {getNumEquations} from 'sentry/views/dashboards/utils';
@@ -12,7 +10,7 @@ export function handleOrderByReset(
   widgetQuery: WidgetQuery,
   newFields: string[]
 ): WidgetQuery {
-  const rawOrderby = trimStart(widgetQuery.orderby, '-');
+  const rawOrderby = widgetQuery.orderby.replace(/^-+/, '');
   const isDescending = widgetQuery.orderby.startsWith('-');
   const orderbyPrefix = isDescending ? '-' : '';
 

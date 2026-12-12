@@ -10,6 +10,7 @@ import {SentryAppComponentIcon} from 'sentry/components/sentryAppComponentIcon';
 import {t} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
 import type {Group} from 'sentry/types/group';
+import type {SentryAppSchemaIssueLink} from 'sentry/types/integrations';
 import {useApi} from 'sentry/utils/useApi';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useSentryAppComponents} from 'sentry/utils/useSentryAppComponents';
@@ -29,11 +30,8 @@ export function useSentryAppExternalIssues({
     data: externalIssues,
     isLoading,
     onDeleteExternalIssue,
-  } = useExternalIssues({
-    group,
-    organization,
-  });
-  const sentryAppComponents = useSentryAppComponents({
+  } = useExternalIssues({group, organization});
+  const sentryAppComponents = useSentryAppComponents<SentryAppSchemaIssueLink>({
     componentType: 'issue-link',
   });
   // Tickets from installed apps without an issue-link component still show,

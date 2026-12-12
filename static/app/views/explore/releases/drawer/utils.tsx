@@ -1,6 +1,6 @@
-import omit from 'lodash/omit';
 import {parseAsString} from 'nuqs';
 
+import {omit} from 'sentry/utils/object/omit';
 import {parseAsStringArray} from 'sentry/utils/url/parseAsStringArray';
 
 export enum ReleasesDrawerFields {

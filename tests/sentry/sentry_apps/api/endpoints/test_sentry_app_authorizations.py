@@ -12,6 +12,7 @@ from sentry.models.apitoken import ApiToken
 from sentry.sentry_apps.token_exchange.util import GrantTypes
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import APITestCase
+from sentry.testutils.helpers.datetime import freeze_time
 from sentry.testutils.silo import assume_test_silo_mode, control_silo_test
 from sentry.testutils.skips import requires_snuba
 from sentry.utils import jwt
@@ -69,19 +70,16 @@ class TestSentryAppAuthorizations(APITestCase):
         )
 
     def test_exchanges_for_token_successfully(self) -> None:
-        expected_expires_at = (timezone.now() + timedelta(hours=8)).replace(second=0, microsecond=0)
-
-        response = self.get_success_response()
+        with freeze_time():
+            expected_expires_at = timezone.now() + timedelta(hours=8)
+            response = self.get_success_response()
 
         token = ApiToken.objects.get(application=self.sentry_app.application)
 
         assert response.data["scopes"] == self.sentry_app.scope_list
         assert response.data["token"] == token.token
         assert response.data["refreshToken"] == token.refresh_token
-
-        expires_at = response.data["expiresAt"].replace(second=0, microsecond=0)
-
-        assert expires_at == expected_expires_at
+        assert response.data["expiresAt"] == expected_expires_at
 
     def test_exchange_for_token_missing_data(self) -> None:
         response = self.get_error_response(code=None)

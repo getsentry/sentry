@@ -5,6 +5,9 @@ from sentry.models.environment import Environment
 
 ValidationError = serializers.ValidationError
 
+ENVIRONMENT_NOT_FOUND = "environment_not_found"
+"""The environment name isn't one the organization has received events for."""
+
 
 @extend_schema_field(str)
 class EnvironmentField(
@@ -21,7 +24,9 @@ class EnvironmentField(
                 organization_id=self.context["organization"].id, name=data
             )
         except Environment.DoesNotExist:
-            raise ValidationError("Environment is not part of this organization")
+            raise ValidationError(
+                "Environment is not part of this organization", code=ENVIRONMENT_NOT_FOUND
+            )
         return environment
 
 

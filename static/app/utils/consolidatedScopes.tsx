@@ -1,14 +1,10 @@
-import groupBy from 'lodash/groupBy';
-import invertBy from 'lodash/invertBy';
-import pick from 'lodash/pick';
-
 import {
   SPECIAL_SENTRY_APP_PERMISSIONS,
   type SpecialPermissionObj,
 } from 'sentry/constants';
-import type {Permissions} from 'sentry/types/integrations';
+import type {Permissions, PermissionValue} from 'sentry/types/integrations';
 
-const PERMISSION_LEVELS = {
+const PERMISSION_LEVELS: Record<string, number> = {
   'no-access': 0,
   read: 1,
   write: 2,
@@ -44,26 +40,24 @@ const SPECIAL_PERMISSION_SCOPES = new Set<string>(
   SPECIAL_SENTRY_APP_PERMISSIONS.map(permission => permission.scope)
 );
 
-type PermissionLevelResources = {
-  admin: string[];
-  read: string[];
-  write: string[];
-};
+type PermissionLevelResources = {admin: string[]; read: string[]; write: string[]};
+
+const getPermissionLevel = (permission = ''): number =>
+  PERMISSION_LEVELS[permission] ?? NaN;
+
 /**
  * Numerical value of the scope where Admin is higher than Write,
  * which is higher than Read. Used to sort scopes by access.
  */
-const permissionLevel = (scope: string): number => {
-  const permission = scope.split(':')[1]!;
-  // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-  return PERMISSION_LEVELS[permission];
-};
+const permissionLevel = (scope: string): number =>
+  getPermissionLevel(scope.split(':')[1]);
 
 const compareScopes = (a: string, b: string) => permissionLevel(a) - permissionLevel(b);
 
-const comparePermissionLevels = (a: string, b: string) =>
-  // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-  PERMISSION_LEVELS[a] - PERMISSION_LEVELS[b];
+const comparePermissionLevels = (
+  a: PermissionValue | undefined,
+  b: PermissionValue | undefined
+) => getPermissionLevel(a) - getPermissionLevel(b);
 
 /**
  * Return the most permissive scope for each resource.
@@ -76,8 +70,8 @@ const comparePermissionLevels = (a: string, b: string) =>
  *      ['project:write', 'team:admin']
  */
 function topScopes(scopeList: string[]) {
-  return Object.values(groupBy(scopeList, scope => scope.split(':')[0]))
-    .map(scopes => scopes.sort(compareScopes))
+  return Object.values(Object.groupBy(scopeList, scope => scope.split(':')[0]!))
+    .map(scopes => (scopes ?? []).sort(compareScopes))
     .map(scopes => scopes.pop());
 }
 
@@ -153,12 +147,13 @@ function toResourcePermissions(scopes: string[]): Permissions {
  *    }
  */
 function toPermissions(scopes: string[]): PermissionLevelResources {
-  const defaultPermissions = {read: [], write: [], admin: []};
-  const resourcePermissions = toResourcePermissions(scopes);
-
-  // Filter out the 'no-access' permissions
-  const permissions = pick(invertBy(resourcePermissions), ['read', 'write', 'admin']);
-  return {...defaultPermissions, ...permissions};
+  const permissions: PermissionLevelResources = {read: [], write: [], admin: []};
+  for (const [resource, permission] of Object.entries(toResourcePermissions(scopes))) {
+    if (permission === 'read' || permission === 'write' || permission === 'admin') {
+      permissions[permission].push(resource);
+    }
+  }
+  return permissions;
 }
 
 function getSpecialPermissions(scopes: string[]): SpecialPermissionObj[] {

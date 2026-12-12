@@ -7,6 +7,7 @@ import {IconGrabbable} from '@sentry/icons/grabbable';
 import color from 'color';
 
 import {Button} from '@sentry/scraps/button';
+import {resolveTheme} from '@sentry/scraps/theme';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {t} from 'sentry/locale';
@@ -105,7 +106,7 @@ const ToolbarPanel = styled('div')`
   align-items: flex-start;
 
   background-color: ${p =>
-    color(p.theme.tokens.background.secondary).alpha(0.7).string()};
+    color(resolveTheme(p.theme).tokens.background.secondary).alpha(0.7).string()};
   border-radius: calc(${p => p.theme.radius.md} - 1px);
 `;
 

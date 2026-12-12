@@ -5,17 +5,17 @@ import {Button} from '@sentry/scraps/button';
 import {Flex} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 import {useModal} from '@sentry/scraps/modal';
+import {Table} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
 import {ResultGrid} from 'sentry/components/resultGrid';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 
 import {PageHeader} from 'admin/components/pageHeader';
 import {AddPromoCodeModal as PromoCodeModal} from 'admin/components/promoCodes/promoCodeModal';
 import {titleCase} from 'getsentry/utils/titleCase';
 
 const getRow = (row: any) => [
-  <SimpleTable.RowCell key="code" direction="column" align="start" gap="xs">
+  <Table.RowCell key="code" direction="column" align="start" gap="xs">
     <Flex align="center" gap="xs">
       <strong>
         <Link to={`/_admin/promocodes/${row.code}/`}>{row.code}</Link>
@@ -25,28 +25,28 @@ const getRow = (row: any) => [
       )}
     </Flex>
     {row.campaign ? <Text size="xs">{row.campaign}</Text> : null}
-  </SimpleTable.RowCell>,
-  <SimpleTable.RowCell key="value" justify="center">
+  </Table.RowCell>,
+  <Table.RowCell key="value" justify="center">
     {row.trialDays ? `${row.trialDays} days` : row.amount ? `$${row.amount}` : 'n/a'}
-  </SimpleTable.RowCell>,
-  <SimpleTable.RowCell key="claims" justify="center">
+  </Table.RowCell>,
+  <Table.RowCell key="claims" justify="center">
     {row.numClaims}
     {row.maxClaims ? ` / ${row.maxClaims}` : null}
-  </SimpleTable.RowCell>,
-  <SimpleTable.RowCell key="expires" justify="end">
+  </Table.RowCell>,
+  <Table.RowCell key="expires" justify="end">
     {row.dateExpires ? moment(row.dateExpires).fromNow() : 'never'}
-  </SimpleTable.RowCell>,
-  <SimpleTable.RowCell key="created" justify="end">
+  </Table.RowCell>,
+  <Table.RowCell key="created" justify="end">
     {moment(row.dateCreated).fromNow()}
-  </SimpleTable.RowCell>,
-  <SimpleTable.RowCell key="creator" justify="end">
+  </Table.RowCell>,
+  <Table.RowCell key="creator" justify="end">
     <Link
       aria-label={row.userEmail ? undefined : 'Created By'}
       to={`/_admin/users/${row.userId}/`}
     >
       {row.userEmail}
     </Link>
-  </SimpleTable.RowCell>,
+  </Table.RowCell>,
 ];
 
 export function PromoCodes() {

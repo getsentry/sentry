@@ -546,6 +546,17 @@ class OrganizationsCreateControlTest(OrganizationIndexTest, HybridCloudTestMixin
             )
             self.get_error_response(name="http://evil.com", slug="legit-slug-2", status_code=400)
 
+    def test_name_with_markup_or_encoded_url_rejected(self) -> None:
+        response = self.get_error_response(
+            name="&lt;b&gt;Example&lt;/b&gt;", slug="markup-org", status_code=400
+        )
+        assert response.data["name"] == ["Organization name cannot contain a URL or HTML."]
+
+        response = self.get_error_response(
+            name="https%3A%2F%2Fexample.com", slug="encoded-url-org", status_code=400
+        )
+        assert response.data["name"] == ["Organization name cannot contain a URL or HTML."]
+
     def test_name_with_spam_signals_rejected(self) -> None:
         response = self.get_error_response(
             name="Win $50 ETH bit.ly/offer Claim Now",

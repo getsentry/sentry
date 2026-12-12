@@ -1,3 +1,178 @@
+## 3.34.0
+
+### New Features ✨
+
+- (attribute-context) Make brief optional by @lzhao-sentry in [#134579](https://github.com/getsentry/sentry/pull/134579)
+
+## 3.33.0
+
+### Bug Fixes 🐛
+
+- (attributes) Add 'is editable' check into context update/delete endpoint by @nikkikapadia in [#134571](https://github.com/getsentry/sentry/pull/134571)
+
+## 3.32.0
+
+### Internal Changes 🔧
+
+- Bump sentry-protos to 0.138.0 by @getsentry-bot with @sentry-release-bot and @sentry-junior in [#134564](https://github.com/getsentry/sentry/pull/134564)
+
+## 3.31.0
+
+### Documentation 📚
+
+- (releases) Document health params on the releases list by @bruno-garcia with @sentry-junior in [#134501](https://github.com/getsentry/sentry/pull/134501)
+
+## 3.30.0
+
+### New Features ✨
+
+- (dashboards) Record dashboard revisions made through the API by @DominikB2014 with @sentry-junior in [#134544](https://github.com/getsentry/sentry/pull/134544)
+
+## 3.29.1
+
+- No documented changes.
+
+## 3.29.0
+
+### New Features ✨
+
+- (dashboards) Record dashboard revisions made through the Sentry MCP by @DominikB2014 with @sentry-junior in [#134515](https://github.com/getsentry/sentry/pull/134515)
+
+## 3.28.0
+
+- No documented changes.
+
+## 3.27.0
+
+- No documented changes.
+
+## 3.26.0
+
+- No documented changes.
+
+## 3.25.0
+
+- No documented changes.
+
+## 3.24.0
+
+- No documented changes.
+
+## 3.23.0
+
+- No documented changes.
+
+## 3.22.0
+
+- No documented changes.
+
+## 3.21.0
+
+- No documented changes.
+
+## 3.20.0
+
+- No documented changes.
+
+## 3.19.0
+
+- No documented changes.
+
+## 3.18.0
+
+- No documented changes.
+
+## 3.17.0
+
+- deps(ui): Upgrade tsrs to 7.1.0-beta.tsrs9 by @scttcper and @claude in [#132606](https://github.com/getsentry/sentry/pull/132606)
+
+## 3.16.0
+
+- No documented changes.
+
+## 3.15.0
+
+- deps(ui): Upgrade Oxlint and Oxfmt by @scttcper and @codex in [#132976](https://github.com/getsentry/sentry/pull/132976)
+
+## 3.14.1
+
+- No documented changes.
+
+## 3.14.0
+
+- No documented changes.
+
+## 3.13.0
+
+- No documented changes.
+
+## 3.12.0
+
+- No documented changes.
+
+## 3.11.0
+
+- No documented changes.
+
+## 3.10.0
+
+- No documented changes.
+
+## 3.9.0
+
+- No documented changes.
+
+## 3.8.0
+
+- No documented changes.
+
+## 3.7.0
+
+- No documented changes.
+
+## 3.6.0
+
+- No documented changes.
+
+## 3.5.0
+
+- No documented changes.
+
+## 3.4.1
+
+### Bug Fixes 🐛
+
+- (api) Add `errors` data source; document `discover` deprecation by @mjq in [#132793](https://github.com/getsentry/sentry/pull/132793)
+
+## 3.4.0
+
+- No documented changes.
+
+## 3.3.0
+
+### New Features ✨
+
+- (api) Carry x-sentry-project-scope as ApiOperation.projectScope by @BYK with @sentry-junior in [#132723](https://github.com/getsentry/sentry/pull/132723)
+
+## 3.2.0
+
+- No documented changes.
+
+## 3.1.0
+
+- No documented changes.
+
+## 3.0.0
+
+### Breaking Changes 🛠
+
+- (api) Move the response cache and retry policy out of @sentry/api/client by @BYK with @sentry-junior in [#132687](https://github.com/getsentry/sentry/pull/132687)
+
+### Internal Changes 🔧
+
+- (api) Read and write Objectstore batches with FormData by @BYK with @sentry-junior in [#131779](https://github.com/getsentry/sentry/pull/131779)
+- (frontend) Use tsrs for standalone type checks by @TkDodo in [#131670](https://github.com/getsentry/sentry/pull/131670)
+
 ## 2.16.0
 
 - No documented changes.

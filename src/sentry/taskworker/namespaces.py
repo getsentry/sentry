@@ -61,6 +61,11 @@ demomode_tasks = app.taskregistry.create_namespace(
     app_feature="shared",
 )
 
+outage_detector_tasks = app.taskregistry.create_namespace(
+    "outage_detector",
+    app_feature="shared",
+)
+
 ai_agent_monitoring_tasks = app.taskregistry.create_namespace(
     "ai_agent_monitoring",
     app_feature="ai_agent_monitoring",

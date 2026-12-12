@@ -1,11 +1,15 @@
 import platform
+from collections.abc import Callable
 from datetime import timedelta
+from functools import partial
 from importlib.metadata import PackageNotFoundError
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
+import pytest
 import responses
+from django.test import override_settings
 from django.utils import timezone
 
 import sentry
@@ -36,6 +40,20 @@ def test_get_all_package_versions_with_imports() -> None:
         ),
     ):
         assert get_all_package_versions() == {"foo": "1.0", "sys": "3.13.0"}
+
+
+@pytest.mark.parametrize(
+    "send", [send_beacon, partial(send_beacon_metric, metrics=[])], ids=["beacon", "beacon-metric"]
+)
+@override_settings(SENTRY_SELF_HOSTED=False, SENTRY_BEACON=True)
+def test_saas_beacon_does_not_access_install_id(send: Callable[[], None]) -> None:
+    with patch(
+        "sentry.tasks.beacon.get_install_id",
+        side_effect=AssertionError("SaaS beacon accessed the install ID"),
+    ) as get_install_id:
+        send()
+
+    get_install_id.assert_not_called()
 
 
 @no_silo_test

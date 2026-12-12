@@ -1,3 +1,4 @@
+from sentry.constants import ObjectStatus
 from sentry.models.environment import Environment
 from sentry.testutils.cases import TestCase
 from sentry.workflow_engine.caches.workflow import (
@@ -8,11 +9,58 @@ from sentry.workflow_engine.caches.workflow import (
     _workflow_cache,
     _WorkflowCacheKey,
     _WorkflowsByDetector,
+    get_activity_workflows_by_organization,
     get_workflows_by_detectors,
     invalidate_processing_workflows,
 )
 from sentry.workflow_engine.models import Detector
 from sentry.workflow_engine.models.workflow import Workflow
+from sentry.workflow_engine.types import WorkflowType
+
+
+class TestActivityWorkflowsByOrganization(TestCase):
+    def test_only_enabled_inbox_workflows_in_organization(self) -> None:
+        inbox = self.create_workflow(type=WorkflowType.INBOX)
+        second = self.create_workflow(type=WorkflowType.INBOX)
+        self.create_workflow(type=WorkflowType.ALERT)
+        self.create_workflow(type=WorkflowType.SEER_INVESTIGATION)
+        self.create_workflow(type=WorkflowType.INBOX, enabled=False)
+        self.create_workflow(type=WorkflowType.INBOX, status=ObjectStatus.PENDING_DELETION)
+        self.create_workflow(type=WorkflowType.INBOX, status=ObjectStatus.DELETION_IN_PROGRESS)
+        other_org = self.create_organization()
+        other = self.create_workflow(organization=other_org, type=WorkflowType.INBOX)
+
+        assert get_activity_workflows_by_organization(self.organization.id, None) == {inbox, second}
+        assert get_activity_workflows_by_organization(other_org.id, None) == {other}
+        assert get_activity_workflows_by_organization(self.organization.id, None) == {inbox, second}
+
+    def test_environment_filter_reuses_organization_cache(self) -> None:
+        global_workflow = self.create_workflow(type=WorkflowType.INBOX)
+        environment = self.create_environment()
+        other_environment = self.create_environment(name="other")
+        scoped = self.create_workflow(type=WorkflowType.INBOX, environment=environment)
+        other = self.create_workflow(type=WorkflowType.INBOX, environment=other_environment)
+        organization_id = self.organization.id
+
+        with self.assertNumQueries(1):
+            assert get_activity_workflows_by_organization(organization_id, None) == {
+                global_workflow
+            }
+        with self.assertNumQueries(0):
+            workflows = get_activity_workflows_by_organization(organization_id, environment)
+            assert workflows == {global_workflow, scoped}
+            assert {workflow.environment for workflow in workflows} == {None, environment}
+            assert get_activity_workflows_by_organization(organization_id, other_environment) == {
+                global_workflow,
+                other,
+            }
+
+    def test_empty_result_is_cached(self) -> None:
+        organization_id = self.organization.id
+        with self.assertNumQueries(1):
+            assert get_activity_workflows_by_organization(organization_id, None) == set()
+        with self.assertNumQueries(0):
+            assert get_activity_workflows_by_organization(organization_id, None) == set()
 
 
 class TestProcessingWorkflowCacheAccess(TestCase):

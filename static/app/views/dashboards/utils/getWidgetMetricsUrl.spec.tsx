@@ -5,6 +5,7 @@ import type {PageFilters} from 'sentry/types/core';
 import * as qs from 'sentry/utils/url/qs';
 import type {DashboardFilters, Widget} from 'sentry/views/dashboards/types';
 import {DisplayType, WidgetType} from 'sentry/views/dashboards/types';
+import {SCORE_BREAKDOWN_WHEEL_TRACE_METRICS_WIDGET} from 'sentry/views/dashboards/widgetLibrary/webVitalsWidgets';
 import {ChartType} from 'sentry/views/insights/common/components/chart';
 
 import {getWidgetMetricsUrl} from './getWidgetMetricsUrl';
@@ -19,12 +20,7 @@ function parseMetricsUrl(url: string) {
 describe('getWidgetMetricsUrl', () => {
   const organization = OrganizationFixture({slug: 'test-org'});
   const selection: PageFilters = {
-    datetime: {
-      start: null,
-      end: null,
-      period: '14d',
-      utc: null,
-    },
+    datetime: {start: null, end: null, period: '14d', utc: null},
     environments: ['production'],
     projects: [1, 2],
   };
@@ -63,6 +59,38 @@ describe('getWidgetMetricsUrl', () => {
       expect(Array.isArray(params.metric) ? params.metric.length : 1).toBe(1);
     });
 
+    it('preserves the dashboard query speed', () => {
+      const widget: Widget = {
+        id: '1',
+        title: 'Test Widget',
+        displayType: DisplayType.LINE,
+        interval: '5m',
+        widgetType: WidgetType.TRACEMETRICS,
+        queries: [
+          {
+            name: 'Query 1',
+            fields: [],
+            aggregates: ['avg(value,duration,d,none)'],
+            columns: [],
+            conditions: 'transaction:"/api/users"',
+            orderby: '',
+            fieldAliases: [],
+          },
+        ],
+      };
+
+      const url = getWidgetMetricsUrl(
+        widget,
+        undefined,
+        selection,
+        organization,
+        'faster'
+      );
+      const {params} = parseMetricsUrl(url);
+
+      expect(params.queryPriority).toBe('faster');
+    });
+
     it('generates URL for multiple aggregates', () => {
       const widget: Widget = {
         id: '1',
@@ -94,6 +122,63 @@ describe('getWidgetMetricsUrl', () => {
       expect(params.metric).toBeDefined();
       const metrics = Array.isArray(params.metric) ? params.metric : [params.metric];
       expect(metrics).toHaveLength(3);
+    });
+
+    it('opens a score attribute aggregate on its virtual metric', () => {
+      const widget: Widget = {
+        id: '1',
+        title: 'Score Widget',
+        displayType: DisplayType.LINE,
+        interval: '5m',
+        widgetType: WidgetType.TRACEMETRICS,
+        queries: [
+          {
+            name: 'Query 1',
+            fields: [],
+            aggregates: [
+              'avg(tags[score.ratio.lcp,percentage],browser.web_vital.lcp,distribution,millisecond)',
+            ],
+            columns: [],
+            conditions: '',
+            orderby: '',
+            fieldAliases: [],
+          },
+        ],
+      };
+
+      const url = getWidgetMetricsUrl(widget, undefined, selection, organization);
+      const {params} = parseMetricsUrl(url);
+      const metrics = Array.isArray(params.metric) ? params.metric : [params.metric];
+
+      expect(JSON.parse(metrics[0]!).metric).toEqual({
+        name: 'browser.web_vital.lcp.score',
+        type: 'distribution',
+        unit: 'ratio',
+      });
+    });
+
+    it('opens the score metrics for the performance score wheel', () => {
+      const url = getWidgetMetricsUrl(
+        SCORE_BREAKDOWN_WHEEL_TRACE_METRICS_WIDGET,
+        undefined,
+        selection,
+        organization
+      );
+      const {params} = parseMetricsUrl(url);
+      const metrics = Array.isArray(params.metric) ? params.metric : [params.metric];
+      const rows = metrics.map(metric => JSON.parse(metric!));
+
+      // An average and a count row per vital
+      expect(rows).toHaveLength(10);
+      expect(new Set(rows.map(row => row.metric.name))).toEqual(
+        new Set([
+          'browser.web_vital.lcp.score',
+          'browser.web_vital.fcp.score',
+          'browser.web_vital.inp.score',
+          'browser.web_vital.cls.score',
+          'browser.web_vital.ttfb.score',
+        ])
+      );
     });
 
     it('generates URL with group by columns', () => {
@@ -220,9 +305,7 @@ describe('getWidgetMetricsUrl', () => {
         ],
       };
 
-      const dashboardFilters: DashboardFilters = {
-        release: ['v1.0.0'],
-      };
+      const dashboardFilters: DashboardFilters = {release: ['v1.0.0']};
 
       const url = getWidgetMetricsUrl(widget, dashboardFilters, selection, organization);
       const {params} = parseMetricsUrl(url);
@@ -658,9 +741,7 @@ describe('getWidgetMetricsUrl', () => {
         ],
       };
 
-      const dashboardFilters: DashboardFilters = {
-        release: ['v1.0.0'],
-      };
+      const dashboardFilters: DashboardFilters = {release: ['v1.0.0']};
 
       const url = getWidgetMetricsUrl(widget, dashboardFilters, selection, organization);
       const {params} = parseMetricsUrl(url);

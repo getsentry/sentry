@@ -1,4 +1,5 @@
 import {Fragment, useCallback, useEffect, useState} from 'react';
+import {useTheme} from '@emotion/react';
 import moment from 'moment-timezone';
 
 import type {
@@ -7,9 +8,7 @@ import type {
 } from 'admin/components/adminConfirmationModal';
 import type {Subscription} from 'getsentry/types';
 
-type Props = AdminConfirmRenderProps & {
-  subscription: Subscription;
-};
+type Props = AdminConfirmRenderProps & {subscription: Subscription};
 
 /**
  * Rendered as part of a openAdminConfirmModal call
@@ -19,6 +18,7 @@ export function CancelSubscriptionAction({
   onConfirm,
   setConfirmCallback,
 }: Props) {
+  const theme = useTheme();
   const [cancelAtPeriodEnd, setCancelAtPeriodEnd] = useState(true);
   const [applyBalance, setApplyBalance] = useState(true);
 
@@ -62,16 +62,12 @@ export function CancelSubscriptionAction({
             <div style={{marginLeft: 25}}>
               <strong>{label}</strong>
               <br />
-              <small style={{fontWeight: 'normal'}}>{help}</small>
+              <small style={{fontWeight: theme.font.weight.sans.regular}}>{help}</small>
             </div>
           </label>
           {enabled ? null : (
             <label
-              style={{
-                marginBottom: 10,
-                marginLeft: 25,
-                position: 'relative',
-              }}
+              style={{marginBottom: 10, marginLeft: 25, position: 'relative'}}
               key="credit"
             >
               <input

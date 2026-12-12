@@ -3,7 +3,7 @@ from __future__ import annotations
 import re
 from typing import TypeGuard
 
-import orjson
+import meteorjson as orjson
 
 from sentry.integrations.msteams.card_builder.base import MSTeamsMessageBuilder
 from sentry.integrations.msteams.card_builder.block import (

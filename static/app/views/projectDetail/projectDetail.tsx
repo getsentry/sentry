@@ -28,6 +28,7 @@ import {defined} from 'sentry/utils/defined';
 import {isDemoModeActive} from 'sentry/utils/demoMode';
 import {decodeScalar} from 'sentry/utils/queryString';
 import {routeTitleGen} from 'sentry/utils/routeTitle';
+import {makeProjectsPathname} from 'sentry/utils/url/projectPathnames';
 import {useApi} from 'sentry/utils/useApi';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';
@@ -36,7 +37,6 @@ import {useParams} from 'sentry/utils/useParams';
 import {useProjects} from 'sentry/utils/useProjects';
 import {makeMonitorCreatePathname} from 'sentry/views/detectors/pathnames';
 import {TopBar} from 'sentry/views/navigation/topBar';
-import {makeProjectsPathname} from 'sentry/views/projects/pathname';
 
 import {ProjectScoreCards} from './projectScoreCards/projectScoreCards';
 import {ProjectCharts} from './projectCharts';
@@ -84,13 +84,7 @@ export function ProjectDetail() {
   const handleSearch = useCallback(
     (searchQuery: string) => {
       navigate(
-        {
-          pathname: location.pathname,
-          query: {
-            ...location.query,
-            query: searchQuery,
-          },
-        },
+        {pathname: location.pathname, query: {...location.query, query: searchQuery}},
         {replace: true}
       );
     },
@@ -201,7 +195,7 @@ export function ProjectDetail() {
                 label: project?.slug ?? params.projectId,
                 leadingGraphic: project ? (
                   <ProjectsBadge
-                    projectPlatforms={project.platform ? [project.platform] : []}
+                    projectPlatforms={project.platform ? [project.platform] : ['default']}
                   />
                 ) : (
                   <Placeholder width="16px" height="16px" />

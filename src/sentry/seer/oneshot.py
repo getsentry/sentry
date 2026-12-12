@@ -13,7 +13,7 @@ import logging
 from collections.abc import Callable, Mapping
 from typing import Any
 
-import orjson
+import meteorjson as orjson
 from django.conf import settings
 from urllib3 import BaseHTTPResponse
 

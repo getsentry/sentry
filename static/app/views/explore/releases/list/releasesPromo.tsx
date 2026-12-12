@@ -94,10 +94,7 @@ export const RELEASES_TOUR_STEPS: TourStep[] = [
   },
 ];
 
-type Props = {
-  organization: Organization;
-  project: Project;
-};
+type Props = {organization: Organization; project: Project};
 
 export function ReleasesPromo({organization, project}: Props) {
   const {data, isPending} = useQuery(
@@ -126,16 +123,14 @@ export function ReleasesPromo({organization, project}: Props) {
 
   useEffect(() => {
     if (!isPending && data) {
+      // oxlint-disable-next-line react/set-state-in-effect
       setApps(data);
     }
   }, [isPending, data]);
 
   useEffect(() => {
-    trackAnalytics('releases.quickstart_viewed', {
-      organization,
-      project_id: project.id,
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    trackAnalytics('releases.quickstart_viewed', {organization, project_id: project.id});
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, []);
 
   const getMarkdown = useCallback(() => {
@@ -150,10 +145,7 @@ export function ReleasesPromo({organization, project}: Props) {
   }, []);
 
   const trackQuickstartCopy = useCallback(() => {
-    trackAnalytics('releases.quickstart_copied', {
-      organization,
-      project_id: project.id,
-    });
+    trackAnalytics('releases.quickstart_copied', {organization, project_id: project.id});
   }, [organization, project]);
 
   const trackQuickstartCreatedIntegration = (integration: SentryApp) => {
@@ -206,7 +198,7 @@ export function ReleasesPromo({organization, project}: Props) {
   };
 
   const setupExample = `# Install the cli
-curl -sL https://sentry.io/get-cli/ | bash
+curl -sL https://sentry.io/get-cli/ | sh
 
 # Setup configuration values
 export SENTRY_AUTH_TOKEN=${
@@ -218,12 +210,12 @@ export SENTRY_AUTH_TOKEN=${
   }
 export SENTRY_ORG=${organization.slug}
 export SENTRY_PROJECT=${project.slug}
-VERSION=\`sentry-cli releases propose-version\`
+VERSION=$(sentry release propose-version --json | jq -r .version)
 
 # Workflow to create releases
-sentry-cli releases new "$VERSION"
-sentry-cli releases set-commits "$VERSION" --auto
-sentry-cli releases finalize "$VERSION"`;
+sentry release create "$VERSION"
+sentry release set-commits "$VERSION" --auto
+sentry release finalize "$VERSION"`;
 
   if (isPending) {
     return <LoadingIndicator />;

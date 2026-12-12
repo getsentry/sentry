@@ -5,16 +5,11 @@ import type {OnboardingSelectedSDK} from 'sentry/types/onboarding';
 import {removeStorageValue, useSessionStorage} from 'sentry/utils/useSessionStorage';
 
 import type {ProductSolution} from './gettingStartedDoc/types';
-import {
-  type CreatedProject,
-  type ScmMessagingSetup,
-  UNCONFIGURED_SCM_MESSAGING_SETUP,
-} from './scm/scmMessagingSetup';
+import type {CreatedProject} from './scm/useScmProjectCreation';
 
 type OnboardingContextProps = {
   clearDerivedState: () => void;
   discardOnboardingSession: () => void;
-  messagingSetup: ScmMessagingSetup;
   resetOnboarding: () => void;
   setAgentSetupProjectBaseline: (
     baseline?: OnboardingSessionState['agentSetupProjectBaseline']
@@ -22,7 +17,6 @@ type OnboardingContextProps = {
   setAgenticProgressClientRunId: (clientRunId?: string) => void;
   setAgenticProgressOnboardingCode: (onboardingCode?: string) => void;
   setCreatedProject: (createdProject?: CreatedProject) => void;
-  setMessagingSetup: (messagingSetup: ScmMessagingSetup) => void;
   setSelectedFeatures: (features?: ProductSolution[]) => void;
   setSelectedIntegration: (integration?: Integration) => void;
   setSelectedPlatform: (selectedSDK?: OnboardingSelectedSDK) => void;
@@ -40,14 +34,10 @@ type OnboardingContextProps = {
 const ONBOARDING_SESSION_KEY = 'onboarding';
 
 type OnboardingSessionState = {
-  agentSetupProjectBaseline?: {
-    organizationId: string;
-    projectIds: string[];
-  };
+  agentSetupProjectBaseline?: {organizationId: string; projectIds: string[]};
   agenticProgressClientRunId?: string;
   agenticProgressOnboardingCode?: string;
   createdProject?: CreatedProject;
-  messagingSetup?: ScmMessagingSetup;
   selectedFeatures?: ProductSolution[];
   selectedIntegration?: Integration;
   selectedPlatform?: OnboardingSelectedSDK;
@@ -55,8 +45,8 @@ type OnboardingSessionState = {
 };
 
 /**
- * Session shape from before the created project carried its messaging
- * destination. Read once on load to lift the slug; never written.
+ * Session shape from before `createdProject` existed. Read once on load to
+ * lift the slug; never written.
  */
 type LegacyOnboardingSessionState = OnboardingSessionState & {
   createdProjectSlug?: string;
@@ -76,8 +66,6 @@ const OnboardingContext = createContext<OnboardingContextProps>({
   setSelectedFeatures: () => {},
   createdProject: undefined,
   setCreatedProject: () => {},
-  messagingSetup: UNCONFIGURED_SCM_MESSAGING_SETUP,
-  setMessagingSetup: () => {},
   agentSetupProjectBaseline: undefined,
   setAgentSetupProjectBaseline: () => {},
   agenticProgressClientRunId: undefined,
@@ -105,12 +93,13 @@ export function OnboardingContextProvider({children, initialValue}: ProviderProp
 
   // A session written before createdProject existed holds only the slug under
   // createdProjectSlug. Lift it once on load so the docs step still resolves
-  // the real slug and the reuse check still finds the project. Those sessions
-  // never recorded the destination, so it lifts as undefined: a submission
-  // that stages a destination then creates a fresh project rather than
-  // reusing one whose workflow may target another channel. Declared before
-  // the stale-repo guard so that guard's clear of the derived state wins.
-  // Drop this once sessions written before it shipped are gone.
+  // the real slug and the reuse check still finds the project. Declared
+  // before the stale-repo guard so that guard's clear of the derived state
+  // wins.
+  // The context also reads the legacy slug until this lift lands (see
+  // `createdProject` below), so the first render, and any redirect it decides,
+  // already sees the project. Drop both once sessions written before it
+  // shipped are gone.
   const hadLegacyCreatedProjectSlug = useRef(!!onboarding?.createdProjectSlug);
   useEffect(() => {
     if (hadLegacyCreatedProjectSlug.current) {
@@ -120,10 +109,7 @@ export function OnboardingContextProvider({children, initialValue}: ProviderProp
         if (rest.createdProject || !createdProjectSlug) {
           return rest;
         }
-        return {
-          ...rest,
-          createdProject: {slug: createdProjectSlug, messagingSelection: undefined},
-        };
+        return {...rest, createdProject: {slug: createdProjectSlug}};
       });
     }
   }, [setOnboarding]);
@@ -168,13 +154,13 @@ export function OnboardingContextProvider({children, initialValue}: ProviderProp
       setSelectedFeatures: (selectedFeatures?: ProductSolution[]) => {
         setOnboarding(prev => ({...prev, selectedFeatures}));
       },
-      createdProject: onboarding?.createdProject,
+      createdProject:
+        onboarding?.createdProject ??
+        (onboarding?.createdProjectSlug
+          ? {slug: onboarding.createdProjectSlug}
+          : undefined),
       setCreatedProject: (createdProject?: CreatedProject) => {
         setOnboarding(prev => ({...prev, createdProject}));
-      },
-      messagingSetup: onboarding?.messagingSetup ?? UNCONFIGURED_SCM_MESSAGING_SETUP,
-      setMessagingSetup: (messagingSetup: ScmMessagingSetup) => {
-        setOnboarding(prev => ({...prev, messagingSetup}));
       },
       agentSetupProjectBaseline: onboarding?.agentSetupProjectBaseline,
       setAgentSetupProjectBaseline: (
@@ -201,9 +187,8 @@ export function OnboardingContextProvider({children, initialValue}: ProviderProp
           createdProject: undefined,
         }));
       },
-      // Full-flow exits should clear every staged choice explicitly. Do not use
-      // a selected-platform reset for this: messaging setup is organization-
-      // scoped and must survive local repository/platform changes.
+      // Clears every staged choice. Use it for full-flow exits, not to reset
+      // a single field.
       resetOnboarding: removeOnboarding,
       // Drop the persisted session on the way out of the flow. Do not use
       // resetOnboarding here: it goes through useSessionStorage's removeItem,

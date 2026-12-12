@@ -16,7 +16,7 @@ from django.utils.translation import gettext_lazy as _
 from sentry_sdk import traces
 
 from bitfield import TypedClassBitField
-from sentry import features
+from sentry import features, options
 from sentry.backup.dependencies import ImportKind, PrimaryKeyMap
 from sentry.backup.helpers import ImportFlags
 from sentry.backup.scopes import ImportScope, RelocationScope
@@ -94,6 +94,7 @@ GETTING_STARTED_DOCS_PLATFORMS = [
     "go-gin",
     "go-http",
     "go-iris",
+    "go-laravel",
     "go-martini",
     "go-negroni",
     "godot",
@@ -176,6 +177,7 @@ GETTING_STARTED_DOCS_PLATFORMS = [
     "ruby-rack",
     "ruby-rails",
     "rust",
+    "rust-laravel",
     "unity",
     "unreal",
     "xbox",
@@ -260,7 +262,7 @@ class Project(Model):
     forced_color = models.CharField(max_length=6, null=True, blank=True)
     organization = FlexibleForeignKey("sentry.Organization")
     teams = models.ManyToManyField("sentry.Team", related_name="teams", through=ProjectTeam)
-    public = models.BooleanField(default=False)
+    public = models.BooleanField(default=False, db_default=False)
     date_added = models.DateTimeField(default=timezone.now)
     status = BoundedPositiveIntegerField(
         default=0,
@@ -374,6 +376,9 @@ class Project(Model):
 
         # This project has sent trace metrics
         has_trace_metrics: bool
+
+        # This project has sent a span with a gen_ai.conversation.id
+        has_ai_conversations: bool
 
         bitfield_default = 10
 
@@ -529,6 +534,7 @@ class Project(Model):
         from sentry.monitors.models import Monitor, MonitorEnvironment, MonitorStatus
         from sentry.service_accounts.models import ServiceAccountProjectReplica
         from sentry.snuba.models import QuerySubscriptionDataSourceHandler, SnubaQuery
+        from sentry.workflow_engine.caches.workflow import invalidate_activity_workflows
         from sentry.workflow_engine.models import (
             DataConditionGroup,
             DataSource,
@@ -730,6 +736,19 @@ class Project(Model):
                     id__in=workflows_with_env.keys()
                 ).update(organization_id=organization.id)
 
+                if exclusive_workflow_ids:
+                    # QuerySet.update bypasses workflow receivers. Clear both sides
+                    # of the organization-scoped activity lookup after the move commits.
+                    transaction.on_commit(
+                        lambda: invalidate_activity_workflows(old_org_id),
+                        router.db_for_write(Workflow),
+                    )
+                    destination_org_id = organization.id
+                    transaction.on_commit(
+                        lambda: invalidate_activity_workflows(destination_org_id),
+                        router.db_for_write(Workflow),
+                    )
+
                 # DataConditionGroups attached to the moved workflows (the "if" filters, linked via
                 # WorkflowDataConditionGroup) move with them.
                 exclusive_condition_group_ids = list(
@@ -851,7 +870,7 @@ class Project(Model):
     def get_lock_key(self) -> str:
         return f"project_token:{self.id}"
 
-    def copy_settings_from(self, project_id: int) -> bool:
+    def copy_settings_from(self, project_id: int, *, updated_by_id: int | None) -> bool:
         """
         Copies project level settings of the inputted project
         - General Settings
@@ -859,7 +878,7 @@ class Project(Model):
         - Alerts Settings and Rules
         - EnvironmentProjects
         - ProjectOwnership Rules and settings
-        - Project Inbound Data Filters
+        - Project Inbound Data Filters, with the user ``updated_by_id`` as the editor of the copied filters
 
         Returns True if the settings have successfully been copied over
         Returns False otherwise
@@ -896,7 +915,7 @@ class Project(Model):
                 for key, value in options.items():
                     if key not in legacy_filter_lists.OPTION_KEYS:
                         self.update_option(key, value)
-                legacy_filter_lists.copy_lists(project, self)
+                legacy_filter_lists.copy_lists(project, self, updated_by_id=updated_by_id)
 
         except IntegrityError as e:
             logging.exception(
@@ -948,7 +967,12 @@ class Project(Model):
         except Exception:
             logger.warning("Failed to delete group hashes for project %s", self.id)
 
-        with outbox_context(transaction.atomic(router.db_for_write(Project))):
+        # None keeps the flag of an enclosing outbox_context, or drains on commit without one.
+        flush: bool | None = None
+        if options.get("hybridcloud.outbox.project_delete_async.enabled"):
+            flush = False
+
+        with outbox_context(transaction.atomic(router.db_for_write(Project)), flush=flush):
             Project.outbox_for_update(self.id, self.organization_id).save()
             return super().delete(*args, **kwargs)
 

@@ -1,7 +1,7 @@
 import {Stack} from '@sentry/scraps/layout';
+import {Table} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {TimeSince} from 'sentry/components/timeSince';
 import type {InternetProtocol} from 'sentry/types/user';
 
@@ -13,8 +13,8 @@ export function SessionRow({
   regionCode,
 }: Omit<InternetProtocol, 'id'>) {
   return (
-    <SimpleTable.Row>
-      <SimpleTable.RowCell>
+    <Table.Row>
+      <Table.RowCell>
         <Stack gap="xs">
           <Text bold wordBreak="break-word">
             {ipAddress}
@@ -23,17 +23,17 @@ export function SessionRow({
             <Text size="sm">{`${countryCode} (${regionCode})`}</Text>
           )}
         </Stack>
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell>
+      </Table.RowCell>
+      <Table.RowCell>
         <Text size="sm">
           <TimeSince date={firstSeen} />
         </Text>
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell>
+      </Table.RowCell>
+      <Table.RowCell>
         <Text size="sm">
           <TimeSince date={lastSeen} />
         </Text>
-      </SimpleTable.RowCell>
-    </SimpleTable.Row>
+      </Table.RowCell>
+    </Table.Row>
   );
 }

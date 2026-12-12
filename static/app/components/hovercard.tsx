@@ -2,7 +2,7 @@ import {createContext, Fragment, useContext, useMemo} from 'react';
 import {createPortal} from 'react-dom';
 import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
-import {AnimatePresence} from 'framer-motion';
+import {AnimatePresence} from 'motion/react';
 
 import {Overlay, PositionWrapper} from '@sentry/scraps/overlay';
 import type {UseHoverOverlayProps} from '@sentry/scraps/useHoverOverlay';
@@ -77,10 +77,7 @@ function HovercardContent({
     <PositionWrapper zIndex={theme.zIndex.hovercard} {...overlayProps}>
       <StyledHovercard
         animated={animated}
-        arrowProps={{
-          ...arrowProps,
-          size: 20,
-        }}
+        arrowProps={{...arrowProps, size: 20}}
         originPoint={arrowData}
         placement={placement}
         className={className}
@@ -114,10 +111,7 @@ function Hovercard({
   });
 
   const contextValue = useMemo<HovercardProviderValue>(
-    () => ({
-      isOpen,
-      reset: hoverOverlayState.reset,
-    }),
+    () => ({isOpen, reset: hoverOverlayState.reset}),
     [isOpen, hoverOverlayState.reset]
   );
   // Nothing to render if no header or body. Be consistent with wrapping the
@@ -166,7 +160,7 @@ function Hovercard({
 
 const StyledHovercard = styled(Overlay)`
   width: 295px;
-  line-height: 1.2;
+  line-height: ${p => p.theme.font.lineHeight.default};
   h6 {
     color: ${p => p.theme.tokens.content.secondary};
     font-size: ${p => p.theme.font.size.xs};

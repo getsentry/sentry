@@ -1,6 +1,6 @@
 from unittest import mock
 
-import orjson
+import meteorjson as orjson
 from django.test import override_settings
 from django.urls import reverse
 

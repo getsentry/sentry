@@ -6,18 +6,23 @@ from datetime import datetime
 from functools import partial
 from typing import Any, Literal, NotRequired, TypedDict
 
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import OuterRef, Subquery, prefetch_related_objects
 from drf_spectacular.utils import OpenApiParameter, extend_schema
+from pydantic import ValidationError as PydanticValidationError
 from rest_framework import serializers
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
+from rest_framework.permissions import SAFE_METHODS
 from rest_framework.request import Request
 from rest_framework.response import Response
+from rest_framework.views import APIView
 
 from sentry import audit_log, features, roles
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases.organization import OrganizationEndpoint, OrganizationPermission
+from sentry.api.exceptions import UserRequired
 from sentry.api.paginator import OffsetPaginator
 from sentry.api.serializers.rest_framework.base import convert_dict_key_case, snake_to_camel_case
 from sentry.api.utils import to_valid_int_id, to_valid_int_id_list
@@ -25,20 +30,32 @@ from sentry.apidocs.constants import RESPONSE_BAD_REQUEST
 from sentry.apidocs.parameters import CursorQueryParam, GlobalParams
 from sentry.apidocs.utils import inline_sentry_response_serializer
 from sentry.auth.principal import acting_user_id
-from sentry.cadence.api import ScheduledTriggerType, get_schedules
+from sentry.cadence.api import ScheduledTriggerInfo, ScheduledTriggerType, get_schedules
 from sentry.constants import ALL_ACCESS_PROJECT_ID, ALL_ACCESS_PROJECTS, ObjectStatus
+from sentry.db.models.fields.bounded import I64_MAX
+from sentry.integrations.services.integration import RpcIntegration
+from sentry.integrations.services.integration.service import integration_service
+from sentry.integrations.slack.utils.channel import (
+    get_channel_id,
+    get_slack_entity_info,
+    get_slack_entity_name,
+    is_input_a_user_id,
+    strip_channel_name,
+)
+from sentry.integrations.types import IntegrationProviderSlug
 from sentry.models.organization import Organization
 from sentry.models.project import Project
 from sentry.ratelimits.config import RateLimitConfig
 from sentry.seer.models.workflow import (
     SEER_CONFIGURABLE_WORKFLOW_STRATEGIES,
+    SeerSkill,
     SeerWorkflowConfig,
     SeerWorkflowConfigExtras,
     SeerWorkflowConfigProject,
     SeerWorkflowFilters,
     SeerWorkflowRun,
-    SeerWorkflowSchedule,
     SeerWorkflowStrategy,
+    WorkflowSlackDestination,
 )
 from sentry.seer.workflows.base import (
     AllProjects,
@@ -47,23 +64,37 @@ from sentry.seer.workflows.base import (
     SelectedMonitors,
     SelectedProjects,
     WorkflowUpdateError,
+    lock_config,
 )
 from sentry.seer.workflows.breached_metrics import (
     ConnectedMonitor,
     get_config_monitors_bulk,
     get_monitor_project_ids,
 )
-from sentry.seer.workflows.definitions import get_definition
+from sentry.seer.workflows.definitions import get_definition, is_scheduled
+from sentry.seer.workflows.scheduled import ScheduleDefinition, ScheduleSettings
 from sentry.seer.workflows.workflow import SeerWorkflow
+from sentry.service_accounts.auth import is_service_account_auth
 from sentry.service_accounts.models import (
     GRANTABLE_SCOPES,
     ServiceAccountProjectReplica,
     ServiceAccountReplica,
 )
 from sentry.service_accounts.services.service_account import RpcServiceAccount
+from sentry.shared_integrations.exceptions import (
+    ApiRateLimitedError,
+    DuplicateDisplayNameError,
+    IntegrationError,
+)
 from sentry.types.ratelimit import RateLimit, RateLimitCategory
+from sentry.utils import metrics
+from sentry.utils.dates import AVAILABLE_TIMEZONES
+from sentry.workflow_engine.generated_schema_types import SeerInvestigationActionData
 
 logger = logging.getLogger(__name__)
+
+# The most cron schedules one config can store.
+MAX_CRON_SCHEDULES = 20
 
 type ServiceAccountAuditEvent = Literal[
     "SERVICE_ACCOUNT_ADD", "SERVICE_ACCOUNT_EDIT", "SERVICE_ACCOUNT_REMOVE"
@@ -77,11 +108,23 @@ class SeerServiceAccountResponse(TypedDict):
     allProjects: bool
 
 
+class SlackChannelResponse(TypedDict):
+    integrationId: str
+    channelId: str
+    channelName: str
+
+
+class CronScheduleResponse(TypedDict):
+    crontab: str
+    # IANA timezone name the crontab is evaluated in.
+    timezone: str
+
+
 class SeerWorkflowConfigResponse(TypedDict):
+    slackChannel: SlackChannelResponse | None
     id: str
     strategy: str
     enabled: bool
-    schedule: str
     version: int
     projects: list[int]
     monitorIds: list[int]
@@ -90,8 +133,11 @@ class SeerWorkflowConfigResponse(TypedDict):
     filters: dict[str, Any]
     outputPolicy: dict[str, Any]
     seededDefault: str | None
-    # When the automation next runs on its schedule, or None if it doesn't run on one.
-    nextRunAt: datetime | None
+    actionSettings: SeerInvestigationActionData
+    # None when no cron schedules are stored.
+    cronSchedules: list[CronScheduleResponse] | None
+    # When the automation next starts a run on its schedule, or None if it isn't scheduled to.
+    nextFireAt: datetime | None
     dateAdded: datetime
     dateUpdated: datetime
     dateLastRun: NotRequired[datetime]
@@ -120,6 +166,15 @@ class SeerWorkflowConfigPermission(OrganizationPermission):
     }
 
 
+class SeerWorkflowConfigEditPermission(SeerWorkflowConfigPermission):
+    """Service accounts run automations, so only a person may create, change, or delete one."""
+
+    def has_permission(self, request: Request, view: APIView) -> bool:
+        if request.method not in SAFE_METHODS and is_service_account_auth(request.auth):
+            raise UserRequired()
+        return super().has_permission(request, view)
+
+
 class ServiceAccountGrantSerializer(serializers.Serializer):
     scopes = serializers.ListField(
         child=serializers.ChoiceField(choices=sorted(GRANTABLE_SCOPES)), allow_empty=False
@@ -143,12 +198,132 @@ class ServiceAccountGrantSerializer(serializers.Serializer):
         )
 
 
+class ActionSettingsSerializer(serializers.Serializer):
+    prompt = serializers.CharField(required=False, max_length=4096)
+    skill = serializers.ChoiceField(choices=[skill.value for skill in SeerSkill], required=False)
+
+    def validate(self, data: dict[str, Any]) -> dict[str, Any]:
+        if ("prompt" in data) == ("skill" in data):
+            raise serializers.ValidationError("Set a prompt or a skill.")
+        return data
+
+
+def _resolve_slack_channel_destination(
+    *, integration: RpcIntegration, input_id: str | None, input_name: str | None
+) -> tuple[str, str]:
+    if input_name is not None and not strip_channel_name(input_name):
+        raise DjangoValidationError("Provide a Slack channel or user name.")
+
+    channel_id = input_id
+    prefix = ""
+    if channel_id is None:
+        if input_name is None:
+            raise DjangoValidationError("Provide a Slack channel or user ID or name.")
+        try:
+            lookup = get_channel_id(integration, input_name)
+        except DuplicateDisplayNameError as exc:
+            raise DjangoValidationError(
+                "Multiple Slack users match that name. Provide the user ID."
+            ) from exc
+        except ApiRateLimitedError as exc:
+            raise DjangoValidationError(
+                "Slack rate limited the lookup. Try again or provide the ID."
+            ) from exc
+
+        if lookup.timed_out:
+            raise DjangoValidationError("Slack lookup timed out. Provide the channel or user ID.")
+        channel_id = lookup.channel_id
+        if channel_id is None:
+            raise DjangoValidationError("Slack channel or user not found.")
+        prefix = lookup.prefix
+
+    info = get_slack_entity_info(integration_id=integration.id, input_id=channel_id)
+    if is_input_a_user_id(channel_id):
+        if info.get("user", {}).get("deleted"):
+            raise DjangoValidationError("Choose an active Slack user.")
+    else:
+        channel = info.get("channel", {})
+        if not (channel.get("is_channel") or channel.get("is_group")) or channel.get("is_mpim"):
+            raise DjangoValidationError("Choose a Slack channel.")
+        if channel.get("is_archived"):
+            raise DjangoValidationError("Choose an active Slack channel.")
+
+    name_to_verify = input_name if input_id is not None else None
+    resolved_name = get_slack_entity_name(info, input_name=name_to_verify)
+    # Match the label SlackNotifyServiceForm constructs from the lookup result.
+    label = prefix + strip_channel_name(input_name or resolved_name)
+    return channel_id, label
+
+
+class SlackChannelSerializer(serializers.Serializer):
+    integrationId = serializers.IntegerField(min_value=1, max_value=I64_MAX)
+    channelId = serializers.CharField(max_length=255, required=False)
+    channelName = serializers.CharField(max_length=255, required=False)
+
+    def validate(self, data: dict[str, Any]) -> dict[str, Any]:
+        if "channelId" not in data and "channelName" not in data:
+            raise serializers.ValidationError("Provide a channelId or channelName.")
+        return data
+
+    @staticmethod
+    def resolve_slack_destination(
+        data: dict[str, Any], organization: Organization
+    ) -> WorkflowSlackDestination | None:
+        channel = data.get("slackChannel")
+        if channel is None:
+            return None
+        integration_id = channel["integrationId"]
+        active = integration_service.organization_context(
+            organization_id=organization.id,
+            integration_id=integration_id,
+            provider=IntegrationProviderSlug.SLACK,
+        ).active()
+        if active is None:
+            raise ValidationError({"slackChannel": "Choose an active Slack workspace."})
+        integration, _ = active
+        try:
+            channel_id, label = _resolve_slack_channel_destination(
+                integration=integration,
+                input_id=channel.get("channelId"),
+                input_name=channel.get("channelName"),
+            )
+        except DjangoValidationError as exc:
+            raise ValidationError({"slackChannel": exc.messages}) from exc
+        except (IntegrationError, OSError, ValueError) as exc:
+            raise ValidationError(
+                {"slackChannel": "Could not validate this Slack destination."}
+            ) from exc
+
+        return WorkflowSlackDestination(
+            integration_id=integration_id, channel_id=channel_id, channel_name=label
+        )
+
+
+class CronScheduleSerializer(serializers.Serializer):
+    # Five-field cron expression, evaluated in ``timezone``.
+    crontab = serializers.CharField(max_length=64)
+    # IANA timezone name, like ``America/New_York``.
+    timezone = serializers.CharField(default="UTC", max_length=64)
+
+    def validate_timezone(self, value: str) -> str:
+        if value not in AVAILABLE_TIMEZONES:
+            raise serializers.ValidationError("Unknown timezone.")
+        return value
+
+
+def _rejection_detail(error: WorkflowUpdateError | PydanticValidationError, generic: str) -> str:
+    """Say what is wrong with a rejected cron schedule. Other rejections stay generic."""
+    if isinstance(error, PydanticValidationError):
+        return error.errors()[0]["msg"]
+    return generic
+
+
 class WorkflowConfigCreateSerializer(serializers.Serializer):
+    slackChannel = SlackChannelSerializer(required=False, allow_null=True)
     strategy = serializers.ChoiceField(
         choices=sorted(s.value for s in SEER_CONFIGURABLE_WORKFLOW_STRATEGIES)
     )
     enabled = serializers.BooleanField(default=False)
-    schedule = serializers.ChoiceField(choices=SeerWorkflowSchedule.choices, required=False)
     environments = serializers.ListField(
         child=serializers.CharField(max_length=64), default=list, allow_empty=True
     )
@@ -160,6 +335,9 @@ class WorkflowConfigCreateSerializer(serializers.Serializer):
     )
     name = serializers.CharField(default=None, allow_null=True, max_length=64)
     serviceAccount = ServiceAccountGrantSerializer()
+    actionSettings = ActionSettingsSerializer(required=False)
+    # Required for scheduled investigations, and rejected for other strategies.
+    cronSchedules = CronScheduleSerializer(many=True, required=False, allow_empty=False)
     # Metric automations only; their projects come from the connected monitors.
     monitorIds = serializers.ListField(
         child=serializers.IntegerField(min_value=1),
@@ -172,6 +350,13 @@ class WorkflowConfigCreateSerializer(serializers.Serializer):
             raise serializers.ValidationError("[-1] cannot be combined with project IDs.")
         return value
 
+    def validate_cronSchedules(self, value: list[dict[str, str]]) -> list[dict[str, str]]:
+        if len(value) > MAX_CRON_SCHEDULES:
+            raise serializers.ValidationError(
+                f"Configs do not support more than {MAX_CRON_SCHEDULES} crontabs"
+            )
+        return value
+
     def validate(self, data: dict[str, Any]) -> dict[str, Any]:
         if data["strategy"] == SeerWorkflowStrategy.BREACHED_METRIC_INVESTIGATION:
             if "projectIds" in data:
@@ -180,23 +365,39 @@ class WorkflowConfigCreateSerializer(serializers.Serializer):
                         "projectIds": "Metric automation projects are selected by connecting monitors."
                     }
                 )
-            if "schedule" in data:
+            if "cronSchedules" in data:
                 raise serializers.ValidationError(
                     {
-                        "schedule": "Metric automations run when a monitor breaches, not on a schedule."
+                        "cronSchedules": "Metric automations run when a monitor breaches, not on a schedule."
+                    }
+                )
+            if "cronSchedules" in data:
+                raise serializers.ValidationError(
+                    {
+                        "cronSchedules": "Metric automations run when a monitor breaches, not on a schedule."
                     }
                 )
         elif "monitorIds" in data:
             raise serializers.ValidationError(
                 {"monitorIds": "This automation type does not support monitor selection."}
             )
+        if is_scheduled(data["strategy"]) and "cronSchedules" not in data:
+            raise serializers.ValidationError({"cronSchedules": "This field is required."})
         return data
 
 
 class WorkflowConfigUpdateSerializer(serializers.Serializer):
+    slackChannel = SlackChannelSerializer(required=False, allow_null=True)
     enabled = serializers.BooleanField(required=False)
     serviceAccount = ServiceAccountGrantSerializer(required=False)
     name = serializers.CharField(required=False, max_length=64)
+    actionSettings = ActionSettingsSerializer(required=False)
+    # Omitted leaves the schedules unchanged.
+    cronSchedules = CronScheduleSerializer(many=True, required=False, allow_empty=False)
+    # [] selects all environments; omitted leaves them unchanged.
+    environments = serializers.ListField(
+        child=serializers.CharField(max_length=64), required=False, allow_empty=True
+    )
     projectIds = serializers.ListField(
         child=serializers.IntegerField(min_value=ALL_ACCESS_PROJECT_ID),
         required=False,
@@ -212,6 +413,13 @@ class WorkflowConfigUpdateSerializer(serializers.Serializer):
     def validate_projectIds(self, value: list[int]) -> list[int]:
         if ALL_ACCESS_PROJECT_ID in value and value != [ALL_ACCESS_PROJECT_ID]:
             raise serializers.ValidationError("[-1] cannot be combined with project IDs.")
+        return value
+
+    def validate_cronSchedules(self, value: list[dict[str, str]]) -> list[dict[str, str]]:
+        if len(value) > MAX_CRON_SCHEDULES:
+            raise serializers.ValidationError(
+                f"Configs do not support more than {MAX_CRON_SCHEDULES} crontabs"
+            )
         return value
 
     def validate(self, data: dict[str, Any]) -> dict[str, Any]:
@@ -312,7 +520,7 @@ def _with_no_access_monitor_ids(
 class OrganizationSeerWorkflowConfigsEndpoint(OrganizationEndpoint):
     owner = ApiOwner.ML_AI
     publish_status = {"GET": ApiPublishStatus.PRIVATE, "POST": ApiPublishStatus.PRIVATE}
-    permission_classes = (SeerWorkflowConfigPermission,)
+    permission_classes = (SeerWorkflowConfigEditPermission,)
     enforce_rate_limit = True
     rate_limits = RateLimitConfig(
         limit_overrides={
@@ -358,11 +566,14 @@ class OrganizationSeerWorkflowConfigsEndpoint(OrganizationEndpoint):
         ``filters`` contains strategy-specific filters. ``seededDefault`` records
         the seeded strategy even after edits.
         ``outputPolicy`` is the saved, opaque policy document.
+        ``slackChannel`` contains the integration ID, the saved destination ID, and
+        the saved label. It is null when no destination is configured.
         ``name`` is the user-supplied name, omitted if unset.
         ``createdBy`` is the ID of the user who created the config, omitted if unset.
         ``updatedBy`` is the ID of the user who last changed it, omitted if unset.
-        ``nextRunAt`` is when the automation next runs on its schedule, or null if it
-        isn't scheduled to run.
+        ``nextFireAt`` is when the automation next starts a run on its schedule, or null
+        if it isn't scheduled to run. Runs are spread out, so it is up to an hour after
+        the time the cron schedule reads.
         ``dateLastRun`` is the latest visible run's creation time and ``lastRunStatus``
         is its status (null for older runs that predate status tracking). Both are
         omitted if no runs are visible under the runs endpoint's project-scope rules.
@@ -407,16 +618,28 @@ class OrganizationSeerWorkflowConfigsEndpoint(OrganizationEndpoint):
     def post(self, request: Request, organization: Organization) -> Response:
         """Create a Seer automation workflow.
 
-        ``strategy`` and ``serviceAccount`` are required. ``enabled`` defaults to false,
-        ``schedule`` to daily, and ``environments`` to all. ``name`` is optional. Omitting
-        ``projectIds`` selects no projects. Use ``[-1]`` for all projects.
+        ``strategy`` and ``serviceAccount`` are required. ``enabled`` defaults to false
+        and ``environments`` to all. ``name`` is optional. Omitting ``projectIds`` selects
+        no projects. Use ``[-1]`` for all projects.
 
         Metric automations (``breached_metric_investigation``) take ``monitorIds``
         instead of ``projectIds``; their projects come from the connected monitors, and
         the caller needs read access to each monitor's project.
 
         ``serviceAccount`` sets the scopes and projects investigations run with, on a
-        service account created for the automation.
+        service account created for the automation. An optional ``slackChannel``
+        announces each run in a channel or a direct message to a user. Provide an
+        ``integrationId`` and a ``channelId`` or ``channelName``. Both fields accept
+        channels and users. Name lookup strips leading ``#`` or ``@`` and checks channels
+        before users, as Slack alerts do. When both ID and name are supplied, they must match.
+        The saved label follows Slack alerts. Name-only entry adds ``#`` or ``@`` to
+        the submitted name. When an ID is supplied, the label is the submitted or
+        resolved name with the prefix removed.
+
+        Scheduled investigations (``scheduled_investigation``) take ``actionSettings``
+        (a ``prompt`` or a ``skill``) and require ``cronSchedules``: a non-empty list of
+        ``crontab`` and the IANA ``timezone`` it is evaluated in, which defaults to UTC.
+        Only the first schedule runs for now.
 
         The number of automations per organization is capped, and creation is rate
         limited. A create the caller isn't allowed to make returns a 403. One that is
@@ -450,6 +673,7 @@ class OrganizationSeerWorkflowConfigsEndpoint(OrganizationEndpoint):
 
         grant: SeerServiceAccountGrant = data["serviceAccount"]
         check_can_grant_service_account(grant, request, organization, self)
+        slack_destination = SlackChannelSerializer.resolve_slack_destination(data, organization)
         try:
             if strategy is SeerWorkflowStrategy.BREACHED_METRIC_INVESTIGATION:
                 workflow = SeerWorkflow.create(
@@ -460,14 +684,15 @@ class OrganizationSeerWorkflowConfigsEndpoint(OrganizationEndpoint):
                     environments=data["environments"],
                     name=data.get("name"),
                     created_by_id=acting_user_id(request.user),
+                    extras=SeerWorkflowConfigExtras(slack_destination=slack_destination),
+                    action_settings=data.get("actionSettings"),
                     service_account_grant=grant,
                 )
-            elif strategy is SeerWorkflowStrategy.AGENTIC_TRIAGE_V2:
+            elif strategy is SeerWorkflowStrategy.SCHEDULED_INVESTIGATION:
                 workflow = SeerWorkflow.create(
                     organization_id=organization.id,
                     strategy=strategy,
                     enabled=data["enabled"],
-                    schedule=SeerWorkflowSchedule(data.get("schedule", SeerWorkflowSchedule.DAILY)),
                     scope=(
                         AllProjects()
                         if set(project_ids) == ALL_ACCESS_PROJECTS
@@ -476,11 +701,18 @@ class OrganizationSeerWorkflowConfigsEndpoint(OrganizationEndpoint):
                     environments=data["environments"],
                     name=data.get("name"),
                     created_by_id=acting_user_id(request.user),
+                    extras=SeerWorkflowConfigExtras(
+                        slack_destination=slack_destination,
+                        trigger_settings=ScheduleSettings(
+                            cron_schedules=data["cronSchedules"]
+                        ).dict(),
+                    ),
+                    action_settings=data.get("actionSettings"),
                     service_account_grant=grant,
                 )
             else:
                 raise WorkflowUpdateError(f"{strategy} automations cannot be configured")
-        except WorkflowUpdateError as e:
+        except (WorkflowUpdateError, PydanticValidationError) as e:
             logger.info(
                 "seer.workflow_config.create_rejected",
                 extra={
@@ -489,7 +721,9 @@ class OrganizationSeerWorkflowConfigsEndpoint(OrganizationEndpoint):
                     "reason": str(e),
                 },
             )
-            return Response({"detail": "Couldn't create the automation."}, status=400)
+            return Response(
+                {"detail": _rejection_detail(e, "Couldn't create the automation.")}, status=400
+            )
 
         account = workflow.get_service_account()
         if account is not None:
@@ -514,7 +748,7 @@ class OrganizationSeerWorkflowConfigDetailsEndpoint(OrganizationEndpoint):
         "PUT": ApiPublishStatus.PRIVATE,
         "DELETE": ApiPublishStatus.PRIVATE,
     }
-    permission_classes = (SeerWorkflowConfigPermission,)
+    permission_classes = (SeerWorkflowConfigEditPermission,)
 
     def serialize(
         self,
@@ -582,10 +816,25 @@ class OrganizationSeerWorkflowConfigDetailsEndpoint(OrganizationEndpoint):
         - ``monitorIds`` replaces the monitors of a metric automation and is rejected
           for other strategies.
         - Enabling or pausing requires access to every project the config covers.
+        - ``environments`` replaces the environments the automation covers; ``[]``
+          selects all environments. Like enabling, changing them requires access to
+          every project the config covers; sending the current value is a no-op.
         - ``serviceAccount`` replaces the scopes and projects of the automation's service
           account. Like ``projectIds``, the account's projects the caller can't access are
           kept, and scopes can't be added while any are.
+        - ``slackChannel`` replaces the destination for future runs. Send null to clear it.
+          Provide an ``integrationId`` and a ``channelId`` or ``channelName``. When both
+          are supplied, the name must match the channel or user at that ID.
+          Editing it requires access to every project covered by the automation.
         - ``name`` renames the config. It is trimmed and must be non-empty.
+        - ``actionSettings`` replaces the settings the strategy's action takes, such as a
+          scheduled investigation's ``prompt`` or ``skill``. Like enabling, it requires
+          access to every project the config covers.
+        - ``cronSchedules`` replaces the schedules of a scheduled investigation and is
+          rejected for other strategies. It can't be empty, and only the first schedule
+          runs for now. Each has a ``crontab`` and the IANA ``timezone`` it is evaluated
+          in, which defaults to UTC. Like enabling, changing the schedules requires access
+          to every project the config covers; sending the current value is a no-op.
 
         An update the caller isn't allowed to make returns a 403. One the automation
         rejects returns a 400 with a generic detail. Returns the updated config in the
@@ -612,14 +861,20 @@ class OrganizationSeerWorkflowConfigDetailsEndpoint(OrganizationEndpoint):
         project_ids: list[int] | None = serializer.validated_data.get("projectIds")
         monitor_ids: list[int] | None = serializer.validated_data.get("monitorIds")
         name: str | None = serializer.validated_data.get("name")
+        # None means not sent; an empty list selects all environments.
+        environments: list[str] | None = serializer.validated_data.get("environments")
+        action_settings: dict[str, Any] | None = serializer.validated_data.get("actionSettings")
+        # None means not sent.
+        cron_schedules: list[dict[str, str]] | None = serializer.validated_data.get("cronSchedules")
 
         # Checks that depend only on the request run before taking the lock.
-        if (
-            monitor_ids is not None
-            and get_definition(config.strategy).trigger.scoped_by != "monitors"
-        ):
+        if monitor_ids is not None and get_definition(config.strategy).scoped_by != "monitors":
             return Response(
                 {"detail": "This automation type does not support monitor selection."}, status=400
+            )
+        if cron_schedules is not None and not is_scheduled(config.strategy):
+            return Response(
+                {"detail": "This automation type does not run on a schedule."}, status=400
             )
 
         if project_ids or monitor_ids:
@@ -639,6 +894,10 @@ class OrganizationSeerWorkflowConfigDetailsEndpoint(OrganizationEndpoint):
         grant: SeerServiceAccountGrant | None = serializer.validated_data.get("serviceAccount")
         if grant is not None:
             check_can_grant_service_account(grant, request, organization, self)
+        edit_destination = "slackChannel" in serializer.validated_data
+        destination = SlackChannelSerializer.resolve_slack_destination(
+            serializer.validated_data, organization
+        )
         applied_grant: SeerServiceAccountGrant | None = None
 
         # Updates are done in one txn. Error cases must raise instead of early return,
@@ -646,11 +905,31 @@ class OrganizationSeerWorkflowConfigDetailsEndpoint(OrganizationEndpoint):
         try:
             with workflow.update_config() as update:
                 all_projects = project_ids == [ALL_ACCESS_PROJECT_ID]
-                config_all_projects = SeerWorkflowFilters.parse_obj(
-                    update.config.filters
-                ).all_projects
+                config_filters = SeerWorkflowFilters.parse_obj(update.config.filters)
+                config_all_projects = config_filters.all_projects
+                # Clients may resend the stored environments on every save; that is not a change.
+                environments_changed = (
+                    environments is not None and environments != config_filters.environments
+                )
+                # Nor is resending the stored cron schedules.
+                trigger_settings = (
+                    ScheduleSettings(cron_schedules=cron_schedules).dict()
+                    if cron_schedules is not None
+                    else None
+                )
+                cron_schedules_changed = (
+                    trigger_settings is not None
+                    and trigger_settings
+                    != SeerWorkflowConfigExtras.parse_obj(update.config.extras).trigger_settings
+                )
 
-                if enabled is not None:
+                if (
+                    enabled is not None
+                    or environments_changed
+                    or action_settings is not None
+                    or cron_schedules_changed
+                    or edit_destination
+                ):
                     denied = _check_project_access(
                         (
                             [ALL_ACCESS_PROJECT_ID]
@@ -664,7 +943,11 @@ class OrganizationSeerWorkflowConfigDetailsEndpoint(OrganizationEndpoint):
                     if denied is not None:
                         raise PermissionDenied(detail=denied)
 
+                if enabled is not None:
                     update.set_enabled(enabled)
+
+                if environments is not None:
+                    update.set_environments(environments)
 
                 if project_ids is not None:
                     # Narrowing an all-projects config drops future projects the caller may
@@ -729,13 +1012,24 @@ class OrganizationSeerWorkflowConfigDetailsEndpoint(OrganizationEndpoint):
                 if name is not None:
                     update.set_name(name)
 
+                if action_settings is not None:
+                    update.set_action_settings(action_settings)
+
+                if trigger_settings is not None and cron_schedules_changed:
+                    update.set_trigger_settings(trigger_settings)
+
+                if edit_destination:
+                    extras = SeerWorkflowConfigExtras.parse_obj(update.config.extras)
+                    extras.slack_destination = destination
+                    update.set_extras(extras)
+
                 if update.changed:
                     user_id = acting_user_id(request.user)
                     extras = SeerWorkflowConfigExtras.parse_obj(update.config.extras)
                     extras.updated_by = "bot" if user_id is None else user_id
                     update.set_extras(extras)
 
-        except WorkflowUpdateError as e:
+        except (WorkflowUpdateError, PydanticValidationError) as e:
             logger.info(
                 "seer.workflow_config.update_rejected",
                 extra={
@@ -744,7 +1038,9 @@ class OrganizationSeerWorkflowConfigDetailsEndpoint(OrganizationEndpoint):
                     "reason": str(e),
                 },
             )
-            return Response({"detail": "Couldn't update the automation."}, status=400)
+            return Response(
+                {"detail": _rejection_detail(e, "Couldn't update the automation.")}, status=400
+            )
 
         account: RpcServiceAccount | None = None
         if grant is not None:
@@ -801,6 +1097,97 @@ class OrganizationSeerWorkflowConfigDetailsEndpoint(OrganizationEndpoint):
         return Response(status=204)
 
 
+class ManualRunSerializer(serializers.Serializer):
+    configId = serializers.IntegerField(min_value=1, max_value=I64_MAX)
+
+
+class ManualRunResponse(TypedDict):
+    runId: str
+
+
+@cell_silo_endpoint
+@extend_schema(tags=["Seer"])
+class OrganizationSeerWorkflowManualRunEndpoint(OrganizationEndpoint):
+    owner = ApiOwner.ML_AI
+    publish_status = {"POST": ApiPublishStatus.PRIVATE}
+    permission_classes = (SeerWorkflowConfigPermission,)
+    enforce_rate_limit = True
+    rate_limits = RateLimitConfig(
+        limit_overrides={"POST": {RateLimitCategory.USER: RateLimit(limit=5, window=60)}}
+    )
+
+    @extend_schema(
+        operation_id="Run a Seer automation workflow now",
+        parameters=[GlobalParams.ORG_ID_OR_SLUG],
+        request=ManualRunSerializer,
+        responses={
+            201: inline_sentry_response_serializer("SeerWorkflowManualRun", ManualRunResponse),
+            400: RESPONSE_BAD_REQUEST,
+        },
+    )
+    def post(self, request: Request, organization: Organization) -> Response:
+        """Run a scheduled investigation now, on behalf of the caller.
+
+        Like enabling, it requires access to every project the automation covers.
+        """
+        if not features.has("organizations:seer-automations", organization, actor=request.user):
+            raise NotFound
+
+        serializer = ManualRunSerializer(data=request.data)
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=400)
+
+        try:
+            config = SeerWorkflowConfig.objects.get(
+                id=serializer.validated_data["configId"],
+                organization=organization,
+                strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION,
+            )
+        except SeerWorkflowConfig.DoesNotExist as e:
+            raise NotFound from e
+
+        workflow = SeerWorkflow(config_id=config.id, organization_id=organization.id)
+        try:
+            with lock_config(organization.id, config.id) as locked:
+                denied = _check_project_access(
+                    [ALL_ACCESS_PROJECT_ID]
+                    if workflow.filters.all_projects
+                    else workflow.get_project_ids(),
+                    request=request,
+                    organization=organization,
+                    endpoint=self,
+                )
+                if denied is not None:
+                    raise PermissionDenied(detail=denied)
+                result = ScheduleDefinition().admit_manual_run(locked, acting_user_id(request.user))
+        except SeerWorkflowConfig.DoesNotExist as e:
+            raise NotFound from e
+        metrics.incr(
+            "seer.workflow.manual_run",
+            tags={"outcome": result.outcome, "reason": result.reason or "none"},
+            sample_rate=1.0,
+        )
+        logger.info(
+            "seer.workflow.manual_run",
+            extra={
+                "organization_id": organization.id,
+                "config_id": config.id,
+                "user_id": acting_user_id(request.user),
+                "outcome": result.outcome,
+                "reason": result.reason,
+                "run_id": result.run.id if result.run else None,
+            },
+        )
+        if result.outcome != "accepted" or result.run is None:
+            detail = (
+                "Enable the automation to run it."
+                if result.reason == "config_disabled"
+                else "Couldn't run the automation."
+            )
+            return Response({"detail": detail}, status=400)
+        return Response(ManualRunResponse(runId=str(result.run.id)), status=201)
+
+
 def serialize_workflow_configs(
     configs: Sequence[SeerWorkflowConfig],
     *,
@@ -832,7 +1219,8 @@ def serialize_workflow_configs(
         has_global_access=has_global_access,
     )
     last_runs_by_config_id = {run.config_id: run for run in last_runs}
-    next_run_times = get_next_run_times(configs)
+    triggers = get_scheduled_triggers(configs)
+    action_settings = SeerWorkflow.action_settings_bulk(configs)
     return {
         "configs": [
             serialize_workflow_config(
@@ -845,7 +1233,8 @@ def serialize_workflow_configs(
                     if config.service_account_id
                     else None
                 ),
-                next_run_at=next_run_times.get(config.id),
+                trigger=triggers.get(config.id),
+                action_settings=action_settings.get(config.id, SeerInvestigationActionData()),
             )
             for config in configs
         ]
@@ -892,13 +1281,15 @@ def get_config_last_runs(
     ]
 
 
-def get_next_run_times(configs: Sequence[SeerWorkflowConfig]) -> dict[int, datetime | None]:
-    """When each config next runs on its schedule, keyed by config id."""
+def get_scheduled_triggers(
+    configs: Sequence[SeerWorkflowConfig],
+) -> dict[int, ScheduledTriggerInfo]:
+    """Each config's Cadence trigger, keyed by config id. Configs without one are left out."""
     by_organization: defaultdict[int, list[int]] = defaultdict(list)
     for config in configs:
         by_organization[config.organization_id].append(config.id)
     return {
-        config_id: info.next_fire_at
+        config_id: info
         for organization_id, config_ids in by_organization.items()
         for config_id, info in get_schedules(
             organization_id=organization_id,
@@ -915,9 +1306,14 @@ def serialize_workflow_config(
     connected_monitors: list[ConnectedMonitor],
     last_run: WorkflowConfigLastRun | None,
     service_account: SeerServiceAccountResponse | None,
-    next_run_at: datetime | None,
+    trigger: ScheduledTriggerInfo | None,
+    action_settings: SeerInvestigationActionData,
 ) -> SeerWorkflowConfigResponse:
     filters = SeerWorkflowFilters.parse_obj(config.filters)
+    extras = SeerWorkflowConfigExtras.parse_obj(config.extras)
+    cron_schedules = (extras.trigger_settings or {}).get("cron_schedules")
+    if not is_scheduled(config.strategy):
+        trigger = None
     monitor_ids = [m.monitor_id for m in connected_monitors]
     if config.strategy == SeerWorkflowStrategy.BREACHED_METRIC_INVESTIGATION:
         # Metric automation projects come from their connected monitors.
@@ -926,11 +1322,18 @@ def serialize_workflow_config(
         project_ids = [ALL_ACCESS_PROJECT_ID]
     else:
         project_ids = selected_project_ids
+    destination = extras.slack_destination
     result: SeerWorkflowConfigResponse = {
+        "slackChannel": SlackChannelResponse(
+            integrationId=str(destination.integration_id),
+            channelId=destination.channel_id,
+            channelName=destination.channel_name,
+        )
+        if destination
+        else None,
         "id": str(config.id),
         "strategy": config.strategy,
         "enabled": AutomationDefinition.is_enabled(config),
-        "schedule": config.schedule,
         "version": config.version,
         "projects": project_ids,
         "monitorIds": monitor_ids,
@@ -945,8 +1348,19 @@ def serialize_workflow_config(
             snake_to_camel_case,
         ),
         "outputPolicy": config.output_policy,
-        "seededDefault": SeerWorkflowConfigExtras.parse_obj(config.extras).seeded_default,
-        "nextRunAt": next_run_at,
+        "seededDefault": extras.seeded_default,
+        "actionSettings": action_settings,
+        "cronSchedules": (
+            None
+            if cron_schedules is None
+            else [
+                CronScheduleResponse(
+                    crontab=schedule["crontab"], timezone=schedule.get("timezone") or "UTC"
+                )
+                for schedule in cron_schedules
+            ]
+        ),
+        "nextFireAt": trigger.next_fire_at if trigger else None,
         "dateAdded": config.date_added,
         "dateUpdated": config.date_updated,
     }
@@ -958,7 +1372,6 @@ def serialize_workflow_config(
         result["name"] = workflow.name
         if workflow.created_by_id is not None:
             result["createdBy"] = str(workflow.created_by_id)
-    extras = SeerWorkflowConfigExtras.parse_obj(config.extras)
     if extras.updated_by is not None:
         result["updatedBy"] = str(extras.updated_by)
     return result

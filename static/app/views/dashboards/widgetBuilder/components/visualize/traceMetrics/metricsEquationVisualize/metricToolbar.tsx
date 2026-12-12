@@ -1,5 +1,4 @@
 import {Fragment} from 'react';
-import noop from 'lodash/noop';
 
 import {Flex, Grid} from '@sentry/scraps/layout';
 import {Radio} from '@sentry/scraps/radio';
@@ -93,7 +92,7 @@ export function MetricToolbar({
         <VisualizeLabel
           label={label}
           visualize={visualize}
-          onClick={noop}
+          onClick={() => {}}
           disableCollapse
           aria-role="presentation"
         />

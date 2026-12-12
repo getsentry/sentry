@@ -5,12 +5,11 @@ from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any
 
-import orjson
+import meteorjson as orjson
 from django.conf import settings
 from django.urls import reverse
 from sentry_redis_tools.clients import RedisCluster, StrictRedis
 
-from sentry import options
 from sentry.models.authprovider import AuthProvider
 from sentry.organizations.services.organization import RpcOrganization, organization_service
 from sentry.users.models.user import User
@@ -93,7 +92,7 @@ class AccountConfirmLink:
             "verification_key": self.verification_code,
         }
         msg = MessageBuilder(
-            subject="{}Confirm Account".format(options.get("mail.subject-prefix")),
+            subject=f"{settings.EMAIL_SUBJECT_PREFIX}Confirm Account",
             template="sentry/emails/idp_verification_email.txt",
             html_template="sentry/emails/idp_verification_email.html",
             type="user.confirm_email",

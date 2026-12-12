@@ -6,9 +6,9 @@ import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrar
 import {toast} from '@sentry/scraps/toast';
 
 import {ProjectsStore} from 'sentry/stores/projectsStore';
+import type {ReplayListRecord} from 'sentry/types/replay';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import type {ListCheckboxQueryKeyRef} from 'sentry/utils/list/useListItemCheckboxState';
-import type {ReplayListRecord} from 'sentry/views/explore/replays/types';
 
 import {ReplayBulkViewedActions} from './replayBulkViewedActions';
 
@@ -68,10 +68,7 @@ describe('ReplayBulkViewedActions', () => {
 
   it('shows a total-success toast when all viewed-by requests succeed', async () => {
     const replay1 = createReplay({id: 'a1'});
-    const replay2 = createReplay({
-      id: 'b2',
-      project_id: '2',
-    });
+    const replay2 = createReplay({id: 'b2', project_id: '2'});
 
     renderWithOrganization({
       replays: [replay1, replay2],
@@ -94,14 +91,8 @@ describe('ReplayBulkViewedActions', () => {
   });
 
   it('sets multiProject in analytics to true when sent replays differ in project', async () => {
-    const replay1 = createReplay({
-      id: 'a1',
-      project_id: '1',
-    });
-    const replay2 = createReplay({
-      id: 'b2',
-      project_id: '2',
-    });
+    const replay1 = createReplay({id: 'a1', project_id: '1'});
+    const replay2 = createReplay({id: 'b2', project_id: '2'});
 
     renderWithOrganization({
       replays: [replay1, replay2],

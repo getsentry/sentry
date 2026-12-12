@@ -5,6 +5,8 @@ import {Toaster} from 'sonner';
 
 import {useTranslation} from '@sentry/scraps/translation/useTranslation';
 
+import {useRegisterOverlayHost} from '../overlayHosts';
+
 import {DEFAULT_TOAST_DURATION} from './types';
 
 const StyledToaster = styled(Toaster)`
@@ -25,6 +27,7 @@ const StyledToaster = styled(Toaster)`
 `;
 
 export function ToastProvider({children}: {children?: ReactNode}) {
+  useRegisterOverlayHost('ToastProvider');
   const {t} = useTranslation();
 
   return (

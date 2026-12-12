@@ -4,11 +4,19 @@ import {IconDelete} from '@sentry/icons/delete';
 import {Button, LinkButton} from '@sentry/scraps/button';
 import {Confirm} from '@sentry/scraps/confirm';
 import {DateTime} from '@sentry/scraps/dateTime';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
+import {Text} from '@sentry/scraps/text';
 
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t} from 'sentry/locale';
 import type {InternalAppApiToken} from 'sentry/types/user';
 import {tokenPreview} from 'sentry/views/settings/organizationAuthTokens/tokenUtils';
+
+export const API_TOKEN_COLUMNS: TableColumnConfig[] = [
+  {key: 'token'},
+  {key: 'created'},
+  {key: 'scopes'},
+  {key: 'actions', width: 'min-content'},
+];
 
 type Props = {
   onRemove: (token: InternalAppApiToken) => void;
@@ -24,20 +32,22 @@ export function ApiTokenRow({
   onRemoveConfirmMessage,
 }: Props) {
   return (
-    <SimpleTable.Row>
-      <SimpleTable.RowCell>
-        {token.name}
-        <TokenPreview aria-label={t('Token preview')}>
-          {tokenPreview(token.tokenLastCharacters)}
-        </TokenPreview>
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell>
+    <Table.Row>
+      <Table.RowCell direction="column" align="start" gap="xs">
+        {token.name && <Text wordBreak="break-word">{token.name}</Text>}
+        <Text variant="muted" aria-label={t('Token preview')} wordBreak="break-word">
+          {tokenPreview('')}
+          <wbr />
+          {token.tokenLastCharacters}
+        </Text>
+      </Table.RowCell>
+      <Table.RowCell>
         <DateTime date={token.dateCreated} />
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell>
+      </Table.RowCell>
+      <Table.RowCell>
         <ScopeList>{token.scopes.join(', ')}</ScopeList>
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell justify="end" gap="md">
+      </Table.RowCell>
+      <Table.RowCell justify="end" gap="md">
         {canEdit && (
           <LinkButton size="sm" to={`/settings/account/api/auth-tokens/${token.id}/`}>
             {t('Edit')}
@@ -57,8 +67,8 @@ export function ApiTokenRow({
             {t('Revoke')}
           </Button>
         </Confirm>
-      </SimpleTable.RowCell>
-    </SimpleTable.Row>
+      </Table.RowCell>
+    </Table.Row>
   );
 }
 
@@ -66,8 +76,5 @@ const ScopeList = styled('div')`
   font-family: ${p => p.theme.font.family.mono};
   font-size: ${p => p.theme.font.size.sm};
   max-width: 400px;
-`;
-
-const TokenPreview = styled('div')`
-  color: ${p => p.theme.tokens.content.secondary};
+  overflow-wrap: anywhere;
 `;

@@ -133,7 +133,7 @@ export function AppSizeInsightsSidebarRow({
   };
 
   return (
-    <Stack border="muted" radius="md" padding="xl" gap="md">
+    <Stack borderColor="secondary" radius="md" padding="xl" gap="md">
       <Flex align="start" justify="between">
         <Flex align="center" gap="xs">
           <Text variant="primary" size="md" bold>
@@ -169,7 +169,7 @@ export function AppSizeInsightsSidebarRow({
           <Button
             size="sm"
             onClick={handleToggleExpanded}
-            style={{marginBottom: isExpanded ? '16px' : '0'}}
+            style={{marginBottom: isExpanded ? theme.space.xl : '0'}}
             icon={
               <IconChevron
                 style={{

@@ -11,17 +11,11 @@ import {GroupPriorityDropdown} from './groupPriority';
 
 describe('GroupPriority', () => {
   describe('GroupPriorityDropdown', () => {
-    const defaultProps = {
-      groupId: '1',
-      onChange: jest.fn(),
-      value: PriorityLevel.HIGH,
-    };
+    const defaultProps = {groupId: '1', onChange: jest.fn(), value: PriorityLevel.HIGH};
 
     it('skips request when sent lastEditedBy', async () => {
       render(<GroupPriorityDropdown {...defaultProps} lastEditedBy="system" />, {
-        organization: OrganizationFixture({
-          features: ['issue-priority-assignee-ui'],
-        }),
+        organization: OrganizationFixture({features: ['issue-priority-assignee-ui']}),
       });
 
       await userEvent.click(
@@ -40,10 +34,12 @@ describe('GroupPriority', () => {
           activity: [
             ActivityFeedFixture({
               type: GroupActivityType.SET_PRIORITY,
+              data: {priority: PriorityLevel.HIGH, reason: 'ongoing'},
               user: UserFixture({name: 'John Doe'}),
             }),
             ActivityFeedFixture({
               type: GroupActivityType.SET_PRIORITY,
+              data: {priority: PriorityLevel.HIGH, reason: 'ongoing'},
               user: UserFixture({name: 'Other User'}),
             }),
           ],

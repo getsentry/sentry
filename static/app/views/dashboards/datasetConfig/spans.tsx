@@ -1,9 +1,8 @@
-import pickBy from 'lodash/pickBy';
-
 import {Link} from '@sentry/scraps/link';
 
 import type {TagCollection} from 'sentry/types/group';
 import type {Organization} from 'sentry/types/organization';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import type {CustomMeasurementCollection} from 'sentry/utils/customMeasurements/customMeasurements';
 import type {EventsTableData, TableData} from 'sentry/utils/discover/discoverQuery';
 import {emptyStringValue} from 'sentry/utils/discover/emptyFieldValues';
@@ -31,6 +30,7 @@ import {WIDGET_BUILDER_ATTRIBUTE_STALE_TIME} from 'sentry/views/dashboards/const
 import {
   DisplayType,
   type DashboardFilters,
+  type DashboardQueryPriority,
   type Widget,
   type WidgetQuery,
 } from 'sentry/views/dashboards/types';
@@ -44,7 +44,6 @@ import type {FieldValueOption} from 'sentry/views/discover/table/queryField';
 import {FieldValueKind} from 'sentry/views/discover/table/types';
 import {useTraceItemSearchQueryBuilderProps} from 'sentry/views/explore/components/traceItemSearchQueryBuilder';
 import {useSpanItemAttributes} from 'sentry/views/explore/hooks/useTraceItemAttributes';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 import {
   hasConditionalAggregateFilter,
   withBaseConditionalAggregateField,
@@ -116,11 +115,7 @@ const EAP_AGGREGATIONS = ALLOWED_EXPLORE_VISUALIZE_AGGREGATES.reduce(
     ) {
       acc[aggregate] = AGGREGATIONS[aggregate];
     } else if (NO_ARGUMENT_SPAN_AGGREGATES.includes(aggregate)) {
-      acc[aggregate] = {
-        isSortable: true,
-        outputType: null,
-        parameters: [],
-      };
+      acc[aggregate] = {isSortable: true, outputType: null, parameters: []};
     } else {
       acc[aggregate] = {
         isSortable: true,
@@ -226,7 +221,14 @@ export const SpansConfig: DatasetConfig<
   useTableQuery: useSpansTableQuery,
   ...spansResponseTransforms,
   filterAggregateParams,
-  getCustomFieldRenderer: (field, meta, widget, _organization, dashboardFilters) => {
+  getCustomFieldRenderer: (
+    field,
+    meta,
+    widget,
+    _organization,
+    dashboardFilters,
+    queryPriority
+  ) => {
     if (field === 'id') {
       return renderEventInTraceView;
     }
@@ -246,7 +248,7 @@ export const SpansConfig: DatasetConfig<
       field === INTERNAL_ERROR_COUNT_FIELD ||
       strippedField === INTERNAL_ERROR_COUNT_FIELD
     ) {
-      return renderInternalErrorCount(widget, dashboardFilters);
+      return renderInternalErrorCount(widget, dashboardFilters, queryPriority);
     }
     return getFieldRenderer(field, meta, false, widget, dashboardFilters);
   },
@@ -305,7 +307,11 @@ function getGroupByFieldOptions(organization: Organization, tags?: TagCollection
 
   const filterGroupByOptions = (option: FieldValueOption) => !yAxisFilter(option);
 
-  return pickBy(primaryFieldOptions, filterGroupByOptions);
+  return Object.fromEntries(
+    Object.entries(primaryFieldOptions).filter(([, option]) =>
+      filterGroupByOptions(option)
+    )
+  );
 }
 
 // Filters the primary options in the sort by selector
@@ -382,6 +388,12 @@ function renderTransactionAsLinkable(data: EventData, baggage: RenderFunctionBag
   if (data[SpanFields.REQUEST_METHOD]) {
     filters.addFilterValue('request.method', data[SpanFields.REQUEST_METHOD]);
   }
+  if (data[SpanFields.HTTP_REQUEST_METHOD]) {
+    filters.addFilterValue(
+      SpanFields.HTTP_REQUEST_METHOD,
+      data[SpanFields.HTTP_REQUEST_METHOD]
+    );
+  }
 
   const target = transactionSummaryRouteWithQuery({
     organization,
@@ -401,7 +413,11 @@ function renderTransactionAsLinkable(data: EventData, baggage: RenderFunctionBag
 // Renders the count of internal errors for a given widget and dashboard filters.
 // Displays 0 if a row receives null count.
 // Returns a link to the explore page with the internal error filter applied.
-function renderInternalErrorCount(widget?: Widget, dashboardFilters?: DashboardFilters) {
+function renderInternalErrorCount(
+  widget?: Widget,
+  dashboardFilters?: DashboardFilters,
+  queryPriority?: DashboardQueryPriority
+) {
   return function (data: EventData, baggage: RenderFunctionBaggage) {
     const {organization, eventView} = baggage;
     const selection = eventView?.getPageFilters();
@@ -422,17 +438,17 @@ function renderInternalErrorCount(widget?: Widget, dashboardFilters?: DashboardF
     errorQuery.addStringFilter('span.status:[internal_error,error]');
     const widgetWithErrorFilter: Widget = {
       ...widget,
-      queries: widget.queries.map(q => ({
-        ...q,
-        conditions: errorQuery.formatString(),
-      })),
+      queries: widget.queries.map(q => ({...q, conditions: errorQuery.formatString()})),
     };
 
+    const selectedQueryIndex = 0;
     const getRowExploreUrl = getWidgetTableRowExploreUrlFunction(
       selection,
       widgetWithErrorFilter,
       organization,
-      dashboardFilters
+      dashboardFilters,
+      selectedQueryIndex,
+      queryPriority
     );
     const target = getRowExploreUrl(data);
 

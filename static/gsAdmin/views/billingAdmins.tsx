@@ -1,12 +1,13 @@
+import {Table} from '@sentry/scraps/table';
+
 import {ResultGrid} from 'sentry/components/resultGrid';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 
 import {PageHeader} from 'admin/components/pageHeader';
 
 const getRow = (row: any) => [
-  <SimpleTable.RowCell key="id">{row.id}</SimpleTable.RowCell>,
-  <SimpleTable.RowCell key="email">{row.email}</SimpleTable.RowCell>,
-  <SimpleTable.RowCell key="permission">{row.permission}</SimpleTable.RowCell>,
+  <Table.RowCell key="id">{row.id}</Table.RowCell>,
+  <Table.RowCell key="email">{row.email}</Table.RowCell>,
+  <Table.RowCell key="permission">{row.permission}</Table.RowCell>,
 ];
 
 export function BillingAdmins() {

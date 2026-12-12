@@ -6,6 +6,7 @@ import type {TooltipComponentFormatterCallback} from 'echarts';
 import type {CallbackDataParams} from 'echarts/types/dist/shared';
 
 import {formatDateTime} from '@sentry/scraps/dateTime';
+import {resolveTheme} from '@sentry/scraps/theme';
 
 import type {BaseChart, BaseChartProps} from 'sentry/components/charts/baseChart';
 import {
@@ -42,7 +43,10 @@ export function defaultFormatAxisLabel(
     formatDateTime(timestamp, {mode: 'date', year, timezone, showTimezone: false});
   const formatTime = (timestamp: number) =>
     formatDateTime(timestamp, {mode: 'time', precision, timezone, showTimezone: false});
-  const zone = formatChartDateTime(value + (bucketSize ?? 0), 'timezone', {timezone});
+  // BaseChart passes NaN when series data are objects rather than tuples.
+  const zone = formatChartDateTime(bucketSize ? value + bucketSize : value, 'timezone', {
+    timezone,
+  });
 
   if (!bucketSize) {
     return `${formatDate(value, 'always')}${showTimeInTooltip ? ` ${formatTime(value)}` : ''} ${zone}`;
@@ -129,11 +133,7 @@ type TooltipFormatters =
   | 'nameFormatter'
   | 'markerFormatter';
 
-export type TooltipSubLabel = {
-  data: DataPoint[];
-  label: string;
-  parentLabel: string;
-};
+export type TooltipSubLabel = {data: DataPoint[]; label: string; parentLabel: string};
 
 export type FormatterOptions = Pick<
   NonNullable<ChartProps['tooltip']>,
@@ -150,6 +150,11 @@ export type FormatterOptions = Pick<
      * last, so the limit drops zeros before anything else.
      */
     limit?: number;
+    /**
+     * HTML rendered above the series block, e.g. a banner that describes the
+     * data at this point. Receives the series shown in the tooltip.
+     */
+    renderHeader?: (seriesParams: CallbackDataParams[]) => string;
     /**
      * Extra HTML appended to the series block, e.g. a legend for abbreviated series
      * names. Receives the names of the series in the tooltip. Called on each tooltip
@@ -180,6 +185,7 @@ export function getFormatter({
   subLabels = [],
   addSecondsToTimeFormat = false,
   limit,
+  renderHeader,
   renderSeriesDetails,
   skipZeroValuedSubLabels,
 }: FormatterOptions): TooltipComponentFormatterCallback<any> {
@@ -328,10 +334,7 @@ export function getFormatter({
 
         return acc;
       },
-      {
-        series: [],
-        total: 0,
-      }
+      {series: [], total: 0}
     );
 
     if (hiddenSeriesCount > 0) {
@@ -348,8 +351,11 @@ export function getFormatter({
         timestamp
       ) ?? '';
 
+    const header = renderHeader?.(visibleSeriesParams) ?? '';
+
     if (subLabels.length > 0) {
       return [
+        header,
         `<div class="tooltip-series">${series.join('')}${seriesDetails}</div>`,
         '<div class="tooltip-footer">',
         `<div><strong>${t('Date')}:</strong> ${date}</div>`,
@@ -360,6 +366,7 @@ export function getFormatter({
     }
 
     return [
+      header,
       `<div class="tooltip-series">${series.join('')}${seriesDetails}</div>`,
       '<div class="tooltip-footer tooltip-footer-centered">',
       date,
@@ -435,6 +442,7 @@ export function computeChartTooltip(
   }: Props,
   theme: Theme
 ): BaseChartProps['tooltip'] {
+  const resolvedTheme = resolveTheme(theme);
   formatter =
     formatter ||
     getFormatter({
@@ -457,9 +465,9 @@ export function computeChartTooltip(
   return {
     show: true,
     trigger: 'item',
-    backgroundColor: theme.tokens.background.primary,
+    backgroundColor: resolvedTheme.tokens.background.primary,
     borderWidth: 0,
-    extraCssText: `box-shadow: 0 0 0 1px ${theme.tokens.border.transparent.neutral.muted}, ${theme.shadow.high}; z-index: ${theme.zIndex.tooltip} !important;`,
+    extraCssText: `box-shadow: 0 0 0 1px ${resolvedTheme.tokens.border.transparent.neutral.muted}, ${resolvedTheme.shadow.high}; z-index: ${resolvedTheme.zIndex.tooltip} !important;`,
     transitionDuration: 0,
     padding: 0,
     className: 'tooltip-container',
@@ -518,10 +526,7 @@ export function computeChartTooltip(
         arrow.classList.toggle('arrow-top', arrowOnTop);
       }
 
-      return {
-        left: leftPos,
-        top: topPos,
-      };
+      return {left: leftPos, top: topPos};
     },
     formatter,
     ...props,

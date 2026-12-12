@@ -1,9 +1,8 @@
-import {Fragment, useCallback, useEffect, useMemo} from 'react';
+import {Fragment, useCallback, useEffect} from 'react';
 import {css} from '@emotion/react';
 import styled from '@emotion/styled';
-import debounce from 'lodash/debounce';
+import {useDebouncedCallback} from '@tanstack/react-pacer';
 import partition from 'lodash/partition';
-import sortBy from 'lodash/sortBy';
 import {PlatformIcon} from 'platformicons';
 import {z} from 'zod';
 
@@ -191,8 +190,7 @@ export function FrameworkSuggestionModal({
     return topJavascriptFrameworks.includes(framework.id);
   });
 
-  const otherFrameworksSortedAlphabetically = sortBy(otherFrameworks);
-  const topFrameworksOrdered = sortBy(topFrameworks, framework => {
+  const getTopFrameworkIndex = (framework: PlatformIntegration) => {
     if (selectedPlatform.key === SupportedLanguages.NODE) {
       return topNodeFrameworks.indexOf(framework.id);
     }
@@ -209,7 +207,10 @@ export function FrameworkSuggestionModal({
       return topGoFrameworks.indexOf(framework.id);
     }
     return topJavascriptFrameworks.indexOf(framework.id);
-  });
+  };
+  const topFrameworksOrdered = topFrameworks.toSorted(
+    (a, b) => getTopFrameworkIndex(a) - getTopFrameworkIndex(b)
+  );
 
   useEffect(() => {
     if (isScmFlow) {
@@ -302,16 +303,15 @@ export function FrameworkSuggestionModal({
     [handleSkip, handleConfigure, selectedPlatform]
   );
 
-  const debouncedSubmit = useMemo(
-    () => debounce(handleSubmit, 2000, {leading: true, trailing: false}),
-    [handleSubmit]
-  );
-
-  useEffect(() => () => debouncedSubmit.cancel(), [debouncedSubmit]);
+  const debouncedSubmit = useDebouncedCallback(handleSubmit, {
+    wait: 2000,
+    leading: true,
+    trailing: false,
+  });
 
   const listEntries: PlatformIntegration[] = [
     ...topFrameworksOrdered,
-    ...otherFrameworksSortedAlphabetically,
+    ...otherFrameworks,
   ];
 
   const listEntriesWithVanilla: PlatformIntegration[] = [

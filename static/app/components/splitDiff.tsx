@@ -13,11 +13,7 @@ export const DIFF_COLORS = {
   added: 'hsl(166deg 58% 47% / 32%)',
 } as const;
 
-type Props = {
-  base: string;
-  target: string;
-  className?: string;
-};
+type Props = {base: string; target: string; className?: string};
 
 // this function splits the lines from diffLines into words that are diffed
 function getDisplayData(
@@ -45,7 +41,8 @@ function getDisplayData(
   return diffWords(leftText, rightText);
 }
 
-function SplitDiff({className, base, target}: Props) {
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
+export default function SplitDiff({className, base, target}: Props) {
   // split one change that includes multiple lines into one change per line (for formatting)
   const groupedChanges = useMemo((): Change[][] => {
     const results = diffLines(base, target, {newlineIsToken: true});
@@ -172,5 +169,3 @@ const Word = styled('span')<{isAdded?: boolean; isRemoved?: boolean}>`
   ${p => p.isRemoved && `background-color: ${DIFF_COLORS.removed}`};
   ${p => p.isAdded && `background-color: ${DIFF_COLORS.added}`};
 `;
-
-export default SplitDiff;

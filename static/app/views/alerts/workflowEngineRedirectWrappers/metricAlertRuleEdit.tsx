@@ -1,7 +1,13 @@
 import {lazy} from 'react';
 
-import {withDetectorEditRedirect} from 'sentry/views/alerts/workflowEngineRedirects';
+import {DetectorEditRedirect} from 'sentry/views/alerts/workflowEngineRedirects';
 
 const MetricAlertEdit = lazy(() => import('sentry/views/alerts/edit'));
 
-export default withDetectorEditRedirect(MetricAlertEdit);
+export default function MetricAlertRuleEdit() {
+  return (
+    <DetectorEditRedirect>
+      <MetricAlertEdit />
+    </DetectorEditRedirect>
+  );
+}

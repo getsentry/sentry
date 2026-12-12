@@ -29,7 +29,12 @@ export function ReplayDiffChooser() {
     <Grid gap="md" height="100%" rows="max-content 1fr">
       <Container display="contents">
         {tabsRootProps => (
-          <Tabs defaultValue={DiffType.SLIDER} onChange={onTabChange} {...tabsRootProps}>
+          <Tabs
+            aria-label={t('Replay diff view')}
+            defaultValue={DiffType.SLIDER}
+            onChange={onTabChange}
+            {...tabsRootProps}
+          >
             {({TabList, TabPanels}) => (
               <Fragment>
                 <TabList>

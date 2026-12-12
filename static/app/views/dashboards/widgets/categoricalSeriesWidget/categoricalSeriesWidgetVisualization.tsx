@@ -1,5 +1,4 @@
 import {Fragment, useCallback, useMemo, useRef} from 'react';
-import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {mergeRefs} from '@react-aria/utils';
 import type {SeriesOption, YAXisComponentOption} from 'echarts';
@@ -9,6 +8,7 @@ import type {
 } from 'echarts/types/dist/shared';
 
 import {useRenderToString} from '@sentry/scraps/renderToString';
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import {BaseChart, type BaseChartProps} from 'sentry/components/charts/baseChart';
 import {isChartHovered, truncationFormatter} from 'sentry/components/charts/utils';
@@ -75,7 +75,7 @@ export function CategoricalSeriesWidgetVisualization(
   }
 
   const chartRef = useRef<ReactEchartsRef | null>(null);
-  const theme = useTheme();
+  const theme = useResolvedTheme();
   const renderToString = useRenderToString();
 
   // Determine data type from first plottable (all plottables expected to be same type)
@@ -105,17 +105,9 @@ export function CategoricalSeriesWidgetVisualization(
       formatter: (value: number) =>
         formatYAxisValue(value, dataType, dataUnit ?? undefined),
     },
-    splitLine: {
-      lineStyle: {
-        color: theme.tokens.border.secondary,
-      },
-    },
-    axisLine: {
-      show: false,
-    },
-    axisTick: {
-      show: false,
-    },
+    splitLine: {lineStyle: {color: theme.tokens.border.secondary}},
+    axisLine: {show: false},
+    axisTick: {show: false},
   };
 
   // Rotation is applied regardless of total length of all labels. It might be
@@ -166,14 +158,8 @@ export function CategoricalSeriesWidgetVisualization(
       hideOverlap: true,
       formatter: (value: string) => formattedLabels.get(value) ?? value,
     },
-    axisLine: {
-      lineStyle: {
-        color: theme.tokens.border.secondary,
-      },
-    },
-    axisTick: {
-      alignWithLabel: true,
-    },
+    axisLine: {lineStyle: {color: theme.tokens.border.secondary}},
+    axisTick: {alignWithLabel: true},
   };
 
   // Set up color palette for plottables without explicit colors
@@ -200,11 +186,7 @@ export function CategoricalSeriesWidgetVisualization(
       seriesColorIndex += 1;
     }
 
-    const seriesOfPlottable = plottable.toSeries({
-      color,
-      unit: dataUnit,
-      theme,
-    });
+    const seriesOfPlottable = plottable.toSeries({color, unit: dataUnit, theme});
 
     seriesIndexToPlottableMapRanges.push({
       min: seriesIndex,
@@ -381,7 +363,6 @@ export function CategoricalSeriesWidgetVisualization(
                   false
                 );
               },
-              // oxlint-disable-next-line react/refs
               selected: props.legendSelection,
             }
           : undefined
@@ -392,9 +373,7 @@ export function CategoricalSeriesWidgetVisualization(
       tooltip={{
         appendToBody: true,
         trigger: 'axis',
-        axisPointer: {
-          type: 'shadow',
-        },
+        axisPointer: {type: 'shadow'},
         formatter: formatTooltip,
       }}
       xAxis={xAxis}
@@ -415,7 +394,7 @@ CategoricalSeriesWidgetVisualization.NoData = WidgetNoDataPanel;
  */
 const SeriesMarker = styled('span')<{markerColor: string}>`
   display: inline-block;
-  margin-right: 4px;
+  margin-right: ${p => p.theme.space.xs};
   width: 10px;
   height: 10px;
   border-radius: 10px;

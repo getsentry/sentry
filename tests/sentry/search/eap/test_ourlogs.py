@@ -1,5 +1,5 @@
 from typing import Any
-from unittest import TestCase
+from unittest import TestCase, mock
 
 import pytest
 from sentry_protos.snuba.v1.trace_item_attribute_pb2 import (
@@ -13,20 +13,25 @@ from sentry_protos.snuba.v1.trace_item_attribute_pb2 import (
 )
 from sentry_protos.snuba.v1.trace_item_filter_pb2 import (
     AndFilter,
+    AnyAttributeFilter,
     ComparisonFilter,
     NotFilter,
     OrFilter,
     TraceItemFilter,
 )
 
+from sentry import features
 from sentry.exceptions import InvalidSearchQuery
 from sentry.models.organization import Organization
+from sentry.search.eap.columns import ColumnDefinitions
 from sentry.search.eap.ourlogs.definitions import OURLOG_DEFINITIONS
 from sentry.search.eap.resolver import SearchResolver
 from sentry.search.eap.spans.definitions import SPAN_DEFINITIONS
 from sentry.search.eap.types import SearchResolverConfig
 from sentry.search.events.types import SnubaParams
 from sentry.snuba.ourlogs import OurLogs
+from sentry.testutils.helpers.features import with_feature
+from sentry.users.services.user import RpcUser
 
 
 class OurLogsRunTableQueryTest(TestCase):
@@ -412,6 +417,56 @@ class SearchResolverQueryTest(TestCase):
             )
         )
 
+    def test_wildcard_list_query_ignores_case_when_requested(self) -> None:
+        resolver = SearchResolver(
+            params=SnubaParams(case_insensitive=True),
+            config=SearchResolverConfig(),
+            definitions=OURLOG_DEFINITIONS,
+        )
+        where, _, _ = resolver.resolve_query("message:[*Foo*,*bar*]")
+        assert where == TraceItemFilter(
+            or_filter=OrFilter(
+                filters=[
+                    TraceItemFilter(
+                        comparison_filter=ComparisonFilter(
+                            key=AttributeKey(
+                                name="sentry.body", type=AttributeKey.Type.TYPE_STRING
+                            ),
+                            op=ComparisonFilter.OP_LIKE,
+                            value=AttributeValue(val_str=pattern),
+                            ignore_case=True,
+                        )
+                    )
+                    for pattern in ["%Foo%", "%bar%"]
+                ]
+            )
+        )
+
+    def test_negated_wildcard_list_query_ignores_case_when_requested(self) -> None:
+        resolver = SearchResolver(
+            params=SnubaParams(case_insensitive=True),
+            config=SearchResolverConfig(),
+            definitions=OURLOG_DEFINITIONS,
+        )
+        where, _, _ = resolver.resolve_query("!message:[*Foo*,*bar*]")
+        assert where == TraceItemFilter(
+            and_filter=AndFilter(
+                filters=[
+                    TraceItemFilter(
+                        comparison_filter=ComparisonFilter(
+                            key=AttributeKey(
+                                name="sentry.body", type=AttributeKey.Type.TYPE_STRING
+                            ),
+                            op=ComparisonFilter.OP_NOT_LIKE,
+                            value=AttributeValue(val_str=pattern),
+                            ignore_case=True,
+                        )
+                    )
+                    for pattern in ["%Foo%", "%bar%"]
+                ]
+            )
+        )
+
     def test_regex_query_is_case_insensitive_when_requested(self) -> None:
         resolver = SearchResolver(
             params=SnubaParams(organization=self.organization, case_insensitive=True),
@@ -694,3 +749,301 @@ def test_attribute_search(test_case: dict[str, Any]) -> None:
         )
     )
     assert having is None
+
+
+CROSS_ATTRIBUTE_FEATURE = "organizations:ourlogs-cross-attribute-searches"
+
+
+def cross_attribute_resolver(
+    definitions: ColumnDefinitions = OURLOG_DEFINITIONS, case_insensitive: bool = False
+) -> SearchResolver:
+    return SearchResolver(
+        params=SnubaParams(
+            organization=Organization(id=1, slug="org-slug"), case_insensitive=case_insensitive
+        ),
+        config=SearchResolverConfig(),
+        definitions=definitions,
+    )
+
+
+def any_attribute(
+    op: AnyAttributeFilter.Op.ValueType, value: AttributeValue, ignore_case: bool = False
+) -> TraceItemFilter:
+    return TraceItemFilter(
+        any_attribute_filter=AnyAttributeFilter(op=op, value=value, ignore_case=ignore_case)
+    )
+
+
+@pytest.mark.parametrize(
+    ["query", "expected"],
+    [
+        pytest.param(
+            "*:foo",
+            any_attribute(AnyAttributeFilter.OP_EQUALS, AttributeValue(val_str="foo")),
+            id="equals",
+        ),
+        pytest.param(
+            "!*:foo",
+            any_attribute(AnyAttributeFilter.OP_NOT_EQUALS, AttributeValue(val_str="foo")),
+            id="not equals",
+        ),
+        pytest.param(
+            "*:>5",
+            any_attribute(AnyAttributeFilter.OP_EQUALS, AttributeValue(val_str=">5")),
+            id="operator sign",
+        ),
+        pytest.param(
+            "*:!=foo",
+            any_attribute(AnyAttributeFilter.OP_EQUALS, AttributeValue(val_str="!=foo")),
+            id="not equals sign",
+        ),
+        pytest.param(
+            "!*:<=foo",
+            any_attribute(AnyAttributeFilter.OP_NOT_EQUALS, AttributeValue(val_str="<=foo")),
+            id="negated operator sign",
+        ),
+        pytest.param(
+            "*:>*foo*",
+            any_attribute(AnyAttributeFilter.OP_LIKE, AttributeValue(val_str=">%foo%")),
+            id="wildcard after an operator sign",
+        ),
+        pytest.param(
+            '*:"foo bar"',
+            any_attribute(AnyAttributeFilter.OP_EQUALS, AttributeValue(val_str="foo bar")),
+            id="quoted",
+        ),
+        pytest.param(
+            "*:foo\\*bar",
+            any_attribute(AnyAttributeFilter.OP_EQUALS, AttributeValue(val_str="foo*bar")),
+            id="escaped asterisk",
+        ),
+        pytest.param(
+            "*:*foo%_*",
+            any_attribute(AnyAttributeFilter.OP_LIKE, AttributeValue(val_str="%foo\\%\\_%")),
+            id="wildcard",
+        ),
+        pytest.param(
+            "!*:*foo*",
+            any_attribute(AnyAttributeFilter.OP_NOT_LIKE, AttributeValue(val_str="%foo%")),
+            id="negated wildcard",
+        ),
+        pytest.param(
+            "*:[foo, bar]",
+            any_attribute(
+                AnyAttributeFilter.OP_IN,
+                AttributeValue(val_str_array=StrArray(values=["foo", "bar"])),
+            ),
+            id="list",
+        ),
+        pytest.param(
+            "!*:[foo, bar]",
+            any_attribute(
+                AnyAttributeFilter.OP_NOT_IN,
+                AttributeValue(val_str_array=StrArray(values=["foo", "bar"])),
+            ),
+            id="negated list",
+        ),
+        pytest.param(
+            "*:[*foo*, bar]",
+            TraceItemFilter(
+                or_filter=OrFilter(
+                    filters=[
+                        any_attribute(AnyAttributeFilter.OP_LIKE, AttributeValue(val_str="%foo%")),
+                        any_attribute(AnyAttributeFilter.OP_LIKE, AttributeValue(val_str="bar")),
+                    ]
+                )
+            ),
+            id="wildcard list",
+        ),
+        pytest.param(
+            "!*:[*foo*, bar]",
+            TraceItemFilter(
+                and_filter=AndFilter(
+                    filters=[
+                        any_attribute(
+                            AnyAttributeFilter.OP_NOT_LIKE, AttributeValue(val_str="%foo%")
+                        ),
+                        any_attribute(
+                            AnyAttributeFilter.OP_NOT_LIKE, AttributeValue(val_str="bar")
+                        ),
+                    ]
+                )
+            ),
+            id="negated wildcard list",
+        ),
+        pytest.param(
+            "*://^foo\\d+//",
+            TraceItemFilter(
+                any_attribute_filter=AnyAttributeFilter(
+                    op=AnyAttributeFilter.OP_REGEXP, value=AttributeValue(val_str="^foo\\d+")
+                )
+            ),
+            id="regex",
+        ),
+        pytest.param(
+            "!*://^foo//",
+            TraceItemFilter(
+                not_filter=NotFilter(
+                    filters=[
+                        TraceItemFilter(
+                            any_attribute_filter=AnyAttributeFilter(
+                                op=AnyAttributeFilter.OP_REGEXP,
+                                value=AttributeValue(val_str="^foo"),
+                            )
+                        )
+                    ]
+                )
+            ),
+            id="negated regex",
+        ),
+    ],
+)
+def test_resolves_a_cross_attribute_term_when_the_feature_is_enabled(
+    query: str, expected: TraceItemFilter
+) -> None:
+    resolver = cross_attribute_resolver()
+
+    with with_feature(CROSS_ATTRIBUTE_FEATURE):
+        where, having, contexts = resolver.resolve_query(query)
+
+    assert (where, having, contexts) == (expected, None, [None])
+
+
+@pytest.mark.parametrize(
+    ["query", "expected"],
+    [
+        pytest.param(
+            "*:foo",
+            any_attribute(
+                AnyAttributeFilter.OP_EQUALS, AttributeValue(val_str="foo"), ignore_case=True
+            ),
+            id="equals",
+        ),
+        pytest.param(
+            "*:*foo*",
+            any_attribute(
+                AnyAttributeFilter.OP_LIKE, AttributeValue(val_str="%foo%"), ignore_case=True
+            ),
+            id="wildcard",
+        ),
+        pytest.param(
+            "!*:[foo, bar]",
+            any_attribute(
+                AnyAttributeFilter.OP_NOT_IN,
+                AttributeValue(val_str_array=StrArray(values=["foo", "bar"])),
+                ignore_case=True,
+            ),
+            id="negated list",
+        ),
+        pytest.param(
+            "*://^[A-Z]\\D//",
+            TraceItemFilter(
+                any_attribute_filter=AnyAttributeFilter(
+                    op=AnyAttributeFilter.OP_REGEXP,
+                    value=AttributeValue(val_str="(?i)^[A-Z]\\D"),
+                )
+            ),
+            id="regex",
+        ),
+    ],
+)
+def test_resolves_a_cross_attribute_term_ignoring_case_when_requested(
+    query: str, expected: TraceItemFilter
+) -> None:
+    resolver = cross_attribute_resolver(case_insensitive=True)
+
+    with with_feature(CROSS_ATTRIBUTE_FEATURE):
+        where, _, _ = resolver.resolve_query(query)
+
+    assert where == expected
+
+
+def test_resolves_a_cross_attribute_term_alongside_other_filters() -> None:
+    resolver = cross_attribute_resolver()
+
+    with with_feature(CROSS_ATTRIBUTE_FEATURE):
+        where, _, _ = resolver.resolve_query("*:*timeout* (severity:error OR !*:retry)")
+
+    assert where == TraceItemFilter(
+        and_filter=AndFilter(
+            filters=[
+                any_attribute(AnyAttributeFilter.OP_LIKE, AttributeValue(val_str="%timeout%")),
+                TraceItemFilter(
+                    or_filter=OrFilter(
+                        filters=[
+                            TraceItemFilter(
+                                comparison_filter=ComparisonFilter(
+                                    key=AttributeKey(
+                                        name="sentry.severity_text",
+                                        type=AttributeKey.Type.TYPE_STRING,
+                                    ),
+                                    op=ComparisonFilter.OP_EQUALS,
+                                    value=AttributeValue(val_str="error"),
+                                )
+                            ),
+                            any_attribute(
+                                AnyAttributeFilter.OP_NOT_EQUALS, AttributeValue(val_str="retry")
+                            ),
+                        ]
+                    )
+                ),
+            ]
+        )
+    )
+
+
+def test_checks_the_cross_attribute_feature_with_the_requesting_user_as_actor() -> None:
+    organization = Organization(id=1, slug="org-slug")
+    user = RpcUser(id=7, email="user@example.com")
+    resolver = SearchResolver(
+        params=SnubaParams(organization=organization, user=user),
+        config=SearchResolverConfig(),
+        definitions=OURLOG_DEFINITIONS,
+    )
+
+    with mock.patch.object(features, "has", return_value=True) as has:
+        where, _, _ = resolver.resolve_query("*:foo")
+
+    assert has.call_args_list == [mock.call(CROSS_ATTRIBUTE_FEATURE, organization, actor=user)]
+    assert where == any_attribute(AnyAttributeFilter.OP_EQUALS, AttributeValue(val_str="foo"))
+
+
+@pytest.mark.parametrize(
+    ["query", "expected_pattern"],
+    [
+        pytest.param("*:foo", "%:foo", id="equals"),
+        pytest.param("!*:[foo, bar]", "%!%:[foo, bar]%", id="negated list"),
+        pytest.param("*://^foo//", "%://^foo//", id="regex"),
+    ],
+)
+def test_resolves_a_cross_attribute_term_as_free_text_when_the_feature_is_disabled(
+    query: str, expected_pattern: str
+) -> None:
+    resolver = cross_attribute_resolver()
+
+    where, _, _ = resolver.resolve_query(query)
+
+    assert where == TraceItemFilter(
+        comparison_filter=ComparisonFilter(
+            key=AttributeKey(name="sentry.body", type=AttributeKey.Type.TYPE_STRING),
+            op=ComparisonFilter.OP_LIKE,
+            value=AttributeValue(val_str=expected_pattern),
+        )
+    )
+
+
+def test_resolves_a_cross_attribute_term_as_free_text_when_the_dataset_is_spans() -> None:
+    with with_feature(CROSS_ATTRIBUTE_FEATURE):
+        enabled, _, _ = cross_attribute_resolver(SPAN_DEFINITIONS).resolve_query("*:foo")
+    disabled, _, _ = cross_attribute_resolver(SPAN_DEFINITIONS).resolve_query("*:foo")
+
+    assert enabled == disabled
+
+
+def test_collects_the_cross_attribute_key_as_a_term_when_the_feature_is_enabled() -> None:
+    resolver = cross_attribute_resolver()
+
+    with with_feature(CROSS_ATTRIBUTE_FEATURE):
+        terms = resolver.collect_terms(resolver.parse_search_query("*:foo severity:error"))
+
+    assert terms == ["*", "severity"]

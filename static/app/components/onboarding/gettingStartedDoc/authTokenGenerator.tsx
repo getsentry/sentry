@@ -19,10 +19,7 @@ const AuthTokenGeneratorContext = createContext<{
   generateAuthToken: () => void;
   isLoading: boolean;
   authToken?: string;
-}>({
-  isLoading: false,
-  generateAuthToken: () => {},
-});
+}>({isLoading: false, generateAuthToken: () => {}});
 
 interface AuthTokenGeneratorProviderProps {
   children: React.ReactNode;
@@ -49,9 +46,7 @@ export function AuthTokenGeneratorProvider({
           path: {organizationIdOrSlug: organization.slug},
         }),
         method: 'POST',
-        data: {
-          name,
-        },
+        data: {name},
       });
     },
 
@@ -114,10 +109,10 @@ export function AuthTokenGenerator() {
 
 const Wrapper = styled('span')<{isInteractive: boolean}>`
   background: var(--prism-highlight-accent);
-  border-radius: 4px;
+  border-radius: ${p => p.theme.radius.xs};
   border: none;
-  padding: 0px 2px;
-  margin: 0 4px;
+  padding: 0px ${p => p.theme.space['2xs']};
+  margin: 0 ${p => p.theme.space.xs};
 
   ${p =>
     p.isInteractive &&

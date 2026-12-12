@@ -52,10 +52,7 @@ const useApdex = (props: Props) => {
   const currentQuery = useQuery({
     ...apiOptions.as<TableData>()('/organizations/$organizationIdOrSlug/events/', {
       path: {organizationIdOrSlug: organization.slug},
-      query: {
-        ...commonQuery,
-        ...normalizeDateTimeParams(datetime),
-      },
+      query: {...commonQuery, ...normalizeDateTimeParams(datetime)},
       staleTime: Infinity,
     }),
     enabled: isEnabled,
@@ -105,7 +102,7 @@ export function ProjectApdexScoreCard(props: Props) {
 
   const cardTitle = t('Apdex');
 
-  const cardHelp = getTermHelp(organization, PerformanceTerm.APDEX);
+  const cardHelp = getTermHelp(PerformanceTerm.APDEX);
 
   const Title = <Widget.WidgetTitle title={cardTitle} />;
 

@@ -235,18 +235,13 @@ output {
     &.form-control {
       line-height: var(--legacy-input-height-base);
     }
-
-    &.input-lg {
-      line-height: var(--legacy-input-height-large);
-    }
   }
 }
 
 /*
 // Form groups
 //
-// Designed to help with the organization and spacing of vertical forms. For
-// horizontal forms, use the predefined grid classes.
+// Designed to help with the organization and spacing of vertical forms.
 */
 
 .form-group {
@@ -286,9 +281,7 @@ output {
   }
 }
 .radio input[type='radio'],
-.radio-inline input[type='radio'],
-.checkbox label > div,
-.checkbox-inline label > div {
+.checkbox label > div {
   position: absolute;
   margin-top: 4px \9;
   margin-left: -20px;
@@ -297,61 +290,6 @@ output {
 .radio + .radio,
 .checkbox + .checkbox {
   margin-top: -5px; /* Move up sibling radios or checkboxes for tighter spacing */
-}
-
-/*
-// Radios and checkboxes on same line
-*/
-.radio-inline,
-.checkbox-inline {
-  position: relative;
-  display: inline-block;
-  padding-left: 20px;
-  margin-bottom: 0;
-  font-weight: 400;
-  vertical-align: middle;
-  cursor: pointer;
-
-  /*
-  // These are used directly on <label>s
-  */
-  &.disabled,
-  fieldset[disabled] & {
-    cursor: var(--legacy-cursor-disabled);
-  }
-}
-.radio-inline + .radio-inline,
-.checkbox-inline + .checkbox-inline {
-  margin-top: 0;
-  margin-left: 10px; /* space out consecutive inline controls */
-}
-
-/*
-// Form control sizing
-//
-// Build on `.form-control` with modifier classes to decrease or increase the
-// height and font-size of form controls.
-//
-// The `.form-group-* form-control` variations are sadly duplicated to avoid the
-// issue documented in https://github.com/twbs/bootstrap/issues/15074.
-*/
-
-.input-lg {
-  height: 46px;
-  padding: 10px 16px;
-  font-size: 18px;
-  line-height: 1.3333333;
-  border-radius: 6px;
-
-  select& {
-    height: 46px;
-    line-height: 46px;
-  }
-
-  textarea&,
-  select[multiple]& {
-    height: auto;
-  }
 }
 
 /*
@@ -365,12 +303,8 @@ output {
   .control-label,
   .radio,
   .checkbox,
-  .radio-inline,
-  .checkbox-inline,
   &.radio label,
-  &.checkbox label,
-  &.radio-inline label,
-  &.checkbox-inline label {
+  &.checkbox label {
     color: var(--legacy-state-danger-text);
   }
   /*
@@ -448,9 +382,7 @@ output {
   }
 }
 
-/* Not nested: a nested rule would take the specificity of the stronger parent */
-.control-label.requiredField:after,
-.form-stacked .required .controls label:after {
+.control-label.requiredField:after {
   margin-left: 10px;
   vertical-align: bottom;
   content: '[required]';
@@ -462,18 +394,8 @@ output {
 /*
 // Hide the crispy-forms required asterisk
 */
-.control-label.requiredField .asteriskField,
-.form-stacked .required .controls label .asteriskField {
+.control-label.requiredField .asteriskField {
   display: none;
-}
-
-.form-stacked .required .controls .radio label {
-  /*
-  // it should only appear on the first label (e.g. multi inputs)
-  */
-  &:after {
-    content: '';
-  }
 }
 
 .form-group,
@@ -558,12 +480,8 @@ label {
 .has-error .control-label,
 .has-error .radio,
 .has-error .checkbox,
-.has-error .radio-inline,
-.has-error .checkbox-inline,
 .has-error.radio label,
-.has-error.checkbox label,
-.has-error.radio-inline label,
-.has-error.checkbox-inline label {
+.has-error.checkbox label {
   color: var(--legacy-red);
 }
 

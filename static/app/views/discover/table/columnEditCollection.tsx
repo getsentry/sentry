@@ -39,10 +39,8 @@ type Props = {
   // Fired when columns are added/removed/modified
   onChange: (columns: Column[]) => void;
   organization: Organization;
-  className?: string;
   filterAggregateParameters?: (option: FieldValueOption) => boolean;
   filterPrimaryOptions?: (option: FieldValueOption) => boolean;
-  supportsEquations?: boolean;
 };
 
 type State = {
@@ -73,8 +71,6 @@ function ColumnEditCollection({
   filterPrimaryOptions,
   onChange,
   organization,
-  className,
-  supportsEquations,
 }: Props) {
   const theme = useTheme();
 
@@ -140,6 +136,7 @@ function ColumnEditCollection({
 
       document.body.appendChild(portal);
     }
+    // oxlint-disable-next-line react/set-state-in-effect
     checkColumnErrors(columns);
 
     return () => {
@@ -149,7 +146,7 @@ function ColumnEditCollection({
       }
       cleanUpListeners();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, []);
 
   const keyForColumn = (column: Column, isGhost: boolean): string => {
@@ -335,6 +332,7 @@ function ColumnEditCollection({
       setDragState(prev => ({...prev, draggingTargetIndex: targetIndex}));
     }
   };
+  // oxlint-disable-next-line react/refs
   onDragMoveRef.current = onDragMove;
 
   const onDragEnd = (event: MouseEvent | TouchEvent) => {
@@ -373,6 +371,7 @@ function ColumnEditCollection({
       draggingGrabbedOffset: undefined,
     });
   };
+  // oxlint-disable-next-line react/refs
   onDragEndRef.current = onDragEnd;
 
   const renderGhost = ({gridColumns}: {gridColumns: number}) => {
@@ -389,16 +388,10 @@ function ColumnEditCollection({
     const left = Number(dragState.left) - dragOffsetX;
     const col = columns[index]!;
 
-    const style = {
-      top: `${top}px`,
-      left: `${left}px`,
-    };
+    const style = {top: `${top}px`, left: `${left}px`};
     const ghost = (
       <Ghost ref={dragGhostRef} style={style}>
-        {renderItem(col, index, {
-          isGhost: true,
-          gridColumns,
-        })}
+        {renderItem(col, index, {isGhost: true, gridColumns})}
       </Ghost>
     );
 
@@ -413,12 +406,7 @@ function ColumnEditCollection({
       canDrag = true,
       isGhost = false,
       gridColumns,
-    }: {
-      gridColumns: number;
-      canDelete?: boolean;
-      canDrag?: boolean;
-      isGhost?: boolean;
-    }
+    }: {gridColumns: number; canDelete?: boolean; canDrag?: boolean; isGhost?: boolean}
   ) => {
     const {isDragging, draggingTargetIndex, draggingIndex} = dragState;
 
@@ -503,7 +491,6 @@ function ColumnEditCollection({
         return 2;
       }
       const operation =
-        // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
         AGGREGATIONS[col.function[0]] ?? SESSIONS_OPERATIONS[col.function[0]];
       if (!operation?.parameters) {
         // Operation should be in the look-up table, but not all operations are (eg. private). This should be changed at some point.
@@ -514,7 +501,8 @@ function ColumnEditCollection({
   );
 
   return (
-    <div className={className}>
+    <div>
+      {/* oxlint-disable-next-line react/refs */}
       {renderGhost({gridColumns})}
       <RowContainer>
         <Heading gridColumns={gridColumns}>
@@ -523,11 +511,7 @@ function ColumnEditCollection({
         </Heading>
       </RowContainer>
       {columns.map((col: Column, i: number) => {
-        return renderItem(col, i, {
-          canDelete,
-          canDrag,
-          gridColumns,
-        });
+        return renderItem(col, i, {canDelete, canDrag, gridColumns});
       })}
       <RowContainer>
         <Actions>
@@ -541,18 +525,16 @@ function ColumnEditCollection({
           >
             {t('Add a Column')}
           </Button>
-          {supportsEquations && (
-            <Button
-              size="sm"
-              aria-label={t('Add an Equation')}
-              onClick={handleAddEquation}
-              tooltipProps={{title}}
-              disabled={!canAdd}
-              icon={<IconAdd />}
-            >
-              {t('Add an Equation')}
-            </Button>
-          )}
+          <Button
+            size="sm"
+            aria-label={t('Add an Equation')}
+            onClick={handleAddEquation}
+            tooltipProps={{title}}
+            disabled={!canAdd}
+            icon={<IconAdd />}
+          >
+            {t('Add an Equation')}
+          </Button>
         </Actions>
       </RowContainer>
     </div>

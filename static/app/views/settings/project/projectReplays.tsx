@@ -122,7 +122,12 @@ export default function ProjectReplaySettings() {
       {hasAccess ? (
         <Stack gap="xl">
           {tabsRootProps => (
-            <Tabs value={tab} onChange={value => setTab(value)} {...tabsRootProps}>
+            <Tabs
+              aria-label={t('Replay settings')}
+              value={tab}
+              onChange={value => setTab(value)}
+              {...tabsRootProps}
+            >
               {({TabList, TabPanels}) => (
                 <Fragment>
                   <TabList>

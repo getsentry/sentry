@@ -9,13 +9,13 @@ Seer embeds are rich widgets rendered inline in Seer's markdown output using Mar
 
 ## Before You Start
 
-1. Read `static/app/components/seer/markdown/embeds/schemas.ts` to see existing schemas.
-2. Read `static/app/components/seer/markdown/embeds/index.ts` to see registered embeds.
+1. Read `static/app/views/seer/markdown/embeds/schemas.ts` to see existing schemas.
+2. Read `static/app/views/seer/markdown/embeds/index.ts` to see registered embeds.
 3. Confirm the embed name doesn't already exist.
 
 ## Step 1: Add the Schema
 
-In `static/app/components/seer/markdown/embeds/schemas.ts`, add an entry to `SEER_EMBED_SCHEMAS`:
+In `static/app/views/seer/markdown/embeds/schemas.ts`, add an entry to `SEER_EMBED_SCHEMAS`:
 
 ```ts
 export const SEER_EMBED_SCHEMAS = {
@@ -46,10 +46,10 @@ export const SEER_EMBED_SCHEMAS = {
 
 ## Step 2: Create the Component
 
-Create `static/app/components/seer/markdown/embeds/components/<name>.tsx`:
+Create `static/app/views/seer/markdown/embeds/components/<name>.tsx`:
 
 ```tsx
-import {defineSeerEmbed} from 'sentry/components/seer/markdown/embeds/utils';
+import {defineSeerEmbed} from 'sentry/views/seer/markdown/embeds/utils';
 
 export const MyEmbed = defineSeerEmbed({
   name: 'myEmbed', // must match the key in SEER_EMBED_SCHEMAS
@@ -114,7 +114,7 @@ export const Monitor = defineSeerEmbed({
 - The block never draws its own card. Return `<SeerEmbedBlock>` from
   `<name>Block.tsx` and let it own the chrome -- see "Block chrome" below.
 - The directory has no `index.tsx`. Name the entry after the embed
-  (`monitor/monitor.tsx`) and import it explicitly in `embeds/index.ts`.
+  (`monitor/monitor.tsx`) and update its import in `static/app/views/seer/markdown/embeds/index.ts`.
 - `<name>.tsx` holds only `defineSeerEmbed`, dispatching on `level` as above.
   Everything the block needs goes behind `lazy(() => import('./<name>Block'))`,
   with the block as a `default` export (what `lazy()` expects), so an inline
@@ -131,7 +131,7 @@ export const Monitor = defineSeerEmbed({
   file is what made the switches in the old monolith hard to keep in sync.
 - Colocate the spec as `<name>.spec.tsx` and use the shared `renderEmbed` /
   `getEmbedLinkHref` helpers from
-  `embeds/components/resourceEmbedTestUtils.tsx`. Do not add cases to a spec
+  `static/app/views/seer/markdown/embeds/components/resourceEmbedTestUtils.tsx`. Do not add cases to a spec
   shared by every embed -- one shared file conflicts constantly once block
   embeds start adding cases to it.
 
@@ -183,20 +183,15 @@ export default function MonitorBlock({id, name}: EmbedOutput<'monitor'>) {
 
 ## Step 3: Register the Component
 
-In `static/app/components/seer/markdown/embeds/index.ts`, import and add it to the `embeds` array:
+Import the component in `static/app/views/seer/markdown/embeds/index.ts` and add it to the `embeds` array.
 
 ```ts
 import {MyEmbed} from './components/myEmbed';
-import {Timestamp} from './components/timestamp';
-import {SeerEmbedRegistry} from './registry';
 
-const embeds = [Timestamp, MyEmbed];
-for (const embed of embeds) {
-  SeerEmbedRegistry.register(embed.displayName, embed);
-}
+const embeds = [/* existing embeds */, MyEmbed];
 ```
 
-Registration uses `displayName` (set by `defineSeerEmbed`) as the registry key.
+The catalog registers each component by its `displayName`, which `defineSeerEmbed` sets.
 
 ## Step 4: Regenerate Backend Schema
 
@@ -211,7 +206,7 @@ This writes to `src/sentry/seer/agent/embed_widgets.generated.json`. **Commit th
 ## Step 5: Add the Embed to the Stories Page
 
 Every embed gets a section in
-`static/app/components/seer/markdown/seerMarkdown.mdx`, in the same order as the
+`static/app/views/seer/markdown/seerMarkdown.mdx`, in the same order as the
 schema:
 
 ```mdx
@@ -281,16 +276,16 @@ shows chaining one query into another.
 
 ## File Summary
 
-| File                                                                       | What to do                                      |
-| -------------------------------------------------------------------------- | ----------------------------------------------- |
-| `static/app/components/seer/markdown/embeds/schemas.ts`                    | Add Zod schema entry                            |
-| `static/app/components/seer/markdown/embeds/components/<name>.tsx`         | Create component with `defineSeerEmbed`         |
-| `static/app/components/seer/markdown/embeds/components/<name>/`            | Use a directory instead once it renders a block |
-| `static/app/components/seer/markdown/embeds/components/seerEmbedBlock.tsx` | The card chrome every block renders inside      |
-| `static/app/components/seer/markdown/embeds/index.ts`                      | Import and register                             |
-| `static/app/components/seer/markdown/seerMarkdown.mdx`                     | Add a section for the embed                     |
-| `static/app/components/seer/markdown/__stories__/<name>EmbedStory.tsx`     | Add one if the embed fetches by ID              |
-| `src/sentry/seer/agent/embed_widgets.generated.json`                       | Regenerated by `pnpm gen:embed-widgets`         |
+| File                                                                  | What to do                                      |
+| --------------------------------------------------------------------- | ----------------------------------------------- |
+| `static/app/views/seer/markdown/embeds/schemas.ts`                    | Add Zod schema entry                            |
+| `static/app/views/seer/markdown/embeds/components/<name>.tsx`         | Create component with `defineSeerEmbed`         |
+| `static/app/views/seer/markdown/embeds/components/<name>/`            | Use a directory instead once it renders a block |
+| `static/app/views/seer/markdown/embeds/components/seerEmbedBlock.tsx` | The card chrome every block renders inside      |
+| `static/app/views/seer/markdown/embeds/index.ts`                      | Add the component to the catalog                |
+| `static/app/views/seer/markdown/seerMarkdown.mdx`                     | Add a section for the embed                     |
+| `static/app/views/seer/markdown/__stories__/<name>EmbedStory.tsx`     | Add one if the embed fetches by ID              |
+| `src/sentry/seer/agent/embed_widgets.generated.json`                  | Regenerated by `pnpm gen:embed-widgets`         |
 
 ## Optional: Feature Flag
 

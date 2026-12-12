@@ -1,14 +1,13 @@
-import {Component} from 'react';
 import type {Theme} from '@emotion/react';
-import {withTheme} from '@emotion/react';
 import type {Location} from 'history';
 import round from 'lodash/round';
 
 import {InfoTip} from '@sentry/scraps/info';
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import type {AreaChartProps} from 'sentry/components/charts/areaChart';
 import {AreaChart} from 'sentry/components/charts/areaChart';
-import ChartZoom from 'sentry/components/charts/chartZoom';
+import {ChartZoom} from 'sentry/components/charts/chartZoom';
 import {StackedAreaChart} from 'sentry/components/charts/stackedAreaChart';
 import {HeaderTitleLegend, HeaderValue} from 'sentry/components/charts/styles';
 import {TransitionChart} from 'sentry/components/charts/transitionChart';
@@ -40,12 +39,10 @@ type Props = {
   chartType: ReleaseComparisonChartType;
   diff: React.ReactNode;
   loading: boolean;
-  location: Location;
   project: ReleaseProject;
   release: ReleaseWithHealth;
   releaseSessions: SessionApiResponse | null;
   reloading: boolean;
-  theme: Theme;
   value: React.ReactNode;
   end?: string;
   period?: string | null;
@@ -53,645 +50,674 @@ type Props = {
   utc?: boolean;
 };
 
-class ReleaseSessionsChart extends Component<Props> {
-  formatTooltipValue = (value: string | number | null, label?: string) => {
-    if (label && Object.values(releaseMarkLinesLabels).includes(label)) {
-      return '';
-    }
+function formatTooltipValue(
+  chartType: ReleaseComparisonChartType,
+  value: string | number | null,
+  label?: string
+) {
+  if (label && Object.values(releaseMarkLinesLabels).includes(label)) {
+    return '';
+  }
 
-    const {chartType} = this.props;
-    if (value === null) {
-      return '\u2015';
-    }
+  if (value === null) {
+    return '\u2015';
+  }
 
-    switch (chartType) {
-      case ReleaseComparisonChartType.CRASH_FREE_SESSIONS:
-      case ReleaseComparisonChartType.HEALTHY_SESSIONS:
-      case ReleaseComparisonChartType.ABNORMAL_SESSIONS:
-      case ReleaseComparisonChartType.ERRORED_SESSIONS:
-      case ReleaseComparisonChartType.UNHANDLED_SESSIONS:
-      case ReleaseComparisonChartType.CRASHED_SESSIONS:
-      case ReleaseComparisonChartType.CRASH_FREE_USERS:
-      case ReleaseComparisonChartType.HEALTHY_USERS:
-      case ReleaseComparisonChartType.ABNORMAL_USERS:
-      case ReleaseComparisonChartType.ERRORED_USERS:
-      case ReleaseComparisonChartType.UNHANDLED_USERS:
-      case ReleaseComparisonChartType.CRASHED_USERS:
-        return defined(value) ? `${value}%` : '\u2015';
-      case ReleaseComparisonChartType.SESSION_COUNT:
-      case ReleaseComparisonChartType.USER_COUNT:
-      default:
-        return typeof value === 'number' ? value.toLocaleString() : value;
-    }
+  switch (chartType) {
+    case ReleaseComparisonChartType.CRASH_FREE_SESSIONS:
+    case ReleaseComparisonChartType.HEALTHY_SESSIONS:
+    case ReleaseComparisonChartType.ABNORMAL_SESSIONS:
+    case ReleaseComparisonChartType.ERRORED_SESSIONS:
+    case ReleaseComparisonChartType.UNHANDLED_SESSIONS:
+    case ReleaseComparisonChartType.CRASHED_SESSIONS:
+    case ReleaseComparisonChartType.CRASH_FREE_USERS:
+    case ReleaseComparisonChartType.HEALTHY_USERS:
+    case ReleaseComparisonChartType.ABNORMAL_USERS:
+    case ReleaseComparisonChartType.ERRORED_USERS:
+    case ReleaseComparisonChartType.UNHANDLED_USERS:
+    case ReleaseComparisonChartType.CRASHED_USERS:
+      return defined(value) ? `${value}%` : '\u2015';
+    case ReleaseComparisonChartType.SESSION_COUNT:
+    case ReleaseComparisonChartType.USER_COUNT:
+    default:
+      return typeof value === 'number' ? value.toLocaleString() : value;
+  }
+}
+
+function getYAxis(theme: Theme, chartType: ReleaseComparisonChartType) {
+  switch (chartType) {
+    case ReleaseComparisonChartType.CRASH_FREE_SESSIONS:
+    case ReleaseComparisonChartType.CRASH_FREE_USERS:
+      return {
+        max: 100,
+        scale: true,
+        axisLabel: {
+          formatter: (value: number) => displayCrashFreePercent(value),
+          color: theme.tokens.content.secondary,
+        },
+      };
+    case ReleaseComparisonChartType.HEALTHY_SESSIONS:
+    case ReleaseComparisonChartType.ABNORMAL_SESSIONS:
+    case ReleaseComparisonChartType.ERRORED_SESSIONS:
+    case ReleaseComparisonChartType.UNHANDLED_SESSIONS:
+    case ReleaseComparisonChartType.CRASHED_SESSIONS:
+    case ReleaseComparisonChartType.HEALTHY_USERS:
+    case ReleaseComparisonChartType.ABNORMAL_USERS:
+    case ReleaseComparisonChartType.ERRORED_USERS:
+    case ReleaseComparisonChartType.UNHANDLED_USERS:
+    case ReleaseComparisonChartType.CRASHED_USERS:
+      return {
+        scale: true,
+        axisLabel: {
+          formatter: (value: number) => `${round(value, 2)}%`,
+          color: theme.tokens.content.secondary,
+        },
+      };
+    case ReleaseComparisonChartType.SESSION_COUNT:
+    case ReleaseComparisonChartType.USER_COUNT:
+    default:
+      return;
+  }
+}
+
+function getChart(
+  chartType: ReleaseComparisonChartType
+): React.ComponentType<AreaChartProps> {
+  switch (chartType) {
+    case ReleaseComparisonChartType.CRASH_FREE_SESSIONS:
+    case ReleaseComparisonChartType.HEALTHY_SESSIONS:
+    case ReleaseComparisonChartType.ABNORMAL_SESSIONS:
+    case ReleaseComparisonChartType.ERRORED_SESSIONS:
+    case ReleaseComparisonChartType.UNHANDLED_SESSIONS:
+    case ReleaseComparisonChartType.CRASHED_SESSIONS:
+    case ReleaseComparisonChartType.CRASH_FREE_USERS:
+    case ReleaseComparisonChartType.HEALTHY_USERS:
+    case ReleaseComparisonChartType.ABNORMAL_USERS:
+    case ReleaseComparisonChartType.ERRORED_USERS:
+    case ReleaseComparisonChartType.UNHANDLED_USERS:
+    case ReleaseComparisonChartType.CRASHED_USERS:
+    default:
+      return AreaChart;
+    case ReleaseComparisonChartType.SESSION_COUNT:
+    case ReleaseComparisonChartType.USER_COUNT:
+      return StackedAreaChart;
+  }
+}
+
+function getColors(
+  theme: Theme,
+  chartType: ReleaseComparisonChartType
+): string[] | undefined {
+  const colors = theme.chart.getColorPalette(15);
+  switch (chartType) {
+    case ReleaseComparisonChartType.CRASH_FREE_SESSIONS:
+      return [colors[0]];
+    case ReleaseComparisonChartType.HEALTHY_SESSIONS:
+      return [theme.colors.green400];
+    case ReleaseComparisonChartType.ABNORMAL_SESSIONS:
+      return [colors[15]];
+    case ReleaseComparisonChartType.ERRORED_SESSIONS:
+      return [colors[12]];
+    case ReleaseComparisonChartType.UNHANDLED_SESSIONS:
+      return [colors[13]];
+    case ReleaseComparisonChartType.CRASHED_SESSIONS:
+      return [theme.colors.red400];
+    case ReleaseComparisonChartType.CRASH_FREE_USERS:
+      return [colors[6]];
+    case ReleaseComparisonChartType.HEALTHY_USERS:
+      return [theme.colors.green400];
+    case ReleaseComparisonChartType.ABNORMAL_USERS:
+      return [colors[15]];
+    case ReleaseComparisonChartType.ERRORED_USERS:
+      return [colors[12]];
+    case ReleaseComparisonChartType.UNHANDLED_USERS:
+      return [colors[13]];
+    case ReleaseComparisonChartType.CRASHED_USERS:
+      return [theme.colors.red400];
+    case ReleaseComparisonChartType.SESSION_COUNT:
+    case ReleaseComparisonChartType.USER_COUNT:
+    default:
+      return undefined;
+  }
+}
+
+function getSeries({
+  allSessions,
+  chartType,
+  location,
+  project,
+  release,
+  releaseSessions,
+  theme,
+}: {
+  allSessions: SessionApiResponse | null;
+  chartType: ReleaseComparisonChartType;
+  location: Location;
+  project: ReleaseProject;
+  release: ReleaseWithHealth;
+  releaseSessions: SessionApiResponse | null;
+  theme: Theme;
+}) {
+  const countCharts = initSessionsChart(theme);
+
+  if (!releaseSessions) {
+    return {};
+  }
+
+  const markLines = generateReleaseMarkLines(release, project, theme, location);
+
+  switch (chartType) {
+    case ReleaseComparisonChartType.CRASH_FREE_SESSIONS:
+      return {
+        series: [
+          {
+            seriesName: t('This Release'),
+            connectNulls: true,
+            data: getCrashFreeRateSeries(
+              releaseSessions?.groups,
+              releaseSessions?.intervals,
+              SessionFieldWithOperation.SESSIONS
+            ),
+          },
+        ],
+        previousSeries: [
+          {
+            seriesName: t('All Releases'),
+            data: getCrashFreeRateSeries(
+              allSessions?.groups,
+              allSessions?.intervals,
+              SessionFieldWithOperation.SESSIONS
+            ),
+          },
+        ],
+        markLines,
+      };
+    case ReleaseComparisonChartType.HEALTHY_SESSIONS:
+      return {
+        series: [
+          {
+            seriesName: t('This Release'),
+            connectNulls: true,
+            data: getSessionStatusRateSeries(
+              releaseSessions?.groups,
+              releaseSessions?.intervals,
+              SessionFieldWithOperation.SESSIONS,
+              SessionStatus.HEALTHY
+            ),
+          },
+        ],
+        previousSeries: [
+          {
+            seriesName: t('All Releases'),
+            data: getSessionStatusRateSeries(
+              allSessions?.groups,
+              allSessions?.intervals,
+              SessionFieldWithOperation.SESSIONS,
+              SessionStatus.HEALTHY
+            ),
+          },
+        ],
+        markLines,
+      };
+    case ReleaseComparisonChartType.ABNORMAL_SESSIONS:
+      return {
+        series: [
+          {
+            seriesName: t('This Release'),
+            connectNulls: true,
+            data: getSessionStatusRateSeries(
+              releaseSessions?.groups,
+              releaseSessions?.intervals,
+              SessionFieldWithOperation.SESSIONS,
+              SessionStatus.ABNORMAL
+            ),
+          },
+        ],
+        previousSeries: [
+          {
+            seriesName: t('All Releases'),
+            data: getSessionStatusRateSeries(
+              allSessions?.groups,
+              allSessions?.intervals,
+              SessionFieldWithOperation.SESSIONS,
+              SessionStatus.ABNORMAL
+            ),
+          },
+        ],
+        markLines,
+      };
+    case ReleaseComparisonChartType.ERRORED_SESSIONS:
+      return {
+        series: [
+          {
+            seriesName: t('This Release'),
+            connectNulls: true,
+            data: getSessionStatusRateSeries(
+              releaseSessions?.groups,
+              releaseSessions?.intervals,
+              SessionFieldWithOperation.SESSIONS,
+              SessionStatus.ERRORED
+            ),
+          },
+        ],
+        previousSeries: [
+          {
+            seriesName: t('All Releases'),
+            data: getSessionStatusRateSeries(
+              allSessions?.groups,
+              allSessions?.intervals,
+              SessionFieldWithOperation.SESSIONS,
+              SessionStatus.ERRORED
+            ),
+          },
+        ],
+        markLines,
+      };
+    case ReleaseComparisonChartType.UNHANDLED_SESSIONS:
+      return {
+        series: [
+          {
+            seriesName: t('This Release'),
+            connectNulls: true,
+            data: getSessionStatusRateSeries(
+              releaseSessions?.groups,
+              releaseSessions?.intervals,
+              SessionFieldWithOperation.SESSIONS,
+              SessionStatus.UNHANDLED
+            ),
+          },
+        ],
+        previousSeries: [
+          {
+            seriesName: t('All Releases'),
+            data: getSessionStatusRateSeries(
+              allSessions?.groups,
+              allSessions?.intervals,
+              SessionFieldWithOperation.SESSIONS,
+              SessionStatus.UNHANDLED
+            ),
+          },
+        ],
+        markLines,
+      };
+    case ReleaseComparisonChartType.CRASHED_SESSIONS:
+      return {
+        series: [
+          {
+            seriesName: t('This Release'),
+            connectNulls: true,
+            data: getSessionStatusRateSeries(
+              releaseSessions?.groups,
+              releaseSessions?.intervals,
+              SessionFieldWithOperation.SESSIONS,
+              SessionStatus.CRASHED
+            ),
+          },
+        ],
+        previousSeries: [
+          {
+            seriesName: t('All Releases'),
+            data: getSessionStatusRateSeries(
+              allSessions?.groups,
+              allSessions?.intervals,
+              SessionFieldWithOperation.SESSIONS,
+              SessionStatus.CRASHED
+            ),
+          },
+        ],
+        markLines,
+      };
+    case ReleaseComparisonChartType.CRASH_FREE_USERS:
+      return {
+        series: [
+          {
+            seriesName: t('This Release'),
+            connectNulls: true,
+            data: getCrashFreeRateSeries(
+              releaseSessions?.groups,
+              releaseSessions?.intervals,
+              SessionFieldWithOperation.USERS
+            ),
+          },
+        ],
+        previousSeries: [
+          {
+            seriesName: t('All Releases'),
+            data: getCrashFreeRateSeries(
+              allSessions?.groups,
+              allSessions?.intervals,
+              SessionFieldWithOperation.USERS
+            ),
+          },
+        ],
+        markLines,
+      };
+    case ReleaseComparisonChartType.HEALTHY_USERS:
+      return {
+        series: [
+          {
+            seriesName: t('This Release'),
+            connectNulls: true,
+            data: getSessionStatusRateSeries(
+              releaseSessions?.groups,
+              releaseSessions?.intervals,
+              SessionFieldWithOperation.USERS,
+              SessionStatus.HEALTHY
+            ),
+          },
+        ],
+        previousSeries: [
+          {
+            seriesName: t('All Releases'),
+            data: getSessionStatusRateSeries(
+              allSessions?.groups,
+              allSessions?.intervals,
+              SessionFieldWithOperation.USERS,
+              SessionStatus.HEALTHY
+            ),
+          },
+        ],
+        markLines,
+      };
+    case ReleaseComparisonChartType.ABNORMAL_USERS:
+      return {
+        series: [
+          {
+            seriesName: t('This Release'),
+            connectNulls: true,
+            data: getSessionStatusRateSeries(
+              releaseSessions?.groups,
+              releaseSessions?.intervals,
+              SessionFieldWithOperation.USERS,
+              SessionStatus.ABNORMAL
+            ),
+          },
+        ],
+        previousSeries: [
+          {
+            seriesName: t('All Releases'),
+            data: getSessionStatusRateSeries(
+              allSessions?.groups,
+              allSessions?.intervals,
+              SessionFieldWithOperation.USERS,
+              SessionStatus.ABNORMAL
+            ),
+          },
+        ],
+        markLines,
+      };
+    case ReleaseComparisonChartType.ERRORED_USERS:
+      return {
+        series: [
+          {
+            seriesName: t('This Release'),
+            connectNulls: true,
+            data: getSessionStatusRateSeries(
+              releaseSessions?.groups,
+              releaseSessions?.intervals,
+              SessionFieldWithOperation.USERS,
+              SessionStatus.ERRORED
+            ),
+          },
+        ],
+        previousSeries: [
+          {
+            seriesName: t('All Releases'),
+            data: getSessionStatusRateSeries(
+              allSessions?.groups,
+              allSessions?.intervals,
+              SessionFieldWithOperation.USERS,
+              SessionStatus.ERRORED
+            ),
+          },
+        ],
+        markLines,
+      };
+    case ReleaseComparisonChartType.UNHANDLED_USERS:
+      return {
+        series: [
+          {
+            seriesName: t('This Release'),
+            connectNulls: true,
+            data: getSessionStatusRateSeries(
+              releaseSessions?.groups,
+              releaseSessions?.intervals,
+              SessionFieldWithOperation.USERS,
+              SessionStatus.UNHANDLED
+            ),
+          },
+        ],
+        previousSeries: [
+          {
+            seriesName: t('All Releases'),
+            data: getSessionStatusRateSeries(
+              allSessions?.groups,
+              allSessions?.intervals,
+              SessionFieldWithOperation.USERS,
+              SessionStatus.UNHANDLED
+            ),
+          },
+        ],
+        markLines,
+      };
+    case ReleaseComparisonChartType.CRASHED_USERS:
+      return {
+        series: [
+          {
+            seriesName: t('This Release'),
+            connectNulls: true,
+            data: getSessionStatusRateSeries(
+              releaseSessions?.groups,
+              releaseSessions?.intervals,
+              SessionFieldWithOperation.USERS,
+              SessionStatus.CRASHED
+            ),
+          },
+        ],
+        previousSeries: [
+          {
+            seriesName: t('All Releases'),
+            data: getSessionStatusRateSeries(
+              allSessions?.groups,
+              allSessions?.intervals,
+              SessionFieldWithOperation.USERS,
+              SessionStatus.CRASHED
+            ),
+          },
+        ],
+        markLines,
+      };
+    case ReleaseComparisonChartType.SESSION_COUNT:
+      return {
+        series: [
+          {
+            ...countCharts[SessionStatus.HEALTHY],
+            data: getCountSeries(
+              SessionFieldWithOperation.SESSIONS,
+              releaseSessions.groups.find(
+                g => g.by['session.status'] === SessionStatus.HEALTHY
+              ),
+              releaseSessions.intervals
+            ),
+          },
+          {
+            ...countCharts[SessionStatus.ERRORED],
+            data: getCountSeries(
+              SessionFieldWithOperation.SESSIONS,
+              releaseSessions.groups.find(
+                g => g.by['session.status'] === SessionStatus.ERRORED
+              ),
+              releaseSessions.intervals
+            ),
+          },
+          {
+            ...countCharts[SessionStatus.UNHANDLED],
+            data: getCountSeries(
+              SessionFieldWithOperation.SESSIONS,
+              releaseSessions.groups.find(
+                g => g.by['session.status'] === SessionStatus.UNHANDLED
+              ),
+              releaseSessions.intervals
+            ),
+          },
+          {
+            ...countCharts[SessionStatus.ABNORMAL],
+            data: getCountSeries(
+              SessionFieldWithOperation.SESSIONS,
+              releaseSessions.groups.find(
+                g => g.by['session.status'] === SessionStatus.ABNORMAL
+              ),
+              releaseSessions.intervals
+            ),
+          },
+          {
+            ...countCharts[SessionStatus.CRASHED],
+            data: getCountSeries(
+              SessionFieldWithOperation.SESSIONS,
+              releaseSessions.groups.find(
+                g => g.by['session.status'] === SessionStatus.CRASHED
+              ),
+              releaseSessions.intervals
+            ),
+          },
+        ],
+        markLines,
+      };
+    case ReleaseComparisonChartType.USER_COUNT:
+      return {
+        series: [
+          {
+            ...countCharts[SessionStatus.HEALTHY],
+            data: getCountSeries(
+              SessionFieldWithOperation.USERS,
+              releaseSessions.groups.find(
+                g => g.by['session.status'] === SessionStatus.HEALTHY
+              ),
+              releaseSessions.intervals
+            ),
+          },
+          {
+            ...countCharts[SessionStatus.ERRORED],
+            data: getCountSeries(
+              SessionFieldWithOperation.USERS,
+              releaseSessions.groups.find(
+                g => g.by['session.status'] === SessionStatus.ERRORED
+              ),
+              releaseSessions.intervals
+            ),
+          },
+          {
+            ...countCharts[SessionStatus.UNHANDLED],
+            data: getCountSeries(
+              SessionFieldWithOperation.USERS,
+              releaseSessions.groups.find(
+                g => g.by['session.status'] === SessionStatus.UNHANDLED
+              ),
+              releaseSessions.intervals
+            ),
+          },
+          {
+            ...countCharts[SessionStatus.ABNORMAL],
+            data: getCountSeries(
+              SessionFieldWithOperation.USERS,
+              releaseSessions.groups.find(
+                g => g.by['session.status'] === SessionStatus.ABNORMAL
+              ),
+              releaseSessions.intervals
+            ),
+          },
+          {
+            ...countCharts[SessionStatus.CRASHED],
+            data: getCountSeries(
+              SessionFieldWithOperation.USERS,
+              releaseSessions.groups.find(
+                g => g.by['session.status'] === SessionStatus.CRASHED
+              ),
+              releaseSessions.intervals
+            ),
+          },
+        ],
+        markLines,
+      };
+    default:
+      return {};
+  }
+}
+
+export function ReleaseSessionsChart({
+  allSessions,
+  chartType,
+  diff,
+  loading,
+  project,
+  release,
+  releaseSessions,
+  reloading,
+  value,
+  end,
+  period,
+  start,
+  utc,
+}: Props) {
+  const location = useLocation();
+  const theme = useResolvedTheme();
+
+  const Chart = getChart(chartType);
+  const {series, previousSeries, markLines} = getSeries({
+    allSessions,
+    chartType,
+    location,
+    project,
+    release,
+    releaseSessions,
+    theme,
+  });
+
+  const legend = {
+    right: 10,
+    top: 0,
+    textStyle: {padding: [2, 0, 0, 0]},
+    data: [...(series ?? []), ...(previousSeries ?? [])].map(s => s.seriesName),
   };
 
-  getYAxis() {
-    const {theme, chartType} = this.props;
-    switch (chartType) {
-      case ReleaseComparisonChartType.CRASH_FREE_SESSIONS:
-      case ReleaseComparisonChartType.CRASH_FREE_USERS:
-        return {
-          max: 100,
-          scale: true,
-          axisLabel: {
-            formatter: (value: number) => displayCrashFreePercent(value),
-            color: theme.tokens.content.secondary,
-          },
-        };
-      case ReleaseComparisonChartType.HEALTHY_SESSIONS:
-      case ReleaseComparisonChartType.ABNORMAL_SESSIONS:
-      case ReleaseComparisonChartType.ERRORED_SESSIONS:
-      case ReleaseComparisonChartType.UNHANDLED_SESSIONS:
-      case ReleaseComparisonChartType.CRASHED_SESSIONS:
-      case ReleaseComparisonChartType.HEALTHY_USERS:
-      case ReleaseComparisonChartType.ABNORMAL_USERS:
-      case ReleaseComparisonChartType.ERRORED_USERS:
-      case ReleaseComparisonChartType.UNHANDLED_USERS:
-      case ReleaseComparisonChartType.CRASHED_USERS:
-        return {
-          scale: true,
-          axisLabel: {
-            formatter: (value: number) => `${round(value, 2)}%`,
-            color: theme.tokens.content.secondary,
-          },
-        };
-      case ReleaseComparisonChartType.SESSION_COUNT:
-      case ReleaseComparisonChartType.USER_COUNT:
-      default:
-        return;
-    }
-  }
+  return (
+    <TransitionChart loading={loading} reloading={reloading} height="240px">
+      <TransparentLoadingMask visible={reloading} />
+      <HeaderTitleLegend aria-label={t('Chart Title')}>
+        {releaseComparisonChartTitles[chartType]}
+        {releaseComparisonChartHelp[chartType] && (
+          <InfoTip
+            size="sm"
+            position="top"
+            title={releaseComparisonChartHelp[chartType]}
+          />
+        )}
+      </HeaderTitleLegend>
 
-  getChart(): React.ComponentType<AreaChartProps> {
-    const {chartType} = this.props;
-    switch (chartType) {
-      case ReleaseComparisonChartType.CRASH_FREE_SESSIONS:
-      case ReleaseComparisonChartType.HEALTHY_SESSIONS:
-      case ReleaseComparisonChartType.ABNORMAL_SESSIONS:
-      case ReleaseComparisonChartType.ERRORED_SESSIONS:
-      case ReleaseComparisonChartType.UNHANDLED_SESSIONS:
-      case ReleaseComparisonChartType.CRASHED_SESSIONS:
-      case ReleaseComparisonChartType.CRASH_FREE_USERS:
-      case ReleaseComparisonChartType.HEALTHY_USERS:
-      case ReleaseComparisonChartType.ABNORMAL_USERS:
-      case ReleaseComparisonChartType.ERRORED_USERS:
-      case ReleaseComparisonChartType.UNHANDLED_USERS:
-      case ReleaseComparisonChartType.CRASHED_USERS:
-      default:
-        return AreaChart;
-      case ReleaseComparisonChartType.SESSION_COUNT:
-      case ReleaseComparisonChartType.USER_COUNT:
-        return StackedAreaChart;
-    }
-  }
+      <HeaderValue aria-label={t('Chart Value')}>
+        {value} {diff}
+      </HeaderValue>
 
-  getColors(): string[] | undefined {
-    const {theme, chartType} = this.props;
-    const colors = theme.chart.getColorPalette(15);
-    switch (chartType) {
-      case ReleaseComparisonChartType.CRASH_FREE_SESSIONS:
-        return [colors[0]];
-      case ReleaseComparisonChartType.HEALTHY_SESSIONS:
-        return [theme.colors.green400];
-      case ReleaseComparisonChartType.ABNORMAL_SESSIONS:
-        return [colors[15]];
-      case ReleaseComparisonChartType.ERRORED_SESSIONS:
-        return [colors[12]];
-      case ReleaseComparisonChartType.UNHANDLED_SESSIONS:
-        return [colors[13]];
-      case ReleaseComparisonChartType.CRASHED_SESSIONS:
-        return [theme.colors.red400];
-      case ReleaseComparisonChartType.CRASH_FREE_USERS:
-        return [colors[6]];
-      case ReleaseComparisonChartType.HEALTHY_USERS:
-        return [theme.colors.green400];
-      case ReleaseComparisonChartType.ABNORMAL_USERS:
-        return [colors[15]];
-      case ReleaseComparisonChartType.ERRORED_USERS:
-        return [colors[12]];
-      case ReleaseComparisonChartType.UNHANDLED_USERS:
-        return [colors[13]];
-      case ReleaseComparisonChartType.CRASHED_USERS:
-        return [theme.colors.red400];
-      case ReleaseComparisonChartType.SESSION_COUNT:
-      case ReleaseComparisonChartType.USER_COUNT:
-      default:
-        return undefined;
-    }
-  }
-
-  getSeries(chartType: ReleaseComparisonChartType) {
-    const {releaseSessions, allSessions, release, location, project, theme} = this.props;
-    const countCharts = initSessionsChart(theme);
-
-    if (!releaseSessions) {
-      return {};
-    }
-
-    const markLines = generateReleaseMarkLines(release, project, theme, location);
-
-    switch (chartType) {
-      case ReleaseComparisonChartType.CRASH_FREE_SESSIONS:
-        return {
-          series: [
-            {
-              seriesName: t('This Release'),
-              connectNulls: true,
-              data: getCrashFreeRateSeries(
-                releaseSessions?.groups,
-                releaseSessions?.intervals,
-                SessionFieldWithOperation.SESSIONS
-              ),
-            },
-          ],
-          previousSeries: [
-            {
-              seriesName: t('All Releases'),
-              data: getCrashFreeRateSeries(
-                allSessions?.groups,
-                allSessions?.intervals,
-                SessionFieldWithOperation.SESSIONS
-              ),
-            },
-          ],
-          markLines,
-        };
-      case ReleaseComparisonChartType.HEALTHY_SESSIONS:
-        return {
-          series: [
-            {
-              seriesName: t('This Release'),
-              connectNulls: true,
-              data: getSessionStatusRateSeries(
-                releaseSessions?.groups,
-                releaseSessions?.intervals,
-                SessionFieldWithOperation.SESSIONS,
-                SessionStatus.HEALTHY
-              ),
-            },
-          ],
-          previousSeries: [
-            {
-              seriesName: t('All Releases'),
-              data: getSessionStatusRateSeries(
-                allSessions?.groups,
-                allSessions?.intervals,
-                SessionFieldWithOperation.SESSIONS,
-                SessionStatus.HEALTHY
-              ),
-            },
-          ],
-          markLines,
-        };
-      case ReleaseComparisonChartType.ABNORMAL_SESSIONS:
-        return {
-          series: [
-            {
-              seriesName: t('This Release'),
-              connectNulls: true,
-              data: getSessionStatusRateSeries(
-                releaseSessions?.groups,
-                releaseSessions?.intervals,
-                SessionFieldWithOperation.SESSIONS,
-                SessionStatus.ABNORMAL
-              ),
-            },
-          ],
-          previousSeries: [
-            {
-              seriesName: t('All Releases'),
-              data: getSessionStatusRateSeries(
-                allSessions?.groups,
-                allSessions?.intervals,
-                SessionFieldWithOperation.SESSIONS,
-                SessionStatus.ABNORMAL
-              ),
-            },
-          ],
-          markLines,
-        };
-      case ReleaseComparisonChartType.ERRORED_SESSIONS:
-        return {
-          series: [
-            {
-              seriesName: t('This Release'),
-              connectNulls: true,
-              data: getSessionStatusRateSeries(
-                releaseSessions?.groups,
-                releaseSessions?.intervals,
-                SessionFieldWithOperation.SESSIONS,
-                SessionStatus.ERRORED
-              ),
-            },
-          ],
-          previousSeries: [
-            {
-              seriesName: t('All Releases'),
-              data: getSessionStatusRateSeries(
-                allSessions?.groups,
-                allSessions?.intervals,
-                SessionFieldWithOperation.SESSIONS,
-                SessionStatus.ERRORED
-              ),
-            },
-          ],
-          markLines,
-        };
-      case ReleaseComparisonChartType.UNHANDLED_SESSIONS:
-        return {
-          series: [
-            {
-              seriesName: t('This Release'),
-              connectNulls: true,
-              data: getSessionStatusRateSeries(
-                releaseSessions?.groups,
-                releaseSessions?.intervals,
-                SessionFieldWithOperation.SESSIONS,
-                SessionStatus.UNHANDLED
-              ),
-            },
-          ],
-          previousSeries: [
-            {
-              seriesName: t('All Releases'),
-              data: getSessionStatusRateSeries(
-                allSessions?.groups,
-                allSessions?.intervals,
-                SessionFieldWithOperation.SESSIONS,
-                SessionStatus.UNHANDLED
-              ),
-            },
-          ],
-          markLines,
-        };
-      case ReleaseComparisonChartType.CRASHED_SESSIONS:
-        return {
-          series: [
-            {
-              seriesName: t('This Release'),
-              connectNulls: true,
-              data: getSessionStatusRateSeries(
-                releaseSessions?.groups,
-                releaseSessions?.intervals,
-                SessionFieldWithOperation.SESSIONS,
-                SessionStatus.CRASHED
-              ),
-            },
-          ],
-          previousSeries: [
-            {
-              seriesName: t('All Releases'),
-              data: getSessionStatusRateSeries(
-                allSessions?.groups,
-                allSessions?.intervals,
-                SessionFieldWithOperation.SESSIONS,
-                SessionStatus.CRASHED
-              ),
-            },
-          ],
-          markLines,
-        };
-      case ReleaseComparisonChartType.CRASH_FREE_USERS:
-        return {
-          series: [
-            {
-              seriesName: t('This Release'),
-              connectNulls: true,
-              data: getCrashFreeRateSeries(
-                releaseSessions?.groups,
-                releaseSessions?.intervals,
-                SessionFieldWithOperation.USERS
-              ),
-            },
-          ],
-          previousSeries: [
-            {
-              seriesName: t('All Releases'),
-              data: getCrashFreeRateSeries(
-                allSessions?.groups,
-                allSessions?.intervals,
-                SessionFieldWithOperation.USERS
-              ),
-            },
-          ],
-          markLines,
-        };
-      case ReleaseComparisonChartType.HEALTHY_USERS:
-        return {
-          series: [
-            {
-              seriesName: t('This Release'),
-              connectNulls: true,
-              data: getSessionStatusRateSeries(
-                releaseSessions?.groups,
-                releaseSessions?.intervals,
-                SessionFieldWithOperation.USERS,
-                SessionStatus.HEALTHY
-              ),
-            },
-          ],
-          previousSeries: [
-            {
-              seriesName: t('All Releases'),
-              data: getSessionStatusRateSeries(
-                allSessions?.groups,
-                allSessions?.intervals,
-                SessionFieldWithOperation.USERS,
-                SessionStatus.HEALTHY
-              ),
-            },
-          ],
-          markLines,
-        };
-      case ReleaseComparisonChartType.ABNORMAL_USERS:
-        return {
-          series: [
-            {
-              seriesName: t('This Release'),
-              connectNulls: true,
-              data: getSessionStatusRateSeries(
-                releaseSessions?.groups,
-                releaseSessions?.intervals,
-                SessionFieldWithOperation.USERS,
-                SessionStatus.ABNORMAL
-              ),
-            },
-          ],
-          previousSeries: [
-            {
-              seriesName: t('All Releases'),
-              data: getSessionStatusRateSeries(
-                allSessions?.groups,
-                allSessions?.intervals,
-                SessionFieldWithOperation.USERS,
-                SessionStatus.ABNORMAL
-              ),
-            },
-          ],
-          markLines,
-        };
-      case ReleaseComparisonChartType.ERRORED_USERS:
-        return {
-          series: [
-            {
-              seriesName: t('This Release'),
-              connectNulls: true,
-              data: getSessionStatusRateSeries(
-                releaseSessions?.groups,
-                releaseSessions?.intervals,
-                SessionFieldWithOperation.USERS,
-                SessionStatus.ERRORED
-              ),
-            },
-          ],
-          previousSeries: [
-            {
-              seriesName: t('All Releases'),
-              data: getSessionStatusRateSeries(
-                allSessions?.groups,
-                allSessions?.intervals,
-                SessionFieldWithOperation.USERS,
-                SessionStatus.ERRORED
-              ),
-            },
-          ],
-          markLines,
-        };
-      case ReleaseComparisonChartType.UNHANDLED_USERS:
-        return {
-          series: [
-            {
-              seriesName: t('This Release'),
-              connectNulls: true,
-              data: getSessionStatusRateSeries(
-                releaseSessions?.groups,
-                releaseSessions?.intervals,
-                SessionFieldWithOperation.USERS,
-                SessionStatus.UNHANDLED
-              ),
-            },
-          ],
-          previousSeries: [
-            {
-              seriesName: t('All Releases'),
-              data: getSessionStatusRateSeries(
-                allSessions?.groups,
-                allSessions?.intervals,
-                SessionFieldWithOperation.USERS,
-                SessionStatus.UNHANDLED
-              ),
-            },
-          ],
-          markLines,
-        };
-      case ReleaseComparisonChartType.CRASHED_USERS:
-        return {
-          series: [
-            {
-              seriesName: t('This Release'),
-              connectNulls: true,
-              data: getSessionStatusRateSeries(
-                releaseSessions?.groups,
-                releaseSessions?.intervals,
-                SessionFieldWithOperation.USERS,
-                SessionStatus.CRASHED
-              ),
-            },
-          ],
-          previousSeries: [
-            {
-              seriesName: t('All Releases'),
-              data: getSessionStatusRateSeries(
-                allSessions?.groups,
-                allSessions?.intervals,
-                SessionFieldWithOperation.USERS,
-                SessionStatus.CRASHED
-              ),
-            },
-          ],
-          markLines,
-        };
-      case ReleaseComparisonChartType.SESSION_COUNT:
-        return {
-          series: [
-            {
-              ...countCharts[SessionStatus.HEALTHY],
-              data: getCountSeries(
-                SessionFieldWithOperation.SESSIONS,
-                releaseSessions.groups.find(
-                  g => g.by['session.status'] === SessionStatus.HEALTHY
-                ),
-                releaseSessions.intervals
-              ),
-            },
-            {
-              ...countCharts[SessionStatus.ERRORED],
-              data: getCountSeries(
-                SessionFieldWithOperation.SESSIONS,
-                releaseSessions.groups.find(
-                  g => g.by['session.status'] === SessionStatus.ERRORED
-                ),
-                releaseSessions.intervals
-              ),
-            },
-            {
-              ...countCharts[SessionStatus.UNHANDLED],
-              data: getCountSeries(
-                SessionFieldWithOperation.SESSIONS,
-                releaseSessions.groups.find(
-                  g => g.by['session.status'] === SessionStatus.UNHANDLED
-                ),
-                releaseSessions.intervals
-              ),
-            },
-            {
-              ...countCharts[SessionStatus.ABNORMAL],
-              data: getCountSeries(
-                SessionFieldWithOperation.SESSIONS,
-                releaseSessions.groups.find(
-                  g => g.by['session.status'] === SessionStatus.ABNORMAL
-                ),
-                releaseSessions.intervals
-              ),
-            },
-            {
-              ...countCharts[SessionStatus.CRASHED],
-              data: getCountSeries(
-                SessionFieldWithOperation.SESSIONS,
-                releaseSessions.groups.find(
-                  g => g.by['session.status'] === SessionStatus.CRASHED
-                ),
-                releaseSessions.intervals
-              ),
-            },
-          ],
-          markLines,
-        };
-      case ReleaseComparisonChartType.USER_COUNT:
-        return {
-          series: [
-            {
-              ...countCharts[SessionStatus.HEALTHY],
-              data: getCountSeries(
-                SessionFieldWithOperation.USERS,
-                releaseSessions.groups.find(
-                  g => g.by['session.status'] === SessionStatus.HEALTHY
-                ),
-                releaseSessions.intervals
-              ),
-            },
-            {
-              ...countCharts[SessionStatus.ERRORED],
-              data: getCountSeries(
-                SessionFieldWithOperation.USERS,
-                releaseSessions.groups.find(
-                  g => g.by['session.status'] === SessionStatus.ERRORED
-                ),
-                releaseSessions.intervals
-              ),
-            },
-            {
-              ...countCharts[SessionStatus.UNHANDLED],
-              data: getCountSeries(
-                SessionFieldWithOperation.USERS,
-                releaseSessions.groups.find(
-                  g => g.by['session.status'] === SessionStatus.UNHANDLED
-                ),
-                releaseSessions.intervals
-              ),
-            },
-            {
-              ...countCharts[SessionStatus.ABNORMAL],
-              data: getCountSeries(
-                SessionFieldWithOperation.USERS,
-                releaseSessions.groups.find(
-                  g => g.by['session.status'] === SessionStatus.ABNORMAL
-                ),
-                releaseSessions.intervals
-              ),
-            },
-            {
-              ...countCharts[SessionStatus.CRASHED],
-              data: getCountSeries(
-                SessionFieldWithOperation.USERS,
-                releaseSessions.groups.find(
-                  g => g.by['session.status'] === SessionStatus.CRASHED
-                ),
-                releaseSessions.intervals
-              ),
-            },
-          ],
-          markLines,
-        };
-      default:
-        return {};
-    }
-  }
-
-  render() {
-    const {chartType, period, start, end, utc, value, diff, loading, reloading} =
-      this.props;
-
-    const Chart = this.getChart();
-    const {series, previousSeries, markLines} = this.getSeries(chartType);
-
-    const legend = {
-      right: 10,
-      top: 0,
-      textStyle: {
-        padding: [2, 0, 0, 0],
-      },
-      data: [...(series ?? []), ...(previousSeries ?? [])].map(s => s.seriesName),
-    };
-
-    return (
-      <TransitionChart loading={loading} reloading={reloading} height="240px">
-        <TransparentLoadingMask visible={reloading} />
-        <HeaderTitleLegend aria-label={t('Chart Title')}>
-          {releaseComparisonChartTitles[chartType]}
-          {releaseComparisonChartHelp[chartType] && (
-            <InfoTip
-              size="sm"
-              position="top"
-              title={releaseComparisonChartHelp[chartType]}
-            />
-          )}
-        </HeaderTitleLegend>
-
-        <HeaderValue aria-label={t('Chart Value')}>
-          {value} {diff}
-        </HeaderValue>
-
-        <ChartZoom period={period} utc={utc} start={start} end={end} usePageDate>
-          {zoomRenderProps => (
-            <Chart
-              legend={legend}
-              series={[...(series ?? []), ...(markLines ?? [])]}
-              previousPeriod={previousSeries ?? []}
-              {...zoomRenderProps}
-              grid={{
-                left: '10px',
-                right: '10px',
-                top: '70px',
-                bottom: '0px',
-              }}
-              minutesThresholdToDisplaySeconds={MINUTES_THRESHOLD_TO_DISPLAY_SECONDS}
-              yAxis={this.getYAxis()}
-              tooltip={{valueFormatter: this.formatTooltipValue}}
-              colors={this.getColors()}
-              transformSinglePointToBar
-              height={240}
-            />
-          )}
-        </ChartZoom>
-      </TransitionChart>
-    );
-  }
+      <ChartZoom period={period} utc={utc} start={start} end={end} usePageDate>
+        {zoomRenderProps => (
+          <Chart
+            legend={legend}
+            series={[...(series ?? []), ...(markLines ?? [])]}
+            previousPeriod={previousSeries ?? []}
+            {...zoomRenderProps}
+            grid={{left: '10px', right: '10px', top: '70px', bottom: '0px'}}
+            minutesThresholdToDisplaySeconds={MINUTES_THRESHOLD_TO_DISPLAY_SECONDS}
+            yAxis={getYAxis(theme, chartType)}
+            tooltip={{
+              valueFormatter: (v: string | number | null, label?: string) =>
+                formatTooltipValue(chartType, v, label),
+            }}
+            colors={getColors(theme, chartType)}
+            transformSinglePointToBar
+            height={240}
+          />
+        )}
+      </ChartZoom>
+    </TransitionChart>
+  );
 }
-
-function WithLocation(props: Omit<Props, 'location'>) {
-  const location = useLocation();
-  return <ReleaseSessionsChart {...props} location={location} />;
-}
-
-export default withTheme(WithLocation);

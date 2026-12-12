@@ -2,6 +2,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from unittest.mock import MagicMock, patch
 
+import meteorjson as orjson
 from django.core import mail
 from django.test import override_settings
 from django.urls import reverse
@@ -21,6 +22,7 @@ from sentry.roles.manager import OrganizationRole
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import APITestCase, TestCase
 from sentry.testutils.helpers import Feature, with_feature
+from sentry.testutils.helpers.roles import granular_roles_granting
 from sentry.testutils.hybrid_cloud import HybridCloudTestMixin
 from sentry.testutils.outbox import outbox_runner
 from sentry.testutils.silo import assume_test_silo_mode, assume_test_silo_mode_of
@@ -351,13 +353,6 @@ class OrganizationMemberListTest(OrganizationMemberListTestBase, HybridCloudTest
         assert response.data[0]["email"] == self.user.email
 
     def test_scope_query_granular_scope(self) -> None:
-        response = self.get_success_response(
-            self.organization.slug, qs_params={"query": 'scope:"dashboard:read"'}
-        )
-        assert len(response.data) == 0
-
-    @with_feature("organizations:granular-permission-scopes")
-    def test_scope_query_granular_scope_with_feature(self) -> None:
         response = self.get_success_response(
             self.organization.slug, qs_params={"query": 'scope:"dashboard:read"'}
         )
@@ -888,6 +883,27 @@ class OrganizationMemberPermissionRoleTest(OrganizationMemberListTestBase, Hybri
 class OrganizationMemberListPostTest(OrganizationMemberListTestBase, HybridCloudTestMixin):
     method = "post"
 
+    def test_nonobject_request_body(self) -> None:
+        for body in [None, [], ["member"], "member", 1, True]:
+            response = self.client.generic(
+                "POST",
+                reverse(self.endpoint, args=[self.organization.slug]),
+                orjson.dumps(body),
+                content_type="application/json",
+            )
+            assert response.status_code == 400, response.data
+            assert "non_field_errors" in response.data
+
+    def test_malformed_json(self) -> None:
+        response = self.client.generic(
+            "POST",
+            reverse(self.endpoint, args=[self.organization.slug]),
+            b'{"email":',
+            content_type="application/json",
+        )
+        assert response.status_code == 400
+        assert "detail" in response.data
+
     @patch(
         "sentry.core.endpoints.organization_member_index.resolve_active_teams",
         side_effect=RuntimeError("resolver failed"),
@@ -903,6 +919,71 @@ class OrganizationMemberListPostTest(OrganizationMemberListTestBase, HybridCloud
         assert not OrganizationMember.objects.filter(
             organization=self.organization, email="invitee@example.com"
         ).exists()
+
+    @with_feature({"organizations:invite-members": False})
+    @patch.object(OrganizationMemberRequestSerializer, "validate_email")
+    def test_invitation_policy_precedes_contextual_validation(
+        self, validate_email: MagicMock
+    ) -> None:
+        self.get_error_response(
+            self.organization.slug,
+            email="invitee@example.com",
+            orgRole="member",
+            teamRoles=[None],
+            status_code=403,
+        )
+        validate_email.assert_not_called()
+
+    def test_form_invite_uses_legacy_role(self) -> None:
+        response = self.client.post(
+            reverse(self.endpoint, args=[self.organization.slug]),
+            {"email": "invitee@example.com", "role": "manager", "sendInvite": False},
+            format="multipart",
+        )
+        assert response.status_code == 201, response.data
+        assert OrganizationMember.objects.get(id=response.data["id"]).role == "manager"
+
+    def test_role_alias_precedence(self) -> None:
+        role_inputs = [{"role": "manager"}, {"orgRole": "manager", "role": "member"}]
+        for index, role_input in enumerate(role_inputs):
+            response = self.get_success_response(
+                self.organization.slug,
+                email=f"invitee-{index}@example.com",
+                sendInvite=False,
+                status_code=201,
+                **role_input,
+            )
+            assert OrganizationMember.objects.get(id=response.data["id"]).role == "manager"
+
+    def test_invalid_legacy_teams(self) -> None:
+        invalid_teams: list[object] = [[None], [{}], [[]], [True], ["\x00"]]
+        for teams in invalid_teams:
+            response = self.get_error_response(
+                self.organization.slug,
+                email="invitee@example.com",
+                role="member",
+                teams=teams,
+                status_code=400,
+            )
+            assert "teams" in response.data
+        assert not OrganizationMember.objects.filter(
+            organization=self.organization, email="invitee@example.com"
+        ).exists()
+
+    @patch.object(OrganizationMember, "send_invite_email")
+    def test_invalid_referrer_does_not_create_invitation(self, send_email: MagicMock) -> None:
+        response = self.get_error_response(
+            self.organization.slug,
+            email="invitee@example.com",
+            orgRole="member",
+            referrer={},
+            status_code=400,
+        )
+        assert "referrer" in response.data
+        assert not OrganizationMember.objects.filter(
+            organization=self.organization, email="invitee@example.com"
+        ).exists()
+        send_email.assert_not_called()
 
     def test_invalid_team_roles(self) -> None:
         invalid_team_roles: list[object] = [None, [None], [{}], [{"role": "admin"}]]
@@ -1016,12 +1097,16 @@ class OrganizationMemberListPostTest(OrganizationMemberListTestBase, HybridCloud
 
         assert not mock_send_invite_email.mock_calls
 
+    @patch("sentry.core.endpoints.organization_member_index.member_invited.send_robust")
     @patch.object(OrganizationMember, "send_invite_email")
-    def test_referrer_param(self, mock_send_invite_email: MagicMock) -> None:
+    def test_referrer_param(
+        self, mock_send_invite_email: MagicMock, send_signal: MagicMock
+    ) -> None:
         data = {
             "email": "jane@gmail.com",
             "role": "member",
             "teams": [self.team.slug],
+            "referrer": "  member-settings  ",
         }
         response = self.get_success_response(
             self.organization.slug, **data, qs_params={"referrer": "test_referrer"}
@@ -1036,6 +1121,7 @@ class OrganizationMemberListPostTest(OrganizationMemberListTestBase, HybridCloud
         self.assert_org_member_mapping(org_member=om)
 
         mock_send_invite_email.assert_called_with("test_referrer")
+        assert send_signal.call_args.kwargs["referrer"] == "  member-settings  "
 
     @patch.object(OrganizationMember, "send_invite_email")
     def test_internal_integration_token_can_only_invite_member_role(
@@ -1144,4 +1230,70 @@ class OrganizationMemberListPostTest(OrganizationMemberListTestBase, HybridCloud
         assert (
             response.data["email"]
             == "The user with a 'member' role cannot have team-level permissions."
+        )
+
+
+class OrganizationMemberListMembershipScopeTest(OrganizationMemberListTestBase):
+    def _use_token(self, scope_list: list[str]) -> None:
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            self.client.logout()
+            token = self.create_user_auth_token(user=self.user, scope_list=scope_list)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token.token}")
+
+    @with_feature("organizations:granular-permission-scopes")
+    @granular_roles_granting("membership:read")
+    def test_membership_read_can_list_members(self) -> None:
+        self._use_token(["membership:read"])
+        response = self.get_success_response(self.organization.slug)
+        assert {m["email"] for m in response.data} >= {self.user.email, self.user2.email}
+
+    @with_feature("organizations:granular-permission-scopes")
+    @granular_roles_granting("membership:read")
+    def test_membership_read_cannot_invite_members(self) -> None:
+        self._use_token(["membership:read"])
+        self.get_error_response(
+            self.organization.slug, method="post", email="new@example.com", status_code=403
+        )
+
+    @with_feature("organizations:granular-permission-scopes")
+    @granular_roles_granting("membership:invite")
+    def test_membership_invite_can_only_invite_to_own_teams(self) -> None:
+        self.organization.flags.allow_joinleave = False
+        self.organization.flags.disable_member_invite = False
+        self.organization.save()
+        member_user = self.create_user()
+        self.create_member(organization=self.organization, user=member_user, role="member")
+        team = self.create_team(organization=self.organization)
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            self.client.logout()
+            token = self.create_user_auth_token(user=member_user, scope_list=["membership:invite"])
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token.token}")
+
+        response = self.get_error_response(
+            self.organization.slug,
+            method="post",
+            email="new@example.com",
+            teams=[team.slug],
+            status_code=400,
+        )
+        assert (
+            response.data["detail"] == "You cannot assign members to teams you are not a member of."
+        )
+
+    @with_feature("organizations:granular-permission-scopes")
+    @granular_roles_granting("membership:invite", "membership:write")
+    def test_membership_write_can_invite_members(self) -> None:
+        # Inviting needs membership:invite, which member:write translates to alongside
+        # membership:write. membership:write alone can't invite.
+        self._use_token(["membership:write"])
+        self.get_error_response(
+            self.organization.slug, method="post", email="new@example.com", status_code=403
+        )
+        self._use_token(["membership:invite", "membership:write"])
+        self.get_success_response(
+            self.organization.slug,
+            method="post",
+            email="new@example.com",
+            orgRole="member",
+            status_code=201,
         )

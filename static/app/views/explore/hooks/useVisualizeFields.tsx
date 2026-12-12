@@ -4,6 +4,7 @@ import type {SelectOption} from '@sentry/scraps/compactSelect';
 
 import {t} from 'sentry/locale';
 import type {TagCollection} from 'sentry/types/group';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {defined} from 'sentry/utils/defined';
 import type {ParsedFunction} from 'sentry/utils/discover/fields';
 import {
@@ -11,12 +12,12 @@ import {
   FieldKind,
   FieldValueType,
   getFieldDefinition,
+  NO_ARGUMENT_LOG_AGGREGATES,
   NO_ARGUMENT_SPAN_AGGREGATES,
   prettifyTagKey,
 } from 'sentry/utils/fields';
 import {optionFromTag} from 'sentry/views/explore/components/attributeOption';
 import {OurLogKnownFieldKey} from 'sentry/views/explore/logs/types';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 import {sortKnownAttributes} from 'sentry/views/explore/utils/sortSearchedAttributes';
 import {SpanFields} from 'sentry/views/insights/types';
 
@@ -103,12 +104,7 @@ function getSupportedAttributes({
     }
 
     if (NO_ARGUMENT_SPAN_AGGREGATES.includes(functionName as AggregationKey)) {
-      return {
-        '': {
-          name: t('spans'),
-          key: '',
-        },
-      };
+      return {'': {name: t('spans'), key: ''}};
     }
 
     if (functionName === AggregationKey.COUNT_UNIQUE) {
@@ -147,6 +143,10 @@ function getSupportedAttributes({
 
     if (functionName === AggregationKey.COUNT_UNIQUE) {
       return {...numberTags, ...stringTags, ...booleanTags};
+    }
+
+    if (NO_ARGUMENT_LOG_AGGREGATES.includes(functionName ?? '')) {
+      return {'': {name: t('logs'), key: ''}};
     }
 
     return numberTags;

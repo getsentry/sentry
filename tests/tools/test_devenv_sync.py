@@ -112,3 +112,41 @@ def test_the_silo_devserver_databases_are_the_ones_checked(sync: ModuleType) -> 
 
         os.environ["SENTRY_SILO_DEVSERVER"] = "1"
         assert sync.migrated_databases() == ("region", "control")
+
+
+def _checkout(path: Path) -> str:
+    (path / "devenv").mkdir(parents=True)
+    (path / "devenv/sync.py").write_text("")
+    return str(path)
+
+
+def test_getsentry_is_synced_only_beside_its_own_sentry(sync: ModuleType, tmp_path: Path) -> None:
+    sentry = _checkout(tmp_path / "sentry")
+    worktree = _checkout(tmp_path / "sentry-worktree")
+    assert sync.getsentry_root(sentry) is None
+
+    getsentry = _checkout(tmp_path / "getsentry")
+    assert sync.getsentry_root(sentry) == os.path.realpath(getsentry)
+    assert sync.getsentry_root(worktree) is None
+
+
+def test_getsentry_sync_uses_its_own_repo_despite_git_repository_locations(
+    sync: ModuleType, tmp_path: Path
+) -> None:
+    sentry = tmp_path / "sentry"
+    getsentry = tmp_path / "getsentry"
+    for root in (sentry, getsentry):
+        (root / "devenv").mkdir(parents=True)
+        (root / "devenv/config.ini").write_text("[devenv]\n")
+        (root / "devenv/sync.py").write_text(
+            "from pathlib import Path\n"
+            "def main(context):\n"
+            "    Path(context['reporoot'], 'synced').write_text('')\n"
+            "    return 0\n"
+        )
+
+    with mock.patch.dict(os.environ, {"GIT_DIR": f"{sentry}/.git", "GIT_WORK_TREE": str(sentry)}):
+        assert sync.sync_getsentry(str(getsentry)) == 0
+
+    assert (getsentry / "synced").is_file()
+    assert not (sentry / "synced").exists()

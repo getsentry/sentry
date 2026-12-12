@@ -2,8 +2,8 @@ import type React from 'react';
 import styled from '@emotion/styled';
 // eslint-disable-next-line no-restricted-imports
 import color from 'color';
-import {motion} from 'framer-motion';
 import moment from 'moment-timezone';
+import {motion} from 'motion/react';
 
 import Barcode from 'sentry-images/checkout/barcode.png';
 import SentryLogo from 'sentry-images/checkout/sentry-receipt-logo.png';
@@ -36,7 +36,6 @@ import {
   getFees,
   getOnDemandItems,
   getPlanIcon,
-  getProductIcon,
 } from 'getsentry/utils/billing';
 import {
   getPlanCategoryName,
@@ -56,7 +55,6 @@ interface ChangesProps {
   creditApplied: number;
   credits: Array<InvoiceItem | PreviewInvoiceItem>;
   fees: Array<InvoiceItem | PreviewInvoiceItem>;
-  products: Array<InvoiceItem | PreviewInvoiceItem>;
   reservedVolume: Array<InvoiceItem | PreviewInvoiceItem>;
   total: number;
   plan?: Plan;
@@ -109,7 +107,6 @@ function ScheduledChanges({
   credits,
   fees,
   planItem,
-  products,
   reservedVolume,
   effectiveDate,
   total,
@@ -121,14 +118,12 @@ function ScheduledChanges({
       padding="xl 0"
       width="100%"
       maxWidth={{zero: '100%', md: '445px'}}
-      border="primary"
+      borderColor="primary"
       radius="md"
     >
       <Container padding="0 xl">
         <Heading size="lg" as="h2">
-          {tct('From [effectiveDate]', {
-            effectiveDate,
-          })}
+          {tct('From [effectiveDate]', {effectiveDate})}
         </Heading>
       </Container>
       {(planItem || reservedVolume.length > 0) && (
@@ -166,16 +161,8 @@ function ScheduledChanges({
             });
             const formattedCategory =
               reserved === 1
-                ? getSingularCategoryName({
-                    plan,
-                    category,
-                    capitalize: false,
-                  })
-                : getPlanCategoryName({
-                    plan,
-                    category,
-                    capitalize: false,
-                  });
+                ? getSingularCategoryName({plan, category, capitalize: false})
+                : getPlanCategoryName({plan, category, capitalize: false});
             return (
               <ScheduledChangeItem
                 isSubItem
@@ -191,30 +178,6 @@ function ScheduledChanges({
           })}
         </Stack>
       )}
-      {products.map(item => {
-        const addOn = utils.reservedInvoiceItemTypeToAddOn(item.type);
-        if (!addOn) {
-          return null;
-        }
-
-        return (
-          <Container padding="0 xl" key={item.type}>
-            <ScheduledChangeItem
-              firstItem={
-                <Flex align="center" gap="sm">
-                  {getProductIcon(addOn)}
-                  <Text as="div" bold>
-                    {item.description}
-                  </Text>
-                </Flex>
-              }
-              textItems={[
-                `${displayPrice({cents: item.amount})}${shortInterval && `/${shortInterval}`}`,
-              ]}
-            />
-          </Container>
-        );
-      })}
       {fees.map(item => {
         const adjustedAmount =
           item.type === 'balance_change' ? item.amount * -1 : item.amount;
@@ -244,16 +207,14 @@ function ScheduledChanges({
           </Container>
         );
       })}
-      <Container borderTop="primary" />
+      <Container borderTopColor="primary" />
       <Flex align="center" justify="between" padding="0 xl">
         <Text as="span" bold>
           {t('Total')}
         </Text>
         <div>
           <Text as="span" size="2xl" bold>
-            {displayPrice({
-              cents: total,
-            })}
+            {displayPrice({cents: total})}
           </Text>
           <Text as="span" size="lg">
             {' USD'}
@@ -304,7 +265,6 @@ function Receipt({
   credits,
   fees,
   onDemandItems,
-  products,
   reservedVolume,
   total,
   plan,
@@ -327,7 +287,7 @@ function Receipt({
             times: [0.1, 0.2, 0.3, 0.34, 0.36, 0.37, 1],
           }}
         >
-          <ReceiptPaper background="primary" border="primary">
+          <ReceiptPaper background="primary" borderColor="primary">
             <Stack gap="xl" padding="xl" align="center">
               <img src={SentryLogo} alt={t('Sentry logo')} />
               <Grid columns="1fr 2fr 1fr" align="center" gap="sm">
@@ -362,21 +322,12 @@ function Receipt({
                     const formattedReserved = formatReservedWithUnits(
                       reserved,
                       category,
-                      {
-                        isAbbreviated: true,
-                        useUnitScaling: true,
-                      }
+                      {isAbbreviated: true, useUnitScaling: true}
                     );
                     const formattedCategory =
                       reserved === 1
-                        ? getSingularCategoryName({
-                            plan,
-                            category,
-                          })
-                        : getPlanCategoryName({
-                            plan,
-                            category,
-                          });
+                        ? getSingularCategoryName({plan, category})
+                        : getPlanCategoryName({plan, category});
                     return (
                       <ReceiptItem
                         key={item.type}
@@ -386,18 +337,6 @@ function Receipt({
                           formattedCategory,
                           item.amount > 0 ? displayPrice({cents: item.amount}) : null,
                         ]}
-                      />
-                    );
-                  })}
-                </ReceiptSection>
-              )}
-              {products.length > 0 && (
-                <ReceiptSection>
-                  {products.map(item => {
-                    return (
-                      <ReceiptItem
-                        key={item.type}
-                        rowItems={[item.description, displayPrice({cents: item.amount})]}
                       />
                     );
                   })}
@@ -485,10 +424,7 @@ function Receipt({
 const checkoutSuccessFeedbackOptions = {
   formTitle: t('Give feedback'),
   messagePlaceholder: t('How can we make the checkout experience better for you?'),
-  tags: {
-    'feedback.source': 'checkout_success',
-    'feedback.owner': 'billing',
-  },
+  tags: {'feedback.source': 'checkout_success', 'feedback.owner': 'billing'},
 };
 
 export function CheckoutSuccess({
@@ -510,8 +446,6 @@ export function CheckoutSuccess({
   const reservedVolume = invoiceItems.filter(
     item => item.type.startsWith('reserved_') && !item.type.endsWith('_budget')
   );
-  // TODO(seer): This needs to be updated once we determine how to display Seer enablement and PAYG changes on this page
-  const products = invoiceItems.filter(item => item.type === 'reserved_seer_budget');
   const onDemandItems = getOnDemandItems({invoiceItems});
   const fees = getFees({invoiceItems});
   const credits = getCredits({invoiceItems});
@@ -546,7 +480,6 @@ export function CheckoutSuccess({
     plan: basePlan,
     planItem,
     reservedVolume,
-    products,
     fees,
     creditApplied,
     total,

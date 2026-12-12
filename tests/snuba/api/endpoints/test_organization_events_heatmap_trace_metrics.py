@@ -12,6 +12,17 @@ from tests.snuba.api.endpoints.test_organization_events import (
 )
 
 
+def with_unsampled_fields(row: dict[str, Any]) -> dict[str, Any]:
+    """Every metric here is unsampled, so each non-empty cell is high confidence at rate 1."""
+    has_data = row["zAxis"] > 0
+    return {
+        **row,
+        "confidence": "high" if has_data else None,
+        "sampleCount": row["zAxis"],
+        "sampleRate": 1.0 if has_data else None,
+    }
+
+
 class OrganizationEventsHeatmapTraceMetricsEndpointTest(OrganizationEventsEndpointTestBase):
     endpoint = "sentry-api-0-organization-events-heatmap"
     dataset = "tracemetrics"
@@ -74,7 +85,7 @@ class OrganizationEventsHeatmapTraceMetricsEndpointTest(OrganizationEventsEndpoi
                         "zAxis": 1 if time in [0, 2] or (time in [3, 5] and yAxis < 3) else 0,
                     }
                 )
-        assert response.data["values"] == expected_response
+        assert response.data["values"] == [with_unsampled_fields(row) for row in expected_response]
         assert response.data["meta"] == {
             "dataset": "tracemetrics",
             "xAxis": {
@@ -137,7 +148,7 @@ class OrganizationEventsHeatmapTraceMetricsEndpointTest(OrganizationEventsEndpoi
                     "zAxis": metric_values[time],
                 }
             )
-        assert response.data["values"] == expected_response
+        assert response.data["values"] == [with_unsampled_fields(row) for row in expected_response]
         assert response.data["meta"] == {
             "dataset": "tracemetrics",
             "xAxis": {
@@ -201,7 +212,7 @@ class OrganizationEventsHeatmapTraceMetricsEndpointTest(OrganizationEventsEndpoi
                     }
                 )
 
-        assert response.data["values"] == expected_response
+        assert response.data["values"] == [with_unsampled_fields(row) for row in expected_response]
         assert response.data["meta"] == {
             "dataset": "tracemetrics",
             "xAxis": {
@@ -272,7 +283,7 @@ class OrganizationEventsHeatmapTraceMetricsEndpointTest(OrganizationEventsEndpoi
                 if time in [3, 5] and yAxis in [1, 2]:
                     row["zAxis"] = 1
                 expected_response.append(row)
-        assert response.data["values"] == expected_response
+        assert response.data["values"] == [with_unsampled_fields(row) for row in expected_response]
         assert response.data["meta"] == {
             "dataset": "tracemetrics",
             "xAxis": {
@@ -338,7 +349,7 @@ class OrganizationEventsHeatmapTraceMetricsEndpointTest(OrganizationEventsEndpoi
                         else 0,
                     }
                 )
-        assert response.data["values"] == expected_response
+        assert response.data["values"] == [with_unsampled_fields(row) for row in expected_response]
         assert response.data["meta"] == {
             "dataset": "tracemetrics",
             "xAxis": {

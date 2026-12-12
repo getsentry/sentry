@@ -5,6 +5,7 @@ import type {EventsTableData, TableData} from 'sentry/utils/discover/discoverQue
 import type {MetaType} from 'sentry/utils/discover/eventView';
 import {getFieldRenderer} from 'sentry/utils/discover/fieldRenderers';
 import {
+  type Aggregation,
   ERROR_FIELDS,
   ERRORS_AGGREGATION_FUNCTIONS,
   generateAggregateFields,
@@ -127,9 +128,8 @@ function getEventsTableFieldOptions(
     tagKeys: Object.values(tags ?? {}).map(({key}) => key),
     aggregations: Object.keys(aggregates)
       .filter(key => ERRORS_AGGREGATION_FUNCTIONS.includes(key as AggregationKey))
-      .reduce((obj, key) => {
-        // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-        obj[key] = aggregates[key];
+      .reduce<Record<string, Aggregation>>((obj, key) => {
+        obj[key] = aggregates[key]!;
         return obj;
       }, {}),
     fieldKeys: ERROR_FIELDS,

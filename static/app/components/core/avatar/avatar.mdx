@@ -7,8 +7,6 @@ resources:
   js: https://github.com/getsentry/sentry/blob/master/static/app/components/core/alert/index.tsx
 ---
 
-import {Fragment} from 'react';
-
 import {Flex, Stack} from '@sentry/scraps/layout';
 
 import {Placeholder} from 'sentry/components/placeholder';
@@ -50,6 +48,15 @@ There are multiple avatar components which represent users, teams, organizations
   <SentryAppAvatar size={PREVIEW_SIZE} sentryApp={SENTRY_APP} />
   <DocIntegrationAvatar size={PREVIEW_SIZE} docIntegration={DOC_INTEGRATION} />
 </Storybook.Demo>
+```jsx
+<UserAvatar user={user} />
+<TeamAvatar team={team} />
+<ActorAvatar actor={actor} />
+<ProjectAvatar project={project} />
+<OrganizationAvatar organization={organization} />
+<SentryAppAvatar sentryApp={sentryApp} />
+<DocIntegrationAvatar docIntegration={docIntegration} />
+```
 
 ## Types
 
@@ -191,34 +198,15 @@ export function TeamAndMembers() {
 <AvatarList teams={teams} users={members} />
 ```
 
-### Custom tooltip
+### Overflow tooltip
 
-Pass the `typeAvatars` to customize the tooltip on the summary avatar, for example "10 other users" would become "10 other users and teams".
-
-export function TypeAvatars() {
-    const {teams, isLoading} = useUserTeams();
-    const {members, fetching} = useLoadedMembers();
-
-    if (isLoading || fetching) {
-        return <Placeholder />;
-    }
-
-    return <Fragment>
-        <AvatarList
-            teams={teams}
-            users={members}
-            maxVisibleAvatars={10}
-            typeAvatars="users and teams"
-        />
-    </Fragment>
-
-}
+The overflow chip's tooltip counts the avatars that aren't drawn, as "1 other" or "2 others". It names no type, so it reads the same for users, teams or both, and translates with plural forms.
 
 <Storybook.Demo>
-  <TypeAvatars />
+  <AvatarList users={PEOPLE} maxVisibleAvatars={2} />
 </Storybook.Demo>
 ```jsx
-<AvatarList teams={teams} users={users} typeAvatars="users and teams" />
+<AvatarList users={users} maxVisibleAvatars={2} />
 ```
 
 ### Customizing display
@@ -240,4 +228,55 @@ export function Display() {
 </Storybook.Demo>
 ```jsx
 <AvatarList users={users} avatarSize={48} maxVisibleAvatars={10} />
+```
+
+export const PEOPLE = [
+  {
+    id: '1',
+    name: 'Alice Chen',
+    email: 'alice@example.com',
+    username: 'alice',
+    ip_address: '',
+  },
+  {id: '2', name: 'Bob Diaz', email: 'bob@example.com', username: 'bob', ip_address: ''},
+  {
+    id: '3',
+    name: 'Carol Evans',
+    email: 'carol@example.com',
+    username: 'carol',
+    ip_address: '',
+  },
+  {id: '4', name: 'Dan Fox', email: 'dan@example.com', username: 'dan', ip_address: ''},
+];
+
+export const VIEWING_NOW = new Set(['1']);
+
+### Emphasis
+
+Pass `getAvatarVariant` when some users matter more than others right now, such as who is viewing beside who viewed earlier. It's called with each visible user, the same object you passed in `users` and typed as it, and returns `'default'` or `'muted'`. `renderTooltip` receives the same object. A muted avatar fades its image or initials on a solid backing, so overlapping avatars never show through, and returns to full opacity on hover. Teams always use the default look.
+
+Fading alone says nothing to a screen reader, or to anyone who can't see the difference. Pair muting with text that explains it, as `EntityHeader`'s `people` slot does with `getUserStatus`.
+
+<Storybook.Demo>
+  <AvatarList
+    users={PEOPLE}
+    getAvatarVariant={user => (VIEWING_NOW.has(user.id) ? 'default' : 'muted')}
+  />
+</Storybook.Demo>
+```jsx
+<AvatarList
+  users={viewers}
+  getAvatarVariant={user => (isViewingNow(user) ? 'default' : 'muted')}
+/>
+```
+
+### Server total
+
+When `users` is only the first page, pass `totalUsers` with how many users there are in all. Teams are counted on top, one avatar each. The overflow chip counts everyone who isn't drawn, loaded or not. A `totalUsers` below the number of loaded users is ignored, so the chip never undercounts.
+
+<Storybook.Demo>
+  <AvatarList users={PEOPLE.slice(0, 3)} maxVisibleAvatars={3} totalUsers={12} />
+</Storybook.Demo>
+```jsx
+<AvatarList users={firstPageOfUsers} totalUsers={userCount} />
 ```

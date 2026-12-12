@@ -42,11 +42,11 @@ from sentry.workflow_engine.models.data_condition import Condition
 from sentry.workflow_engine.models.detector_workflow import DetectorWorkflow
 from sentry.workflow_engine.registry import data_source_type_registry, detector_settings_registry
 from sentry.workflow_engine.types import (
-    DetectorAPIOperation,
     DetectorPriorityLevel,
     DetectorSettings,
     DetectorType,
     FeatureGate,
+    WorkflowEngineAPIOperation,
 )
 from tests.sentry.workflow_engine.endpoints.test_helpers import (
     GATE_FEATURE,
@@ -186,9 +186,9 @@ class OrganizationProjectDetectorIndexPostTest(OrganizationProjectDetectorIndexB
         with override_detector_api_availability(
             MetricIssue.slug,
             {
-                DetectorAPIOperation.POST: FeatureGate(GATE_FEATURE),
-                DetectorAPIOperation.LIST: False,
-                DetectorAPIOperation.GET: False,
+                WorkflowEngineAPIOperation.POST: FeatureGate(GATE_FEATURE),
+                WorkflowEngineAPIOperation.LIST: False,
+                WorkflowEngineAPIOperation.GET: False,
             },
         ):
             with (
@@ -389,13 +389,8 @@ class OrganizationProjectDetectorIndexPostTest(OrganizationProjectDetectorIndexB
             )
         assert response.data["projectId"] == str(self.project.id)
 
-    @mock.patch("sentry.incidents.metric_issue_detector.schedule_update_project_config")
     @mock.patch("sentry.workflow_engine.endpoints.validators.base.detector.create_audit_entry")
-    def test_valid_creation(
-        self,
-        mock_audit: mock.MagicMock,
-        mock_schedule_update_project_config: mock.MagicMock,
-    ) -> None:
+    def test_valid_creation(self, mock_audit: mock.MagicMock) -> None:
         with self.tasks():
             response = self.get_success_response(
                 self.organization.slug,
@@ -457,7 +452,6 @@ class OrganizationProjectDetectorIndexPostTest(OrganizationProjectDetectorIndexB
             event=mock.ANY,
             data=detector.get_audit_log_data(),
         )
-        mock_schedule_update_project_config.assert_called_once_with(detector)
 
     def test_creation_with_description(self) -> None:
         data = {**self.valid_data, "description": "This is a test metric detector"}

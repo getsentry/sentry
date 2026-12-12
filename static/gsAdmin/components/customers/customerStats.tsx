@@ -2,14 +2,13 @@ import {Fragment, memo, useCallback, useMemo, useRef} from 'react';
 import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {useQuery} from '@tanstack/react-query';
-import cloneDeep from 'lodash/cloneDeep';
 import startCase from 'lodash/startCase';
 import moment from 'moment-timezone';
 
 import {Container} from '@sentry/scraps/layout';
 
 import {BarChart} from 'sentry/components/charts/barChart';
-import ChartZoom from 'sentry/components/charts/chartZoom';
+import {ChartZoom} from 'sentry/components/charts/chartZoom';
 import {legend as makeLegend} from 'sentry/components/charts/components/legend';
 import {MarkArea} from 'sentry/components/charts/components/markArea';
 import type {TooltipSubLabel} from 'sentry/components/charts/components/tooltip';
@@ -23,7 +22,6 @@ import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {defined} from 'sentry/utils/defined';
-import {getDynamicText} from 'sentry/utils/getDynamicText';
 import {useLocation} from 'sentry/utils/useLocation';
 import {getReasonGroupName} from 'sentry/views/organizationStats/getReasonGroupName';
 
@@ -35,10 +33,7 @@ enum SeriesName {
   DROPPED = 'Dropped (Server)',
 }
 
-type SubSeries = {
-  data: DataPoint[];
-  seriesName: string;
-};
+type SubSeries = {data: DataPoint[]; seriesName: string};
 
 type SeriesItem = {
   data: DataPoint[];
@@ -48,22 +43,14 @@ type SeriesItem = {
 };
 
 export type StatsGroup = {
-  by: {
-    outcome: string;
-    reason: string;
-  };
+  by: {outcome: string; reason: string};
   series: Record<string, number[]>;
   totals: Record<string, number>;
 };
 
-type Stats = {
-  groups: StatsGroup[];
-  intervals: Array<string | number>;
-};
+type Stats = {groups: StatsGroup[]; intervals: Array<string | number>};
 
-type LegendProps = {
-  points: Stats;
-};
+type LegendProps = {points: Stats};
 
 export const useSeries = (): Record<string, SeriesItem> => {
   const theme = useTheme();
@@ -174,13 +161,8 @@ function useAbuseMarkAreaSeries(
       data: [] as DataPoint[],
       markArea: MarkArea({
         silent: true,
-        itemStyle: {
-          color: theme.tokens.graphics.promotion.vibrant,
-          opacity: 0.1,
-        },
-        label: {
-          show: false,
-        },
+        itemStyle: {color: theme.tokens.graphics.promotion.vibrant, opacity: 0.1},
+        label: {show: false},
         data: [
           [
             {xAxis: new Date(r.start - halfInterval).toISOString()},
@@ -193,11 +175,7 @@ function useAbuseMarkAreaSeries(
 }
 
 function zeroFillDates(start: number, end: number, {color}: {color: string}) {
-  const zero: SeriesItem = {
-    seriesName: SeriesName.ACCEPTED,
-    data: [],
-    color,
-  };
+  const zero: SeriesItem = {seriesName: SeriesName.ACCEPTED, data: [], color};
 
   const numberOfIntervals = Math.ceil((end - start) / 86400);
 
@@ -217,9 +195,12 @@ export function populateChartData(
   series: Record<string, SeriesItem>
 ): SeriesItem[] {
   const {accepted, totalFiltered, totalDiscarded, totalDropped, overQuota} =
-    cloneDeep(series);
+    structuredClone(series);
 
-  const outcomeMapping = {accepted, totalDiscarded};
+  const outcomeMapping: Record<string, SeriesItem | undefined> = {
+    accepted,
+    totalDiscarded,
+  };
 
   const filteredData: Record<string, SeriesItem> = {};
   const discardedData: Record<string, SeriesItem> = {};
@@ -238,10 +219,7 @@ export function populateChartData(
         // not the customer's individual filters.
         const group = getReasonGroupName(Outcome.FILTERED, point.by.reason ?? '');
         if (filteredData[group] === undefined) {
-          filteredData[group] = {
-            seriesName: startCase(group),
-            data: [],
-          };
+          filteredData[group] = {seriesName: startCase(group), data: []};
         }
 
         if (dateIndex >= filteredData[group].data.length) {
@@ -257,16 +235,13 @@ export function populateChartData(
         return;
       }
 
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-      if (outcomeMapping[point.by.outcome]) {
-        // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-        if (dateIndex >= outcomeMapping[point.by.outcome].data.length) {
-          // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-          outcomeMapping[point.by.outcome].data.push(dataObject);
+      const outcomeSeries = outcomeMapping[point.by.outcome];
+      if (outcomeSeries) {
+        if (dateIndex >= outcomeSeries.data.length) {
+          outcomeSeries.data.push(dataObject);
           return;
         }
-        // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-        outcomeMapping[point.by.outcome].data[dateIndex].value += dataObject.value;
+        outcomeSeries.data[dateIndex]!.value += dataObject.value;
         return;
       }
 
@@ -301,10 +276,7 @@ export function populateChartData(
 
       if (isAbuseWithoutReason(point.by)) {
         if (droppedData.abuse === undefined) {
-          droppedData.abuse = {
-            seriesName: 'Abuse',
-            data: [],
-          };
+          droppedData.abuse = {seriesName: 'Abuse', data: []};
         }
 
         if (dateIndex >= droppedData.abuse.data.length) {
@@ -451,24 +423,15 @@ export const CustomerStats = memo(function CustomerStatsComponent({
     const utc = utcString === 'true';
 
     if (!start && !end && !statsPeriod && onDemandPeriodStart && onDemandPeriodEnd) {
-      return {
-        start: onDemandPeriodStart,
-        end: onDemandPeriodEnd,
-      };
+      return {start: onDemandPeriodStart, end: onDemandPeriodEnd};
     }
 
     if (start && end) {
       // URL start/end params are always UTC, regardless of the `utc` display flag
-      return {
-        start: moment.utc(start).format(),
-        end: moment.utc(end).format(),
-        utc,
-      };
+      return {start: moment.utc(start).format(), end: moment.utc(end).format(), utc};
     }
 
-    return {
-      period: statsPeriod ?? '90d',
-    };
+    return {period: statsPeriod ?? '90d'};
   }, [location.query, onDemandPeriodStart, onDemandPeriodEnd]);
 
   const {
@@ -687,60 +650,45 @@ export const CustomerStats = memo(function CustomerStatsComponent({
 
       return acc;
     },
-    {
-      legend: [],
-      subLabels: [],
-    }
+    {legend: [], subLabels: []}
   );
 
   return (
-    <Fragment>
-      {getDynamicText({
-        value: (
-          <ChartZoom
-            period={dataDatetime.period}
-            start={dataDatetime.start}
-            end={dataDatetime.end}
-            utc={dataDatetime.utc}
-          >
-            {zoomRenderProps => (
-              <Fragment>
-                <Container position="relative" onMouseLeave={handleChartMouseLeave}>
-                  <BarChart
-                    onHighlight={handleBarHighlight}
-                    onMouseOut={(_params, instance) => dismissAbuseTooltip(instance)}
-                    isGroupedByDate
-                    stacked
-                    animation={false}
-                    series={chartSeries}
-                    colors={Object.values(series)
-                      .map(serie => serie.color)
-                      .filter(defined)}
-                    tooltip={{subLabels}}
-                    legend={makeLegend({
-                      right: 10,
-                      top: 0,
-                      data: legend,
-                      theme,
-                    })}
-                    grid={{top: 30, bottom: 0, left: 0, right: 0}}
-                    {...zoomRenderProps}
-                  />
-                  <AbuseTooltip ref={abuseTooltipRef}>
-                    <AbuseDot />
-                    <span data-abuse-text />
-                  </AbuseTooltip>
-                </Container>
-                <Footer>
-                  <FooterLegend points={stats} />
-                </Footer>
-              </Fragment>
-            )}
-          </ChartZoom>
-        ),
-        fixed: 'Customer Stats Chart',
-      })}
-    </Fragment>
+    <ChartZoom
+      period={dataDatetime.period}
+      start={dataDatetime.start}
+      end={dataDatetime.end}
+      utc={dataDatetime.utc}
+    >
+      {zoomRenderProps => (
+        <Fragment>
+          <Container position="relative" onMouseLeave={handleChartMouseLeave}>
+            <BarChart
+              onHighlight={handleBarHighlight}
+              onMouseOut={(_params, instance) => dismissAbuseTooltip(instance)}
+              isGroupedByDate
+              stacked
+              animation={false}
+              series={chartSeries}
+              colors={Object.values(series)
+                .map(serie => serie.color)
+                .filter(defined)}
+              tooltip={{subLabels}}
+              legend={makeLegend({right: 10, top: 0, data: legend, theme})}
+              grid={{top: 30, bottom: 0, left: 0, right: 0}}
+              {...zoomRenderProps}
+            />
+            <AbuseTooltip ref={abuseTooltipRef}>
+              <AbuseDot />
+              <span data-abuse-text />
+            </AbuseTooltip>
+          </Container>
+          <Footer>
+            <FooterLegend points={stats} />
+          </Footer>
+        </Fragment>
+      )}
+    </ChartZoom>
   );
 });
 

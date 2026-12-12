@@ -23,7 +23,8 @@ import {DEFAULT_PROJECT_THRESHOLD} from 'sentry/views/performance/data';
 interface GetDetectorDestinationOptions {
   organization: Organization;
   projectId: string | number;
-  snubaQuery: SnubaQuery;
+  snubaQuery: Omit<SnubaQuery, 'id'>;
+  aggregateOnly?: boolean;
   detectorName?: string | null;
   end?: string | null;
   start?: string | null;
@@ -43,6 +44,7 @@ function convertTimeWindowSecondsToInterval(timeWindowSeconds: number): string {
 }
 
 function getDetectorDiscoverUrl({
+  aggregateOnly,
   detectorName,
   organization,
   projectId,
@@ -78,10 +80,11 @@ function getDetectorDiscoverUrl({
     id: undefined,
     name: detectorName || 'Transactions',
     dataset:
-      snubaQuery.dataset === Dataset.ERRORS
+      aggregateOnly || snubaQuery.dataset === Dataset.ERRORS
         ? DiscoverDatasets.ERRORS
         : DiscoverDatasets.TRANSACTIONS,
-    fields,
+    fields: aggregateOnly ? [snubaQuery.aggregate] : fields,
+    ...(aggregateOnly && {yAxis: [snubaQuery.aggregate]}),
     orderby: `-${aggregateAlias}`,
     query: datasetConfig.toSnubaQueryString(snubaQuery),
     version: 2,
@@ -97,10 +100,7 @@ function getDetectorDiscoverUrl({
   const {query, ...toObject} = eventView.getResultsViewUrlTarget(organization, false);
   const timeWindowString = convertTimeWindowSecondsToInterval(snubaQuery.timeWindow);
 
-  return normalizeUrl({
-    query: {...query, interval: timeWindowString},
-    ...toObject,
-  });
+  return normalizeUrl({query: {...query, interval: timeWindowString}, ...toObject});
 }
 
 function getDetectorExploreUrl({
@@ -133,12 +133,7 @@ function getDetectorExploreUrl({
       projects: [numericProjectId],
     },
     interval,
-    visualize: [
-      {
-        chartType: ChartType.LINE,
-        yAxes: [snubaQuery.aggregate],
-      },
-    ],
+    visualize: [{chartType: ChartType.LINE, yAxes: [snubaQuery.aggregate]}],
     query,
   });
 }
@@ -234,30 +229,18 @@ export function getDetectorOpenInDestination(
 
   switch (dataset) {
     case DetectorDataset.LOGS:
-      return {
-        buttonText: t('Open in Logs'),
-        to: getDetectorLogsUrl(options),
-      };
+      return {buttonText: t('Open in Logs'), to: getDetectorLogsUrl(options)};
     case DetectorDataset.METRICS:
       return {
         buttonText: t('Open in Application Metrics'),
         to: getDetectorMetricsUrl(options),
       };
     case DetectorDataset.SPANS:
-      return {
-        buttonText: t('Open in Explore'),
-        to: getDetectorExploreUrl(options),
-      };
+      return {buttonText: t('Open in Explore'), to: getDetectorExploreUrl(options)};
     case DetectorDataset.TRANSACTIONS:
-      return {
-        buttonText: t('Open in Explore'),
-        to: getDetectorExploreUrl(options),
-      };
+      return {buttonText: t('Open in Explore'), to: getDetectorExploreUrl(options)};
     case DetectorDataset.ERRORS:
-      return {
-        buttonText: t('Open in Explore'),
-        to: getDetectorDiscoverUrl(options),
-      };
+      return {buttonText: t('Open in Explore'), to: getDetectorDiscoverUrl(options)};
     case DetectorDataset.RELEASES:
       // Releases/crash-free alerts don't have a corresponding explore view
       return null;

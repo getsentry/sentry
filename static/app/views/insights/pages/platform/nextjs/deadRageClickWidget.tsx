@@ -7,13 +7,13 @@ import {Container} from '@sentry/scraps/layout';
 import {FeatureDisabled} from 'sentry/components/acl/featureDisabled';
 import {TextOverflow} from 'sentry/components/textOverflow';
 import {t} from 'sentry/locale';
+import type {DeadRageSelectorItem} from 'sentry/types/replay';
 import {useDeadRageSelectors} from 'sentry/utils/replays/hooks/useDeadRageSelectors';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {TimeSeriesWidgetVisualization} from 'sentry/views/dashboards/widgets/timeSeriesWidget/timeSeriesWidgetVisualization';
 import {Widget} from 'sentry/views/dashboards/widgets/widget/widget';
 import {SelectorLink} from 'sentry/views/explore/replays/selectors/selectorLink';
 import {transformSelectorQuery} from 'sentry/views/explore/replays/selectors/utils';
-import type {DeadRageSelectorItem} from 'sentry/views/explore/replays/types';
 import {WidgetVisualizationStates} from 'sentry/views/insights/pages/platform/laravel/widgetVisualizationStates';
 import {GenericWidgetEmptyStateWarning} from 'sentry/views/performance/landing/widgets/components/selectableList';
 
@@ -53,9 +53,7 @@ export function DeadRageClicksWidget({visulizationOnly}: {visulizationOnly?: boo
           />
         }
         VisualizationType={DeadRageClickWidgetVisualization}
-        visualizationProps={{
-          items: data,
-        }}
+        visualizationProps={{items: data}}
       />
     );
   }

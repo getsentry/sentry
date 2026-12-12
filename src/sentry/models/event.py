@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Iterator, Mapping, MutableMapping
 from typing import Self, TypeVar
 
-import orjson
+import meteorjson as orjson
 from sentry_relay.processing import StoreNormalizer
 
 from sentry.db.models import NodeData

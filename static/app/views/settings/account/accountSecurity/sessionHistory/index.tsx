@@ -1,11 +1,10 @@
 import styled from '@emotion/styled';
 import {useQuery} from '@tanstack/react-query';
 
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {LinkTabs} from '@sentry/scraps/tabs';
 
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t} from 'sentry/locale';
 import type {InternetProtocol} from 'sentry/types/user';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
@@ -51,7 +50,7 @@ export default function SessionHistory() {
     <SentryDocumentTitle title={t('Session History')}>
       <SettingsPageHeader title={t('Security')} />
       <TabsContainer>
-        <LinkTabs value={activeTab}>
+        <LinkTabs aria-label={t('Account security')} value={activeTab}>
           {({TabList}) => (
             <TabList>
               <TabList.Item key="settings" to={routePrefix}>
@@ -65,29 +64,29 @@ export default function SessionHistory() {
         </LinkTabs>
       </TabsContainer>
 
-      <SimpleTable
+      <Table
         aria-label={t('Session History')}
         columns={COLUMNS}
         flexibleLastColumn={false}
         scrollable
         header={
-          <SimpleTable.HeaderRow>
-            <SimpleTable.HeaderCell>{t('Sessions')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>{t('First Seen')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>{t('Last Seen')}</SimpleTable.HeaderCell>
-          </SimpleTable.HeaderRow>
+          <Table.HeaderRow>
+            <Table.HeaderCell>{t('Sessions')}</Table.HeaderCell>
+            <Table.HeaderCell>{t('First Seen')}</Table.HeaderCell>
+            <Table.HeaderCell>{t('Last Seen')}</Table.HeaderCell>
+          </Table.HeaderRow>
         }
       >
         {isError ? (
-          <SimpleTable.Error onRetry={refetch} />
+          <Table.Error onRetry={refetch} />
         ) : isLoading ? (
-          <SimpleTable.Loading />
+          <Table.Loading />
         ) : ipList?.length ? (
           ipList.map(({id, ...ipObj}) => <SessionRow key={id} {...ipObj} />)
         ) : (
-          <SimpleTable.Empty>{t('No sessions found')}</SimpleTable.Empty>
+          <Table.Empty>{t('No sessions found')}</Table.Empty>
         )}
-      </SimpleTable>
+      </Table>
     </SentryDocumentTitle>
   );
 }

@@ -10,7 +10,7 @@ import {makeCloseButton} from '@sentry/scraps/modal';
 import {toast} from '@sentry/scraps/toast';
 
 import type {CreateTeamAccessRequestModalProps} from './teamAccessRequestModal';
-import TeamAccessRequestModal from './teamAccessRequestModal';
+import {CreateTeamAccessRequestModal as TeamAccessRequestModal} from './teamAccessRequestModal';
 
 describe('TeamAccessRequestModal', () => {
   let createMock: any;

@@ -1,6 +1,6 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import styled from '@emotion/styled';
-import {AnimatePresence, motion} from 'framer-motion';
+import {AnimatePresence, motion} from 'motion/react';
 
 /**
  * The minimum number in pixels which the selection should be considered valid
@@ -157,11 +157,7 @@ function useTimelineZoom<E extends HTMLElement>({enabled = true, onSelect}: Opti
           animate="animate"
           exit="exit"
           transition={{duration: 0.2}}
-          variants={{
-            initial: {opacity: 0},
-            animate: {opacity: 1},
-            exit: {opacity: 0},
-          }}
+          variants={{initial: {opacity: 0}, animate: {opacity: 1}, exit: {opacity: 0}}}
         />
       )}
     </AnimatePresence>

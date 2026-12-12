@@ -92,10 +92,7 @@ describe('useScmProjectCreation', () => {
         }),
       })
     );
-    expect(onCreatedProjectChange).toHaveBeenCalledWith({
-      slug: 'python',
-      messagingSelection: undefined,
-    });
+    expect(onCreatedProjectChange).toHaveBeenCalledWith({slug: 'python'});
     expect(onSuccess).toHaveBeenCalledWith(
       expect.objectContaining({project: createdProject, reused: false, workflowIds: []})
     );
@@ -111,12 +108,7 @@ describe('useScmProjectCreation', () => {
     const createRequest = mockCreateProject();
     ProjectsStore.loadInitialData([createdProject]);
     const onSuccess = jest.fn();
-    const {result} = renderCreation({
-      createdProject: {
-        slug: createdProject.slug,
-        messagingSelection: undefined,
-      },
-    });
+    const {result} = renderCreation({createdProject: {slug: createdProject.slug}});
 
     await act(() =>
       result.current.createOrReuseProject({platform: pythonPlatform, onSuccess})
@@ -133,12 +125,7 @@ describe('useScmProjectCreation', () => {
     ProjectsStore.loadInitialData([
       ProjectFixture({slug: 'old-project', platform: 'javascript'}),
     ]);
-    const {result} = renderCreation({
-      createdProject: {
-        slug: 'old-project',
-        messagingSelection: undefined,
-      },
-    });
+    const {result} = renderCreation({createdProject: {slug: 'old-project'}});
 
     await act(() =>
       result.current.createOrReuseProject({
@@ -224,100 +211,5 @@ describe('useScmProjectCreation', () => {
     expect(outcome).toBeUndefined();
     expect(onCreatedProjectChange).not.toHaveBeenCalled();
     expect(onSuccess).not.toHaveBeenCalled();
-  });
-
-  describe('messaging destination on reuse', () => {
-    const savedSelection = {provider: 'slack', integrationId: '15', channel: '#alerts'};
-    const reusableProject = {
-      slug: createdProject.slug,
-      messagingSelection: savedSelection,
-    };
-
-    beforeEach(() => {
-      ProjectsStore.loadInitialData([createdProject]);
-    });
-
-    it('reuses the project when the staged destination is the one it was created for', async () => {
-      const createRequest = mockCreateProject();
-      const onSuccess = jest.fn();
-      const {result} = renderCreation({createdProject: reusableProject});
-
-      await act(() =>
-        result.current.createOrReuseProject({
-          platform: pythonPlatform,
-          stagedSelection: savedSelection,
-          onSuccess,
-        })
-      );
-
-      expect(createRequest).not.toHaveBeenCalled();
-      expect(onSuccess).toHaveBeenCalledWith(
-        expect.objectContaining({project: createdProject, reused: true})
-      );
-    });
-
-    it('creates a new project when the staged destination changed', async () => {
-      const createRequest = mockCreateProject();
-      const onCreatedProjectChange = jest.fn();
-      const onSuccess = jest.fn();
-      const {result} = renderCreation({
-        createdProject: reusableProject,
-        onCreatedProjectChange,
-      });
-      const stagedSelection = {...savedSelection, channel: '#ops'};
-
-      await act(() =>
-        result.current.createOrReuseProject({
-          platform: pythonPlatform,
-          stagedSelection,
-          onSuccess,
-        })
-      );
-
-      expect(createRequest).toHaveBeenCalledTimes(1);
-      expect(onCreatedProjectChange).toHaveBeenCalledWith({
-        slug: createdProject.slug,
-        messagingSelection: stagedSelection,
-      });
-      expect(onSuccess).toHaveBeenCalledWith(expect.objectContaining({reused: false}));
-    });
-
-    it('creates a new project when a destination is staged after Set up later', async () => {
-      const createRequest = mockCreateProject();
-      const onCreatedProjectChange = jest.fn();
-      const onSuccess = jest.fn();
-      const {result} = renderCreation({
-        createdProject: {slug: createdProject.slug, messagingSelection: undefined},
-        onCreatedProjectChange,
-      });
-
-      await act(() =>
-        result.current.createOrReuseProject({
-          platform: pythonPlatform,
-          stagedSelection: savedSelection,
-          onSuccess,
-        })
-      );
-
-      expect(createRequest).toHaveBeenCalledTimes(1);
-      expect(onCreatedProjectChange).toHaveBeenCalledWith({
-        slug: createdProject.slug,
-        messagingSelection: savedSelection,
-      });
-      expect(onSuccess).toHaveBeenCalledWith(expect.objectContaining({reused: false}));
-    });
-
-    it('Set up later reuses the project whatever destination it was created for', async () => {
-      const createRequest = mockCreateProject();
-      const onSuccess = jest.fn();
-      const {result} = renderCreation({createdProject: reusableProject});
-
-      await act(() =>
-        result.current.createOrReuseProject({platform: pythonPlatform, onSuccess})
-      );
-
-      expect(createRequest).not.toHaveBeenCalled();
-      expect(onSuccess).toHaveBeenCalledWith(expect.objectContaining({reused: true}));
-    });
   });
 });

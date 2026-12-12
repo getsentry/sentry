@@ -9,7 +9,10 @@ import {
   waitFor,
 } from 'sentry-test/reactTestingLibrary';
 
-import type {NotificationAction} from 'sentry/types/notificationActions';
+import type {
+  AvailableNotificationAction,
+  NotificationAction,
+} from 'sentry/types/notificationActions';
 
 import {NotificationActionManager} from './notificationActionManager';
 
@@ -87,6 +90,32 @@ describe('Adds, deletes, and updates notification actions', () => {
     );
     const projectNotificationActions = screen.queryAllByTestId('notification-action');
     expect(projectNotificationActions).toHaveLength(4);
+  });
+
+  it('renders only known actions when some have an unknown service type', () => {
+    const unknownAction: NotificationAction = {
+      ...notificationActions[1]!,
+      id: 6,
+      serviceType: 'slack_staging',
+    };
+    const unknownAvailableAction: AvailableNotificationAction = {
+      action: {
+        serviceType: 'slack_staging',
+        targetType: 'specific',
+        triggerType: 'spike-protection',
+      },
+      requires: [],
+    };
+    render(
+      <NotificationActionManager
+        actions={[unknownAction, notificationActions[1]!]}
+        availableActions={[...availableActions, unknownAvailableAction]}
+        recipientRoles={['owner', 'manager']}
+        project={project}
+      />
+    );
+    expect(screen.getAllByTestId('notification-action')).toHaveLength(1);
+    expect(screen.getByTestId('slack-action')).toBeInTheDocument();
   });
 
   it('disables buttons and dropdowns when disabled is True', () => {

@@ -6,6 +6,7 @@ import {
 } from 'sentry-fixture/automations';
 import {MetricDetectorFixture} from 'sentry-fixture/detectors';
 import {OrganizationFixture} from 'sentry-fixture/organization';
+import {OrganizationIntegrationsFixture} from 'sentry-fixture/organizationIntegrations';
 import {ProjectFixture} from 'sentry-fixture/project';
 import {SeerWorkflowConfigFixture} from 'sentry-fixture/seerWorkflowConfig';
 
@@ -23,14 +24,22 @@ import {ActionTarget, ActionType} from 'sentry/types/workflowEngine/actions';
 import AutomationConfiguration from './detail/configuration';
 import AutomationDetail from './detail';
 import {MetricAutomationForm} from './metricAutomationForm';
-import NewMetricAutomation from './new';
+import NewAutomationPage from './new';
 
 describe('MetricAutomationForm', () => {
   const organization = OrganizationFixture({
     features: ['seer-automations', 'service-accounts'],
-    access: [...OrganizationFixture().access, 'event:read', 'event:write', 'member:read'],
+    access: [
+      ...OrganizationFixture().access,
+      'event:read',
+      'event:write',
+      'member:read',
+      'seer:read',
+      'seer:write',
+    ],
   });
   const configsUrl = `/organizations/${organization.slug}/seer/workflows/configs/`;
+  const integrationsUrl = `/organizations/${organization.slug}/integrations/`;
   const serviceAccount = {
     scopes: ['event:read', 'member:read', 'org:read', 'project:read', 'team:read'],
     projectIds: [1, 2],
@@ -89,6 +98,7 @@ describe('MetricAutomationForm', () => {
 
   beforeEach(() => {
     MockApiClient.clearMockResponses();
+    MockApiClient.addMockResponse({url: integrationsUrl, body: []});
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/members/`,
       body: [],
@@ -134,13 +144,17 @@ describe('MetricAutomationForm', () => {
     requestSpy.mockRestore();
   });
 
-  it('creates an automation with its service account settings', async () => {
+  it('creates an automation with its service account and Slack destination', async () => {
+    MockApiClient.addMockResponse({
+      url: integrationsUrl,
+      body: [OrganizationIntegrationsFixture({id: '15', name: 'Engineering'})],
+    });
     const create = MockApiClient.addMockResponse({
       url: configsUrl,
       method: 'POST',
       body: config,
     });
-    const {router} = render(<NewMetricAutomation />, {
+    const {router} = render(<NewAutomationPage />, {
       organization,
       initialRouterConfig: {
         location: {pathname: '/organizations/org-slug/seer/automations/new/'},
@@ -157,9 +171,9 @@ describe('MetricAutomationForm', () => {
     expect(await screen.findAllByText('#checkout-alerts')).not.toHaveLength(0);
     await userEvent.click(screen.getByRole('button', {name: 'Close Drawer'}));
     await userEvent.click(
-      screen.getByRole('button', {name: /1 project · 5 permissions/})
+      screen.getByRole('button', {name: /1 project · 6 permissions/})
     );
-    expect(screen.getByText('1 connected monitor')).toBeInTheDocument();
+    expect(screen.getByText('Connected Monitors')).toBeInTheDocument();
     expect(
       screen.queryByRole('button', {name: 'Remove checkout-api'})
     ).not.toBeInTheDocument();
@@ -173,6 +187,11 @@ describe('MetricAutomationForm', () => {
       'true'
     );
     await userEvent.click(screen.getByRole('option', {name: 'Read & Write'}));
+    expect(
+      await screen.findByRole('combobox', {name: 'Slack workspace'})
+    ).toHaveAccessibleDescription('Selected: Engineering');
+    const destination = await screen.findByLabelText('Slack channel or user name');
+    await userEvent.type(destination, '#deploys');
     await userEvent.click(screen.getByRole('button', {name: 'Create automation'}));
 
     await waitFor(() =>
@@ -188,8 +207,14 @@ describe('MetricAutomationForm', () => {
           name: 'Checkout errors',
           enabled: false,
           monitorIds: [1],
+          slackChannel: {integrationId: '15', channelName: '#deploys'},
           serviceAccount: {
-            scopes: [...serviceAccount.scopes, 'event:write'].sort(),
+            scopes: [
+              ...serviceAccount.scopes,
+              'event:write',
+              'seer:read',
+              'seer:write',
+            ].sort(),
             projectIds: [1, 2],
             allProjects: false,
           },
@@ -233,7 +258,7 @@ describe('MetricAutomationForm', () => {
     );
   });
 
-  it('defaults service account access to the monitor projects when there is no service account', async () => {
+  it('defaults service account access to the monitor projects and Seer when there is no service account', async () => {
     const update = MockApiClient.addMockResponse({
       url: `${configsUrl}42/`,
       method: 'PUT',
@@ -252,7 +277,15 @@ describe('MetricAutomationForm', () => {
             monitorIds: [1],
             name: 'Checkout errors',
             serviceAccount: {
-              scopes: serviceAccount.scopes,
+              scopes: [
+                'event:read',
+                'member:read',
+                'org:read',
+                'project:read',
+                'seer:read',
+                'seer:write',
+                'team:read',
+              ],
               projectIds: [1],
               allProjects: false,
             },
@@ -277,7 +310,7 @@ describe('MetricAutomationForm', () => {
       },
     });
 
-    await userEvent.click(await screen.findByRole('button', {name: 'Configure'}));
+    await userEvent.click(await screen.findByRole('button', {name: 'Edit'}));
     await userEvent.click(
       await screen.findByRole('button', {name: 'Disconnect Checkout error rate'})
     );
@@ -320,20 +353,73 @@ describe('MetricAutomationForm', () => {
   });
 
   describe('configure mode', () => {
+    const detailRouterConfig = {
+      location: {pathname: '/organizations/org-slug/seer/automations/42/'},
+      route: '/organizations/:orgId/seer/automations/:automationId/',
+      children: [
+        {index: true, element: <AutomationConfiguration />},
+        // Only the navigation matters here, so the runs tab is a stand-in
+        {path: 'runs/', element: <div>Runs tab</div>},
+      ],
+    };
+
     function renderDetailPage() {
       render(<AutomationDetail />, {
         organization,
-        initialRouterConfig: {
-          location: {pathname: '/organizations/org-slug/seer/automations/42/'},
-          route: '/organizations/:orgId/seer/automations/:automationId/',
-          children: [
-            {index: true, element: <AutomationConfiguration />},
-            // Only the navigation matters here, so the runs tab is a stand-in
-            {path: 'runs/', element: <div>Runs tab</div>},
-          ],
-        },
+        initialRouterConfig: detailRouterConfig,
       });
     }
+
+    it('keeps a disconnected destination on unrelated saves and clears it only on removal', async () => {
+      const saved = {
+        ...config,
+        slackChannel: {integrationId: '15', channelId: 'C123', channelName: 'deploys'},
+      };
+      const cleared = {...saved, slackChannel: null};
+      MockApiClient.addMockResponse({url: configsUrl, body: {configs: [saved]}});
+      const update = MockApiClient.addMockResponse({
+        url: `${configsUrl}42/`,
+        method: 'PUT',
+        body: saved,
+      });
+      render(<AutomationDetail />, {
+        organization,
+        initialRouterConfig: detailRouterConfig,
+      });
+
+      expect(await screen.findByText('Workspace unavailable')).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', {name: 'Edit'}));
+      await userEvent.click(screen.getByRole('button', {name: 'Remove destination'}));
+      await userEvent.click(screen.getByRole('button', {name: 'Cancel'}));
+      expect(screen.getByText('deploys')).toBeInTheDocument();
+      expect(update).not.toHaveBeenCalled();
+
+      await userEvent.click(screen.getByRole('button', {name: 'Edit'}));
+      await userEvent.click(
+        screen.getByRole('button', {name: 'Disconnect Checkout error rate'})
+      );
+      await userEvent.click(screen.getByRole('button', {name: 'Save'}));
+      await screen.findByRole('button', {name: 'Edit'});
+      expect(update).toHaveBeenCalledTimes(1);
+      const updateBody = JSON.stringify(update.mock.calls[0]?.[1]?.data);
+      expect(JSON.parse(updateBody)).not.toHaveProperty('slackChannel');
+      expect(screen.getByText('deploys')).toBeInTheDocument();
+
+      MockApiClient.addMockResponse({url: configsUrl, body: {configs: [cleared]}});
+      const clear = MockApiClient.addMockResponse({
+        url: `${configsUrl}42/`,
+        method: 'PUT',
+        body: cleared,
+      });
+      await userEvent.click(screen.getByRole('button', {name: 'Edit'}));
+      await userEvent.click(screen.getByRole('button', {name: 'Remove destination'}));
+      await userEvent.click(screen.getByRole('button', {name: 'Save'}));
+      expect(await screen.findByText('Off')).toBeInTheDocument();
+      expect(clear).toHaveBeenCalledWith(
+        `${configsUrl}42/`,
+        expect.objectContaining({data: expect.objectContaining({slackChannel: null})})
+      );
+    });
 
     it('locks the form until configuring and returns to the default actions after saving', async () => {
       const update = MockApiClient.addMockResponse({
@@ -349,12 +435,12 @@ describe('MetricAutomationForm', () => {
       ).toBeDisabled();
       expect(screen.getByRole('button', {name: 'Connect monitors'})).toBeDisabled();
 
-      await userEvent.click(screen.getByRole('button', {name: 'Configure'}));
+      await userEvent.click(screen.getByRole('button', {name: 'Edit'}));
 
       // The default actions are swapped for Cancel and Save
       expect(screen.getByRole('button', {name: 'Cancel'})).toBeInTheDocument();
       expect(screen.getByRole('button', {name: 'Save'})).toBeInTheDocument();
-      expect(screen.queryByRole('button', {name: 'Configure'})).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', {name: 'Edit'})).not.toBeInTheDocument();
       expect(screen.queryByRole('button', {name: 'Delete'})).not.toBeInTheDocument();
       expect(screen.getByRole('button', {name: 'Connect monitors'})).toBeEnabled();
 
@@ -364,7 +450,7 @@ describe('MetricAutomationForm', () => {
       await userEvent.click(screen.getByRole('button', {name: 'Save'}));
 
       await waitFor(() => expect(update).toHaveBeenCalled());
-      expect(await screen.findByRole('button', {name: 'Configure'})).toBeInTheDocument();
+      expect(await screen.findByRole('button', {name: 'Edit'})).toBeInTheDocument();
       expect(screen.queryByRole('button', {name: 'Save'})).not.toBeInTheDocument();
       expect(screen.getByRole('button', {name: 'Connect monitors'})).toBeDisabled();
     });
@@ -372,7 +458,7 @@ describe('MetricAutomationForm', () => {
     it('enables save only while there are changes', async () => {
       renderDetailPage();
 
-      await userEvent.click(await screen.findByRole('button', {name: 'Configure'}));
+      await userEvent.click(await screen.findByRole('button', {name: 'Edit'}));
       expect(screen.getByRole('button', {name: 'Save'})).toBeDisabled();
 
       // Renaming enables save, and restoring the name disables it again
@@ -407,7 +493,7 @@ describe('MetricAutomationForm', () => {
       });
       renderDetailPage();
 
-      await userEvent.click(await screen.findByRole('button', {name: 'Configure'}));
+      await userEvent.click(await screen.findByRole('button', {name: 'Edit'}));
       await userEvent.click(
         await screen.findByRole('button', {name: 'Disconnect Checkout error rate'})
       );
@@ -416,7 +502,7 @@ describe('MetricAutomationForm', () => {
       await userEvent.click(screen.getByRole('button', {name: 'Cancel'}));
 
       expect(await screen.findByText('Checkout error rate')).toBeInTheDocument();
-      expect(screen.getByRole('button', {name: 'Configure'})).toBeInTheDocument();
+      expect(screen.getByRole('button', {name: 'Edit'})).toBeInTheDocument();
       expect(update).not.toHaveBeenCalled();
     });
 
@@ -428,14 +514,14 @@ describe('MetricAutomationForm', () => {
       });
       renderDetailPage();
 
-      await userEvent.click(await screen.findByRole('button', {name: 'Configure'}));
+      await userEvent.click(await screen.findByRole('button', {name: 'Edit'}));
       await userEvent.click(
         await screen.findByRole('button', {name: 'Disconnect Checkout error rate'})
       );
       await userEvent.click(screen.getByRole('tab', {name: 'Runs'}));
 
       expect(await screen.findByText('Runs tab')).toBeInTheDocument();
-      expect(screen.getByRole('button', {name: 'Configure'})).toBeInTheDocument();
+      expect(screen.getByRole('button', {name: 'Edit'})).toBeInTheDocument();
       expect(screen.queryByRole('button', {name: 'Save'})).not.toBeInTheDocument();
 
       // Returning shows the saved values, still locked
@@ -454,7 +540,7 @@ describe('MetricAutomationForm', () => {
       });
       renderDetailPage();
 
-      await userEvent.click(await screen.findByRole('button', {name: 'Configure'}));
+      await userEvent.click(await screen.findByRole('button', {name: 'Edit'}));
       await userEvent.click(screen.getByTestId('editable-text-label'));
       const nameInput = screen.getByRole('textbox', {name: 'Automation Name'});
       await userEvent.clear(nameInput);
@@ -480,7 +566,7 @@ describe('MetricAutomationForm', () => {
       });
       renderDetailPage();
 
-      await userEvent.click(await screen.findByRole('button', {name: 'Configure'}));
+      await userEvent.click(await screen.findByRole('button', {name: 'Edit'}));
       await userEvent.click(
         await screen.findByRole('button', {name: 'Disconnect Checkout error rate'})
       );
@@ -489,7 +575,7 @@ describe('MetricAutomationForm', () => {
       await expectSaveErrorShown('Selected monitors must be active metric monitors.');
       expect(screen.getByRole('button', {name: 'Cancel'})).toBeInTheDocument();
       expect(screen.getByRole('button', {name: 'Save'})).toBeInTheDocument();
-      expect(screen.queryByRole('button', {name: 'Configure'})).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', {name: 'Edit'})).not.toBeInTheDocument();
     });
 
     it('disables pausing and configuring while an update is in flight', async () => {
@@ -512,12 +598,12 @@ describe('MetricAutomationForm', () => {
         'aria-disabled',
         'true'
       );
-      expect(screen.getByRole('button', {name: 'Configure'})).toBeDisabled();
+      expect(screen.getByRole('button', {name: 'Edit'})).toBeDisabled();
 
       finishRequest();
 
       await waitFor(() =>
-        expect(screen.getByRole('button', {name: 'Configure'})).toBeEnabled()
+        expect(screen.getByRole('button', {name: 'Edit'})).toBeEnabled()
       );
     });
 
@@ -530,7 +616,7 @@ describe('MetricAutomationForm', () => {
       });
       renderDetailPage();
 
-      await userEvent.click(await screen.findByRole('button', {name: 'Configure'}));
+      await userEvent.click(await screen.findByRole('button', {name: 'Edit'}));
 
       // Renaming would normally enable save
       await userEvent.click(screen.getByTestId('editable-text-label'));

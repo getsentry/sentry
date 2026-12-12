@@ -12,8 +12,8 @@ import {InfiniteListItems} from 'sentry/components/infiniteList/infiniteListItem
 import {InfiniteListState} from 'sentry/components/infiniteList/infiniteListState';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t} from 'sentry/locale';
+import type {ReplayListRecord} from 'sentry/types/replay';
 import type {ApiResponse} from 'sentry/utils/api/apiFetch';
-import type {ReplayListRecord} from 'sentry/views/explore/replays/types';
 
 import {ReplayListItem} from './replayListItem';
 interface Props {

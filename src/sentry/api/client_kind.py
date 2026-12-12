@@ -22,13 +22,16 @@ from sentry_conventions.attributes import ATTRIBUTE_NAMES
 from sentry_sdk import traces
 
 from sentry.api.caller_scopes import has_deprecated_scopes, has_granular_scopes
+from sentry.auth.principal import resolve_actor
 from sentry.auth.services.auth import AuthenticatedToken
 from sentry.auth.system import is_system_auth
 from sentry.middleware import is_frontend_request
 from sentry.seer.agent_token import is_agent_auth
 from sentry.utils import metrics
+from sentry.utils.auth import is_user_from_viewer_context
 from sentry.utils.http import SEER_REFERRER_HEADER, get_mcp_client_family, is_mcp_request
-from sentry.utils.sdk import get_transaction_name_from_request
+from sentry.utils.sdk import SENTRY_CLI_USER_AGENT, get_transaction_name_from_request
+from sentry.viewer_context import ActorType, get_viewer_context
 
 ATTRIBUTION_SPAN_OP = "api.attribution"
 
@@ -62,9 +65,6 @@ def client_kind_scope(kind: ClientKind) -> Generator[None]:
     finally:
         _client_kind_override.reset(token)
 
-
-# `sentry-cli/2.42.1`. Checked before the SDK pattern, which it also matches.
-_CLI_USER_AGENT = re.compile(r"^sentry-cli/", re.IGNORECASE)
 
 # `sentry.python/2.19.0`, `sentry-ruby/5.22.1`, ... SDKs calling the web API,
 # which is a different thing from an SDK submitting events to ingest.
@@ -165,7 +165,8 @@ def get_client_kind(request: Request) -> ClientKind:
     # What's left is a user token, org auth token or API key. Only the user
     # agent tells those apart, and it can be stripped or forged -- so everything
     # below this line is a medium-confidence guess.
-    if _CLI_USER_AGENT.match(user_agent):
+    # Checked before the SDK pattern, which also matches the CLI.
+    if SENTRY_CLI_USER_AGENT.match(user_agent):
         return ClientKind.CLI
     if _SDK_USER_AGENT.match(user_agent):
         return ClientKind.SDK
@@ -177,6 +178,22 @@ def get_client_kind(request: Request) -> ClientKind:
     return ClientKind.UNKNOWN
 
 
+def get_actor_type(request: Request) -> ActorType:
+    """Classify who the request acts as: a user, a service account, an agent acting
+    for a user, ...
+
+    A separate axis from ``client_kind``, which names the software that sent the
+    request: a service account token sent by sentry-cli is a ``service_account``
+    actor and a ``cli`` client.
+    """
+    # A user loaded from a signed viewer context keeps that context's actor, e.g. an
+    # agent acting for the user, as `sentry.auth.principal._authenticate` does.
+    if is_user_from_viewer_context(request) and (ctx := get_viewer_context()) is not None:
+        return ctx.actor.type
+    actor = resolve_actor(getattr(request, "user", None), getattr(request, "auth", None))
+    return actor.type if actor is not None else ActorType.UNKNOWN
+
+
 def set_client_kind_attributes(request: Request) -> None:
     """Record who called the endpoint, on a span and on the enclosing transaction.
 
@@ -185,6 +202,7 @@ def set_client_kind_attributes(request: Request) -> None:
     hand-wiring them per handler.
     """
     client_kind = get_client_kind(request)
+    actor_type = get_actor_type(request)
 
     client_host = get_client_host(request)
     user_agent = get_user_agent(request)
@@ -193,10 +211,12 @@ def set_client_kind_attributes(request: Request) -> None:
     request._request.client_kind = client_kind
     request._request.client_host = client_host
 
-    _record_attribution_span(request, client_kind, client_host, user_agent)
+    _record_attribution_span(request, client_kind, actor_type, client_host, user_agent)
 
     sentry_sdk.set_tag("client_kind", client_kind.value)
     sentry_sdk.set_attribute("client_kind", client_kind.value)
+    sentry_sdk.set_tag("actor_type", actor_type.value)
+    sentry_sdk.set_attribute("actor_type", actor_type.value)
 
     if client_host is not None:
         sentry_sdk.set_tag("client_host", client_host)
@@ -209,6 +229,7 @@ def set_client_kind_attributes(request: Request) -> None:
 def _record_attribution_span(
     request: Request,
     client_kind: ClientKind,
+    actor_type: ActorType,
     client_host: str | None,
     user_agent: str | None,
 ) -> None:
@@ -219,6 +240,15 @@ def _record_attribution_span(
     route it served rather than its caller's.
     """
     route = get_transaction_name_from_request(request)
+
+    # A token's stored (untranslated) scopes. Not every `request.auth` is a token:
+    # HMAC signature authentication sets it to a string, and the internal API client
+    # can pass a raw token model.
+    get_token_scopes = getattr(request.auth, "get_stored_scopes", None) or getattr(
+        request.auth, "get_scopes", None
+    )
+    token_scopes = sorted(get_token_scopes()) if get_token_scopes else None
+
     with traces.start_span(
         name=route,
         attributes=(
@@ -226,6 +256,7 @@ def _record_attribution_span(
                 "sentry.op": ATTRIBUTION_SPAN_OP,
                 ATTRIBUTE_NAMES.HTTP_ROUTE: route,
                 "client_kind": client_kind.value,
+                "actor_type": actor_type.value,
             }
         ),
     ) as span:
@@ -233,14 +264,14 @@ def _record_attribution_span(
             span.set_attribute("client_host", client_host)
         if user_agent is not None:
             span.set_attribute(ATTRIBUTE_NAMES.USER_AGENT_ORIGINAL, user_agent)
+        # Shows which scopes callers hold on each route, to plan moving endpoints off
+        # deprecated scopes. Session requests have no token, so they omit it. Keep "token"
+        # and "auth" out of the name: data scrubbing drops attributes whose key has them.
+        if token_scopes is not None:
+            span.set_attribute("permission_scopes", token_scopes)
 
-    # A token's stored (untranslated) scopes; otherwise the access resolved for the
-    # request. Not every `request.auth` is a token: HMAC signature authentication sets
-    # it to a string, and the internal API client can pass a raw token model.
-    get_token_scopes = getattr(request.auth, "get_stored_scopes", None) or getattr(
-        request.auth, "get_scopes", None
-    )
-    scopes = get_token_scopes() if get_token_scopes else request.access.scopes
+    # Without a token, fall back to the access resolved for the request.
+    scopes = token_scopes if token_scopes is not None else request.access.scopes
     tags = {ATTRIBUTE_NAMES.HTTP_ROUTE: route, "client_kind": client_kind.value}
     if has_deprecated_scopes(scopes):
         metrics.incr("api.has_deprecated_scopes", tags=tags)

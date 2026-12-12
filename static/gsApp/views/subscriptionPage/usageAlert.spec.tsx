@@ -12,6 +12,7 @@ import {DataCategory} from 'sentry/types/core';
 
 import {GIGABYTE, MILLISECONDS_IN_HOUR} from 'getsentry/constants';
 import {SubscriptionStore} from 'getsentry/stores/subscriptionStore';
+import {LineItemTag, type Subscription} from 'getsentry/types';
 import {UsageAlert} from 'getsentry/views/subscriptionPage/usageAlert';
 
 describe('Subscription > UsageAlert', () => {
@@ -32,15 +33,11 @@ describe('Subscription > UsageAlert', () => {
       organization,
       plan: 'am1_business',
       canSelfServe: true,
-      categories: {
-        errors: MetricHistoryFixture({usageExceeded: true}),
-      },
+      categories: {errors: MetricHistoryFixture({usageExceeded: true})},
     });
 
     SubscriptionStore.set(organization.slug, subscription);
-    render(<UsageAlert subscription={subscription} usage={emptyUsage} />, {
-      organization,
-    });
+    render(<UsageAlert subscription={subscription} usage={emptyUsage} />, {organization});
 
     expect(screen.getByLabelText('Request Additional Quota')).toBeInTheDocument();
   });
@@ -50,17 +47,13 @@ describe('Subscription > UsageAlert', () => {
     const subscription = SubscriptionFixture({
       organization,
       plan: 'am1_f',
-      categories: {
-        errors: MetricHistoryFixture({usageExceeded: true}),
-      },
+      categories: {errors: MetricHistoryFixture({usageExceeded: true})},
       canTrial: true,
     });
 
     SubscriptionStore.set(organization.slug, subscription);
 
-    render(<UsageAlert subscription={subscription} usage={emptyUsage} />, {
-      organization,
-    });
+    render(<UsageAlert subscription={subscription} usage={emptyUsage} />, {organization});
 
     expect(screen.getByTestId('usage-exceeded-alert')).toBeInTheDocument();
     expect(screen.getByText('Usage Exceeded')).toBeInTheDocument();
@@ -90,9 +83,7 @@ describe('Subscription > UsageAlert', () => {
 
     SubscriptionStore.set(organization.slug, subscription);
 
-    render(<UsageAlert subscription={subscription} usage={emptyUsage} />, {
-      organization,
-    });
+    render(<UsageAlert subscription={subscription} usage={emptyUsage} />, {organization});
 
     expect(screen.getByTestId('usage-exceeded-alert')).toBeInTheDocument();
     expect(screen.getByText('Usage Exceeded')).toBeInTheDocument();
@@ -122,9 +113,7 @@ describe('Subscription > UsageAlert', () => {
 
     SubscriptionStore.set(organization.slug, subscription);
 
-    render(<UsageAlert subscription={subscription} usage={emptyUsage} />, {
-      organization,
-    });
+    render(<UsageAlert subscription={subscription} usage={emptyUsage} />, {organization});
 
     expect(screen.getByTestId('usage-exceeded-alert')).toBeInTheDocument();
     expect(screen.getByText('Usage Exceeded')).toBeInTheDocument();
@@ -158,9 +147,7 @@ describe('Subscription > UsageAlert', () => {
 
     SubscriptionStore.set(organization.slug, subscription);
 
-    render(<UsageAlert subscription={subscription} usage={emptyUsage} />, {
-      organization,
-    });
+    render(<UsageAlert subscription={subscription} usage={emptyUsage} />, {organization});
 
     expect(screen.getByTestId('usage-exceeded-alert')).toBeInTheDocument();
     expect(screen.getByText('Usage Exceeded')).toBeInTheDocument();
@@ -175,14 +162,10 @@ describe('Subscription > UsageAlert', () => {
     const organization = OrganizationFixture({access: []});
     const plan_id = 'am1_f';
     const planDetails = PlanDetailsLookupFixture(plan_id);
-    const subCategories = {};
+    const subCategories: Subscription['categories'] = {};
 
     planDetails.categories.forEach(category => {
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-      subCategories[category] = MetricHistoryFixture({
-        usageExceeded: true,
-        category,
-      });
+      subCategories[category] = MetricHistoryFixture({usageExceeded: true, category});
     });
 
     const subscription = SubscriptionFixture({
@@ -194,9 +177,7 @@ describe('Subscription > UsageAlert', () => {
 
     SubscriptionStore.set(organization.slug, subscription);
 
-    render(<UsageAlert subscription={subscription} usage={emptyUsage} />, {
-      organization,
-    });
+    render(<UsageAlert subscription={subscription} usage={emptyUsage} />, {organization});
 
     expect(screen.getByTestId('usage-exceeded-alert')).toBeInTheDocument();
     expect(screen.getByText('Usage Exceeded')).toBeInTheDocument();
@@ -215,14 +196,10 @@ describe('Subscription > UsageAlert', () => {
     const organization = OrganizationFixture({access: []});
     const plan_id = 'am2_f';
     const planDetails = PlanDetailsLookupFixture(plan_id);
-    const subCategories = {};
+    const subCategories: Subscription['categories'] = {};
 
     planDetails.categories.forEach(category => {
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-      subCategories[category] = MetricHistoryFixture({
-        usageExceeded: true,
-        category,
-      });
+      subCategories[category] = MetricHistoryFixture({usageExceeded: true, category});
     });
 
     const subscription = SubscriptionFixture({
@@ -234,9 +211,7 @@ describe('Subscription > UsageAlert', () => {
 
     SubscriptionStore.set(organization.slug, subscription);
 
-    render(<UsageAlert subscription={subscription} usage={emptyUsage} />, {
-      organization,
-    });
+    render(<UsageAlert subscription={subscription} usage={emptyUsage} />, {organization});
 
     expect(screen.getByTestId('usage-exceeded-alert')).toBeInTheDocument();
     expect(screen.getByText('Usage Exceeded')).toBeInTheDocument();
@@ -255,14 +230,10 @@ describe('Subscription > UsageAlert', () => {
     const organization = OrganizationFixture({access: []});
     const plan_id = 'am3_f';
     const planDetails = PlanDetailsLookupFixture(plan_id);
-    const subCategories = {};
+    const subCategories: Subscription['categories'] = {};
 
     planDetails.categories.forEach(category => {
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-      subCategories[category] = MetricHistoryFixture({
-        usageExceeded: true,
-        category,
-      });
+      subCategories[category] = MetricHistoryFixture({usageExceeded: true, category});
     });
 
     const subscription = SubscriptionFixture({
@@ -274,9 +245,7 @@ describe('Subscription > UsageAlert', () => {
 
     SubscriptionStore.set(organization.slug, subscription);
 
-    render(<UsageAlert subscription={subscription} usage={emptyUsage} />, {
-      organization,
-    });
+    render(<UsageAlert subscription={subscription} usage={emptyUsage} />, {organization});
 
     expect(screen.getByTestId('usage-exceeded-alert')).toBeInTheDocument();
     expect(screen.getByText('Usage Exceeded')).toBeInTheDocument();
@@ -303,12 +272,8 @@ describe('Subscription > UsageAlert', () => {
             canSelfServe: false,
             categories: {
               errors: MetricHistoryFixture({usageExceeded: true}),
-              transactions: MetricHistoryFixture({
-                category: DataCategory.TRANSACTIONS,
-              }),
-              attachments: MetricHistoryFixture({
-                category: DataCategory.ATTACHMENTS,
-              }),
+              transactions: MetricHistoryFixture({category: DataCategory.TRANSACTIONS}),
+              attachments: MetricHistoryFixture({category: DataCategory.ATTACHMENTS}),
             },
           }}
           usage={emptyUsage}
@@ -340,9 +305,7 @@ describe('Subscription > UsageAlert', () => {
             },
           }}
           usage={CustomerUsageFixture({
-            totals: {
-              errors: UsageTotalFixture({accepted: 3_000, projected: 7_000}),
-            },
+            totals: {errors: UsageTotalFixture({accepted: 3_000, projected: 7_000})},
           })}
         />,
         {organization}
@@ -367,14 +330,10 @@ describe('Subscription > UsageAlert', () => {
           subscription={{
             ...subscription,
             plan: 'am1_f',
-            categories: {
-              errors: MetricHistoryFixture({prepaid: 5_000, reserved: 5_000}),
-            },
+            categories: {errors: MetricHistoryFixture({prepaid: 5_000, reserved: 5_000})},
           }}
           usage={CustomerUsageFixture({
-            totals: {
-              errors: UsageTotalFixture({accepted: 3_000, projected: 10_000}),
-            },
+            totals: {errors: UsageTotalFixture({accepted: 3_000, projected: 10_000})},
           })}
         />,
         {organization}
@@ -402,9 +361,7 @@ describe('Subscription > UsageAlert', () => {
             },
           }}
           usage={CustomerUsageFixture({
-            totals: {
-              errors: UsageTotalFixture({accepted: 3_000, projected: 7_000}),
-            },
+            totals: {errors: UsageTotalFixture({accepted: 3_000, projected: 7_000})},
           })}
         />,
         {organization}
@@ -432,9 +389,7 @@ describe('Subscription > UsageAlert', () => {
                 prepaid: 10_000,
                 reserved: 10_000,
               }),
-              attachments: MetricHistoryFixture({
-                category: DataCategory.ATTACHMENTS,
-              }),
+              attachments: MetricHistoryFixture({category: DataCategory.ATTACHMENTS}),
             },
           }}
           usage={CustomerUsageFixture({
@@ -480,9 +435,7 @@ describe('Subscription > UsageAlert', () => {
                 prepaid: 10_000,
                 reserved: 10_000,
               }),
-              attachments: MetricHistoryFixture({
-                category: DataCategory.ATTACHMENTS,
-              }),
+              attachments: MetricHistoryFixture({category: DataCategory.ATTACHMENTS}),
             },
           }}
           usage={CustomerUsageFixture({
@@ -514,9 +467,7 @@ describe('Subscription > UsageAlert', () => {
           subscription={{
             ...subscription,
             plan: 'am1_f',
-            categories: {
-              attachments: MetricHistoryFixture({prepaid: 1, reserved: 1}),
-            },
+            categories: {attachments: MetricHistoryFixture({prepaid: 1, reserved: 1})},
           }}
           usage={CustomerUsageFixture({
             totals: {
@@ -549,9 +500,7 @@ describe('Subscription > UsageAlert', () => {
           subscription={{
             ...subscription,
             plan: 'am1_f',
-            categories: {
-              attachments: MetricHistoryFixture({prepaid: 5, reserved: 5}),
-            },
+            categories: {attachments: MetricHistoryFixture({prepaid: 5, reserved: 5})},
           }}
           usage={CustomerUsageFixture({
             totals: {
@@ -587,9 +536,7 @@ describe('Subscription > UsageAlert', () => {
             },
           }}
           usage={CustomerUsageFixture({
-            totals: {
-              logBytes: UsageTotalFixture({accepted: 0, projected: 0}),
-            },
+            totals: {logBytes: UsageTotalFixture({accepted: 0, projected: 0})},
           })}
         />,
         {organization}
@@ -665,6 +612,61 @@ describe('Subscription > UsageAlert', () => {
       );
 
       expect(screen.queryByTestId('usage-alert')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('token-billed Seer credits', () => {
+    const seerCreditsUid = '8ee96181-c10a-4fe1-8e00-08af59522463' as DataCategory;
+    const seerCredits = MetricHistoryFixture({
+      category: seerCreditsUid,
+      reserved: 500,
+      prepaid: 500,
+      usage: 600,
+      usageExceeded: true,
+      tags: [LineItemTag.GEN_AI_USAGE],
+    });
+
+    it('does not render when only Seer credits run over', () => {
+      const organization = OrganizationFixture({access: ['org:billing']});
+      const subscription = SubscriptionFixture({
+        organization,
+        canTrial: false,
+        categories: {[seerCreditsUid]: seerCredits},
+      });
+
+      render(
+        <UsageAlert
+          subscription={subscription}
+          usage={CustomerUsageFixture({
+            totals: {
+              [seerCreditsUid]: UsageTotalFixture({accepted: 600, projected: 600}),
+            },
+          })}
+        />,
+        {organization}
+      );
+
+      expect(screen.queryByTestId('usage-alert')).not.toBeInTheDocument();
+    });
+
+    it('leaves Seer credits out of the usage exceeded alert', () => {
+      const organization = OrganizationFixture({access: ['org:billing']});
+      const subscription = SubscriptionFixture({
+        organization,
+        canTrial: false,
+        categories: {
+          errors: MetricHistoryFixture({usageExceeded: true}),
+          [seerCreditsUid]: seerCredits,
+        },
+      });
+
+      render(<UsageAlert subscription={subscription} usage={emptyUsage} />, {
+        organization,
+      });
+
+      expect(
+        screen.getByText(textWithMarkupMatcher(/depleted its errors capacity/))
+      ).toBeInTheDocument();
     });
   });
 });

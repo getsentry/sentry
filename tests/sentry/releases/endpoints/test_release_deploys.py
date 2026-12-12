@@ -241,6 +241,63 @@ class ReleaseDeploysCreateTest(APITestCase):
         )
         assert rpe.last_deploy_id == deploy.id
 
+    def test_stores_user_agent(self) -> None:
+        release = Release.objects.create(organization_id=self.org.id, version="1", total_deploys=0)
+        release.add_project(self.project)
+
+        url = reverse(
+            "sentry-api-0-organization-release-deploys",
+            kwargs={
+                "organization_id_or_slug": self.org.slug,
+                "version": release.version,
+            },
+        )
+
+        response = self.client.post(
+            url, data={"environment": "production"}, HTTP_USER_AGENT="sentry-cli/2.0.0"
+        )
+        assert response.status_code == 201, response.content
+
+        deploy = Deploy.objects.get(id=response.data["id"])
+        assert deploy.user_agent == "sentry-cli/2.0.0"
+
+    def test_cuts_user_agent_to_256_characters(self) -> None:
+        release = self.create_release(project=self.project, version="1")
+
+        url = reverse(
+            "sentry-api-0-organization-release-deploys",
+            kwargs={
+                "organization_id_or_slug": self.org.slug,
+                "version": release.version,
+            },
+        )
+
+        response = self.client.post(
+            url, data={"environment": "production"}, HTTP_USER_AGENT="a" * 300
+        )
+        assert response.status_code == 201, response.content
+
+        deploy = Deploy.objects.get(id=response.data["id"])
+        assert deploy.user_agent == "a" * 256
+
+    def test_missing_user_agent_is_stored_as_empty_string(self) -> None:
+        # Same as `Release.user_agent`: a request without the header stores "".
+        release = self.create_release(project=self.project, version="1")
+
+        url = reverse(
+            "sentry-api-0-organization-release-deploys",
+            kwargs={
+                "organization_id_or_slug": self.org.slug,
+                "version": release.version,
+            },
+        )
+
+        response = self.client.post(url, data={"environment": "production"})
+        assert response.status_code == 201, response.content
+
+        deploy = Deploy.objects.get(id=response.data["id"])
+        assert deploy.user_agent == ""
+
     def test_null_date_finished_defaults_to_now(self) -> None:
         release = self.create_release(project=self.project, version="1")
 

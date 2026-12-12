@@ -2,6 +2,28 @@ import {createEvent, fireEvent} from 'sentry-test/reactTestingLibrary';
 
 import {VideoReplayer} from './videoReplayer';
 
+class TestVideoReplayer extends VideoReplayer {
+  get currentIndex() {
+    return this._currentIndex;
+  }
+
+  get isPlaying() {
+    return this._isPlaying;
+  }
+
+  get videos() {
+    return this._videos;
+  }
+
+  get videoListeners() {
+    return this._videoListeners;
+  }
+
+  public override getVideo(index: number | undefined) {
+    return super.getVideo(index);
+  }
+}
+
 // XXX: Not quite sure the best way to mock RAF - here we use fake timers
 // VideoReplayer uses `app/util/replays/timer` which uses RAF to count up. This
 // is used to render the progress of the seeker bar and sync with video
@@ -23,70 +45,30 @@ describe('VideoReplayer - no starting gap', () => {
   });
 
   const attachments = [
-    {
-      id: 0,
-      timestamp: 0,
-      duration: 5000,
-    },
+    {id: 0, timestamp: 0, duration: 5000},
     // no gap
-    {
-      id: 1,
-      timestamp: 5000,
-      duration: 5000,
-    },
-    {
-      id: 2,
-      timestamp: 10_001,
-      duration: 5000,
-    },
+    {id: 1, timestamp: 5000, duration: 5000},
+    {id: 2, timestamp: 10_001, duration: 5000},
     // 5 second gap
-    {
-      id: 3,
-      timestamp: 20_000,
-      duration: 5000,
-    },
+    {id: 3, timestamp: 20_000, duration: 5000},
     // 5 second gap
-    {
-      id: 4,
-      timestamp: 30_000,
-      duration: 5000,
-    },
-    {
-      id: 5,
-      timestamp: 35_002,
-      duration: 5000,
-    },
+    {id: 4, timestamp: 30_000, duration: 5000},
+    {id: 5, timestamp: 35_002, duration: 5000},
   ];
 
   const extra = [
-    {
-      id: 6,
-      timestamp: 40_002,
-      duration: 5000,
-    },
-    {
-      id: 7,
-      timestamp: 45_002,
-      duration: 5000,
-    },
+    {id: 6, timestamp: 40_002, duration: 5000},
+    {id: 7, timestamp: 45_002, duration: 5000},
   ];
 
   const skip = [
-    {
-      id: 7,
-      timestamp: 45_002,
-      duration: 5000,
-    },
-    {
-      id: 8,
-      timestamp: 50_002,
-      duration: 5000,
-    },
+    {id: 7, timestamp: 45_002, duration: 5000},
+    {id: 8, timestamp: 50_002, duration: 5000},
   ];
 
   it('plays and seeks inside of a segment', async () => {
     const root = document.createElement('div');
-    const inst = new VideoReplayer(attachments, {
+    const inst = new TestVideoReplayer(attachments, {
       videoApiPrefix: '/foo/',
       root,
       start: 0,
@@ -96,24 +78,21 @@ describe('VideoReplayer - no starting gap', () => {
       durationMs: 40000,
       config: {skipInactive: false, speed: 1},
     });
-    // @ts-expect-error accessing a private field
-    expect(inst._currentIndex).toBe(0);
+    expect(inst.currentIndex).toBe(0);
 
     const playPromise = inst.play(6500);
     jest.advanceTimersByTime(10000);
 
     await playPromise;
 
-    // @ts-expect-error accessing a private field
-    expect(inst._currentIndex).toBe(1);
+    expect(inst.currentIndex).toBe(1);
     // `currentTime` is in seconds
-    // @ts-expect-error accessing a private field
-    expect(inst.getVideo(inst._currentIndex)?.currentTime).toBe(1.5);
+    expect(inst.getVideo(inst.currentIndex)?.currentTime).toBe(1.5);
   });
 
   it('does not crash when the previous video reports a non-finite duration', async () => {
     const root = document.createElement('div');
-    const inst = new VideoReplayer(attachments, {
+    const inst = new TestVideoReplayer(attachments, {
       videoApiPrefix: '/foo/',
       root,
       start: 0,
@@ -126,7 +105,6 @@ describe('VideoReplayer - no starting gap', () => {
 
     // Simulate a streaming/unbounded source, where the browser reports
     // `duration` as `Infinity` (see https://sentry.sentry.io/issues/6270418712/).
-    // @ts-expect-error accessing a private field
     const previousVideo = inst.getVideo(0)!;
     Object.defineProperty(previousVideo, 'duration', {
       value: Infinity,
@@ -134,7 +112,6 @@ describe('VideoReplayer - no starting gap', () => {
     });
 
     const playPromise = inst.play(6500);
-    // @ts-expect-error accessing a private field
     const nextVideo = inst.getVideo(1)!;
 
     expect(() => {
@@ -144,14 +121,13 @@ describe('VideoReplayer - no starting gap', () => {
     jest.advanceTimersByTime(10000);
     await playPromise;
 
-    // @ts-expect-error accessing a private field
-    expect(inst._currentIndex).toBe(1);
+    expect(inst.currentIndex).toBe(1);
     expect(previousVideo.currentTime).not.toBe(Infinity);
   });
 
   it('seeks to a gap in a video', async () => {
     const root = document.createElement('div');
-    const inst = new VideoReplayer(attachments, {
+    const inst = new TestVideoReplayer(attachments, {
       videoApiPrefix: '/foo/',
       root,
       start: 0,
@@ -162,7 +138,6 @@ describe('VideoReplayer - no starting gap', () => {
       config: {skipInactive: false, speed: 1},
     });
     const playPromise = inst.play(18100);
-    // @ts-expect-error accessing a private field
     const video = inst.getVideo(2)!;
     // the replay is actually stopped right now to wait for loading
     fireEvent(video, createEvent.loadedData(video));
@@ -170,16 +145,14 @@ describe('VideoReplayer - no starting gap', () => {
     // the beginning.
     jest.advanceTimersByTime(2500);
     await playPromise;
-    // @ts-expect-error accessing a private field
-    expect(inst._currentIndex).toBe(3);
+    expect(inst.currentIndex).toBe(3);
     // `currentTime` is in seconds
-    // @ts-expect-error accessing a private field
-    expect(inst.getVideo(inst._currentIndex)?.currentTime).toBe(0);
+    expect(inst.getVideo(inst.currentIndex)?.currentTime).toBe(0);
   });
 
   it('seeks past end of the replay', async () => {
     const root = document.createElement('div');
-    const inst = new VideoReplayer(attachments, {
+    const inst = new TestVideoReplayer(attachments, {
       videoApiPrefix: '/foo/',
       root,
       start: 0,
@@ -196,16 +169,14 @@ describe('VideoReplayer - no starting gap', () => {
     // the beginning.
     jest.advanceTimersByTime(5000);
     await playPromise;
-    // @ts-expect-error accessing a private field
-    expect(inst._currentIndex).toBe(5);
+    expect(inst.currentIndex).toBe(5);
     // `currentTime` is in seconds
-    // @ts-expect-error accessing a private field
-    expect(inst.getVideo(inst._currentIndex)?.currentTime).toBe(5);
+    expect(inst.getVideo(inst.currentIndex)?.currentTime).toBe(5);
   });
 
   it('initially only loads videos from 0 to BUFFER', async () => {
     const root = document.createElement('div');
-    const inst = new VideoReplayer(attachments, {
+    const inst = new TestVideoReplayer(attachments, {
       videoApiPrefix: '/foo/',
       root,
       start: 0,
@@ -218,15 +189,13 @@ describe('VideoReplayer - no starting gap', () => {
     const playPromise = inst.play(0);
     jest.advanceTimersByTime(2500);
     await playPromise;
-    // @ts-expect-error accessing a private field
-    expect(inst._currentIndex).toBe(0);
-    // @ts-expect-error accessing a private field
-    expect(inst._videos.size).toBe(3);
+    expect(inst.currentIndex).toBe(0);
+    expect(inst.videos.size).toBe(3);
   });
 
   it('should load the correct videos after playing at a timestamp', async () => {
     const root = document.createElement('div');
-    const inst = new VideoReplayer(attachments.concat(extra), {
+    const inst = new TestVideoReplayer(attachments.concat(extra), {
       videoApiPrefix: '/foo/',
       root,
       start: 0,
@@ -240,17 +209,14 @@ describe('VideoReplayer - no starting gap', () => {
     const playPromise = inst.play(45_003);
     jest.advanceTimersByTime(2500);
     await playPromise;
-    // @ts-expect-error accessing a private field
-    expect(inst._currentIndex).toBe(7);
+    expect(inst.currentIndex).toBe(7);
 
     // videos loaded should be [0, 1, 2, 4, 5, 6, 7]
     // since we have [0, 1, 2] preloaded initially
     // and only [4, 5, 6, 7] loaded when segment 7 is requested
 
-    // @ts-expect-error accessing a private field
-    const videos = inst._videos;
-    // @ts-expect-error accessing a private field
-    const getVideo = index => inst.getVideo(index);
+    const videos = inst.videos;
+    const getVideo = (index: number) => inst.getVideo(index);
 
     expect(videos.size).toBe(7);
     expect(videos.get(0)).toEqual(getVideo(0));
@@ -262,7 +228,7 @@ describe('VideoReplayer - no starting gap', () => {
 
   it('should work correctly if we have missing segments', async () => {
     const root = document.createElement('div');
-    const inst = new VideoReplayer(attachments.concat(skip), {
+    const inst = new TestVideoReplayer(attachments.concat(skip), {
       videoApiPrefix: '/foo/',
       root,
       start: 0,
@@ -276,13 +242,10 @@ describe('VideoReplayer - no starting gap', () => {
     const playPromise = inst.play(45_003);
     jest.advanceTimersByTime(2500);
     await playPromise;
-    // @ts-expect-error accessing a private field
-    expect(inst._currentIndex).toBe(6);
+    expect(inst.currentIndex).toBe(6);
 
-    // @ts-expect-error accessing a private field
-    const videos = inst._videos;
-    // @ts-expect-error accessing a private field
-    const getVideo = index => inst.getVideo(index);
+    const videos = inst.videos;
+    const getVideo = (index: number) => inst.getVideo(index);
 
     // videos loaded should be [0, 1, 2, 3, 4, 5, 7, 8]
     expect(videos.size).toBe(8);
@@ -300,44 +263,20 @@ describe('VideoReplayer - with starting gap', () => {
   });
 
   const attachments = [
-    {
-      id: 0,
-      timestamp: 2500,
-      duration: 5000,
-    },
+    {id: 0, timestamp: 2500, duration: 5000},
     // no gap
-    {
-      id: 1,
-      timestamp: 5000,
-      duration: 5000,
-    },
-    {
-      id: 2,
-      timestamp: 10_001,
-      duration: 5000,
-    },
+    {id: 1, timestamp: 5000, duration: 5000},
+    {id: 2, timestamp: 10_001, duration: 5000},
     // 5 second gap
-    {
-      id: 3,
-      timestamp: 20_000,
-      duration: 5000,
-    },
+    {id: 3, timestamp: 20_000, duration: 5000},
     // 5 second gap
-    {
-      id: 4,
-      timestamp: 30_000,
-      duration: 5000,
-    },
-    {
-      id: 5,
-      timestamp: 35_002,
-      duration: 5000,
-    },
+    {id: 4, timestamp: 30_000, duration: 5000},
+    {id: 5, timestamp: 35_002, duration: 5000},
   ];
 
   it('plays and seeks before replay starts', async () => {
     const root = document.createElement('div');
-    const inst = new VideoReplayer(attachments, {
+    const inst = new TestVideoReplayer(attachments, {
       videoApiPrefix: '/foo/',
       root,
       start: 0,
@@ -347,22 +286,19 @@ describe('VideoReplayer - with starting gap', () => {
       durationMs: 40000,
       config: {skipInactive: false, speed: 1},
     });
-    // @ts-expect-error accessing a private field
-    expect(inst._currentIndex).toBe(0);
+    expect(inst.currentIndex).toBe(0);
     const playPromise = inst.play(1500);
     jest.advanceTimersByTime(2000);
     await playPromise;
 
-    // @ts-expect-error accessing a private field
-    expect(inst._currentIndex).toBe(0);
+    expect(inst.currentIndex).toBe(0);
     // `currentTime` is in seconds
-    // @ts-expect-error accessing a private field
-    expect(inst.getVideo(inst._currentIndex)?.currentTime).toBe(0);
+    expect(inst.getVideo(inst.currentIndex)?.currentTime).toBe(0);
   });
 
   it('seeks to a gap in a video', async () => {
     const root = document.createElement('div');
-    const inst = new VideoReplayer(attachments, {
+    const inst = new TestVideoReplayer(attachments, {
       videoApiPrefix: '/foo/',
       root,
       start: 0,
@@ -373,7 +309,6 @@ describe('VideoReplayer - with starting gap', () => {
       config: {skipInactive: false, speed: 1},
     });
     const playPromise = inst.play(18100);
-    // @ts-expect-error accessing a private field
     const video = inst.getVideo(2)!;
     // the replay is actually stopped right now to wait for loading
     fireEvent(video, createEvent.loadedData(video));
@@ -381,16 +316,14 @@ describe('VideoReplayer - with starting gap', () => {
     // the beginning.
     jest.advanceTimersByTime(2500);
     await playPromise;
-    // @ts-expect-error accessing a private field
-    expect(inst._currentIndex).toBe(3);
+    expect(inst.currentIndex).toBe(3);
     // `currentTime` is in seconds
-    // @ts-expect-error accessing a private field
-    expect(inst.getVideo(inst._currentIndex)?.currentTime).toBe(0);
+    expect(inst.getVideo(inst.currentIndex)?.currentTime).toBe(0);
   });
 
   it('seeks past end of the replay', async () => {
     const root = document.createElement('div');
-    const inst = new VideoReplayer(attachments, {
+    const inst = new TestVideoReplayer(attachments, {
       videoApiPrefix: '/foo/',
       root,
       start: 0,
@@ -407,11 +340,9 @@ describe('VideoReplayer - with starting gap', () => {
     // the beginning.
     jest.advanceTimersByTime(5000);
     await playPromise;
-    // @ts-expect-error accessing a private field
-    expect(inst._currentIndex).toBe(5);
+    expect(inst.currentIndex).toBe(5);
     // `currentTime` is in seconds
-    // @ts-expect-error accessing a private field
-    expect(inst.getVideo(inst._currentIndex)?.currentTime).toBe(5);
+    expect(inst.getVideo(inst.currentIndex)?.currentTime).toBe(5);
   });
 });
 
@@ -421,44 +352,20 @@ describe('VideoReplayer - with ending gap', () => {
   });
 
   const attachments = [
-    {
-      id: 0,
-      timestamp: 2500,
-      duration: 5000,
-    },
+    {id: 0, timestamp: 2500, duration: 5000},
     // no gap
-    {
-      id: 1,
-      timestamp: 5000,
-      duration: 5000,
-    },
-    {
-      id: 2,
-      timestamp: 10_001,
-      duration: 5000,
-    },
+    {id: 1, timestamp: 5000, duration: 5000},
+    {id: 2, timestamp: 10_001, duration: 5000},
     // 5 second gap
-    {
-      id: 3,
-      timestamp: 20_000,
-      duration: 5000,
-    },
+    {id: 3, timestamp: 20_000, duration: 5000},
     // 5 second gap
-    {
-      id: 4,
-      timestamp: 30_000,
-      duration: 5000,
-    },
-    {
-      id: 5,
-      timestamp: 35_002,
-      duration: 5000,
-    },
+    {id: 4, timestamp: 30_000, duration: 5000},
+    {id: 5, timestamp: 35_002, duration: 5000},
   ];
 
   it('keeps playing until the end if there is an ending gap', async () => {
     const root = document.createElement('div');
-    const inst = new VideoReplayer(attachments, {
+    const inst = new TestVideoReplayer(attachments, {
       videoApiPrefix: '/foo/',
       root,
       start: 0,
@@ -477,27 +384,24 @@ describe('VideoReplayer - with ending gap', () => {
     jest.advanceTimersByTime(4000);
 
     // we're still within the last segment (5)
-    // @ts-expect-error accessing a private field
-    expect(inst._currentIndex).toBe(5);
+    expect(inst.currentIndex).toBe(5);
     expect(inst.getCurrentTime()).toBe(40000);
 
     // now we are in the gap
     // timer should still be going since the duration is 50s
     jest.advanceTimersByTime(5000);
-    // @ts-expect-error accessing a private field
-    expect(inst._isPlaying).toBe(true);
+    expect(inst.isPlaying).toBe(true);
 
     // a long time passes
     // ensure the timer stops at the end duration (50s)
     jest.advanceTimersByTime(60000);
     expect(inst.getCurrentTime()).toBe(50000);
-    // @ts-expect-error accessing a private field
-    expect(inst._isPlaying).toBe(false);
+    expect(inst.isPlaying).toBe(false);
   });
 
   it('ends at the proper time if seeking into a gap at the end', async () => {
     const root = document.createElement('div');
-    const inst = new VideoReplayer(attachments, {
+    const inst = new TestVideoReplayer(attachments, {
       videoApiPrefix: '/foo/',
       root,
       start: 0,
@@ -517,15 +421,13 @@ describe('VideoReplayer - with ending gap', () => {
 
     // we should be still playing in the gap
     expect(inst.getCurrentTime()).toBe(44002);
-    // @ts-expect-error accessing a private field
-    expect(inst._isPlaying).toBe(true);
+    expect(inst.isPlaying).toBe(true);
 
     // a long time passes
     // ensure the timer stops at the end duration (50s)
     jest.advanceTimersByTime(60000);
     expect(inst.getCurrentTime()).toBeLessThan(50100);
-    // @ts-expect-error accessing a private field
-    expect(inst._isPlaying).toBe(false);
+    expect(inst.isPlaying).toBe(false);
   });
 });
 
@@ -535,16 +437,12 @@ describe('VideoReplayer - maxVideoElements eviction', () => {
   });
 
   const makeAttachments = (count: number) =>
-    Array.from({length: count}, (_, i) => ({
-      id: i,
-      timestamp: i * 5000,
-      duration: 5000,
-    }));
+    Array.from({length: count}, (_, i) => ({id: i, timestamp: i * 5000, duration: 5000}));
 
   it('caps _videos at maxVideoElements when seeking forward', async () => {
     const attachments = makeAttachments(50);
     const root = document.createElement('div');
-    const inst = new VideoReplayer(attachments, {
+    const inst = new TestVideoReplayer(attachments, {
       videoApiPrefix: '/foo/',
       root,
       start: 0,
@@ -562,18 +460,16 @@ describe('VideoReplayer - maxVideoElements eviction', () => {
       const p = inst.play(offset);
       jest.advanceTimersByTime(100);
       await p;
-      // @ts-expect-error accessing a private field
-      expect(inst._videos.size).toBeLessThanOrEqual(8);
+      expect(inst.videos.size).toBeLessThanOrEqual(8);
       // Pool size must equal the number of <video> children we left in the DOM.
-      // @ts-expect-error accessing a private field
-      expect(inst.wrapper.querySelectorAll('video')).toHaveLength(inst._videos.size);
+      expect(inst.wrapper.querySelectorAll('video')).toHaveLength(inst.videos.size);
     }
   });
 
   it('never evicts the current segment or its preload window', async () => {
     const attachments = makeAttachments(50);
     const root = document.createElement('div');
-    const inst = new VideoReplayer(attachments, {
+    const inst = new TestVideoReplayer(attachments, {
       videoApiPrefix: '/foo/',
       root,
       start: 0,
@@ -590,10 +486,8 @@ describe('VideoReplayer - maxVideoElements eviction', () => {
       jest.advanceTimersByTime(100);
       await p;
 
-      // @ts-expect-error accessing a private field
-      const currentIndex = inst._currentIndex!;
-      // @ts-expect-error accessing a private field
-      const videos = inst._videos as Map<number, HTMLVideoElement>;
+      const currentIndex = inst.currentIndex!;
+      const videos = inst.videos;
 
       // Current segment is alive.
       expect(videos.has(currentIndex)).toBe(true);
@@ -606,7 +500,7 @@ describe('VideoReplayer - maxVideoElements eviction', () => {
   it('re-creates an evicted segment when seeked back to', async () => {
     const attachments = makeAttachments(50);
     const root = document.createElement('div');
-    const inst = new VideoReplayer(attachments, {
+    const inst = new TestVideoReplayer(attachments, {
       videoApiPrefix: '/foo/',
       root,
       start: 0,
@@ -624,22 +518,19 @@ describe('VideoReplayer - maxVideoElements eviction', () => {
       jest.advanceTimersByTime(100);
       await p;
     }
-    // @ts-expect-error accessing a private field
-    expect(inst._videos.has(0)).toBe(false);
+    expect(inst.videos.has(0)).toBe(false);
 
     const seekBack = inst.play(0);
     jest.advanceTimersByTime(100);
     await seekBack;
-    // @ts-expect-error accessing a private field
-    expect(inst._videos.has(0)).toBe(true);
-    // @ts-expect-error accessing a private field
-    expect(inst._currentIndex).toBe(0);
+    expect(inst.videos.has(0)).toBe(true);
+    expect(inst.currentIndex).toBe(0);
   });
 
   it('tears down every live video on destroy() mid-playback', async () => {
     const attachments = makeAttachments(50);
     const root = document.createElement('div');
-    const inst = new VideoReplayer(attachments, {
+    const inst = new TestVideoReplayer(attachments, {
       videoApiPrefix: '/foo/',
       root,
       start: 0,
@@ -657,15 +548,12 @@ describe('VideoReplayer - maxVideoElements eviction', () => {
       jest.advanceTimersByTime(100);
       await p;
     }
-    // @ts-expect-error accessing a private field
-    expect(inst._videos.size).toBeGreaterThan(0);
+    expect(inst.videos.size).toBeGreaterThan(0);
 
     inst.destroy();
 
-    // @ts-expect-error accessing a private field
-    expect(inst._videos.size).toBe(0);
-    // @ts-expect-error accessing a private field
-    expect(inst._videoListeners.size).toBe(0);
+    expect(inst.videos.size).toBe(0);
+    expect(inst.videoListeners.size).toBe(0);
     // Wrapper has been removed from the root.
     expect(root.contains(inst.wrapper)).toBe(false);
     // No <video> elements remain inside the (now-detached) wrapper either.

@@ -68,11 +68,7 @@ export function LogsAggregateTable({
 }) {
   const {data, pageLinks, isLoading, error, refetch, eventView} = aggregatesTableResult;
   const meta = useMemo(
-    () =>
-      addValidatedFieldTypesToLogsMeta({
-        meta: data?.meta,
-        validatedFieldTypes,
-      }),
+    () => addValidatedFieldTypesToLogsMeta({meta: data?.meta, validatedFieldTypes}),
     [data?.meta, validatedFieldTypes]
   );
 
@@ -194,10 +190,7 @@ export function LogsAggregateTable({
                 key={column.key}
                 extra={extra}
                 meta={meta}
-                item={{
-                  fieldKey: column.key,
-                  value,
-                }}
+                item={{fieldKey: column.key, value}}
               />
             );
 
@@ -314,7 +307,7 @@ const TopResultsIndicator = styled('div')<{color: string}>`
   left: -1px;
   width: 9px;
   height: 16px;
-  border-radius: 0 3px 3px 0;
+  border-radius: 0 ${p => p.theme.radius['2xs']} ${p => p.theme.radius['2xs']} 0;
 
   background-color: ${p => p.color};
 `;

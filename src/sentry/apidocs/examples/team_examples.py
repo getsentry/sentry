@@ -257,6 +257,7 @@ class TeamExamples:
                             "hasInsightsMCP": False,
                             "hasLogs": False,
                             "hasTraceMetrics": False,
+                            "hasAiConversations": False,
                             "isInternal": False,
                             "isPublic": False,
                             "avatar": {
@@ -319,6 +320,7 @@ class TeamExamples:
                             "hasInsightsMCP": False,
                             "hasLogs": False,
                             "hasTraceMetrics": False,
+                            "hasAiConversations": False,
                             "isInternal": False,
                             "isPublic": False,
                             "avatar": {

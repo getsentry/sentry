@@ -1,12 +1,12 @@
 import type {Theme} from '@emotion/react';
 import styled from '@emotion/styled';
 
+import {InfoTip} from '@sentry/scraps/info';
 import {Flex, type FlexProps, Grid} from '@sentry/scraps/layout';
 
 import {defined} from 'sentry/utils/defined';
 
 import {Panel} from './panels/panel';
-import {QuestionTooltip} from './questionTooltip';
 import {TextOverflow} from './textOverflow';
 
 type ScoreCardProps = {
@@ -39,7 +39,7 @@ export function ScoreCard({
           flow="column"
         >
           <Title>{title}</Title>
-          {help && <QuestionTooltip title={help} size="sm" position="top" />}
+          {help && <InfoTip title={help} size="sm" position="top" />}
         </Grid>
       </Flex>
 
@@ -91,8 +91,8 @@ export const ScoreWrapper = styled((props: FlexProps) => {
 
 export const Score = styled('span')`
   flex-shrink: 1;
-  font-size: 32px;
-  line-height: 1;
+  font-size: ${p => p.theme.font.size['3xl']};
+  line-height: ${p => p.theme.font.lineHeight.compressed};
   color: ${p => p.theme.tokens.content.primary};
   white-space: nowrap;
 `;
@@ -102,6 +102,6 @@ type TrendProps = {trendStatus: ScoreCardProps['trendStatus']};
 export const Trend = styled('div')<TrendProps>`
   color: ${getTrendColor};
   margin-left: ${p => p.theme.space.md};
-  line-height: 1;
+  line-height: ${p => p.theme.font.lineHeight.compressed};
   overflow: hidden;
 `;

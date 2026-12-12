@@ -20,11 +20,7 @@ import {MutableSearch} from 'sentry/utils/tokenizeSearch';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {getTermHelp, PerformanceTerm} from 'sentry/views/performance/data';
 
-type Props = {
-  eventView: EventView;
-  location: Location;
-  organization: Organization;
-};
+type Props = {eventView: EventView; location: Location; organization: Organization};
 
 export function StatusBreakdown({eventView, location, organization}: Props) {
   const navigate = useNavigate();
@@ -44,7 +40,7 @@ export function StatusBreakdown({eventView, location, organization}: Props) {
         {t('Status Breakdown')}
         <InfoTip
           position="top"
-          title={getTermHelp(organization, PerformanceTerm.STATUS_BREAKDOWN)}
+          title={getTermHelp(PerformanceTerm.STATUS_BREAKDOWN)}
           size="sm"
         />
       </SectionHeading>
@@ -72,6 +68,7 @@ export function StatusBreakdown({eventView, location, organization}: Props) {
           }
           const points = tableData.data.map(row => ({
             label: String(row[statusAttribute]),
+            // oxlint-disable-next-line unicorn/prefer-math-trunc -- Keep empty count strings as NaN.
             value: parseInt(String(row['count()']), 10),
             onClick: () => {
               const query = new MutableSearch(eventView.query);
@@ -95,10 +92,7 @@ export function StatusBreakdown({eventView, location, organization}: Props) {
 
               trackAnalytics(
                 'performance_views.transaction_summary.status_breakdown_click',
-                {
-                  organization,
-                  status: row[statusAttribute] as string,
-                }
+                {organization, status: row[statusAttribute] as string}
               );
             },
           }));

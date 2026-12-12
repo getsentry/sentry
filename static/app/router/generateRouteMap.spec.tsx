@@ -97,7 +97,8 @@ function writeRouteMap(map: RouteMap): string | null {
   if (!process.env.GENERATE_ROUTE_MAP) {
     return null;
   }
-  const outPath = process.env.ROUTE_MAP_OUT ?? path.join(__dirname, 'routeMap.json');
+  const outPath =
+    process.env.ROUTE_MAP_OUT ?? path.join(import.meta.dirname, 'routeMap.json');
   fs.writeFileSync(outPath, `${JSON.stringify(map, null, 2)}\n`);
 
   if (map.meta.overridesPopulated) {

@@ -32,7 +32,6 @@ function GroupLayoutBody({children}: {children: React.ReactNode}) {
   return (
     <Container
       data-test-id="group-event-details"
-      background="primary"
       display={{zero: 'flex', '4xl': 'grid'}}
       flexGrow={{zero: 1, '4xl': 0}}
       style={{
@@ -49,7 +48,9 @@ function IssueDetailsColumn({children}: {children: React.ReactNode}) {
   const {isSidebarOpen} = useIssueDetails();
 
   return (
-    <Container borderRight={isSidebarOpen ? {zero: 'none', '4xl': 'primary'} : 'none'}>
+    <Container
+      borderRightColor={isSidebarOpen ? {zero: 'none', '4xl': 'primary'} : 'none'}
+    >
       {children}
     </Container>
   );

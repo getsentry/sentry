@@ -9,6 +9,7 @@ import {projectCanLinkToReplay} from 'sentry/utils/replays/projectSupportsReplay
 import {areAiFeaturesAllowed} from 'sentry/utils/seer/areAiFeaturesAllowed';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
+import {IssueDrawer} from 'sentry/views/issueDetails/types';
 
 import {getAutofixRunExists, isIssueQuickFixable} from './events/autofix/utils';
 import {ShortId} from './group/inboxBadges/shortId';
@@ -20,10 +21,7 @@ import ProjectBadge from './idBadge/projectBadge';
 import {extractSelectionParameters} from './pageFilters/parse';
 import {Placeholder} from './placeholder';
 
-type Props = {
-  data: Group;
-  showLifetime?: boolean;
-};
+type Props = {data: Group; showLifetime?: boolean};
 
 function Lifetime({
   firstSeen,
@@ -96,8 +94,8 @@ export function GroupMetaRow({data, showLifetime = true}: Props) {
       {numComments > 0 ? (
         <CommentsLink
           to={{
-            pathname: `${issuesPath}${id}/activity/`,
-            query: {filter: 'comments'},
+            pathname: `${issuesPath}${id}/`,
+            query: {drawer: IssueDrawer.ACTIVITY, filter: 'comments'},
           }}
         >
           <IconChat
@@ -138,12 +136,13 @@ const GroupExtra = styled('div')`
   grid-auto-flow: column dense;
   justify-content: start;
   align-items: center;
+  gap: ${p => p.theme.space.sm};
   position: relative;
   z-index: 1;
   color: ${p => p.theme.tokens.content.secondary};
   font-size: ${p => p.theme.font.size.sm};
   white-space: nowrap;
-  line-height: 1.2;
+  line-height: ${p => p.theme.font.lineHeight.default};
   min-height: ${p => p.theme.space.xl};
 
   & > a {
@@ -158,7 +157,6 @@ const GroupExtra = styled('div')`
   /* Adds a 1px vertical separator between visible siblings, automatically
      skipping children that render null */
   & > * + * {
-    margin-left: ${p => p.theme.space.sm};
     padding-left: ${p => p.theme.space.sm};
     /* eslint-disable @sentry/scraps/use-semantic-token */
     background-image: linear-gradient(
@@ -202,7 +200,7 @@ const LoggerAnnotation = styled(Annotation)`
   min-width: 10px;
   display: block;
   width: 100%;
-  line-height: 1.4;
+  line-height: ${p => p.theme.font.lineHeight.comfortable};
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -212,7 +210,7 @@ const Location = styled('div')`
   font-size: ${p => p.theme.font.size.sm};
   color: ${p => p.theme.tokens.content.secondary};
   min-width: 10px;
-  line-height: 1.4;
+  line-height: ${p => p.theme.font.lineHeight.comfortable};
   display: block;
   width: 100%;
   white-space: nowrap;

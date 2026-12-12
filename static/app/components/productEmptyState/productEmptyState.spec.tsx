@@ -5,11 +5,18 @@ import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrar
 
 import {Image} from '@sentry/scraps/image';
 
+import * as analytics from 'sentry/utils/analytics';
+import {OrganizationContext} from 'sentry/utils/organizationContext';
+
 import {ProductEmptyState} from './productEmptyState';
+
+function countTracked(trackAnalytics: jest.SpyInstance, eventKey: string) {
+  return trackAnalytics.mock.calls.filter(([key]) => key === eventKey).length;
+}
 
 describe('ProductEmptyState', () => {
   const organization = OrganizationFixture();
-  const project = ProjectFixture({id: 'proj-123', slug: 'my-project'});
+  const project = ProjectFixture({id: 'proj-123', slug: 'my-project', platform: 'node'});
   const url = `/organizations/${organization.slug}/agent-handoff/prompts/`;
   const code = 'sntryh_example';
   const handoffId = 'a'.repeat(32);
@@ -51,37 +58,114 @@ describe('ProductEmptyState', () => {
     expect(screen.getByText('my-project')).toBeInTheDocument();
   });
 
-  it('"Copy prompt" posts add_feature with the project context', async () => {
-    const mint = MockApiClient.addMockResponse({
+  it('fires agent_setup_viewed on mount', () => {
+    const trackAnalytics = jest.spyOn(analytics, 'trackAnalytics');
+
+    render(<ProductEmptyState {...baseProps} />, {organization});
+
+    expect(trackAnalytics).toHaveBeenCalledWith(
+      'product_empty_state.agent_setup_viewed',
+      {
+        organization: expect.objectContaining({id: organization.id}),
+        platform: 'node',
+        product: 'tracing',
+        project_id: 'proj-123',
+      }
+    );
+  });
+
+  it('fires agent_setup_viewed once while the same project stays on screen', async () => {
+    const trackAnalytics = jest.spyOn(analytics, 'trackAnalytics');
+
+    const {rerender} = render(
+      <OrganizationContext value={organization}>
+        <ProductEmptyState {...baseProps} />
+      </OrganizationContext>
+    );
+
+    // A refreshed project or organization object and a mode switch are not new views.
+    rerender(
+      <OrganizationContext value={{...organization}}>
+        <ProductEmptyState {...baseProps} project={{...project}} />
+      </OrganizationContext>
+    );
+    await userEvent.click(screen.getByRole('radio', {name: 'Manually'}));
+    await userEvent.click(screen.getByRole('radio', {name: 'Using my coding agent'}));
+
+    expect(countTracked(trackAnalytics, 'product_empty_state.agent_setup_viewed')).toBe(
+      1
+    );
+  });
+
+  it('fires agent_setup_command_copied with handoff_id after copying', async () => {
+    const mintHandoff = MockApiClient.addMockResponse({
       url,
       method: 'POST',
       body: {code, handoffId, expiresAt: new Date(Date.now() + 300_000).toISOString()},
     });
-    const onPromptCopied = jest.fn();
+    const trackAnalytics = jest.spyOn(analytics, 'trackAnalytics');
 
-    render(<ProductEmptyState {...baseProps} onPromptCopied={onPromptCopied} />, {
-      organization,
-    });
+    render(<ProductEmptyState {...baseProps} />, {organization});
 
     await userEvent.click(screen.getByRole('button', {name: 'Copy prompt'}));
 
-    await waitFor(() => expect(onPromptCopied).toHaveBeenCalledWith(handoffId));
-    expect(mint).toHaveBeenCalledWith(
-      url,
-      expect.objectContaining({
-        data: {
-          context: {product: 'tracing', projectId: 'proj-123'},
-          disableIpPinning: false,
-          flow: 'add_feature',
-        },
-      })
+    await waitFor(() =>
+      expect(trackAnalytics).toHaveBeenCalledWith(
+        'product_empty_state.agent_setup_command_copied',
+        {
+          organization: expect.objectContaining({id: organization.id}),
+          handoff_id: handoffId,
+          platform: 'node',
+          product: 'tracing',
+          project_id: 'proj-123',
+        }
+      )
     );
+    expect(
+      countTracked(trackAnalytics, 'product_empty_state.agent_setup_command_copied')
+    ).toBe(1);
+
+    // A second copy is a second event, but it reuses the handoff, so funnels
+    // should count distinct handoff_id.
+    await userEvent.click(screen.getByRole('button', {name: 'Copy prompt'}));
+
+    await waitFor(() =>
+      expect(
+        countTracked(trackAnalytics, 'product_empty_state.agent_setup_command_copied')
+      ).toBe(2)
+    );
+    expect(mintHandoff).toHaveBeenCalledTimes(1);
   });
 
-  it('"Set up manually" shows the manual content', async () => {
+  it('fires agent_setup_mode_selected when switching to manual', async () => {
+    const trackAnalytics = jest.spyOn(analytics, 'trackAnalytics');
+
     render(<ProductEmptyState {...baseProps} />, {organization});
 
-    await userEvent.click(screen.getByRole('radio', {name: 'Set up manually'}));
+    await userEvent.click(screen.getByRole('radio', {name: 'Manually'}));
+
+    expect(trackAnalytics).toHaveBeenCalledWith(
+      'product_empty_state.agent_setup_mode_selected',
+      {
+        organization: expect.objectContaining({id: organization.id}),
+        mode: 'manual',
+        product: 'tracing',
+        project_id: 'proj-123',
+      }
+    );
+
+    // Clicking the mode that is already selected is not another switch.
+    await userEvent.click(screen.getByRole('radio', {name: 'Manually'}));
+
+    expect(
+      countTracked(trackAnalytics, 'product_empty_state.agent_setup_mode_selected')
+    ).toBe(1);
+  });
+
+  it('"Manually" shows the manual content', async () => {
+    render(<ProductEmptyState {...baseProps} />, {organization});
+
+    await userEvent.click(screen.getByRole('radio', {name: 'Manually'}));
 
     expect(screen.getByTestId('manual-content')).toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Copy prompt'})).not.toBeInTheDocument();

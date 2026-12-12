@@ -110,6 +110,7 @@ def get_historical_anomaly_data_from_seer_preview(
     organization_id: int,
     project_id: int,
     config: AnomalyDetectionConfig,
+    include_bounds: bool = False,
 ) -> list[TimeSeriesPoint] | None:
     """
     Send current and historical timeseries data to Seer and return anomaly detection response on the current timeseries.
@@ -137,6 +138,7 @@ def get_historical_anomaly_data_from_seer_preview(
         project_id=project_id,
         config=config,
         context=context,
+        include_bounds=include_bounds,
     )
     extra_data = {
         "organization_id": organization_id,

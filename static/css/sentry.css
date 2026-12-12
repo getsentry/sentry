@@ -4,7 +4,6 @@
 
 /* Vendor components */
 @import url('./bootstrap/buttons.css');
-@import url('./bootstrap/dropdowns.css');
 @import url('./bootstrap/navs.css');
 @import url('./bootstrap/print.css');
 @import url('./bootstrap/scaffolding.css');
@@ -18,9 +17,9 @@
 /* App components */
 @import url('./shared-components.css');
 @import url('./layout.css');
-@import url('./fonts.css');
+@import url('@sentry/scraps/fonts.css');
+@import url('./icon-font.css');
 @import url('./misc.css');
 
 /* Page specific */
 @import url('./auth.css');
-@import url('./group-detail.css');

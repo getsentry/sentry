@@ -1,16 +1,12 @@
 from __future__ import annotations
 
-from uuid import uuid4
-
 from django.urls import reverse
 
-from sentry.investigations.services import create_agentic_manual_investigation
 from sentry.notebooks.models import Notebook, NotebookBlockExecutionStatus, NotebookBlockExecutor
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.silo import assume_test_silo_mode
-from sentry.viewer_context import ActorId, ActorType
 
 FEATURE = "organizations:investigations"
 
@@ -112,19 +108,13 @@ class OrganizationInvestigationsEndpointTest(APITestCase):
 
         assert self.client.get(url).status_code == 404
 
-    def test_members_without_project_membership_can_read_and_cancel_orchestration(self) -> None:
+    def test_members_without_project_membership_can_read_orchestration(self) -> None:
         restricted_team = self.create_team(organization=self.organization)
         restricted_project = self.create_project(
             organization=self.organization, teams=[restricted_team]
         )
-        investigation, _ = create_agentic_manual_investigation(
-            organization=self.organization,
-            creator=ActorId(ActorType.USER, self.user.id),
-            title="Shared investigation",
-            source={"type": "manual", "prompt": "Investigate latency"},
-            project_ids=[restricted_project.id],
-            filters={},
-        )
+        investigation, _ = self.create_legacy_investigation(self.organization, self.user)
+        self.create_notebook_project(investigation, restricted_project)
         viewer = self.create_user()
         self.create_member(organization=self.organization, user=viewer, role="member", teams=[])
         self.login_as(viewer)
@@ -136,25 +126,7 @@ class OrganizationInvestigationsEndpointTest(APITestCase):
             },
         )
 
-        command_url = reverse(
-            "sentry-api-0-organization-investigation-orchestration-commands",
-            kwargs={
-                "organization_id_or_slug": self.organization.slug,
-                "notebook_id": investigation.id,
-            },
-        )
-
         assert self.client.get(orchestration_url).status_code == 200
-        response = self.client.post(
-            command_url,
-            data={
-                "requestId": str(uuid4()),
-                "expectedWorkflowVersion": 1,
-                "command": {"type": "cancel"},
-            },
-            format="json",
-        )
-        assert response.status_code == 200
 
     def test_empty_project_scope_does_not_require_every_organization_project(self) -> None:
         investigation = self.create_notebook(

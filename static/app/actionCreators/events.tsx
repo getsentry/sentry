@@ -1,7 +1,6 @@
 import type {UseMutationOptions, UseQueryOptions} from '@tanstack/react-query';
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 import type {LocationDescriptor} from 'history';
-import pick from 'lodash/pick';
 
 import {toast} from '@sentry/scraps/toast';
 
@@ -23,6 +22,7 @@ import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import type {LocationQuery} from 'sentry/utils/discover/eventView';
 import type {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {getPeriod} from 'sentry/utils/duration/getPeriod';
+import {pick} from 'sentry/utils/object/pick';
 import {PERFORMANCE_URL_PARAM} from 'sentry/utils/performance/constants';
 import type {RequestError} from 'sentry/utils/requestError/requestError';
 import {useApi} from 'sentry/utils/useApi';
@@ -144,11 +144,7 @@ export const doEventsRequest = <IncludeAllArgsType extends boolean>(
 
   const queryObject = {
     includeAllArgs,
-    query: {
-      ...urlQuery,
-      ...periodObj,
-      ...queryExtras,
-    },
+    query: {...urlQuery, ...periodObj, ...queryExtras},
   };
 
   return api.requestPromise<IncludeAllArgsType>(pathname, queryObject);
@@ -180,10 +176,7 @@ export type TagSegment = {
   key?: string;
 };
 
-export type Tag = {
-  key: string;
-  topValues: TagSegment[];
-};
+export type Tag = {key: string; topValues: TagSegment[]};
 
 /**
  * Fetches total count of events for a given query
@@ -197,20 +190,35 @@ export function fetchTotalCount(
 
   const queryOption = {...urlParams, query: query.query};
 
-  type Response = {
-    count: number;
-  };
+  type Response = {count: number};
 
   return api
     .requestPromise(
       getApiUrl('/organizations/$organizationIdOrSlug/events-meta/', {
         path: {organizationIdOrSlug: orgSlug},
       }),
-      {
-        query: queryOption,
-      }
+      {query: queryOption}
     )
     .then((res: Response) => res.count);
+}
+
+export function eventsMetaApiOptions({
+  orgSlug,
+  query,
+  staleTime,
+}: {
+  orgSlug: string;
+  query: EventQuery & LocationQuery;
+  staleTime: number;
+}) {
+  return apiOptions.as<{count: number}>()(
+    '/organizations/$organizationIdOrSlug/events-meta/',
+    {
+      path: {organizationIdOrSlug: orgSlug},
+      query: {...pick(query, PERFORMANCE_URL_PARAM), query: query.query},
+      staleTime,
+    }
+  );
 }
 
 type FetchEventAttachmentParameters = {
@@ -229,11 +237,7 @@ const fetchEventAttachmentsOptions = ({
   apiOptions.as<FetchEventAttachmentResponse>()(
     '/projects/$organizationIdOrSlug/$projectIdOrSlug/events/$eventId/attachments/',
     {
-      path: {
-        organizationIdOrSlug: orgSlug,
-        projectIdOrSlug: projectSlug!,
-        eventId,
-      },
+      path: {organizationIdOrSlug: orgSlug, projectIdOrSlug: projectSlug!, eventId},
       staleTime: Infinity,
     }
   );

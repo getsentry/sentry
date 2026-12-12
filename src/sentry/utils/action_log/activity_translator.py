@@ -1,7 +1,7 @@
 import logging
 from typing import TYPE_CHECKING, Any, Mapping
 
-import orjson
+import meteorjson as orjson
 from pydantic.error_wrappers import ValidationError
 
 from sentry.issues.action_log.types import (

@@ -3,7 +3,7 @@ from datetime import timedelta
 from typing import NotRequired
 from uuid import uuid4
 
-import orjson
+import meteorjson as orjson
 from django.db import IntegrityError, router, transaction
 from django.db.models import Exists, OuterRef, Q
 from django.utils import timezone
@@ -270,6 +270,12 @@ E.g. `{'user': ['id', 'email']}`""",
         required=False,
         help_text="""A list of strings with tag keys to highlight on this project's issues.
 E.g. `['release', 'environment']`""",
+    )
+    impactAssessmentProjectContext = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        max_length=4_000,
+        help_text="Customer-provided guidance about the project's user-facing purpose.",
     )
     digestsMinDelay = serializers.IntegerField(
         required=False,
@@ -602,11 +608,53 @@ E.g. `['release', 'environment']`""",
     def validate_safeFields(self, value: list[str]) -> list[str]:
         return validate_pii_selectors(value)
 
+    def validate_options(self, value: dict[str, object]) -> dict[str, object]:
+        # The legacy options writer stores these keys as-is and they end up in the Relay
+        # project config, so they need the same checks as relayPiiConfig, sensitiveFields
+        # and safeFields.
+        if "sentry:relay_pii_config" in value:
+            pii_config = value["sentry:relay_pii_config"]
+            if not isinstance(pii_config, str):
+                raise serializers.ValidationError(
+                    {"sentry:relay_pii_config": "Expected a JSON string."}
+                )
+            try:
+                self.validate_relayPiiConfig(pii_config.strip())
+            except serializers.ValidationError as e:
+                raise serializers.ValidationError({"sentry:relay_pii_config": e.detail})
+
+        for key, validator in (
+            ("sentry:sensitive_fields", self.validate_sensitiveFields),
+            ("sentry:safe_fields", self.validate_safeFields),
+        ):
+            if key not in value:
+                continue
+            fields = value[key]
+            if not isinstance(fields, list) or not all(isinstance(f, str) for f in fields):
+                raise serializers.ValidationError({key: "Expected a list of strings."})
+            normalized = [f.strip().lower() for f in fields]
+            if not all(normalized):
+                raise serializers.ValidationError({key: "Empty values are not allowed."})
+            try:
+                validator(normalized)
+            except serializers.ValidationError as e:
+                raise serializers.ValidationError({key: e.detail})
+
+        return value
+
     def validate_tempestFetchScreenshots(self, value: bool) -> bool:
         organization = self.context["project"].organization
         if not has_tempest_access(organization):
             raise serializers.ValidationError(
                 "Organization does not have the tempest feature enabled."
+            )
+        return value
+
+    def validate_impactAssessmentProjectContext(self, value: str) -> str:
+        organization = self.context["project"].organization
+        if not features.has("organizations:seer-impact-assessment", organization):
+            raise serializers.ValidationError(
+                "Organization does not have the impact assessment feature enabled."
             )
         return value
 
@@ -689,7 +737,10 @@ class ProjectDetailsEndpoint(ProjectEndpoint):
         """
         collapse = request.GET.getlist("collapse", [])
         data: _ProjectDetailsResponse = serialize(
-            project, request.user, DetailedProjectSerializer(collapse=collapse)
+            project,
+            request.user,
+            DetailedProjectSerializer(collapse=collapse),
+            access=request.access,
         )
 
         # TODO: should switch to expand and move logic into the serializer
@@ -854,7 +905,7 @@ class ProjectDetailsEndpoint(ProjectEndpoint):
                 changed_proj_settings["sentry:fingerprinting_rules"] = result["fingerprintingRules"]
         if result.get("securityToken") is not None:
             if project.update_option("sentry:token", result["securityToken"]):
-                changed_proj_settings["sentry:token"] = result["securityToken"]
+                changed_proj_settings["sentry:token"] = "[Filtered]"
         if result.get("securityTokenHeader") is not None:
             if project.update_option("sentry:token_header", result["securityTokenHeader"]):
                 changed_proj_settings["sentry:token_header"] = result["securityTokenHeader"]
@@ -879,6 +930,16 @@ class ProjectDetailsEndpoint(ProjectEndpoint):
         if result.get("highlightTags") is not None:
             if project.update_option("sentry:highlight_tags", result["highlightTags"]):
                 changed_proj_settings["sentry:highlight_tags"] = result["highlightTags"]
+        if "impactAssessmentProjectContext" in result:
+            context = result["impactAssessmentProjectContext"] or None
+            old_context = project.get_option("sentry:impact_assessment_project_context") or None
+            if old_context != context:
+                if context:
+                    project.update_option("sentry:impact_assessment_project_context", context)
+                else:
+                    project.delete_option("sentry:impact_assessment_project_context")
+                changed_proj_settings["old_impact_assessment_project_context"] = old_context
+                changed_proj_settings["new_impact_assessment_project_context"] = context
         if "storeCrashReports" in result:
             if project.get_option("sentry:store_crash_reports") != result["storeCrashReports"]:
                 changed_proj_settings["sentry:store_crash_reports"] = result["storeCrashReports"]
@@ -1259,6 +1320,7 @@ class ProjectDetailsEndpoint(ProjectEndpoint):
                     "sentry:blacklisted_ips",
                     clean_newline_inputs(options["filters:blacklisted_ips"]),
                 )
+            updated_by_id = acting_user_id(request.user)
             if f"filters:{FilterTypes.RELEASES}" in options:
                 if features.has("projects:custom-inbound-filters", project, actor=request.user):
                     set_list(
@@ -1268,6 +1330,7 @@ class ProjectDetailsEndpoint(ProjectEndpoint):
                             FilterTypes.RELEASES,
                             options[f"filters:{FilterTypes.RELEASES}"].split("\n"),
                         ),
+                        updated_by_id=updated_by_id,
                     )
                 else:
                     return Response({"detail": "You do not have that feature enabled"}, status=400)
@@ -1280,6 +1343,7 @@ class ProjectDetailsEndpoint(ProjectEndpoint):
                             FilterTypes.ERROR_MESSAGES,
                             options[f"filters:{FilterTypes.ERROR_MESSAGES}"].split("\n"),
                         ),
+                        updated_by_id=updated_by_id,
                     )
                 else:
                     return Response({"detail": "You do not have that feature enabled"}, status=400)
@@ -1296,6 +1360,7 @@ class ProjectDetailsEndpoint(ProjectEndpoint):
                             FilterTypes.LOG_MESSAGES,
                             options[f"filters:{FilterTypes.LOG_MESSAGES}"].split("\n"),
                         ),
+                        updated_by_id=updated_by_id,
                     )
                 else:
                     return Response({"detail": "You do not have that feature enabled"}, status=400)
@@ -1312,11 +1377,14 @@ class ProjectDetailsEndpoint(ProjectEndpoint):
                             FilterTypes.TRACE_METRIC_NAMES,
                             options[f"filters:{FilterTypes.TRACE_METRIC_NAMES}"].split("\n"),
                         ),
+                        updated_by_id=updated_by_id,
                     )
                 else:
                     return Response({"detail": "You do not have that feature enabled"}, status=400)
             if "copy_from_project" in result:
-                if not project.copy_settings_from(result["copy_from_project"]):
+                if not project.copy_settings_from(
+                    result["copy_from_project"], updated_by_id=updated_by_id
+                ):
                     return Response({"detail": "Copy project settings failed."}, status=409)
 
             if "sentry:dynamic_sampling_biases" in changed_proj_settings:
@@ -1328,7 +1396,7 @@ class ProjectDetailsEndpoint(ProjectEndpoint):
                 )
                 if len(changed_proj_settings) == 1:
                     body_partial: _ProjectDetailsResponse = serialize(
-                        project, request.user, DetailedProjectSerializer()
+                        project, request.user, DetailedProjectSerializer(), access=request.access
                     )
                     return Response(body_partial)
 
@@ -1346,7 +1414,7 @@ class ProjectDetailsEndpoint(ProjectEndpoint):
         )
 
         body: _ProjectDetailsResponse = serialize(
-            project, request.user, DetailedProjectSerializer()
+            project, request.user, DetailedProjectSerializer(), access=request.access
         )
         if not has_dynamic_sampling(project.organization):
             body["dynamicSamplingBiases"] = None

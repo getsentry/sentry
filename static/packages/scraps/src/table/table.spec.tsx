@@ -1,578 +1,300 @@
-import type * as React from 'react';
+import type {ReactElement} from 'react';
 import {ThemeProvider} from '@emotion/react';
-import {render, screen, waitFor, within} from '@testing-library/react';
-import userEvent, {PointerEventsCheckLevel} from '@testing-library/user-event';
+import {render as rtlRender, screen, within} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
-import {Container} from '@sentry/scraps/layout';
-import {COL_WIDTH_UNDEFINED, Table, type TableColumnConfig} from '@sentry/scraps/table';
+import {Table} from '@sentry/scraps/table';
 import {lightTheme} from '@sentry/scraps/theme';
 
-import {dragHandle, dragMove} from '../../test/dragMove';
-
-const COLUMNS: TableColumnConfig[] = [
-  {key: 'name', width: 200},
-  {key: 'count', width: 150},
-  {key: 'age'},
-];
-
-function TestTable({
-  columns = COLUMNS,
-  ...props
-}: Partial<React.ComponentProps<typeof Table>>) {
-  return (
-    <Table columns={columns} {...props}>
-      <Table.Head>
-        <Table.Row>
-          {columns.map((column, index) => (
-            <Table.HeadCell columnIndex={index} key={column.key}>
-              {column.key}
-            </Table.HeadCell>
-          ))}
-        </Table.Row>
-      </Table.Head>
-      <Table.Body>
-        <Table.Row>
-          {columns.map(column => (
-            <Table.Cell key={column.key}>{`${column.key}-value`}</Table.Cell>
-          ))}
-        </Table.Row>
-      </Table.Body>
-    </Table>
-  );
+function render(ui: ReactElement) {
+  return rtlRender(<ThemeProvider theme={lightTheme}>{ui}</ThemeProvider>);
 }
 
-const gridTemplate = () => screen.getByRole('table').style.gridTemplateColumns;
-// Resize handles receive pointer events through their ::before hit area.
-const resizers = () => screen.getAllByRole('separator');
-
 describe('Table', () => {
-  it('sorts from an accessible header button', async () => {
-    const onSort = jest.fn();
-    renderWithTheme(
-      <Table>
-        <Table.Head>
-          <Table.Row>
-            <Table.HeadCell sort="desc" onSort={onSort}>
-              Duration
-            </Table.HeadCell>
-          </Table.Row>
-        </Table.Head>
-      </Table>
-    );
-    expect(screen.getByRole('columnheader')).toHaveAttribute('aria-sort', 'descending');
-    await userEvent.click(screen.getByRole('button', {name: 'Duration'}));
-    expect(onSort).toHaveBeenCalledTimes(1);
-  });
-
-  it('links to the sort destination outside the app router', () => {
-    renderWithTheme(
-      <Table>
-        <Table.Head>
-          <Table.Row>
-            <Table.HeadCell to="/sorted/">Duration</Table.HeadCell>
-          </Table.Row>
-        </Table.Head>
-      </Table>
-    );
-    expect(screen.getByRole('link', {name: 'Duration'})).toHaveAttribute(
-      'href',
-      '/sorted/'
-    );
-  });
-
-  it('exposes table semantics when rendered', () => {
-    renderWithTheme(<TestTable />);
-
-    const table = screen.getByRole('table');
-    expect(within(table).getAllByRole('columnheader')).toHaveLength(3);
-    expect(within(table).getAllByRole('row')).toHaveLength(2);
-    expect(within(table).getAllByRole('cell')).toHaveLength(3);
-  });
-
-  it('takes a more specific role when given one', () => {
-    renderWithTheme(<TestTable aria-label="Tree" role="treegrid" />);
-
-    expect(screen.getByRole('treegrid', {name: 'Tree'})).toBeInTheDocument();
-    expect(screen.queryByRole('table')).not.toBeInTheDocument();
-  });
-
-  it.each([
-    {
-      name: 'sizes declared widths and lets the last column absorb slack',
-      columns: COLUMNS,
-      expected: '200px 150px minmax(90px, auto)',
-    },
-    {
-      name: 'raises widths below the minimum up to the minimum',
-      columns: [{key: 'a', width: 10}, {key: 'b'}],
-      expected: '90px minmax(90px, auto)',
-    },
-    {
-      name: 'uses string widths verbatim',
-      columns: [{key: 'a', width: 'min-content'}, {key: 'b'}],
-      expected: 'min-content minmax(90px, auto)',
-    },
-  ])('$name', ({columns, expected}) => {
-    renderWithTheme(<TestTable columns={columns} />);
-
-    expect(gridTemplate()).toBe(expected);
-  });
-
-  it('pins the last column to its declared width when the last column is not flexible', () => {
-    renderWithTheme(
-      <TestTable
-        columns={[
-          {key: 'name', width: 200},
-          {key: 'count', width: 150},
-        ]}
-        flexibleLastColumn={false}
-      />
-    );
-
-    expect(gridTemplate()).toBe('200px 150px');
-  });
-
-  it('restores the auto width of a non-flexible column when its handle is double-clicked', async () => {
-    renderWithTheme(
-      <TestTable
-        columns={[{key: 'a', width: 200}, {key: 'b'}]}
-        flexibleLastColumn={false}
-      />
-    );
-
-    await userEvent.dblClick(resizers()[0]!, {
-      pointerEventsCheck: PointerEventsCheckLevel.Never,
-    });
-
-    await waitFor(() =>
-      expect(gridTemplate()).toBe('minmax(90px, auto) minmax(90px, auto)')
-    );
-  });
-
-  it('prepends fixed tracks when given prependColumnWidths', () => {
-    renderWithTheme(<TestTable prependColumnWidths={['40px', 'min-content']} />);
-
-    expect(gridTemplate()).toBe('40px min-content 200px 150px minmax(90px, auto)');
-  });
-
-  it('renders a resize handle for every resizable column except the last', () => {
-    renderWithTheme(
-      <TestTable columns={[{key: 'a'}, {key: 'b', resizable: false}, {key: 'c'}]} />
-    );
-
-    expect(resizers()).toHaveLength(1);
-  });
-
-  it('writes the dragged width into the grid template while resizing', async () => {
-    renderWithTheme(<TestTable />);
-
-    dragHandle(resizers()[0]!, {from: 100, to: 400});
-
-    await waitFor(() => expect(gridTemplate()).toBe('300px 150px minmax(90px, auto)'));
-  });
-
-  it('clamps a drag below the minimum width up to the minimum', async () => {
-    renderWithTheme(<TestTable />);
-
-    dragHandle(resizers()[0]!, {from: 100, to: 110});
-
-    await waitFor(() => expect(gridTemplate()).toBe('90px 150px minmax(90px, auto)'));
-  });
-
-  it('reports the final width to onColumnResize when a drag ends', () => {
-    const onColumnResize = jest.fn();
-    renderWithTheme(<TestTable onColumnResize={onColumnResize} />);
-
-    dragHandle(resizers()[1]!, {from: 100, to: 350});
-
-    expect(onColumnResize).toHaveBeenCalledWith(1, 250);
-  });
-
-  describe('with a flexible column before the dragged one', () => {
-    const flexibleFirstColumns: TableColumnConfig[] = [
-      {key: 'name'},
-      {key: 'count', width: 150},
-      {key: 'age'},
-    ];
-
-    beforeEach(() => {
-      const getComputedStyle = window.getComputedStyle;
-
-      jest.spyOn(window, 'getComputedStyle').mockImplementation(element => {
-        if (element.getAttribute('role') !== 'table') {
-          return getComputedStyle(element);
+  it('renders headers and cells', () => {
+    render(
+      <Table
+        header={
+          <Table.HeaderRow>
+            <Table.HeaderCell>A</Table.HeaderCell>
+            <Table.HeaderCell>B</Table.HeaderCell>
+            <Table.HeaderCell>C</Table.HeaderCell>
+          </Table.HeaderRow>
         }
-
-        const style = document.createElement('div').style;
-        style.gridTemplateColumns = '500px 150px 300px';
-        return style;
-      });
-    });
-
-    afterEach(() => {
-      jest.restoreAllMocks();
-    });
-
-    it('keeps the flexible column at its rendered width when a later column is resized', async () => {
-      renderWithTheme(<TestTable columns={flexibleFirstColumns} />);
-
-      dragHandle(resizers()[1]!, {from: 100, to: 350});
-
-      await waitFor(() => expect(gridTemplate()).toBe('500px 250px minmax(90px, auto)'));
-    });
-
-    it('reports the pinned width before the dragged width when the drag ends', () => {
-      const onColumnResize = jest.fn();
-      renderWithTheme(
-        <TestTable columns={flexibleFirstColumns} onColumnResize={onColumnResize} />
-      );
-
-      dragHandle(resizers()[1]!, {from: 100, to: 350});
-
-      expect(onColumnResize.mock.calls).toEqual([
-        [0, 500],
-        [1, 250],
-      ]);
-    });
-
-    it('keeps the flexible column flexible when the last column is not flexible', () => {
-      const onColumnResize = jest.fn();
-      renderWithTheme(
-        <TestTable
-          columns={flexibleFirstColumns}
-          flexibleLastColumn={false}
-          onColumnResize={onColumnResize}
-        />
-      );
-
-      dragHandle(resizers()[1]!, {from: 100, to: 350});
-
-      expect(onColumnResize.mock.calls).toEqual([[1, 250]]);
-    });
-
-    it('pins the flexible column when a later handle is arrowed', async () => {
-      const onColumnResize = jest.fn();
-      renderWithTheme(
-        <TestTable columns={flexibleFirstColumns} onColumnResize={onColumnResize} />
-      );
-
-      await userEvent.tab();
-      await userEvent.tab();
-      await userEvent.keyboard('{ArrowRight}');
-
-      expect(onColumnResize.mock.calls).toEqual([
-        [0, 500],
-        [1, 90],
-      ]);
-    });
-
-    it.each(['max-content', 'minmax(max-content, auto)'])(
-      'does not pin a %s column when a later column is resized',
-      width => {
-        const onColumnResize = jest.fn();
-        renderWithTheme(
-          <TestTable
-            columns={[{key: 'star', width}, ...flexibleFirstColumns.slice(1)]}
-            onColumnResize={onColumnResize}
-          />
-        );
-
-        dragHandle(resizers()[1]!, {from: 100, to: 350});
-
-        expect(onColumnResize.mock.calls).toEqual([[1, 250]]);
-      }
+      >
+        <Table.Row data-test-id="row-1">
+          <Table.RowCell>0</Table.RowCell>
+          <Table.RowCell>1</Table.RowCell>
+          <Table.RowCell>2</Table.RowCell>
+        </Table.Row>
+        <Table.Row data-test-id="row-2">
+          <Table.RowCell>3</Table.RowCell>
+          <Table.RowCell>4</Table.RowCell>
+          <Table.RowCell>5</Table.RowCell>
+        </Table.Row>
+      </Table>
     );
 
-    it('does not pin a flexible column narrower than the minimum width', () => {
-      const onColumnResize = jest.fn();
-      renderWithTheme(
-        <TestTable
-          columns={flexibleFirstColumns}
-          minimumColumnWidth={600}
-          onColumnResize={onColumnResize}
-        />
-      );
+    expect(screen.getByRole('columnheader', {name: 'A'})).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', {name: 'B'})).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', {name: 'C'})).toBeInTheDocument();
 
-      dragHandle(resizers()[1]!, {from: 100, to: 350});
+    const row1 = screen.getByTestId('row-1');
+    expect(within(row1).getByRole('cell', {name: '0'})).toBeInTheDocument();
+    expect(within(row1).getByRole('cell', {name: '1'})).toBeInTheDocument();
+    expect(within(row1).getByRole('cell', {name: '2'})).toBeInTheDocument();
 
-      expect(onColumnResize.mock.calls).toEqual([[1, 600]]);
-    });
-
-    it('does not pin a column that cannot be resized', () => {
-      const onColumnResize = jest.fn();
-      renderWithTheme(
-        <TestTable
-          columns={[{key: 'name', resizable: false}, ...flexibleFirstColumns.slice(1)]}
-          onColumnResize={onColumnResize}
-        />
-      );
-
-      dragHandle(resizers()[0]!, {from: 100, to: 350});
-
-      expect(onColumnResize.mock.calls).toEqual([[1, 250]]);
-    });
-
-    it('does not pin anything when a handle is pressed without moving', () => {
-      const onColumnResize = jest.fn();
-      renderWithTheme(
-        <TestTable columns={flexibleFirstColumns} onColumnResize={onColumnResize} />
-      );
-
-      dragHandle(resizers()[1]!, {from: 100, to: 100});
-
-      expect(onColumnResize).not.toHaveBeenCalled();
-    });
-
-    it('maps pinned widths past prepended and hidden columns', () => {
-      const onColumnResize = jest.fn();
-      renderWithTheme(
-        <TestTable
-          columns={[
-            {key: 'hidden', visible: false},
-            {key: 'name'},
-            {key: 'count', width: 150},
-            {key: 'age'},
-          ]}
-          onColumnResize={onColumnResize}
-          prependColumnWidths={['40px']}
-        />
-      );
-
-      dragHandle(resizers()[1]!, {from: 100, to: 350});
-
-      expect(onColumnResize.mock.calls).toEqual([
-        [1, 150],
-        [2, 250],
-      ]);
-    });
+    const row2 = screen.getByTestId('row-2');
+    expect(within(row2).getByRole('cell', {name: '3'})).toBeInTheDocument();
+    expect(within(row2).getByRole('cell', {name: '4'})).toBeInTheDocument();
+    expect(within(row2).getByRole('cell', {name: '5'})).toBeInTheDocument();
   });
 
-  it('retains the resized width when no onColumnResize is provided', async () => {
-    renderWithTheme(<TestTable />);
-
-    dragHandle(resizers()[0]!, {from: 100, to: 400});
-    await waitFor(() => expect(gridTemplate()).toBe('300px 150px minmax(90px, auto)'));
-    await userEvent.click(screen.getByRole('table'));
-
-    expect(gridTemplate()).toBe('300px 150px minmax(90px, auto)');
-  });
-
-  it('restores the auto width when a resize handle is double-clicked', async () => {
-    renderWithTheme(<TestTable />);
-
-    await userEvent.dblClick(resizers()[0]!, {
-      pointerEventsCheck: PointerEventsCheckLevel.Never,
-    });
-
-    await waitFor(() =>
-      expect(gridTemplate()).toBe('minmax(90px, auto) 150px minmax(90px, auto)')
-    );
-  });
-
-  it('reports an undefined width to onColumnResize when a handle is double-clicked', async () => {
-    const onColumnResize = jest.fn();
-    renderWithTheme(<TestTable onColumnResize={onColumnResize} />);
-
-    await userEvent.dblClick(resizers()[0]!, {
-      pointerEventsCheck: PointerEventsCheckLevel.Never,
-    });
-
-    expect(onColumnResize).toHaveBeenCalledWith(0, COL_WIDTH_UNDEFINED);
-  });
-
-  it('places a resize handle in the tab order', async () => {
-    renderWithTheme(<TestTable />);
-
-    await userEvent.tab();
-
-    expect(resizers()[0]).toHaveFocus();
-  });
-
-  it('exposes a resize handle as a vertical separator', () => {
-    renderWithTheme(<TestTable />);
-
-    expect(resizers()[0]).toHaveAttribute('aria-orientation', 'vertical');
-  });
-
-  it('names each resize handle after the column it resizes', () => {
-    renderWithTheme(<TestTable />);
-
-    expect(resizers()[0]).toHaveAccessibleName('name');
-    expect(resizers()[1]).toHaveAccessibleName('count');
-  });
-
-  it('leaves each header cell named by its own content', () => {
-    renderWithTheme(<TestTable />);
-
-    expect(screen.getAllByRole('columnheader')[0]).toHaveAccessibleName('name');
-  });
-
-  it('commits a resize when a focused handle is arrowed', async () => {
-    const onColumnResize = jest.fn();
-    renderWithTheme(<TestTable onColumnResize={onColumnResize} />);
-
-    await userEvent.tab();
-    await userEvent.keyboard('{ArrowRight}');
-
-    expect(onColumnResize).toHaveBeenCalledWith(0, 90);
-  });
-
-  it('does not commit a resize when a handle is right-clicked', () => {
-    const onColumnResize = jest.fn();
-    renderWithTheme(<TestTable onColumnResize={onColumnResize} />);
-
-    dragHandle(resizers()[0]!, {button: 2, from: 100, to: 400});
-
-    expect(onColumnResize).not.toHaveBeenCalled();
-  });
-
-  it('sizes the other columns from the latest widths when a re-render lands mid-drag', async () => {
-    const {rerender} = renderWithTheme(<TestTable />);
-
-    dragHandle(resizers()[0]!, {from: 100, to: 400, release: false});
-    await waitFor(() => expect(gridTemplate()).toBe('300px 150px minmax(90px, auto)'));
-
-    rerender(
-      <TestTable
-        columns={[{key: 'name', width: 200}, {key: 'count', width: 400}, {key: 'age'}]}
+  it('announces the sort direction when a column is sorted', () => {
+    render(
+      <Table
+        header={
+          <Table.HeaderRow>
+            <Table.HeaderCell sort="asc" handleSortClick={jest.fn()}>
+              A
+            </Table.HeaderCell>
+            <Table.HeaderCell handleSortClick={jest.fn()}>B</Table.HeaderCell>
+          </Table.HeaderRow>
+        }
       />
     );
-    dragMove({to: 450});
 
-    await waitFor(() => expect(gridTemplate()).toBe('350px 400px minmax(90px, auto)'));
+    expect(screen.getByRole('columnheader', {name: 'A'})).toHaveAttribute(
+      'aria-sort',
+      'ascending'
+    );
+    expect(screen.getByRole('columnheader', {name: 'B'})).not.toHaveAttribute(
+      'aria-sort'
+    );
   });
 
-  it('keeps the in-progress width when an unrelated re-render lands mid-drag', async () => {
-    const {rerender} = renderWithTheme(<TestTable aria-label="before" />);
+  it('sorts when a sortable header is clicked', async () => {
+    const handleSortClick = jest.fn();
+    render(
+      <Table
+        header={
+          <Table.HeaderRow>
+            <Table.HeaderCell handleSortClick={handleSortClick}>A</Table.HeaderCell>
+          </Table.HeaderRow>
+        }
+      />
+    );
 
-    dragHandle(resizers()[0]!, {from: 100, to: 400, release: false});
-    await waitFor(() => expect(gridTemplate()).toBe('300px 150px minmax(90px, auto)'));
+    await userEvent.click(screen.getByRole('button', {name: 'A'}));
 
-    rerender(<TestTable columns={[...COLUMNS]} aria-label="after" />);
-
-    expect(screen.getByRole('table')).toHaveAttribute('aria-label', 'after');
-    expect(gridTemplate()).toBe('300px 150px minmax(90px, auto)');
+    expect(handleSortClick).toHaveBeenCalledTimes(1);
   });
 
-  describe('responsive columns', () => {
-    // `clientWidth` is an accessor on Element.prototype, not HTMLElement.
-    const setClientWidth = (width: number) => {
-      jest.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(width);
-    };
+  it('renders a sortable header as a button inside a real column header', () => {
+    render(
+      <Table
+        header={
+          <Table.HeaderRow>
+            <Table.HeaderCell handleSortClick={jest.fn()}>A</Table.HeaderCell>
+          </Table.HeaderRow>
+        }
+      />
+    );
 
-    afterEach(() => {
-      jest.restoreAllMocks();
-    });
+    const header = screen.getByRole('columnheader', {name: 'A'});
 
-    const RESPONSIVE_COLUMNS: TableColumnConfig[] = [
-      {key: 'name', width: {zero: 120, xl: 200}},
-      {key: 'age', visible: {xl: true}, width: 150},
-      {key: 'count'},
-    ];
-
-    it('sizes a column by the width its container width resolves to', () => {
-      // Container scale: xl = 768px, 2xl = 896px -> 800px resolves to xl.
-      setClientWidth(800);
-      renderWithTheme(
-        <Container containerType="inline-size">
-          <TestTable columns={RESPONSIVE_COLUMNS} />
-        </Container>
-      );
-
-      expect(gridTemplate()).toBe('200px 150px minmax(90px, auto)');
-    });
-
-    it('drops the track of a column hidden at the container width', () => {
-      setClientWidth(400);
-      renderWithTheme(
-        <Container containerType="inline-size">
-          <TestTable columns={RESPONSIVE_COLUMNS} />
-        </Container>
-      );
-
-      expect(gridTemplate()).toBe('120px minmax(90px, auto)');
-    });
-
-    it('keeps a column visible at the base when its `visible` says so', () => {
-      setClientWidth(400);
-      renderWithTheme(
-        <Container containerType="inline-size">
-          <TestTable
-            columns={[{key: 'name'}, {key: 'age', visible: {zero: true, xl: false}}]}
-          />
-        </Container>
-      );
-
-      expect(gridTemplate()).toBe('minmax(90px, auto) minmax(90px, auto)');
-    });
-
-    it('leaves the last visible column flexible when a later column is hidden', () => {
-      setClientWidth(400);
-      renderWithTheme(
-        <Container containerType="inline-size">
-          <TestTable
-            columns={[
-              {key: 'name', width: 120},
-              {key: 'age', visible: {xl: true}, width: 150},
-            ]}
-          />
-        </Container>
-      );
-
-      expect(gridTemplate()).toBe('minmax(120px, auto)');
-    });
-
-    it('omits the resize handle of a column hidden at the container width', () => {
-      setClientWidth(400);
-      renderWithTheme(
-        <Container containerType="inline-size">
-          <TestTable columns={RESPONSIVE_COLUMNS} />
-        </Container>
-      );
-
-      expect(resizers()).toHaveLength(1);
-      expect(resizers()[0]).toHaveAccessibleName('name');
-    });
-
-    it('reports the config index of a resized column to onColumnResize', () => {
-      const onColumnResize = jest.fn();
-      setClientWidth(400);
-      renderWithTheme(
-        <Container containerType="inline-size">
-          <TestTable
-            columns={[
-              {key: 'name', visible: {xl: true}, width: 200},
-              {key: 'age', width: 150},
-              {key: 'count'},
-            ]}
-            onColumnResize={onColumnResize}
-          />
-        </Container>
-      );
-
-      dragHandle(resizers()[0]!, {from: 100, to: 350});
-
-      // The first column is hidden, so the first handle is the second entry.
-      expect(onColumnResize).toHaveBeenCalledWith(1, 250);
-    });
+    expect(header.tagName).toBe('TH');
+    expect(within(header).getByRole('button', {name: 'A'})).toBeInTheDocument();
   });
 
-  it('leaves consumer-provided tracks alone when no columns are described', () => {
-    renderWithTheme(
-      <Table style={{gridTemplateColumns: '1fr 2fr'}}>
-        <Table.Body>
-          <Table.Status>No results</Table.Status>
+  it('does not forward the header alignment to the DOM', () => {
+    render(
+      <Table
+        header={
+          <Table.HeaderRow>
+            <Table.HeaderCell align="center">A</Table.HeaderCell>
+          </Table.HeaderRow>
+        }
+      />
+    );
+
+    const header = screen.getByRole('columnheader', {name: 'A'});
+
+    expect(header).not.toHaveAttribute('align');
+  });
+
+  it('renders a single spanning cell when given a full width row', () => {
+    render(
+      <Table
+        header={
+          <Table.HeaderRow>
+            <Table.HeaderCell>A</Table.HeaderCell>
+            <Table.HeaderCell>B</Table.HeaderCell>
+          </Table.HeaderRow>
+        }
+      >
+        <Table.FullWidthRow data-test-id="banner">Banner</Table.FullWidthRow>
+      </Table>
+    );
+
+    const row = screen.getByTestId('banner');
+
+    expect(within(row).getAllByRole('cell')).toHaveLength(1);
+    expect(within(row).getByRole('cell', {name: 'Banner'})).toBeInTheDocument();
+  });
+
+  it('renders a loading indicator in a spanning cell when loading', () => {
+    render(
+      <Table
+        header={
+          <Table.HeaderRow>
+            <Table.HeaderCell>A</Table.HeaderCell>
+          </Table.HeaderRow>
+        }
+      >
+        <Table.Loading />
+      </Table>
+    );
+
+    const cell = screen.getByRole('cell');
+
+    expect(within(cell).getByTestId('loading-indicator')).toBeInTheDocument();
+  });
+
+  it('renders a retryable error in a spanning cell when errored', async () => {
+    const onRetry = jest.fn();
+    render(
+      <Table
+        header={
+          <Table.HeaderRow>
+            <Table.HeaderCell>A</Table.HeaderCell>
+          </Table.HeaderRow>
+        }
+      >
+        <Table.Error message="Failed to load" onRetry={onRetry} />
+      </Table>
+    );
+    await userEvent.click(screen.getByRole('button', {name: 'Retry'}));
+
+    expect(screen.getByText('Failed to load')).toBeInTheDocument();
+    expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders the empty state as a cell when there are no rows', () => {
+    render(
+      <Table
+        header={
+          <Table.HeaderRow>
+            <Table.HeaderCell>A</Table.HeaderCell>
+          </Table.HeaderRow>
+        }
+      >
+        <Table.Empty>No results</Table.Empty>
+      </Table>
+    );
+
+    expect(screen.getByRole('cell', {name: 'No results'})).toBeInTheDocument();
+    expect(
+      screen.queryByRole('columnheader', {name: 'No results'})
+    ).not.toBeInTheDocument();
+  });
+
+  it('renders children as the table sections when given custom sections', () => {
+    render(
+      <Table customSections>
+        <Table.Head>
+          <Table.HeaderRow>
+            <Table.HeaderCell>A</Table.HeaderCell>
+          </Table.HeaderRow>
+        </Table.Head>
+        <Table.Body data-test-id="pinned">
+          <Table.Row>
+            <Table.RowCell>Pinned</Table.RowCell>
+          </Table.Row>
+        </Table.Body>
+        <Table.Body data-test-id="rows">
+          <Table.Row>
+            <Table.RowCell>Row</Table.RowCell>
+          </Table.Row>
         </Table.Body>
       </Table>
     );
 
-    expect(gridTemplate()).toBe('1fr 2fr');
-    expect(screen.getByRole('cell')).toHaveTextContent('No results');
+    expect(screen.getAllByRole('rowgroup')).toHaveLength(3);
+    expect(
+      within(screen.getByTestId('pinned')).getByRole('cell', {name: 'Pinned'})
+    ).toBeInTheDocument();
+    expect(
+      within(screen.getByTestId('rows')).getByRole('cell', {name: 'Row'})
+    ).toBeInTheDocument();
+  });
+
+  it('renders only a body when no header is given', () => {
+    render(
+      <Table>
+        <Table.Row>
+          <Table.RowCell>Row</Table.RowCell>
+        </Table.Row>
+      </Table>
+    );
+
+    expect(screen.getAllByRole('rowgroup')).toHaveLength(1);
+    expect(screen.queryByRole('columnheader')).not.toBeInTheDocument();
+  });
+
+  it('renders resize handles only for columns that opt in', () => {
+    render(
+      <Table
+        columns={[{key: 'a', resizable: true}, {key: 'b'}, {key: 'c'}]}
+        header={
+          <Table.HeaderRow>
+            <Table.HeaderCell columnIndex={0}>A</Table.HeaderCell>
+            <Table.HeaderCell columnIndex={1}>B</Table.HeaderCell>
+            <Table.HeaderCell columnIndex={2}>C</Table.HeaderCell>
+          </Table.HeaderRow>
+        }
+      >
+        <Table.Row>
+          <Table.RowCell>0</Table.RowCell>
+          <Table.RowCell>1</Table.RowCell>
+          <Table.RowCell>2</Table.RowCell>
+        </Table.Row>
+      </Table>
+    );
+
+    expect(screen.getAllByRole('separator')).toHaveLength(1);
+  });
+
+  it('passes the row element to a ref when given a callback ref', () => {
+    const ref = jest.fn();
+
+    render(
+      <Table>
+        <Table.Row ref={ref}>
+          <Table.RowCell>Row</Table.RowCell>
+        </Table.Row>
+      </Table>
+    );
+
+    expect(ref).toHaveBeenCalledWith(screen.getByRole('row'));
+  });
+
+  it('passes the header element to a ref when given a custom header cell', () => {
+    const ref = jest.fn();
+
+    render(
+      <Table
+        header={
+          <Table.HeaderRow>
+            <Table.CustomHeaderCell ref={ref}>Timeline</Table.CustomHeaderCell>
+          </Table.HeaderRow>
+        }
+      />
+    );
+
+    const header = screen.getByRole('columnheader', {name: 'Timeline'});
+
+    expect(header).toHaveAttribute('scope', 'col');
+    expect(ref).toHaveBeenCalledWith(header);
   });
 });
-
-function renderWithTheme(ui: React.ReactElement) {
-  return render(ui, {
-    wrapper: ({children}) => <ThemeProvider theme={lightTheme}>{children}</ThemeProvider>,
-  });
-}

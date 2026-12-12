@@ -6,7 +6,7 @@ import {IconArrow} from '@sentry/icons/arrow';
 import {IconExclamation} from '@sentry/icons/exclamation';
 import {IconHide} from '@sentry/icons/hide';
 import {IconShow} from '@sentry/icons/show';
-import {AnimatePresence, motion} from 'framer-motion';
+import {AnimatePresence, motion} from 'motion/react';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
@@ -91,10 +91,7 @@ export function EmailAuth({onAuthResult, organizationSlug}: EmailAuthProps) {
           passwordReset.requestPasswordReset(submittedEmail);
         } else if (typeof submittedPassword === 'string') {
           setPassword(submittedPassword);
-          emailAuth.authenticate({
-            email: submittedEmail,
-            password: submittedPassword,
-          });
+          emailAuth.authenticate({email: submittedEmail, password: submittedPassword});
         }
       }}
     >

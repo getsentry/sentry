@@ -1,5 +1,5 @@
 import math
-from typing import Any, NamedTuple, NotRequired, TypedDict
+from typing import Any, Literal, NamedTuple, NotRequired, TypedDict
 
 from drf_spectacular.utils import extend_schema
 from rest_framework.exceptions import ParseError
@@ -11,6 +11,7 @@ from sentry import features
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases import NoProjects, OrganizationEventsEndpointBase
+from sentry.api.endpoints.organization_events_timeseries import null_zero
 from sentry.api.utils import handle_query_errors
 from sentry.models.organization import Organization
 from sentry.ratelimits.config import RateLimitConfig
@@ -57,6 +58,9 @@ class HeatMap(TypedDict):
     xAxis: float
     yAxis: float
     zAxis: float
+    confidence: Literal["low", "high"] | None
+    sampleCount: float
+    sampleRate: float | None
 
 
 class HeatmapResponse(TypedDict):
@@ -190,7 +194,9 @@ class OrganizationEventsHeatmapEndpoint(OrganizationEventsEndpointBase):
             bucket_ranges = (
                 pinned_bounds
                 if pinned_bounds is not None
-                else self.query_y_bucket_ranges(snuba_params, dataset, query, yAxis)
+                # The timeseries query rounds the params it is given out to whole buckets, so
+                # give it a copy to keep the main query filtered on the requested range.
+                else self.query_y_bucket_ranges(snuba_params.copy(), dataset, query, yAxis)
             )
             use_log_scale: bool = bool(y_log_scale and bucket_ranges.range > 1)
             if bucket_ranges.min_value != bucket_ranges.max_value:
@@ -239,12 +245,29 @@ class OrganizationEventsHeatmapEndpoint(OrganizationEventsEndpointBase):
                 sampling_mode=snuba_params.sampling_mode,
             )
 
+            confidences = {}
+            sample_counts = {}
+            sampling_rates = {}
+            if "processed_timeseries" in result.data:
+                processed_timeseries = result.data["processed_timeseries"]
+                confidences = {row["time"]: row for row in processed_timeseries.confidence}
+                sample_counts = {row["time"]: row for row in processed_timeseries.sample_count}
+                sampling_rates = {row["time"]: row for row in processed_timeseries.sampling_rate}
+
             heatmap = []
             for row in result.data["data"]:
+                time = row["time"]
                 for y, axis in yAxes.items():
                     # just like with timeseries, multiply times by 1000 so they're in ms
                     heatmap.append(
-                        HeatMap(xAxis=row["time"] * 1000, yAxis=y, zAxis=row.get(axis, 0))
+                        HeatMap(
+                            xAxis=time * 1000,
+                            yAxis=y,
+                            zAxis=row.get(axis, 0),
+                            confidence=confidences.get(time, {}).get(axis),
+                            sampleCount=sample_counts.get(time, {}).get(axis),
+                            sampleRate=null_zero(sampling_rates.get(time, {}).get(axis)),
+                        )
                     )
 
             # Calculate the min&max z Value

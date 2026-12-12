@@ -83,7 +83,7 @@ class CodeReviewPreflightService:
         return None
 
     def _check_org_feature_enablement(self) -> PreflightDenialReason | None:
-        if self._is_seat_based_seer_plan_org or self._is_code_review_beta_org:
+        if self._is_seat_based_seer_plan_org:
             return None
 
         return PreflightDenialReason.ORG_NOT_ELIGIBLE_FOR_CODE_REVIEW
@@ -125,11 +125,6 @@ class CodeReviewPreflightService:
         ):
             return PreflightDenialReason.PR_AUTHOR_EXCLUDED
 
-        # Code review beta orgs are exempt from quota checks as long as they haven't
-        # purchased the new seat-based plan.
-        if not self._is_seat_based_seer_plan_org and self._is_code_review_beta_org:
-            return None
-
         has_quota = quotas.backend.check_seer_quota(
             org_id=self.organization.id,
             data_category=DataCategory.SEER_USER,
@@ -147,7 +142,3 @@ class CodeReviewPreflightService:
     @cached_property
     def _is_seat_based_seer_plan_org(self) -> bool:
         return features.has("organizations:seat-based-seer-enabled", self.organization)
-
-    @cached_property
-    def _is_code_review_beta_org(self) -> bool:
-        return features.has("organizations:code-review-beta", self.organization)

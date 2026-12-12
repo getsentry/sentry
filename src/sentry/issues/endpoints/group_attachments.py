@@ -136,4 +136,5 @@ class GroupAttachmentsEndpoint(GroupEndpoint):
             order_by="-date_added",
             on_results=lambda x: serialize(x, request.user, EventAttachmentSerializer()),
             paginator_cls=DateTimePaginator,
+            count_hits=True,
         )

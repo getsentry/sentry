@@ -26,9 +26,7 @@ export type ProjectCreationEventParameters = {
     field: 'threshold' | 'metric' | 'interval';
     variant?: ProjectCreationVariant;
   };
-  'project_creation.back_button_clicked': {
-    variant?: ProjectCreationVariant;
-  };
+  'project_creation.back_button_clicked': {variant?: ProjectCreationVariant};
   // SCM-first project creation wizard steps. SCM vs legacy rides in `variant`
   // (see scmFlowVariantParams); these events are only emitted by the SCM cores
   // today, so `variant` is `scm` in practice, but stays optional so a future
@@ -75,9 +73,7 @@ export type ProjectCreationEventParameters = {
     project_id: string;
     variant?: ProjectCreationVariant;
   };
-  'project_creation.manage_providers_clicked': {
-    variant?: ProjectCreationVariant;
-  };
+  'project_creation.manage_providers_clicked': {variant?: ProjectCreationVariant};
   'project_creation.next_step_clicked': {
     newOrg: boolean;
     platform: string;
@@ -86,12 +82,8 @@ export type ProjectCreationEventParameters = {
     step: string;
     variant?: ProjectCreationVariant;
   };
-  'project_creation.notify_channel_changed': {
-    variant?: ProjectCreationVariant;
-  };
-  'project_creation.notify_integration_changed': {
-    variant?: ProjectCreationVariant;
-  };
+  'project_creation.notify_channel_changed': {variant?: ProjectCreationVariant};
+  'project_creation.notify_integration_changed': {variant?: ProjectCreationVariant};
   'project_creation.notify_integration_toggled': {
     enabled: boolean;
     variant?: ProjectCreationVariant;
@@ -100,9 +92,7 @@ export type ProjectCreationEventParameters = {
     provider: string;
     variant?: ProjectCreationVariant;
   };
-  'project_creation.platform_change_platform_clicked': {
-    variant?: ProjectCreationVariant;
-  };
+  'project_creation.platform_change_platform_clicked': {variant?: ProjectCreationVariant};
   'project_creation.platform_feature_toggled': {
     enabled: boolean;
     feature: string;
@@ -113,22 +103,14 @@ export type ProjectCreationEventParameters = {
     option: string;
     variant?: ProjectCreationVariant;
   };
-  'project_creation.project_details_create_clicked': {
-    variant?: ProjectCreationVariant;
-  };
-  'project_creation.project_details_create_failed': {
-    variant?: ProjectCreationVariant;
-  };
+  'project_creation.project_details_create_clicked': {variant?: ProjectCreationVariant};
+  'project_creation.project_details_create_failed': {variant?: ProjectCreationVariant};
   'project_creation.project_details_name_edited': {
     custom: boolean;
     variant?: ProjectCreationVariant;
   };
   'project_creation.project_details_team_selected': {
     team: string;
-    variant?: ProjectCreationVariant;
-  };
-  'project_creation.select_framework_modal_close_button_clicked': {
-    platform: string;
     variant?: ProjectCreationVariant;
   };
   'project_creation.select_framework_modal_configure_sdk_button_clicked': {
@@ -149,9 +131,7 @@ export type ProjectCreationEventParameters = {
     project_id: string;
     variant?: ProjectCreationVariant;
   };
-  'project_creation.skip_detection_clicked': {
-    variant?: ProjectCreationVariant;
-  };
+  'project_creation.skip_detection_clicked': {variant?: ProjectCreationVariant};
   'project_creation.source_maps_wizard_button_copy_clicked': {
     platform: string;
     project_id: string;
@@ -180,8 +160,6 @@ export const projectCreationEventMap: Record<
     'Project Creation: Agent Setup Manual Clicked',
   'project_creation.agent_setup_snippet_selected':
     'Project Creation: Agent Setup Snippet Selected',
-  'project_creation.select_framework_modal_close_button_clicked':
-    'Project Creation: Framework Modal Close Button Clicked',
   'project_creation.select_framework_modal_configure_sdk_button_clicked':
     'Project Creation: Framework Modal Configure SDK Button Clicked',
   'project_creation.select_framework_modal_rendered':

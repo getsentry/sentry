@@ -21,6 +21,7 @@ import {DroppedDataLLMContext} from 'sentry/components/droppedData/droppedDataLL
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {t} from 'sentry/locale';
 import type {ReactEchartsRef} from 'sentry/types/echarts';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {defined} from 'sentry/utils/defined';
 import {determineSeriesSampleCountAndIsSampled} from 'sentry/utils/timeSeries/determineSeriesSampleCount';
 import {getTimeSeriesForQuery} from 'sentry/utils/timeSeries/getTimeSeriesForQuery';
@@ -60,7 +61,6 @@ import {
 } from 'sentry/views/explore/queryParams/visualize';
 import {CHART_HEIGHT, DEV_CHART_HEIGHT} from 'sentry/views/explore/settings';
 import {useSpansDataset} from 'sentry/views/explore/spans/spansQueryParams';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 import type {RawCounts} from 'sentry/views/explore/useRawCounts';
 import {
   combineConfidenceForSeries,
@@ -98,18 +98,9 @@ interface ExploreChartsProps {
 }
 
 export const EXPLORE_CHART_TYPE_OPTIONS = [
-  {
-    value: ChartType.LINE,
-    label: t('Line'),
-  },
-  {
-    value: ChartType.AREA,
-    label: t('Area'),
-  },
-  {
-    value: ChartType.BAR,
-    label: t('Bar'),
-  },
+  {value: ChartType.LINE, label: t('Line')},
+  {value: ChartType.AREA, label: t('Area')},
+  {value: ChartType.BAR, label: t('Bar')},
 ];
 
 const CHART_TYPE_TO_ICON: Record<ChartType, 'line' | 'area' | 'bar' | 'heatmap'> = {
@@ -325,9 +316,7 @@ function Chart({
   const {
     dismiss: dismissChartSelectionAlert,
     isDismissed: isChartSelectionAlertDismissed,
-  } = useDismissAlert({
-    key: CHART_SELECTION_ALERT_KEY,
-  });
+  } = useDismissAlert({key: CHART_SELECTION_ALERT_KEY});
 
   const chartRef = useRef<ReactEchartsRef>(null);
   const chartWrapperRef = useRef<HTMLDivElement | null>(null);
@@ -335,12 +324,6 @@ function Chart({
   const isCombinedChart = visualizes.length > 1;
   const heatMapYAxis = getSpansHeatMapYAxis(visualize);
   const isHeatMap = !isCombinedChart && isSpansHeatMap(visualize, organization);
-  const {droppedData, annotations, layerControl} = useChartLayers({
-    dataset,
-    interval: chartInterval,
-    source: 'explore',
-    enabled: !isHeatMap,
-  });
   const showTransformationControls =
     visualize.visible &&
     organization.features.includes('explore-interpolation-and-smoothing');
@@ -377,6 +360,20 @@ function Chart({
   );
 
   const plottables = useChartInfosPlottables(chartInfos);
+  const {
+    droppedData,
+    annotationCounts,
+    pinnedAnnotations,
+    layerControl,
+    onAnnotationClick,
+    showConfidence,
+  } = useChartLayers({
+    dataset,
+    interval: chartInterval,
+    plottables,
+    source: 'explore',
+    enabled: !isHeatMap,
+  });
   const hasExtrapolationConfidenceFooter = useHasExtrapolationConfidenceFooter();
 
   const Title = (
@@ -537,7 +534,12 @@ function Chart({
   const chartRemountKey = `${isAttributeBreakdown ? 'attribute-breakdown' : 'zoom'}|${period}|${start}|${end}|${query}|${chartType}|${chartInterval}|${topEvents}|${groupBys.join(',')}`;
 
   return (
-    <ChartWrapper ref={chartWrapperRef} border="primary" radius="md" background="primary">
+    <ChartWrapper
+      ref={chartWrapperRef}
+      borderColor="primary"
+      radius="md"
+      background="primary"
+    >
       <Widget
         Title={Title}
         TitleBadges={TitleBadges}
@@ -564,7 +566,10 @@ function Chart({
               tooltipLimit={MAX_TOOLTIP_SERIES}
               droppedData={droppedData.band}
               isDroppedDataLoading={droppedData.isLoading}
-              annotations={annotations}
+              annotationCounts={annotationCounts}
+              pinnedAnnotations={pinnedAnnotations}
+              onAnnotationClick={onAnnotationClick}
+              showConfidence={showConfidence}
               chartXRangeSelection={
                 isAttributeBreakdown
                   ? {

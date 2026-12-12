@@ -11,7 +11,7 @@ export const TooltipIconTrigger = styled('button')`
   margin: 0;
   border: none;
 
-  line-height: 1;
+  line-height: ${p => p.theme.font.lineHeight.compressed};
   border-radius: 50%;
 
   &:focus {
@@ -20,7 +20,7 @@ export const TooltipIconTrigger = styled('button')`
 
   &:focus-visible {
     border-style: solid;
-    border-width: 1px;
+    border-width: ${p => p.theme.border.md};
     border-color: ${p => p.theme.tokens.focus.default};
     box-shadow: ${p => p.theme.tokens.focus.default} 0 0 0 1px;
   }

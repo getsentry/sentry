@@ -23,17 +23,15 @@ import {PageFiltersContainer} from 'sentry/components/pageFilters/container';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {t} from 'sentry/locale';
+import {makeAutomationCreatePathname} from 'sentry/utils/url/automationPathnames';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
-import {makeAutomationCreatePathname} from 'sentry/views/automations/pathnames';
 import {TopBar} from 'sentry/views/navigation/topBar';
 
 const userFeedbackFeedbackOptions = {
-  messagePlaceholder: t('How can we improve the User Feedback experience?'),
-  tags: {
-    'feedback.source': 'feedback-list',
-  },
+  messagePlaceholder: t('How can we improve the Feedback experience?'),
+  tags: {'feedback.source': 'feedback-list'},
 };
 
 function PageContent({
@@ -54,17 +52,14 @@ function PageContent({
     icon: <IconSiren />,
     to: {
       pathname: makeAutomationCreatePathname(organization.slug),
-      query: {
-        referrer: 'feedback-list-page',
-        project: feedbackProjectId,
-      },
+      query: {referrer: 'feedback-list-page', project: feedbackProjectId},
     },
   };
 
   return (
     <PageFiltersContainer>
       <ErrorBoundary>
-        <Stack flex={1} align="stretch" gap="xl" background="primary" overflow="hidden">
+        <Stack flex={1} align="stretch" gap="xl" overflow="hidden">
           <Grid
             columns={{
               zero: '1fr',
@@ -185,10 +180,7 @@ export default function FeedbackListPage() {
     const estimatedItemHeight = 80;
     const scrollPosition = selectedItemIndex * estimatedItemHeight;
 
-    scrollContainer.scrollTo({
-      top: scrollPosition,
-      behavior: 'auto',
-    });
+    scrollContainer.scrollTo({top: scrollPosition, behavior: 'auto'});
   };
 
   const handleBackToList = () => {
@@ -237,14 +229,14 @@ export default function FeedbackListPage() {
   const hasFeedbackContent = hasSetupOneFeedback || hasSlug;
 
   return (
-    <SentryDocumentTitle title={t('User Feedback')} orgSlug={organization.slug}>
+    <SentryDocumentTitle title={t('Feedback')} orgSlug={organization.slug}>
       <Stack flex={1} minHeight={0} contain="size" overflow="hidden">
         <FeedbackApiOptions organization={organization}>
           <TopBar.Slot
             name="breadcrumbs"
             title={{
               type: 'page-title',
-              label: t('User Feedback'),
+              label: t('Feedback'),
               labelTooltip: (
                 <DocumentationHint docsUrl="https://docs.sentry.io/product/user-feedback/">
                   {t(
@@ -269,7 +261,14 @@ export default function FeedbackListPage() {
 
 function FeedbackPanel({children}: {children: ReactNode}) {
   return (
-    <Stack border="primary" radius="md" flex={1} minHeight={0} overflow="hidden">
+    <Stack
+      background="primary"
+      borderColor="primary"
+      radius="md"
+      flex={1}
+      minHeight={0}
+      overflow="hidden"
+    >
       {children}
     </Stack>
   );

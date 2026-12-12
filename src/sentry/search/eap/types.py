@@ -50,6 +50,8 @@ class SearchResolverConfig:
     # Temporary to rollout deprecation
     disable_deprecated_functions: bool = False
     api_attribute_visibility_include_internal_convention_attributes: bool = False
+    # Temporary to rollout OTLP histograms, only used by trace metrics
+    otlp_histograms: bool = False
 
     def extra_conditions(
         self,
@@ -127,7 +129,7 @@ class EAPResponse(EventsResponse):
 
 @dataclass()
 class AdditionalQueries:
-    span: list[str] | None
-    log: list[str] | None
-    metric: list[str] | None
-    occurrences: list[str] | None
+    span: list[str] | None = None
+    log: list[str] | None = None
+    metric: list[str] | None = None
+    occurrences: list[str] | None = None

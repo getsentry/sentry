@@ -1,6 +1,5 @@
 import {useStackedLayout} from '@sentry/scraps/form';
-
-import {QuestionTooltip} from 'sentry/components/questionTooltip';
+import {InfoTip} from '@sentry/scraps/info';
 
 import {ControlState} from './controlState';
 import {ControlWrapper} from './controlWrapper';
@@ -32,12 +31,7 @@ export function FieldGroup({
   const isStackedInline = inlineProp && isStackLayout;
   const inline = inlineProp && !isStackedInline;
 
-  const props = {
-    inline,
-    disabled,
-    visible,
-    ...rest,
-  };
+  const props = {inline, disabled, visible, ...rest};
 
   const {
     alignRight,
@@ -101,12 +95,7 @@ export function FieldGroup({
             </span>
             {help && showHelpInTooltip && (
               <FieldQuestion>
-                <QuestionTooltip
-                  position="top"
-                  size="sm"
-                  {...(showHelpInTooltip === true ? {} : showHelpInTooltip)}
-                  title={help}
-                />
+                <InfoTip position="top" size="sm" title={help} />
               </FieldQuestion>
             )}
           </FieldLabel>

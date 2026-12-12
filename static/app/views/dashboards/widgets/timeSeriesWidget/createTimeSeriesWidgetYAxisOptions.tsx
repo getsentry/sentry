@@ -19,20 +19,14 @@ export function createTimeSeriesWidgetYAxisOptions(
       axisPointer: {
         type: 'line' as const,
         snap: false,
-        lineStyle: {
-          type: 'solid',
-          width: 0.5,
-        },
-        label: {
-          show: false,
-        },
+        lineStyle: {type: 'solid', width: 0.5},
+        label: {show: false},
       },
       // "Zooms" the Y-axis to start at the minimum (approximate) of the data
       // range. Better than using `min: "dataMin"` because `scale` ensure that
       // the first tick is on a round value, which prevents bad axis margins.
       scale: yAxisRange !== 'auto',
-      // @ts-expect-error ECharts types are wrong here. Returning `undefined` from the `max` function is 100% allowed and is listed in the documentation. See https://github.com/apache/echarts/pull/12215/
-      max: value => {
+      max: (value: {max: number; min: number}) => {
         // Handle a very specific edge case with percentage formatting.
         // Percentage charts values usually range from 0 to 1, but JavaScript
         // floating math is such that the maximum value at any point in the

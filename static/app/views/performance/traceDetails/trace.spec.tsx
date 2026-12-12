@@ -23,6 +23,8 @@ import {useLocation} from 'sentry/utils/useLocation';
 import {makeEAPError, makeEAPSpan, makeEAPTrace} from './traceModels/traceTreeTestUtils';
 import TraceView from './index';
 
+const originalResizeObserver = globalThis.ResizeObserver;
+
 class MockResizeObserver {
   callback: ResizeObserverCallback;
   constructor(callback: ResizeObserverCallback) {
@@ -39,8 +41,10 @@ class MockResizeObserver {
         [
           {
             target: element,
-            // @ts-expect-error partial mock
-            contentRect: {width: 1000, height: 24 * 20 - 1},
+            contentRect: new DOMRect(0, 0, 1000, 24 * 20 - 1),
+            borderBoxSize: [],
+            contentBoxSize: [],
+            devicePixelContentBoxSize: [],
           },
         ],
         this
@@ -125,10 +129,7 @@ function mockTraceRootFacets(resp?: Partial<ResponseType>) {
 }
 
 const initialRouterConfig: RouterConfig = {
-  location: {
-    pathname: '/organizations/org-slug/performance/trace/trace-id/',
-    query: {},
-  },
+  location: {pathname: '/organizations/org-slug/performance/trace/trace-id/', query: {}},
   route: '/organizations/:orgId/performance/trace/:traceSlug/',
 };
 
@@ -136,10 +137,7 @@ function mockEventsResponse() {
   MockApiClient.addMockResponse({
     url: '/organizations/org-slug/events/',
     method: 'GET',
-    body: {
-      data: [],
-      queries: [],
-    },
+    body: {data: [], queries: []},
   });
 }
 const VISIBLE_TRACE_ROW_SELECTOR = '.TraceRow:not(.Hidden)';
@@ -224,18 +222,12 @@ describe('trace view', () => {
     PageFiltersStore.onInitializeUrlState({
       projects: [parseInt(project.id, 10)],
       environments: [],
-      datetime: {
-        period: '14d',
-        start: null,
-        end: null,
-        utc: null,
-      },
+      datetime: {period: '14d', start: null, end: null, utc: null},
     });
   });
   afterEach(() => {
     mockQueryString('');
-    // @ts-expect-error clear mock
-    globalThis.ResizeObserver = undefined;
+    globalThis.ResizeObserver = originalResizeObserver;
   });
 
   describe('attribute pinning', () => {
@@ -308,11 +300,7 @@ describe('trace view', () => {
             attributes: [
               {name: 'custom.region', type: 'str', value: 'drawer-region'},
               {name: 'tags[custom.size,number]', type: 'int', value: 0},
-              {
-                name: 'tags[custom.enabled,boolean]',
-                type: 'bool',
-                value: false,
-              },
+              {name: 'tags[custom.enabled,boolean]', type: 'bool', value: false},
             ],
           },
         });
@@ -394,18 +382,14 @@ describe('trace view', () => {
         url: '/organizations/org-slug/events/',
         match: [MockApiClient.matchQuery({cursor: '0:100:0'})],
         asyncDelay: nextPage.promise,
-        body: {
-          data: [{span_id: unloadedChild.event_id, 'custom.region': 0}],
-        },
+        body: {data: [{span_id: unloadedChild.event_id, 'custom.region': 0}]},
       });
       renderTrace({pinnedAttribute: 'custom.region'});
 
       expect(await screen.findByText('root-region')).toBeInTheDocument();
       await waitFor(() => expect(nextRequest).toHaveBeenCalled());
       expect(
-        pinnedCell('pinnable root').getByRole('button', {
-          name: 'Copy attribute value',
-        })
+        pinnedCell('pinnable root').getByRole('button', {name: 'Copy attribute value'})
       ).toBeEnabled();
       expect(pinnedCell('pinnable child').getByText('—')).toBeInTheDocument();
       expect(
@@ -441,18 +425,13 @@ describe('trace view', () => {
         url: '/organizations/org-slug/events/',
         match: [MockApiClient.matchQuery({field: ['span_id', 'custom.region']})],
         asyncDelay: 100,
-        body: {
-          data: [{span_id: root.event_id, 'custom.region': 'waterfall-region'}],
-        },
+        body: {data: [{span_id: root.event_id, 'custom.region': 'waterfall-region'}]},
       });
       MockApiClient.addMockResponse({
         url: '/organizations/org-slug/issues/1/',
         body: GroupFixture(),
       });
-      const query = {
-        pinnedAttribute: 'custom.region',
-        eventId: errors[0]!.event_id,
-      };
+      const query = {pinnedAttribute: 'custom.region', eventId: errors[0]!.event_id};
       const {router} = renderTrace(query);
       expect(await screen.findByText('waterfall-region')).toBeInTheDocument();
       const waterfall = within(screen.getByTestId('trace-virtualized-list'));
@@ -496,9 +475,7 @@ describe('trace view', () => {
               cursor: undefined,
             }),
           ],
-          body: {
-            data: [{span_id: root.event_id, 'custom.region': 'root-region'}],
-          },
+          body: {data: [{span_id: root.event_id, 'custom.region': 'root-region'}]},
           headers: {
             Link: '<https://sentry.io/api/0/organizations/org-slug/events/?cursor=0:100:0>; rel="next"; results="true"; cursor="0:100:0"',
           },
@@ -508,10 +485,7 @@ describe('trace view', () => {
           match: [MockApiClient.matchQuery({cursor: '0:100:0'})],
           body: {
             data: [
-              {
-                span_id: root.children[0]!.event_id,
-                'custom.region': 'child-region',
-              },
+              {span_id: root.children[0]!.event_id, 'custom.region': 'child-region'},
             ],
           },
         };
@@ -539,10 +513,7 @@ describe('trace view', () => {
         await waitFor(() => expect(router.location.query.node).toBe('span-pin-root'));
 
         const retry = Promise.withResolvers<void>();
-        MockApiClient.addMockResponse({
-          ...failedResponse,
-          asyncDelay: retry.promise,
-        });
+        MockApiClient.addMockResponse({...failedResponse, asyncDelay: retry.promise});
         await userEvent.click(
           screen.getByRole('button', {name: 'Retry loading attribute'})
         );
@@ -574,9 +545,7 @@ describe('trace view', () => {
       const attributeRequest = MockApiClient.addMockResponse({
         url: '/organizations/org-slug/events/',
         match: [MockApiClient.matchQuery({field: ['span_id', 'custom.region']})],
-        body: {
-          data: [{span_id: root.event_id, 'custom.region': 'waterfall-region'}],
-        },
+        body: {data: [{span_id: root.event_id, 'custom.region': 'waterfall-region'}]},
       });
       const {router} = renderTrace({pinnedAttribute: 'custom.region'});
 
@@ -585,9 +554,7 @@ describe('trace view', () => {
         screen.queryByRole('button', {name: 'Unpin attribute'})
       ).not.toBeInTheDocument();
       expect(
-        screen.queryByRole('separator', {
-          name: 'Resize tree and attribute columns',
-        })
+        screen.queryByRole('separator', {name: 'Resize tree and attribute columns'})
       ).not.toBeInTheDocument();
       expect(attributeRequest).not.toHaveBeenCalled();
       expect(router.location.query.pinnedAttribute).toBe('custom.region');
@@ -647,20 +614,14 @@ describe('trace view', () => {
       const regionRequest = MockApiClient.addMockResponse({
         url: '/organizations/org-slug/events/',
         match: [MockApiClient.matchQuery({field: ['span_id', 'custom.region']})],
-        body: {
-          data: [{span_id: root.event_id, 'custom.region': 'waterfall-region'}],
-        },
+        body: {data: [{span_id: root.event_id, 'custom.region': 'waterfall-region'}]},
       });
       MockApiClient.addMockResponse({
         url: '/organizations/org-slug/events/',
         match: [
-          MockApiClient.matchQuery({
-            field: ['span_id', 'tags[custom.size,number]'],
-          }),
+          MockApiClient.matchQuery({field: ['span_id', 'tags[custom.size,number]']}),
         ],
-        body: {
-          data: [{span_id: root.event_id, 'tags[custom.size,number]': 0}],
-        },
+        body: {data: [{span_id: root.event_id, 'tags[custom.size,number]': 0}]},
       });
       const {router} = renderTrace();
       await userEvent.click(await screen.findByText('pinnable root'));
@@ -716,18 +677,14 @@ describe('trace view', () => {
       ).toBeInTheDocument();
       await openAttributeMenu('tags[custom.size,number]');
       await userEvent.click(
-        await screen.findByRole('menuitemradio', {
-          name: 'Unpin from waterfall',
-        })
+        await screen.findByRole('menuitemradio', {name: 'Unpin from waterfall'})
       );
       expect(router.location.query.pinnedAttribute).toBeUndefined();
       expect(
         screen.queryByRole('img', {name: 'Pinned attribute'})
       ).not.toBeInTheDocument();
       expect(
-        screen.queryByRole('separator', {
-          name: 'Resize tree and attribute columns',
-        })
+        screen.queryByRole('separator', {name: 'Resize tree and attribute columns'})
       ).not.toBeInTheDocument();
       expect(router.location.query.node).toEqual(nodeBeforePin);
     });
@@ -881,9 +838,7 @@ describe('trace view', () => {
       const attributeRequest = MockApiClient.addMockResponse({
         url: '/organizations/org-slug/events/',
         match: [MockApiClient.matchQuery({field: ['span_id', 'custom.region']})],
-        body: {
-          data: [{span_id: trace.event_id, 'custom.region': 'older-region'}],
-        },
+        body: {data: [{span_id: trace.event_id, 'custom.region': 'older-region'}]},
       });
       const query = {pinnedAttribute: 'custom.region', statsPeriod: '14d'};
       renderTrace(query);
@@ -908,9 +863,7 @@ describe('trace view', () => {
       const attributeRequest = MockApiClient.addMockResponse({
         url: '/organizations/org-slug/events/',
         match: [MockApiClient.matchQuery({field: ['span_id', 'custom.region']})],
-        body: {
-          data: [{span_id: root.event_id, 'custom.region': 'waterfall-region'}],
-        },
+        body: {data: [{span_id: root.event_id, 'custom.region': 'waterfall-region'}]},
       });
       renderTrace({pinnedAttribute: 'custom.region'});
       expect(await screen.findByText('waterfall-region')).toBeInTheDocument();
@@ -986,17 +939,12 @@ describe('trace view', () => {
     mockPerformanceSubscriptionDetailsResponse();
     mockProjectDetailsResponse();
 
-    mockTraceResponse({
-      asyncDelay: 1000,
-      body: [],
-    });
+    mockTraceResponse({asyncDelay: 1000, body: []});
     mockTraceMetaResponse();
     mockTraceTagsResponse();
     mockEventsResponse();
 
-    render(<TraceView />, {
-      initialRouterConfig,
-    });
+    render(<TraceView />, {initialRouterConfig});
     expect(await screen.findByText(/assembling the trace/i)).toBeInTheDocument();
   });
 
@@ -1009,11 +957,36 @@ describe('trace view', () => {
     mockTraceTagsResponse({statusCode: 404});
     mockEventsResponse();
 
-    render(<TraceView />, {
-      initialRouterConfig,
-    });
+    render(<TraceView />, {initialRouterConfig});
     expect(
       await screen.findByText(/Woof, we failed to load your trace/i)
+    ).toBeInTheDocument();
+  });
+
+  it('renders too-many-spans error state when a large trace fails to load', async () => {
+    mockPerformanceSubscriptionDetailsResponse();
+    mockProjectDetailsResponse();
+
+    mockTraceResponse({statusCode: 500});
+    mockTraceMetaResponse({
+      body: {
+        errorsCount: 0,
+        logsCount: 0,
+        metricsCount: 0,
+        performanceIssuesCount: 0,
+        spansCount: 150_000,
+        spansCountMap: {},
+        uptimeCount: 0,
+      },
+    });
+    mockTraceTagsResponse();
+    mockEventsResponse();
+
+    render(<TraceView />, {initialRouterConfig});
+    expect(
+      await screen.findByText(
+        /This trace has 150K spans, which is likely too many to load/i
+      )
     ).toBeInTheDocument();
   });
 
@@ -1026,17 +999,13 @@ describe('trace view', () => {
     mockPerformanceSubscriptionDetailsResponse();
     mockProjectDetailsResponse();
 
-    mockTraceResponse({
-      body: [],
-    });
+    mockTraceResponse({body: []});
     mockTraceMetaResponse();
     mockTraceTagsResponse();
     mockEventsResponse();
 
     mockQueryString(`?timestamp=${twelveMinutesAgoInSeconds.toString()}`);
-    render(<TraceView />, {
-      initialRouterConfig,
-    });
+    render(<TraceView />, {initialRouterConfig});
     expect(
       await screen.findByText(
         /We were unable to find any spans for this trace\. If you came here from Logs or Application Metrics/i
@@ -1053,17 +1022,13 @@ describe('trace view', () => {
     mockPerformanceSubscriptionDetailsResponse();
     mockProjectDetailsResponse();
 
-    mockTraceResponse({
-      body: [],
-    });
+    mockTraceResponse({body: []});
     mockTraceMetaResponse();
     mockTraceTagsResponse();
     mockEventsResponse();
 
     mockQueryString(`?timestamp=${oneMinuteAgoInSeconds.toString()}`);
-    render(<TraceView />, {
-      initialRouterConfig,
-    });
+    render(<TraceView />, {initialRouterConfig});
     expect(
       await screen.findByText(
         /We're still processing this trace. Please try refreshing after a minute/i
@@ -1088,9 +1053,7 @@ describe('trace view', () => {
           start_timestamp: start,
           end_timestamp: start + 2,
           is_transaction: true,
-          additional_attributes: {
-            'tags[performance.timeOrigin,number]': start,
-          },
+          additional_attributes: {'tags[performance.timeOrigin,number]': start},
           children: [
             makeEAPSpan({
               event_id: 'lcp-span',
@@ -1154,10 +1117,7 @@ describe('trace view', () => {
       url: '/organizations/org-slug/logs/',
       body: {data: []},
     });
-    MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/dashboards/',
-      body: [],
-    });
+    MockApiClient.addMockResponse({url: '/organizations/org-slug/dashboards/', body: []});
     mockTraceRootFacets();
     mockEventsResponse();
 
@@ -1189,88 +1149,104 @@ describe('trace view', () => {
   });
 
   describe('EAP waterfall navigation', () => {
-    it.each([
-      {interaction: 'mouse', nested: false},
-      {interaction: 'keyboard', nested: true},
-    ])(
-      'collapses the initial transaction overview with $interaction and nested=$nested',
-      async ({interaction, nested}) => {
-        setupEAPTraceView();
-        const transactions = [
+    function mockTransactionSummaryTrace({nested}: {nested: boolean}) {
+      const transactions = [
+        makeEAPSpan({
+          event_id: 'second-transaction',
+          description: 'second transaction',
+          is_transaction: true,
+          start_timestamp: 1,
+          end_timestamp: 2,
+          children: Array.from({length: 100}, (_, index) =>
+            makeEAPSpan({
+              description: `hidden span ${index}`,
+              start_timestamp: 1,
+              end_timestamp: 2,
+            })
+          ),
+        }),
+        makeEAPSpan({
+          event_id: 'third-transaction',
+          description: 'third transaction',
+          is_transaction: true,
+          start_timestamp: 3,
+          end_timestamp: 4,
+        }),
+      ];
+      mockTraceResponse({
+        body: makeEAPTrace([
           makeEAPSpan({
-            event_id: 'second-transaction',
-            description: 'second transaction',
+            event_id: 'root-transaction',
+            description: 'root transaction',
             is_transaction: true,
             start_timestamp: 1,
-            end_timestamp: 2,
-            children: Array.from({length: 100}, (_, index) =>
-              makeEAPSpan({
-                description: `hidden span ${index}`,
-                start_timestamp: 1,
-                end_timestamp: 2,
-              })
-            ),
-          }),
-          makeEAPSpan({
-            event_id: 'third-transaction',
-            description: 'third transaction',
-            is_transaction: true,
-            start_timestamp: 3,
             end_timestamp: 4,
+            children: nested
+              ? [
+                  makeEAPSpan({
+                    description: 'intermediate span',
+                    start_timestamp: 1,
+                    end_timestamp: 4,
+                    children: transactions,
+                  }),
+                ]
+              : transactions,
           }),
-        ];
-        mockTraceResponse({
-          body: makeEAPTrace([
-            makeEAPSpan({
-              event_id: 'root-transaction',
-              description: 'root transaction',
-              is_transaction: true,
-              start_timestamp: 1,
-              end_timestamp: 4,
-              children: nested
-                ? [
-                    makeEAPSpan({
-                      description: 'intermediate span',
-                      start_timestamp: 1,
-                      end_timestamp: 4,
-                      children: transactions,
-                    }),
-                  ]
-                : transactions,
-            }),
-          ]),
-        });
+        ]),
+      });
+    }
 
-        render(<TraceView />, {initialRouterConfig});
+    it('expands the initial transaction overview into all spans with one click', async () => {
+      setupEAPTraceView();
+      mockTransactionSummaryTrace({nested: true});
 
-        const waterfall = within(await screen.findByTestId('trace-virtualized-list'));
-        const root = await waterfall.findByText('root transaction');
-        const rootRow = root.closest<HTMLElement>(VISIBLE_TRACE_ROW_SELECTOR)!;
-        const rootButton = within(rootRow).getByRole('button', {name: '2'});
-        expect(rootButton.querySelector('svg')).toHaveStyle('transform: rotate(180deg)');
-        expect(waterfall.getByText('second transaction')).toBeInTheDocument();
-        expect(waterfall.getByText('third transaction')).toBeInTheDocument();
-        expect(waterfall.queryByText('hidden span 0')).not.toBeInTheDocument();
-        const secondRow = waterfall
-          .getByText('second transaction')
-          .closest<HTMLElement>(VISIBLE_TRACE_ROW_SELECTOR)!;
-        expect(
-          within(secondRow).getByRole('button', {name: '100'}).querySelector('svg')
-        ).toHaveStyle('transform: rotate(90deg)');
+      render(<TraceView />, {initialRouterConfig});
 
-        if (interaction === 'mouse') {
-          await userEvent.click(rootButton);
-        } else {
-          await userEvent.click(rootRow);
-          await userEvent.keyboard('{arrowleft}');
-        }
+      const waterfall = within(await screen.findByTestId('trace-virtualized-list'));
+      const root = await waterfall.findByText('root transaction');
+      const rootRow = root.closest<HTMLElement>(VISIBLE_TRACE_ROW_SELECTOR)!;
+      const rootButton = within(rootRow).getByRole('button', {name: '1'});
+      expect(rootButton.querySelector('svg')).toHaveStyle('transform: rotate(90deg)');
+      expect(waterfall.queryByText('intermediate span')).not.toBeInTheDocument();
+      expect(waterfall.getByText('second transaction')).toBeInTheDocument();
+      expect(waterfall.getByText('third transaction')).toBeInTheDocument();
+      const secondRow = waterfall
+        .getByText('second transaction')
+        .closest<HTMLElement>(VISIBLE_TRACE_ROW_SELECTOR)!;
+      expect(
+        within(secondRow).getByRole('button', {name: '100'}).querySelector('svg')
+      ).toHaveStyle('transform: rotate(90deg)');
 
-        expect(rootButton.querySelector('svg')).toHaveStyle('transform: rotate(90deg)');
-        expect(rootButton).toHaveTextContent(nested ? '1' : '2');
-        expect(waterfall.queryByText('second transaction')).not.toBeInTheDocument();
-        expect(waterfall.queryByText('third transaction')).not.toBeInTheDocument();
-      }
-    );
+      await userEvent.click(rootButton);
+
+      expect(rootButton.querySelector('svg')).toHaveStyle('transform: rotate(180deg)');
+      expect(rootButton).toHaveTextContent('1');
+      expect(waterfall.getByText('intermediate span')).toBeInTheDocument();
+      expect(waterfall.getByText('second transaction')).toBeInTheDocument();
+      expect(waterfall.getByText('third transaction')).toBeInTheDocument();
+      expect(waterfall.queryByText('hidden span 0')).not.toBeInTheDocument();
+    });
+
+    it('collapses the initial transaction overview with the left arrow key', async () => {
+      setupEAPTraceView();
+      mockTransactionSummaryTrace({nested: false});
+
+      render(<TraceView />, {initialRouterConfig});
+
+      const waterfall = within(await screen.findByTestId('trace-virtualized-list'));
+      const root = await waterfall.findByText('root transaction');
+      const rootRow = root.closest<HTMLElement>(VISIBLE_TRACE_ROW_SELECTOR)!;
+      const rootButton = within(rootRow).getByRole('button', {name: '2'});
+      expect(waterfall.getByText('second transaction')).toBeInTheDocument();
+
+      await userEvent.click(rootRow);
+      await userEvent.keyboard('{arrowleft}');
+
+      expect(rootButton.querySelector('svg')).toHaveStyle('transform: rotate(90deg)');
+      expect(rootButton).toHaveTextContent('2');
+      expect(waterfall.queryByText('second transaction')).not.toBeInTheDocument();
+      expect(waterfall.queryByText('third transaction')).not.toBeInTheDocument();
+    });
 
     it('hides nested transactions on collapse and restores their expansion states', async () => {
       setupEAPTraceView();
@@ -1442,6 +1418,178 @@ describe('trace view', () => {
       await waitFor(() => {
         expect(screen.queryAllByTestId(DRAWER_TABS_TEST_ID)).toHaveLength(2);
       });
+    });
+  });
+
+  describe('clock drift correction', () => {
+    const organization = OrganizationFixture({
+      features: ['trace-waterfall-clock-drift-correction'],
+    });
+
+    beforeEach(() => {
+      // Trace preferences persist in local storage, don't let a toggled preference leak
+      localStorage.clear();
+    });
+
+    // The correction is off by default, store it as turned on
+    function storeClockDriftCorrectionPreference() {
+      localStorage.setItem(
+        'trace-waterfall-preferences',
+        JSON.stringify({
+          drawer_layout: 'drawer right',
+          missing_instrumentation: false,
+          autogroup: {parent: true, sibling: true},
+          compressed_timeline: true,
+          clock_drift_correction: true,
+        })
+      );
+    }
+
+    function mockClockDriftTrace() {
+      mockPerformanceSubscriptionDetailsResponse();
+      mockProjectDetailsResponse();
+      mockTraceResponse({
+        body: makeEAPTrace([
+          makeEAPSpan({
+            event_id: 'browser-request',
+            op: 'http.client',
+            description: 'GET /api/0/projects/',
+            project_id: 1,
+            sdk_name: 'sentry.javascript.react',
+            start_timestamp: 10,
+            end_timestamp: 10.5,
+            children: [
+              makeEAPSpan({
+                event_id: 'server-request',
+                op: 'http.server',
+                description: 'server request',
+                is_transaction: true,
+                project_id: 2,
+                sdk_name: 'sentry.python.django',
+                parent_span_id: 'browser-request',
+                // Recorded 2s before the browser sent the request
+                start_timestamp: 8,
+                end_timestamp: 8.2,
+                children: [
+                  makeEAPSpan({
+                    event_id: 'server-query',
+                    op: 'db',
+                    description: 'SELECT * FROM projects',
+                    project_id: 2,
+                    sdk_name: 'sentry.python.django',
+                    parent_span_id: 'server-request',
+                    start_timestamp: 8.05,
+                    end_timestamp: 8.1,
+                  }),
+                ],
+              }),
+            ],
+          }),
+        ]),
+      });
+      mockTraceMetaResponse({
+        body: {
+          errorsCount: 0,
+          logsCount: 0,
+          metricsCount: 0,
+          performanceIssuesCount: 0,
+          spansCount: 3,
+          spansCountMap: {},
+        },
+      });
+      mockTraceRootFacets();
+      mockEventsResponse();
+      MockApiClient.addMockResponse({
+        url: '/projects/org-slug/project_slug/trace-items/browser-request/',
+        body: {
+          itemId: 'browser-request',
+          links: null,
+          meta: {},
+          timestamp: new Date(10e3).toISOString(),
+          attributes: [],
+        },
+      });
+      MockApiClient.addMockResponse({
+        url: '/projects/org-slug/project_slug/trace-items/server-request/',
+        body: {
+          itemId: 'server-request',
+          links: null,
+          meta: {},
+          timestamp: new Date(8e3).toISOString(),
+          attributes: [],
+        },
+      });
+      MockApiClient.addMockResponse({
+        url: '/projects/org-slug/project_slug/trace-items/server-query/',
+        body: {
+          itemId: 'server-query',
+          links: null,
+          meta: {},
+          timestamp: new Date(8.1e3).toISOString(),
+          attributes: [],
+        },
+      });
+      MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/logs/',
+        body: {data: []},
+      });
+      MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/dashboards/',
+        body: [],
+      });
+    }
+
+    it('is off by default and can be toggled', async () => {
+      mockClockDriftTrace();
+
+      render(<TraceView />, {initialRouterConfig, organization});
+
+      expect(await screen.findByText('server request')).toBeInTheDocument();
+      expect(screen.queryByTestId('trace-clock-drift-icon')).not.toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('button', {name: 'Trace Preferences'}));
+      await userEvent.click(screen.getByRole('option', {name: /Clock Drift Correction/}));
+
+      expect(await screen.findByTestId('trace-clock-drift-icon')).toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('option', {name: /Clock Drift Correction/}));
+
+      await waitFor(() => {
+        expect(screen.queryByTestId('trace-clock-drift-icon')).not.toBeInTheDocument();
+      });
+    });
+
+    it('is not available without the feature', async () => {
+      mockClockDriftTrace();
+      storeClockDriftCorrectionPreference();
+
+      render(<TraceView />, {
+        initialRouterConfig,
+        organization: OrganizationFixture({features: []}),
+      });
+
+      expect(await screen.findByText('server request')).toBeInTheDocument();
+      expect(screen.queryByTestId('trace-clock-drift-icon')).not.toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('button', {name: 'Trace Preferences'}));
+
+      expect(
+        screen.queryByRole('option', {name: /Clock Drift Correction/})
+      ).not.toBeInTheDocument();
+    });
+
+    it('explains the shift when hovering the duration label of a span that moved along with its parent', async () => {
+      mockClockDriftTrace();
+      storeClockDriftCorrectionPreference();
+
+      render(<TraceView />, {initialRouterConfig, organization});
+
+      // The child has no icon, its label still explains the shift
+      await userEvent.hover(await screen.findByText('50.00ms'));
+
+      expect(
+        await screen.findByText('Shifted by +2.00s to correct for clock drift')
+      ).toBeInTheDocument();
     });
   });
 

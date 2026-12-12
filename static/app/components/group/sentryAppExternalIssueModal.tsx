@@ -8,7 +8,10 @@ import {Heading} from '@sentry/scraps/text';
 import {t, tct} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
 import type {Group} from 'sentry/types/group';
-import type {SentryAppComponent} from 'sentry/types/integrations';
+import type {
+  SentryAppComponent,
+  SentryAppSchemaIssueLink,
+} from 'sentry/types/integrations';
 import type {Organization} from 'sentry/types/organization';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {getAnalyticsDataForGroup} from 'sentry/utils/events';
@@ -50,7 +53,7 @@ export const openSentryAppIssueModal = ({
 type Props = ModalRenderProps & {
   event: Event | undefined;
   group: Group;
-  sentryAppComponent: SentryAppComponent;
+  sentryAppComponent: SentryAppComponent<SentryAppSchemaIssueLink>;
   sentryAppInstallationUuid: string;
 };
 
@@ -67,7 +70,6 @@ function SentryAppExternalIssueModal(props: Props) {
   } = props;
 
   const name = sentryAppComponent.sentryApp.name;
-  // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
   const config = sentryAppComponent.schema[action];
 
   return (
@@ -76,7 +78,7 @@ function SentryAppExternalIssueModal(props: Props) {
         <Heading as="h4">{tct('[name] Issue', {name})}</Heading>
       </Header>
       <TabsContainer>
-        <Tabs value={action} onChange={setAction}>
+        <Tabs aria-label={t('Issue action')} value={action} onChange={setAction}>
           {({TabList}) => (
             <TabList>
               <TabList.Item key="create">{t('Create')}</TabList.Item>

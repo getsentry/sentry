@@ -27,7 +27,7 @@ type RawDashboardRevision = {
   createdBy: RawRevisionCreatedBy | null;
   dateCreated: string;
   id: string;
-  source: 'edit' | 'edit-with-agent' | 'pre-restore';
+  source: 'edit' | 'edit-with-agent' | 'edit-with-mcp' | 'edit-with-api' | 'pre-restore';
   title: string;
 };
 
@@ -35,7 +35,7 @@ export type DashboardRevision = {
   createdBy: RevisionCreatedBy | null;
   dateCreated: string;
   id: string;
-  source: 'edit' | 'edit-with-agent' | 'pre-restore';
+  source: 'edit' | 'edit-with-agent' | 'edit-with-mcp' | 'edit-with-api' | 'pre-restore';
   title: string;
 };
 

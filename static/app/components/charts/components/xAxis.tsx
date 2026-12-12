@@ -3,6 +3,7 @@ import type {XAXisComponentOption} from 'echarts';
 import merge from 'lodash/merge';
 
 import {formatDateTime} from '@sentry/scraps/dateTime';
+import {resolveTheme} from '@sentry/scraps/theme';
 
 import type {BaseChartProps} from 'sentry/components/charts/baseChart';
 import {formatChartDateTime} from 'sentry/components/charts/formatChartDateTime';
@@ -25,7 +26,7 @@ export function createXAxisOptions({
   isGroupedByDate,
   useShortDate,
   useMultilineDate,
-  theme,
+  theme: themeProp,
   start,
   end,
   period,
@@ -33,6 +34,7 @@ export function createXAxisOptions({
   addSecondsToTimeFormat = false,
   ...props
 }: XAxisProps): XAXisComponentOption {
+  const theme = resolveTheme(themeProp);
   const AxisLabelFormatter = (value: string | number, index: number) => {
     const firstItem = index === 0;
     // Always show the date of the first item. Otherwise check the interval duration
@@ -70,19 +72,9 @@ export function createXAxisOptions({
   const defaults: XAXisComponentOption = {
     type: isGroupedByDate ? 'time' : 'category',
     splitNumber: 4,
-    axisLine: {
-      lineStyle: {
-        color: theme.tokens.content.secondary,
-      },
-    },
-    axisTick: {
-      lineStyle: {
-        color: theme.tokens.content.secondary,
-      },
-    },
-    splitLine: {
-      show: false,
-    },
+    axisLine: {lineStyle: {color: theme.tokens.content.secondary}},
+    axisTick: {lineStyle: {color: theme.tokens.content.secondary}},
+    splitLine: {show: false},
     axisLabel: {
       hideOverlap: true,
       color: theme.tokens.content.secondary,
@@ -99,13 +91,8 @@ export function createXAxisOptions({
     axisPointer: {
       show: true,
       type: 'line',
-      label: {
-        show: false,
-      },
-      lineStyle: {
-        type: 'solid',
-        width: 0.5,
-      },
+      label: {show: false},
+      lineStyle: {type: 'solid', width: 0.5},
     },
   };
 

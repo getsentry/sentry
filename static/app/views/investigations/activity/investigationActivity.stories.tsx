@@ -70,7 +70,7 @@ export default Storybook.story('Investigations — Activity', story => {
       details={[commentedInvestigation]}
       comments={{[commentedInvestigation.id]: commentedInvestigationComments}}
     >
-      <Container maxWidth="960px">
+      <Container maxWidth="768px">
         <InvestigationActivity investigation={commentedInvestigation} />
       </Container>
     </InvestigationFixtureApi>
@@ -81,7 +81,7 @@ export default Storybook.story('Investigations — Activity', story => {
       organizationSlug="storybook-investigation-activity-empty"
       details={[uncommentedInvestigation]}
     >
-      <Container maxWidth="960px">
+      <Container maxWidth="768px">
         <InvestigationActivity investigation={uncommentedInvestigation} />
       </Container>
     </InvestigationFixtureApi>
@@ -93,7 +93,7 @@ export default Storybook.story('Investigations — Activity', story => {
       details={[commentedInvestigation]}
       comments={{[commentedInvestigation.id]: ownComments}}
     >
-      <Container maxWidth="960px">
+      <Container maxWidth="768px">
         <InvestigationActivity investigation={commentedInvestigation} />
       </Container>
     </InvestigationFixtureApi>
@@ -105,7 +105,7 @@ export default Storybook.story('Investigations — Activity', story => {
       details={[appliedInvestigation]}
       comments={{[appliedInvestigation.id]: commentedInvestigationComments}}
     >
-      <Container maxWidth="960px">
+      <Container maxWidth="768px">
         <InvestigationActivity investigation={appliedInvestigation} />
       </Container>
     </InvestigationFixtureApi>
@@ -117,7 +117,7 @@ export default Storybook.story('Investigations — Activity', story => {
       details={[archivedInvestigation]}
       comments={{[archivedInvestigation.id]: commentedInvestigationComments.slice(0, 2)}}
     >
-      <Container maxWidth="960px">
+      <Container maxWidth="768px">
         <InvestigationActivity investigation={archivedInvestigation} />
       </Container>
     </InvestigationFixtureApi>
@@ -133,7 +133,7 @@ export default Storybook.story('Investigations — Activity', story => {
           '<link>; rel="previous"; results="false"; cursor="0:0:1", <link>; rel="next"; results="true"; cursor="0:100:0"',
       }}
     >
-      <Container maxWidth="960px">
+      <Container maxWidth="768px">
         <InvestigationActivity investigation={commentedInvestigation} />
       </Container>
     </InvestigationFixtureApi>
@@ -144,7 +144,7 @@ export default Storybook.story('Investigations — Activity', story => {
       organizationSlug="storybook-investigation-activity-loading"
       mode="loading"
     >
-      <Container maxWidth="960px">
+      <Container maxWidth="768px">
         <InvestigationActivity investigation={uncommentedInvestigation} />
       </Container>
     </InvestigationFixtureApi>
@@ -155,7 +155,7 @@ export default Storybook.story('Investigations — Activity', story => {
       organizationSlug="storybook-investigation-activity-error"
       mode="error"
     >
-      <Container maxWidth="960px">
+      <Container maxWidth="768px">
         <InvestigationActivity investigation={uncommentedInvestigation} />
       </Container>
     </InvestigationFixtureApi>

@@ -2,9 +2,9 @@ import {Fragment} from 'react';
 import styled from '@emotion/styled';
 import moment from 'moment-timezone';
 
+import {InfoTip} from '@sentry/scraps/info';
 import {Container} from '@sentry/scraps/layout';
 
-import {QuestionTooltip} from 'sentry/components/questionTooltip';
 import {t, tct} from 'sentry/locale';
 import type {DataCategory} from 'sentry/types/core';
 
@@ -27,10 +27,7 @@ const getActiveDiscounts = (recurringCredits: RecurringCredit[]) =>
       !isExpired(credit.periodEnd)
   );
 
-type Props = {
-  displayType: 'data' | 'discount';
-  planDetails: Plan;
-};
+type Props = {displayType: 'data' | 'discount'; planDetails: Plan};
 
 export function RecurringCredits({displayType, planDetails}: Props) {
   const {recurringCredits, isLoading} = useRecurringCredits();
@@ -69,10 +66,8 @@ export function RecurringCredits({displayType, planDetails}: Props) {
     if (credit.type === 'discount' || credit.type === 'percent') {
       return (
         <Fragment>
-          {tct('[amount]/mo', {
-            amount: displayPrice({cents: credit.amount}),
-          })}
-          <StyledQuestionTooltip title={getTooltipTitle(credit)} size="xs" />
+          {tct('[amount]/mo', {amount: displayPrice({cents: credit.amount})})}
+          <StyledInfoTip title={getTooltipTitle(credit)} size="xs" />
         </Fragment>
       );
     }
@@ -86,7 +81,7 @@ export function RecurringCredits({displayType, planDetails}: Props) {
   return (
     <Container
       background="primary"
-      border="primary"
+      borderColor="primary"
       radius="md"
       data-test-id="recurring-credits-panel"
     >
@@ -154,6 +149,6 @@ const Title = styled('td')`
   text-transform: capitalize;
 `;
 
-const StyledQuestionTooltip = styled(QuestionTooltip)`
+const StyledInfoTip = styled(InfoTip)`
   margin-left: ${p => p.theme.space.xs};
 `;

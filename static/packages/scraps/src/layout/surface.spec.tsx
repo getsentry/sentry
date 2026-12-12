@@ -2,6 +2,7 @@ import type * as React from 'react';
 import {createRef, Fragment} from 'react';
 import {ThemeProvider} from '@emotion/react';
 import {render, screen} from '@testing-library/react';
+import {expectTypeOf} from 'expect-type';
 
 import {Surface} from '@sentry/scraps/layout';
 import {lightTheme} from '@sentry/scraps/theme';
@@ -75,6 +76,11 @@ describe('Surface', () => {
     expect(primary).not.toEqual(secondary);
     expect(primary).not.toEqual(overlay);
     expect(secondary).not.toEqual(overlay);
+  });
+
+  it('forbids a full border color, which the surface variant owns', () => {
+    // @ts-expect-error - borderColor is not a Surface prop
+    expectTypeOf(<Surface variant="overlay" borderColor="danger.vibrant" />).toBeObject();
   });
 
   it('applies different class names for different elevations', () => {

@@ -66,7 +66,7 @@ function CardStory({
       details={[investigationWith(id, actionRequests)]}
       dryRunErrors={dryRunErrors}
     >
-      <Container maxWidth="960px">
+      <Container maxWidth="768px">
         <FixtureCard investigationId={id} orchestration={orchestration} />
       </Container>
     </InvestigationFixtureApi>

@@ -1,6 +1,6 @@
 import styled from '@emotion/styled';
 import {IconSeer} from '@sentry/icons/seer';
-import {useReducedMotion} from 'framer-motion';
+import {useReducedMotion} from 'motion/react';
 
 import {Button} from '@sentry/scraps/button';
 import {Hotkey} from '@sentry/scraps/hotkey';

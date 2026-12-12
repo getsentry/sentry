@@ -82,8 +82,7 @@ export function useReleasesSearchBarDataProvider(
   }, []);
 
   const getFilterKeys = useCallback((): TagCollection => {
-    return Object.values(SESSIONS_FILTER_TAGS).reduce((acc, key) => {
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
+    return Object.values(SESSIONS_FILTER_TAGS).reduce<TagCollection>((acc, key) => {
       acc[key] = {key, name: key};
       return acc;
     }, {});
@@ -112,9 +111,5 @@ export function useReleasesSearchBarDataProvider(
     [api, organization.slug, pageFilters.projects]
   );
 
-  return {
-    getFilterKeys,
-    getFilterKeySections,
-    getTagValues,
-  };
+  return {getFilterKeys, getFilterKeySections, getTagValues};
 }

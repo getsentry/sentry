@@ -5,7 +5,7 @@ from collections.abc import Callable, Iterable, Mapping, MutableMapping, Mutable
 from dataclasses import dataclass
 from typing import cast
 
-import orjson
+import meteorjson as orjson
 import rapidjson
 import sentry_sdk
 from arroyo.backends.kafka import KafkaPayload

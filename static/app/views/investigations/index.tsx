@@ -75,15 +75,17 @@ const TableWrapper = styled('div')`
   }
 `;
 
-function getStatusLabel({orchestration}: InvestigationListItem) {
+function getStatusLabel({orchestration, workflowStatus}: InvestigationListItem) {
   // Manual investigations have no run, and Seer can add statuses we don't know yet.
-  switch (orchestration?.status) {
+  switch (workflowStatus ?? orchestration?.status) {
     case 'pending':
       return t('Queued');
+    case 'running':
     case 'processing':
       return t('Running');
     case 'awaiting_input':
       return t('Needs input');
+    case 'succeeded':
     case 'completed':
       return t('Completed');
     case 'failed':
@@ -96,7 +98,9 @@ function getStatusLabel({orchestration}: InvestigationListItem) {
 }
 
 function isRunActive(investigation: InvestigationListItem) {
-  return ['pending', 'processing'].includes(investigation.orchestration?.status ?? '');
+  return ['pending', 'running', 'processing'].includes(
+    investigation.workflowStatus ?? investigation.orchestration?.status ?? ''
+  );
 }
 
 function TriggerCell({trigger}: {trigger: InvestigationTrigger}) {
@@ -158,16 +162,8 @@ function InvestigationActions({
   return (
     <DropdownMenu
       items={[
-        {
-          key: 'copy-link',
-          label: t('Copy link'),
-          onAction: onCopy,
-        },
-        {
-          key: 'duplicate',
-          label: t('Duplicate'),
-          onAction: onDuplicate,
-        },
+        {key: 'copy-link', label: t('Copy link'), onAction: onCopy},
+        {key: 'duplicate', label: t('Duplicate'), onAction: onDuplicate},
         {
           key: 'delete',
           label: t('Delete'),
@@ -184,7 +180,7 @@ function InvestigationActions({
       trigger={triggerProps => (
         <OverlayTrigger.IconButton
           {...triggerProps}
-          size="sm"
+          size="zero"
           variant="transparent"
           icon={<IconEllipsis />}
           aria-label={t('More options for %s', investigation.title)}
@@ -238,13 +234,6 @@ export function InvestigationsPage() {
     select: selectJsonWithHeaders,
     refetchInterval: queryState => {
       const items = queryState.state.data?.json ?? [];
-      if (
-        items.some(item =>
-          ['pending', 'running'].includes(item.titleGeneration?.status ?? '')
-        )
-      ) {
-        return 2000;
-      }
       return items.some(isRunActive) ? 10_000 : false;
     },
   });
@@ -280,10 +269,7 @@ export function InvestigationsPage() {
   });
 
   function handleSearch(nextQuery: string) {
-    setQueryParams({
-      query: nextQuery || null,
-      cursor: null,
-    });
+    setQueryParams({query: nextQuery || null, cursor: null});
   }
 
   const renderBodyCell = (

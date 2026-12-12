@@ -7,11 +7,9 @@ import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {t} from 'sentry/locale';
 import {isValidUrl} from 'sentry/utils/string/isValidUrl';
 
-type Props = ModalRenderProps & {
-  linkText: string;
-};
+type Props = ModalRenderProps & {linkText: string};
 
-function NavigateToExternalLinkModal({Body, closeModal, Header, linkText}: Props) {
+export function NavigateToExternalLinkModal({Body, closeModal, Header, linkText}: Props) {
   const handleClose = () => closeModal();
 
   return (
@@ -43,8 +41,6 @@ function NavigateToExternalLinkModal({Body, closeModal, Header, linkText}: Props
     </Fragment>
   );
 }
-
-export default NavigateToExternalLinkModal;
 
 const ButtonContainer = styled('div')`
   display: flex;

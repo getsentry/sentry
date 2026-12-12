@@ -1,7 +1,7 @@
 from typing import Any, cast
 from unittest.mock import MagicMock
 
-import orjson
+import meteorjson as orjson
 
 from sentry.preprod.snapshots.precompute import (
     HEAD_IMAGES_SCHEMA_VERSION,

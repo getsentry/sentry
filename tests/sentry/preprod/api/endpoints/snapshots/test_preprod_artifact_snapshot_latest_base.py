@@ -1,6 +1,6 @@
 from unittest.mock import MagicMock, patch
 
-import orjson
+import meteorjson as orjson
 from django.urls import reverse
 
 from sentry.preprod.analytics import PreprodArtifactApiGetLatestBaseSnapshotEvent

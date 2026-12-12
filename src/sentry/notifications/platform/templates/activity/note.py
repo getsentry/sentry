@@ -7,8 +7,8 @@ from sentry.notifications.platform.templates.activity.base import (
     get_issue_description,
 )
 from sentry.notifications.platform.types import (
-    BlockQuoteSection,
     CodeTextBlock,
+    MarkdownSection,
     NotificationCategory,
     NotificationRenderedTemplate,
     NotificationSection,
@@ -39,7 +39,10 @@ def get_note_body(data: ActivityNotificationData) -> list[NotificationSection]:
     text = data.activity_data.get("text")
     if not text:
         return []
-    return [BlockQuoteSection(blocks=[PlainTextBlock(text=str(text))])]
+    # Comments are Markdown, and the comment composer saves each mention as `**@Name**`.
+    # Quoting every line keeps the comment visually apart from the rest of the notification.
+    quoted = "\n".join(f"> {line}" if line else ">" for line in str(text).splitlines())
+    return [MarkdownSection(blocks=[PlainTextBlock(text=quoted)])]
 
 
 @template_registry.register(NotificationSource.ACTIVITY_NOTE)
@@ -47,7 +50,9 @@ class NoteActivityTemplate(NotificationTemplate[ActivityNotificationData]):
     category = NotificationCategory.ACTIVITY
     example_data = create_activity_notification_example(
         ActivityType.NOTE,
-        activity_data={"text": "This looks like it might be related to the auth migration."},
+        activity_data={
+            "text": "**@Jane Doe** this looks like it might be related to the `auth` migration."
+        },
     )
 
     def render(self, data: ActivityNotificationData) -> NotificationRenderedTemplate:

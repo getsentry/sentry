@@ -18,6 +18,7 @@ from sentry.hybridcloud.models.outbox import (
     ControlOutbox,
     OutboxDatabaseError,
     OutboxFlushError,
+    get_outbox_flush_override,
     outbox_context,
 )
 from sentry.hybridcloud.outbox.category import OutboxCategory, OutboxScope
@@ -33,6 +34,7 @@ from sentry.models.apitoken import ApiToken
 from sentry.models.organization import Organization
 from sentry.models.organizationmember import OrganizationMember
 from sentry.models.projectkey import ProjectKey
+from sentry.models.team import Team
 from sentry.silo.base import SiloMode
 from sentry.silo.safety import unguarded_write
 from sentry.testutils.cases import TestCase, TransactionTestCase
@@ -43,6 +45,7 @@ from sentry.testutils.outbox import outbox_runner
 from sentry.testutils.silo import assume_test_silo_mode, control_silo_test
 from sentry.types.cell import Cell, get_local_cell
 from sentry.users.models.user import User
+from sentry.users.models.useremail import UserEmail
 
 
 def wrap_with_connection_closure(c: Callable[..., Any]) -> Callable[..., Any]:
@@ -119,6 +122,40 @@ class ControlOutboxTest(TestCase):
             (OutboxScope.USER_SCOPE.value, user1.id, expected_region_name),
             (OutboxScope.USER_SCOPE.value, user2.id, expected_region_name),
         }
+
+    def test_caller_flush_flag_overrides_default_flush(self) -> None:
+        user = self.create_user()
+        with assume_test_silo_mode(SiloMode.CELL):
+            self.create_organization(owner=user)
+
+        with patch.object(ControlOutbox, "drain_shard") as mock_drain_shard:
+            with patch.object(UserEmail, "default_flush", False):
+                with self.captureOnCommitCallbacks(execute=True):
+                    self.create_useremail(user)
+                assert ControlOutbox.objects.filter(shard_identifier=user.id).exists()
+                mock_drain_shard.assert_not_called()
+
+                with self.captureOnCommitCallbacks(execute=True):
+                    with outbox_context(transaction.atomic(router.db_for_write(UserEmail))):
+                        self.create_useremail(user)
+                mock_drain_shard.assert_not_called()
+
+                with self.captureOnCommitCallbacks(execute=True):
+                    with outbox_context(
+                        transaction.atomic(router.db_for_write(UserEmail)), flush=True
+                    ):
+                        with outbox_context(transaction.atomic(router.db_for_write(UserEmail))):
+                            self.create_useremail(user)
+                mock_drain_shard.assert_called_once_with()
+
+            mock_drain_shard.reset_mock()
+            with patch.object(UserEmail, "default_flush", True):
+                with self.captureOnCommitCallbacks(execute=True):
+                    with outbox_context(
+                        transaction.atomic(router.db_for_write(UserEmail)), flush=False
+                    ):
+                        self.create_useremail(user)
+                mock_drain_shard.assert_not_called()
 
     def test_prepare_next_from_shard_no_conflict_with_processing(self) -> None:
         with outbox_runner():
@@ -540,6 +577,83 @@ def _drain_timer_tags(mock_timer: Mock) -> list[dict[str, str]]:
     ]
 
 
+def _context_depth_tags(mock_incr: Mock) -> list[dict[str, str]]:
+    return [
+        c.kwargs["tags"]
+        for c in mock_incr.call_args_list
+        if c.args and c.args[0] == "outbox.context.depth"
+    ]
+
+
+class OutboxContextDepthTest(TestCase):
+    @patch("sentry.hybridcloud.models.outbox.metrics.incr")
+    def test_reports_contexts_at_or_beyond_min_depth(self, mock_incr: Mock) -> None:
+        request = RequestFactory().put("/")
+        request.resolver_match = ResolverMatch(
+            lambda: None, (), {}, url_name="sentry-api-0-organization-details"
+        )
+        using = router.db_for_write(CellOutbox)
+        with env.active_request(request):
+            with outbox_context(flush=False):
+                with outbox_context(flush=False):
+                    pass
+            assert _context_depth_tags(mock_incr) == []
+
+            with override_options({"hybridcloud.outbox.context_depth_metric.min_depth": 2}):
+                with outbox_context(flush=False):
+                    with outbox_context(flush=False):
+                        with outbox_context(flush=False):
+                            pass
+                    with outbox_context(transaction.atomic(using), flush=False):
+                        pass
+                    with outbox_context(flush=False):
+                        pass
+
+        caller = "PUT:sentry-api-0-organization-details"
+        assert _context_depth_tags(mock_incr) == [
+            {"depth": "2", "caller": caller},
+            {"depth": "3", "caller": caller},
+            {"depth": "2", "caller": caller},
+            {"depth": "2", "caller": caller},
+        ]
+
+    @override_options({"hybridcloud.outbox.context_depth_metric.min_depth": 1})
+    @patch("sentry.hybridcloud.models.outbox._current_caller", side_effect=RuntimeError)
+    def test_context_still_opens_when_reporting_fails(self, mock_current_caller: Mock) -> None:
+        with outbox_context(flush=False):
+            pass
+
+        mock_current_caller.assert_called_once_with()
+
+    @override_options({"hybridcloud.outbox.context_depth_metric.min_depth": 1})
+    @patch("sentry.hybridcloud.models.outbox.enforce_constraints", side_effect=RuntimeError)
+    @patch("sentry.hybridcloud.models.outbox.metrics.incr")
+    def test_skips_context_that_fails_to_open(
+        self, mock_incr: Mock, mock_enforce_constraints: Mock
+    ) -> None:
+        using = router.db_for_write(CellOutbox)
+        with pytest.raises(RuntimeError):
+            with outbox_context(transaction.atomic(using)):
+                pass
+
+        assert _context_depth_tags(mock_incr) == []
+
+    @patch.object(CellOutbox, "drain_shard")
+    def test_closing_nested_context_restores_flush_decision(self, mock_drain_shard: Mock) -> None:
+        using = router.db_for_write(CellOutbox)
+        with self.captureOnCommitCallbacks(execute=True):
+            with outbox_context(transaction.atomic(using), flush=True):
+                with outbox_context(flush=False):
+                    assert get_outbox_flush_override() is False
+                with outbox_context(transaction.atomic(using)):
+                    assert get_outbox_flush_override() is True
+                assert get_outbox_flush_override() is True
+                Organization(id=10).outbox_for_update().save()
+
+        assert get_outbox_flush_override() is None
+        mock_drain_shard.assert_called_once_with()
+
+
 class CellOutboxTest(TestCase):
     @patch.object(CellOutbox, "drain_shard")
     @patch("sentry.hybridcloud.models.outbox.metrics.timer")
@@ -627,6 +741,48 @@ class CellOutboxTest(TestCase):
         assert [t["caller"] for t in _drain_timer_tags(mock_timer)] == ["unknown"]
         mock_drain_shard.assert_called_once_with()
 
+    def test_caller_flush_flag_overrides_default_flush(self) -> None:
+        org = self.create_organization()
+
+        with patch.object(CellOutbox, "drain_shard") as mock_drain_shard:
+            with patch.object(Organization, "default_flush", False):
+                with self.captureOnCommitCallbacks(execute=True):
+                    org.update(name="no caller context")
+                mock_drain_shard.assert_not_called()
+
+                with self.captureOnCommitCallbacks(execute=True):
+                    with outbox_context(transaction.atomic(router.db_for_write(Organization))):
+                        org.update(name="caller context without a flag")
+                mock_drain_shard.assert_not_called()
+
+                with self.captureOnCommitCallbacks(execute=True):
+                    with outbox_context(
+                        transaction.atomic(router.db_for_write(Organization)), flush=True
+                    ):
+                        with outbox_context(transaction.atomic(router.db_for_write(Organization))):
+                            org.update(name="flushing caller")
+                mock_drain_shard.assert_called_once_with()
+
+            mock_drain_shard.reset_mock()
+            with patch.object(Organization, "default_flush", True):
+                with self.captureOnCommitCallbacks(execute=True):
+                    with outbox_context(
+                        transaction.atomic(router.db_for_write(Organization)), flush=False
+                    ):
+                        org.update(name="non-flushing caller")
+                mock_drain_shard.assert_not_called()
+
+    def test_delete_inside_flushing_context_stays_async(self) -> None:
+        team = self.create_team(organization=self.create_organization())
+        team_id = team.id
+
+        with patch.object(CellOutbox, "drain_shard") as mock_drain_shard:
+            with self.captureOnCommitCallbacks(execute=True):
+                with outbox_context(transaction.atomic(router.db_for_write(Team)), flush=True):
+                    team.delete()
+            assert CellOutbox.objects.filter(object_identifier=team_id).exists()
+            mock_drain_shard.assert_not_called()
+
     def test_creating_org_outboxes(self) -> None:
         with outbox_context(flush=False):
             Organization(id=10).outbox_for_update().save()
@@ -684,11 +840,11 @@ class CellOutboxTest(TestCase):
                 "type": "CellOutbox",
             }
             expected = [
-                call("outbox.saved", 1, tags=saved_tags),
-                call("outbox.saved", 1, tags=saved_tags),
-                call("outbox.saved", 1, tags=saved_tags),
-                call("outbox.saved", 1, tags=saved_tags),
-                call("outbox.saved", 1, tags=saved_tags),
+                call("outbox.saved", 1, tags=saved_tags, sample_rate=1.0),
+                call("outbox.saved", 1, tags=saved_tags, sample_rate=1.0),
+                call("outbox.saved", 1, tags=saved_tags, sample_rate=1.0),
+                call("outbox.saved", 1, tags=saved_tags, sample_rate=1.0),
+                call("outbox.saved", 1, tags=saved_tags, sample_rate=1.0),
                 call(
                     "outbox.processed",
                     2,
@@ -698,6 +854,7 @@ class CellOutboxTest(TestCase):
                         "silo": "region",
                         "type": "CellOutbox",
                     },
+                    sample_rate=1.0,
                 ),
             ]
             assert mock_metrics.incr.mock_calls == expected

@@ -7,6 +7,7 @@ import {isValidDate} from 'sentry/utils/date/isValidDate';
 import type {DurationUnit, RateUnit, SizeUnit} from 'sentry/utils/discover/fields';
 import {scaleTabularDataColumn} from 'sentry/utils/tabularData/scaleTabularDataColumn';
 import {ECHARTS_MISSING_DATA_VALUE} from 'sentry/utils/timeSeries/timeSeriesItemToEChartsDataPoint';
+import {tabularValueToDate} from 'sentry/views/dashboards/widgets/common/tabularValueToDate';
 import {isAPlottableTimeSeriesValueType} from 'sentry/views/dashboards/widgets/common/typePredicates';
 import type {
   TabularData,
@@ -193,8 +194,7 @@ export class Samples implements Plottable {
       ...this.sampleTableData,
       data: this.sampleTableData.data.filter(sample => {
         const timestampValue = sample.timestamp;
-        // @ts-expect-error: TypeScript pretends like `Date` doesn't accept `undefined`, but it does
-        const ts = new Date(timestampValue);
+        const ts = tabularValueToDate(timestampValue);
 
         if (!isValidDate(ts)) {
           return false;
@@ -271,9 +271,7 @@ export class Samples implements Plottable {
           })
         : undefined,
       animation: false,
-      emphasis: {
-        scale: 1.2,
-      },
+      emphasis: {scale: 1.2},
       symbolSize: 14,
       itemStyle: {
         color: callbackValue => {

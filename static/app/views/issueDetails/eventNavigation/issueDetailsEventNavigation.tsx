@@ -66,16 +66,8 @@ export function IssueDetailsEventNavigation({
   );
 
   const eventNavPresets = [
-    {
-      key: 'oldest',
-      label: t('First'),
-      tooltip: t('Earliest event matching filters'),
-    },
-    {
-      key: 'latest',
-      label: t('Latest'),
-      tooltip: t('Newest event matching filters'),
-    },
+    {key: 'oldest', label: t('First'), tooltip: t('Earliest event matching filters')},
+    {key: 'latest', label: t('Latest'), tooltip: t('Newest event matching filters')},
     {
       key: 'recommended',
       label: isSmallNav ? t('Rec.') : t('Recommended'),
@@ -151,7 +143,12 @@ export function IssueDetailsEventNavigation({
           }}
         />
       </Navigation>
-      <LinkTabs value={currentEventKey} onChange={onTabChange} size="xs">
+      <LinkTabs
+        aria-label={t('Event selection')}
+        value={currentEventKey}
+        onChange={onTabChange}
+        size="xs"
+      >
         {({TabList}) => (
           <TabList variant="floating">
             {eventNavPresets.map(({key, label, tooltip}) => {

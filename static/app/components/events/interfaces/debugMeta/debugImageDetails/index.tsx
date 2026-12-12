@@ -2,7 +2,6 @@ import {Fragment} from 'react';
 import {css, type Theme} from '@emotion/react';
 import {useQuery} from '@tanstack/react-query';
 import partition from 'lodash/partition';
-import sortBy from 'lodash/sortBy';
 
 import {LinkButton} from '@sentry/scraps/button';
 import {Container, Grid} from '@sentry/scraps/layout';
@@ -42,6 +41,26 @@ type DebugImageDetailsProps = ModalRenderProps & {
   onReprocessEvent?: () => void;
 };
 
+function compareOptionalStrings(a: string | undefined, b: string | undefined) {
+  if (a === b) {
+    return 0;
+  }
+  if (a === undefined) {
+    return 1;
+  }
+  if (b === undefined) {
+    return -1;
+  }
+  return a < b ? -1 : 1;
+}
+
+function compareCandidates(a: ImageCandidate, b: ImageCandidate) {
+  return (
+    compareOptionalStrings(a.source_name, b.source_name) ||
+    compareOptionalStrings(a.location, b.location)
+  );
+}
+
 function sortCandidates(
   candidates: ImageCandidates,
   unAppliedCandidates: ImageCandidates
@@ -72,13 +91,13 @@ function sortCandidates(
   );
 
   return [
-    ...sortBy(noPermissionCandidates, ['source_name', 'location']),
-    ...sortBy(malFormedCandidates, ['source_name', 'location']),
-    ...sortBy(errorCandidates, ['source_name', 'location']),
-    ...sortBy(okCandidates, ['source_name', 'location']),
-    ...sortBy(deletedCandidates, ['source_name', 'location']),
-    ...sortBy(unAppliedCandidates, ['source_name', 'location']),
-    ...sortBy(notFoundCandidates, ['source_name', 'location']),
+    ...noPermissionCandidates.toSorted(compareCandidates),
+    ...malFormedCandidates.toSorted(compareCandidates),
+    ...errorCandidates.toSorted(compareCandidates),
+    ...okCandidates.toSorted(compareCandidates),
+    ...deletedCandidates.toSorted(compareCandidates),
+    ...unAppliedCandidates.toSorted(compareCandidates),
+    ...notFoundCandidates.toSorted(compareCandidates),
   ];
 }
 
@@ -223,10 +242,7 @@ export function DebugImageDetails({
     ...apiOptions.as<DebugFile[]>()(
       '/projects/$organizationIdOrSlug/$projectIdOrSlug/files/dsyms/',
       {
-        path: {
-          organizationIdOrSlug: organization.slug,
-          projectIdOrSlug: projSlug,
-        },
+        path: {organizationIdOrSlug: organization.slug, projectIdOrSlug: projSlug},
         query: {
           debug_id: image?.debug_id,
           code_id: image?.code_id,
@@ -273,10 +289,7 @@ export function DebugImageDetails({
     try {
       await api.requestPromise(
         getApiUrl('/projects/$organizationIdOrSlug/$projectIdOrSlug/files/dsyms/', {
-          path: {
-            organizationIdOrSlug: organization.slug,
-            projectIdOrSlug: projSlug,
-          },
+          path: {organizationIdOrSlug: organization.slug, projectIdOrSlug: projSlug},
         }),
         {method: 'DELETE', query: {id: debugId}}
       );

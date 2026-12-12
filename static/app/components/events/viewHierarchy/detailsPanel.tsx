@@ -1,8 +1,8 @@
 import styled from '@emotion/styled';
-import omit from 'lodash/omit';
 
 import {KeyValueTableCard} from 'sentry/components/tables/keyValueTable';
 import {defined} from 'sentry/utils/defined';
+import {omit} from 'sentry/utils/object/omit';
 
 import type {ViewHierarchyWindow} from '.';
 
@@ -12,7 +12,7 @@ type DetailsPanelProps = {
 };
 
 function DetailsPanel({data, getTitle}: DetailsPanelProps) {
-  const contentItems = Object.entries(omit(data, 'children')).map(([key, value]) => ({
+  const contentItems = Object.entries(omit(data, ['children'])).map(([key, value]) => ({
     item: {key, value, subject: key},
   }));
 

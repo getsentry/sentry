@@ -20,10 +20,10 @@ describe('ProjectDetail > ProjectQuickLinks', () => {
     expect(screen.getByRole('heading', {name: 'Quick Links'})).toBeInTheDocument();
     expect(screen.getAllByRole('link')).toHaveLength(2);
 
-    const userFeedback = screen.getByRole('link', {name: 'User Feedback'});
+    const feedback = screen.getByRole('link', {name: 'Feedback'});
     const keyTransactions = screen.getByRole('link', {name: 'View Transactions'});
 
-    await userEvent.click(userFeedback);
+    await userEvent.click(feedback);
     await waitFor(() => {
       expect(router.location.pathname).toBe('/organizations/org-slug/issues/feedback/');
       expect(router.location.query).toEqual({project: '2'});

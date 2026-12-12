@@ -3,10 +3,9 @@ import {css} from '@emotion/react';
 import styled from '@emotion/styled';
 
 import {Container, type FlexProps} from '@sentry/scraps/layout';
-import {COL_WIDTH_MINIMUM, type TableColumnConfig} from '@sentry/scraps/table';
+import {Table, COL_WIDTH_MINIMUM, type TableColumnConfig} from '@sentry/scraps/table';
 
 import type {GroupListColumn} from 'sentry/components/issues/groupList';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t} from 'sentry/locale';
 import {COLUMN_BREAKPOINTS} from 'sentry/views/issueList/actions/utils';
 import {
@@ -81,11 +80,7 @@ function getStreamGroupColumns({
   }
 
   if (withChart) {
-    columns.push({
-      key: 'graph',
-      width: 191,
-      visible: {[COLUMN_BREAKPOINTS.TREND]: true},
-    });
+    columns.push({key: 'graph', width: 191, visible: {[COLUMN_BREAKPOINTS.TREND]: true}});
   }
 
   if (withColumns.includes('event')) {
@@ -163,9 +158,7 @@ const RIGHT_ALIGNED_COLUMNS = new Set<StreamGroupColumnKey>([
   'assignee',
 ]);
 
-interface StreamGroupHeaderCellProps extends ComponentProps<
-  typeof SimpleTable.HeaderCell
-> {
+interface StreamGroupHeaderCellProps extends ComponentProps<typeof Table.HeaderCell> {
   column: StreamGroupColumn;
 }
 
@@ -187,7 +180,7 @@ export function StreamGroupHeaderCell({
   );
 }
 
-const StyledHeaderCell = styled(SimpleTable.HeaderCell)`
+const StyledHeaderCell = styled(Table.HeaderCell)`
   font-size: ${p => p.theme.font.size.sm};
 `;
 
@@ -208,7 +201,7 @@ interface StreamGroupCellProps extends Omit<FlexProps<'td'>, 'column'> {
 }
 
 export function StreamGroupCell({column, ...props}: StreamGroupCellProps) {
-  const Cell = column.key === 'select' ? SelectRowCell : SimpleTable.RowCell;
+  const Cell = column.key === 'select' ? SelectRowCell : Table.RowCell;
 
   return (
     <Cell
@@ -220,11 +213,11 @@ export function StreamGroupCell({column, ...props}: StreamGroupCellProps) {
   );
 }
 
-const SelectRowCell = styled(SimpleTable.RowCell)`
+const SelectRowCell = styled(Table.RowCell)`
   z-index: 1;
 `;
 
-export const StreamGroupHeaderRow = styled(SimpleTable.HeaderRow, {
+export const StreamGroupHeaderRow = styled(Table.HeaderRow, {
   shouldForwardProp: prop => prop !== 'square',
 })<{square?: boolean}>`
   ${p =>
@@ -263,7 +256,7 @@ export function StreamGroupTable({
   );
 }
 
-const StyledStreamGroupTable = styled(SimpleTable, {
+const StyledStreamGroupTable = styled(Table, {
   shouldForwardProp: prop => prop !== 'border',
 })<{border: StreamGroupTableBorder}>`
   overflow: visible;
@@ -271,7 +264,7 @@ const StyledStreamGroupTable = styled(SimpleTable, {
   ${p =>
     p.border !== 'full' &&
     css`
-      border-width: ${p.border === 'top' ? '1px 0 0' : '0'};
+      border-width: ${p.border === 'top' ? `${p.theme.border.md} 0 0` : '0'};
       border-radius: 0;
     `}
 `;

@@ -16,6 +16,9 @@ from rest_framework.response import Response
 from sentry_sdk import Scope
 
 from sentry.api.base import Endpoint
+from sentry.constants import ObjectStatus
+from sentry.integrations.jira.forge.invocation_token import ForgeInvocation, ForgeRequestError
+from sentry.integrations.services.integration import RpcIntegration, integration_service
 from sentry.integrations.types import IntegrationProviderSlug
 from sentry.integrations.utils.atlassian_connect import AtlassianConnectValidationError, get_token
 from sentry.shared_integrations.exceptions import ApiError
@@ -121,3 +124,35 @@ class JiraWebhookBase(Endpoint, abc.ABC):
             return get_token(request)
         except AtlassianConnectValidationError:
             raise JiraTokenError
+
+
+class JiraForgeWebhookBase(JiraWebhookBase):
+    """
+    Base class for endpoints that Forge Remote calls. Handlers authenticate with
+    `authenticate_forge_request`, whose failures become the matching error response here.
+    """
+
+    def handle_exception_with_details(
+        self,
+        request: Request,
+        exc: Exception,
+        handler_context: Mapping[str, Any] | None = None,
+        scope: Scope | None = None,
+    ) -> Response:
+        if isinstance(exc, ForgeRequestError):
+            return self.respond({"detail": exc.detail}, status=exc.status)
+        return super().handle_exception_with_details(request, exc, handler_context, scope)
+
+    def get_forge_integration(self, invocation: ForgeInvocation, cloud_id: str) -> RpcIntegration:
+        """
+        The site's active integration, keyed by cloud ID. It must belong to the calling
+        installation, so another trusted app on the same site can't act on it. Raises a
+        404 while the installation task hasn't stored it yet.
+        """
+        integration = integration_service.get_integration(
+            provider=self.provider, external_id=cloud_id, status=ObjectStatus.ACTIVE
+        )
+        forge = (integration.metadata.get("forge") or {}) if integration else {}
+        if integration is None or forge.get("installation_id") != invocation.installation_id:
+            raise ForgeRequestError(404, "Installation not found")
+        return integration

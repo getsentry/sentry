@@ -1,6 +1,7 @@
 import {useMemo} from 'react';
 import {useQuery} from '@tanstack/react-query';
 
+import type {DataCategory} from 'sentry/types/core';
 import type {Organization} from 'sentry/types/organization';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 
@@ -11,16 +12,9 @@ import {getBucket} from 'getsentry/views/amCheckout/utils';
 
 import type {Reservations} from './types';
 
-type Opts = {
-  organization: Organization;
-  subscription: Subscription;
-  enabled?: boolean;
-};
+type Opts = {organization: Organization; subscription: Subscription; enabled?: boolean};
 
-type State = {
-  plan: undefined | Plan;
-  reservations: undefined | Reservations;
-};
+type State = {plan: undefined | Plan; reservations: undefined | Reservations};
 
 const DEFAULT_STATE: State = {plan: undefined, reservations: undefined};
 
@@ -39,9 +33,7 @@ export function useUpgradeNowParams({organization, subscription, enabled = true}
       '/customers/$organizationIdOrSlug/billing-config/',
       {
         path: {organizationIdOrSlug: organization.slug},
-        query: {
-          tier: BillingConfigTier.UPSELL,
-        },
+        query: {tier: BillingConfigTier.UPSELL},
         staleTime: 0,
       }
     ),
@@ -70,19 +62,16 @@ export function useUpgradeNowParams({organization, subscription, enabled = true}
 
     const reserved = Object.fromEntries(
       Object.entries(subscription.planDetails.planCategories)
-        // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-        .filter(([category]) => subscription.categories[category])
+        .filter(([category]) => subscription.categories[category as DataCategory])
         .map(([category, eventBuckets]) => {
-          // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-          const currentHistory = subscription.categories[category];
+          const currentHistory = subscription.categories[category as DataCategory];
           let events = currentHistory?.reserved ?? 0;
 
           if (canCompare) {
             const price = getBucket({events, buckets: eventBuckets}).price;
             const eventsByPrice = getBucket({
               price,
-              // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-              buckets: am2Plan.planCategories[category],
+              buckets: am2Plan.planCategories[category as DataCategory],
             }).events;
             events = Math.max(events, eventsByPrice);
           }

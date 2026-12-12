@@ -134,6 +134,16 @@ export type UserEnrolledAuthenticator = {
 };
 
 /**
+ * A login button beyond the built-in providers, supplied by getsentry.
+ */
+type SocialLoginProvider = {
+  iconUrl: string;
+  key: string;
+  label: string;
+  loginLink: string;
+};
+
+/**
  * XXX(ts): This actually all comes from getsentry. We should definitely
  * refactor this into a more proper 'hook' mechanism in the future
  * @public
@@ -149,21 +159,23 @@ export type AuthConfig = {
   githubLoginLink?: string;
   googleLoginLink?: string;
   loginBannerMarkdown?: string;
+  signupUrl?: string;
   singleOrganizationSlug?: string;
+  socialLoginProviders?: SocialLoginProvider[];
   vstsLoginLink?: string;
   warning?: string;
 };
 
 export type AuthConfigResponse = AuthConfig | {nextUri: string};
 
+export type SignupResult =
+  | {nextUrl: string}
+  | {pendingVerification: true; verifyUrl: string};
+
 // Users can have SSO providers of their own (social login with github)
 // and organizations can have SSO configuration for SAML/google domain/okta.
 // https://github.com/getsentry/sentry/pull/52469#discussion_r1258387880
-export type AuthProvider = {
-  key: string;
-  name: string;
-  requiredFeature: string;
-};
+export type AuthProvider = {key: string; name: string; requiredFeature: string};
 
 export type OrganizationAuthProvider = {
   default_role: string;
@@ -188,10 +200,7 @@ export enum UserIdentityStatus {
   NEEDED_FOR_ORG_AUTH = 'needed_for_org_auth',
 }
 
-type UserIdentityProvider = {
-  key: string;
-  name: string;
-};
+type UserIdentityProvider = {key: string; name: string};
 
 /**
  * UserIdentityConfig is used in Account Identities

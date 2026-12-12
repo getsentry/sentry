@@ -53,6 +53,8 @@ The losing branch is rarely the only thing that dies. Delete:
 - fixtures, analytics events, styles, and types used only by the old path
 - feature-gated route entries and navigation items
 
+Keep a `FeatureBadge` that the winning branch renders. Its label is a product decision, not part of the rollout, so removing the flag doesn't remove or change the badge. See step 6 of the `feature-flags` skill.
+
 The gate for step 2 is only that **no read of the option remains**. If the sweep is large, land the collapse first and the deletions right behind it — a follow-up PR that touches no reads does not affect the ordering.
 
 ## Step 2 — remove the value from the automator

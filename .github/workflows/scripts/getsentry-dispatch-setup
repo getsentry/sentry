@@ -14,6 +14,7 @@ TRUSTED_BOT_AUTHORS = frozenset(
     {
         "sentry-release-bot[bot]",
         "sentry-junior[bot]",
+        "getsantry[bot]",
     }
 )
 

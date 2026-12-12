@@ -3,7 +3,7 @@ from typing import Any
 
 from django.conf import settings
 
-from sentry.ai_monitoring.utils import normalize_model_id, prefix_glob_model_name
+from sentry.ai_monitoring.utils import dashed_model_name, normalize_model_id, prefix_glob_model_name
 from sentry.http import safe_urlopen
 from sentry.relay.config.ai_model_costs import (
     AI_MODEL_METADATA_CACHE_KEY,
@@ -33,10 +33,9 @@ def _add_glob_model_names(models_dict: dict[ModelId, AIModelMetadata]) -> None:
     """
     Add glob versions of model names to the models dictionary.
 
-    For each model, it creates a normalized model name, and a prefix glob version of
-    the model name.
-
-
+    For each model, it adds the normalized model name, the same name with its
+    versions spelled with dashes, and a prefix glob of each. A key that is already
+    there keeps its own value.
 
     Args:
         models_dict: The dictionary of models to add glob versions to
@@ -47,12 +46,10 @@ def _add_glob_model_names(models_dict: dict[ModelId, AIModelMetadata]) -> None:
 
     for model_id in model_ids:
         normalized_model_id = normalize_model_id(model_id)
-        if normalized_model_id != model_id and normalized_model_id not in models_dict:
-            models_dict[normalized_model_id] = models_dict[model_id]
-
-        prefix_glob_name = prefix_glob_model_name(normalized_model_id)
-        if prefix_glob_name not in models_dict:
-            models_dict[prefix_glob_name] = models_dict[normalized_model_id]
+        models_dict.setdefault(normalized_model_id, models_dict[model_id])
+        for name in (normalized_model_id, dashed_model_name(normalized_model_id)):
+            models_dict.setdefault(name, models_dict[normalized_model_id])
+            models_dict.setdefault(prefix_glob_model_name(name), models_dict[name])
 
 
 @instrumented_task(

@@ -10,9 +10,7 @@ import type {
 } from 'admin/components/adminConfirmationModal';
 import type {Subscription} from 'getsentry/types';
 
-type Props = AdminConfirmRenderProps & {
-  subscription: Subscription;
-};
+type Props = AdminConfirmRenderProps & {subscription: Subscription};
 
 const REMOVE_SPONSORSHIP = 'remove';
 
@@ -54,7 +52,7 @@ export function SponsorshipAction({
   // Disable the confirm button on mount only
   useEffect(() => {
     disableConfirmButton(true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, []);
 
   const handleChange = (value: string | null) => {

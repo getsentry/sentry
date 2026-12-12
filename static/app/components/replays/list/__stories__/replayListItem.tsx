@@ -1,20 +1,19 @@
 import styled from '@emotion/styled';
 import {IconCalendar} from '@sentry/icons/calendar';
 import {IconDelete} from '@sentry/icons/delete';
-import invariant from 'invariant';
 
 import {ProjectAvatar, UserAvatar} from '@sentry/scraps/avatar';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
-import InteractionStateLayer from 'sentry/components/interactionStateLayer';
+import {InteractionStateLayer} from 'sentry/components/interactionStateLayer';
 import {TimeSince} from 'sentry/components/timeSince';
 import {t} from 'sentry/locale';
+import type {ReplayListRecord} from 'sentry/types/replay';
 import {getShortEventId} from 'sentry/utils/events';
+import {makeReplaysPathname} from 'sentry/utils/replays/pathnames';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjectFromId} from 'sentry/utils/useProjectFromId';
-import {makeReplaysPathname} from 'sentry/views/explore/replays/pathnames';
-import type {ReplayListRecord} from 'sentry/views/explore/replays/types';
 import type {ReplayListRecordWithTx} from 'sentry/views/performance/transactionSummary/transactionReplays/useReplaysWithTxData';
 
 interface Props {
@@ -50,10 +49,11 @@ export function ReplayListItem({replay, onClick}: Props) {
     );
   }
 
-  invariant(
-    replay.started_at,
-    'For TypeScript: replay.started_at is implied because replay.is_archived is false'
-  );
+  if (!replay.started_at) {
+    throw new Error(
+      'For TypeScript: replay.started_at is implied because replay.is_archived is false'
+    );
+  }
 
   return (
     <Container padding="xs xs 0 xs" position="relative">

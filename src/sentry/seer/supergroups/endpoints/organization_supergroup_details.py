@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 
-import orjson
+import meteorjson as orjson
 from rest_framework.request import Request
 from rest_framework.response import Response
 

@@ -14,6 +14,54 @@ describe('DropdownMenu', () => {
     jest.restoreAllMocks();
   });
 
+  it.each(['root menu', 'submenu'])(
+    'lets a tooltip link handle a click in a %s',
+    async menu => {
+      const onAction = jest.fn();
+      const onLinkClick = jest.fn((event: React.MouseEvent) => event.preventDefault());
+      const item = {
+        key: 'apple',
+        label: 'Apple',
+        onAction,
+        tooltip: (
+          <a href="#apples" onClick={onLinkClick}>
+            Apple docs
+          </a>
+        ),
+      };
+      render(
+        <DropdownMenu
+          triggerLabel="Fruit"
+          items={
+            menu === 'root menu'
+              ? [item]
+              : [{key: 'more', label: 'More', submenu: true, children: [item]}]
+          }
+        />,
+        {wrapper: ThemeWrapper}
+      );
+
+      const trigger = screen.getByRole('button', {name: 'Fruit'});
+      await userEvent.click(trigger);
+      if (menu === 'submenu') {
+        await userEvent.hover(screen.getByRole('menuitem', {name: 'More'}));
+      }
+      const menuItem = await screen.findByRole('menuitemradio', {name: 'Apple'});
+      await userEvent.hover(menuItem);
+
+      const link = await screen.findByRole('link', {name: 'Apple docs'});
+      await userEvent.click(link);
+
+      expect(link).toHaveFocus();
+      expect(onLinkClick).toHaveBeenCalledTimes(1);
+      expect(menuItem).toBeInTheDocument();
+      expect(onAction).not.toHaveBeenCalled();
+
+      await userEvent.click(document.body);
+      expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    }
+  );
+
   it.each(['default', 'custom'])(
     'identifies the menu popup on the %s trigger',
     async trigger => {
@@ -48,7 +96,7 @@ describe('DropdownMenu', () => {
     }
   );
 
-  it('filters a searchable root menu', async () => {
+  it('matches letters in order in a searchable root menu', async () => {
     render(
       <DropdownMenu
         triggerLabel="Projects"
@@ -64,7 +112,7 @@ describe('DropdownMenu', () => {
     await userEvent.click(screen.getByRole('button', {name: 'Projects'}));
     await userEvent.type(
       screen.getByRole('searchbox', {name: 'Search projects'}),
-      'python'
+      'PTHN'
     );
 
     expect(screen.getByRole('menuitemradio', {name: 'python'})).toBeInTheDocument();
@@ -326,17 +374,8 @@ describe('DropdownMenu', () => {
     render(
       <DropdownMenu
         items={[
-          {
-            key: 'item1',
-            label: 'Item One',
-            details: 'This is the first item',
-            onAction,
-          },
-          {
-            key: 'item2',
-            label: 'Item Two',
-            details: 'Another description here',
-          },
+          {key: 'item1', label: 'Item One', details: 'This is the first item', onAction},
+          {key: 'item2', label: 'Item Two', details: 'Another description here'},
         ]}
         triggerLabel="This is a Menu"
       />,
@@ -377,14 +416,7 @@ describe('DropdownMenu', () => {
 
     render(
       <DropdownMenu
-        items={[
-          {
-            key: 'item1',
-            label: 'Item One',
-            disabled: true,
-            onAction,
-          },
-        ]}
+        items={[{key: 'item1', label: 'Item One', disabled: true, onAction}]}
         triggerLabel="Menu"
       />,
       {wrapper: ThemeWrapper}
@@ -462,18 +494,9 @@ describe('DropdownMenu', () => {
             key: 'item1',
             label: 'Item',
             submenu: true,
-            children: [
-              {
-                key: 'subitem',
-                label: 'Sub Item',
-                onAction,
-              },
-            ],
+            children: [{key: 'subitem', label: 'Sub Item', onAction}],
           },
-          {
-            key: 'item2',
-            label: 'Item Two',
-          },
+          {key: 'item2', label: 'Item Two'},
         ]}
         triggerLabel="Menu"
         onOpenChange={onOpenChange}
@@ -1084,18 +1107,9 @@ describe('DropdownMenu', () => {
             key: 'item1',
             label: 'Item',
             submenu: true,
-            children: [
-              {
-                key: 'subitem',
-                label: 'Sub Item',
-                onAction,
-              },
-            ],
+            children: [{key: 'subitem', label: 'Sub Item', onAction}],
           },
-          {
-            key: 'item2',
-            label: 'Item Two',
-          },
+          {key: 'item2', label: 'Item Two'},
         ]}
         triggerLabel="Menu"
       />,
@@ -1680,11 +1694,7 @@ describe('DropdownMenu', () => {
             triggerLabel="Menu"
             virtualizeThreshold={virtualizeThreshold}
             items={[
-              {
-                key: 'section',
-                label: 'Section',
-                children: manyItems.slice(0, 2),
-              },
+              {key: 'section', label: 'Section', children: manyItems.slice(0, 2)},
               {key: 'after', label: 'After the section'},
               ...manyItems.slice(2),
             ]}

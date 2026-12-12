@@ -26,7 +26,7 @@ interface RelativeZoomRangeMs {
   statsPeriod: string;
 }
 
-type ZoomRangeMs = AbsoluteZoomRangeMs | RelativeZoomRangeMs;
+export type ZoomRangeMs = AbsoluteZoomRangeMs | RelativeZoomRangeMs;
 
 interface LimitDateTimeParamsToMaxPointsOptions {
   end?: string | null;
@@ -36,11 +36,7 @@ interface LimitDateTimeParamsToMaxPointsOptions {
 }
 
 interface LimitDateTimeParamsToMaxPointsResult {
-  dateTimeParams: {
-    end?: string;
-    start?: string;
-    statsPeriod?: string;
-  };
+  dateTimeParams: {end?: string; start?: string; statsPeriod?: string};
   isRangeLimited: boolean;
 }
 
@@ -144,6 +140,50 @@ export function computeZoomRangeMs({
 }
 
 /**
+ * Start of the first interval a detector evaluated for an open period.
+ * Includes one extra minute to account for processing delay.
+ */
+export function calculateStartOfInterval({
+  openPeriodStart,
+  timeWindow,
+}: {
+  openPeriodStart: string;
+  timeWindow: number;
+}) {
+  const eventTimestamp = new Date(openPeriodStart).getTime();
+  const startOfInterval = new Date(
+    eventTimestamp -
+      // Subtract the time window (which is in seconds)
+      timeWindow * 1000 -
+      // Subtract one extra minute to account for delay in processing
+      60 * 1000
+  );
+  // Start from the beginning of the minute
+  startOfInterval.setSeconds(0, 0);
+
+  return startOfInterval;
+}
+
+/**
+ * Compute a zoom window that visibly centers an open period on the detector chart.
+ */
+export function getOpenPeriodZoomRange({
+  openPeriodStart,
+  openPeriodEnd,
+  timeWindow,
+}: {
+  openPeriodEnd: string | null;
+  openPeriodStart: string;
+  timeWindow: number;
+}): ZoomRangeMs {
+  return computeZoomRangeMs({
+    startMs: calculateStartOfInterval({openPeriodStart, timeWindow}).getTime(),
+    endMs: openPeriodEnd ? new Date(openPeriodEnd).getTime() : Date.now(),
+    intervalSeconds: timeWindow,
+  });
+}
+
+/**
  * Ensure detector chart date params request no more than 10k points. The
  * event stats endpoint will respond with a 400 if we request more than that.
  */
@@ -158,40 +198,28 @@ export function limitDateTimeParamsToMaxPoints({
   if (statsPeriod) {
     const statsPeriodDurationMs = parseStatsPeriodDurationMs(statsPeriod);
     if (!statsPeriodDurationMs || statsPeriodDurationMs <= maxSpanMs) {
-      return {
-        dateTimeParams: {statsPeriod},
-        isRangeLimited: false,
-      };
+      return {dateTimeParams: {statsPeriod}, isRangeLimited: false};
     }
 
     const hourMs = 60 * 60 * 1000;
     // Query to the nearest hour, rounded down
     const durationHours = Math.floor(maxSpanMs / hourMs);
 
-    return {
-      dateTimeParams: {statsPeriod: `${durationHours}h`},
-      isRangeLimited: true,
-    };
+    return {dateTimeParams: {statsPeriod: `${durationHours}h`}, isRangeLimited: true};
   }
 
   const startMs = parseDateTimeMs(start);
   const endMs = parseDateTimeMs(end);
   if (startMs === null || endMs === null || endMs <= startMs) {
     return {
-      dateTimeParams: {
-        start: start ?? undefined,
-        end: end ?? undefined,
-      },
+      dateTimeParams: {start: start ?? undefined, end: end ?? undefined},
       isRangeLimited: false,
     };
   }
 
   if (endMs - startMs <= maxSpanMs) {
     return {
-      dateTimeParams: {
-        start: start ?? undefined,
-        end: end ?? undefined,
-      },
+      dateTimeParams: {start: start ?? undefined, end: end ?? undefined},
       isRangeLimited: false,
     };
   }

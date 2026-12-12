@@ -4,7 +4,6 @@ import abc
 from collections.abc import Mapping, MutableMapping
 from functools import cached_property
 from typing import TYPE_CHECKING, Any
-from urllib.parse import urlparse, urlunparse
 
 from django.utils.html import format_html
 from django.utils.safestring import SafeString
@@ -13,6 +12,7 @@ from sentry.db.models import Model
 from sentry.integrations.types import ExternalProviders
 from sentry.notifications.helpers import get_reason_context
 from sentry.notifications.notifications.base import ProjectNotification
+from sentry.notifications.platform.inbox import get_inbox_notified_user_ids
 from sentry.notifications.types import NotificationSettingEnum, UnsubscribeContext
 from sentry.notifications.utils import get_suspect_commits_by_group_id, send_activity_notification
 from sentry.notifications.utils.avatar import avatar_as_html
@@ -20,6 +20,7 @@ from sentry.notifications.utils.participants import ParticipantMap, get_particip
 from sentry.types.actor import Actor
 from sentry.users.services.user import RpcUser
 from sentry.users.services.user.service import user_service
+from sentry.utils.urls import add_params_to_url
 
 if TYPE_CHECKING:
     from sentry.models.activity import Activity
@@ -105,7 +106,12 @@ class GroupActivityNotification(ActivityNotification, abc.ABC):
 
     def get_participants_with_group_subscription_reason(self) -> ParticipantMap:
         """This is overridden by the activity subclasses."""
-        return get_participants_for_group(self.group, self.activity.user_id)
+        return get_participants_for_group(
+            self.group,
+            self.activity.user_id,
+            # TODO(ISWF-3771): Temporary, until inbox notifications replace this notification.
+            exclude_user_ids=get_inbox_notified_user_ids(self.activity),
+        )
 
     def get_unsubscribe_key(self) -> UnsubscribeContext | None:
         return UnsubscribeContext(
@@ -148,15 +154,12 @@ class GroupActivityNotification(ActivityNotification, abc.ABC):
 
     def get_group_context(self) -> MutableMapping[str, Any]:
         group_link = self.get_group_link()
-        parts = list(urlparse(group_link))
-        parts[2] = parts[2].rstrip("/") + "/activity/"
-        activity_link = urlunparse(parts)
 
         return {
             "organization": self.group.project.organization,
             "group": self.group,
             "link": group_link,
-            "activity_link": activity_link,
+            "activity_link": add_params_to_url(group_link, {"drawer": "activity"}),
             "referrer": self.__class__.__name__,
         }
 

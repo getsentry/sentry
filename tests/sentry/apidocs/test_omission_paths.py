@@ -18,6 +18,7 @@ from sentry.apidocs.omission_paths import FIELD, VALUE, PathError, Resolved, par
 from sentry.apidocs.omissions import (
     DEPRECATION_REASONS_OVERRIDE,
     OMISSION_REASONS_OVERRIDE,
+    DeprecatedField,
     sentry_schema_serializer,
 )
 from sentry.apidocs.utils import SentryApiBuildError
@@ -117,7 +118,11 @@ def test_withholding_a_non_default_does_not_claim_the_default() -> None:
 def test_both_verbs_record_their_reasons() -> None:
     @sentry_schema_serializer(
         omit_from_public_schema={"data_source.discover": "Deprecated; use events."},
-        deprecate={"name": "Use slug."},
+        deprecate={
+            "name": DeprecatedField(
+                "Going away.", replacement=None, no_replacement_reason="Nothing replaces it."
+            )
+        },
     )
     class Declared(Shape):
         pass
@@ -125,7 +130,7 @@ def test_both_verbs_record_their_reasons() -> None:
     assert get_override(Declared, OMISSION_REASONS_OVERRIDE) == {
         "data_source.discover": "Deprecated; use events."
     }
-    assert get_override(Declared, DEPRECATION_REASONS_OVERRIDE) == {"name": "Use slug."}
+    assert get_override(Declared, DEPRECATION_REASONS_OVERRIDE) == {"name": "Going away."}
     # A one-segment path is handled natively; a choice is not.
     assert get_override(Declared, "deprecate_fields") == ["name"]
     assert get_override(Declared, "exclude_fields", []) == []
@@ -133,13 +138,26 @@ def test_both_verbs_record_their_reasons() -> None:
 
 def test_a_path_cannot_be_both_withheld_and_deprecated() -> None:
     with pytest.raises(ValueError) as exc:
-        sentry_schema_serializer(omit_from_public_schema={"name": "a"}, deprecate={"name": "b"})
+        sentry_schema_serializer(
+            omit_from_public_schema={"name": "a"},
+            deprecate={
+                "name": DeprecatedField(
+                    "b", replacement=None, no_replacement_reason="Nothing replaces it."
+                )
+            },
+        )
     assert "both withheld and deprecated" in str(exc.value)
 
 
 def test_deprecation_requires_a_reason() -> None:
     with pytest.raises(ValueError) as exc:
-        sentry_schema_serializer(deprecate={"name": "   "})
+        sentry_schema_serializer(
+            deprecate={
+                "name": DeprecatedField(
+                    "   ", replacement=None, no_replacement_reason="Nothing replaces it."
+                )
+            }
+        )
     assert "needs a reason" in str(exc.value)
 
 
@@ -168,7 +186,15 @@ def test_a_typed_dict_cannot_declare_a_dotted_path() -> None:
 @pytest.mark.parametrize("path", ("data_source.discover", "config.token"))
 def test_deprecation_names_a_whole_field(path: str) -> None:
     with pytest.raises(ValueError) as exc:
-        sentry_schema_serializer(deprecate={path: "Use something else."})
+        sentry_schema_serializer(
+            deprecate={
+                path: DeprecatedField(
+                    "Going away.",
+                    replacement=None,
+                    no_replacement_reason="Nothing replaces it.",
+                )
+            }
+        )
     assert "whole field" in str(exc.value)
 
 

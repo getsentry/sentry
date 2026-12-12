@@ -1,4 +1,4 @@
-import {useRef, useState} from 'react';
+import {Fragment, useRef, useState} from 'react';
 import styled from '@emotion/styled';
 
 import {ExternalLink} from '@sentry/scraps/link';
@@ -6,6 +6,7 @@ import {Text} from '@sentry/scraps/text';
 
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t, tct} from 'sentry/locale';
+import {formatAbbreviatedNumber} from 'sentry/utils/formatters';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {useFeedbackForm} from 'sentry/utils/useFeedbackForm';
 
@@ -13,6 +14,7 @@ import type {TraceQueryResult} from './traceApi/useTrace';
 import {useTraceQueryParams} from './useTraceQueryParams';
 
 const TEN_MINUTES_IN_MS = 10 * 60 * 1000;
+const LARGE_TRACE_SPANS_COUNT = 100_000;
 
 interface TraceWaterfallStateProps {
   trace: TraceQueryResult;
@@ -33,22 +35,59 @@ function TraceLoading({trace}: TraceWaterfallStateProps) {
   );
 }
 
-function TraceError({trace}: TraceWaterfallStateProps) {
+interface TraceErrorProps extends TraceWaterfallStateProps {
+  spansCount?: number;
+}
+
+function TraceError({trace, spansCount}: TraceErrorProps) {
   return (
     <LoadingContainer animate error>
       <ErrorTitle>{t('Woof, we failed to load your trace')}</ErrorTitle>
-      <div>
-        {getTraceErrorMessage(
-          trace.error instanceof RequestError ? trace.error.status : undefined
-        )}
-      </div>
+      <div>{getTraceErrorMessage(trace.error, spansCount)}</div>
     </LoadingContainer>
+  );
+}
+
+function isOutsideRetentionError(error: unknown) {
+  return (
+    error instanceof RequestError &&
+    error.status === 400 &&
+    typeof error.responseJSON?.detail === 'string' &&
+    error.responseJSON.detail.includes('outside of retention')
+  );
+}
+
+function isQueryTimeoutError(error: unknown) {
+  return (
+    error instanceof RequestError &&
+    error.status === 400 &&
+    typeof error.responseJSON?.detail === 'string' &&
+    error.responseJSON.detail.includes('Query timeout')
   );
 }
 
 const helpComponents = {feedbackLink: <FeedbackLink />};
 
-function getTraceErrorMessage(status: number | undefined) {
+function getTraceErrorMessage(error: Error | null, spansCount: number | undefined) {
+  if (isOutsideRetentionError(error)) {
+    return t(
+      "This trace is near or past the end of your organization's data retention period, so we can't load it."
+    );
+  }
+
+  const status = error instanceof RequestError ? error.status : undefined;
+
+  if (
+    (status === 500 || status === 504 || isQueryTimeoutError(error)) &&
+    spansCount !== undefined &&
+    spansCount >= LARGE_TRACE_SPANS_COUNT
+  ) {
+    return tct(
+      'This trace has [spansCount] spans, which is likely too many to load in time. [feedbackLink]',
+      {...helpComponents, spansCount: formatAbbreviatedNumber(spansCount)}
+    );
+  }
+
   switch (status) {
     case 400:
     case 500:
@@ -75,7 +114,15 @@ function getTraceErrorMessage(status: number | undefined) {
   }
 }
 
-function TraceEmpty() {
+interface TraceEmptyProps {
+  /**
+   * Explain why traces opened from Logs or Application Metrics can be missing spans.
+   * Only the full trace page needs this.
+   */
+  showCrossEventHelp?: boolean;
+}
+
+function TraceEmpty({showCrossEventHelp = false}: TraceEmptyProps) {
   const traceQueryParams = useTraceQueryParams();
   const timestamp = traceQueryParams.timestamp;
   // Frozen at mount so the message doesn't flip while the user is looking at it.
@@ -87,7 +134,7 @@ function TraceEmpty() {
   const message =
     timestamp && timestamp * 1000 >= now - TEN_MINUTES_IN_MS ? (
       t("We're still processing this trace. Please try refreshing after a minute")
-    ) : (
+    ) : showCrossEventHelp ? (
       <div>
         <Text as="p">
           {t(
@@ -100,12 +147,18 @@ function TraceEmpty() {
             'Find similar traces in Explore using [crossEventQueryingLink: Cross Event Querying].',
             {
               crossEventQueryingLink: (
-                <ExternalLink href="https://docs.sentry.io/product/explore/trace-explorer/#cross-event-querying-beta" />
+                <ExternalLink href="https://docs.sentry.io/product/trace-explorer/#cross-event-querying" />
               ),
             }
           )}
         </Text>
       </div>
+    ) : (
+      <Fragment>
+        {t("We couldn't find any spans for this trace.")}
+        <br />
+        {t('It may not have been sampled.')}
+      </Fragment>
     );
 
   return (

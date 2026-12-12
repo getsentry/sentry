@@ -1,5 +1,4 @@
 import {useQuery} from '@tanstack/react-query';
-import uniq from 'lodash/uniq';
 
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
@@ -61,7 +60,7 @@ export default function GroupCheckIns() {
   const nextDisabled = links?.next?.results === false;
   const pageCount = checkIns.length;
 
-  const hasMultiEnv = uniq(checkIns.map(checkIn => checkIn.environment)).length > 0;
+  const hasMultiEnv = new Set(checkIns.map(checkIn => checkIn.environment)).size > 0;
 
   return (
     <EventListTable

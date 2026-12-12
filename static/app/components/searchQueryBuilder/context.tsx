@@ -8,6 +8,7 @@ import {
   useState,
   type Dispatch,
 } from 'react';
+import {useObjectRef} from '@react-aria/utils';
 import * as Sentry from '@sentry/react';
 import {useQuery, type QueryKey} from '@tanstack/react-query';
 
@@ -42,6 +43,7 @@ export const DEFAULT_FILTER_KEY_MENU_WIDTH = 460;
 interface SearchQueryBuilderStateContextData {
   clearSearchQuery: (options?: {reopenDropdown?: boolean}) => void;
   committedQuery: string;
+  committedQueryFromInitialQuery: boolean;
   dispatch: Dispatch<QueryBuilderActions>;
   focusOverride: FocusOverride | null;
   handleSearch: (query: string) => void;
@@ -51,6 +53,7 @@ interface SearchQueryBuilderStateContextData {
 }
 
 interface SearchQueryBuilderConfigContextData {
+  allowCrossAttribute: boolean;
   allowRegexOperators: boolean;
   caseInsensitive: CaseInsensitive | undefined;
   disabled: boolean;
@@ -85,6 +88,7 @@ interface SearchQueryBuilderConfigContextData {
 
 interface SearchQueryBuilderLayoutContextData {
   actionBarRef: React.RefObject<HTMLDivElement | null>;
+  actionBarWidth: number;
   currentInputValueRef: React.RefObject<string>;
   disableFullWidthFilterKeyMenu: boolean;
   filterKeyMenuWidth: number;
@@ -177,6 +181,7 @@ const SearchQueryBuilderProviderContext = createContext(false);
 
 export function SearchQueryBuilderProvider({
   children,
+  allowCrossAttribute,
   allowRegexOperators,
   disabled = false,
   disallowLogicalOperators,
@@ -215,9 +220,12 @@ export function SearchQueryBuilderProvider({
   showAllFilterValues = false,
   asyncFilterKeyRegistryQueryKey,
 }: SearchQueryBuilderProps & {children: React.ReactNode}) {
-  const wrapperRef = useRef<HTMLDivElement>(null);
+  // Attaching an element to either ref also measures it
+  const {ref: measureWrapperRef, width: searchBarWidth} = useDimensions();
+  const wrapperRef = useObjectRef<HTMLDivElement>(measureWrapperRef);
+  const {ref: measureActionBarRef, width: actionBarWidth} = useDimensions();
+  const actionBarRef = useObjectRef<HTMLDivElement>(measureActionBarRef);
   const panelRef = useRef<HTMLDivElement>(null);
-  const actionBarRef = useRef<HTMLDivElement>(null);
   const [menuContainer, setMenuContainer] = useState<HTMLDivElement | null>(null);
 
   const [autoSubmitFromCurrentQuery, setAutoSubmitFromCurrentQuery] = useState(false);
@@ -295,6 +303,7 @@ export function SearchQueryBuilderProvider({
   const parseQuery = useCallback(
     (query: string) =>
       parseQueryBuilderValue(query, getFieldDefinitionWithTagMetadata, {
+        allowCrossAttribute,
         allowRegexOperators,
         validateRegexPattern,
         getFilterTokenWarning,
@@ -309,6 +318,7 @@ export function SearchQueryBuilderProvider({
         filterKeyAliases,
       }),
     [
+      allowCrossAttribute,
       allowRegexOperators,
       disallowFreeText,
       disallowLogicalOperators,
@@ -395,9 +405,6 @@ export function SearchQueryBuilderProvider({
     setReopenDropdownOnQueryClear(false);
   }, []);
 
-  const {width: searchBarWidth} = useDimensions({
-    elementRef: wrapperRef,
-  });
   const size =
     searchBarWidth && searchBarWidth < 600 ? ('small' as const) : ('normal' as const);
 
@@ -405,6 +412,7 @@ export function SearchQueryBuilderProvider({
     return {
       clearSearchQuery,
       committedQuery: state.committedQuery,
+      committedQueryFromInitialQuery: state.committedQueryFromInitialQuery,
       dispatch,
       focusOverride: state.focusOverride,
       handleSearch,
@@ -419,12 +427,14 @@ export function SearchQueryBuilderProvider({
     parseQuery,
     parsedQuery,
     state.committedQuery,
+    state.committedQueryFromInitialQuery,
     state.focusOverride,
     state.query,
   ]);
 
   const configValue = useMemo((): SearchQueryBuilderConfigContextData => {
     return {
+      allowCrossAttribute: Boolean(allowCrossAttribute),
       allowRegexOperators: Boolean(allowRegexOperators),
       caseInsensitive,
       disabled,
@@ -453,6 +463,7 @@ export function SearchQueryBuilderProvider({
       searchSource,
     };
   }, [
+    allowCrossAttribute,
     allowRegexOperators,
     caseInsensitive,
     disabled,
@@ -485,6 +496,7 @@ export function SearchQueryBuilderProvider({
   const layoutValue = useMemo((): SearchQueryBuilderLayoutContextData => {
     return {
       actionBarRef,
+      actionBarWidth,
       currentInputValueRef,
       disableFullWidthFilterKeyMenu:
         menuPresentation === 'panel' || disableFullWidthFilterKeyMenu,
@@ -499,6 +511,7 @@ export function SearchQueryBuilderProvider({
     };
   }, [
     actionBarRef,
+    actionBarWidth,
     currentInputValueRef,
     disableFullWidthFilterKeyMenu,
     filterKeyMenuWidth,
@@ -541,10 +554,7 @@ export function SearchQueryBuilderProvider({
   ]);
 
   const interactionValue = useMemo((): SearchQueryBuilderInteractionContextData => {
-    return {
-      consumeReopenDropdownOnQueryClear,
-      reopenDropdownOnQueryClear,
-    };
+    return {consumeReopenDropdownOnQueryClear, reopenDropdownOnQueryClear};
   }, [consumeReopenDropdownOnQueryClear, reopenDropdownOnQueryClear]);
 
   return (

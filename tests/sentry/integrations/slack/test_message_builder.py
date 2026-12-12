@@ -1,11 +1,12 @@
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 from datetime import datetime
 from typing import Any
 from unittest.mock import MagicMock, Mock, patch
 
-import orjson
+import meteorjson as orjson
 from django.test import override_settings
 from sentry_protos.billing.v1.services.seer_feature_billing.v1.endpoint_check_seer_credits_pb2 import (
     CheckSeerCreditsResponse,
@@ -915,6 +916,20 @@ class BuildGroupAttachmentTest(TestCase, PerformanceIssueTestCase, OccurrenceTes
         truncated_text = "a" * 1497 + "..."
         assert blocks["blocks"][1]["text"]["text"] == f"```{truncated_text}```"
 
+    def test_truncates_long_title(self) -> None:
+        group = self.create_group(
+            project=self.project,
+            data={"type": "error", "metadata": {"type": "Fatal error: " + "a&b " * 1000}},
+        )
+
+        blocks = SlackIssuesMessageBuilder(group, None).build()
+
+        title_text = blocks["blocks"][0]["text"]["text"]
+        assert len(title_text) <= 3000
+        assert title_text.endswith("...*>")
+        assert "|*Fatal error: a&amp;b a&amp;b " in title_text
+        assert re.search(r"&[a-z]*\.\.\.\*>$", title_text) is None
+
     def test_escape_slack_message(self) -> None:
         group = self.create_group(
             project=self.project,
@@ -923,6 +938,22 @@ class BuildGroupAttachmentTest(TestCase, PerformanceIssueTestCase, OccurrenceTes
         ret = SlackIssuesMessageBuilder(group, None).build()
         assert isinstance(ret, dict)
         assert "<https://example.com/|*Click Here*>" in ret["blocks"][1]["text"]["text"]
+
+    def test_multiline_title_collapsed_to_single_line(self) -> None:
+        group = self.create_group(
+            project=self.project,
+            data={
+                "type": "default",
+                "title": "User Feedback: first line\nsecond line",
+                # build_attachment_text() reads group.data["metadata"]
+                "metadata": {},
+            },
+        )
+        ret = SlackIssuesMessageBuilder(group, None).build()
+        assert isinstance(ret, dict)
+        title_text = ret["blocks"][0]["text"]["text"]
+        assert "\n" not in title_text
+        assert "User Feedback: first line second line" in title_text
 
     def test_compact_alerts_basic_layout(self) -> None:
         """

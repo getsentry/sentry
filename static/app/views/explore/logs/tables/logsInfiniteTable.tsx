@@ -8,20 +8,22 @@ import {
   useState,
 } from 'react';
 import styled from '@emotion/styled';
+import {useObjectRef} from '@react-aria/utils';
 import {IconArrow} from '@sentry/icons/arrow';
 import * as Sentry from '@sentry/react';
 import type {Virtualizer} from '@tanstack/react-virtual';
+import {useQueryState} from 'nuqs';
 
 import {Button} from '@sentry/scraps/button';
 import {useClock} from '@sentry/scraps/dateTime';
 import {Flex, Stack} from '@sentry/scraps/layout';
+import {Table} from '@sentry/scraps/table';
 import {toast} from '@sentry/scraps/toast';
 
 import {FileSize} from 'sentry/components/fileSize';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {JumpButtons} from 'sentry/components/replays/jumpButtons';
 import {useJumpButtons} from 'sentry/components/replays/useJumpButtons';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {useVirtualRows} from 'sentry/components/tables/useVirtualRows';
 import {t, tct} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
@@ -32,11 +34,10 @@ import {defined} from 'sentry/utils/defined';
 import type {EventsMetaType} from 'sentry/utils/discover/eventView';
 import type {ColumnType} from 'sentry/utils/discover/fields';
 import {FieldValueType, getFieldDefinition} from 'sentry/utils/fields';
-import {decodeScalar} from 'sentry/utils/queryString';
 import {isRateLimitError} from 'sentry/utils/requestError/requestError';
+import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
 import {useDimensions} from 'sentry/utils/useDimensions';
 import {useElementOffset} from 'sentry/utils/useElementOffset';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {
   useLogsAutoRefreshEnabled,
@@ -103,26 +104,14 @@ const SECOND_TO_LAST_ROW_SENTINEL = -2;
 
 type LogsTableProps = {
   analyticsPageSource: LogsAnalyticsPageSource;
-  additionalData?: {
-    event?: Event;
-    scrollToDisabled?: boolean;
-  };
+  additionalData?: {event?: Event; scrollToDisabled?: boolean};
   booleanAttributes?: TagCollection;
   embedded?: boolean;
-  embeddedOptions?: {
-    openWithExpandedIds?: string[];
-    replay?: ReplayEmbeddedTableOptions;
-  };
-  embeddedStyling?: {
-    disableBodyPadding?: boolean;
-    showVerticalScrollbar?: boolean;
-  };
+  embeddedOptions?: {openWithExpandedIds?: string[]; replay?: ReplayEmbeddedTableOptions};
+  embeddedStyling?: {disableBodyPadding?: boolean; showVerticalScrollbar?: boolean};
   emptyRenderer?: () => React.ReactNode;
   injectedErrorRows?: ErrorLogRowItem[];
-  localOnlyItemFilters?: {
-    filterText: string;
-    filteredItems: OurLogsResponseItem[];
-  };
+  localOnlyItemFilters?: {filterText: string; filteredItems: OurLogsResponseItem[]};
   numberAttributes?: TagCollection;
   showCellActions?: boolean;
   showExploreConnectedSpansLink?: boolean;
@@ -150,8 +139,7 @@ export function LogsInfiniteTable({
   showExploreConnectedSpansLink,
   validatedFieldTypes = {},
 }: LogsTableProps) {
-  const location = useLocation();
-  const linkedRowId = decodeScalar(location.query[LOGS_ROW_ID_KEY]);
+  const [linkedRowId] = useQueryState(LOGS_ROW_ID_KEY, parseAsScalar);
   const fields = useQueryParamsFields();
   const search = useQueryParamsSearch();
   const autoRefresh = useLogsAutoRefreshEnabled();
@@ -181,11 +169,7 @@ export function LogsInfiniteTable({
     clearAnchor,
   } = useLogsPageDataQueryResult();
   const meta = useMemo(
-    () =>
-      addValidatedFieldTypesToLogsMeta({
-        meta: rawMeta,
-        validatedFieldTypes,
-      }),
+    () => addValidatedFieldTypesToLogsMeta({meta: rawMeta, validatedFieldTypes}),
     [rawMeta, validatedFieldTypes]
   );
 
@@ -209,6 +193,7 @@ export function LogsInfiniteTable({
       return -1;
     }
     const event = additionalData.event;
+    // oxlint-disable-next-line react/purity
     const eventTimestamp = new Date(event.dateCreated || new Date()).getTime();
     const index = baseData.findIndex(
       row =>
@@ -289,9 +274,9 @@ export function LogsInfiniteTable({
     };
   }, [baseData]);
 
-  const tableRef = useRef<HTMLTableElement>(null);
+  const {ref: measureTableRef, width: tableWidth} = useDimensions();
+  const tableRef = useObjectRef<HTMLTableElement>(measureTableRef);
   const tableBodyRef = useRef<HTMLTableSectionElement>(null);
-  const {width: tableWidth} = useDimensions({elementRef: tableRef});
   const {top: backToTopOffset} = useElementOffset(tableBodyRef, tableRef);
   const [expandedLogRows, setExpandedLogRows] = useState(
     new Set([
@@ -310,6 +295,7 @@ export function LogsInfiniteTable({
     if (!linkedRowId) {
       return;
     }
+    // oxlint-disable-next-line react/set-state-in-effect
     setExpandedLogRows(prev => {
       if (prev.has(linkedRowId)) {
         return prev;
@@ -343,6 +329,7 @@ export function LogsInfiniteTable({
 
   const searchString = search.formatString();
   const highlightTerms = useMemo(() => {
+    // oxlint-disable-next-line react/memo-dependencies
     const terms = getLogBodySearchTerms(search);
     if (localOnlyItemFilters?.filterText) {
       terms.push(localOnlyItemFilters.filterText);
@@ -370,10 +357,7 @@ export function LogsInfiniteTable({
 
   const handleScrollToRow = useCallback(
     (index: number) => {
-      virtualizer.scrollToIndex(index, {
-        behavior: 'smooth',
-        align: 'center',
-      });
+      virtualizer.scrollToIndex(index, {behavior: 'smooth', align: 'center'});
     },
     [virtualizer]
   );
@@ -383,10 +367,7 @@ export function LogsInfiniteTable({
   const scrollToPseudoRow = useEffectEvent(() => {
     const scrollToIndex =
       pseudoRowIndex === SECOND_TO_LAST_ROW_SENTINEL ? baseData.length : pseudoRowIndex;
-    virtualizer.scrollToIndex(scrollToIndex, {
-      behavior: 'smooth',
-      align: 'center',
-    });
+    virtualizer.scrollToIndex(scrollToIndex, {behavior: 'smooth', align: 'center'});
   });
 
   // Scrolling to the end would load another page and move the event's row again.
@@ -407,6 +388,7 @@ export function LogsInfiniteTable({
   }, [
     pseudoRowIndex,
     isPseudoRowPastLoadedPages,
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies
     virtualizer,
     tableBodyRef,
     additionalData?.scrollToDisabled,
@@ -480,6 +462,7 @@ export function LogsInfiniteTable({
     fetchPreviousPage,
     lastPageLength,
     scrollOffset,
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies
     isFunctionScrolling,
     scrollFetchDisabled,
     lastFetchTime,
@@ -488,10 +471,7 @@ export function LogsInfiniteTable({
 
   useEffect(() => {
     if (hasReplay) {
-      onRowsRendered({
-        startIndex: firstItemIndex ?? 0,
-        stopIndex: lastItemIndex ?? 0,
-      });
+      onRowsRendered({startIndex: firstItemIndex ?? 0, stopIndex: lastItemIndex ?? 0});
     }
   }, [hasReplay, firstItemIndex, lastItemIndex, onRowsRendered]);
 
@@ -716,11 +696,11 @@ export function LogsInfiniteTable({
           disableBodyPadding={embeddedStyling?.disableBodyPadding}
         >
           {paddingTop > 0 && (
-            <SimpleTable.Row>
+            <Table.Row>
               {fields.map(field => (
-                <SimpleTable.RowCell key={field} style={{height: paddingTop}} />
+                <Table.RowCell key={field} style={{height: paddingTop}} />
               ))}
-            </SimpleTable.Row>
+            </Table.Row>
           )}
           {/* Only render these in table for non-replay contexts */}
           {!hasReplay && isPending && (
@@ -793,11 +773,11 @@ export function LogsInfiniteTable({
             );
           })}
           {paddingBottom > 0 && (
-            <SimpleTable.Row>
+            <Table.Row>
               {fields.map(field => (
-                <SimpleTable.RowCell key={field} style={{height: paddingBottom}} />
+                <Table.RowCell key={field} style={{height: paddingBottom}} />
               ))}
-            </SimpleTable.Row>
+            </Table.Row>
           )}
           {!autoRefresh && !isPending && isFetchingNextPage && (
             <HoveringRowLoadingRenderer position="bottom" isEmbedded={embedded} />
@@ -841,9 +821,7 @@ function LogsTableHeader({
 }: Pick<
   LogsTableProps,
   'numberAttributes' | 'stringAttributes' | 'booleanAttributes' | 'validatedFieldTypes'
-> & {
-  isFrozen: boolean;
-}) {
+> & {isFrozen: boolean}) {
   const fields = useQueryParamsFields();
   const sortBys = useQueryParamsSortBys();
   const setSortBys = useSetQueryParamsSortBys();
@@ -855,8 +833,8 @@ function LogsTableHeader({
   );
   const pinningEnabled = !!useLogsPinning();
   return (
-    <SimpleTable.Head>
-      <SimpleTable.HeaderRow>
+    <Table.Head>
+      <Table.HeaderRow>
         <FirstTableHeadCell align="left" />
         {fields.map((field, index) => {
           const direction = sortBys.find(s => s.field === field)?.kind;
@@ -906,20 +884,20 @@ function LogsTableHeader({
             </LogTableHeadCell>
           );
         })}
-      </SimpleTable.HeaderRow>
-    </SimpleTable.Head>
+      </Table.HeaderRow>
+    </Table.Head>
   );
 }
 
 function ErrorRenderer({error, onRetry}: {error?: unknown; onRetry?: () => void}) {
   if (!isRateLimitError(error)) {
-    return <SimpleTable.Error onRetry={onRetry} />;
+    return <Table.Error onRetry={onRetry} />;
   }
 
   return (
-    <SimpleTable.Empty>
+    <Table.Empty>
       <LogsRateLimitError onRetry={onRetry} />
-    </SimpleTable.Empty>
+    </Table.Empty>
   );
 }
 
@@ -936,7 +914,7 @@ export function LoadingRenderer({
   );
 
   return (
-    <SimpleTable.Empty>
+    <Table.Empty>
       <Stack align="center">
         <EmptyStateText size="md" textAlign="center">
           <StyledLoadingIndicator margin="1em auto" />
@@ -958,7 +936,7 @@ export function LoadingRenderer({
           )}
         </EmptyStateText>
       </Stack>
-    </SimpleTable.Empty>
+    </Table.Empty>
   );
 }
 
@@ -993,9 +971,7 @@ function fieldValueTypeToColumnType(fieldType?: FieldValueType): ColumnType | un
   return fieldType;
 }
 
-const StyledLoadingIndicator = styled(LoadingIndicator)<{
-  margin: string;
-}>`
+const StyledLoadingIndicator = styled(LoadingIndicator)<{margin: string}>`
   ${p => p.margin && `margin: ${p.margin}`};
 `;
 
@@ -1037,9 +1013,7 @@ function BackToTopButton({
     <Button
       onClick={() => {
         setIsFunctionScrolling(true);
-        virtualizer.scrollToOffset(0, {
-          behavior: 'smooth',
-        });
+        virtualizer.scrollToOffset(0, {behavior: 'smooth'});
       }}
       aria-label="Back to top"
     >

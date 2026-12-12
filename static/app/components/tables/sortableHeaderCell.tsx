@@ -1,6 +1,5 @@
 export {
   COLUMN_ALIGN_JUSTIFY,
-  HeaderCellContent,
   SortableHeaderCell,
   type ColumnAlign,
   type SortDirection,

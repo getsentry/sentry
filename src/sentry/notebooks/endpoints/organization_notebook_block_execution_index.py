@@ -128,7 +128,7 @@ class OrganizationNotebookBlockExecutionIndexEndpoint(OrganizationNotebookBlockE
                 else "investigations.text_execution"
             )
             try:
-                start_execution_run(execution, organization, request.user, client=client)
+                start_execution_run(execution, organization, client)
                 metrics.incr(
                     f"{metric_namespace}.started",
                     tags={"executor": execution.executor},

@@ -20,7 +20,7 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {openUpsellModal} from 'getsentry/actionCreators/modal';
 import type {Policy, Subscription} from 'getsentry/types';
-import DataConsentForm from 'getsentry/views/legalAndCompliance/dataConsentForm';
+import {DataConsentForm} from 'getsentry/views/legalAndCompliance/dataConsentForm';
 import {PolicyRow, PolicyStatusRow} from 'getsentry/views/legalAndCompliance/policyRow';
 import {StatusIconWithTooltip} from 'getsentry/views/legalAndCompliance/policyStatus';
 import {PanelItemPolicy} from 'getsentry/views/legalAndCompliance/styles';
@@ -84,10 +84,7 @@ export function TermsAndConditions({subscription}: TermsProps) {
     toast.loading(t('Saving changes...'));
     const data = await api.requestPromise(`/customers/${subscription.slug}/policies/`, {
       method: 'POST',
-      data: {
-        policy: policy.slug,
-        version: policy.version,
-      },
+      data: {policy: policy.slug, version: policy.version},
     });
 
     queryClient.setQueryData(policiesOptions(subscription).queryKey, previous => ({

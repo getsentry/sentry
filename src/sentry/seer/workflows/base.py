@@ -1,15 +1,16 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Annotated, Any, Literal, NewType, Protocol
+from typing import Annotated, Any, ClassVar, Literal, NewType, Protocol
 
 from django.db import router, transaction
 from django.db.models import QuerySet
 from django.utils import timezone
+from jsonschema import ValidationError as JSONSchemaValidationError
 from pydantic import BaseModel, Field, ValidationError
 
 from sentry.constants import ObjectStatus
@@ -20,6 +21,7 @@ from sentry.seer.models.workflow import (
     SeerWorkflowFilters,
     SeerWorkflowRun,
     SeerWorkflowRunExtras,
+    SeerWorkflowRunSource,
     SeerWorkflowStrategy,
     WorkflowRunError,
     WorkflowRunSnapshot,
@@ -34,9 +36,15 @@ from sentry.service_accounts.models import (
 )
 from sentry.service_accounts.outbox import service_account_grant_update_outbox
 from sentry.utils import json
-from sentry.workflow_engine.models import Workflow
+from sentry.workflow_engine.models import Action, Workflow
+from sentry.workflow_engine.types import ActionInvocation, WorkflowType
 
 logger = logging.getLogger(__name__)
+
+# How an action reaches its workflow: workflow -> action filter group -> action.
+ACTION_WORKFLOW_ID = (
+    "dataconditiongroupaction__condition_group__workflowdataconditiongroup__workflow_id"
+)
 
 
 class WorkflowUpdateError(ValueError):
@@ -122,35 +130,6 @@ class NoSettings(BaseModel):
         extra = "forbid"
 
 
-class AutomationTrigger[Inputs: BaseModel](Protocol):
-    """How an automation's runs start, and which projects those runs cover."""
-
-    # What a firing hands to the automation's action; recorded in the run's snapshot.
-    inputs_type: type[Inputs]
-    settings_type: type[BaseModel]
-    scoped_by: Literal["projects", "monitors"]
-
-    def projects(self, config: SeerWorkflowConfig) -> QuerySet[Project]:
-        """Return the active projects in the config's scope."""
-        ...
-
-    def setup(self, update: ConfigUpdate, workflow: Workflow) -> None:
-        """Attach anything the trigger needs to a new automation's backing workflow."""
-        return None
-
-    def set_scope(self, update: ConfigUpdate, selection: ScopeSelection) -> None:
-        """Replace the config's scope, marking ``update`` only when something changed."""
-        ...
-
-    def sync(self, config: SeerWorkflowConfig) -> None:
-        """Bring anything the trigger keeps outside the config in line with it."""
-        return None
-
-    def teardown(self, config: SeerWorkflowConfig) -> None:
-        """Remove anything the trigger keeps outside the config, before it is deleted."""
-        return None
-
-
 RejectionReason = Literal["quota_exceeded"]
 
 
@@ -182,35 +161,92 @@ class AdmittedRun:
 
 
 @dataclass(frozen=True)
-class AutomationDefinition[Inputs: BaseModel]:
-    """An automation: the trigger that starts its runs and decides which projects they cover."""
+class AcceptedRun:
+    run: SeerWorkflowRun
+    created: bool
 
-    trigger: AutomationTrigger[Inputs]
+
+@dataclass(frozen=True)
+class RejectedRun:
+    run: SeerWorkflowRun
+    reason: RejectionReason
+    created: bool
+
+
+@dataclass(frozen=True)
+class IgnoredRun:
+    reason: Literal[
+        "unsupported_trigger",
+        "invalid_source",
+        "feature_disabled",
+        "config_disabled",
+        "configuration_unavailable",
+        "out_of_scope",
+    ]
+
+
+type ActionAdmission = AcceptedRun | RejectedRun | IgnoredRun
+
+
+class AutomationDefinition[Inputs: BaseModel](Protocol):
+    """An automation: how its runs start, and which projects those runs cover."""
+
+    strategy: SeerWorkflowStrategy
+    # What a firing hands to the automation's action; recorded in the run's snapshot.
+    inputs_type: type[Inputs]
+    settings_type: type[BaseModel]
+    # Whether the automation's investigation action takes a prompt or a skill, which is then
+    # required. Seeded defaults start with ``seeded_action_settings``.
+    takes_action_settings: ClassVar[bool] = False
+    seeded_action_settings: ClassVar[Mapping[str, Any] | None] = None
+    scoped_by: Literal["projects", "monitors"]
+
+    def projects(self, config: SeerWorkflowConfig) -> QuerySet[Project]:
+        """Return the active projects in the config's scope."""
+        ...
+
+    def setup(self, update: ConfigUpdate, workflow: Workflow) -> None:
+        """Attach anything the trigger needs to a new automation's backing workflow."""
+        return None
+
+    def admit_action(self, invocation: ActionInvocation, *, config_id: int) -> ActionAdmission:
+        """Decide whether the automation's backing workflow firing this action starts a run."""
+        return IgnoredRun("unsupported_trigger")
+
+    def set_scope(self, update: ConfigUpdate, selection: ScopeSelection) -> None:
+        """Replace the config's scope, marking ``update`` only when something changed."""
+        ...
+
+    def sync(self, config: SeerWorkflowConfig) -> None:
+        """Bring anything the trigger keeps outside the config in line with it."""
+        return None
+
+    def teardown(self, config: SeerWorkflowConfig) -> None:
+        """Remove anything the trigger keeps outside the config, before it is deleted."""
+        return None
 
     def project_ids(self, config: SeerWorkflowConfig) -> list[int]:
-        return list(self.trigger.projects(config).order_by("id").values_list("id", flat=True))
+        return list(self.projects(config).order_by("id").values_list("id", flat=True))
 
     @staticmethod
     def is_enabled(config: SeerWorkflowConfig) -> bool:
         workflow = config.backing_workflow
-        if workflow is None:
-            # TODO(telkins): Cascade a deleted backing workflow to its automation.
-            raise ValueError(f"Automation {config.id} has no backing workflow")
-        return workflow.enabled and workflow.status == ObjectStatus.ACTIVE
+        # TODO(telkins): Cascade a deleted backing workflow to its automation.
+        return workflow is not None and workflow.enabled and workflow.status == ObjectStatus.ACTIVE
 
     def covers(self, config: SeerWorkflowConfig, project_id: int, environment: str | None) -> bool:
         filters = SeerWorkflowFilters.parse_obj(config.filters)
         return (
             self.is_enabled(config)
             and (not filters.environments or environment in filters.environments)
-            and self.trigger.projects(config).filter(id=project_id).exists()
+            and self.projects(config).filter(id=project_id).exists()
         )
 
     def validate_settings(self, extras: SeerWorkflowConfigExtras) -> tuple[BaseModel, BaseModel]:
         """Return the parsed trigger and action settings."""
         try:
             return (
-                self.trigger.settings_type.parse_obj(extras.trigger_settings or {}),
+                self.settings_type.parse_obj(extras.trigger_settings or {}),
                 NoSettings.parse_obj(extras.action_settings or {}),
             )
         except ValidationError as e:
@@ -226,7 +262,14 @@ class AutomationDefinition[Inputs: BaseModel]:
         # TODO(telkins): Enforce automation quota before accepting a new run.
         return True
 
-    def admit_run(self, config: LockedConfig, *, trigger_key: str, inputs: Inputs) -> AdmittedRun:
+    def admit_run(
+        self,
+        config: LockedConfig,
+        *,
+        trigger_key: str,
+        source: SeerWorkflowRunSource,
+        inputs: Inputs,
+    ) -> AdmittedRun:
         """Record one admission decision per trigger key, leaving an accepted run queued.
 
         Retries return the original run with its configuration, inputs and decision.
@@ -260,9 +303,14 @@ class AutomationDefinition[Inputs: BaseModel]:
             if self.has_quota_available(config)
             else RejectedAdmission(reason="quota_exceeded", decided_at=decided_at)
         )
+        slack_destination = SeerWorkflowConfigExtras.parse_obj(config.extras).slack_destination
         extras = AdmittedRunExtras(
             snapshot=WorkflowRunSnapshot(
                 config_version=config.version,
+                slack_destination=slack_destination,
+                automation_name=config.backing_workflow.name
+                if slack_destination and config.backing_workflow
+                else None,
                 strategy=SeerWorkflowStrategy(config.strategy),
                 filters=config.filters,
                 project_ids=tuple(self.project_ids(config)),
@@ -271,7 +319,9 @@ class AutomationDefinition[Inputs: BaseModel]:
             ),
             admission=admission,
         )
-        lifecycle = SeerWorkflowRunLifecycle.create(config, trigger_key=trigger_key, extras=extras)
+        lifecycle = SeerWorkflowRunLifecycle.create(
+            config, trigger_key=trigger_key, source=source, extras=extras
+        )
         # TODO(telkins): Decide whether an automation that stays over quota should keep
         # recording a rejected run for every trigger.
         if admission.status == "rejected":
@@ -320,14 +370,14 @@ class ConfigUpdate:
         workflow = Workflow.objects.create(
             organization_id=self.config.organization_id,
             name=name or "Seer automation",
-            type=Workflow.Type.SEER_INVESTIGATION,
+            type=WorkflowType.SEER_INVESTIGATION,
             enabled=enabled,
             created_by_id=created_by_id,
             config={"frequency": 0},
         )
         self.config.backing_workflow = workflow
         self.mark("backing_workflow")
-        self.definition.trigger.setup(self, workflow)
+        self.definition.setup(self, workflow)
 
     def set_enabled(self, enabled: bool) -> None:
         workflow = self._backing_workflow()
@@ -341,11 +391,35 @@ class ConfigUpdate:
             workflow.name = name
             self.mark_workflow("name")
 
-    def _backing_workflow(self) -> Workflow:
-        workflow = self.config.backing_workflow
-        if workflow is None:
-            raise WorkflowUpdateError("The automation has no backing workflow")
-        return workflow
+    def set_environments(self, environments: Sequence[str]) -> None:
+        """Replace the environments the automation covers. An empty list means all."""
+        filters = SeerWorkflowFilters.parse_obj(self.config.filters)
+        if filters.environments != list(environments):
+            filters.environments = list(environments)
+            self.config.filters = filters.dict()
+            self.mark("filters")
+
+    def set_action_settings(self, action_settings: Mapping[str, Any]) -> None:
+        """Replace the investigation action's prompt or skill, which the action's schema checks."""
+        if not self.definition.takes_action_settings:
+            raise WorkflowUpdateError(f"{self.definition.strategy} automations take no settings")
+        if not action_settings:
+            return
+        action = self._investigation_action()
+        data = dict(action_settings)
+        if action.data != data:
+            action.data = data
+            try:
+                action.save(update_fields=["data", "date_updated"])
+            except JSONSchemaValidationError as e:
+                raise WorkflowUpdateError(e.message) from e
+            self.mark_related_changed()
+
+    def set_trigger_settings(self, trigger_settings: Mapping[str, Any]) -> None:
+        """Replace the settings the automation's trigger takes, which its settings type checks."""
+        extras = SeerWorkflowConfigExtras.parse_obj(self.config.extras)
+        extras.trigger_settings = dict(trigger_settings) or None
+        self.set_extras(extras)
 
     def set_extras(self, extras: SeerWorkflowConfigExtras) -> None:
         self.definition.validate_settings(extras)
@@ -391,6 +465,20 @@ class ConfigUpdate:
         self.mark_related_changed()
         return True
 
+    def set_scope(self, selection: ScopeSelection) -> None:
+        """Replace which projects the automation covers, in the form its trigger takes.
+
+        Callers must authorize the change; this only checks that the selection belongs to
+        the workflow's organization.
+        """
+        self.definition.set_scope(self, selection)
+
+    def _backing_workflow(self) -> Workflow:
+        workflow = self.config.backing_workflow
+        if workflow is None:
+            raise WorkflowUpdateError("The automation has no backing workflow")
+        return workflow
+
     def _service_account_replica(self) -> ServiceAccountReplica:
         if self.config.service_account_id is None:
             raise WorkflowUpdateError("The automation doesn't have a service account")
@@ -411,10 +499,11 @@ class ConfigUpdate:
             raise WorkflowUpdateError("The automation's service account can't be found")
         return replica
 
-    def set_scope(self, selection: ScopeSelection) -> None:
-        """Replace which projects the automation covers, in the form its trigger takes.
-
-        Callers must authorize the change; this only checks that the selection belongs to
-        the workflow's organization.
-        """
-        self.definition.trigger.set_scope(self, selection)
+    def _investigation_action(self) -> Action:
+        try:
+            return Action.objects.get(
+                type=Action.Type.SEER_INVESTIGATION,
+                **{ACTION_WORKFLOW_ID: self._backing_workflow().id},
+            )
+        except Action.DoesNotExist as e:
+            raise WorkflowUpdateError("The automation has no investigation action") from e

@@ -124,6 +124,7 @@ export function PageFiltersContainer({
   //
   // This happens when we mount the container.
   useLayoutEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect
     setHasInitialized(true);
 
     if (!projectsLoaded) {
@@ -131,7 +132,7 @@ export function PageFiltersContainer({
     }
 
     doInitialization();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, [projectsLoaded]);
 
   // Handle invalid date selections after initialization, including route changes
@@ -236,7 +237,7 @@ export function PageFiltersContainer({
     }
 
     lastQuery.current = location.query;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, [location.query]);
 
   // Wait for global selection to be ready before rendering children

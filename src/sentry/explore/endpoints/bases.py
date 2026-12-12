@@ -9,15 +9,17 @@ from sentry.models.organization import Organization
 
 
 class ExploreSavedQueryPermission(OrganizationPermission):
-    # Relaxed permissions for saved queries in Explore
+    # Only non-public endpoints use this, so it accepts only the saved_query scopes.
+    # Tokens holding org:read still get in through deprecated scope translation.
     scope_map = {
-        "GET": ["org:read", "org:write", "org:admin", "saved_query:read"],
-        "POST": ["org:read", "org:write", "org:admin", "saved_query:write"],
-        "PUT": ["org:read", "org:write", "org:admin", "saved_query:write"],
-        "DELETE": ["org:read", "org:write", "org:admin", "saved_query:write"],
+        "GET": ["saved_query:read"],
+        "POST": ["saved_query:write"],
+        "PUT": ["saved_query:write"],
+        "DELETE": ["saved_query:write"],
     }
 
-    # saved_query:read and saved_query:write replace org:read in orgs with granular scopes.
+    # No deprecated scopes are listed, so this is a no-op. It keeps the class covered
+    # by the opted-in permission tests in tests/sentry/api/bases/test_organization.py.
     rejects_deprecated_scopes = True
 
     def has_object_permission(self, request: Request, view: APIView, obj: object) -> bool:
@@ -54,15 +56,17 @@ class ExploreSavedQueryPermission(OrganizationPermission):
 
 class ExploreSavedFormulaPermission(OrganizationPermission):
     # Any organization member can read and change any formula, including ones
-    # created by someone else.
+    # created by someone else. Only non-public endpoints use this, so it accepts only
+    # the saved_query scopes.
     scope_map = {
-        "GET": ["org:read", "org:write", "org:admin", "saved_query:read"],
-        "POST": ["org:read", "org:write", "org:admin", "saved_query:write"],
-        "PUT": ["org:read", "org:write", "org:admin", "saved_query:write"],
-        "DELETE": ["org:read", "org:write", "org:admin", "saved_query:write"],
+        "GET": ["saved_query:read"],
+        "POST": ["saved_query:write"],
+        "PUT": ["saved_query:write"],
+        "DELETE": ["saved_query:write"],
     }
 
-    # saved_query:read and saved_query:write replace org:read in orgs with granular scopes.
+    # No deprecated scopes are listed, so this is a no-op. It keeps the class covered
+    # by the opted-in permission tests in tests/sentry/api/bases/test_organization.py.
     rejects_deprecated_scopes = True
 
 

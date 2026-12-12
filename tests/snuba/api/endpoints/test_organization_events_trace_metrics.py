@@ -1,3 +1,4 @@
+from datetime import timedelta
 from unittest import mock
 from unittest.mock import MagicMock
 
@@ -7,6 +8,8 @@ from rest_framework.exceptions import ErrorDetail
 from sentry_protos.snuba.v1.trace_item_pb2 import TraceItem
 
 from sentry.conf.types.sentry_config import SentryMode
+from sentry.search.eap.trace_metrics.types import TraceMetric
+from sentry.testutils.helpers.datetime import before_now
 from sentry.utils.snuba_rpc import table_rpc
 from tests.snuba.api.endpoints.test_organization_events import OrganizationEventsEndpointTestBase
 
@@ -311,6 +314,104 @@ class OrganizationEventsTraceMetricsEndpointTest(OrganizationEventsEndpointTestB
             "per_second(value, cpu_usage, gauge, -)": pytest.approx(2 / 600, abs=0.001)
         }
 
+    def test_last_with_gauge_metric_type(self) -> None:
+        now = before_now()
+        self.store_eap_items(
+            [
+                self.create_trace_metric(
+                    "queue_depth", 12.0, "gauge", timestamp=now - timedelta(minutes=5)
+                ),
+                self.create_trace_metric(
+                    "queue_depth", 4.0, "gauge", timestamp=now - timedelta(minutes=1)
+                ),
+                self.create_trace_metric(
+                    "queue_depth", 7.0, "gauge", timestamp=now - timedelta(minutes=3)
+                ),
+                self.create_trace_metric(
+                    "other_gauge", 99.0, "gauge", timestamp=now - timedelta(seconds=30)
+                ),
+            ]
+        )
+
+        response = self.do_request(
+            {
+                "field": ["last(value,queue_depth,gauge,-)"],
+                "project": self.project.id,
+                "dataset": self.dataset,
+                "statsPeriod": "10m",
+            }
+        )
+        assert response.status_code == 200, response.content
+        assert response.data["data"] == [{"last(value,queue_depth,gauge,-)": 4.0}]
+        assert response.data["meta"]["fields"]["last(value,queue_depth,gauge,-)"] == "number"
+
+    def test_last_grouped_by_attribute(self) -> None:
+        now = before_now()
+        self.store_eap_items(
+            [
+                self.create_trace_metric(
+                    "queue_depth",
+                    value,
+                    "gauge",
+                    timestamp=now - timedelta(minutes=minutes),
+                    attributes={"queue": queue},
+                )
+                for queue, value, minutes in [
+                    ("a", 1.0, 5),
+                    ("a", 2.0, 1),
+                    ("b", 30.0, 2),
+                    ("b", 10.0, 4),
+                ]
+            ]
+        )
+
+        response = self.do_request(
+            {
+                "field": ["queue", "last(value,queue_depth,gauge,-)"],
+                "orderby": "queue",
+                "project": self.project.id,
+                "dataset": self.dataset,
+                "statsPeriod": "10m",
+            }
+        )
+        assert response.status_code == 200, response.content
+        assert response.data["data"] == [
+            {"queue": "a", "last(value,queue_depth,gauge,-)": 2.0},
+            {"queue": "b", "last(value,queue_depth,gauge,-)": 30.0},
+        ]
+
+    def test_last_if(self) -> None:
+        now = before_now()
+        self.store_eap_items(
+            [
+                self.create_trace_metric(
+                    "queue_depth",
+                    5.0,
+                    "gauge",
+                    timestamp=now - timedelta(minutes=3),
+                    attributes={"release": "abcdef"},
+                ),
+                self.create_trace_metric(
+                    "queue_depth",
+                    8.0,
+                    "gauge",
+                    timestamp=now - timedelta(minutes=1),
+                ),
+            ]
+        )
+
+        field = "last_if(`release:abcdef`,value,queue_depth,gauge,-)"
+        response = self.do_request(
+            {
+                "field": [field],
+                "project": self.project.id,
+                "dataset": self.dataset,
+                "statsPeriod": "10m",
+            }
+        )
+        assert response.status_code == 200, response.content
+        assert response.data["data"] == [{field: 5.0}]
+
     def test_list_metrics(self) -> None:
         trace_metrics = [
             *[self.create_trace_metric("foo", 1, "counter") for _ in range(1)],
@@ -377,14 +478,34 @@ class OrganizationEventsTraceMetricsEndpointTest(OrganizationEventsEndpointTestB
 
         response = self.do_request(
             {
-                "field": ["count(value,foo,counter,-)"],
+                "field": ["sum(value,foo,counter,-)"],
                 "dataset": self.dataset,
             }
         )
         assert response.status_code == 200, response.content
         assert response.data["data"] == [
-            {"count(value,foo,counter,-)": 2},
+            {"sum(value,foo,counter,-)": 2},
         ]
+
+    def test_count_rejected_for_counter_metric(self) -> None:
+        for field in [
+            "count(value,foo,counter,-)",
+            "count_if(`release:abcdef`,value,foo,counter,-)",
+        ]:
+            response = self.do_request(
+                {
+                    "field": [field],
+                    "dataset": self.dataset,
+                    "project": self.project.id,
+                }
+            )
+            assert response.status_code == 400, response.content
+            assert response.data == {
+                "detail": ErrorDetail(
+                    "count is not supported for counter metrics, use sum, per_second, or per_minute instead",
+                    code="parse_error",
+                )
+            }
 
     def test_aggregation_embedded_metric_name_formula(self) -> None:
         trace_metrics = [
@@ -443,8 +564,8 @@ class OrganizationEventsTraceMetricsEndpointTest(OrganizationEventsEndpointTestB
         response = self.do_request(
             {
                 "field": [
-                    "count(value,foo,counter,-)",
-                    "count(value,bar,counter,-)",
+                    "sum(value,foo,counter,-)",
+                    "sum(value,bar,counter,-)",
                     "count(value,baz,gauge,-)",
                     "per_second(value,foo,counter,-)",
                     "per_second(value,bar,counter,-)",
@@ -458,8 +579,8 @@ class OrganizationEventsTraceMetricsEndpointTest(OrganizationEventsEndpointTestB
         assert response.status_code == 200, response.content
         assert response.data["data"] == [
             {
-                "count(value,foo,counter,-)": 2,
-                "count(value,bar,counter,-)": 1,
+                "sum(value,foo,counter,-)": 3,
+                "sum(value,bar,counter,-)": 4,
                 "count(value,baz,gauge,-)": 1,
                 "per_second(value,foo,counter,-)": pytest.approx(3 / 600, abs=0.001),
                 "per_second(value,bar,counter,-)": pytest.approx(4 / 600, abs=0.001),
@@ -471,7 +592,7 @@ class OrganizationEventsTraceMetricsEndpointTest(OrganizationEventsEndpointTestB
         response = self.do_request(
             {
                 "field": [
-                    "count(value,foo,counter,-)",
+                    "sum(value,foo,counter,-)",
                     "per_second(value)",
                 ],
                 "dataset": self.dataset,
@@ -546,6 +667,74 @@ class OrganizationEventsTraceMetricsEndpointTest(OrganizationEventsEndpointTestB
         mock_table_rpc.assert_called_once()
         assert mock_table_rpc.call_args.args[0][0].meta.project_ids == [project1.id]
 
+    @mock.patch("sentry.utils.snuba_rpc.table_rpc", wraps=table_rpc)
+    def test_histogram_aggregates_use_buckets(self, mock_table_rpc: MagicMock) -> None:
+        response = self.do_request(
+            {
+                "field": [
+                    "count(value,foo,histogram,-)",
+                    "per_second(value,foo,histogram,-)",
+                    "count(value,bar,distribution,-)",
+                ],
+                "project": self.project.id,
+                "dataset": self.dataset,
+            },
+            features={"organizations:tracemetrics-otlp-histograms": True},
+        )
+        assert response.status_code == 200, response.content
+
+        count, per_second, distribution_count = mock_table_rpc.call_args.args[0][0].columns
+        histogram = TraceMetric(metric_name="foo", metric_type="histogram", metric_unit="-")
+        for aggregation in [
+            count.conditional_aggregation,
+            per_second.formula.left.conditional_aggregation,
+        ]:
+            assert aggregation.key.name == "sentry.value"
+            assert aggregation.filter == histogram.get_filter()
+        assert distribution_count.conditional_aggregation.key.name == "sentry.project_id"
+
+    def test_histogram_unsupported_function(self) -> None:
+        response = self.do_request(
+            {
+                "field": ["count_unique(value,foo,histogram,-)"],
+                "project": self.project.id,
+                "dataset": self.dataset,
+            },
+            features={"organizations:tracemetrics-otlp-histograms": True},
+        )
+        assert response.status_code == 400, response.content
+
+    def test_histogram_unsupported_attribute(self) -> None:
+        response = self.do_request(
+            {
+                "field": ["count(metric.name,foo,histogram,-)"],
+                "project": self.project.id,
+                "dataset": self.dataset,
+            },
+            features={"organizations:tracemetrics-otlp-histograms": True},
+        )
+        assert response.status_code == 400, response.content
+
+    def test_histogram_aggregates_require_flag(self) -> None:
+        response = self.do_request(
+            {
+                "field": ["count(value,foo,histogram,-)"],
+                "project": self.project.id,
+                "dataset": self.dataset,
+            }
+        )
+        assert response.status_code == 400, response.content
+
+    def test_histogram_formulas_require_flag(self) -> None:
+        response = self.do_request(
+            {
+                "field": ["per_second(value,foo,histogram,-)"],
+                "project": self.project.id,
+                "dataset": self.dataset,
+            }
+        )
+        assert response.status_code == 400, response.content
+
     def test_aggregate_with_unit_returns_unit_in_meta(self) -> None:
         """Test that when a unit is specified in the aggregate, it appears in meta["units"]."""
         trace_metrics = [
@@ -581,6 +770,62 @@ class OrganizationEventsTraceMetricsEndpointTest(OrganizationEventsEndpointTestB
         assert (
             meta["units"]["avg(value,request_duration,distribution,millisecond)"] == "millisecond"
         )
+
+    def test_attribute_aggregates_keep_the_attribute_type(self) -> None:
+        """The metric unit belongs to `value`; aggregates of other attributes keep their own type."""
+        trace_metrics = [
+            self.create_trace_metric(
+                "browser.web_vital.lcp",
+                100.0,
+                "distribution",
+                metric_unit="millisecond",
+                attributes={"score.ratio.lcp": 0.5},
+            ),
+            self.create_trace_metric(
+                "browser.web_vital.lcp",
+                300.0,
+                "distribution",
+                metric_unit="millisecond",
+                attributes={"score.ratio.lcp": 1.0},
+            ),
+        ]
+        self.store_eap_items(trace_metrics)
+
+        percentage = (
+            "avg(tags[score.ratio.lcp,percentage],browser.web_vital.lcp,distribution,millisecond)"
+        )
+        number = "avg(tags[score.ratio.lcp,number],browser.web_vital.lcp,distribution,millisecond)"
+        value = "avg(value,browser.web_vital.lcp,distribution,millisecond)"
+        count = (
+            "count(tags[score.ratio.lcp,percentage],browser.web_vital.lcp,distribution,millisecond)"
+        )
+        rate = "per_second(tags[score.ratio.lcp,percentage],browser.web_vital.lcp,distribution,millisecond)"
+        response = self.do_request(
+            {
+                "field": [percentage, number, value, count, rate],
+                "project": self.project.id,
+                "dataset": self.dataset,
+                "statsPeriod": "10m",
+            }
+        )
+        assert response.status_code == 200, response.content
+        data = response.data["data"]
+        meta = response.data["meta"]
+
+        assert len(data) == 1
+        assert data[0][percentage] == 0.75
+        assert data[0][number] == 0.75
+        assert data[0][value] == 200.0
+        assert data[0][count] == 2
+
+        assert meta["fields"][percentage] == "percentage"
+        assert meta["fields"][number] == "number"
+        assert meta["fields"][value] == "duration"
+        assert meta["fields"][count] == "integer"
+        assert meta["fields"][rate] == "rate"
+        assert meta["units"][percentage] is None
+        assert meta["units"][number] is None
+        assert meta["units"][value] == "millisecond"
 
     def test_count_aggregates_return_number_in_meta(self) -> None:
         trace_metrics = [
@@ -1019,15 +1264,41 @@ class OrganizationEventsTraceMetricsEndpointTest(OrganizationEventsEndpointTestB
         assert data[0]["transaction"] == "/api/users"
         assert data[0]["sum(value)"] == 400
 
+    def test_profile_id_mapped(self) -> None:
+        profile_id = "4c79f60c11214eb38604f4ae0781bfb0"
+        self.store_eap_items(
+            [
+                self.create_trace_metric(
+                    "browser.web_vital.lcp",
+                    100.0,
+                    "distribution",
+                    attributes={"sentry.profile_id": profile_id},
+                ),
+                self.create_trace_metric("browser.web_vital.lcp", 200.0, "distribution"),
+            ]
+        )
+
+        response = self.do_request(
+            {
+                "field": ["profile.id", "value"],
+                "query": f"profile.id:{profile_id}",
+                "dataset": self.dataset,
+            }
+        )
+        assert response.status_code == 200, response.content
+        data = response.data["data"]
+        assert len(data) == 1
+        assert data[0]["profile.id"] == profile_id
+        assert data[0]["value"] == 100
+
     def _create_web_vital_score(
         self, vital: str, ratio: float, transaction: str = "/"
     ) -> TraceItem:
         return self.create_trace_metric(
-            f"browser.web_vital.{vital}.score",
-            ratio,
+            f"browser.web_vital.{vital}",
+            1000.0,
             "distribution",
-            metric_unit="ratio",
-            attributes={"sentry.segment.name": transaction},
+            attributes={"sentry.segment.name": transaction, f"score.ratio.{vital}": ratio},
         )
 
     def test_web_vital_total_performance_score(self) -> None:
@@ -1035,7 +1306,7 @@ class OrganizationEventsTraceMetricsEndpointTest(OrganizationEventsEndpointTestB
             [
                 self._create_web_vital_score("lcp", 1.0),
                 self._create_web_vital_score("cls", 0.5),
-                # the raw vital metric must not affect the score
+                # a vital without a score ratio must not affect the score
                 self.create_trace_metric("browser.web_vital.lcp", 1000.0, "distribution"),
             ]
         )
@@ -1123,15 +1394,15 @@ class OrganizationEventsTraceMetricsEndpointTest(OrganizationEventsEndpointTestB
             [
                 self._create_web_vital_score("lcp", 0.5),
                 self._create_web_vital_score("cls", 0.25),
-                self.create_trace_metric("browser.web_vital.cls", 0.1, "distribution"),
+                self.create_trace_metric("request_count", 3, "counter"),
             ]
         )
 
         response = self.do_request(
             {
                 "field": [
-                    "p75(value,browser.web_vital.cls,distribution,-)",
-                    "avg(value,browser.web_vital.lcp.score,distribution,ratio)",
+                    "sum(value,request_count,counter,-)",
+                    "avg(tags[score.ratio.lcp,number],browser.web_vital.lcp,distribution,-)",
                     "performance_score()",
                 ],
                 "project": self.project.id,
@@ -1142,9 +1413,9 @@ class OrganizationEventsTraceMetricsEndpointTest(OrganizationEventsEndpointTestB
         assert response.status_code == 200, response.content
         data = response.data["data"]
         assert len(data) == 1
-        assert data[0]["p75(value,browser.web_vital.cls,distribution,-)"] == pytest.approx(0.1)
+        assert data[0]["sum(value,request_count,counter,-)"] == 3
         assert data[0][
-            "avg(value,browser.web_vital.lcp.score,distribution,ratio)"
+            "avg(tags[score.ratio.lcp,number],browser.web_vital.lcp,distribution,-)"
         ] == pytest.approx(0.5)
         expected = (0.5 * 0.30 + 0.25 * 0.15) / (0.30 + 0.15)
         assert data[0]["performance_score()"] == pytest.approx(expected)

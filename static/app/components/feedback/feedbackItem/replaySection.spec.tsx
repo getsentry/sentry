@@ -15,9 +15,7 @@ jest.mock('sentry/components/events/eventReplay/replayClipPreview', () => {
 
 describe('ReplaySection', () => {
   const user = UserFixture({id: '1'});
-  const organization = OrganizationFixture({
-    features: ['session-replay'],
-  });
+  const organization = OrganizationFixture({features: ['session-replay']});
 
   beforeEach(() => {
     ConfigStore.set('user', user);
@@ -38,8 +36,7 @@ describe('ReplaySection', () => {
   it('should hide replay section when user does not have granular replay permissions', () => {
     const orgWithGranularPermissions = OrganizationFixture({
       features: ['session-replay'],
-      hasGranularReplayPermissions: true,
-      replayAccessMembers: [999], // User ID 1 is not in this list
+      access: OrganizationFixture().access.filter(scope => scope !== 'replay:read'),
     });
 
     const {container} = render(
@@ -48,9 +45,7 @@ describe('ReplaySection', () => {
         organization={orgWithGranularPermissions}
         replayId="test-replay-id"
       />,
-      {
-        organization: orgWithGranularPermissions,
-      }
+      {organization: orgWithGranularPermissions}
     );
 
     expect(screen.queryByTestId('replay-clip-preview')).not.toBeInTheDocument();

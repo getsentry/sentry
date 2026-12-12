@@ -35,7 +35,7 @@ const HookedCustomSymbolSources = OverrideOrDefault({
   defaultComponent: ({children}) => <Fragment>{children}</Fragment>,
 });
 
-function DebugFileCustomRepository({
+export function DebugFileCustomRepository({
   Header,
   Body,
   Footer,
@@ -118,8 +118,6 @@ function DebugFileCustomRepository({
     </Feature>
   );
 }
-
-export default DebugFileCustomRepository;
 
 export const modalCss = css`
   width: 100%;

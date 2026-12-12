@@ -229,12 +229,9 @@ class GrafanaOrgMonitoringProvider(OrgMonitoringProvider):
             return None
 
         return [
-            HeaderAuthConnectionData(
-                provider_key=self.provider_key,
+            self.header_auth_connection(
                 url=grafana_url,
                 encrypted_auth_headers={"Authorization": encrypted_auth_header},
-                identity_id=None,
                 auth_method="service_account_token",
-                refreshable=False,
             )
         ]

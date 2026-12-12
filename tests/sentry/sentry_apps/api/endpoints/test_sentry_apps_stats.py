@@ -1,4 +1,4 @@
-import orjson
+import meteorjson as orjson
 from rest_framework.response import Response
 
 from sentry.api.serializers.base import serialize

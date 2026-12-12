@@ -9,7 +9,7 @@ import {
 } from 'sentry-test/reactTestingLibrary';
 
 import {ExportQueryType} from 'sentry/components/exports/useDataExport';
-import {TraceItemDataset} from 'sentry/views/explore/types';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 
 import {ExploreExportModalButton} from './exploreExportModalButton';
 import type {ExploreExportConfig} from './types';

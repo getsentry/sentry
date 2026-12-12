@@ -59,9 +59,10 @@ export function useSessionStorage<T>(
   const [state, setState] = useState<T>(() => readStorageValue(key, initialValue));
 
   useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect
     setState(readStorageValue(key, initialValue));
     // We want to re-initialized the storage value only when the key changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, [key]);
 
   const wrappedSetState = useCallback(

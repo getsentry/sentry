@@ -1,4 +1,3 @@
-import {OrganizationFixture} from 'sentry-fixture/organization';
 import {UserDetailsFixture} from 'sentry-fixture/userDetails';
 
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
@@ -70,7 +69,7 @@ describe('AccountDetails', () => {
       document.body.classList.add('theme-light');
 
       await userEvent.click(screen.getByText('Light'));
-      await userEvent.click(await screen.findByRole('menuitemradio', {name: 'Dark'}));
+      await userEvent.click(await screen.findByRole('option', {name: 'Dark'}));
 
       await waitFor(() => {
         expect(mockUserUpdate).toHaveBeenCalledWith(
@@ -85,26 +84,17 @@ describe('AccountDetails', () => {
       const user = UserDetailsFixture();
       const darkUser = UserDetailsFixture({options: {...user.options, theme: 'dark'}});
       ConfigStore.set('user', user);
-      MockApiClient.addMockResponse({
-        url: '/users/me/',
-        method: 'PUT',
-        body: darkUser,
-      });
+      MockApiClient.addMockResponse({url: '/users/me/', method: 'PUT', body: darkUser});
       render(
         <div>
           <UserDropdown />
           <AccountDetails />
-        </div>,
-        {organization: OrganizationFixture({features: ['settings-v3']})}
+        </div>
       );
 
       expect(await screen.findByText('Light')).toBeInTheDocument();
 
-      MockApiClient.addMockResponse({
-        url: '/users/me/',
-        method: 'GET',
-        body: darkUser,
-      });
+      MockApiClient.addMockResponse({url: '/users/me/', method: 'GET', body: darkUser});
 
       await userEvent.click(screen.getByRole('button', {name: user.email}));
       await userEvent.hover(screen.getByRole('menuitem', {name: 'Preferences'}));

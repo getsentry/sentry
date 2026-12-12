@@ -398,6 +398,35 @@ class CreateAuditEntryTest(TestCase):
         assert entry.event == audit_log.get_event_id("PROJECT_EDIT")
         assert audit_log_event.render(entry) == "edited project settings in new_slug to new"
 
+    def test_audit_entry_project_edit_log_impact_assessment_project_context(self) -> None:
+        audit_log_event = audit_log.get(audit_log.get_event_id("PROJECT_EDIT"))
+        cases = [
+            (None, "Checkout API", 'set impact guidance to "Checkout API"'),
+            (
+                "Checkout API",
+                "Checkout and payments API",
+                'changed impact guidance from "Checkout API" to "Checkout and payments API"',
+            ),
+            (
+                "Checkout and payments API",
+                None,
+                'removed impact guidance "Checkout and payments API"',
+            ),
+        ]
+        for old, new, expected in cases:
+            entry = create_audit_entry(
+                request=self.req,
+                organization=self.org,
+                target_object=self.project.id,
+                event=audit_log.get_event_id("PROJECT_EDIT"),
+                data={
+                    "old_impact_assessment_project_context": old,
+                    "new_impact_assessment_project_context": new,
+                    **self.project.get_audit_log_data(),
+                },
+            )
+            assert audit_log_event.render(entry) == expected
+
     def test_audit_entry_project_performance_setting_disable_detection(self) -> None:
         entry = create_audit_entry(
             request=self.req,

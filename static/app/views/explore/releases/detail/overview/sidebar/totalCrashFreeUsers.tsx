@@ -1,7 +1,6 @@
 import styled from '@emotion/styled';
 import {useQuery} from '@tanstack/react-query';
 import type {Location} from 'history';
-import pick from 'lodash/pick';
 import moment from 'moment-timezone';
 
 import {Count} from 'sentry/components/count';
@@ -15,6 +14,7 @@ import type {Organization} from 'sentry/types/organization';
 import type {CrashFreeTimeBreakdown} from 'sentry/types/release';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {defined} from 'sentry/utils/defined';
+import {pick} from 'sentry/utils/object/pick';
 import {displayCrashFreePercent} from 'sentry/views/explore/releases/utils';
 
 type Props = {
@@ -123,7 +123,7 @@ export function TotalCrashFreeUsers({
 
 const Timeline = styled('div')`
   font-size: ${p => p.theme.font.size.md};
-  line-height: 1.2;
+  line-height: ${p => p.theme.font.lineHeight.default};
 `;
 
 const DOT_SIZE = 10;

@@ -6,7 +6,7 @@ import {BillingConfigFixture} from 'getsentry-test/fixtures/billingConfig';
 import {PlanDetailsLookupFixture} from 'getsentry-test/fixtures/planDetailsLookup';
 import {SubscriptionFixture} from 'getsentry-test/fixtures/subscription';
 import {PlanTier} from 'getsentry-test/planTier';
-import {render, screen, waitFor} from 'sentry-test/reactTestingLibrary';
+import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
 import {ConfigStore} from 'sentry/stores/configStore';
 
@@ -32,14 +32,8 @@ describe('hookIntegrationFeatures', () => {
     SubscriptionStore.set(organization.slug, sub);
 
     const features = [
-      {
-        description: 'Some non-plan feature',
-        featureGate: 'non-plan-feature',
-      },
-      {
-        description: 'Another non-plan feature',
-        featureGate: 'non-plan-feature2',
-      },
+      {description: 'Some non-plan feature', featureGate: 'non-plan-feature'},
+      {description: 'Another non-plan feature', featureGate: 'non-plan-feature2'},
     ];
 
     const renderCallback = jest.fn(() => <Fragment />);
@@ -65,14 +59,8 @@ describe('hookIntegrationFeatures', () => {
     SubscriptionStore.set(organization.slug, sub);
 
     const features = [
-      {
-        description: 'Some non-plan feature',
-        featureGate: 'integrations-issue-basic',
-      },
-      {
-        description: 'Another non-plan feature',
-        featureGate: 'integrations-event-hooks',
-      },
+      {description: 'Some non-plan feature', featureGate: 'integrations-issue-basic'},
+      {description: 'Another non-plan feature', featureGate: 'integrations-event-hooks'},
     ];
 
     const renderCallback = jest.fn(() => <Fragment />);
@@ -124,18 +112,9 @@ describe('hookIntegrationFeatures', () => {
     });
 
     const features = [
-      {
-        description: 'Some non-plan feature',
-        featureGate: 'non-plan-feature',
-      },
-      {
-        description: 'Issue basic plan feature',
-        featureGate: 'integrations-issue-basic',
-      },
-      {
-        description: 'Event hooks plan feature',
-        featureGate: 'integrations-event-hooks',
-      },
+      {description: 'Some non-plan feature', featureGate: 'non-plan-feature'},
+      {description: 'Issue basic plan feature', featureGate: 'integrations-issue-basic'},
+      {description: 'Event hooks plan feature', featureGate: 'integrations-event-hooks'},
     ];
 
     it('renders with the correct callback', async () => {
@@ -222,6 +201,50 @@ describe('hookIntegrationFeatures', () => {
       expect(screen.getByText('Request Trial')).toBeInTheDocument();
       expect(screen.getByText('Event hooks plan feature')).toBeInTheDocument();
     });
+  });
+
+  it('uses the subscription of the organization picked on the integration link page when it differs from the context organization', async () => {
+    const contextOrganization = OrganizationFixture({
+      slug: 'context-org',
+      access: ['org:billing'],
+    });
+    const pickedOrganization = OrganizationFixture({slug: 'picked-org'});
+    SubscriptionStore.set(
+      pickedOrganization.slug,
+      SubscriptionFixture({organization: pickedOrganization, canTrial: true})
+    );
+    const contextSubscriptionRequest = MockApiClient.addMockResponse({
+      url: `/customers/${contextOrganization.slug}/`,
+      body: SubscriptionFixture({organization: contextOrganization, canTrial: false}),
+    });
+    MockApiClient.addMockResponse({
+      url: `/customers/${pickedOrganization.slug}/billing-config/`,
+      query: {tier: 'upsell'},
+      body: BillingConfigFixture(PlanTier.AM2),
+    });
+    const pickedTrialRequest = MockApiClient.addMockResponse({
+      url: `/organizations/${pickedOrganization.slug}/trial-request/`,
+      method: 'POST',
+    });
+
+    render(
+      <FeatureList
+        provider={{key: 'example'}}
+        organization={pickedOrganization}
+        features={[
+          {
+            description: 'Event hooks plan feature',
+            featureGate: 'integrations-event-hooks',
+          },
+        ]}
+      />,
+      {organization: contextOrganization}
+    );
+
+    await userEvent.click(await screen.findByRole('button', {name: 'Request Trial'}));
+
+    expect(pickedTrialRequest).toHaveBeenCalled();
+    expect(contextSubscriptionRequest).not.toHaveBeenCalled();
   });
 
   describe('Gates features available ONLY on am2 plans', () => {

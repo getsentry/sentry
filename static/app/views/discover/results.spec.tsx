@@ -15,46 +15,31 @@ import * as PageFilterPersistence from 'sentry/components/pageFilters/persistenc
 import {ProjectsStore} from 'sentry/stores/projectsStore';
 import {SavedSearchType} from 'sentry/types/group';
 import {EventView} from 'sentry/utils/discover/eventView';
+import {DiscoverDatasets} from 'sentry/utils/discover/types';
 
 import {DEFAULT_EVENT_VIEW, getAllViews} from './results/data';
 import Results from './results';
 
 const FIELDS = [
-  {
-    field: 'title',
-  },
-  {
-    field: 'timestamp',
-  },
-  {
-    field: 'user',
-  },
-  {
-    field: 'count()',
-  },
+  {field: 'title'},
+  {field: 'timestamp'},
+  {field: 'user'},
+  {field: 'count()'},
 ];
 
-const generateFields = () => ({
-  field: FIELDS.map(i => i.field),
-});
+const generateFields = () => ({field: FIELDS.map(i => i.field)});
 
 const eventTitle = 'Oh no something bad';
 
 function renderMockRequests() {
-  MockApiClient.addMockResponse({
-    url: '/organizations/org-slug/projects/',
-    body: [],
-  });
+  MockApiClient.addMockResponse({url: '/organizations/org-slug/projects/', body: []});
 
   MockApiClient.addMockResponse({
     url: '/organizations/org-slug/projects-count/',
     body: {myProjects: 10, allProjects: 300},
   });
 
-  MockApiClient.addMockResponse({
-    url: '/organizations/org-slug/tags/',
-    body: [],
-  });
+  MockApiClient.addMockResponse({url: '/organizations/org-slug/tags/', body: []});
 
   const eventsStatsMock = MockApiClient.addMockResponse({
     url: '/organizations/org-slug/events-stats/',
@@ -104,9 +89,7 @@ function renderMockRequests() {
 
   const eventsMetaMock = MockApiClient.addMockResponse({
     url: '/organizations/org-slug/events-meta/',
-    body: {
-      count: 2,
-    },
+    body: {count: 2},
   });
 
   MockApiClient.addMockResponse({
@@ -119,13 +102,7 @@ function renderMockRequests() {
       title: 'Oh no something bad',
       message: 'It was not good',
       dateCreated: '2019-05-23T22:12:48+00:00',
-      entries: [
-        {
-          type: 'message',
-          message: 'bad stuff',
-          data: {},
-        },
-      ],
+      entries: [{type: 'message', message: 'bad stuff', data: {}}],
       tags: [{key: 'browser', value: 'Firefox'}],
     },
   });
@@ -133,10 +110,7 @@ function renderMockRequests() {
   const eventFacetsMock = MockApiClient.addMockResponse({
     url: '/organizations/org-slug/events-facets/',
     body: [
-      {
-        key: 'release',
-        topValues: [{count: 3, value: 'abcd123', name: 'abcd123'}],
-      },
+      {key: 'release', topValues: [{count: 3, value: 'abcd123', name: 'abcd123'}]},
       {
         key: 'environment',
         topValues: [
@@ -173,9 +147,7 @@ function renderMockRequests() {
       expired: false,
       dateCreated: '2021-04-08T17:53:25.195782Z',
       dateUpdated: '2021-04-09T12:13:18.567264Z',
-      createdBy: {
-        id: '2',
-      },
+      createdBy: {id: '2'},
       environment: [],
       fields: ['title', 'event.type', 'project', 'user.display', 'timestamp'],
       widths: ['-1', '-1', '-1', '-1', '-1'],
@@ -197,9 +169,7 @@ function renderMockRequests() {
       expired: false,
       dateCreated: '2021-04-08T17:53:25.195782Z',
       dateUpdated: '2021-04-09T12:13:18.567264Z',
-      createdBy: {
-        id: '2',
-      },
+      createdBy: {id: '2'},
       environment: [],
       fields: ['title', 'event.type', 'project', 'user.display', 'timestamp'],
       widths: ['-1', '-1', '-1', '-1', '-1'],
@@ -207,13 +177,6 @@ function renderMockRequests() {
       orderby: '-user.display',
       queryDataset: 'discover',
     },
-  });
-
-  MockApiClient.addMockResponse({
-    url: '/organizations/org-slug/dynamic-sampling/custom-rules/',
-    method: 'GET',
-    statusCode: 204,
-    body: '',
   });
 
   return {
@@ -233,13 +196,12 @@ describe('Results', () => {
 
   afterEach(() => {
     MockApiClient.clearMockResponses();
+    window.localStorage.removeItem('discover2:show-tags');
   });
   describe('Events', () => {
     const features = ['discover-basic'];
     it('loads data when moving from an invalid to valid EventView', async () => {
-      const organization = OrganizationFixture({
-        features,
-      });
+      const organization = OrganizationFixture({features});
 
       const mockRequests = renderMockRequests();
 
@@ -263,18 +225,14 @@ describe('Results', () => {
         `/organizations/${organization.slug}/explore/errors/results/`
       );
       expect(router.location.query).toEqual(
-        expect.objectContaining({
-          query: 'tag:value',
-        })
+        expect.objectContaining({query: 'tag:value'})
       );
 
       expect(mockRequests.eventsStatsMock).toHaveBeenCalled();
     });
 
     it('pagination cursor should be cleared when making a search', async () => {
-      const organization = OrganizationFixture({
-        features,
-      });
+      const organization = OrganizationFixture({features});
 
       const mockRequests = renderMockRequests();
 
@@ -284,10 +242,7 @@ describe('Results', () => {
         initialRouterConfig: {
           location: {
             pathname: `/organizations/${organization.slug}/explore/errors/results/`,
-            query: {
-              ...generateFields(),
-              cursor: '0%3A50%3A0',
-            },
+            query: {...generateFields(), cursor: '0%3A50%3A0'},
           },
           route: '/organizations/:orgId/explore/errors/results/',
         },
@@ -296,10 +251,7 @@ describe('Results', () => {
 
       // ensure cursor query string is initially present in the location
       expect(router.location.query).toEqual(
-        expect.objectContaining({
-          ...generateFields(),
-          cursor: '0%3A50%3A0',
-        })
+        expect.objectContaining({...generateFields(), cursor: '0%3A50%3A0'})
       );
 
       await waitFor(() =>
@@ -333,9 +285,7 @@ describe('Results', () => {
     });
 
     it('replaces page and legacy date params with normalized ones when searching on an absolute range', async () => {
-      const organization = OrganizationFixture({
-        features,
-      });
+      const organization = OrganizationFixture({features});
 
       renderMockRequests();
 
@@ -379,9 +329,7 @@ describe('Results', () => {
     });
 
     it('resets a cleared y-axis to the default when searching', async () => {
-      const organization = OrganizationFixture({
-        features,
-      });
+      const organization = OrganizationFixture({features});
 
       const {eventsStatsMock} = renderMockRequests();
 
@@ -417,17 +365,13 @@ describe('Results', () => {
       await waitFor(() => {
         expect(eventsStatsMock).toHaveBeenCalledWith(
           '/organizations/org-slug/events-stats/',
-          expect.objectContaining({
-            query: expect.objectContaining({yAxis: ['count()']}),
-          })
+          expect.objectContaining({query: expect.objectContaining({yAxis: ['count()']})})
         );
       });
     });
 
     it('writes the display to the URL when a display is selected', async () => {
-      const organization = OrganizationFixture({
-        features,
-      });
+      const organization = OrganizationFixture({features});
 
       renderMockRequests();
 
@@ -456,9 +400,7 @@ describe('Results', () => {
     });
 
     it('writes the interval to the URL when an interval is selected', async () => {
-      const organization = OrganizationFixture({
-        features,
-      });
+      const organization = OrganizationFixture({features});
 
       renderMockRequests();
 
@@ -515,9 +457,7 @@ describe('Results', () => {
     });
 
     it('writes the cursor to the URL when the next page is clicked', async () => {
-      const organization = OrganizationFixture({
-        features,
-      });
+      const organization = OrganizationFixture({features});
 
       renderMockRequests();
       MockApiClient.addMockResponse({
@@ -553,9 +493,7 @@ describe('Results', () => {
     });
 
     it('renders a y-axis selector', async () => {
-      const organization = OrganizationFixture({
-        features,
-      });
+      const organization = OrganizationFixture({features});
 
       renderMockRequests();
 
@@ -580,9 +518,7 @@ describe('Results', () => {
     });
 
     it('renders a display selector', async () => {
-      const organization = OrganizationFixture({
-        features,
-      });
+      const organization = OrganizationFixture({features});
 
       renderMockRequests();
 
@@ -607,9 +543,7 @@ describe('Results', () => {
     });
 
     it('keeps other params in the URL when a second y-axis is selected', async () => {
-      const organization = OrganizationFixture({
-        features,
-      });
+      const organization = OrganizationFixture({features});
 
       renderMockRequests();
 
@@ -650,9 +584,7 @@ describe('Results', () => {
     it.each(['yAxis=', 'yAxis'])(
       'shows no y-axis when the URL has a cleared %p',
       async clearedYAxis => {
-        const organization = OrganizationFixture({
-          features,
-        });
+        const organization = OrganizationFixture({features});
 
         renderMockRequests();
 
@@ -681,9 +613,7 @@ describe('Results', () => {
     );
 
     it('excludes top5 options when plan does not include discover-query', async () => {
-      const organization = OrganizationFixture({
-        features: ['discover-basic'],
-      });
+      const organization = OrganizationFixture({features: ['discover-basic']});
 
       ProjectsStore.loadInitialData([ProjectFixture()]);
 
@@ -707,9 +637,7 @@ describe('Results', () => {
     });
 
     it('needs confirmation on long queries', async () => {
-      const organization = OrganizationFixture({
-        features: ['discover-basic'],
-      });
+      const organization = OrganizationFixture({features: ['discover-basic']});
 
       ProjectsStore.loadInitialData([ProjectFixture()]);
 
@@ -731,9 +659,7 @@ describe('Results', () => {
     });
 
     it('needs confirmation on long query with explicit projects', async () => {
-      const organization = OrganizationFixture({
-        features: ['discover-basic'],
-      });
+      const organization = OrganizationFixture({features: ['discover-basic']});
 
       ProjectsStore.loadInitialData([ProjectFixture()]);
 
@@ -759,9 +685,7 @@ describe('Results', () => {
     });
 
     it('does not need confirmation on short queries', async () => {
-      const organization = OrganizationFixture({
-        features: ['discover-basic'],
-      });
+      const organization = OrganizationFixture({features: ['discover-basic']});
 
       ProjectsStore.loadInitialData([ProjectFixture()]);
 
@@ -784,9 +708,7 @@ describe('Results', () => {
     });
 
     it('does not need confirmation with too few projects', async () => {
-      const organization = OrganizationFixture({
-        features: ['discover-basic'],
-      });
+      const organization = OrganizationFixture({features: ['discover-basic']});
 
       ProjectsStore.loadInitialData([ProjectFixture()]);
 
@@ -813,10 +735,7 @@ describe('Results', () => {
     });
 
     it('creates event view from saved query', async () => {
-      const organization = OrganizationFixture({
-        features,
-        slug: 'org-slug',
-      });
+      const organization = OrganizationFixture({features, slug: 'org-slug'});
 
       ProjectsStore.loadInitialData([ProjectFixture()]);
 
@@ -863,10 +782,7 @@ describe('Results', () => {
     });
 
     it('overrides saved query params with location query params', async () => {
-      const organization = OrganizationFixture({
-        features,
-        slug: 'org-slug',
-      });
+      const organization = OrganizationFixture({features, slug: 'org-slug'});
 
       ProjectsStore.loadInitialData([ProjectFixture()]);
 
@@ -901,9 +817,7 @@ describe('Results', () => {
     });
 
     it('updates chart whenever yAxis parameter changes', async () => {
-      const organization = OrganizationFixture({
-        features,
-      });
+      const organization = OrganizationFixture({features});
 
       ProjectsStore.loadInitialData([ProjectFixture()]);
 
@@ -926,10 +840,7 @@ describe('Results', () => {
         1,
         '/organizations/org-slug/events-stats/',
         expect.objectContaining({
-          query: expect.objectContaining({
-            statsPeriod: '14d',
-            yAxis: ['count()'],
-          }),
+          query: expect.objectContaining({statsPeriod: '14d', yAxis: ['count()']}),
         })
       );
 
@@ -956,9 +867,7 @@ describe('Results', () => {
     });
 
     it('updates chart whenever display parameter changes', async () => {
-      const organization = OrganizationFixture({
-        features,
-      });
+      const organization = OrganizationFixture({features});
 
       const {eventsStatsMock} = renderMockRequests();
 
@@ -981,10 +890,7 @@ describe('Results', () => {
         1,
         '/organizations/org-slug/events-stats/',
         expect.objectContaining({
-          query: expect.objectContaining({
-            statsPeriod: '14d',
-            yAxis: ['count()'],
-          }),
+          query: expect.objectContaining({statsPeriod: '14d', yAxis: ['count()']}),
         })
       );
 
@@ -1003,18 +909,13 @@ describe('Results', () => {
         2,
         '/organizations/org-slug/events-stats/',
         expect.objectContaining({
-          query: expect.objectContaining({
-            statsPeriod: '28d',
-            yAxis: ['count()'],
-          }),
+          query: expect.objectContaining({statsPeriod: '28d', yAxis: ['count()']}),
         })
       );
     });
 
     it('updates chart whenever display and yAxis parameters change', async () => {
-      const organization = OrganizationFixture({
-        features,
-      });
+      const organization = OrganizationFixture({features});
 
       const {eventsStatsMock} = renderMockRequests();
 
@@ -1037,10 +938,7 @@ describe('Results', () => {
         1,
         '/organizations/org-slug/events-stats/',
         expect.objectContaining({
-          query: expect.objectContaining({
-            statsPeriod: '14d',
-            yAxis: ['count()'],
-          }),
+          query: expect.objectContaining({statsPeriod: '14d', yAxis: ['count()']}),
         })
       );
 
@@ -1068,9 +966,7 @@ describe('Results', () => {
     });
 
     it('appends tag value to existing query when clicked', async () => {
-      const organization = OrganizationFixture({
-        features,
-      });
+      const organization = OrganizationFixture({features});
 
       const mockRequests = renderMockRequests();
 
@@ -1109,24 +1005,51 @@ describe('Results', () => {
       ).toBeInTheDocument();
     });
 
-    it('respects pinned filters for prebuilt queries', async () => {
-      const organization = OrganizationFixture({
-        features: [...features],
+    it('hides tag summary for the issuePlatform dataset', async () => {
+      const organization = OrganizationFixture({features});
+      const {eventFacetsMock} = renderMockRequests();
+      window.localStorage.setItem('discover2:show-tags', '1');
+
+      ProjectsStore.loadInitialData([ProjectFixture()]);
+
+      render(<Results />, {
+        initialRouterConfig: {
+          location: {
+            pathname: `/organizations/${organization.slug}/explore/errors/results/`,
+            query: {...generateFields(), dataset: DiscoverDatasets.ISSUE_PLATFORM},
+          },
+          route: '/organizations/:orgId/explore/errors/results/',
+        },
+        organization,
       });
+
+      await screen.findByRole('heading', {name: 'Results'});
+      expect(screen.queryByRole('button', {name: 'Hide Tags'})).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', {name: 'Show Tags'})).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('heading', {name: 'Tag Summary'})
+      ).not.toBeInTheDocument();
+      expect(eventFacetsMock).not.toHaveBeenCalled();
+    });
+
+    it('respects pinned filters for prebuilt queries', async () => {
+      const organization = OrganizationFixture({features: [...features]});
 
       renderMockRequests();
 
-      jest.spyOn(PageFilterPersistence, 'getPageFilterStorage').mockReturnValue({
-        state: {
-          project: [1],
-          environment: [],
-          start: null,
-          end: null,
-          period: '14d',
-          utc: null,
-        },
-        pinnedFilters: new Set(['projects']),
-      });
+      jest
+        .spyOn(PageFilterPersistence, 'getPageFilterStorage')
+        .mockReturnValue({
+          state: {
+            project: [1],
+            environment: [],
+            start: null,
+            end: null,
+            period: '14d',
+            utc: null,
+          },
+          pinnedFilters: new Set(['projects']),
+        });
 
       ProjectsStore.loadInitialData([ProjectFixture({id: '1', slug: 'Pinned Project'})]);
 
@@ -1151,18 +1074,10 @@ describe('Results', () => {
 
       MockApiClient.addMockResponse({
         url: '/organizations/org-slug/events/',
-        body: {
-          meta: {
-            fields: {},
-            tips: {query: 'this is a tip'},
-          },
-          data: [],
-        },
+        body: {meta: {fields: {}, tips: {query: 'this is a tip'}}, data: []},
       });
 
-      const organization = OrganizationFixture({
-        features,
-      });
+      const organization = OrganizationFixture({features});
 
       ProjectsStore.loadInitialData([ProjectFixture()]);
 
@@ -1183,9 +1098,7 @@ describe('Results', () => {
     });
 
     it('renders unparameterized data banner', async () => {
-      const organization = OrganizationFixture({
-        features: ['discover-basic'],
-      });
+      const organization = OrganizationFixture({features: ['discover-basic']});
 
       ProjectsStore.loadInitialData([ProjectFixture()]);
 
@@ -1208,9 +1121,7 @@ describe('Results', () => {
     });
 
     it('removes the unparameterized banner param from the URL when it is shown', async () => {
-      const organization = OrganizationFixture({
-        features: ['discover-basic'],
-      });
+      const organization = OrganizationFixture({features: ['discover-basic']});
 
       ProjectsStore.loadInitialData([ProjectFixture()]);
 
@@ -1236,9 +1147,7 @@ describe('Results', () => {
     });
 
     it('shows the incompatible query banner and removes its param when the URL has incompatible', async () => {
-      const organization = OrganizationFixture({
-        features,
-      });
+      const organization = OrganizationFixture({features});
 
       ProjectsStore.loadInitialData([ProjectFixture()]);
 
@@ -1302,9 +1211,7 @@ describe('Results', () => {
       expect(mockHomepageUpdate).toHaveBeenCalledWith(
         '/organizations/org-slug/discover/homepage/',
         expect.objectContaining({
-          data: expect.objectContaining({
-            fields: ['title', 'user'],
-          }),
+          data: expect.objectContaining({fields: ['title', 'user']}),
         })
       );
     });
@@ -1317,9 +1224,7 @@ describe('Results', () => {
         statusCode: 404,
       });
 
-      const organization = OrganizationFixture({
-        features: ['discover-basic'],
-      });
+      const organization = OrganizationFixture({features: ['discover-basic']});
 
       ProjectsStore.loadInitialData([ProjectFixture()]);
 
@@ -1353,9 +1258,7 @@ describe('Results', () => {
           expired: false,
           dateCreated: '2021-04-08T17:53:25.195782Z',
           dateUpdated: '2021-04-09T12:13:18.567264Z',
-          createdBy: {
-            id: '2',
-          },
+          createdBy: {id: '2'},
           environment: [],
           fields: ['title', 'event.type', 'project', 'user.display', 'timestamp'],
           widths: ['-1', '-1', '-1', '-1', '-1'],
@@ -1674,9 +1577,7 @@ describe('Results', () => {
           expired: false,
           dateCreated: '2021-04-08T17:53:25.195782Z',
           dateUpdated: '2021-04-09T12:13:18.567264Z',
-          createdBy: {
-            id: '2',
-          },
+          createdBy: {id: '2'},
           environment: [],
           fields: ['title', 'event.type', 'project', 'user.display', 'timestamp'],
           widths: ['-1', '-1', '-1', '-1', '-1'],
@@ -1706,29 +1607,17 @@ describe('Results', () => {
 
       expect(mockRequests.eventsStatsMock).toHaveBeenCalledWith(
         '/organizations/org-slug/events-stats/',
-        expect.objectContaining({
-          query: expect.objectContaining({
-            dataset: 'errors',
-          }),
-        })
+        expect.objectContaining({query: expect.objectContaining({dataset: 'errors'})})
       );
 
       expect(mockRequests.eventsResultsMock).toHaveBeenCalledWith(
         '/organizations/org-slug/events/',
-        expect.objectContaining({
-          query: expect.objectContaining({
-            dataset: 'errors',
-          }),
-        })
+        expect.objectContaining({query: expect.objectContaining({dataset: 'errors'})})
       );
 
       expect(mockRequests.eventsMetaMock).toHaveBeenCalledWith(
         '/organizations/org-slug/events-meta/',
-        expect.objectContaining({
-          query: expect.objectContaining({
-            dataset: 'errors',
-          }),
-        })
+        expect.objectContaining({query: expect.objectContaining({dataset: 'errors'})})
       );
     });
 
@@ -1743,11 +1632,7 @@ describe('Results', () => {
 
       MockApiClient.addMockResponse({
         url: '/organizations/org-slug/recent-searches/',
-        body: [
-          {
-            query: 'event.type:error',
-          },
-        ],
+        body: [{query: 'event.type:error'}],
         match: [
           (_url, options) => {
             return options.query?.type === SavedSearchType.ERROR;
@@ -1757,11 +1642,7 @@ describe('Results', () => {
 
       MockApiClient.addMockResponse({
         url: '/organizations/org-slug/recent-searches/',
-        body: [
-          {
-            query: 'transaction.status:ok',
-          },
-        ],
+        body: [{query: 'transaction.status:ok'}],
         match: [
           (_url, options) => {
             return options.query?.type === SavedSearchType.TRANSACTION;
@@ -1781,9 +1662,7 @@ describe('Results', () => {
           expired: false,
           dateCreated: '2021-04-08T17:53:25.195782Z',
           dateUpdated: '2021-04-09T12:13:18.567264Z',
-          createdBy: {
-            id: '2',
-          },
+          createdBy: {id: '2'},
           environment: [],
           fields: ['title', 'event.type', 'project', 'user.display', 'timestamp'],
           widths: ['-1', '-1', '-1', '-1', '-1'],

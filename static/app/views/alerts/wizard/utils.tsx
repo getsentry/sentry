@@ -5,9 +5,12 @@ import {canUseMetricsAlertsUI} from 'sentry/views/explore/metrics/metricsFlags';
 
 import type {MetricAlertType, WizardRuleTemplate} from './options';
 
+// IssuePlatform (search_issues) is not used in alerts, so we can exclude it here
+type AlertDataset = Exclude<Dataset, Dataset.ISSUE_PLATFORM | Dataset.REPLAYS>;
+
 // A set of unique identifiers to be able to tie aggregate and dataset back to a wizard alert type
 const alertTypeIdentifiers: Record<
-  Exclude<Dataset, Dataset.ISSUE_PLATFORM | Dataset.REPLAYS>, // IssuePlatform (search_issues) is not used in alerts, so we can exclude it here
+  AlertDataset,
   Partial<Record<MetricAlertType, string>>
 > = {
   [Dataset.ERRORS]: {
@@ -56,8 +59,7 @@ const alertTypeIdentifiers: Record<
 export function getAlertTypeFromAggregateDataset({
   aggregate,
   dataset,
-}: Pick<WizardRuleTemplate, 'aggregate' | 'dataset'>): MetricAlertType {
-  // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
+}: Pick<WizardRuleTemplate, 'aggregate'> & {dataset: AlertDataset}): MetricAlertType {
   const identifierForDataset = alertTypeIdentifiers[dataset];
   const matchingAlertTypeEntry = Object.entries(identifierForDataset).find(
     ([_alertType, identifier]) => identifier && aggregate.includes(identifier as string)

@@ -61,9 +61,7 @@ describe('LogsPage', () => {
     eventsTimeSeriesMock = MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/events-timeseries/`,
       method: 'GET',
-      body: {
-        timeSeries: [TimeSeriesFixture()],
-      },
+      body: {timeSeries: [TimeSeriesFixture()]},
     });
 
     MockApiClient.addMockResponse({
@@ -167,12 +165,7 @@ describe('LogsPage', () => {
       organization: onboardingOrganization,
       project: onboardingProject,
       setupPageFilters: onboardingSetupPageFilters,
-    } = initializeLogsTest({
-      project: {
-        hasLogs: false,
-        platform: 'javascript-react',
-      },
-    });
+    } = initializeLogsTest({project: {hasLogs: false, platform: 'javascript-react'}});
     TeamStore.loadInitialData([TeamFixture()]);
     MockApiClient.addMockResponse({
       url: `/projects/${onboardingOrganization.slug}/${onboardingProject.slug}/`,
@@ -196,6 +189,7 @@ describe('LogsPage', () => {
         return {
           project: onboardingProject,
           isProjectActive: true,
+          isProjectUnavailable: false,
         };
       });
 
@@ -214,6 +208,59 @@ describe('LogsPage', () => {
     await waitFor(() => {
       expect(screen.getByText('Logs in Sentry')).toBeInTheDocument();
     });
+  });
+
+  it('renames query to logsQuery when logsQuery is absent', async () => {
+    const {router} = render(<LogsPage />, {
+      organization,
+      initialRouterConfig: {
+        location: {
+          pathname: `/organizations/${organization.slug}/explore/logs/`,
+          query: {query: 'severity:error'},
+        },
+      },
+    });
+
+    await waitFor(() => {
+      expect(eventTableMock).toHaveBeenCalledWith(
+        `/organizations/${organization.slug}/events/`,
+        expect.objectContaining({
+          query: expect.objectContaining({
+            query: expect.stringContaining('severity:error'),
+          }),
+        })
+      );
+    });
+    expect(router.location.query).toEqual(
+      expect.objectContaining({logsQuery: 'severity:error'})
+    );
+    expect(router.location.query).not.toHaveProperty('query');
+  });
+
+  it('keeps logsQuery when both query and logsQuery are present', async () => {
+    const {router} = render(<LogsPage />, {
+      organization,
+      initialRouterConfig: {
+        location: {
+          pathname: `/organizations/${organization.slug}/explore/logs/`,
+          query: {query: 'severity:error', logsQuery: 'severity:info'},
+        },
+      },
+    });
+
+    await waitFor(() => {
+      expect(eventTableMock).toHaveBeenCalledWith(
+        `/organizations/${organization.slug}/events/`,
+        expect.objectContaining({
+          query: expect.objectContaining({
+            query: expect.stringContaining('severity:info'),
+          }),
+        })
+      );
+    });
+    expect(router.location.query).toEqual(
+      expect.objectContaining({query: 'severity:error', logsQuery: 'severity:info'})
+    );
   });
 
   it('should call aggregates APIs as expected', async () => {
@@ -320,10 +367,7 @@ describe('LogsPage', () => {
     });
 
     it('enables autorefresh when Switch is clicked', async () => {
-      render(<LogsPage />, {
-        organization,
-        initialRouterConfig,
-      });
+      render(<LogsPage />, {organization, initialRouterConfig});
 
       await waitFor(() => {
         expect(screen.getByTestId('logs-table')).toBeInTheDocument();

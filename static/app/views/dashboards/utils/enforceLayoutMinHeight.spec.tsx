@@ -14,10 +14,7 @@ describe('enforceLayoutMinHeight', () => {
     // y=3: I I . . . .
     // E=expanded, S=same-columns, A=separate-columns, P=partial-overlap, I=indirectly-below
     const widgets = [
-      WidgetFixture({
-        id: 'expanded',
-        layout: {x: 0, y: 0, w: 2, h: 1, minH: 1},
-      }),
+      WidgetFixture({id: 'expanded', layout: {x: 0, y: 0, w: 2, h: 1, minH: 1}}),
       // Directly below the expanded widget in the same columns.
       WidgetFixture({
         id: 'same-columns',
@@ -49,7 +46,7 @@ describe('enforceLayoutMinHeight', () => {
     expect(result).toEqual([
       expect.objectContaining({
         id: 'expanded',
-        layout: expect.objectContaining({x: 0, y: 0, w: 2, h: 2, minH: 1}),
+        layout: expect.objectContaining({x: 0, y: 0, w: 2, h: 2, minH: 2}),
       }),
       expect.objectContaining({
         id: 'same-columns',
@@ -79,14 +76,8 @@ describe('enforceLayoutMinHeight', () => {
     // y=3: I I . . . .
     // E=expanded-left, B=expanded-right, S=same-columns, A=separate-columns, P=partial-overlap, I=indirectly-below
     const widgets = [
-      WidgetFixture({
-        id: 'expanded-left',
-        layout: {x: 0, y: 0, w: 2, h: 1, minH: 1},
-      }),
-      WidgetFixture({
-        id: 'expanded-right',
-        layout: {x: 2, y: 1, w: 2, h: 1, minH: 1},
-      }),
+      WidgetFixture({id: 'expanded-left', layout: {x: 0, y: 0, w: 2, h: 1, minH: 1}}),
+      WidgetFixture({id: 'expanded-right', layout: {x: 2, y: 1, w: 2, h: 1, minH: 1}}),
       // Directly below the expanded-left widget in the same columns.
       WidgetFixture({
         id: 'same-columns',
@@ -118,11 +109,11 @@ describe('enforceLayoutMinHeight', () => {
     expect(result).toEqual([
       expect.objectContaining({
         id: 'expanded-left',
-        layout: expect.objectContaining({x: 0, y: 0, w: 2, h: 2, minH: 1}),
+        layout: expect.objectContaining({x: 0, y: 0, w: 2, h: 2, minH: 2}),
       }),
       expect.objectContaining({
         id: 'expanded-right',
-        layout: expect.objectContaining({x: 2, y: 1, w: 2, h: 2, minH: 1}),
+        layout: expect.objectContaining({x: 2, y: 1, w: 2, h: 2, minH: 2}),
       }),
       expect.objectContaining({
         id: 'same-columns',
@@ -153,14 +144,8 @@ describe('enforceLayoutMinHeight', () => {
     // y=4: I I . . . .
     // E=expanded-left, B=expanded-right, S=same-columns, A=separate-columns, P=partial-overlap, I=indirectly-below
     const widgets = [
-      WidgetFixture({
-        id: 'expanded-left',
-        layout: {x: 0, y: 0, w: 2, h: 1, minH: 1},
-      }),
-      WidgetFixture({
-        id: 'expanded-right',
-        layout: {x: 1, y: 2, w: 2, h: 1, minH: 1},
-      }),
+      WidgetFixture({id: 'expanded-left', layout: {x: 0, y: 0, w: 2, h: 1, minH: 1}}),
+      WidgetFixture({id: 'expanded-right', layout: {x: 1, y: 2, w: 2, h: 1, minH: 1}}),
       // Directly below the expanded-left widget in the same columns, shifts one down after expanded-left adjustment
       WidgetFixture({
         id: 'same-columns',
@@ -192,11 +177,11 @@ describe('enforceLayoutMinHeight', () => {
     expect(result).toEqual([
       expect.objectContaining({
         id: 'expanded-left',
-        layout: expect.objectContaining({x: 0, y: 0, w: 2, h: 2, minH: 1}),
+        layout: expect.objectContaining({x: 0, y: 0, w: 2, h: 2, minH: 2}),
       }),
       expect.objectContaining({
         id: 'expanded-right',
-        layout: expect.objectContaining({x: 1, y: 3, w: 2, h: 2, minH: 1}),
+        layout: expect.objectContaining({x: 1, y: 3, w: 2, h: 2, minH: 2}),
       }),
       expect.objectContaining({
         id: 'same-columns',
@@ -215,5 +200,41 @@ describe('enforceLayoutMinHeight', () => {
         layout: expect.objectContaining({x: 0, y: 6, w: 2, h: 1, minH: 1}),
       }),
     ]);
+  });
+
+  it('expands only the widgets that shouldEnforce accepts', () => {
+    const widgets = [
+      WidgetFixture({id: 'edited', layout: {x: 0, y: 0, w: 2, h: 1, minH: 1}}),
+      WidgetFixture({id: 'legacy', layout: {x: 2, y: 0, w: 2, h: 1, minH: 1}}),
+    ];
+
+    const result = enforceLayoutMinHeight(widgets, widget => widget.id === 'edited');
+
+    expect(result).toEqual([
+      expect.objectContaining({
+        id: 'edited',
+        layout: expect.objectContaining({x: 0, y: 0, w: 2, h: 2, minH: 2}),
+      }),
+      expect.objectContaining({
+        id: 'legacy',
+        layout: expect.objectContaining({x: 2, y: 0, w: 2, h: 1, minH: 1}),
+      }),
+    ]);
+  });
+
+  it('does not mutate the given widgets', () => {
+    const widgets = [
+      WidgetFixture({id: 'chart', layout: {x: 0, y: 0, w: 2, h: 1, minH: 1}}),
+      WidgetFixture({
+        id: 'below',
+        displayType: DisplayType.BIG_NUMBER,
+        layout: {x: 0, y: 1, w: 2, h: 1, minH: 1},
+      }),
+    ];
+    const original = structuredClone(widgets);
+
+    enforceLayoutMinHeight(widgets);
+
+    expect(widgets).toEqual(original);
   });
 });

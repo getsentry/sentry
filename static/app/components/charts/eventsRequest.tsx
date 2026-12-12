@@ -1,6 +1,5 @@
 import {PureComponent} from 'react';
 import isEqual from 'lodash/isEqual';
-import omitBy from 'lodash/omitBy';
 
 import {toast} from '@sentry/scraps/toast';
 
@@ -263,7 +262,9 @@ const propNamesToIgnore = [
   'generatePathname',
 ];
 const omitIgnoredProps = (props: EventsRequestProps) =>
-  omitBy(props, (_value, key) => propNamesToIgnore.includes(key));
+  Object.fromEntries(
+    Object.entries(props).filter(([key]) => !propNamesToIgnore.includes(key))
+  );
 
 export class EventsRequest extends PureComponent<EventsRequestProps, EventsRequestState> {
   static defaultProps: DefaultProps = {
@@ -325,10 +326,7 @@ export class EventsRequest extends PureComponent<EventsRequestProps, EventsReque
       );
       toast.error(errorMessage);
 
-      this.setState({
-        errored: true,
-        errorMessage,
-      });
+      this.setState({errored: true, errorMessage});
     } else {
       try {
         api.clear();
@@ -345,10 +343,7 @@ export class EventsRequest extends PureComponent<EventsRequestProps, EventsReque
         if (onError) {
           onError(errorMessage);
         }
-        this.setState({
-          errored: true,
-          errorMessage,
-        });
+        this.setState({errored: true, errorMessage});
       }
     }
 
@@ -433,10 +428,7 @@ export class EventsRequest extends PureComponent<EventsRequestProps, EventsReque
    * Aggregate all counts for each time stamp
    */
   transformAggregatedTimeseries(data: EventsStatsData, seriesName = ''): Series {
-    return {
-      seriesName,
-      data: this.calculateTotalsPerTimestamp(data),
-    };
+    return {seriesName, data: this.calculateTotalsPerTimestamp(data)};
   }
 
   processData(response: EventsStats, seriesIndex = 0, seriesName?: string) {
@@ -480,10 +472,7 @@ export class EventsRequest extends PureComponent<EventsRequestProps, EventsReque
               start: (response.start + response.end) * 500,
               end: response.end * 1000,
             }
-          : {
-              start: response.start * 1000,
-              end: response.end * 1000,
-            }
+          : {start: response.start * 1000, end: response.end * 1000}
         : undefined;
 
     const processedData = {
@@ -651,13 +640,7 @@ export class EventsRequest extends PureComponent<EventsRequestProps, EventsReque
         ...props,
       });
     }
-    return children({
-      loading,
-      reloading,
-      errored,
-      errorMessage,
-      ...props,
-    });
+    return children({loading, reloading, errored, errorMessage, ...props});
   }
 }
 

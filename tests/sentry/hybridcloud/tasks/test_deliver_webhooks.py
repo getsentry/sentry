@@ -1,7 +1,10 @@
 import threading
 import time
+from collections.abc import Generator
+from concurrent import futures
+from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
-from typing import Any, cast
+from typing import Any
 from unittest.mock import ANY, MagicMock, patch
 
 import pytest
@@ -636,10 +639,7 @@ class CarryoverTestBase(MetricCallsMixin, TestCase):
         return double
 
     def carryover(self) -> list[dict[str, Any]] | None:
-        return cast(
-            "list[dict[str, Any]] | None",
-            cache.get(deliver_webhooks.CARRYOVER_CACHE_KEY),
-        )
+        return cache.get(deliver_webhooks.CARRYOVER_CACHE_KEY)
 
     def dispatched_ids(self, mock_drain: MagicMock) -> list[int]:
         return [call.kwargs["payload_id"] for call in mock_drain.delay.call_args_list]
@@ -958,6 +958,22 @@ class ConcurrencyProbe:
         return (payload, None)
 
 
+@contextmanager
+def set_when_pool_waits(event: threading.Event) -> Generator[None]:
+    """
+    Set `event` as the delivery pool starts waiting on its requests. A wind-down
+    gets there only after cancelling what had not started and starting its
+    clock, so a request held on `event` is neither cancelled nor timed short.
+    """
+
+    def wait(*args: Any, **kwargs: Any) -> Any:
+        event.set()
+        return futures.wait(*args, **kwargs)
+
+    with patch.object(deliver_webhooks, "wait", side_effect=wait):
+        yield
+
+
 def assert_drain_skips_failed_message(provider: str) -> None:
     """
     Drain a 5 message mailbox where the second delivery fails.
@@ -1198,13 +1214,20 @@ class DrainMailboxTest(MetricCallsMixin, TestCase):
         assert record.schedule_for > timezone.now()
 
     @override_cells(cell_config)
+    @override_options({"hybridcloud.webhookpayload.worker_threads": 4})
     def test_unexpected_delivery_error_does_not_abandon_in_flight_deliveries(self) -> None:
         # An unexpected error surfaces from the drain, but only after every
         # in-flight result is handled: a sibling delivered on another thread must
         # still be deleted, or a later claim would redeliver it.
         records = create_payloads(4, "github:123", provider="github")
+        # Nothing answers until all four requests are running. Without this the
+        # head's thread, idle once its error is back, is handed the next record,
+        # and the drain can wind down before that thread runs it — cancelling a
+        # record that was never in flight, which is a different outcome.
+        all_running = threading.Barrier(len(records), timeout=5)
 
         def deliver(payload: WebhookPayload) -> tuple[WebhookPayload, Exception | None]:
+            all_running.wait()
             if payload.id == records[0].id:
                 return (payload, ValueError("boom"))
             # Complete after the error's result is already being handled.
@@ -2797,13 +2820,22 @@ class DeadlineReleaseTest(MetricCallsMixin, TestCase):
         # is cancelled, so the release must start at it — not at the frontier
         # past it, which would leave it stranded until the claim's deadline.
         records = create_payloads(3, "github:123", provider="github")
+        # Both threads and this one: the first two requests are running before
+        # the wind-down, and hold their threads until it has made its
+        # cancellations, so the third is still queued when it does.
+        both_running = threading.Barrier(3, timeout=5)
+        waiting = threading.Event()
 
         def deliver(payload: WebhookPayload) -> tuple[WebhookPayload, Exception | None]:
-            time.sleep(0.2)
+            both_running.wait()
+            waiting.wait(timeout=5)
             return (payload, None)
 
         deleter = deliver_webhooks._PayloadDeleter()
-        with patch.object(deliver_webhooks, "deliver_message", side_effect=deliver):
+        with (
+            patch.object(deliver_webhooks, "deliver_message", side_effect=deliver),
+            set_when_pool_waits(waiting),
+        ):
             pool = deliver_webhooks._DeliveryPool(
                 deleter,
                 worker_threads=2,
@@ -2813,6 +2845,7 @@ class DeadlineReleaseTest(MetricCallsMixin, TestCase):
             )
             for record in records:
                 pool.submit(record)
+            both_running.wait()
             lowest_cancelled = pool.wind_down(reason="deadline")
             # Batched deletes land on the flush, as they do in a drain.
             deleter.flush()
@@ -2830,12 +2863,22 @@ class DeadlineReleaseTest(MetricCallsMixin, TestCase):
         # every drain's `finally` would bury the real ones.
         record = create_payloads(1, "github:123", provider="github")[0]
         tags = {**UNATTRIBUTED, "provider": "github"}
+        started = threading.Event()
+        waiting = threading.Event()
 
         def deliver(payload: WebhookPayload) -> tuple[WebhookPayload, Exception | None]:
+            started.set()
+            # The 100ms starts only once the wind-down is waiting: a request
+            # already under way when the wind-down starts its clock is waited on
+            # for less than its full length.
+            waiting.wait(timeout=5)
             time.sleep(0.1)
             return (payload, None)
 
-        with patch.object(deliver_webhooks, "deliver_message", side_effect=deliver):
+        with (
+            patch.object(deliver_webhooks, "deliver_message", side_effect=deliver),
+            set_when_pool_waits(waiting),
+        ):
             pool = deliver_webhooks._DeliveryPool(
                 deliver_webhooks._PayloadDeleter(),
                 worker_threads=1,
@@ -2844,6 +2887,8 @@ class DeadlineReleaseTest(MetricCallsMixin, TestCase):
                 spends_attempt_on_submit=False,
             )
             pool.submit(record)
+            # Not yet started means cancellable, leaving nothing to wait for.
+            assert started.wait(timeout=5)
             pool.wind_down(reason="deadline")
             pool.wind_down(reason="cleanup")
 

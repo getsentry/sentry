@@ -10,7 +10,10 @@ import {
 import {CanvasView} from 'sentry/utils/profiling/canvasView';
 import type {Flamegraph} from 'sentry/utils/profiling/flamegraph';
 import type {FlamegraphSearch} from 'sentry/utils/profiling/flamegraph/flamegraphStateProvider/reducers/flamegraphSearch';
-import {makeLightFlamegraphTheme} from 'sentry/utils/profiling/flamegraph/flamegraphTheme';
+import {
+  type ColorChannels,
+  makeLightFlamegraphTheme,
+} from 'sentry/utils/profiling/flamegraph/flamegraphTheme';
 import {FlamegraphCanvas} from 'sentry/utils/profiling/flamegraphCanvas';
 import {getFlamegraphFrameSearchId} from 'sentry/utils/profiling/flamegraphFrame';
 import {Rect} from 'sentry/utils/profiling/speedscope';
@@ -36,28 +39,24 @@ describe('flamegraphRendererWebGL', () => {
 
       const flamegraph = makeFlamegraph();
 
-      const renderer = new FlamegraphRendererWebGL(
-        canvas,
-        flamegraph,
-        {
-          ...theme,
-          COLORS: {
-            ...theme.COLORS,
-            // @ts-expect-error override the colors implementation
-            stackToColor: () => {
-              const colorMap = new Map<string, number[]>([['f0', [1, 0, 0, 1]]]);
-              return {
-                colorBuffer: [
-                  // 2 triangles, each with 3 vertices
-                  1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1,
-                ],
-                colorMap,
-              };
-            },
+      const renderer = new FlamegraphRendererWebGL(canvas, flamegraph, {
+        ...theme,
+        COLORS: {
+          ...theme.COLORS,
+          stackToColor: () => {
+            const colorMap = new Map<string | number, ColorChannels>([
+              ['f0', [1, 0, 0, 1]],
+            ]);
+            return {
+              colorBuffer: [
+                // 2 triangles, each with 3 vertices
+                1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1,
+              ],
+              colorMap,
+            };
           },
         },
-        vec2.fromValues(0, 0)
-      );
+      });
 
       expect(JSON.stringify(renderer.colors)).toEqual(
         JSON.stringify(
@@ -113,22 +112,19 @@ describe('flamegraphRendererWebGL', () => {
     const context = makeContextMock({
       createShader: jest.fn().mockReturnValueOnce(VERTEX).mockReturnValueOnce(FRAGMENT),
     });
-    const canvas = makeCanvasMock({
-      getContext: jest.fn().mockReturnValue(context),
-    });
+    const canvas = makeCanvasMock({getContext: jest.fn().mockReturnValue(context)});
 
     const flamegraph = makeFlamegraph();
 
-    // @ts-expect-error shaders are init from the constructor
-    const _renderer = new FlamegraphRendererWebGL(canvas, flamegraph, theme);
+    const renderer = new FlamegraphRendererWebGL(canvas, flamegraph, theme);
 
+    expect(renderer.ctx).toBe(context);
     expect(context.createShader).toHaveBeenCalledTimes(2);
     expect(context.getShaderParameter).toHaveBeenCalledTimes(2);
 
-    // @ts-expect-error this is a mock
-    expect(context.getShaderParameter.mock.calls[0][0]).toEqual(VERTEX);
-    // @ts-expect-error this is a mock
-    expect(context.getShaderParameter.mock.calls[1][0]).toEqual(FRAGMENT);
+    const {calls} = jest.mocked(context.getShaderParameter).mock;
+    expect(calls[0]?.[0]).toEqual(VERTEX);
+    expect(calls[1]?.[0]).toEqual(FRAGMENT);
   });
 
   it('getColorForFrame', () => {
@@ -189,35 +185,17 @@ describe('flamegraphRendererWebGL', () => {
   describe('draw', () => {
     it('sets search results buffer', () => {
       const context = makeContextMock();
-      const canvas = makeCanvasMock({
-        getContext: jest.fn().mockReturnValue(context),
-      });
+      const canvas = makeCanvasMock({getContext: jest.fn().mockReturnValue(context)});
 
       const flamegraph = makeFlamegraph(
         {
           startValue: 0,
           endValue: 100,
           events: [
-            {
-              type: 'O',
-              frame: 0,
-              at: 0,
-            },
-            {
-              type: 'C',
-              frame: 0,
-              at: 1,
-            },
-            {
-              type: 'O',
-              frame: 1,
-              at: 1,
-            },
-            {
-              type: 'C',
-              frame: 1,
-              at: 2,
-            },
+            {type: 'O', frame: 0, at: 0},
+            {type: 'C', frame: 0, at: 1},
+            {type: 'O', frame: 1, at: 1},
+            {type: 'C', frame: 1, at: 2},
           ],
         },
         [{name: 'f0'}, {name: 'f1'}]
@@ -238,8 +216,8 @@ describe('flamegraphRendererWebGL', () => {
       });
       const renderer = new FlamegraphRendererWebGL(canvas, flamegraph, theme);
 
-      // @ts-expect-error we only need a partial frame mock
-      results.set(getFlamegraphFrameSearchId(flamegraph.frames[0]), {});
+      const frame = flamegraph.frames[0]!;
+      results.set(getFlamegraphFrameSearchId(frame), {frame, match: []});
       renderer.setSearchResults('query', results);
 
       expect(JSON.stringify(renderer.searchResults.slice(0, 6))).toEqual(
@@ -252,35 +230,17 @@ describe('flamegraphRendererWebGL', () => {
 
     it('draws all frames', () => {
       const context = makeContextMock();
-      const canvas = makeCanvasMock({
-        getContext: jest.fn().mockReturnValue(context),
-      });
+      const canvas = makeCanvasMock({getContext: jest.fn().mockReturnValue(context)});
 
       const flamegraph = makeFlamegraph(
         {
           startValue: 0,
           endValue: 100,
           events: [
-            {
-              type: 'O',
-              frame: 0,
-              at: 0,
-            },
-            {
-              type: 'C',
-              frame: 0,
-              at: 1,
-            },
-            {
-              type: 'O',
-              frame: 1,
-              at: 1,
-            },
-            {
-              type: 'C',
-              frame: 1,
-              at: 2,
-            },
+            {type: 'O', frame: 0, at: 0},
+            {type: 'C', frame: 0, at: 1},
+            {type: 'O', frame: 1, at: 1},
+            {type: 'C', frame: 1, at: 2},
           ],
         },
         [{name: 'f0'}, {name: 'f1'}]

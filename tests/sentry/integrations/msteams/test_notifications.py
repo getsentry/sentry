@@ -1,6 +1,6 @@
 from unittest.mock import MagicMock, Mock, call, patch
 
-import orjson
+import meteorjson as orjson
 import responses
 
 from sentry.integrations.msteams.notifications import send_notification_as_msteams

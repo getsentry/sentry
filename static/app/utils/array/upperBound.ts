@@ -14,9 +14,9 @@ export function upperBound<T>(
   values: T[] | readonly T[],
   getValue: (value: T) => number
 ): number;
-export function upperBound<T extends {end: number; start: number} | {x: number}>(
+export function upperBound<T extends {end: number; start: number}>(
   target: number,
-  values: T[] | readonly T[] | Record<any, any>,
+  values: T[] | readonly T[],
   getValue?: (value: T) => number
 ) {
   let low = 0;
@@ -28,20 +28,17 @@ export function upperBound<T extends {end: number; start: number} | {x: number}>
 
   if (high === 1) {
     return getValue
-      ? // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-        getValue(values[0]) < target
+      ? getValue(values[0]!) < target
         ? 1
         : 0
-      : // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-        values[0].start < target
+      : values[0]!.start < target
         ? 1
         : 0;
   }
 
   while (low !== high) {
     const mid = low + Math.floor((high - low) / 2);
-    // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-    const value = getValue ? getValue(values[mid]) : values[mid].start;
+    const value = getValue ? getValue(values[mid]!) : values[mid]!.start;
 
     if (value < target) {
       low = mid + 1;

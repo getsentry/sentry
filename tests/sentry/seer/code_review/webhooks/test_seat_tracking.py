@@ -1,7 +1,7 @@
 from typing import Any
 from unittest.mock import patch
 
-import orjson
+import meteorjson as orjson
 
 from fixtures.gitlab import MERGE_REQUEST_OPENED_EVENT, GitLabTestCase
 from sentry.integrations.gitlab.webhooks import MergeEventWebhook

@@ -136,6 +136,8 @@ export function DroppedDataChart({
             plottables={plottables}
             showLegend="never"
             disableZoom
+            cursor="crosshair"
+            yAxisMinInterval={1}
           />
         ) : legendItems.length > 0 ? (
           <Flex height="100%" align="center">

@@ -1,7 +1,6 @@
 import {Fragment, useCallback, useState} from 'react';
 import styled from '@emotion/styled';
 import {IconDelete} from '@sentry/icons/delete';
-import cloneDeep from 'lodash/cloneDeep';
 
 import {Button} from '@sentry/scraps/button';
 import {Input} from '@sentry/scraps/input';
@@ -103,7 +102,7 @@ export function WidgetBuilderQueryFilterBuilder({
     (queryIndex: number) => {
       return (field: string, props: any) => {
         const {validSearch} = props;
-        const nextQueryConditionValidity = cloneDeep(queryConditionValidity);
+        const nextQueryConditionValidity = structuredClone(queryConditionValidity);
         nextQueryConditionValidity[queryIndex] = validSearch;
         setQueryConditionValidity(nextQueryConditionValidity);
         onQueryConditionChange(nextQueryConditionValidity.every(Boolean));

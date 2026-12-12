@@ -11,6 +11,7 @@ from django.contrib.sessions.backends.base import SessionBase
 from django.db.models import F
 from django.http import HttpRequest
 from django.test import RequestFactory, override_settings
+from django.urls import get_resolver
 from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.request import Request
@@ -36,6 +37,7 @@ from sentry.api.exceptions import (
     SuperuserRequired,
     TwoFactorRequired,
 )
+from sentry.api.permissions import SentryPermission
 from sentry.api.utils import MAX_STATS_PERIOD
 from sentry.auth.access import NoAccess, ServiceAccountAccess, from_request
 from sentry.auth.authenticators.totp import TotpInterface
@@ -43,14 +45,21 @@ from sentry.auth.principal import set_request_principal
 from sentry.auth.services.auth import AuthenticatedToken
 from sentry.auth.superuser import Superuser
 from sentry.constants import ALL_ACCESS_PROJECT_ID, ALL_ACCESS_PROJECTS_SLUG
-from sentry.dashboards.endpoints import organization_dashboards_starred
+from sentry.dashboards.endpoints import (
+    organization_dashboard_details,
+    organization_dashboards_starred,
+)
 from sentry.dashboards.endpoints.organization_dashboard_generate import (
     OrganizationDashboardGeneratePermission,
 )
 from sentry.dashboards.endpoints.organization_dashboards import OrganizationDashboardsPermission
-from sentry.discover.endpoints import discover_saved_query_starred
+from sentry.discover.endpoints import discover_saved_query_detail, discover_saved_query_starred
 from sentry.discover.endpoints.bases import DiscoverSavedQueryPermission
-from sentry.explore.endpoints import explore_saved_query_starred, saved_query_starred_order
+from sentry.explore.endpoints import (
+    explore_saved_query_detail,
+    explore_saved_query_starred,
+    saved_query_starred_order,
+)
 from sentry.explore.endpoints.bases import (
     ExploreSavedFormulaPermission,
     ExploreSavedQueryPermission,
@@ -59,7 +68,6 @@ from sentry.insights.endpoints import starred_segments
 from sentry.issues.endpoints import (
     organization_group_search_view_details_starred,
     organization_group_search_view_starred_order,
-    organization_group_search_view_visit,
     organization_group_search_views_starred,
 )
 from sentry.issues.endpoints.bases.group_search_view import GroupSearchViewPermission
@@ -597,15 +605,18 @@ OPTED_IN_PERMISSIONS: list[type[OrganizationPermission]] = [
     GroupSearchViewPermission,
     OrganizationRecentSearchPermission,
     PromptsActivityPermission,
-    organization_dashboards_starred.MemberPermission,
-    discover_saved_query_starred.MemberPermission,
-    explore_saved_query_starred.MemberPermission,
-    saved_query_starred_order.MemberPermission,
-    starred_segments.MemberPermission,
-    organization_group_search_view_details_starred.MemberPermission,
-    organization_group_search_view_starred_order.MemberPermission,
-    organization_group_search_view_visit.MemberPermission,
-    organization_group_search_views_starred.MemberPermission,
+    organization_dashboards_starred.StarredDashboardPermission,
+    discover_saved_query_starred.StarredDiscoverSavedQueryPermission,
+    explore_saved_query_starred.StarredExploreSavedQueryPermission,
+    saved_query_starred_order.StarredExploreSavedQueryOrderPermission,
+    starred_segments.StarredServiceSpanPermission,
+    organization_group_search_view_details_starred.StarredGroupSearchViewPermission,
+    organization_group_search_view_starred_order.StarredGroupSearchViewOrderPermission,
+    organization_dashboard_details.OrganizationDashboardFavoritePermission,
+    organization_dashboard_details.OrganizationDashboardVisitPermission,
+    discover_saved_query_detail.DiscoverSavedQueryVisitPermission,
+    explore_saved_query_detail.ExploreSavedQueryVisitPermission,
+    organization_group_search_views_starred.StarredGroupSearchViewsPermission,
 ]
 
 
@@ -639,6 +650,70 @@ def test_granular_roles_keep_access(permission_cls: type[OrganizationPermission]
         if not set(role["scopes"]) & (set(scopes) - settings.DEPRECATED_SCOPES)
     }
     assert without_access == set()
+
+
+@pytest.mark.parametrize("permission_cls", OPTED_IN_PERMISSIONS)
+def test_roles_keep_access_without_deprecated_scopes(
+    permission_cls: type[OrganizationPermission],
+) -> None:
+    """A method that accepts no deprecated scopes is reached through granular scopes alone,
+    even in orgs without granular scopes, so every role must grant one of them."""
+    without_access = {
+        (method, role["id"])
+        for method, scopes in permission_cls.scope_map.items()
+        if not set(scopes) & settings.DEPRECATED_SCOPES
+        for role in settings.SENTRY_ROLES
+        if not set(role["scopes"]) & set(scopes)
+    }
+    assert without_access == set()
+
+
+def _permission_classes(cls: type[SentryPermission]) -> list[type[SentryPermission]]:
+    return [cls, *(sub for direct in cls.__subclasses__() for sub in _permission_classes(direct))]
+
+
+MEMBER_SCOPES = ("member:read", "member:invite", "member:write", "member:admin")
+MEMBERSHIP_SCOPES = ("membership:read", "membership:invite", "membership:write", "membership:admin")
+
+
+def _all_permission_classes() -> list[type[SentryPermission]]:
+    get_resolver().url_patterns  # Import every endpoint module so its permissions are defined.
+    return _permission_classes(SentryPermission)
+
+
+@pytest.mark.parametrize("member_scope", MEMBER_SCOPES)
+def test_membership_scopes_only_replace_member_scope(member_scope: str) -> None:
+    """Each member scope translates to membership scopes, so those must not open anything that
+    the member scope doesn't already open."""
+    translated = settings.DEPRECATED_SCOPE_TRANSLATIONS[member_scope] & set(MEMBERSHIP_SCOPES)
+    broadened = {
+        (permission_cls.__qualname__, method, membership_scope)
+        for permission_cls in _all_permission_classes()
+        for method, scopes in permission_cls.scope_map.items()
+        for membership_scope in translated & set(scopes)
+        if member_scope not in scopes
+    }
+    assert broadened == set()
+
+
+def test_membership_permissions_accept_one_membership_scope() -> None:
+    """A method that accepts member scopes accepts exactly one membership scope, the one it
+    needs, and every member scope it accepts translates to it. So tokens holding only
+    membership scopes keep the same access without listing the whole hierarchy."""
+    wrong = {
+        (permission_cls.__qualname__, method)
+        for permission_cls in _all_permission_classes()
+        if any(set(scopes) & set(MEMBERSHIP_SCOPES) for scopes in permission_cls.scope_map.values())
+        for method, scopes in permission_cls.scope_map.items()
+        if set(scopes) & set(MEMBER_SCOPES)
+        for membership_scopes in [set(scopes) & set(MEMBERSHIP_SCOPES)]
+        if len(membership_scopes) != 1
+        or any(
+            not membership_scopes <= settings.DEPRECATED_SCOPE_TRANSLATIONS[member_scope]
+            for member_scope in set(scopes) & set(MEMBER_SCOPES)
+        )
+    }
+    assert wrong == set()
 
 
 class BaseOrganizationEndpointTest(TestCase):

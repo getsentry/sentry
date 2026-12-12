@@ -108,9 +108,6 @@ A [`Workflow`](models/workflow.py) belongs to an organization and connects to de
 through [`DetectorWorkflow`](models/detector_workflow.py). It can be global or limited
 to one environment.
 
-Every workflow has a `type` ([`Workflow.Type`](models/workflow.py)) indicating its use-case. The `VISIBLE_WORKFLOW_TYPES` constant lists the types that are exposed to users.
-For example, the `Workflow.Type.ALERT` type is the user-facing type for alerts (as seen on the Alerts page), while `Workflow.Type.INBOX` is a hidden automation type.
-
 Each workflow has zero or more IF groups through
 [`WorkflowDataConditionGroup`](models/workflow_data_condition_group.py). Actions are
 attached to those groups through
@@ -150,7 +147,7 @@ The package initializes registries and signal receivers from
 | Condition type    | `condition_handler_registry.register(...)`                                                                                            |
 | Action type       | `action_handler_registry.register(...)`                                                                                               |
 | Workflow activity | `workflow_activity_registry.register(...)`                                                                                            |
-| Workflow type     | Add a `Workflow.Type` member; add it to `VISIBLE_WORKFLOW_TYPES` only if users should see it                                          |
+| Workflow type     | Add a `WorkflowType` member, then register a `WorkflowSettings` class with `workflow_settings_registry.register(WorkflowType.MEMBER)` |
 
 Import-time registration only works when the owning module is imported during
 application startup. Follow an existing product integration and add a focused test that
@@ -187,9 +184,10 @@ proves registry discovery.
 - Actions are asynchronous and are not guaranteed to execute in a user-defined order.
 - Legacy alert models and APIs still coexist with Workflow Engine models. Do not infer
   current execution behavior from compatibility association tables.
-- Not every `Workflow` is an alert. The alert APIs hide workflows whose `type` is not in
-  `VISIBLE_WORKFLOW_TYPES`, but `process_workflows` does not filter by type, so a hidden
-  workflow connected through `DetectorWorkflow` still runs.
+- Not every `Workflow` is an alert. The Workflow APIs only expose a type for the
+  operations its registered settings leave open, but `process_workflows` does not filter
+  by type, so a workflow the API never returns still runs when it is connected through
+  `DetectorWorkflow`.
 
 ## Recommended Tests
 

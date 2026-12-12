@@ -298,15 +298,15 @@ const LegendDot = styled('div')<{isActive: boolean}>`
 `;
 
 const LegendLabel = styled('span')`
-  font-size: 12px;
+  font-size: ${p => p.theme.font.size.sm};
   color: ${p => p.theme.tokens.content.primary};
-  font-weight: 400;
+  font-weight: ${p => p.theme.font.weight.sans.regular};
 `;
 
 const MoreLabel = styled('span')`
-  font-size: 12px;
+  font-size: ${p => p.theme.font.size.sm};
   color: ${p => p.theme.tokens.content.primary};
-  font-weight: 500;
+  font-weight: ${p => p.theme.font.weight.sans.medium};
   white-space: nowrap;
 `;
 
@@ -314,7 +314,7 @@ const MoreDropdown = styled('div')`
   position: absolute;
   top: 100%;
   right: 0;
-  margin-top: 2px;
+  margin-top: ${p => p.theme.space['2xs']};
   background: ${p => p.theme.tokens.background.primary};
   border: 1px solid ${p => p.theme.tokens.border.primary};
   border-radius: ${p => p.theme.radius.md};

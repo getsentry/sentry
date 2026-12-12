@@ -84,9 +84,7 @@ describe('GroupMetaRow', () => {
   });
 
   it('should only make one replay-count API request', async () => {
-    const organization = OrganizationFixture({
-      features: ['session-replay'],
-    });
+    const organization = OrganizationFixture({features: ['session-replay']});
     const mockReplayCount = MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/replay-count/`,
       body: {groupId: 5},
@@ -125,7 +123,7 @@ describe('GroupMetaRow', () => {
 
     expect(screen.getByRole('link', {name: '14'})).toHaveAttribute(
       'href',
-      '/organizations/org-slug/issues/groupId/activity/?filter=comments'
+      '/organizations/org-slug/issues/groupId/?drawer=activity&filter=comments'
     );
   });
 });

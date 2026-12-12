@@ -63,9 +63,9 @@ const ButtonLabelWrapper = styled('span')`
   align-items: center;
   display: inline-grid;
   grid-template-columns: 1fr auto;
-  line-height: 1;
+  line-height: ${p => p.theme.font.lineHeight.compressed};
 `;
 
 const FilterValueWrapper = styled('span')`
-  font-weight: normal;
+  font-weight: ${p => p.theme.font.weight.sans.regular};
 `;

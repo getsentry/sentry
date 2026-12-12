@@ -5,6 +5,7 @@ from uuid import uuid4
 
 import pytest
 from django.test import override_settings
+from rest_framework.response import Response
 from sentry_protos.snuba.v1.trace_item_pb2 import AnyValue, ArrayValue
 
 from sentry.conf.types.sentry_config import SentryMode
@@ -328,6 +329,200 @@ class OrganizationEventsOurLogsEndpointTest(OrganizationEventsEndpointTestBase, 
 
         assert response.status_code == 400, response.content
         assert "Invalid regex" in response.data["detail"]
+
+    def _store_cross_attribute_logs(self) -> None:
+        self.store_eap_items(
+            [
+                self.create_ourlog(
+                    {"body": "request failed"},
+                    attributes={"error.kind": "timeout"},
+                    timestamp=self.ten_mins_ago,
+                ),
+                self.create_ourlog(
+                    {"body": "request retried"},
+                    attributes={"error.kind": "refused"},
+                    timestamp=self.nine_mins_ago,
+                ),
+                self.create_ourlog(
+                    {"body": "cache:timeout"},
+                    timestamp=self.eleven_mins_ago,
+                ),
+            ]
+        )
+
+    def _request_cross_attribute_logs(
+        self, query: str, enabled: bool = True, **extra: str
+    ) -> Response:
+        return self.do_request(
+            {
+                "field": ["log.body"],
+                "query": query,
+                "orderby": "log.body",
+                "project": self.project.id,
+                "dataset": self.dataset,
+                **extra,
+            },
+            features={"organizations:ourlogs-cross-attribute-searches": enabled},
+        )
+
+    def test_cross_attribute_filter(self) -> None:
+        self._store_cross_attribute_logs()
+
+        response = self._request_cross_attribute_logs("*:timeout")
+
+        assert response.status_code == 200, response.content
+        assert [log["log.body"] for log in response.data["data"]] == ["request failed"]
+
+    def test_cross_attribute_filter_negated(self) -> None:
+        self._store_cross_attribute_logs()
+
+        response = self._request_cross_attribute_logs("!*:timeout")
+
+        assert response.status_code == 200, response.content
+        assert [log["log.body"] for log in response.data["data"]] == [
+            "cache:timeout",
+            "request retried",
+        ]
+
+    def test_cross_attribute_filter_with_an_operator_sign(self) -> None:
+        self.store_eap_items(
+            [
+                self.create_ourlog(
+                    {"body": "slow request"},
+                    attributes={"latency": ">5s"},
+                    timestamp=self.ten_mins_ago,
+                ),
+                self.create_ourlog(
+                    {"body": "fast request"},
+                    attributes={"latency": "5s"},
+                    timestamp=self.nine_mins_ago,
+                ),
+            ]
+        )
+
+        response = self._request_cross_attribute_logs("*:>5s")
+
+        assert response.status_code == 200, response.content
+        assert [log["log.body"] for log in response.data["data"]] == ["slow request"]
+
+    def test_cross_attribute_filter_list(self) -> None:
+        self._store_cross_attribute_logs()
+
+        response = self._request_cross_attribute_logs("*:[timeout, refused]")
+
+        assert response.status_code == 200, response.content
+        assert [log["log.body"] for log in response.data["data"]] == [
+            "request failed",
+            "request retried",
+        ]
+
+    def test_cross_attribute_filter_negated_list(self) -> None:
+        self._store_cross_attribute_logs()
+
+        response = self._request_cross_attribute_logs("!*:[timeout, refused]")
+
+        assert response.status_code == 200, response.content
+        assert [log["log.body"] for log in response.data["data"]] == ["cache:timeout"]
+
+    def test_cross_attribute_filter_wildcard(self) -> None:
+        self._store_cross_attribute_logs()
+
+        response = self._request_cross_attribute_logs("*:*timeout*")
+
+        assert response.status_code == 200, response.content
+        assert [log["log.body"] for log in response.data["data"]] == [
+            "cache:timeout",
+            "request failed",
+        ]
+
+    def test_cross_attribute_filter_wildcard_list(self) -> None:
+        self._store_cross_attribute_logs()
+
+        response = self._request_cross_attribute_logs("!*:[*failed*, *refused*]")
+
+        assert response.status_code == 200, response.content
+        assert [log["log.body"] for log in response.data["data"]] == ["cache:timeout"]
+
+    def test_cross_attribute_filter_regex(self) -> None:
+        self._store_cross_attribute_logs()
+
+        response = self._request_cross_attribute_logs("*://^re(fused|quest f)//")
+
+        assert response.status_code == 200, response.content
+        assert [log["log.body"] for log in response.data["data"]] == [
+            "request failed",
+            "request retried",
+        ]
+
+    def test_cross_attribute_filter_regex_negated(self) -> None:
+        self._store_cross_attribute_logs()
+
+        response = self._request_cross_attribute_logs("!*://^re(fused|quest f)//")
+
+        assert response.status_code == 200, response.content
+        assert [log["log.body"] for log in response.data["data"]] == ["cache:timeout"]
+
+    def test_cross_attribute_filter_case_insensitive(self) -> None:
+        self._store_cross_attribute_logs()
+
+        response = self._request_cross_attribute_logs(
+            "*:TIMEOUT OR *://^[A-Z]EFUSED$//", caseInsensitive="1"
+        )
+
+        assert response.status_code == 200, response.content
+        assert [log["log.body"] for log in response.data["data"]] == [
+            "request failed",
+            "request retried",
+        ]
+
+    def test_cross_attribute_filter_case_sensitive(self) -> None:
+        self._store_cross_attribute_logs()
+
+        response = self._request_cross_attribute_logs("*:TIMEOUT")
+
+        assert response.status_code == 200, response.content
+        assert [log["log.body"] for log in response.data["data"]] == []
+
+    def test_cross_attribute_filter_matches_the_body(self) -> None:
+        self._store_cross_attribute_logs()
+
+        response = self._request_cross_attribute_logs("*:*retried*")
+
+        assert response.status_code == 200, response.content
+        assert [log["log.body"] for log in response.data["data"]] == ["request retried"]
+
+    def test_cross_attribute_filter_combined_with_an_attribute_filter(self) -> None:
+        self.store_eap_items(
+            [
+                self.create_ourlog(
+                    {"body": "error timeout", "severity_text": "error"},
+                    timestamp=self.ten_mins_ago,
+                ),
+                self.create_ourlog(
+                    {"body": "info timeout", "severity_text": "info"},
+                    timestamp=self.nine_mins_ago,
+                ),
+                self.create_ourlog(
+                    {"body": "error refused", "severity_text": "error"},
+                    timestamp=self.eleven_mins_ago,
+                ),
+            ]
+        )
+
+        response = self._request_cross_attribute_logs(
+            "*:*timeout* severity:error OR (!*:*timeout* !severity:error)"
+        )
+
+        assert response.status_code == 200, response.content
+        assert [log["log.body"] for log in response.data["data"]] == ["error timeout"]
+
+    def test_cross_attribute_filter_is_free_text_when_the_feature_is_disabled(self) -> None:
+        self._store_cross_attribute_logs()
+
+        response = self._request_cross_attribute_logs("*:timeout", enabled=False)
+
+        assert response.status_code == 200, response.content
+        assert [log["log.body"] for log in response.data["data"]] == ["cache:timeout"]
 
     def test_pagination(self) -> None:
         logs = [

@@ -1,7 +1,6 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import styled from '@emotion/styled';
 import {useDebouncedValue} from '@tanstack/react-pacer';
-import cloneDeep from 'lodash/cloneDeep';
 
 import {Stack} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
@@ -211,10 +210,7 @@ export function SelectRow({
 
   const parsedFunction = useMemo(() => {
     if (conditionalAggregate) {
-      return {
-        name: conditionalAggregate.name,
-        arguments: conditionalAggregate.arguments,
-      };
+      return {name: conditionalAggregate.name, arguments: conditionalAggregate.arguments};
     }
     return parseFunction(fieldString);
   }, [conditionalAggregate, fieldString]);
@@ -236,12 +232,7 @@ export function SelectRow({
       field.kind === FieldValueKind.FUNCTION
     ) {
       if (field.function[0] === AggregationKey.COUNT) {
-        const options = [
-          {
-            label: t('logs'),
-            value: 'message',
-          },
-        ];
+        const options = [{label: t('logs'), value: 'message'}];
         return [true, options];
       }
     }
@@ -369,53 +360,50 @@ export function SelectRow({
     ) {
       return [
         ...columnOptionsWithSearched,
-        {
-          label: prettifyTagKey(columnValue),
-          value: columnValue,
-        },
+        {label: prettifyTagKey(columnValue), value: columnValue},
       ];
     }
     return columnOptionsWithSearched;
   }, [columnValue, columnOptionsWithSearched]);
 
-  const applySpansConditionalFilter = useCallback(
-    (nextField: QueryFieldValue, nextAggregateName: string): QueryFieldValue => {
-      if (!isSpansDataset || nextField.kind !== FieldValueKind.FUNCTION) {
-        return nextField;
-      }
-      const existingFilter = conditionalAggregate?.filter;
-      const filter = supportsConditionalAggregateFilter(nextAggregateName)
-        ? (existingFilter ?? '')
-        : '';
-      if (!filter && existingFilter === undefined) {
-        return nextField;
-      }
-      // Rebuild from the base aggregate so we do not keep a leftover `_if` name
-      // or a search-filter argument in the column slot.
-      const baseField: QueryFieldValue = {
-        kind: FieldValueKind.FUNCTION,
-        function: [
-          nextAggregateName as AggregationKeyWithAlias,
-          nextField.function[1] ?? '',
-          nextField.function[2],
-          nextField.function[3],
-        ],
-        alias: nextField.alias,
-      };
-      return explodeFieldString(
-        applyConditionalFilter(generateFieldAsString(baseField), filter),
-        nextField.alias
-      );
-    },
-    [conditionalAggregate?.filter, isSpansDataset]
-  );
+  const applySpansConditionalFilter = (
+    nextField: QueryFieldValue,
+    nextAggregateName: string
+  ): QueryFieldValue => {
+    if (!isSpansDataset || nextField.kind !== FieldValueKind.FUNCTION) {
+      return nextField;
+    }
+    const existingFilter = conditionalAggregate?.filter;
+    const filter = supportsConditionalAggregateFilter(nextAggregateName)
+      ? (existingFilter ?? '')
+      : '';
+    if (!filter && existingFilter === undefined) {
+      return nextField;
+    }
+    // Rebuild from the base aggregate so we do not keep a leftover `_if` name
+    // or a search-filter argument in the column slot.
+    const baseField: QueryFieldValue = {
+      kind: FieldValueKind.FUNCTION,
+      function: [
+        nextAggregateName as AggregationKeyWithAlias,
+        nextField.function[1] ?? '',
+        nextField.function[2],
+        nextField.function[3],
+      ],
+      alias: nextField.alias,
+    };
+    return explodeFieldString(
+      applyConditionalFilter(generateFieldAsString(baseField), filter),
+      nextField.alias
+    );
+  };
 
   const handleFilterSearch = useCallback(
     (filter: string) => {
       if (!parsedFunction || field.kind !== FieldValueKind.FUNCTION) {
         return;
       }
-      const newFields = cloneDeep(fields);
+      const newFields = structuredClone(fields);
       newFields[index] = explodeFieldString(
         buildConditionalAggregate({
           name: parsedFunction.name,
@@ -424,10 +412,7 @@ export function SelectRow({
         }),
         field.alias
       );
-      dispatch({
-        type: updateAction,
-        payload: newFields,
-      });
+      dispatch({type: updateAction, payload: newFields});
       setError?.({...error, queries: []});
     },
     [dispatch, error, field, fields, index, parsedFunction, setError, updateAction]
@@ -464,13 +449,10 @@ export function SelectRow({
       return;
     }
 
-    const newFields = cloneDeep(fields);
+    const newFields = structuredClone(fields);
     newFields[index] = {kind: FieldValueKind.FIELD, field: firstColumn.value};
     hasAutoSelectedFirstColumn.current = true;
-    dispatch({
-      type: updateAction,
-      payload: newFields,
-    });
+    dispatch({type: updateAction, payload: newFields});
     setError?.({...error, queries: []});
   }, [
     autoSelectFirstColumn,
@@ -502,7 +484,7 @@ export function SelectRow({
             onOpenChange={setAggregateMenuOpen}
             onChange={dropdownSelection => {
               const isNone = dropdownSelection.value === NONE;
-              let newFields = cloneDeep(fields);
+              let newFields = structuredClone(fields);
               // Normalize Explore-style `_if` fields to the base aggregate before
               // updating, so column/parameter logic does not treat the search filter
               // as the column argument.
@@ -575,10 +557,7 @@ export function SelectRow({
                 // set the field to a field value. Otherwise, set the field to the first valid column.
                 const validColumnFields = getColumnOptions(
                   state.dataset ?? WidgetType.ERRORS,
-                  {
-                    kind: FieldValueKind.FIELD,
-                    field: '',
-                  },
+                  {kind: FieldValueKind.FIELD, field: ''},
                   fieldOptions,
                   // If no column filter method is provided, show all options
                   columnFilterMethod ?? (() => true)
@@ -593,10 +572,7 @@ export function SelectRow({
                   functionArgInValidColumnFields?.value ??
                   validColumnFields?.[0]?.value ??
                   '';
-                newFields[index] = {
-                  kind: FieldValueKind.FIELD,
-                  field: validColumn,
-                };
+                newFields[index] = {kind: FieldValueKind.FIELD, field: validColumn};
 
                 trackAnalytics('dashboards_views.widget_builder.change', {
                   builder_version: WidgetBuilderVersion.SLIDEOUT,
@@ -700,10 +676,7 @@ export function SelectRow({
                   ];
                   const newColumnOptions = getColumnOptions(
                     state.dataset ?? WidgetType.ERRORS,
-                    {
-                      kind: FieldValueKind.FUNCTION,
-                      function: newFunction,
-                    },
+                    {kind: FieldValueKind.FUNCTION, function: newFunction},
                     fieldOptions,
                     // If no aggregate filter method is provided, show all options
                     datasetConfig.filterAggregateParams ?? (() => true)
@@ -769,10 +742,7 @@ export function SelectRow({
                   );
                 }
               }
-              dispatch({
-                type: updateAction,
-                payload: newFields,
-              });
+              dispatch({type: updateAction, payload: newFields});
               setError?.({...error, queries: []});
             }}
             trigger={triggerProps => (
@@ -820,7 +790,7 @@ export function SelectRow({
               options={sortSelectedFirst(columnValue, columnOptionsWithSelected)}
               value={columnValue}
               onChange={newField => {
-                const newFields = cloneDeep(fields);
+                const newFields = structuredClone(fields);
                 const currentField = newFields[index]!;
                 if (currentField.kind === FieldValueKind.FUNCTION) {
                   if (isSpansDataset) {
@@ -841,10 +811,7 @@ export function SelectRow({
                 if (currentField.kind === FieldValueKind.FIELD) {
                   currentField.field = newField.value as string;
                 }
-                dispatch({
-                  type: updateAction,
-                  payload: newFields,
-                });
+                dispatch({type: updateAction, payload: newFields});
                 setError?.({...error, queries: []});
                 trackAnalytics('dashboards_views.widget_builder.change', {
                   builder_version: WidgetBuilderVersion.SLIDEOUT,

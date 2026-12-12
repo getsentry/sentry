@@ -302,7 +302,7 @@ export const FORM_FIELD_REGISTRY: Record<string, FormFieldDefinition> = {
     route: '/settings/:orgId/projects/:projectId/user-feedback/',
     label: t('Enable Crash Report Notifications'),
     hintText: t(
-      'Get notified on feedback submissions from the Crash Report Modal, web endpoint, and JS SDK (pre-v8). Feedback widget notifications are not affected by this setting and are on by default.'
+      'Get notified on feedback submissions from the Crash Report Modal, web endpoint, and JS SDK (pre-v8). User Feedback Widget notifications are not affected by this setting and are on by default.'
     ),
   },
   'project-user-feedback.sentry:feedback_ai_spam_detection': {
@@ -310,7 +310,7 @@ export const FORM_FIELD_REGISTRY: Record<string, FormFieldDefinition> = {
     formId: 'project-user-feedback',
     route: '/settings/:orgId/projects/:projectId/user-feedback/',
     label: t('Enable Spam Detection'),
-    hintText: t('Toggles whether or not to enable auto spam detection in User Feedback.'),
+    hintText: t('Toggles whether or not to enable auto spam detection in Feedback.'),
   },
   'project-toolbar.sentry:toolbar_allowed_origins': {
     name: 'sentry:toolbar_allowed_origins',
@@ -745,6 +745,15 @@ export const FORM_FIELD_REGISTRY: Record<string, FormFieldDefinition> = {
     label: t('Automation Steps'),
     hintText: t(
       'Choose which steps Seer should run automatically on issues. Depending on how actionable the issue is, Seer may stop at an earlier step.'
+    ),
+  },
+  'autofix-agent.openPrs': {
+    name: 'openPrs',
+    formId: 'autofix-agent',
+    route: '/settings/:orgId/projects/:projectId/seer',
+    label: t('Open PRs'),
+    hintText: t(
+      'When Seer finds a fix, it opens a PR. You can still ask Seer to open a PR when this is off.'
     ),
   },
   'autofix-agent.prIteration': {

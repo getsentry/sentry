@@ -181,7 +181,6 @@ src/sentry/runner/__init__.py
 src/sentry/runner/commands/__init__.py
 src/sentry/runner/commands/cleanup.py
 src/sentry/runner/commands/config.py
-src/sentry/runner/commands/configoptions.py
 src/sentry/runner/commands/createflag.py
 src/sentry/runner/commands/createuser.py
 src/sentry/runner/commands/devserver.py
@@ -196,12 +195,6 @@ src/sentry/runner/commands/migrations.py
 src/sentry/runner/commands/notifications.py
 src/sentry/runner/commands/performance.py
 src/sentry/runner/commands/permissions.py
-src/sentry/runner/commands/presenters/__init__.py
-src/sentry/runner/commands/presenters/audit_log_presenter.py
-src/sentry/runner/commands/presenters/consolepresenter.py
-src/sentry/runner/commands/presenters/optionspresenter.py
-src/sentry/runner/commands/presenters/presenterdelegator.py
-src/sentry/runner/commands/presenters/webhookpresenter.py
 src/sentry/runner/commands/repair.py
 src/sentry/runner/commands/rpcschema.py
 src/sentry/runner/commands/run.py
@@ -1170,7 +1163,6 @@ static/app/types/fileLoader.d.ts
 static/app/types/group.tsx
 static/app/types/hooks.tsx
 static/app/types/integrations.tsx
-static/app/types/legacyReactRouter.tsx
 static/app/types/notificationActions.tsx
 static/app/types/organization.tsx
 static/app/types/profiling/core.tsx
@@ -1453,8 +1445,6 @@ static/gsAdmin/utils.tsx
 static/gsAdmin/views/beaconDetails.tsx
 static/gsAdmin/views/beacons.tsx
 static/gsAdmin/views/billingAdmins.tsx
-static/gsAdmin/views/billingPlans.spec.tsx
-static/gsAdmin/views/billingPlans.tsx
 static/gsAdmin/views/broadcastDetails.spec.tsx
 static/gsAdmin/views/broadcastDetails.tsx
 static/gsAdmin/views/broadcasts.spec.tsx
@@ -2007,7 +1997,6 @@ tests/sentry/models/test_group.py
 tests/sentry/models/test_groupassignee.py
 tests/sentry/models/test_grouphash.py
 tests/sentry/models/test_grouphistory.py
-tests/sentry/models/test_groupinbox.py
 tests/sentry/models/test_groupmeta.py
 tests/sentry/models/test_groupowner.py
 tests/sentry/models/test_groupreaction.py
@@ -2117,20 +2106,13 @@ tests/sentry/roles/__init__.py
 tests/sentry/roles/test_manager.py
 tests/sentry/runner/__init__.py
 tests/sentry/runner/commands/__init__.py
-tests/sentry/runner/commands/badpatch.json
-tests/sentry/runner/commands/badsync.json
-tests/sentry/runner/commands/presenters/test_presenterdelegator.py
-tests/sentry/runner/commands/presenters/test_webhookpresenter.py
 tests/sentry/runner/commands/test_cleanup.py
 tests/sentry/runner/commands/test_config.py
-tests/sentry/runner/commands/test_configoptions.py
 tests/sentry/runner/commands/test_createflag.py
 tests/sentry/runner/commands/test_createuser.py
 tests/sentry/runner/commands/test_init.py
 tests/sentry/runner/commands/test_migrations.py
 tests/sentry/runner/commands/test_run.py
-tests/sentry/runner/commands/unsetsync.json
-tests/sentry/runner/commands/valid_patch.json
 tests/sentry/runner/test_initializer.py
 tests/sentry/security/__init__.py
 tests/sentry/security/test_csp.py

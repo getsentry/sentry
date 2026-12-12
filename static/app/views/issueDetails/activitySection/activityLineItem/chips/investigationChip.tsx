@@ -3,15 +3,11 @@ import {IconSeer} from '@sentry/icons/seer';
 
 import {Link} from '@sentry/scraps/link';
 
-import type {GroupActivityInvestigationLinked} from 'sentry/types/group';
+import type {LinkedInvestigation} from 'sentry/types/group';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {getInvestigationPath} from 'sentry/views/investigations/utils';
 
 import {InlineChip} from './inlineChip';
-
-type LinkedInvestigation = NonNullable<
-  GroupActivityInvestigationLinked['data']['investigation']
->;
 
 export function InvestigationChip({investigation}: {investigation: LinkedInvestigation}) {
   const organization = useOrganization();

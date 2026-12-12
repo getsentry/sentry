@@ -1,23 +1,62 @@
 import {DateTime} from '@sentry/scraps/dateTime';
+import {Table} from '@sentry/scraps/table';
 
 import {ResultGrid} from 'sentry/components/resultGrid';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
+
+import {displayPriceWithCents, formatBalance} from 'getsentry/utils/billing';
 
 const SIMULATE_LLM_USAGE_EVENT = 'Org: Simulate LLM usage';
+const BALANCE_CHANGE_EVENT = 'Org: Apply or remove credit';
+const LEDGER_GRANT_EVENT = 'Org: Grant ledger credit';
 
-function auditNote(row: any): React.ReactNode {
+type AuditEntry = {
+  eventType: string;
+  data?: {
+    amount?: number;
+    balance_change?: number;
+    cost_usd?: string;
+    feature?: string;
+    litellm_call_id?: string;
+    new_balance?: number;
+    notes?: string;
+    project_id?: string;
+  };
+};
+
+function eventSummary(row: AuditEntry): string | null {
   const data = row.data ?? {};
-  if (row.eventType === SIMULATE_LLM_USAGE_EVENT) {
-    const usage = `Simulated $${Number(data.cost_usd).toFixed(2)} of ${data.feature} usage in project ${data.project_id} (call ${data.litellm_call_id})`;
-    return data.notes ? `${usage}: ${data.notes}` : usage;
+  switch (row.eventType) {
+    case SIMULATE_LLM_USAGE_EVENT:
+      return `Simulated $${Number(data.cost_usd).toFixed(2)} of ${data.feature} usage in project ${data.project_id} (call ${data.litellm_call_id})`;
+    case BALANCE_CHANGE_EVENT: {
+      // Entries written before September 2024 store neither amount.
+      if (data.balance_change === undefined || data.new_balance === undefined) {
+        return null;
+      }
+      // A negative balance change is a credit for the organization.
+      const action = data.balance_change < 0 ? 'Applied' : 'Removed';
+      const amount = displayPriceWithCents({cents: Math.abs(data.balance_change)});
+      return `${action} ${amount} credit, balance now ${formatBalance(data.new_balance)}`;
+    }
+    case LEDGER_GRANT_EVENT:
+      return data.amount === undefined
+        ? null
+        : `Granted ${displayPriceWithCents({cents: data.amount})} credit`;
+    default:
+      return null;
   }
-  return data.notes ?? '—';
 }
 
-type Props = {
-  orgSlug: string;
-  targetId: string;
-};
+function auditNote(row: AuditEntry): React.ReactNode {
+  const notes = row.data?.notes;
+  const summary = eventSummary(row);
+  if (summary) {
+    return notes ? `${summary}: ${notes}` : summary;
+  }
+  return notes ?? '—';
+}
+
+type Props = {orgSlug: string; targetId: string};
 
 export function CustomerAuditLog({orgSlug, targetId}: Props) {
   return (
@@ -36,21 +75,21 @@ export function CustomerAuditLog({orgSlug, targetId}: Props) {
         {key: 'notes', label: 'Notes'},
       ]}
       columnsForRow={(row: any) => [
-        <SimpleTable.RowCell key="timestamp">
+        <Table.RowCell key="timestamp">
           <DateTime date={row.timestamp} />
-        </SimpleTable.RowCell>,
-        <SimpleTable.RowCell key="event">{row.eventType}</SimpleTable.RowCell>,
-        <SimpleTable.RowCell key="actor">
+        </Table.RowCell>,
+        <Table.RowCell key="event">{row.eventType}</Table.RowCell>,
+        <Table.RowCell key="actor">
           {row.actor?.email ? (
             <a href={`mailto:${row.actor.email}`}>{row.actor.name ?? row.actor.email}</a>
           ) : (
             '—'
           )}
-        </SimpleTable.RowCell>,
-        <SimpleTable.RowCell key="ticket">
+        </Table.RowCell>,
+        <Table.RowCell key="ticket">
           {row.ticketId ? <a href={row.ticketId}>Ticket</a> : '—'}
-        </SimpleTable.RowCell>,
-        <SimpleTable.RowCell key="notes">{auditNote(row)}</SimpleTable.RowCell>,
+        </Table.RowCell>,
+        <Table.RowCell key="notes">{auditNote(row)}</Table.RowCell>,
       ]}
     />
   );

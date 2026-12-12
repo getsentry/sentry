@@ -4,7 +4,7 @@ import logging
 from datetime import datetime, timedelta
 from typing import Any
 
-import orjson
+import meteorjson as orjson
 from django.conf import settings
 from django.db import models, router, transaction
 from django.urls import reverse

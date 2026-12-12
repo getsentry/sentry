@@ -1,14 +1,11 @@
-import {Fragment, useState, type PointerEventHandler, type ReactNode} from 'react';
+import {useState, type PointerEventHandler} from 'react';
 import {css, ThemeProvider, type Theme} from '@emotion/react';
 import styled from '@emotion/styled';
-import {IconSettings} from '@sentry/icons/settings';
 
 import {Alert} from '@sentry/scraps/alert';
-import {DropdownMenu} from '@sentry/scraps/dropdownMenu';
 import {InfoText} from '@sentry/scraps/info';
 import {Container} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
-import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Text} from '@sentry/scraps/text';
 import {darkTheme} from '@sentry/scraps/theme';
 
@@ -18,74 +15,39 @@ import {getHandoffGuideUrl, getHandoffPrompt} from './handoffPrompt';
 import {AgentHandoffFlow, type AgentHandoffContext} from './types';
 import {useHandoffPromptInteractions} from './useHandoffPromptInteractions';
 
-export function getHandoffPreviewUrl(flow: AgentHandoffFlow, sentryUrl: string): string {
-  return new URL(`/agent-handoff.md?preview=1&flow=${flow}`, sentryUrl).href;
-}
-
-interface HandoffAdvancedMenuProps {
-  disabled: boolean;
-  onToggle: () => void;
-  useIpPinning: boolean;
-}
-
-export function HandoffAdvancedMenu({
-  disabled,
-  useIpPinning,
-  onToggle,
-}: HandoffAdvancedMenuProps) {
-  return (
-    <DropdownMenu
-      items={[
-        {
-          key: 'ip-pinning',
-          label: t('Use IP pinning'),
-          details: t(
-            'Restricts the handoff code to your current IP address. Turn this off when your agent runs on a different network.'
-          ),
-          textValue: t('Use IP pinning'),
-          disabled,
-          isSelected: useIpPinning,
-          onAction: onToggle,
-        },
-      ]}
-      maxWidth={360}
-      position="bottom-end"
-      shouldApplyMinWidth={false}
-      size="xs"
-      usePortal
-      trigger={triggerProps => (
-        <OverlayTrigger.Button
-          {...triggerProps}
-          aria-label={t('Advanced options')}
-          icon={<IconSettings />}
-          showChevron={false}
-          size="xs"
-          variant="transparent"
-        >
-          {t('Advanced')}
-        </OverlayTrigger.Button>
-      )}
-    />
-  );
-}
-
-interface HandoffPromptAlertsProps {
+interface HandoffPromptErrorProps {
+  /**
+   * False while the context is still loading. A retry then fails with the same
+   * error, so the button is hidden until a copy can succeed.
+   */
+  canRetry: boolean;
   error: Error | null;
-  useIpPinning: boolean;
+  isRetrying: boolean;
+  onRetry: () => void;
 }
 
-export function HandoffPromptAlerts({useIpPinning, error}: HandoffPromptAlertsProps) {
+export function HandoffPromptError({
+  canRetry,
+  error,
+  isRetrying,
+  onRetry,
+}: HandoffPromptErrorProps) {
+  if (!error) {
+    return null;
+  }
   return (
-    <Fragment>
-      {!useIpPinning && (
-        <Alert variant="warning">
-          {t(
-            'Without IP pinning, anyone with this prompt can use its handoff code from any IP address to authorize an agent on your behalf. Avoid pasting your prompt when streaming or screen sharing.'
-          )}
-        </Alert>
-      )}
-      {error && <Alert variant="danger">{error.message}</Alert>}
-    </Fragment>
+    <Alert
+      variant="danger"
+      trailingItems={
+        canRetry && (
+          <Alert.Button busy={isRetrying} variant="secondary" onClick={onRetry}>
+            {t('Retry')}
+          </Alert.Button>
+        )
+      }
+    >
+      {error.message}
+    </Alert>
   );
 }
 
@@ -94,7 +56,8 @@ interface HandoffPromptBoxProps<Flow extends AgentHandoffFlow> {
   flow: Flow;
   onCopyPrompt: () => void;
   onSelect?: () => void;
-  topRightAction?: ReactNode;
+  /** `md` sets the prompt in larger, looser monospace text with roomier vertical padding. */
+  size?: 'sm' | 'md';
 }
 
 export function HandoffPromptBox<Flow extends AgentHandoffFlow>({
@@ -102,7 +65,7 @@ export function HandoffPromptBox<Flow extends AgentHandoffFlow>({
   flow,
   onCopyPrompt,
   onSelect,
-  topRightAction,
+  size = 'sm',
 }: HandoffPromptBoxProps<Flow>) {
   const [isPromptSelected, setIsPromptSelected] = useState(false);
   const guideUrl = getHandoffGuideUrl();
@@ -123,11 +86,9 @@ export function HandoffPromptBox<Flow extends AgentHandoffFlow>({
     <ThemeProvider theme={darkTheme}>
       <Container
         background="primary"
-        border="primary"
+        borderColor="primary"
         radius="md"
-        padding="md xl"
-        paddingRight={topRightAction ? '3xl' : 'xl'}
-        position="relative"
+        padding={size === 'md' ? 'lg xl' : 'md xl'}
       >
         {promptBoxProps => (
           <PromptBox {...promptBoxProps} onCopy={onCopy}>
@@ -135,7 +96,8 @@ export function HandoffPromptBox<Flow extends AgentHandoffFlow>({
               ref={promptRef}
               as="div"
               monospace
-              size="sm"
+              size={size}
+              density={size === 'md' ? 'comfortable' : undefined}
               tabIndex={tabIndex}
               textWrap="wrap"
               onBlur={() => setIsPromptSelected(false)}
@@ -163,11 +125,6 @@ export function HandoffPromptBox<Flow extends AgentHandoffFlow>({
                 ),
               })}
             </PromptText>
-            {topRightAction && (
-              <Container position="absolute" top="8px" right="8px">
-                {topRightAction}
-              </Container>
-            )}
           </PromptBox>
         )}
       </Container>
@@ -189,6 +146,7 @@ const accentSelection = (p: {theme: Theme}) => css`
 
 const PromptText = styled(Text)`
   ${accentSelection}
+  user-select: all;
 
   /* Focus is only set programmatically to select the prompt; it is not tabbable. */
   &:focus {

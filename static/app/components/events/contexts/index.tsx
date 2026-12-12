@@ -6,12 +6,9 @@ import {useProjects} from 'sentry/utils/useProjects';
 
 import {ContextDataSection} from './contextDataSection';
 
-type Props = {
-  event: Event;
-  disableCollapsePersistence?: boolean;
-};
+type Props = {event: Event};
 
-export function EventContexts({event, disableCollapsePersistence}: Props) {
+export function EventContexts({event}: Props) {
   const {projects} = useProjects();
   const project = projects.find(p => p.id === event.projectID);
   const {contexts, sdk} = event;
@@ -28,11 +25,5 @@ export function EventContexts({event, disableCollapsePersistence}: Props) {
     }
   }, [usingOtel, sdk]);
 
-  return (
-    <ContextDataSection
-      event={event}
-      project={project}
-      disableCollapsePersistence={disableCollapsePersistence}
-    />
-  );
+  return <ContextDataSection event={event} project={project} />;
 }

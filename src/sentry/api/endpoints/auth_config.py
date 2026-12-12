@@ -31,6 +31,13 @@ from sentry.web.frontend.auth_login import additional_context
 from sentry.web.frontend.base import OrganizationMixin, determine_active_organization
 
 
+class SocialLoginProvider(TypedDict):
+    key: str
+    label: str
+    loginLink: str
+    iconUrl: str
+
+
 class AuthConfigResponse(TypedDict):
     serverHostname: str
     canRegister: bool
@@ -39,9 +46,12 @@ class AuthConfigResponse(TypedDict):
     githubLoginLink: NotRequired[str]
     googleLoginLink: NotRequired[str]
     vstsLoginLink: NotRequired[str]
+    # Login buttons beyond the built-in ones, from `additional_context` callbacks.
+    socialLoginProviders: NotRequired[list[SocialLoginProvider]]
     warning: NotRequired[str]
     loginBannerMarkdown: NotRequired[str]
     singleOrganizationSlug: NotRequired[str]
+    signupUrl: NotRequired[str]
 
 
 @control_silo_endpoint
@@ -124,6 +134,9 @@ class AuthConfigEndpoint(Endpoint, OrganizationMixin):
             "hasNewsletter": newsletter.backend.is_enabled(),
             "pendingMfa": None,
         }
+
+        if settings.SENTRY_SIGNUP_URL:
+            context["signupUrl"] = settings.SENTRY_SIGNUP_URL
 
         if "session_expired" in request.COOKIES:
             context["warning"] = str(WARN_SESSION_EXPIRED)

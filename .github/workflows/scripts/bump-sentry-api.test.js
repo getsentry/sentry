@@ -32,6 +32,20 @@ test('pins the catalog and the release-age exclusion together', () => {
   assert.equal(pinned.replaceAll('9.8.7', current), workspace);
 });
 
+test('keeps the current version excluded while the lockfile updates', () => {
+  // pnpm checks the lockfile's 2.6.0 against minimumReleaseAge before it
+  // resolves 9.8.7, so a 2.6.0 under a day old has to stay excluded.
+  const {workspace: pinned, locking} = pinSentryApi(workspace, '9.8.7');
+  assert.match(locking, /^ {2}"@sentry\/api": 9\.8\.7$/m);
+  assert.match(locking, /^ {2}- "@sentry\/api@2\.6\.0 \|\| 9\.8\.7"$/m);
+  assert.equal(locking.replace('2.6.0 || ', ''), pinned);
+  // The next release pins from the committed workspace, which has one entry.
+  const next = pinSentryApi(pinned, '9.8.8');
+  assert.equal(next.current, '9.8.7');
+  assert.match(next.locking, /^ {2}- "@sentry\/api@9\.8\.7 \|\| 9\.8\.8"$/m);
+  assert.match(next.workspace, /^ {2}- "@sentry\/api@9\.8\.8"$/m);
+});
+
 test('fails when a catalog entry is missing or repeated', () => {
   const withoutExclusion = workspace.replace(/^ +- "@sentry\/api@.*\n/m, '');
   assert.throws(
@@ -82,6 +96,10 @@ test('accepts only known pins and modes', () => {
     'rolling-pr'
   );
   assert.equal(readConfig({BUMP_PIN: 'dependency', BUMP_MODE: 'merge'}).mode, 'merge');
+  assert.equal(
+    readConfig({BUMP_PIN: 'catalog', BUMP_MODE: 'auto-merge'}).mode,
+    'auto-merge'
+  );
   assert.throws(() => readConfig({BUMP_PIN: 'lockfile', BUMP_MODE: 'merge'}), /BUMP_PIN/);
   assert.throws(() => readConfig({BUMP_PIN: 'toString', BUMP_MODE: 'merge'}), /BUMP_PIN/);
   assert.throws(() => readConfig({BUMP_PIN: 'catalog'}), /BUMP_MODE/);

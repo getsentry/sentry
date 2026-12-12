@@ -6,7 +6,7 @@ import {IconCircleDashed} from '@sentry/icons/circleDashed';
 import {IconFatal} from '@sentry/icons/fatal';
 import {IconNot} from '@sentry/icons/not';
 import {IconTerminal} from '@sentry/icons/terminal';
-import {AnimatePresence, motion, type MotionProps} from 'framer-motion';
+import {AnimatePresence, motion, type MotionProps} from 'motion/react';
 
 import {Tag} from '@sentry/scraps/badge';
 import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
@@ -28,17 +28,92 @@ type AgenticProgressStageState = AgenticProgressRun['stages'][number];
 type AgenticProgressStage = AgenticProgressStageState['stage'];
 type AgenticProgressStageStatus = NonNullable<AgenticProgressStageState['status']>;
 
-const STAGE_LABELS: Record<AgenticProgressStage, string> = {
-  connect_mcp: t('Connect agent'),
-  analyze_project: t('Analyzing your application'),
-  create_project: t('Creating project(s)'),
-  instrument_app: t('Instrumenting app'),
-  plan_test_error: t('Plan test error'),
-  send_verification_error: t('Send test error'),
-  receive_verification_error: t('Confirm test error'),
-  prepare_production: t('Prepare production'),
-  check_stack_trace_quality: t('Check stack traces'),
+type StageLabels = {active: string; completed: string; pending: string};
+
+// Each label follows the step's progress: imperative before it starts,
+// present progressive while the agent works on it, and past tense once done.
+const STAGE_LABELS: Record<AgenticProgressStage, StageLabels> = {
+  connect_agent: {
+    pending: t('Connect agent'),
+    active: t('Connecting agent'),
+    completed: t('Connected agent'),
+  },
+  connect_mcp: {
+    pending: t('Connect agent'),
+    active: t('Connecting agent'),
+    completed: t('Connected agent'),
+  },
+  analyze_project: {
+    pending: t('Analyze application'),
+    active: t('Analyzing application'),
+    completed: t('Analyzed application'),
+  },
+  create_project: {
+    pending: t('Create project'),
+    active: t('Creating project'),
+    completed: t('Created project'),
+  },
+  instrument_app: {
+    pending: t('Instrument app'),
+    active: t('Instrumenting app'),
+    completed: t('Instrumented app'),
+  },
+  plan_test_error: {
+    pending: t('Plan test error'),
+    active: t('Planning test error'),
+    completed: t('Planned test error'),
+  },
+  send_verification_error: {
+    pending: t('Send test error'),
+    active: t('Sending test error'),
+    completed: t('Sent test error'),
+  },
+  receive_verification_error: {
+    pending: t('Confirm test error'),
+    active: t('Confirming test error'),
+    completed: t('Confirmed test error'),
+  },
+  prepare_production: {
+    pending: t('Prepare for production'),
+    active: t('Preparing for production'),
+    completed: t('Prepared for production'),
+  },
+  check_stack_trace_quality: {
+    pending: t('Check stack traces'),
+    active: t('Checking stack traces'),
+    completed: t('Checked stack traces'),
+  },
 };
+
+// Skipped, bypassed and failed steps were not done by the agent, so they keep
+// the imperative label and let the status tag explain what happened.
+const STATUS_LABEL_TENSES: Record<AgenticProgressStageStatus, keyof StageLabels> = {
+  active: 'active',
+  waiting: 'active',
+  completed: 'completed',
+  skipped: 'pending',
+  bypassed: 'pending',
+  failed: 'pending',
+};
+
+function getStageLabel(stage: AgenticProgressStageState) {
+  const tense = stage.status ? STATUS_LABEL_TENSES[stage.status] : 'pending';
+
+  // Count the projects so the label agrees with the badges under the row.
+  // A step that did not finish keeps the imperative label; its badges are the
+  // projects the agent made before it stopped, and they still exist.
+  if (stage.stage === 'create_project') {
+    const projectCount = stage.extra?.projectSlugs.length ?? 0;
+    if (projectCount > 1 && tense === 'active') {
+      return tn('Creating %s project', 'Creating %s projects', projectCount);
+    }
+    if (projectCount > 1 && tense === 'completed') {
+      return tn('Created %s project', 'Created %s projects', projectCount);
+    }
+  }
+
+  return STAGE_LABELS[stage.stage][tense];
+}
 
 const STATUS_LABELS: Record<AgenticProgressStageStatus, string> = {
   active: t('In progress'),
@@ -94,7 +169,7 @@ const ActiveLoadingIndicator = styled(LoadingIndicator)`
   }
 
   && .scraps-spinner-ring {
-    border-width: 2px !important;
+    border-width: ${p => p.theme.border.xl} !important;
   }
 `;
 
@@ -163,7 +238,7 @@ function ProgressItem({
   stage: AgenticProgressStageState;
   extraContent?: React.ReactNode;
 }) {
-  const label = STAGE_LABELS[stage.stage];
+  const label = getStageLabel(stage);
   const variant =
     stage.status === 'active' || stage.status === 'waiting'
       ? 'primary'
@@ -179,7 +254,7 @@ function ProgressItem({
       align="center"
       gap="0 md"
       padding="lg"
-      borderBottom={isLast ? undefined : 'muted'}
+      borderBottomColor={isLast ? undefined : 'secondary'}
     >
       <Grid row="1" column="1" align="center" justify="center" alignSelf="center">
         <AnimatePresence initial={false}>
@@ -288,7 +363,7 @@ export function AgenticProgressList({
     <MotionStack
       width="100%"
       background="primary"
-      border="primary"
+      borderColor="primary"
       radius="xl"
       overflow="hidden"
       gap="0"
@@ -298,7 +373,7 @@ export function AgenticProgressList({
       transition={STAGE_LIST_STAGGER_TRANSITION}
     >
       {header ? (
-        <Container padding="xl" borderBottom="primary">
+        <Container padding="xl" borderBottomColor="primary">
           {header}
         </Container>
       ) : null}
@@ -355,7 +430,7 @@ function AgenticProgressSummary({projectSlugs}: {projectSlugs: string[]}) {
     <Flex
       width="100%"
       background="primary"
-      border="primary"
+      borderColor="primary"
       radius="xl"
       padding="xl"
       gap="md"
@@ -383,6 +458,23 @@ function CreatedProjects({projectSlugs}: {projectSlugs: string[]}) {
       </Text>
       <ProjectList projectSlugs={projectSlugs} maxVisibleProjects={3} />
     </Grid>
+  );
+}
+
+function CreatedProjectBadges({projectSlugs}: {projectSlugs: string[]}) {
+  const {projects} = useProjects({slugs: projectSlugs});
+
+  return (
+    <Flex wrap="wrap" align="center" gap="sm lg">
+      {projectSlugs.map(slug => (
+        <ProjectBadge
+          key={slug}
+          project={projects.find(project => project.slug === slug) ?? {slug}}
+          avatarSize={16}
+          disableLink
+        />
+      ))}
+    </Flex>
   );
 }
 
@@ -429,7 +521,7 @@ export function AgenticProgress({
               stages={run.stages}
               extraContentByStage={
                 projectSlugs.length
-                  ? {create_project: <CreatedProjects projectSlugs={projectSlugs} />}
+                  ? {create_project: <CreatedProjectBadges projectSlugs={projectSlugs} />}
                   : undefined
               }
             />

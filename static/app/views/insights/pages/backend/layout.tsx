@@ -5,7 +5,7 @@ import {ModuleName} from 'sentry/views/insights/types';
 
 import {BackendHeader} from './backendPageHeader';
 
-function BackendLayout() {
+export default function BackendLayout() {
   const handle = useMatches().at(-1)?.handle as {module?: ModuleName} | undefined;
 
   return (
@@ -15,5 +15,3 @@ function BackendLayout() {
     </Fragment>
   );
 }
-
-export default BackendLayout;

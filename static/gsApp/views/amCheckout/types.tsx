@@ -2,18 +2,10 @@ import type {DataCategory} from 'sentry/types/core';
 import type {Organization} from 'sentry/types/organization';
 
 import type {Reservations} from 'getsentry/components/upgradeNowModal/types';
-import type {
-  AddOnCategory,
-  BillingConfig,
-  CheckoutAddOns,
-  OnDemandBudgets,
-  Plan,
-  Subscription,
-} from 'getsentry/types';
+import type {BillingConfig, OnDemandBudgets, Plan, Subscription} from 'getsentry/types';
 
 type BaseCheckoutData = {
   plan: string;
-  addOns?: CheckoutAddOns;
   applyNow?: boolean;
   onDemandBudget?: OnDemandBudgets;
   onDemandMaxSpend?: number;
@@ -23,12 +15,11 @@ export type CheckoutFormData = BaseCheckoutData & {
   reserved: Partial<Record<DataCategory, number>>;
 };
 
-export type CheckoutAPIData = Omit<BaseCheckoutData, 'addOns'> & {
+export type CheckoutAPIData = BaseCheckoutData & {
   paymentIntent?: string;
   previewToken?: string;
   referrer?: string;
-} & Partial<Reservations> &
-  Partial<Record<`addOn${Capitalize<AddOnCategory>}`, boolean>>;
+} & Partial<Reservations>;
 
 export type StepProps = {
   activePlan: Plan;

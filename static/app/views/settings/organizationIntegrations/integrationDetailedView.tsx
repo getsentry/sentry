@@ -30,6 +30,7 @@ import type {
   OrganizationIntegration,
 } from 'sentry/types/integrations';
 import type {Organization} from 'sentry/types/organization';
+import {trackAnalytics} from 'sentry/utils/analytics';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {getSlackUpgradeModalParams} from 'sentry/utils/integrations/slackUpgradeModalParams';
@@ -43,7 +44,6 @@ import {
   getIntegrationStatus,
   integrationRequiresUpgrade,
   isScmProvider,
-  trackIntegrationAnalytics,
 } from 'sentry/utils/integrationUtil';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {useNavigate} from 'sentry/utils/useNavigate';
@@ -151,9 +151,7 @@ function getOrgMutationOptions(organization: Organization) {
   });
 }
 
-export type IntegrationInformation = {
-  providers: IntegrationProvider[];
-};
+export type IntegrationInformation = {providers: IntegrationProvider[]};
 
 function makeIntegrationApiOptions({
   orgSlug,
@@ -166,10 +164,7 @@ function makeIntegrationApiOptions({
     '/organizations/$organizationIdOrSlug/integrations/',
     {
       path: {organizationIdOrSlug: orgSlug},
-      query: {
-        provider_key: integrationSlug,
-        includeConfig: 0,
-      },
+      query: {provider_key: integrationSlug, includeConfig: 0},
       staleTime: 0,
     }
   );
@@ -203,9 +198,7 @@ export default function IntegrationDetailedView() {
       '/organizations/$organizationIdOrSlug/config/integrations/',
       {
         path: {organizationIdOrSlug: organization.slug},
-        query: {
-          provider_key: integrationSlug,
-        },
+        query: {provider_key: integrationSlug},
         staleTime: Infinity,
       }
     ),
@@ -242,11 +235,7 @@ export default function IntegrationDetailedView() {
     // We map those to the currently in use values to their react equivalents
     // and fallback to IconFlag just in case.
     const alertList: AlertType[] = (provider?.metadata.aspects.alerts || []).map(
-      alert => ({
-        variant: alert.variant ?? 'muted',
-        text: alert.text,
-        icon: alert.icon,
-      })
+      alert => ({variant: alert.variant ?? 'muted', text: alert.text, icon: alert.icon})
     );
 
     if (!provider?.canAdd && provider?.metadata.aspects.externalInstall) {
@@ -288,7 +277,7 @@ export default function IntegrationDetailedView() {
   const onTabChange = useCallback(
     (tab: IntegrationTab) => {
       setActiveTab(tab);
-      trackIntegrationAnalytics('integrations.integration_tab_clicked', {
+      trackAnalytics('integrations.integration_tab_clicked', {
         view: 'integrations_directory_integration_detail',
         integration: integrationSlug,
         integration_type: integrationType,
@@ -326,13 +315,12 @@ export default function IntegrationDetailedView() {
             integrationSlug,
           }).queryKey,
         });
-        queryClient.invalidateQueries({
-          queryKey: [
-            getApiUrl('/organizations/$organizationIdOrSlug/config/integrations/', {
-              path: {organizationIdOrSlug: organization.slug},
-            }),
-          ],
-        });
+        queryClient.invalidateQueries(
+          apiOptions.queryFilter(
+            '/organizations/$organizationIdOrSlug/config/integrations/',
+            {path: {organizationIdOrSlug: organization.slug}}
+          )
+        );
       }
       navigate(
         `/settings/${organization.slug}/integrations/${integration.provider.key}/${integration.id}/`
@@ -367,10 +355,7 @@ export default function IntegrationDetailedView() {
           headers: previous?.headers ?? {},
           json: (current ?? []).map((config): OrganizationIntegration =>
             config.id === integration.id
-              ? {
-                  ...config,
-                  organizationIntegrationStatus: 'pending_deletion',
-                }
+              ? {...config, organizationIntegrationStatus: 'pending_deletion'}
               : config
           ),
         };
@@ -447,7 +432,7 @@ export default function IntegrationDetailedView() {
               userHasAccess={userHasAccess}
               onAddIntegration={onInstall}
               onExternalClick={() => {
-                trackIntegrationAnalytics('integrations.installation_start', {
+                trackAnalytics('integrations.installation_start', {
                   view: 'integrations_directory_integration_detail',
                   integration: integrationSlug,
                   integration_type: integrationType,
@@ -504,7 +489,7 @@ export default function IntegrationDetailedView() {
                 onDisable={onDisable}
                 data-test-id={integration.id}
                 trackIntegrationAnalytics={eventKey => {
-                  trackIntegrationAnalytics(eventKey, {
+                  trackAnalytics(eventKey, {
                     view: 'integrations_directory_integration_detail',
                     integration: integrationSlug,
                     integration_type: integrationType,

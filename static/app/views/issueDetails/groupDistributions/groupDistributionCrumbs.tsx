@@ -8,10 +8,11 @@ import type {Group} from 'sentry/types/group';
 import type {Project} from 'sentry/types/project';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {useParams} from 'sentry/utils/useParams';
-import {Tab, TabPaths} from 'sentry/views/issueDetails/types';
-import {useGroupDetailsRoute} from 'sentry/views/issueDetails/useGroupDetailsRoute';
 
+import {
+  makeDistributionsDrawerLocation,
+  useDistributionsDrawerTagKey,
+} from './distributionsDrawerQuery';
 import {DrawerTab} from './types';
 import {useTagExportMenuItems} from './useTagExportMenuItems';
 
@@ -24,8 +25,7 @@ interface Props {
 export function GroupDistributionCrumbs({group, project, tab}: Props) {
   const location = useLocation();
   const organization = useOrganization();
-  const {tagKey} = useParams<{tagKey: string}>();
-  const {baseUrl} = useGroupDetailsRoute();
+  const tagKey = useDistributionsDrawerTagKey();
   const exportItems = useTagExportMenuItems({
     group,
     organization,
@@ -43,10 +43,7 @@ export function GroupDistributionCrumbs({group, project, tab}: Props) {
     {
       type: 'link',
       label: listLabel,
-      to: {
-        pathname: `${baseUrl}${TabPaths[Tab.DISTRIBUTIONS]}`,
-        query: {...location.query, tab},
-      },
+      to: makeDistributionsDrawerLocation({location, query: {tab}}),
     },
   ];
 

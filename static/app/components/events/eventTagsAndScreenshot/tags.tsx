@@ -46,10 +46,9 @@ export function EventTagsDataSection({ref, event, projectSlug}: Props) {
   }, [tagFilter, tagsWithMeta, sentryTags]);
 
   const availableFilters = useMemo(() => {
-    return Object.keys(TagFilterData).filter(filter => {
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-      return event.tags.some(tag => TagFilterData[filter].has(tag.key));
-    });
+    return Object.entries(TagFilterData)
+      .filter(([, tagKeys]) => event.tags.some(tag => tagKeys.has(tag.key)))
+      .map(([filter]) => filter);
   }, [event.tags]);
 
   const actions = (
@@ -78,7 +77,7 @@ export function EventTagsDataSection({ref, event, projectSlug}: Props) {
         event={event}
         projectSlug={projectSlug}
         tagFilter={tagFilter}
-        filteredTags={filteredTags ?? []}
+        filteredTags={filteredTags}
       />
     </FoldSection>
   );

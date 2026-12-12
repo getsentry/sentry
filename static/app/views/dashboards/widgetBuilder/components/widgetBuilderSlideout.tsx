@@ -51,6 +51,7 @@ import {useIsEditingWidget} from 'sentry/views/dashboards/widgetBuilder/hooks/us
 import {useSegmentSpanWidgetState} from 'sentry/views/dashboards/widgetBuilder/hooks/useSegmentSpanWidgetState';
 import {useTraceMetricsVisualizeModeState} from 'sentry/views/dashboards/widgetBuilder/hooks/useTraceMetricsVisualizeModeState';
 import {convertWidgetToBuilderState} from 'sentry/views/dashboards/widgetBuilder/utils/convertWidgetToBuilderStateParams';
+import {hasUnifiedTraceMetricsVisualize} from 'sentry/views/dashboards/widgetBuilder/utils/hasUnifiedTraceMetricsVisualize';
 import type {OnDataFetchedParams} from 'sentry/views/dashboards/widgetCard';
 import {readableConditions} from 'sentry/views/dashboards/widgetCard/widgetLLMContext';
 import {getDefaultWidgets} from 'sentry/views/dashboards/widgetLibrary/data';
@@ -146,7 +147,9 @@ function WidgetBuilderSlideoutInner({
     useState(
       organization.features.includes('performance-transaction-deprecation-banner')
     );
-  const traceMetricsVisualizeMode = useTraceMetricsVisualizeModeState();
+  const traceMetricsVisualizeMode = useTraceMetricsVisualizeModeState({
+    disabled: hasUnifiedTraceMetricsVisualize(organization),
+  });
 
   // Tracks whether the user has entered the metrics equation mode since we
   // do not render the filter bar. The metrics equations UI has filters built in.
@@ -164,7 +167,7 @@ function WidgetBuilderSlideoutInner({
     // Ignore isEditing because it won't change during the
     // useful lifetime of the widget builder, but it
     // flickers when an edited widget is saved.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, [openWidgetTemplates, organization]);
 
   const title = openWidgetTemplates
@@ -290,7 +293,7 @@ function WidgetBuilderSlideoutInner({
       align="center"
       justify="between"
       gap="md"
-      borderBottom="primary"
+      borderBottomColor="primary"
       height="44px"
       padding="0 lg"
     >
@@ -551,9 +554,7 @@ function Section({children}: {children: React.ReactNode}) {
   );
 }
 
-type DisableModeProps = {
-  children: React.ReactNode;
-};
+type DisableModeProps = {children: React.ReactNode};
 
 function DisableTransactionWidget({children}: DisableModeProps) {
   const disableTransactionWidget = useDisableTransactionWidget();
@@ -565,18 +566,9 @@ function DisableTransactionWidget({children}: DisableModeProps) {
   return (
     <div
       data-test-id="transaction-widget-disabled-wrapper"
-      style={{
-        opacity: 0.6,
-        cursor: 'not-allowed',
-      }}
+      style={{opacity: 0.6, cursor: 'not-allowed'}}
     >
-      <div
-        style={{
-          pointerEvents: 'none',
-        }}
-      >
-        {children}
-      </div>
+      <div style={{pointerEvents: 'none'}}>{children}</div>
     </div>
   );
 }

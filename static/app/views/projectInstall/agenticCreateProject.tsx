@@ -14,9 +14,9 @@ import {useAgenticSetupRun} from 'sentry/components/onboarding/agenticProgress/u
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
+import {makeProjectsPathname} from 'sentry/utils/url/projectPathnames';
 import {useCanCreateProject} from 'sentry/utils/useCanCreateProject';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {makeProjectsPathname} from 'sentry/views/projects/pathname';
 
 function getSetupHeading({
   hasRunFailed,
@@ -49,7 +49,7 @@ function getSetupHeading({
   }
 
   return {
-    title: t('Create a Project'),
+    title: t('Create a project'),
     description: t(
       'Let your coding agent create projects, install the SDK, and verify that Sentry receives an error.'
     ),
@@ -105,7 +105,7 @@ export function AgenticCreateProject({
   const heading = getSetupHeading({hasRunFailed, isSetupComplete, isAgentConnected});
 
   return (
-    <SentryDocumentTitle title={t('Create a new project')}>
+    <SentryDocumentTitle title={t('Create a project')}>
       <Access access={canCreateProject ? ['project:read'] : ['project:admin']}>
         <Activity mode={setupMethod === 'agent' ? 'visible' : 'hidden'}>
           <Stack padding="3xl" gap="2xl" align="center">
@@ -122,6 +122,7 @@ export function AgenticCreateProject({
                 isAgentConnected={isAgentConnected}
                 hasInitFailed={hasInitFailed}
                 hasProgressFailed={hasProgressFailed}
+                hasRunFailed={hasRunFailed}
                 onRefresh={() => void refreshRun()}
                 onRetry={restartRun}
                 onCopyCommand={handleCopyCommand}

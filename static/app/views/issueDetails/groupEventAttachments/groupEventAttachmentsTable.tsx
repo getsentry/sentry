@@ -1,8 +1,7 @@
 import styled from '@emotion/styled';
 
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t} from 'sentry/locale';
 import type {IssueAttachment} from 'sentry/types/group';
 
@@ -36,17 +35,17 @@ export function GroupEventAttachmentsTable({
     <AttachmentsSimpleTable
       columns={ATTACHMENT_COLUMNS}
       header={
-        <SimpleTable.HeaderRow>
-          <SimpleTable.HeaderCell>{t('Name')}</SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell>{t('Type')}</SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell>{t('Size')}</SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell>{t('Actions')}</SimpleTable.HeaderCell>
-        </SimpleTable.HeaderRow>
+        <Table.HeaderRow>
+          <Table.HeaderCell>{t('Name')}</Table.HeaderCell>
+          <Table.HeaderCell>{t('Type')}</Table.HeaderCell>
+          <Table.HeaderCell>{t('Size')}</Table.HeaderCell>
+          <Table.HeaderCell>{t('Actions')}</Table.HeaderCell>
+        </Table.HeaderRow>
       }
     >
-      {isLoading && <SimpleTable.Loading />}
+      {isLoading && <Table.Loading />}
       {!isLoading && attachments.length === 0 && (
-        <SimpleTable.Empty>{emptyMessage}</SimpleTable.Empty>
+        <Table.Empty>{emptyMessage}</Table.Empty>
       )}
       {!isLoading &&
         attachments.map(attachment => (
@@ -62,7 +61,7 @@ export function GroupEventAttachmentsTable({
   );
 }
 
-const AttachmentsSimpleTable = styled(SimpleTable)`
+const AttachmentsSimpleTable = styled(Table)`
   margin-bottom: 0;
 
   .preview {

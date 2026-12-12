@@ -136,3 +136,12 @@ def load_config(app: App) -> None:
     from django.conf import settings
 
     app.config.cells.default = settings.SENTRY_FALLBACK_CELL
+    app.config.cells.topology_spread = int(os.environ.get("APIGW_CELL_TOPOLOGY_SPREAD", 0))
+
+    from .topology import build_cells_targets
+
+    app.config.Resolver.static = {}
+    app.config.cells.targets = build_cells_targets(app.config)
+    for target in app.config.cells.targets.values():
+        if target.aliases:
+            app.config.Resolver.static[target.address] = list(target.aliases)

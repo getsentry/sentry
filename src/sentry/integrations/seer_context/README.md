@@ -1,0 +1,53 @@
+# Seer Context OAuth providers
+
+Shared code for organization-level integrations that give Seer read-only access to a
+provider organization through one OAuth grant, such as Supabase. A Sentry organization
+connects through OAuth with PKCE. Sentry stores and rotates the grant's tokens, and hands
+Seer a header-auth connection to the provider's API. The grant is not tied to a Sentry
+user, and Sentry organizations that authorize the same provider organization share it.
+
+- `oauth.py`: `SeerContextOAuthApp` describes a provider's OAuth app. `SeerContextClient`
+  refreshes and revokes its tokens.
+- `integration.py`: the pipeline step, installation, integration provider and Seer
+  monitoring provider.
+
+## Using these modules
+
+This covers only what the Seer Context modules require, not the general steps for adding
+an integration.
+
+1. Subclass `SeerContextOAuthApp` and implement its abstract hooks. See
+   `supabase/client.py`. Defaults that a provider may override:
+   - `token_success_statuses` and `revoke_success_statuses`, which are `{200}`.
+   - `max_token_lifetime`, which is 30 days.
+   - `multiple_organizations_error`, which is `response_error`.
+2. Subclass `SeerContextIntegration`, `SeerContextIntegrationProvider` and
+   `SeerContextOrgMonitoringProvider`. Each sets `app`; `key` and `provider_key` are taken
+   from `app.key`. See `supabase/integration.py`.
+3. Register the monitoring provider in `org_monitoring_provider_registry` under `app.key`, in
+   the module that defines the integration provider. Registration runs when
+   `SENTRY_DEFAULT_INTEGRATIONS` imports that module.
+4. Define the settings that `client_id_setting` and `client_secret_setting` name, in
+   `sentry/conf/server.py`.
+5. Register the feature flag `organizations:integrations-<app.key>` in
+   `sentry/features/temporary.py`. The monitoring provider gives Seer a connection only
+   while it is enabled.
+6. Add `app.key` to `OAUTH_GRANT_ORG_MONITORING_PROVIDERS` in `sentry/integrations/types.py`.
+   It feeds `ACCESS_TOKEN_PROVIDERS` and the `force_refresh` allowlist in
+   `sentry/integrations/services/integration/impl.py`. Without it, `get_access_token` returns
+   `None` and Seer gets no connection or refresh.
+7. Add a `ProviderSpec` to `tests/sentry/integrations/seer_context/test_base.py` and append it
+   to `SPECS`, which parametrizes `TestTokenRequests` and `TestFetchOrganization`. Add a
+   concrete subclass of each case class there (`TokenRefreshCases`, `ProviderCases`,
+   `PipelineCases`, `MonitoringConnectionCases`). The shared cases skip a provider missing
+   from either, so `test_provider_coverage.py` fails unless every registered Seer Context
+   provider, and no other, has a spec in `SPECS` and a concrete subclass with
+   `__test__ = True` of each case class. Test only what is specific to the provider, such as
+   its scope rules, under `tests/sentry/integrations/<key>/`.
+
+## Provider OAuth app
+
+- Register `https://<sentry-host>/extensions/<app.key>/setup/` as the redirect URI. Sentry
+  sends that URI with the authorization request and the code exchange.
+- Configure the scopes in the provider's OAuth app. Sentry doesn't request scopes; `scopes`
+  is only what `scope_is_valid` checks the token response against.

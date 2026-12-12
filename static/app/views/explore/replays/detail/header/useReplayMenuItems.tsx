@@ -11,6 +11,7 @@ import {toast} from '@sentry/scraps/toast';
 import {ExternalLink} from 'sentry/components/links/externalLink';
 import {useConfigureReplayMenuItem} from 'sentry/components/replays/header/configureReplayMenuItem';
 import {t, tct} from 'sentry/locale';
+import type {ReplayRecord} from 'sentry/types/replay';
 import {resolveHostname} from 'sentry/utils/api/resolveHostname';
 import {defined} from 'sentry/utils/defined';
 import {downloadObjectAsJson} from 'sentry/utils/downloadObjectAsJson';
@@ -21,7 +22,6 @@ import type {ReplayReader} from 'sentry/utils/replays/replayReader';
 import {useCopyToClipboard} from 'sentry/utils/useCopyToClipboard';
 import {useIsSentryEmployee} from 'sentry/utils/useIsSentryEmployee';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import type {ReplayRecord} from 'sentry/views/explore/replays/types';
 
 interface Props {
   isMobile: boolean;

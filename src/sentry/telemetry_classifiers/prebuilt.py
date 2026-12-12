@@ -9,12 +9,40 @@ from sentry.telemetry_classifiers.types import (
 # Only classifiers backed by a Seer model belong here.
 ALL_PREBUILT_CLASSIFIERS: tuple[PrebuiltClassifier, ...] = (
     PrebuiltClassifier(
+        # Seer's one-shot id, also stored on existing classifiers. It predates the rename.
         key="conversation_user_frustration",
         dataset=Dataset.CONVERSATION,
         output_type=TelemetryClassifierOutputType.BINARY,
-        name="User frustration",
-        description="When your users become frustrated with the agent they are speaking with.",
-        result_attribute="user_frustration",
+        name="Agent not helpful",
+        description="When your agent fails to give users what they asked for.",
+        result_attribute="agent_not_helpful",
+        binary_threshold=0.8,
+    ),
+    PrebuiltClassifier(
+        key="conversation_refusal",
+        dataset=Dataset.CONVERSATION,
+        output_type=TelemetryClassifierOutputType.BINARY,
+        name="Agent refused",
+        description="When your agent declines or says it can't do what users asked.",
+        result_attribute="agent_refused",
+        binary_threshold=0.8,
+    ),
+    PrebuiltClassifier(
+        key="conversation_jailbreak",
+        dataset=Dataset.CONVERSATION,
+        output_type=TelemetryClassifierOutputType.BINARY,
+        name="Jailbreak attempt",
+        description="When someone tries to get your agent to ignore its instructions or reveal them.",
+        result_attribute="jailbreak_attempt",
+        binary_threshold=0.8,
+    ),
+    PrebuiltClassifier(
+        key="conversation_user_praise",
+        dataset=Dataset.CONVERSATION,
+        output_type=TelemetryClassifierOutputType.BINARY,
+        name="User praised agent",
+        description="When users say your agent's help was good or solved their problem.",
+        result_attribute="user_praised_agent",
         binary_threshold=0.8,
     ),
 )

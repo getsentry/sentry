@@ -1,13 +1,12 @@
 import {Fragment} from 'react';
+import {useResolvedPath} from 'react-router';
 import styled from '@emotion/styled';
 
 import {LinkTabs} from '@sentry/scraps/tabs';
 
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {t} from 'sentry/locale';
-import {recreateRoute} from 'sentry/utils/recreateRoute';
 import {useParams} from 'sentry/utils/useParams';
-import {useRoutes} from 'sentry/utils/useRoutes';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
 import {ProjectPermissionAlert} from 'sentry/views/settings/project/projectPermissionAlert';
 import {useProjectSettingsOutlet} from 'sentry/views/settings/project/projectSettingsLayout';
@@ -17,10 +16,11 @@ import {ProjectFiltersChart} from './projectFiltersChart';
 import {ProjectFiltersSettings} from './projectFiltersSettings';
 
 export default function ProjectFilters() {
-  const routes = useRoutes();
   const params = useParams<{filterType: string; projectId: string}>();
   const {projectId, filterType} = params;
   const {project} = useProjectSettingsOutlet();
+  const dataFiltersTo = useResolvedPath('data-filters/');
+  const discardedGroupsTo = useResolvedPath('discarded-groups/');
 
   if (!project) {
     return null;
@@ -53,23 +53,13 @@ export default function ProjectFilters() {
 
         {hasDiscardGroups && (
           <TabsContainer>
-            <LinkTabs value={activeTab}>
+            <LinkTabs aria-label={t('Project filters')} value={activeTab}>
               {({TabList}) => (
                 <TabList>
-                  <TabList.Item
-                    key="data-filters"
-                    to={recreateRoute('data-filters/', {routes, params, stepBack: -1})}
-                  >
+                  <TabList.Item key="data-filters" to={dataFiltersTo}>
                     {t('Data Filters')}
                   </TabList.Item>
-                  <TabList.Item
-                    key="discarded-groups"
-                    to={recreateRoute('discarded-groups/', {
-                      routes,
-                      params,
-                      stepBack: -1,
-                    })}
-                  >
+                  <TabList.Item key="discarded-groups" to={discardedGroupsTo}>
                     {t('Discarded Issues')}
                   </TabList.Item>
                 </TabList>

@@ -1,12 +1,14 @@
 import {useCallback, useMemo} from 'react';
 import {skipToken, useQuery, useQueryClient} from '@tanstack/react-query';
 
+import type {QuerySpeed} from 'sentry/components/querySpeedMenu';
 import type {CaseInsensitive} from 'sentry/components/searchQueryBuilder/hooks';
 import type {DateString} from 'sentry/types/core';
 import type {
   Organization,
   SavedQuery as DiscoverSavedQueryBase,
 } from 'sentry/types/organization';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import type {User} from 'sentry/types/user';
 import type {ApiResponse} from 'sentry/utils/api/apiFetch';
 import {apiOptions, selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
@@ -15,7 +17,6 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import type {Mode} from 'sentry/views/explore/contexts/pageParamsContext/mode';
 import type {TraceMetric} from 'sentry/views/explore/metrics/metricQuery';
 import type {CrossEvent} from 'sentry/views/explore/queryParams/crossEvent';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 
 import type {ExploreQueryChangedReason} from './useSaveQuery';
 
@@ -24,14 +25,9 @@ export enum SavedQueryType {
   EXPLORE = 'explore',
 }
 
-export type SavedQueryRef = {
-  queryId: number;
-  queryType: SavedQueryType;
-};
+export type SavedQueryRef = {queryId: number; queryType: SavedQueryType};
 
-export type RawGroupBy = {
-  groupBy: string;
-};
+export type RawGroupBy = {groupBy: string};
 
 function isRawGroupBy(value: any): value is RawGroupBy {
   return typeof value === 'object' && typeof value.groupBy === 'string';
@@ -40,6 +36,7 @@ function isRawGroupBy(value: any): value is RawGroupBy {
 export type RawVisualize = {
   yAxes: string[];
   chartType?: number;
+  transformations?: string[];
 };
 
 export function isRawVisualize(value: any): value is RawVisualize {
@@ -146,7 +143,7 @@ export type ReadableSavedQuery = {
   environment?: string[];
   errorsOnly?: boolean;
   isPrebuilt?: boolean;
-  queryPriority?: 'normal' | 'faster';
+  queryPriority?: QuerySpeed;
   start?: string;
   statsPeriod?: string;
 };
@@ -172,7 +169,7 @@ export class SavedQuery {
   environment?: string[];
   errorsOnly?: boolean;
   isPrebuilt?: boolean;
-  queryPriority?: 'normal' | 'faster';
+  queryPriority?: QuerySpeed;
   start?: string | DateString;
   statsPeriod?: string;
 
@@ -262,11 +259,7 @@ function combinedSavedQueriesApiOptions(
 ) {
   return apiOptions.as<CombinedSavedQueryResponse[]>()(
     '/organizations/$organizationIdOrSlug/explore/all-queries/',
-    {
-      path: {organizationIdOrSlug: organization.slug},
-      query,
-      staleTime: 0,
-    }
+    {path: {organizationIdOrSlug: organization.slug}, query, staleTime: 0}
   );
 }
 

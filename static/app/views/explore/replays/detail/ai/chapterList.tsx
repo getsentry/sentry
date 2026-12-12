@@ -3,7 +3,6 @@ import styled from '@emotion/styled';
 import {IconChevron} from '@sentry/icons/chevron';
 import {IconFire} from '@sentry/icons/fire';
 import {IconMegaphone} from '@sentry/icons/megaphone';
-import classNames from 'classnames';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Container} from '@sentry/scraps/layout';
@@ -131,13 +130,15 @@ function ChapterRow({
     <ChapterWrapper
       data-is-error={isError}
       data-is-feedback={isFeedback}
-      className={classNames(className, {
-        beforeCurrentTime: hasOccurred,
-        afterCurrentTime: !hasOccurred,
-        activeChapter: isActive,
-        beforeHoverTime: currentHoverTime === undefined ? undefined : isBeforeHover,
-        afterHoverTime: currentHoverTime === undefined ? undefined : !isBeforeHover,
-      })}
+      className={[
+        className,
+        hasOccurred ? 'beforeCurrentTime' : 'afterCurrentTime',
+        isActive && 'activeChapter',
+        currentHoverTime !== undefined &&
+          (isBeforeHover ? 'beforeHoverTime' : 'afterHoverTime'),
+      ]
+        .filter(Boolean)
+        .join(' ')}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
       onToggle={e => setIsOpen(e.currentTarget.open)}
@@ -199,10 +200,7 @@ function ChapterRow({
                   <Link
                     to={{
                       pathname: location.pathname,
-                      query: {
-                        t_main: TabKey.CONSOLE,
-                        t: startOffset / 1000,
-                      },
+                      query: {t_main: TabKey.CONSOLE, t: startOffset / 1000},
                     }}
                     onClick={() => setCurrentTime(startOffset)}
                   />
@@ -211,10 +209,7 @@ function ChapterRow({
                   <Link
                     to={{
                       pathname: location.pathname,
-                      query: {
-                        t_main: TabKey.NETWORK,
-                        t: startOffset / 1000,
-                      },
+                      query: {t_main: TabKey.NETWORK, t: startOffset / 1000},
                     }}
                     onClick={() => setCurrentTime(startOffset)}
                   />

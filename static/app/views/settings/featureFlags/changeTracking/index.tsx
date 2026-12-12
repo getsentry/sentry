@@ -5,14 +5,13 @@ import {useQuery, useMutation, useQueryClient} from '@tanstack/react-query';
 import {LinkButton} from '@sentry/scraps/button';
 import {Flex} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {toast} from '@sentry/scraps/toast';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {hasEveryAccess} from 'sentry/components/acl/access';
 import {AnalyticsArea} from 'sentry/components/analyticsArea';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t, tct} from 'sentry/locale';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
@@ -36,21 +35,14 @@ export type Secret = {
 
 type FetchSecretResponse = {data: Secret[]};
 
-type FetchSecretParameters = {
-  orgSlug: string;
-};
+type FetchSecretParameters = {orgSlug: string};
 
-type RemoveSecretQueryVariables = {
-  id: number;
-};
+type RemoveSecretQueryVariables = {id: number};
 
 export const makeFetchSecretOptions = ({orgSlug}: FetchSecretParameters) =>
   apiOptions.as<FetchSecretResponse>()(
     '/organizations/$organizationIdOrSlug/flags/signing-secrets/',
-    {
-      path: {organizationIdOrSlug: orgSlug},
-      staleTime: Infinity,
-    }
+    {path: {organizationIdOrSlug: orgSlug}, staleTime: Infinity}
   );
 
 function SecretList({
@@ -126,9 +118,7 @@ function OrganizationFeatureFlagsChangeTracking() {
           '/organizations/$organizationIdOrSlug/flags/signing-secrets/$signingSecretId/',
           {path: {organizationIdOrSlug: organization.slug, signingSecretId: id}}
         ),
-        {
-          method: 'DELETE',
-        }
+        {method: 'DELETE'}
       ),
 
     onSuccess: (_data, {id}) => {
@@ -169,7 +159,7 @@ function OrganizationFeatureFlagsChangeTracking() {
           'Integrating Sentry with your feature flag provider enables Sentry to correlate feature flag changes with new error events and mark certain changes as suspicious. Learn more about how to interact with feature flag insights within the Sentry UI by reading the [link:documentation].',
           {
             link: (
-              <ExternalLink href="https://docs.sentry.io/product/explore/feature-flags/#change-tracking" />
+              <ExternalLink href="https://docs.sentry.io/product/issues/issue-details/feature-flags/#change-tracking" />
             ),
           }
         )}
@@ -189,25 +179,23 @@ function OrganizationFeatureFlagsChangeTracking() {
         columns={SECRET_COLUMNS}
         data-test-id="secrets-table"
         header={
-          <SimpleTable.HeaderRow>
-            <SimpleTable.HeaderCell>{t('Provider')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>{t('Created')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>{t('Created by')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell />
-          </SimpleTable.HeaderRow>
+          <Table.HeaderRow>
+            <Table.HeaderCell>{t('Provider')}</Table.HeaderCell>
+            <Table.HeaderCell>{t('Created')}</Table.HeaderCell>
+            <Table.HeaderCell>{t('Created by')}</Table.HeaderCell>
+            <Table.HeaderCell />
+          </Table.HeaderRow>
         }
       >
         {isError && (
-          <SimpleTable.Error
+          <Table.Error
             message={t('Failed to load secrets and providers for the organization.')}
             onRetry={refetchSecretList}
           />
         )}
-        {!isError && isPending && <SimpleTable.Loading />}
+        {!isError && isPending && <Table.Loading />}
         {!isError && !isPending && !secretList?.data?.length && (
-          <SimpleTable.Empty>
-            {t("You haven't linked any providers yet.")}
-          </SimpleTable.Empty>
+          <Table.Empty>{t("You haven't linked any providers yet.")}</Table.Empty>
         )}
         {!isError && !isPending && !!secretList?.data?.length && (
           <SecretList
@@ -238,6 +226,6 @@ const SECRET_COLUMNS: TableColumnConfig[] = [
   {key: 'actions', width: {zero: '1fr', xl: 'auto'}},
 ];
 
-const StyledSimpleTable = styled(SimpleTable)`
+const StyledSimpleTable = styled(Table)`
   margin-bottom: ${p => p.theme.space['2xl']};
 `;

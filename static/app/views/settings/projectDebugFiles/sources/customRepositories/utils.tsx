@@ -1,4 +1,3 @@
-import forEach from 'lodash/forEach';
 import set from 'lodash/set';
 
 import {t} from 'sentry/locale';
@@ -13,22 +12,10 @@ export const customRepoTypeLabel = {
 };
 
 export const dropDownItems = [
-  {
-    key: CustomRepoType.S3,
-    label: customRepoTypeLabel[CustomRepoType.S3],
-  },
-  {
-    key: CustomRepoType.GCS,
-    label: customRepoTypeLabel[CustomRepoType.GCS],
-  },
-  {
-    key: CustomRepoType.AZURE,
-    label: customRepoTypeLabel[CustomRepoType.AZURE],
-  },
-  {
-    key: CustomRepoType.HTTP,
-    label: customRepoTypeLabel[CustomRepoType.HTTP],
-  },
+  {key: CustomRepoType.S3, label: customRepoTypeLabel[CustomRepoType.S3]},
+  {key: CustomRepoType.GCS, label: customRepoTypeLabel[CustomRepoType.GCS]},
+  {key: CustomRepoType.AZURE, label: customRepoTypeLabel[CustomRepoType.AZURE]},
+  {key: CustomRepoType.HTTP, label: customRepoTypeLabel[CustomRepoType.HTTP]},
 ];
 
 export function getRequestMessages(
@@ -57,8 +44,8 @@ export function getRequestMessages(
 
 export function expandKeys(obj: CustomRepo | CustomRepoFormData) {
   const result: Record<string, unknown> = {};
-  forEach(obj, (value, key) => {
+  for (const [key, value] of Object.entries(obj)) {
     set(result, key.split('.'), value);
-  });
+  }
   return result;
 }

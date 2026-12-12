@@ -29,6 +29,7 @@ from sentry.integrations.mixins import NotifyBasicMixin
 from sentry.integrations.models.gcp_service_account import GcpServiceAccount
 from sentry.integrations.models.integration import Integration
 from sentry.integrations.models.integration_external_project import IntegrationExternalProject
+from sentry.integrations.models.jira_connect_client_key import jira_integration_for_client_key
 from sentry.integrations.models.organization_integration import OrganizationIntegration
 from sentry.integrations.msteams.client import MsTeamsClient
 from sentry.integrations.msteams.metrics import record_lifecycle_termination_level
@@ -44,13 +45,18 @@ from sentry.integrations.services.integration.model import (
     RpcIntegrationIdentityContext,
     RpcOrganizationContext,
     RpcOrganizationContextList,
+    RpcScmRepoSyncState,
 )
 from sentry.integrations.services.integration.serial import (
     serialize_integration,
     serialize_integration_external_project,
     serialize_organization_integration,
 )
-from sentry.integrations.types import IntegrationProviderSlug
+from sentry.integrations.source_code_management.repo_sync_status import RepoSyncFailed, get_statuses
+from sentry.integrations.types import (
+    OAUTH_GRANT_ORG_MONITORING_PROVIDERS,
+    IntegrationProviderSlug,
+)
 from sentry.sentry_apps.api.serializers.app_platform_event import AppPlatformEvent
 from sentry.sentry_apps.event_types import SentryAppEventType
 from sentry.sentry_apps.metrics import (
@@ -82,8 +88,7 @@ ACCESS_TOKEN_PROVIDERS = (
     IntegrationProviderSlug.GITHUB_ENTERPRISE.value,
     IntegrationProviderSlug.CURSOR_ORIGIN.value,
     IntegrationProviderSlug.GITLAB.value,
-    IntegrationProviderSlug.LINEAR.value,
-    IntegrationProviderSlug.SUPABASE.value,
+    *sorted(OAUTH_GRANT_ORG_MONITORING_PROVIDERS),
 )
 
 # Not tuned: a caller uses the token within seconds, and a wider margin only means minting
@@ -261,7 +266,7 @@ class DatabaseBackedIntegrationService(IntegrationService):
         if using_replica:
             queryset = OrganizationIntegration.objects.using_replica()
 
-        ois = queryset.filter(**oi_kwargs).select_related("integration")
+        ois = queryset.filter(**oi_kwargs)
         if limit is not None:
             ois = ois[:limit]
 
@@ -422,10 +427,22 @@ class DatabaseBackedIntegrationService(IntegrationService):
         *,
         org_integration_id: int,
         config: dict[str, Any] | None = None,
+        expected_config: dict[str, Any] | None = None,
         status: int | None = None,
         grace_period_end: datetime | None = None,
         set_grace_period_end_null: bool | None = None,
     ) -> RpcOrganizationIntegration | None:
+        if expected_config is not None:
+            oi = OrganizationIntegration.update_if_config_matches(
+                org_integration_id=org_integration_id,
+                expected_config=expected_config,
+                config=config,
+                status=status,
+                grace_period_end=grace_period_end,
+                set_grace_period_end_null=set_grace_period_end_null,
+            )
+            return serialize_organization_integration(oi) if oi is not None else None
+
         ois = self.update_organization_integrations(
             org_integration_ids=[org_integration_id],
             config=config,
@@ -433,7 +450,7 @@ class DatabaseBackedIntegrationService(IntegrationService):
             grace_period_end=grace_period_end,
             set_grace_period_end_null=set_grace_period_end_null,
         )
-        return ois[0] if len(ois) > 0 else None
+        return ois[0] if ois else None
 
     def start_grace_period_for_provider(
         self,
@@ -661,6 +678,33 @@ class DatabaseBackedIntegrationService(IntegrationService):
             user=user,
         )
 
+    def get_scm_repo_sync_state(
+        self,
+        *,
+        organization_id: int,
+        providers: list[str],
+        sync_integration_ids: list[int] | None = None,
+    ) -> RpcScmRepoSyncState:
+        integration_ids = list(
+            OrganizationIntegration.objects.filter(
+                organization_id=organization_id,
+                status=ObjectStatus.ACTIVE,
+                integration__status=ObjectStatus.ACTIVE,
+                integration__provider__in=providers,
+            ).values_list("integration_id", flat=True)
+        )
+        selected_ids = set(integration_ids)
+        if sync_integration_ids is not None:
+            selected_ids.intersection_update(sync_integration_ids)
+        statuses = get_statuses(organization_id, sorted(selected_ids)).values()
+        return RpcScmRepoSyncState(
+            has_integration=bool(integration_ids),
+            syncing=any(status.state == "syncing" for status in statuses),
+            failure_reason=next(
+                (status.reason for status in statuses if isinstance(status, RepoSyncFailed)), None
+            ),
+        )
+
     def get_gcp_service_account_email(
         self,
         *,
@@ -671,6 +715,10 @@ class DatabaseBackedIntegrationService(IntegrationService):
         except GcpServiceAccount.DoesNotExist:
             return None
         return sa.service_account_email
+
+    def get_jira_integration_by_client_key(self, *, client_key: str) -> RpcIntegration | None:
+        integration = jira_integration_for_client_key(client_key)
+        return serialize_integration(integration) if integration else None
 
     def refresh_github_access_token(
         self, *, integration_id: int, organization_id: int
@@ -713,10 +761,7 @@ class DatabaseBackedIntegrationService(IntegrationService):
         if integration is None:
             return None
 
-        if force_refresh and integration.provider not in (
-            IntegrationProviderSlug.LINEAR.value,
-            IntegrationProviderSlug.SUPABASE.value,
-        ):
+        if force_refresh and integration.provider not in OAUTH_GRANT_ORG_MONITORING_PROVIDERS:
             return None
 
         try:

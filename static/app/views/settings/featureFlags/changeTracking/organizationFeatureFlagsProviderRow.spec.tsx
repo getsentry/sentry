@@ -9,7 +9,8 @@ import {
   userEvent,
 } from 'sentry-test/reactTestingLibrary';
 
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
+import {Table} from '@sentry/scraps/table';
+
 import {OrganizationsStore} from 'sentry/stores/organizationsStore';
 
 import {OrganizationFeatureFlagsProviderRow} from './organizationFeatureFlagsProviderRow';
@@ -31,10 +32,7 @@ describe('OrganizationFeatureFlagsProviderRow', () => {
   };
 
   beforeEach(() => {
-    MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/users/1234/',
-      body: {},
-    });
+    MockApiClient.addMockResponse({url: '/organizations/org-slug/users/1234/', body: {}});
     OrganizationsStore.addOrReplace(organization);
   });
 
@@ -44,9 +42,9 @@ describe('OrganizationFeatureFlagsProviderRow', () => {
 
   it('shows secret and provider name', () => {
     render(
-      <SimpleTable>
+      <Table>
         <OrganizationFeatureFlagsProviderRow {...defaultProps} />
-      </SimpleTable>
+      </Table>
     );
 
     expect(screen.getByLabelText('Secret preview')).toHaveTextContent('123abc*****');
@@ -55,15 +53,12 @@ describe('OrganizationFeatureFlagsProviderRow', () => {
 
   describe('removing', () => {
     it('does not allow to remove without access', () => {
-      const props = {
-        ...defaultProps,
-        removeSecret: undefined,
-      };
+      const props = {...defaultProps, removeSecret: undefined};
 
       render(
-        <SimpleTable>
+        <Table>
           <OrganizationFeatureFlagsProviderRow {...props} />
-        </SimpleTable>
+        </Table>
       );
 
       expect(
@@ -73,9 +68,9 @@ describe('OrganizationFeatureFlagsProviderRow', () => {
 
     it('allows to remove', async () => {
       render(
-        <SimpleTable>
+        <Table>
           <OrganizationFeatureFlagsProviderRow {...defaultProps} />
-        </SimpleTable>
+        </Table>
       );
       renderGlobalModal();
 
@@ -93,15 +88,12 @@ describe('OrganizationFeatureFlagsProviderRow', () => {
     });
 
     it('does not allow to remove while removing in progress', () => {
-      const props = {
-        ...defaultProps,
-        isRemoving: true,
-      };
+      const props = {...defaultProps, isRemoving: true};
 
       render(
-        <SimpleTable>
+        <Table>
           <OrganizationFeatureFlagsProviderRow {...props} />
-        </SimpleTable>
+        </Table>
       );
 
       expect(

@@ -23,6 +23,7 @@ import {t} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
 import type {Group} from 'sentry/types/group';
 import type {Project} from 'sentry/types/project';
+import {isAgentFeedback} from 'sentry/utils/feedback/isAgentFeedback';
 import type {FeedbackIssue} from 'sentry/utils/feedback/types';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {GroupIdProvider} from 'sentry/views/issueDetails/groupIdContext';
@@ -35,26 +36,27 @@ import {FeedbackReplay} from './feedbackReplay';
 import {FeedbackUrl} from './feedbackUrl';
 import {MessageSection} from './messageSection';
 import {MessageTitle} from './messageTitle';
+import {getReportedTool} from './toolCallQueries';
+import {ToolCallsSection} from './toolCallsSection';
 
 interface Props {
   eventData: Event | undefined;
   feedbackItem: FeedbackIssue;
-  onBackToList?: () => void;
+  onBackToList: () => void;
 }
 
 export function FeedbackItem({feedbackItem, eventData, onBackToList}: Props) {
   const organization = useOrganization();
   const crashReportId = eventData?.contexts?.feedback?.associated_event_id;
+  const isAgent = isAgentFeedback(eventData);
+  const reportedTool = isAgent ? getReportedTool(eventData) : undefined;
   const hasTracePreview =
     !!eventData?.contexts.trace?.trace_id && !eventHasSyntheticTrace(eventData);
 
   const overflowRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     setTimeout(() => {
-      overflowRef.current?.scrollTo({
-        top: 0,
-        behavior: 'smooth',
-      });
+      overflowRef.current?.scrollTo({top: 0, behavior: 'smooth'});
     }, 100);
     // oxlint-disable-next-line react/exhaustive-effect-dependencies
   }, [feedbackItem.id, overflowRef]);
@@ -80,6 +82,15 @@ export function FeedbackItem({feedbackItem, eventData, onBackToList}: Props) {
 
           <FeedbackUrl eventData={eventData} feedbackItem={feedbackItem} />
 
+          {eventData && feedbackItem.project && reportedTool ? (
+            <ToolCallsSection
+              key={feedbackItem.id}
+              event={eventData}
+              project={feedbackItem.project}
+              reportedTool={reportedTool}
+            />
+          ) : null}
+
           {crashReportId && feedbackItem.project ? (
             <FeedbackItemSection
               collapsible
@@ -97,11 +108,14 @@ export function FeedbackItem({feedbackItem, eventData, onBackToList}: Props) {
             </FeedbackItemSection>
           ) : null}
 
-          <FeedbackReplay
-            eventData={eventData}
-            feedbackItem={feedbackItem}
-            organization={organization}
-          />
+          {/* Agents report from an MCP server, so there's no browser session to replay. */}
+          {isAgent ? null : (
+            <FeedbackReplay
+              eventData={eventData}
+              feedbackItem={feedbackItem}
+              organization={organization}
+            />
+          )}
 
           {eventData && hasTracePreview ? (
             <FeedbackItemSection

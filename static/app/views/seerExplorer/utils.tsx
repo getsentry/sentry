@@ -47,7 +47,7 @@ export const seerExplorerApiOptions = (
   runId
     ? apiOptions.as<SeerExplorerResponse>()(
         '/organizations/$organizationIdOrSlug/seer/explorer-chat/$runId/',
-        {path: {organizationIdOrSlug: orgSlug, runId}, staleTime: 0}
+        {path: {organizationIdOrSlug: orgSlug, runId: String(runId)}, staleTime: 0}
       )
     : apiOptions.as<SeerExplorerResponse>()(
         '/organizations/$organizationIdOrSlug/seer/explorer-chat/',
@@ -454,13 +454,21 @@ export function getToolsStringFromBlock(block: Block): string[] {
 }
 
 /**
+ * The route string (normalized path) of the current page, e.g. /issues/:groupId/.
+ * Use usePageReferrer for a stable getter, e.g. in effects and callbacks.
+ */
+export function usePageRouteString(): string {
+  const matches = useMatches();
+  return getRouteStringFromRoutes({matches});
+}
+
+/**
  * Returns a callback to get the route string (normalized path) of the current page for analytics, e.g. /issues/:groupId/.
  * This callback is stable to avoid triggering analytics and re-renders when the location changes.
  */
 export function usePageReferrer(): {getPageReferrer: () => string} {
   // Track the normalized path of the current page (e.g. /issues/:groupId/) for analytics.
-  const matches = useMatches();
-  const routeString = getRouteStringFromRoutes({matches});
+  const routeString = usePageRouteString();
   const routeStringRef = useRef(routeString);
 
   useEffect(() => {
@@ -479,6 +487,10 @@ const RESUME_RUN_QUERY_PARAM = 'explorerRunResume';
 export function parseRunIdParam(value: string): SeerExplorerRunId | null {
   if (/^\d+$/.test(value)) {
     return Number(value);
+  }
+  // Harness v2 conversation ids, e.g. `conv_4fT9kQ2xLmP8rZ1a`.
+  if (/^conv_[A-Za-z0-9]{16}$/.test(value)) {
+    return value;
   }
   return isUUID(value) ? value : null;
 }

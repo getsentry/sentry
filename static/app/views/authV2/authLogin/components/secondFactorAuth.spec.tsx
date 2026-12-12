@@ -29,10 +29,7 @@ describe('SecondFactorAuth', () => {
   it('discovers methods and selects the highest-priority method', async () => {
     MockApiClient.addMockResponse({
       url: '/auth/2fa/',
-      body: {
-        mfaRequired: true,
-        mfaMethods: [{id: 'recovery'}, {id: 'totp'}],
-      },
+      body: {mfaRequired: true, mfaMethods: [{id: 'recovery'}, {id: 'totp'}]},
     });
 
     render(<SecondFactorAuth onBack={jest.fn()} onComplete={jest.fn()} />);
@@ -91,10 +88,7 @@ describe('SecondFactorAuth', () => {
     const challengeRequest = MockApiClient.addMockResponse({
       url: '/auth/2fa/challenge/',
       method: 'POST',
-      body: {
-        method: 'u2f',
-        challenge: {webAuthnAuthenticationData: 'challenge'},
-      },
+      body: {method: 'u2f', challenge: {webAuthnAuthenticationData: 'challenge'}},
     });
     const authorization = Promise.withResolvers<void>();
     const authRequest = MockApiClient.addMockResponse({
@@ -117,9 +111,10 @@ describe('SecondFactorAuth', () => {
     ).toBeInTheDocument();
     await waitFor(() => expect(challengeRequest).toHaveBeenCalledTimes(1));
     await waitFor(() =>
-      expect(handleSign).toHaveBeenCalledWith({
-        webAuthnAuthenticationData: 'challenge',
-      })
+      expect(handleSign).toHaveBeenCalledWith(
+        {webAuthnAuthenticationData: 'challenge'},
+        expect.any(AbortSignal)
+      )
     );
     await waitFor(() =>
       expect(authRequest).toHaveBeenCalledWith(
@@ -156,10 +151,7 @@ describe('SecondFactorAuth', () => {
     const initialChallengeRequest = MockApiClient.addMockResponse({
       url: '/auth/2fa/challenge/',
       method: 'POST',
-      body: {
-        method: 'u2f',
-        challenge: {webAuthnAuthenticationData: 'initial-challenge'},
-      },
+      body: {method: 'u2f', challenge: {webAuthnAuthenticationData: 'initial-challenge'}},
     });
     MockApiClient.addMockResponse({
       url: '/auth/2fa/',
@@ -185,18 +177,16 @@ describe('SecondFactorAuth', () => {
     const retryChallengeRequest = MockApiClient.addMockResponse({
       url: '/auth/2fa/challenge/',
       method: 'POST',
-      body: {
-        method: 'u2f',
-        challenge: {webAuthnAuthenticationData: 'retry-challenge'},
-      },
+      body: {method: 'u2f', challenge: {webAuthnAuthenticationData: 'retry-challenge'}},
     });
     await userEvent.click(screen.getByRole('button', {name: 'Try again'}));
 
     await waitFor(() => expect(retryChallengeRequest).toHaveBeenCalledTimes(1));
     await waitFor(() =>
-      expect(handleSign).toHaveBeenLastCalledWith({
-        webAuthnAuthenticationData: 'retry-challenge',
-      })
+      expect(handleSign).toHaveBeenLastCalledWith(
+        {webAuthnAuthenticationData: 'retry-challenge'},
+        expect.any(AbortSignal)
+      )
     );
   });
 
@@ -214,10 +204,7 @@ describe('SecondFactorAuth', () => {
     MockApiClient.addMockResponse({
       url: '/auth/2fa/challenge/',
       method: 'POST',
-      body: {
-        method: 'u2f',
-        challenge: {webAuthnAuthenticationData: 'challenge'},
-      },
+      body: {method: 'u2f', challenge: {webAuthnAuthenticationData: 'challenge'}},
     });
     const authRequest = MockApiClient.addMockResponse({
       url: '/auth/2fa/',
@@ -248,17 +235,32 @@ describe('SecondFactorAuth', () => {
     expect(authRequest).not.toHaveBeenCalled();
   });
 
-  it('starts a new WebAuthn assertion after switching away and back', async () => {
+  it('aborts the pending WebAuthn assertion when switching methods', async () => {
     Object.defineProperty(window, 'PublicKeyCredential', {
       configurable: true,
       value: function PublicKeyCredential() {},
     });
+    // Models the browser allowing a single pending credentials request, which
+    // only settles early when its signal aborts.
+    let hasPendingCeremony = false;
     const handleSign = jest
       .spyOn(webAuthnHandlers, 'handleSign')
-      .mockReturnValueOnce(new Promise(() => {}))
-      .mockResolvedValueOnce(null);
+      .mockImplementation((_challengeData, signal) => {
+        if (hasPendingCeremony) {
+          return Promise.reject(
+            new DOMException('A request is already pending.', 'NotAllowedError')
+          );
+        }
+        hasPendingCeremony = true;
+        return new Promise((_resolve, reject) => {
+          signal?.addEventListener('abort', () => {
+            hasPendingCeremony = false;
+            reject(new DOMException('The operation was aborted.', 'AbortError'));
+          });
+        });
+      });
     const challenges = ['initial-challenge', 'retry-challenge'];
-    const initialChallengeRequest = MockApiClient.addMockResponse({
+    const challengeRequest = MockApiClient.addMockResponse({
       url: '/auth/2fa/challenge/',
       method: 'POST',
       body: () => ({
@@ -275,20 +277,28 @@ describe('SecondFactorAuth', () => {
       />
     );
 
-    await waitFor(() =>
-      expect(handleSign).toHaveBeenCalledWith({
-        webAuthnAuthenticationData: 'initial-challenge',
-      })
-    );
+    await waitFor(() => expect(handleSign).toHaveBeenCalledTimes(1));
+    const initialSignal = handleSign.mock.calls[0]![1];
     await userEvent.click(screen.getByRole('button', {name: 'Use recovery code'}));
+
+    expect(initialSignal?.aborted).toBe(true);
+
     await userEvent.click(screen.getByRole('button', {name: 'Use passkey'}));
 
-    await waitFor(() => expect(initialChallengeRequest).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(challengeRequest).toHaveBeenCalledTimes(2));
     await waitFor(() =>
-      expect(handleSign).toHaveBeenLastCalledWith({
-        webAuthnAuthenticationData: 'retry-challenge',
-      })
+      expect(handleSign).toHaveBeenLastCalledWith(
+        {webAuthnAuthenticationData: 'retry-challenge'},
+        expect.any(AbortSignal)
+      )
     );
+    expect(handleSign).toHaveBeenCalledTimes(2);
+    expect(
+      screen.getByText('Waiting for passkey, biometric, or hardware key')
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText('Passkey authentication was unsuccessful.')
+    ).not.toBeInTheDocument();
   });
 
   it('returns to login', async () => {
@@ -374,10 +384,7 @@ describe('SecondFactorAuth', () => {
     MockApiClient.addMockResponse({
       url: '/auth/2fa/challenge/',
       method: 'POST',
-      body: {
-        method: 'u2f',
-        challenge: {webAuthnAuthenticationData: 'challenge'},
-      },
+      body: {method: 'u2f', challenge: {webAuthnAuthenticationData: 'challenge'}},
     });
     const cancellation = Promise.withResolvers<undefined>();
     MockApiClient.addMockResponse({
@@ -415,10 +422,7 @@ describe('SecondFactorAuth', () => {
     MockApiClient.addMockResponse({
       url: '/auth/2fa/challenge/',
       method: 'POST',
-      body: {
-        method: 'u2f',
-        challenge: {webAuthnAuthenticationData: 'challenge'},
-      },
+      body: {method: 'u2f', challenge: {webAuthnAuthenticationData: 'challenge'}},
     });
     const cancellation = Promise.withResolvers<undefined>();
     MockApiClient.addMockResponse({

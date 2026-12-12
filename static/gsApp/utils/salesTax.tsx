@@ -2,14 +2,9 @@ import {t} from 'sentry/locale';
 
 import type {BillingDetails} from 'getsentry/types';
 
-type TaxFieldInfo = {
-  label: string;
-  placeholder: string;
-  taxNumberName: string;
-};
+type TaxFieldInfo = {label: string; placeholder: string; taxNumberName: string};
 
 const getTaxFieldInfo = (countryCode?: BillingDetails['countryCode']): TaxFieldInfo =>
-  // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
   countryCode ? SALES_TAX_COUNTRY_INFO[countryCode] || taxInfo.DEFAULT : taxInfo.DEFAULT;
 
 const countryHasSalesTax = (countryCode?: BillingDetails['countryCode']): boolean =>
@@ -68,7 +63,7 @@ const taxInfo = {
   },
 } satisfies Record<NonNullable<BillingDetails['countryCode']>, TaxFieldInfo>;
 
-const SALES_TAX_COUNTRY_INFO = {
+const SALES_TAX_COUNTRY_INFO: Record<string, TaxFieldInfo> = {
   AE: taxInfo.TRN,
   AT: taxInfo.VAT,
   AU: taxInfo.ABN,
@@ -194,7 +189,7 @@ const REGION_BY_COUNTRY_CODE = {
 
 function countryHasRegionChoices(
   countryCode?: BillingDetails['countryCode']
-): countryCode is string {
+): countryCode is keyof typeof REGION_BY_COUNTRY_CODE {
   return !!countryCode && countryCode in REGION_BY_COUNTRY_CODE;
 }
 
@@ -204,7 +199,6 @@ function getRegionChoiceCode(
 ) {
   return countryHasRegionChoices(countryCode) &&
     !!region &&
-    // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
     region in REGION_BY_COUNTRY_CODE[countryCode]
     ? region
     : undefined;

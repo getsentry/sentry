@@ -1,4 +1,4 @@
-import type {HydratedReplayRecord} from 'sentry/views/explore/replays/types';
+import type {HydratedReplayRecord} from 'sentry/types/replay';
 
 import type {RecordingFrame} from './types';
 import {EventType} from './types';
@@ -7,20 +7,10 @@ export function recordingEndFrame(replayRecord: HydratedReplayRecord): Recording
   return {
     type: EventType.Custom,
     timestamp: replayRecord.finished_at.getTime(),
-    data: {
-      tag: 'replay.end',
-      payload: {},
-    },
+    data: {tag: 'replay.end', payload: {}},
   };
 }
 
 export function clipEndFrame(timestamp: number): RecordingFrame {
-  return {
-    type: EventType.Custom,
-    timestamp,
-    data: {
-      tag: 'replay.clip_end',
-      payload: {},
-    },
-  };
+  return {type: EventType.Custom, timestamp, data: {tag: 'replay.clip_end', payload: {}}};
 }

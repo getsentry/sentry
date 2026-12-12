@@ -1,4 +1,14 @@
-import {normalizeDateTimeParams, parseStatsPeriod} from './parse';
+import {getStateFromQuery, normalizeDateTimeParams, parseStatsPeriod} from './parse';
+
+describe('getStateFromQuery', () => {
+  it('drops non-numeric project ids from an array of projects', () => {
+    expect(getStateFromQuery({project: ['1', 'abc', '2', '']}).project).toEqual([1, 2]);
+  });
+
+  it('drops a non-numeric single project id', () => {
+    expect(getStateFromQuery({project: 'abc'}).project).toEqual([]);
+  });
+});
 
 describe('normalizeDateTimeParams', () => {
   it('should return default statsPeriod if it is not provided or is invalid', () => {
@@ -81,22 +91,14 @@ describe('normalizeDateTimeParams', () => {
     expect(normalizeDateTimeParams({start: '2019-10-01T00:00:00'})).toEqual({
       statsPeriod: '14d',
     });
-    expect(normalizeDateTimeParams({start: null})).toEqual({
-      statsPeriod: '14d',
-    });
-    expect(normalizeDateTimeParams({start: undefined})).toEqual({
-      statsPeriod: '14d',
-    });
+    expect(normalizeDateTimeParams({start: null})).toEqual({statsPeriod: '14d'});
+    expect(normalizeDateTimeParams({start: undefined})).toEqual({statsPeriod: '14d'});
 
     expect(normalizeDateTimeParams({end: '2019-10-01T00:00:00'})).toEqual({
       statsPeriod: '14d',
     });
-    expect(normalizeDateTimeParams({end: null})).toEqual({
-      statsPeriod: '14d',
-    });
-    expect(normalizeDateTimeParams({end: undefined})).toEqual({
-      statsPeriod: '14d',
-    });
+    expect(normalizeDateTimeParams({end: null})).toEqual({statsPeriod: '14d'});
+    expect(normalizeDateTimeParams({end: undefined})).toEqual({statsPeriod: '14d'});
 
     expect(normalizeDateTimeParams({start: undefined, end: undefined})).toEqual({
       statsPeriod: '14d',
@@ -111,12 +113,9 @@ describe('normalizeDateTimeParams', () => {
       statsPeriod: '14d',
     });
 
-    expect(
-      normalizeDateTimeParams({
-        start: ['invalid'],
-        end: ['invalid'],
-      })
-    ).toEqual({statsPeriod: '14d'});
+    expect(normalizeDateTimeParams({start: ['invalid'], end: ['invalid']})).toEqual({
+      statsPeriod: '14d',
+    });
 
     expect(
       normalizeDateTimeParams({
@@ -165,9 +164,7 @@ describe('normalizeDateTimeParams', () => {
         utc: 'false',
         statsPeriod: '14d',
       })
-    ).toEqual({
-      statsPeriod: '90d',
-    });
+    ).toEqual({statsPeriod: '90d'});
   });
 
   it('does not return default statsPeriod if `allowEmptyPeriod` option is passed', () => {

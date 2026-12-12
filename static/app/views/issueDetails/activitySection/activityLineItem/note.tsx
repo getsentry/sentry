@@ -176,6 +176,7 @@ const ActivityNoteBubble = styled('div')`
   display: block;
   width: 100%;
   padding: ${p => p.theme.space.sm} ${p => p.theme.space.md};
+  background: ${p => p.theme.tokens.background.primary};
   border: 1px solid ${p => p.theme.tokens.border.secondary};
   border-radius: ${p => p.theme.radius.md};
   color: ${p => p.theme.tokens.content.primary};

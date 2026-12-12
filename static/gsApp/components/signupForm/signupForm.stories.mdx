@@ -1,0 +1,48 @@
+---
+title: Signup Form
+description: Account and organization creation for Sentry SaaS.
+category: patterns
+source: getsentry/components/signupForm/signupForm
+---
+
+import {Stack} from '@sentry/scraps/layout';
+
+import * as Storybook from 'sentry/stories';
+
+import {SignupForm} from 'getsentry/components/signupForm/signupForm';
+
+export const storyCaptcha = {v2SiteKey: 'story-v2-key', v3SiteKey: 'story-v3-key'};
+
+export function blockStorySubmit(event) {
+  event.preventDefault();
+  event.stopPropagation();
+}
+
+This story lets you fill in the fields without submitting a signup request.
+
+<Storybook.Demo>
+  <Stack width="100%" maxWidth="400px" onSubmitCapture={blockStorySubmit}>
+    <SignupForm onComplete={() => {}} signupCaptcha={storyCaptcha} />
+  </Stack>
+</Storybook.Demo>
+
+```jsx
+<SignupForm onComplete={handleSignupComplete} signupCaptcha={signupCaptcha} />
+```
+
+## reCAPTCHA fallback
+
+This story starts with the v2 challenge shown after a reCAPTCHA failure. It uses [Google’s v2 test site key](https://developers.google.com/recaptcha/docs/faq#id-like-to-run-automated-tests-with-recaptcha.-what-should-i-do).
+
+<Storybook.Demo standalone maxHeight="none">
+  <Stack width="100%" maxWidth="400px" onSubmitCapture={blockStorySubmit}>
+    <SignupForm
+      initialCaptchaChallenge
+      onComplete={() => {}}
+      signupCaptcha={{
+        ...storyCaptcha,
+        v2SiteKey: '6LeIxAcTAAAAAJcZVRqyHh71UMIEGNQ_MXjiZKhI',
+      }}
+    />
+  </Stack>
+</Storybook.Demo>

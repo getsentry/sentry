@@ -1,13 +1,9 @@
 import type {SerializedStyles, Theme} from '@emotion/react';
 import {useTheme, css} from '@emotion/react';
 import styled from '@emotion/styled';
-import {AnimatePresence, motion} from 'framer-motion';
+import {AnimatePresence, motion} from 'motion/react';
 
-type TextProps = {
-  percent: number;
-  theme: Theme;
-  textCss?: Props['textCss'];
-};
+type TextProps = {percent: number; theme: Theme; textCss?: Props['textCss']};
 
 type Props = React.HTMLAttributes<SVGSVGElement> & {
   value: number;

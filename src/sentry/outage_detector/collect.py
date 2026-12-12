@@ -1,0 +1,354 @@
+from __future__ import annotations
+
+import atexit
+import logging
+import os
+import random
+import threading
+import time
+from collections import Counter
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
+
+import sentry_sdk
+from django.conf import settings
+
+from sentry import options
+from sentry.outage_detector.classify import SkipReason, SpanCall, classify_span
+from sentry.outage_detector.keys import (
+    BUCKET_TTL_SECONDS,
+    bucket_key,
+    bucket_start,
+    count_field,
+    volume_key,
+)
+from sentry.outage_detector.outcomes import Outcome
+from sentry.utils import metrics, redis
+
+if TYPE_CHECKING:
+    from sentry.spans.consumers.process.factory import OutageDetectorSpanEvent
+
+logger = logging.getLogger(__name__)
+
+FLUSH_BACKOFF_SECONDS = 10.0
+# A failed flush drops its counts, so pending keys only pile up if the flush thread is stuck.
+# Past this many, drop whole batches so memory can't keep growing.
+MAX_PENDING_KEYS = 50_000
+# Wake the flush thread at least this often so a lowered interval kicks in quickly.
+MAX_FLUSH_WAIT_SECONDS = 10.0
+ERROR_LOG_EVERY_SECONDS = 60.0
+MAX_FUTURE_SECONDS = 60
+# The detector has usually scored a window by this long after it ends, so later counts miss it.
+LATE_AFTER_SECONDS = 180
+AGE_SAMPLE_RATE = 0.01
+MAX_PENDING_AGES = 1000
+HTTP_CLIENT_OP = "http.client"
+
+
+@dataclass(frozen=True)
+class CollectConfig:
+    window_seconds: int
+    rollout: float
+    flush_interval_seconds: float
+    age_sample_rate: float = AGE_SAMPLE_RATE
+
+    def includes(self, org_id: int) -> bool:
+        return org_id % 100 < self.rollout * 100
+
+
+def collect_config() -> CollectConfig | None:
+    """None when collect is off. Read it once per batch, not per span."""
+    if not options.get("outage_detector.collect"):
+        return None
+    window_seconds = options.get("outage_detector.window_seconds")
+    if window_seconds < 1:
+        metrics.incr("outage_detector.collect.bad_window")
+        return None
+    return CollectConfig(
+        window_seconds=window_seconds,
+        rollout=options.get("outage_detector.collect.rollout"),
+        flush_interval_seconds=options.get("outage_detector.collect.flush_interval_seconds"),
+    )
+
+
+def write_counts(
+    cluster: str, fields: Mapping[tuple[str, str], int], volume: Mapping[str, int]
+) -> None:
+    client = redis.redis_clusters.get(cluster)
+    with client.pipeline(transaction=False) as pipe:
+        # Expire on every write. A retried write can bring back a key that already expired,
+        # and without its own EXPIRE that key would never go away.
+        for (key, hash_field), count in fields.items():
+            pipe.hincrby(key, hash_field, count)
+        for key in {key for key, _ in fields}:
+            pipe.expire(key, BUCKET_TTL_SECONDS)
+        for key, count in volume.items():
+            pipe.incrby(key, count)
+            pipe.expire(key, BUCKET_TTL_SECONDS)
+        pipe.execute()
+
+
+def age_skip_reason(timestamp: float, now: float) -> SkipReason | None:
+    # An old call would bring back a bucket nobody reads any more, and a future one is clock skew.
+    if timestamp < now - BUCKET_TTL_SECONDS:
+        return SkipReason.TOO_OLD
+    if timestamp > now + MAX_FUTURE_SECONDS:
+        return SkipReason.FUTURE
+    return None
+
+
+def is_http_client(span: OutageDetectorSpanEvent) -> bool:
+    attributes = span.attributes
+    return (
+        attributes is not None
+        and attributes.op is not None
+        and attributes.op.value == HTTP_CLIENT_OP
+    )
+
+
+@dataclass
+class BatchCounts:
+    fields: Counter[tuple[str, str]] = field(default_factory=Counter)
+    # Calls per class and window, whatever the dependency. The detector uses it to tell
+    # when a window has enough data to score.
+    volume: Counter[str] = field(default_factory=Counter)
+    skipped: Counter[SkipReason] = field(default_factory=Counter)
+    # Counted calls by (class, outcome, vendor).
+    calls: Counter[tuple[str, Outcome, str]] = field(default_factory=Counter)
+    # A sample of (class, outcome, seconds from the call's end to when we counted it).
+    ages: list[tuple[str, Outcome, float]] = field(default_factory=list)
+    late: int = 0
+    dropped: int = 0
+
+    def merge(self, other: BatchCounts) -> None:
+        if len(self.fields) + len(self.volume) < MAX_PENDING_KEYS:
+            self.fields.update(other.fields)
+            self.volume.update(other.volume)
+        else:
+            # Each call adds 1 to exactly one field.
+            self.dropped += other.fields.total()
+        self.skipped.update(other.skipped)
+        self.calls.update(other.calls)
+        self.ages.extend(other.ages[: MAX_PENDING_AGES - len(self.ages)])
+        self.late += other.late
+        self.dropped += other.dropped
+
+
+class CountFlusher:
+    """Holds a process's counts until a background thread writes them to Redis.
+
+    Callers never wait on Redis, and counting keeps going during a flush.
+    """
+
+    def __init__(self, background: bool = True) -> None:
+        self._background = background
+        self._interval = 1.0
+        self._next_error_log_at = 0.0
+        self._next_drop_log_at = 0.0
+        self._reset()
+        if background:
+            atexit.register(self.stop)
+
+    def add(self, counts: BatchCounts, config: CollectConfig) -> None:
+        with self._lock:
+            self._interval = config.flush_interval_seconds
+            self._pending.merge(counts)
+            if (
+                self._background
+                and not self._stop.is_set()
+                and (self._thread is None or not self._thread.is_alive())
+            ):
+                if self._thread is not None:
+                    metrics.incr("outage_detector.collect.flush_thread_restarted")
+                self._start_thread()
+
+    def _reset(self) -> None:
+        self._lock = threading.Lock()
+        self._flush_lock = threading.Lock()
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+        self._pending = BatchCounts()
+
+    def _start_thread(self) -> None:
+        self._thread = threading.Thread(target=self._run, name="outage-detector-flush", daemon=True)
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+        if self._thread is not None:
+            # Don't hold up shutdown for a flush stuck on Redis.
+            self._thread.join(timeout=1.0)
+
+    def _run(self) -> None:
+        # The SDK gives this thread the scope of whatever task or batch started it. Clear it so
+        # that caller's tags and span don't end up on every flush.
+        sentry_sdk.get_isolation_scope().clear()
+        sentry_sdk.get_current_scope().clear()
+        stop = self._stop
+        while not stop.wait(min(max(self._interval, 0.1), MAX_FLUSH_WAIT_SECONDS)):
+            try:
+                ok = self.flush()
+            except Exception:
+                logger.exception("outage_detector.collect.flush_thread_error")
+                ok = False
+            if not ok and stop.wait(FLUSH_BACKOFF_SECONDS):
+                return
+
+    def flush(self) -> bool:
+        """Write and clear the pending counts. A failed write loses them and returns False."""
+        with self._flush_lock:
+            with self._lock:
+                counts, self._pending = self._pending, BatchCounts()
+
+            for reason, count in counts.skipped.items():
+                metrics.incr(
+                    "outage_detector.collect.skipped", amount=count, tags={"reason": reason}
+                )
+            for (client_class, outcome, vendor), count in counts.calls.items():
+                metrics.incr(
+                    "outage_detector.collect.calls",
+                    amount=count,
+                    tags={"class": client_class, "outcome": outcome, "vendor": vendor},
+                )
+            for client_class, outcome, age in counts.ages:
+                metrics.distribution(
+                    "outage_detector.collect.call_age",
+                    age,
+                    tags={"class": client_class, "outcome": outcome},
+                    unit="second",
+                )
+            if counts.late:
+                metrics.incr("outage_detector.collect.late", amount=counts.late)
+            if counts.dropped:
+                metrics.incr("outage_detector.collect.dropped", amount=counts.dropped)
+                if time.monotonic() >= self._next_drop_log_at:
+                    self._next_drop_log_at = time.monotonic() + ERROR_LOG_EVERY_SECONDS
+                    logger.error(
+                        "outage_detector.collect.dropped", extra={"dropped": counts.dropped}
+                    )
+            if not counts.fields and not counts.volume:
+                return True
+
+            try:
+                with metrics.timer("outage_detector.collect.flush"):
+                    write_counts(
+                        settings.SENTRY_OUTAGE_DETECTOR_REDIS_CLUSTER,
+                        counts.fields,
+                        counts.volume,
+                    )
+            except Exception:
+                metrics.incr("outage_detector.collect.flush_error")
+                if time.monotonic() >= self._next_error_log_at:
+                    self._next_error_log_at = time.monotonic() + ERROR_LOG_EVERY_SECONDS
+                    logger.exception("outage_detector.collect.flush_error")
+                return False
+            metrics.incr("outage_detector.collect.flushed_fields", amount=len(counts.fields))
+            return True
+
+
+count_flusher = CountFlusher()
+# A forked child doesn't get the parent's threads, and it could get a lock the flush thread
+# was holding. Give it a fresh flusher.
+os.register_at_fork(after_in_child=count_flusher._reset)
+_next_error_log_at = 0.0
+
+
+def count_spans(
+    flusher: CountFlusher,
+    config: CollectConfig,
+    spans: Iterable[OutageDetectorSpanEvent],
+    now: float,
+) -> None:
+    global _next_error_log_at
+    counts = BatchCounts()
+    errors = 0
+    for span in spans:
+        try:
+            count_span(counts, config, span, now)
+        except Exception:
+            # Log at most once a minute. The metric below counts them all.
+            if time.monotonic() >= _next_error_log_at:
+                _next_error_log_at = time.monotonic() + ERROR_LOG_EVERY_SECONDS
+                logger.exception("outage_detector.collect.count_error")
+            errors += 1
+    if errors:
+        metrics.incr("outage_detector.collect.count_error", amount=errors)
+    flusher.add(counts, config)
+
+
+def count_span(
+    counts: BatchCounts, config: CollectConfig, span: OutageDetectorSpanEvent, now: float
+) -> None:
+    attributes = span.attributes
+    if attributes is None or not is_http_client(span):
+        return
+    if not config.includes(span.organization_id):
+        return
+    age_skip = age_skip_reason(span.end_timestamp, now)
+    if age_skip is not None:
+        counts.skipped[age_skip] += 1
+        return
+
+    status_code = None
+    if attributes.http_status_code is not None:
+        status_code = attributes.http_status_code.as_int
+    if status_code is None and attributes.sentry_status_code is not None:
+        status_code = attributes.sentry_status_code.as_int
+
+    call = classify_span(
+        SpanCall(
+            url=attributes.url_full.value if attributes.url_full else None,
+            status_code=status_code,
+            sdk_name=attributes.sdk_name.value if attributes.sdk_name else None,
+            platform=attributes.platform.value if attributes.platform else None,
+            client_sample_rate=(
+                attributes.client_sample_rate.value if attributes.client_sample_rate else None
+            ),
+            server_sample_rate=(
+                attributes.server_sample_rate.value if attributes.server_sample_rate else None
+            ),
+        )
+    )
+    if isinstance(call, SkipReason):
+        counts.skipped[call] += 1
+        return
+
+    class_name = call.client_class.name
+    bucket = add_call(
+        counts,
+        config,
+        span.end_timestamp,
+        now,
+        class_name,
+        call.dependency,
+        span.organization_id,
+        span.project_id,
+        call.outcome,
+        call.weight,
+    )
+    counts.volume[volume_key(config.window_seconds, class_name, bucket)] += 1
+
+
+def add_call(
+    counts: BatchCounts,
+    config: CollectConfig,
+    timestamp: float,
+    now: float,
+    client_class: str,
+    dependency: str,
+    org_id: int,
+    project_id: int,
+    outcome: Outcome,
+    weight: int,
+) -> int:
+    """Count one call in its window, and return the window's start."""
+    bucket = bucket_start(timestamp, config.window_seconds)
+    if now - (bucket + config.window_seconds) > LATE_AFTER_SECONDS:
+        counts.late += 1
+    key = bucket_key(config.window_seconds, client_class, dependency, bucket)
+    counts.fields[(key, count_field(org_id, project_id, outcome, weight))] += 1
+    counts.calls[(client_class, outcome, dependency.split("/", 1)[0])] += 1
+    if len(counts.ages) < MAX_PENDING_AGES and random.random() < config.age_sample_rate:
+        counts.ages.append((client_class, outcome, now - timestamp))
+    return bucket

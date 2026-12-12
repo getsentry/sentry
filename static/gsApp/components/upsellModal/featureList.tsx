@@ -1,9 +1,8 @@
 import {useEffect, useState} from 'react';
-import type {Theme} from '@emotion/react';
-import {withTheme} from '@emotion/react';
+import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconBusiness} from '@sentry/icons/business';
-import {AnimatePresence, motion} from 'framer-motion';
+import {AnimatePresence, motion} from 'motion/react';
 
 import {ProgressRing} from 'sentry/components/progressRing';
 import {t} from 'sentry/locale';
@@ -15,7 +14,6 @@ import type {Feature} from './types';
 type Props = {
   features: Feature[];
   onClick: (feat: Feature) => void;
-  shouldShowPerformanceFeatures: boolean;
   shouldShowTeamFeatures: boolean;
   selected?: Feature;
   withCountdown?: number;
@@ -27,16 +25,11 @@ export function FeatureList({
   onClick,
   withCountdown,
   shouldShowTeamFeatures,
-  shouldShowPerformanceFeatures,
 }: Props) {
   return (
     <div>
       <Heading>
-        {shouldShowPerformanceFeatures
-          ? t('Features Include')
-          : shouldShowTeamFeatures
-            ? t('Features Include')
-            : t('Business Features Include')}
+        {shouldShowTeamFeatures ? t('Features Include') : t('Business Features Include')}
         <AnimatePresence>
           {selected && withCountdown && (
             <CountdownRing id={selected.id} totalTime={withCountdown} />
@@ -60,17 +53,23 @@ export function FeatureList({
   );
 }
 
-type CountdownRingProps = {
-  id: string;
-  theme: Theme;
-  totalTime: number;
-};
+type CountdownRingProps = {id: string; totalTime: number};
 
 /**
  * Countdown ring is used to show a countdown ring to the right of the header
  * when in 'auto rotate' carousel mode
  */
-const CountdownRing = withTheme(({theme, id, totalTime}: CountdownRingProps) => {
+function CountdownRing({id, totalTime}: CountdownRingProps) {
+  return (
+    <RingContainer animate={{opacity: 1}} initial={{opacity: 0}} exit={{opacity: 0}}>
+      {/* Remount to restart the countdown. The container stays mounted so AnimatePresence does not fade it */}
+      <CountdownProgress key={`${id}-${totalTime}`} totalTime={totalTime} />
+    </RingContainer>
+  );
+}
+
+function CountdownProgress({totalTime}: {totalTime: number}) {
+  const theme = useTheme();
   const [timeLeft, setTimeLeft] = useState(totalTime);
   const tick = 200;
 
@@ -83,22 +82,17 @@ const CountdownRing = withTheme(({theme, id, totalTime}: CountdownRingProps) => 
     return () => clearInterval(intervalId);
   }, [timeLeft]);
 
-  // Reset time left when id changes
-  useEffect(() => setTimeLeft(totalTime), [id, totalTime]);
-
   return (
-    <RingContainer animate={{opacity: 1}} initial={{opacity: 0}} exit={{opacity: 0}}>
-      <ProgressRing
-        maxValue={totalTime}
-        value={timeLeft}
-        barWidth={2}
-        size={14}
-        backgroundColor={theme.colors.gray100}
-        progressColor={theme.colors.gray200}
-      />
-    </RingContainer>
+    <ProgressRing
+      maxValue={totalTime}
+      value={timeLeft}
+      barWidth={2}
+      size={14}
+      backgroundColor={theme.colors.gray100}
+      progressColor={theme.colors.gray200}
+    />
   );
-});
+}
 
 const RingContainer = styled(motion.div)`
   display: flex;

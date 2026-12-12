@@ -6,10 +6,13 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 from sentry.integrations.github.webhook_types import GithubWebhookType
+from sentry.integrations.services.integration import integration_service
 from sentry.models.commitcomparison import CommitComparison
 from sentry.models.repository import Repository
 from sentry.preprod.analytics import PreprodStatusCheckApprovalCreatedEvent
+from sentry.preprod.approvals import can_approve
 from sentry.preprod.models import PreprodArtifact, PreprodComparisonApproval
+from sentry.preprod.vcs.status_checks.size.rules import RULES_OPTION_KEY
 from sentry.preprod.vcs.status_checks.size.tasks import APPROVE_SIZE_ACTION_IDENTIFIER
 from sentry.preprod.vcs.webhooks.github_check_run import handle_preprod_check_run_event
 from sentry.testutils.cases import TestCase
@@ -32,6 +35,11 @@ class HandlePreprodCheckRunEventTest(TestCase):
             provider="integrations:github",
             integration_id=123,
         )
+        can_approve_patcher = patch(
+            "sentry.preprod.vcs.webhooks.github_check_run.can_approve", return_value=True
+        )
+        self.mock_can_approve = can_approve_patcher.start()
+        self.addCleanup(can_approve_patcher.stop)
 
     def _create_preprod_artifact(
         self,
@@ -194,7 +202,8 @@ class HandlePreprodCheckRunEventTest(TestCase):
         assert approval.preprod_feature_type == PreprodComparisonApproval.FeatureType.SIZE
         assert approval.approval_status == PreprodComparisonApproval.ApprovalStatus.APPROVED
         assert approval.approved_by_id is None
-        assert approval.extras == {"github": {"id": 12345, "login": "octocat"}}
+        assert approval.extras is not None
+        assert approval.extras["github"] == {"id": 12345, "login": "octocat"}
         assert approval.approved_at is not None
 
         mock_task.assert_called_once_with(
@@ -212,6 +221,52 @@ class HandlePreprodCheckRunEventTest(TestCase):
                 source="vcs",
             ),
         )
+
+    def _approve_via_github_with_mapping(self, mapped_login: str) -> PreprodComparisonApproval:
+        integration = self.create_integration(
+            organization=self.organization, external_id="github:1", provider="github"
+        )
+        self.create_external_user(
+            user=self.user,
+            organization=self.organization,
+            integration=integration,
+            external_name=f"@{mapped_login}",
+        )
+        rpc_integration = integration_service.get_integration(integration_id=integration.id)
+        assert rpc_integration is not None
+        artifact = self._create_preprod_artifact()
+        event = self._create_webhook_event(
+            action="requested_action",
+            identifier=APPROVE_SIZE_ACTION_IDENTIFIER,
+            external_id=str(artifact.id),
+            sender_id=12345,
+            sender_login="octocat",
+        )
+
+        with patch("sentry.preprod.vcs.webhooks.github_check_run.create_preprod_status_check_task"):
+            handle_preprod_check_run_event(
+                github_event=GithubWebhookType.CHECK_RUN,
+                event=event,
+                organization=self.organization,
+                repo=self.repo,
+                integration=rpc_integration,
+            )
+
+        return PreprodComparisonApproval.objects.get(preprod_artifact=artifact)
+
+    def test_maps_github_approver_to_sentry_user(self) -> None:
+        approval = self._approve_via_github_with_mapping(mapped_login="octocat")
+
+        assert approval.approved_by_id == self.user.id
+        assert approval.extras is not None
+        assert approval.extras["github"] == {"id": 12345, "login": "octocat"}
+
+    def test_unmapped_github_approver_has_no_sentry_user(self) -> None:
+        approval = self._approve_via_github_with_mapping(mapped_login="someone-else")
+
+        assert approval.approved_by_id is None
+        assert approval.extras is not None
+        assert approval.extras["github"] == {"id": 12345, "login": "octocat"}
 
     def test_creates_approvals_for_all_sibling_artifacts(self) -> None:
         artifact1 = self._create_preprod_artifact(app_id="com.example.app1")
@@ -427,7 +482,8 @@ class HandlePreprodCheckRunEventTest(TestCase):
             .first()
         )
         assert latest_approval is not None
-        assert latest_approval.extras == {"github": {"id": 12345, "login": "octocat"}}
+        assert latest_approval.extras is not None
+        assert latest_approval.extras["github"] == {"id": 12345, "login": "octocat"}
 
     def test_checks_latest_approval_not_first(self) -> None:
         """When multiple approvals exist, check against the latest one, not the first."""
@@ -470,3 +526,65 @@ class HandlePreprodCheckRunEventTest(TestCase):
 
         # Should be 3 approvals now (A, B, then A again)
         assert PreprodComparisonApproval.objects.filter(preprod_artifact=artifact).count() == 3
+
+    def test_approves_only_siblings_that_can_be_approved(self) -> None:
+        self.mock_can_approve.side_effect = can_approve
+        self.project.update_option(
+            RULES_OPTION_KEY,
+            '[{"id": "r1", "metric": "install_size", "measurement": "absolute", "value": 3000000}]',
+        )
+        too_big = self._create_preprod_artifact(app_id="com.example.app1")
+        self.create_preprod_artifact_size_metrics(too_big, max_install_size=4 * 1024 * 1024)
+        passing = PreprodArtifact.objects.create(
+            project=self.project,
+            state=PreprodArtifact.ArtifactState.PROCESSED,
+            app_id="com.example.app2",
+            commit_comparison=too_big.commit_comparison,
+        )
+        self.create_preprod_artifact_size_metrics(passing)
+
+        event = self._create_webhook_event(
+            action="requested_action",
+            identifier=APPROVE_SIZE_ACTION_IDENTIFIER,
+            external_id=str(too_big.id),
+        )
+
+        with patch(
+            "sentry.preprod.vcs.webhooks.github_check_run.create_preprod_status_check_task"
+        ) as mock_task:
+            handle_preprod_check_run_event(
+                github_event=GithubWebhookType.CHECK_RUN,
+                event=event,
+                organization=self.organization,
+                repo=self.repo,
+            )
+
+        assert PreprodComparisonApproval.objects.filter(preprod_artifact=too_big).exists()
+        assert not PreprodComparisonApproval.objects.filter(preprod_artifact=passing).exists()
+        mock_task.assert_called_once_with(
+            preprod_artifact_id=too_big.id, caller="github_approve_webhook"
+        )
+
+    def test_refreshes_clicked_build_when_nothing_is_approved(self) -> None:
+        self.mock_can_approve.return_value = False
+        artifact = self._create_preprod_artifact()
+        event = self._create_webhook_event(
+            action="requested_action",
+            identifier=APPROVE_SIZE_ACTION_IDENTIFIER,
+            external_id=str(artifact.id),
+        )
+
+        with patch(
+            "sentry.preprod.vcs.webhooks.github_check_run.create_preprod_status_check_task"
+        ) as mock_task:
+            handle_preprod_check_run_event(
+                github_event=GithubWebhookType.CHECK_RUN,
+                event=event,
+                organization=self.organization,
+                repo=self.repo,
+            )
+
+        assert not PreprodComparisonApproval.objects.filter(preprod_artifact=artifact).exists()
+        mock_task.assert_called_once_with(
+            preprod_artifact_id=artifact.id, caller="github_approve_webhook"
+        )

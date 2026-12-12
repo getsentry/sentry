@@ -30,7 +30,11 @@ from sentry.seer.autofix.pr_iteration.emit import (
     PrIterationOutcome,
     bootstrap_iteration,
 )
-from sentry.seer.autofix.pr_iteration.feedback import Feedback, serialize_feedback
+from sentry.seer.autofix.pr_iteration.feedback import (
+    Feedback,
+    feedback_text,
+    serialize_feedback,
+)
 from sentry.seer.autofix.pr_iteration.feedback_sources.base import (
     ConsumeTask,
     ConsumeTriggerSource,
@@ -52,11 +56,13 @@ from sentry.seer.autofix.pr_iteration.logs import (
     PrIterationLogContext,
 )
 from sentry.seer.autofix.pr_iteration.out_of_credits import (
+    STOPPED_TURN_NOTE,
     OutOfCreditsMarker,
     StrandedAction,
     get_out_of_credits,
     mark_out_of_credits,
 )
+from sentry.seer.autofix.pr_iteration.out_of_credits_comment import OUT_OF_CREDITS_COMMENT_EXTRA
 from sentry.seer.autofix.pr_iteration.pause import (
     PAUSED_EXTRA,
     PauseReason,
@@ -1298,6 +1304,64 @@ class ConsumeQueuedAutofixFeedbackTest(TestCase):
         mock_trigger.assert_called_once()
         assert get_out_of_credits(run_id=67890, organization_id=self.organization.id) is None
 
+    def _strand_with_comment(self, action: StrandedAction) -> SeerRun:
+        seer_run = self.create_seer_run(
+            organization=self.organization,
+            seer_run_state_id=67890,
+            extras={OUT_OF_CREDITS_COMMENT_EXTRA: {"denial_reason": None}},
+        )
+        mark_out_of_credits(
+            run_id=67890, organization_id=self.organization.id, stranded_action=action
+        )
+        return seer_run
+
+    @patch("sentry.seer.autofix.pr_iteration.completion.redo_stranded_action")
+    @patch(f"{TASK_PATH}.fetch_run_status")
+    def test_a_redone_stranded_action_clears_the_out_of_credits_comment(
+        self, mock_fetch: MagicMock, mock_redo: MagicMock
+    ) -> None:
+        # Work resumed, so the next credit stop comments again.
+        seer_run = self._strand_with_comment(StrandedAction.BRANCH_MOVED_RETRY)
+        mock_fetch.return_value = self._state(blocks=[self._unpushed_block()])
+
+        self._call()
+
+        mock_redo.assert_called_once()
+        seer_run.refresh_from_db()
+        assert OUT_OF_CREDITS_COMMENT_EXTRA not in seer_run.extras
+
+    @patch("sentry.seer.autofix.pr_iteration.completion.redo_stranded_action")
+    @patch(f"{TASK_PATH}.fetch_run_status")
+    def test_a_stranded_action_done_elsewhere_clears_the_out_of_credits_comment(
+        self, mock_fetch: MagicMock, mock_redo: MagicMock
+    ) -> None:
+        # Retry PR in the UI pushed the changes, so work resumed even with nothing queued.
+        seer_run = self._strand_with_comment(StrandedAction.PUSH)
+        mock_fetch.return_value = self._state()
+
+        self._call()
+
+        mock_redo.assert_not_called()
+        seer_run.refresh_from_db()
+        assert OUT_OF_CREDITS_COMMENT_EXTRA not in seer_run.extras
+
+    @patch("sentry.seer.autofix.pr_iteration.completion.redo_stranded_action")
+    @patch(f"{TASK_PATH}.fetch_run_status")
+    def test_a_redo_refused_again_keeps_the_out_of_credits_comment(
+        self, mock_fetch: MagicMock, mock_redo: MagicMock
+    ) -> None:
+        # Still the same credit stop, so its comment stands.
+        seer_run = self._strand_with_comment(StrandedAction.PUSH)
+        mock_fetch.return_value = self._state(blocks=[self._unpushed_block()])
+        mock_redo.side_effect = lambda *args: mark_out_of_credits(
+            run_id=67890, organization_id=self.organization.id, stranded_action=StrandedAction.PUSH
+        )
+
+        self._call()
+
+        seer_run.refresh_from_db()
+        assert OUT_OF_CREDITS_COMMENT_EXTRA in seer_run.extras
+
     @patch(f"{TASK_PATH}.fetch_run_status")
     def test_an_empty_queue_leaves_the_out_of_credits_marker(self, mock_fetch: MagicMock) -> None:
         # Only a step that starts clears the marker.
@@ -1750,6 +1814,84 @@ class ConsumeQueuedAutofixFeedbackTest(TestCase):
         assert row.triggered is False
         assert row.data[FAILURE_REASON_DATA_KEY] == PrIterationOutcome.SENTRY_OUT_OF_CREDITS.value
 
+    def _state_with_pr_number(self) -> SeerRunState:
+        state = self._state()
+        state.repo_pr_states = {"owner/repo": RepoPRState(repo_name="owner/repo", pr_number=7)}
+        return state
+
+    @patch(f"{TASK_PATH}.comment_on_out_of_credits.delay")
+    @patch(
+        f"{TASK_PATH}.trigger_autofix_agent",
+        side_effect=SeerOutOfCreditsException("daily_cap_exceeded"),
+    )
+    @patch(f"{TASK_PATH}.fetch_run_status")
+    def test_a_trigger_refused_for_credits_comments_on_the_pr(
+        self,
+        mock_fetch: MagicMock,
+        _mock_trigger: MagicMock,
+        mock_comment: MagicMock,
+    ) -> None:
+        self.create_seer_run(organization=self.organization, seer_run_state_id=67890)
+        mock_fetch.return_value = self._state_with_pr_number()
+        self._open_iteration_row()
+        self._enqueue_ui_feedback("fix it")
+
+        self._call()
+
+        mock_comment.assert_called_once_with(
+            run_id=67890,
+            organization_id=self.organization.id,
+            pr_numbers_by_repo={"owner/repo": 7},
+            denial_reason="daily_cap_exceeded",
+        )
+
+    @patch(f"{TASK_PATH}.comment_on_out_of_credits.delay")
+    @patch(f"{TASK_PATH}.trigger_autofix_agent", side_effect=SeerOutOfCreditsException())
+    @patch(f"{TASK_PATH}.fetch_run_status")
+    def test_a_trigger_refused_again_for_credits_does_not_comment_again(
+        self,
+        mock_fetch: MagicMock,
+        _mock_trigger: MagicMock,
+        mock_comment: MagicMock,
+    ) -> None:
+        # The credit stop's comment is already on the PR.
+        self.create_seer_run(
+            organization=self.organization,
+            seer_run_state_id=67890,
+            extras={OUT_OF_CREDITS_COMMENT_EXTRA: {"denial_reason": None}},
+        )
+        mark_out_of_credits(run_id=67890, organization_id=self.organization.id)
+        mock_fetch.return_value = self._state_with_pr_number()
+        self._open_iteration_row()
+        self._enqueue_ui_feedback("fix it")
+
+        self._call()
+
+        mock_comment.assert_not_called()
+
+    @patch(f"{TASK_PATH}.trigger_autofix_agent")
+    @patch(f"{TASK_PATH}.fetch_run_status")
+    def test_a_started_iteration_clears_the_out_of_credits_comment(
+        self,
+        mock_fetch: MagicMock,
+        mock_trigger: MagicMock,
+    ) -> None:
+        # So the next credit stop comments again.
+        seer_run = self.create_seer_run(
+            organization=self.organization,
+            seer_run_state_id=67890,
+            extras={OUT_OF_CREDITS_COMMENT_EXTRA: {"denial_reason": None}},
+        )
+        mark_out_of_credits(run_id=67890, organization_id=self.organization.id)
+        mock_fetch.return_value = self._state_with_pr_number()
+        self._enqueue_ui_feedback("fix it")
+
+        self._call()
+
+        mock_trigger.assert_called_once()
+        seer_run.refresh_from_db()
+        assert OUT_OF_CREDITS_COMMENT_EXTRA not in seer_run.extras
+
     @patch(f"{TASK_PATH}.trigger_autofix_agent")
     @patch(f"{TASK_PATH}.fetch_run_status")
     def test_a_run_stopped_on_credits_drains_again_after_a_trigger_that_cannot_succeed(
@@ -1775,6 +1917,49 @@ class ConsumeQueuedAutofixFeedbackTest(TestCase):
         self._call()
 
         assert mock_trigger.call_count == 2
+
+    @patch(f"{TASK_PATH}.trigger_autofix_agent")
+    @patch(f"{TASK_PATH}.fetch_run_status")
+    def test_feedback_after_a_turn_credits_stopped_asks_to_finish_that_turn_first(
+        self,
+        mock_fetch: MagicMock,
+        mock_trigger: MagicMock,
+    ) -> None:
+        # The stopped turn's feedback left the queue when it started, so only the prompt
+        # brings it back.
+        self.create_seer_run(organization=self.organization, seer_run_state_id=67890)
+        mark_out_of_credits(run_id=67890, organization_id=self.organization.id)
+        mock_fetch.return_value = self._state(
+            status="error", failure_reason="out_of_credits", blocks=[self._unpushed_block()]
+        )
+        self._enqueue_ui_feedback("add a type hint")
+
+        self._call()
+
+        mock_trigger.assert_called_once()
+        assert (
+            mock_trigger.call_args.kwargs["user_context"]
+            == f"{STOPPED_TURN_NOTE}\n\nadd a type hint"
+        )
+
+    @patch(f"{TASK_PATH}.trigger_autofix_agent")
+    @patch(f"{TASK_PATH}.fetch_run_status")
+    def test_feedback_after_a_credit_refusal_before_the_turn_is_sent_as_is(
+        self,
+        mock_fetch: MagicMock,
+        mock_trigger: MagicMock,
+    ) -> None:
+        # A refusal before the turn started held its feedback in the queue, and the run's last
+        # turn finished.
+        self.create_seer_run(organization=self.organization, seer_run_state_id=67890)
+        mark_out_of_credits(run_id=67890, organization_id=self.organization.id)
+        mock_fetch.return_value = self._state_with_pr_number()
+        self._enqueue_ui_feedback("add a type hint")
+
+        self._call()
+
+        mock_trigger.assert_called_once()
+        assert mock_trigger.call_args.kwargs["user_context"] == "add a type hint"
 
     @patch(f"{TASK_PATH}.count_queued_autofix_feedback", return_value=3)
     @patch(f"{TASK_PATH}.pop_queued_autofix_feedback")
@@ -1994,6 +2179,29 @@ class ConsumeQueuedAutofixFeedbackTest(TestCase):
         assert called_group.id == self.group.id
         assert [f.feedback_id for f in kwargs["feedback"]] == ["777"]
         assert kwargs["iteration_index"] == 2
+        assert kwargs["reply"] == feedback_text([self._review_feedback(777)])
+
+    @patch(f"{TASK_PATH}.continue_single_run_from_pr_feedback")
+    @patch(f"{TASK_PATH}.pop_queued_autofix_feedback")
+    @patch(f"{TASK_PATH}.fetch_run_status")
+    def test_single_run_feedback_after_a_turn_credits_stopped_asks_to_finish_that_turn_first(
+        self,
+        mock_fetch: MagicMock,
+        mock_pop: MagicMock,
+        mock_continue: MagicMock,
+    ) -> None:
+        self._single_run_record()
+        mock_fetch.return_value = self._single_run_state(
+            status="error", failure_reason="out_of_credits", blocks=[self._iteration_block(1)]
+        )
+        mock_pop.return_value = [self._queued(self._review_feedback(777))]
+
+        self._call()
+
+        mock_continue.assert_called_once()
+        assert mock_continue.call_args.kwargs["reply"] == (
+            f"{STOPPED_TURN_NOTE}\n\n{feedback_text([self._review_feedback(777)])}"
+        )
 
     def _unpushed_edits_block(self) -> MemoryBlock:
         return MemoryBlock(

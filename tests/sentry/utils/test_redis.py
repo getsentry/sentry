@@ -249,7 +249,7 @@ class TransactionCheckingRedisTest(SentryTestCase):
             "sentry.utils.sentry_apps.webhooks.send_and_save_webhook_request",
         )
         existing_single_caller = (
-            "sentry.event_manager._get_severity_metadata_for_group",
+            "sentry.models.counter.refill_cached_short_ids",
             "sentry.new_code.new_outer_caller",
         )
 

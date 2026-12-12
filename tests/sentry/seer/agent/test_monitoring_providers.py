@@ -9,12 +9,31 @@ from django.utils import timezone
 
 from sentry.constants import ObjectStatus
 from sentry.hybridcloud.rpc.service import RpcException
+from sentry.integrations.aws.client import AwsMcpTokenAccessError, AwsRoleAccessError
+from sentry.integrations.aws.integration import AwsOrgMonitoringProvider
 from sentry.integrations.linear.client import LINEAR_TOKEN_URL
-from sentry.integrations.supabase.client import SUPABASE_TOKEN_URL
+from sentry.integrations.models.integration import Integration
+from sentry.integrations.models.organization_integration import OrganizationIntegration
+from sentry.integrations.types import OAUTH_GRANT_ORG_MONITORING_PROVIDERS
 from sentry.models.organization import Organization
-from sentry.seer.agent.monitoring_providers import get_monitoring_provider_connections
+from sentry.models.organizationmember import OrganizationMember
+from sentry.seer.agent.monitoring_providers import (
+    OAuthGrantOrgMonitoringProvider,
+    get_monitoring_provider_connections,
+    org_monitoring_provider_registry,
+    refresh_monitoring_provider_integration_token,
+)
+from sentry.seer.sentry_data_models import (
+    RefreshMonitoringProviderTokenErrorResponse,
+    RefreshMonitoringProviderTokenSuccessResponse,
+)
+from sentry.shared_integrations.exceptions import IntegrationConfigurationError
+from sentry.silo.base import SiloMode
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers import with_feature
+from sentry.testutils.outbox import outbox_runner
+from sentry.testutils.silo import assume_test_silo_mode, assume_test_silo_mode_of
+from sentry.users.models.user import User
 
 TEST_FERNET_KEY = Fernet.generate_key().decode("utf-8")
 
@@ -108,6 +127,48 @@ class TestGetMonitoringProviderConnections(TestCase):
 
         result_org2 = get_monitoring_provider_connections(org2, self.user.id)
         assert result_org2 == []
+
+    def _connect_member(self) -> User:
+        user = self.create_user()
+        self.create_member(organization=self.organization, user=user)
+        identity = self.create_identity(
+            user=user,
+            identity_provider=self.create_identity_provider(type="datadog", external_id="org-1"),
+            external_id="dd-user-1",
+            data={"access_token": "access-token", "site": "datadoghq.com"},
+        )
+        self.create_organization_identity(organization=self.organization, identity=identity)
+        assert len(get_monitoring_provider_connections(self.organization, user.id)) == 1
+        return user
+
+    def test_skips_removed_member(self) -> None:
+        user = self._connect_member()
+
+        with outbox_runner():
+            OrganizationMember.objects.get(
+                organization_id=self.organization.id, user_id=user.id
+            ).delete()
+
+        assert get_monitoring_provider_connections(self.organization, user.id) == []
+
+    def test_skips_inactive_user_before_replication(self) -> None:
+        user = self._connect_member()
+
+        with assume_test_silo_mode_of(User):
+            User.objects.filter(id=user.id).update(is_active=False)
+
+        assert OrganizationMember.objects.get(
+            organization_id=self.organization.id, user_id=user.id
+        ).user_is_active
+        assert get_monitoring_provider_connections(self.organization, user.id) == []
+
+    def test_skips_suspended_user(self) -> None:
+        user = self._connect_member()
+
+        with assume_test_silo_mode_of(User):
+            User.objects.filter(id=user.id).update(is_suspended=True)
+
+        assert get_monitoring_provider_connections(self.organization, user.id) == []
 
     def test_skips_identity_missing_access_token(self) -> None:
         idp = self.create_identity_provider(type="datadog", external_id="org-1")
@@ -792,128 +853,204 @@ class TestGetMonitoringProviderConnections(TestCase):
         assert get_monitoring_provider_connections(self.organization, None) == []
 
 
-@override_settings(
-    SEER_GHE_ENCRYPT_KEY=TEST_FERNET_KEY,
-    SUPABASE_FOR_SEER_CLIENT_ID="sentry-app-id",
-    SUPABASE_FOR_SEER_CLIENT_SECRET="sentry-app-secret",
-)
-@with_feature(["organizations:seer-infra-telemetry", "organizations:integrations-supabase"])
-class TestSupabaseMonitoringConnections(TestCase):
-    def create_supabase(
+def test_oauth_grant_providers_match_control_silo_allowlist() -> None:
+    assert {
+        key
+        for key, provider_cls in org_monitoring_provider_registry.registrations.items()
+        if issubclass(provider_cls, OAuthGrantOrgMonitoringProvider)
+    } == OAUTH_GRANT_ORG_MONITORING_PROVIDERS
+
+
+@with_feature("organizations:seer-infra-telemetry")
+@with_feature("organizations:integrations-aws")
+@override_settings(SEER_GHE_ENCRYPT_KEY=TEST_FERNET_KEY)
+class TestAwsMonitoringProviderConnections(TestCase):
+    principal_arn = "arn:aws:iam::987654321098:role/SeerWorkload"
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.enterContext(self.options({"aws-seer.principal-arn": self.principal_arn}))
+        self.config = {
+            "role_arn": "arn:aws:iam::123456789012:role/sentry-seer/SentrySeer",
+            "verified_principal_arn": self.principal_arn,
+            "external_id": "11111111-1111-4111-8111-111111111111",
+            "region": "us-east-1",
+            "connection_status": "connected",
+        }
+
+    def _install(
         self,
         *,
+        organization: Organization | None = None,
+        config: dict[str, str] | None = None,
         status: int = ObjectStatus.ACTIVE,
-        org_integration_status: int = ObjectStatus.ACTIVE,
-        metadata: dict[str, str] | None = None,
-    ) -> None:
-        self.create_integration(
-            organization=self.organization,
-            provider="supabase",
-            external_id="org-slug",
-            metadata=metadata
-            if metadata is not None
-            else {
-                "access_token": "supabase-token",
-                "refresh_token": "supabase-refresh-token",
-                "expires_at": (timezone.now() + timedelta(hours=1)).isoformat(),
-            },
-            status=status,
-            oi_params={"status": org_integration_status},
+    ) -> Integration:
+        org = organization or self.organization
+        return self.create_integration(
+            organization=org,
+            provider="aws",
+            external_id=str(org.id),
+            oi_params={"config": self.config if config is None else config, "status": status},
         )
 
-    def test_shared_read_only_cross_project_observability_connection(self) -> None:
-        self.create_supabase()
-
-        result = get_monitoring_provider_connections(self.organization, None)
-
-        assert len(result) == 1
-        connection = result[0]
-        assert connection["type"] == "header_auth"
-        assert connection["provider_key"] == "supabase"
-        assert connection["url"] == "https://api.supabase.com/v1"
-        assert connection["identity_id"] is None
-        assert connection["integration_id"] is not None
-        assert connection["auth_method"] == "oauth"
-        assert connection["refreshable"] is True
-        assert (
-            Fernet(TEST_FERNET_KEY.encode())
-            .decrypt(connection["encrypted_auth_headers"]["Authorization"].encode())
-            .decode()
-            == "Bearer supabase-token"
-        )
-        assert "supabase-refresh-token" not in str(result)
-        [user_connection] = get_monitoring_provider_connections(self.organization, self.user.id)
-        assert user_connection["integration_id"] == connection["integration_id"]
-        assert user_connection["identity_id"] is None
-        assert (
-            Fernet(TEST_FERNET_KEY.encode())
-            .decrypt(user_connection["encrypted_auth_headers"]["Authorization"].encode())
-            .decode()
-            == "Bearer supabase-token"
+    def test_org_connection_includes_the_encrypted_token_for_the_verified_role(self) -> None:
+        integration = self._install()
+        with patch(
+            "sentry.integrations.aws.integration.issue_seer_token",
+            return_value={"encrypted_authorization": "ciphertext", "expires": 1893456000},
+        ) as issue:
+            result = get_monitoring_provider_connections(self.organization, None)
+        issue.assert_called_once_with(
+            self.config["role_arn"], self.config["external_id"], self.config["region"]
         )
 
-    def test_disabled_integration_is_not_connected(self) -> None:
-        self.create_supabase(status=ObjectStatus.DISABLED)
-        assert get_monitoring_provider_connections(self.organization, None) == []
+        assert [connection.dict() for connection in result] == [
+            {
+                "type": "header_auth",
+                "provider_key": "aws",
+                "url": "https://aws-mcp.us-east-1.api.aws/mcp",
+                "encrypted_auth_headers": {"Authorization": "ciphertext"},
+                "identity_id": None,
+                "integration_id": integration.id,
+                "auth_method": "aws_assume_role",
+                "refreshable": True,
+            }
+        ]
 
-    def test_uninstalled_integration_is_not_connected(self) -> None:
-        self.create_supabase(org_integration_status=ObjectStatus.PENDING_DELETION)
-        assert get_monitoring_provider_connections(self.organization, None) == []
-
-    def test_does_not_share_credentials_with_unconnected_organization(self) -> None:
-        self.create_supabase()
-        other_org = self.create_organization()
-        assert get_monitoring_provider_connections(other_org, None) == []
-
-    def test_missing_credentials_are_skipped(self) -> None:
-        self.create_supabase(metadata={})
-        assert get_monitoring_provider_connections(self.organization, None) == []
-
-    @responses.activate
-    def test_refreshes_without_a_user_identity(self) -> None:
-        self.create_supabase(metadata={"refresh_token": "supabase-refresh-token"})
-        responses.add(
-            responses.POST,
-            SUPABASE_TOKEN_URL,
-            status=201,
-            json={
-                "access_token": "renewed-token",
-                "refresh_token": "renewed-refresh-token",
-                "token_type": "Bearer",
-                "expires_in": 3600,
-            },
+    def _issue(
+        self, integration: Integration, organization: Organization | None = None
+    ) -> (
+        RefreshMonitoringProviderTokenSuccessResponse | RefreshMonitoringProviderTokenErrorResponse
+    ):
+        return refresh_monitoring_provider_integration_token(
+            organization_id=(organization or self.organization).id, integration_id=integration.id
         )
 
-        result = get_monitoring_provider_connections(self.organization, None)
+    def test_seer_is_issued_a_token_for_the_verified_role(self) -> None:
+        integration = self._install()
+        with patch(
+            "sentry.integrations.aws.integration.issue_seer_token",
+            return_value={"encrypted_authorization": "ciphertext", "expires": 1893456000},
+        ) as issue:
+            result = self._issue(integration)
 
-        assert len(result) == 1
-        assert result[0]["identity_id"] is None
-        assert (
-            Fernet(TEST_FERNET_KEY.encode())
-            .decrypt(result[0]["encrypted_auth_headers"]["Authorization"].encode())
-            .decode()
-            == "Bearer renewed-token"
+        issue.assert_called_once_with(
+            self.config["role_arn"], self.config["external_id"], self.config["region"]
         )
-        assert "renewed-refresh-token" not in str(result)
+        assert result.dict() == {
+            "encrypted_auth_headers": {"Authorization": "ciphertext"},
+            "expires": 1893456000,
+        }
 
-    @responses.activate
-    def test_refresh_failure_does_not_fail_seer_run(self) -> None:
-        self.create_supabase(metadata={"refresh_token": "supabase-refresh-token"})
-        responses.add(responses.POST, SUPABASE_TOKEN_URL, status=503)
-        assert get_monitoring_provider_connections(self.organization, None) == []
-        assert len(responses.calls) == 1
+    def test_no_token_when_aws_refuses_sentry(self) -> None:
+        integration = self._install()
+        for error in [
+            AwsRoleAccessError("denied"),
+            AwsMcpTokenAccessError("denied"),
+            IntegrationConfigurationError("unset"),
+        ]:
+            with (
+                self.subTest(error=error),
+                patch("sentry.integrations.aws.integration.issue_seer_token", side_effect=error),
+            ):
+                assert get_monitoring_provider_connections(self.organization, None) == []
+                assert self._issue(integration).dict() == {"error": "refresh_failed"}
 
-    @override_settings(SEER_GHE_ENCRYPT_KEY=None)
-    def test_encryption_failure_does_not_expose_credentials(self) -> None:
-        self.create_supabase()
+    def test_no_token_for_a_role_seer_may_not_use(self) -> None:
+        integration = self._install()
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            org_integration = OrganizationIntegration.objects.get(
+                integration_id=integration.id, organization_id=self.organization.id
+            )
+        other_organization = self.create_organization()
+        with patch("sentry.integrations.aws.integration.issue_seer_token") as issue:
+            assert self._issue(integration, other_organization).dict() == {
+                "error": "integration_not_found"
+            }
+            with self.feature({"organizations:integrations-aws": False}):
+                assert self._issue(integration).dict() == {"error": "integration_not_found"}
+            with self.options(
+                {"aws-seer.principal-arn": "arn:aws:iam::987654321098:role/Replacement"}
+            ):
+                assert self._issue(integration).dict() == {"error": "integration_not_found"}
+            for status in ["unverified", "error"]:
+                with self.subTest(status=status):
+                    with assume_test_silo_mode(SiloMode.CONTROL):
+                        org_integration.update(config={**self.config, "connection_status": status})
+                    assert self._issue(integration).dict() == {"error": "integration_not_found"}
+        issue.assert_not_called()
+
+    def test_org_connection_ignores_inactive_integration(self) -> None:
+        integration = self._install()
+        for status in [ObjectStatus.DISABLED, ObjectStatus.PENDING_DELETION]:
+            with self.subTest(status=status):
+                with assume_test_silo_mode(SiloMode.CONTROL):
+                    integration.update(status=status)
+                assert get_monitoring_provider_connections(self.organization, None) == []
+
+    def test_org_connection_ignores_unconfigured_workload_identity(self) -> None:
+        self._install()
+        with self.options({"aws-seer.principal-arn": ""}):
+            assert get_monitoring_provider_connections(self.organization, None) == []
+
+    def test_principal_rotation_requires_reverification(self) -> None:
+        self._install()
+        with self.options({"aws-seer.principal-arn": "arn:aws:iam::987654321098:role/Replacement"}):
+            assert not AwsOrgMonitoringProvider().is_verified(self.organization)
+            assert get_monitoring_provider_connections(self.organization, None) == []
+
+    def test_legacy_connected_config_requires_reverification(self) -> None:
+        self._install(
+            config={k: v for k, v in self.config.items() if k != "verified_principal_arn"}
+        )
+        assert not AwsOrgMonitoringProvider().is_verified(self.organization)
         assert get_monitoring_provider_connections(self.organization, None) == []
 
-    @with_feature({"organizations:integrations-supabase": False})
-    def test_requires_supabase_feature(self) -> None:
-        self.create_supabase()
+    def test_org_connection_ignores_uninstalled_integration(self) -> None:
+        self._install(status=ObjectStatus.PENDING_DELETION)
         assert get_monitoring_provider_connections(self.organization, None) == []
 
-    @with_feature({"organizations:seer-infra-telemetry": False})
-    def test_requires_infra_telemetry_feature(self) -> None:
-        self.create_supabase()
+    def test_org_connection_ignores_incomplete_configuration(self) -> None:
+        integration = self._install()
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            org_integration = OrganizationIntegration.objects.get(
+                integration_id=integration.id, organization_id=self.organization.id
+            )
+        for missing_field in ["role_arn", "external_id", "region"]:
+            with self.subTest(missing_field=missing_field):
+                config = dict(self.config)
+                del config[missing_field]
+                with assume_test_silo_mode(SiloMode.CONTROL):
+                    org_integration.update(config=config)
+                assert get_monitoring_provider_connections(self.organization, None) == []
+
+    def test_cross_org_isolation(self) -> None:
+        self._install(organization=self.create_organization())
         assert get_monitoring_provider_connections(self.organization, None) == []
+
+    def test_connection_requires_feature_flags(self) -> None:
+        self._install()
+        for flag in ["integrations-aws", "seer-infra-telemetry"]:
+            with self.subTest(flag=flag), self.feature({f"organizations:{flag}": False}):
+                assert get_monitoring_provider_connections(self.organization, None) == []
+
+    def test_is_verified_requires_recorded_connected_status(self) -> None:
+        provider = AwsOrgMonitoringProvider()
+        assert provider.is_verified(self.organization) is False
+
+        integration = self._install(
+            config={k: v for k, v in self.config.items() if k != "connection_status"}
+        )
+        assert get_monitoring_provider_connections(self.organization, None) == []
+        # No recorded verification status (e.g. settings were changed and not re-verified).
+        assert provider.is_verified(self.organization) is False
+
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            org_integration = OrganizationIntegration.objects.get(
+                integration_id=integration.id, organization_id=self.organization.id
+            )
+        for status, verified in [("unverified", False), ("error", False), ("connected", True)]:
+            with self.subTest(status=status):
+                with assume_test_silo_mode(SiloMode.CONTROL):
+                    org_integration.update(config={**self.config, "connection_status": status})
+                assert provider.is_verified(self.organization) is verified

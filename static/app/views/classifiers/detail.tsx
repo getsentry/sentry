@@ -39,9 +39,9 @@ import {DeleteClassifierButton} from './components/deleteClassifierButton';
 import {ResultAttributeName} from './components/resultAttributeName';
 import {useClassifier} from './hooks/useClassifier';
 import {usePrebuiltClassifiers} from './hooks/usePrebuiltClassifiers';
+import {CLASSIFIER_DETAIL_DEFAULT_SELECTION} from './constants';
 import type {TelemetryClassifier} from './types';
 import {
-  CLASSIFIER_DETAIL_DEFAULT_SELECTION,
   getClassifiersPath,
   filterQueryHasEnvironment,
   getClassifierFilterParts,
@@ -134,14 +134,10 @@ function ClassifierDetails({
             align="right"
           />
         </DescriptionList.Details>
-        {classifier.outputType && (
-          <Fragment>
-            <DescriptionList.Term>{t('Output type')}</DescriptionList.Term>
-            <DescriptionList.Details>
-              {getOutputTypeLabel(classifier.outputType)}
-            </DescriptionList.Details>
-          </Fragment>
-        )}
+        <DescriptionList.Term>{t('Output type')}</DescriptionList.Term>
+        <DescriptionList.Details>
+          {getOutputTypeLabel(classifier.outputType)}
+        </DescriptionList.Details>
         {classifier.createdBy && (
           <Fragment>
             <DescriptionList.Term>{t('Created by')}</DescriptionList.Term>

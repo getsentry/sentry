@@ -1,7 +1,4 @@
-import type {
-  DO_NOT_USE_ButtonProps as ButtonProps,
-  DO_NOT_USE_LinkButtonProps as LinkButtonProps,
-} from './types';
+import type {ButtonProps, LinkButtonProps} from './types';
 
 export function useButtonFunctionality(props: ButtonProps | LinkButtonProps) {
   // Fallbacking aria-label to string children is not necessary as screen
@@ -19,8 +16,5 @@ export function useButtonFunctionality(props: ButtonProps | LinkButtonProps) {
   // Let's use props to determine which to serve up, so we don't have to think about it.
   // *Note* you must still handle tabindex manually.
 
-  return {
-    hasChildren,
-    accessibleLabel,
-  };
+  return {hasChildren, accessibleLabel};
 }

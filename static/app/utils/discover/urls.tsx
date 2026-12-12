@@ -9,6 +9,7 @@ import {TraceViewSources} from 'sentry/views/performance/traceDetails/traceHeade
 import {getTraceDetailsUrl} from 'sentry/views/performance/traceDetails/traceUrl';
 import type {TraceLayoutTabKeys} from 'sentry/views/performance/traceDetails/useTraceLayoutTabs';
 
+import type {TableDataRow} from './discoverQuery';
 import type {EventData} from './eventView';
 import {EventView} from './eventView';
 
@@ -33,10 +34,7 @@ function eventDetailsRoute({
   eventSlug: string;
   organization: Organization;
 }): string {
-  return makeDiscoverPathname({
-    path: `/${eventSlug}/`,
-    organization,
-  });
+  return makeDiscoverPathname({path: `/${eventSlug}/`, organization});
 }
 
 /**
@@ -60,7 +58,7 @@ export function generateLinkToEventInTraceView({
 }: {
   location: Location;
   organization: Organization;
-  timestamp: string | number;
+  timestamp: TableDataRow[string];
   traceSlug: string;
   eventId?: string;
   eventView?: EventView;
@@ -111,15 +109,9 @@ export function eventDetailsRouteWithEventView({
   eventView: EventView;
   organization: Organization;
 }) {
-  const pathname = eventDetailsRoute({
-    organization,
-    eventSlug,
-  });
+  const pathname = eventDetailsRoute({organization, eventSlug});
 
-  return {
-    pathname,
-    query: eventView.generateQueryStringObject(),
-  };
+  return {pathname, query: eventView.generateQueryStringObject()};
 }
 
 /**
@@ -128,20 +120,11 @@ export function eventDetailsRouteWithEventView({
  */
 export function getDiscoverLandingUrl(organization: Organization): string {
   if (organization.features.includes('discover-query')) {
-    return makeDiscoverPathname({
-      path: '/',
-      organization,
-    });
+    return makeDiscoverPathname({path: '/', organization});
   }
-  return makeDiscoverPathname({
-    path: '/results/',
-    organization,
-  });
+  return makeDiscoverPathname({path: '/results/', organization});
 }
 
 export function getDiscoverQueriesUrl(organization: Organization): string {
-  return makeDiscoverPathname({
-    path: '/queries/',
-    organization,
-  });
+  return makeDiscoverPathname({path: '/queries/', organization});
 }

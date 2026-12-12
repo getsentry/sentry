@@ -31,8 +31,6 @@ import type {
   InvestigationExecutionDetail,
   InvestigationListItem,
   InvestigationOrchestration,
-  InvestigationOrchestrationCommand,
-  InvestigationTitleGeneration,
 } from 'sentry/views/investigations/types';
 
 import {commentStoryAuthors} from './commentStoryFixtures';
@@ -57,7 +55,6 @@ type InvestigationFixtureApiProps = {
   /** Agentic run state, keyed by investigation id. */
   orchestration?: Record<string, InvestigationOrchestration>;
   pageLinks?: string;
-  titleGenerations?: Record<string, InvestigationTitleGeneration>;
 };
 
 type FixtureApiConfig = Omit<InvestigationFixtureApiProps, 'children'> & {
@@ -65,15 +62,9 @@ type FixtureApiConfig = Omit<InvestigationFixtureApiProps, 'children'> & {
   viewer: AvatarUser;
 };
 
-type FixtureResponse = {
-  body: unknown;
-  headers?: Record<string, string>;
-};
+type FixtureResponse = {body: unknown; headers?: Record<string, string>};
 
-type FixtureErrorResponse = {
-  body: ActionRequestError & {detail: string};
-  status: number;
-};
+type FixtureErrorResponse = {body: ActionRequestError & {detail: string}; status: number};
 
 type FixtureHandlerResult = Promise<FixtureResponse> | typeof NO_MATCH;
 type FixtureHandler = (
@@ -105,7 +96,6 @@ export function InvestigationFixtureApi({
   openMembership = true,
   orchestration = {},
   pageLinks,
-  titleGenerations = {},
 }: InvestigationFixtureApiProps) {
   const outerOrganization = useOrganization();
   const viewer = useStoryViewer();
@@ -115,10 +105,7 @@ export function InvestigationFixtureApi({
         ...DEFAULT_QUERY_CLIENT_CONFIG,
         defaultOptions: {
           ...DEFAULT_QUERY_CLIENT_CONFIG.defaultOptions,
-          queries: {
-            ...DEFAULT_QUERY_CLIENT_CONFIG.defaultOptions?.queries,
-            retry: false,
-          },
+          queries: {...DEFAULT_QUERY_CLIENT_CONFIG.defaultOptions?.queries, retry: false},
         },
       })
   );
@@ -136,7 +123,6 @@ export function InvestigationFixtureApi({
       openMembership,
       orchestration,
       pageLinks,
-      titleGenerations,
       viewer,
     })
   );
@@ -277,7 +263,6 @@ type FixtureState = {
   executions: Map<string, InvestigationExecutionDetail>;
   list: InvestigationListItem[];
   orchestration: Map<string, InvestigationOrchestration>;
-  titleGenerations: Map<string, InvestigationTitleGeneration>;
   viewer: AvatarUser;
   pageLinks?: string;
 };
@@ -325,12 +310,6 @@ function createFixtureState(config: FixtureApiConfig): FixtureState {
       Object.entries(config.executions ?? {}).map(([key, execution]) => [
         key,
         cloneFixture(execution),
-      ])
-    ),
-    titleGenerations: new Map(
-      Object.entries(config.titleGenerations ?? {}).map(([key, generation]) => [
-        key,
-        cloneFixture(generation),
       ])
     ),
     viewer: config.viewer,
@@ -408,10 +387,7 @@ function handleFixtureRequest(
 
   if (parts[1] === 'favorite' && method === 'PUT') {
     const detail = getFixtureDetail(state, investigationId);
-    setFixtureDetail(state, {
-      ...detail,
-      isFavorited: data.shouldFavorite === true,
-    });
+    setFixtureDetail(state, {...detail, isFavorited: data.shouldFavorite === true});
     return {body: undefined};
   }
 
@@ -432,36 +408,6 @@ function handleFixtureRequest(
 
   if (parts[1] === 'orchestration' && parts.length === 2 && method === 'GET') {
     return {body: cloneFixture(getFixtureOrchestration(state, investigationId))};
-  }
-
-  if (
-    parts[1] === 'orchestration' &&
-    parts[2] === 'commands' &&
-    parts.length === 3 &&
-    method === 'POST'
-  ) {
-    const run = getFixtureOrchestration(state, investigationId);
-    const command = data.command as InvestigationOrchestrationCommand;
-    // Seer would take the question and push a new projection; the fixture
-    // starts the run inline so a story stays interactive.
-    const updated: InvestigationOrchestration = {
-      ...run,
-      ...(command.type === 'provide_input'
-        ? {phase: 'broad_scan', status: 'processing', pendingInput: null}
-        : {}),
-      workflowVersion: run.workflowVersion + 1,
-    };
-    state.orchestration.set(investigationId, updated);
-    return {
-      body: {
-        accepted: true,
-        duplicate: false,
-        requestId: getDataString(data, 'requestId') ?? 'fixture-request',
-        runId: run.runId,
-        workflowVersion: updated.workflowVersion,
-        projection: cloneFixture(updated),
-      },
-    };
   }
 
   if (
@@ -510,18 +456,6 @@ function handleFixtureRequest(
       ),
     });
     return {body: {actionRequest: cloneFixture(applied)}};
-  }
-
-  if (parts[1] === 'title-generation' && method === 'GET') {
-    const detail = getFixtureDetail(state, investigationId);
-    return {
-      body: cloneFixture(
-        state.titleGenerations.get(investigationId) ?? {
-          status: detail.titleGeneration?.status ?? null,
-          preview: null,
-        }
-      ),
-    };
   }
 
   if (parts[1] === 'comments' && parts.length === 2 && method === 'GET') {
@@ -742,11 +676,7 @@ function handleFixtureRequest(
       const current =
         state.executions.get(key) ??
         InvestigationExecutionDetailFixture({id: executionId});
-      state.executions.set(key, {
-        ...current,
-        status,
-        pendingUserInput: null,
-      });
+      state.executions.set(key, {...current, status, pendingUserInput: null});
       setFixtureDetail(state, {
         ...detail,
         blocks: detail.blocks?.map(block =>

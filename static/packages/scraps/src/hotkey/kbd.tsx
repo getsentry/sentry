@@ -39,7 +39,7 @@ export const kbdStyles = (theme: Theme, variant?: KbdProps['variant']) => css`
   box-shadow: none;
 `;
 
-interface KbdProps extends React.HTMLAttributes<HTMLElement> {
+export interface KbdProps extends React.HTMLAttributes<HTMLElement> {
   children: React.ReactNode;
   variant?: 'embossed' | 'debossed';
 }

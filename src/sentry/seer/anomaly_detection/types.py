@@ -68,6 +68,7 @@ class DetectHistoricalAnomaliesRequest(TypedDict):
     project_id: int
     config: AnomalyDetectionConfig
     context: DetectHistoricalAnomaliesContext
+    include_bounds: NotRequired[bool]
 
 
 class DeleteAlertDataRequest(TypedDict):

@@ -1,19 +1,26 @@
 import jwt
 import pytest
+import requests
 import responses
 from requests import Request
 
+from sentry.constants import ObjectStatus
 from sentry.integrations.bitbucket.client import BitbucketApiClient, BitbucketAPIPath
 from sentry.integrations.bitbucket.integration import BitbucketIntegration
 from sentry.integrations.utils.atlassian_connect import get_query_hash
 from sentry.models.repository import Repository
-from sentry.shared_integrations.exceptions import ApiError
+from sentry.shared_integrations.exceptions import (
+    ApiError,
+    ApiForbiddenError,
+    ApiHostError,
+    ApiRateLimitedError,
+)
 from sentry.shared_integrations.response.base import BaseApiResponse
-from sentry.silo.base import SiloMode
 from sentry.testutils.cases import BaseTestCase, TestCase
 from sentry.testutils.helpers.datetime import freeze_time
+from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.helpers.options import override_options
-from sentry.testutils.silo import assume_test_silo_mode, control_silo_test
+from sentry.testutils.silo import cell_silo_test, control_silo_test
 
 control_address = "http://controlserver"
 secret = "hush-hush-im-invisible"
@@ -49,15 +56,6 @@ class BitbucketApiClientTest(TestCase, BaseTestCase):
         self.install = install
         self.bitbucket_client: BitbucketApiClient = self.install.get_client()
 
-        with assume_test_silo_mode(SiloMode.CELL):
-            self.repo = Repository.objects.create(
-                provider="bitbucket",
-                name="sentryuser/newsdiffs",
-                organization_id=self.organization.id,
-                config={"name": "sentryuser/newsdiffs"},
-                integration_id=self.integration.id,
-            )
-
     @freeze_time("2023-01-01 01:01:01")
     @override_options({"system.url-prefix": "https://sentry.example.com:9000/sentry/"})
     def test_finalize_request(self) -> None:
@@ -91,6 +89,33 @@ class BitbucketApiClientTest(TestCase, BaseTestCase):
             "sub": self.integration.external_id,
         }
 
+
+class BitbucketFileTestCase(TestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.integration = self.create_integration(
+            organization=self.organization,
+            external_id="connection:123",
+            provider="bitbucket",
+            metadata={"shared_secret": "a-big-secret", "uuid": "u-u-i-d"},
+        )
+        install = self.integration.get_installation(self.organization.id)
+        assert isinstance(install, BitbucketIntegration)
+        self.install = install
+        self.bitbucket_client = install.get_client()
+        self.repo = self.create_repo(
+            project=self.project,
+            provider="integrations:bitbucket",
+            name="sentryuser/newsdiffs",
+            integration_id=self.integration.id,
+        )
+
+    def src_url(self, path: str, ref: str = "master") -> str:
+        return f"https://api.bitbucket.org/2.0/repositories/sentryuser/newsdiffs/src/{ref}/{path}"
+
+
+@cell_silo_test
+class BitbucketApiClientFileTest(BitbucketFileTestCase):
     @responses.activate
     def test_check_file(self) -> None:
         path = "src/sentry/integrations/bitbucket/client.py"
@@ -162,3 +187,163 @@ class BitbucketApiClientTest(TestCase, BaseTestCase):
             self.config.project_repository.repository, ref=self.config.default_branch
         )
         assert result == BITBUCKET_CODEOWNERS
+
+
+@cell_silo_test
+@with_feature("organizations:scm-platform-bitbucket")
+class BitbucketApiClientScmFileTest(BitbucketFileTestCase):
+    @responses.activate
+    def test_get_stacktrace_link(self) -> None:
+        responses.add(responses.HEAD, self.src_url("src/app.py"), content_type="text/plain")
+
+        for _ in range(2):
+            source_url = self.install.get_stacktrace_link(
+                self.repo, "/src/app.py", "main", "master"
+            )
+            assert source_url == "https://bitbucket.org/sentryuser/newsdiffs/src/master/src/app.py"
+        # The second link comes from the cache.
+        assert len(responses.calls) == 1
+
+    @responses.activate
+    def test_get_stacktrace_link_falls_back_to_default_branch(self) -> None:
+        responses.add(responses.HEAD, self.src_url("src/app.py", "abc123"), status=404)
+        responses.add(responses.HEAD, self.src_url("src/app.py", "main"), content_type="text/plain")
+
+        source_url = self.install.get_stacktrace_link(self.repo, "src/app.py", "main", "abc123")
+
+        assert source_url == "https://bitbucket.org/sentryuser/newsdiffs/src/main/src/app.py"
+
+    @responses.activate
+    def test_get_stacktrace_link_directory(self) -> None:
+        responses.add(responses.HEAD, self.src_url("src"), content_type="application/json")
+
+        assert self.install.get_stacktrace_link(self.repo, "src", "master", None) is None
+
+    @responses.activate
+    def test_check_file_unauthorized(self) -> None:
+        responses.add(responses.HEAD, self.src_url("src/app.py"), status=401)
+
+        assert self.install.check_file(self.repo, "src/app.py", "master") is None
+
+    @responses.activate
+    def test_get_stacktrace_link_forbidden(self) -> None:
+        responses.add(responses.HEAD, self.src_url("src/app.py"), status=403)
+
+        with pytest.raises(ApiForbiddenError):
+            self.install.get_stacktrace_link(self.repo, "src/app.py", "master", None)
+
+    @responses.activate
+    def test_check_file_unreachable(self) -> None:
+        responses.add(
+            responses.HEAD, self.src_url("src/app.py"), body=requests.ConnectionError("down")
+        )
+
+        with pytest.raises(ApiHostError):
+            self.install.check_file(self.repo, "src/app.py", "master")
+
+    def test_check_file_dot_segment(self) -> None:
+        assert self.install.check_file(self.repo, "src/../../other/repo/app.py", "master") is None
+
+    def test_check_file_without_version(self) -> None:
+        assert self.bitbucket_client.check_file(self.repo, "src/app.py", None) is None
+
+    @responses.activate
+    def test_get_codeowner_file(self) -> None:
+        url = self.src_url(".bitbucket/CODEOWNERS")
+        responses.add(responses.HEAD, url, content_type="text/plain")
+        responses.add(
+            responses.GET, url, content_type="text/plain", body=BITBUCKET_CODEOWNERS["raw"]
+        )
+
+        assert self.install.get_codeowner_file(self.repo, ref="master") == BITBUCKET_CODEOWNERS
+
+    @responses.activate
+    def test_get_file_not_found(self) -> None:
+        responses.add(responses.GET, self.src_url("src/app.py"), status=404)
+
+        with pytest.raises(ApiError) as e:
+            self.bitbucket_client.get_file(self.repo, "src/app.py", "master")
+        assert e.value.code == 404
+
+    @responses.activate
+    def test_get_file_directory(self) -> None:
+        responses.add(responses.GET, self.src_url("src"), json={"values": []})
+
+        with pytest.raises(ApiError) as e:
+            self.bitbucket_client.get_file(self.repo, "src", "master")
+        assert e.value.code == 404
+
+    @responses.activate
+    def test_get_file_rate_limited(self) -> None:
+        responses.add(responses.GET, self.src_url("src/app.py"), status=429)
+
+        with pytest.raises(ApiRateLimitedError):
+            self.bitbucket_client.get_file(self.repo, "src/app.py", "master")
+
+    @responses.activate
+    def test_get_file_cached(self) -> None:
+        responses.add(
+            responses.GET,
+            self.src_url("src/app.py"),
+            content_type="text/plain",
+            body="print('héllo')\n".encode(),
+        )
+
+        for _ in range(2):
+            content = self.bitbucket_client.get_file(self.repo, "src/app.py", "master")
+            assert content == "print('héllo')\n"
+        assert len(responses.calls) == 1
+
+    @responses.activate
+    def test_check_file_cache_is_per_repository(self) -> None:
+        other_org = self.create_organization()
+        other_integration = self.create_integration(
+            organization=other_org,
+            external_id="connection:456",
+            provider="bitbucket",
+            metadata={"shared_secret": "another-secret", "uuid": "u-u-i-d-2"},
+        )
+        other_install = other_integration.get_installation(other_org.id)
+        assert isinstance(other_install, BitbucketIntegration)
+        other_repo = self.create_repo(
+            project=self.create_project(organization=other_org),
+            provider="integrations:bitbucket",
+            name="sentryuser/newsdiffs",
+            integration_id=other_integration.id,
+        )
+        responses.add(responses.HEAD, self.src_url("src/app.py"), content_type="text/plain")
+        responses.add(responses.HEAD, self.src_url("src/app.py"), status=404)
+
+        assert self.install.check_file(self.repo, "src/app.py", "master")
+        assert other_install.check_file(other_repo, "src/app.py", "master") is None
+
+    @responses.activate
+    def test_check_file_branch_with_slash(self) -> None:
+        responses.add(
+            responses.GET,
+            "https://api.bitbucket.org/2.0/repositories/sentryuser/newsdiffs/commits/feature/x",
+            json={"values": [{"hash": "abc123"}]},
+        )
+        responses.add(
+            responses.HEAD, self.src_url("src/app.py", "abc123"), content_type="text/plain"
+        )
+
+        source_url = self.install.check_file(self.repo, "src/app.py", "feature/x")
+
+        assert source_url == "https://bitbucket.org/sentryuser/newsdiffs/src/feature/x/src/app.py"
+
+    def test_inactive_repository_is_not_found(self) -> None:
+        self.repo.update(status=ObjectStatus.DISABLED)
+
+        assert self.install.check_file(self.repo, "src/app.py", "master") is None
+        with pytest.raises(ApiError) as e:
+            self.bitbucket_client.get_file(self.repo, "src/app.py", "master")
+        assert e.value.code == 404
+
+    def test_missing_repository_is_not_found(self) -> None:
+        Repository.objects.filter(id=self.repo.id).delete()
+
+        assert self.install.check_file(self.repo, "src/app.py", "master") is None
+        with pytest.raises(ApiError) as e:
+            self.bitbucket_client.get_file(self.repo, "src/app.py", "master")
+        assert e.value.code == 404

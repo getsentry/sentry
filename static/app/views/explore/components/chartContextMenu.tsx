@@ -22,6 +22,7 @@ import {
   type Visualize,
 } from 'sentry/views/explore/queryParams/visualize';
 import {hasConditionalAggregateFilter} from 'sentry/views/explore/utils/conditionalAggregate';
+import {isFormulaAggregate} from 'sentry/views/explore/utils/formulaAggregate';
 import {isHeatMapAggregate} from 'sentry/views/explore/utils/heatMapAggregate';
 import {
   getCreateAlertForLabel,
@@ -68,7 +69,8 @@ export function ChartContextMenu({
             hasTransformations ||
             isVisualizeEquation(visualizeYAxes[0]!) ||
             hasConditionalAggregateFilter(yAxis) ||
-            isHeatMapAggregate(yAxis),
+            isHeatMapAggregate(yAxis) ||
+            isFormulaAggregate(yAxis),
           to: getAlertsUrl({
             project,
             query,
@@ -95,7 +97,8 @@ export function ChartContextMenu({
         label: visualizeYAxis.yAxis,
         disabled:
           isVisualizeEquation(visualizeYAxis) ||
-          hasConditionalAggregateFilter(visualizeYAxis.yAxis),
+          hasConditionalAggregateFilter(visualizeYAxis.yAxis) ||
+          isFormulaAggregate(visualizeYAxis.yAxis),
         to: getAlertsUrl({
           project,
           query,

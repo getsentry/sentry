@@ -1,8 +1,11 @@
+import meteorjson as orjson
 import msgspec
-import orjson
 import pytest
 
-from sentry.spans.consumers.process.factory import decode_process_span_event
+from sentry.spans.consumers.process.factory import (
+    OUTAGE_DETECTOR_SPAN_DECODER,
+    decode_process_span_event,
+)
 
 
 def _valid_span(**overrides: object) -> dict[str, object]:
@@ -153,3 +156,84 @@ def test_optional_fields_default_when_absent() -> None:
     event = decode_process_span_event(orjson.dumps(payload))
     assert event.parent_span_id is None
     assert event.is_segment is None
+
+
+def test_decode_extracts_outage_detector_attributes() -> None:
+    payload = _valid_span(
+        attributes={
+            "sentry.op": {"type": "string", "value": "http.client"},
+            "url.full": {"type": "string", "value": "https://api.example.com/v1/charges"},
+            "http.response.status_code": {"type": "integer", "value": 503},
+            "sentry.status_code": {"type": "string", "value": "502"},
+            "sentry.client_sample_rate": {"type": "double", "value": 0.25},
+            "sentry.server_sample_rate": {"type": "integer", "value": 1},
+            "sentry.platform": {"type": "string", "value": "python"},
+            "sentry.sdk.name": {"type": "string", "value": "sentry.python.django"},
+        }
+    )
+    attributes = OUTAGE_DETECTOR_SPAN_DECODER.decode(orjson.dumps(payload)).attributes
+    assert attributes is not None
+    assert attributes.op is not None and attributes.op.value == "http.client"
+    assert attributes.url_full is not None
+    assert attributes.url_full.value == "https://api.example.com/v1/charges"
+    assert attributes.http_status_code is not None and attributes.http_status_code.as_int == 503
+    assert attributes.sentry_status_code is not None
+    assert attributes.sentry_status_code.as_int == 502
+    assert attributes.client_sample_rate is not None
+    assert attributes.client_sample_rate.value == 0.25
+    assert attributes.server_sample_rate is not None
+    server_sample_rate = attributes.server_sample_rate.value
+    assert isinstance(server_sample_rate, float) and server_sample_rate == 1.0
+    assert attributes.platform is not None and attributes.platform.value == "python"
+    assert attributes.sdk_name is not None
+    assert attributes.sdk_name.value == "sentry.python.django"
+
+
+def test_decode_without_outage_detector_attributes() -> None:
+    event = OUTAGE_DETECTOR_SPAN_DECODER.decode(orjson.dumps(_valid_span()))
+    assert event.segment_id == "a" * 16
+    attributes = event.attributes
+    assert attributes is not None
+    assert attributes.op is None
+    assert attributes.url_full is None
+    assert attributes.http_status_code is None
+    assert attributes.sentry_status_code is None
+    assert attributes.client_sample_rate is None
+    assert attributes.server_sample_rate is None
+    assert attributes.platform is None
+    assert attributes.sdk_name is None
+
+
+@pytest.mark.parametrize(
+    "value,expected",
+    [
+        (200, 200),
+        ("200", 200),
+        ("²", None),
+        ("-1", None),
+        ("9" * 5000, None),
+        (None, None),
+    ],
+)
+def test_status_code_as_int(value: object, expected: int | None) -> None:
+    payload = _valid_span(attributes={"http.response.status_code": {"value": value}})
+    attributes = OUTAGE_DETECTOR_SPAN_DECODER.decode(orjson.dumps(payload)).attributes
+    assert attributes is not None and attributes.http_status_code is not None
+    assert attributes.http_status_code.as_int == expected
+
+
+@pytest.mark.parametrize(
+    "name,value",
+    [
+        ("url.full", 1),
+        ("sentry.op", ["http.client"]),
+        ("http.response.status_code", 503.0),
+        ("http.response.status_code", True),
+        ("sentry.client_sample_rate", "0.5"),
+    ],
+)
+def test_decode_rejects_wrong_attribute_type(name: str, value: object) -> None:
+    payload = _valid_span(attributes={name: {"value": value}})
+    with pytest.raises(msgspec.ValidationError):
+        OUTAGE_DETECTOR_SPAN_DECODER.decode(orjson.dumps(payload))
+    decode_process_span_event(orjson.dumps(payload))

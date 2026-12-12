@@ -19,6 +19,7 @@ from sentry.notifications.platform.threading import ThreadContext
 from sentry.notifications.platform.tracking import NotificationLinkDecorator
 from sentry.notifications.platform.types import (
     LinkTextBlock,
+    MarkdownSection,
     NotificationData,
     NotificationProviderKey,
     NotificationRenderedTemplate,
@@ -132,6 +133,15 @@ class MSTeamsRenderer(NotificationRenderer[MSTeamsRenderable]):
                     {
                         "type": "TextBlock",
                         "text": f"> {cls.render_text_blocks(block.blocks)}",
+                        "size": size,
+                        "wrap": True,
+                    }
+                )
+            elif block.type == NotificationSectionType.MARKDOWN:
+                body_blocks.append(
+                    {
+                        "type": "TextBlock",
+                        "text": MarkdownSection.render_blocks(block.blocks),
                         "size": size,
                         "wrap": True,
                     }

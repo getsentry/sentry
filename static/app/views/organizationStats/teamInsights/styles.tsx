@@ -1,11 +1,11 @@
 import styled from '@emotion/styled';
 
 import {Flex, type FlexProps} from '@sentry/scraps/layout';
+import {Table} from '@sentry/scraps/table';
 
 import {IdBadge} from 'sentry/components/idBadge';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 
-export const TeamInsightsTable = styled(SimpleTable)`
+export const TeamInsightsTable = styled(Table)`
   font-size: ${p => p.theme.font.size.md};
   white-space: nowrap;
   margin-bottom: 0;

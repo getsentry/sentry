@@ -1,10 +1,11 @@
-import {useCallback, useEffect, useState} from 'react';
+import {useCallback, useEffect, useLayoutEffect, useState} from 'react';
 import {IconArrow} from '@sentry/icons/arrow';
-import {AnimatePresence, motion} from 'framer-motion';
+import {AnimatePresence, motion} from 'motion/react';
 
 import {Button} from '@sentry/scraps/button';
 import {Flex, Grid, Stack} from '@sentry/scraps/layout';
 
+import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {LogoSentry} from 'sentry/components/logoSentry';
 import {
   OnboardingContextProvider,
@@ -12,7 +13,7 @@ import {
 } from 'sentry/components/onboarding/onboardingContext';
 import {Stepper} from 'sentry/components/onboarding/stepper';
 import {useRecentCreatedProject} from 'sentry/components/onboarding/useRecentCreatedProject';
-import {Override} from 'sentry/components/override';
+import {canCreateProject} from 'sentry/components/projects/canCreateProject';
 import {Redirect} from 'sentry/components/redirect';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {categoryList} from 'sentry/data/platformPickerCategories';
@@ -23,34 +24,22 @@ import type {PlatformKey} from 'sentry/types/platform';
 import {defined} from 'sentry/utils/defined';
 import {useReplayForCriticalFlow} from 'sentry/utils/replays/useReplayForCriticalFlow';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
-import {useExperiment} from 'sentry/utils/useExperiment';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
+import {useUserTeams} from 'sentry/utils/useUserTeams';
 
+import {useOnboardingAgentSetupRun} from './agenticProgress/useOnboardingAgentSetupRun';
 import {FOOTER_HEIGHT} from './components/genericFooter';
 import {NewWelcomeUI} from './components/newWelcome';
 import {OnboardingSkipButton} from './components/onboardingSkipButton';
 import {ONBOARDING_STAGGER} from './animations';
 import {ScmConnect} from './scmConnect';
-import {ScmMessaging, SCM_MESSAGING_TITLE} from './scmMessaging';
 import {ScmPlatformFeatures} from './scmPlatformFeatures';
 import {SetupDocs} from './setupDocs';
 import {OnboardingStepId, type StepDescriptor, type StepProps} from './types';
 import {useBackActions} from './useBackActions';
-
-// Genuine new-org onboarding happens shortly after org creation. Existing orgs
-// only reach /onboarding via stale links + login replay and are far older than
-// this window, so gating exposure on org age keeps them out of the experiment.
-const NEW_ORG_ONBOARDING_WINDOW_MS = 1000 * 60 * 60 * 24 * 7; // 7 days
-
-/**
- * On now that the messaging experiment has a rollout segment. Keep this as the
- * one place to turn reporting off again if the rollout is pulled, so the
- * experiment population does not fill with rows from a control-only config.
- */
-const SCM_MESSAGING_EXPOSURE_ENABLED = true;
 
 // Adapters bridge the SCM step components — which accept all flow state via
 // props — to the onboarding flow's OnboardingContext. They let the same step
@@ -79,11 +68,7 @@ function ScmConnectAdapter({onComplete, genBackButton}: StepProps) {
   );
 }
 
-function ScmPlatformFeaturesAdapter({
-  deferProjectCreation,
-  genBackButton,
-  onComplete,
-}: StepProps & {deferProjectCreation: boolean}) {
+function ScmPlatformFeaturesAdapter({genBackButton, onComplete}: StepProps) {
   const {
     selectedRepository,
     selectedPlatform,
@@ -100,7 +85,6 @@ function ScmPlatformFeaturesAdapter({
       selectedPlatform={selectedPlatform}
       selectedFeatures={selectedFeatures}
       createdProject={createdProject}
-      deferProjectCreation={deferProjectCreation}
       onPlatformChange={setSelectedPlatform}
       onFeaturesChange={setSelectedFeatures}
       onCreatedProjectChange={setCreatedProject}
@@ -110,86 +94,17 @@ function ScmPlatformFeaturesAdapter({
   );
 }
 
-function ScmPlatformFeaturesControlAdapter(props: StepProps) {
-  return <ScmPlatformFeaturesAdapter {...props} deferProjectCreation={false} />;
-}
-
-function ScmPlatformFeaturesTreatmentAdapter(props: StepProps) {
-  return <ScmPlatformFeaturesAdapter {...props} deferProjectCreation />;
-}
-
-function ScmMessagingAdapter({genBackButton, onComplete}: StepProps) {
-  const {
-    createdProject,
-    messagingSetup,
-    selectedFeatures,
-    selectedPlatform,
-    selectedRepository,
-    setCreatedProject,
-    setMessagingSetup,
-  } = useOnboardingContext();
-
-  // Type-narrowing only. `isInvalidMessagingStep` below redirects away from
-  // this step before it renders without a platform, so this is unreachable —
-  // it is not an empty state and should not grow into one.
-  if (!selectedPlatform) {
-    return null;
-  }
-
-  return (
-    <ScmMessaging
-      createdProject={createdProject}
-      messagingSetup={messagingSetup}
-      onCreatedProjectChange={setCreatedProject}
-      onMessagingSetupChange={setMessagingSetup}
-      onComplete={onComplete}
-      selectedFeatures={selectedFeatures}
-      selectedPlatform={selectedPlatform}
-      selectedRepository={selectedRepository}
-      genBackButton={genBackButton}
-    />
-  );
-}
-
-const scmOnboardingSharedSteps: StepDescriptor[] = [
-  {
-    id: OnboardingStepId.WELCOME,
-    title: t('Welcome'),
-    Component: NewWelcomeUI,
-  },
+const onboardingSteps: StepDescriptor[] = [
+  {id: OnboardingStepId.WELCOME, title: t('Welcome'), Component: NewWelcomeUI},
   {
     id: OnboardingStepId.SCM_CONNECT,
     title: t('Connect repository'),
     Component: ScmConnectAdapter,
   },
-];
-
-const scmOnboardingSteps: StepDescriptor[] = [
-  ...scmOnboardingSharedSteps,
   {
     id: OnboardingStepId.SCM_PLATFORM_FEATURES,
     title: t('Create your first project'),
-    Component: ScmPlatformFeaturesControlAdapter,
-  },
-  {
-    id: OnboardingStepId.SETUP_DOCS,
-    title: t('Install the Sentry SDK'),
-    Component: SetupDocs,
-    hasFooter: true,
-  },
-];
-
-const scmMessagingOnboardingSteps: StepDescriptor[] = [
-  ...scmOnboardingSharedSteps,
-  {
-    id: OnboardingStepId.SCM_PLATFORM_FEATURES,
-    title: t('Create your first project'),
-    Component: ScmPlatformFeaturesTreatmentAdapter,
-  },
-  {
-    id: OnboardingStepId.SCM_MESSAGING,
-    title: SCM_MESSAGING_TITLE,
-    Component: ScmMessagingAdapter,
+    Component: ScmPlatformFeaturesAdapter,
   },
   {
     id: OnboardingStepId.SETUP_DOCS,
@@ -205,55 +120,25 @@ export function OnboardingWithoutContext() {
   const {step: stepId} = useParams<{step: string}>();
   const organization = useOrganization();
   const onboardingContext = useOnboardingContext();
-  const selectedProjectSlug =
-    onboardingContext.createdProject?.slug ?? onboardingContext.selectedPlatform?.key;
+  const {teams: userTeams, isLoading: isLoadingUserTeams} = useUserTeams();
+  const canUserCreateProject = canCreateProject(organization, userTeams);
+  // Only a project this session created may back the docs step. The platform key
+  // is not a safe stand-in: the server dedupes slugs, so it can name an unrelated
+  // project (which Back would then delete) or none at all.
+  const createdProjectSlug = onboardingContext.createdProject?.slug;
 
-  // Only report experiment exposure for genuine new-org onboarding. Existing
-  // orgs can land on /onboarding via stale links, which would
-  // otherwise contaminate the experiment population. reportExposure does not
-  // affect the returned `inExperiment` assignment, so step selection below still
-  // works for everyone.
-  const [isNewOrgOnboarding] = useState(
-    () =>
-      Date.now() - new Date(organization.dateCreated).getTime() <
-      NEW_ORG_ONBOARDING_WINDOW_MS
-  );
-
-  // The arms first differ after platform/features: treatment continues to the
-  // messaging step, control to SDK setup. Exposure is reported once the user
-  // is past that fork, from the route rather than the step list because the
-  // list itself depends on this assignment.
-  //
-  // The route alone is not enough: the invalid-state guards below redirect off
-  // both of these steps, and the redirect runs in an effect, so a bare route
-  // check reports exposure for a user who is sent back before either arm
-  // renders. Repeat the same staged-state conditions here.
-  const isPastPlatformFeatures =
-    (stepId === OnboardingStepId.SCM_MESSAGING &&
-      defined(onboardingContext.selectedPlatform)) ||
-    (stepId === OnboardingStepId.SETUP_DOCS && defined(selectedProjectSlug));
-  const {inExperiment: hasScmMessaging} = useExperiment({
-    feature: 'onboarding-scm-messaging-experiment',
-    reportExposure:
-      SCM_MESSAGING_EXPOSURE_ENABLED && isNewOrgOnboarding && isPastPlatformFeatures,
-  });
-
-  const onboardingSteps = hasScmMessaging
-    ? scmMessagingOnboardingSteps
-    : scmOnboardingSteps;
-
-  useReplayForCriticalFlow({
-    flowName: 'scm_onboarding',
-    enabled: true,
-    sampleRate: 0.5,
-  });
+  useReplayForCriticalFlow({flowName: 'scm_onboarding', enabled: true, sampleRate: 0.5});
 
   const stepObj = onboardingSteps.find(({id}) => stepId === id);
   const stepIndex = onboardingSteps.findIndex(({id}) => stepId === id);
 
-  const projectSlug = stepObj?.id === 'setup-docs' ? selectedProjectSlug : undefined;
+  const projectSlug = stepObj?.id === 'setup-docs' ? createdProjectSlug : undefined;
 
-  const {project: recentCreatedProject, isProjectActive} = useRecentCreatedProject({
+  const {
+    project: recentCreatedProject,
+    isProjectActive,
+    isProjectUnavailable: isRecentCreatedProjectUnavailable,
+  } = useRecentCreatedProject({
     orgSlug: organization.slug,
     projectSlug,
     // Wait until the first event is received as we have an UI element that depends on it
@@ -300,15 +185,7 @@ export function OnboardingWithoutContext() {
   const shallProjectBeDeleted =
     stepObj?.id === 'setup-docs' && defined(isProjectActive) && !isProjectActive;
 
-  // Called onExitComplete
   const [containerHasFooter, setContainerHasFooter] = useState(false);
-  const updateAnimationState = () => {
-    if (!stepObj) {
-      return;
-    }
-
-    setContainerHasFooter(stepObj.hasFooter ?? false);
-  };
 
   const goToStep = useCallback(
     (step: StepDescriptor) => {
@@ -319,6 +196,21 @@ export function OnboardingWithoutContext() {
     },
     [organization.slug, navigate, stepObj]
   );
+
+  // Welcome becomes "You're All Set" once the agent run completes, and then
+  // there is nothing left to skip. Welcome starts the run. This read waits
+  // until the stored session is one the hook adopts (a run id without the
+  // legacy onboarding code), so it never starts a second run of its own.
+  const isAgentSetupWelcome =
+    stepObj?.id === OnboardingStepId.WELCOME &&
+    organization.features.includes('onboarding-agentic-setup');
+  const {isSetupComplete: isAgentSetupComplete} = useOnboardingAgentSetupRun({
+    enabled:
+      isAgentSetupWelcome &&
+      defined(onboardingContext.agenticProgressClientRunId) &&
+      !onboardingContext.agenticProgressOnboardingCode,
+  });
+  const showSkipButton = !(isAgentSetupWelcome && isAgentSetupComplete);
 
   const {handleGoBack} = useBackActions({
     stepIndex,
@@ -363,16 +255,25 @@ export function OnboardingWithoutContext() {
     );
   };
 
-  // Redirect to the first step if we end up in an invalid state
+  // A member who may not create projects would otherwise go through the whole
+  // flow and only fail at the create request. The projects list explains why
+  // its Create button is disabled. Team Admin on any team also allows creation,
+  // so wait for the user's teams before deciding.
+  if (!canUserCreateProject) {
+    if (isLoadingUserTeams) {
+      return <LoadingIndicator />;
+    }
+    return (
+      <Redirect to={normalizeUrl(`/organizations/${organization.slug}/projects/`)} />
+    );
+  }
+
+  // Redirect when the step cannot render from the staged state. Steps that
+  // depend on the platform step go back to it rather than to Welcome, which
+  // resets the session and would drop the SCM connection.
   const isInvalidDocsStep = stepId === OnboardingStepId.SETUP_DOCS && !projectSlug;
-  // Keyed off `stepObj` rather than the experiment flag so the fallback below is
-  // always a step in the active list: `scm-messaging` only exists alongside
-  // `scm-platform-features`. Testing the flag instead would send a flow whose
-  // step list has neither on a second redirect to reach the first step.
-  const isInvalidMessagingStep =
-    stepObj?.id === OnboardingStepId.SCM_MESSAGING && !onboardingContext.selectedPlatform;
-  if (!stepObj || stepIndex === -1 || isInvalidDocsStep || isInvalidMessagingStep) {
-    const fallbackStep = isInvalidMessagingStep
+  if (!stepObj || stepIndex === -1 || isInvalidDocsStep) {
+    const fallbackStep = isInvalidDocsStep
       ? OnboardingStepId.SCM_PLATFORM_FEATURES
       : onboardingSteps[0]!.id;
     return (
@@ -391,15 +292,12 @@ export function OnboardingWithoutContext() {
         minHeight="60px"
         align="center"
         top={0}
+        background="primary"
         style={{zIndex: 100}}
       >
         <LogoSentry showWordmark={false} height="24px" />
-        <Flex align="center" justify="end" gap="md">
-          <Override
-            name="onboarding:targeted-onboarding-header"
-            source="targeted-onboarding"
-          />
-          <OnboardingSkipButton stepId={stepObj.id} />
+        <Flex align="center" justify="end">
+          {showSkipButton && <OnboardingSkipButton stepId={stepObj.id} />}
         </Flex>
       </Grid>
       <Stack
@@ -418,7 +316,7 @@ export function OnboardingWithoutContext() {
           marginBottom: containerHasFooter ? FOOTER_HEIGHT : undefined,
         }}
       >
-        <AnimatePresence mode="wait" onExitComplete={updateAnimationState}>
+        <AnimatePresence mode="wait">
           <OnboardingStep
             key={stepObj.id}
             {...ONBOARDING_STAGGER}
@@ -426,6 +324,10 @@ export function OnboardingWithoutContext() {
             justify="center"
             data-test-id={`onboarding-step-${stepObj.id}`}
           >
+            <SyncFooterOffset
+              hasFooter={stepObj.hasFooter ?? false}
+              onChange={setContainerHasFooter}
+            />
             {stepObj.Component && (
               <stepObj.Component
                 data-test-id={`onboarding-step-${stepObj.id}`}
@@ -435,6 +337,7 @@ export function OnboardingWithoutContext() {
                   }
                 }}
                 recentCreatedProject={recentCreatedProject}
+                isRecentCreatedProjectUnavailable={isRecentCreatedProjectUnavailable}
                 genBackButton={genBackButton}
               />
             )}
@@ -461,7 +364,25 @@ export function OnboardingWithoutContext() {
   );
 }
 
-function Onboarding() {
+/**
+ * Mounts with its step. In "wait" mode AnimatePresence mounts the next step only
+ * after the previous one has exited, so the offset changes when the step
+ * appears. This includes the first render, where no step exits.
+ */
+function SyncFooterOffset({
+  hasFooter,
+  onChange,
+}: {
+  hasFooter: boolean;
+  onChange: (hasFooter: boolean) => void;
+}) {
+  useLayoutEffect(() => {
+    onChange(hasFooter);
+  }, [hasFooter, onChange]);
+  return null;
+}
+
+export default function Onboarding() {
   return (
     <OnboardingContextProvider>
       <OnboardingWithoutContext />
@@ -470,5 +391,3 @@ function Onboarding() {
 }
 
 const OnboardingStep = motion.create(Stack);
-
-export default Onboarding;

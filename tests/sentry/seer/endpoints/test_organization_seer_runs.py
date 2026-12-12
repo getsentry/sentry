@@ -2,7 +2,7 @@ from collections.abc import Mapping
 from typing import Any
 from unittest.mock import MagicMock, patch
 
-import orjson
+import meteorjson as orjson
 from django.test import override_settings
 from urllib3.response import HTTPResponse
 
@@ -300,6 +300,13 @@ class OrganizationSeerRunsEndpointTest(APITestCase):
     def test_invalid_query_returns_400(self) -> None:
         self.get_error_response(
             self.organization.slug, qs_params={"query": "unknownkey:foo"}, status_code=400
+        )
+
+    def test_array_includes_key_outside_allowed_keys_returns_400(self) -> None:
+        self.get_error_response(
+            self.organization.slug,
+            qs_params={"query": "organization__slug[*]:a*"},
+            status_code=400,
         )
 
     def test_invalid_type_returns_400(self) -> None:

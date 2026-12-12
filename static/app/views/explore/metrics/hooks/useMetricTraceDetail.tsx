@@ -1,5 +1,5 @@
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {useTraceItemDetails} from 'sentry/views/explore/hooks/useTraceItemDetails';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 
 export function useMetricTraceDetail(props: {
   metricId: string;

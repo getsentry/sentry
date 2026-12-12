@@ -22,8 +22,9 @@ import {IssueListCacheStore} from 'sentry/stores/IssueListCacheStore';
 import {TagStore} from 'sentry/stores/tagStore';
 import {PriorityLevel} from 'sentry/types/group';
 import {IssueViewQueryCount} from 'sentry/views/navigation/secondary/sections/issues/issueViews/issueViewQueryCount';
+import {useLLMContext} from 'sentry/views/seerExplorer/contexts/llmContext';
 
-import IssueListOverview from './overview';
+import {IssueListOverview} from './overview';
 import {IssueSortOptions} from './utils';
 
 const DEFAULT_LINKS_HEADER =
@@ -48,10 +49,7 @@ describe('IssueListOverview (actions)', () => {
     GroupStore.reset();
     IssueListCacheStore.reset();
 
-    MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/members/',
-      body: [],
-    });
+    MockApiClient.addMockResponse({url: '/organizations/org-slug/members/', body: []});
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/issues-stats/',
       body: [groupStats],
@@ -84,10 +82,7 @@ describe('IssueListOverview (actions)', () => {
       url: '/organizations/org-slug/sent-first-event/',
       body: {sentFirstEvent: true},
     });
-    MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/projects/',
-      body: [],
-    });
+    MockApiClient.addMockResponse({url: '/organizations/org-slug/projects/', body: []});
 
     TagStore.reset();
   });
@@ -99,23 +94,17 @@ describe('IssueListOverview (actions)', () => {
   describe('status', () => {
     const group1 = GroupFixture({
       id: '1',
-      metadata: {
-        title: 'Group 1',
-      },
+      metadata: {title: 'Group 1'},
       shortId: 'JAVASCRIPT-1',
     });
     const group2 = GroupFixture({
       id: '2',
-      metadata: {
-        title: 'Group 2',
-      },
+      metadata: {title: 'Group 2'},
       shortId: 'JAVASCRIPT-2',
     });
     const group3 = GroupFixture({
       id: '3',
-      metadata: {
-        title: 'Group 3',
-      },
+      metadata: {title: 'Group 3'},
       shortId: 'JAVASCRIPT-3',
     });
 
@@ -247,10 +236,7 @@ describe('IssueListOverview (actions)', () => {
         organization,
         initialRouterConfig: {
           route: '/organizations/:orgId/issues/',
-          location: {
-            pathname: '/organizations/org-slug/issues/',
-            query: {query: ''},
-          },
+          location: {pathname: '/organizations/org-slug/issues/', query: {query: ''}},
         },
       });
       renderGlobalModal();
@@ -373,82 +359,104 @@ describe('IssueListOverview (actions)', () => {
     });
   });
 
-  describe('mark reviewed', () => {
-    const group1 = GroupFixture({
-      id: '1',
-      metadata: {
-        title: 'Group 1',
-      },
-      shortId: 'JAVASCRIPT-1',
-      inbox: {},
-    });
-    const group2 = GroupFixture({
-      id: '2',
-      metadata: {
-        title: 'Group 2',
-      },
-      shortId: 'JAVASCRIPT-2',
-      inbox: {},
-    });
-
-    beforeEach(() => {
+  describe('Seer selection', () => {
+    it('tells Seer which issues are selected, counting every matching issue once all are selected', async () => {
       MockApiClient.addMockResponse({
         url: '/organizations/org-slug/issues/',
-        body: [group1, group2],
-        headers: {Link: DEFAULT_LINKS_HEADER},
+        body: [
+          GroupFixture({id: '1', shortId: 'JAVASCRIPT-1', metadata: {title: 'Group 1'}}),
+          GroupFixture({id: '2', shortId: 'JAVASCRIPT-2', metadata: {title: 'Group 2'}}),
+        ],
+        headers: {Link: DEFAULT_LINKS_HEADER, 'X-Hits': '120'},
       });
-    });
+      const llmContext: {
+        current: ReturnType<typeof useLLMContext>['getLLMContext'] | null;
+      } = {current: null};
+      function Component() {
+        const {getLLMContext} = useLLMContext();
+        // oxlint-disable-next-line react/immutability
+        llmContext.current = getLLMContext;
+        return <OverviewInContainer />;
+      }
+      const readSelection = () =>
+        llmContext.current!()
+          .nodes.find(node => node.nodeType === 'issue-list')
+          ?.children.find(node => node.nodeType === 'selection')?.data;
 
-    it('removes issues after making reviewed (when on for review tab)', async () => {
-      const updateIssueMock = MockApiClient.addMockResponse({
-        url: '/organizations/org-slug/issues/',
-        method: 'PUT',
-      });
-
-      render(<OverviewInContainer />, {
-        organization,
-
-        initialRouterConfig: {
-          route: '/organizations/:orgId/issues/',
-          location: {
-            pathname: '/organizations/org-slug/issues/',
-            query: {query: 'is:for_review'},
-          },
-        },
-      });
+      render(<Component />, {organization});
 
       expect(await screen.findByText('Group 1')).toBeInTheDocument();
-      const groups = screen.getAllByTestId('group');
+      expect(readSelection()).toBeUndefined();
 
       await userEvent.click(
-        within(groups[0]!).getByRole('checkbox', {name: /select issue/i})
-      );
-
-      expect(screen.getByText('Group 1')).toBeInTheDocument();
-      expect(screen.getByText('Group 2')).toBeInTheDocument();
-
-      // After action, will refetch so need to mock that response
-      MockApiClient.addMockResponse({
-        url: '/organizations/org-slug/issues/',
-        body: [group2],
-        headers: {Link: DEFAULT_LINKS_HEADER},
-      });
-
-      await userEvent.click(
-        await screen.findByRole('button', {name: 'More issue actions'})
-      );
-      await userEvent.click(screen.getByRole('menuitemradio', {name: 'Mark Reviewed'}));
-
-      expect(updateIssueMock).toHaveBeenCalledWith(
-        '/organizations/org-slug/issues/',
-        expect.objectContaining({
-          query: expect.objectContaining({id: ['1']}),
-          data: {inbox: false},
+        within(screen.getAllByTestId('group')[0]!).getByRole('checkbox', {
+          name: /select issue/i,
         })
       );
+      await waitFor(() =>
+        expect(readSelection()).toEqual(
+          expect.objectContaining({
+            itemType: 'issue',
+            selectedCount: 1,
+            allSelected: false,
+            selectedItems: [expect.objectContaining({shortId: 'JAVASCRIPT-1'})],
+          })
+        )
+      );
 
-      expect(screen.queryByText('Group 1')).not.toBeInTheDocument();
-      expect(screen.getByText('Group 2')).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('checkbox', {name: 'Select all'}));
+      await userEvent.click(
+        screen.getByText('Select all 120 issues that match this search query.')
+      );
+      await waitFor(() =>
+        expect(readSelection()).toEqual(
+          expect.objectContaining({
+            selectedCount: 120,
+            allSelected: true,
+            selectedItems: [
+              expect.objectContaining({shortId: 'JAVASCRIPT-1'}),
+              expect.objectContaining({shortId: 'JAVASCRIPT-2'}),
+            ],
+          })
+        )
+      );
+    });
+  });
+
+  describe('Seer selection cap', () => {
+    it('counts only the first 1,000 issues when more match the search', async () => {
+      MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/issues/',
+        body: [
+          GroupFixture({id: '1', shortId: 'JAVASCRIPT-1', metadata: {title: 'Group 1'}}),
+          GroupFixture({id: '2', shortId: 'JAVASCRIPT-2', metadata: {title: 'Group 2'}}),
+        ],
+        headers: {Link: DEFAULT_LINKS_HEADER, 'X-Hits': '1500'},
+      });
+      const llmContext: {
+        current: ReturnType<typeof useLLMContext>['getLLMContext'] | null;
+      } = {current: null};
+      function Component() {
+        const {getLLMContext} = useLLMContext();
+        // oxlint-disable-next-line react/immutability
+        llmContext.current = getLLMContext;
+        return <OverviewInContainer />;
+      }
+
+      render(<Component />, {organization});
+
+      expect(await screen.findByText('Group 1')).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('checkbox', {name: 'Select all'}));
+      await userEvent.click(
+        screen.getByText('Select the first 1,000 issues that match this search query.')
+      );
+      await waitFor(() =>
+        expect(
+          llmContext.current!()
+            .nodes.find(node => node.nodeType === 'issue-list')
+            ?.children.find(node => node.nodeType === 'selection')?.data
+        ).toEqual(expect.objectContaining({selectedCount: 1000, allSelected: true}))
+      );
     });
   });
 
@@ -456,16 +464,12 @@ describe('IssueListOverview (actions)', () => {
     const medPriorityGroup = GroupFixture({
       id: '1',
       priority: PriorityLevel.MEDIUM,
-      metadata: {
-        title: 'Medium priority issue',
-      },
+      metadata: {title: 'Medium priority issue'},
     });
     const highPriorityGroup = GroupFixture({
       id: '2',
       priority: PriorityLevel.HIGH,
-      metadata: {
-        title: 'High priority issue',
-      },
+      metadata: {title: 'High priority issue'},
     });
 
     beforeEach(() => {
@@ -482,9 +486,7 @@ describe('IssueListOverview (actions)', () => {
         method: 'PUT',
       });
 
-      render(<OverviewInContainer />, {
-        organization,
-      });
+      render(<OverviewInContainer />, {organization});
 
       expect(await screen.findByText('Medium priority issue')).toBeInTheDocument();
       const groups = screen.getAllByTestId('group');
@@ -724,9 +726,7 @@ describe('IssueListOverview (actions)', () => {
 
       expect(updateIssueMock).toHaveBeenCalledWith(
         '/organizations/org-slug/issues/',
-        expect.objectContaining({
-          query: expect.objectContaining({id: ['1']}),
-        })
+        expect.objectContaining({query: expect.objectContaining({id: ['1']})})
       );
 
       expect(screen.queryByText('Group 1')).not.toBeInTheDocument();

@@ -1,3 +1,4 @@
+import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 
 import {InfoTip} from '@sentry/scraps/info';
@@ -39,6 +40,7 @@ export function OrganizationRoleSelect({
   setSelected,
   helpText,
 }: Props) {
+  const theme = useTheme();
   return (
     <Panel>
       <StyledPanelHeader>
@@ -61,7 +63,7 @@ export function OrganizationRoleSelect({
             >
               <Label>
                 <Radio id={id} value={name} checked={id === roleSelected} readOnly />
-                <div style={{flex: 1, padding: '0 16px'}}>
+                <div style={{flex: 1, padding: `0 ${theme.space.xl}`}}>
                   <Stack gap="md">
                     <Text variant="primary" bold>
                       {name}

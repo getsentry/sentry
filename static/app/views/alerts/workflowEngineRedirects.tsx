@@ -7,7 +7,13 @@ import {Redirect} from 'sentry/components/redirect';
 import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
+import {
+  makeAutomationBasePathname,
+  makeAutomationDetailsPathname,
+  makeAutomationEditPathname,
+} from 'sentry/utils/url/automationPathnames';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
+import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
 import {parseAsStringArray} from 'sentry/utils/url/parseAsStringArray';
 import * as qs from 'sentry/utils/url/qs';
 import {useLocation} from 'sentry/utils/useLocation';
@@ -15,17 +21,11 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {useProjects} from 'sentry/utils/useProjects';
 import {
-  makeAutomationBasePathname,
-  makeAutomationDetailsPathname,
-  makeAutomationEditPathname,
-} from 'sentry/views/automations/pathnames';
-import {
   makeMonitorBasePathname,
   makeMonitorCreatePathname,
   makeMonitorDetailsPathname,
   makeMonitorEditPathname,
 } from 'sentry/views/detectors/pathnames';
-import {parseAsScalar} from 'sentry/views/explore/queryParams/parsers';
 import {getMetricMonitorUrl} from 'sentry/views/insights/common/utils/getMetricMonitorUrl';
 
 import {Dataset, EventTypes} from './rules/metric/types';
@@ -82,185 +82,92 @@ function getIssueDetailsPath({
   return search ? `${pathname}?${search}` : pathname;
 }
 
-/**
- * HoC that wraps a component to handle workflow engine
- * redirects for issue alert rules. Fetches workflow data if needed and
- * shows loading state while requests are in flight.
- */
-function withRuleRedirect<P extends Record<string, any>>(
-  Component: React.ComponentType<P>,
-  makeRedirectPath: (workflowId: string, orgSlug: string) => string
-) {
-  return function WorkflowEngineRedirectWrapper(props: P) {
-    const organization = useOrganization();
-    const {ruleId} = useParams();
-    const redirectsDisabled = organization.features.includes(
-      DISABLE_LEGACY_ALERT_RULE_REDIRECTS_FEATURE
-    );
-
-    const {data: alertRuleWorkflow, isPending} = useQuery({
-      ...apiOptions.as<AlertRuleWorkflow>()(
-        '/organizations/$organizationIdOrSlug/alert-rule-workflow/',
-        {
-          path:
-            ruleId && !redirectsDisabled
-              ? {organizationIdOrSlug: organization.slug}
-              : skipToken,
-          query: {rule_id: ruleId},
-          staleTime: 0,
-        }
-      ),
-      retry: false,
-    });
-
-    if (redirectsDisabled) {
-      return <Redirect to={makeAutomationBasePathname(organization.slug)} />;
-    }
-
-    if (isPending) {
-      return <LoadingIndicator />;
-    }
-    if (alertRuleWorkflow) {
-      return (
-        <Redirect
-          to={makeRedirectPath(alertRuleWorkflow.workflowId, organization.slug)}
-        />
-      );
-    }
-
-    return <Component {...(props as any)} />;
-  };
+interface RedirectProps {
+  children: React.ReactNode;
 }
 
-/**
- * HoC that wraps a component to handle workflow engine
- * redirects for metric alert rules. Fetches detector data if needed and
- * shows loading state while requests are in flight.
- */
-function withAlertRuleRedirect<P extends Record<string, any>>(
-  Component: React.ComponentType<P>,
-  makeRedirectPath: (detectorId: string, orgSlug: string) => string
-) {
-  return function WorkflowEngineRedirectWrapper(props: P) {
-    const organization = useOrganization();
-    const {ruleId, detectorId} = useParams();
-    const redirectsDisabled = organization.features.includes(
-      DISABLE_LEGACY_ALERT_RULE_REDIRECTS_FEATURE
-    );
-
-    const {data: alertRuleDetector, isPending} = useQuery({
-      ...apiOptions.as<AlertRuleDetector>()(
-        '/organizations/$organizationIdOrSlug/alert-rule-detector/',
-        {
-          path:
-            ruleId && !detectorId && !redirectsDisabled
-              ? {organizationIdOrSlug: organization.slug}
-              : skipToken,
-          query: {alert_rule_id: ruleId},
-          staleTime: 0,
-        }
-      ),
-      retry: false,
-    });
-
-    if (redirectsDisabled) {
-      return <Redirect to={makeMonitorBasePathname(organization.slug)} />;
-    }
-
-    if (detectorId) {
-      return <Redirect to={makeRedirectPath(detectorId, organization.slug)} />;
-    }
-    if (isPending) {
-      return <LoadingIndicator />;
-    }
-    if (alertRuleDetector) {
-      return (
-        <Redirect
-          to={makeRedirectPath(alertRuleDetector.detectorId, organization.slug)}
-        />
-      );
-    }
-
-    return <Component {...(props as any)} />;
-  };
+interface RedirectByIdProps extends RedirectProps {
+  makeRedirectPath: (orgSlug: string, id: string) => string;
 }
 
-export const withAutomationDetailsRedirect = <P extends Record<string, any>>(
-  Component: React.ComponentType<P>
-) =>
-  withRuleRedirect(Component, (workflowId, orgSlug) =>
-    makeAutomationDetailsPathname(orgSlug, workflowId)
+function RuleRedirect({children, makeRedirectPath}: RedirectByIdProps) {
+  const organization = useOrganization();
+  const {ruleId} = useParams();
+  const redirectsDisabled = organization.features.includes(
+    DISABLE_LEGACY_ALERT_RULE_REDIRECTS_FEATURE
   );
 
-export const withAutomationEditRedirect = <P extends Record<string, any>>(
-  Component: React.ComponentType<P>
-) =>
-  withRuleRedirect(Component, (workflowId, orgSlug) =>
-    makeAutomationEditPathname(orgSlug, workflowId)
-  );
+  const {data: alertRuleWorkflow, isPending} = useQuery({
+    ...apiOptions.as<AlertRuleWorkflow>()(
+      '/organizations/$organizationIdOrSlug/alert-rule-workflow/',
+      {
+        path:
+          ruleId && !redirectsDisabled
+            ? {organizationIdOrSlug: organization.slug}
+            : skipToken,
+        query: {rule_id: ruleId},
+        staleTime: 0,
+      }
+    ),
+    retry: false,
+  });
 
-export const withMetricIssueRedirect = <P extends Record<string, any>>(
-  Component: React.ComponentType<P>
-) => {
-  return function MetricIssueRedirectWrapper(props: P) {
-    const [{alert: alertId, notification_uuid: notificationUuid}] = useQueryStates({
-      alert: parseAsString,
-      notification_uuid: parseAsString,
-    });
+  if (redirectsDisabled) {
+    return <Redirect to={makeAutomationBasePathname(organization.slug)} />;
+  }
 
-    const shouldRedirectToIssue = notificationUuid && alertId;
-
-    // We want notification links to redirect to the metric issue details page
-    if (shouldRedirectToIssue) {
-      return (
-        <RedirectToIssue alertId={alertId}>
-          <Component {...(props as any)} />
-        </RedirectToIssue>
-      );
-    }
-
-    return <Component {...(props as any)} />;
-  };
-};
-
-export const withDetectorDetailsRedirect = <P extends Record<string, any>>(
-  Component: React.ComponentType<P>
-) => {
-  return function WorkflowEngineRedirectWrapper(props: P) {
-    const organization = useOrganization();
-    const {ruleId, detectorId} = useParams();
-    const [alertId] = useQueryState('alert');
-    const redirectsDisabled = organization.features.includes(
-      DISABLE_LEGACY_ALERT_RULE_REDIRECTS_FEATURE
+  if (isPending) {
+    return <LoadingIndicator />;
+  }
+  if (alertRuleWorkflow) {
+    return (
+      <Redirect to={makeRedirectPath(organization.slug, alertRuleWorkflow.workflowId)} />
     );
+  }
 
-    if (alertId) {
-      return (
-        <RedirectToIssue alertId={alertId}>
-          <Component {...(props as any)} />
-        </RedirectToIssue>
-      );
-    }
+  return children;
+}
 
-    if (redirectsDisabled) {
-      return <Redirect to={makeMonitorBasePathname(organization.slug)} />;
-    }
+export function AutomationDetailsRedirect({children}: RedirectProps) {
+  return (
+    <RuleRedirect makeRedirectPath={makeAutomationDetailsPathname}>
+      {children}
+    </RuleRedirect>
+  );
+}
 
-    if (detectorId) {
-      return <Redirect to={makeMonitorDetailsPathname(organization.slug, detectorId)} />;
-    }
+export function AutomationEditRedirect({children}: RedirectProps) {
+  return (
+    <RuleRedirect makeRedirectPath={makeAutomationEditPathname}>{children}</RuleRedirect>
+  );
+}
 
-    if (ruleId) {
-      return (
-        <RedirectToDetector ruleId={ruleId}>
-          <Component {...(props as any)} />
-        </RedirectToDetector>
-      );
-    }
+export function DetectorDetailsRedirect({children}: RedirectProps) {
+  const organization = useOrganization();
+  const {ruleId, detectorId} = useParams();
+  const [alertId] = useQueryState('alert');
+  const redirectsDisabled = organization.features.includes(
+    DISABLE_LEGACY_ALERT_RULE_REDIRECTS_FEATURE
+  );
 
-    return <Component {...(props as any)} />;
-  };
-};
+  if (alertId) {
+    return <RedirectToIssue alertId={alertId}>{children}</RedirectToIssue>;
+  }
+
+  if (redirectsDisabled) {
+    return <Redirect to={makeMonitorBasePathname(organization.slug)} />;
+  }
+
+  if (detectorId) {
+    return <Redirect to={makeMonitorDetailsPathname(organization.slug, detectorId)} />;
+  }
+
+  if (ruleId) {
+    return <RedirectToDetector ruleId={ruleId}>{children}</RedirectToDetector>;
+  }
+
+  return children;
+}
 
 function RedirectToIssue({
   alertId,
@@ -338,12 +245,48 @@ function RedirectToDetector({
   return children;
 }
 
-export const withDetectorEditRedirect = <P extends Record<string, any>>(
-  Component: React.ComponentType<P>
-) =>
-  withAlertRuleRedirect(Component, (detectorId, orgSlug) =>
-    makeMonitorEditPathname(orgSlug, detectorId)
+export function DetectorEditRedirect({children}: RedirectProps) {
+  const organization = useOrganization();
+  const {ruleId, detectorId} = useParams();
+  const redirectsDisabled = organization.features.includes(
+    DISABLE_LEGACY_ALERT_RULE_REDIRECTS_FEATURE
   );
+
+  const {data: alertRuleDetector, isPending} = useQuery({
+    ...apiOptions.as<AlertRuleDetector>()(
+      '/organizations/$organizationIdOrSlug/alert-rule-detector/',
+      {
+        path:
+          ruleId && !detectorId && !redirectsDisabled
+            ? {organizationIdOrSlug: organization.slug}
+            : skipToken,
+        query: {alert_rule_id: ruleId},
+        staleTime: 0,
+      }
+    ),
+    retry: false,
+  });
+
+  if (redirectsDisabled) {
+    return <Redirect to={makeMonitorBasePathname(organization.slug)} />;
+  }
+
+  if (detectorId) {
+    return <Redirect to={makeMonitorEditPathname(organization.slug, detectorId)} />;
+  }
+  if (isPending) {
+    return <LoadingIndicator />;
+  }
+  if (alertRuleDetector) {
+    return (
+      <Redirect
+        to={makeMonitorEditPathname(organization.slug, alertRuleDetector.detectorId)}
+      />
+    );
+  }
+
+  return children;
+}
 
 const getDetectionType = (type: string | undefined): string | undefined => {
   switch (type) {
@@ -469,12 +412,7 @@ export function MonitorCreateRedirect() {
 
   return (
     <Redirect
-      to={makeLegacyCreateRedirectPath({
-        alertType,
-        organization,
-        project,
-        query,
-      })}
+      to={makeLegacyCreateRedirectPath({alertType, organization, project, query})}
     />
   );
 }
@@ -485,43 +423,39 @@ export function UptimeMonitorCreateRedirect() {
   return <Redirect to={makeCreateRedirectPath(organization.slug, 'uptime')} />;
 }
 
-export function withOpenPeriodRedirect<P extends Record<string, any>>(
-  Component: React.ComponentType<P>
-) {
-  return function OpenPeriodRedirectWrapper(props: P) {
-    const organization = useOrganization();
-    const location = useLocation();
-    const {alertId} = useParams();
+export function OpenPeriodRedirect({children}: RedirectProps) {
+  const organization = useOrganization();
+  const location = useLocation();
+  const {alertId} = useParams();
 
-    const {data: incidentGroupOpenPeriod, isPending} = useQuery({
-      ...apiOptions.as<IncidentGroupOpenPeriod>()(
-        '/organizations/$organizationIdOrSlug/incident-groupopenperiod/',
-        {
-          path: {organizationIdOrSlug: organization.slug},
-          query: {incident_identifier: alertId},
-          staleTime: 0,
-        }
-      ),
-      enabled: !!alertId,
-      retry: false,
-    });
+  const {data: incidentGroupOpenPeriod, isPending} = useQuery({
+    ...apiOptions.as<IncidentGroupOpenPeriod>()(
+      '/organizations/$organizationIdOrSlug/incident-groupopenperiod/',
+      {
+        path: {organizationIdOrSlug: organization.slug},
+        query: {incident_identifier: alertId},
+        staleTime: 0,
+      }
+    ),
+    enabled: !!alertId,
+    retry: false,
+  });
 
-    if (isPending) {
-      return <LoadingIndicator />;
-    }
-    if (incidentGroupOpenPeriod) {
-      return (
-        <Redirect
-          to={getIssueDetailsPath({
-            orgSlug: organization.slug,
-            groupId: incidentGroupOpenPeriod.groupId,
-            openPeriodId: incidentGroupOpenPeriod.openPeriodId,
-            query: location.query,
-          })}
-        />
-      );
-    }
+  if (isPending) {
+    return <LoadingIndicator />;
+  }
+  if (incidentGroupOpenPeriod) {
+    return (
+      <Redirect
+        to={getIssueDetailsPath({
+          orgSlug: organization.slug,
+          groupId: incidentGroupOpenPeriod.groupId,
+          openPeriodId: incidentGroupOpenPeriod.openPeriodId,
+          query: location.query,
+        })}
+      />
+    );
+  }
 
-    return <Component {...(props as any)} />;
-  };
+  return children;
 }

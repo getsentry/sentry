@@ -7,9 +7,9 @@ import {Link} from '@sentry/scraps/link';
 import {useReplayGroupContext} from 'sentry/components/replays/replayGroupContext';
 import type {ErrorFrame, FeedbackFrame, ReplayFrame} from 'sentry/utils/replays/types';
 import {isErrorFrame, isFeedbackFrame} from 'sentry/utils/replays/types';
+import {makeFeedbackPathname} from 'sentry/utils/url/feedbackPathnames';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjectFromSlug} from 'sentry/utils/useProjectFromSlug';
-import {makeFeedbackPathname} from 'sentry/views/feedback/pathnames';
 
 interface Props {
   frame: ReplayFrame;
@@ -54,10 +54,7 @@ function CrumbErrorIssue({frame}: {frame: FeedbackFrame | ErrorFrame}) {
         to={
           isFeedbackFrame(frame)
             ? {
-                pathname: makeFeedbackPathname({
-                  path: '/',
-                  organization,
-                }),
+                pathname: makeFeedbackPathname({path: '/', organization}),
                 query: {feedbackSlug: `${frame.data.projectSlug}:${frame.data.groupId}`},
               }
             : `/organizations/${organization.slug}/issues/${frame.data.groupId}/`

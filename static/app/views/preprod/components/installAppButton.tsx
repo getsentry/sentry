@@ -1,4 +1,5 @@
 import type {MouseEvent} from 'react';
+import {useTheme} from '@emotion/react';
 import {IconDownload} from '@sentry/icons/download';
 
 import {Button} from '@sentry/scraps/button';
@@ -24,6 +25,7 @@ export function InstallAppButton({
   source,
   variant = 'text',
 }: InstallAppButtonProps) {
+  const theme = useTheme();
   const organization = useOrganization();
   const handleClick = (event: MouseEvent<HTMLButtonElement>) => {
     event.preventDefault();
@@ -53,7 +55,12 @@ export function InstallAppButton({
   }
 
   return (
-    <Button onClick={handleClick} variant="link" size="sm" style={{fontWeight: 'normal'}}>
+    <Button
+      onClick={handleClick}
+      variant="link"
+      size="sm"
+      style={{fontWeight: theme.font.weight.sans.regular}}
+    >
       {t('Install')}
     </Button>
   );

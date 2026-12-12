@@ -2,25 +2,25 @@ import {Button} from '@sentry/scraps/button';
 import {DateTime} from '@sentry/scraps/dateTime';
 import {Link} from '@sentry/scraps/link';
 import {useModal} from '@sentry/scraps/modal';
+import {Table} from '@sentry/scraps/table';
 
 import {ResultGrid} from 'sentry/components/resultGrid';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 
 import {PageHeader} from 'admin/components/pageHeader';
 import {NewInstanceLevelOAuthClient} from 'admin/views/instanceLevelOAuth/components/newInstanceLevelOAuthClient';
 
 const getRow = (row: any) => [
-  <SimpleTable.RowCell key="name">
+  <Table.RowCell key="name">
     <strong>
       <Link to={`/_admin/instance-level-oauth/${row.clientID}/`}>{row.name}</Link>
     </strong>
-  </SimpleTable.RowCell>,
-  <SimpleTable.RowCell key="id" justify="center">
+  </Table.RowCell>,
+  <Table.RowCell key="id" justify="center">
     {row.clientID}
-  </SimpleTable.RowCell>,
-  <SimpleTable.RowCell key="created" justify="end">
+  </Table.RowCell>,
+  <Table.RowCell key="created" justify="end">
     <DateTime date={row.dateAdded} mode="date" year="always" />
-  </SimpleTable.RowCell>,
+  </Table.RowCell>,
 ];
 
 export function InstanceLevelOAuth() {

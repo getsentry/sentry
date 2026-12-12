@@ -9,10 +9,15 @@ import pytest
 from django.urls import reverse
 from rest_framework.response import Response
 
+from sentry.api.bases.organization_events import (
+    LEGACY_DATASETS_DEPRECATION_DATE,
+    LEGACY_DATASETS_GONE_MESSAGE,
+)
 from sentry.api.endpoints.timeseries import IncompleteReason
 from sentry.ingestion_delay.status import IngestionDelayStatus, IngestionStatus
 from sentry.testutils.cases import APITestCase, SnubaTestCase
 from sentry.testutils.helpers.datetime import before_now, freeze_time
+from sentry.testutils.helpers.options import override_options
 from sentry.utils.samples import load_data
 from tests.sentry.issues.test_utils import SearchIssueTestMixin
 
@@ -77,7 +82,6 @@ class OrganizationEventsTimeseriesTransformationsTest(APITestCase):
             "transactions",
             "metrics",
             "metricsEnhanced",
-            "spansMetrics",
             "profiles",
             "profileFunctions",
             "issuePlatform",
@@ -168,6 +172,27 @@ class OrganizationEventsTimeseriesTransformationsTest(APITestCase):
                     "detail": "comparisonDelta is not supported with topEvents"
                 }
 
+    def test_non_aggregate_yaxis_rejected(self) -> None:
+        project = self.create_project(organization=self.org)
+        for dataset in ["errors", "discover"]:
+            with self.feature("organizations:discover-basic"):
+                response = self.client.get(
+                    reverse(
+                        self.endpoint,
+                        kwargs={"organization_id_or_slug": self.org.slug},
+                    ),
+                    data={
+                        "project": project.id,
+                        "dataset": dataset,
+                        "yAxis": ["count()", "release"],
+                    },
+                )
+
+            assert response.status_code == 400, response.content
+            assert response.data == {
+                "detail": "Invalid yAxis 'release': expected a function or equation"
+            }
+
     def test_no_transformations_when_feature_disabled(self) -> None:
         with self.feature(
             {
@@ -200,6 +225,7 @@ class OrganizationEventsTimeseriesTransformationsTest(APITestCase):
     def test_supported_transformations_with_no_projects(self) -> None:
         for dataset in [
             "spans",
+            "spansMetrics",
             "logs",
             "ourlogs",
             "tracemetrics",
@@ -347,7 +373,8 @@ class OrganizationEventsTimeseriesEndpointTest(APITestCase, SnubaTestCase, Searc
                 "value": 2,
             },
             {
-                "incomplete": False,
+                "incomplete": True,
+                "incompleteReason": IncompleteReason.EXCEEDS_QUERY_RANGE,
                 "timestamp": self.start.timestamp() * 1000 + 3_600_000 * 2,
                 "value": 0,
             },
@@ -411,7 +438,8 @@ class OrganizationEventsTimeseriesEndpointTest(APITestCase, SnubaTestCase, Searc
                 "value": 2,
             },
             {
-                "incomplete": False,
+                "incomplete": True,
+                "incompleteReason": IncompleteReason.EXCEEDS_QUERY_RANGE,
                 "timestamp": self.start.timestamp() * 1000 + 3_600_000 * 2,
                 "value": 0,
             },
@@ -437,7 +465,8 @@ class OrganizationEventsTimeseriesEndpointTest(APITestCase, SnubaTestCase, Searc
                 "value": 1,
             },
             {
-                "incomplete": False,
+                "incomplete": True,
+                "incompleteReason": IncompleteReason.EXCEEDS_QUERY_RANGE,
                 "timestamp": self.start.timestamp() * 1000 + 3_600_000 * 2,
                 "value": 0,
             },
@@ -492,7 +521,8 @@ class OrganizationEventsTimeseriesEndpointTest(APITestCase, SnubaTestCase, Searc
                 "value": 1,
             },
             {
-                "incomplete": False,
+                "incomplete": True,
+                "incompleteReason": IncompleteReason.EXCEEDS_QUERY_RANGE,
                 "timestamp": self.start.timestamp() * 1000 + 3_600_000 * 2,
                 "value": 0,
             },
@@ -521,7 +551,8 @@ class OrganizationEventsTimeseriesEndpointTest(APITestCase, SnubaTestCase, Searc
                 "value": 120000.0,
             },
             {
-                "incomplete": False,
+                "incomplete": True,
+                "incompleteReason": IncompleteReason.EXCEEDS_QUERY_RANGE,
                 "timestamp": self.start.timestamp() * 1000 + 3_600_000 * 2,
                 "value": 0,
             },
@@ -550,7 +581,8 @@ class OrganizationEventsTimeseriesEndpointTest(APITestCase, SnubaTestCase, Searc
                 "value": 1,
             },
             {
-                "incomplete": False,
+                "incomplete": True,
+                "incompleteReason": IncompleteReason.EXCEEDS_QUERY_RANGE,
                 "timestamp": self.start.timestamp() * 1000 + 3_600_000 * 2,
                 "value": 0,
             },
@@ -579,7 +611,8 @@ class OrganizationEventsTimeseriesEndpointTest(APITestCase, SnubaTestCase, Searc
                 "value": 120000.0,
             },
             {
-                "incomplete": False,
+                "incomplete": True,
+                "incompleteReason": IncompleteReason.EXCEEDS_QUERY_RANGE,
                 "timestamp": self.start.timestamp() * 1000 + 3_600_000 * 2,
                 "value": 0,
             },
@@ -620,13 +653,20 @@ class OrganizationEventsTimeseriesEndpointTest(APITestCase, SnubaTestCase, Searc
                 "valueUnit": "1/minute",
                 "interval": 3_600_000,
             }
-            expected_values = [
+            expected_values: list[dict[str, Any]] = [
                 {
                     "incomplete": False,
                     "timestamp": (self.start + timedelta(hours=hour)).timestamp() * 1000,
                     "value": 0,
                 }
-                for hour in range(3)
+                for hour in range(2)
+            ] + [
+                {
+                    "incomplete": True,
+                    "incompleteReason": IncompleteReason.EXCEEDS_QUERY_RANGE,
+                    "timestamp": self.end.timestamp() * 1000,
+                    "value": 0,
+                }
             ]
             assert count["values"] == expected_values
             assert unique_users["values"] == expected_values
@@ -844,6 +884,21 @@ class OrganizationEventsTimeseriesEndpointTest(APITestCase, SnubaTestCase, Searc
 
         mock_sdk_logger.warning.assert_not_called()
 
+    def test_legacy_dataset_brownout(self) -> None:
+        data = {"interval": "1h", "statsPeriod": "1d", "project": [self.project.id]}
+        brownout = LEGACY_DATASETS_DEPRECATION_DATE.replace(hour=12)
+        with self.settings(SENTRY_SELF_HOSTED=False), freeze_time(brownout):
+            response = self._api_token_request(
+                data,
+                features={
+                    "organizations:discover-basic": True,
+                    "organizations:legacy-datasets-api-brownout": True,
+                },
+            )
+
+        assert response.status_code == 410
+        assert response.data == {"message": LEGACY_DATASETS_GONE_MESSAGE}
+
 
 class OrganizationEventsTimeseriesIngestionDelayTest(APITestCase):
     endpoint = "sentry-api-0-organization-events-timeseries"
@@ -858,7 +913,14 @@ class OrganizationEventsTimeseriesIngestionDelayTest(APITestCase):
             kwargs={"organization_id_or_slug": self.organization.slug},
         )
 
-    def _do_request(self, features: dict[str, bool], dataset: str = "spans") -> Response:
+    def _do_request(
+        self,
+        features: dict[str, bool],
+        dataset: str = "spans",
+        skip_past_windows: bool | None = False,
+    ) -> Response:
+        # The default window ended about a day ago, so the past window skip is off by default
+        # here to exercise the lookup. Pass None to use the registered option default.
         data: dict[str, Any] = {
             "start": self.start,
             "end": self.end,
@@ -866,9 +928,73 @@ class OrganizationEventsTimeseriesIngestionDelayTest(APITestCase):
             "project": [self.project.id],
             "dataset": dataset,
         }
-        with self.feature(features):
+        option_overrides = (
+            {}
+            if skip_past_windows is None
+            else {"ingestion-delay.skip-for-past-windows": skip_past_windows}
+        )
+        with self.feature(features), override_options(option_overrides):
             response: Response = self.client.get(self.url, data=data, format="json")
             return response
+
+    @mock.patch("sentry.api.endpoints.organization_events_timeseries.get_ingestion_delay_status")
+    def test_ingestion_delay_skipped_for_window_ended_over_a_day_ago(
+        self, mock_lookup: MagicMock
+    ) -> None:
+        self.end = before_now(hours=25)
+        self.start = self.end - timedelta(hours=1)
+        response = self._do_request(
+            {
+                "organizations:visibility-explore-view": True,
+                "organizations:measured-ingestion-delay-metadata": True,
+            },
+            skip_past_windows=None,
+        )
+        assert response.status_code == 200, response.content
+        assert not mock_lookup.called
+        assert "ingestion" not in response.data["meta"]
+
+    @mock.patch("sentry.api.endpoints.organization_events_timeseries.get_ingestion_delay_status")
+    def test_ingestion_delay_runs_for_old_window_when_skip_disabled(
+        self, mock_lookup: MagicMock
+    ) -> None:
+        mock_lookup.return_value = IngestionDelayStatus(
+            delay_seconds=None,
+            complete_through=None,
+            status=IngestionStatus.UNKNOWN,
+        )
+        self.end = before_now(hours=25)
+        self.start = self.end - timedelta(hours=1)
+        response = self._do_request(
+            {
+                "organizations:visibility-explore-view": True,
+                "organizations:measured-ingestion-delay-metadata": True,
+            },
+            skip_past_windows=False,
+        )
+        assert response.status_code == 200, response.content
+        assert mock_lookup.call_count == 1
+        assert response.data["meta"]["ingestion"] == {"status": "unknown"}
+
+    @mock.patch("sentry.api.endpoints.organization_events_timeseries.get_ingestion_delay_status")
+    def test_ingestion_delay_runs_for_window_ending_now(self, mock_lookup: MagicMock) -> None:
+        mock_lookup.return_value = IngestionDelayStatus(
+            delay_seconds=None,
+            complete_through=None,
+            status=IngestionStatus.UNKNOWN,
+        )
+        self.end = before_now()
+        self.start = self.end - timedelta(hours=1)
+        response = self._do_request(
+            {
+                "organizations:visibility-explore-view": True,
+                "organizations:measured-ingestion-delay-metadata": True,
+            },
+            skip_past_windows=True,
+        )
+        assert response.status_code == 200, response.content
+        assert mock_lookup.call_count == 1
+        assert response.data["meta"]["ingestion"] == {"status": "unknown"}
 
     @mock.patch("sentry.api.helpers.ingestion_delay.compute_ingestion_delay_status")
     def test_ingestion_delay_absent_without_flag(self, mock_measure: MagicMock) -> None:
@@ -993,7 +1119,11 @@ class OrganizationEventsTimeseriesIngestionDelayTest(APITestCase):
         )
         assert response.status_code == 200, response.content
         assert "completeThrough" not in response.data["meta"]["ingestion"]
-        assert not any(row["incomplete"] for row in response.data["timeSeries"][0]["values"])
+        assert not any(
+            row.get("incompleteReason")
+            in (IncompleteReason.INGESTION_PENDING, IncompleteReason.NOT_ELAPSED)
+            for row in response.data["timeSeries"][0]["values"]
+        )
 
     @mock.patch("sentry.quotas.backend.get_event_retention")
     @mock.patch("sentry.api.helpers.ingestion_delay.compute_ingestion_delay_status")

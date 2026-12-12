@@ -10,13 +10,13 @@ import {useOrganizationSeerSetup} from 'sentry/components/events/autofix/useOrga
 import {t, tct} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
+import type {ReplayRecord} from 'sentry/types/replay';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {TabKey, useActiveReplayTab} from 'sentry/utils/replays/hooks/useActiveReplayTab';
 import {useReplayReader} from 'sentry/utils/replays/playback/providers/replayReaderProvider';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjectFromId} from 'sentry/utils/useProjectFromId';
 import {hasLogsOnReplays} from 'sentry/views/explore/logs/hasLogsOnReplays';
-import type {ReplayRecord} from 'sentry/views/explore/replays/types';
 
 function getReplayTabs({
   isVideoReplay,
@@ -31,33 +31,30 @@ function getReplayTabs({
   project?: Project | null;
   replayRecord?: ReplayRecord | null;
 }): Array<{key: TabKey; label: ReactNode}> {
-  const hasAiSummary =
-    organization.features.includes('replay-ai-summaries') && areAiFeaturesAllowed;
-  const hasMobileSummary = organization.features.includes('replay-ai-summaries-mobile');
+  const hasAiSummary = areAiFeaturesAllowed;
   const hasLogs = hasLogsOnReplays(organization, project, replayRecord);
 
   return [
     {
       key: TabKey.AI,
-      label:
-        hasAiSummary && (!isVideoReplay || hasMobileSummary) ? (
-          <Flex align="center" gap="sm">
-            <InfoText
-              variant="inherit"
-              title={tct(
-                'Powered by generative AI. Learn more about our [link:AI privacy principles].',
-                {
-                  link: (
-                    <ExternalLink href="https://docs.sentry.io/product/ai-in-sentry/ai-privacy-and-security/" />
-                  ),
-                }
-              )}
-            >
-              {t('AI Summary')}
-            </InfoText>
-            <FeatureBadge type="new" />
-          </Flex>
-        ) : null,
+      label: hasAiSummary ? (
+        <Flex align="center" gap="sm">
+          <InfoText
+            variant="inherit"
+            title={tct(
+              'Powered by generative AI. Learn more about our [link:AI privacy principles].',
+              {
+                link: (
+                  <ExternalLink href="https://docs.sentry.io/product/ai-in-sentry/ai-privacy-and-security/" />
+                ),
+              }
+            )}
+          >
+            {t('AI Summary')}
+          </InfoText>
+          <FeatureBadge type="new" />
+        </Flex>
+      ) : null,
     },
     {key: TabKey.BREADCRUMBS, label: t('Activity')},
     {key: TabKey.CONSOLE, label: t('Console')},
@@ -72,16 +69,12 @@ function getReplayTabs({
   ];
 }
 
-type Props = {
-  isVideoReplay: boolean;
-};
+type Props = {isVideoReplay: boolean};
 
 export function FocusTabs({isVideoReplay}: Props) {
   const organization = useOrganization();
   const {areAiFeaturesAllowed} = useOrganizationSeerSetup();
-  const {getActiveTab, setActiveTab} = useActiveReplayTab({
-    isVideoReplay,
-  });
+  const {getActiveTab, setActiveTab} = useActiveReplayTab({isVideoReplay});
   const activeTab = getActiveTab();
   const replay = useReplayReader();
   const replayRecord = replay?.getReplay();
@@ -97,22 +90,17 @@ export function FocusTabs({isVideoReplay}: Props) {
   }).filter(({label}) => label !== null);
 
   useEffect(() => {
-    const hasAiSummary =
-      organization.features.includes('replay-ai-summaries') && areAiFeaturesAllowed;
-    const hasMobileSummary = organization.features.includes('replay-ai-summaries-mobile');
+    const hasAiSummary = areAiFeaturesAllowed;
 
-    const isAiTabAvailable = hasAiSummary && (!isVideoReplay || hasMobileSummary);
-
-    if (isAiTabAvailable) {
-      trackAnalytics('replay.ai_tab_shown', {
-        organization,
-      });
+    if (hasAiSummary) {
+      trackAnalytics('replay.ai_tab_shown', {organization});
     }
-  }, [organization, areAiFeaturesAllowed, isVideoReplay]);
+  }, [organization, areAiFeaturesAllowed]);
 
   return (
     <Stack wrap="nowrap" minWidth="0">
       <Tabs
+        aria-label={t('Replay details')}
         size="xs"
         value={activeTab}
         onChange={tab => {

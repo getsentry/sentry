@@ -1,6 +1,5 @@
 import {Fragment, useMemo} from 'react';
 import styled from '@emotion/styled';
-import pick from 'lodash/pick';
 
 import {EventsRequest} from 'sentry/components/charts/eventsRequest';
 import {getInterval, getPreviousSeriesName} from 'sentry/components/charts/utils';
@@ -8,6 +7,7 @@ import {t} from 'sentry/locale';
 import {axisLabelFormatter} from 'sentry/utils/discover/charts';
 import {DiscoverQuery} from 'sentry/utils/discover/discoverQuery';
 import {aggregateOutputType} from 'sentry/utils/discover/fields';
+import {pick} from 'sentry/utils/object/pick';
 import {usePageAlert} from 'sentry/utils/performance/contexts/pageAlert';
 import {useMEPSettingContext} from 'sentry/utils/performance/contexts/useMEPSettingContext';
 import {useApi} from 'sentry/utils/useApi';
@@ -45,10 +45,7 @@ export function SingleFieldAreaWidget(props: PerformanceWidgetProps) {
   const useEap = useInsightsEap();
 
   const queryExtras = useEap
-    ? {
-        ...getMEPQueryParams(mepSetting),
-        ...EAP_QUERY_PARAMS,
-      }
+    ? {...getMEPQueryParams(mepSetting), ...EAP_QUERY_PARAMS}
     : getMEPQueryParams(mepSetting);
 
   if (props.fields.length !== 1) {
@@ -62,6 +59,7 @@ export function SingleFieldAreaWidget(props: PerformanceWidgetProps) {
       component: provided => (
         <EventsRequest
           {...pick(provided, eventsRequestQueryProps)}
+          // oxlint-disable-next-line react/memo-dependencies
           api={api}
           includeAllArgs={false}
           limit={1}
@@ -89,6 +87,7 @@ export function SingleFieldAreaWidget(props: PerformanceWidgetProps) {
 
   const overallQuery = useMemo<QueryDefinition<DataType, WidgetDataResult>>(
     () => ({
+      // oxlint-disable-next-line react/memo-dependencies
       fields: field!,
       component: provided => {
         const eventView = provided.eventView.clone();
@@ -112,10 +111,7 @@ export function SingleFieldAreaWidget(props: PerformanceWidgetProps) {
     [props.chartSetting, mepSetting.memoizationKey]
   );
 
-  const Queries = {
-    chart: chartQuery,
-    overall: overallQuery,
-  };
+  const Queries = {chart: chartQuery, overall: overallQuery};
 
   return (
     <GenericPerformanceWidget<DataType>

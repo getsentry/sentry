@@ -2,10 +2,14 @@ import {Flamegraph} from 'sentry/utils/profiling/flamegraph';
 import {EventedProfile} from 'sentry/utils/profiling/profile/eventedProfile';
 import {createFrameIndex} from 'sentry/utils/profiling/profile/utils';
 
+type PartialContext = Partial<Omit<WebGLRenderingContext, 'canvas'>> & {
+  canvas?: Pick<HTMLCanvasElement, 'height' | 'width'>;
+};
+
 export const makeContextMock = (
-  partialMock: Partial<WebGLRenderingContext> = {}
+  partialMock: PartialContext = {}
 ): WebGLRenderingContext => {
-  const context: Partial<WebGLRenderingContext> = {
+  const context: PartialContext = {
     attachShader: jest.fn(),
     bufferData: jest.fn(),
     blendFuncSeparate: jest.fn(),
@@ -32,10 +36,7 @@ export const makeContextMock = (
     vertexAttribPointer: jest.fn(),
     viewport: jest.fn(),
 
-    canvas: {
-      width: 1000,
-      height: 1000,
-    } as HTMLCanvasElement,
+    canvas: {width: 1000, height: 1000},
     ...partialMock,
   };
 

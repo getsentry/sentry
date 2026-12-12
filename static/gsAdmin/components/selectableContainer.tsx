@@ -108,7 +108,7 @@ export function SelectableContainer({dropdownPrefix, sections, panelTitle}: Prop
 
 const Actions = styled('div')`
   text-transform: initial;
-  font-weight: normal;
+  font-weight: ${p => p.theme.font.weight.sans.regular};
   display: flex;
   align-items: center;
   gap: ${p => p.theme.space.md};

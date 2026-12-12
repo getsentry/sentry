@@ -23,7 +23,7 @@ const loadDatasetParams = createLoader({
   queryDataset: parseAsString,
 });
 
-function DiscoverContainer() {
+export default function DiscoverContainer() {
   const organization = useOrganization();
   const location = useLocation();
   const {dataset, queryDataset} = loadDatasetParams(location.search);
@@ -92,5 +92,3 @@ function DiscoverContainer() {
     </Feature>
   );
 }
-
-export default DiscoverContainer;

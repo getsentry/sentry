@@ -3,6 +3,7 @@ from __future__ import annotations
 import abc
 import logging
 from collections.abc import Sequence
+from typing import ClassVar
 
 from django.conf import settings
 from requests.exceptions import RequestException
@@ -17,7 +18,7 @@ from sentry.identity.oauth2 import OAuth2Provider
 from sentry.identity.services.identity import identity_service
 from sentry.identity.services.identity.model import IdentityFilterArgs
 from sentry.integrations.services.integration import integration_service
-from sentry.integrations.types import MONITORING_PROVIDERS, IntegrationProviderSlug
+from sentry.integrations.types import MONITORING_PROVIDERS
 from sentry.models.organization import Organization
 from sentry.seer.sentry_data_models import (
     HeaderAuthConnectionData,
@@ -36,6 +37,7 @@ class OrgMonitoringProvider(abc.ABC):
     """An org-level (shared) monitoring integration Seer can connect to."""
 
     provider_key: str
+    supports_refresh: ClassVar[bool] = False
 
     @abc.abstractmethod
     def build_connection(
@@ -48,9 +50,67 @@ class OrgMonitoringProvider(abc.ABC):
         separate logging, monitoring, and trace endpoints).
         """
 
+    def header_auth_connection(
+        self,
+        *,
+        url: str,
+        encrypted_auth_headers: dict[str, str],
+        auth_method: str,
+        integration_id: int | None = None,
+    ) -> HeaderAuthConnectionData:
+        return HeaderAuthConnectionData(
+            provider_key=self.provider_key,
+            url=url,
+            encrypted_auth_headers=encrypted_auth_headers,
+            identity_id=None,
+            integration_id=integration_id,
+            auth_method=auth_method,
+            refreshable=self.supports_refresh,
+        )
+
     def is_verified(self, organization: Organization) -> bool:
         """Whether the integration's settings passed the provider's own checks, if it has any."""
         return True
+
+    def refresh_credentials(
+        self, organization_id: int, integration_id: int
+    ) -> (
+        RefreshMonitoringProviderTokenSuccessResponse | RefreshMonitoringProviderTokenErrorResponse
+    ):
+        """
+        Replace credentials that the provider rejected, without a user identity.
+
+        Providers that implement this must set `supports_refresh`.
+        """
+        return RefreshMonitoringProviderTokenErrorResponse(error="refresh_not_supported")
+
+
+class OAuthGrantOrgMonitoringProvider(OrgMonitoringProvider):
+    """A provider whose shared connection uses the access token of the integration's OAuth grant.
+
+    Add the provider key to `OAUTH_GRANT_ORG_MONITORING_PROVIDERS` too, or the control silo
+    returns no access token for it.
+    """
+
+    supports_refresh = True
+
+    def refresh_credentials(
+        self, organization_id: int, integration_id: int
+    ) -> (
+        RefreshMonitoringProviderTokenSuccessResponse | RefreshMonitoringProviderTokenErrorResponse
+    ):
+        token = integration_service.get_access_token(
+            organization_id=organization_id, integration_id=integration_id, force_refresh=True
+        )
+        if token is None:
+            return RefreshMonitoringProviderTokenErrorResponse(error="refresh_failed")
+        encrypted_header = encrypt_access_token_for_seer(f"Bearer {token.token}")
+        if not encrypted_header:
+            return RefreshMonitoringProviderTokenErrorResponse(error="encryption_failed")
+        return RefreshMonitoringProviderTokenSuccessResponse(
+            encrypted_auth_headers={"Authorization": encrypted_header},
+            expires=int(token.expires_at.timestamp()) if token.expires_at else None,
+        )
 
 
 org_monitoring_provider_registry = Registry[type[OrgMonitoringProvider]]()
@@ -193,30 +253,24 @@ def get_monitoring_provider_connections(
 def refresh_monitoring_provider_integration_token(
     *, organization_id: int, integration_id: int
 ) -> RefreshMonitoringProviderTokenSuccessResponse | RefreshMonitoringProviderTokenErrorResponse:
-    """Replace an org integration's rejected MCP token without a user identity."""
+    """Replace an org integration's rejected credentials without a user identity."""
     if not settings.SEER_GHE_ENCRYPT_KEY:
         return RefreshMonitoringProviderTokenErrorResponse(error="encryption_failed")
     integrations = integration_service.get_integrations(
         integration_ids=[integration_id],
         organization_id=organization_id,
-        providers=[IntegrationProviderSlug.LINEAR.value, IntegrationProviderSlug.SUPABASE.value],
+        providers=sorted(
+            key
+            for key, provider_cls in org_monitoring_provider_registry.registrations.items()
+            if provider_cls.supports_refresh
+        ),
         status=ObjectStatus.ACTIVE,
         org_integration_status=ObjectStatus.ACTIVE,
     )
     if not integrations:
         return RefreshMonitoringProviderTokenErrorResponse(error="integration_not_found")
-    token = integration_service.get_access_token(
-        organization_id=organization_id, integration_id=integration_id, force_refresh=True
-    )
-    if token is None:
-        return RefreshMonitoringProviderTokenErrorResponse(error="refresh_failed")
-    encrypted_header = encrypt_access_token_for_seer(f"Bearer {token.token}")
-    if not encrypted_header:
-        return RefreshMonitoringProviderTokenErrorResponse(error="encryption_failed")
-    return RefreshMonitoringProviderTokenSuccessResponse(
-        encrypted_auth_headers={"Authorization": encrypted_header},
-        expires=int(token.expires_at.timestamp()) if token.expires_at else None,
-    )
+    provider = org_monitoring_provider_registry.get(integrations[0].provider)()
+    return provider.refresh_credentials(organization_id, integration_id)
 
 
 def refresh_monitoring_provider_identity_token(

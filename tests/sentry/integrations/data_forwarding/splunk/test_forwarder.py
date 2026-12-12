@@ -1,4 +1,4 @@
-import orjson
+import meteorjson as orjson
 import responses
 
 from sentry.integrations.data_forwarding.splunk.forwarder import SplunkForwarder

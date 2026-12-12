@@ -7,14 +7,11 @@ import {CommandLine} from 'sentry/components/commandLine';
 import {EmptyMessage} from 'sentry/components/emptyMessage';
 import {t, tct} from 'sentry/locale';
 
-type Props = {
-  disabled: boolean;
-  onRefresh: () => void;
-};
+type Props = {disabled: boolean; onRefresh: () => void};
 
 export function WaitingActivity({onRefresh, disabled}: Props) {
   return (
-    <Container background="primary" border="primary" radius="md" position="relative">
+    <Container background="primary" borderColor="primary" radius="md" position="relative">
       <EmptyMessage
         title={t('Waiting on Activity!')}
         action={

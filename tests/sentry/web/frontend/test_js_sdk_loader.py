@@ -527,7 +527,7 @@ class JavaScriptSdkLoaderTest(TestCase):
         """Test logs and metrics bundles which require SDK >= 10.0.0"""
         dsn = self.projectkey.get_dsn(public=True)
 
-        for data, expected_bundle, expected_options in [
+        cases: list[tuple[dict[str, object], bytes, dict[str, object]]] = [
             # Logs and metrics alone (no tracing required, bundle.logs.metrics exists)
             (
                 {
@@ -536,7 +536,7 @@ class JavaScriptSdkLoaderTest(TestCase):
                     }
                 },
                 b"/10.0.0/bundle.logs.metrics.min.js",
-                {"dsn": dsn, "enableLogs": True},
+                {"dsn": dsn},
             ),
             # Logs and metrics with performance (user explicitly enables tracing)
             (
@@ -547,7 +547,7 @@ class JavaScriptSdkLoaderTest(TestCase):
                     }
                 },
                 b"/10.0.0/bundle.tracing.logs.metrics.min.js",
-                {"dsn": dsn, "tracesSampleRate": 1, "enableLogs": True},
+                {"dsn": dsn, "tracesSampleRate": 1},
             ),
             # Logs and metrics with debug (no tracing required)
             (
@@ -558,7 +558,7 @@ class JavaScriptSdkLoaderTest(TestCase):
                     }
                 },
                 b"/10.0.0/bundle.logs.metrics.debug.min.js",
-                {"dsn": dsn, "debug": True, "enableLogs": True},
+                {"dsn": dsn, "debug": True},
             ),
             # Logs and metrics with replay (bundle.replay.logs.metrics exists, no tracing required)
             (
@@ -573,7 +573,6 @@ class JavaScriptSdkLoaderTest(TestCase):
                     "dsn": dsn,
                     "replaysSessionSampleRate": 0.1,
                     "replaysOnErrorSampleRate": 1,
-                    "enableLogs": True,
                 },
             ),
             # Logs and metrics with tracing and replay (bundle.tracing.replay.logs.metrics exists)
@@ -591,7 +590,6 @@ class JavaScriptSdkLoaderTest(TestCase):
                     "tracesSampleRate": 1,
                     "replaysSessionSampleRate": 0.1,
                     "replaysOnErrorSampleRate": 1,
-                    "enableLogs": True,
                 },
             ),
             # Logs and metrics with feedback (should use full bundle)
@@ -609,7 +607,6 @@ class JavaScriptSdkLoaderTest(TestCase):
                 {
                     "dsn": dsn,
                     "autoInjectFeedback": True,
-                    "enableLogs": True,
                 },
             ),
             # Logs and metrics with tracing and feedback (full bundle, replay not explicitly enabled)
@@ -627,7 +624,6 @@ class JavaScriptSdkLoaderTest(TestCase):
                     "dsn": dsn,
                     "tracesSampleRate": 1,  # User explicitly enabled tracing
                     "autoInjectFeedback": True,
-                    "enableLogs": True,
                 },
             ),
             # Logs and metrics with replay and feedback (full bundle required)
@@ -648,7 +644,6 @@ class JavaScriptSdkLoaderTest(TestCase):
                     "replaysSessionSampleRate": 0.1,
                     "replaysOnErrorSampleRate": 1,
                     "autoInjectFeedback": True,
-                    "enableLogs": True,
                 },
             ),
             # Logs and metrics with all features
@@ -670,10 +665,10 @@ class JavaScriptSdkLoaderTest(TestCase):
                     "replaysOnErrorSampleRate": 1,
                     "debug": True,
                     "autoInjectFeedback": True,
-                    "enableLogs": True,
                 },
             ),
-        ]:
+        ]
+        for data, expected_bundle, expected_options in cases:
             self.projectkey.data = data
             self.projectkey.save()
             resp = self.client.get(self.path)

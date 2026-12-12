@@ -8,6 +8,8 @@ account in control and calls the owner's ``link_service_account``. Add a
 
 Save ``service_account_grant_update_outbox(...)`` in the owner's transaction to replace an
 account's scopes and projects.
+
+Call ``record_token_use(...)`` when a token authenticates, to set its ``date_last_used``.
 """
 
 from __future__ import annotations
@@ -17,11 +19,15 @@ from collections.abc import Sequence
 from typing import Protocol, TypedDict
 from uuid import uuid4
 
+from django.core.cache import cache
+from django.utils import timezone
+
 from sentry.hybridcloud.models.outbox import CellOutbox
 from sentry.hybridcloud.outbox.category import OutboxCategory, OutboxScope
 from sentry.hybridcloud.rpc.service import RpcValidationException
 from sentry.service_accounts.models import GrantableScope, ServiceAccountOwnerKind
 from sentry.service_accounts.services.service_account import service_account_service
+from sentry.silo.base import SiloMode
 
 logger = logging.getLogger(__name__)
 
@@ -45,6 +51,16 @@ class ServiceAccountGrantUpdatePayload(TypedDict):
     scope_list: list[str]
     project_ids: list[int]
     all_projects: bool
+
+
+class ServiceAccountTokenUsedPayload(TypedDict):
+    """Outbox payload for SERVICE_ACCOUNT_TOKEN_UPDATE_USED. Shared by producer and receiver."""
+
+    date_last_used: str
+
+
+# Tokens used by CI or deploys send bursts of requests, and minute precision is enough.
+TOKEN_USE_DEBOUNCE_SECONDS = 60
 
 
 class ServiceAccountOwner(Protocol):
@@ -178,3 +194,25 @@ def update_service_account_grant(
             "service_accounts.outbox_grant_update.rejected",
             extra={"organization_id": organization_id, "service_account_id": service_account_id},
         )
+
+
+def record_token_use(*, organization_id: int, token_id: int) -> None:
+    """Record that the token authenticated a request, at most once a minute per token."""
+    debounce_key = f"service_account_token:{token_id}:last_used"
+    if cache.get(debounce_key):
+        return
+    date_last_used = timezone.now()
+    if SiloMode.get_current_mode() == SiloMode.CELL:
+        payload: ServiceAccountTokenUsedPayload = {"date_last_used": date_last_used.isoformat()}
+        CellOutbox(
+            shard_scope=OutboxScope.SERVICE_ACCOUNT_SCOPE,
+            shard_identifier=organization_id,
+            category=OutboxCategory.SERVICE_ACCOUNT_TOKEN_UPDATE_USED,
+            object_identifier=token_id,
+            payload=payload,
+        ).save()
+    else:
+        service_account_service.record_token_used(
+            organization_id=organization_id, token_id=token_id, date_last_used=date_last_used
+        )
+    cache.set(debounce_key, 1, timeout=TOKEN_USE_DEBOUNCE_SECONDS)

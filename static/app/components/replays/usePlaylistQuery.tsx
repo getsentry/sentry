@@ -1,9 +1,9 @@
 import type {Query} from 'history';
 
 import {parseStatsPeriod} from 'sentry/components/timeRangeSelector/utils';
+import type {ReplayListQueryReferrer} from 'sentry/types/replay';
 import {EventView} from 'sentry/utils/discover/eventView';
 import {useLocation} from 'sentry/utils/useLocation';
-import type {ReplayListQueryReferrer} from 'sentry/views/explore/replays/types';
 
 export function usePlaylistQuery(
   referrer: ReplayListQueryReferrer,
@@ -17,12 +17,7 @@ export function usePlaylistQuery(
   const {statsPeriod, start, end, query, project, environment} =
     eventView.generateQueryStringObject();
 
-  const eventViewQuery: Query = {
-    query,
-    referrer,
-    project,
-    environment,
-  };
+  const eventViewQuery: Query = {query, referrer, project, environment};
 
   if (typeof statsPeriod === 'string') {
     const {start: playlistStart, end: playlistEnd} = parseStatsPeriod(

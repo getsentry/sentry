@@ -1,14 +1,14 @@
 import {useCallback, useMemo, useState} from 'react';
 import styled from '@emotion/styled';
 import {useDebouncedValue} from '@tanstack/react-pacer';
-import cloneDeep from 'lodash/cloneDeep';
 
 import type {SelectKey, SelectOption} from '@sentry/scraps/compactSelect';
 
 import {t} from 'sentry/locale';
 import type {TagCollection} from 'sentry/types/group';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {defined} from 'sentry/utils/defined';
-import {AggregationKey} from 'sentry/utils/fields';
+import {AggregationKey, NO_ARGUMENT_LOG_AGGREGATES} from 'sentry/utils/fields';
 import {ConditionalAggregateFilterBar} from 'sentry/views/explore/components/conditionalAggregateFilterBar';
 import {
   ToolbarFooter,
@@ -47,7 +47,6 @@ import {
   type Visualize,
 } from 'sentry/views/explore/queryParams/visualize';
 import {ToolbarQuerySpeed} from 'sentry/views/explore/toolbar/toolbarQuerySpeed';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 import {
   applyConditionalFilter,
   buildConditionalAggregate,
@@ -69,50 +68,19 @@ import {OurLogKnownFieldKey, type OurLogsAggregate} from './types';
 import {useValidateLogsTab} from './useValidateLogsTab';
 
 export const LOG_AGGREGATES: Array<SelectOption<OurLogsAggregate>> = [
-  {
-    label: t('count'),
-    value: AggregationKey.COUNT,
-  },
-  {
-    label: t('count unique'),
-    value: AggregationKey.COUNT_UNIQUE,
-  },
-  {
-    label: t('sum'),
-    value: AggregationKey.SUM,
-  },
-  {
-    label: t('avg'),
-    value: AggregationKey.AVG,
-  },
-  {
-    label: t('p50'),
-    value: AggregationKey.P50,
-  },
-  {
-    label: t('p75'),
-    value: AggregationKey.P75,
-  },
-  {
-    label: t('p90'),
-    value: AggregationKey.P90,
-  },
-  {
-    label: t('p95'),
-    value: AggregationKey.P95,
-  },
-  {
-    label: t('p99'),
-    value: AggregationKey.P99,
-  },
-  {
-    label: t('max'),
-    value: AggregationKey.MAX,
-  },
-  {
-    label: t('min'),
-    value: AggregationKey.MIN,
-  },
+  {label: t('count'), value: AggregationKey.COUNT},
+  {label: t('count unique'), value: AggregationKey.COUNT_UNIQUE},
+  {label: t('sum'), value: AggregationKey.SUM},
+  {label: t('avg'), value: AggregationKey.AVG},
+  {label: t('p50'), value: AggregationKey.P50},
+  {label: t('p75'), value: AggregationKey.P75},
+  {label: t('p90'), value: AggregationKey.P90},
+  {label: t('p95'), value: AggregationKey.P95},
+  {label: t('p99'), value: AggregationKey.P99},
+  {label: t('max'), value: AggregationKey.MAX},
+  {label: t('min'), value: AggregationKey.MIN},
+  {label: t('per second'), value: AggregationKey.EPS},
+  {label: t('per minute'), value: AggregationKey.EPM},
 ];
 
 export function LogsToolbar() {
@@ -308,7 +276,7 @@ function VisualizeDropdown({
 
   const onChangeArgument = useCallback(
     (index: number, value: string) => {
-      let args = cloneDeep(parsedFunction?.arguments);
+      let args = structuredClone(parsedFunction?.arguments);
       if (args) {
         args[index] = value;
       } else {
@@ -533,9 +501,14 @@ function updateVisualizeAggregate({
     return `${AggregationKey.COUNT_UNIQUE}(${OurLogKnownFieldKey.MESSAGE})`;
   }
 
+  if (NO_ARGUMENT_LOG_AGGREGATES.includes(newAggregate)) {
+    return `${newAggregate}()`;
+  }
+
   if (
     oldAggregate === AggregationKey.COUNT ||
-    oldAggregate === AggregationKey.COUNT_UNIQUE
+    oldAggregate === AggregationKey.COUNT_UNIQUE ||
+    NO_ARGUMENT_LOG_AGGREGATES.includes(oldAggregate)
   ) {
     return `${newAggregate}(${getDefaultArgument(newAggregate, firstNumberKey) || ''})`;
   }
@@ -549,6 +522,10 @@ function getDefaultArgument(
 ): string | null {
   if (aggregate === AggregationKey.COUNT || aggregate === AggregationKey.COUNT_UNIQUE) {
     return OurLogKnownFieldKey.MESSAGE;
+  }
+
+  if (NO_ARGUMENT_LOG_AGGREGATES.includes(aggregate)) {
+    return '';
   }
 
   return firstNumberKey;

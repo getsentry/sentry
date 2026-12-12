@@ -1,9 +1,7 @@
-export type AgenticRunSession = {
-  clientRunId: string;
-  onboardingCode?: string;
-};
+export type AgenticRunSession = {clientRunId: string; onboardingCode?: string};
 
 type AgenticProgressStage =
+  | 'connect_agent'
   | 'connect_mcp'
   | 'analyze_project'
   | 'create_project'

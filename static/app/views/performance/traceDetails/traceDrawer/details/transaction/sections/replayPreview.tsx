@@ -4,12 +4,9 @@ import ReplayClipPreview from 'sentry/components/events/eventReplay/replayClipPr
 import {ReplayAccess} from 'sentry/components/replays/replayAccess';
 import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
-import {FoldSection} from 'sentry/views/issueDetails/foldSection';
+import {TraceDrawerSection} from 'sentry/views/performance/traceDetails/traceDrawer/details/traceDrawerSection';
 
-const REPLAY_CLIP_OFFSETS = {
-  durationAfterMs: 5_000,
-  durationBeforeMs: 5_000,
-};
+const REPLAY_CLIP_OFFSETS = {durationAfterMs: 5_000, durationBeforeMs: 5_000};
 
 function ReplaySection({
   replayId,
@@ -59,18 +56,14 @@ export function ReplayPreview({
 
   return (
     <ReplayAccess>
-      <FoldSection
-        title={t('Session Replay')}
-        sectionKey="trace_session_replay"
-        disableCollapsePersistence
-      >
+      <TraceDrawerSection sectionKey="trace_session_replay" title={t('Session Replay')}>
         <ReplaySection
           replayId={replayId}
           eventTimestampMs={eventTimestampMs}
           organization={organization}
           analyticsParams={analyticsParams}
         />
-      </FoldSection>
+      </TraceDrawerSection>
     </ReplayAccess>
   );
 }

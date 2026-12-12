@@ -81,6 +81,7 @@ export function useFrozenSuggestionSectionItems({
   // Read the latest selected values without making checkbox toggles invalidate
   // the frozen ordering calculation on every render.
   const selectedValuesRef = useRef(selectedValues);
+  // oxlint-disable-next-line react/refs
   selectedValuesRef.current = selectedValues;
 
   const previousSuggestionGroupsRef = useRef<SuggestionSection[] | null>(null);
@@ -92,16 +93,20 @@ export function useFrozenSuggestionSectionItems({
   // when selected custom values enter or leave the visible set.
   if (
     suggestionGroupsAffectOrderChanged(
+      // oxlint-disable-next-line react/refs
       previousSuggestionGroupsRef.current,
       suggestionGroups
     ) ||
     frozenOrderAffectsVisibleValuesChanged(
+      // oxlint-disable-next-line react/refs
       frozenOrderRef.current,
       suggestionGroups,
       selectedValues
     )
   ) {
+    // oxlint-disable-next-line react/refs
     previousSuggestionGroupsRef.current = suggestionGroups;
+    // oxlint-disable-next-line react/refs
     frozenOrderRef.current = null;
     setFrozenVersion(v => v + 1);
   }
@@ -110,6 +115,7 @@ export function useFrozenSuggestionSectionItems({
     const selectedValueSet = new Set<string>();
     // Identical values (e.g. a hand-typed `[foo,foo]`) should pin a single
     // suggestion, not one per occurrence, so their item keys stay unique.
+    // oxlint-disable-next-line react/refs
     const currentSelectedValues = selectedValuesRef.current.filter(selectedValue => {
       if (selectedValueSet.has(selectedValue.value)) {
         return false;
@@ -123,6 +129,7 @@ export function useFrozenSuggestionSectionItems({
       )
     );
 
+    // oxlint-disable-next-line react/memo-dependencies, react/refs
     if (!frozenOrderRef.current) {
       const unsectionedSuggestions = suggestionGroups
         .filter(group => group.sectionText === '')
@@ -159,6 +166,7 @@ export function useFrozenSuggestionSectionItems({
       return nextSuggestionSectionItems;
     }
 
+    // oxlint-disable-next-line react/refs
     return frozenOrderRef.current.map(section => ({
       sectionText: section.sectionText,
       items: getItemsWithKeys(

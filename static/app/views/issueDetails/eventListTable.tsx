@@ -10,8 +10,8 @@ import {t, tct} from 'sentry/locale';
 import {parseCursor} from 'sentry/utils/cursor';
 import {defined} from 'sentry/utils/defined';
 import type {parseLinkHeader} from 'sentry/utils/parseLinkHeader';
+import {applyQueryParamsUpdates} from 'sentry/utils/url/queryParamsFromLocation';
 import {useLocation} from 'sentry/utils/useLocation';
-import {applyQueryParamsUpdates} from 'sentry/views/explore/queryParams/parsers';
 
 export const CURSOR_PARSERS = {cursor: parseAsString};
 

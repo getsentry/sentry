@@ -1,14 +1,17 @@
 import {Fragment} from 'react';
 import {VisuallyHidden} from '@react-aria/visually-hidden';
 
-import {ROW_HEIGHT, STAT_VALUE_HEIGHT} from '@sentry/scraps/entityHeader/constants';
+import {ROW_HEIGHT, TITLE_HEIGHT} from '@sentry/scraps/entityHeader/constants';
 import {Flex} from '@sentry/scraps/layout';
 import type {LinkDestination} from '@sentry/scraps/link';
 import {useTranslation} from '@sentry/scraps/translation/useTranslation';
 
 import {Placeholder} from 'sentry/components/placeholder';
 
-import type {EntityHeaderTextBehavior, EntityHeaderTextStyles} from './entityHeaderText';
+import type {
+  EntityHeaderTextBehavior,
+  EntityHeaderTextTypography,
+} from './entityHeaderText';
 import {EntityHeaderText} from './entityHeaderText';
 
 /**
@@ -40,16 +43,14 @@ type EntityHeaderStatTextBehavior = {type: 'text'};
 
 type EntityHeaderStatLinkBehavior = {
   type: 'link';
-  onClick?: () => void;
+  onClick?: React.MouseEventHandler<HTMLAnchorElement>;
 } & LinkDestination;
 
 /**
  * One half of a stat — its label or its value: what it shows, and how it
  * behaves.
  */
-type EntityHeaderStatPart<TContent> = {
-  content: TContent;
-} & EntityHeaderStatPartBehavior;
+type EntityHeaderStatPart<TContent> = {content: TContent} & EntityHeaderStatPartBehavior;
 
 export interface EntityHeaderStatProps {
   /**
@@ -93,7 +94,7 @@ export interface EntityHeaderStatProps {
 const STAT_PART_STYLES = {
   label: {size: 'sm', bold: true, density: 'comfortable', wrap: 'nowrap'},
   value: {size: 'lg', bold: true, tabular: true, wrap: 'nowrap'},
-} as const satisfies Record<'label' | 'value', EntityHeaderTextStyles>;
+} as const satisfies Record<'label' | 'value', EntityHeaderTextTypography>;
 
 const EMPTY_VALUE = '\u2014';
 
@@ -159,7 +160,7 @@ export function EntityHeaderStat(props: EntityHeaderStatProps) {
   if (props.isLoading) {
     return (
       <Flex as="li" align="center" height={ROW_HEIGHT} flexShrink={0}>
-        <Placeholder width="80px" height={STAT_VALUE_HEIGHT} />
+        <Placeholder width="80px" height={TITLE_HEIGHT} />
       </Flex>
     );
   }
@@ -178,10 +179,7 @@ export function EntityHeaderStat(props: EntityHeaderStatProps) {
         then "3".
       */}
       <Flex align="baseline" gap="xs" minWidth={0}>
-        <EntityHeaderText
-          behavior={muteText(label, true)}
-          styles={STAT_PART_STYLES.label}
-        >
+        <EntityHeaderText {...STAT_PART_STYLES.label} behavior={muteText(label, true)}>
           {label.content}
         </EntityHeaderText>
         {/*
@@ -189,10 +187,7 @@ export function EntityHeaderStat(props: EntityHeaderStatProps) {
           baseline do not move, and is muted so it does not read as a
           measurement — unless it links, where the colour says it navigates.
         */}
-        <EntityHeaderText
-          behavior={muteText(value, isEmpty)}
-          styles={STAT_PART_STYLES.value}
-        >
+        <EntityHeaderText {...STAT_PART_STYLES.value} behavior={muteText(value, isEmpty)}>
           {isEmpty ? <EmptyValue /> : value.content}
         </EntityHeaderText>
       </Flex>

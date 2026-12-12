@@ -91,59 +91,33 @@
       "crumbs": "Issues → Inbox",
       "path": "/issues/inbox/",
       "when": {
-        "flag": "issue-inbox"
+        "all": [
+          {
+            "flag": "issue-inbox"
+          },
+          {
+            "not": {
+              "flag": "universal-inbox"
+            }
+          }
+        ]
       }
     },
     {
-      "crumbs": "Issues → User Feedback",
+      "crumbs": "Issues → Feedback",
       "path": "/issues/feedback/"
     },
     {
       "crumbs": "Issues → Autofix → Overview",
-      "path": "/issues/autofix/",
-      "when": {
-        "all": [
-          {
-            "any": [
-              {
-                "flag": "seer-night-shift-ui"
-              },
-              {
-                "not": {
-                  "flag": "issue-inbox"
-                }
-              }
-            ]
-          },
-          {
-            "flag": "seer-night-shift-ui"
-          }
-        ]
-      }
+      "path": "/issues/autofix/"
     },
     {
       "crumbs": "Issues → Autofix → Recently Run",
       "path": "/issues/autofix/recent/",
       "when": {
-        "all": [
-          {
-            "any": [
-              {
-                "flag": "seer-night-shift-ui"
-              },
-              {
-                "not": {
-                  "flag": "issue-inbox"
-                }
-              }
-            ]
-          },
-          {
-            "not": {
-              "flag": "issue-inbox"
-            }
-          }
-        ]
+        "not": {
+          "flag": "issue-inbox"
+        }
       }
     },
     {
@@ -216,18 +190,13 @@
     },
     {
       "crumbs": "Settings → Account → General",
-      "path": "/settings/account/details/",
-      "when": {
-        "flag": "settings-v3"
-      }
+      "path": "/settings/account/details/"
     },
     {
-      "crumbs": "Settings → Account → Account Details",
-      "path": "/settings/account/details/",
+      "crumbs": "Settings → Account → Appearance",
+      "path": "/settings/account/appearance/",
       "when": {
-        "not": {
-          "flag": "settings-v3"
-        }
+        "flag": "theme-variants"
       }
     },
     {
@@ -260,19 +229,7 @@
     },
     {
       "crumbs": "Settings → Organization → General",
-      "path": "/settings/",
-      "when": {
-        "flag": "settings-v3"
-      }
-    },
-    {
-      "crumbs": "Settings → Organization → General Settings",
-      "path": "/settings/",
-      "when": {
-        "not": {
-          "flag": "settings-v3"
-        }
-      }
+      "path": "/settings/"
     },
     {
       "crumbs": "Settings → Organization → Stats & Usage",
@@ -289,6 +246,13 @@
     {
       "crumbs": "Settings → Organization → Members",
       "path": "/settings/members/"
+    },
+    {
+      "crumbs": "Settings → Organization → Service Accounts",
+      "path": "/settings/service-accounts/",
+      "when": {
+        "flag": "service-accounts"
+      }
     },
     {
       "crumbs": "Settings → Organization → Security & Privacy",
@@ -348,11 +312,6 @@
                   }
                 },
                 {
-                  "not": {
-                    "flag": "code-review-beta"
-                  }
-                },
-                {
                   "flag": "seer-user-billing-launch"
                 }
               ]
@@ -380,11 +339,6 @@
                 }
               },
               {
-                "not": {
-                  "flag": "code-review-beta"
-                }
-              },
-              {
                 "flag": "seer-user-billing-launch"
               }
             ]
@@ -396,14 +350,7 @@
       "crumbs": "Settings → Seer → Code Review",
       "path": "/settings/seer/repos/",
       "when": {
-        "any": [
-          {
-            "flag": "seat-based-seer-enabled"
-          },
-          {
-            "flag": "code-review-beta"
-          }
-        ]
+        "flag": "seat-based-seer-enabled"
       }
     },
     {
@@ -424,11 +371,6 @@
                   {
                     "not": {
                       "flag": "seer-added"
-                    }
-                  },
-                  {
-                    "not": {
-                      "flag": "code-review-beta"
                     }
                   },
                   {
@@ -460,11 +402,6 @@
               {
                 "not": {
                   "flag": "seer-added"
-                }
-              },
-              {
-                "not": {
-                  "flag": "code-review-beta"
                 }
               },
               {
@@ -505,19 +442,7 @@
     },
     {
       "crumbs": "Settings → Organization → Projects → <project> → Project → General",
-      "path": "/settings/projects/{project_slug}/",
-      "when": {
-        "flag": "settings-v3"
-      }
-    },
-    {
-      "crumbs": "Settings → Organization → Projects → <project> → Project → General Settings",
-      "path": "/settings/projects/{project_slug}/",
-      "when": {
-        "not": {
-          "flag": "settings-v3"
-        }
-      }
+      "path": "/settings/projects/{project_slug}/"
     },
     {
       "crumbs": "Settings → Organization → Projects → <project> → Project → Project Teams",
@@ -556,7 +481,7 @@
       }
     },
     {
-      "crumbs": "Settings → Organization → Projects → <project> → Project → User Feedback",
+      "crumbs": "Settings → Organization → Projects → <project> → Project → Feedback",
       "path": "/settings/projects/{project_slug}/user-feedback/",
       "when": {
         "not": {
@@ -591,6 +516,13 @@
     {
       "crumbs": "Settings → Organization → Projects → <project> → Processing → Source Maps",
       "path": "/settings/projects/{project_slug}/source-maps/"
+    },
+    {
+      "crumbs": "Settings → Organization → Projects → <project> → Processing → Symbolication Errors",
+      "path": "/settings/projects/{project_slug}/symbolication-errors/",
+      "when": {
+        "flag": "symbolication-errors-page"
+      }
     },
     {
       "crumbs": "Settings → Organization → Projects → <project> → Processing → Performance",
@@ -855,13 +787,16 @@
   ],
   "summary": {
     "sections": {
-      "dashboards": ["Dashboards", "All Dashboards", "Starred Dashboards"],
+      "dashboards": [
+        "Dashboards",
+        "All Dashboards",
+        "Starred Dashboards"
+      ],
       "explore": [
         "Explore",
         "Traces",
         "Logs",
         "Metrics",
-        "Errors",
         "Errors",
         "Profiles",
         "Replays",
@@ -873,15 +808,25 @@
         "Saved Formulas",
         "Starred Queries"
       ],
-      "insights": ["Insights", "AI", "Moved", "Crons", "Moved", "Uptime"],
+      "insights": [
+        "Insights",
+        "Domains",
+        "AI",
+        "Monitors",
+        "Moved",
+        "Crons",
+        "Uptime",
+        "Projects"
+      ],
       "issues": [
         "Issues",
         "Feed",
         "Inbox",
-        "User Feedback",
+        "Feedback",
         "Autofix",
         "Overview",
         "Recently Run",
+        "Views",
         "All Views"
       ],
       "monitors": [
@@ -896,8 +841,15 @@
         "Mobile Build",
         "Alerts"
       ],
-      "projects": ["Projects"],
-      "seer": ["Seer", "Automations", "Investigations", "Classifiers"]
+      "projects": [
+        "Projects"
+      ],
+      "seer": [
+        "Seer",
+        "Automations",
+        "Investigations",
+        "Classifiers"
+      ]
     },
     "prebuilt_dashboards": [
       "AI Agents Model Details",
@@ -906,6 +858,7 @@
       "Backend Overview",
       "Caches",
       "Domain Details",
+      "Elixir Runtime Metrics",
       "Frontend Assets",
       "Frontend Assets Summary",
       "Frontend Overview",
@@ -921,6 +874,8 @@
       "Next.js Overview",
       "Node.js Runtime Metrics",
       "Outbound API Requests",
+      "Project Health",
+      "Projects Overview",
       "Queries",
       "Query Details",
       "Queue Summary",
@@ -937,18 +892,14 @@
     ],
     "flags": [
       "dashboards-prebuilt-insights-dashboards",
-      "dashboards-starred",
-      "dashboards-user-last-visited",
       "discover-basic",
       "explore-errors",
       "explore-saved-formulas",
-      "gen-ai-conversations",
       "insights-to-dashboards-ui-rollout",
       "issue-inbox",
       "ourlogs-enabled",
       "preprod-size-monitors-frontend",
       "profiling",
-      "seer-night-shift-ui",
       "seer-primary-nav",
       "session-replay-ui",
       "tracemetrics-enabled",

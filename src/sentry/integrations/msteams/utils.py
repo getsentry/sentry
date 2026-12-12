@@ -5,18 +5,10 @@ import logging
 from collections.abc import Mapping
 from typing import cast
 
-from sentry.incidents.typings.metric_detector import (
-    AlertContext,
-    MetricIssueContext,
-    NotificationContext,
-    OpenPeriodContext,
-)
 from sentry.integrations.models.integration import Integration
 from sentry.integrations.services.integration import RpcIntegration, integration_service
 from sentry.integrations.types import IntegrationProviderSlug
 from sentry.models.organization import Organization
-from sentry.notifications.platform.shadow.capture import record_legacy_render
-from sentry.notifications.platform.types import NotificationProviderKey
 
 from .client import MsTeamsClient, MsTeamsPreInstallClient, get_token_data
 
@@ -110,45 +102,6 @@ def get_channel_id(organization: Organization, integration_id: int, name: str) -
     integration = integrations[0]
 
     return find_channel_id(integration, name)
-
-
-def send_incident_alert_notification(
-    organization: Organization,
-    alert_context: AlertContext,
-    notification_context: NotificationContext,
-    metric_issue_context: MetricIssueContext,
-    open_period_context: OpenPeriodContext,
-    notification_uuid: str | None = None,
-) -> bool:
-    from .card_builder.incident_attachment import build_incident_attachment
-
-    if notification_context.target_identifier is None:
-        raise ValueError("Can't send without `target_identifier`")
-    if notification_context.integration_id is None:
-        return False
-
-    if (
-        integration_service.organization_context(
-            organization_id=organization.id, integration_id=notification_context.integration_id
-        ).active()
-        is None
-    ):
-        return False
-
-    attachment = build_incident_attachment(
-        alert_context=alert_context,
-        metric_issue_context=metric_issue_context,
-        organization=organization,
-        date_started=open_period_context.date_started,
-        notification_uuid=notification_uuid,
-    )
-    record_legacy_render(NotificationProviderKey.MSTEAMS, attachment)
-    success = integration_service.send_msteams_incident_alert_notification(
-        integration_id=notification_context.integration_id,
-        channel=notification_context.target_identifier,
-        attachment=attachment,
-    )
-    return success
 
 
 def get_preinstall_client(service_url: str) -> MsTeamsPreInstallClient:

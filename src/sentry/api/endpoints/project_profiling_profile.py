@@ -2,7 +2,7 @@ import posixpath
 from collections.abc import Generator
 from typing import Any
 
-import orjson
+import meteorjson as orjson
 from django.http import HttpResponse, StreamingHttpResponse
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework.request import Request

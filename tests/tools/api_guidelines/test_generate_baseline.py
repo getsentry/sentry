@@ -18,7 +18,7 @@ from tools.api_guidelines.generate_baseline import (
     write_exceptions,
 )
 from tools.api_guidelines.rules import ApiRule
-from tools.flake8_plugin import INPUT_LINT_ALL_ENV, ApiInputViolation
+from tools.flake8_plugin import INPUT_LINT_ALL_ENV, ApiInputViolation, PublishStatus
 
 PATH = "src/sentry/api/endpoints/example.py"
 OWNER_MAP = {PATH: {"ExampleEndpoint": "issues-feed"}}
@@ -60,6 +60,7 @@ def _violation(
         severity="warning",
         scope=scope,
         key=key,
+        publish_status=PublishStatus.PUBLIC,
         caller=caller,
     )
     return (path, violation)
@@ -104,6 +105,7 @@ def test_entry_has_the_imported_defaults_and_field_order() -> None:
             "key": "body:helper",
             "count": 1,
             "owner": "issues-feed",
+            "publish_status": "public",
             "status": "debt-breaking",
             "reason": "legacy: predates S028",
             "first_seen": TODAY,
@@ -116,6 +118,7 @@ def test_entry_has_the_imported_defaults_and_field_order() -> None:
         "key",
         "count",
         "owner",
+        "publish_status",
         "status",
         "reason",
         "first_seen",
@@ -239,37 +242,6 @@ def test_main_keeps_only_baselined_rules(fake_repo: Path) -> None:
     entries = json.loads((fake_repo / "out.json").read_text())["entries"]
     assert len(entries) == 1
     assert entries[0]["rule"] == "S026"
-
-
-def test_write_exceptions_writes_one_entry_per_line(tmp_path: Path) -> None:
-    dest_file = tmp_path / "new_folder" / "exceptions.json"
-    entries: list[dict[str, object]] = [{"rule": "S026", "count": 1}, {"rule": "S028", "count": 2}]
-
-    write_exceptions(entries, dest_file, generated=TODAY)
-
-    assert dest_file.read_text() == (
-        '{"version": 1, "generated": "2026-11-09", "commit": null, "entries": [\n'
-        '{"rule": "S026", "count": 1},\n'
-        '{"rule": "S028", "count": 2}\n'
-        "]}\n"
-    )
-    assert json.loads(dest_file.read_text()) == {
-        "version": 1,
-        "generated": TODAY,
-        "commit": None,
-        "entries": entries,
-    }
-
-
-def test_write_exceptions_with_no_entries(tmp_path: Path) -> None:
-    dest_file = tmp_path / "exceptions.json"
-
-    write_exceptions([], dest_file, generated=TODAY)
-
-    assert (
-        dest_file.read_text()
-        == '{"version": 1, "generated": "2026-11-09", "commit": null, "entries": []}\n'
-    )
 
 
 def test_main_writes_the_baseline(fake_repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -427,10 +399,12 @@ def test_files_reports_new_and_fixed_findings(
     # a new finding gets this run's date and the defaults
     assert new["first_seen"] == "2026-11-16"
     assert new["status"] == "debt-breaking"
-    # the entries that didn't change keep the first run's date
+    assert new["reason"] == "new since the baseline"
+    # the entries that didn't change keep the first run's date and reason
     old = _find(entries, "ExampleEndpoint.get", "query:id")
     assert old is not None
     assert old["first_seen"] == TODAY
+    assert old["reason"] == "legacy: predates S026"
 
     out = capsys.readouterr().out
     assert "1 new, 1 fixed, 0 with a changed count" in out
@@ -713,6 +687,18 @@ def test_update_rescans_every_file_and_keeps_reviewed_fields(
     assert entry["owner"] == "issues-feed"
     assert _find(_entries(output), "OtherEndpoint.get", "query:q") is not None
     assert "1 new, 0 fixed" in capsys.readouterr().out
+
+
+def test_update_refreshes_the_publish_status(fake_repo: Path) -> None:
+    _edit_endpoint(fake_repo, '"GET": ApiPublishStatus.PUBLIC', '"GET": ApiPublishStatus.PRIVATE')
+    assert _run_main(fake_repo) == 0
+
+    _edit_endpoint(fake_repo, '"GET": ApiPublishStatus.PRIVATE', '"GET": ApiPublishStatus.PUBLIC')
+    assert _run_main(fake_repo, "--update") == 0
+
+    entry = _find(_entries(fake_repo / "out.json"), "ExampleEndpoint.get", "query:id")
+    assert entry is not None
+    assert entry["publish_status"] == "public"
 
 
 def test_update_drops_fixed_findings(fake_repo: Path) -> None:

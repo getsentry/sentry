@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from datetime import timedelta
 from typing import Any
-from unittest import mock
 
 import pytest
 from django.utils import timezone
@@ -11,14 +10,22 @@ from rest_framework.exceptions import PermissionDenied
 from sentry.constants import ObjectStatus
 from sentry.incidents.grouptype import MetricIssue
 from sentry.incidents.utils.types import DATA_SOURCE_SNUBA_QUERY_SUBSCRIPTION
-from sentry.investigations.models import InvestigationOrchestrationRun
 from sentry.investigations.services.breached_metrics import resolve_investigation_source
 from sentry.investigations.services.orchestration import (
     agentic_breached_metric_source_key,
+    breached_metric_orchestration_source,
     create_agentic_breached_metric_investigation,
-    create_agentic_manual_investigation,
     rebuild_orchestration_source,
 )
+from sentry.issues.action_log import action_context_scope
+from sentry.issues.action_log.types import (
+    ActionSource,
+    GroupActionActor,
+    GroupActionType,
+    GroupActorType,
+    InvestigationStartedAction,
+)
+from sentry.issues.models.groupactionlogentry import GroupActionLogEntry
 from sentry.models.groupopenperiod import GroupOpenPeriod
 from sentry.models.organization import Organization
 from sentry.notebooks.models import Notebook, NotebookStatus
@@ -28,6 +35,7 @@ from sentry.snuba.dataset import Dataset
 from sentry.snuba.models import SnubaQuery
 from sentry.snuba.subscriptions import create_snuba_query, create_snuba_subscription
 from sentry.testutils.cases import TestCase
+from sentry.testutils.helpers.datetime import freeze_time
 from sentry.testutils.outbox import outbox_runner
 from sentry.testutils.silo import cell_silo_test
 from sentry.viewer_context import ActorId, ActorType
@@ -41,6 +49,9 @@ class BreachedMetricInvestigationTestCase(TestCase):
 
     def setUp(self) -> None:
         super().setUp()
+        # The source's chart window ends at the current time, so a rebuilt source only
+        # matches the started one when both are built at the same instant.
+        self.enterContext(freeze_time())
         self.enterContext(self.feature("organizations:investigations"))
         group = self.create_group(project=self.project, type=MetricIssue.type_id)
         open_period = GroupOpenPeriod.objects.get(group=group, date_ended__isnull=True)
@@ -102,10 +113,11 @@ class BreachedMetricInvestigationTestCase(TestCase):
             ),
             project_ids=[self.project.id],
             filters={},
+            workflow_launch="inline",
         )
 
     def started_source(self, investigation: Notebook) -> dict[str, Any]:
-        return InvestigationOrchestrationRun.objects.get(investigation=investigation).source
+        return breached_metric_orchestration_source(investigation.source)
 
 
 def test_source_key_is_the_readable_open_period_ref() -> None:
@@ -127,7 +139,7 @@ class AgenticBreachedMetricInvestigationTest(BreachedMetricInvestigationTestCase
     def test_stores_the_readable_source_key(self) -> None:
         assert (
             self.investigation.source_key
-            == f"metric_open_period:{self.group.id}:{self.open_period.id}"
+            == f"v2:metric_open_period:{self.group.id}:{self.open_period.id}"
         )
         assert self.investigation.source_revision == 1
 
@@ -145,6 +157,55 @@ class AgenticBreachedMetricInvestigationTest(BreachedMetricInvestigationTestCase
         assert created
         assert investigation.source_key == self.investigation.source_key
         assert investigation.source_revision == 2
+
+
+class InvestigationStartedActionTest(BreachedMetricInvestigationTestCase):
+    def launch_from_the_issue(self, *, issue_links: bool = True) -> tuple[Notebook, bool]:
+        with (
+            self.feature(
+                {
+                    "organizations:investigations-issue-links": issue_links,
+                    "projects:issue-action-log-write-to-db": True,
+                }
+            ),
+            action_context_scope(ActionSource.WEB, GroupActionActor.user(self.user.id)),
+            outbox_runner(),
+        ):
+            return self.launch()
+
+    def started_entries(self) -> list[GroupActionLogEntry]:
+        return list(
+            GroupActionLogEntry.objects.filter(
+                group_id=self.group.id, type=GroupActionType.INVESTIGATION_STARTED
+            )
+        )
+
+    def test_records_a_new_investigation_on_the_issue(self) -> None:
+        self.investigation.update(status=NotebookStatus.ARCHIVED)
+
+        investigation, created = self.launch_from_the_issue()
+
+        assert created
+        [entry] = self.started_entries()
+        assert entry.action == InvestigationStartedAction(notebook_id=investigation.id)
+        assert entry.project_id == self.project.id
+        assert entry.source == ActionSource.WEB
+        assert (entry.actor_type, entry.actor_id) == (GroupActorType.USER, self.user.id)
+        assert entry.idempotency_key == f"investigation_started:{investigation.id}"
+
+    def test_reusing_the_active_investigation_records_nothing(self) -> None:
+        _, created = self.launch_from_the_issue()
+
+        assert not created
+        assert self.started_entries() == []
+
+    def test_flag_off_records_nothing(self) -> None:
+        self.investigation.update(status=NotebookStatus.ARCHIVED)
+
+        _, created = self.launch_from_the_issue(issue_links=False)
+
+        assert created
+        assert self.started_entries() == []
 
 
 class RebuildOrchestrationSourceTest(BreachedMetricInvestigationTestCase):
@@ -172,14 +233,7 @@ class RebuildOrchestrationSourceTest(BreachedMetricInvestigationTestCase):
         assert rebuild_orchestration_source(self.investigation) is None
 
     def test_a_manual_source_is_rebuilt_from_the_investigation(self) -> None:
-        investigation, run = create_agentic_manual_investigation(
-            organization=self.organization,
-            creator=ActorId(ActorType.USER, self.user.id),
-            title=None,
-            source={"type": "manual", "prompt": "Investigate latency"},
-            project_ids=[self.project.id],
-            filters={},
-        )
+        investigation, run = self.create_legacy_investigation(self.organization, self.user)
 
         assert rebuild_orchestration_source(investigation) == run.source
 
@@ -194,32 +248,14 @@ class ServiceAccountCreationTest(BreachedMetricInvestigationTestCase):
         self.creator = self.account_creator(id=910001, project_ids=[self.project.id])
 
     def account_creator(self, organization: Organization | None = None, **kwargs: Any) -> ActorId:
+        kwargs.setdefault("scope_list", ["org:read", "seer:write"])
         with outbox_runner():
             account = self.create_service_account(
                 organization=organization or self.organization, **kwargs
             )
         return ActorId(ActorType.SERVICE_ACCOUNT, account.id)
 
-    @mock.patch("sentry.tasks.seer.investigation.dispatch_investigation_orchestration_create.delay")
-    def test_account_creation_dispatches_with_saved_creator(self, dispatch: mock.Mock) -> None:
-        with self.capture_on_commit_callbacks(execute=True):
-            investigation, run = create_agentic_manual_investigation(
-                organization=self.organization,
-                creator=self.creator,
-                title=None,
-                source={"type": "manual"},
-                project_ids=[self.project.id],
-                filters={},
-            )
-        assert investigation.creator_actor == self.creator
-        assert investigation.created_by_id is None
-        assert run.investigation_id == investigation.id
-        dispatch.assert_called_once_with(run.id)
-
-    @mock.patch("sentry.tasks.seer.investigation.dispatch_investigation_orchestration_create.delay")
-    def test_metric_reuse_preserves_creator_and_checks_current_access(
-        self, dispatch: mock.Mock
-    ) -> None:
+    def test_metric_reuse_preserves_creator_and_checks_current_access(self) -> None:
         assert self.creator.id is not None
         source = resolve_investigation_source(
             organization=self.organization,
@@ -232,26 +268,15 @@ class ServiceAccountCreationTest(BreachedMetricInvestigationTestCase):
             resolved_source=source,
             project_ids=[self.project.id],
             filters={},
+            workflow_launch="inline",
         )
         with self.feature("organizations:investigations"):
-            for creator, error in (
-                (ActorId(ActorType.USER, self.user.id), NotebookValidationError),
-                (self.creator, PermissionDenied),
-            ):
-                with self.subTest(creator=creator), pytest.raises(error):
-                    create_agentic_breached_metric_investigation(
-                        creator=creator, **{**arguments, "project_ids": []}
-                    )
-            dispatch.assert_not_called()
-
             self.investigation.update(status=NotebookStatus.ARCHIVED)
-            with self.capture_on_commit_callbacks(execute=True):
-                investigation, created = create_agentic_breached_metric_investigation(
-                    creator=self.creator, **arguments
-                )
+            investigation, created = create_agentic_breached_metric_investigation(
+                creator=self.creator, **arguments
+            )
             assert created
             assert investigation.creator_actor == self.creator
-            dispatch.assert_called_once_with(investigation.orchestration_run.id)
 
             reused, created = create_agentic_breached_metric_investigation(
                 creator=self.creator, **arguments
@@ -270,13 +295,14 @@ class ServiceAccountCreationTest(BreachedMetricInvestigationTestCase):
             )
             with pytest.raises(PermissionDenied):
                 create_agentic_breached_metric_investigation(creator=self.creator, **arguments)
-            dispatch.assert_called_once_with(investigation.orchestration_run.id)
 
-    @mock.patch("sentry.tasks.seer.investigation.dispatch_investigation_orchestration_create.delay")
-    def test_invalid_creators_and_access_have_no_side_effects(self, dispatch: mock.Mock) -> None:
+    def test_invalid_creators_and_access_have_no_side_effects(self) -> None:
         other_organization = self.create_organization()
         foreign_creator = self.account_creator(organization=other_organization)
         unprivileged_creator = self.account_creator(name="no-access", scope_list=["event:read"])
+        read_only_creator = self.account_creator(
+            name="read-only", scope_list=["org:read"], project_ids=[self.project.id]
+        )
         inactive_project = self.create_project(
             organization=self.organization, status=ObjectStatus.PENDING_DELETION
         )
@@ -294,12 +320,14 @@ class ServiceAccountCreationTest(BreachedMetricInvestigationTestCase):
             ),
             project_ids=[self.project.id],
             filters={},
+            workflow_launch="inline",
         )
         cases: list[tuple[dict[str, Any], type[Exception]]] = [
             ({"creator": ActorId(ActorType.SYSTEM, None)}, NotebookValidationError),
             ({"creator": ActorId(ActorType.USER, True)}, NotebookValidationError),
             ({"creator": foreign_creator}, PermissionDenied),
             ({"creator": unprivileged_creator}, PermissionDenied),
+            ({"creator": read_only_creator}, PermissionDenied),
             ({"project_ids": [unlinked_project.id]}, PermissionDenied),
             ({"creator": ActorId(ActorType.USER, self.create_user().id)}, PermissionDenied),
             ({"creator": ActorId(ActorType.USER, inactive_user.id)}, PermissionDenied),
@@ -312,20 +340,15 @@ class ServiceAccountCreationTest(BreachedMetricInvestigationTestCase):
                 NotebookValidationError,
             ),
         ]
-        before = (Notebook.objects.count(), InvestigationOrchestrationRun.objects.count())
+        before = Notebook.objects.count()
         with self.feature("organizations:investigations"):
             for overrides, error in cases:
                 with self.subTest(overrides=overrides), pytest.raises(error):
                     create_agentic_breached_metric_investigation(**{**arguments, **overrides})
-            assert (
-                Notebook.objects.count(),
-                InvestigationOrchestrationRun.objects.count(),
-            ) == before
-            dispatch.assert_not_called()
+            assert Notebook.objects.count() == before
 
-    @mock.patch("sentry.tasks.seer.investigation.dispatch_investigation_orchestration_create.delay")
-    def test_both_creators_require_feature_and_open_membership(self, dispatch: mock.Mock) -> None:
-        before = (Notebook.objects.count(), InvestigationOrchestrationRun.objects.count())
+    def test_both_creators_require_feature_and_open_membership(self) -> None:
+        before = Notebook.objects.count()
         source = resolve_investigation_source(
             organization=self.organization,
             source={"type": "metric_open_period", "ref": self.investigation.source["ref"]},
@@ -347,9 +370,6 @@ class ServiceAccountCreationTest(BreachedMetricInvestigationTestCase):
                             resolved_source=source,
                             project_ids=[self.project.id],
                             filters={},
+                            workflow_launch="inline",
                         )
-        assert (
-            Notebook.objects.count(),
-            InvestigationOrchestrationRun.objects.count(),
-        ) == before
-        dispatch.assert_not_called()
+        assert Notebook.objects.count() == before

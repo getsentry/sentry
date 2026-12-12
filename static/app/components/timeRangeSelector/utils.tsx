@@ -15,11 +15,7 @@ type RelativePeriodUnit = Exclude<PeriodUnit, 's'>;
 
 type RelativeUnitsMapping = Record<
   string,
-  {
-    convertToDaysMultiplier: number;
-    label: (num: number) => string;
-    searchKey: string;
-  }
+  {convertToDaysMultiplier: number; label: (num: number) => string; searchKey: string}
 >;
 
 const DATE_TIME_FORMAT = 'YYYY-MM-DDTHH:mm:ss';
@@ -30,13 +26,7 @@ const RELATIVE_PERIOD_REGEX = /^(\d+)([mhdw])$/;
 const PERIOD_UNIT_TO_MOMENT_UNIT: Record<
   PeriodUnit,
   moment.unitOfTime.DurationConstructor
-> = {
-  s: 'seconds',
-  m: 'minutes',
-  h: 'hours',
-  d: 'days',
-  w: 'weeks',
-};
+> = {s: 'seconds', m: 'minutes', h: 'hours', d: 'days', w: 'weeks'};
 
 const SUPPORTED_RELATIVE_PERIOD_UNITS: RelativeUnitsMapping = {
   m: {
@@ -88,10 +78,7 @@ const parseRelativePeriodString = (relativePeriodString: string) => {
   const value = parseInt(result[1]!, 10);
   const unit = result[2] as RelativePeriodUnit;
 
-  return {
-    value,
-    unit,
-  };
+  return {value, unit};
 };
 
 /**
@@ -123,6 +110,12 @@ export function parseStatsPeriod(
   };
 }
 
+export function getDefaultRelativePeriodLabel(period: string): string | undefined {
+  return Object.hasOwn(DEFAULT_RELATIVE_PERIODS, period)
+    ? DEFAULT_RELATIVE_PERIODS[period as keyof typeof DEFAULT_RELATIVE_PERIODS]
+    : undefined;
+}
+
 /**
  * Given a relative stats period, e.g. `1h`, return a pretty string if it
  * is a default stats period. Otherwise if it's a valid period (can be any number
@@ -133,9 +126,7 @@ export function parseStatsPeriod(
  */
 export function getRelativeSummary(relative: string): string {
   try {
-    const defaultRelativePeriodString =
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-      DEFAULT_RELATIVE_PERIODS[relative];
+    const defaultRelativePeriodString = getDefaultRelativePeriodLabel(relative);
 
     if (defaultRelativePeriodString) {
       return defaultRelativePeriodString;
@@ -335,10 +326,7 @@ export const _timeRangeAutoCompleteFilter = function <T extends RelativeUnitsMap
 export const timeRangeAutoCompleteFilter = function (
   items: TimeRangeItem[] | null,
   filterValue: string,
-  options: {
-    maxDateRange?: number;
-    maxDays?: number;
-  }
+  options: {maxDateRange?: number; maxDays?: number}
 ): TimeRangeItem[] {
   return _timeRangeAutoCompleteFilter(items, filterValue, {
     supportedPeriods: SUPPORTED_RELATIVE_PERIOD_UNITS,

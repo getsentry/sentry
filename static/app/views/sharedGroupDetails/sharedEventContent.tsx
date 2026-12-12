@@ -7,10 +7,10 @@ import {Csp} from 'sentry/components/events/interfaces/csp';
 import {Message} from 'sentry/components/events/interfaces/message';
 import {Request} from 'sentry/components/events/interfaces/request';
 import {Template} from 'sentry/components/events/interfaces/template';
-import {Threads} from 'sentry/components/events/interfaces/threads';
 import {EventPackageData} from 'sentry/components/events/packageData';
 import {EventUserFeedback} from 'sentry/components/events/userFeedback';
-import {SharedIssueStackTrace} from 'sentry/components/stackTrace/issueStackTrace/sharedIssueStackTrace';
+import {IssueStackTrace} from 'sentry/components/stackTrace/issueStackTrace';
+import {IssueThreadStackTrace} from 'sentry/components/stackTrace/issueThreadStackTrace';
 import {t} from 'sentry/locale';
 import type {Entry, Event} from 'sentry/types/event';
 import {EntryType} from 'sentry/types/event';
@@ -36,7 +36,6 @@ export function SharedEventContent({organization, project, event, group}: Props)
     );
   }
 
-  const projectSlug = project.slug;
   const userReport = event.userReport;
 
   return (
@@ -57,12 +56,7 @@ export function SharedEventContent({organization, project, event, group}: Props)
       {Array.isArray(event.entries) &&
         event.entries.map((entry, entryIdx) => (
           <ErrorBoundary key={entryIdx} mini>
-            <SharedEventEntry
-              entry={entry}
-              event={event}
-              projectSlug={projectSlug}
-              group={group}
-            />
+            <SharedEventEntry entry={entry} event={event} />
           </ErrorBoundary>
         ))}
       <ErrorBoundary mini>
@@ -72,42 +66,22 @@ export function SharedEventContent({organization, project, event, group}: Props)
   );
 }
 
-function SharedEventEntry({
-  entry,
-  event,
-  projectSlug,
-  group,
-}: {
-  entry: Entry;
-  event: Event;
-  group: Group;
-  projectSlug: string;
-}) {
-  const groupingCurrentLevel = group.metadata?.current_level;
-
+function SharedEventEntry({entry, event}: {entry: Entry; event: Event}) {
   switch (entry.type) {
     case EntryType.EXCEPTION:
-      return <SharedIssueStackTrace event={event} values={entry.data.values ?? []} />;
+      return <IssueStackTrace isShared event={event} values={entry.data.values ?? []} />;
     case EntryType.MESSAGE:
       return <Message event={event} data={entry.data} />;
     case EntryType.REQUEST:
       return <Request event={event} data={entry.data} />;
     case EntryType.STACKTRACE:
-      return <SharedIssueStackTrace event={event} stacktrace={entry.data} />;
+      return <IssueStackTrace isShared event={event} stacktrace={entry.data} />;
     case EntryType.TEMPLATE:
       return <Template event={event} data={entry.data} />;
     case EntryType.CSP:
       return <Csp event={event} data={entry.data} />;
     case EntryType.THREADS:
-      return (
-        <Threads
-          event={event}
-          group={undefined}
-          data={entry.data}
-          projectSlug={projectSlug}
-          groupingCurrentLevel={groupingCurrentLevel}
-        />
-      );
+      return <IssueThreadStackTrace isShared event={event} data={entry.data} />;
     // DEBUGMETA and SPANS are intentionally omitted — not shown in shared views.
     // BREADCRUMBS are filtered out by SharedEventSerializer on the backend.
     default:

@@ -995,6 +995,68 @@ class CreateSnapshotStatusCheckGracePeriodTest(SnapshotTasksTestBase):
         mock_get_provider.assert_not_called()
         mock_post_task.delay.assert_not_called()
 
+    @patch(f"{TASK_MODULE}.post_snapshot_status_check_task")
+    @patch(f"{TASK_MODULE}.update_preprod_snapshot_vcs")
+    def test_missing_base_schedules_timeout_without_github_integration(
+        self, mock_update_vcs: Mock, mock_post_task: Mock
+    ) -> None:
+        artifact = self._create_solo_head_artifact()
+
+        create_preprod_snapshot_status_check_task(
+            preprod_artifact_id=artifact.id,
+            caller="test",
+        )
+
+        mock_update_vcs.assert_called_once_with(
+            preprod_artifact_id=artifact.id,
+            caller="missing_base_timeout",
+            is_timeout_check=True,
+            countdown=600,
+        )
+        mock_post_task.delay.assert_not_called()
+
+
+@cell_silo_test
+class CreateSnapshotStatusCheckStatusChangedWebhookTest(SnapshotTasksTestBase):
+    def _create_artifact(self, with_snapshot_metrics: bool = True) -> PreprodArtifact:
+        artifact = self.create_preprod_artifact(
+            project=self.project,
+            commit_comparison=self.commit_comparison,
+        )
+        if with_snapshot_metrics:
+            self.create_preprod_snapshot_metrics(preprod_artifact=artifact, image_count=10)
+        return artifact
+
+    @patch("sentry.preprod.size_analysis.webhooks.broadcast_webhooks_for_organization")
+    def test_sent_without_github_integration(self, mock_broadcast: Mock) -> None:
+        artifact = self._create_artifact()
+
+        create_preprod_snapshot_status_check_task(preprod_artifact_id=artifact.id)
+
+        mock_broadcast.delay.assert_called_once()
+        call_kwargs = mock_broadcast.delay.call_args.kwargs
+        assert call_kwargs["event_name"] == "status_changed"
+        assert call_kwargs["organization_id"] == self.organization.id
+        assert call_kwargs["payload"]["buildId"] == str(artifact.id)
+        assert call_kwargs["payload"]["featureType"] == "snapshots"
+
+    @patch("sentry.preprod.size_analysis.webhooks.broadcast_webhooks_for_organization")
+    def test_not_sent_when_status_checks_disabled(self, mock_broadcast: Mock) -> None:
+        self.project.update_option("sentry:preprod_snapshot_status_checks_enabled", False)
+        artifact = self._create_artifact()
+
+        create_preprod_snapshot_status_check_task(preprod_artifact_id=artifact.id)
+
+        mock_broadcast.delay.assert_not_called()
+
+    @patch("sentry.preprod.size_analysis.webhooks.broadcast_webhooks_for_organization")
+    def test_not_sent_without_snapshot_metrics(self, mock_broadcast: Mock) -> None:
+        artifact = self._create_artifact(with_snapshot_metrics=False)
+
+        create_preprod_snapshot_status_check_task(preprod_artifact_id=artifact.id)
+
+        mock_broadcast.delay.assert_not_called()
+
 
 @cell_silo_test
 class CreateSnapshotStatusCheckTargetUrlTest(SnapshotTasksTestBase):

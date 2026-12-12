@@ -179,7 +179,7 @@ export const SnapshotSidebarContent = memo(function SnapshotSidebarContentImpl({
       <Stack
         gap="xl"
         padding="xl"
-        borderBottom="primary"
+        borderBottomColor="primary"
         onClick={e => e.stopPropagation()}
       >
         <InputGroup style={{flex: 1}}>
@@ -218,13 +218,7 @@ export const SnapshotSidebarContent = memo(function SnapshotSidebarContentImpl({
       {availableTags.size > 0 && <TagFilterSection availableTags={availableTags} />}
       <Stack ref={scrollRef} overflow="auto" flex="1" paddingRight="0">
         {hasGroups ? (
-          <div
-            style={{
-              height: totalSize,
-              position: 'relative',
-              width: '100%',
-            }}
-          >
+          <div style={{height: totalSize, position: 'relative', width: '100%'}}>
             {virtualItems.map(vi => {
               const row = virtualRows[vi.index]!;
               return (
@@ -376,7 +370,7 @@ const TagFilterSection = memo(function TagFilterSectionImpl({
   const hasActiveFilter = Object.keys(activeTagFilters).length > 0;
 
   return (
-    <Stack borderBottom="primary" onClick={e => e.stopPropagation()}>
+    <Stack borderBottomColor="primary" onClick={e => e.stopPropagation()}>
       <TagDisclosure size="xs">
         <Disclosure.Title>
           <Text size="sm" bold>

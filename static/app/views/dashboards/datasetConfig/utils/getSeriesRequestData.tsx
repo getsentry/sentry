@@ -1,5 +1,3 @@
-import trimStart from 'lodash/trimStart';
-
 import type {EventsStatsOptions} from 'sentry/actionCreators/events';
 import type {PageFilters} from 'sentry/types/core';
 import type {Organization} from 'sentry/types/organization';
@@ -70,7 +68,7 @@ function getSeriesQueryFields(
   fields.topEvents = limit ?? TOP_N;
   fields.field = [...widgetQuery.columns, ...widgetQuery.aggregates];
 
-  const orderby = trimStart(widgetQuery.orderby, '-');
+  const orderby = widgetQuery.orderby.replace(/^-+/, '');
   if (
     widgetQuery.orderby &&
     !isEquationAlias(orderby) &&
@@ -150,6 +148,7 @@ type TimeseriesRequestOptions = {
   organization?: Organization;
   referrer?: string;
   sampling?: SamplingMode;
+  skipCache?: boolean;
   widgetInterval?: string;
 };
 
@@ -206,7 +205,13 @@ export function getTimeseriesRequestQuery(
   queryIndex: number,
   pageFilters: PageFilters,
   dataset: DiscoverDatasets,
-  {organization, referrer, sampling, widgetInterval}: TimeseriesRequestOptions = {}
+  {
+    organization,
+    referrer,
+    sampling,
+    skipCache,
+    widgetInterval,
+  }: TimeseriesRequestOptions = {}
 ) {
   const widgetQuery = widget.queries[queryIndex]!;
   const {environments, projects} = pageFilters;
@@ -240,6 +245,7 @@ export function getTimeseriesRequestQuery(
     referrer,
     dataset,
     sampling,
+    ...(skipCache ? {skipCache: '1' as const} : {}),
   };
   const query: typeof params & Partial<TransformationParams> = {
     ...params,

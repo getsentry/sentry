@@ -7,10 +7,10 @@ import {ALL_ACCESS_PROJECTS} from 'sentry/components/pageFilters/constants';
 import {DEFAULT_REPLAY_LIST_SORT} from 'sentry/components/replays/table/useReplayTableSort';
 import {IssueCategory, type Group} from 'sentry/types/group';
 import type {Organization} from 'sentry/types/organization';
+import {REPLAY_LIST_FIELDS} from 'sentry/types/replay';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {EventView} from 'sentry/utils/discover/eventView';
 import {useCleanQueryParamsOnRouteLeave} from 'sentry/utils/useCleanQueryParamsOnRouteLeave';
-import {REPLAY_LIST_FIELDS} from 'sentry/views/explore/replays/types';
 
 export function useReplaysFromIssue({
   group,
@@ -21,9 +21,8 @@ export function useReplaysFromIssue({
   location: Location;
   organization: Organization;
 }) {
-  // use Discover for errors and Issue Platform for everything else
   const dataSource =
-    group.issueCategory === IssueCategory.ERROR ? 'discover' : 'search_issues';
+    group.issueCategory === IssueCategory.ERROR ? 'errors' : 'search_issues';
 
   const {data, error, isFetching, refetch} = useQuery({
     ...apiOptions.as<Record<string, string[]>>()(

@@ -14,7 +14,6 @@ from pydantic import (
     BaseModel,
     Extra,
     Field,
-    StrictBool,
     StrictInt,
     StrictStr,
 )
@@ -22,7 +21,7 @@ from sentry_redis_tools.clients import RedisCluster, StrictRedis
 
 from sentry.utils import hashlib, redis
 
-HANDOFF_LIFETIME = timedelta(minutes=5)
+HANDOFF_LIFETIME = timedelta(minutes=15)
 """Time available to claim a handoff after it is issued."""
 
 EXPIRED_HANDOFF_RETENTION = timedelta(days=1)
@@ -71,7 +70,6 @@ class _AgentHandoff(BaseModel):
     application_id: StrictInt
     scope_list: tuple[StrictStr, ...]
     ip_address: StrictStr | None = None
-    disable_ip_pinning: StrictBool = False
     expires_at: datetime
 
     class Config:
@@ -114,14 +112,6 @@ class HandoffExpired(Exception):
         self.handoff = handoff
 
 
-class HandoffIPMismatch(Exception):
-    """The handoff is pinned to a different client IP address."""
-
-    def __init__(self, handoff: AgentHandoff) -> None:
-        super().__init__("Agent handoff is pinned to a different IP address")
-        self.handoff = handoff
-
-
 @dataclass(frozen=True)
 class IssuedAgentHandoff:
     handoff_id: str
@@ -140,6 +130,27 @@ def _handoff_key(code: str) -> str:
     return f"agent-handoff:v4:{hashlib.sha256_text(code).hexdigest()}"
 
 
+def normalize_handoff_ip(address: str | None) -> str | None:
+    if address is None:
+        return None
+
+    try:
+        return str(ipaddress.ip_address(address))
+    except ValueError:
+        return None
+
+
+def _store_handoff(code: str, handoff: AgentHandoff, ttl: timedelta) -> bool:
+    return bool(
+        _get_redis_client().set(
+            _handoff_key(code),
+            handoff.json(exclude_defaults=True),
+            ex=int(ttl.total_seconds()),
+            nx=True,
+        )
+    )
+
+
 def issue_handoff(
     *,
     flow: HandoffFlow,
@@ -147,8 +158,7 @@ def issue_handoff(
     organization_id: int,
     application_id: int,
     scope_list: Sequence[str],
-    ip_address: str,
-    disable_ip_pinning: bool = False,
+    ip_address: str | None,
     context: HandoffContext = None,
 ) -> IssuedAgentHandoff:
     handoff_id = uuid.uuid4().hex
@@ -161,26 +171,19 @@ def issue_handoff(
             "organization_id": organization_id,
             "application_id": application_id,
             "scope_list": tuple(scope_list),
-            "ip_address": str(ipaddress.ip_address(ip_address)),
-            "disable_ip_pinning": disable_ip_pinning,
+            "ip_address": normalize_handoff_ip(ip_address),
             "context": context,
             "expires_at": expires_at,
         },
     ).__root__
     code = f"sntryh_{secrets.token_urlsafe(32)}"
-    stored = _get_redis_client().set(
-        _handoff_key(code),
-        handoff.json(exclude_defaults=True),
-        ex=int((HANDOFF_LIFETIME + EXPIRED_HANDOFF_RETENTION).total_seconds()),
-        nx=True,
-    )
-    if not stored:
+    if not _store_handoff(code, handoff, HANDOFF_LIFETIME + EXPIRED_HANDOFF_RETENTION):
         raise RuntimeError("Unable to create an agent handoff")
 
     return IssuedAgentHandoff(handoff_id=handoff_id, code=code, expires_at=expires_at)
 
 
-def consume_handoff(code: str, *, ip_address: str | None) -> AgentHandoff | None:
+def consume_handoff(code: str) -> AgentHandoff | None:
     """Consume a handoff once; unavailable codes reveal no previous context."""
     client = _get_redis_client()
     key = _handoff_key(code)
@@ -192,22 +195,18 @@ def consume_handoff(code: str, *, ip_address: str | None) -> AgentHandoff | None
     if handoff.expires_at <= timezone.now():
         raise HandoffExpired(handoff)
 
-    if (
-        not handoff.disable_ip_pinning
-        and handoff.ip_address is not None
-        and (
-            ip_address is None
-            or ipaddress.ip_address(handoff.ip_address) != ipaddress.ip_address(ip_address)
-        )
-    ):
-        raise HandoffIPMismatch(handoff)
-
     # Compare-and-delete works on both Redis Cluster and sharded deployments.
     # Only the caller that deletes the value may receive its authorization context.
     if not compare_and_delete((key,), (value,), client):
         return None
 
     return handoff
+
+
+def restore_handoff(code: str, handoff: AgentHandoff) -> None:
+    """Make a consumed handoff claimable again for the rest of its lifetime."""
+    retained_until = handoff.expires_at + EXPIRED_HANDOFF_RETENTION
+    _store_handoff(code, handoff, retained_until - timezone.now())
 
 
 def revoke_handoff(code: str) -> None:

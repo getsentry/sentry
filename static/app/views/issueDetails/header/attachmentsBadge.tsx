@@ -7,10 +7,12 @@ import {LinkButton} from '@sentry/scraps/button';
 
 import {t, tct, tn} from 'sentry/locale';
 import type {Group} from 'sentry/types/group';
-import {parseLinkHeader} from 'sentry/utils/parseLinkHeader';
 import {useLocation} from 'sentry/utils/useLocation';
 import {Divider} from 'sentry/views/issueDetails/divider';
-import {useGroupEventAttachments} from 'sentry/views/issueDetails/groupEventAttachments/useGroupEventAttachments';
+import {
+  MAX_ATTACHMENT_HEADER_COUNT,
+  useGroupEventAttachments,
+} from 'sentry/views/issueDetails/groupEventAttachments/useGroupEventAttachments';
 import {Tab, TabPaths} from 'sentry/views/issueDetails/types';
 import {useGroupDetailsRoute} from 'sentry/views/issueDetails/useGroupDetailsRoute';
 
@@ -23,13 +25,7 @@ export function AttachmentsBadge({group}: {group: Group}) {
     options: {placeholderData: keepPreviousData, fetchAllAvailable: true},
   });
 
-  const attachmentPagination = parseLinkHeader(attachments.pageLinks);
-
-  // Since we reuse whatever page the user was on, we can look at pagination to determine if there are more attachments
-  const hasManyAttachments =
-    attachmentPagination.next?.results || attachmentPagination.previous?.results;
-
-  if (!attachments.attachments.length && !hasManyAttachments) {
+  if (!attachments.totalHits) {
     return null;
   }
 
@@ -40,16 +36,13 @@ export function AttachmentsBadge({group}: {group: Group}) {
         type="button"
         variant="link"
         icon={<IconAttachment size="xs" />}
-        to={{
-          pathname: `${baseUrl}${TabPaths[Tab.ATTACHMENTS]}`,
-          query: location.query,
-        }}
+        to={{pathname: `${baseUrl}${TabPaths[Tab.ATTACHMENTS]}`, query: location.query}}
         replace
         aria-label={t("View this issue's attachments")}
       >
-        {hasManyAttachments
-          ? tct('[count]+ Attachments', {count: attachments.attachments.length})
-          : tn('%s Attachment', '%s Attachments', attachments.attachments.length)}
+        {attachments.totalHits > MAX_ATTACHMENT_HEADER_COUNT
+          ? tct('[count]+ Attachments', {count: MAX_ATTACHMENT_HEADER_COUNT})
+          : tn('%s Attachment', '%s Attachments', attachments.totalHits)}
       </AttachmentButton>
     </Fragment>
   );

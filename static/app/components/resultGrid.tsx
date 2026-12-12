@@ -14,7 +14,7 @@ import {Input, type InputProps} from '@sentry/scraps/input';
 import {Container, Flex} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Pagination} from '@sentry/scraps/pagination';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
@@ -30,7 +30,6 @@ import {useNavigate} from 'sentry/utils/useNavigate';
 
 import {Panel} from './panels/panel';
 import {PanelHeader} from './panels/panelHeader';
-import {SimpleTable} from './tables/simpleTable';
 import type {ColumnAlign} from './tables/sortableHeaderCell';
 import {LoadingIndicator} from './loadingIndicator';
 
@@ -76,11 +75,7 @@ function Filter({name, queryKey, options, path, value}: FilterProps) {
   );
 }
 
-type SortByProps = {
-  options: Option[];
-  path: string;
-  value: string;
-};
+type SortByProps = {options: Option[]; path: string; value: string};
 
 function SortBy({options, path, value}: SortByProps) {
   const location = useLocation();
@@ -108,10 +103,7 @@ function SortBy({options, path, value}: SortByProps) {
   );
 }
 
-type FilterDescriptor = {
-  name: string;
-  options: Option[];
-};
+type FilterDescriptor = {name: string; options: Option[]};
 
 export type ResultGridColumn = {
   key: string;
@@ -164,7 +156,7 @@ interface ResultGridProps {
    */
   buttonGroup?: React.ReactNode;
   /**
-   * Maps the row result into its `SimpleTable.RowCell`s. A row without any
+   * Maps the row result into its `Table.RowCell`s. A row without any
    * cells is not rendered.
    */
   columnsForRow?: (row: any, allRows: any[], state: State) => React.ReactNode[];
@@ -384,10 +376,7 @@ const IDLE_REGIONS: Pick<Results, 'pendingRegions' | 'regionCursors' | 'regionEr
   regionErrors: [],
 };
 
-type RegionSelection = {
-  allRegions: boolean;
-  cell: Cell | undefined;
-};
+type RegionSelection = {allRegions: boolean; cell: Cell | undefined};
 
 type RegionProbe = {
   missingExactMatch: boolean;
@@ -532,36 +521,32 @@ function ResultRows({
       ? rowCells.toSpliced(
           regionIndex,
           0,
-          <SimpleTable.RowCell key="__region">{rowRegion?.name}</SimpleTable.RowCell>
+          <Table.RowCell key="__region">{rowRegion?.name}</Table.RowCell>
         )
       : rowCells;
     const rowKey = keyForRow(row) ?? i;
     return (
       // Row ids can collide across regions, so scope the key by region.
-      <SimpleTable.Row key={rowRegion ? `${rowRegion.name}:${rowKey}` : rowKey}>
+      <Table.Row key={rowRegion ? `${rowRegion.name}:${rowKey}` : rowKey}>
         {cells}
-      </SimpleTable.Row>
+      </Table.Row>
     );
   });
 
-  return rows.some(Boolean) ? (
-    rows
-  ) : (
-    <SimpleTable.Empty>{t('No results')}</SimpleTable.Empty>
-  );
+  return rows.some(Boolean) ? rows : <Table.Empty>{t('No results')}</Table.Empty>;
 }
 
 function ResultBody({results, ...props}: ResultRowsProps) {
   if (results.error) {
-    return <SimpleTable.Error message={t('Something bad happened :/')} />;
+    return <Table.Error message={t('Something bad happened :/')} />;
   }
 
   const loading = (
-    <SimpleTable.Empty>
+    <Table.Empty>
       <LoadingIndicator>{t('Hold on to your butts!')}</LoadingIndicator>
-    </SimpleTable.Empty>
+    </Table.Empty>
   );
-  const empty = <SimpleTable.Empty>{t('No results')}</SimpleTable.Empty>;
+  const empty = <Table.Empty>{t('No results')}</Table.Empty>;
 
   // Rows render as regions respond. The "still updating" signal lives outside
   // the body, so rows never shift while regions trickle in, and "No results"
@@ -634,10 +619,7 @@ export function ResultGrid({
       ? cells.find(c => c.locality_url === regionUrl)
       : undefined;
     const allRegions = allowAllRegions && !requestedCell;
-    return {
-      allRegions,
-      cell: allRegions ? undefined : (requestedCell ?? cells[0]),
-    };
+    return {allRegions, cell: allRegions ? undefined : (requestedCell ?? cells[0])};
   });
   const {allRegions, cell} = region;
 
@@ -1103,18 +1085,18 @@ export function ResultGrid({
         columns={tableColumns}
         scrollable
         header={
-          <SimpleTable.HeaderRow>
+          <Table.HeaderRow>
             {effectiveColumns.map(column => (
-              <SimpleTable.HeaderCell
+              <Table.HeaderCell
                 key={column.key}
                 align={column.align}
                 aria-label={column.hideLabel ? column.label : undefined}
                 style={column.width ? {minWidth: column.width} : undefined}
               >
                 {column.hideLabel ? null : column.label}
-              </SimpleTable.HeaderCell>
+              </Table.HeaderCell>
             ))}
-          </SimpleTable.HeaderRow>
+          </Table.HeaderRow>
         }
       >
         <ResultBody
@@ -1316,7 +1298,7 @@ export function ResultGrid({
   );
 }
 
-const PanelTable = styled(SimpleTable)`
+const PanelTable = styled(Table)`
   border: none;
   border-radius: calc(${p => p.theme.radius.md} - 1px);
 

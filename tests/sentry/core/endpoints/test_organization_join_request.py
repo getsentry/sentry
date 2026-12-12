@@ -2,7 +2,7 @@ from functools import cached_property
 from unittest.mock import MagicMock, patch
 from urllib.parse import parse_qs, urlparse
 
-import orjson
+import meteorjson as orjson
 from django.core import mail
 
 from sentry import audit_log

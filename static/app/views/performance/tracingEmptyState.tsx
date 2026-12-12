@@ -1,6 +1,5 @@
-import {type ReactNode, useEffect} from 'react';
+import {type ReactNode} from 'react';
 import styled from '@emotion/styled';
-import {useQuery} from '@tanstack/react-query';
 import {createSerializer, parseAsInteger, parseAsString} from 'nuqs';
 import {useStore} from 'zustand';
 import {useShallow} from 'zustand/react/shallow';
@@ -22,37 +21,31 @@ import {useSourcePackageRegistries} from 'sentry/components/onboarding/gettingSt
 import {useLoadGettingStarted} from 'sentry/components/onboarding/gettingStartedDoc/utils/useLoadGettingStarted';
 import {ManualSetupSteps} from 'sentry/components/productEmptyState/manualSetupSteps';
 import {ProductEmptyState} from 'sentry/components/productEmptyState/productEmptyState';
-import {
-  withoutPerformanceSupport,
-  withPerformanceOnboarding,
-} from 'sentry/data/platformCategories';
+import {withoutPerformanceSupport} from 'sentry/data/platformCategories';
 import {otherPlatform, allPlatforms as platforms} from 'sentry/data/platforms';
 import {t, tct} from 'sentry/locale';
 import {ConfigStore} from 'sentry/stores/configStore';
 import {pulsingIndicatorStyles} from 'sentry/styles/pulsingIndicator';
 import type {Organization} from 'sentry/types/organization';
 import type {PlatformIntegration, Project, ProjectKey} from 'sentry/types/project';
-import {trackAnalytics} from 'sentry/utils/analytics';
 import {testableWindowLocation} from 'sentry/utils/testableWindowLocation';
 import {useApi} from 'sentry/utils/useApi';
-import {useEventWaiter} from 'sentry/utils/useEventWaiter';
 import {Tab} from 'sentry/views/explore/hooks/useTab';
-import {useTracesApiOptions} from 'sentry/views/explore/hooks/useTraces';
 
 import {traceAnalytics} from './traceDetails/traceAnalytics';
+import {useFirstTrace} from './useFirstTrace';
+import {useTrackTracingOnboardingViewed} from './useTrackTracingOnboardingViewed';
 
 const TRACING_BENEFITS = [
   t('See related errors, logs, replays, and metrics alongside each trace'),
-  t(
-    'Find slow services and operations in the trace view and spot where a problem originated'
-  ),
+  t('Find slow services and operations, and where problems start'),
   t('Inspect model calls and tool calls in AI agents'),
 ];
 
 const TRACING_AGENT_STEPS = [
-  t('Install or update the Sentry SDK with tracing support'),
-  t('Configure the tracing sample rate and SDK options'),
-  t('Send a test request and verify traces appear in Sentry'),
+  t('Install or update the Sentry CLI'),
+  t('Instrument tracing, set the sample rate and SDK options'),
+  t('Send a test request and check traces in Sentry'),
 ];
 
 const PLATFORM_DOCS_URL = 'https://docs.sentry.io/platforms/';
@@ -64,12 +57,21 @@ const serializeTraceRedirect = createSerializer({
   guidedStep: parseAsInteger,
 });
 
-function TakeMeToTraceButton({traceId}: {traceId: string | undefined}) {
+function TakeMeToTraceButton({
+  traceId,
+  projectId,
+}: {
+  projectId: string;
+  traceId: string | undefined;
+}) {
   return (
     <Button
       variant="primary"
       busy={!traceId}
       tooltipProps={{title: traceId ? undefined : t('Processing trace\u2026')}}
+      analyticsEventKey="product_empty_state.view_data_clicked"
+      analyticsEventName="Product Empty State: View Data Clicked"
+      analyticsParams={{product: 'tracing', project_id: projectId}}
       onClick={() => {
         testableWindowLocation.assign(
           serializeTraceRedirect(`${window.location.pathname}${window.location.search}`, {
@@ -150,7 +152,11 @@ function TracingManualSetup({
       <DocsFallback
         href={TRACE_EXPLORER_DOCS_URL}
         onClick={() =>
-          traceAnalytics.trackPerformanceSetupDocsViewed(organization, platformId)
+          traceAnalytics.trackPerformanceSetupDocsViewed(organization, {
+            platform: platformId,
+            project_id: project.id,
+            variant: 'agent_handoff',
+          })
         }
       >
         {tct('Read the docs to instrument tracing in your [platform] project', {
@@ -192,28 +198,18 @@ function TracingManualSetup({
 type Props = {
   organization: Organization;
   project: Project;
+  onFirstTraceReady?: () => void;
 };
 
-export function TracingEmptyState({organization, project}: Props) {
+export function TracingEmptyState({organization, project, onFirstTraceReady}: Props) {
   const noPerformanceSupport = doesNotSupportPerformance(project);
 
-  const firstIssue = useEventWaiter({
-    eventType: 'transaction',
+  const {received, traceId} = useFirstTrace({
     organization,
     project,
     disabled: noPerformanceSupport,
+    onReady: onFirstTraceReady,
   });
-  const received = !!firstIssue;
-
-  const tracesQuery = useQuery({
-    ...useTracesApiOptions({limit: 1, sort: 'timestamp'}),
-    enabled: received,
-    refetchInterval: query => {
-      const trace = query.state.data?.json?.data?.[0]?.trace;
-      return trace ? false : 5000;
-    },
-  });
-  const traceId = tracesQuery.data?.data[0]?.trace;
 
   const currentPlatform = project.platform
     ? platforms.find(p => p.id === project.platform)
@@ -226,17 +222,14 @@ export function TracingEmptyState({organization, project}: Props) {
     productType: 'performance',
   });
 
-  useEffect(() => {
-    if (isLoading || !currentPlatform || !dsn || !projectKeyId) {
-      return;
-    }
-    traceAnalytics.trackTracingOnboarding(
-      organization,
-      currentPlatform.id,
-      !noPerformanceSupport,
-      withPerformanceOnboarding.has(currentPlatform.id)
-    );
-  }, [currentPlatform, isLoading, dsn, projectKeyId, organization, noPerformanceSupport]);
+  useTrackTracingOnboardingViewed({
+    currentPlatform,
+    isReady: !isLoading && !!dsn && !!projectKeyId,
+    organization,
+    project,
+    supportsPerformance: !noPerformanceSupport,
+    variant: 'agent_handoff',
+  });
 
   if (isLoading) {
     return <LoadingIndicator />;
@@ -245,10 +238,16 @@ export function TracingEmptyState({organization, project}: Props) {
   if (noPerformanceSupport) {
     const {platformName, platformId} = getPlatformLabels(project, currentPlatform);
     return (
-      <Container column="1 / -1" border="primary" radius="xl" padding="2xl">
+      <Container column="1 / -1" borderColor="primary" radius="xl" padding="2xl">
         <DocsFallback
           href={PLATFORM_DOCS_URL}
-          onClick={() => traceAnalytics.trackPlatformDocsViewed(organization, platformId)}
+          onClick={() =>
+            traceAnalytics.trackPlatformDocsViewed(organization, {
+              platform: platformId,
+              project_id: project.id,
+              variant: 'agent_handoff',
+            })
+          }
         >
           {tct(
             'Fiddlesticks. Performance isn\u2019t available for your [platform] project yet but we\u2019re definitely still working on it. Stay tuned.',
@@ -262,7 +261,7 @@ export function TracingEmptyState({organization, project}: Props) {
   const footer = (
     <Flex align="center" justify="between" gap="md">
       {received ? <EventReceivedIndicator /> : <EventWaitingIndicator />}
-      {received && <TakeMeToTraceButton traceId={traceId} />}
+      {received && <TakeMeToTraceButton traceId={traceId} projectId={project.id} />}
     </Flex>
   );
 
@@ -298,14 +297,6 @@ export function TracingEmptyState({organization, project}: Props) {
             projectKeyId={projectKeyId}
           />
         }
-        onPromptCopied={_handoffId => {
-          trackAnalytics('onboarding.ai_prompt_copied', {
-            organization,
-            platform: project.platform ?? 'unknown',
-            product: 'traces',
-            source: 'prompt',
-          });
-        }}
         footer={footer}
       />
     </Container>

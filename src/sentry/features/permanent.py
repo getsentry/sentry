@@ -86,8 +86,6 @@ def register_permanent_features(manager: FeatureManager) -> None:
         # Enable usage of external relays, for use with Relay. See
         # https://github.com/getsentry/relay.
         "organizations:relay": FlagpoleFeature(default=True, api_expose=True),
-        # Enable priority calculations using Seer's severity endpoint
-        "organizations:seer-based-priority": FlagpoleFeature(default=False, api_expose=True),
         # Enable team insights page
         "organizations:team-insights": FlagpoleFeature(default=True, api_expose=True),
         # Enable setting team-level roles and receiving permissions from them
@@ -110,8 +108,6 @@ def register_permanent_features(manager: FeatureManager) -> None:
         "organizations:dynamic-sampling": FlagpoleFeature(default=False, api_expose=True),
         # Enable attaching arbitrary files to events.
         "organizations:event-attachments": FlagpoleFeature(default=True, api_expose=True),
-        # Enable Performance view
-        "organizations:performance-view": FlagpoleFeature(default=True, api_expose=True),
         # Enable core Session Replay backend APIs
         "organizations:session-replay": FlagpoleFeature(default=False, api_expose=True),
         # Enable profiling view

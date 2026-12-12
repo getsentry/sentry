@@ -1,3 +1,5 @@
+import type {TraceItemAttributeType} from 'sentry/views/explore/utils/traceItemAttributeKeysOptions';
+
 /**
  * Places outside of the settings navigation that open a settings page, as a link or a button.
  * - `org_menu`: "Settings" item in the organization avatar menu
@@ -23,21 +25,21 @@ export type SettingsEntryPoint =
 type SettingsOrgMenuProjectSource = 'quick_access' | 'all_projects';
 
 export type SettingsEventParameters = {
-  'notification_settings.index_page_viewed': Record<string, unknown>;
-  'notification_settings.tuning_page_viewed': {
-    notification_type: string;
-  };
+  'notification_settings.tuning_page_viewed': {notification_type: string};
   'notification_settings.updated_tuning_setting': {
     notification_type: string;
     tuning_field_type: string;
   };
   /**
+   * A custom attribute's description, notes, or examples were saved from the
+   * project settings attribute details page.
+   */
+  'settings.attribute_metadata.changed': {attribute_type: TraceItemAttributeType};
+  /**
    * A link or button outside of the settings navigation was clicked and opened a
    * settings page. `entry_point` says where it was.
    */
-  'settings.entry_point_clicked': {
-    entry_point: SettingsEntryPoint;
-  };
+  'settings.entry_point_clicked': {entry_point: SettingsEntryPoint};
   /**
    * A project was bookmarked or unbookmarked from the organization avatar menu.
    */
@@ -49,32 +51,33 @@ export type SettingsEventParameters = {
    * A project was clicked in the organization avatar menu, opening its
    * project settings.
    */
-  'settings.org_menu.project_clicked': {
-    source: SettingsOrgMenuProjectSource;
-  };
+  'settings.org_menu.project_clicked': {source: SettingsOrgMenuProjectSource};
+  /**
+   * A different organization was picked in the organization selector at the
+   * top of the organization settings sidebar.
+   */
+  'settings.organization_selector.changed': Record<string, unknown>;
   /**
    * A different project was picked in the project selector at the top of the
    * project settings sidebar.
    */
   'settings.project_selector.changed': Record<string, unknown>;
-  'sidebar.item_clicked': {
-    dest: string;
-    project_id?: string;
-    sidebar_item_id?: string;
-  };
+  'sidebar.item_clicked': {dest: string; project_id?: string; sidebar_item_id?: string};
 };
 
 type SettingsEventKey = keyof SettingsEventParameters;
 
 export const settingsEventMap: Record<SettingsEventKey, string | null> = {
-  'notification_settings.index_page_viewed': 'Notification Settings: Index Page Viewed',
   'notification_settings.tuning_page_viewed': 'Notification Settings: Tuning Page Viewed',
   'notification_settings.updated_tuning_setting':
     'Notification Settings: Updated Tuning Setting',
+  'settings.attribute_metadata.changed': 'Settings: Attribute Metadata Changed',
   'settings.entry_point_clicked': 'Settings: Entry Point Clicked',
   'settings.org_menu.project_bookmark_toggled':
     'Settings: Org Menu Project Bookmark Toggled',
   'settings.org_menu.project_clicked': 'Settings: Org Menu Project Clicked',
+  'settings.organization_selector.changed':
+    'Settings: Sidebar Organization Selector Changed',
   'settings.project_selector.changed': 'Settings: Sidebar Project Selector Changed',
   'sidebar.item_clicked': 'Sidebar: Item Clicked',
 };

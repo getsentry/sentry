@@ -240,11 +240,19 @@ class UnfurlTest(TestCase):
         links = [
             UnfurlableUrl(
                 url=f"https://sentry.io/organizations/{self.organization.slug}/issues/{self.group.id}/",
-                args={"issue_id": self.group.id, "event_id": None},
+                args={
+                    "org_slug": self.organization.slug,
+                    "issue_id": self.group.id,
+                    "event_id": None,
+                },
             ),
             UnfurlableUrl(
                 url=f"https://sentry.io/organizations/{self.organization.slug}/issues/{group2.id}/{event.event_id}/",
-                args={"issue_id": group2.id, "event_id": event.event_id},
+                args={
+                    "org_slug": self.organization.slug,
+                    "issue_id": group2.id,
+                    "event_id": event.event_id,
+                },
             ),
         ]
 
@@ -269,11 +277,19 @@ class UnfurlTest(TestCase):
         links = [
             UnfurlableUrl(
                 url=f"https://sentry.io/organizations/{self.organization.slug}/issues/{self.group.id}/",
-                args={"issue_id": self.group.id, "event_id": None},
+                args={
+                    "org_slug": self.organization.slug,
+                    "issue_id": self.group.id,
+                    "event_id": None,
+                },
             ),
             UnfurlableUrl(
                 url=f"https://sentry.io/organizations/{self.organization.slug}/issues/{group2.id}/{event.event_id}/",
-                args={"issue_id": group2.id, "event_id": event.event_id},
+                args={
+                    "org_slug": self.organization.slug,
+                    "issue_id": group2.id,
+                    "event_id": event.event_id,
+                },
             ),
         ]
 
@@ -298,7 +314,7 @@ class UnfurlTest(TestCase):
         links = [
             UnfurlableUrl(
                 url=f"https://sentry.io/organizations/{self.organization.slug}/issues/{group.id}/",
-                args={"issue_id": group.id, "event_id": None},
+                args={"org_slug": self.organization.slug, "issue_id": group.id, "event_id": None},
             ),
         ]
 

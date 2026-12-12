@@ -6,9 +6,9 @@ import {
   type AutofixSection,
   getAutofixArtifactFromSection,
 } from 'sentry/components/events/autofix/useExplorerAutofix';
-import {artifactToMarkdown} from 'sentry/components/events/autofix/v3/utils';
 import {t} from 'sentry/locale';
 import {useCopyToClipboard} from 'sentry/utils/useCopyToClipboard';
+import {artifactToMarkdown} from 'sentry/views/seer/autofix/utils';
 
 export function CopySectionMarkdown({section}: {section: AutofixSection}) {
   const {copy} = useCopyToClipboard();

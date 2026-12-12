@@ -12,7 +12,6 @@ valid_scopes = ["organizations", "projects"]
 hardcoded_condition_properties = {
     "organization_id",
     "organization_slug",
-    "organization_is-early-adopter",
     "project_id",
     "project_slug",
     "project_name",
@@ -211,17 +210,6 @@ def createissueflag(
                         property="organization_slug",
                         value=["sentry", "sentry-eu", "sentry-sdks", "sentry-st"],
                         operator="in",
-                    )
-                ],
-            ),
-            Segment(
-                name="EA",
-                rollout=0,
-                conditions=[
-                    Condition(
-                        property="organization_is-early-adopter",
-                        value=True,
-                        operator="equals",
                     )
                 ],
             ),

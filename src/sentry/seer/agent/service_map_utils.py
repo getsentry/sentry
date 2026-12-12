@@ -15,7 +15,7 @@ from collections import defaultdict
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any, TypeAlias, cast
 
-import orjson
+import meteorjson as orjson
 from sentry_sdk import traces
 
 from sentry import options

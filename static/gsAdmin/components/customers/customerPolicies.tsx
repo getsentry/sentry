@@ -1,22 +1,22 @@
 import moment from 'moment-timezone';
 
 import {ExternalLink} from '@sentry/scraps/link';
+import {Table} from '@sentry/scraps/table';
 
 import {ResultGrid} from 'sentry/components/resultGrid';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 
 const getRow = (row: any) => [
-  <SimpleTable.RowCell key="name">
+  <Table.RowCell key="name">
     <ExternalLink href={row.url}>
       {row.name} {' — '} {row.version}
     </ExternalLink>
-  </SimpleTable.RowCell>,
-  <SimpleTable.RowCell key="user" justify="center">
+  </Table.RowCell>,
+  <Table.RowCell key="user" justify="center">
     {!!row.consent && (row.consent.userEmail || row.consent.userName)}
-  </SimpleTable.RowCell>,
-  <SimpleTable.RowCell key="when" justify="end">
+  </Table.RowCell>,
+  <Table.RowCell key="when" justify="end">
     {!!row.consent && moment(row.consent.createdAt).fromNow()}
-  </SimpleTable.RowCell>,
+  </Table.RowCell>,
 ];
 
 export function CustomerPolicies({orgId}: any) {

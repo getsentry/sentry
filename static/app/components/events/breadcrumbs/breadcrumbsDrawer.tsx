@@ -1,5 +1,4 @@
 import {Fragment, useMemo, useState} from 'react';
-import styled from '@emotion/styled';
 import {IconClock} from '@sentry/icons/clock';
 import {IconFilter} from '@sentry/icons/filter';
 import {IconSearch} from '@sentry/icons/search';
@@ -10,8 +9,9 @@ import {Button} from '@sentry/scraps/button';
 import {CompactSelect} from '@sentry/scraps/compactSelect';
 import {DrawerHeader} from '@sentry/scraps/drawer';
 import {InputGroup} from '@sentry/scraps/input';
-import {Container} from '@sentry/scraps/layout';
+import {Container, Stack} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
+import {Text} from '@sentry/scraps/text';
 
 import {
   DrawerBreadcrumbs,
@@ -217,8 +217,8 @@ export function BreadcrumbsDrawer({
       <EventDrawerBody ref={setContainer}>
         <Container column="span 2">
           {displayCrumbs.length === 0 ? (
-            <EmptyMessage>
-              {t('No breadcrumbs found.')}
+            <Stack justify="center" align="center" padding="2xl md">
+              <Text variant="muted">{t('No breadcrumbs found.')}</Text>
               <Button
                 variant="link"
                 onClick={() => {
@@ -232,7 +232,7 @@ export function BreadcrumbsDrawer({
               >
                 {t('Clear Filters?')}
               </Button>
-            </EmptyMessage>
+            </Stack>
           ) : (
             <BreadcrumbsTimeline
               breadcrumbs={displayCrumbs}
@@ -245,12 +245,3 @@ export function BreadcrumbsDrawer({
     </EventDrawerContainer>
   );
 }
-
-const EmptyMessage = styled('div')`
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  color: ${p => p.theme.tokens.content.secondary};
-  padding: ${p => p.theme.space['2xl']} ${p => p.theme.space.md};
-`;

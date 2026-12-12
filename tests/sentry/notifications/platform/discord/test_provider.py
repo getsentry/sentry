@@ -20,6 +20,7 @@ from sentry.notifications.platform.discord.provider import (
 from sentry.notifications.platform.target import IntegrationNotificationTarget
 from sentry.notifications.platform.tracking import NotificationLinkDecorator
 from sentry.notifications.platform.types import (
+    MarkdownSection,
     NotificationProviderKey,
     NotificationRenderedAction,
     NotificationRenderedImage,
@@ -103,6 +104,15 @@ class DiscordRendererTest(TestCase):
 
         button = action_row["components"][0]
         assert_button_properties(button, "Visit Sentry", "https://www.sentry.io")
+
+    def test_markdown_section(self) -> None:
+        markdown = "**@Jane Doe** take a look"
+
+        description = DiscordRenderer.render_body_blocks(
+            [MarkdownSection(blocks=[PlainTextBlock(text=markdown)])]
+        )
+
+        assert description == f"\n{markdown}"
 
     def test_renderer_without_chart(self) -> None:
         rendered_template = NotificationRenderedTemplate(

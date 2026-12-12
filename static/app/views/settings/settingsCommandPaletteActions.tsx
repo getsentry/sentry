@@ -14,7 +14,6 @@ import {
 import {FORM_FIELD_REGISTRY} from './fieldRegistry.generated';
 import {getSettingsScopeTitle, type SettingsScope} from './settingsScope';
 import type {NavigationSection} from './types';
-import {useSettingsV3} from './useSettingsV3';
 
 function normalizeRouteForLookup(route: string): string {
   if (route === '/settings/organization/') {
@@ -83,22 +82,15 @@ type RouteDisplay = {title: string; icon?: ReactNode};
  * Title and icon of each settings page, keyed by route, taken from the
  * settings navigation configuration.
  */
-function getRouteDisplayMap(settingsV3: boolean): Map<string, RouteDisplay> {
+function getRouteDisplayMap(): Map<string, RouteDisplay> {
   const routeDisplayMap = new Map<string, RouteDisplay>();
 
-  if (!settingsV3) {
-    for (const item of getNavItems(getUserOrgNavigationConfiguration())) {
-      routeDisplayMap.set(item.path, {title: item.title, icon: item.icon});
-    }
-    return routeDisplayMap;
-  }
-
-  // With settings-v3, org and account pages live in separate scopes and can
+  // Org and account pages live in separate scopes and can
   // share a title (both index pages are "General"). Titles used by more than
   // one scope are prefixed with the scope's name to tell them apart.
   const scopedItems: Array<[SettingsScope, ReturnType<typeof getNavItems>]> = [
-    ['org', getNavItems(getUserOrgNavigationConfiguration({settingsV3}))],
-    ['account', getNavItems(getUserNavigationConfiguration({settingsV3}))],
+    ['org', getNavItems(getUserOrgNavigationConfiguration())],
+    ['account', getNavItems(getUserNavigationConfiguration())],
   ];
 
   const scopesByTitle = new Map<string, Set<SettingsScope>>();
@@ -122,11 +114,8 @@ function getRouteDisplayMap(settingsV3: boolean): Map<string, RouteDisplay> {
   return routeDisplayMap;
 }
 
-export function getSettingsFieldSections(
-  orgSlug: string,
-  settingsV3: boolean
-): SettingsFieldSection[] {
-  const routeDisplayMap = getRouteDisplayMap(settingsV3);
+export function getSettingsFieldSections(orgSlug: string): SettingsFieldSection[] {
+  const routeDisplayMap = getRouteDisplayMap();
 
   const groups = new Map<string, Map<string, FormFieldDefinition>>();
   for (const field of Object.values(FORM_FIELD_REGISTRY)) {
@@ -163,15 +152,9 @@ export function getSettingsFieldSections(
           )
           .map(f => ({
             key: `${route}#${f.name}`,
-            display: {
-              label: f.label,
-              details: f.hintText,
-            },
+            display: {label: f.label, details: f.hintText},
             keywords: ['settings', title, f.name],
-            to: {
-              pathname: resolvedPath,
-              hash: `#${encodeURIComponent(f.name)}`,
-            },
+            to: {pathname: resolvedPath, hash: `#${encodeURIComponent(f.name)}`},
           }))
           .sort((a, b) => a.display.label.localeCompare(b.display.label)),
       };
@@ -182,10 +165,9 @@ export function getSettingsFieldSections(
 
 export function SettingsCommandPaletteActions() {
   const organization = useOrganization({allowNull: true});
-  const settingsV3 = useSettingsV3();
   const sections = useMemo(
-    () => (organization ? getSettingsFieldSections(organization.slug, settingsV3) : []),
-    [organization, settingsV3]
+    () => (organization ? getSettingsFieldSections(organization.slug) : []),
+    [organization]
   );
 
   if (sections.length === 0) {

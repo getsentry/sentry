@@ -23,7 +23,7 @@ export function FileChange({filename, authors}: FileChangeProps) {
         </FileIconWrapper>
         <TextOverflow>{filename}</TextOverflow>
       </Filename>
-      <AvatarList users={authors as AvatarUser[]} avatarSize={25} typeAvatars="authors" />
+      <AvatarList users={authors as AvatarUser[]} avatarSize={25} />
     </FileItem>
   );
 }
@@ -56,5 +56,5 @@ const FileIconWrapper = styled('div')`
   display: flex;
   align-items: center;
   color: ${p => p.theme.colors.gray200};
-  border-radius: 3px;
+  border-radius: ${p => p.theme.radius['2xs']};
 `;

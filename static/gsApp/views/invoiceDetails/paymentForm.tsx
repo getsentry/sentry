@@ -18,6 +18,7 @@ type Props = Pick<ModalRenderProps, 'Header' | 'Body' | 'closeModal'> & {
   reloadInvoice: () => void;
 };
 
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
 export default function InvoiceDetailsPaymentForm({
   Header,
   Body,

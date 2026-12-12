@@ -8,13 +8,10 @@ import pytest
 from django.core.files.base import ContentFile
 
 from sentry.debug_files.objectstore_migration import migrate_debug_file
-from sentry.debug_files.objectstore_migration.utils import (
-    ObjectstoreIntegrityError,
-    PostMigrationMetadata,
-    commit,
-)
+from sentry.debug_files.objectstore_migration.utils import PostMigrationMetadata, commit
 from sentry.models.debugfile import ProjectDebugFile
 from sentry.models.files.file import File
+from sentry.objectstore.migration.utils import ObjectstoreIntegrityError
 from sentry.testutils.cases import TestCase
 from sentry.testutils.skips import requires_objectstore
 

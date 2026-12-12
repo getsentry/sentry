@@ -8,7 +8,7 @@ from typing import Any, cast
 from unittest.mock import MagicMock, patch
 from urllib.parse import parse_qs, parse_qsl, urlparse
 
-import orjson
+import meteorjson as orjson
 import pytest
 import responses
 from django.contrib.messages.storage.fallback import FallbackStorage

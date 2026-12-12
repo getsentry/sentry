@@ -12,7 +12,7 @@ import type {Organization} from 'sentry/types/organization';
 import {parsePeriodToHours} from 'sentry/utils/duration/parsePeriodToHours';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
-import {withSubscription} from 'getsentry/components/withSubscription';
+import {useSubscription} from 'getsentry/hooks/useSubscription';
 import {usePerformanceUsageStats} from 'getsentry/overrides/performance/usePerformanceUsageStats';
 import type {Subscription} from 'getsentry/types';
 import {trackGetsentryAnalytics} from 'getsentry/utils/trackGetsentryAnalytics';
@@ -84,12 +84,7 @@ function useQuotaExceededAlertMessage(
   const formattedDateRange = getFormattedDateTime(selection.datetime);
   const billingPageLink = (
     <Link
-      to={{
-        pathname: `/checkout/?referrer=${referrer}`,
-        query: {
-          skipBundles: true,
-        },
-      }}
+      to={{pathname: `/checkout/?referrer=${referrer}`, query: {skipBundles: true}}}
     />
   );
 
@@ -112,11 +107,7 @@ function useQuotaExceededAlertMessage(
         )
       : tct(
           "You've exceeded your reserved volumes during this date range and results will be skewed. We can’t collect more [datasetType] until [periodRenewalDate]. If you need more, [billingPageLink:increase your reserved volumes].",
-          {
-            periodRenewalDate,
-            billingPageLink,
-            datasetType,
-          }
+          {periodRenewalDate, billingPageLink, datasetType}
         );
   }
 
@@ -155,17 +146,11 @@ function useQuotaExceededAlertMessage(
           rest: period
             ? tct(
                 'If you need more, [billingPageLink: increase your reserved volumes] or adjust your date range prior to [formattedDateRange].',
-                {
-                  billingPageLink,
-                  formattedDateRange,
-                }
+                {billingPageLink, formattedDateRange}
               )
             : tct(
                 'If you need more, [billingPageLink: increase your reserved volumes] or adjust your date range before or after [formattedDateRange].',
-                {
-                  billingPageLink,
-                  formattedDateRange,
-                }
+                {billingPageLink, formattedDateRange}
               ),
         }
       );
@@ -173,13 +158,19 @@ function useQuotaExceededAlertMessage(
 
 type TraceItemDatasetGS = 'logs' | 'spans';
 
-type Props = {
-  referrer: string;
-  subscription: Subscription;
-  traceItemDataset: TraceItemDatasetGS;
-};
+type Props = {referrer: string; traceItemDataset: TraceItemDatasetGS};
 
 export function QuotaExceededAlert(props: Props) {
+  const subscription = useSubscription();
+
+  if (!subscription) {
+    return null;
+  }
+
+  return <QuotaExceededAlertContent {...props} subscription={subscription} />;
+}
+
+function QuotaExceededAlertContent(props: Props & {subscription: Subscription}) {
   const organization = useOrganization();
 
   const message = useQuotaExceededAlertMessage(
@@ -211,5 +202,3 @@ export function QuotaExceededAlert(props: Props) {
     </Alert.Container>
   );
 }
-
-export default withSubscription(QuotaExceededAlert, {noLoader: true});

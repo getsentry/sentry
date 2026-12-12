@@ -24,6 +24,7 @@ from sentry.integrations.models.integration import Integration
 from sentry.integrations.pipeline import IntegrationPipeline
 from sentry.integrations.slack import workspace
 from sentry.integrations.slack.metrics import translate_slack_api_error
+from sentry.integrations.slack.scopes import get_optional_slack_scopes, get_required_slack_scopes
 from sentry.integrations.slack.sdk_client import SlackSdkClient
 from sentry.integrations.slack.tasks.link_slack_user_identities import link_slack_user_identities
 from sentry.integrations.slack.utils.constants import SlackScope
@@ -119,6 +120,7 @@ class SlackIntegration(
                 blocks=payload["blocks"] if len(payload["blocks"]) > 0 else None,
                 text=payload["text"],
                 attachments=payload.get("attachments"),
+                metadata=payload.get("metadata"),
                 unfurl_links=False,
                 unfurl_media=False,
             )
@@ -204,13 +206,18 @@ class SlackIntegration(
         renderable: SlackRenderable,
     ) -> None:
         client = self.get_client()
+        metadata = renderable.get("metadata")
         try:
             client.chat_update(
                 channel=channel_id,
                 ts=message_ts,
                 text=renderable["text"],
-                blocks=renderable["blocks"] if len(renderable["blocks"]) > 0 else None,
+                # Send an empty list if there's a Work Object, or Slack errors with no_text.
+                blocks=renderable["blocks"] if renderable["blocks"] or metadata else None,
                 attachments=renderable.get("attachments"),
+                # slack_sdk serializes EventAndEntityMetadata itself, but chat_update's type hint
+                # omits it (unlike chat_postMessage's), so it's passed as a dict.
+                metadata=metadata.to_dict() if metadata else None,
                 unfurl_links=False,
                 unfurl_media=False,
             )
@@ -325,33 +332,6 @@ class SlackIntegrationProvider(IntegrationProvider):
     features = frozenset([IntegrationFeatures.CHAT_UNFURL, IntegrationFeatures.ALERT_RULE])
     integration_cls = SlackIntegration
 
-    # some info here: https://api.slack.com/authentication/quickstart
-    # If you're adding a new scope to perform an action,
-    # you must check whether the user's app installation has the appropriate scope.
-    # This is because they may have an outdated installation of the Slack App without the new scope.
-    identity_oauth_scopes = frozenset(
-        [
-            "channels:read",
-            SlackScope.CHANNELS_HISTORY,
-            "groups:read",
-            SlackScope.GROUPS_HISTORY,
-            "users:read",
-            "chat:write",
-            "links:read",
-            "links:write",
-            "team:read",
-            "im:read",
-            "im:history",
-            "chat:write.public",
-            "chat:write.customize",
-            "commands",
-            SlackScope.APP_MENTIONS_READ,
-        ]
-    )
-    # Stage new scopes here to test them via SlackStagingIntegrationProvider
-    # (which unions these into its install scopes) before promoting to
-    # identity_oauth_scopes. Empty in steady state.
-    staging_oauth_scopes: frozenset[str] = frozenset()
     user_scopes = frozenset(
         [
             "links:read",
@@ -363,8 +343,15 @@ class SlackIntegrationProvider(IntegrationProvider):
     def _get_oauth_scopes(self) -> frozenset[str]:
         """
         Returns the OAuth scopes to request during installation.
+
+        If you're adding a new scope to perform an action, you must check whether the
+        user's app installation has the appropriate scope, because they may have an
+        outdated installation of the Slack App without the new scope.
+        See https://api.slack.com/authentication/quickstart
         """
-        return self.identity_oauth_scopes
+        return get_required_slack_scopes(provider_key=self.key) | get_optional_slack_scopes(
+            provider_key=self.key
+        )
 
     setup_url_path = "/extensions/slack/setup/"
 
@@ -409,8 +396,12 @@ class SlackIntegrationProvider(IntegrationProvider):
 
         # Use actual granted scopes from Slack's OAuth response
         granted_scopes_str = data.get("scope")  # "channels:read,links:write,..."
-        # If we did not get scopes from data, be conservative and use only the old permissions without extensions
-        scopes = granted_scopes_str.split(",") if granted_scopes_str else self.identity_oauth_scopes
+        # Without Slack's list, assume only the required scopes: optional ones may have been declined.
+        scopes = (
+            granted_scopes_str.split(",")
+            if granted_scopes_str
+            else get_required_slack_scopes(provider_key=self.key)
+        )
         team_data = self._get_team_info(access_token)
 
         metadata = {

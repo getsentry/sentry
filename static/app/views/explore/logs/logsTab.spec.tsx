@@ -16,6 +16,7 @@ import {
 import * as modal from 'sentry/actionCreators/modal';
 import type {DatePageFilterProps} from 'sentry/components/pageFilters/date/datePageFilter';
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
+import {AiQueryProvider} from 'sentry/components/searchQueryBuilder/askSeerCombobox/aiQueryContext';
 import {LogsAnalyticsPageSource} from 'sentry/utils/analytics/logsAnalyticsEvent';
 import {mockElementSize} from 'sentry/utils/fixtures/virtualization';
 import {localStorageWrapper} from 'sentry/utils/localStorage';
@@ -76,7 +77,9 @@ describe('LogsTabContent', () => {
         analyticsPageSource={LogsAnalyticsPageSource.EXPLORE_LOGS}
         source="location"
       >
-        <LogsPageDataProvider>{children}</LogsPageDataProvider>
+        <AiQueryProvider strategy="Logs">
+          <LogsPageDataProvider>{children}</LogsPageDataProvider>
+        </AiQueryProvider>
       </LogsQueryParamsProvider>
     );
   }
@@ -156,9 +159,7 @@ describe('LogsTabContent', () => {
       datasetReason: 'unchanged',
       dataset: 'ourlogs',
       dataScanned: 'full',
-      accuracy: {
-        confidence: [{}, {}],
-      },
+      accuracy: {confidence: [{}, {}]},
     },
     confidence: [{}, {}],
   };
@@ -177,9 +178,7 @@ describe('LogsTabContent', () => {
     eventsTimeSeriesMock = MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/events-timeseries/`,
       method: 'GET',
-      body: {
-        timeSeries: [TimeSeriesFixture()],
-      },
+      body: {timeSeries: [TimeSeriesFixture()]},
     });
 
     MockApiClient.addMockResponse({
@@ -226,6 +225,89 @@ describe('LogsTabContent', () => {
     });
   });
 
+  it('applies sample-mode log suggestions with distinct indexed transformations', async () => {
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/search-agent/start/',
+      method: 'POST',
+      body: {run_id: 1},
+    });
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/search-agent/state/1/',
+      body: {
+        session: {
+          status: 'completed',
+          final_response: {
+            responses: [
+              {
+                query: 'severity:error',
+                sort: '',
+                group_by: [],
+                stats_period: '24h',
+                start: null,
+                end: null,
+                mode: 'samples',
+                visualization: [
+                  {
+                    y_axes: ['count(message)'],
+                    interval: '1h',
+                    transformations: ['fill(locf)', 'smooth(sma,5)'],
+                  },
+                  {
+                    y_axes: ['count(message)'],
+                    interval: '1h',
+                    transformations: ['smooth(ema)'],
+                  },
+                ],
+              },
+            ],
+            unsupported_reason: null,
+          },
+        },
+      },
+    });
+    render(<LogsTabContentHarness datePageFilterProps={datePageFilterProps} />, {
+      organization: {
+        ...organization,
+        hideAiFeatures: false,
+        features: [
+          ...organization.features,
+          'explore-interpolation-and-smoothing',
+          'seer-assisted-query-codemode',
+        ],
+      },
+      initialRouterConfig,
+      additionalWrapper: ProviderWrapper,
+    });
+    const search = screen.getByTestId('query-builder-input');
+    await waitFor(() => expect(search).toBeEnabled());
+    await userEvent.click(search);
+    await userEvent.click(await screen.findByText(/Ask AI to build your query/));
+    await userEvent.type(
+      screen.getByRole('combobox', {name: 'Ask Seer with Natural Language'}),
+      'smooth logs{Enter}'
+    );
+    const option = await screen.findByRole('option', {
+      name: /count\(message\) with fill\(locf\), then smooth\(sma,5\).*count\(message\) with smooth\(ema\)/,
+    });
+    expect(option).toHaveTextContent(
+      'count(message) with fill(locf), then smooth(sma,5)'
+    );
+    await userEvent.click(option);
+    await waitFor(() =>
+      expect(eventsTimeSeriesMock).toHaveBeenLastCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          query: expect.objectContaining({
+            interval: '1h',
+            yAxis: ['count(message)', 'count(message)', 'count(message)'],
+            'transformations[0]': ['fill(locf)', 'smooth(sma,5)'],
+            'transformations[1]': ['smooth(ema)'],
+          }),
+        })
+      )
+    );
+  });
+
   it('captures per-axis transformations and the default chart interval', async () => {
     const visualizes = [
       {yAxes: ['count(message)'], transformations: ['fill(zero)', 'smooth(sma,5)']},
@@ -266,12 +348,7 @@ describe('LogsTabContent', () => {
           projectIds: [project.id],
           projectSlugs: [project.slug],
           projectSelectionMode: 'explicit',
-          currentSelectedDateRange: {
-            period: '14d',
-            start: null,
-            end: null,
-            utc: null,
-          },
+          currentSelectedDateRange: {period: '14d', start: null, end: null, utc: null},
         })
       );
     });
@@ -369,7 +446,10 @@ describe('LogsTabContent', () => {
     });
 
     await userEvent.click(screen.getByRole('button', {name: 'Save as'}));
-    expect(screen.getByRole('menuitemradio', {name: 'New Query'})).toBeEnabled();
+    expect(screen.getByRole('menuitemradio', {name: 'New Query'})).not.toHaveAttribute(
+      'aria-disabled',
+      'true'
+    );
     expect(screen.getByRole('menuitem', {name: 'Dashboard widget'})).not.toHaveAttribute(
       'aria-disabled',
       'true'
@@ -520,9 +600,7 @@ describe('LogsTabContent', () => {
     });
     expect(eventTableMock).toHaveBeenCalledWith(
       `/organizations/${organization.slug}/events/`,
-      expect.objectContaining({
-        query: expect.objectContaining({sort: 'timestamp'}),
-      })
+      expect.objectContaining({query: expect.objectContaining({sort: 'timestamp'})})
     );
   });
 
@@ -531,18 +609,8 @@ describe('LogsTabContent', () => {
       dataset: [],
       environment: [],
       field: [
-        {
-          attrType: 'number',
-          error: null,
-          name: 'custom.duration',
-          valid: true,
-        },
-        {
-          attrType: 'boolean',
-          error: null,
-          name: 'custom.enabled',
-          valid: true,
-        },
+        {attrType: 'number', error: null, name: 'custom.duration', valid: true},
+        {attrType: 'boolean', error: null, name: 'custom.enabled', valid: true},
         {
           attrType: null,
           error: 'unknown attribute',
@@ -619,12 +687,7 @@ describe('LogsTabContent', () => {
       dataset: [],
       environment: [],
       field: [
-        {
-          attrType: 'number',
-          error: null,
-          name: 'custom.duration',
-          valid: true,
-        },
+        {attrType: 'number', error: null, name: 'custom.duration', valid: true},
         {
           attrType: null,
           error: 'unknown attribute',
@@ -697,12 +760,7 @@ describe('LogsTabContent', () => {
       dataset: [],
       environment: [],
       field: [
-        {
-          attrType: 'number',
-          error: null,
-          name: 'custom.duration',
-          valid: true,
-        },
+        {attrType: 'number', error: null, name: 'custom.duration', valid: true},
         {
           attrType: null,
           error: 'unknown attribute',
@@ -805,11 +863,7 @@ describe('LogsTabContent', () => {
   it('leaves the aggregate fields alone when switching to aggregates while ungrouped', async () => {
     const {router} = render(
       <LogsTabContentHarness datePageFilterProps={datePageFilterProps} />,
-      {
-        initialRouterConfig,
-        organization,
-        additionalWrapper: ProviderWrapper,
-      }
+      {initialRouterConfig, organization, additionalWrapper: ProviderWrapper}
     );
 
     await userEvent.click(screen.getByRole('tab', {name: 'Aggregates'}));
@@ -879,9 +933,7 @@ describe('LogsTabContent', () => {
 
     expect(eventTableMock).toHaveBeenCalled();
 
-    const caseInsensitiveBtn = await screen.findByRole('button', {
-      name: 'Ignore case',
-    });
+    const caseInsensitiveBtn = await screen.findByRole('button', {name: 'Ignore case'});
     await userEvent.click(caseInsensitiveBtn);
 
     expect(eventTableMock).toHaveBeenCalledWith(
@@ -952,9 +1004,7 @@ describe('LogsTabContent', () => {
       organization,
       additionalWrapper: ProviderWrapper,
     });
-    const refreshButton = await screen.findByRole('button', {
-      name: 'Refresh',
-    });
+    const refreshButton = await screen.findByRole('button', {name: 'Refresh'});
     expect(refreshButton).toBeDisabled();
   });
 
@@ -995,14 +1045,84 @@ describe('LogsTabContent', () => {
     });
   });
 
+  it('refetches both tables when the refresh button is clicked in aggregate mode', async () => {
+    PageFiltersStore.updateDateTime({period: '1h', start: null, end: null, utc: null});
+    const logsTableMock = MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/events/`,
+      method: 'GET',
+      body: eventTableResponseBody,
+      match: [MockApiClient.matchQuery({referrer: 'api.explore.logs-table'})],
+    });
+    const aggregatesTableMock = MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/events/`,
+      method: 'GET',
+      body: {data: [], meta: {fields: {}, units: {}}},
+      match: [MockApiClient.matchQuery({referrer: 'api.explore.logs-table-aggregates'})],
+    });
+    const aggregateRouterConfig = {
+      ...initialRouterConfig,
+      location: {
+        ...initialRouterConfig.location,
+        query: {
+          ...initialRouterConfig.location.query,
+          mode: Mode.AGGREGATE,
+          [LOGS_AGGREGATE_FIELD_KEY]: [
+            JSON.stringify({groupBy: 'severity'}),
+            JSON.stringify({yAxes: ['count(message)']}),
+          ],
+        },
+      },
+    };
+    render(<LogsTabContentHarness datePageFilterProps={datePageFilterProps} />, {
+      initialRouterConfig: aggregateRouterConfig,
+      organization,
+      additionalWrapper: ProviderWrapper,
+    });
+    await waitFor(() => {
+      expect(logsTableMock).toHaveBeenCalled();
+      expect(aggregatesTableMock).toHaveBeenCalled();
+      expect(eventsTimeSeriesMock).toHaveBeenCalled();
+    });
+    logsTableMock.mockClear();
+    aggregatesTableMock.mockClear();
+    eventsTimeSeriesMock.mockClear();
+
+    await userEvent.click(await screen.findByRole('button', {name: 'Refresh'}));
+
+    await waitFor(() => {
+      expect(logsTableMock).toHaveBeenCalledTimes(1);
+      expect(aggregatesTableMock).toHaveBeenCalledTimes(1);
+      expect(eventsTimeSeriesMock).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('enables the refresh button in aggregate mode when autorefresh is enabled', async () => {
+    PageFiltersStore.updateDateTime({period: '1h', start: null, end: null, utc: null});
+    const aggregateRouterConfig = {
+      ...initialRouterConfig,
+      location: {
+        ...initialRouterConfig.location,
+        query: {
+          ...initialRouterConfig.location.query,
+          mode: Mode.AGGREGATE,
+          [LOGS_AUTO_REFRESH_KEY]: 'enabled',
+        },
+      },
+    };
+    render(<LogsTabContentHarness datePageFilterProps={datePageFilterProps} />, {
+      initialRouterConfig: aggregateRouterConfig,
+      organization,
+      additionalWrapper: ProviderWrapper,
+    });
+
+    expect(await screen.findByRole('button', {name: 'Refresh'})).toBeEnabled();
+  });
+
   it('warns that results may be incomplete when no logs are found and the sort is not timestamp descending', async () => {
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/events/`,
       method: 'GET',
-      body: {
-        data: [],
-        meta: {fields: {}, units: {}, dataScanned: 'partial'},
-      },
+      body: {data: [], meta: {fields: {}, units: {}, dataScanned: 'partial'}},
     });
 
     render(<LogsTabContentHarness datePageFilterProps={datePageFilterProps} />, {
@@ -1022,10 +1142,7 @@ describe('LogsTabContent', () => {
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/events/`,
       method: 'GET',
-      body: {
-        data: [],
-        meta: {fields: {}, units: {}, dataScanned: 'partial'},
-      },
+      body: {data: [], meta: {fields: {}, units: {}, dataScanned: 'partial'}},
     });
     const timestampSortRouterConfig = structuredClone(initialRouterConfig);
     timestampSortRouterConfig.location.query[LOGS_FIELDS_KEY] = ['timestamp', 'message'];
@@ -1102,10 +1219,7 @@ describe('LogsTabContent', () => {
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/events/`,
       method: 'GET',
-      body: {
-        data: [],
-        meta: {fields: {}, units: {}, dataScanned: 'full'},
-      },
+      body: {data: [], meta: {fields: {}, units: {}, dataScanned: 'full'}},
     });
     const autorefreshEnabledRouterConfig = structuredClone(initialRouterConfig);
     autorefreshEnabledRouterConfig.location.query[LOGS_FIELDS_KEY] = [
@@ -1125,7 +1239,131 @@ describe('LogsTabContent', () => {
     expect(screen.queryByText(/may be incomplete/)).not.toBeInTheDocument();
   });
 
-  describe('dropped data layer', () => {
+  describe('search key intersection', () => {
+    function mockAttributes() {
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/trace-items/attributes/`,
+        method: 'GET',
+        body: [
+          {
+            attributeType: 'string',
+            key: 'http.method',
+            name: 'http.method',
+            attributeSource: {source_type: 'user'},
+          },
+        ],
+      });
+      return MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/trace-items/attributes/`,
+        method: 'GET',
+        match: [MockApiClient.matchQuery({query: 'severity:error'})],
+        body: [
+          {
+            attributeType: 'string',
+            key: 'db.system',
+            name: 'db.system',
+            attributeSource: {source_type: 'user'},
+          },
+        ],
+      });
+    }
+
+    it('only suggests keys on logs matching the search query', async () => {
+      mockAttributes();
+
+      render(<LogsTabContentHarness datePageFilterProps={datePageFilterProps} />, {
+        initialRouterConfig,
+        organization: {
+          ...organization,
+          features: [...organization.features, 'explore-search-attribute-intersection'],
+        },
+        additionalWrapper: ProviderWrapper,
+      });
+
+      await userEvent.click(screen.getByTestId('query-builder-input'));
+
+      expect(await screen.findByRole('option', {name: 'db.system'})).toBeInTheDocument();
+      expect(screen.queryByRole('option', {name: 'http.method'})).not.toBeInTheDocument();
+    });
+
+    it('suggests every key when the search query is invalid', async () => {
+      mockAttributes();
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/events/validate/`,
+        method: 'GET',
+        body: {
+          dataset: [],
+          environment: [],
+          field: [],
+          orderby: [],
+          projects: [],
+          query: {error: 'Invalid query', fields: [], valid: false},
+          valid: false,
+        },
+      });
+
+      render(<LogsTabContentHarness datePageFilterProps={datePageFilterProps} />, {
+        initialRouterConfig,
+        organization: {
+          ...organization,
+          features: [...organization.features, 'explore-search-attribute-intersection'],
+        },
+        additionalWrapper: ProviderWrapper,
+      });
+
+      await userEvent.click(screen.getByTestId('query-builder-input'));
+
+      expect(
+        await screen.findByRole('option', {name: 'http.method'})
+      ).toBeInTheDocument();
+      expect(screen.queryByRole('option', {name: 'db.system'})).not.toBeInTheDocument();
+    });
+
+    it('suggests every key without the feature flag', async () => {
+      const matchingAttributesMock = mockAttributes();
+
+      render(<LogsTabContentHarness datePageFilterProps={datePageFilterProps} />, {
+        initialRouterConfig,
+        organization,
+        additionalWrapper: ProviderWrapper,
+      });
+
+      await userEvent.click(screen.getByTestId('query-builder-input'));
+
+      expect(
+        await screen.findByRole('option', {name: 'http.method'})
+      ).toBeInTheDocument();
+      expect(matchingAttributesMock).not.toHaveBeenCalled();
+    });
+
+    it('suggests every key while the search query is validating', async () => {
+      const matchingAttributesMock = mockAttributes();
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/events/validate/`,
+        method: 'GET',
+        body: {},
+        asyncDelay: new Promise(() => {}),
+      });
+
+      render(<LogsTabContentHarness datePageFilterProps={datePageFilterProps} />, {
+        initialRouterConfig,
+        organization: {
+          ...organization,
+          features: [...organization.features, 'explore-search-attribute-intersection'],
+        },
+        additionalWrapper: ProviderWrapper,
+      });
+
+      await userEvent.click(screen.getByTestId('query-builder-input'));
+
+      expect(
+        await screen.findByRole('option', {name: 'http.method'})
+      ).toBeInTheDocument();
+      expect(matchingAttributesMock).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('dropped data', () => {
     function mockDroppedData() {
       return MockApiClient.addMockResponse({
         url: `/organizations/${organization.slug}/events-dropped/`,
@@ -1141,7 +1379,7 @@ describe('LogsTabContent', () => {
       });
     }
 
-    it('shows the Layers control when logs were dropped', async () => {
+    it('requests dropped logs with the feature flag', async () => {
       const droppedDataMock = mockDroppedData();
 
       render(<LogsTabContentHarness datePageFilterProps={datePageFilterProps} />, {
@@ -1153,19 +1391,20 @@ describe('LogsTabContent', () => {
         additionalWrapper: ProviderWrapper,
       });
 
-      expect(await screen.findByLabelText('Chart layers')).toBeInTheDocument();
-      expect(droppedDataMock).toHaveBeenCalledWith(
-        `/organizations/${organization.slug}/events-dropped/`,
-        expect.objectContaining({
-          query: expect.objectContaining({
-            dataset: 'ourlogs',
-            referrer: 'api.explore.dropped-data-annotations',
-          }),
-        })
+      await waitFor(() =>
+        expect(droppedDataMock).toHaveBeenCalledWith(
+          `/organizations/${organization.slug}/events-dropped/`,
+          expect.objectContaining({
+            query: expect.objectContaining({
+              dataset: 'ourlogs',
+              referrer: 'api.explore.dropped-data-annotations',
+            }),
+          })
+        )
       );
     });
 
-    it('hides the Layers control without the feature flag', async () => {
+    it('requests no dropped data without the feature flag', async () => {
       const droppedDataMock = mockDroppedData();
 
       render(<LogsTabContentHarness datePageFilterProps={datePageFilterProps} />, {
@@ -1176,7 +1415,6 @@ describe('LogsTabContent', () => {
 
       await screen.findByText('some log message1');
       expect(droppedDataMock).not.toHaveBeenCalled();
-      expect(screen.queryByLabelText('Chart layers')).not.toBeInTheDocument();
     });
   });
 });

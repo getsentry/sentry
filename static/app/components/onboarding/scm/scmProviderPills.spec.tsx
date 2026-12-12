@@ -4,7 +4,7 @@ import {GitLabIntegrationProviderFixture} from 'sentry-fixture/gitlabIntegration
 import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
 import * as pipelineModal from 'sentry/components/pipeline/modal';
-import * as integrationUtil from 'sentry/utils/integrationUtil';
+import * as analytics from 'sentry/utils/analytics';
 
 import {ScmProviderPills} from './scmProviderPills';
 
@@ -137,7 +137,7 @@ describe('ScmProviderPills', () => {
 
   it('fires the install start with the project-creation view + scm variant', async () => {
     jest.spyOn(pipelineModal, 'openPipelineModal').mockImplementation(() => {});
-    const trackSpy = jest.spyOn(integrationUtil, 'trackIntegrationAnalytics');
+    const trackSpy = jest.spyOn(analytics, 'trackAnalytics');
 
     const providers = [GitHubIntegrationProviderFixture(), gitHubEnterpriseProvider];
 
@@ -160,7 +160,7 @@ describe('ScmProviderPills', () => {
 
   it('fires the install start with the onboarding view + scm variant', async () => {
     jest.spyOn(pipelineModal, 'openPipelineModal').mockImplementation(() => {});
-    const trackSpy = jest.spyOn(integrationUtil, 'trackIntegrationAnalytics');
+    const trackSpy = jest.spyOn(analytics, 'trackAnalytics');
 
     const providers = [GitHubIntegrationProviderFixture(), gitHubEnterpriseProvider];
 
@@ -178,6 +178,39 @@ describe('ScmProviderPills', () => {
     expect(trackSpy).toHaveBeenCalledWith(
       'integrations.installation_start',
       expect.objectContaining({view: 'onboarding', variant: 'scm'})
+    );
+  });
+
+  it('opens every install flow through openInstallPipeline when the host passes one', async () => {
+    const openPipelineModalSpy = jest
+      .spyOn(pipelineModal, 'openPipelineModal')
+      .mockImplementation(() => {});
+    const openInstallPipeline = jest.fn();
+
+    const providers = [GitHubIntegrationProviderFixture(), gitHubEnterpriseProvider];
+
+    render(
+      <ScmProviderPills
+        analyticsFlow="project-creation"
+        providers={providers}
+        onInstall={jest.fn()}
+        openInstallPipeline={openInstallPipeline}
+      />
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'Add GitHub'}));
+    await userEvent.click(screen.getByRole('button', {name: 'More providers'}));
+    await userEvent.click(screen.getByRole('menuitemradio', {name: 'GitHub Enterprise'}));
+
+    expect(openPipelineModalSpy).not.toHaveBeenCalled();
+    expect(openInstallPipeline).toHaveBeenCalledTimes(2);
+    expect(openInstallPipeline).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({type: 'integration', provider: 'github'})
+    );
+    expect(openInstallPipeline).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({type: 'integration', provider: 'github_enterprise'})
     );
   });
 

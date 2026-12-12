@@ -37,9 +37,10 @@ describe('PositionIndicatorRenderer', () => {
     const configView = new Rect(40, 40, 20, 100);
     const configSpace = new Rect(0, 0, 100, 100);
 
+    const rect = jest.fn<void, Parameters<CanvasRenderingContext2D['rect']>>();
     const context: Partial<CanvasRenderingContext2D> = {
       beginPath: jest.fn(),
-      rect: jest.fn(),
+      rect,
       fill: jest.fn(),
       strokeRect: jest.fn(),
       fillStyle: undefined,
@@ -59,11 +60,9 @@ describe('PositionIndicatorRenderer', () => {
     );
 
     expect(context.beginPath).toHaveBeenCalled();
-    // @ts-expect-error this is a mock
-    expect(context.rect.mock.calls[0]).toEqual([0, 0, 200, 200]);
-    // @ts-expect-error this is a mock
+    expect(rect.mock.calls[0]).toEqual([0, 0, 200, 200]);
     // We offset x by width of the border be
-    expect(context.rect.mock.calls[1]).toEqual([
+    expect(rect.mock.calls[1]).toEqual([
       80 - theme.SIZES.MINIMAP_POSITION_OVERLAY_BORDER_WIDTH,
       80,
       40 + theme.SIZES.MINIMAP_POSITION_OVERLAY_BORDER_WIDTH,

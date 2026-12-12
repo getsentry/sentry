@@ -56,7 +56,7 @@ def _unfurl_issues(
     )
     group_by_id = {
         g.id: g
-        for g in Group.objects.filter(
+        for g in Group.objects.select_related("project__organization").filter(
             id__in={link.args["issue_id"] for link in links},
             project__in=Project.objects.filter(
                 organization_id__in=[oi.organization_id for oi in org_integrations]
@@ -70,8 +70,8 @@ def _unfurl_issues(
     for link in links:
         issue_id = link.args["issue_id"]
 
-        if issue_id in group_by_id:
-            group = group_by_id[issue_id]
+        group = group_by_id.get(issue_id)
+        if group is not None and group.project.organization.slug == link.args["org_slug"]:
             # lookup the event by the id
             event_id = link.args["event_id"]
             event = (

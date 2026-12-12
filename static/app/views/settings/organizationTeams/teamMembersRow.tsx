@@ -3,9 +3,9 @@ import {IconSubtract} from '@sentry/icons/subtract';
 import {Tag} from '@sentry/scraps/badge';
 import {Button} from '@sentry/scraps/button';
 import {Container} from '@sentry/scraps/layout';
+import {Table} from '@sentry/scraps/table';
 
 import {IdBadge} from 'sentry/components/idBadge';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {TeamRoleSelect} from 'sentry/components/teamRoleSelect';
 import {t} from 'sentry/locale';
 import type {Organization, Team, TeamMember} from 'sentry/types/organization';
@@ -35,14 +35,14 @@ export function TeamMembersRow({
   const isSelf = user.email === member.email;
 
   return (
-    <SimpleTable.Row>
-      <SimpleTable.RowCell gap="md">
+    <Table.Row>
+      <Table.RowCell gap="md">
         <Container minWidth={0}>
           <IdBadge avatarSize={36} member={member} />
         </Container>
         {member.pending ? <Tag variant="muted">{t('Pending')}</Tag> : null}
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell>
+      </Table.RowCell>
+      <Table.RowCell>
         <Container flex="1" minWidth={0}>
           <TeamRoleSelect
             disabled={isSelf || !hasWriteAccess}
@@ -50,12 +50,11 @@ export function TeamMembersRow({
             team={team}
             member={member}
             onChangeTeamRole={newRole => updateMemberRole({memberId: member.id, newRole})}
-            keepMenuInViewport
             menuPortalTarget={document.body}
           />
         </Container>
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell justify="end">
+      </Table.RowCell>
+      <Table.RowCell justify="end">
         <RemoveButton
           hasWriteAccess={hasWriteAccess}
           isSelf={isSelf}
@@ -63,8 +62,8 @@ export function TeamMembersRow({
           team={team}
           member={member}
         />
-      </SimpleTable.RowCell>
-    </SimpleTable.Row>
+      </Table.RowCell>
+    </Table.Row>
   );
 }
 

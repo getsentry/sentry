@@ -27,7 +27,7 @@ function band(id: string, buckets: BandBucket[], withSection = true): ChartBand 
     height: 8,
     series: () => ({type: 'custom', name: id}),
     tooltipSection: withSection
-      ? start =>
+      ? ({start}) =>
           starts.has(start) ? <Text>{`${id} at ${(start - START) / MINUTE}`}</Text> : null
       : undefined,
   };
@@ -120,9 +120,7 @@ describe('useBandTooltips', () => {
     const anchorX = window.innerWidth - chartLeft - 10;
 
     const {result} = renderHookWithProviders(() =>
-      useBandTooltips([band('dropped', [bucket(0)])], {
-        chartRef: chartRefOf({chartLeft}),
-      })
+      useBandTooltips([band('dropped', [bucket(0)])], {chartRef: chartRefOf({chartLeft})})
     );
 
     const {position} = tooltipOf(result.current[0]);

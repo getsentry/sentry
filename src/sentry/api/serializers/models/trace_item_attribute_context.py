@@ -1,10 +1,11 @@
 from collections.abc import Mapping
 from datetime import datetime
-from typing import TypedDict
+from typing import Annotated, TypedDict
 
 from django.contrib.auth.models import AnonymousUser
 
 from sentry.api.serializers import Serializer, register
+from sentry.apidocs.descriptions import ApiDescription
 from sentry.explore.models import (
     TraceItemAttributeContext,
     TraceItemAttributeTypes,
@@ -15,16 +16,41 @@ from sentry.users.services.user.model import RpcUser
 
 
 class TraceItemAttributeContextResponse(TypedDict):
-    id: str
-    attributeKey: str
-    dataset: str | None
-    attributeType: str | None
-    project: str | None
-    brief: str | None
-    additionalContext: str | None
-    examples: list[str]
-    dateCreated: datetime
-    dateUpdated: datetime
+    id: Annotated[str, ApiDescription("The ID of the saved context")]
+    attributeKey: Annotated[
+        str,
+        ApiDescription("The name of the attribute the context describes."),
+    ]
+    dataset: Annotated[
+        str | None, ApiDescription("The trace item dataset the context belongs to, such as `spans`")
+    ]
+    attributeType: Annotated[
+        str | None,
+        ApiDescription("The stored type of the attribute, such as `string` or `number`"),
+    ]
+    project: Annotated[
+        str | None,
+        ApiDescription(
+            "The ID of the project the context is scoped to, or null for organization-wide context"
+        ),
+    ]
+    brief: Annotated[
+        str | None, ApiDescription("A short description of what the attribute represents")
+    ]
+    additionalContext: Annotated[
+        str | None,
+        ApiDescription("Longer free-form notes about the attribute, or null if there are none"),
+    ]
+    examples: Annotated[list[str], ApiDescription("Example values of the attribute")]
+    dateCreated: Annotated[datetime, ApiDescription("When the context was first saved")]
+    dateUpdated: Annotated[datetime, ApiDescription("When the context was last saved")]
+
+
+class TraceItemAttributeContextListResponse(TypedDict):
+    contexts: Annotated[
+        list[TraceItemAttributeContextResponse],
+        ApiDescription("The saved context for each requested dataset, in request order"),
+    ]
 
 
 @register(TraceItemAttributeContext)

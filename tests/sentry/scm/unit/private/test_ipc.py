@@ -1142,3 +1142,36 @@ def test_produce_to_listeners_returns_none_for_unsupported_events() -> None:
         produce_to_listeners(subscription_event, "region", mock_produce)
 
     assert len(produced_messages) == 0
+
+
+def test_deserialize_raw_github_pull_request_review_event_with_null_user() -> None:
+    """GitHub sends a null review.user when the reviewer's account was deleted."""
+    subscription_event: SubscriptionEvent = {
+        "event": msgspec.json.encode(
+            {
+                "action": "submitted",
+                "review": {"id": 99, "state": "commented", "user": None},
+                "pull_request": {"id": 1, "number": 42},
+            }
+        ).decode("utf-8"),
+        "event_type_hint": "pull_request_review",
+        "extra": {},
+        "received_at": 0,
+        "sentry_meta": None,
+        "type": "github",
+    }
+
+    event = deserialize_raw_event(subscription_event)
+
+    assert isinstance(event, PullRequestReviewEvent)
+    assert event.author is None
+    assert event.is_bot is False
+    assert event.pull_request_review == {
+        "id": "99",
+        "state": "commented",
+        "pull_request_id": "42",
+    }
+
+    deserialized = deserialize_pull_request_review_event(serialize_pull_request_review_event(event))
+    assert deserialized.author is None
+    assert deserialized.pull_request_review == event.pull_request_review

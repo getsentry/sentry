@@ -1,8 +1,7 @@
-import pickBy from 'lodash/pickBy';
-
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import type {TagCollection} from 'sentry/types/group';
 import type {Organization} from 'sentry/types/organization';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import type {CustomMeasurementCollection} from 'sentry/utils/customMeasurements/customMeasurements';
 import {defined} from 'sentry/utils/defined';
 import type {EventsTableData} from 'sentry/utils/discover/discoverQuery';
@@ -21,6 +20,7 @@ import {useWidgetBuilderContext} from 'sentry/views/dashboards/widgetBuilder/con
 import {
   extractTraceMetricFromColumn,
   getTraceMetricDisplayFields,
+  resolveStoredTraceMetric,
 } from 'sentry/views/dashboards/widgetBuilder/utils/buildTraceMetricAggregate';
 import {hasMultipleMetricsSelected} from 'sentry/views/dashboards/widgetBuilder/utils/hasMultipleMetricsSelected';
 import {
@@ -36,9 +36,9 @@ import {
 } from 'sentry/views/explore/components/traceItemSearchQueryBuilder';
 import {useTraceMetricItemAttributes} from 'sentry/views/explore/hooks/useTraceItemAttributes';
 import {HiddenTraceMetricSearchFields} from 'sentry/views/explore/metrics/constants';
+import {useHiddenTraceMetricFields} from 'sentry/views/explore/metrics/hooks/useHiddenTraceMetricFields';
 import {TraceMetricKnownFieldKey} from 'sentry/views/explore/metrics/types';
 import {createTraceMetricFilter} from 'sentry/views/explore/metrics/utils';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 
 import {combineBaseFieldsWithTags} from './utils/combineBaseFieldsWithEapTags';
 import {traceMetricsResponseTransforms} from './utils/traceMetricsResponseTransforms';
@@ -88,7 +88,8 @@ function TraceMetricsSearchBar({
   const {
     selection: {projects},
   } = usePageFilters();
-  const {attributeQuery, hasMultipleMetrics, traceMetrics} = useTraceMetricsSearchScope();
+  const {attributeQuery, hasMultipleMetrics, hiddenFields, traceMetrics} =
+    useTraceMetricsSearchScope();
 
   // In the case of multiple metrics, wipe the query so it fetches all attributes
   const {attributes: stringAttributes, secondaryAliases: stringSecondaryAliases} =
@@ -102,28 +103,19 @@ function TraceMetricsSearchBar({
     );
   const {attributes: numberAttributes, secondaryAliases: numberSecondaryAliases} =
     useTraceMetricItemAttributes(
-      {
-        query: attributeQuery,
-        enabled: defined(traceMetrics[0]),
-      },
+      {query: attributeQuery, enabled: defined(traceMetrics[0])},
       'number',
-      HiddenTraceMetricSearchFields
+      hiddenFields
     );
   const {attributes: booleanAttributes, secondaryAliases: booleanSecondaryAliases} =
     useTraceMetricItemAttributes(
-      {
-        query: attributeQuery,
-        enabled: defined(traceMetrics[0]),
-      },
+      {query: attributeQuery, enabled: defined(traceMetrics[0])},
       'boolean',
       HiddenTraceMetricSearchFields
     );
   const {attributes: arrayAttributes, secondaryAliases: arraySecondaryAliases} =
     useTraceMetricItemAttributes(
-      {
-        query: attributeQuery,
-        enabled: defined(traceMetrics[0]) && supportsArrays,
-      },
+      {query: attributeQuery, enabled: defined(traceMetrics[0]) && supportsArrays},
       'array',
       HiddenTraceMetricSearchFields
     );
@@ -149,7 +141,7 @@ function TraceMetricsSearchBar({
       }}
       namespace={hasMultipleMetrics ? undefined : traceMetrics?.[0]?.name}
       disableRecentSearches={hasMultipleMetrics}
-      hiddenAttributeKeys={HiddenTraceMetricSearchFields}
+      hiddenAttributeKeys={hiddenFields}
       attributeQuery={attributeQuery}
     />
   );
@@ -161,7 +153,7 @@ function useTraceMetricsSearchBarDataProvider(
   const {pageFilters, widgetQuery} = props;
   const organization = useOrganization();
   const supportsArrays = organization.features.includes('trace-item-array-query-support');
-  const {attributeQuery, traceMetrics} = useTraceMetricsSearchScope();
+  const {attributeQuery, hiddenFields, traceMetrics} = useTraceMetricsSearchScope();
 
   const {attributes: stringAttributes, secondaryAliases: stringSecondaryAliases} =
     useTraceMetricItemAttributes(
@@ -173,7 +165,7 @@ function useTraceMetricsSearchBarDataProvider(
     useTraceMetricItemAttributes(
       {query: attributeQuery, enabled: defined(traceMetrics[0])},
       'number',
-      HiddenTraceMetricSearchFields
+      hiddenFields
     );
   const {attributes: booleanAttributes, secondaryAliases: booleanSecondaryAliases} =
     useTraceMetricItemAttributes(
@@ -202,7 +194,7 @@ function useTraceMetricsSearchBarDataProvider(
       searchSource: 'dashboards',
       initialQuery: widgetQuery?.conditions ?? '',
       projects: pageFilters.projects,
-      hiddenAttributeKeys: HiddenTraceMetricSearchFields,
+      hiddenAttributeKeys: hiddenFields,
       attributeQuery,
     });
 
@@ -213,7 +205,7 @@ function useTraceMetricsSearchBarDataProvider(
   };
 }
 
-function useTraceMetricsSearchScope() {
+export function useTraceMetricsSearchScope() {
   const {state: widgetBuilderState} = useWidgetBuilderContext();
 
   const displayFields = getTraceMetricDisplayFields(
@@ -222,14 +214,19 @@ function useTraceMetricsSearchScope() {
     widgetBuilderState.fields
   );
   const traceMetrics =
-    displayFields?.map(extractTraceMetricFromColumn).filter(defined) ?? [];
+    displayFields
+      ?.map(extractTraceMetricFromColumn)
+      .filter(defined)
+      .map(resolveStoredTraceMetric) ?? [];
   const hasMultipleMetrics = hasMultipleMetricsSelected(traceMetrics);
-  const attributeQuery =
-    !hasMultipleMetrics && traceMetrics[0]
-      ? createTraceMetricFilter(traceMetrics[0])
-      : undefined;
+  const traceMetricFilter = createTraceMetricFilter(traceMetrics[0]);
+  const attributeQuery = hasMultipleMetrics ? undefined : traceMetricFilter;
+  const hiddenFields = useHiddenTraceMetricFields(
+    traceMetrics,
+    HiddenTraceMetricSearchFields
+  );
 
-  return {attributeQuery, hasMultipleMetrics, traceMetrics};
+  return {attributeQuery, hasMultipleMetrics, hiddenFields, traceMetrics};
 }
 
 export {formatTraceMetricsFunction};
@@ -315,16 +312,10 @@ export const TraceMetricsConfig: DatasetConfig<
   getTableSortOptions: (organization, widgetQuery) =>
     getTableSortOptions(organization, widgetQuery).map(({value, label}) => {
       if (isEquationAlias(value)) {
-        return {
-          label: `ƒ${getEquationAliasIndex(value) + 1}`,
-          value,
-        };
+        return {label: `ƒ${getEquationAliasIndex(value) + 1}`, value};
       }
 
-      return {
-        label,
-        value,
-      };
+      return {label, value};
     }),
   getGroupByFieldOptions,
   supportedDisplayTypes: [
@@ -375,7 +366,11 @@ function getGroupByFieldOptions(organization: Organization, tags?: TagCollection
   const yAxisFilter = filterYAxisOptions();
   const filterGroupByOptions = (option: FieldValueOption) => !yAxisFilter(option);
 
-  return pickBy(primaryFieldOptions, filterGroupByOptions);
+  return Object.fromEntries(
+    Object.entries(primaryFieldOptions).filter(([, option]) =>
+      filterGroupByOptions(option)
+    )
+  );
 }
 
 function filterSeriesSortOptions(columns: Set<string>) {

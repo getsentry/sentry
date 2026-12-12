@@ -1,5 +1,4 @@
 import {useMutation} from '@tanstack/react-query';
-import sortBy from 'lodash/sortBy';
 import {z} from 'zod';
 
 import {Alert} from '@sentry/scraps/alert';
@@ -24,10 +23,7 @@ const PREDEFINED_RATE_LIMIT_VALUES = [
 ];
 
 const rateLimitSchema = z
-  .object({
-    count: z.number().int().min(0).nullable(),
-    window: z.number().int().min(0),
-  })
+  .object({count: z.number().int().min(0).nullable(), window: z.number().int().min(0)})
   .refine(value => !((value.count ?? 0) > 0 && value.window === 0), {
     message: t('A time window is required when a count is set'),
     path: ['window'],
@@ -58,13 +54,7 @@ export function KeyRateLimitsForm({
 }: KeyRateLimitsFormProps) {
   const endpoint = getApiUrl(
     '/projects/$organizationIdOrSlug/$projectIdOrSlug/keys/$keyId/',
-    {
-      path: {
-        organizationIdOrSlug: organization.slug,
-        projectIdOrSlug: projectId,
-        keyId,
-      },
-    }
+    {path: {organizationIdOrSlug: organization.slug, projectIdOrSlug: projectId, keyId}}
   );
 
   function getAllowedRateLimitValues(currentRateLimit?: number) {
@@ -77,7 +67,9 @@ export function KeyRateLimitsForm({
       }
 
       if (!PREDEFINED_RATE_LIMIT_VALUES.includes(rateLimitWindow)) {
-        return sortBy([...PREDEFINED_RATE_LIMIT_VALUES, rateLimitWindow]);
+        return [...PREDEFINED_RATE_LIMIT_VALUES, rateLimitWindow].toSorted(
+          (a, b) => a - b
+        );
       }
     }
 
@@ -86,11 +78,7 @@ export function KeyRateLimitsForm({
 
   const mutation = useMutation({
     mutationFn: (submitData: {rateLimit: ProjectKey['rateLimit']}) =>
-      fetchMutation<ProjectKey>({
-        url: endpoint,
-        method: 'PUT',
-        data: submitData,
-      }),
+      fetchMutation<ProjectKey>({url: endpoint, method: 'PUT', data: submitData}),
     onSuccess: responseData => {
       toast.success(t('Successfully saved rate limit.'));
       updateData(responseData);

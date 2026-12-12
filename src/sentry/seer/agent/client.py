@@ -39,7 +39,6 @@ from sentry.seer.agent.client_utils import (
     collect_user_org_context,
     enqueue_seer_run,
     fetch_run_status,
-    get_proxy_headers,
     make_agent_chat_request,
     make_agent_repos_request,
     make_agent_update_request,
@@ -51,6 +50,7 @@ from sentry.seer.agent.coding_agent_handoff import (
     launch_coding_agents,
 )
 from sentry.seer.agent.embed_widgets import get_embed_widgets
+from sentry.seer.agent.model_selection import ModelSelection
 from sentry.seer.agent.monitoring_providers import get_monitoring_provider_connections
 from sentry.seer.agent.on_completion_hook import (
     AgentOnCompletionHook,
@@ -285,7 +285,9 @@ class SeerAgentClient:
             enable_embeds: Allow the agent to emit rich inline embed widgets (e.g. formatted timestamps) as Markdoc tags. Only enable for surfaces that render these embeds (the Explorer chat in the Sentry UI). Disable for plaintext/markdown surfaces like Slack, where the tags would leak as raw text. Default is True.
             enable_investigation_tools: Let Code Mode read and change investigations: notebooks, cells and their runs, the agent workflow, and comments. Only takes effect where the investigation endpoints themselves would answer, i.e. with the organizations:investigations feature and open membership. Default is False.
             enable_inbox_tools: Let Code Mode read and update the user's personal inbox. Only takes effect where the inbox endpoints themselves would answer, i.e. for a user with the organizations:universal-inbox feature. Default is False.
+            enable_automation_tools: Let Code Mode list, create, update and run Seer automations. Only takes effect where the automation endpoints themselves would answer, i.e. with the organizations:seer-automations and organizations:service-accounts features. Default is False.
             enable_scm_connect_prompt: Let an interactive agent pause and ask the user to fix access when a tool cannot open a repository: no source control is connected, the repository's account isn't connected, or the repository isn't in Sentry. Pass True only when the user can install integrations (the org:integrations scope). Default is False.
+            code_mode_read_only: Withhold every Code Mode operation that changes state outside the run, such as Sentry writes that start Autofix or other billed features. Pass True for runs that only read. Default is False.
     """
 
     def __init__(
@@ -301,9 +303,7 @@ class SeerAgentClient:
         intelligence_level: Literal["low", "medium", "high"] = "medium",
         reasoning_effort: Literal["low", "medium", "high"] | None = None,
         is_interactive: bool = False,
-        enable_bash_mode: bool = False,
         enable_coding: bool = False,
-        enable_pr_context_tools: bool = False,
         enable_write_pull_request: bool = False,
         enable_code_mode_tools: str = "off",
         code_review_enabled: bool = False,
@@ -312,7 +312,9 @@ class SeerAgentClient:
         enable_streaming: bool | None = None,
         enable_investigation_tools: bool = False,
         enable_inbox_tools: bool = False,
+        enable_automation_tools: bool = False,
         enable_scm_connect_prompt: bool = False,
+        code_mode_read_only: bool = False,
     ):
         self.organization = organization
         self.user = user
@@ -326,7 +328,6 @@ class SeerAgentClient:
         self.category_key = category_key
         self.category_value = category_value
         self.is_interactive = is_interactive
-        self.enable_bash_mode = enable_bash_mode
         self.enable_code_mode_tools = enable_code_mode_tools
         self.code_review_enabled = code_review_enabled
         self.max_iterations = max_iterations
@@ -343,7 +344,6 @@ class SeerAgentClient:
 
         self.enable_coding = enable_coding
 
-        self.enable_pr_context_tools = enable_pr_context_tools
         self.enable_write_pull_request = enable_write_pull_request
         # The same gate the investigation endpoints apply, so Code Mode isn't handed
         # operations that would only 404.
@@ -357,8 +357,15 @@ class SeerAgentClient:
             and has_user(user)
             and features.has("organizations:universal-inbox", organization, actor=user)
         )
+        # Creating an automation also grants its service account, which needs both features.
+        self.enable_automation_tools = (
+            enable_automation_tools
+            and features.has("organizations:seer-automations", organization, actor=user)
+            and features.has("organizations:service-accounts", organization, actor=user)
+        )
 
         self.enable_scm_connect_prompt = enable_scm_connect_prompt
+        self.code_mode_read_only = code_mode_read_only
 
         self.viewer_context = self._build_viewer_context()
 
@@ -397,6 +404,8 @@ class SeerAgentClient:
         record_in_history: bool = True,
         on_run_created: Callable[[SeerRun], None] | None = None,
         billing_feature: int | None = None,
+        enable_turn_queue: bool = False,
+        model_selection: ModelSelection | None = None,
     ) -> SeerRun:
         """
         Start a new Seer Agent session.
@@ -411,6 +420,9 @@ class SeerAgentClient:
             request: Optional rest_framework Request object from endpoints.
             force_ce: If set, forces the context engine on/off for this run, ignoring
                 the org flag and rollout.
+            model_selection: Optional model alias and reasoning effort. Seer gives it precedence
+                over intelligence_level and reasoning_effort, and keeps it for later messages
+                that carry none.
 
         Returns:
             SeerRun: The mirror row for the run. Its seer_run_state_id is the id
@@ -429,12 +441,12 @@ class SeerAgentClient:
             "enable_coding": self.enable_coding,
             "enable_code_mode_tools": self.enable_code_mode_tools,
             "code_review_enabled": self.code_review_enabled,
-            "enable_pr_context_tools": self.enable_pr_context_tools,
             "enable_write_pull_request": self.enable_write_pull_request,
-            "enable_bash_mode": self.enable_bash_mode,
             "enable_investigation_tools": self.enable_investigation_tools,
             "enable_inbox_tools": self.enable_inbox_tools,
+            "enable_automation_tools": self.enable_automation_tools,
             "enable_scm_connect_prompt": self.enable_scm_connect_prompt,
+            "code_mode_read_only": self.code_mode_read_only,
         }
 
         chat_body: AgentChatRequest = AgentChatRequest(
@@ -450,7 +462,7 @@ class SeerAgentClient:
             intelligence_level=self.intelligence_level,
             is_interactive=self.is_interactive,
             agent_run_options=agent_run_options,
-            proxy_headers=get_proxy_headers() if self.enable_code_mode_tools != "off" else None,
+            enable_turn_queue=enable_turn_queue,
         )
 
         if billing_feature is not None:
@@ -458,6 +470,9 @@ class SeerAgentClient:
 
         if self.reasoning_effort is not None:
             chat_body["reasoning_effort"] = self.reasoning_effort
+
+        if model_selection is not None:
+            chat_body["model_selection"] = model_selection
 
         if self.max_iterations is not None:
             chat_body["max_iterations"] = self.max_iterations
@@ -504,6 +519,8 @@ class SeerAgentClient:
         def _create_agent_run(run: SeerRun) -> None:
             if record_in_history:
                 source = self.category_key or ""
+                # Only Seer chat starts runs without a category, and CHAT_RUN_SOURCES treats an
+                # empty source as a chat.
                 if not source:
                     logger.warning(
                         "seer_agent_run.missing_source",
@@ -546,8 +563,8 @@ class SeerAgentClient:
         on_run_created: Callable[[SeerRun], None] | None = None,
         agent_run_options: AgentRunOptions | None = None,
         user_org_context: UserOrgContext | None = None,
-        proxy_headers: dict[str, str] | None = None,
         billing_feature: int | None = None,
+        enable_turn_queue: bool = False,
     ) -> SeerRun:
         """Dispatch a run to a registered Seer feature by feature_id via the
         SEER_RUN_CREATE outbox. The feature builds its own agent run from
@@ -592,12 +609,12 @@ class SeerAgentClient:
             agent_run_options=resolved_agent_run_options,
             referrer=referrer,
         )
+        if enable_turn_queue:
+            body["enable_turn_queue"] = True
         if billing_feature is not None:
             body["billing_feature"] = billing_feature
         if user_org_context is not None:
             body["user_org_context"] = user_org_context
-        if proxy_headers is not None:
-            body["proxy_headers"] = proxy_headers
 
         return enqueue_seer_run(
             organization=self.organization,
@@ -617,7 +634,6 @@ class SeerAgentClient:
         referrer: str,
         user_org_context: UserOrgContext,
         agent_run_options: AgentRunOptions | None = None,
-        proxy_headers: dict[str, str] | None = None,
     ) -> SeerRun:
         resolved_agent_run_options = self._build_agent_run_options()
         if agent_run_options is not None:
@@ -632,7 +648,10 @@ class SeerAgentClient:
             referrer=referrer,
             agent_run_options=resolved_agent_run_options,
             user_org_context=user_org_context,
-            proxy_headers=proxy_headers,
+            monitoring_providers=[
+                connection.dict()
+                for connection in get_monitoring_provider_connections(self.organization, None)
+            ],
         )
 
         response = make_feature_run_request(body, viewer_context=self.viewer_context)
@@ -679,9 +698,6 @@ class SeerAgentClient:
         opts = AgentRunOptions()
 
         opts["enable_assisted_query_code_mode"] = self.enable_assisted_query_code_mode
-
-        if self.enable_bash_mode:
-            opts["enable_bash_mode"] = True
 
         if random.random() < options.get("seer.explorer.context-engine-rollout"):
             opts["is_context_engine_enabled"] = True
@@ -734,6 +750,8 @@ class SeerAgentClient:
         prompt: str,
         prompt_metadata: dict[str, str] | None = None,
         insert_index: int | None = None,
+        retry_block_id: str | None = None,
+        retry_input_revision: int | None = None,
         on_page_context: str | None = None,
         page_name: str | None = None,
         page_location: dict[str, Any] | None = None,
@@ -742,6 +760,7 @@ class SeerAgentClient:
         artifact_schema: type[BaseModel] | None = None,
         ui_tools: str | None = None,
         request: Request | None = None,
+        model_selection: ModelSelection | None = None,
     ) -> SeerRun:
         """
         Continue an existing Seer Agent session. This allows you to add follow-up queries to an ongoing conversation.
@@ -750,9 +769,13 @@ class SeerAgentClient:
             run_id: The run ID from start_run()
             prompt: The follow-up task/query for the agent
             insert_index: Optional index to insert the message at (triggers rethink from that point)
+            retry_block_id: Optional ID of the user message being retried
+            retry_input_revision: Optional input_revision of the run state being retried
             on_page_context: Optional context from the user's screen
             artifact_key: Optional key for a new artifact to generate in this step
             artifact_schema: Optional Pydantic model for the new artifact (required if artifact_key is provided)
+            model_selection: Optional model alias and reasoning effort from this message on. Without
+                one, Seer keeps the run's last selection.
 
         Returns:
             SeerRun: The run's mirror row.
@@ -773,16 +796,20 @@ class SeerAgentClient:
         if run is None:
             raise SeerPermissionError(UNKNOWN_RUN_ID_FOR_GROUP)
 
+        user_org_context = collect_user_org_context(
+            self.user, self.organization, request=request, include_projects_and_teams=False
+        )
+
         agent_run_options: dict[str, Any] = {
             "enable_coding": self.enable_coding,
             "enable_code_mode_tools": self.enable_code_mode_tools,
             "code_review_enabled": self.code_review_enabled,
-            "enable_pr_context_tools": self.enable_pr_context_tools,
             "enable_write_pull_request": self.enable_write_pull_request,
-            "enable_bash_mode": self.enable_bash_mode,
             "enable_investigation_tools": self.enable_investigation_tools,
             "enable_inbox_tools": self.enable_inbox_tools,
+            "enable_automation_tools": self.enable_automation_tools,
             "enable_scm_connect_prompt": self.enable_scm_connect_prompt,
+            "code_mode_read_only": self.code_mode_read_only,
             "enable_assisted_query_code_mode": self.enable_assisted_query_code_mode,
         }
 
@@ -795,10 +822,18 @@ class SeerAgentClient:
             page_name=page_name,
             page_location=page_location,
             sent_at=sent_at,
+            user_org_context=user_org_context,
             is_interactive=self.is_interactive,
             agent_run_options=agent_run_options,
-            proxy_headers=get_proxy_headers() if self.enable_code_mode_tools != "off" else None,
         )
+
+        if retry_block_id is not None:
+            chat_body["retry_block_id"] = retry_block_id
+        if retry_input_revision is not None:
+            chat_body["retry_input_revision"] = retry_input_revision
+
+        if model_selection is not None:
+            chat_body["model_selection"] = model_selection
 
         if prompt_metadata:
             chat_body["query_metadata"] = prompt_metadata
@@ -812,13 +847,12 @@ class SeerAgentClient:
             chat_body["ui_tools"] = ui_tools
 
         monitoring_user_id = self._user_id
-        monitoring_provider_connections = get_monitoring_provider_connections(
-            self.organization, monitoring_user_id
-        )
-        if monitoring_provider_connections:
-            chat_body["monitoring_providers"] = [
-                connection.dict() for connection in monitoring_provider_connections
-            ]
+        chat_body["monitoring_providers"] = [
+            connection.dict()
+            for connection in get_monitoring_provider_connections(
+                self.organization, monitoring_user_id
+            )
+        ]
 
         if monitoring_user_id is not None:
             available_monitoring_providers = get_available_monitoring_providers(

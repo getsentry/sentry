@@ -8,6 +8,7 @@ from slack_sdk.models.blocks import (
     ButtonElement,
     HeaderBlock,
     LinkButtonElement,
+    MarkdownBlock,
     MarkdownTextObject,
     PlainTextObject,
     SectionBlock,
@@ -52,6 +53,7 @@ from sentry.notifications.platform.tracking import (
 from sentry.notifications.platform.types import (
     BlockQuoteSection,
     CodeSection,
+    MarkdownSection,
     NotificationCategory,
     NotificationProviderKey,
     NotificationRenderedAction,
@@ -153,6 +155,23 @@ class SlackRendererTest(TestCase):
         assert code["text"]["text"].endswith("...```")
         assert len(quote["text"]["text"]) == 3000
         assert quote["text"]["text"].startswith(">")
+
+    def test_markdown_section(self) -> None:
+        markdown = "**@Jane Doe** take a look"
+
+        [block] = SlackRenderer._render_body(
+            [MarkdownSection(blocks=[PlainTextBlock(text=markdown)])]
+        )
+
+        assert block == MarkdownBlock(text=markdown)
+
+    def test_markdown_section_truncates_to_slack_limit(self) -> None:
+        [block] = SlackRenderer._render_body(
+            [MarkdownSection(blocks=[PlainTextBlock(text="x" * 13000)])]
+        )
+
+        # to_dict() runs slack_sdk's validation, which raises on over-length text
+        assert len(block.to_dict()["text"]) == MarkdownBlock.text_max_length
 
     def test_default_renderer_caps_block_count(self) -> None:
         data = MockNotification(message="test")
@@ -452,6 +471,7 @@ class SlackNotificationProviderSendTest(TestCase):
             blocks=renderable["blocks"],
             text=renderable["text"],
             attachments=None,
+            metadata=None,
             unfurl_links=False,
             unfurl_media=False,
         )
@@ -530,6 +550,7 @@ class SlackNotificationProviderSendTest(TestCase):
             blocks=renderable["blocks"],
             text=renderable["text"],
             attachments=None,
+            metadata=None,
             unfurl_links=False,
             unfurl_media=False,
         )

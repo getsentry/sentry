@@ -1,3 +1,4 @@
+import {useHasImpactAssessment} from 'sentry/components/issues/impact/utils';
 import type {TimeSince} from 'sentry/components/timeSince';
 import type {NoteType} from 'sentry/types/alerts';
 import type {Group, GroupActivityNote} from 'sentry/types/group';
@@ -13,7 +14,15 @@ import {
   ActivityLineInvestigationLinked,
   isInvestigationLinkedActivity,
 } from './activityLineItem/investigationLinked';
+import {
+  ActivityLineInvestigationStarted,
+  isInvestigationStartedActivity,
+} from './activityLineItem/investigationStarted';
 import {ActivityLineNote, isActivityNote} from './activityLineItem/note';
+import {
+  ActivityLinePullRequestReference,
+  isPullRequestReferenceActivity,
+} from './activityLineItem/pullRequestReference';
 import {ActivityLine} from './activityLineItem';
 import {Timeline} from './timeline';
 
@@ -38,6 +47,8 @@ export function ActivityFeed({
   onCommentUpdate,
   timestampUnitStyle,
 }: ActivityFeedProps) {
+  const hasImpactAssessment = useHasImpactAssessment();
+
   function isHighlighted(item: ActivityFeedItem) {
     return (
       highlightedActivityId !== undefined &&
@@ -78,6 +89,9 @@ export function ActivityFeed({
         />
       );
     } else if (isImpactActivity(activity)) {
+      if (!hasImpactAssessment) {
+        return null;
+      }
       line = (
         <ActivityLineImpact
           activity={activity}
@@ -90,6 +104,26 @@ export function ActivityFeed({
         <ActivityLineInvestigationLinked
           activity={activity}
           variant={inputVariant}
+          timestampUnitStyle={timestampUnitStyle}
+        />
+      );
+    } else if (isInvestigationStartedActivity(activity)) {
+      line = (
+        <ActivityLineInvestigationStarted
+          activity={activity}
+          group={group}
+          item={item}
+          variant={inputVariant}
+          timestampUnitStyle={timestampUnitStyle}
+        />
+      );
+    } else if (inputVariant === 'full' && isPullRequestReferenceActivity(activity)) {
+      // The compact sidebar feed leaves out the linked pull request.
+      line = (
+        <ActivityLinePullRequestReference
+          activity={activity}
+          group={group}
+          item={item}
           timestampUnitStyle={timestampUnitStyle}
         />
       );

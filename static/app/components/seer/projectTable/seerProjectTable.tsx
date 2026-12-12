@@ -34,11 +34,13 @@ import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {MutableSearch} from 'sentry/components/searchSyntax/mutableSearch';
 import {t, tct} from 'sentry/locale';
 import {useFetchAllPages} from 'sentry/utils/api/apiFetch';
-import {safeParseQueryKey} from 'sentry/utils/api/apiQueryKey';
+import {parseQueryKey} from 'sentry/utils/api/apiQueryKey';
 import {ListItemSelectCheckbox} from 'sentry/utils/list/listItemSelectCheckbox';
 import {ListItemCheckboxProvider} from 'sentry/utils/list/useListItemCheckboxState';
 import {useProjectsById} from 'sentry/utils/project/useProjectsById';
+import {useShowAutomationSteps} from 'sentry/utils/seer/automationSteps';
 import {isTokenBilledSeerEnabled} from 'sentry/utils/seer/isTokenBilledSeerEnabled';
+import {useShowOpenPrs} from 'sentry/utils/seer/openPrs';
 import {
   seerAgentIntegrationsSelectQueryOptions,
   knownAgentIntegrationsQueryOptions,
@@ -46,9 +48,10 @@ import {
   NON_GITHUB_HANDOFF_WARNING,
   seerAgentProviderNameSelectQueryOptions,
 } from 'sentry/utils/seer/preferredAgent';
-import {PR_ITERATION_OPTIONS} from 'sentry/utils/seer/prIteration';
+import {NON_GITHUB_PR_ITERATION_WARNING} from 'sentry/utils/seer/prIteration';
 import {
   fetchProjectHasNonGithubRepo,
+  isGitHubDotComProvider,
   prefetchAllSeerProjectRepos,
 } from 'sentry/utils/seer/seerProjectRepos';
 import {
@@ -77,8 +80,26 @@ const TABLE_COLUMNS: TableColumnConfig[] = [
   {key: 'repos', width: '74px'},
   {key: 'fixes', width: '1fr'},
   {key: 'automation_steps', width: '1fr'},
-  {key: 'pr_iteration', width: '1fr'},
+  {key: 'pr_iteration', width: 'max-content'},
 ];
+
+function getTableColumns({
+  showAutomationSteps,
+  showOpenPrs,
+}: {
+  showAutomationSteps: boolean;
+  showOpenPrs: boolean;
+}): TableColumnConfig[] {
+  return TABLE_COLUMNS.flatMap(column => {
+    if (column.key !== 'automation_steps') {
+      return [column];
+    }
+    return [
+      ...(showAutomationSteps ? [column] : []),
+      ...(showOpenPrs ? [{key: 'open_prs', width: 'max-content'}] : []),
+    ];
+  });
+}
 
 export function SeerProjectTable() {
   const queryClient = useQueryClient();
@@ -124,6 +145,9 @@ export function SeerProjectTable() {
     seerAgentIntegrationsSelectQueryOptions({organization})
   );
   const stoppingPointOptions = useStoppingPointSelectOptions();
+  const showOpenPrs = useShowOpenPrs();
+  const showAutomationSteps = useShowAutomationSteps();
+  const columns = getTableColumns({showAutomationSteps, showOpenPrs});
 
   const bulkEdit = useMutation({
     ...getMutateSeerProjectsSettingsOptions({
@@ -148,11 +172,7 @@ export function SeerProjectTable() {
   const queryOptions = infiniteQueryOptions({
     ...getInfiniteSeerProjectsSettingsQueryOptions({
       organization,
-      query: {
-        per_page: 25,
-        query: mutableSearch,
-        sortBy,
-      },
+      query: {per_page: 25, query: mutableSearch, sortBy},
     }),
     select: ({pages}) => pages.flatMap(page => page.json),
   });
@@ -169,7 +189,7 @@ export function SeerProjectTable() {
     agentFilter === 'all'
   ) {
     return (
-      <Container display="flex" padding="2xl" border="primary" radius="md">
+      <Container display="flex" padding="2xl" borderColor="primary" radius="md">
         <Flex flexGrow={1} justify="center">
           <Flex align="center" justify="center" gap="2xl">
             <Flex>
@@ -231,9 +251,9 @@ export function SeerProjectTable() {
       <ListItemCheckboxProvider
         hits={data?.length ?? 0}
         knownIds={data?.map(item => String(item.projectId)) ?? []}
-        endpointOptions={safeParseQueryKey(queryOptions.queryKey)?.options}
+        endpointOptions={parseQueryKey(queryOptions.queryKey).options}
       >
-        <InfiniteTable.Table columns={TABLE_COLUMNS}>
+        <InfiniteTable.Table columns={columns}>
           <ProjectTableHeader
             settings={data ?? []}
             sort={sortBy}
@@ -251,7 +271,7 @@ export function SeerProjectTable() {
               <LoadingError message={error?.message} />
             </InfiniteTable.Status>
           ) : data.length === 0 ? (
-            <InfiniteTable.Empty>
+            <InfiniteTable.Status>
               {searchTerm
                 ? agentFilter === 'all'
                   ? tct('No projects found matching [searchTerm]', {
@@ -266,7 +286,7 @@ export function SeerProjectTable() {
                   : tct('No projects found with [agentFilter]', {
                       agentFilter: <code>{agentFilter}</code>,
                     })}
-            </InfiniteTable.Empty>
+            </InfiniteTable.Status>
           ) : (
             <Fragment>
               <InfiniteTable.Body
@@ -314,16 +334,44 @@ export function SeerProjectTable() {
                         disabled={isRowDisabled}
                       />
                     </InfiniteTable.RowCell>
-                    <InfiniteTable.RowCell>
-                      <Stack align="stretch" flex="1">
+                    {showAutomationSteps && (
+                      <InfiniteTable.RowCell>
+                        <Stack align="stretch" flex="1">
+                          <AutoSaveForm
+                            key={bulkEditVersion}
+                            name="stoppingPoint"
+                            schema={seerProjectSettingsSchema}
+                            initialValue={coaleseStoppingPoint(
+                              item.stoppingPoint,
+                              item.automationTuning
+                            )}
+                            mutationOptions={getMutateSeerProjectSettingsOptions({
+                              organization,
+                              project: {slug: item.projectSlug},
+                              queryClient,
+                            })}
+                          >
+                            {field => (
+                              <field.Select
+                                disabled={isRowDisabled}
+                                menuPortalTarget={document.body}
+                                onChange={field.handleChange}
+                                options={stoppingPointOptions}
+                                size="xs"
+                                value={field.state.value}
+                              />
+                            )}
+                          </AutoSaveForm>
+                        </Stack>
+                      </InfiniteTable.RowCell>
+                    )}
+                    {showOpenPrs && (
+                      <InfiniteTable.RowCell>
                         <AutoSaveForm
                           key={bulkEditVersion}
-                          name="stoppingPoint"
+                          name="openPrs"
                           schema={seerProjectSettingsSchema}
-                          initialValue={coaleseStoppingPoint(
-                            item.stoppingPoint,
-                            item.automationTuning
-                          )}
+                          initialValue={item.openPrs}
                           mutationOptions={getMutateSeerProjectSettingsOptions({
                             organization,
                             project: {slug: item.projectSlug},
@@ -331,46 +379,26 @@ export function SeerProjectTable() {
                           })}
                         >
                           {field => (
-                            <field.Select
+                            <field.Switch
+                              aria-label={t('Open PRs for %s', item.projectSlug)}
+                              checked={field.state.value}
                               disabled={isRowDisabled}
-                              menuPortalTarget={document.body}
                               onChange={field.handleChange}
-                              options={stoppingPointOptions}
-                              size="xs"
-                              value={field.state.value}
+                              size="sm"
                             />
                           )}
                         </AutoSaveForm>
-                      </Stack>
-                    </InfiniteTable.RowCell>
+                      </InfiniteTable.RowCell>
+                    )}
                     <InfiniteTable.RowCell>
                       <Stack align="stretch" flex="1">
-                        <AutoSaveForm
+                        <PrIterationSwitchCell
                           key={bulkEditVersion}
-                          name="prIteration"
-                          schema={seerProjectSettingsSchema}
+                          projectSlug={item.projectSlug}
                           initialValue={item.prIteration}
-                          mutationOptions={getMutateSeerProjectSettingsOptions({
-                            organization,
-                            project: {slug: item.projectSlug},
-                            queryClient,
-                          })}
-                        >
-                          {field => (
-                            <field.Select
-                              aria-label={t(
-                                'Auto-iterate on PRs for %s',
-                                item.projectSlug
-                              )}
-                              disabled={isRowDisabled}
-                              menuPortalTarget={document.body}
-                              onChange={field.handleChange}
-                              options={PR_ITERATION_OPTIONS}
-                              size="xs"
-                              value={field.state.value}
-                            />
-                          )}
-                        </AutoSaveForm>
+                          disabled={isRowDisabled}
+                          repoProviders={item.repoProviders}
+                        />
                       </Stack>
                     </InfiniteTable.RowCell>
                   </InfiniteTable.Row>
@@ -459,6 +487,50 @@ function AgentSelectCell({
           options={agentSelectOptions}
           size="xs"
           value={field.state.value}
+        />
+      )}
+    </AutoSaveForm>
+  );
+}
+
+interface PrIterationSwitchCellProps {
+  disabled: boolean;
+  initialValue: boolean;
+  projectSlug: string;
+  repoProviders: string[] | undefined;
+}
+
+function PrIterationSwitchCell({
+  disabled,
+  initialValue,
+  projectSlug,
+  repoProviders,
+}: PrIterationSwitchCellProps) {
+  const organization = useOrganization();
+  const queryClient = useQueryClient();
+  // Auto-Iterate only runs on github.com PRs. Older responses don't list the
+  // providers, so the control stays available until they do.
+  const unavailable =
+    repoProviders !== undefined && !repoProviders.some(isGitHubDotComProvider);
+
+  return (
+    <AutoSaveForm
+      name="prIteration"
+      schema={seerProjectSettingsSchema}
+      initialValue={initialValue}
+      mutationOptions={getMutateSeerProjectSettingsOptions({
+        organization,
+        project: {slug: projectSlug},
+        queryClient,
+      })}
+    >
+      {field => (
+        <field.Switch
+          aria-label={t('Auto-iterate on PRs for %s', projectSlug)}
+          checked={unavailable ? false : field.state.value}
+          disabled={unavailable ? NON_GITHUB_PR_ITERATION_WARNING : disabled}
+          onChange={field.handleChange}
+          size="sm"
         />
       )}
     </AutoSaveForm>

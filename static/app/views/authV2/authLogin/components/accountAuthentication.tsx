@@ -4,6 +4,7 @@ import {IconGoogle} from '@sentry/icons/google';
 import {IconVsts} from '@sentry/icons/vsts';
 
 import {LinkButton} from '@sentry/scraps/button';
+import {Image} from '@sentry/scraps/image';
 import {Container, Grid, Stack} from '@sentry/scraps/layout';
 import {slot} from '@sentry/scraps/slot';
 import {Text} from '@sentry/scraps/text';
@@ -72,7 +73,7 @@ function AccountAuthenticationRoot({
     );
   }
 
-  const authProviderButtons = (
+  const builtInProviderButtons = (
     Object.entries(AUTH_PROVIDER_CONFIG) as Array<
       [AuthProviderLinkKey, (typeof AUTH_PROVIDER_CONFIG)[AuthProviderLinkKey]]
     >
@@ -80,9 +81,25 @@ function AccountAuthenticationRoot({
     const href = authConfig?.[key];
     return href ? [{...provider, href, id: key}] : [];
   });
+  const socialProviderButtons = (authConfig?.socialLoginProviders ?? []).map(
+    provider => ({
+      id: provider.key,
+      label: provider.label,
+      href: provider.loginLink,
+      icon: (
+        <Image src={provider.iconUrl} alt="" width="14px" height="14px" loading="eager" />
+      ),
+    })
+  );
+  const authProviderButtons = [...builtInProviderButtons, ...socialProviderButtons];
   const hasAuthProviderButtons = authProviderButtons.length > 0;
+  // More than three buttons in one row truncates their labels on the narrow
+  // login card, so wrap into rows of at most three, balanced across rows.
+  const authProviderColumns = Math.ceil(
+    authProviderButtons.length / Math.ceil(authProviderButtons.length / 3)
+  );
   const authProviderGrid = hasAuthProviderButtons ? (
-    <Grid columns={`repeat(${authProviderButtons.length}, minmax(0, 1fr))`} gap="sm">
+    <Grid columns={`repeat(${authProviderColumns}, minmax(0, 1fr))`} gap="sm">
       {authProviderButtons.map(button => (
         <LinkButton key={button.id} href={button.href} icon={button.icon} size="sm">
           {button.label}
@@ -133,11 +150,11 @@ function AuthenticationContext({children}: {children: React.ReactNode}) {
 function AuthDivider() {
   return (
     <Grid columns="1fr max-content 1fr" align="center" gap="lg">
-      <Container borderTop="secondary" />
+      <Container borderTopColor="secondary" />
       <Text as="div" align="center" variant="muted" size="xs" uppercase>
         {t('or')}
       </Text>
-      <Container borderTop="secondary" />
+      <Container borderTopColor="secondary" />
     </Grid>
   );
 }
