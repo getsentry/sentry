@@ -18,8 +18,9 @@ from sentry.ingest.inbound_filters import (
     get_custom_inbound_filter_generic_filters,
     get_generic_filters,
     get_global_generic_filters,
+    get_supported_condition_types,
 )
-from sentry.models.custominboundfilter import LegacyFilter
+from sentry.models.custominboundfilter import ConditionType, DataType, LegacyFilter
 from sentry.models.project import Project
 from sentry.testutils.factories import Factories
 from sentry.testutils.pytest.fixtures import django_db_all
@@ -968,9 +969,59 @@ def test_custom_inbound_filter_condition_translation(
     assert generic_filter == {
         "id": f"custom-inbound-filter:{custom_filter.id}",
         "isEnabled": True,
-        "condition": expected_condition,
+        "condition": limited_to_data_type(data_type, conditions, expected_condition),
     }
     assert_relay_accepts_condition(generic_filter["condition"])
+
+
+RELAY_DATA_TYPES = {
+    "error": [
+        "error",
+        "default",
+        "csp",
+        "feedback",
+        "transaction",
+        "event",
+        "replay",
+        "session",
+        "profile",
+        "span",
+    ],
+    "log": ["log"],
+    "metric": ["trace_metric"],
+    "span": ["span"],
+}
+
+
+def limited_to_data_type(
+    data_type: str, conditions: list[dict[str, object]], condition: dict[str, object]
+) -> dict[str, object]:
+    """
+    ``condition``, the translation of ``conditions``, as a filter of ``data_type`` sends it:
+    behind the item types of the data type. A filter on all data types has no such limit,
+    and neither has a filter of IP address conditions alone.
+    """
+    relay_data_types = RELAY_DATA_TYPES.get(data_type)
+    if relay_data_types is None or all(c["type"] == "ip_address" for c in conditions):
+        return condition
+
+    data_type_condition = {"op": "eq", "name": "$datatype", "value": relay_data_types}
+    inner = condition["inner"] if len(conditions) > 1 else [condition]
+    assert isinstance(inner, list)
+    return {"op": "and", "inner": [data_type_condition, *inner]}
+
+
+def test_catch_all_condition_types_are_stable() -> None:
+    # A filter on all data types accepts a condition type only if every data type has a
+    # field for it. A new data type that lacks one of these fields removes the condition
+    # type here, and stored catch-all filters that use it stop reaching Relay.
+    assert get_supported_condition_types(DataType.ALL) == [
+        ConditionType.RELEASE,
+        ConditionType.ENVIRONMENT,
+        ConditionType.IP_ADDRESS,
+        ConditionType.BROWSER_NAME,
+        ConditionType.BROWSER_VERSION,
+    ]
 
 
 def relay_matches(condition: Mapping[str, Any], item: Mapping[str, str]) -> bool:
@@ -985,6 +1036,8 @@ def relay_matches(condition: Mapping[str, Any], item: Mapping[str, str]) -> bool
         return any(relay_matches(inner, item) for inner in condition["inner"])
     if op == "not":
         return not relay_matches(condition["inner"], item)
+    if op == "eq":
+        return item.get(condition["name"]) in condition["value"]
     assert op == "glob"
     value = item.get(condition["name"])
     return value is not None and any(
@@ -993,6 +1046,12 @@ def relay_matches(condition: Mapping[str, Any], item: Mapping[str, str]) -> bool
 
 
 RELEASE_FIELD_BY_DATA_TYPE = dict(zip(["error", "log", "metric", "span"], RELEASE_FIELDS))
+RELAY_DATA_TYPE_BY_DATA_TYPE = {
+    "error": "error",
+    "log": "log",
+    "metric": "trace_metric",
+    "span": "span",
+}
 
 
 @django_db_all
@@ -1012,17 +1071,22 @@ def test_negated_condition_drops_only_items_of_its_data_type(
     condition = generic_filter["condition"]
     assert condition is not None
 
+    def item(item_type: str, release: str | None) -> dict[str, str]:
+        fields = {"$datatype": RELAY_DATA_TYPE_BY_DATA_TYPE[item_type]}
+        if release is not None:
+            fields[RELEASE_FIELD_BY_DATA_TYPE[item_type]] = release
+        return fields
+
     dropped = {
         item_type
-        for item_type, release_field in RELEASE_FIELD_BY_DATA_TYPE.items()
-        if relay_matches(condition, {release_field: "2.3.4"})
+        for item_type in RELEASE_FIELD_BY_DATA_TYPE
+        if relay_matches(condition, item(item_type, "2.3.4"))
     }
     assert dropped == {data_type}
 
-    kept_release = {RELEASE_FIELD_BY_DATA_TYPE[data_type]: "1.0.0"}
-    assert not relay_matches(condition, kept_release)
-    # An item without a release, of any type.
-    assert not relay_matches(condition, {})
+    assert not relay_matches(condition, item(data_type, "1.0.0"))
+    for item_type in RELEASE_FIELD_BY_DATA_TYPE:
+        assert not relay_matches(condition, item(item_type, None))
 
 
 @django_db_all
@@ -1062,6 +1126,22 @@ def test_custom_inbound_filter_row_becomes_relay_config(
                 "condition": {
                     "op": "and",
                     "inner": [
+                        {
+                            "op": "eq",
+                            "name": "$datatype",
+                            "value": [
+                                "error",
+                                "default",
+                                "csp",
+                                "feedback",
+                                "transaction",
+                                "event",
+                                "replay",
+                                "session",
+                                "profile",
+                                "span",
+                            ],
+                        },
                         {
                             "op": "or",
                             "inner": [

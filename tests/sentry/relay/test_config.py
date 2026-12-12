@@ -301,7 +301,28 @@ def test_project_config_custom_inbound_filters_v2(
             {
                 "id": f"{CUSTOM_INBOUND_FILTER_ID_PREFIX}{active_filter.id}",
                 "isEnabled": True,
-                "condition": {"op": "glob", "name": "event.release", "value": ["1.2.3"]},
+                "condition": {
+                    "op": "and",
+                    "inner": [
+                        {
+                            "op": "eq",
+                            "name": "$datatype",
+                            "value": [
+                                "error",
+                                "default",
+                                "csp",
+                                "feedback",
+                                "transaction",
+                                "event",
+                                "replay",
+                                "session",
+                                "profile",
+                                "span",
+                            ],
+                        },
+                        {"op": "glob", "name": "event.release", "value": ["1.2.3"]},
+                    ],
+                },
             }
         ]
     else:
