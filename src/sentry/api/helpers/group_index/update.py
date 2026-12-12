@@ -356,10 +356,16 @@ def update_groups_with_search_fn(
                     "paginator_options": {"max_limit": BULK_MUTATION_LIMIT},
                 }
             )
-        except ValidationError:
-            logger.exception("Error getting group ids and group list")  # Track the error in Sentry
+        except ValidationError as e:
+            # Raised for invalid client input (e.g. an unparseable search query);
+            # this is a client error, so don't report it to Sentry.
+            logger.info(
+                "group_index.update.invalid_query",
+                extra={"organization_id": organization_id, "error": str(e)},
+            )
             return Response(
-                {"detail": "Invalid query. Error getting group ids and group list"}, status=400
+                {"detail": f"Invalid query. Error getting group ids and group list: {e}"},
+                status=400,
             )
         except InvalidSearchQuery:
             # Raised while building the Snuba query (e.g. `issue:` with an
