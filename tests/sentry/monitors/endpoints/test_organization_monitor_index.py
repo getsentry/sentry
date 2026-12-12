@@ -348,6 +348,24 @@ class ListOrganizationMonitorsTest(MonitorTestCase):
         response = self.get_error_response(self.organization.slug, owner=["me"], status_code=400)
         assert response.data["detail"] == "Invalid owner"
 
+    def test_filter_status(self) -> None:
+        mon_ok = self._create_monitor(name="A monitor")
+        self._create_monitor_environment(mon_ok, name="prod", status=MonitorStatus.ACTIVE)
+        mon_error = self._create_monitor(name="B monitor")
+        self._create_monitor_environment(mon_error, name="prod", status=MonitorStatus.ERROR)
+
+        response = self.get_success_response(self.organization.slug, query="status:error")
+        self.check_valid_response(response, [mon_error])
+
+        response = self.get_success_response(self.organization.slug, query="status:ok status:error")
+        self.check_valid_response(response, [mon_error, mon_ok])
+
+        response = self.get_success_response(self.organization.slug, query="status:disabled")
+        self.check_valid_response(response, [])
+
+        response = self.get_success_response(self.organization.slug, query="status:invalid")
+        self.check_valid_response(response, [])
+
     def test_all_monitor_environments(self) -> None:
         monitor = self._create_monitor()
         monitor_environment = self._create_monitor_environment(
