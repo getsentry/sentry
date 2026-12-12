@@ -7,6 +7,8 @@ import {
   escapeTagValue,
   escapeTagValueForSearch,
   getArgsToken,
+  regexPatternToSearchValue,
+  searchValueToRegexPattern,
   unescapeAsteriskSearchValue,
 } from 'sentry/components/searchQueryBuilder/tokens/filter/utils';
 import {getDefaultValueForValueType} from 'sentry/components/searchQueryBuilder/tokens/utils';
@@ -340,11 +342,23 @@ export function modifyFilterOperatorQuery(
   newToken.operator = internalOp;
 
   if (
+    !isRegexOperator(token.operator) &&
+    isRegexOperator(internalOp) &&
+    newToken.value.type === Token.VALUE_TEXT
+  ) {
+    const pattern = searchValueToRegexPattern(newToken.value.value, token.operator);
+    if (pattern !== null) {
+      newToken.value = {...newToken.value, quoted: false, value: pattern};
+    }
+  }
+
+  if (
     isRegexOperator(token.operator) &&
     !isRegexOperator(internalOp) &&
     newToken.value.type === Token.VALUE_TEXT
   ) {
-    const value = unescapeRegexDelimiters(newToken.value.value);
+    const pattern = unescapeRegexDelimiters(newToken.value.value);
+    const value = regexPatternToSearchValue(pattern, internalOp) ?? pattern;
     const quoted = !value.endsWith('\\');
     newToken.value = {
       ...newToken.value,
