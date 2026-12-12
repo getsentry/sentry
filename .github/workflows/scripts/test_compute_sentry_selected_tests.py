@@ -27,6 +27,7 @@ from compute_sentry_selected_tests import (
     FULL_SUITE_TRIGGERS,
     PUBLIC_API_MATRIX_TEST,
     _changed_files_match_public_api_matrix_paths,
+    _coverage_blind_tests,
     _query_coverage,
     _query_test_counts,
     main,
@@ -159,7 +160,10 @@ class TestQueryTestCounts:
 class TestMain:
     @pytest.fixture(autouse=True)
     def _patch_find_test_imports(self):
-        with mock.patch("compute_sentry_selected_tests.find_test_imports", return_value=set()):
+        with (
+            mock.patch("compute_sentry_selected_tests.find_test_imports", return_value=set()),
+            mock.patch("compute_sentry_selected_tests._coverage_blind_tests", return_value={}),
+        ):
             yield
 
     def test_no_changed_files_falls_back_to_full_suite(self, tmp_path):
@@ -590,6 +594,44 @@ class TestMain:
 
         assert set(output.read_text().splitlines()) == ALWAYS_RUN_TESTS
         assert PUBLIC_API_MATRIX_TEST not in output.read_text()
+
+    def test_selective_includes_coverage_blind_tests(self, tmp_path):
+        db_path = tmp_path / "coverage.db"
+        _create_coverage_db(str(db_path), {})
+        output = tmp_path / "output.txt"
+        blind = {"tests/sentry/test_blind.py": ["runs a subprocess (subprocess.run)"]}
+
+        with (
+            mock.patch("compute_sentry_selected_tests.Path.exists", return_value=True),
+            mock.patch("compute_sentry_selected_tests._coverage_blind_tests", return_value=blind),
+        ):
+            _run(
+                [
+                    "--coverage-db",
+                    str(db_path),
+                    "--changed-files",
+                    "src/sentry/utils/thing.py",
+                    "--output",
+                    str(output),
+                ]
+            )
+
+        assert set(output.read_text().splitlines()) == ALWAYS_RUN_TESTS | set(blind)
+
+
+class TestCoverageBlindTests:
+    def test_skips_excluded_tests(self, tmp_path):
+        script = "import subprocess\n\ndef test_it():\n    subprocess.run(['true'])\n"
+        for path in (
+            "tests/sentry/test_blind.py",
+            "tests/sentry/test_wsgi.py",
+            "tests/acceptance/test_blind.py",
+            "tests/sentry/helper.py",
+        ):
+            (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
+            (tmp_path / path).write_text(script)
+
+        assert list(_coverage_blind_tests(tmp_path)) == ["tests/sentry/test_blind.py"]
 
 
 class TestPublicApiMatrixPathTriggers:
