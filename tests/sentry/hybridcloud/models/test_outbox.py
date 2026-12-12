@@ -428,6 +428,58 @@ class OutboxDrainTest(TransactionTestCase):
 
             assert mock_send.call_count == 1
 
+    @staticmethod
+    def _org_auth_token_outbox(token_id: int, organization_id: int | None) -> CellOutbox:
+        return CellOutbox(
+            shard_scope=OutboxScope.ORG_AUTH_TOKEN_SCOPE,
+            shard_identifier=token_id,
+            category=OutboxCategory.ORGAUTHTOKEN_UPDATE_USED,
+            object_identifier=token_id,
+            payload=(
+                None
+                if organization_id is None
+                else {"organization_id": organization_id, "org_auth_token_id": token_id}
+            ),
+        )
+
+    @patch("sentry.hybridcloud.models.outbox.process_cell_outbox.send")
+    def test_draining_org_auth_token_rows_with_disabled_org(self, mock_send: Mock) -> None:
+        outbox1 = self._org_auth_token_outbox(token_id=10, organization_id=1)
+        outbox2 = self._org_auth_token_outbox(token_id=10, organization_id=1)
+        outbox3 = self._org_auth_token_outbox(token_id=20, organization_id=2)
+
+        with outbox_context(flush=False):
+            outbox1.save()
+            outbox2.save()
+            outbox3.save()
+
+        with self.options({"hybrid_cloud.authentication.disabled_organization_shards": [1]}):
+            outbox1.drain_shard()
+            with pytest.raises(CellOutbox.DoesNotExist):
+                outbox1.refresh_from_db()
+            outbox2.refresh_from_db()  # still exists
+
+            assert mock_send.call_count == 0
+
+            outbox3.drain_shard()
+            with pytest.raises(CellOutbox.DoesNotExist):
+                outbox3.refresh_from_db()
+
+            assert mock_send.call_count == 1
+
+    @patch("sentry.hybridcloud.models.outbox.process_cell_outbox.send")
+    def test_org_auth_token_row_without_payload_is_not_skipped(self, mock_send: Mock) -> None:
+        outbox = self._org_auth_token_outbox(token_id=10, organization_id=None)
+        with outbox_context(flush=False):
+            outbox.save()
+
+        with self.options({"hybrid_cloud.authentication.disabled_organization_shards": [1]}):
+            outbox.drain_shard()
+
+        with pytest.raises(CellOutbox.DoesNotExist):
+            outbox.refresh_from_db()
+        assert mock_send.call_count == 1
+
     @patch("sentry.hybridcloud.models.outbox.process_cell_outbox.send")
     def test_drain_shard_not_flush_all__upper_bound(self, mock_send: Mock) -> None:
         # outbox2 is in the same shard but not in outbox1's coalesce group. A coalesce
