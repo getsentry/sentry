@@ -173,6 +173,10 @@ class OrganizationAnomalyDetectionSeriesCurrentTest(APITestCase):
             self.organization.slug, qs_params=_params(project.id), status_code=403
         )
 
+    def test_rejects_non_positive_project_id(self) -> None:
+        self.get_error_response(self.organization.slug, qs_params=_params(-1), status_code=400)
+        self.get_error_response(self.organization.slug, qs_params=_params(0), status_code=400)
+
     def test_requires_feature(self) -> None:
         with self.feature({"organizations:anomaly-detector": False}):
             self.get_error_response(
