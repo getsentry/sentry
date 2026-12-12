@@ -676,7 +676,7 @@ describe('GlobalCommandPaletteActions - UI Debugging', () => {
     ConfigStore.set('user', UserFixture({isStaff: true}));
   });
 
-  it('lists the debug toggles in the UI Debugging section', async () => {
+  it('lists the debug tools in the UI Debugging section', async () => {
     render(
       <CommandPaletteProvider>
         <GlobalCommandPaletteActions />
@@ -695,13 +695,16 @@ describe('GlobalCommandPaletteActions - UI Debugging', () => {
       name: 'Enable Analytics Debug Mode',
     });
     const xrayToggle = screen.getByRole('option', {name: 'Enable Seer XRay Mode'});
+    const translationMarkers = screen.getByRole('option', {
+      name: 'Toggle Translation Markers',
+    });
     const options = screen.getAllByRole('option');
     const sectionIndex = options.indexOf(
       screen.getByRole('option', {name: 'UI Debugging'})
     );
     const nextSectionIndex = options.indexOf(screen.getByRole('option', {name: 'Add'}));
 
-    for (const toggle of [analyticsToggle, xrayToggle]) {
+    for (const toggle of [analyticsToggle, xrayToggle, translationMarkers]) {
       expect(options.indexOf(toggle)).toBeGreaterThan(sectionIndex);
       expect(options.indexOf(toggle)).toBeLessThan(nextSectionIndex);
     }
