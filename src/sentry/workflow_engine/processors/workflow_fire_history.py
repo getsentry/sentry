@@ -1,12 +1,11 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from datetime import datetime, timezone
 
 from django.db.models import OuterRef, Subquery
 
-from sentry.db.models.manager.base_query_set import BaseQuerySet
 from sentry.utils import metrics
 from sentry.workflow_engine.models import (
     Action,
@@ -26,7 +25,7 @@ EnqueuedAction = tuple[DataConditionGroup, list[DataCondition]]
 
 @scopedstats.timer()
 def create_workflow_fire_histories(
-    actions_to_fire: BaseQuerySet[Action],
+    actions_to_fire: Iterable[Action],
     event_data: WorkflowEventData,
     is_delayed: bool = False,
     start_timestamp: datetime | None = None,

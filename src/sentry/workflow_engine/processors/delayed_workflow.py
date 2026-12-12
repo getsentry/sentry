@@ -820,8 +820,8 @@ def fire_actions_for_groups(
     group_to_groupevent: dict[Group, tuple[GroupEvent, datetime | None]],
 ) -> None:
     from sentry.workflow_engine.processors.action import (
-        filter_recently_fired_workflow_actions,
         fire_actions,
+        get_eligible_actions,
     )
 
     serialized_groups = {
@@ -848,7 +848,7 @@ def fire_actions_for_groups(
                 )
 
                 dcgs_for_group = groups_to_fire.get(group.id, set())
-                filtered_actions, action_to_workflow_id = filter_recently_fired_workflow_actions(
+                filtered_actions, action_to_workflow_id = get_eligible_actions(
                     dcgs_for_group, workflow_event_data
                 )
                 # TODO: trigger service hooks from here

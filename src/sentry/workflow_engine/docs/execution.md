@@ -373,6 +373,9 @@ normal successful cleanup. They remain until expiry or manual cleanup.
 
 ## Action Selection and Dispatch
 
+The processor checks active actions before throttling and excludes any whose handlers
+reject the event.
+
 [`processors/action.py`](../processors/action.py) applies two different controls:
 
 ### Repeat frequency
@@ -382,6 +385,9 @@ workflow, action, and issue group tuple last passed the frequency check. It is u
 before event-level deduplication and task execution. A tuple is suppressed when it
 passed within `Workflow.config.frequency` minutes, even if a later equivalent action was
 deduplicated or an external handler failed.
+
+A zero or omitted frequency disables suppression. These workflows and evaluations without
+an issue group skip the status table entirely.
 
 ### Event-level deduplication
 

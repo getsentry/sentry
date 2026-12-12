@@ -580,8 +580,8 @@ def process_workflows(
     Finally, each of the triggered workflows will have their actions evaluated and executed.
     """
     from sentry.workflow_engine.processors.action import (
-        filter_recently_fired_workflow_actions,
         fire_actions,
+        get_eligible_actions,
     )
 
     organization = event_data.get_organization()
@@ -678,9 +678,7 @@ def process_workflows(
         return result
     enqueue_workflows(batch_client, delayed_items)
 
-    actions, action_to_workflow_id = filter_recently_fired_workflow_actions(
-        action_groups, event_data
-    )
+    actions, action_to_workflow_id = get_eligible_actions(action_groups, event_data)
 
     triggered_action_count = len(set(actions))
     sentry_sdk.set_tag("workflow_engine.triggered_actions", triggered_action_count)
