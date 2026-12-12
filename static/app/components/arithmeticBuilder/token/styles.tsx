@@ -15,6 +15,10 @@ export const Row = styled('div', {
     css`
       border: 1px solid ${p.theme.tokens.border.secondary};
       border-radius: ${p.theme.radius.md};
+
+      &:has([data-delete-token]:focus) {
+        border-color: ${p.theme.tokens.focus.default};
+      }
     `}
 
   /* Empty spacers must not consume a flex line. A wide _if function is

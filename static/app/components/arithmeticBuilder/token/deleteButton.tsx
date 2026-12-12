@@ -1,20 +1,35 @@
+import type {KeyboardEvent} from 'react';
 import {useCallback} from 'react';
 import styled from '@emotion/styled';
+import type {ListState} from '@react-stately/list';
+import type {Node} from '@react-types/shared';
 import {IconClose} from '@sentry/icons/close';
 
 import {useArithmeticBuilder} from 'sentry/components/arithmeticBuilder/context';
 import type {Token} from 'sentry/components/arithmeticBuilder/token';
 import {InteractionStateLayer} from 'sentry/components/interactionStateLayer';
+import {focusTarget} from 'sentry/components/tokenizedInput/grid/utils';
 import {defined} from 'sentry/utils/defined';
 
+import {useDeleteToken} from './deletableToken';
+
 interface DeleteButtonProps {
+  item: Node<Token>;
+  state: ListState<Token>;
   token: Token;
   focusOverrideKey?: string | null;
   label?: string;
 }
 
-export function DeleteButton({token, focusOverrideKey, label}: DeleteButtonProps) {
+export function DeleteButton({
+  item,
+  state,
+  token,
+  focusOverrideKey,
+  label,
+}: DeleteButtonProps) {
   const {dispatch} = useArithmeticBuilder();
+  const deleteToken = useDeleteToken({item, state, token});
 
   const onClick = useCallback(() => {
     dispatch({
@@ -24,12 +39,39 @@ export function DeleteButton({token, focusOverrideKey, label}: DeleteButtonProps
     });
   }, [dispatch, token, focusOverrideKey]);
 
+  const onKeyDown = useCallback(
+    (evt: KeyboardEvent<HTMLButtonElement>) => {
+      switch (evt.key) {
+        case 'Backspace':
+        case 'Delete':
+          deleteToken(evt);
+          break;
+        case 'ArrowLeft':
+          focusTarget(state, state.collection.getKeyBefore(item.key));
+          break;
+        case 'ArrowRight':
+          focusTarget(state, state.collection.getKeyAfter(item.key));
+          break;
+      }
+    },
+    [deleteToken, item, state]
+  );
+
   return (
-    <StyledDeleteButton aria-label={label} onClick={onClick}>
+    <StyledDeleteButton
+      aria-label={label}
+      data-delete-token
+      onClick={onClick}
+      onKeyDown={onKeyDown}
+    >
       <InteractionStateLayer />
       <IconClose legacySize="8px" />
     </StyledDeleteButton>
   );
+}
+
+export function focusDeleteButton(row: Element | null | undefined) {
+  row?.querySelector<HTMLButtonElement>('[data-delete-token]')?.focus();
 }
 
 const StyledDeleteButton = styled('button')`

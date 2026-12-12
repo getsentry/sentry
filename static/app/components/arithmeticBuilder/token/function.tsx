@@ -121,7 +121,12 @@ export function ArithmeticTokenFunction({
         token={token}
       />
       <FunctionChromeCell {...gridCellProps}>
-        <DeleteButton token={token} label={t('Remove function %s', token.text)} />
+        <DeleteButton
+          item={item}
+          state={state}
+          token={token}
+          label={t('Remove function %s', token.text)}
+        />
       </FunctionChromeCell>
     </FunctionWrapper>
   );
@@ -699,6 +704,10 @@ const FunctionWrapper = styled('div')<{state: 'invalid' | 'warning' | 'valid'}>`
   :focus {
     background-color: ${p => p.theme.colors.gray100};
     outline: none;
+  }
+
+  &:has([data-delete-token]:focus) {
+    border-color: ${p => p.theme.tokens.focus.default};
   }
 
   ${p =>
