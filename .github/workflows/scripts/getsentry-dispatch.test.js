@@ -15,14 +15,22 @@ function mockCore() {
 }
 
 function mockContext({prNumber = 123, headSha = 'abc123'} = {}) {
-  return {payload: {pull_request: {number: prNumber, head: {sha: headSha}}}};
+  return {
+    payload: {pull_request: {number: prNumber, head: {sha: headSha}}},
+    serverUrl: 'https://github.com',
+    repo: {owner: 'getsentry', repo: 'sentry'},
+    runId: 42,
+  };
 }
 
 function makeGithub({failUntilAttempt = 0} = {}) {
   const calls = [];
+  const checks = [];
   let callCount = 0;
+  let checkCount = 0;
   return {
     calls,
+    checks,
     rest: {
       actions: {
         createWorkflowDispatch: async params => {
@@ -31,6 +39,15 @@ function makeGithub({failUntilAttempt = 0} = {}) {
           if (callCount <= failUntilAttempt) {
             throw new Error('GitHub API error');
           }
+        },
+      },
+      checks: {
+        create: async params => {
+          checkCount++;
+          if (checkCount <= failUntilAttempt) {
+            throw new Error('GitHub API error');
+          }
+          checks.push(params);
         },
       },
     },
@@ -67,11 +84,11 @@ describe('dispatch', () => {
     assert.equal(github.calls[0].inputs['sentry-changed-files'], 'src/sentry/foo.py');
   });
 
-  it('sets skip=true when pathFilter does not match', async () => {
+  it('reports skipped checks instead of dispatching when pathFilter does not match', async () => {
     const github = makeGithub();
     await dispatch({
       github,
-      context: mockContext(),
+      context: mockContext({headSha: 'head999'}),
       core: mockCore(),
       mergeCommitSha: 'deadbeef',
       fileChanges: {backend_all: 'false', gsapp: 'false'},
@@ -79,9 +96,66 @@ describe('dispatch', () => {
       sentryPreviousFilenames: '',
     });
 
-    for (const call of github.calls) {
-      assert.equal(call.inputs.skip, 'true');
+    assert.equal(github.calls.length, 0);
+    assert.deepEqual(github.checks.map(c => c.name).sort(), [
+      'getsentry / acceptance',
+      'getsentry / backend',
+    ]);
+    for (const check of github.checks) {
+      assert.equal(check.owner, 'getsentry');
+      assert.equal(check.repo, 'sentry');
+      assert.equal(check.head_sha, 'head999');
+      assert.equal(check.conclusion, 'skipped');
+      assert.equal(
+        check.details_url,
+        'https://github.com/getsentry/sentry/actions/runs/42'
+      );
+      // GitHub rejects an output without a title and a summary.
+      assert.ok(check.output.title);
+      assert.ok(check.output.summary);
     }
+  });
+
+  it('dispatches only the workflows whose pathFilter matches', async () => {
+    const github = makeGithub();
+    await dispatch({
+      github,
+      context: mockContext(),
+      core: mockCore(),
+      mergeCommitSha: 'deadbeef',
+      fileChanges: {backend_all: 'true', gsapp: 'false'},
+      sentryChangedFiles: '',
+      sentryPreviousFilenames: '',
+    });
+
+    assert.deepEqual(
+      github.calls.map(c => c.workflow_id),
+      ['backend.yml']
+    );
+    assert.deepEqual(
+      github.checks.map(c => c.name),
+      ['getsentry / acceptance']
+    );
+  });
+
+  it('retries reporting a skipped check on transient failure', async () => {
+    const github = makeGithub({failUntilAttempt: 1});
+    await withFastRetries(() =>
+      dispatch({
+        github,
+        context: mockContext(),
+        core: mockCore(),
+        mergeCommitSha: 'deadbeef',
+        fileChanges: {backend_all: 'false', gsapp: 'true'},
+        sentryChangedFiles: '',
+        sentryPreviousFilenames: '',
+      })
+    );
+
+    assert.deepEqual(
+      github.checks.map(c => c.name),
+      ['getsentry / backend']
+    );
   });
 
   it('sets skip=false when pathFilter matches', async () => {
