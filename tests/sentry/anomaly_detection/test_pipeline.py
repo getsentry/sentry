@@ -33,6 +33,9 @@ from sentry.anomaly_detection.evaluation.organization import (
 from sentry.anomaly_detection.inputs.shapes import SeriesShape
 from tests.sentry.anomaly_detection.test_helpers import NoFootprints
 
+# Each test runs with episodes shared with detectors and with copies; see conftest.
+pytestmark = pytest.mark.usefixtures("detector_snapshots")
+
 T0 = utc_minute(2020, 11, 2, 12)
 MINUTE = timedelta(minutes=1)
 PROJECT = 42

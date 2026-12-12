@@ -27,6 +27,9 @@ from sentry.models.project import Project
 from sentry.search.events.types import SnubaRow
 from tests.sentry.anomaly_detection.test_helpers import NoFootprints
 
+# Each test runs with episodes shared with detectors and with copies; see conftest.
+pytestmark = pytest.mark.usefixtures("detector_snapshots")
+
 START = utc_minute(2024, 1, 8, 12)
 MINUTES = 200
 PROJECT = 42

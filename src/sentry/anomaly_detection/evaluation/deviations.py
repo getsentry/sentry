@@ -18,6 +18,7 @@ from sentry.anomaly_detection.contracts import (
     Minute,
     SeriesKey,
     Signal,
+    episode_key,
     hour_of,
 )
 from sentry.anomaly_detection.evaluation import count_windows, quality
@@ -253,7 +254,8 @@ class DeviationTracker:
         state = self.state.series_states.get(episode.key)
         if (
             state is None
-            or state.active_episode is not episode
+            or state.active_episode is None
+            or episode_key(state.active_episode) != episode_key(episode)
             or episode.key in self.state.excluded_series
             or not state.recent_minutes
         ):
