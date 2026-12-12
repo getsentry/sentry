@@ -1,3 +1,4 @@
+import * as Sentry from '@sentry/react';
 import {QueryClientProvider, type InfiniteData} from '@tanstack/react-query';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {PageFiltersFixture} from 'sentry-fixture/pageFilters';
@@ -1148,6 +1149,116 @@ describe('useInfiniteLogsQuery', () => {
       await waitForRequestToSettle(result);
       expect(mockFlextTimeRequests[1]).not.toHaveBeenCalled();
       expect(result.current.canResumeAutoFetch).toBe(true);
+    });
+
+    function getPagesBeforeDataReports() {
+      return jest
+        .mocked(Sentry.metrics.distribution)
+        .mock.calls.filter(
+          ([name]) => name === 'explore.logs.flex_time_pages_before_data'
+        )
+        .map(([, value, options]) => [options?.attributes?.status, value]);
+    }
+
+    it('reports running out of time once when the query refetches after the budget expires', async () => {
+      mockNowAdvancingBy(15_000);
+      mockEmptyFlexTimePages();
+
+      const {result} = renderHookWithProviders(
+        () => useInfiniteLogsQuery({highFidelity: true}),
+        {additionalWrapper: createWrapper()}
+      );
+
+      await waitForRequestToSettle(result);
+      const mockRefetchRequest = MockApiClient.addMockResponse({
+        ...makeMockEventsResponse({cursor: '', nextCursor: 'page2'}),
+        asyncDelay: 1,
+      });
+      await act(() => result.current.refetch());
+      await waitFor(() => expect(result.current.isFetching).toBe(false));
+
+      expect(mockRefetchRequest).toHaveBeenCalledTimes(1);
+      expect(getPagesBeforeDataReports()).toEqual([['out_of_time', 0]]);
+    });
+
+    it('reports running out of time again when a resumed budget expires', async () => {
+      mockNowAdvancingBy(15_000);
+      mockEmptyFlexTimePages();
+
+      const {result} = renderHookWithProviders(
+        () => useInfiniteLogsQuery({highFidelity: true}),
+        {additionalWrapper: createWrapper()}
+      );
+
+      await waitForRequestToSettle(result);
+      mockNowAdvancingBy(30_000);
+      act(() => result.current.resumeAutoFetch());
+      await waitForRequestToSettle(result);
+
+      expect(getPagesBeforeDataReports()).toEqual([
+        ['out_of_time', 0],
+        ['out_of_time', 0],
+      ]);
+    });
+
+    it('does not count a page while the query refetches during the budget', async () => {
+      let resolveNextPage = () => {};
+      const nextPageDelay = new Promise<void>(resolve => {
+        resolveNextPage = resolve;
+      });
+      MockApiClient.addMockResponse(
+        makeMockEventsResponse({cursor: '', nextCursor: 'page2'})
+      );
+      const mockNextPageRequest = MockApiClient.addMockResponse({
+        ...makeMockEventsResponse({cursor: 'page2', nextCursor: 'page3', hasNext: false}),
+        asyncDelay: nextPageDelay,
+      });
+
+      const {result} = renderHookWithProviders(
+        () => useInfiniteLogsQuery({highFidelity: true}),
+        {additionalWrapper: createWrapper()}
+      );
+
+      await waitFor(() => expect(mockNextPageRequest).toHaveBeenCalledTimes(1));
+      MockApiClient.addMockResponse({
+        ...makeMockEventsResponse({cursor: '', nextCursor: 'page2'}),
+        asyncDelay: 1,
+      });
+      await act(() => result.current.refetch());
+      await waitFor(() => expect(mockNextPageRequest).toHaveBeenCalledTimes(2));
+      await act(async () => {
+        resolveNextPage();
+        await nextPageDelay;
+      });
+      await waitFor(() => expect(result.current.isFetching).toBe(false));
+
+      expect(getPagesBeforeDataReports()).toEqual([
+        ['fetching', 0],
+        ['fetching', 1],
+      ]);
+    });
+
+    it('stops auto-fetching and surfaces the error when a next page fails during the budget', async () => {
+      MockApiClient.addMockResponse(
+        makeMockEventsResponse({cursor: '', nextCursor: 'page2'})
+      );
+      const mockNextPageRequest = MockApiClient.addMockResponse({
+        ...makeMockEventsResponse({cursor: 'page2', nextCursor: 'page3'}),
+        statusCode: 500,
+      });
+
+      const {result} = renderHookWithProviders(
+        () => useInfiniteLogsQuery({highFidelity: true}),
+        {additionalWrapper: createWrapper()}
+      );
+
+      await waitFor(() => expect(result.current.isError).toBe(true));
+      await act(async () => {});
+
+      expect(mockNextPageRequest).toHaveBeenCalledTimes(1);
+      expect(result.current.isError).toBe(true);
+      expect(result.current.isPending).toBe(false);
+      expect(getPagesBeforeDataReports()).toEqual([['fetching', 0]]);
     });
 
     it('auto fetches until limit', async () => {
