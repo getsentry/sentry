@@ -5,6 +5,7 @@ from datetime import timedelta
 from typing import Any, NamedTuple, NotRequired, TypedDict
 
 from django.utils import timezone
+from drf_spectacular.utils import extend_schema
 from rest_framework import serializers
 from rest_framework.exceptions import ValidationError
 from rest_framework.request import Request
@@ -124,6 +125,7 @@ class OrganizationAnomalyDetectionEvaluationEndpoint(OrganizationEndpoint):
     owner = ApiOwner.ISSUES
     publish_status = {"GET": ApiPublishStatus.PRIVATE}
 
+    @extend_schema(parameters=[EvaluationQuerySerializer])
     def get(self, request: Request, organization: Organization) -> Response:
         if not features.has(FEATURE, organization, actor=request.user):
             raise ResourceDoesNotExist
