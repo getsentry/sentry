@@ -13,9 +13,9 @@ from sentry.anomaly_detection.contracts import (
     SeriesKey,
     SeriesRow,
     Signal,
+    episode_key,
     utc_minute,
 )
-from sentry.anomaly_detection.correlation.correlator import episode_key
 from sentry.anomaly_detection.evaluation.baseline import Baseline
 from sentry.anomaly_detection.evaluation.deviations import (
     DeviationTracker,
@@ -77,7 +77,10 @@ class MeasurementStream:
 
 
 def step(det: MeasurementStream, start: int, end: int) -> list[EpisodeAction]:
-    return [action for i in range(start, end) for action in det.step(minute(i))]
+    """Lifecycle actions over [start, end), without updates."""
+    return [
+        action for i in range(start, end) for action in det.step(minute(i)) if action[0] != "update"
+    ]
 
 
 @pytest.mark.parametrize(("value", "change"), [(100.0, ChangeType.DROP), (0.0, ChangeType.SILENCE)])
@@ -378,3 +381,17 @@ def test_unusual_escalation_promotes_routine_episode() -> None:
     assert not evaluator.state.admission.routine
     # The episode keeps what its detector reported.
     assert (episode.open_ratio, episode.detected_at) == (4, minute(0))
+
+
+def test_admission_refresh_replaces_routine_and_harm_snapshots() -> None:
+    errors = Episode(ERRORS, ChangeType.SPIKE, minute(0), 40, 10, 0.9)
+    evaluator = OrgEvaluator(NoFootprints(), projects=(1,))
+    evaluator.state.admission.routine[episode_key(errors)] = errors
+    evaluator.admission.note_harm([errors])
+
+    ended = errors.replace(ended_at=minute(9))
+    evaluator.admission.refresh(ended)
+
+    assert evaluator.state.admission.routine[episode_key(errors)] is ended
+    ((harm,),) = evaluator.state.admission.harm.values()
+    assert harm is ended

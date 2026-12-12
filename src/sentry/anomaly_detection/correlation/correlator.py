@@ -22,6 +22,7 @@ from sentry.anomaly_detection.contracts import (
     Service,
     Signal,
     Urgency,
+    episode_key,
 )
 from sentry.anomaly_detection.correlation import call_graph, linking
 from sentry.anomaly_detection.correlation.call_graph import CallDirection
@@ -149,10 +150,6 @@ class AnomalyAction:
     merged_into: AnomalyKey | None = None
     root: Episode | None = None
     independent_count: int = 1
-
-
-def episode_key(episode: Episode) -> EpisodeKey:
-    return EpisodeKey(episode.key, episode.change_type, episode.start)
 
 
 def _member(
@@ -325,6 +322,17 @@ class Correlator:
         if merged_into is not None:
             self._independent_counts[anomaly.id] = self.independent_count(anomaly)
         self._emitted.append(AnomalyAction(t, kind, anomaly, episode, detail, merged_into))
+
+    def refresh(self, episode: Episode) -> None:
+        """Hold `episode` in place of an earlier snapshot of it."""
+        key = episode_key(episode)
+        if key in self.state.routine:
+            self.state.routine[key] = episode
+        if (owner := self.by_episode.get(key)) is not None:
+            owner.members[key].episode = episode
+        for anomaly in self.anomalies:
+            if episode_key(anomaly.root) == key:
+                anomaly.root = episode
 
     def prune(self, t: Minute) -> None:
         """Discard closed anomalies that can't be continued, and age out stale call paths."""

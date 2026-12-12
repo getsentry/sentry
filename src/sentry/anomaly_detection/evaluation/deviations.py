@@ -18,6 +18,7 @@ from sentry.anomaly_detection.contracts import (
     Minute,
     SeriesKey,
     Signal,
+    episode_key,
     hour_of,
 )
 from sentry.anomaly_detection.evaluation import count_windows, quality
@@ -253,7 +254,8 @@ class DeviationTracker:
         state = self.state.series_states.get(episode.key)
         if (
             state is None
-            or state.active_episode is not episode
+            or state.active_episode is None
+            or episode_key(state.active_episode) != episode_key(episode)
             or episode.key in self.state.excluded_series
             or not state.recent_minutes
         ):
@@ -646,6 +648,7 @@ class DeviationTracker:
         config = self.config
         episode = state.active_episode
         assert episode is not None
+        before = episode.replace()
         actual, expected, ratio, z_score = deviation
         if is_flagged:
             state.recovery_countdown = min(
@@ -701,7 +704,7 @@ class DeviationTracker:
         # Elapsed time alone: an episode held between its thresholds never drains or flags.
         if minute - episode.start >= timedelta(hours=config.chronic_expiry_hours):
             return self._close_episode(state, episode, minute, as_chronic_expiry=True)
-        return None
+        return ("update", episode) if episode != before else None
 
     def _close_episode(
         self,

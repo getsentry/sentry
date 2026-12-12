@@ -25,10 +25,11 @@ from sentry.anomaly_detection.contracts import (
     Service,
     Signal,
     Urgency,
+    episode_key,
     hour_of,
     utc_minute,
 )
-from sentry.anomaly_detection.correlation.correlator import MemberState, episode_key
+from sentry.anomaly_detection.correlation.correlator import MemberState
 from sentry.anomaly_detection.correlation.footprint import (
     CallEdge,
     ServiceSlice,
