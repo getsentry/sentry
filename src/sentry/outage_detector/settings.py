@@ -5,6 +5,7 @@ from typing import Annotated
 import msgspec
 
 from sentry import options
+from sentry.outage_detector.keys import BUCKET_TTL_SECONDS
 from sentry.outage_detector.outcomes import Outcome
 
 logger = logging.getLogger(__name__)
@@ -31,8 +32,17 @@ class ClassSettings(msgspec.Struct, frozen=True, forbid_unknown_fields=True):
     ready_min_wait: Annotated[int, msgspec.Meta(ge=1)] = 5
     ready_max_wait: Annotated[int, msgspec.Meta(ge=1)] = 180
     ready_volume_share: Annotated[float, msgspec.Meta(gt=0, le=1)] = 0.8
+    ready_volume_windows: Annotated[int, msgspec.Meta(ge=1)] = 10
     # FixedDelay: a window is ready this long after it ends.
     ready_fixed_delay: Annotated[int, msgspec.Meta(ge=1)] = 90
+
+    # A dependency's recent active orgs is the median of this many recent windows.
+    active_orgs_windows: Annotated[int, msgspec.Meta(ge=1)] = 10
+    # A dependency can't open an outage until its first recorded window is this old and it has
+    # this many windows. It keeps at most this much history.
+    baseline_min_hours: Annotated[int, msgspec.Meta(ge=1)] = 24
+    baseline_min_windows: Annotated[int, msgspec.Meta(ge=1)] = 60
+    baseline_max_days: Annotated[int, msgspec.Meta(ge=1)] = 7
 
 
 DEFAULT_SETTINGS = ClassSettings()
@@ -45,6 +55,19 @@ def parse_settings(overrides: Mapping[str, object]) -> ClassSettings:
     except msgspec.ValidationError as e:
         logger.error("outage_detector.bad_settings", extra={"error": str(e)})
         return DEFAULT_SETTINGS
+
+
+def fit_ready_waits(settings: ClassSettings, window_seconds: int) -> ClassSettings:
+    """Fall back to the defaults if the ready waits would read windows past the buckets' TTL.
+
+    Reading expired windows would wait forever or make every window look ready.
+    """
+    lookback = 2 * settings.ready_max_wait + settings.ready_volume_windows * window_seconds
+    fixed = settings.ready_fixed_delay + 2 * window_seconds
+    if max(lookback, fixed) <= BUCKET_TTL_SECONDS:
+        return settings
+    logger.error("outage_detector.bad_settings", extra={"error": "ready waits outlast buckets"})
+    return DEFAULT_SETTINGS
 
 
 def load_settings(thresholds_option: str) -> ClassSettings:
