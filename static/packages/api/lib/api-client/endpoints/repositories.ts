@@ -47,6 +47,7 @@ export async function listRepositories<T>(
         origin,
         `${apiPath`/organizations/${organizationSlug}/repos/`}?${params.toString()}`,
         { method: "GET" },
+        { responseBody: "buffer" },
       );
       return {
         data: await readJsonResponse(response),

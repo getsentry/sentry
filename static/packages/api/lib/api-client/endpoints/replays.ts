@@ -169,6 +169,7 @@ export async function visitReplayRecordingSegments<T>(
       apiPath`/projects/${organizationSlug}/${projectSlugOrId}/replays/${replayId}/recording-segments/` +
         `?${params.toString()}`,
       { method: "GET" },
+      { responseBody: "buffer" },
     );
     const page = validateResponse(pageSchema, await readJsonResponse(response));
     for (const segment of page) {
