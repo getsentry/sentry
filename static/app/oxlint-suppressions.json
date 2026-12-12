@@ -1132,9 +1132,7 @@
     "@sentry/require-fake-timer-cleanup": {"count": 1}
   },
   "components/tokenizedInput/token/deletableToken.tsx": {
-    "@sentry/scraps/no-dom-coupling": {"count": 1},
     "@sentry/scraps/no-legacy-colors": {"count": 3},
-    "@sentry/scraps/no-raw-values": {"count": 5},
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
   "components/tours/startTour.tsx": {
