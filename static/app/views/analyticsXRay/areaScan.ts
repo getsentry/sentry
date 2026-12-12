@@ -12,7 +12,7 @@ export interface AreaRegion {
   rect: DOMRect;
 }
 
-function isVisible(rect: DOMRect) {
+export function isInViewport(rect: DOMRect) {
   if (rect.width === 0 && rect.height === 0) {
     return false;
   }
@@ -41,7 +41,7 @@ export function scanAnalyticsAreas(): AreaRegion[] {
     range.setStartAfter(start);
     range.setEndBefore(end);
     const rect = range.getBoundingClientRect();
-    if (!isVisible(rect)) {
+    if (!isInViewport(rect)) {
       continue;
     }
     const key = [rect.top, rect.left, rect.width, rect.height].map(Math.round).join();

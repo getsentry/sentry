@@ -1,0 +1,57 @@
+/**
+ * Find the clickable elements that send an analytics event on click, before
+ * anyone clicks them.
+ *
+ * While the buttons overlay is on, scraps `Button`, `LinkButton` and `Link`
+ * describe their analytics props in `data-analytics-*` attributes (see
+ * `ClickTrackingInspectProvider`). The rules below mirror getsentry's
+ * `useButtonTracking`, which decides what a click sends.
+ */
+
+import {isInViewport} from './areaScan';
+
+export interface TrackedButton {
+  element: Element;
+  /**
+   * The Reload event key. `null` for a button with no `analyticsEventKey`: it
+   * sends `button_click.<page path>`, built from the route at click time.
+   */
+  eventKey: string | null;
+  /** The Amplitude event name; `null` means the event goes to Reload only. */
+  eventName: string | null;
+  rect: DOMRect;
+}
+
+export function describeTrackedElement(
+  element: Element
+): Omit<TrackedButton, 'rect' | 'element'> | null {
+  const clickType = element.getAttribute('data-analytics-click-type');
+  const eventKey = element.getAttribute('data-analytics-event-key');
+  const eventName = element.getAttribute('data-analytics-event-name');
+  // Links without analytics props send nothing; every button sends at least
+  // the default `button_click` event.
+  if (clickType !== 'button' && !eventKey && !eventName) {
+    return null;
+  }
+  return {eventKey, eventName};
+}
+
+function isDisabled(element: Element) {
+  // Disabled clicks never reach the tracker.
+  return element.matches(':disabled, [aria-disabled="true"]');
+}
+
+export function scanTrackedButtons(): TrackedButton[] {
+  const found: TrackedButton[] = [];
+  for (const element of document.querySelectorAll('[data-analytics-click-type]')) {
+    const description = describeTrackedElement(element);
+    if (!description || isDisabled(element)) {
+      continue;
+    }
+    const rect = element.getBoundingClientRect();
+    if (isInViewport(rect)) {
+      found.push({element, rect, ...description});
+    }
+  }
+  return found;
+}

@@ -78,7 +78,7 @@ describe('AnalyticsArea markers for Analytics XRay Mode', () => {
   });
 
   afterEach(() => {
-    act(() => setAnalyticsXRayEnabled(false));
+    act(() => setAnalyticsXRayEnabled('areas', false));
   });
 
   it('renders no markers while the mode is off', () => {
@@ -92,7 +92,7 @@ describe('AnalyticsArea markers for Analytics XRay Mode', () => {
   });
 
   it('renders start and end markers around its children while the mode is on', () => {
-    act(() => setAnalyticsXRayEnabled(true));
+    act(() => setAnalyticsXRayEnabled('areas', true));
     render(
       <AnalyticsArea name="feedback">
         <AnalyticsArea name="details">
@@ -119,7 +119,7 @@ describe('AnalyticsArea markers for Analytics XRay Mode', () => {
     const input = screen.getByRole('textbox', {name: 'Reply'});
     await userEvent.type(input, 'Thanks!');
 
-    act(() => setAnalyticsXRayEnabled(true));
+    act(() => setAnalyticsXRayEnabled('areas', true));
 
     expect(screen.getByRole('textbox', {name: 'Reply'})).toBe(input);
     expect(input).toHaveValue('Thanks!');
