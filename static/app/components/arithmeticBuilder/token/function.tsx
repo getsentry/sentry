@@ -515,7 +515,7 @@ function FunctionArgumentInput(props: FunctionArgumentInputProps) {
 
     setCurrentValue(resolveDisplayLabel(value));
     onArgumentsChange(argumentIndex, value);
-    commitFunctionToken(value);
+    commitFunctionToken(value, true);
     resetInputValue();
   }, [
     argument.label,

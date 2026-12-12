@@ -201,7 +201,7 @@ export function ConditionalFilterArgumentInput(props: FunctionArgumentInputProps
     const value = ensureSearchFilterArgument(inputValue.trim());
     setCurrentValue(unwrapSearchFilterArgument(value));
     onArgumentsChange(argumentIndex, value);
-    commitFunctionToken(value);
+    commitFunctionToken(value, true);
     resetInputValue();
   }, [
     argumentIndex,

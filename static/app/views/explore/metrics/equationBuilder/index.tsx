@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useMemo, useTransition} from 'react';
+import {useCallback, useEffect, useMemo} from 'react';
 
 import {ArithmeticBuilder} from 'sentry/components/arithmeticBuilder';
 import {Expression} from 'sentry/components/arithmeticBuilder/expression';
@@ -28,7 +28,6 @@ export function EquationBuilder({
   referenceMap?: Record<string, string>;
   storedInternalExpression?: string;
 }) {
-  const [_, startTransition] = useTransition();
   const references = useMemo(
     () => new Set(Object.keys(referenceMap ?? {})),
     [referenceMap]
@@ -47,16 +46,12 @@ export function EquationBuilder({
     };
   }, [internalExpression, references, onReferenceLabelsChange]);
 
-  const handleInternalExpressionChange = useCallback(
+  const handleCommit = useCallback(
     (newExpression: Expression) => {
-      startTransition(() => {
-        if (newExpression.isValid || newExpression.text.trim() === '') {
-          handleExpressionChange(
-            resolveExpression(newExpression, referenceMap),
-            newExpression.text
-          );
-        }
-      });
+      handleExpressionChange(
+        resolveExpression(newExpression, referenceMap),
+        newExpression.text
+      );
     },
     [handleExpressionChange, referenceMap]
   );
@@ -68,7 +63,7 @@ export function EquationBuilder({
       functionArguments={[]}
       getFieldDefinition={() => null}
       references={references}
-      setExpression={handleInternalExpressionChange}
+      onCommit={handleCommit}
       disabled={disabled}
     />
   );
