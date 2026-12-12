@@ -21,7 +21,7 @@ from sentry.anomaly_detection.contracts import (
     hour_of,
     utc_minute,
 )
-from sentry.anomaly_detection.correlation.correlator import Anomaly, AnomalyAction
+from sentry.anomaly_detection.correlation.correlator import Anomaly, AnomalyAction, episode_key
 from sentry.anomaly_detection.evaluation.deviations import FrozenBaseline, SeriesState
 from sentry.anomaly_detection.evaluation.novelty import Novelty, Verdict
 from sentry.anomaly_detection.evaluation.organization import (
@@ -201,7 +201,8 @@ def test_duration_promotion_waits_for_supported_anomaly_after_gap() -> None:
     )
     (opened,) = expected
     assert opened.timestamp == supported_return and not opened.is_resolved
-    assert routine.detected_at == supported_return
+    key = episode_key(routine)
+    assert evaluator.correlator.by_episode[key].members[key].detected_at == supported_return
 
     # A restarted poll catches up through the gap and healthy return, publishing
     # exactly what the uninterrupted evaluator published from the checkpoint on.
@@ -267,7 +268,8 @@ def test_duration_judgment_does_not_see_backdated_peer_opened_on_same_tick() -> 
     (peer,) = evaluator.novelty.state.history[peer_key]
     assert peer.detected_at == duration_look
     assert evaluator.novelty.observed_duration(peer, duration_look) == 4
-    assert routine.detected_at == duration_look
+    key = episode_key(routine)
+    assert evaluator.correlator.by_episode[key].members[key].detected_at == duration_look
     assert verdicts[routine.key] == prior
     assert (
         evaluator.novelty.judge_duration(routine, 60, duration_look).pooled_rate > prior.pooled_rate

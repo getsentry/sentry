@@ -129,7 +129,7 @@ def link(
     """
     incoming, existing = incoming_member.episode, existing_member.episode
     incoming_key, existing_key = incoming.key, existing.key
-    incoming_onset, existing_onset = onset(incoming), onset(existing)
+    incoming_onset, existing_onset = incoming_member.onset, existing_member.onset
     onset_gap = abs(incoming_onset - existing_onset)
     cfg = evidence.cfg
     tolerance = cfg.tolerance
@@ -183,10 +183,10 @@ def link(
             or any(
                 worsened_near(change, when, tolerance, observation_minute)
                 for change, when in (
-                    (incoming, existing_onset),
-                    (incoming, existing.start),
-                    (existing, incoming_onset),
-                    (existing, incoming.start),
+                    (incoming_member, existing_onset),
+                    (incoming_member, existing.start),
+                    (existing_member, incoming_onset),
+                    (existing_member, incoming.start),
                 )
             )
         ):
@@ -211,7 +211,7 @@ def link(
             if (
                 effect_window is not None
                 and incoming_onset
-                - _last_onset(existing, incoming_onset + tolerance, observation_minute)
+                - _last_onset(existing_member, incoming_onset + tolerance, observation_minute)
                 > effect_window
             ):
                 return None
@@ -226,13 +226,13 @@ def link(
         if direction == CallDirection.UPSTREAM:
             # The incoming change must explain the existing member.
             existing_worsened = any(
-                worsened_near(existing, when, tolerance, observation_minute)
+                worsened_near(existing_member, when, tolerance, observation_minute)
                 for when in (incoming_onset, incoming.start)
             )
             if incoming_onset > existing_onset + tolerance and not existing_worsened:
                 return None
             if incoming_onset < existing_onset - _CAUSE_LEAD and not worsened_near(
-                incoming, existing_onset, tolerance, observation_minute
+                incoming_member, existing_onset, tolerance, observation_minute
             ):
                 return None
             return Link(
@@ -309,10 +309,10 @@ def _trace_share(
     return max(trace_shares, default=None)
 
 
-def also_merges(episode: Episode, a: Link, b: Link, max_onset_gap: timedelta) -> bool:
-    """Whether `episode`'s link `b` to another anomaly is strong enough to merge that anomaly
+def also_merges(member: MemberState, a: Link, b: Link, max_onset_gap: timedelta) -> bool:
+    """Whether `member`'s link `b` to another anomaly is strong enough to merge that anomaly
     with the one its best link `a` joins."""
-    onsets = [onset(change) for change in (episode, a.member.episode, b.member.episode)]
+    onsets = [change.onset for change in (member, a.member, b.member)]
     concurrent = a.trace and b.trace and max(onsets) - min(onsets) <= max_onset_gap
     # A common effect doesn't make two otherwise independent causes the same problem.
     return (b.kind == "cause" and a.kind in ("cause", "effect")) or (
@@ -336,7 +336,7 @@ def is_downstream_support(
 ) -> bool:
     episode = source.episode
     tolerance = evidence.cfg.tolerance
-    if abs(routine.start - onset(episode)) > tolerance or is_service_wide(routine.key):
+    if abs(routine.start - source.onset) > tolerance or is_service_wide(routine.key):
         return False
     footprint = evidence.footprint(source, t)
     stats = footprint.touches(routine.key, evidence.cfg.min_trace_share) if footprint else None
@@ -407,16 +407,12 @@ def _error_path(source: SeriesKey, target: SeriesKey, footprint: TraceFootprint)
     return callee in call_graph.CallGraph(footprint.edges).services_called_by(caller)
 
 
-def onset(episode: Episode) -> Minute:
-    return episode.unusual_since or episode.start
-
-
 def worsened_near(
-    episode: Episode, at: Minute, tolerance: timedelta, observation_minute: Minute
+    member: MemberState, at: Minute, tolerance: timedelta, observation_minute: Minute
 ) -> bool:
-    """Whether `episode` became unusual or escalated within `tolerance` of `at`, as seen at
+    """Whether `member` became unusual or escalated within `tolerance` of `at`, as seen at
     `observation_minute`."""
-    change_onset = onset(episode)
+    episode, change_onset = member.episode, member.onset
     return (
         episode.start < change_onset <= observation_minute and abs(change_onset - at) <= tolerance
     ) or any(
@@ -425,8 +421,9 @@ def worsened_near(
     )
 
 
-def _last_onset(episode: Episode, cutoff: Minute, observation_minute: Minute) -> Minute:
-    onsets = chain((episode.start, onset(episode)), (when for when, _ in episode.escalations))
+def _last_onset(member: MemberState, cutoff: Minute, observation_minute: Minute) -> Minute:
+    episode = member.episode
+    onsets = chain((episode.start, member.onset), (when for when, _ in episode.escalations))
     return max(
         (when for when in onsets if when <= min(cutoff, observation_minute)), default=episode.start
     )

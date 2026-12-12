@@ -71,7 +71,9 @@ LATENCY = SeriesKey(PROJECT, ENV, Signal.ENDPOINTS, Metric.P95_DURATION, ENDPOIN
 
 
 class Footprints:
-    def footprint(self, episode: Episode, observation_end: Minute, /) -> TraceFootprint:
+    def footprint(
+        self, episode: Episode, detected_at: Minute, observation_end: Minute, /
+    ) -> TraceFootprint:
         return TraceFootprint(
             slices={
                 ServiceSlice(Service(PROJECT, ENV), Signal.ENDPOINTS, ENDPOINT): SliceStats(
@@ -688,10 +690,19 @@ def test_checkpoint_prunes_old_anomaly_members_without_losing_live_aliases() -> 
     old = root.replace(key=alias_key._replace(project_id=43), start=_at(1), issue_ids=(123,))
     live = root.replace(key=alias_key, start=_at(400), ended_at=None)
     recent = root.replace(key=alias_key, start=_at(390), ended_at=_at(395), issue_ids=(456,))
-    anomaly.members[episode_key(old)] = MemberState(old, 4.0, closed_at=old.ended_at)
-    anomaly.members[episode_key(live)] = MemberState(live, 4.0, alias_parent=episode_key(old))
+    anomaly.members[episode_key(old)] = MemberState(
+        old, 4.0, old.start, old.start, closed_at=old.ended_at
+    )
+    anomaly.members[episode_key(live)] = MemberState(
+        live, 4.0, live.start, live.start, alias_parent=episode_key(old)
+    )
     anomaly.members[episode_key(recent)] = MemberState(
-        recent, 4.0, closed_at=recent.ended_at, alias_parent=episode_key(old)
+        recent,
+        4.0,
+        recent.start,
+        recent.start,
+        closed_at=recent.ended_at,
+        alias_parent=episode_key(old),
     )
     anomaly.localization = f"{PROJECT}/{ENV} endpoint {ENDPOINT} (shared with 43/{ENV})"
     evaluator.state.next_minute = _at(410)

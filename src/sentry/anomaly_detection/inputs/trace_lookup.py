@@ -122,13 +122,16 @@ def _slice_query_name(span_signal: SpanSignal) -> str:
     return f"slice-{span_signal.name}"
 
 
-def _sample_window(episode: Episode, observation_end: datetime) -> tuple[datetime, datetime] | None:
-    """The time range [start, end) to sample the episode's traces from.
+def _sample_window(
+    episode: Episode, detected_at: datetime, observation_end: datetime
+) -> tuple[datetime, datetime] | None:
+    """The time range [start, end) to sample the episode's traces from, given when it was
+    `detected_at`.
 
     Never ends later than `observation_end`. None if that leaves nothing.
     """
     onset = utc(episode.start)
-    detected = utc(episode.detected_at or episode.start)
+    detected = utc(detected_at)
     if episode.key.signal == Signal.NEW_ISSUE:
         # An issue can pass the user threshold long after it started, so sample near detection.
         start = max(onset - _MINUTE, detected - _NEW_ISSUE_LOOKBACK)
@@ -181,8 +184,11 @@ class TraceLookup:
         ]
         self._finished_lookups: dict[_LookupKey, TraceFootprint | None] = {}
 
-    def footprint(self, episode: Episode, observation_end: datetime) -> FootprintResult:
-        """The episode's trace footprint, using only data from before `observation_end`.
+    def footprint(
+        self, episode: Episode, detected_at: datetime, observation_end: datetime
+    ) -> FootprintResult:
+        """The trace footprint of the episode, detected at `detected_at`, using only data
+        from before `observation_end`.
 
         None if there is nothing to sample. `FOOTPRINT_DEFERRED` if the lookup budget
         is used up. See `FootprintResult`.
@@ -194,7 +200,7 @@ class TraceLookup:
             return None
         if episode.key.signal == Signal.NEW_ISSUE and not episode.issue_ids:
             return None
-        window = _sample_window(episode, observation_end)
+        window = _sample_window(episode, detected_at, observation_end)
         if window is None:
             return None
         start, end = window
