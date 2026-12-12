@@ -621,6 +621,10 @@ describe('GlobalCommandPaletteActions - settings scopes', () => {
 });
 
 describe('GlobalCommandPaletteActions - Seer XRay Mode gating', () => {
+  beforeEach(() => {
+    ConfigStore.set('user', UserFixture({isStaff: false}));
+  });
+
   function renderPalette(organization: ReturnType<typeof OrganizationFixture>) {
     render(
       <CommandPaletteProvider>
@@ -664,15 +668,15 @@ describe('GlobalCommandPaletteActions - Seer XRay Mode gating', () => {
   });
 });
 
-describe('GlobalCommandPaletteActions - Analytics Debug Mode', () => {
-  const organization = OrganizationFixture();
+describe('GlobalCommandPaletteActions - UI Debugging', () => {
+  const organization = OrganizationFixture({features: ['seer-xray']});
 
   beforeEach(() => {
     mockOrgApis(organization);
     ConfigStore.set('user', UserFixture({isStaff: true}));
   });
 
-  it('lists the toggle in the Admin section for staff', async () => {
+  it('lists the debug toggles in the UI Debugging section', async () => {
     render(
       <CommandPaletteProvider>
         <GlobalCommandPaletteActions />
@@ -687,15 +691,20 @@ describe('GlobalCommandPaletteActions - Analytics Debug Mode', () => {
       }
     );
 
-    const toggle = await screen.findByRole('option', {
+    const analyticsToggle = await screen.findByRole('option', {
       name: 'Enable Analytics Debug Mode',
     });
+    const xrayToggle = screen.getByRole('option', {name: 'Enable Seer XRay Mode'});
     const options = screen.getAllByRole('option');
-    const adminIndex = options.indexOf(screen.getByRole('option', {name: 'Admin'}));
+    const sectionIndex = options.indexOf(
+      screen.getByRole('option', {name: 'UI Debugging'})
+    );
     const nextSectionIndex = options.indexOf(screen.getByRole('option', {name: 'Add'}));
 
-    expect(options.indexOf(toggle)).toBeGreaterThan(adminIndex);
-    expect(options.indexOf(toggle)).toBeLessThan(nextSectionIndex);
+    for (const toggle of [analyticsToggle, xrayToggle]) {
+      expect(options.indexOf(toggle)).toBeGreaterThan(sectionIndex);
+      expect(options.indexOf(toggle)).toBeLessThan(nextSectionIndex);
+    }
   });
 });
 

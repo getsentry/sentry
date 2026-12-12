@@ -822,24 +822,50 @@ export function GlobalCommandPaletteActions() {
               onAction={() => exitSuperuser()}
             />
           )}
-          {localStorageWrapper.getItem('DEBUG_ANALYTICS') === '1' ? (
+          <Override name="cmdk:admin-actions" />
+        </CMDKAction>
+      )}
+
+      {(user.isStaff || organization.features.includes('seer-xray')) && (
+        <CMDKAction display={{label: t('UI Debugging')}}>
+          {user.isStaff &&
+            (localStorageWrapper.getItem('DEBUG_ANALYTICS') === '1' ? (
+              <CMDKAction
+                display={{label: 'Disable Analytics Debug Mode', icon: <IconOpen />}}
+                keywords={['analytics', 'debug', 'toggle', 'amplitude', 'reload']}
+                onAction={() => {
+                  localStorageWrapper.setItem('DEBUG_ANALYTICS', '0');
+                }}
+              />
+            ) : (
+              <CMDKAction
+                display={{label: 'Enable Analytics Debug Mode', icon: <IconOpen />}}
+                keywords={['analytics', 'debug', 'toggle', 'amplitude', 'reload']}
+                onAction={() => {
+                  localStorageWrapper.setItem('DEBUG_ANALYTICS', '1');
+                }}
+              />
+            ))}
+          {organization.features.includes('seer-xray') && (
             <CMDKAction
-              display={{label: 'Disable Analytics Debug Mode', icon: <IconOpen />}}
-              keywords={['analytics', 'debug', 'toggle', 'amplitude', 'reload']}
-              onAction={() => {
-                localStorageWrapper.setItem('DEBUG_ANALYTICS', '0');
+              display={{
+                label: xrayModeEnabled
+                  ? t('Disable Seer XRay Mode')
+                  : t('Enable Seer XRay Mode'),
+                icon: <IconSeer />,
               }}
-            />
-          ) : (
-            <CMDKAction
-              display={{label: 'Enable Analytics Debug Mode', icon: <IconOpen />}}
-              keywords={['analytics', 'debug', 'toggle', 'amplitude', 'reload']}
-              onAction={() => {
-                localStorageWrapper.setItem('DEBUG_ANALYTICS', '1');
-              }}
+              keywords={[
+                'xray',
+                'x-ray',
+                'seer',
+                'llm context',
+                'debug',
+                'inspect',
+                'overlay',
+              ]}
+              onAction={() => toggleXRayMode()}
             />
           )}
-          <Override name="cmdk:admin-actions" />
         </CMDKAction>
       )}
 
@@ -1136,27 +1162,6 @@ export function GlobalCommandPaletteActions() {
             }}
           />
         </CMDKAction>
-
-        {organization.features.includes('seer-xray') && (
-          <CMDKAction
-            display={{
-              label: xrayModeEnabled
-                ? t('Disable Seer XRay Mode')
-                : t('Enable Seer XRay Mode'),
-              icon: <IconSeer />,
-            }}
-            keywords={[
-              'xray',
-              'x-ray',
-              'seer',
-              'llm context',
-              'debug',
-              'inspect',
-              'overlay',
-            ]}
-            onAction={() => toggleXRayMode()}
-          />
-        )}
       </CMDKAction>
 
       {isSentryEmployee && (
