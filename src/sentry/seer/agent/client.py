@@ -218,13 +218,14 @@ class SeerAgentClient:
         class NotifyOnComplete(AgentOnCompletionHook):
             @classmethod
             def execute(cls, organization: Organization, run_id: int) -> None:
-                # Called when the agent completes (regardless of status)
+                # Called when the run succeeds. Pass hook_call_on_failure=True to also call it
+                # when the run errors or times out.
                 send_notification(organization, f"agent run {run_id} completed")
 
         client = SeerAgentClient(
             organization,
             user,
-            on_completion=NotifyOnComplete
+            on_completion_hook=NotifyOnComplete
         )
         run_id = client.start_run("Analyze this issue").seer_run_state_id
 
@@ -278,11 +279,15 @@ class SeerAgentClient:
             on_completion_hook: Optional `AgentOnCompletionHook` class to call when the agent completes. The hook's execute() method receives the organization and run ID. By default this is called only when the run succeeds; see hook_call_on_failure. Hook classes must be module-level (not nested classes).
             hook_call_on_failure: Also call the hook when the run errors or times out, including when Seer's stale-run sweep ends a run whose worker died. The hook is told nothing about which outcome it was called for, so it must read the run status itself. Seer pins this when the run is created, so it cannot be varied per step of an existing run. Default is False.
             intelligence_level: Optionally set the intelligence level of the agent. Higher intelligence gives better result quality at the cost of significantly higher latency and cost.
+            reasoning_effort: Optional reasoning effort for the agent's model, sent with start_run. A model_selection passed to start_run takes precedence. Default is None, which leaves the choice to Seer.
             is_interactive: Enable full interactive, human-like features of the agent. Only enable if you support *all* available interactions in Seer. An example use of this is the explorer chat in Sentry UI.
             enable_coding: Include code editing tools. When False, the agent cannot make code changes. Default is False. If enable_coding is True and the organization does not have the enable_seer_coding option, a SeerPermissionError will be raised.
+            enable_write_pull_request: Expose Code Mode's scm.pr.write, so the agent can open pull requests itself. Seer ignores it unless enable_coding is True and enable_code_mode_tools is "only". Default is False.
+            enable_code_mode_tools: "only" gives the agent Code Mode tools instead of the classic tools, and lets it emit embed widgets without the organizations:seer-explorer-embeds feature (enable_embeds still applies). Default is "off".
             code_review_enabled: Expose the review_code_changes tool, which spawns a reviewer agent to check accumulated code edits before finalizing. Only useful alongside enable_coding. Default is False.
             max_iterations: Optional maximum number of agent iterations. Useful for lightweight/fast runs that don't need full exploration depth.
             enable_embeds: Allow the agent to emit rich inline embed widgets (e.g. formatted timestamps) as Markdoc tags. Only enable for surfaces that render these embeds (the Explorer chat in the Sentry UI). Disable for plaintext/markdown surfaces like Slack, where the tags would leak as raw text. Default is True.
+            enable_streaming: Stream the agent's output. True turns it on; None turns it on only with the organizations:seer-explorer-stream feature; False leaves it off. continue_run ignores this and checks only the feature. Default is None.
             enable_investigation_tools: Let Code Mode read and change investigations: notebooks, cells and their runs, the agent workflow, and comments. Only takes effect where the investigation endpoints themselves would answer, i.e. with the organizations:investigations feature and open membership. Default is False.
             enable_inbox_tools: Let Code Mode read and update the user's personal inbox. Only takes effect where the inbox endpoints themselves would answer, i.e. for a user with the organizations:universal-inbox feature. Default is False.
             enable_automation_tools: Let Code Mode list, create, update and run Seer automations. Only takes effect where the automation endpoints themselves would answer, i.e. with the organizations:seer-automations and organizations:service-accounts features. Default is False.

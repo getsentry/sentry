@@ -3,7 +3,7 @@
 A one-shot is a single, synchronous structured LLM call on the Seer side: the
 caller posts ``{oneshot_id, payload}`` and gets back a ``{result}`` envelope
 inline (no background run, no ``run_id``, no push-back). See the ``ONESHOTS``
-registry in ``seer/automation/oneshots/`` for the available one-shots and the
+registry in ``seer/automation/oneshot/`` for the available one-shots and the
 payload/result contract each one defines.
 """
 
