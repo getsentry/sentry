@@ -64,7 +64,14 @@ export function analyticsInitUser(user: User) {
     lastAppPageLoad: new Date().toISOString(),
     isInternalUser:
       user.identities.some(ident => ident.organization?.slug === 'sentry') ||
-      user.emails.some(email => email.email?.endsWith('sentry.io')) || // Has a sentry.io email
+      user.emails.some(email => {
+        const address = email.email?.toLowerCase();
+        if (!address) {
+          return false;
+        }
+        const [, domain] = address.split('@');
+        return domain === 'sentry.io' || domain?.endsWith('.sentry.io');
+      }) || // Has a sentry.io email
       user.isSuperuser, // Has an identity for the Sentry organization.
   };
   const identifyObj = new Amplitude.Identify()
