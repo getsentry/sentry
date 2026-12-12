@@ -1144,6 +1144,43 @@ class TestSegmentDropKillswitch(TestCase):
 
 
 @exclude_experimental_detectors
+class TestRecordFirstTransaction(TestCase):
+    def setUp(self) -> None:
+        self.project = self.create_project()
+
+    def _has_transactions(self) -> bool:
+        return bool(Project.objects.get(id=self.project.id).flags.has_transactions)
+
+    def test_without_segment_span(self) -> None:
+        process_segment([build_mock_span(project_id=self.project.id)])
+        assert self._has_transactions()
+
+    def test_skip_enrichment_flag(self) -> None:
+        process_segment(
+            [build_mock_span(project_id=self.project.id, is_segment=True)], skip_enrichment=True
+        )
+        assert self._has_transactions()
+
+    def test_skip_enrichment_by_project_id(self) -> None:
+        with override_options(
+            {"spans.process-segments.skip-enrichment-projects": [self.project.id]}
+        ):
+            process_segment([build_mock_span(project_id=self.project.id, is_segment=True)])
+        assert self._has_transactions()
+
+    def test_not_recorded_for_dropped_segment(self) -> None:
+        with override_options(
+            {
+                "spans.process-segments.drop-segments": [
+                    {"org_id": str(self.project.organization_id)}
+                ]
+            }
+        ):
+            process_segment([build_mock_span(project_id=self.project.id, is_segment=True)])
+        assert not self._has_transactions()
+
+
+@exclude_experimental_detectors
 class TestProcessSegmentCaching(TestCase):
     def setUp(self) -> None:
         self.project = self.create_project()
