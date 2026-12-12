@@ -3,14 +3,23 @@ import {useState} from 'react';
 import {act, render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
 import {Button} from '@sentry/scraps/button';
-import {Link} from '@sentry/scraps/link';
+import {Link, LinkBehaviorContextProvider} from '@sentry/scraps/link';
 import {Heading} from '@sentry/scraps/text';
 
 import {PRELOAD_HANDLE} from './router/preload';
 import {RouteConfigProvider} from './router/routeConfigContext';
-import {SentryLinkBehaviorProvider} from './scrapsProviders/link';
+import {useSentryLinkBehavior} from './scrapsProviders/link';
 import {OrganizationStore} from './stores/organizationStore';
 import {makeLazyloadComponent} from './makeLazyloadComponent';
+
+// Reads the RouteConfigProvider in each test, which the default render wrapper sits outside of.
+function SentryLinkBehaviorProvider({children}: {children: React.ReactNode}) {
+  return (
+    <LinkBehaviorContextProvider value={useSentryLinkBehavior()}>
+      {children}
+    </LinkBehaviorContextProvider>
+  );
+}
 
 // Mock component to be lazy loaded
 function MockComponent(props: {title: string; count?: number}) {

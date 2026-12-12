@@ -71,19 +71,26 @@ const drawerWidthStorage: DrawerWidthStorage = {
   },
 };
 
-export function SentryOverlayProvider({children}: PropsWithChildren) {
-  const location = useLocation();
+/**
+ * Layout offsets, error boundaries, and drawer width storage for Scraps overlays.
+ */
+export function useSentryOverlay() {
   const {contentTop} = useTopOffset();
-  const value = useMemo(
+  return useMemo(
     () => ({
       contentTop,
       headerHeight: `${PRIMARY_HEADER_HEIGHT}px`,
-      location,
       modal: {boundaryComponent: ModalErrorBoundary},
       drawer: {boundaryComponent: DrawerErrorBoundary, widthStorage: drawerWidthStorage},
     }),
-    [contentTop, location]
+    [contentTop]
   );
+}
+
+export function SentryOverlayProvider({children}: PropsWithChildren) {
+  const location = useLocation();
+  const overlay = useSentryOverlay();
+  const value = useMemo(() => ({...overlay, location}), [overlay, location]);
 
   return <OverlayContextProvider value={value}>{children}</OverlayContextProvider>;
 }

@@ -43,7 +43,7 @@ async function renderFailedAutoSave(error: Error) {
   await userEvent.tab();
 }
 
-describe('SentryFormErrorProvider', () => {
+describe('sentryFormErrorMapper', () => {
   it('shows the fallback for other errors', async () => {
     await renderFailedAutoSave(new Error('network failure'));
 
