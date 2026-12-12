@@ -39,6 +39,7 @@ class NotificationDefaultTest(APITestCase):
                 "quotaSizeAnalyses": "always",
                 "inbox": "always",
                 "inboxAssignments": "always",
+                "inboxTeamAssignments": "never",
                 "inboxMentions": "always",
                 "inboxPullRequestsReady": "always",
                 "inboxCompletionStatus": "always",
