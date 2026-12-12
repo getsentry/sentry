@@ -594,18 +594,3 @@ class SeerRunState(BaseModel):
         # Check if all repos with changes are synced
         all_changes_pushed = all(self._is_repo_synced(repo) for repo in repos)
         return (has_changes, all_changes_pushed)
-
-
-class AgentRun(BaseModel):
-    """A single agent run record with metadata."""
-
-    run_id: int
-    title: str
-    last_triggered_at: datetime
-    created_at: datetime
-    user_id: int | None = None
-    category_key: str | None = None
-    category_value: str | None = None
-
-    class Config:
-        extra = "allow"
