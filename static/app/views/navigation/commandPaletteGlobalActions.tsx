@@ -822,6 +822,23 @@ export function GlobalCommandPaletteActions() {
               onAction={() => exitSuperuser()}
             />
           )}
+          {localStorageWrapper.getItem('DEBUG_ANALYTICS') === '1' ? (
+            <CMDKAction
+              display={{label: 'Disable Analytics Debug Mode', icon: <IconOpen />}}
+              keywords={['analytics', 'debug', 'toggle', 'amplitude', 'reload']}
+              onAction={() => {
+                localStorageWrapper.setItem('DEBUG_ANALYTICS', '0');
+              }}
+            />
+          ) : (
+            <CMDKAction
+              display={{label: 'Enable Analytics Debug Mode', icon: <IconOpen />}}
+              keywords={['analytics', 'debug', 'toggle', 'amplitude', 'reload']}
+              onAction={() => {
+                localStorageWrapper.setItem('DEBUG_ANALYTICS', '1');
+              }}
+            />
+          )}
           <Override name="cmdk:admin-actions" />
         </CMDKAction>
       )}
@@ -1187,25 +1204,6 @@ export function GlobalCommandPaletteActions() {
           }}
         />
       )}
-
-      {user.isStaff &&
-        (localStorageWrapper.getItem('DEBUG_ANALYTICS') === '1' ? (
-          <CMDKAction
-            display={{label: 'Disable Analytics Debug Mode', icon: <IconOpen />}}
-            keywords={['analytics', 'debug', 'toggle', 'amplitude', 'reload']}
-            onAction={() => {
-              localStorageWrapper.setItem('DEBUG_ANALYTICS', '0');
-            }}
-          />
-        ) : (
-          <CMDKAction
-            display={{label: 'Enable Analytics Debug Mode', icon: <IconOpen />}}
-            keywords={['analytics', 'debug', 'toggle', 'amplitude', 'reload']}
-            onAction={() => {
-              localStorageWrapper.setItem('DEBUG_ANALYTICS', '1');
-            }}
-          />
-        ))}
 
       {user.isStaff &&
         supportsNotifications &&

@@ -664,6 +664,41 @@ describe('GlobalCommandPaletteActions - Seer XRay Mode gating', () => {
   });
 });
 
+describe('GlobalCommandPaletteActions - Analytics Debug Mode', () => {
+  const organization = OrganizationFixture();
+
+  beforeEach(() => {
+    mockOrgApis(organization);
+    ConfigStore.set('user', UserFixture({isStaff: true}));
+  });
+
+  it('lists the toggle in the Admin section for staff', async () => {
+    render(
+      <CommandPaletteProvider>
+        <GlobalCommandPaletteActions />
+        <SlotOutlets />
+        <CommandPalette {...makeRenderProps(jest.fn())} />
+      </CommandPaletteProvider>,
+      {
+        organization,
+        initialRouterConfig: {
+          location: {pathname: `/organizations/${organization.slug}/issues/`},
+        },
+      }
+    );
+
+    const toggle = await screen.findByRole('option', {
+      name: 'Enable Analytics Debug Mode',
+    });
+    const options = screen.getAllByRole('option');
+    const adminIndex = options.indexOf(screen.getByRole('option', {name: 'Admin'}));
+    const nextSectionIndex = options.indexOf(screen.getByRole('option', {name: 'Add'}));
+
+    expect(options.indexOf(toggle)).toBeGreaterThan(adminIndex);
+    expect(options.indexOf(toggle)).toBeLessThan(nextSectionIndex);
+  });
+});
+
 describe('GlobalCommandPaletteActions - Open my current replay session', () => {
   const organization = OrganizationFixture();
 
