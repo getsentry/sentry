@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import datetime
 from typing import TypedDict
 
 from rest_framework.request import Request
@@ -15,6 +16,7 @@ from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases.organization import OrganizationEndpoint
 from sentry.api.exceptions import ResourceDoesNotExist
+from sentry.api.paginator import SequencePaginator
 from sentry.models.organization import Organization
 
 
@@ -40,7 +42,7 @@ class CurrentAnomalyResponse(TypedDict):
 
 
 class CurrentAnomaliesResponse(TypedDict):
-    evaluatedTo: str
+    evaluatedTo: str | None
     anomalies: list[CurrentAnomalyResponse]
 
 
@@ -56,29 +58,38 @@ class OrganizationAnomalyDetectionCurrentEndpoint(OrganizationEndpoint):
             raise ResourceDoesNotExist
 
         state = get_state(organization.id)
-        if state is None:
-            return Response({"evaluatedTo": None, "anomalies": []})
+        checkpoint = decode(state.checkpoint) if state is not None else None
+        evaluated_to = state.next_minute.isoformat() if state and checkpoint else None
 
-        checkpoint = decode(state.checkpoint)
-        if checkpoint is None:
-            return Response({"evaluatedTo": None, "anomalies": []})
-
-        accessible_project_ids = {p.id for p in self.get_projects(request, organization)}
-
-        anomalies: list[CurrentAnomalyResponse] = []
-        for decision in checkpoint.state.published.values():
-            if decision.is_resolved:
-                continue
-            if decision.project_id not in accessible_project_ids:
-                continue
-            anomalies.append(_decision_response(decision))
-
-        return Response(
-            {
-                "evaluatedTo": state.next_minute.isoformat(),
-                "anomalies": anomalies,
+        open_decisions: dict[str, AnomalyDecision] = {}
+        if checkpoint is not None:
+            accessible_project_ids = {p.id for p in self.get_projects(request, organization)}
+            open_decisions = {
+                key: decision
+                for key, decision in checkpoint.state.published.items()
+                if not decision.is_resolved and decision.project_id in accessible_project_ids
             }
+
+        def on_results(keys: list[str]) -> CurrentAnomaliesResponse:
+            return {
+                "evaluatedTo": evaluated_to,
+                "anomalies": [_decision_response(open_decisions[key]) for key in keys],
+            }
+
+        # Newest change first; keys break ties so equal start minutes still sort.
+        return self.paginate(
+            request=request,
+            paginator=SequencePaginator(
+                [(_started_at_ms(decision), key) for key, decision in open_decisions.items()],
+                reverse=True,
+            ),
+            on_results=on_results,
+            default_per_page=100,
         )
+
+
+def _started_at_ms(decision: AnomalyDecision) -> int:
+    return int(datetime.fromisoformat(decision.evidence["started_at"]).timestamp() * 1000)
 
 
 def _decision_response(decision: AnomalyDecision) -> CurrentAnomalyResponse:
