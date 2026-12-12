@@ -169,29 +169,39 @@ function AnomalyDetailPage() {
                   <Heading as="h3" size="lg">
                     {t('Charts')}
                   </Heading>
-                  {evaluation.isError ? <RouteError error={evaluation.error} /> : null}
+                  {evaluation.isError ? (
+                    <Text size="sm" variant="muted">
+                      {t(
+                        'No metric history is available to replay for this anomaly, so there are no charts.'
+                      )}
+                    </Text>
+                  ) : null}
                   <AnomalyChart
                     title={t('Value against expected range')}
                     description={t('Replayed from stored metrics around the detection.')}
                     isLoading={evaluation.isPending}
-                    plottables={[
-                      new Line(
-                        minutesToTimeSeries(minutes, 'actual', m => m.actual),
-                        {alias: t('Actual')}
-                      ),
-                      new Line(
-                        minutesToTimeSeries(minutes, 'expected', m => m.expected),
-                        {alias: t('Expected')}
-                      ),
-                      new Line(
-                        minutesToTimeSeries(minutes, 'upper', m => m.upper),
-                        {alias: t('Upper threshold')}
-                      ),
-                      new Line(
-                        minutesToTimeSeries(minutes, 'lower', m => m.lower),
-                        {alias: t('Lower threshold')}
-                      ),
-                    ]}
+                    plottables={
+                      minutes.length === 0
+                        ? []
+                        : [
+                            new Line(
+                              minutesToTimeSeries(minutes, 'actual', m => m.actual),
+                              {alias: t('Actual')}
+                            ),
+                            new Line(
+                              minutesToTimeSeries(minutes, 'expected', m => m.expected),
+                              {alias: t('Expected')}
+                            ),
+                            new Line(
+                              minutesToTimeSeries(minutes, 'upper', m => m.upper),
+                              {alias: t('Upper threshold')}
+                            ),
+                            new Line(
+                              minutesToTimeSeries(minutes, 'lower', m => m.lower),
+                              {alias: t('Lower threshold')}
+                            ),
+                          ]
+                    }
                   />
                   <AnomalyChart
                     title={t('Deviation (z-score)')}
