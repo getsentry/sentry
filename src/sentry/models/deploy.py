@@ -1,3 +1,5 @@
+from typing import Any
+
 from django.db import models
 from django.utils import timezone
 
@@ -34,6 +36,10 @@ class Deploy(Model):
     class Meta:
         app_label = "sentry"
         db_table = "sentry_deploy"
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        self.new_environment_id = self.environment_id
+        super().save(*args, **kwargs)
 
     @staticmethod
     def get_lock_key(deploy_id: int) -> str:
