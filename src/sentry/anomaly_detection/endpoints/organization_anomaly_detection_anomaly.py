@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import Any, NotRequired, TypedDict
 from uuid import UUID
 
+from drf_spectacular.utils import extend_schema
 from rest_framework import serializers
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -56,6 +57,7 @@ class OrganizationAnomalyDetectionAnomalyEndpoint(OrganizationEndpoint):
     owner = ApiOwner.ISSUES
     publish_status = {"GET": ApiPublishStatus.PRIVATE}
 
+    @extend_schema(parameters=[AnomalyQuerySerializer])
     def get(self, request: Request, organization: Organization) -> Response:
         if not features.has(FEATURE, organization, actor=request.user):
             raise ResourceDoesNotExist
