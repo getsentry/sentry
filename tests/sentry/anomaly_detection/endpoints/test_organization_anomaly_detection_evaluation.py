@@ -120,6 +120,12 @@ class OrganizationAnomalyDetectionEvaluationTest(APITestCase):
             qs_params=self.params(detectedAt=before_now(days=91).isoformat()),
             status_code=400,
         )
+        self.get_error_response(
+            self.organization.slug, qs_params=self.params(projectId="-1"), status_code=400
+        )
+        self.get_error_response(
+            self.organization.slug, qs_params=self.params(projectId="0"), status_code=400
+        )
 
     def test_project_access_required(self) -> None:
         self.organization.update(flags=0)  # Members can't see projects outside their teams.
