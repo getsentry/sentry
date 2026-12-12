@@ -1570,35 +1570,35 @@ class OrganizationReplayIndexTest(APITestCase, ReplaysSnubaTestCase):
             response = self.client.get(self.url + "?field=clicks")
             assert response.status_code == 200, response.content
             response_data = json.loads(response.content)
-            assert response_data["data"] == [
+            assert len(response_data["data"]) == 1
+            # ClickHouse's groupArray does not order rows, so the clicks can come back in
+            # either order.
+            clicks = sorted(response_data["data"][0]["clicks"], key=lambda c: c["click.tag"])
+            assert clicks == [
                 {
-                    "clicks": [
-                        {
-                            "click.alt": "Alt",
-                            "click.classes": ["class1", "class3"],
-                            "click.id": "myid",
-                            "click.component_name": "SignUpForm",
-                            "click.role": "button",
-                            "click.tag": "button",
-                            "click.testid": "1",
-                            "click.text": "Hello",
-                            "click.title": "MyTitle",
-                            "click.label": "AriaLabel",
-                        },
-                        {
-                            "click.alt": None,
-                            "click.classes": ["class1", "class2"],
-                            "click.id": "myid",
-                            "click.component_name": None,
-                            "click.role": None,
-                            "click.tag": "div",
-                            "click.testid": None,
-                            "click.text": None,
-                            "click.title": None,
-                            "click.label": None,
-                        },
-                    ]
-                }
+                    "click.alt": None,
+                    "click.classes": ["class1", "class3"],
+                    "click.id": "myid",
+                    "click.component_name": None,
+                    "click.role": None,
+                    "click.tag": "button",
+                    "click.testid": None,
+                    "click.text": None,
+                    "click.title": None,
+                    "click.label": None,
+                },
+                {
+                    "click.alt": "Alt",
+                    "click.classes": ["class1", "class2"],
+                    "click.id": "myid",
+                    "click.component_name": "SignUpForm",
+                    "click.role": "button",
+                    "click.tag": "div",
+                    "click.testid": "1",
+                    "click.text": "Hello",
+                    "click.title": "MyTitle",
+                    "click.label": "AriaLabel",
+                },
             ]
 
     def test_get_replays_filter_clicks_nested_selector(self) -> None:

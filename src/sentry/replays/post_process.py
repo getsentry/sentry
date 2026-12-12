@@ -349,17 +349,16 @@ def extract_click_fields(
     """
     pops all of the click fields from the item and returns a list of the individual clicks as objects
     """
-    click_dict = {}
-    for click_field in CLICK_FIELD_MAP.keys():
-        click_val = item.pop(click_field, [])
-        # if there is at least one one element, the list will be filled empty strings for the non-click segments
-        # so if there is at least one value, return a list of the truthy values.
-        # if not, return a list with a single None value
-        # also map the clickhouse field values to their query names
-        if click_val:
-            click_dict[CLICK_FIELD_MAP[click_field]] = [element for element in click_val if element]
-        else:
-            click_dict[CLICK_FIELD_MAP[click_field]] = click_val
-
-    list_of_dicts = [dict(zip(click_dict.keys(), row)) for row in zip_longest(*click_dict.values())]
+    # Each click field is a groupArray over every row of the replay, so index i of every
+    # field belongs to the same row. Rows that are not clicks hold only empty values. Drop
+    # those rows whole: filtering each field on its own shifts the values of one click
+    # onto another whenever a click leaves a field empty.
+    click_dict = {
+        query_name: item.pop(click_field, []) for click_field, query_name in CLICK_FIELD_MAP.items()
+    }
+    list_of_dicts = [
+        {query_name: value or None for query_name, value in zip(click_dict.keys(), row)}
+        for row in zip_longest(*click_dict.values())
+        if any(row)
+    ]
     return cast(list[ReplayClickResponse], list_of_dicts)
