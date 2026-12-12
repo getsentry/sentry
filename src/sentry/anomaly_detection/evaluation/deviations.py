@@ -6,7 +6,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import timedelta
 from statistics import median, median_high
-from typing import Literal, NamedTuple
+from typing import Any, Literal, NamedTuple
 
 from sentry.anomaly_detection.contracts import (
     ChangeType,
@@ -283,8 +283,7 @@ class DeviationTracker:
         state = self.state.series_states.get(key)
         if state is None or state.active_episode is None:
             return None
-        episode = state.active_episode
-        episode.ended_at = at
+        episode = state.active_episode.replace(ended_at=at)
         self.state.series_states[key] = SeriesState(
             recent_minutes=deque(maxlen=state.recent_minutes.maxlen)
         )
@@ -648,7 +647,7 @@ class DeviationTracker:
         config = self.config
         episode = state.active_episode
         assert episode is not None
-        before = episode.replace()
+        changes: dict[str, Any] = {}
         actual, expected, ratio, z_score = deviation
         if is_flagged:
             state.recovery_countdown = min(
@@ -663,24 +662,24 @@ class DeviationTracker:
                 for ratio_value in list(state.recent_slowdown_ratios)[-elapsed_minutes - 1 :]
                 if ratio_value is not None
             ]
-            episode.recent_ratio = (
+            recent_ratio = changes["recent_ratio"] = (
                 median(episode_slowdown_ratios) if len(episode_slowdown_ratios) >= 15 else None
             )
             sustained = config.sustained_slowdown
             if (
                 sustained
                 and episode.sustained_at is None
-                and episode.recent_ratio is not None
-                and episode.recent_ratio >= sustained.min_median_ratio
+                and recent_ratio is not None
+                and recent_ratio >= sustained.min_median_ratio
                 and elapsed_minutes >= sustained.min_duration_minutes
             ):
-                episode.sustained_at = minute
+                changes["sustained_at"] = minute
         state.excluded_minutes.add(minute)
         direction_sign = 1 if rule.direction == "up" else -1
         if can_update_peak and (ratio - episode.peak_ratio) * direction_sign > 0:
-            episode.peak_ratio, episode.actual, episode.expected = ratio, actual, expected
+            changes.update(peak_ratio=ratio, actual=actual, expected=expected)
             if z_score:
-                episode.confidence = max(
+                changes["confidence"] = max(
                     episode.confidence, _confidence_from_z_score(z_score, self.baseline.cfg.k)
                 )
         if is_flagged and direction_sign * math.log(
@@ -689,22 +688,28 @@ class DeviationTracker:
             state.escalation_streak_ratios.append(ratio)
         else:
             state.escalation_streak_ratios.clear()
-        if len(state.escalation_streak_ratios) >= config.escalation_streak_minutes:
+        escalates = len(state.escalation_streak_ratios) >= config.escalation_streak_minutes
+        if escalates:
             state.escalation_base_ratio = median(state.escalation_streak_ratios)
-            episode.escalations.append(
-                (
-                    minute - (config.escalation_streak_minutes - 1) * MINUTE,
-                    state.escalation_base_ratio,
-                )
+            escalated_at = minute - (config.escalation_streak_minutes - 1) * MINUTE
+            changes["escalations"] = (
+                *episode.escalations,
+                (escalated_at, state.escalation_base_ratio),
             )
             state.escalation_streak_ratios.clear()
+        # Keep the same snapshot when nothing changed, so an action means a change.
+        updated = episode.replace(**changes)
+        changed = updated != episode
+        if changed:
+            state.active_episode = episode = updated
+        if escalates:
             return "escalate", episode
         if state.recovery_countdown == 0:
             return self._close_episode(state, episode, minute, as_chronic_expiry=False)
         # Elapsed time alone: an episode held between its thresholds never drains or flags.
         if minute - episode.start >= timedelta(hours=config.chronic_expiry_hours):
             return self._close_episode(state, episode, minute, as_chronic_expiry=True)
-        return ("update", episode) if episode != before else None
+        return ("update", episode) if changed else None
 
     def _close_episode(
         self,
@@ -714,7 +719,7 @@ class DeviationTracker:
         *,
         as_chronic_expiry: bool,
     ) -> EpisodeAction:
-        episode.ended_at = minute
+        episode = episode.replace(ended_at=minute)
         if as_chronic_expiry:
             # Not recovered after chronic_expiry_hours: taken as the new level.
             state.excluded_minutes = {

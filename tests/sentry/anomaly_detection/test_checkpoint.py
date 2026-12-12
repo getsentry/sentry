@@ -160,6 +160,23 @@ def test_split_slowdown_matches_continuous_activation_and_resolution() -> None:
     assert checkpoint.state.published.keys() == {opened.group_key}
 
 
+def test_equal_episode_snapshots_are_stored_once() -> None:
+    evaluator = OrgEvaluator(Footprints(), projects=(PROJECT,))
+    episode = Episode(LATENCY, ChangeType.SLOWDOWN, START, 400.0, 100.0, 0.9)
+    evaluator.novelty.record(episode)
+    evaluator.state.admission.routine[episode_key(episode)] = episode.replace()
+    evaluator.state.admission.routine[episode_key(episode)._replace(start=_at(1))] = (
+        episode.replace(start=_at(1))
+    )
+
+    restored = _round_trip(snapshot(evaluator, START))
+
+    (recorded,) = restored.state.novelty.history[LATENCY]
+    held, later = restored.state.admission.routine.values()
+    assert recorded is held
+    assert later == episode.replace(start=_at(1))
+
+
 def test_shared_episode_identity_survives_round_trip() -> None:
     _, checkpoint = advance_org(
         rows=_endpoint_rows(0, 158),
@@ -536,7 +553,10 @@ def test_over_capacity_active_slices_expire_deterministically() -> None:
         )
     dropped = keys[1]
     episode = series_states[dropped].active_episode
-    with patch("sentry.anomaly_detection.checkpoint.retention.metrics.incr") as incr:
+    with (
+        patch("sentry.anomaly_detection.checkpoint.retention.metrics.incr") as incr,
+        patch.object(evaluator, "expire", wraps=evaluator.expire) as expire,
+    ):
         assert not evict_stale_series(evaluator, _at(2), _at(1))
     incr.assert_called_once_with(
         "anomaly_detection.active_episode_evicted", amount=1, sample_rate=1.0
@@ -545,7 +565,8 @@ def test_over_capacity_active_slices_expire_deterministically() -> None:
     kept = set(keys) - {dropped}
     assert series_states.keys() == kept
     assert evaluator.series.keys() == kept | {samples_key(key) for key in kept}
-    assert episode is not None and episode.ended_at == _at(1)
+    assert episode is not None
+    expire.assert_called_once_with(_at(1), [episode.replace(ended_at=_at(1))])
 
 
 def test_stale_slice_evicts_watch_state_but_keeps_aggregate_presence() -> None:

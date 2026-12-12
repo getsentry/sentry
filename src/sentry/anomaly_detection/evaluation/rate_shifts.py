@@ -166,8 +166,7 @@ class RateShiftTracker:
         state = self.state.get(key)
         if state is None or state.open is None:
             return None
-        episode = state.open
-        episode.ended_at = at
+        episode = state.open.replace(ended_at=at)
         self.state[key] = RateShiftSeriesState(
             spike_minutes=state.spike_minutes, spike_seen=state.spike_seen
         )
@@ -195,28 +194,27 @@ class RateShiftTracker:
         min_log_shift = math.log(config.min_shift)
 
         if episode := state.open:
-            before = episode.replace()
             # The hold expires even while traffic is too low to measure recovery.
-            recovered = False
+            recovered = changed = False
             if measurable:
                 # Recovery uses the frozen pre-change level, not the moving historical window.
                 recent_log_rates = [point.log_rate(RATE_FLOOR) for point in recent_points]
                 log_shift = statistics.median(recent_log_rates) - state.level_before
                 pooled_ratio = self._pooled_ratio(historical_points, recent_points)
-                episode.peak_ratio = max(episode.peak_ratio, min(math.exp(log_shift), pooled_ratio))
+                peak_ratio = max(episode.peak_ratio, min(math.exp(log_shift), pooled_ratio))
+                if changed := peak_ratio != episode.peak_ratio:
+                    state.open = episode = episode.replace(peak_ratio=peak_ratio)
                 recovered = log_shift < min_log_shift / 2
             if recovered:
                 # Wait until the recent window holds only post-recovery minutes, then resume
                 # detection so a new regression opens its own episode.
-                episode.ended_at = minute
                 state.open = None
                 state.hold_until = minute + config.after_min * MINUTE
-                return "close", episode
+                return "close", episode.replace(ended_at=minute)
             if state.hold_until is not None and minute >= state.hold_until:
-                episode.ended_at = minute
                 state.open = None
-                return "expire", episode
-            return ("update", episode) if episode != before else None
+                return "expire", episode.replace(ended_at=minute)
+            return ("update", episode) if changed else None
         if (
             not measurable
             or (state.hold_until is not None and minute < state.hold_until)

@@ -610,21 +610,27 @@ class OrgEvaluator:
 
         # Issues are known only once their evidence is available, never at first seen.
         available_issue_count = bisect_right(state.pending_issues, minute, key=_available_at)
-        available_issues = state.pending_issues[:available_issue_count]
+        available_issues: list[Episode] = []
+        opening_issues: list[tuple[Minute, Episode]] = []
+        for episode in state.pending_issues[:available_issue_count]:
+            # The producer also supplies vouch-only issues below the standalone impact
+            # threshold. The lifetime of a standalone one runs from availability, so an issue
+            # reported late to a resumed evaluator closes when a cold replay would close it,
+            # or is only context.
+            if _is_standalone_issue(episode):
+                closes_at = _minute_ceiling(_available_at(episode)) + _POINT_LIFETIME
+                if closes_at <= minute:
+                    episode = episode.replace(ended_at=closes_at)
+                else:
+                    opening_issues.append((closes_at, episode))
+            available_issues.append(episode)
         del state.pending_issues[:available_issue_count]
         state.known_issues.extend(available_issues)
-        # The producer also supplies vouch-only issues below the standalone impact threshold.
         standalone_failures = [
             episode for episode in available_issues if _is_standalone_issue(episode)
         ]
         self.admission.note_harm(standalone_failures)
-        for episode in standalone_failures:
-            # The lifetime runs from availability, so an issue reported late to a resumed
-            # evaluator closes when a cold replay would close it, or is only context.
-            closes_at = _minute_ceiling(_available_at(episode)) + _POINT_LIFETIME
-            if closes_at <= minute:
-                episode.ended_at = closes_at
-                continue
+        for closes_at, episode in opening_issues:
             actions.append(("open", episode))
             insort(state.point_closes, (closes_at, episode), key=lambda item: item[0])
         promoted, promoted_by_key = self.admission.promote(
@@ -640,10 +646,16 @@ class OrgEvaluator:
         # A new failure mode is a point observation. Other members, if any, still
         # hold its anomaly open until they end.
         due_close_count = bisect_right(state.point_closes, minute, key=lambda item: item[0])
+        closes: list[EpisodeAction] = []
         for _, episode in state.point_closes[:due_close_count]:
-            episode.ended_at = minute
-            actions.append(("close", episode))
+            closed = episode.replace(ended_at=minute)
+            state.known_issues[:] = [
+                closed if issue is episode else issue for issue in state.known_issues
+            ]
+            closes.append(("close", closed))
         del state.point_closes[:due_close_count]
+        self._refresh(closes)
+        actions.extend(closes)
 
         return self.decision_log.record(self.correlator.step(minute, actions, promotions))
 

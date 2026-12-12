@@ -169,11 +169,11 @@ def test_trace_link_localizes_downstream_and_closes_after_all_changes_end() -> N
     assert opened.anomaly.blast_radius == [Service(1, "production"), Service(2, "production")]
     assert opened.anomaly.urgency == Urgency.MEDIUM
 
-    checkout.ended_at = START + 5 * MINUTE
-    orders.ended_at = START + 30 * MINUTE
-    assert not correlator.step(checkout.ended_at, [("close", checkout)])
+    checkout = checkout.replace(ended_at=START + 5 * MINUTE)
+    orders = orders.replace(ended_at=START + 30 * MINUTE)
+    assert not correlator.step(START + 5 * MINUTE, [("close", checkout)])
     assert not correlator.step(START + 25 * MINUTE, [])
-    assert not correlator.step(orders.ended_at, [("expire", orders)])
+    assert not correlator.step(START + 30 * MINUTE, [("expire", orders)])
     assert not correlator.step(START + 44 * MINUTE, [])
     closed = correlator.step(START + 45 * MINUTE, [])
     assert [(action.kind, action.anomaly.id) for action in closed] == [("close", opened.anomaly.id)]
@@ -269,7 +269,7 @@ def test_new_failure_mode_requires_nearby_change_in_its_own_service(
     correlator.step(orders.start, [("open", orders)])
     assert correlator.step(checkout.start, [("open", checkout)])[0].kind == "join"
 
-    orders.escalations = orders_escalations
+    correlator.refresh(orders.replace(escalations=orders_escalations))
     actions = correlator.step(failure.start, [("open", failure)])
 
     assert actions[0].kind == expected_action
@@ -304,9 +304,10 @@ def test_failure_urgency_follows_a_rising_failure_rate_that_cannot_escalate() ->
     (opened,) = correlator.step(START, [("open", episode)])
     assert opened.anomaly.urgency == Urgency.LOW
 
-    # Detectors update the episode's peak in place; a share capped at 100% can't triple.
-    episode.peak_ratio, episode.actual = 20, 0.45
-    actions = correlator.step(START + MINUTE, [])
+    # A new peak arrives as an update, not an escalation: a share capped at 100% can't triple.
+    actions = correlator.step(
+        START + MINUTE, [("update", episode.replace(peak_ratio=20, actual=0.45))]
+    )
 
     (raised,) = actions
     assert raised.kind == "urgency"
@@ -356,11 +357,11 @@ def test_merge_carries_sustained_urgency_after_recovery() -> None:
     correlator = Correlator(_Traces({CHECKOUT: _checkout_footprint(dependency_key)}))
     checkout = _episode(CHECKOUT)
     (opened,) = correlator.step(START, [("open", checkout)])
-    checkout.sustained_at = START + 30 * MINUTE
-    correlator.step(checkout.sustained_at, [])
+    checkout = checkout.replace(sustained_at=START + 30 * MINUTE)
+    correlator.step(START + 30 * MINUTE, [("update", checkout)])
     assert opened.anomaly.urgency == Urgency.MEDIUM
-    checkout.ended_at = START + 31 * MINUTE
-    correlator.step(checkout.ended_at, [("close", checkout)])
+    checkout = checkout.replace(ended_at=START + 31 * MINUTE)
+    correlator.step(START + 31 * MINUTE, [("close", checkout)])
 
     dependency = _episode(dependency_key, START + 34 * MINUTE)
     (dependency_opened,) = correlator.step(dependency.start, [("open", dependency)])
@@ -383,10 +384,10 @@ def test_merge_carries_sustained_urgency_after_recovery() -> None:
 def test_same_issue_matches_structured_issue_ids(
     second_issue_id: int, expected_action: AnomalyActionKind, anomaly_count: int
 ) -> None:
-    first = _episode(CHECKOUT)
-    second = _episode(CHECKOUT._replace(env="staging"), START + MINUTE)
-    first.issue_ids = (123,)
-    second.issue_ids = (second_issue_id,)
+    first = _episode(CHECKOUT).replace(issue_ids=(123,))
+    second = _episode(CHECKOUT._replace(env="staging"), START + MINUTE).replace(
+        issue_ids=(second_issue_id,)
+    )
     correlator = Correlator()
     (opened,) = correlator.step(first.start, [("open", first)])
 
@@ -474,7 +475,8 @@ def test_shared_learning_counts_staggered_incidents_in_novelty_history_once() ->
             novelty.record(slowdown)
             novelty.record(failures)
             # Episodes are recorded when they open and end later.
-            slowdown.ended_at = failures.ended_at = onset + 10 * MINUTE
+            novelty.refresh(slowdown.replace(ended_at=onset + 10 * MINUTE))
+            novelty.refresh(failures.replace(ended_at=onset + 10 * MINUTE))
 
     def learned_evidence() -> SharedDependencyEvidence | None:
         return learn_shared_dependencies(
@@ -550,9 +552,7 @@ def test_shared_learning_counts_staggered_cross_metric_incidents_once() -> None:
     for key, lag in lags.items():
         history[key] = []
         for start in starts:
-            episode = _episode(key, start + lag)
-            episode.ended_at = start + 3 * MINUTE
-            history[key].append(episode)
+            history[key].append(_episode(key, start + lag).replace(ended_at=start + 3 * MINUTE))
     coverage = dict.fromkeys(history, observed)
 
     shared = learn_shared_dependencies(history, end, coverage=coverage)
@@ -710,8 +710,8 @@ def test_pruning_keeps_a_closed_anomaly_needed_by_a_routine_restart() -> None:
     correlator = Correlator()
     original = _episode(ORDERS)
     (opened,) = correlator.step(START, [("open", original)])
-    original.ended_at = START + 10 * MINUTE
-    correlator.step(original.ended_at, [("close", original)])
+    original = original.replace(ended_at=START + 10 * MINUTE)
+    correlator.step(START + 10 * MINUTE, [("close", original)])
     restarted = _episode(ORDERS, START + 15 * MINUTE)
     correlator.step(restarted.start, [("routine", restarted)])
     (closed,) = correlator.step(START + 25 * MINUTE, [])
@@ -733,10 +733,10 @@ def test_pruning_members_keeps_restart_evidence_of_a_closed_anomaly() -> None:
     (opened,) = correlator.step(checkout.start, [("open", checkout)])
     correlator.step(orders.start, [("open", orders)])
     assert opened.anomaly.root is orders
-    checkout.ended_at = START + 5 * MINUTE
-    correlator.step(checkout.ended_at, [("close", checkout)])
-    orders.ended_at = START + 6 * MINUTE
-    correlator.step(orders.ended_at, [("close", orders)])
+    checkout = checkout.replace(ended_at=START + 5 * MINUTE)
+    correlator.step(START + 5 * MINUTE, [("close", checkout)])
+    orders = orders.replace(ended_at=START + 6 * MINUTE)
+    correlator.step(START + 6 * MINUTE, [("close", orders)])
     restarted = _episode(CHECKOUT, START + 10 * MINUTE)
     correlator.step(restarted.start, [("routine", restarted)])
     assert [action.kind for action in correlator.step(START + 21 * MINUTE, [])] == ["close"]
@@ -755,7 +755,7 @@ def test_series_ending_and_restarting_in_one_minute_continues_its_anomaly() -> N
     original = _episode(ORDERS)
     (opened,) = correlator.step(original.start, [("open", original)])
     restarted = _episode(ORDERS, START + timedelta(hours=3))
-    original.ended_at = restarted.start
+    original = original.replace(ended_at=restarted.start)
     actions = correlator.step(restarted.start, [("close", original), ("open", restarted)])
 
     assert len(correlator.anomalies) == 1

@@ -10,6 +10,7 @@ from sentry.anomaly_detection.contracts import (
     Minute,
     SeriesKey,
     Signal,
+    episode_key,
     hour_of,
     utc_minute,
 )
@@ -85,11 +86,12 @@ def test_change_point_expires_at_hold_while_traffic_is_too_low_to_measure() -> N
     assert hold_until is not None
     # The shift grows to a new peak, then the whole window at hold expiry is below
     # min_requests, so recovery cannot be measured.
-    assert [action for i in range(200, 400) for action in detector.step(minute(i))] == [
-        ("update", episode),
-        ("expire", episode),
+    [(updated, peaked), (expire, expired)] = [
+        action for i in range(200, 400) for action in detector.step(minute(i))
     ]
-    assert episode.ended_at == hold_until
+    assert (updated, expire) == ("update", "expire")
+    assert peaked.peak_ratio > episode.peak_ratio
+    assert expired == peaked.replace(ended_at=hold_until)
 
 
 def test_change_point_recovery_uses_the_same_seasonal_scale_as_open() -> None:
@@ -113,11 +115,11 @@ def test_change_point_recovery_uses_the_same_seasonal_scale_as_open() -> None:
     [(opened, episode)] = [action for i in range(-180, 200) for action in detector.step(minute(i))]
     assert opened == "open"
     hold_until = detector.state[ERROR_RATE].hold_until
-    assert [action for i in range(200, 240) for action in detector.step(minute(i))] == [
-        ("close", episode)
-    ]
-    assert hold_until is not None and episode.ended_at is not None
-    assert episode.ended_at < hold_until  # Recovered, not held at the new level.
+    [(close, closed)] = [action for i in range(200, 240) for action in detector.step(minute(i))]
+    assert close == "close"
+    assert episode_key(closed) == episode_key(episode)
+    assert hold_until is not None and closed.ended_at is not None
+    assert closed.ended_at < hold_until  # Recovered, not held at the new level.
 
 
 def rates(
@@ -151,7 +153,7 @@ def test_sustained_step_opens_then_closes_on_recovery() -> None:
 
     assert opened_action == "open"
     assert closed_action == "close"
-    assert closed is opened
+    assert episode_key(closed) == episode_key(opened)
     assert opened.change_type == ChangeType.CHANGE_POINT
     assert opened.start == T0 + 170 * MINUTE
     # Raised minutes after the onset are left out of the pre-change rate.
@@ -183,8 +185,7 @@ def test_expire_resets_detection_but_keeps_spike_exclusions() -> None:
     spike = Episode(ERROR_RATE, ChangeType.SPIKE, T0 + 210 * MINUTE, 0.004, 0.002, 0.9)
     detector.note_spike(spike, at)
 
-    assert detector.expire(ERROR_RATE, at) is episode
-    assert episode.ended_at == at
+    assert detector.expire(ERROR_RATE, at) == episode.replace(ended_at=at)
     state = detector.state[ERROR_RATE]
     assert (state.open, state.hold_until, state.hits) == (None, None, 0)
     assert len(state.spike_minutes) == 10

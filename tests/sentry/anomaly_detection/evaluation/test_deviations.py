@@ -9,6 +9,7 @@ from sentry.anomaly_detection.contracts import (
     SeriesKey,
     SeriesRow,
     Signal,
+    episode_key,
     utc_minute,
 )
 from sentry.anomaly_detection.evaluation.baseline import Baseline
@@ -104,10 +105,12 @@ def test_open_episode_reports_each_change_as_an_update() -> None:
         if (action := tracker.step_series(USERS, rule, minute(i)))
     ]
 
-    (_, (_, episode)), *_ = actions
     assert [(i, kind) for i, (kind, _) in actions] == [(2, "open"), (4, "update"), (18, "close")]
-    assert all(action_episode is episode for _, (_, action_episode) in actions)
-    assert episode.peak_ratio == pytest.approx(4.96, abs=0.01)
+    opened, peaked, closed = (episode for _, (_, episode) in actions)
+    assert episode_key(opened) == episode_key(peaked) == episode_key(closed)
+    assert opened.peak_ratio == pytest.approx(2.98, abs=0.01)
+    assert peaked.peak_ratio == closed.peak_ratio == pytest.approx(4.96, abs=0.01)
+    assert closed.ended_at == minute(18)
 
 
 def test_each_flagged_minute_extends_recovery() -> None:
@@ -238,8 +241,8 @@ def test_expire_ends_the_open_episode_and_resets_the_series() -> None:
     run_actions(tracker, USERS, 5)
     episode = tracker.state.series_states[USERS].active_episode
 
-    assert tracker.expire(USERS, minute(5)) is episode
-    assert episode is not None and episode.ended_at == minute(5)
+    assert episode is not None
+    assert tracker.expire(USERS, minute(5)) == episode.replace(ended_at=minute(5))
     assert tracker.open_keys() == set()
     assert tracker.state.series_states[USERS].excluded_minutes == set()
     assert tracker.expire(USERS, minute(6)) is None
@@ -281,8 +284,8 @@ def test_episode_held_between_its_thresholds_expires_after_chronic_hours() -> No
 
     [(opened, episode), (expired, expired_episode)] = actions
     assert (opened, expired) == ("open", "expire")
-    assert expired_episode is episode
-    assert episode.ended_at == episode.start + timedelta(hours=24)
+    assert episode_key(expired_episode) == episode_key(episode)
+    assert expired_episode.ended_at == episode.start + timedelta(hours=24)
 
 
 def test_error_rate_rise_is_flagged_in_the_hour_traffic_resumes() -> None:

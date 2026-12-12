@@ -33,9 +33,6 @@ from sentry.anomaly_detection.evaluation.organization import (
 from sentry.anomaly_detection.inputs.shapes import SeriesShape
 from tests.sentry.anomaly_detection.test_helpers import NoFootprints
 
-# Each test runs with episodes shared with detectors and with copies; see conftest.
-pytestmark = pytest.mark.usefixtures("detector_snapshots")
-
 T0 = utc_minute(2020, 11, 2, 12)
 MINUTE = timedelta(minutes=1)
 PROJECT = 42
@@ -592,8 +589,9 @@ def test_shared_dependency_config_gates_midnight_learning(
     for day in range(3):
         onset = midnight - timedelta(days=3) + timedelta(hours=9 * day + 2, minutes=7 * day)
         for key in (primary, replica):
-            episode = Episode(key, ChangeType.SLOWDOWN, onset, 450.0, 30.0, 0.9)
-            episode.ended_at = onset + 10 * MINUTE
+            episode = Episode(
+                key, ChangeType.SLOWDOWN, onset, 450.0, 30.0, 0.9, ended_at=onset + 10 * MINUTE
+            )
             evaluator.novelty.record(episode)
 
     evaluator.advance(rows=[], shapes={}, start=midnight - MINUTE, end=midnight + MINUTE)

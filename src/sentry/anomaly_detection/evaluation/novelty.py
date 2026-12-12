@@ -291,10 +291,11 @@ class Novelty:
         cfg, key = self.cfg, episode.key
         kind = kind_of(key)
         horizon = t - timedelta(days=cfg.lookback_days)
+        own_key = episode_key(episode)
         similar_count = sum(
             1
             for record in self.state.history.get(key, [])
-            if record is not episode and record.start >= horizon and similar(record)
+            if episode_key(record) != own_key and record.start >= horizon and similar(record)
         )
         observed_days = self._observed_days(key, t)
         pooled_rate = self._pooled_rate(kind, similar, default_rate, t, horizon, exclude=key)

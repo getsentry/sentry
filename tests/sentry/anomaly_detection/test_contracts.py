@@ -40,17 +40,29 @@ def test_episode_replace_returns_a_changed_copy() -> None:
     assert (episode.ended_at, episode.peak_ratio) == (None, 1.0)
     assert (closed.key, closed.start, closed.actual) == (KEY, START, 900.0)
 
-    closed.escalations.append((START, 2.0))
-    assert episode.escalations == []
+
+def test_episode_is_immutable() -> None:
+    episode = Episode(
+        KEY,
+        ChangeType.SLOWDOWN,
+        START,
+        actual=900.0,
+        expected=300.0,
+        confidence=0.9,
+        escalations=[(START, 2.0)],
+    )
+
+    with pytest.raises(AttributeError):
+        episode.ended_at = START
+    assert episode.escalations == ((START, 2.0),)
 
 
-def test_episode_compares_values_and_is_unhashable() -> None:
+def test_episode_compares_and_hashes_values() -> None:
     episode = Episode(KEY, ChangeType.SLOWDOWN, START, actual=900.0, expected=300.0, confidence=0.9)
 
     assert episode.replace() == episode
+    assert hash(episode.replace()) == hash(episode)
     assert episode.replace(confidence=0.5) != episode
-    with pytest.raises(TypeError):
-        hash(episode)
 
 
 def test_bucket_checks_require_utc_boundaries() -> None:
