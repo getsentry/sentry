@@ -20,6 +20,7 @@ from sentry.incidents.utils.constants import INCIDENTS_SNUBA_SUBSCRIPTION_TYPE
 from sentry.incidents.utils.process_update_helpers import calculate_event_date_from_update_date
 from sentry.models.groupopenperiod import GroupOpenPeriod
 from sentry.models.groupopenperiodactivity import GroupOpenPeriodActivity, OpenPeriodActivityType
+from sentry.seer.anomaly_detection.types import AnomalyDetectionThresholdType
 from sentry.snuba.dataset import Dataset
 from sentry.snuba.models import SnubaQuery, SnubaQueryEventType
 from sentry.snuba.subscriptions import create_snuba_query, create_snuba_subscription
@@ -57,6 +58,17 @@ PERCENT_CHANGE_ALERT_CONTEXT = AlertContext(
     detection_type=AlertRuleDetectionType.PERCENT,
     comparison_delta=86400,
     sensitivity=None,
+    alert_threshold=None,
+    resolve_threshold=None,
+)
+
+ANOMALY_DETECTION_ALERT_CONTEXT = AlertContext(
+    name="Test Alert",
+    action_identifier_id=1,
+    threshold_type=AnomalyDetectionThresholdType.ABOVE,
+    detection_type=AlertRuleDetectionType.DYNAMIC,
+    comparison_delta=None,
+    sensitivity="low",
     alert_threshold=None,
     resolve_threshold=None,
 )
@@ -422,6 +434,140 @@ class BuildMetricAlertChartTest(TestCase):
         assert "comparisonDelta" not in mock_client_get.call_args[1]["params"]
 
         assert "comparisonTimeseriesData" not in chart_data
+
+    @patch("sentry.charts.backend.generate_chart", return_value="chart-url")
+    @patch("sentry.incidents.charts.get_anomaly_threshold_data_from_seer")
+    @patch("sentry.incidents.charts.client.get")
+    def test_sends_anomaly_thresholds_for_anomaly_detection_monitor_with_flag(
+        self,
+        mock_client_get: MagicMock,
+        mock_get_anomaly_threshold_data_from_seer: MagicMock,
+        mock_generate_chart: MagicMock,
+    ) -> None:
+        anomaly_thresholds = [
+            {
+                "external_alert_id": 1,
+                "timestamp": 1652731200.0,
+                "value": 12.0,
+                "yhat_lower": 4.0,
+                "yhat_upper": 20.0,
+            }
+        ]
+
+        mock_client_get.return_value.data = {"data": [[1652731200, [{"count": 12}]]]}
+
+        mock_get_anomaly_threshold_data_from_seer.return_value = anomaly_thresholds
+
+        snuba_query = self.create_eap_snuba_query(
+            query="span.op:pageload",
+            aggregate="count(span.duration)",
+        )
+
+        with self.feature("organizations:higher-resolution-metric-monitor-chart"):
+            build_metric_alert_chart(
+                self.organization,
+                alert_context=ANOMALY_DETECTION_ALERT_CONTEXT,
+                snuba_query=snuba_query,
+                start="2022-05-16T18:00:00",
+                end="2022-05-16T20:00:00",
+            )
+
+        chart_data = mock_generate_chart.call_args.args[1]
+
+        assert chart_data["anomalyThresholds"] == anomaly_thresholds
+
+        mock_get_anomaly_threshold_data_from_seer.assert_called_once_with(
+            subscription=snuba_query.subscriptions.get(),
+            start=1652724000.0,
+            end=1652731200.0,
+        )
+
+    @patch("sentry.charts.backend.generate_chart", return_value="chart-url")
+    @patch(
+        "sentry.incidents.charts.get_anomaly_threshold_data_from_seer",
+        side_effect=ConnectionError("Seer is down"),
+    )
+    @patch("sentry.incidents.charts.client.get")
+    def test_renders_anomaly_detection_chart_when_seer_raises(
+        self,
+        mock_client_get: MagicMock,
+        mock_get_anomaly_threshold_data_from_seer: MagicMock,
+        mock_generate_chart: MagicMock,
+    ) -> None:
+        mock_client_get.return_value.data = {"data": [[1652731200, [{"count": 12}]]]}
+
+        snuba_query = self.create_eap_snuba_query(
+            query="span.op:pageload",
+            aggregate="count(span.duration)",
+        )
+
+        with self.feature("organizations:higher-resolution-metric-monitor-chart"):
+            url = build_metric_alert_chart(
+                self.organization,
+                alert_context=ANOMALY_DETECTION_ALERT_CONTEXT,
+                snuba_query=snuba_query,
+            )
+
+        chart_data = mock_generate_chart.call_args.args[1]
+
+        assert url == "chart-url"
+
+        assert chart_data["anomalyThresholds"] == []
+
+    @patch("sentry.charts.backend.generate_chart", return_value="chart-url")
+    @patch("sentry.incidents.charts.get_anomaly_threshold_data_from_seer", return_value=None)
+    @patch("sentry.incidents.charts.client.get")
+    def test_sends_empty_anomaly_thresholds_when_seer_returns_none(
+        self,
+        mock_client_get: MagicMock,
+        mock_get_anomaly_threshold_data_from_seer: MagicMock,
+        mock_generate_chart: MagicMock,
+    ) -> None:
+        mock_client_get.return_value.data = {"data": [[1652731200, [{"count": 12}]]]}
+
+        snuba_query = self.create_eap_snuba_query(
+            query="span.op:pageload",
+            aggregate="count(span.duration)",
+        )
+
+        with self.feature("organizations:higher-resolution-metric-monitor-chart"):
+            build_metric_alert_chart(
+                self.organization,
+                alert_context=ANOMALY_DETECTION_ALERT_CONTEXT,
+                snuba_query=snuba_query,
+            )
+
+        chart_data = mock_generate_chart.call_args.args[1]
+
+        assert chart_data["anomalyThresholds"] == []
+
+    @patch("sentry.charts.backend.generate_chart", return_value="chart-url")
+    @patch("sentry.incidents.charts.get_anomaly_threshold_data_from_seer")
+    @patch("sentry.incidents.charts.client.get")
+    def test_never_calls_seer_for_anomaly_detection_monitor_without_flag(
+        self,
+        mock_client_get: MagicMock,
+        mock_get_anomaly_threshold_data_from_seer: MagicMock,
+        mock_generate_chart: MagicMock,
+    ) -> None:
+        mock_client_get.return_value.data = {"data": [[1652731200, [{"count": 12}]]]}
+
+        snuba_query = self.create_eap_snuba_query(
+            query="span.op:pageload",
+            aggregate="count(span.duration)",
+        )
+
+        build_metric_alert_chart(
+            self.organization,
+            alert_context=ANOMALY_DETECTION_ALERT_CONTEXT,
+            snuba_query=snuba_query,
+        )
+
+        chart_data = mock_generate_chart.call_args.args[1]
+
+        mock_get_anomaly_threshold_data_from_seer.assert_not_called()
+
+        assert "anomalyThresholds" not in chart_data
 
 
 class FetchOpenPeriodsTest(BaseMetricIssueTest):
