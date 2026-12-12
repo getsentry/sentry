@@ -25,7 +25,10 @@ import {hasEveryAccess} from 'sentry/components/acl/access';
 import {Feature} from 'sentry/components/acl/feature';
 import {FeatureDisabled} from 'sentry/components/acl/featureDisabled';
 import {markLine as createMarkLine} from 'sentry/components/charts/components/markLine';
-import {MiniBarChart} from 'sentry/components/charts/miniBarChart';
+import {
+  MARK_LINE_LABEL_GUTTER,
+  MiniBarChart,
+} from 'sentry/components/charts/miniBarChart';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {Placeholder} from 'sentry/components/placeholder';
@@ -242,7 +245,13 @@ const CHART_HEADROOM = 1.3;
 // the row it draws, which puts the bars of one row at a different height from the
 // next. Fixed insets hold the baseline at one height, level with the number beside
 // it, and keep the right edge clear for the mark line label.
-const CHART_GRID = {top: 6, bottom: 6, left: 0, right: 25, containLabel: false};
+const CHART_GRID = {
+  top: 6,
+  bottom: 6,
+  left: 0,
+  right: MARK_LINE_LABEL_GUTTER,
+  containLabel: false,
+};
 
 // The categories a custom filter drops data in. `error` covers default and security
 // events too, which the stats endpoint folds into it. Transactions, replays, and
