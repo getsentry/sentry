@@ -36,21 +36,26 @@ DOCS_HEADER_MESSAGE = "Want to view documentation? Check out these resources:"
 DOCS_OPTIONS_MESSAGE = "• <https://docs.sentry.io/organization/integrations/|General Sentry integration docs> \n• <https://docs.sentry.io/organization/integrations/notification-incidents/slack/|Sentry Slack integration docs> \n• <https://sentry.slack.com/apps/A011MFBJEUU-sentry|Sentry Slack app>"
 
 
-def list_commands(commands: Mapping[str, str]) -> str:
+DEFAULT_SLASH_COMMAND = "/sentry"
+
+
+def list_commands(commands: Mapping[str, str], slash_command: str = DEFAULT_SLASH_COMMAND) -> str:
     return "\n".join(
-        (f"`/sentry {command}`: {description}" for command, description in tuple(commands.items()))
+        f"`{slash_command} {command}`: {description}" for command, description in commands.items()
     )
 
 
-COMMANDS_MESSAGE = list_commands(SLASH_COMMANDS)
-HELP_COMMANDS_MESSAGE = list_commands(HELP_COMMANDS)
-
-
 class SlackHelpMessageBuilder(BlockSlackMessageBuilder):
-    def __init__(self, command: str | None = None, integration_id: int | None = None) -> None:
+    def __init__(
+        self,
+        command: str | None = None,
+        integration_id: int | None = None,
+        slash_command: str = DEFAULT_SLASH_COMMAND,
+    ) -> None:
         super().__init__()
         self.command = command
         self.integration_id = integration_id
+        self.slash_command = slash_command
 
     def get_header_blocks(self) -> Sequence[SlackBlock]:
         blocks = []
@@ -67,9 +72,9 @@ class SlackHelpMessageBuilder(BlockSlackMessageBuilder):
         return self._build_blocks(
             *self.get_header_blocks(),
             self.get_markdown_block(COMMANDS_HEADER),
-            self.get_markdown_block(COMMANDS_MESSAGE),
+            self.get_markdown_block(list_commands(SLASH_COMMANDS, self.slash_command)),
             self.get_markdown_block(HELP_COMMANDS_HEADER),
-            self.get_markdown_block(HELP_COMMANDS_MESSAGE),
+            self.get_markdown_block(list_commands(HELP_COMMANDS, self.slash_command)),
             self.get_markdown_block(CONTACT_HEADER),
             self.get_markdown_block(CONTACT_MESSAGE),
             self.get_divider(),

@@ -95,7 +95,7 @@ class SlackCommandsLinkTeamTest(SlackCommandsLinkTeamTestBase):
         )
         self.login_as(user2)
         data = self.send_slack_message("link team", user_id=OTHER_SLACK_ID)
-        assert LINK_USER_FIRST_MESSAGE in get_response_text(data)
+        assert LINK_USER_FIRST_MESSAGE.format(slash_command="/sentry") in get_response_text(data)
 
         assert_slo_metric(mock_record, EventLifecycleOutcome.HALTED)
 
