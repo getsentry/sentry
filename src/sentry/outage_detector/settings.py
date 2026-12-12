@@ -36,6 +36,22 @@ class ClassSettings(msgspec.Struct, frozen=True, forbid_unknown_fields=True):
     # FixedDelay: a window is ready this long after it ends.
     ready_fixed_delay: Annotated[int, msgspec.Meta(ge=1)] = 90
 
+    # Suspect and fast confirm need this many active orgs (now or usually), and this many failing.
+    min_active_orgs: Annotated[int, msgspec.Meta(ge=0)] = 30
+    min_failing_orgs: Annotated[int, msgspec.Meta(ge=0)] = 10
+
+    # Scores are -log10 of the chance of that many failing orgs at the baseline rate.
+    abnormal_score: Annotated[float, msgspec.Meta(gt=0)] = 3.0
+    suspect_score: Annotated[float, msgspec.Meta(gt=0)] = 9.0
+    fast_confirm_score: Annotated[float, msgspec.Meta(gt=0)] = 30.0
+    # On a big dependency the score alone fires on a tiny share, so each step also needs a share of
+    # orgs failing. Suspect needs max(multiple × baseline, min share), and abnormal needs half that.
+    suspect_baseline_multiple: Annotated[float, msgspec.Meta(gt=0)] = 3.0
+    suspect_min_share: Annotated[float, msgspec.Meta(gt=0, le=1)] = 0.05
+    fast_confirm_min_share: Annotated[float, msgspec.Meta(gt=0, le=1)] = 0.25
+    # A dependency that never fails would score any failure as impossible.
+    min_baseline_share: Annotated[float, msgspec.Meta(gt=0, le=1)] = 0.001
+
     # A dependency's recent active orgs is the median of this many recent windows.
     active_orgs_windows: Annotated[int, msgspec.Meta(ge=1)] = 10
     # A dependency can't open an outage until its first recorded window is this old and it has
