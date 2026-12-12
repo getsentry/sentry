@@ -255,7 +255,8 @@ class DeviationTracker:
         state = self.state.series_states.get(episode.series_key)
         if (
             state is None
-            or state.active_episode is not episode
+            or state.active_episode is None
+            or state.active_episode.key != episode.key
             or episode.series_key in self.state.excluded_series
             or not state.recent_minutes
         ):
