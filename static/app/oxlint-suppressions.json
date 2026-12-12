@@ -1665,9 +1665,6 @@
   "views/detectors/hooks/useDetectorStatsPeriods.spec.tsx": {
     "@sentry/prefer-fake-timers": {"count": 5}
   },
-  "views/detectors/hooks/useIncidentMarkers.tsx": {
-    "@sentry/scraps/no-legacy-colors": {"count": 3}
-  },
   "views/detectors/hooks/useMetricDetectorAnomalyThresholds.tsx": {
     "@sentry/scraps/no-legacy-colors": {"count": 1}
   },
