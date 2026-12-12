@@ -151,6 +151,10 @@ export class VirtualizedViewManager {
   span_text: Array<
     {ref: HTMLElement; space: [number, number]; text: string} | undefined
   > = [];
+  /**
+   * The recorded position of the selected span, if it was shifted to correct for clock drift.
+   */
+  clock_drift_ghost: RegisteredClockDriftGhost | null = null;
 
   row_depth_padding = 22;
 
@@ -537,6 +541,17 @@ export class VirtualizedViewManager {
     }
   }
 
+  registerClockDriftGhost(ghost: RegisteredClockDriftGhost) {
+    this.clock_drift_ghost = ghost;
+    this.drawClockDriftGhost();
+  }
+
+  unregisterClockDriftGhost(ghost: RegisteredClockDriftGhost) {
+    if (this.clock_drift_ghost === ghost) {
+      this.clock_drift_ghost = null;
+    }
+  }
+
   registerArrowRef(ref: HTMLElement | null, space: [number, number], index: number) {
     if (ref) {
       this.span_arrows[index] = {ref, space, visible: false, position: 0};
@@ -552,6 +567,10 @@ export class VirtualizedViewManager {
     if (ref) {
       this.span_text[index] = {ref, text, space};
       this.drawSpanText(this.span_text[index], this.columns.list.column_nodes[index]);
+      // The ghost of the row registers before its duration label, and ends its connector there
+      if (this.clock_drift_ghost?.index === index) {
+        this.drawClockDriftGhost();
+      }
     }
   }
 
@@ -1724,6 +1743,8 @@ export class VirtualizedViewManager {
       this.drawSpanArrow(this.span_arrows[i], false, 0);
     }
 
+    this.drawClockDriftGhost();
+
     this.drawInvisibleBars();
     this.drawVerticalIndicators();
 
@@ -1874,6 +1895,131 @@ export class VirtualizedViewManager {
       '--inverse-span-scale',
       String(isNaN(inverseScale) ? 1 : inverseScale)
     );
+  }
+
+  /**
+   * Draws the recorded position of a span shifted for clock drift, with a connector to where it is
+   * shown now. If the recorded position is out of view or inside a collapsed gap, where its position
+   * would be meaningless, only the connector is drawn. The connector is clamped to the view, so it
+   * runs from the edge the recorded position lies beyond.
+   */
+  drawClockDriftGhost() {
+    const ghost = this.clock_drift_ghost;
+    if (!ghost) {
+      return;
+    }
+
+    const recordedStart = ghost.space[0] - ghost.offsetMs;
+    const recordedEnd = recordedStart + ghost.space[1];
+    const width = this.view.trace_physical_space.width;
+    // The span was recorded earlier than it is shown if it was shifted right, and vice versa
+    const movedRight = ghost.offsetMs > 0;
+
+    const left = this.transformXFromTimestamp(recordedStart);
+    const right = this.transformXFromTimestamp(recordedEnd);
+    const [targetLeft, targetRight] = this.getClockDriftTargetBounds(ghost);
+
+    const outOfView = right < 0 || left > width;
+    const collapsed =
+      this.isTimestampInsideCollapsedGap(recordedStart) ||
+      this.isTimestampInsideCollapsedGap(recordedEnd);
+
+    if (outOfView || collapsed) {
+      ghost.ghostRef.style.display = 'none';
+    } else {
+      ghost.ghostRef.style.display = '';
+      ghost.ghostRef.style.transform = `translateX(${left}px)`;
+      ghost.ghostRef.style.width = `${Math.max(right - left, CLOCK_DRIFT_GHOST_MIN_WIDTH_PX)}px`;
+    }
+
+    // The view cannot scroll past the trace, so a recorded position outside of it is out of reach
+    const ghostTimestamp = movedRight ? recordedEnd : recordedStart;
+    const outsideTrace =
+      ghostTimestamp < this.view.to_origin ||
+      ghostTimestamp > this.view.to_origin + this.view.trace_space.width;
+
+    if (movedRight) {
+      this.drawClockDriftConnector(ghost, right, targetLeft, 'right', outsideTrace);
+    } else {
+      this.drawClockDriftConnector(ghost, left, targetRight, 'left', outsideTrace);
+    }
+  }
+
+  /**
+   * The horizontal bounds the clock drift connector should point at: the span bar, extended by its
+   * duration label if that sits outside of the bar, so the connector never runs through the label.
+   */
+  private getClockDriftTargetBounds(
+    ghost: RegisteredClockDriftGhost
+  ): [left: number, right: number] {
+    let left = this.transformXFromTimestamp(ghost.space[0]);
+    let right = this.transformXFromTimestamp(ghost.space[0] + ghost.space[1]);
+
+    const text = this.span_text[ghost.index];
+    const node = this.columns.list.column_nodes[ghost.index];
+    if (text && node) {
+      const [inside, textX] = this.computeSpanTextPlacement(node, text.space, text.text);
+      if (!inside && textX !== null) {
+        const textWidth =
+          Math.ceil(this.text_measurer.measure(text.text)) + getLabelIconWidthPx(node);
+        left = Math.min(left, textX - CLOCK_DRIFT_CONNECTOR_GAP_PX);
+        right = Math.max(right, textX + textWidth + CLOCK_DRIFT_CONNECTOR_GAP_PX);
+      }
+    }
+
+    return [left, right];
+  }
+
+  /**
+   * Draws the connector from the ghost to the span, both given as the edge facing the other. An end
+   * beyond the edge of the view fades out, and the span end loses its arrowhead, so it does not
+   * stick to the edge next to the arrow that scrolls to the span. If the ghost lies outside of the
+   * trace, its faded end explains why on hover.
+   */
+  private drawClockDriftConnector(
+    ghost: RegisteredClockDriftGhost,
+    ghostX: number,
+    targetX: number,
+    direction: 'left' | 'right',
+    outsideTrace: boolean
+  ) {
+    const {connectorRef: connector, hintRef: hint} = ghost;
+    const width = this.view.trace_physical_space.width;
+    const minX = CLOCK_DRIFT_EDGE_PADDING_PX;
+    const maxX = width - CLOCK_DRIFT_EDGE_PADDING_PX;
+
+    const ghostClipped = ghostX < minX || ghostX > maxX;
+    const targetClipped = targetX < minX || targetX > maxX;
+    ghostX = clamp(ghostX, minX, maxX);
+    targetX = clamp(targetX, minX, maxX);
+
+    const [from, to] = direction === 'right' ? [ghostX, targetX] : [targetX, ghostX];
+    const [fadeLeft, fadeRight] =
+      direction === 'right'
+        ? [ghostClipped, targetClipped]
+        : [targetClipped, ghostClipped];
+
+    if (to - from < CLOCK_DRIFT_CONNECTOR_MIN_WIDTH_PX) {
+      connector.style.display = 'none';
+      hint.style.display = 'none';
+      return;
+    }
+    connector.style.display = '';
+    connector.dataset.direction = direction;
+    connector.dataset.fade =
+      fadeLeft && fadeRight ? 'both' : fadeLeft ? 'left' : fadeRight ? 'right' : 'none';
+    connector.dataset.targetClipped = String(targetClipped);
+    connector.style.transform = `translateX(${from}px)`;
+    connector.style.width = `${to - from}px`;
+
+    if (!ghostClipped || !outsideTrace) {
+      hint.style.display = 'none';
+      return;
+    }
+    const hintWidth = Math.min(CLOCK_DRIFT_CONNECTOR_FADE_PX, to - from);
+    hint.style.display = '';
+    hint.style.transform = `translateX(${direction === 'right' ? from : to - hintWidth}px)`;
+    hint.style.width = `${hintWidth}px`;
   }
 
   drawSpanText(span_text: this['span_text'][0], node: BaseNode | undefined) {
@@ -2337,6 +2483,42 @@ export class VirtualizedViewManager {
     }
   }
 }
+
+/**
+ * Space between the edge of the view and a connector starting there.
+ */
+const CLOCK_DRIFT_EDGE_PADDING_PX = 4;
+/**
+ * How far the end of a clock drift connector fades out, if it lies beyond the edge of the view.
+ */
+export const CLOCK_DRIFT_CONNECTOR_FADE_PX = 32;
+/**
+ * Space between the connector and the duration label it ends at.
+ */
+const CLOCK_DRIFT_CONNECTOR_GAP_PX = 4;
+const CLOCK_DRIFT_GHOST_MIN_WIDTH_PX = 2;
+/**
+ * Below this, the ghost and the bar are too close for a connector to say anything.
+ */
+const CLOCK_DRIFT_CONNECTOR_MIN_WIDTH_PX = 12;
+
+type RegisteredClockDriftGhost = {
+  connectorRef: HTMLElement;
+  ghostRef: HTMLElement;
+  /**
+   * Explains the faded ghost end of the connector, if the ghost lies outside of the trace.
+   */
+  hintRef: HTMLElement;
+  /**
+   * The virtualized index of the row.
+   */
+  index: number;
+  offsetMs: number;
+  /**
+   * Where the span is shown, after the correction.
+   */
+  space: [number, number];
+};
 
 /**
  * The width of icons rendered inside the duration label, in addition to its text.
