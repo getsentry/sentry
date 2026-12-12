@@ -1,13 +1,18 @@
+import {OrganizationFixture} from 'sentry-fixture/organization';
+
 import {ConfigStore} from 'sentry/stores/configStore';
 import {localStorageWrapper} from 'sentry/utils/localStorage';
 
+import {rawTrackAnalyticsEvent} from 'getsentry/utils/rawTrackAnalyticsEvent';
 import {trackMarketingEvent} from 'getsentry/utils/trackMarketingEvent';
-import {trackReloadEvent} from 'getsentry/utils/trackReloadEvent';
 
+jest.unmock('getsentry/utils/trackAmplitudeEvent');
 jest.unmock('getsentry/utils/trackReloadEvent');
 jest.unmock('getsentry/utils/trackMarketingEvent');
 
 describe('Analytics Debug Mode', () => {
+  const organization = OrganizationFixture();
+  const user = ConfigStore.get('user');
   let log: jest.SpyInstance;
 
   beforeEach(() => {
@@ -15,6 +20,7 @@ describe('Analytics Debug Mode', () => {
     localStorageWrapper.setItem('DEBUG_ANALYTICS', '1');
     ConfigStore.set('enableAnalytics', true);
     window.ra = {event: jest.fn()};
+    window.ga = jest.fn();
   });
 
   afterEach(() => {
@@ -22,42 +28,91 @@ describe('Analytics Debug Mode', () => {
     jest.restoreAllMocks();
   });
 
-  it('logs the payload a destination sends', () => {
-    trackReloadEvent('issue.viewed', {org_id: 1});
+  it('logs one entry per event with every destination and all properties', () => {
+    rawTrackAnalyticsEvent({
+      eventKey: 'issue.viewed',
+      eventName: 'Issue Viewed',
+      organization,
+      count: 3,
+    });
 
-    expect(window.ra.event).toHaveBeenCalledWith('issue.viewed', {org_id: 1});
+    expect(log).toHaveBeenCalledTimes(1);
     expect(log).toHaveBeenCalledWith(
-      expect.stringContaining('Reload:'),
+      expect.stringContaining('analytics'),
       expect.any(String),
-      '',
-      'issue.viewed',
-      {org_id: 1}
+      expect.any(String),
+      'issue.viewed "Issue Viewed"',
+      expect.any(String),
+      'Reload: sent, Amplitude: sent, Pendo: skipped (not loaded)',
+      expect.objectContaining({
+        // Reload only
+        user_id: Number(user.id),
+        org_id: Number(organization.id),
+        allow_no_schema: true,
+        sent_at: expect.any(String),
+        // Amplitude only
+        url: expect.any(String),
+        user_age: expect.any(Number),
+        organization_age: expect.any(Number),
+        // event params
+        count: 3,
+      })
     );
   });
 
-  it('logs a skipped send with its reason', () => {
+  it('logs why each destination skipped the event', () => {
     ConfigStore.set('enableAnalytics', false);
 
-    trackReloadEvent('issue.viewed', {org_id: 1});
+    rawTrackAnalyticsEvent({
+      eventKey: undefined,
+      eventName: 'Issue Viewed',
+      organization: null,
+    });
 
     expect(window.ra.event).not.toHaveBeenCalled();
+    expect(log).toHaveBeenCalledTimes(1);
     expect(log).toHaveBeenCalledWith(
-      expect.stringContaining('Reload skipped (enableAnalytics is off)'),
       expect.any(String),
-      '',
-      'issue.viewed',
-      {org_id: 1}
+      expect.any(String),
+      expect.any(String),
+      '"Issue Viewed"',
+      expect.any(String),
+      'Reload: skipped (no eventKey), Amplitude: skipped (analytics disabled), Pendo: skipped (not loaded)',
+      expect.any(Object)
+    );
+  });
+
+  it('includes Google in the one entry for marketing events', () => {
+    rawTrackAnalyticsEvent({
+      eventKey: 'growth.onboarding_clicked_need_help',
+      eventName: 'Growth: Onboarding Clicked Need Help',
+      organization,
+    });
+
+    expect(window.ga).toHaveBeenCalled();
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(log).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.any(String),
+      expect.any(String),
+      expect.any(String),
+      expect.any(String),
+      'Reload: sent, Amplitude: sent, Pendo: skipped (not loaded), Google: sent',
+      expect.any(Object)
     );
   });
 
   it('logs marketing events sent directly to Google', () => {
     trackMarketingEvent('Start Trial');
 
+    expect(log).toHaveBeenCalledTimes(1);
     expect(log).toHaveBeenCalledWith(
-      expect.stringContaining('Google:'),
       expect.any(String),
-      '',
-      'Start Trial',
+      expect.any(String),
+      expect.any(String),
+      '"Start Trial"',
+      expect.any(String),
+      'Google: sent',
       {event_category: 'User', event_label: undefined}
     );
   });
@@ -65,8 +120,13 @@ describe('Analytics Debug Mode', () => {
   it('logs nothing while the mode is off', () => {
     localStorageWrapper.setItem('DEBUG_ANALYTICS', '0');
 
-    trackReloadEvent('issue.viewed', {org_id: 1});
+    rawTrackAnalyticsEvent({
+      eventKey: 'issue.viewed',
+      eventName: 'Issue Viewed',
+      organization,
+    });
 
+    expect(window.ra.event).toHaveBeenCalled();
     expect(log).not.toHaveBeenCalled();
   });
 });

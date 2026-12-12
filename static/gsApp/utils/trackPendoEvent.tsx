@@ -1,12 +1,14 @@
-import {logAnalyticsSend} from 'getsentry/utils/analyticsDebug';
+import {SENT, skipped, type SendResult} from 'getsentry/utils/analyticsDebug';
 
-export function trackPendoEvent(eventName: string, data: Record<PropertyKey, unknown>) {
+export function trackPendoEvent(
+  eventName: string,
+  data: Record<PropertyKey, unknown>
+): SendResult {
   // make sure we have the tracking function
   if (typeof window.pendo?.track !== 'function') {
-    logAnalyticsSend('Pendo', eventName, data, 'Pendo is not loaded');
-    return;
+    return skipped('not loaded');
   }
-  logAnalyticsSend('Pendo', eventName, data);
   // TODO: force all data to lower case field properties
   window.pendo.track(eventName, data);
+  return SENT;
 }

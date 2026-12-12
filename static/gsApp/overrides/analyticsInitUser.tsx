@@ -9,7 +9,7 @@ import {toArray} from 'sentry/utils/array/toArray';
 import {sessionStorageWrapper} from 'sentry/utils/sessionStorage';
 import {parseAsSingleScalar} from 'sentry/utils/url/parseAsSingleScalar';
 
-import {logAnalyticsSend} from 'getsentry/utils/analyticsDebug';
+import {logAnalyticsEvent, SENT} from 'getsentry/utils/analyticsDebug';
 import {trackMarketingEvent} from 'getsentry/utils/trackMarketingEvent';
 
 const MARKETING_EVENT_SESSION_KEY = 'marketing_event_recorded';
@@ -74,8 +74,12 @@ export function analyticsInitUser(user: User) {
 
   // pass in timestamp from this moment instead of letting Amplitude determine it
   // which is roughly 100 ms later
-  logAnalyticsSend('Amplitude identify', `user ${user.id}`, userProperties);
   Amplitude.identify(identifyObj, {time: Date.now()});
+  logAnalyticsEvent({
+    eventName: 'Amplitude identify',
+    properties: userProperties,
+    results: {Amplitude: SENT},
+  });
 
   // the backend can send any arbitrary marketing events
   if (frontend_events) {

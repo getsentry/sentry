@@ -12,11 +12,16 @@ import {parseAsSingleScalar} from 'sentry/utils/url/parseAsSingleScalar';
 import {readStorageValue} from 'sentry/utils/useSessionStorage';
 
 import type {Subscription} from 'getsentry/types';
-import {logAnalyticsSend} from 'getsentry/utils/analyticsDebug';
+import {
+  logAnalyticsEvent,
+  type AnalyticsDestination,
+  skipped,
+  type SendResult,
+} from 'getsentry/utils/analyticsDebug';
 import {isTrial} from 'getsentry/utils/billing';
 
 import {trackAmplitudeEvent} from './trackAmplitudeEvent';
-import {trackMarketingEvent} from './trackMarketingEvent';
+import {sendMarketingEvent} from './trackMarketingEvent';
 import {trackPendoEvent} from './trackPendoEvent';
 import {trackReloadEvent} from './trackReloadEvent';
 
@@ -206,8 +211,12 @@ export function rawTrackAnalyticsEvent(
     const userId = coerceNumber(user?.id);
     const reloadOrganizationId = data.organization_id ?? organization_id;
 
+    const results: Partial<Record<AnalyticsDestination, SendResult>> = {};
+    let reloadData: Record<PropertyKey, unknown> | undefined;
+    let amplitudeData: Record<PropertyKey, unknown> | undefined;
+
     if (eventKey && (userId || reloadOrganizationId)) {
-      const reloadData = {
+      reloadData = {
         user_id: userId,
         org_id: organization_id,
         organization_id: reloadOrganizationId,
@@ -215,40 +224,41 @@ export function rawTrackAnalyticsEvent(
         sent_at: (time || Date.now()).toString(),
         ...data,
       };
-      trackReloadEvent(eventKey, reloadData);
+      results.Reload = trackReloadEvent(eventKey, reloadData);
     } else {
-      logAnalyticsSend(
-        'Reload',
-        eventKey ?? String(eventName),
-        data,
-        eventKey ? 'no user or organization id' : 'no eventKey'
-      );
+      results.Reload = skipped(eventKey ? 'no user or organization id' : 'no eventKey');
     }
     if (eventName && organization_id !== undefined) {
       const orgAge = getOrganizationAge(organization);
       const userAge = getUserAge(user);
 
       // add in url for amplitude events as reload has it automatically added
-      const dataWithUrl = {
+      amplitudeData = {
         url: window.location.href,
         user_age: userAge,
         organization_age: orgAge,
         ...data,
       };
-      trackAmplitudeEvent(eventName, organization_id, dataWithUrl, {time});
-      trackPendoEvent(eventName, data);
+      results.Amplitude = trackAmplitudeEvent(eventName, organization_id, amplitudeData, {
+        time,
+      });
+      results.Pendo = trackPendoEvent(eventName, data);
     } else {
-      logAnalyticsSend(
-        'Amplitude',
-        eventName ?? String(eventKey),
-        data,
-        eventName ? 'no organization' : 'no eventName'
-      );
+      const reason = eventName ? 'no organization' : 'no eventName';
+      results.Amplitude = skipped(reason);
+      results.Pendo = skipped(reason);
     }
     // using the eventName for marketing event names
     if (eventName && MARKETING_EVENT_NAMES.has(eventName)) {
-      trackMarketingEvent(eventName);
+      results.Google = sendMarketingEvent(eventName);
     }
+
+    logAnalyticsEvent({
+      eventKey,
+      eventName,
+      properties: {...reloadData, ...amplitudeData, ...data},
+      results,
+    });
   } catch (err) {
     // eslint-disable-next-line no-console
     console.error('Error tracking analytics event', err);

@@ -1,17 +1,18 @@
 import {ConfigStore} from 'sentry/stores/configStore';
 
-import {logAnalyticsSend} from 'getsentry/utils/analyticsDebug';
+import {SENT, skipped, type SendResult} from 'getsentry/utils/analyticsDebug';
 
-export function trackReloadEvent(eventType: string, data: Record<PropertyKey, unknown>) {
+export function trackReloadEvent(
+  eventType: string,
+  data: Record<PropertyKey, unknown>
+): SendResult {
   // quit early if analytics is disabled
   if (!ConfigStore.get('enableAnalytics')) {
-    logAnalyticsSend('Reload', eventType, data, 'enableAnalytics is off');
-    return;
+    return skipped('analytics disabled');
   }
   if (!window.ra) {
-    logAnalyticsSend('Reload', eventType, data, 'Reload is not loaded');
-    return;
+    return skipped('not loaded');
   }
-  logAnalyticsSend('Reload', eventType, data);
   window.ra.event(eventType, data);
+  return SENT;
 }

@@ -16,12 +16,15 @@ describe('trackReloadEvent', () => {
   });
 
   it('calls window.ra.event with data', () => {
-    trackReloadEvent(eventName, data);
+    expect(trackReloadEvent(eventName, data)).toEqual({status: 'sent'});
     expect(window.ra.event).toHaveBeenCalledWith(eventName, data);
   });
   it('enableAnalytics is false', () => {
     ConfigStore.set('enableAnalytics', false);
-    trackReloadEvent(eventName, data);
+    expect(trackReloadEvent(eventName, data)).toEqual({
+      status: 'skipped',
+      reason: 'analytics disabled',
+    });
     expect(window.ra.event).not.toHaveBeenCalled();
   });
 });

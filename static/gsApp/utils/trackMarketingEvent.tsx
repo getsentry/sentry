@@ -1,18 +1,24 @@
 import {ConfigStore} from 'sentry/stores/configStore';
 
-import {logAnalyticsSend} from 'getsentry/utils/analyticsDebug';
+import {
+  logAnalyticsEvent,
+  SENT,
+  skipped,
+  type SendResult,
+} from 'getsentry/utils/analyticsDebug';
 
-export function trackMarketingEvent(
+/**
+ * Sends without a debug entry, for callers that print one entry covering every
+ * destination of the event.
+ */
+export function sendMarketingEvent(
   event_type: string,
   options?: {event_label?: string}
-) {
+): SendResult {
   // quit early if analytics is disabled
-  const payload = {event_category: 'User', event_label: options?.event_label};
   if (!ConfigStore.get('enableAnalytics')) {
-    logAnalyticsSend('Google', event_type, payload, 'enableAnalytics is off');
-    return;
+    return skipped('analytics disabled');
   }
-  logAnalyticsSend('Google', event_type, payload);
 
   // Google
   window.ga =
@@ -32,5 +38,18 @@ export function trackMarketingEvent(
   window.gtag?.('event', event_type, {
     event_category: 'User',
     event_label: options?.event_label,
+  });
+  return SENT;
+}
+
+export function trackMarketingEvent(
+  event_type: string,
+  options?: {event_label?: string}
+) {
+  const result = sendMarketingEvent(event_type, options);
+  logAnalyticsEvent({
+    eventName: event_type,
+    properties: {event_category: 'User', event_label: options?.event_label},
+    results: {Google: result},
   });
 }

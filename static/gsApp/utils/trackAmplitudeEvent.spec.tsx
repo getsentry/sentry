@@ -24,7 +24,7 @@ describe('trackAmplitudeEvent', () => {
   });
 
   it('organization id is a number calls track', () => {
-    trackAmplitudeEvent(eventName, orgId, data);
+    expect(trackAmplitudeEvent(eventName, orgId, data)).toEqual({status: 'sent'});
     expect(Amplitude.setUserId).toHaveBeenCalledWith(user.id);
     expect(Amplitude.track).toHaveBeenCalledWith(eventName, data, undefined);
     expect(Amplitude.setGroup).toHaveBeenCalledWith('organization_id', orgId.toString());
@@ -41,12 +41,18 @@ describe('trackAmplitudeEvent', () => {
     expect(Amplitude.setGroup).toHaveBeenCalledWith('organization_id', '');
   });
   it('organization id is undefined does not call track', () => {
-    trackAmplitudeEvent(eventName, undefined, data);
+    expect(trackAmplitudeEvent(eventName, undefined, data)).toEqual({
+      status: 'skipped',
+      reason: 'no organization_id',
+    });
     expect(Amplitude.track).not.toHaveBeenCalled();
   });
   it('does not track for an anonymous user', () => {
     ConfigStore.set('user', null as unknown as User);
-    trackAmplitudeEvent(eventName, null, data);
+    expect(trackAmplitudeEvent(eventName, null, data)).toEqual({
+      status: 'skipped',
+      reason: 'no user',
+    });
     expect(Amplitude.setUserId).not.toHaveBeenCalled();
     expect(Amplitude.setGroup).not.toHaveBeenCalled();
     expect(Amplitude.track).not.toHaveBeenCalled();
