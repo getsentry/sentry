@@ -45,8 +45,9 @@ def get_default_for_provider(
     if type not in NOTIFICATION_SETTINGS_TYPE_DEFAULTS:
         return NotificationSettingsOptionEnum.NEVER
 
-    # Inbox categories only turn their notifications on or off, and the master `inbox` setting
-    # picks email and Slack, so a category that's off by default still has its providers on.
+    # An Inbox category only decides whether to notify. Email vs. Slack is chosen once for all of
+    # Inbox, on the `inbox` setting, so a category's own email and Slack are always on. Otherwise a
+    # category that starts off, like team assignments, would still send nothing once turned on.
     if type in INBOX_NOTIFICATION_SETTINGS and type != NotificationSettingEnum.INBOX:
         return NotificationSettingsOptionEnum.ALWAYS
 
