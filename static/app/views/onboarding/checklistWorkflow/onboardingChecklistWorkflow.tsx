@@ -1,6 +1,7 @@
 import {Fragment, useState, type ReactNode} from 'react';
 
 import {CompactSelect} from '@sentry/scraps/compactSelect';
+import {Disclosure} from '@sentry/scraps/disclosure';
 import {Stack} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Heading, Text} from '@sentry/scraps/text';
@@ -67,6 +68,17 @@ function Dump({value}: {value: unknown}) {
   );
 }
 
+function DumpDisclosure({title, value}: {title: string; value: unknown}) {
+  return (
+    <Disclosure size="sm">
+      <Disclosure.Title>{title}</Disclosure.Title>
+      <Disclosure.Content>
+        <Dump value={value} />
+      </Disclosure.Content>
+    </Disclosure>
+  );
+}
+
 function firstDetectedPlatform(repoScans: RepoScan[]): PlatformKey | null {
   for (const scan of repoScans) {
     const [best] = scan.detectedPlatforms.toSorted((a, b) => b.priority - a.priority);
@@ -123,7 +135,8 @@ export function OnboardingChecklistWorkflow() {
                     projectPick.project.slug
                   )}
             </Text>
-            <Dump
+            <DumpDisclosure
+              title={t('Ranked projects (%s)', projectPick.ranked.length)}
               value={projectPick.ranked.map(project => ({
                 slug: project.slug,
                 platform: project.platform ?? null,
@@ -142,10 +155,12 @@ export function OnboardingChecklistWorkflow() {
           <Text variant="danger">{t('Failed to load SCM providers')}</Text>
         ) : (
           <Fragment>
-            <Text bold>{t('Providers')}</Text>
-            <Dump value={scm.providers.scmProviders.map(p => p.key)} />
-            <Text bold>{t('Connected')}</Text>
-            <Dump
+            <DumpDisclosure
+              title={t('Providers (%s)', scm.providers.scmProviders.length)}
+              value={scm.providers.scmProviders.map(p => p.key)}
+            />
+            <DumpDisclosure
+              title={t('Connected (%s)', scm.providers.activeIntegrations.length)}
               value={scm.providers.activeIntegrations.map(i => ({
                 id: i.id,
                 provider: i.provider.key,
@@ -154,19 +169,24 @@ export function OnboardingChecklistWorkflow() {
             />
             {scm.integrationRepos.map(entry => (
               <Stack key={entry.integration.id} gap="xs">
-                <Text bold>
-                  {t(
-                    'Repos exposed by %s (%s)',
-                    entry.integration.name,
-                    entry.integration.provider.key
-                  )}
-                </Text>
                 {entry.isPending ? (
-                  <Loading label={t('Loading repos')} />
+                  <Loading
+                    label={t('Loading repos exposed by %s', entry.integration.name)}
+                  />
                 ) : entry.isError ? (
-                  <Text variant="danger">{t('Failed to load repos')}</Text>
+                  <Text variant="danger">
+                    {t('Failed to load repos exposed by %s', entry.integration.name)}
+                  </Text>
                 ) : (
-                  <Dump value={entry.repos.map(repo => repo.identifier)} />
+                  <DumpDisclosure
+                    title={t(
+                      'Repos exposed by %s (%s): %s',
+                      entry.integration.name,
+                      entry.integration.provider.key,
+                      entry.repos.length
+                    )}
+                    value={entry.repos.map(repo => repo.identifier)}
+                  />
                 )}
               </Stack>
             ))}
@@ -189,13 +209,19 @@ export function OnboardingChecklistWorkflow() {
         ) : (
           scm.repoScans.map(scan => (
             <Stack key={scan.repository.id} gap="xs">
-              <Text bold>{scan.repository.name}</Text>
               {scan.isPending ? (
-                <Loading label={t('Scanning')} />
+                <Loading label={t('Scanning %s', scan.repository.name)} />
               ) : scan.isError ? (
-                <Text variant="danger">{t('Scan failed')}</Text>
+                <Text variant="danger">
+                  {t('Scan failed for %s', scan.repository.name)}
+                </Text>
               ) : (
-                <Dump
+                <DumpDisclosure
+                  title={t(
+                    '%s: %s detected',
+                    scan.repository.name,
+                    scan.detectedPlatforms.length
+                  )}
                   value={scan.detectedPlatforms.map(p => ({
                     platform: p.platform,
                     language: p.language,
@@ -210,7 +236,10 @@ export function OnboardingChecklistWorkflow() {
       </Section>
 
       <Section step={4} title={t('Framework')}>
-        <Text>{t('%s supported frameworks', FRAMEWORKS.length)}</Text>
+        <DumpDisclosure
+          title={t('Supported frameworks (%s)', FRAMEWORKS.length)}
+          value={FRAMEWORKS.map(p => p.id)}
+        />
         <CompactSelect
           search
           value={selectedPlatformKey ?? undefined}
@@ -311,7 +340,8 @@ function ManualDocs({
     return <Text variant="danger">{t('Failed to load project keys')}</Text>;
   }
   return (
-    <Dump
+    <DumpDisclosure
+      title={t('%s docs (%s sections)', platform.name, docSections.length)}
       value={{
         platform: platform.id,
         hasDocs: docSections.length > 0,

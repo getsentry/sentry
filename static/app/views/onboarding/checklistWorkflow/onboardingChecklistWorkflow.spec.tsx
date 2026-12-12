@@ -4,7 +4,7 @@ import {ProjectFixture} from 'sentry-fixture/project';
 import {ProjectKeysFixture} from 'sentry-fixture/projectKeys';
 import {RepositoryFixture} from 'sentry-fixture/repository';
 
-import {render, screen, within} from 'sentry-test/reactTestingLibrary';
+import {render, screen, userEvent, within} from 'sentry-test/reactTestingLibrary';
 
 import {ProjectsStore} from 'sentry/stores/projectsStore';
 
@@ -105,13 +105,24 @@ describe('OnboardingChecklistWorkflow', () => {
     expect(
       within(project).getByText('Picked from 2 projects: backend')
     ).toBeInTheDocument();
+    expect(
+      within(project).getByRole('button', {name: 'Ranked projects (2)'})
+    ).toHaveAttribute('aria-expanded', 'false');
 
     const scm = screen.getByRole('region', {name: 'Source control'});
-    expect(await within(scm).findByText(/"example-org\/api"/)).toBeInTheDocument();
+    expect(
+      await within(scm).findByRole('button', {name: 'Connected (1)'})
+    ).toBeInTheDocument();
+    const reposToggle = await within(scm).findByRole('button', {
+      name: 'Repos exposed by example-org (github): 2',
+    });
+    expect(within(scm).getByText(/"example-org\/api"/)).not.toBeVisible();
+    await userEvent.click(reposToggle);
+    expect(within(scm).getByText(/"example-org\/api"/)).toBeVisible();
 
     const scan = screen.getByRole('region', {name: 'Repo scan'});
     expect(
-      await within(scan).findByText(/"platform": "javascript-react"/)
+      await within(scan).findByRole('button', {name: 'example-org/web: 1 detected'})
     ).toBeInTheDocument();
 
     const framework = screen.getByRole('region', {name: 'Framework'});
@@ -131,7 +142,9 @@ describe('OnboardingChecklistWorkflow', () => {
     expect(
       within(install).getByText('curl https://cli.sentry.dev/install/[token] | bash')
     ).toBeInTheDocument();
-    expect(await within(install).findByText(/"hasDocs": true/)).toBeInTheDocument();
+    expect(
+      await within(install).findByRole('button', {name: /^React docs \(\d+ sections\)$/})
+    ).toBeInTheDocument();
   });
 
   it('plans a new project when the organization has none', () => {
