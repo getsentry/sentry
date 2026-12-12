@@ -2698,6 +2698,15 @@ function buildRoutes(): RouteObject[] {
     children: seerChildren,
   };
 
+  const anomaliesRoutes: SentryRouteObject = {
+    path: '/anomalies/',
+    withOrgPath: true,
+    children: [
+      {index: true, component: make(() => import('sentry/views/anomalies'))},
+      {path: ':id/', component: make(() => import('sentry/views/anomalies/detail'))},
+    ],
+  };
+
   const preprodChildren: SentryRouteObject[] = [
     {
       path: 'size/:artifactId/',
@@ -3107,6 +3116,7 @@ function buildRoutes(): RouteObject[] {
       tracesRoutes,
       exploreRoutes,
       seerRoutes,
+      anomaliesRoutes,
       llmMonitoringRedirects,
       profilingRoutes,
       gettingStartedRoutes,
