@@ -3,6 +3,7 @@ import type {Theme} from '@emotion/react';
 import styled from '@emotion/styled';
 import type {Location, LocationDescriptorObject} from 'history';
 
+import {getDuration} from '@sentry/scraps/duration';
 import {Stack} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 import {Text} from '@sentry/scraps/text';
@@ -17,7 +18,7 @@ import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import type {RenderFunctionBaggage} from 'sentry/utils/discover/fieldRenderers';
-import {FieldKey} from 'sentry/utils/fields';
+import {FieldKey, prettifyTagKey} from 'sentry/utils/fields';
 import {getAttributeValue} from 'sentry/utils/fields/getAttributeValue';
 import {formatDollars} from 'sentry/utils/formatters';
 import {generateProfileFlamechartRoute} from 'sentry/utils/profiling/routes';
@@ -50,6 +51,22 @@ type CustomRenderersProps = AttributesFieldRendererProps<RenderFunctionBaggage>;
 
 const HIDDEN_ATTRIBUTES = ['is_segment', 'project_id', 'received'];
 const TRUNCATED_TEXT_ATTRIBUTES = ['gen_ai.response.text', 'gen_ai.embeddings.input'];
+const REQUEST_TIMING_ATTRIBUTES = new Set(
+  [
+    'connect_start',
+    'connection_end',
+    'domain_lookup_end',
+    'domain_lookup_start',
+    'fetch_start',
+    'redirect_end',
+    'redirect_start',
+    'request_start',
+    'response_end',
+    'response_start',
+    'secure_connection_start',
+    'worker_start',
+  ].map(name => `http.request.${name}`)
+);
 
 const jsonRenderer = (props: CustomRenderersProps) => {
   const value = tryParseJsonRecursive(props.item.value);
@@ -66,6 +83,24 @@ const truncatedTextRenderer = (props: CustomRenderersProps) => {
 const preciseTimestampRenderer = (props: CustomRenderersProps) => (
   <UnixTimestamp value={props.item.value} fallback={props.basicRendered} />
 );
+
+function RequestTimingTimestamp({
+  item,
+  basicRendered,
+  spanStartTimestamp,
+}: CustomRenderersProps & {spanStartTimestamp: number}) {
+  const seconds = Number(item.value);
+  if (!seconds) {
+    return basicRendered;
+  }
+
+  const offset = seconds - spanStartTimestamp;
+  return (
+    <UnixTimestamp value={seconds} label={String(item.value)} fallback={basicRendered}>
+      {`${offset < 0 ? '-' : '+'}${getDuration(Math.abs(offset), {precision: 2, style: 'short'})}`}
+    </UnixTimestamp>
+  );
+}
 
 interface AttributesProps {
   attributes: TraceItemResponseAttribute[];
@@ -207,6 +242,15 @@ export function AttributesContent({
       return <AssertionFailureTree assertion={props.item.value.toString()} />;
     },
   };
+
+  const requestTimingRenderer = (props: CustomRenderersProps) => (
+    <RequestTimingTimestamp {...props} spanStartTimestamp={node.value.start_timestamp} />
+  );
+  for (const attribute of sortedAndFilteredAttributes) {
+    if (REQUEST_TIMING_ATTRIBUTES.has(prettifyTagKey(attribute.name))) {
+      customRenderers[attribute.name] = requestTimingRenderer;
+    }
+  }
 
   // Some attributes (semantic or otherwise) look like they contain JSON-encoded
   // arrays. Use a JSON renderer for any value that looks suspiciously like it's

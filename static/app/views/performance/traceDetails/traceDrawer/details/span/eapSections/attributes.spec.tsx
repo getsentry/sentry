@@ -146,6 +146,58 @@ describe('AttributesContent', () => {
     }
   );
 
+  it('shows request timing attributes relative to the span start when they are set', async () => {
+    const node = new EapSpanNode(
+      null,
+      makeEAPSpan({event_id: 'span-id', project_id: 1, start_timestamp: 1758659409.4696}),
+      {organization}
+    );
+    render(
+      <TraceStateProvider initialPreferences={DEFAULT_TRACE_VIEW_PREFERENCES}>
+        <AttributesContent
+          node={node}
+          attributes={[
+            {
+              name: 'tags[http.request.response_end,number]',
+              rawName: 'http.request.response_end',
+              type: 'float',
+              value: 1758659409.6096,
+            },
+            {
+              name: 'tags[http.request.fetch_start,number]',
+              rawName: 'http.request.fetch_start',
+              type: 'float',
+              value: 1758659409.4686,
+            },
+            {
+              name: 'tags[http.request.redirect_start,number]',
+              rawName: 'http.request.redirect_start',
+              type: 'int',
+              value: 0,
+            },
+            {
+              name: 'tags[http.request.time_to_first_byte,number]',
+              rawName: 'http.request.time_to_first_byte',
+              type: 'float',
+              value: 0.184,
+            },
+          ]}
+          theme={theme}
+          location={location}
+          organization={organization}
+          project={project}
+        />
+      </TraceStateProvider>
+    );
+
+    await userEvent.hover(screen.getByText('+140.00ms'));
+
+    expect(await screen.findByText('1758659409.6096')).toBeInTheDocument();
+    expect(screen.getByText('-1.00ms')).toBeInTheDocument();
+    expect(screen.getByText('0')).toBeInTheDocument();
+    expect(screen.getByText('0.184')).toBeInTheDocument();
+  });
+
   it('falls back to the raw value when the timestamp is not a number', () => {
     renderAttributes([{name: 'precise.start_ts', type: 'str', value: 'not-a-number'}]);
 
