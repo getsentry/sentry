@@ -7,24 +7,28 @@
  *              deleted/renamed in `getsentry`, this will fail
  */
 const DISPATCHES = [
-  {workflow: 'backend.yml', pathFilterName: 'backend_all'},
-  {workflow: 'acceptance.yml', pathFilterName: 'gsapp'},
+  {
+    workflow: 'backend.yml',
+    pathFilterName: 'backend_all',
+    checkName: 'getsentry / backend',
+    skippedTitle: 'No relevant tests (no relevant getsentry tests)',
+  },
+  {
+    workflow: 'acceptance.yml',
+    pathFilterName: 'gsapp',
+    checkName: 'getsentry / acceptance',
+    skippedTitle: 'No relevant tests (no related files changed)',
+  },
 ];
 
 const RETRY_DELAYS_MS = [5000, 15000, 30000, 60000];
 const MAX_WORKFLOW_DISPATCH_INPUTS_LENGTH = 65_535;
 
-async function dispatchWithRetry({github, core, workflow, inputs}) {
+async function withRetry({core, label, request}) {
   const maxAttempts = RETRY_DELAYS_MS.length + 1;
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
-      await github.rest.actions.createWorkflowDispatch({
-        owner: 'getsentry',
-        repo: 'getsentry',
-        workflow_id: workflow,
-        ref: 'master',
-        inputs,
-      });
+      await request();
       return;
     } catch (err) {
       if (attempt === maxAttempts) {
@@ -32,11 +36,50 @@ async function dispatchWithRetry({github, core, workflow, inputs}) {
       }
       const delay = RETRY_DELAYS_MS[attempt - 1];
       core.warning(
-        `Dispatch for '${workflow}' failed (attempt ${attempt}/${maxAttempts}): ${err.message}. Retrying in ${delay / 1000}s...`
+        `${label} failed (attempt ${attempt}/${maxAttempts}): ${err.message}. Retrying in ${delay / 1000}s...`
       );
       await new Promise(resolve => setTimeout(resolve, delay));
     }
   }
+}
+
+function dispatchWithRetry({github, core, workflow, inputs}) {
+  return withRetry({
+    core,
+    label: `Dispatch for '${workflow}'`,
+    request: () =>
+      github.rest.actions.createWorkflowDispatch({
+        owner: 'getsentry',
+        repo: 'getsentry',
+        workflow_id: workflow,
+        ref: 'master',
+        inputs,
+      }),
+  });
+}
+
+// A getsentry run for a skip would only start bookkeeping jobs to post this
+// same check, so post it from here instead.
+function reportSkippedWithRetry({github, context, core, checkName, title, headSha}) {
+  const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+  return withRetry({
+    core,
+    label: `Reporting '${checkName}' as skipped`,
+    request: () =>
+      github.rest.checks.create({
+        owner: context.repo.owner,
+        repo: context.repo.repo,
+        name: checkName,
+        head_sha: headSha,
+        status: 'completed',
+        conclusion: 'skipped',
+        details_url: runUrl,
+        output: {
+          title,
+          summary: `This PR changes no files that getsentry tests, so no getsentry workflow ran. [View the dispatch run](${runUrl})`,
+        },
+      }),
+  });
 }
 
 export async function dispatch({
@@ -54,17 +97,15 @@ export async function dispatch({
   const dispatches =
     targetWorkflow !== undefined
       ? [
-          {
+          DISPATCHES.find(d => d.workflow === targetWorkflow) ?? {
             workflow: targetWorkflow,
-            pathFilterName:
-              DISPATCHES.find(d => d.workflow === targetWorkflow)?.pathFilterName ??
-              'backend_all',
+            pathFilterName: 'backend_all',
           },
         ]
       : DISPATCHES;
 
   await Promise.all(
-    dispatches.map(({workflow, pathFilterName}) => {
+    dispatches.map(({workflow, pathFilterName, checkName, skippedTitle}) => {
       const inputs = {
         pull_request_number: `${context.payload.pull_request.number}`, // needs to be string
         skip: `${fileChanges[pathFilterName] !== 'true'}`, // even though this is a boolean, it must be cast to a string
@@ -78,6 +119,18 @@ export async function dispatch({
         'sentry-changed-files': sentryChangedFiles || '',
         'sentry-previous-filenames': sentryPreviousFilenames || '',
       };
+
+      if (inputs.skip === 'true' && checkName) {
+        core.info(`No changes for '${workflow}'; reporting '${checkName}' as skipped.`);
+        return reportSkippedWithRetry({
+          github,
+          context,
+          core,
+          checkName,
+          title: skippedTitle,
+          headSha: inputs['sentry-pr-sha'],
+        });
+      }
 
       if (JSON.stringify(inputs).length > MAX_WORKFLOW_DISPATCH_INPUTS_LENGTH) {
         core.warning(
