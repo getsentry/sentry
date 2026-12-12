@@ -536,7 +536,10 @@ def test_over_capacity_active_slices_expire_deterministically() -> None:
         )
     dropped = keys[1]
     episode = series_states[dropped].active_episode
-    with patch("sentry.anomaly_detection.checkpoint.retention.metrics.incr") as incr:
+    with (
+        patch("sentry.anomaly_detection.checkpoint.retention.metrics.incr") as incr,
+        patch.object(evaluator, "expire", wraps=evaluator.expire) as expire,
+    ):
         assert not evict_stale_series(evaluator, _at(2), _at(1))
     incr.assert_called_once_with(
         "anomaly_detection.active_episode_evicted", amount=1, sample_rate=1.0
@@ -545,7 +548,8 @@ def test_over_capacity_active_slices_expire_deterministically() -> None:
     kept = set(keys) - {dropped}
     assert series_states.keys() == kept
     assert evaluator.series.keys() == kept | {samples_key(key) for key in kept}
-    assert episode is not None and episode.ended_at == _at(1)
+    assert episode is not None
+    expire.assert_called_once_with(_at(1), [episode.replace(ended_at=_at(1))])
 
 
 def test_stale_slice_evicts_watch_state_but_keeps_aggregate_presence() -> None:

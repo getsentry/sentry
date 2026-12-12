@@ -18,6 +18,7 @@ Terms:
 """
 
 import math
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
@@ -216,13 +217,15 @@ class EpisodeKey(NamedTuple):
 
 
 class Episode:
-    """One change episode on one series.
+    """An immutable snapshot of one change episode on one series.
 
-    Deliberately not a dataclass, because msgspec encodes dataclasses inline: the
-    correlator, novelty model and admission policy hold the same instance its detector
-    updates, so a checkpoint must store each instance once and restore it as one shared
-    object. Use `is` for identity; `==` compares field values. Admission doesn't write to
-    episodes; it reports its promotions as `Promotion`s.
+    Detectors report each change to an episode as a new snapshot made with `replace`, and
+    the organization evaluator swaps the snapshots it holds for the latest one. `==`
+    compares field values.
+
+    Deliberately not a dataclass, because msgspec encodes dataclasses inline: the detector,
+    correlator, novelty model and admission policy usually hold the same snapshot, and a
+    checkpoint stores each instance once and restores it as one shared object.
 
     Checkpoints store every field positionally, so any change to the fields must bump
     the checkpoint version.
@@ -245,6 +248,21 @@ class Episode:
         "issue_ids",
     )
 
+    key: SeriesKey
+    change_type: ChangeType
+    start: Minute
+    actual: float
+    expected: float
+    confidence: float
+    detected_at: Minute | None
+    ended_at: Minute | None
+    peak_ratio: float
+    open_ratio: float
+    escalations: tuple[tuple[Minute, float], ...]
+    recent_ratio: float | None
+    sustained_at: Minute | None
+    issue_ids: tuple[int, ...]
+
     def __init__(
         self,
         key: SeriesKey,
@@ -257,34 +275,39 @@ class Episode:
         ended_at: Minute | None = None,
         peak_ratio: float = 1.0,
         open_ratio: float = 1.0,
-        escalations: list[tuple[Minute, float]] | None = None,
+        escalations: Sequence[tuple[Minute, float]] = (),
         recent_ratio: float | None = None,
         sustained_at: Minute | None = None,
         issue_ids: tuple[int, ...] = (),
     ) -> None:
-        self.key = key
-        self.change_type = change_type
-        self.start = start
-        self.actual = actual
-        self.expected = expected
-        self.confidence = confidence
-        self.detected_at = detected_at
-        self.ended_at = ended_at
-        self.peak_ratio = peak_ratio
-        self.open_ratio = open_ratio
-        self.escalations = escalations if escalations is not None else []
-        self.recent_ratio = recent_ratio
-        self.sustained_at = sustained_at
-        self.issue_ids = issue_ids
+        fields = {
+            "key": key,
+            "change_type": change_type,
+            "start": start,
+            "actual": actual,
+            "expected": expected,
+            "confidence": confidence,
+            "detected_at": detected_at,
+            "ended_at": ended_at,
+            "peak_ratio": peak_ratio,
+            "open_ratio": open_ratio,
+            "escalations": tuple(escalations),
+            "recent_ratio": recent_ratio,
+            "sustained_at": sustained_at,
+            "issue_ids": tuple(issue_ids),
+        }
+        for name, value in fields.items():
+            object.__setattr__(self, name, value)
 
     def replace(self, **changes: Any) -> "Episode":
-        """A new, independent episode with the given fields changed.
+        """A new snapshot with the given fields changed."""
+        return Episode(**({name: getattr(self, name) for name in self.__slots__} | changes))
 
-        Copies the escalations list; every other field is immutable.
-        """
-        fields = {name: getattr(self, name) for name in self.__slots__}
-        fields["escalations"] = list(self.escalations)
-        return Episode(**(fields | changes))
+    def __setattr__(self, name: str, value: Any) -> None:
+        raise AttributeError(f"Episode is immutable; use replace() to change {name}")
+
+    def __delattr__(self, name: str) -> None:
+        raise AttributeError(f"Episode is immutable; cannot delete {name}")
 
     def __repr__(self) -> str:
         return f"Episode({self.key}, {self.change_type}, start={self.start.isoformat()})"
@@ -294,7 +317,8 @@ class Episode:
             return NotImplemented
         return all(getattr(self, name) == getattr(other, name) for name in self.__slots__)
 
-    __hash__ = None  # type: ignore[assignment]  # Mutable, so unhashable.
+    def __hash__(self) -> int:
+        return hash(tuple(getattr(self, name) for name in self.__slots__))
 
 
 def episode_key(episode: Episode) -> EpisodeKey:
