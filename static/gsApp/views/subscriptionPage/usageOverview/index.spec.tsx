@@ -1,6 +1,5 @@
 import {OrganizationFixture} from 'sentry-fixture/organization';
 
-import {BillingHistoryFixture} from 'getsentry-test/fixtures/billingHistory';
 import {CustomerUsageFixture} from 'getsentry-test/fixtures/customerUsage';
 import {SubscriptionFixture} from 'getsentry-test/fixtures/subscription';
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
@@ -24,6 +23,7 @@ describe('UsageOverview', () => {
     onDemandPeriodEnd: '2021-06-01',
   });
   const usageData = CustomerUsageFixture();
+  const csv = `https://sentry.io/organizations/${organization.slug}/billing/contracts/4/export/`;
 
   function renderUsageOverview(
     options: Parameters<typeof render>[1] = {},
@@ -51,8 +51,30 @@ describe('UsageOverview', () => {
     MockApiClient.addMockResponse({
       url: `/customers/${organization.slug}/history/current/`,
       method: 'GET',
-      body: BillingHistoryFixture(),
+      body: {links: {csv}},
     });
+  });
+
+  it("downloads the current period's CSV", async () => {
+    jest.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(1400);
+    const open = jest.spyOn(window, 'open').mockImplementation(() => null);
+
+    render(
+      <Container containerType="inline-size">
+        <UsageOverview
+          subscription={subscription}
+          organization={organization}
+          usageData={usageData}
+        />
+      </Container>,
+      {additionalWrapper: SecondaryNavigationContextProvider}
+    );
+
+    const download = await screen.findByRole('button', {name: 'Download as CSV'});
+    await waitFor(() => expect(download).toBeEnabled());
+    await userEvent.click(download);
+
+    expect(open).toHaveBeenCalledWith(csv, '_blank');
   });
 
   it('renders actions for billing users', async () => {
