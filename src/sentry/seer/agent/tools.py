@@ -8,7 +8,7 @@ from typing import Any, Literal, TypedDict, cast
 
 from django.core.exceptions import BadRequest
 from django.db import models
-from django.db.models import Q, QuerySet
+from django.db.models import Q
 from rest_framework.exceptions import ParseError
 from sentry_protos.snuba.v1.endpoint_get_trace_pb2 import GetTraceRequest
 from sentry_protos.snuba.v1.request_common_pb2 import TraceItemType
@@ -87,7 +87,12 @@ from sentry.seer.public_caller import (
     restrict_projects,
     scope_projects,
 )
-from sentry.seer.scm_connect import NO_SCM_INTEGRATION, get_seer_scm_integrations
+from sentry.seer.scm_connect import (
+    NO_SCM_INTEGRATION,
+    get_seer_scm_integrations,
+    openable_repositories,
+    scm_account_path,
+)
 from sentry.seer.seer_setup import get_supported_scm_providers
 from sentry.seer.sentry_data_models import (
     BaselineTagDistributionEntry,
@@ -937,15 +942,6 @@ def rpc_get_profile_flamegraph(
     )
 
 
-def _account_path(integration: RpcIntegration) -> str:
-    """The path an account's repository paths start with, so what a lookup should be given:
-    "acme-labs" for "acme-labs/app". It's the account's name, except on GitLab, where the name is
-    the group's display name ("My Group / Sub") and the path is "my-group/sub"."""
-    if integration.provider == IntegrationProviderSlug.GITLAB.value:
-        return integration.metadata.get("domain_name", "").partition("/")[2]
-    return integration.name
-
-
 def _starts_with(segments: list[str], prefix: list[str]) -> bool:
     """Whether ``segments`` start with all of ``prefix``, with more after it."""
     return 0 < len(prefix) < len(segments) and segments[: len(prefix)] == prefix
@@ -962,7 +958,7 @@ def _is_under_account(repo_full_name: str, integration: RpcIntegration) -> bool:
     reads names: the account's path in any case ("ACME-Labs/app"), or on GitLab, the group's
     display name as it is ("My Group / Sub / App"). A lookup that misses such a name means Sentry
     has no such repository."""
-    account_path = _account_path(integration).casefold().split("/")
+    account_path = scm_account_path(integration).casefold().split("/")
     if _starts_with(repo_full_name.casefold().split("/"), account_path):
         return True
     return integration.provider == IntegrationProviderSlug.GITLAB.value and _starts_with(
@@ -1026,22 +1022,6 @@ def _is_named(repo: Repository, repo_full_name: str) -> bool:
     return requested in (repo.name.casefold(), get_repo_url_path(repo).casefold())
 
 
-def _openable_repositories(organization_id: int, providers: list[str]) -> QuerySet[Repository]:
-    """The organization's repositories Seer can open: active, on a provider it reads code from,
-    and linked to an integration.
-
-    Seer reaches a repository only through its integration. Removing an integration in Sentry
-    unlinks its repositories but leaves them active, and the old plugins' repositories (bare
-    ``github`` or ``gitlab`` providers) never had one. Finding one of these would send Seer to a
-    repository it can't open, instead of saying why it isn't there."""
-    return Repository.objects.filter(
-        organization_id=organization_id,
-        status=ObjectStatus.ACTIVE,
-        provider__in=providers,
-        integration_id__isnull=False,
-    )
-
-
 def _find_repository_by_external_id(
     organization_id: int, external_id: str, repo_full_name: str, providers: list[str]
 ) -> tuple[Repository | None, RepoResolution]:
@@ -1049,7 +1029,7 @@ def _find_repository_by_external_id(
     separately, so one id can name a repository on two providers (``github`` and
     ``github_enterprise``). The unique constraint allows at most one per provider."""
     matches = list(
-        _openable_repositories(organization_id, providers)
+        openable_repositories(organization_id, providers)
         .filter(external_id=external_id)
         .order_by("id")
     )
@@ -1070,7 +1050,7 @@ def _find_repository(
     Several matches are ambiguous: one name can be on two supported providers, and a GitHub
     repository and its GitLab mirror share a URL path."""
     candidates = (
-        _openable_repositories(organization_id, providers)
+        openable_repositories(organization_id, providers)
         .filter(Q(name=repo_full_name) | Q(url__iendswith=f"/{repo_full_name}"))
         .order_by("id")
     )
@@ -1110,7 +1090,7 @@ def _repository_lookup_failure(
             "repo_not_in_sentry" if under_connected_account else "scm_account_not_connected"
         ),
         # What the agent can retry with, once each. Sorted: integrations come in no set order.
-        connected_accounts=sorted({_account_path(integration) for integration in integrations}),
+        connected_accounts=sorted({scm_account_path(integration) for integration in integrations}),
     )
 
 
