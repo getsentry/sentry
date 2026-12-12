@@ -117,6 +117,33 @@ class OrganizationCodeMappingDetailsTest(APITestCase):
         assert resp.data["id"] == str(self.config.id)
         assert resp.data["sourceRoot"] == "newRoot"
 
+    def test_edit_with_same_prefixes_in_another_repository(self) -> None:
+        # Automatic code mapping creation can produce two mappings for the
+        # same project with identical (e.g. empty) prefixes in different
+        # repositories. Editing one (e.g. only its default branch) must not
+        # be rejected as a duplicate of the other.
+        repo2 = Repository.objects.create(
+            name="another", organization_id=self.org.id, integration_id=self.integration.id
+        )
+        project_repo2, _ = ProjectRepository.objects.get_or_create(
+            project=self.project,
+            repository=repo2,
+            defaults={"source": ProjectRepositorySource.MANUAL},
+        )
+        RepositoryProjectPathConfig.objects.create(
+            organization_integration_id=self.org_integration.id,
+            integration_id=self.org_integration.integration_id,
+            organization_id=self.org_integration.organization_id,
+            stack_root=self.config.stack_root,
+            source_root=self.config.source_root,
+            default_branch="master",
+            project_repository=project_repo2,
+        )
+
+        resp = self.make_put({"defaultBranch": "main"})
+        assert resp.status_code == 200, resp.content
+        assert resp.data["defaultBranch"] == "main"
+
     def test_edit_rejects_unsafe_source_root(self) -> None:
         resp = self.make_put({"sourceRoot": "../config"})
 

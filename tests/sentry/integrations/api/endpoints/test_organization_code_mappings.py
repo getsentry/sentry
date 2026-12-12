@@ -385,9 +385,26 @@ class OrganizationCodeMappingsTest(APITestCase):
         assert response.status_code == 400
         assert response.data == {
             "nonFieldErrors": [
-                "Code path config already exists with this project, stack trace root, and source root"
+                "Code path config already exists with this project, repository, "
+                "stack trace root, and source root"
             ]
         }
+
+    def test_validate_path_conflict_different_repository(self) -> None:
+        # The same prefixes for the same project in a different repository
+        # are allowed by the (project_repository, stack_root, source_root)
+        # uniqueness constraint and produced by automatic code mapping
+        # creation, so they must not be treated as a duplicate.
+        response = self.make_post({"stackRoot": "", "sourceRoot": ""})
+        assert response.status_code == 201, response.content
+
+        repo2 = Repository.objects.create(
+            name="another",
+            organization_id=self.organization.id,
+            integration_id=self.integration.id,
+        )
+        response = self.make_post({"repositoryId": repo2.id, "stackRoot": "", "sourceRoot": ""})
+        assert response.status_code == 201, response.content
 
     def test_space_in_stack_root(self) -> None:
         response = self.make_post({"stackRoot": "has space"})
