@@ -1,3 +1,9 @@
+## 3.35.0
+
+### New Features ✨
+
+- (api) Export every token scope from @sentry/api by @BYK with @sentry-junior in [#134632](https://github.com/getsentry/sentry/pull/134632)
+
 ## 3.34.0
 
 ### New Features ✨
