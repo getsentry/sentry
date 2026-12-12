@@ -192,10 +192,17 @@ class NotebookWriterTest(APITestCase):
         assert agent.post(url, {**destination, "projectIds": []}).status_code == 400
         assert agent.get(url).data["notebookId"] is None
         assert agent.post(url, {**destination, "projectIds": [self.project.id]}).status_code == 200
-        assert agent.post(url, {"title": "Reopen", "projectIds": [other.id]}).status_code == 400
+        # A later open may widen selection to cover new evidence.
+        assert agent.post(url, {"title": "Reopen", "projectIds": [other.id]}).status_code == 200
+        assert set(
+            NotebookProject.objects.filter(notebook=self.notebook).values_list(
+                "project_id", flat=True
+            )
+        ) == {self.project.id, other.id}
         detail = self.url(
             "sentry-api-0-organization-notebook-details", notebook_id=self.notebook.id
         )
+        self.notebook.refresh_from_db()
         assert (
             agent.put(
                 detail,
