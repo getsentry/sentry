@@ -27,11 +27,16 @@ import {
   readErrorResponse,
   readJsonResponse,
 } from "./response.js";
+import type { ResponseBodyMode } from "./transport.js";
 import { type ResponseSchema, validateResponse } from "./validate.js";
 
 /** What the core needs from the host's transport. */
 export type ApiRequestTransport = {
-  request(url: string, init: RequestInit): Promise<Response>;
+  request(
+    url: string,
+    init: RequestInit,
+    options?: { responseBody?: ResponseBodyMode },
+  ): Promise<Response>;
 };
 
 export type ApiClientLogger = {
@@ -52,6 +57,15 @@ export type ApiClientCoreOptions = {
 export type ApiRequestOptions = {
   /** Error statuses returned as the response instead of thrown. */
   allowStatuses?: number[];
+  /**
+   * How the transport reads a successful body. Pass `"buffer"` when the
+   * caller will read the whole body (for example as JSON): the transport
+   * then drains it inside the attempt, so a connection that drops mid-body
+   * fails the attempt and the host's retry policy can send it again,
+   * instead of surfacing later as a body-read error. Default: the
+   * transport's own default (`"stream"` for `createApiTransport`).
+   */
+  responseBody?: ResponseBodyMode;
 };
 
 export type ApiClientCore = {
@@ -208,7 +222,7 @@ export function createApiClientCore({
     origin: string,
     path: string,
     init: RequestInit = {},
-    { allowStatuses }: ApiRequestOptions = {},
+    { allowStatuses, responseBody }: ApiRequestOptions = {},
   ): Promise<Response> {
     const url = buildSentryApiUrl(origin, path);
     const requestHeaders = {
@@ -224,10 +238,10 @@ export function createApiClientCore({
 
     let response: Response;
     try {
-      response = await transport.request(url, {
-        ...init,
-        headers: requestHeaders,
-      });
+      const transportInit = { ...init, headers: requestHeaders };
+      response = responseBody
+        ? await transport.request(url, transportInit, { responseBody })
+        : await transport.request(url, transportInit);
     } catch (error) {
       // An abort, including one during a retry wait, keeps the caller's reason.
       if (init.signal?.aborted) {
@@ -256,7 +270,11 @@ export function createApiClientCore({
     request,
 
     async requestJson(origin, path, init) {
-      return await readJsonResponse(await request(origin, path, init));
+      // Buffer so a body that fails mid-read fails the transport attempt
+      // (and can be retried) instead of reading as a JSON parse error here.
+      return await readJsonResponse(
+        await request(origin, path, init, { responseBody: "buffer" }),
+      );
     },
 
     sdkClient(origin, expectedPath) {
@@ -279,6 +297,7 @@ export function createApiClientCore({
           origin,
           `${url.pathname.slice(API_BASE_PATH.length)}${url.search}`,
           { method: "GET", signal: sdkRequest.signal },
+          { responseBody: "buffer" },
         );
         const contentType = response.headers.get("content-type");
         if (!contentType?.includes("application/json")) {

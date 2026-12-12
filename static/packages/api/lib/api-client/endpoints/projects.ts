@@ -162,6 +162,8 @@ export async function listProjectTeams<T>(
       const response = await core.request(
         origin,
         `${apiPath`/projects/${organizationSlug}/${projectSlug}/teams/`}?${query.toString()}`,
+        undefined,
+        { responseBody: "buffer" },
       );
       return {
         data: await readJsonResponse(response),
