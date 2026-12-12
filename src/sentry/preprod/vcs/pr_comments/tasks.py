@@ -48,11 +48,17 @@ def resolve_pr_comment_context(
     caller: str | None = None,
     feature_flag: str | None = None,
     with_build_configuration: bool = True,
+    artifact_may_be_deleted: bool = False,
 ) -> PrCommentContext | None:
     """Resolve common PR-comment inputs after applying the shared task guards.
 
     Returns ``None`` after logging when the artifact or required PR information
     is missing, the project option is disabled, or the optional feature gate fails.
+
+    ``artifact_may_be_deleted`` should be set by delayed callers (e.g. the
+    missing-base timeout check), where the artifact can legitimately be deleted
+    before the task runs; a missing artifact is then logged as a warning instead
+    of reported as an error.
     """
 
     def event_name(suffix: str) -> str:
@@ -67,10 +73,16 @@ def resolve_pr_comment_context(
             id=preprod_artifact_id
         )
     except PreprodArtifact.DoesNotExist:
-        logger.exception(
-            event_name("artifact_not_found"),
-            extra={"preprod_artifact_id": preprod_artifact_id, "caller": caller},
-        )
+        if artifact_may_be_deleted:
+            logger.warning(
+                event_name("artifact_deleted_before_delayed_check"),
+                extra={"preprod_artifact_id": preprod_artifact_id, "caller": caller},
+            )
+        else:
+            logger.exception(
+                event_name("artifact_not_found"),
+                extra={"preprod_artifact_id": preprod_artifact_id, "caller": caller},
+            )
         return None
 
     if not artifact.commit_comparison:
