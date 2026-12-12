@@ -1,8 +1,7 @@
 import * as Amplitude from '@amplitude/analytics-browser';
 
 import {ConfigStore} from 'sentry/stores/configStore';
-
-import {SENT, skipped, type SendResult} from 'getsentry/utils/analyticsDebug';
+import {SENT, skipped, type SendResult} from 'sentry/utils/analytics/analyticsDebug';
 
 // keep track of the last org id so we can update the group if it changes
 let lastOrganizationId: number | null = null;
@@ -16,6 +15,11 @@ export function trackAmplitudeEvent(
   // quit early if analytics is disabled
   if (!ConfigStore.get('enableAnalytics')) {
     return skipped('analytics disabled');
+  }
+  // analyticsInitUser never initializes Amplitude without a key, so a track
+  // call would only sit in Amplitude's queue.
+  if (!ConfigStore.get('getsentry.amplitudeApiKey')) {
+    return skipped('not loaded');
   }
   // Amplitude is only initialized for authenticated users, see analyticsInitUser
   const user = ConfigStore.get('user');

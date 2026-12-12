@@ -1,6 +1,5 @@
 import {ConfigStore} from 'sentry/stores/configStore';
-
-import {SENT, skipped, type SendResult} from 'getsentry/utils/analyticsDebug';
+import {SENT, skipped, type SendResult} from 'sentry/utils/analytics/analyticsDebug';
 
 export function trackReloadEvent(
   eventType: string,

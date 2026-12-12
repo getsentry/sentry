@@ -1,6 +1,5 @@
+import type {Organization} from 'sentry/types/organization';
 import {localStorageWrapper} from 'sentry/utils/localStorage';
-
-export type AnalyticsDestination = 'Reload' | 'Amplitude' | 'Pendo' | 'Google';
 
 /**
  * Each destination reports what it did with an event, so the caller can print
@@ -19,7 +18,7 @@ function isAnalyticsDebugEnabled() {
   return localStorageWrapper.getItem('DEBUG_ANALYTICS') === '1';
 }
 
-function formatResult(destination: AnalyticsDestination, result: SendResult | undefined) {
+function formatResult(destination: string, result: SendResult | undefined) {
   if (!result) {
     return `${destination}: unknown`;
   }
@@ -39,7 +38,7 @@ export function logAnalyticsEvent({
   results,
 }: {
   properties: Record<PropertyKey, unknown>;
-  results: Partial<Record<AnalyticsDestination, SendResult>>;
+  results: Record<string, SendResult>;
   eventKey?: string;
   eventName?: string | null;
 }) {
@@ -47,9 +46,12 @@ export function logAnalyticsEvent({
     return;
   }
   const event = [eventKey, eventName && `"${eventName}"`].filter(Boolean).join(' ');
-  const summary = (Object.keys(results) as AnalyticsDestination[])
-    .map(destination => formatResult(destination, results[destination]))
-    .join(', ');
+  const destinations = Object.keys(results);
+  const summary = destinations.length
+    ? destinations
+        .map(destination => formatResult(destination, results[destination]))
+        .join(', ')
+    : 'not sent (no analytics destinations)';
   // oxlint-disable-next-line no-console -- Analytics Debug Mode prints to the console by design.
   console.log(
     '%canalytics%c %s %c%s',
@@ -60,4 +62,31 @@ export function logAnalyticsEvent({
     summary,
     properties
   );
+}
+
+/**
+ * Self-hosted builds register no analytics destinations, but the debug entry
+ * still shows that an event fired and with which params.
+ */
+export function logEventWithoutDestinations({
+  eventKey,
+  eventName,
+  organization,
+  ...params
+}: {
+  [key: string]: unknown;
+  eventKey: string | undefined;
+  eventName: string | null;
+  organization?: Organization | string | null;
+}) {
+  logAnalyticsEvent({
+    eventKey,
+    eventName,
+    properties: {
+      organization_id:
+        organization && typeof organization === 'object' ? organization.id : organization,
+      ...params,
+    },
+    results: {},
+  });
 }

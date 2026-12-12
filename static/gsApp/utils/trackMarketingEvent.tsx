@@ -1,11 +1,10 @@
 import {ConfigStore} from 'sentry/stores/configStore';
-
 import {
   logAnalyticsEvent,
   SENT,
   skipped,
   type SendResult,
-} from 'getsentry/utils/analyticsDebug';
+} from 'sentry/utils/analytics/analyticsDebug';
 
 /**
  * Sends without a debug entry, for callers that print one entry covering every
@@ -19,6 +18,12 @@ export function sendMarketingEvent(
   if (!ConfigStore.get('enableAnalytics')) {
     return skipped('analytics disabled');
   }
+
+  // Without the Google scripts the calls below only queue (a `ga` stub keeps
+  // its calls in `ga.q` until analytics.js replaces it), so report a skip.
+  const isLoaded =
+    typeof window.gtag === 'function' ||
+    (typeof window.ga === 'function' && !window.ga.q);
 
   // Google
   window.ga =
@@ -39,7 +44,7 @@ export function sendMarketingEvent(
     event_category: 'User',
     event_label: options?.event_label,
   });
-  return SENT;
+  return isLoaded ? SENT : skipped('not loaded');
 }
 
 export function trackMarketingEvent(

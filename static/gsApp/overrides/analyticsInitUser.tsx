@@ -5,11 +5,11 @@ import {z} from 'zod';
 
 import {ConfigStore} from 'sentry/stores/configStore';
 import type {User} from 'sentry/types/user';
+import {logAnalyticsEvent, SENT} from 'sentry/utils/analytics/analyticsDebug';
 import {toArray} from 'sentry/utils/array/toArray';
 import {sessionStorageWrapper} from 'sentry/utils/sessionStorage';
 import {parseAsSingleScalar} from 'sentry/utils/url/parseAsSingleScalar';
 
-import {logAnalyticsEvent, SENT} from 'getsentry/utils/analyticsDebug';
 import {trackMarketingEvent} from 'getsentry/utils/trackMarketingEvent';
 
 const MARKETING_EVENT_SESSION_KEY = 'marketing_event_recorded';

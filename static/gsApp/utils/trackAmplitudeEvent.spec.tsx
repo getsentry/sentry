@@ -15,7 +15,9 @@ describe('trackAmplitudeEvent', () => {
   const eventName = 'My Event';
   const orgId = 123;
   beforeEach(() => {
-    ConfigStore.loadInitialData(ConfigFixture({enableAnalytics: true, user}));
+    ConfigStore.loadInitialData(
+      ConfigFixture({enableAnalytics: true, user, 'getsentry.amplitudeApiKey': 'key'})
+    );
   });
   afterEach(() => {
     jest.mocked(Amplitude.setUserId).mockClear();
@@ -55,6 +57,14 @@ describe('trackAmplitudeEvent', () => {
     });
     expect(Amplitude.setUserId).not.toHaveBeenCalled();
     expect(Amplitude.setGroup).not.toHaveBeenCalled();
+    expect(Amplitude.track).not.toHaveBeenCalled();
+  });
+  it('does not track before Amplitude has a key', () => {
+    ConfigStore.set('getsentry.amplitudeApiKey', undefined);
+    expect(trackAmplitudeEvent(eventName, orgId, data)).toEqual({
+      status: 'skipped',
+      reason: 'not loaded',
+    });
     expect(Amplitude.track).not.toHaveBeenCalled();
   });
   it('enableAnalytics is false', () => {

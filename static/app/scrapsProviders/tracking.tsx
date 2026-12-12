@@ -4,12 +4,29 @@ import {
 } from '@sentry/scraps/trackingContext';
 
 import {getOverride} from 'sentry/overrideRegistry';
+import {logEventWithoutDestinations} from 'sentry/utils/analytics/analyticsDebug';
 
-// Without getsentry nothing is sent, so a click has nothing to track.
-function ignoreButtonClick(_props: TrackingProps) {}
+// Without getsentry nothing is sent, but Analytics Debug Mode still shows
+// clicks on buttons that declare their own analytics event.
+function logButtonClick({
+  analyticsEventKey,
+  analyticsEventName,
+  analyticsParams,
+  clickType,
+}: TrackingProps) {
+  if (analyticsEventKey === undefined && analyticsEventName === undefined) {
+    return;
+  }
+  logEventWithoutDestinations({
+    eventKey: analyticsEventKey,
+    eventName: analyticsEventName ?? null,
+    clickType,
+    ...analyticsParams,
+  });
+}
 
 function useDefaultButtonTracking() {
-  return ignoreButtonClick;
+  return logButtonClick;
 }
 
 export function SentryTrackingProvider({children}: {children: React.ReactNode}) {

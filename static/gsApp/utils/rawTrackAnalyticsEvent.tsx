@@ -5,6 +5,11 @@ import {ConfigStore} from 'sentry/stores/configStore';
 import type {Organization} from 'sentry/types/organization';
 import type {Overrides} from 'sentry/types/overrides';
 import type {User} from 'sentry/types/user';
+import {
+  logAnalyticsEvent,
+  skipped,
+  type SendResult,
+} from 'sentry/utils/analytics/analyticsDebug';
 import {getDaysSinceDate} from 'sentry/utils/getDaysSinceDate';
 import {uniqueId} from 'sentry/utils/guid';
 import {sessionStorageWrapper} from 'sentry/utils/sessionStorage';
@@ -12,12 +17,6 @@ import {parseAsSingleScalar} from 'sentry/utils/url/parseAsSingleScalar';
 import {readStorageValue} from 'sentry/utils/useSessionStorage';
 
 import type {Subscription} from 'getsentry/types';
-import {
-  logAnalyticsEvent,
-  type AnalyticsDestination,
-  skipped,
-  type SendResult,
-} from 'getsentry/utils/analyticsDebug';
 import {isTrial} from 'getsentry/utils/billing';
 
 import {trackAmplitudeEvent} from './trackAmplitudeEvent';
@@ -211,7 +210,9 @@ export function rawTrackAnalyticsEvent(
     const userId = coerceNumber(user?.id);
     const reloadOrganizationId = data.organization_id ?? organization_id;
 
-    const results: Partial<Record<AnalyticsDestination, SendResult>> = {};
+    const results: Partial<
+      Record<'Reload' | 'Amplitude' | 'Pendo' | 'Google', SendResult>
+    > = {};
     let reloadData: Record<PropertyKey, unknown> | undefined;
     let amplitudeData: Record<PropertyKey, unknown> | undefined;
 

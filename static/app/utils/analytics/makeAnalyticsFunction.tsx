@@ -2,6 +2,8 @@ import {getOverride} from 'sentry/overrideRegistry';
 import type {Organization} from 'sentry/types/organization';
 import type {Overrides} from 'sentry/types/overrides';
 
+import {logEventWithoutDestinations} from './analyticsDebug';
+
 /**
  * Should NOT be used directly. Instead, use makeAnalyticsFunction to generate
  * an analytics function.
@@ -10,8 +12,17 @@ import type {Overrides} from 'sentry/types/overrides';
  * analytics.tsx imports makeAnalyticsFunction, and makeAnalyticsFunction calls
  * rawTrackAnalyticsEvent.
  */
-const rawTrackAnalyticsEvent: Overrides['analytics:raw-track-event'] = (data, options) =>
-  getOverride('analytics:raw-track-event')?.(data, options);
+const rawTrackAnalyticsEvent: Overrides['analytics:raw-track-event'] = (
+  data,
+  options
+) => {
+  const trackEvent = getOverride('analytics:raw-track-event');
+  if (trackEvent) {
+    trackEvent(data, options);
+    return;
+  }
+  logEventWithoutDestinations(data);
+};
 
 type OptionalOrg = {organization: Organization | string | null};
 type Options = Parameters<Overrides['analytics:raw-track-event']>[1];
