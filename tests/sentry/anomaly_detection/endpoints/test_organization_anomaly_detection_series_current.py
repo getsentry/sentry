@@ -6,6 +6,7 @@ from sentry.anomaly_detection.contracts import (
     ChangeType,
     Episode,
     Metric,
+    Minute,
     SeriesKey,
     Signal,
     as_minute,
@@ -41,7 +42,14 @@ class OrganizationAnomalyDetectionSeriesCurrentTest(APITestCase):
         self.login_as(self.user)
         self.next_minute = as_minute(datetime(2024, 1, 1, 12, 5, tzinfo=UTC))
 
-    def _mock_checkpoint(self, key, *, series_points=None, watch_rule=None, series_state=None):
+    def _mock_checkpoint(
+        self,
+        key: SeriesKey,
+        *,
+        series_points: dict[Minute, float] | None = None,
+        watch_rule: WatchRule | None = None,
+        series_state: SeriesState | None = None,
+    ) -> None:
         get_state = patch(
             "sentry.anomaly_detection.endpoints.organization_anomaly_detection_series_current.get_state"
         )

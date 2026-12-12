@@ -1,6 +1,14 @@
 from datetime import UTC, datetime
 from unittest.mock import patch
 
+from sentry.anomaly_detection.contracts import (
+    AnomalyKey,
+    ChangeType,
+    Metric,
+    Signal,
+    Urgency,
+    as_minute,
+)
 from sentry.anomaly_detection.evaluation.organization import AnomalyDecision, AnomalyEvidence
 from sentry.anomaly_detection.state import AnomalyDetectionState
 from sentry.testutils.cases import APITestCase
@@ -16,30 +24,25 @@ def _decision(
     started_at: str = "2024-01-01T11:57:00+00:00",
 ) -> AnomalyDecision:
     return AnomalyDecision(
-        group_key=group_key,
+        group_key=AnomalyKey(group_key),
         project_id=project_id,
-        timestamp=datetime(2024, 1, 1, 12, 0, tzinfo=UTC),
-        urgency="high",
+        timestamp=as_minute(datetime(2024, 1, 1, 12, 0, tzinfo=UTC)),
+        urgency=Urgency.HIGH,
         is_resolved=resolved,
         title="p95 slowdown on /api/checkout",
         evidence=AnomalyEvidence(
-            signal="endpoints",
-            change_type="slowdown",
+            signal=Signal.ENDPOINTS,
+            change_type=ChangeType.SLOWDOWN,
             started_at=started_at,
             actual=1200.5,
             expected=400.0,
             confidence=4.8,
-            metric="p95_duration",
+            metric=Metric.P95_DURATION,
             dimension_value="/api/checkout",
             series={"dataset": "spans", "aggregate": "p95(span.duration)", "query": ""},
         ),
         env="production",
     )
-
-
-def _state(decisions: list[AnomalyDecision]) -> AnomalyDetectionState:
-    """Fake state that bypasses Redis + codec by patching at the endpoint level."""
-    return decisions
 
 
 @with_feature("organizations:anomaly-detector")
@@ -53,7 +56,7 @@ class OrganizationAnomalyDetectionCurrentTest(APITestCase):
     def test_returns_open_anomalies(self) -> None:
         decision = _decision(self.project.id)
         resolved = _decision(self.project.id, resolved=True)
-        next_minute = datetime(2024, 1, 1, 12, 1, tzinfo=UTC)
+        next_minute = as_minute(datetime(2024, 1, 1, 12, 1, tzinfo=UTC))
 
         with (
             patch(
@@ -94,7 +97,7 @@ class OrganizationAnomalyDetectionCurrentTest(APITestCase):
         newer = _decision(
             self.project.id, group_key="newer", started_at="2024-01-01T11:50:00+00:00"
         )
-        next_minute = datetime(2024, 1, 1, 12, 1, tzinfo=UTC)
+        next_minute = as_minute(datetime(2024, 1, 1, 12, 1, tzinfo=UTC))
 
         with (
             patch(
@@ -150,7 +153,7 @@ class OrganizationAnomalyDetectionCurrentTest(APITestCase):
             ) as mock_decode,
         ):
             mock_get_state.return_value = AnomalyDetectionState(
-                next_minute=datetime(2024, 1, 1, 12, 1, tzinfo=UTC), checkpoint=b""
+                next_minute=as_minute(datetime(2024, 1, 1, 12, 1, tzinfo=UTC)), checkpoint=b""
             )
             checkpoint = mock_decode.return_value
             checkpoint.state.published = {decision.group_key: decision}
