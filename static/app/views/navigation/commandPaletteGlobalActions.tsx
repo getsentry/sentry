@@ -384,7 +384,8 @@ export function GlobalCommandPaletteActions() {
     useNotificationPermission();
   const xrayModeEnabled = useXRayModeEnabled();
   const canUseAnalyticsXRay = useCanUseAnalyticsXRay();
-  const analyticsXRayEnabled = useAnalyticsXRayEnabled();
+  const analyticsXRayEnabled = useAnalyticsXRayEnabled('areas');
+  const analyticsXRayButtonsEnabled = useAnalyticsXRayEnabled('buttons');
   return (
     <CommandPaletteSlot name="global">
       <CMDKAction display={{label: t('Go to...')}}>
@@ -1165,7 +1166,30 @@ export function GlobalCommandPaletteActions() {
               'debug',
               'overlay',
             ]}
-            onAction={() => setAnalyticsXRayEnabled(!analyticsXRayEnabled)}
+            onAction={() => setAnalyticsXRayEnabled('areas', !analyticsXRayEnabled)}
+          />
+        )}
+
+        {canUseAnalyticsXRay && (
+          <CMDKAction
+            display={{
+              label: analyticsXRayButtonsEnabled
+                ? t('Hide Tracked Buttons')
+                : t('Show Tracked Buttons'),
+              icon: <IconGraph type="area" />,
+            }}
+            keywords={[
+              'xray',
+              'x-ray',
+              'analytics',
+              'analytics button',
+              'tracking',
+              'debug',
+              'overlay',
+            ]}
+            onAction={() =>
+              setAnalyticsXRayEnabled('buttons', !analyticsXRayButtonsEnabled)
+            }
           />
         )}
       </CMDKAction>
