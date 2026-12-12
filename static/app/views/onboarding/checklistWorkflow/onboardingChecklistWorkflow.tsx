@@ -27,7 +27,11 @@ import {
   NEW_PROJECT_DEFAULTS,
   pickOnboardingProject,
 } from './pickProject';
-import {useChecklistScmData, type RepoScan} from './useChecklistScmData';
+import {
+  useChecklistScmData,
+  type RepoSelection,
+  type SelectedRepoScan,
+} from './useChecklistScmData';
 
 // Deprecated platforms have no install docs to hand off to.
 const FRAMEWORKS = platforms.filter(platform => !platform.deprecated);
@@ -79,14 +83,12 @@ function DumpDisclosure({title, value}: {title: string; value: unknown}) {
   );
 }
 
-function firstDetectedPlatform(repoScans: RepoScan[]): PlatformKey | null {
-  for (const scan of repoScans) {
-    const [best] = scan.detectedPlatforms.toSorted((a, b) => b.priority - a.priority);
-    if (best) {
-      return best.platform;
-    }
+function topDetectedPlatform(scan: SelectedRepoScan): PlatformKey | null {
+  if (scan.status !== 'scanned') {
+    return null;
   }
-  return null;
+  const [best] = scan.detectedPlatforms.toSorted((a, b) => b.priority - a.priority);
+  return best?.platform ?? null;
 }
 
 /**
@@ -97,14 +99,15 @@ function firstDetectedPlatform(repoScans: RepoScan[]): PlatformKey | null {
 export function OnboardingChecklistWorkflow() {
   const organization = useOrganization();
   const {projects, initiallyLoaded: projectsLoaded} = useProjects();
-  const scm = useChecklistScmData();
+  const [repoSelection, setRepoSelection] = useState<RepoSelection | null>(null);
+  const scm = useChecklistScmData(repoSelection);
   const [chosenPlatform, setChosenPlatform] = useState<PlatformKey | null>(null);
 
   const projectPick = projectsLoaded ? pickOnboardingProject(projects) : null;
   const pickedProject =
     projectPick && projectPick.kind !== 'create' ? projectPick.project : null;
 
-  const detectedPlatform = firstDetectedPlatform(scm.repoScans);
+  const detectedPlatform = topDetectedPlatform(scm.selectedScan);
   const projectPlatform =
     pickedProject && !isDefaultPlatform(pickedProject.platform)
       ? (pickedProject.platform ?? null)
@@ -178,15 +181,40 @@ export function OnboardingChecklistWorkflow() {
                     {t('Failed to load repos exposed by %s', entry.integration.name)}
                   </Text>
                 ) : (
-                  <DumpDisclosure
-                    title={t(
-                      'Repos exposed by %s (%s): %s',
-                      entry.integration.name,
-                      entry.integration.provider.key,
-                      entry.repos.length
-                    )}
-                    value={entry.repos.map(repo => repo.identifier)}
-                  />
+                  <Fragment>
+                    <Text bold>
+                      {t(
+                        'Repos in %s (%s)',
+                        entry.integration.name,
+                        entry.integration.provider.key
+                      )}
+                    </Text>
+                    <CompactSelect
+                      search
+                      value={
+                        repoSelection?.integrationId === entry.integration.id
+                          ? repoSelection.identifier
+                          : undefined
+                      }
+                      onChange={option =>
+                        setRepoSelection({
+                          integrationId: entry.integration.id,
+                          identifier: option.value,
+                        })
+                      }
+                      options={entry.repos.map(repo => ({
+                        value: repo.identifier,
+                        label: repo.name,
+                      }))}
+                      trigger={triggerProps => (
+                        <OverlayTrigger.Button {...triggerProps}>
+                          {repoSelection?.integrationId === entry.integration.id
+                            ? repoSelection.identifier
+                            : t('Pick a repo (%s)', entry.repos.length)}
+                        </OverlayTrigger.Button>
+                      )}
+                    />
+                  </Fragment>
                 )}
               </Stack>
             ))}
@@ -195,44 +223,7 @@ export function OnboardingChecklistWorkflow() {
       </Section>
 
       <Section step={3} title={t('Repo scan')}>
-        {scm.linkedRepos.isPending ? (
-          <Loading label={t('Loading repos linked to Sentry')} />
-        ) : scm.linkedRepos.isError ? (
-          <Text variant="danger">{t('Failed to load linked repos')}</Text>
-        ) : scm.repoScans.length === 0 ? (
-          <Text>
-            {t(
-              '%s linked repos, none on a provider that supports scanning.',
-              scm.linkedRepos.repos.length
-            )}
-          </Text>
-        ) : (
-          scm.repoScans.map(scan => (
-            <Stack key={scan.repository.id} gap="xs">
-              {scan.isPending ? (
-                <Loading label={t('Scanning %s', scan.repository.name)} />
-              ) : scan.isError ? (
-                <Text variant="danger">
-                  {t('Scan failed for %s', scan.repository.name)}
-                </Text>
-              ) : (
-                <DumpDisclosure
-                  title={t(
-                    '%s: %s detected',
-                    scan.repository.name,
-                    scan.detectedPlatforms.length
-                  )}
-                  value={scan.detectedPlatforms.map(p => ({
-                    platform: p.platform,
-                    language: p.language,
-                    confidence: p.confidence,
-                    priority: p.priority,
-                  }))}
-                />
-              )}
-            </Stack>
-          ))
-        )}
+        <RepoScanResult scan={scm.selectedScan} />
       </Section>
 
       <Section step={4} title={t('Framework')}>
@@ -314,6 +305,56 @@ export function OnboardingChecklistWorkflow() {
       </Section>
     </Stack>
   );
+}
+
+function RepoScanResult({scan}: {scan: SelectedRepoScan}) {
+  switch (scan.status) {
+    case 'none':
+      return <Text variant="muted">{t('Pick a repo in step 2.')}</Text>;
+    case 'unsupported-provider':
+      return (
+        <Text>
+          {t('%s is on a provider that does not support scanning.', scan.repo.name)}
+        </Text>
+      );
+    case 'looking-up':
+      return <Loading label={t('Finding %s in Sentry', scan.repo.name)} />;
+    case 'lookup-failed':
+      return (
+        <Text variant="danger">{t('Failed to find %s in Sentry', scan.repo.name)}</Text>
+      );
+    case 'not-linked':
+      return (
+        <Text>
+          {t(
+            '%s is not linked to Sentry yet. Linking it is a write, so it is not scanned here.',
+            scan.repo.name
+          )}
+        </Text>
+      );
+    case 'scanning':
+      return <Loading label={t('Scanning %s', scan.repo.name)} />;
+    case 'scan-failed':
+      return <Text variant="danger">{t('Scan failed for %s', scan.repo.name)}</Text>;
+    case 'scanned':
+      return (
+        <Fragment>
+          <Text>
+            {t('%s: %s detected', scan.repo.name, scan.detectedPlatforms.length)}
+          </Text>
+          <Dump
+            value={scan.detectedPlatforms.map(p => ({
+              platform: p.platform,
+              language: p.language,
+              confidence: p.confidence,
+              priority: p.priority,
+            }))}
+          />
+        </Fragment>
+      );
+    default:
+      return null;
+  }
 }
 
 function ManualDocs({

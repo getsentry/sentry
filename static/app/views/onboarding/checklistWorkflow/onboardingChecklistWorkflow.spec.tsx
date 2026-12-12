@@ -27,10 +27,13 @@ const githubIntegration = OrganizationIntegrationsFixture({
 const linkedRepo = RepositoryFixture({
   id: '42',
   name: 'example-org/web',
+  externalId: '100',
   provider: {id: 'integrations:github', name: 'GitHub'},
 });
 
 describe('OnboardingChecklistWorkflow', () => {
+  let scanRequest: jest.Mock;
+
   beforeEach(() => {
     ProjectsStore.reset();
     MockApiClient.addMockResponse({
@@ -45,8 +48,8 @@ describe('OnboardingChecklistWorkflow', () => {
       url: '/organizations/org-slug/integrations/7/repos/',
       body: {
         repos: [
-          {identifier: 'example-org/web', name: 'web', defaultBranch: 'main'},
-          {identifier: 'example-org/api', name: 'api', defaultBranch: 'main'},
+          {identifier: 'example-org/web', name: 'web', externalId: '100'},
+          {identifier: 'example-org/api', name: 'api', externalId: '101'},
         ],
       },
     });
@@ -54,7 +57,7 @@ describe('OnboardingChecklistWorkflow', () => {
       url: '/organizations/org-slug/repos/',
       body: [linkedRepo],
     });
-    MockApiClient.addMockResponse({
+    scanRequest = MockApiClient.addMockResponse({
       url: '/organizations/org-slug/repos/42/platforms/',
       body: {
         platforms: [
@@ -113,17 +116,17 @@ describe('OnboardingChecklistWorkflow', () => {
     expect(
       await within(scm).findByRole('button', {name: 'Connected (1)'})
     ).toBeInTheDocument();
-    const reposToggle = await within(scm).findByRole('button', {
-      name: 'Repos exposed by example-org (github): 2',
-    });
-    expect(within(scm).getByText(/"example-org\/api"/)).not.toBeVisible();
-    await userEvent.click(reposToggle);
-    expect(within(scm).getByText(/"example-org\/api"/)).toBeVisible();
+    expect(within(scm).getByText('Repos in example-org (github)')).toBeInTheDocument();
 
     const scan = screen.getByRole('region', {name: 'Repo scan'});
-    expect(
-      await within(scan).findByRole('button', {name: 'example-org/web: 1 detected'})
-    ).toBeInTheDocument();
+    expect(within(scan).getByText('Pick a repo in step 2.')).toBeInTheDocument();
+
+    await userEvent.click(within(scm).getByRole('button', {name: 'Pick a repo (2)'}));
+    await userEvent.click(screen.getByRole('option', {name: 'web'}));
+
+    expect(await within(scan).findByText('web: 1 detected')).toBeInTheDocument();
+    expect(within(scan).getByText(/"platform": "javascript-react"/)).toBeInTheDocument();
+    expect(scanRequest).toHaveBeenCalledTimes(1);
 
     const framework = screen.getByRole('region', {name: 'Framework'});
     expect(within(framework).getByText(/"source": "repo scan"/)).toBeInTheDocument();
@@ -145,6 +148,26 @@ describe('OnboardingChecklistWorkflow', () => {
     expect(
       await within(install).findByRole('button', {name: /^React docs \(\d+ sections\)$/})
     ).toBeInTheDocument();
+  });
+
+  it('does not scan a repo that is not linked to Sentry', async () => {
+    ProjectsStore.loadInitialData([ProjectFixture()]);
+
+    render(<OnboardingChecklistWorkflow />);
+
+    const scm = screen.getByRole('region', {name: 'Source control'});
+    await userEvent.click(
+      await within(scm).findByRole('button', {name: 'Pick a repo (2)'})
+    );
+    await userEvent.click(screen.getByRole('option', {name: 'api'}));
+
+    const scan = screen.getByRole('region', {name: 'Repo scan'});
+    expect(
+      await within(scan).findByText(
+        'api is not linked to Sentry yet. Linking it is a write, so it is not scanned here.'
+      )
+    ).toBeInTheDocument();
+    expect(scanRequest).not.toHaveBeenCalled();
   });
 
   it('plans a new project when the organization has none', () => {

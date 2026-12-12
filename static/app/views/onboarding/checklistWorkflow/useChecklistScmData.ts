@@ -1,4 +1,4 @@
-import {useQueries, useQuery} from '@tanstack/react-query';
+import {skipToken, useQueries, useQuery} from '@tanstack/react-query';
 
 import {useScmProviders} from 'sentry/components/onboarding/scm/useScmProviders';
 import type {
@@ -32,14 +32,31 @@ export interface IntegrationRepos {
   repos: IntegrationRepository[];
 }
 
-export interface RepoScan {
-  detectedPlatforms: DetectedPlatform[];
-  isError: boolean;
-  isPending: boolean;
-  repository: Repository;
+export interface RepoSelection {
+  identifier: string;
+  integrationId: string;
 }
 
-export function useChecklistScmData() {
+/**
+ * The scan state of the one selected repo. Detection needs the Sentry
+ * repository for it, which only exists once the repo is linked to Sentry.
+ */
+export type SelectedRepoScan =
+  | {status: 'none'}
+  | {repo: IntegrationRepository; status: 'unsupported-provider'}
+  | {repo: IntegrationRepository; status: 'looking-up'}
+  | {repo: IntegrationRepository; status: 'lookup-failed'}
+  | {repo: IntegrationRepository; status: 'not-linked'}
+  | {repo: IntegrationRepository; repository: Repository; status: 'scanning'}
+  | {repo: IntegrationRepository; repository: Repository; status: 'scan-failed'}
+  | {
+      detectedPlatforms: DetectedPlatform[];
+      repo: IntegrationRepository;
+      repository: Repository;
+      status: 'scanned';
+    };
+
+export function useChecklistScmData(selection: RepoSelection | null) {
   const organization = useOrganization();
   const providers = useScmProviders();
 
@@ -66,50 +83,103 @@ export function useChecklistScmData() {
     }
   );
 
-  // Repos already linked to Sentry carry the Sentry ids that platform
-  // detection needs; the integration repo lists above only have external ids.
-  const linkedReposQuery = useQuery(
+  const selectedEntry = selection
+    ? integrationRepos.find(entry => entry.integration.id === selection.integrationId)
+    : undefined;
+  const selectedRepo = selectedEntry?.repos.find(
+    repo => repo.identifier === selection?.identifier
+  );
+  const canScan =
+    !!selectedEntry &&
+    SCANNABLE_PROVIDERS.has(`integrations:${selectedEntry.integration.provider.key}`);
+
+  // A targeted lookup by identifier avoids paging through every linked repo.
+  // externalId is the stable match: name and identifier differ across providers.
+  const lookupQuery = useQuery(
     apiOptions.as<Repository[]>()('/organizations/$organizationIdOrSlug/repos/', {
-      path: {organizationIdOrSlug: organization.slug},
-      query: {status: 'active'},
+      path:
+        selectedEntry && selectedRepo && canScan
+          ? {organizationIdOrSlug: organization.slug}
+          : skipToken,
+      query: {
+        status: 'active',
+        integration_id: selectedEntry?.integration.id,
+        query: selectedRepo?.identifier,
+      },
       staleTime: 30_000,
     })
   );
-
-  const scannableRepos = (linkedReposQuery.data ?? []).filter(repo =>
-    SCANNABLE_PROVIDERS.has(repo.provider.id)
+  const repository = lookupQuery.data?.find(
+    repo => repo.externalId === selectedRepo?.externalId
   );
 
-  const repoScanResults = useQueries({
-    queries: scannableRepos.map(repo =>
-      apiOptions.as<{platforms: DetectedPlatform[]}>()(
-        '/organizations/$organizationIdOrSlug/repos/$repoId/platforms/',
-        {
-          path: {organizationIdOrSlug: organization.slug, repoId: repo.id},
-          staleTime: 30_000,
-        }
-      )
-    ),
-  });
-  const repoScans = scannableRepos.map((repository, index): RepoScan => {
-    const result = repoScanResults[index];
-    return {
-      repository,
-      detectedPlatforms: result?.data?.platforms ?? [],
-      isPending: result?.isPending ?? true,
-      isError: result?.isError ?? false,
-    };
-  });
+  const scanQuery = useQuery(
+    apiOptions.as<{platforms: DetectedPlatform[]}>()(
+      '/organizations/$organizationIdOrSlug/repos/$repoId/platforms/',
+      {
+        path: repository
+          ? {organizationIdOrSlug: organization.slug, repoId: repository.id}
+          : skipToken,
+        staleTime: 30_000,
+      }
+    )
+  );
 
   return {
     providers,
     integrationRepos,
-    linkedRepos: {
-      repos: linkedReposQuery.data ?? [],
-      scannableCount: scannableRepos.length,
-      isPending: linkedReposQuery.isPending,
-      isError: linkedReposQuery.isError,
-    },
-    repoScans,
+    selectedScan: getSelectedScan({
+      selectedRepo,
+      canScan,
+      lookup: lookupQuery,
+      repository,
+      scan: scanQuery,
+    }),
+  };
+}
+
+function getSelectedScan({
+  canScan,
+  lookup,
+  repository,
+  scan,
+  selectedRepo,
+}: {
+  canScan: boolean;
+  lookup: {isError: boolean; isPending: boolean};
+  repository: Repository | undefined;
+  scan: {
+    data: {platforms: DetectedPlatform[]} | undefined;
+    isError: boolean;
+    isPending: boolean;
+  };
+  selectedRepo: IntegrationRepository | undefined;
+}): SelectedRepoScan {
+  if (!selectedRepo) {
+    return {status: 'none'};
+  }
+  if (!canScan) {
+    return {status: 'unsupported-provider', repo: selectedRepo};
+  }
+  if (lookup.isPending) {
+    return {status: 'looking-up', repo: selectedRepo};
+  }
+  if (lookup.isError) {
+    return {status: 'lookup-failed', repo: selectedRepo};
+  }
+  if (!repository) {
+    return {status: 'not-linked', repo: selectedRepo};
+  }
+  if (scan.isError) {
+    return {status: 'scan-failed', repo: selectedRepo, repository};
+  }
+  if (scan.isPending || !scan.data) {
+    return {status: 'scanning', repo: selectedRepo, repository};
+  }
+  return {
+    status: 'scanned',
+    repo: selectedRepo,
+    repository,
+    detectedPlatforms: scan.data.platforms,
   };
 }
