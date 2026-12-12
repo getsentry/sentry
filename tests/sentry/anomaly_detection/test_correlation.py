@@ -24,7 +24,6 @@ from sentry.anomaly_detection.correlation.correlator import (
     AnomalyAction,
     AnomalyActionKind,
     Correlator,
-    episode_key,
 )
 from sentry.anomaly_detection.correlation.footprint import (
     FOOTPRINT_DEFERRED,
@@ -336,9 +335,9 @@ def test_common_cause_merges_anomalies_and_remaps_members() -> None:
     merged = correlator.step(START + 2 * MINUTE, [("open", orders)])
 
     assert len(correlator.anomalies) == 1
-    survivor = correlator.by_episode[episode_key(orders)]
-    assert correlator.by_episode[episode_key(checkout)] is survivor
-    assert correlator.by_episode[episode_key(cart_event)] is survivor
+    survivor = correlator.by_episode[orders.key]
+    assert correlator.by_episode[checkout.key] is survivor
+    assert correlator.by_episode[cart_event.key] is survivor
     assert survivor.root is orders
     (closed,) = [action for action in merged if action.kind == "close"]
     assert closed.merged_into == survivor.id
@@ -661,14 +660,12 @@ class _SharedRoutine:
 
     def assert_bridged(self, actions: list[AnomalyAction]) -> None:
         correlator, support = self.correlator, self.support
-        owner = correlator.by_episode[episode_key(support)]
+        owner = correlator.by_episode[support.key]
         assert len(correlator.state.open_anomalies) == 2
-        assert set(owner.members) == {
-            episode_key(episode) for episode in (self.first, self.second, support)
-        }
-        assert owner.members[episode_key(support)].routine
+        assert set(owner.members) == {episode.key for episode in (self.first, self.second, support)}
+        assert owner.members[support.key].routine
         assert correlator.independent_count(owner) == 1
-        assert episode_key(support) not in correlator.state.routine
+        assert support.key not in correlator.state.routine
         assert any(action.kind == "close" and action.merged_into == owner.id for action in actions)
 
 
@@ -770,9 +767,9 @@ def test_same_series_routine_change_supports_an_open_change(routine_first: bool)
 
     (anomaly,) = correlator.anomalies
     assert anomaly.episodes == [unusual, routine]
-    assert anomaly.members[episode_key(routine)].routine
+    assert anomaly.members[routine.key].routine
     assert correlator.independent_count(anomaly) == 1
-    assert episode_key(routine) not in correlator.state.routine
+    assert routine.key not in correlator.state.routine
 
 
 @pytest.mark.parametrize(
@@ -797,8 +794,8 @@ def test_routine_change_merges_every_anomaly_it_supports(effect_first: bool) -> 
     correlator.step(START + MINUTE, [("routine", orders)])
 
     (anomaly,) = correlator.state.open_anomalies.values()
-    assert set(anomaly.members) == {episode_key(e) for e in (checkout, replica, orders)}
-    assert anomaly.members[episode_key(orders)].routine
+    assert set(anomaly.members) == {e.key for e in (checkout, replica, orders)}
+    assert anomaly.members[orders.key].routine
 
 
 @pytest.mark.parametrize(
