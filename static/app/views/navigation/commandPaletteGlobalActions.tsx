@@ -378,6 +378,9 @@ export function GlobalCommandPaletteActions() {
   const {supportsNotifications, permission, askNotificationPermission} =
     useNotificationPermission();
   const xrayModeEnabled = useXRayModeEnabled();
+  const hasSeerXray = organization.features.includes('seer-xray');
+  const canOpenInProduction = NODE_ENV === 'development' || !!DEPLOY_PREVIEW_CONFIG;
+
   return (
     <CommandPaletteSlot name="global">
       <CMDKAction display={{label: t('Go to...')}}>
@@ -826,7 +829,7 @@ export function GlobalCommandPaletteActions() {
         </CMDKAction>
       )}
 
-      {(user.isStaff || organization.features.includes('seer-xray')) && (
+      {(user.isStaff || hasSeerXray || canOpenInProduction) && (
         <CMDKAction display={{label: t('UI Debugging')}}>
           {user.isStaff &&
             (localStorageWrapper.getItem('DEBUG_ANALYTICS') === '1' ? (
@@ -846,7 +849,7 @@ export function GlobalCommandPaletteActions() {
                 }}
               />
             ))}
-          {organization.features.includes('seer-xray') && (
+          {hasSeerXray && (
             <CMDKAction
               display={{
                 label: xrayModeEnabled
@@ -864,6 +867,19 @@ export function GlobalCommandPaletteActions() {
                 'overlay',
               ]}
               onAction={() => toggleXRayMode()}
+            />
+          )}
+          {canOpenInProduction && (
+            <CMDKAction
+              display={{label: t('Open in Production'), icon: <IconOpen />}}
+              keywords={['production', 'prod', 'live']}
+              onAction={() => {
+                window.open(
+                  `https://${organization.slug}.sentry.io${location.pathname}${location.search}`,
+                  '_blank',
+                  'noreferrer'
+                );
+              }}
             />
           )}
         </CMDKAction>
@@ -1169,20 +1185,6 @@ export function GlobalCommandPaletteActions() {
           display={{label: t('Open my current replay session'), icon: <IconPlay />}}
           keywords={[t('replay'), t('session'), t('bug'), t('report'), t('share')]}
           onAction={openCurrentReplay}
-        />
-      )}
-
-      {(NODE_ENV === 'development' || DEPLOY_PREVIEW_CONFIG) && (
-        <CMDKAction
-          display={{label: t('Open in Production'), icon: <IconOpen />}}
-          keywords={['production', 'prod', 'live']}
-          onAction={() => {
-            window.open(
-              `https://${organization.slug}.sentry.io${location.pathname}${location.search}`,
-              '_blank',
-              'noreferrer'
-            );
-          }}
         />
       )}
 
