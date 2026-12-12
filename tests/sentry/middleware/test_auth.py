@@ -16,6 +16,7 @@ from sentry.service_accounts.auth import is_service_account_auth
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.features import with_feature
+from sentry.testutils.helpers.options import override_options
 from sentry.testutils.outbox import outbox_runner
 from sentry.testutils.silo import all_silo_test, assume_test_silo_mode, cell_silo_test
 from sentry.users.models.user import User
@@ -270,3 +271,74 @@ class ServiceAccountAuthenticationMiddlewareTest(TestCase):
         # Only DRF puts the account on request.user, so Django views never treat it as logged in.
         assert request.user.is_anonymous
         assert is_service_account_auth(request.auth)
+
+
+@cell_silo_test
+class InvalidNonceReasonTest(TestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.user.session_nonce = "current"
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            self.user.save()
+        current_user = user_service.get_user(user_id=self.user.id)
+        assert current_user is not None
+        self.cached_user = current_user.copy(update={"session_nonce": "previous"})
+
+    def _reject(self, cookie_nonce: str) -> MagicMock:
+        django_request = RequestFactory().get("/")
+        django_request.session = self.session
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            assert login(django_request, self.user)
+        django_request.session["_nonce"] = cookie_nonce
+        request = Request(django_request)
+
+        with (
+            patch.object(user_service, "get_user", return_value=self.cached_user),
+            patch("sentry.middleware.auth.metrics.incr") as incr,
+        ):
+            AuthenticationMiddleware(lambda r: r).process_request(request)
+            assert request.user.is_anonymous
+        return incr
+
+    @override_options({"auth.invalid-nonce.check-control.enabled": True})
+    def test_cookie_matching_control_is_a_stale_cache(self) -> None:
+        incr = self._reject(cookie_nonce="current")
+        incr.assert_any_call("auth.invalid_nonce", tags={"reason": "stale_cache"}, sample_rate=1.0)
+
+    @override_options({"auth.invalid-nonce.check-control.enabled": True})
+    def test_cookie_matching_neither_is_an_old_session(self) -> None:
+        incr = self._reject(cookie_nonce="rotated-away")
+        incr.assert_any_call("auth.invalid_nonce", tags={"reason": "old_session"}, sample_rate=1.0)
+
+    def test_option_off_skips_the_control_lookup(self) -> None:
+        with patch.object(user_service, "get_many") as get_many:
+            incr = self._reject(cookie_nonce="current")
+        get_many.assert_not_called()
+        incr.assert_any_call("auth.invalid_nonce", tags={"reason": "unchecked"}, sample_rate=1.0)
+
+    @override_options({"auth.invalid-nonce.check-control.enabled": True})
+    def test_failed_lookup_still_rejects(self) -> None:
+        with patch.object(user_service, "get_many", side_effect=Exception("control down")):
+            incr = self._reject(cookie_nonce="current")
+        incr.assert_any_call("auth.invalid_nonce", tags={"reason": "check_failed"}, sample_rate=1.0)
+
+    @override_options({"auth.invalid-nonce.check-control.enabled": True})
+    def test_second_rejection_in_window_is_throttled(self) -> None:
+        first_incr = self._reject(cookie_nonce="current")
+        second_incr = self._reject(cookie_nonce="current")
+        first_incr.assert_any_call(
+            "auth.invalid_nonce", tags={"reason": "stale_cache"}, sample_rate=1.0
+        )
+        second_incr.assert_any_call(
+            "auth.invalid_nonce", tags={"reason": "throttled"}, sample_rate=1.0
+        )
+
+    @override_options({"auth.invalid-nonce.check-control.enabled": True})
+    def test_redis_failure_skips_the_control_lookup(self) -> None:
+        with (
+            patch("sentry.middleware.auth._claim_nonce_check", side_effect=Exception("redis down")),
+            patch.object(user_service, "get_many") as get_many,
+        ):
+            incr = self._reject(cookie_nonce="current")
+        get_many.assert_not_called()
+        incr.assert_any_call("auth.invalid_nonce", tags={"reason": "check_failed"}, sample_rate=1.0)
