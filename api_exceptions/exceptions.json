@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "generated": "2026-12-09",
-  "commit": "13d0090cf1c60618c362c63b64d11ca926ac0745",
+  "generated": "2026-12-12",
+  "commit": "9026f46ae68838c6273b813b9781629d783716c2",
   "entries": [
     {
       "rule": "S026",
@@ -1862,6 +1862,18 @@
       "status": "debt-breaking",
       "reason": "legacy: predates S026",
       "first_seen": "2026-11-19"
+    },
+    {
+      "rule": "S026",
+      "path": "src/sentry/api/endpoints/organization_trace.py",
+      "scope": "OrganizationTraceEndpoint.get",
+      "key": "query:include_links",
+      "count": 1,
+      "owner": "explore",
+      "publish_status": "public",
+      "status": "debt-breaking",
+      "reason": "new since the baseline",
+      "first_seen": "2026-12-12"
     },
     {
       "rule": "S026",
@@ -4769,18 +4781,6 @@
     },
     {
       "rule": "S026",
-      "path": "src/sentry/investigations/endpoints/organization_investigation_start.py",
-      "scope": "OrganizationInvestigationStartEndpoint.post",
-      "key": "query:version",
-      "count": 1,
-      "owner": "machine-learning-ai",
-      "publish_status": "private",
-      "status": "debt-breaking",
-      "reason": "new since the baseline",
-      "first_seen": "2026-12-01"
-    },
-    {
-      "rule": "S026",
       "path": "src/sentry/investigations/endpoints/workflow_runs.py",
       "scope": "OrganizationWorkflowRunEndpoint.get",
       "key": "query:activity",
@@ -7526,6 +7526,114 @@
       "status": "debt-breaking",
       "reason": "legacy: predates S025",
       "first_seen": "2026-11-26"
+    },
+    {
+      "rule": "S026",
+      "path": "src/sentry/timeseries_annotations/endpoints/organization_timeseries_annotation_endpoint.py",
+      "scope": "OrganizationTimeseriesAnnotationEndpoint.get",
+      "key": "query:annotationType",
+      "count": 1,
+      "owner": "data-browsing",
+      "publish_status": "public_experimental",
+      "status": "debt-breaking",
+      "reason": "new since the baseline",
+      "first_seen": "2026-12-12"
+    },
+    {
+      "rule": "S026",
+      "path": "src/sentry/timeseries_annotations/endpoints/organization_timeseries_annotation_endpoint.py",
+      "scope": "OrganizationTimeseriesAnnotationEndpoint.get",
+      "key": "query:scope",
+      "count": 1,
+      "owner": "data-browsing",
+      "publish_status": "public_experimental",
+      "status": "debt-breaking",
+      "reason": "new since the baseline",
+      "first_seen": "2026-12-12"
+    },
+    {
+      "rule": "S026",
+      "path": "src/sentry/timeseries_annotations/endpoints/organization_timeseries_annotation_endpoint.py",
+      "scope": "OrganizationTimeseriesAnnotationEndpoint.get",
+      "key": "query:severity",
+      "count": 1,
+      "owner": "data-browsing",
+      "publish_status": "public_experimental",
+      "status": "debt-breaking",
+      "reason": "new since the baseline",
+      "first_seen": "2026-12-12"
+    },
+    {
+      "rule": "S028",
+      "path": "src/sentry/timeseries_annotations/endpoints/organization_timeseries_annotation_endpoint.py",
+      "scope": "OrganizationTimeseriesAnnotationEndpoint.get",
+      "key": "query:get_date_range_from_params",
+      "count": 1,
+      "owner": "data-browsing",
+      "publish_status": "public_experimental",
+      "status": "debt-breaking",
+      "reason": "new since the baseline",
+      "first_seen": "2026-12-12"
+    },
+    {
+      "rule": "S026",
+      "path": "src/sentry/timeseries_annotations/endpoints/organization_timeseries_annotation_endpoint.py",
+      "scope": "_keyset_page",
+      "key": "query:annotationCursor",
+      "count": 1,
+      "owner": "data-browsing",
+      "publish_status": "public_experimental",
+      "status": "debt-breaking",
+      "reason": "new since the baseline",
+      "first_seen": "2026-12-12"
+    },
+    {
+      "rule": "S026",
+      "path": "src/sentry/timeseries_annotations/endpoints/organization_timeseries_annotation_endpoint.py",
+      "scope": "_keyset_page",
+      "key": "query:releaseCursor",
+      "count": 1,
+      "owner": "data-browsing",
+      "publish_status": "public_experimental",
+      "status": "debt-breaking",
+      "reason": "new since the baseline",
+      "first_seen": "2026-12-12"
+    },
+    {
+      "rule": "S026",
+      "path": "src/sentry/timeseries_annotations/endpoints/organization_timeseries_annotation_endpoint.py",
+      "scope": "_page_size",
+      "key": "query:pageSize",
+      "count": 1,
+      "owner": "data-browsing",
+      "publish_status": "public_experimental",
+      "status": "debt-breaking",
+      "reason": "new since the baseline",
+      "first_seen": "2026-12-12"
+    },
+    {
+      "rule": "S026",
+      "path": "src/sentry/timeseries_annotations/endpoints/organization_timeseries_annotation_endpoint.py",
+      "scope": "_parse_pin",
+      "key": "query:pin",
+      "count": 1,
+      "owner": "data-browsing",
+      "publish_status": "public_experimental",
+      "status": "debt-breaking",
+      "reason": "new since the baseline",
+      "first_seen": "2026-12-12"
+    },
+    {
+      "rule": "S026",
+      "path": "src/sentry/timeseries_annotations/endpoints/organization_timeseries_annotation_endpoint.py",
+      "scope": "_parse_sort",
+      "key": "query:sort",
+      "count": 1,
+      "owner": "data-browsing",
+      "publish_status": "public_experimental",
+      "status": "debt-breaking",
+      "reason": "new since the baseline",
+      "first_seen": "2026-12-12"
     },
     {
       "rule": "S026",
