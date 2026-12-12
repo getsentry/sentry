@@ -5,6 +5,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 from django.test import override_settings
 from rest_framework.exceptions import PermissionDenied
+from sentry_protos.billing.v1.common.v1 import seer_billing_feature_pb2 as billing
 from sentry_protos.billing.v1.common.v1.seer_billing_feature_pb2 import (
     SEER_BILLING_FEATURE_AUTOFIX_AGENTIC_TRIAGE,
 )
@@ -1932,6 +1933,7 @@ class TestTriggerPushChanges(TestCase):
 
         with self.feature(features or {}):
             trigger_push_changes(
+                legacy_feature=billing.SEER_BILLING_FEATURE_AUTOFIX_HEADLESS,
                 group=self.group,
                 run_id=123,
                 referrer=AutofixReferrer.UNKNOWN,
@@ -1960,6 +1962,7 @@ class TestTriggerPushChanges(TestCase):
 
         with pytest.raises(PermissionDenied, match="Code generation is disabled"):
             trigger_push_changes(
+                legacy_feature=billing.SEER_BILLING_FEATURE_AUTOFIX_HEADLESS,
                 group=self.group,
                 run_id=123,
                 referrer=AutofixReferrer.UNKNOWN,

@@ -1,6 +1,7 @@
 from typing import Any, Literal, TypedDict
 from unittest.mock import MagicMock, patch
 
+from sentry_protos.billing.v1.common.v1 import seer_billing_feature_pb2 as billing
 from sentry_protos.billing.v1.services.seer_feature_billing.v1.endpoint_check_seer_credits_pb2 import (
     CheckSeerCreditsResponse,
 )
@@ -581,6 +582,7 @@ class TestAutofixOnCompletionHookPipeline(TestCase):
         mock_push_changes.assert_called_once_with(
             self.group,
             123,
+            legacy_feature=billing.SEER_BILLING_FEATURE_AUTOFIX_HEADLESS,
             referrer=AutofixReferrer.ON_COMPLETION_HOOK,
             state=state,
             verify_content=True,

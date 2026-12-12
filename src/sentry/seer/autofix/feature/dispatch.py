@@ -18,6 +18,7 @@ from sentry.constants import (
 from sentry.models.group import Group
 from sentry.models.organization import Organization
 from sentry.models.project import Project
+from sentry.seer.agent.billing import require_concrete_billing_feature
 from sentry.seer.agent.client import SeerAgentClient
 from sentry.seer.agent.client_models import SeerRunState
 from sentry.seer.agent.client_utils import (
@@ -101,10 +102,11 @@ def _mirror_matches_issue(group: Group) -> Q:
     return Q(group_id=group.id, project_id=group.project_id)
 
 
-def get_run_billing_feature(state: SeerRunState) -> int:
-    """The billable feature the run was started under. Runs from before Seer
-    stored it are unattributed."""
-    return state.billing_feature or billing.SEER_BILLING_FEATURE_UNSPECIFIED
+def get_run_billing_feature(state: SeerRunState, *, legacy_feature: int) -> int:
+    """Preserve a run's feature; attribute legacy runs at the current entry point."""
+    return require_concrete_billing_feature(
+        legacy_feature if state.billing_feature in (None, 0) else state.billing_feature
+    )
 
 
 def autofix_run_targets_other_issue(group: Group, run_id: int) -> bool:
@@ -331,6 +333,7 @@ def _continue_single_run(
 ) -> SeerRun:
     from sentry.seer.autofix.on_completion_hook import AutofixOnCompletionHook
 
+    billing_feature = require_concrete_billing_feature(billing_feature)
     try:
         check_autofix_billing(group.organization, billing_feature, operation, is_new_run=False)
     except SeerOutOfCreditsException as e:
@@ -386,6 +389,7 @@ def _continue_single_run(
         enable_coding=enable_coding,
     )
     return client.continue_feature_run(
+        billing_feature=billing_feature,
         existing_agent_run=agent_run,
         payload=payload.dict(),
         referrer=referrer.value,
@@ -422,8 +426,7 @@ def trigger_autofix_feature(
             },
         )
         billing_feature = billing.SEER_BILLING_FEATURE_AUTOFIX_HEADLESS
-    elif billing_feature is None:
-        billing_feature = billing.SEER_BILLING_FEATURE_UNSPECIFIED
+    billing_feature = require_concrete_billing_feature(billing_feature)
     single_run = should_use_single_run(
         group,
         args.step,
@@ -581,6 +584,7 @@ def trigger_autofix_feature(
         )
     elif existing_agent_run is not None:
         run = client.continue_feature_run(
+            billing_feature=billing_feature,
             existing_agent_run=existing_agent_run,
             payload=payload.dict(),
             referrer=args.referrer.value,

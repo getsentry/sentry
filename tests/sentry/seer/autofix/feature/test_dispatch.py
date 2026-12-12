@@ -2,16 +2,17 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
+from sentry_protos.billing.v1.common.v1 import seer_billing_feature_pb2 as billing
 from sentry_protos.billing.v1.common.v1.seer_billing_feature_pb2 import (
     SEER_BILLING_FEATURE_AUTOFIX_AGENTIC_TRIAGE,
     SEER_BILLING_FEATURE_AUTOFIX_HEADLESS,
-    SEER_BILLING_FEATURE_UNSPECIFIED,
 )
 from sentry_protos.billing.v1.services.seer_feature_billing.v1.endpoint_check_seer_credits_pb2 import (
     CheckSeerCreditsResponse,
 )
 
 from sentry.constants import DataCategory
+from sentry.seer.agent.client_models import SeerRunState
 from sentry.seer.autofix.commit_author import SeerCommitAuthor
 from sentry.seer.autofix.constants import AutofixReferrer
 from sentry.seer.autofix.exceptions import NoSeerQuotaException, SeerOutOfCreditsException
@@ -19,6 +20,7 @@ from sentry.seer.autofix.feature.dispatch import (
     AutofixFeatureArgs,
     continue_single_run,
     continue_single_run_from_pr_feedback,
+    get_run_billing_feature,
     trigger_autofix_feature,
 )
 from sentry.seer.autofix.feature.models import (
@@ -73,6 +75,7 @@ class TestTriggerAutofixFeature(TestCase):
             run = trigger_autofix_feature(
                 self.group,
                 AutofixFeatureArgs(
+                    billing_feature=SEER_BILLING_FEATURE_AUTOFIX_HEADLESS,
                     referrer=AutofixReferrer.AGENTIC_TRIAGE,
                     step=AutofixStep.ROOT_CAUSE,
                     existing_run_id=123,
@@ -104,7 +107,7 @@ class TestTriggerAutofixFeature(TestCase):
 
         # A rerun uses the existing mirror rather than creating another one.
         run_kwargs = client.continue_feature_run.call_args.kwargs
-        assert "billing_feature" not in run_kwargs
+        assert run_kwargs["billing_feature"] == SEER_BILLING_FEATURE_AUTOFIX_HEADLESS
         assert run_kwargs["existing_agent_run"].run == fake_run
         assert run_kwargs["existing_agent_run"].source == LEGACY_FEATURE_ID
         assert "flush" not in run_kwargs
@@ -167,6 +170,7 @@ class TestTriggerAutofixFeature(TestCase):
                 trigger_autofix_feature(
                     self.group,
                     AutofixFeatureArgs(
+                        billing_feature=SEER_BILLING_FEATURE_AUTOFIX_HEADLESS,
                         referrer=AutofixReferrer.AGENTIC_TRIAGE,
                         step=AutofixStep.SOLUTION,
                         existing_run_id=123,
@@ -195,6 +199,7 @@ class TestTriggerAutofixFeature(TestCase):
             trigger_autofix_feature(
                 self.group,
                 AutofixFeatureArgs(
+                    billing_feature=SEER_BILLING_FEATURE_AUTOFIX_HEADLESS,
                     referrer=AutofixReferrer.AGENTIC_TRIAGE,
                     step=AutofixStep.SOLUTION,
                     existing_run_id=123,
@@ -452,6 +457,7 @@ class TestTriggerAutofixFeature(TestCase):
                 trigger_autofix_feature(
                     self.group,
                     AutofixFeatureArgs(
+                        billing_feature=SEER_BILLING_FEATURE_AUTOFIX_HEADLESS,
                         referrer=AutofixReferrer.GROUP_AUTOFIX_ENDPOINT,
                         step=AutofixStep.SOLUTION,
                         existing_run_id=123,
@@ -533,7 +539,7 @@ class TestTriggerAutofixFeature(TestCase):
         "sentry.seer_credit.backend.check_seer_credits",
         return_value=CheckSeerCreditsResponse(has_enough_credits=True),
     )
-    def test_continues_run_without_billing_feature_as_unattributed(
+    def test_continuation_without_billing_feature_is_rejected(
         self, mock_check_seer_credits: MagicMock
     ) -> None:
         fake_run = self.create_seer_run(organization=self.organization, seer_run_state_id=123)
@@ -547,9 +553,8 @@ class TestTriggerAutofixFeature(TestCase):
         with (
             patch("sentry.seer.autofix.feature.dispatch.SeerAgentClient") as MockClient,
             patch("sentry.seer.autofix.feature.dispatch.quotas"),
+            pytest.raises(ValueError, match="concrete billing"),
         ):
-            MockClient.return_value.continue_feature_run.return_value = fake_run
-
             trigger_autofix_feature(
                 self.group,
                 AutofixFeatureArgs(
@@ -560,7 +565,8 @@ class TestTriggerAutofixFeature(TestCase):
                 ),
             )
 
-        assert mock_check_seer_credits.call_args.args[0].feature_id == "unattributed"
+        mock_check_seer_credits.assert_not_called()
+        MockClient.assert_not_called()
 
     def test_allows_async_dispatch(self) -> None:
         fake_run = self.create_seer_run(organization=self.organization, type="feature_run")
@@ -653,6 +659,7 @@ class TestTriggerAutofixFeature(TestCase):
             trigger_autofix_feature(
                 self.group,
                 AutofixFeatureArgs(
+                    billing_feature=SEER_BILLING_FEATURE_AUTOFIX_HEADLESS,
                     referrer=AutofixReferrer.GITHUB_PR_COMMENT,
                     step=AutofixStep.PR_ITERATION,
                     existing_run_id=123,
@@ -689,6 +696,7 @@ class TestTriggerAutofixFeature(TestCase):
             trigger_autofix_feature(
                 self.group,
                 AutofixFeatureArgs(
+                    billing_feature=SEER_BILLING_FEATURE_AUTOFIX_HEADLESS,
                     referrer=AutofixReferrer.UNKNOWN,
                     step=AutofixStep.CODE_CHANGES,
                     step_args=CodeChangesStepArgs(),
@@ -705,6 +713,7 @@ class TestSingleRunStart(TestCase):
 
     def _start(self, **kwargs: Any) -> MagicMock:
         args = {
+            "billing_feature": SEER_BILLING_FEATURE_AUTOFIX_HEADLESS,
             "referrer": AutofixReferrer.AGENTIC_TRIAGE,
             "step": AutofixStep.ROOT_CAUSE,
             "step_args": RCAStepArgs(),
@@ -972,7 +981,7 @@ class TestContinueSingleRun(TestCase):
         self,
         *,
         can_publish: bool = True,
-        billing_feature: int = SEER_BILLING_FEATURE_UNSPECIFIED,
+        billing_feature: int = SEER_BILLING_FEATURE_AUTOFIX_HEADLESS,
     ) -> MagicMock:
         with patch("sentry.seer.autofix.feature.dispatch.SeerAgentClient") as mock_client_cls:
             mock_client_cls.return_value.continue_feature_run.return_value = self.seer_run
@@ -1078,7 +1087,7 @@ class TestContinueSingleRun(TestCase):
                 user=self.user,
                 can_publish=True,
                 referrer=AutofixReferrer.SEER_EXPLORER,
-                billing_feature=SEER_BILLING_FEATURE_UNSPECIFIED,
+                billing_feature=SEER_BILLING_FEATURE_AUTOFIX_HEADLESS,
             )
 
         mock_client_cls.return_value.continue_feature_run.assert_not_called()
@@ -1158,3 +1167,17 @@ class TestContinueSingleRunFromPrFeedback(TestCase):
             SeerOperation.AUTOFIX_PR_ITERATION,
             is_new_run=False,
         )
+
+
+@pytest.mark.parametrize("saved_feature", [None, 0, SEER_BILLING_FEATURE_AUTOFIX_AGENTIC_TRIAGE])
+@pytest.mark.parametrize("incoming_feature", [f for f in billing.SeerBillingFeature.values() if f])
+def test_legacy_billing_uses_the_entry_point_and_preserves_concrete_attribution(
+    saved_feature: int | None,
+    incoming_feature: int,
+) -> None:
+    state = SeerRunState(
+        run_id=123, blocks=[], status="completed", updated_at="", billing_feature=saved_feature
+    )
+    assert get_run_billing_feature(state, legacy_feature=incoming_feature) == (
+        saved_feature or incoming_feature
+    )

@@ -4,6 +4,7 @@ from typing import Any
 from rest_framework import serializers
 from rest_framework.request import Request
 from rest_framework.response import Response
+from sentry_protos.billing.v1.common.v1 import seer_billing_feature_pb2 as billing
 
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
@@ -120,7 +121,9 @@ def _retry_run(organization: Organization, run_id: int) -> dict[str, Any]:
             step=step,
             referrer=step_referrer or run_referrer or AutofixReferrer.UNKNOWN,
             run_id=run_id,
-            billing_feature=get_run_billing_feature(state),
+            billing_feature=get_run_billing_feature(
+                state, legacy_feature=billing.SEER_BILLING_FEATURE_AUTOFIX_HEADLESS
+            ),
             insert_index=insert_index,
         )
     except SeerOutOfCreditsException:

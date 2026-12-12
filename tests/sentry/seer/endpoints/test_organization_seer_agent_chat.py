@@ -4,6 +4,7 @@ from unittest.mock import ANY, MagicMock, Mock, patch
 
 import pytest
 from django.test import override_settings
+from sentry_protos.billing.v1.common.v1 import seer_billing_feature_pb2 as billing
 from sentry_protos.billing.v1.common.v1.seer_billing_feature_pb2 import (
     SEER_BILLING_FEATURE_AUTOFIX_AGENTIC_TRIAGE,
 )
@@ -104,6 +105,7 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
     def test_get_reports_single_run_feature_id_and_billing_feature(
         self, mock_client_class: MagicMock
     ) -> None:
+        mock_client_class.return_value.get_run.return_value.billing_feature = None
         mock_client_class.return_value.get_run.return_value = SeerRunState(
             run_id=123,
             blocks=[],
@@ -817,6 +819,7 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
             reasoning_effort="medium",
         )
         mock_client.continue_run.assert_called_once_with(
+            billing_feature=billing.SEER_BILLING_FEATURE_SEER_AGENT,
             run_id=789,
             prompt="Follow up question",
             prompt_metadata=None,
@@ -849,6 +852,7 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
     def test_reply_to_single_run_uses_autofix_continue(
         self, mock_client_class: MagicMock, mock_continue: MagicMock, mock_count: MagicMock
     ) -> None:
+        mock_client_class.return_value.get_run.return_value.billing_feature = None
         run = self._single_run(user_id=self.user.id)
 
         response = self.client.post(
@@ -868,6 +872,7 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
         assert args[0].run == run
         assert args[2] == "make a code fix"
         assert kwargs["can_publish"] is True
+        assert kwargs["billing_feature"] == billing.SEER_BILLING_FEATURE_AUTOFIX_WEB
         mock_client_class.return_value.continue_run.assert_not_called()
 
     @patch("sentry.seer.endpoints.utils.sentry_sdk.metrics.count")
@@ -876,6 +881,7 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
     def test_reply_to_single_run_while_it_is_processing_is_409(
         self, mock_client_class: MagicMock, mock_continue: MagicMock, mock_count: MagicMock
     ) -> None:
+        mock_client_class.return_value.get_run.return_value.billing_feature = None
         run = self._single_run(user_id=self.user.id)
         mock_client_class.return_value.get_run.return_value.status = "processing"
 
@@ -895,6 +901,7 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
     def test_retry_of_single_run_reply_sends_the_retry_to_seer(
         self, mock_client_class: MagicMock, mock_dispatch_client_class: MagicMock
     ) -> None:
+        mock_client_class.return_value.get_run.return_value.billing_feature = None
         run = self._single_run(user_id=self.user.id)
 
         response = self.client.post(
@@ -921,6 +928,7 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
     def test_stale_retry_of_single_run_reply_is_409(
         self, mock_client_class: MagicMock, mock_dispatch_client_class: MagicMock
     ) -> None:
+        mock_client_class.return_value.get_run.return_value.billing_feature = None
         run = self._single_run(user_id=self.user.id)
         mock_dispatch_client_class.return_value.continue_feature_run.side_effect = SeerApiError(
             "Seer request failed", 409
@@ -938,6 +946,7 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
     @with_feature("organizations:token-billed-seer-enabled")
     @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
     def test_reply_to_single_run_without_credits_is_402(self, mock_client_class: MagicMock) -> None:
+        mock_client_class.return_value.get_run.return_value.billing_feature = None
         run = self._single_run(user_id=self.user.id)
 
         for denial_reason, expected in DENIAL_REASON_CASES:
@@ -968,6 +977,7 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
     def test_reply_to_single_run_with_no_seer_session_is_404(
         self, mock_client_class: MagicMock, mock_continue: MagicMock
     ) -> None:
+        mock_client_class.return_value.get_run.return_value.billing_feature = None
         run = self._single_run(user_id=self.user.id)
         mock_client_class.return_value.get_run.side_effect = ValueError("No session")
 
@@ -983,6 +993,7 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
     def test_reply_to_single_run_seer_does_not_know_is_404(
         self, mock_client_class: MagicMock, mock_continue: MagicMock
     ) -> None:
+        mock_client_class.return_value.get_run.return_value.billing_feature = None
         run = self._single_run(user_id=self.user.id)
         mock_client_class.return_value.get_run.side_effect = SeerApiError("Not found", 404)
 
@@ -998,6 +1009,7 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
     def test_teammate_can_reply_to_single_run(
         self, mock_client_class: MagicMock, mock_continue: MagicMock
     ) -> None:
+        mock_client_class.return_value.get_run.return_value.billing_feature = None
         run = self._single_run(user_id=self.create_user().id)
 
         response = self.client.post(

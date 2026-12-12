@@ -206,6 +206,7 @@ class SeerAgentClient:
         client.continue_run(
             run_id,
             "Propose a fix for this root cause",
+            billing_feature=SEER_BILLING_FEATURE_SEER_AGENT,
             artifact_key="solution",
             artifact_schema=Solution
         )
@@ -242,7 +243,7 @@ class SeerAgentClient:
         has_changes, is_synced = state.has_code_changes()
         if has_changes and not is_synced:
             # Push changes to PR (creates new PR or updates existing)
-            state = client.push_changes(run_id)
+            state = client.push_changes(run_id, billing_feature=SEER_BILLING_FEATURE_SEER_AGENT)
 
             # Get PR info for each repo
             for repo_name in state.get_diffs_by_repo().keys():
@@ -634,6 +635,8 @@ class SeerAgentClient:
         referrer: str,
         user_org_context: UserOrgContext,
         agent_run_options: AgentRunOptions | None = None,
+        *,
+        billing_feature: int,
     ) -> SeerRun:
         resolved_agent_run_options = self._build_agent_run_options()
         if agent_run_options is not None:
@@ -641,6 +644,7 @@ class SeerAgentClient:
 
         existing_run = existing_agent_run.run
         body = SeerFeatureRunWireRequest(
+            billing_feature=billing_feature,
             ref=str(existing_run.uuid),
             external_idempotency_key=str(existing_run.uuid),
             feature_id=existing_agent_run.source,
@@ -761,11 +765,14 @@ class SeerAgentClient:
         ui_tools: str | None = None,
         request: Request | None = None,
         model_selection: ModelSelection | None = None,
+        *,
+        billing_feature: int,
     ) -> SeerRun:
         """
         Continue an existing Seer Agent session. This allows you to add follow-up queries to an ongoing conversation.
 
         Args:
+            billing_feature: Concrete feature selected by the server entry point. Seer preserves saved attribution.
             run_id: The run ID from start_run()
             prompt: The follow-up task/query for the agent
             insert_index: Optional index to insert the message at (triggers rethink from that point)
@@ -814,6 +821,7 @@ class SeerAgentClient:
         }
 
         chat_body: AgentChatRequest = AgentChatRequest(
+            billing_feature=billing_feature,
             organization_id=self.organization.id,
             query=prompt,
             run_id=run_id,
@@ -1017,6 +1025,8 @@ class SeerAgentClient:
         author: SeerCommitAuthor | None = None,
         allow_force_push: bool = True,
         source: str | None = None,
+        *,
+        billing_feature: int,
     ) -> SeerRunState | None:
         """
         Push code changes to PR(s) and wait for completion.
@@ -1069,6 +1079,7 @@ class SeerAgentClient:
                 self.on_completion_hook, call_on_failure=self.hook_call_on_failure
             ).dict()
         update_body = AgentUpdateRequest(
+            billing_feature=billing_feature,
             run_id=run_id,
             organization_id=self.organization.id,
             payload=payload,

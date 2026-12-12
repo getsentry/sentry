@@ -5,6 +5,7 @@ from collections.abc import Mapping
 from urllib.error import URLError
 
 from rest_framework.response import Response
+from sentry_protos.billing.v1.common.v1 import seer_billing_feature_pb2 as billing
 from slack_sdk.errors import SlackRequestError
 from slack_sdk.webhook import WebhookClient
 
@@ -218,6 +219,7 @@ def handle_seer_agent_write_approval(
         response_data = {"decision": "approve"}
 
     update_body = AgentUpdateRequest(
+        billing_feature=billing.SEER_BILLING_FEATURE_SEER_AGENT_SLACK,
         run_id=resolved.seer_run_state_id,
         organization_id=organization.id,
         payload={

@@ -11,7 +11,6 @@ from sentry_protos.billing.v1.common.v1.seer_billing_feature_pb2 import (
     SEER_BILLING_FEATURE_AUTOFIX_AGENTIC_TRIAGE,
     SEER_BILLING_FEATURE_AUTOFIX_HEADLESS,
     SEER_BILLING_FEATURE_AUTOFIX_WEB,
-    SEER_BILLING_FEATURE_UNSPECIFIED,
 )
 from sentry_protos.billing.v1.services.seer_feature_billing.v1.endpoint_check_seer_credits_pb2 import (
     CheckSeerCreditsResponse,
@@ -1617,7 +1616,7 @@ class GroupAutofixEndpointTest(APITestCase, SnubaTestCase):
             group=group,
             step=AutofixStep.SOLUTION,
             referrer=AutofixReferrer.GROUP_AUTOFIX_ENDPOINT,
-            billing_feature=SEER_BILLING_FEATURE_UNSPECIFIED,
+            billing_feature=SEER_BILLING_FEATURE_AUTOFIX_WEB,
             stopping_point=None,
             run_id=42,
             user_context=None,
@@ -2065,7 +2064,7 @@ class GroupAutofixEndpointTest(APITestCase, SnubaTestCase):
                     "denialReason": expected,
                 }
                 request = mock_check_seer_credits.call_args.args[0]
-                assert request.feature_id == "unattributed"
+                assert request.feature_id == "autofix_web"
                 assert (
                     request.predicted_credit_usage
                     == SEER_OPERATION_ESTIMATES[SeerOperation.AUTOFIX_PR_ITERATION]()

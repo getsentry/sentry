@@ -35,6 +35,7 @@ from scm.types import (
     Review,
     ReviewComment,
 )
+from sentry_protos.billing.v1.common.v1 import seer_billing_feature_pb2 as billing
 from sentry_sdk import traces
 from taskbroker_client.retry import Retry
 from taskbroker_client.state import current_task
@@ -986,6 +987,15 @@ def _drain_queued_autofix_feedback(
             sample_rate=1.0,
         )
         commit_author = commit_author_for_feedback(feedback_items, organization_id)
+        # A mixed batch includes integration work, regardless of the wakeup or referrer.
+        billing_feature = get_run_billing_feature(
+            state,
+            legacy_feature=(
+                billing.SEER_BILLING_FEATURE_AUTOFIX_WEB
+                if all(item.source.type == "user-ui" for item in feedback_items)
+                else billing.SEER_BILLING_FEATURE_AUTOFIX_INTEGRATIONS
+            ),
+        )
         if is_single_run(state):
             agent_run = require_autofix_run_for_group(
                 group, run_id, sources=(SINGLE_RUN_FEATURE_ID,)
@@ -1001,14 +1011,14 @@ def _drain_queued_autofix_feedback(
                 iteration_id=iteration_id,
                 commit_author=commit_author,
                 referrer=referrer,
-                billing_feature=get_run_billing_feature(state),
+                billing_feature=billing_feature,
             )
         else:
             trigger_autofix_agent(
                 group=group,
                 step=AutofixStep.PR_ITERATION,
                 referrer=referrer,
-                billing_feature=get_run_billing_feature(state),
+                billing_feature=billing_feature,
                 run_id=run_id,
                 user_context=prompt,
                 feedback=feedback_items,

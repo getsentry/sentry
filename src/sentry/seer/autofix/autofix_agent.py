@@ -926,6 +926,8 @@ def trigger_push_changes(
     user: User | RpcUser | AnonymousUser | None = None,
     allow_force_push: bool = True,
     source: str = "autofix",
+    *,
+    legacy_feature: int,
 ) -> None:
     if not group.organization.get_option(
         "sentry:enable_seer_coding", default=ENABLE_SEER_CODING_DEFAULT
@@ -939,7 +941,7 @@ def trigger_push_changes(
     else:
         _validate_run_belongs_to_group(state, group)
 
-    billing_feature = get_run_billing_feature(state)
+    billing_feature = get_run_billing_feature(state, legacy_feature=legacy_feature)
     try:
         check_autofix_billing(
             group.organization,
@@ -979,6 +981,7 @@ def trigger_push_changes(
     # Draft when review-request/CI-green is enabled; mark ready once green fires.
     client.push_changes(
         run_id,
+        billing_feature=billing_feature,
         repo_name=repo_name,
         pr_description_suffix=build_pr_description_suffix(
             group, seer_run.referrer if seer_run is not None else None

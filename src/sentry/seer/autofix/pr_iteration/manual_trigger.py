@@ -16,6 +16,7 @@ import logging
 from rest_framework import status
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
+from sentry_protos.billing.v1.common.v1 import seer_billing_feature_pb2 as billing
 
 from sentry.models.group import Group
 from sentry.seer.autofix.autofix_agent import get_autofix_run_state
@@ -99,7 +100,9 @@ def handle_ui_feedback(
         )
 
     # Check credits here, since the queued feedback is consumed after this request returns.
-    billing_feature = get_run_billing_feature(run_state)
+    billing_feature = get_run_billing_feature(
+        run_state, legacy_feature=billing.SEER_BILLING_FEATURE_AUTOFIX_WEB
+    )
     credits = check_seer_operation(
         group.organization, billing_feature, SeerOperation.AUTOFIX_PR_ITERATION
     )

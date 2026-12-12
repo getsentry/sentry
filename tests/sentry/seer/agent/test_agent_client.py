@@ -6,6 +6,7 @@ import pytest
 from django.test import override_settings
 from django.utils import timezone
 from pydantic import BaseModel
+from sentry_protos.billing.v1.common.v1 import seer_billing_feature_pb2 as billing
 from sentry_protos.billing.v1.common.v1.seer_billing_feature_pb2 import (
     SEER_BILLING_FEATURE_AUTOFIX_AGENTIC_TRIAGE,
     SEER_BILLING_FEATURE_SEER_AGENT_SLACK,
@@ -576,7 +577,9 @@ class TestSeerAgentClient(TestCase):
             )
         ):
             client.start_run("Test query")
-            client.continue_run(456, "Follow-up query")
+            client.continue_run(
+                456, "Follow-up query", billing_feature=billing.SEER_BILLING_FEATURE_SEER_AGENT
+            )
 
         for mock_request in (mock_start, mock_continue):
             body = mock_request.call_args.args[0]
@@ -633,7 +636,9 @@ class TestSeerAgentClient(TestCase):
         self.create_seer_run(organization=self.organization, seer_run_state_id=123)
 
         client = SeerAgentClient(self.organization, self.user)
-        client.continue_run(123, "Follow-up query")
+        client.continue_run(
+            123, "Follow-up query", billing_feature=billing.SEER_BILLING_FEATURE_SEER_AGENT
+        )
 
         body = mock_post.call_args[0][0]
         assert "embed_widgets" in body["agent_run_options"]
@@ -649,7 +654,9 @@ class TestSeerAgentClient(TestCase):
         self.create_seer_run(organization=self.organization, seer_run_state_id=123)
 
         client = SeerAgentClient(self.organization, self.user, enable_embeds=False)
-        client.continue_run(123, "Follow-up query")
+        client.continue_run(
+            123, "Follow-up query", billing_feature=billing.SEER_BILLING_FEATURE_SEER_AGENT
+        )
 
         body = mock_post.call_args[0][0]
         assert "embed_widgets" not in body["agent_run_options"]
@@ -783,7 +790,10 @@ class TestSeerAgentClient(TestCase):
         request = drf_request_from_request(http_request)
         for sender, timezone_name in ((bob, "America/Toronto"), (other_bob, None)):
             SeerAgentClient(self.organization, sender).continue_run(
-                run.seer_run_state_id, "Follow up", request=request
+                run.seer_run_state_id,
+                "Follow up",
+                billing_feature=billing.SEER_BILLING_FEATURE_SEER_AGENT,
+                request=request,
             )
             assert mock_continue.call_args.args[0]["user_org_context"] == {
                 "org_slug": self.organization.slug,
@@ -818,7 +828,11 @@ class TestSeerAgentClient(TestCase):
             assert "user_name" not in opening_context
 
             assert run.seer_run_state_id is not None
-            client.continue_run(run.seer_run_state_id, "Follow up")
+            client.continue_run(
+                run.seer_run_state_id,
+                "Follow up",
+                billing_feature=billing.SEER_BILLING_FEATURE_SEER_AGENT,
+            )
             assert mock_continue.call_args.args[0]["user_org_context"] == {
                 "org_slug": self.organization.slug,
                 "user_id": sender.id,
@@ -836,7 +850,9 @@ class TestSeerAgentClient(TestCase):
         self.create_seer_run(organization=self.organization, seer_run_state_id=456)
 
         client = SeerAgentClient(self.organization, self.user)
-        run = client.continue_run(456, "Follow up query")
+        run = client.continue_run(
+            456, "Follow up query", billing_feature=billing.SEER_BILLING_FEATURE_SEER_AGENT
+        )
 
         assert run.seer_run_state_id == 456
         assert mock_post.called
@@ -858,6 +874,7 @@ class TestSeerAgentClient(TestCase):
         client.continue_run(
             456,
             "Follow up query",
+            billing_feature=billing.SEER_BILLING_FEATURE_SEER_AGENT,
             model_selection={"model": "opus-5.5", "reasoning_effort": "xhigh"},
         )
 
@@ -876,7 +893,9 @@ class TestSeerAgentClient(TestCase):
         self.create_seer_run(organization=self.organization, seer_run_state_id=456)
 
         client = SeerAgentClient(self.organization, self.user, reasoning_effort="medium")
-        client.continue_run(456, "Follow up query")
+        client.continue_run(
+            456, "Follow up query", billing_feature=billing.SEER_BILLING_FEATURE_SEER_AGENT
+        )
 
         body = mock_post.call_args[0][0]
         assert "model_selection" not in body
@@ -893,7 +912,9 @@ class TestSeerAgentClient(TestCase):
         self.create_seer_run(organization=self.organization, seer_run_state_id=456)
 
         client = SeerAgentClient(self.organization, self.user)
-        client.continue_run(456, "Follow up query")
+        client.continue_run(
+            456, "Follow up query", billing_feature=billing.SEER_BILLING_FEATURE_SEER_AGENT
+        )
 
         body = mock_post.call_args[0][0]
         assert body["agent_run_options"]["enable_assisted_query_code_mode"] is True
@@ -927,7 +948,7 @@ class TestSeerAgentClient(TestCase):
             organization=self.organization, seer_run_state_id=1, user_id=creator.id
         )
         client = SeerAgentClient(self.organization, user=None)
-        client.continue_run(1, "Follow up")
+        client.continue_run(1, "Follow up", billing_feature=billing.SEER_BILLING_FEATURE_SEER_AGENT)
 
         mock_conns.assert_called_once_with(self.organization, None)
         mock_available.assert_not_called()
@@ -945,7 +966,9 @@ class TestSeerAgentClient(TestCase):
         owner = self.create_user()
         self.create_seer_run(organization=self.organization, seer_run_state_id=1, user_id=owner.id)
 
-        SeerAgentClient(self.organization, self.user).continue_run(1, "Follow up")
+        SeerAgentClient(self.organization, self.user).continue_run(
+            1, "Follow up", billing_feature=billing.SEER_BILLING_FEATURE_SEER_AGENT
+        )
 
         mock_conns.assert_called_once_with(self.organization, self.user.id)
         assert mock_post.call_args.args[0]["monitoring_providers"] == []
@@ -965,6 +988,7 @@ class TestSeerAgentClient(TestCase):
             run = client.continue_run(
                 789,
                 "Follow up",
+                billing_feature=billing.SEER_BILLING_FEATURE_SEER_AGENT,
                 insert_index=2,
                 retry_block_id="user-1",
                 retry_input_revision=0,
@@ -992,7 +1016,9 @@ class TestSeerAgentClient(TestCase):
             enable_coding=True,
             enable_write_pull_request=True,
         )
-        client.continue_run(789, "Follow up")
+        client.continue_run(
+            789, "Follow up", billing_feature=billing.SEER_BILLING_FEATURE_SEER_AGENT
+        )
 
         body = mock_post.call_args[0][0]
         assert body["agent_run_options"]["enable_write_pull_request"] is True
@@ -1010,7 +1036,9 @@ class TestSeerAgentClient(TestCase):
         self.organization.save()
 
         client = SeerAgentClient(self.organization, self.user, enable_investigation_tools=True)
-        client.continue_run(789, "Follow up")
+        client.continue_run(
+            789, "Follow up", billing_feature=billing.SEER_BILLING_FEATURE_SEER_AGENT
+        )
 
         body = mock_post.call_args[0][0]
         assert body["agent_run_options"]["enable_investigation_tools"] is True
@@ -1026,7 +1054,9 @@ class TestSeerAgentClient(TestCase):
         self.create_seer_run(organization=self.organization, seer_run_state_id=789)
 
         client = SeerAgentClient(self.organization, self.user, enable_inbox_tools=True)
-        client.continue_run(789, "Follow up")
+        client.continue_run(
+            789, "Follow up", billing_feature=billing.SEER_BILLING_FEATURE_SEER_AGENT
+        )
 
         body = mock_post.call_args[0][0]
         assert body["agent_run_options"]["enable_inbox_tools"] is True
@@ -1056,7 +1086,9 @@ class TestSeerAgentClient(TestCase):
 
         client = SeerAgentClient(self.organization, self.user)
         with pytest.raises(SeerApiError):
-            client.continue_run(123, "Test query")
+            client.continue_run(
+                123, "Test query", billing_feature=billing.SEER_BILLING_FEATURE_SEER_AGENT
+            )
 
     @patch("sentry.seer.agent.client.has_seer_access_with_detail")
     @patch("sentry.seer.agent.client.make_agent_chat_request")
@@ -1068,7 +1100,9 @@ class TestSeerAgentClient(TestCase):
 
         client = SeerAgentClient(self.organization, self.user)
         with pytest.raises(SeerPermissionError):
-            client.continue_run(999, "Follow up query")
+            client.continue_run(
+                999, "Follow up query", billing_feature=billing.SEER_BILLING_FEATURE_SEER_AGENT
+            )
 
         # Fail closed: a missing mirror must not advance the run on Seer's side.
         mock_post.assert_not_called()
@@ -1085,7 +1119,9 @@ class TestSeerAgentClient(TestCase):
         run = self.create_seer_run(seer_run_state_id=456, last_triggered_at=stale)
 
         client = SeerAgentClient(self.organization, self.user)
-        client.continue_run(456, "Follow up query")
+        client.continue_run(
+            456, "Follow up query", billing_feature=billing.SEER_BILLING_FEATURE_SEER_AGENT
+        )
 
         run.refresh_from_db()
         assert run.last_triggered_at > stale
@@ -1255,7 +1291,11 @@ class TestSeerAgentClientArtifacts(TestCase):
 
         client = SeerAgentClient(self.organization, self.user)
         run = client.continue_run(
-            123, "Propose a fix", artifact_key="solution", artifact_schema=Solution
+            123,
+            "Propose a fix",
+            billing_feature=billing.SEER_BILLING_FEATURE_SEER_AGENT,
+            artifact_key="solution",
+            artifact_schema=Solution,
         )
 
         assert run.seer_run_state_id == 123
@@ -1281,7 +1321,12 @@ class TestSeerAgentClientArtifacts(TestCase):
         with pytest.raises(
             ValueError, match="artifact_key and artifact_schema must be provided together"
         ):
-            client.continue_run(123, "Fix it", artifact_schema=Solution)
+            client.continue_run(
+                123,
+                "Fix it",
+                billing_feature=billing.SEER_BILLING_FEATURE_SEER_AGENT,
+                artifact_schema=Solution,
+            )
 
     @patch("sentry.seer.agent.client.has_seer_access_with_detail")
     @patch("sentry.seer.agent.client.fetch_run_status")
@@ -1531,7 +1576,11 @@ class TestSeerAgentClientPushChanges(TestCase):
         )
 
         client = SeerAgentClient(self.organization, self.user, enable_coding=True)
-        result = client.push_changes(123, repo_name="owner/repo")
+        result = client.push_changes(
+            123,
+            billing_feature=billing.SEER_BILLING_FEATURE_AUTOFIX_HEADLESS,
+            repo_name="owner/repo",
+        )
 
         body = mock_post.call_args[0][0]
         assert body["run_id"] == 123
@@ -1544,10 +1593,16 @@ class TestSeerAgentClientPushChanges(TestCase):
         assert result.repo_pr_states["owner/repo"].pr_url == "https://github.com/owner/repo/pull/1"
 
         author = SeerCommitAuthor(name="Mona", email="1+octocat@users.noreply.github.com")
-        client.push_changes(123, author=author)
+        client.push_changes(
+            123, billing_feature=billing.SEER_BILLING_FEATURE_AUTOFIX_HEADLESS, author=author
+        )
         assert mock_post.call_args[0][0]["payload"]["author"] == author
 
-        client.push_changes(123, allow_force_push=False)
+        client.push_changes(
+            123,
+            billing_feature=billing.SEER_BILLING_FEATURE_AUTOFIX_HEADLESS,
+            allow_force_push=False,
+        )
         assert mock_post.call_args[0][0]["payload"]["allow_force_push"] is False
 
     @patch("sentry.seer.agent.client.has_seer_access_with_detail", return_value=(True, None))
@@ -1558,7 +1613,12 @@ class TestSeerAgentClientPushChanges(TestCase):
         mock_post.return_value = MagicMock(status=200)
         client = SeerAgentClient(self.organization, self.user, enable_coding=True)
 
-        client.push_changes(123, blocking=False, source="custom_push_flow")
+        client.push_changes(
+            123,
+            billing_feature=billing.SEER_BILLING_FEATURE_AUTOFIX_HEADLESS,
+            blocking=False,
+            source="custom_push_flow",
+        )
         assert mock_post.call_args[0][0]["payload"]["source"] == "custom_push_flow"
 
     @patch("sentry.seer.agent.client.has_seer_access_with_detail")
@@ -1597,7 +1657,9 @@ class TestSeerAgentClientPushChanges(TestCase):
         mock_fetch.side_effect = [creating_state, completed_state]
 
         client = SeerAgentClient(self.organization, self.user, enable_coding=True)
-        result = client.push_changes(123)
+        result = client.push_changes(
+            123, billing_feature=billing.SEER_BILLING_FEATURE_AUTOFIX_HEADLESS
+        )
 
         assert mock_fetch.call_count == 2
         assert mock_sleep.call_count == 1
@@ -1636,7 +1698,11 @@ class TestSeerAgentClientPushChanges(TestCase):
             client = SeerAgentClient(self.organization, self.user, enable_coding=True)
 
             with pytest.raises(TimeoutError, match="PR creation timed out"):
-                client.push_changes(123, poll_timeout=120.0)
+                client.push_changes(
+                    123,
+                    billing_feature=billing.SEER_BILLING_FEATURE_AUTOFIX_HEADLESS,
+                    poll_timeout=120.0,
+                )
 
 
 class TestSeerRunStateCodeChanges(TestCase):
@@ -2273,6 +2339,7 @@ class TestContinueFeatureRun(TestCase):
         client = SeerAgentClient(self.organization, self.user)
 
         result = client.continue_feature_run(
+            billing_feature=billing.SEER_BILLING_FEATURE_AUTOFIX_HEADLESS,
             existing_agent_run=self.create_seer_agent_run(run=run, source="autofix_rca"),
             payload={"existing_run_id": 456, "insert_index": 2},
             referrer="autofix",
@@ -2287,6 +2354,7 @@ class TestContinueFeatureRun(TestCase):
         body = mock_request.call_args.args[0]
         assert body == {
             "feature_id": "autofix_rca",
+            "billing_feature": billing.SEER_BILLING_FEATURE_AUTOFIX_HEADLESS,
             "payload": {"existing_run_id": 456, "insert_index": 2},
             "agent_run_options": {"enable_assisted_query_code_mode": False},
             "ref": str(run.uuid),
@@ -2317,6 +2385,7 @@ class TestContinueFeatureRun(TestCase):
         client = SeerAgentClient(self.organization, self.user)
 
         client.continue_feature_run(
+            billing_feature=billing.SEER_BILLING_FEATURE_AUTOFIX_HEADLESS,
             existing_agent_run=self.create_seer_agent_run(run=run, source="autofix"),
             payload={},
             referrer="autofix",
@@ -2338,6 +2407,7 @@ class TestContinueFeatureRun(TestCase):
         client = SeerAgentClient(self.organization, self.user)
 
         client.continue_feature_run(
+            billing_feature=billing.SEER_BILLING_FEATURE_AUTOFIX_HEADLESS,
             existing_agent_run=self.create_seer_agent_run(run=run, source="autofix"),
             payload={},
             referrer="autofix",
@@ -2362,6 +2432,7 @@ class TestContinueFeatureRun(TestCase):
 
         with pytest.raises(SeerApiError):
             client.continue_feature_run(
+                billing_feature=billing.SEER_BILLING_FEATURE_AUTOFIX_HEADLESS,
                 existing_agent_run=self.create_seer_agent_run(run=run, source="autofix"),
                 payload={},
                 referrer="autofix",
