@@ -502,7 +502,8 @@ export const SnapshotListView = memo(function SnapshotListViewImpl({
   }, [rows, rowIndex, items, imageBaseUrl, cancelViewedScroll, virtualizer]);
 
   useLayoutEffect(() => {
-    if (previousRows.current !== rows) {
+    const rowsChanged = previousRows.current !== rows;
+    if (rowsChanged) {
       const previous = new Map(previousRows.current.map(row => [row.id, row]));
       const previouslyHidden = new Set(
         previousRows.current.flatMap(row =>
@@ -520,10 +521,17 @@ export const SnapshotListView = memo(function SnapshotListViewImpl({
       });
       previousRows.current = rows;
     }
-    for (const item of virtualItems) {
-      const node = virtualizer.elementsCache.get(item.key);
-      if (node instanceof HTMLElement && node.isConnected) {
-        virtualizer.resizeItem(item.index, node.offsetHeight);
+    // Only force synchronous DOM measurements when the rows changed or while a
+    // viewed scroll anchor is being restored. Re-measuring on every virtual item
+    // change makes each resize trigger a sync re-render that runs this effect
+    // again, which can exceed React's nested update limit. Otherwise the
+    // virtualizer's ResizeObserver keeps sizes up to date asynchronously.
+    if (rowsChanged || viewedScrollAnchor.current) {
+      for (const item of virtualItems) {
+        const node = virtualizer.elementsCache.get(item.key);
+        if (node instanceof HTMLElement && node.isConnected) {
+          virtualizer.resizeItem(item.index, node.offsetHeight);
+        }
       }
     }
     if (totalSize !== virtualizer.getTotalSize()) {
