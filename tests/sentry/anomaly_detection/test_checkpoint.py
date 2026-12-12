@@ -160,6 +160,23 @@ def test_split_slowdown_matches_continuous_activation_and_resolution() -> None:
     assert checkpoint.state.published.keys() == {opened.group_key}
 
 
+def test_equal_episode_snapshots_are_stored_once() -> None:
+    evaluator = OrgEvaluator(Footprints(), projects=(PROJECT,))
+    episode = Episode(LATENCY, ChangeType.SLOWDOWN, START, 400.0, 100.0, 0.9)
+    evaluator.novelty.record(episode)
+    evaluator.state.admission.routine[episode_key(episode)] = episode.replace()
+    evaluator.state.admission.routine[episode_key(episode)._replace(start=_at(1))] = (
+        episode.replace(start=_at(1))
+    )
+
+    restored = _round_trip(snapshot(evaluator, START))
+
+    (recorded,) = restored.state.novelty.history[LATENCY]
+    held, later = restored.state.admission.routine.values()
+    assert recorded is held
+    assert later == episode.replace(start=_at(1))
+
+
 def test_shared_episode_identity_survives_round_trip() -> None:
     _, checkpoint = advance_org(
         rows=_endpoint_rows(0, 158),
