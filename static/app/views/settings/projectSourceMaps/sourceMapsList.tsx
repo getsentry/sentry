@@ -40,7 +40,7 @@ import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageH
 
 import {AssociatedReleases} from './associatedReleases';
 import {useDeleteDebugIdBundle} from './useDeleteDebugIdBundle';
-import {WasmSourceMaps} from './wasmSourceMaps';
+import {useWasmSourceMaps, WasmSourceMaps} from './wasmSourceMaps';
 
 type Props = {project: Project};
 
@@ -180,6 +180,7 @@ export function SourceMapsList({project}: Props) {
     isPending,
     refetch,
   } = useSourceMapUploads({organization, project, query, cursor});
+  const wasm = useWasmSourceMaps(project);
 
   const {mutate: deleteSourceMaps} = useDeleteDebugIdBundle({onSuccess: () => refetch()});
 
@@ -213,7 +214,8 @@ export function SourceMapsList({project}: Props) {
       <SourceMapUploadsList
         project={project}
         sourceMapUploads={sourceMapUploads}
-        isLoading={isPending}
+        isLoading={isPending || wasm.isPending}
+        hasWasmSourceMaps={wasm.sourceMaps.length > 0}
         query={query}
         onClearSearch={() => handleSearch('')}
         onDelete={id => {
@@ -222,7 +224,7 @@ export function SourceMapsList({project}: Props) {
         docsLink={sourceMapsLinks.sourcemaps}
         pageLinks={pageLinks}
       />
-      <WasmSourceMaps project={project} />
+      <WasmSourceMaps project={project} sourceMaps={wasm.sourceMaps} />
     </Fragment>
   );
 }
@@ -312,6 +314,8 @@ function SourceMapsEmptyState({
 
 interface SourceMapUploadsListProps {
   docsLink: string;
+  /** Skip the "nothing uploaded" state: the WebAssembly section lists source maps. */
+  hasWasmSourceMaps: boolean;
   isLoading: boolean;
   onClearSearch: () => void;
   onDelete: (id: string) => void;
@@ -322,6 +326,7 @@ interface SourceMapUploadsListProps {
 }
 
 function SourceMapUploadsList({
+  hasWasmSourceMaps,
   onClearSearch,
   isLoading,
   sourceMapUploads,
@@ -345,6 +350,10 @@ function SourceMapUploadsList({
   }
 
   if (!sourceMapUploads || sourceMapUploads.length === 0) {
+    // A search with no matches still says so; the search only covers uploads.
+    if (hasWasmSourceMaps && !query) {
+      return null;
+    }
     return (
       <SourceMapsEmptyState
         project={project}

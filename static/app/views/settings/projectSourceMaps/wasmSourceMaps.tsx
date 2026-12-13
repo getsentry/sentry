@@ -32,27 +32,13 @@ const COLUMNS: TableColumnConfig[] = [
   {key: 'actions', width: 'max-content'},
 ];
 
-interface Props {
-  project: Project | DetailedProject;
-}
-
 /**
- * Lists the project's WebAssembly source maps on the Source Maps settings
- * page. They are also listed, and managed, under Debug Files.
- *
- * Renders nothing until the project has at least one, so projects without
- * WebAssembly see no change.
+ * Fetches the project's most recent WebAssembly source maps, which are
+ * stored as debug files.
  */
-export function WasmSourceMaps({project}: Props) {
+export function useWasmSourceMaps(project: Project) {
   const organization = useOrganization();
-  // A project can override the organization's Debug Files Access role, as the
-  // download endpoint does. The settings page passes the detailed project.
-  const {hasRole, roleRequired} = useRole({
-    role: 'debugFilesRole',
-    project: 'debugFilesRole' in project ? project : undefined,
-  });
-
-  const {data} = useQuery(
+  const {data, isPending} = useQuery(
     apiOptions.as<DebugFile[]>()(
       '/projects/$organizationIdOrSlug/$projectIdOrSlug/files/dsyms/',
       {
@@ -65,9 +51,34 @@ export function WasmSourceMaps({project}: Props) {
 
   // A server that doesn't know the format yet ignores the filter and returns
   // every debug file, so only keep the source maps.
-  const sourceMaps = data?.filter(file => file.symbolType === WASM_SOURCE_MAP_FORMAT);
+  const sourceMaps =
+    data?.filter(file => file.symbolType === WASM_SOURCE_MAP_FORMAT) ?? [];
+  return {sourceMaps, isPending};
+}
 
-  if (!sourceMaps?.length) {
+interface Props {
+  project: Project | DetailedProject;
+  /** From {@link useWasmSourceMaps}. */
+  sourceMaps: DebugFile[];
+}
+
+/**
+ * Lists the project's WebAssembly source maps on the Source Maps settings
+ * page. They are also listed, and managed, under Debug Files.
+ *
+ * Renders nothing when there are none, so projects without WebAssembly see
+ * no change.
+ */
+export function WasmSourceMaps({project, sourceMaps}: Props) {
+  const organization = useOrganization();
+  // A project can override the organization's Debug Files Access role, as the
+  // download endpoint does. The settings page passes the detailed project.
+  const {hasRole, roleRequired} = useRole({
+    role: 'debugFilesRole',
+    project: 'debugFilesRole' in project ? project : undefined,
+  });
+
+  if (sourceMaps.length === 0) {
     return null;
   }
 

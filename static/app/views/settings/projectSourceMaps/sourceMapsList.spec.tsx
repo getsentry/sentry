@@ -1,4 +1,5 @@
 import {DebugFileFixture} from 'sentry-fixture/debugFile';
+import {DetailedProjectFixture} from 'sentry-fixture/project';
 import {SourceMapArchiveFixture} from 'sentry-fixture/sourceMapArchive';
 import {SourceMapsDebugIDBundlesFixture} from 'sentry-fixture/sourceMapsDebugIDBundles';
 
@@ -249,13 +250,20 @@ describe('ProjectSourceMaps', () => {
     function renderPage({
       wasmFiles,
       debugFilesRole = 'member',
+      projectDebugFilesRole,
+      query,
     }: {
       wasmFiles: unknown[];
       debugFilesRole?: string;
+      /** A project-level override of the organization's Debug Files Access role. */
+      projectDebugFilesRole?: string;
+      /** The page's search, as typed into "Filter by Debug ID or Upload ID". */
+      query?: string;
     }) {
-      const {organization, project} = initializeOrg({
+      const {organization} = initializeOrg({
         organization: {debugFilesRole, orgRole: 'member'},
       });
+      const project = DetailedProjectFixture({debugFilesRole: projectDebugFilesRole});
       renderReleaseBundlesMockRequests({
         orgSlug: organization.slug,
         projectSlug: project.slug,
@@ -271,7 +279,15 @@ describe('ProjectSourceMaps', () => {
         projectSlug: project.slug,
         body: wasmFiles,
       });
-      render(<SourceMapsList project={project} />, {organization});
+      render(<SourceMapsList project={project} />, {
+        organization,
+        initialRouterConfig: {
+          location: {
+            pathname: `/settings/${organization.slug}/projects/${project.slug}/source-maps/`,
+            query: query ? {query} : {},
+          },
+        },
+      });
       return {organization, project, wasmRequest};
     }
 
@@ -313,6 +329,46 @@ describe('ProjectSourceMaps', () => {
       const download = await screen.findByRole('button', {name: 'Download Source Map'});
       expect(download).toHaveAttribute('aria-disabled', 'true');
       expect(download).not.toHaveAttribute('href');
+    });
+
+    it("lets a project's own Debug Files Access role allow the download", async () => {
+      renderPage({
+        wasmFiles: [
+          DebugFileFixture({objectName: 'app.wasm.map', symbolType: 'wasmsourcemap'}),
+        ],
+        debugFilesRole: 'admin',
+        projectDebugFilesRole: 'member',
+      });
+
+      const download = await screen.findByRole('button', {name: 'Download Source Map'});
+      expect(download).not.toHaveAttribute('aria-disabled', 'true');
+      expect(download).toHaveAttribute('href');
+    });
+
+    it('replaces the "no source maps" message when only WebAssembly source maps exist', async () => {
+      renderPage({
+        wasmFiles: [
+          DebugFileFixture({objectName: 'app.wasm.map', symbolType: 'wasmsourcemap'}),
+        ],
+      });
+
+      expect(
+        await screen.findByRole('heading', {name: 'WebAssembly Source Maps'})
+      ).toBeInTheDocument();
+      expect(screen.queryByText('No source maps uploaded')).not.toBeInTheDocument();
+    });
+
+    it('still reports a search without matching uploads', async () => {
+      renderPage({
+        wasmFiles: [
+          DebugFileFixture({objectName: 'app.wasm.map', symbolType: 'wasmsourcemap'}),
+        ],
+        query: 'abc',
+      });
+
+      expect(
+        await screen.findByText('No source maps uploads matching your search')
+      ).toBeInTheDocument();
     });
 
     it('shows nothing when the project has no WebAssembly source maps', async () => {
