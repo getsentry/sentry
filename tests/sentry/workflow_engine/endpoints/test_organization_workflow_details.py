@@ -793,7 +793,9 @@ class OrganizationUpdateWorkflowTest(OrganizationWorkflowDetailsBaseTest, BaseWo
         self.get_success_response(
             self.organization.slug, self.workflow.id, raw_data=self.valid_workflow
         )
-        assert self.workflow.when_condition_group.conditions.filter(id=condition.id).exists()
+        when_group = self.workflow.when_condition_group
+        assert when_group is not None
+        assert when_group.conditions.filter(id=condition.id).exists()
 
     def test_update_rejects_new_frequency_condition_in_triggers(self) -> None:
         # Grandfathering covers the migrated condition only; adding another
