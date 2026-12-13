@@ -91,10 +91,7 @@ const questionSchema = z.union([
        * its name alone.
        */
       criteria: z
-        .union([
-          z.array(optionSchema),
-          z.record(z.string(), z.string().nullable()),
-        ])
+        .union([z.array(optionSchema), z.record(z.string(), z.string().nullable())])
         .optional(),
       /** Descriptions of score values, e.g. `{"2": "Blocks the customer"}`. */
       descriptions: z.record(z.string(), z.string()).optional(),

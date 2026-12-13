@@ -111,7 +111,8 @@ describe('EvaluationResults', () => {
 
     expect(screen.queryByText('Unrecognized')).not.toBeInTheDocument();
     expect(screen.getByText('Which team should handle this ticket?')).toBeInTheDocument();
-    expect(screen.getByText('billing')).toBeInTheDocument();
+    // 'billing' appears twice: as the chosen answer and as an option.
+    expect(screen.getAllByText('billing')).toHaveLength(2);
     expect(screen.getByText('tech')).toBeInTheDocument();
   });
 
