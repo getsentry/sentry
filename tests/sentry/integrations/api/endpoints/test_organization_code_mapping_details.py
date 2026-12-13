@@ -117,6 +117,46 @@ class OrganizationCodeMappingDetailsTest(APITestCase):
         assert resp.data["id"] == str(self.config.id)
         assert resp.data["sourceRoot"] == "newRoot"
 
+    def test_edit_branch_with_same_roots_in_another_repo(self) -> None:
+        repo2 = Repository.objects.create(
+            name="example2", organization_id=self.org.id, integration_id=self.integration.id
+        )
+        project_repo2 = ProjectRepository.objects.create(
+            project=self.project, repository=repo2, source=ProjectRepositorySource.MANUAL
+        )
+        RepositoryProjectPathConfig.objects.create(
+            organization_integration_id=self.org_integration.id,
+            integration_id=self.org_integration.integration_id,
+            organization_id=self.org_integration.organization_id,
+            stack_root=self.config.stack_root,
+            source_root=self.config.source_root,
+            default_branch="main",
+            project_repository=project_repo2,
+        )
+
+        resp = self.make_put({"defaultBranch": "main"})
+
+        assert resp.status_code == 200, resp.content
+        self.config.refresh_from_db()
+        assert self.config.default_branch == "main"
+
+    def test_edit_rejects_same_roots_in_same_repo(self) -> None:
+        RepositoryProjectPathConfig.objects.create(
+            organization_integration_id=self.org_integration.id,
+            integration_id=self.org_integration.integration_id,
+            organization_id=self.org_integration.organization_id,
+            stack_root="/other/stack",
+            source_root="/other/source",
+            default_branch="master",
+            project_repository=self.project_repo,
+        )
+
+        resp = self.make_put({"stackRoot": "/other/stack", "sourceRoot": "/other/source"})
+
+        assert resp.status_code == 400
+        self.config.refresh_from_db()
+        assert self.config.stack_root == "/stack/root"
+
     def test_edit_rejects_unsafe_source_root(self) -> None:
         resp = self.make_put({"sourceRoot": "../config"})
 
