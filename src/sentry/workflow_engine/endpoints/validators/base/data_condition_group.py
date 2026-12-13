@@ -94,8 +94,11 @@ class BaseDataConditionGroupValidator(CamelSnakeSerializer[Any]):
         if organization is None:
             return []
         group_id = None
-        if isinstance(self.initial_data, dict):
-            group_id = self.initial_data.get("id")
+        # As a nested serializer field, initial_data is never set (DRF only sets
+        # it when data= is passed to the constructor), so read it defensively.
+        initial_data = getattr(self, "initial_data", None)
+        if isinstance(initial_data, dict):
+            group_id = initial_data.get("id")
         if group_id is None and self.handler_group == DataConditionHandler.Group.WORKFLOW_TRIGGER:
             workflow = self.context.get("workflow")
             group_id = getattr(workflow, "when_condition_group_id", None)
@@ -109,9 +112,7 @@ class BaseDataConditionGroupValidator(CamelSnakeSerializer[Any]):
         )
 
     @staticmethod
-    def _is_grandfathered(
-        validated: dict[str, Any], grandfathered: list[DataCondition]
-    ) -> bool:
+    def _is_grandfathered(validated: dict[str, Any], grandfathered: list[DataCondition]) -> bool:
         for existing in grandfathered:
             if existing.type != validated["type"]:
                 continue
