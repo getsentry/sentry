@@ -16,11 +16,18 @@ export function RouteNotFound() {
   const {pathname, search, hash} = useLocation();
   const lastKnownRoute = useLastKnownRoute();
   const isMissingSlash = pathname[pathname.length - 1] !== '/';
+  // A leading `//` makes the path look like a protocol-relative URL to another
+  // host, which react-router refuses to navigate to.
+  const normalizedPathname = pathname.replace(/^\/{2,}/, '/');
+  const needsRedirect = isMissingSlash || normalizedPathname !== pathname;
 
   useLayoutEffect(() => {
-    // Attempt to fix trailing slashes first
-    if (isMissingSlash) {
-      navigate(`${pathname}/${search}${hash}`, {replace: true});
+    // Attempt to fix trailing and duplicate leading slashes first
+    if (needsRedirect) {
+      const fixedPathname = isMissingSlash
+        ? `${normalizedPathname}/`
+        : normalizedPathname;
+      navigate(`${fixedPathname}${search}${hash}`, {replace: true});
       return;
     }
 
@@ -31,9 +38,18 @@ export function RouteNotFound() {
       scope.setTag('lastKnownRoute', lastKnownRoute);
       Sentry.captureException(new Error('Route not found'));
     });
-  }, [pathname, search, hash, isMissingSlash, lastKnownRoute, navigate]);
+  }, [
+    pathname,
+    normalizedPathname,
+    search,
+    hash,
+    isMissingSlash,
+    needsRedirect,
+    lastKnownRoute,
+    navigate,
+  ]);
 
-  if (isMissingSlash) {
+  if (needsRedirect) {
     return null;
   }
 
