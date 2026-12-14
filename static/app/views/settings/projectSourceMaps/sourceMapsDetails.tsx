@@ -19,7 +19,7 @@ import {SearchBar} from 'sentry/components/searchBar';
 import {TimeSince} from 'sentry/components/timeSince';
 import {t, tct} from 'sentry/locale';
 import type {Project} from 'sentry/types/project';
-import type {Artifact, Release} from 'sentry/types/release';
+import type {Artifact} from 'sentry/types/release';
 import type {DebugIdBundleArtifact} from 'sentry/types/sourceMaps';
 import {apiOptions, selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
 import {resolveHostname} from 'sentry/utils/api/resolveHostname';
@@ -167,7 +167,7 @@ export function SourceMapsDetails({bundleId, project}: Props) {
   );
 
   const {data: releasesData, isPending: releasesLoading} = useQuery({
-    ...apiOptions.as<Release[]>()('/organizations/$organizationIdOrSlug/releases/', {
+    ...apiOptions('/organizations/$organizationIdOrSlug/releases/', {
       path: {organizationIdOrSlug: organization.slug},
       query: {project: [project.id], query: `release:[${releaseVersions?.join(',')}]`},
       staleTime: Infinity,

@@ -87,7 +87,7 @@ function integrationReposOptions(
   integrationId: string,
   search?: string
 ) {
-  return apiOptions.as<{repos: IntegrationRepository[]}>()(
+  return apiOptions(
     '/organizations/$organizationIdOrSlug/integrations/$integrationId/repos/',
     {
       path: {organizationIdOrSlug: orgSlug, integrationId},
@@ -272,7 +272,7 @@ export function stackCodeMappingPrefixesOptions({
   orgSlug: string;
   projectSlug: string | undefined;
 }) {
-  return apiOptions.as<CodeMappingPrefixesResponse>()(
+  return apiOptions(
     '/projects/$organizationIdOrSlug/$projectIdOrSlug/code-mapping-prefixes/stack/',
     {
       path: projectSlug
@@ -304,10 +304,11 @@ export function repoCodeMappingPrefixesOptions({
 // page to build project chips. Extracted here so save/edit can invalidate the
 // same key and keep chips up to date without a full page reload.
 export function orgCodeMappingsInfiniteOptions(orgSlug: string) {
-  return apiOptions.asInfinite<RepositoryProjectPathConfig[]>()(
-    '/organizations/$organizationIdOrSlug/code-mappings/',
-    {path: {organizationIdOrSlug: orgSlug}, query: {per_page: 100}, staleTime: 10_000}
-  );
+  return apiOptions.infinite('/organizations/$organizationIdOrSlug/code-mappings/', {
+    path: {organizationIdOrSlug: orgSlug},
+    query: {per_page: 100},
+    staleTime: 10_000,
+  });
 }
 
 export function orgProjectsOptions(orgSlug: string) {

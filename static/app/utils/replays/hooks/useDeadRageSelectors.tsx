@@ -1,9 +1,6 @@
 import {useQuery} from '@tanstack/react-query';
 
-import type {
-  DeadRageSelectorListResponse,
-  DeadRageSelectorQueryParams,
-} from 'sentry/types/replay';
+import type {DeadRageSelectorQueryParams} from 'sentry/types/replay';
 import {apiOptions, selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
 import {decodeList, decodeScalar} from 'sentry/utils/queryString';
 import {hydratedSelectorData} from 'sentry/utils/replays/hydrateSelectorData';
@@ -16,24 +13,21 @@ export function useDeadRageSelectors(params: DeadRageSelectorQueryParams) {
   const {query} = location;
 
   const {isPending, isError, error, data} = useQuery({
-    ...apiOptions.as<DeadRageSelectorListResponse>()(
-      '/organizations/$organizationIdOrSlug/replay-selectors/',
-      {
-        path: {organizationIdOrSlug: organization.slug},
-        query: {
-          query: '!count_dead_clicks:0',
-          cursor: params.cursor,
-          environment: decodeList(query.environment),
-          project: query.project,
-          statsPeriod: query.statsPeriod,
-          start: decodeScalar(query.start),
-          end: decodeScalar(query.end),
-          per_page: params.per_page,
-          sort: query[params.prefix + 'sort'] ?? params.sort,
-        },
-        staleTime: Infinity,
-      }
-    ),
+    ...apiOptions('/organizations/$organizationIdOrSlug/replay-selectors/', {
+      path: {organizationIdOrSlug: organization.slug},
+      query: {
+        query: '!count_dead_clicks:0',
+        cursor: params.cursor,
+        environment: decodeList(query.environment),
+        project: query.project,
+        statsPeriod: query.statsPeriod,
+        start: decodeScalar(query.start),
+        end: decodeScalar(query.end),
+        per_page: params.per_page,
+        sort: query[params.prefix + 'sort'] ?? params.sort,
+      },
+      staleTime: Infinity,
+    }),
     select: selectJsonWithHeaders,
     enabled: params.enabled,
   });

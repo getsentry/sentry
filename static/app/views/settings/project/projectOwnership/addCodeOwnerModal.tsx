@@ -19,7 +19,6 @@ import {t, tct} from 'sentry/locale';
 import type {
   CodeOwner,
   CodeownersFile,
-  Integration,
   RepositoryProjectPathConfig,
 } from 'sentry/types/integrations';
 import type {Organization} from 'sentry/types/organization';
@@ -271,7 +270,7 @@ function LinkCodeOwners({
     isPending,
     isError,
   } = useQuery(
-    apiOptions.as<Integration[]>()('/organizations/$organizationIdOrSlug/integrations/', {
+    apiOptions('/organizations/$organizationIdOrSlug/integrations/', {
       path: {organizationIdOrSlug: organization.slug},
       query: {features: ['codeowners']},
       staleTime: Infinity,

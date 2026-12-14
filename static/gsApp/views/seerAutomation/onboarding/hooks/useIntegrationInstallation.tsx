@@ -1,6 +1,5 @@
 import {useQuery} from '@tanstack/react-query';
 
-import type {OrganizationIntegration} from 'sentry/types/integrations';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
@@ -13,14 +12,11 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 export function useIntegrationInstallation(provider_key: string) {
   const organization = useOrganization();
   const {data, isPending} = useQuery(
-    apiOptions.as<OrganizationIntegration[]>()(
-      '/organizations/$organizationIdOrSlug/integrations/',
-      {
-        path: {organizationIdOrSlug: organization.slug},
-        query: {includeConfig: 0, provider_key},
-        staleTime: 0,
-      }
-    )
+    apiOptions('/organizations/$organizationIdOrSlug/integrations/', {
+      path: {organizationIdOrSlug: organization.slug},
+      query: {includeConfig: 0, provider_key},
+      staleTime: 0,
+    })
   );
 
   return {data, isPending};

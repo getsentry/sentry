@@ -12,7 +12,7 @@ interface UseExternalIssuesOptions {
 }
 
 function externalIssuesOptions({group, organization}: UseExternalIssuesOptions) {
-  return apiOptions.as<PlatformExternalIssue[]>()(
+  return apiOptions(
     '/organizations/$organizationIdOrSlug/issues/$issueId/external-issues/',
     {
       path: {organizationIdOrSlug: organization.slug, issueId: group.id},

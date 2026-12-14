@@ -20,15 +20,6 @@ import {useUser} from 'sentry/utils/useUser';
 
 import {OwnerInput} from './ownerInput';
 
-type IssueOwnershipResponse = {
-  autoAssignment: boolean;
-  dateCreated: string;
-  fallthrough: boolean;
-  isActive: boolean;
-  lastUpdated: string;
-  raw: string;
-};
-
 type Props = {
   issueId: string;
   onCancel: () => void;
@@ -135,13 +126,10 @@ export function ProjectOwnershipModal({
     isPending: isOwnershipPending,
     isError: isOwnershipError,
   } = useQuery(
-    apiOptions.as<IssueOwnershipResponse>()(
-      '/projects/$organizationIdOrSlug/$projectIdOrSlug/ownership/',
-      {
-        path: {organizationIdOrSlug: organization.slug, projectIdOrSlug: project.slug},
-        staleTime: 0,
-      }
-    )
+    apiOptions('/projects/$organizationIdOrSlug/$projectIdOrSlug/ownership/', {
+      path: {organizationIdOrSlug: organization.slug, projectIdOrSlug: project.slug},
+      staleTime: 0,
+    })
   );
 
   if (isOwnershipPending || isUrlTagDataPending) {
