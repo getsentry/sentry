@@ -954,15 +954,9 @@ export function CustomerDetails() {
             key: 'sendWeeklyReport',
             name: 'Send Weekly Report',
             help: 'Send a weekly report to one or all members of this organization',
-            confirmModalOpts: {
-              showAuditFields: false,
-              priority: 'danger',
-              confirmText: 'Send',
-              renderModalSpecificContent: deps => (
-                <SendWeeklyEmailAction orgId={orgId} {...deps} />
-              ),
-            },
-            onAction: params => onUpdateMutation.mutate({...params}),
+            skipConfirmModal: true,
+            onAction: () =>
+              openModal(deps => <SendWeeklyEmailAction {...deps} orgId={orgId} />),
           },
           {
             key: 'confirmMSAUpdatedForDataConsent',
