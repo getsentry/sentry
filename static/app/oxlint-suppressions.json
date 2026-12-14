@@ -1318,10 +1318,6 @@
   "views/admin/adminMail.tsx": {"@sentry/scraps/prefer-primitives": {"count": 2}},
   "views/admin/adminPackages.tsx": {"@sentry/scraps/prefer-primitives": {"count": 2}},
   "views/admin/adminWarnings.tsx": {"@sentry/scraps/prefer-primitives": {"count": 3}},
-  "views/admin/installWizard/index.tsx": {
-    "@sentry/scraps/no-raw-values": {"count": 4},
-    "@sentry/scraps/prefer-primitives": {"count": 1}
-  },
   "views/app/globalAlerts.spec.tsx": {"@sentry/require-fake-timer-cleanup": {"count": 1}},
   "views/app/index.tsx": {"@sentry/scraps/prefer-primitives": {"count": 1}},
   "views/auth/layout.tsx": {
