@@ -47,17 +47,22 @@ class ProjectRepoLinkRequestSerializer(serializers.Serializer[ProjectRepository]
     repositoryId = serializers.IntegerField(
         required=True, help_text="The ID of the repository to link."
     )
-    source = serializers.ChoiceField(
-        choices=[
-            ProjectRepositorySource.SCM_ONBOARDING.label,
-            ProjectRepositorySource.CLI.label,
-        ],
-        default=ProjectRepositorySource.SCM_ONBOARDING.label,
-        help_text=(
-            "How the link was found: `scm_onboarding` (default) or `cli`, for the "
-            "Sentry CLI. An existing link keeps its source unless this one is stronger."
-        ),
-    )
+
+    def get_fields(self) -> dict[str, serializers.Field[Any, Any, Any, Any]]:
+        fields = super().get_fields()
+        # Added here, not as a class attribute: that would shadow `Field.source`.
+        fields["source"] = serializers.ChoiceField(
+            choices=[
+                ProjectRepositorySource.SCM_ONBOARDING.label,
+                ProjectRepositorySource.CLI.label,
+            ],
+            default=ProjectRepositorySource.SCM_ONBOARDING.label,
+            help_text=(
+                "How the link was found: `scm_onboarding` (default) or `cli`, for the "
+                "Sentry CLI. An existing link keeps its source unless this one is stronger."
+            ),
+        )
+        return fields
 
     @property
     def project(self) -> Project:
