@@ -1389,9 +1389,6 @@
   "views/dashboards/globalFilter/filterSelector.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 3}
   },
-  "views/dashboards/globalFilter/numericFilterSelectorTrigger.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 1}
-  },
   "views/dashboards/manage/importDashboardFromFileModal.tsx": {
     "@sentry/scraps/no-raw-values": {"count": 1},
     "@sentry/scraps/prefer-primitives": {"count": 2}
@@ -1480,14 +1477,8 @@
   "views/dashboards/widgetCard/tooltipIconTrigger.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
-  "views/dashboards/widgetCard/warningsList.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 1}
-  },
   "views/dashboards/widgetCard/widgetCardContextMenu.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 1}
-  },
-  "views/dashboards/widgetLibrary/widgetCard.tsx": {
-    "@sentry/scraps/no-legacy-colors": {"count": 6}
   },
   "views/dashboards/widgets/bigNumberWidget/bigNumberWidgetVisualization.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 2},
@@ -2106,9 +2097,6 @@
   "views/insights/common/components/spanDescription.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 1},
     "@sentry/scraps/prefer-primitives": {"count": 2}
-  },
-  "views/insights/common/components/tableCells/spanDescriptionCell.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 1}
   },
   "views/insights/common/components/textAlign.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 1}
