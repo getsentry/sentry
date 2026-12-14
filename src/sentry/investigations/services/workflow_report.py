@@ -1,5 +1,6 @@
 """Read the public investigation artifacts from a notebook's latest workflow."""
 
+import re
 from typing import Any
 
 from django.db.models import F, Q
@@ -14,6 +15,8 @@ from sentry.investigations.types import (
     parse_participants_artifact,
 )
 from sentry.notebooks.models import Notebook, NotebookWorkflowRun
+
+TRACE_ID_RE = re.compile(r"[0-9a-f]{32}")
 
 
 def get_participants(run: WorkflowRun | None) -> list[InvestigationParticipant]:
@@ -136,6 +139,7 @@ def notebook_report(notebook: Notebook, *, viewer_id: int | None = None) -> dict
         steering=F("checkpoint__steering"),
         report_ready=F("checkpoint__report_ready"),
         error_message=F("checkpoint__error__message"),
+        trace_id=F("checkpoint__trace_id"),
     ).get_or_none(organization_id=notebook.organization_id, uuid=binding.values("run_id")[:1])
     if run is None:
         return None
@@ -195,6 +199,13 @@ def notebook_report(notebook: Notebook, *, viewer_id: int | None = None) -> dict
         **workflow_progress(status, nodes),
         "currentActivity": [entry for _, entry in sorted(activity, key=lambda pair: pair[0])[-40:]],
         "runId": str(run["uuid"]),
+        # Seer records the trace its run started in. We drop a malformed one, since the
+        # investigation page links to it.
+        "traceId": (
+            run["trace_id"]
+            if isinstance(run["trace_id"], str) and TRACE_ID_RE.fullmatch(run["trace_id"])
+            else None
+        ),
         "error": run["error_message"],
         "status": status,
         "active": active,
