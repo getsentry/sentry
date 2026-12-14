@@ -12,8 +12,8 @@ from sentry.utils.dates import epoch
 from sentry.utils.snuba import raw_snql_query
 
 
-def merge_samples_on_destination(
-    project: Project, destination_id: int, samples: list[dict[str, str]]
+def samples_on_destination(
+    project: Project, destination_id: int, samples: list[dict[str, str]], *, referrer: Referrer
 ) -> bool:
     event_ids = sorted(sample["event_id"] for sample in samples)
     days = sorted(
@@ -28,7 +28,7 @@ def merge_samples_on_destination(
         ],
         limit=len(event_ids),
         distinct=True,
-        referrer=Referrer.ISSUES_MERGE_COMPLETION,
+        referrer=referrer,
     )
     return found == len(event_ids)
 

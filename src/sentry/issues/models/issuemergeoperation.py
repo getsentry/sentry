@@ -15,8 +15,9 @@ from sentry.backup.scopes import RelocationScope
 from sentry.db.models import BoundedBigIntegerField, FlexibleForeignKey, cell_silo_model
 from sentry.db.models.base import DefaultFieldsModel
 from sentry.db.models.fields.hybrid_cloud_foreign_key import HybridCloudForeignKey
-from sentry.issues.merge_completion import merge_samples_on_destination, unmerge_source_has_events
+from sentry.issues.merge_completion import samples_on_destination, unmerge_source_has_events
 from sentry.models.grouphash import GroupHash
+from sentry.snuba.referrer import Referrer
 
 
 class OperationStatus(models.TextChoices):
@@ -207,8 +208,11 @@ class IssueMergeOperation(BaseIssueOperation):
             if sample is not None:
                 retained.append(sample)
 
-        return not retained or merge_samples_on_destination(
-            self.project, self.destination_group_id, retained
+        return not retained or samples_on_destination(
+            self.project,
+            self.destination_group_id,
+            retained,
+            referrer=Referrer.ISSUES_MERGE_COMPLETION,
         )
 
     def on_snuba_completion(self) -> bool:
@@ -234,8 +238,22 @@ class IssueUnmergeOperation(BaseIssueOperation):
         owned = GroupHash.objects.filter(
             project_id=self.project_id, group_id=self.destination_group_id, hash__in=hashes
         ).count()
-        # The hashes can already point at the destination while Snuba is still moving events.
-        return owned == len(hashes) and not unmerge_source_has_events(
+        if owned != len(hashes):
+            return False
+
+        # New events can reach the destination as soon as the hashes move. Only
+        # events sampled on the source tell us the historical move has run.
+        samples = self.batch_cursor.get("samples_by_hash")
+        if samples:
+            return samples_on_destination(
+                self.project,
+                self.destination_group_id,
+                list(samples.values()),
+                referrer=Referrer.ISSUES_UNMERGE_COMPLETION,
+            )
+
+        # Operations already in flight when sampling was introduced have no saved events.
+        return not unmerge_source_has_events(
             self.project, self.source_group_id, hashes, self.historical_cutoff
         )
 

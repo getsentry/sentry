@@ -71,7 +71,14 @@ def read_batch(
         )
     refs = raw_query(
         filter_keys={"project_id": [operation.project_id], "group_id": [source.id]},
-        selected_columns=["timestamp", "event_id", "platform", "tags.key", "tags.value"],
+        selected_columns=[
+            "timestamp",
+            "event_id",
+            "primary_hash",
+            "platform",
+            "tags.key",
+            "tags.value",
+        ],
         orderby=["-timestamp", "-event_id"],
         conditions=conditions,
         limit=limit,
@@ -279,7 +286,17 @@ def apply_unmerge_batch(operation: IssueUnmergeOperation, token: UUID) -> bool:
         return True
 
     if events:
-        with advance(next_cursor={**cursor, "position": position}):
+        # Save the newest source event for each fingerprint we encounter. Some
+        # selected fingerprints have no events left in retention.
+        samples = cursor.get("samples_by_hash", {}).copy()
+        for event in events:
+            fingerprint = event._snuba_data["primary_hash"]
+            if fingerprint not in samples:
+                samples[fingerprint] = {
+                    "event_id": event.event_id,
+                    "event_day": event.datetime.date().isoformat(),
+                }
+        with advance(next_cursor={**cursor, "position": position, "samples_by_hash": samples}):
             destination = get_group_for_move(
                 destination_groups.select_for_update(), OperationFailureReason.DESTINATION_MISSING
             )
@@ -303,10 +320,14 @@ def apply_unmerge_batch(operation: IssueUnmergeOperation, token: UUID) -> bool:
         )
         return True
 
-    # Commit the local work before sending. If the worker is interrupted on either
-    # side of the send, the poller can still check the same hashes and cutoff.
+    # Keep the samples and original command together so polling can continue
+    # even if the worker is interrupted during the send.
     state = cursor["eventstream_state"]
-    with advance(next_cursor={"eventstream_state": state} if state else None) as locked:
+    waiting_cursor = {
+        "eventstream_state": state,
+        "samples_by_hash": cursor.get("samples_by_hash", {}),
+    }
+    with advance(next_cursor=waiting_cursor if state else None) as locked:
         destination_id = get_group_for_move(
             destination_groups.select_for_update().values_list("id", flat=True),
             OperationFailureReason.DESTINATION_MISSING,
