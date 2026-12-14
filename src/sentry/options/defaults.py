@@ -503,13 +503,6 @@ register(
     default=False,
     flags=FLAG_ALLOW_EMPTY | FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
 )
-# Disables replay-video for a specific organization.
-register(
-    "replay.replay-video.slug-denylist",
-    type=Sequence,
-    default=[],
-    flags=FLAG_ALLOW_EMPTY | FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
-)
 # Disables viewed by queries for a list of project ids.
 register(
     "replay.viewed-by.project-denylist",
@@ -678,6 +671,14 @@ register(
     "relay.upload-max-chunk.size",
     type=Int,
     default=0,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+
+# Maximum amount of non-empty buckets Relay stores for a histogram converted from OTLP metrics.
+register(
+    "relay.otel-metrics.max-histogram-buckets",
+    type=Int,
+    default=32,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 
@@ -967,6 +968,9 @@ register(
 # Debug values are used for the Notification Debug CLI
 register("discord.debug-server", flags=FLAG_AUTOMATOR_MODIFIABLE)
 register("discord.debug-channel", flags=FLAG_AUTOMATOR_MODIFIABLE)
+
+# AWS MCP Integration
+register("aws-seer.principal-arn", default="", flags=FLAG_AUTOMATOR_MODIFIABLE)
 
 # AWS Lambda Integration
 register(
@@ -3917,6 +3921,62 @@ register(
     "spans.process-segments.dedupe-filter-enable",
     default=False,
     flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
+
+# OUTAGE DETECTOR
+# Count outbound calls to third-party dependencies in process-spans and post_process.
+register(
+    "outage_detector.collect",
+    type=Bool,
+    default=False,
+    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
+# Fraction of orgs to count, from 0 to 1, picked by org ID.
+register(
+    "outage_detector.collect.rollout",
+    type=Float,
+    default=0.0,
+    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
+# How often each process writes its counts to Redis, in seconds.
+register(
+    "outage_detector.collect.flush_interval_seconds",
+    type=Float,
+    default=1.0,
+    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
+# Size of the windows calls are counted in. It's part of the Redis key, so changing it starts new buckets.
+register(
+    "outage_detector.window_seconds",
+    type=Int,
+    default=30,
+    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
+# Span outcomes the detector counts as failed calls. A 4xx is the caller's fault, so it's left out.
+register(
+    "outage_detector.failure_outcomes",
+    type=Sequence,
+    default=["5xx", "no_resp"],
+    flags=FLAG_ALLOW_EMPTY | FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
+# Overrides for each client class's detector thresholds, by name. See ClassSettings.
+register(
+    "outage_detector.thresholds.backend",
+    type=Dict,
+    default={},
+    flags=FLAG_ALLOW_EMPTY | FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
+register(
+    "outage_detector.thresholds.mobile",
+    type=Dict,
+    default={},
+    flags=FLAG_ALLOW_EMPTY | FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
+register(
+    "outage_detector.thresholds.browser",
+    type=Dict,
+    default={},
+    flags=FLAG_ALLOW_EMPTY | FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
 )
 
 

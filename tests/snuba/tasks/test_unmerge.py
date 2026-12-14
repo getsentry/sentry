@@ -435,6 +435,7 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
     def test_maintenance_retries_missing_destination_event_payload(self) -> None:
         event = self.store_group_event({"message": "selected"})
         group_hash = GroupHash.objects.get(project=self.project, group_id=event.group_id)
+        GroupHash.objects.create(project=self.project, group_id=event.group_id, hash="f" * 32)
         operation = self.create_issue_unmerge_operation(event.group_id, [group_hash.hash])
         with (
             patch.object(nodestore.backend, "get", return_value=None),

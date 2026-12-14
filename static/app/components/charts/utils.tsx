@@ -1,5 +1,4 @@
 import * as Sentry from '@sentry/react';
-import orderBy from 'lodash/orderBy';
 import moment from 'moment-timezone';
 
 import {formatDateTime} from '@sentry/scraps/dateTime';
@@ -99,7 +98,7 @@ export class GranularityLadder {
       throw new Error('At least one step in the ladder must start at 0');
     }
 
-    this.steps = orderBy(steps, step => step[0], 'desc');
+    this.steps = steps.toSorted((a, b) => b[0] - a[0]);
   }
 
   getInterval(minutes: number): string {

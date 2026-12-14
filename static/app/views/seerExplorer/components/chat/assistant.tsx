@@ -4,13 +4,13 @@ import {css} from '@emotion/react';
 import {AssistantActions, AssistantMessage, MessageRow} from '@sentry/scraps/chat';
 import {Flex} from '@sentry/scraps/layout';
 
-import {SeerMarkdown} from 'sentry/components/seer/markdown';
-import type {SeerEmbedScope} from 'sentry/components/seer/markdown/embeds/renderTracking';
-import {useSeerMarkdownText} from 'sentry/components/seer/markdown/markdownText';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useSessionStorage} from 'sentry/utils/useSessionStorage';
 import {getConversationsUrlForExternalUse} from 'sentry/views/explore/conversations/utils/urlParams';
+import {SeerMarkdown} from 'sentry/views/seer/markdown';
+import type {SeerEmbedScope} from 'sentry/views/seer/markdown/embeds/renderTracking';
+import {useSeerMarkdownText} from 'sentry/views/seer/markdown/markdownText';
 import type {Block, SeerExplorerRunId} from 'sentry/views/seerExplorer/types';
 import {getExplorerUrl} from 'sentry/views/seerExplorer/utils';
 
