@@ -5,6 +5,7 @@ from unittest.mock import MagicMock, patch
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
+from sentry.api.client import ApiError
 from sentry.charts.types import ChartType
 from sentry.constants import ObjectStatus
 from sentry.incidents.charts import (
@@ -389,6 +390,51 @@ class BuildMetricAlertChartTest(TestCase):
         assert chart_data["comparisonTimeseriesData"][0]["data"] == [
             {"name": 1652731200000, "value": 8.0}
         ]
+
+    @patch("sentry.charts.backend.generate_chart", return_value="chart-url")
+    @patch("sentry.incidents.charts.client.get")
+    def test_sends_no_comparison_series_when_comparison_request_fails(
+        self, mock_client_get: MagicMock, mock_generate_chart: MagicMock
+    ) -> None:
+        open_periods_response = MagicMock(data=[])
+
+        rejected_comparison = ApiError(
+            400, {"detail": "Comparison period is outside your retention window"}
+        )
+
+        events_stats_response = MagicMock(data={"data": [[1652731200, [{"count": 12}]]]})
+
+        mock_client_get.side_effect = [
+            open_periods_response,
+            rejected_comparison,
+            events_stats_response,
+        ]
+
+        snuba_query = self.create_eap_snuba_query(
+            query="span.op:pageload",
+            aggregate="count(span.duration)",
+        )
+
+        with self.feature("organizations:higher-resolution-metric-monitor-chart"):
+            url = build_metric_alert_chart(
+                self.organization,
+                alert_context=PERCENT_CHANGE_ALERT_CONTEXT,
+                snuba_query=snuba_query,
+            )
+
+        comparison_request, retried_request = mock_client_get.call_args_list[1:]
+
+        chart_data = mock_generate_chart.call_args.args[1]
+
+        assert url == "chart-url"
+
+        assert comparison_request[1]["params"]["comparisonDelta"] == "86400"
+
+        assert "comparisonDelta" not in retried_request[1]["params"]
+
+        assert chart_data["timeseriesData"][0]["data"] == [{"name": 1652731200000, "value": 12.0}]
+
+        assert "comparisonTimeseriesData" not in chart_data
 
     @patch("sentry.charts.backend.generate_chart", return_value="chart-url")
     @patch("sentry.incidents.charts.client.get")
