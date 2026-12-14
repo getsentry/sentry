@@ -575,6 +575,24 @@ function DynamicSampling({organization}: {organization: Organization}) {
   );
 }
 
+/**
+ * On enterprise plans, _admin can only start Seer product trials.
+ */
+export function isProductTrialStartBlockedOnPlan(
+  customer: Subscription,
+  category: DataCategory
+) {
+  // Every Seer product trial (whether triggered via a plan category or the
+  // Seer/Legacy Seer add-on) resolves to one of these billed categories, so a
+  // single category check covers both entry points.
+  const isSeerProductTrial = [
+    DataCategory.SEER_USER,
+    DataCategory.SEER_AUTOFIX,
+    DataCategory.SEER_SCANNER,
+  ].includes(category);
+  return !!customer.planDetails?.isEnterprise && !isSeerProductTrial;
+}
+
 function TrialManagementActions({
   category,
   apiName,
@@ -604,18 +622,11 @@ function TrialManagementActions({
   const hasUsedProductTrial =
     hasActiveProductTrial ||
     getProductTrial(customer.productTrials ?? [], category)?.isStarted;
-  const isEnterprisePlan = !!customer.planDetails?.isEnterprise;
-  // Every Seer product trial (whether triggered via a plan category or the
-  // Seer/Legacy Seer add-on) resolves to one of these billed categories, so a
-  // single category check covers both entry points.
-  const isSeerProductTrial = [
-    DataCategory.SEER_USER,
-    DataCategory.SEER_AUTOFIX,
-    DataCategory.SEER_SCANNER,
-  ].includes(category);
-  // Enterprise plans: only Seer product trials can be started from _admin.
   // Allow Trial and Stop/Extend stay available for any in-flight non-Seer trial.
-  const blockEnterpriseNonSeerStart = isEnterprisePlan && !isSeerProductTrial;
+  const blockEnterpriseNonSeerStart = isProductTrialStartBlockedOnPlan(
+    customer,
+    category
+  );
   const enterpriseNonSeerStartTooltip =
     'Starting a trial for this product is disabled for enterprise plans. Use gifts as needed to add reserved volume.';
 
@@ -725,6 +736,37 @@ function TrialManagementActions({
   );
 }
 
+/**
+ * The data categories whose product trials staff can manage from _admin.
+ */
+export function getAdminProductTrialCategories(
+  customer: Subscription,
+  organization: Organization
+) {
+  return Object.values(BILLED_DATA_CATEGORY_INFO).filter(categoryInfo => {
+    // Category must be in the plan's categories
+    if (!customer.planDetails?.categories.includes(categoryInfo.plural)) {
+      return false;
+    }
+    // Include if regular product trial is enabled
+    if (categoryInfo.canProductTrial) {
+      return true;
+    }
+    // Include admin-only product trials if graduated (true) or feature flag is enabled
+    if (categoryInfo.adminOnlyProductTrialFeature === true) {
+      // Graduated flag - always include without feature flag check
+      return true;
+    }
+    if (
+      typeof categoryInfo.adminOnlyProductTrialFeature === 'string' &&
+      organization.features?.includes(categoryInfo.adminOnlyProductTrialFeature)
+    ) {
+      return true;
+    }
+    return false;
+  });
+}
+
 export function CustomerOverview({customer, onAction, organization}: Props) {
   const runAction = (data: Record<string, unknown>) => {
     onAction(data).catch(() => {
@@ -745,30 +787,7 @@ export function CustomerOverview({customer, onAction, organization}: Props) {
   // TODO(cells) We also should show the customer's cell.
   const locality = localityMap[organization.links.regionUrl] ?? '??';
 
-  const productTrialCategories = Object.values(BILLED_DATA_CATEGORY_INFO).filter(
-    categoryInfo => {
-      // Category must be in the plan's categories
-      if (!customer.planDetails?.categories.includes(categoryInfo.plural)) {
-        return false;
-      }
-      // Include if regular product trial is enabled
-      if (categoryInfo.canProductTrial) {
-        return true;
-      }
-      // Include admin-only product trials if graduated (true) or feature flag is enabled
-      if (categoryInfo.adminOnlyProductTrialFeature === true) {
-        // Graduated flag - always include without feature flag check
-        return true;
-      }
-      if (
-        typeof categoryInfo.adminOnlyProductTrialFeature === 'string' &&
-        organization.features?.includes(categoryInfo.adminOnlyProductTrialFeature)
-      ) {
-        return true;
-      }
-      return false;
-    }
-  );
+  const productTrialCategories = getAdminProductTrialCategories(customer, organization);
 
   const productTrialAddOns = Object.values(customer.addOns || {}).filter(
     // TODO(billing): Right now all our add-ons can use product trials, but in future we should distinguish this

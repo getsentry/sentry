@@ -66,6 +66,7 @@ import {SelectableContainer} from 'admin/components/selectableContainer';
 import {SendWeeklyEmailAction} from 'admin/components/sendWeeklyEmailAction';
 import {SetContractBillingDayAction} from 'admin/components/setContractBillingDayAction';
 import {SetContractPackageAction} from 'admin/components/setContractPackageAction';
+import {openSetUpProofOfConceptModal} from 'admin/components/setUpProofOfConceptModal';
 import {triggerSimulateLlmUsageModal} from 'admin/components/simulateLlmUsageAction';
 import {SponsorshipAction} from 'admin/components/sponsorshipAction';
 import {SuspendAccountAction} from 'admin/components/suspendAccountAction';
@@ -771,6 +772,23 @@ export function CustomerDetails() {
             help: 'Remove the suspension on this account.',
             visible: subscription.isSuspended,
             onAction: params => onUpdateMutation.mutate({...params, suspended: false}),
+          },
+          {
+            key: 'setUpProofOfConcept',
+            name: 'Set Up Proof of Concept',
+            help: 'Start an enterprise trial and product trials, and enable restricted members, in one step with a preview of each change.',
+            // Like Start Enterprise Trial, this is only offered on free/developer plans.
+            visible: subscription.isFree,
+            disabled: subscription.isPartner,
+            disabledReason: 'This account is managed by a third-party.',
+            skipConfirmModal: true,
+            onAction: () =>
+              openSetUpProofOfConceptModal({
+                canEnableRestrictedMembers: isBillingAdmin,
+                organization,
+                subscription,
+                onSuccess: reloadData,
+              }),
           },
           {
             key: 'startEnterpriseTrial',
