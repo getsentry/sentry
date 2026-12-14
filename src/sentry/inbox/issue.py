@@ -112,7 +112,8 @@ class IssueItemType(InboxItemType[Group]):
             if roles.get(member.role).is_global or member.id in team_member_ids
         ]
 
-    def get_thread_key(self, *, subject: Group) -> ThreadKey:
+    @classmethod
+    def get_thread_key(cls, *, subject: Group) -> ThreadKey:
         return ThreadKey(
             key_type=NotificationSource.ISSUE,
             key_data={"inbox_group_id": subject.id},
