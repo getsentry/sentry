@@ -40,6 +40,20 @@ class SearchAgentStateEndpointTest(APITestCase):
         assert response.data == {"session": {"status": "processing"}}
 
     @patch("sentry.seer.endpoints.search_agent_state.make_search_agent_state_request")
+    def test_uuid_forwards_to_seer_when_drained(self, mock_request: Mock) -> None:
+        mock_request.return_value = Mock(
+            status=200, json=Mock(return_value={"session": {"status": "completed"}})
+        )
+        run = self.create_seer_run(
+            type=SeerRunType.ASSISTED_QUERY, seer_run_state_id=99, user_id=self.user.id
+        )
+        response = self.get_success_response(self.organization.slug, str(run.uuid))
+        assert response.data["session"]["status"] == "completed"
+        assert response.data["sentry_run_id"] == str(run.uuid)
+        sent_body = mock_request.call_args[0][0]
+        assert sent_body["run_id"] == 99
+
+    @patch("sentry.seer.endpoints.search_agent_state.make_search_agent_state_request")
     def test_uuid_returns_transformed_suggestion_when_drained(self, mock_request: Mock) -> None:
         suggestion = {
             "query": "span.op:db",
@@ -73,11 +87,7 @@ class SearchAgentStateEndpointTest(APITestCase):
 
         response = self.get_success_response(self.organization.slug, str(run.uuid))
 
-        assert orjson.loads(response.content) == {
-            "sentry_run_id": str(run.uuid),
-            "session": session,
-        }
-        assert mock_request.call_args.args[0]["run_id"] == 99
+        assert orjson.loads(response.content)["session"]["final_response"] == final_response
 
     def test_unknown_uuid_returns_404(self) -> None:
         response = self.get_response(self.organization.slug, "00000000-0000-0000-0000-000000000000")
