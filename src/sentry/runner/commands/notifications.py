@@ -408,11 +408,79 @@ def send_slack_staging(
 
 
 @send_cmd.command("msteams")
-def send_msteams() -> None:
+@click.option(
+    "-s",
+    "--source",
+    help="Registered template source (see `sentry notifications list registry`)",
+    default="error-alert-service",
+)
+@data_option
+@click.option("-o", "--organization_slug", help="Organization slug", required=True)
+@click.option("-i", "--integration_name", help="Microsoft Teams integration name", default=None)
+@click.option(
+    "-c", "--channel_name", help="Teams channel name, or a user's name for a DM", default=None
+)
+def send_msteams(
+    source: str,
+    data_path: str | None,
+    organization_slug: str,
+    integration_name: str | None,
+    channel_name: str | None,
+) -> None:
     """
     Send a Microsoft Teams notification.
     """
-    raise click.ClickException("Not implemented yet!")
+    _configure()
+
+    from sentry.integrations.msteams.utils import find_channel_id
+    from sentry.integrations.types import IntegrationProviderSlug
+    from sentry.notifications.platform.target import IntegrationNotificationTarget
+    from sentry.notifications.platform.types import (
+        NotificationProviderKey,
+        NotificationTargetResourceType,
+    )
+
+    data = _load_data(source, data_path)
+    organization_id = _get_organization_id(organization_slug)
+    integration = _get_integration(
+        organization_id=organization_id,
+        provider_slug=IntegrationProviderSlug.MSTEAMS.value,
+        provider_label="Microsoft Teams",
+        name=_get_option_value(
+            integration_name,
+            option_key="msteams.debug-team",
+            description="Microsoft Teams integration name",
+            flag="-i",
+        ),
+    )
+    channel_name = _get_option_value(
+        channel_name,
+        option_key="msteams.debug-channel",
+        description="Teams channel name",
+        flag="-c",
+    )
+
+    try:
+        conversation_id = find_channel_id(integration, channel_name)
+    except Exception as e:
+        raise click.ClickException(f"Error getting channel ID: {e}")
+
+    if conversation_id is None:
+        raise click.ClickException(f"Channel '{channel_name}' not found!")
+
+    msteams_target = IntegrationNotificationTarget(
+        provider_key=NotificationProviderKey.MSTEAMS,
+        resource_type=NotificationTargetResourceType.CHANNEL,
+        resource_id=conversation_id,
+        integration_id=integration.id,
+        organization_id=organization_id,
+    )
+
+    _send(
+        data=data,
+        target=msteams_target,
+        sent_message=f"'{source}' Microsoft Teams message sent to {integration.name}.",
+    )
 
 
 @send_cmd.command("discord")
