@@ -8,7 +8,6 @@ from sentry.integrations.models.data_forwarder_project import DataForwarderProje
 from sentry.integrations.types import DataForwarderProviderSlug
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.datetime import freeze_time
-from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.helpers.service_accounts import authenticate_as_service_account
 from sentry.testutils.silo import cell_silo_test
 
@@ -788,7 +787,6 @@ class DataForwardingDetailsPutTest(DataForwardingDetailsEndpointTest):
         assert data_forwarder.config == {"write_key": "old_key"}
         assert data_forwarder.is_enabled
 
-    @with_feature("organizations:service-accounts")
     def test_service_account_is_user_required(self) -> None:
         data_forwarder = self.create_data_forwarder(
             provider=DataForwarderProviderSlug.SEGMENT, config={"write_key": "old_key"}
@@ -867,7 +865,6 @@ class DataForwardingDetailsDeleteTest(DataForwardingDetailsEndpointTest):
     def test_delete_nonexistent_data_forwarder(self) -> None:
         self.get_error_response(self.organization.slug, 99999, status_code=404)
 
-    @with_feature("organizations:service-accounts")
     def test_service_account_is_user_required(self) -> None:
         data_forwarder = self.create_data_forwarder(
             provider=DataForwarderProviderSlug.SEGMENT, config={"write_key": "test_key"}

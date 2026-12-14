@@ -4,7 +4,6 @@ from rest_framework.response import Response
 from sentry.integrations.models.data_forwarder import DataForwarder
 from sentry.integrations.types import DataForwarderProviderSlug
 from sentry.testutils.cases import APITestCase
-from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.helpers.service_accounts import authenticate_as_service_account
 from sentry.testutils.silo import cell_silo_test
 
@@ -212,7 +211,6 @@ class DataForwardingIndexGetTest(DataForwardingIndexEndpointTest):
         assert response.data[0]["id"] == str(data_forwarder.id)
         assert response.data[0]["isEnabled"] is False
 
-    @with_feature("organizations:service-accounts")
     def test_service_account_is_user_required(self) -> None:
         self.create_data_forwarder(
             provider=DataForwarderProviderSlug.SEGMENT, config={"write_key": "test_key"}
@@ -427,7 +425,6 @@ class DataForwardingIndexPostTest(DataForwardingIndexEndpointTest):
         response = self.get_error_response(self.organization.slug, status_code=400, **payload)
         assert "message_group_id" in str(response.data).lower()
 
-    @with_feature("organizations:service-accounts")
     def test_service_account_is_user_required(self) -> None:
         authenticate_as_service_account(self)
 
