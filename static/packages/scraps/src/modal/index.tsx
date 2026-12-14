@@ -1,7 +1,6 @@
 import type * as React from 'react';
 import {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {css, useTheme} from '@emotion/react';
-import {getFocusableTreeWalker} from '@react-aria/focus';
 import {
   ariaHideOutside,
   Overlay,
@@ -11,7 +10,7 @@ import {
 } from '@react-aria/overlays';
 import {mergeRefs} from '@react-aria/utils';
 import {useOverlayTriggerState} from '@react-stately/overlays';
-import {AnimatePresence, motion, useIsPresent} from 'framer-motion';
+import {AnimatePresence, motion, useIsPresent} from 'motion/react';
 import {useStore} from 'zustand';
 import {useShallow} from 'zustand/react/shallow';
 
@@ -29,6 +28,7 @@ import {TooltipContext} from '@sentry/scraps/tooltip';
 import {useTranslation} from '@sentry/scraps/translation/useTranslation';
 
 import {useRegisterOverlayHost} from '../overlayHosts';
+import {useOverlayInitialFocus} from '../useOverlayInitialFocus';
 
 import {makeClosableHeader, makeCloseButton, ModalBody, ModalFooter} from './components';
 import {DefaultModalBoundary} from './errorBoundary';
@@ -305,19 +305,7 @@ function ModalUnderlay({
     return ariaHideOutside([underlay]);
   }, [state.isOpen]);
 
-  useEffect(() => {
-    const container = underlayRef.current;
-    if (container && !container.contains(container.ownerDocument.activeElement)) {
-      const first =
-        getFocusableTreeWalker(container, {tabbable: true}).firstChild() ??
-        getFocusableTreeWalker(container).firstChild();
-      if (first instanceof HTMLElement) {
-        first.focus({preventScroll: true});
-      } else {
-        container.focus({preventScroll: true});
-      }
-    }
-  }, []);
+  useOverlayInitialFocus(underlayRef, {target: 'first-tabbable-or-focusable'});
 
   useEffect(() => {
     if (!isPresent) {

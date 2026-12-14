@@ -2217,7 +2217,7 @@ class GitHubIntegrationApiPipelineTest(APITestCase):
         assert resp.status_code == 200
         assert resp.data["step"] == "org_selection"
         data = resp.data["data"]
-        assert "installAppUrl" in data
+        assert data["installAppUrl"].endswith("/installations/new")
         assert "installationInfo" in data
         assert len(data["installationInfo"]) > 0
 

@@ -44,7 +44,7 @@ import {ActivitySection} from 'sentry/views/issueDetails/activitySection';
 import {IssueDetailsContextProvider} from 'sentry/views/issueDetails/context';
 import {EventDetailsHeader} from 'sentry/views/issueDetails/eventDetailsHeader';
 import {GroupDataContextProvider} from 'sentry/views/issueDetails/groupDataContext';
-import GroupEventDetails from 'sentry/views/issueDetails/groupEventDetails/groupEventDetails';
+import {GroupEventDetails} from 'sentry/views/issueDetails/groupEventDetails/groupEventDetails';
 import {GroupPriority} from 'sentry/views/issueDetails/groupPriority';
 import {
   relatedIssuesApiOptions,
@@ -245,7 +245,11 @@ function InboxIssueOverview({
 
   return (
     <IssueDetailsContextProvider scrollContext="pane">
-      <Grid flex={1} columns={{zero: 'minmax(0, 1fr)', xl: 'minmax(0, 1fr) 300px'}}>
+      <Grid
+        flex={1}
+        columns={{zero: 'minmax(0, 1fr)', xl: 'minmax(0, 1fr) 300px'}}
+        background="primary"
+      >
         <Stack gap="xl" padding="lg xl" minWidth={0}>
           <ErrorBoundary mini>
             <InboxIssueKeyTelemetry
@@ -554,7 +558,8 @@ function InboxIssueTelemetry({group, project, event}: InboxIssueSectionProps) {
           showSidebarToggle={false}
         />
         <Container padding="lg xl">
-          <GroupEventDetails />
+          {/* Retrying the preview's 404 here would make its loading spinner unmount this tab again. */}
+          <GroupEventDetails retryOnMount={false} />
         </Container>
       </Stack>
     </IssueDetailsContextProvider>

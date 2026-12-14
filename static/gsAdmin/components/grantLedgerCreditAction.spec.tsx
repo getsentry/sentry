@@ -119,4 +119,21 @@ describe('GrantLedgerCreditAction', () => {
     await waitFor(() => expect(onSuccess).not.toHaveBeenCalled());
     expect(screen.getByRole('button', {name: 'Grant Credit'})).toBeInTheDocument();
   });
+
+  it('rejects a ticket URL that is not http or https', async () => {
+    const submitMock = MockApiClient.addMockResponse({url, method: 'POST'});
+
+    triggerGrantLedgerCreditModal({orgId: organization.slug, onSuccess});
+    renderGlobalModal();
+
+    await selectLineItemAndAmount();
+    await userEvent.type(
+      await screen.findByRole('textbox', {name: 'Ticket URL'}),
+      'ttp://example.com'
+    );
+    await userEvent.click(screen.getByRole('button', {name: 'Grant Credit'}));
+
+    expect(await screen.findByText('Invalid ticket URL')).toBeInTheDocument();
+    expect(submitMock).not.toHaveBeenCalled();
+  });
 });

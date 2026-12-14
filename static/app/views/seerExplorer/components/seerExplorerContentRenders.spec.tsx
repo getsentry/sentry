@@ -14,8 +14,8 @@ const mockMarkdownRender = jest.fn();
 
 // Count every markdown render: parsing markdown is the expensive part of each message, so it is a
 // good proxy for how much of the transcript re-renders.
-jest.mock('sentry/components/seer/markdown', () => {
-  const actual = jest.requireActual('sentry/components/seer/markdown');
+jest.mock('sentry/views/seer/markdown', () => {
+  const actual = jest.requireActual('sentry/views/seer/markdown');
   return {
     ...actual,
     SeerMarkdown: (props: any) => {

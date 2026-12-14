@@ -570,7 +570,7 @@ class BreachedMetricWorkflowWFEIntegrationTest(BreachedMetricWorkflowTestCase):
             sample_rate=1.0,
         )
 
-    @with_feature(["organizations:investigations", "organizations:service-accounts"])
+    @with_feature("organizations:investigations")
     def test_inactive_service_account_fails_the_run(self) -> None:
         self.attach_service_account()
         assert self.config.service_account_id is not None
@@ -590,7 +590,7 @@ class BreachedMetricWorkflowWFEIntegrationTest(BreachedMetricWorkflowTestCase):
         assert not Notebook.objects.exists()
         assert not SeerWorkflowOutputLink.objects.exists()
 
-    @with_feature(["organizations:investigations", "organizations:service-accounts"])
+    @with_feature("organizations:investigations")
     @mock.patch("sentry.tasks.seer.investigation.dispatch_metric_workflow.delay")
     def test_breach_runs_an_investigation_to_completion(self, dispatch: mock.Mock) -> None:
         self.attach_service_account()
@@ -655,7 +655,7 @@ class BreachedMetricWorkflowWFEIntegrationTest(BreachedMetricWorkflowTestCase):
         # Only one path completes a breached-metric execution.
         complete_execution.assert_called_once()
 
-    @with_feature(["organizations:investigations", "organizations:service-accounts"])
+    @with_feature("organizations:investigations")
     def test_archiving_before_dispatch_finishes_the_automation(self) -> None:
         self.attach_service_account()
         notebook = self.create_active_investigation()
@@ -686,7 +686,7 @@ class BreachedMetricWorkflowWFEIntegrationTest(BreachedMetricWorkflowTestCase):
         execution = SeerWorkflowRunExecution.objects.get(run__workflow_config=self.config)
         assert execution.extras["error"]["code"] == "investigation_cancelled"
 
-    @with_feature(["organizations:investigations", "organizations:service-accounts"])
+    @with_feature("organizations:investigations")
     def test_queue_failure_finishes_the_automation(self) -> None:
         self.attach_service_account()
         with (
@@ -705,7 +705,6 @@ class BreachedMetricWorkflowWFEIntegrationTest(BreachedMetricWorkflowTestCase):
         [
             "organizations:investigations",
             "organizations:investigations-issue-links",
-            "organizations:service-accounts",
         ]
     )
     @mock.patch("sentry.tasks.seer.investigation.dispatch_metric_workflow.delay")
@@ -730,7 +729,6 @@ class BreachedMetricWorkflowWFEIntegrationTest(BreachedMetricWorkflowTestCase):
         [
             "organizations:investigations",
             "organizations:investigations-slack",
-            "organizations:service-accounts",
         ]
     )
     def test_breach_completes_at_once_when_the_linked_investigation_already_finished(

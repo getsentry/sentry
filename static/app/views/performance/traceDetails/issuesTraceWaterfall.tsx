@@ -10,6 +10,8 @@ import {
 import styled from '@emotion/styled';
 import * as Sentry from '@sentry/react';
 
+import {Container} from '@sentry/scraps/layout';
+
 import {getProblemSpansForSpanTree} from 'sentry/components/events/interfaces/performance/utils';
 import type {Event} from 'sentry/types/event';
 import {trackAnalytics} from 'sentry/utils/analytics';
@@ -222,8 +224,8 @@ export function IssuesTraceWaterfall(props: IssuesTraceWaterfallProps) {
             : 8
         }
       >
-        <IssuesTraceContainer ref={containerRef}>
-          <IssuesPointerDisabled>
+        <Container position="relative" width="100%" height="100%" ref={containerRef}>
+          <Container pointerEvents="none" position="relative" width="100%" height="100%">
             <Trace
               trace={props.tree}
               rerender={rerender}
@@ -237,7 +239,7 @@ export function IssuesTraceWaterfall(props: IssuesTraceWaterfallProps) {
                 props.tree.type === 'loading' || onLoadScrollStatus === 'pending'
               }
             />
-          </IssuesPointerDisabled>
+          </Container>
           <IssueTraceWaterfallOverlay
             containerRef={containerRef}
             event={props.event}
@@ -246,7 +248,7 @@ export function IssuesTraceWaterfall(props: IssuesTraceWaterfallProps) {
             tree={props.tree}
             viewManager={viewManager}
           />
-        </IssuesTraceContainer>
+        </Container>
 
         {props.tree.type === 'loading' || onLoadScrollStatus === 'pending' ? (
           <TraceWaterfallState.Loading trace={props.trace} />
@@ -259,13 +261,6 @@ export function IssuesTraceWaterfall(props: IssuesTraceWaterfallProps) {
     </Fragment>
   );
 }
-
-const IssuesPointerDisabled = styled('div')`
-  pointer-events: none;
-  position: relative;
-  height: 100%;
-  width: 100%;
-`;
 
 const ROW_HEIGHT = 24;
 const MIN_ROW_COUNT = 1;
@@ -304,10 +299,4 @@ const IssuesTraceGrid = styled(TraceGrid)<{
       border-bottom-left-radius: inherit;
     }
   }
-`;
-
-const IssuesTraceContainer = styled('div')`
-  position: relative;
-  height: 100%;
-  width: 100%;
 `;

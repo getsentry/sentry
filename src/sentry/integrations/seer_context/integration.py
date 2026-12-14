@@ -54,7 +54,7 @@ from sentry.integrations.services.integration import integration_service
 from sentry.models.organization import Organization
 from sentry.pipeline.types import PipelineStepResult
 from sentry.pipeline.views.base import ApiPipelineSteps
-from sentry.seer.agent.monitoring_providers import OrgMonitoringProvider
+from sentry.seer.agent.monitoring_providers import OAuthGrantOrgMonitoringProvider
 from sentry.seer.sentry_data_models import HeaderAuthConnectionData
 from sentry.seer.utils import encrypt_access_token_for_seer
 from sentry.shared_integrations.exceptions import IntegrationConfigurationError
@@ -219,7 +219,7 @@ class SeerContextIntegrationProvider(IntegrationProvider):
         }
 
 
-class SeerContextOrgMonitoringProvider(OrgMonitoringProvider):
+class SeerContextOrgMonitoringProvider(OAuthGrantOrgMonitoringProvider):
     """Gives Seer the grant's access token, gated on `organizations:integrations-<app.key>`.
 
     Subclasses set `app` and register the class in `org_monitoring_provider_registry` under
@@ -256,13 +256,10 @@ class SeerContextOrgMonitoringProvider(OrgMonitoringProvider):
         if not encrypted_header:
             return None
         return [
-            HeaderAuthConnectionData(
-                provider_key=self.provider_key,
+            self.header_auth_connection(
                 url=self.app.api_url,
                 encrypted_auth_headers={"Authorization": encrypted_header},
-                identity_id=None,
                 integration_id=integration.id,
                 auth_method="oauth",
-                refreshable=True,
             )
         ]

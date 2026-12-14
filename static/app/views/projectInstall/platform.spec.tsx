@@ -88,6 +88,7 @@ function renderAnalyticsScenario(
       .mockReturnValue({
         project: projectWithPlatform,
         isProjectActive: options.isProjectActive ?? false,
+        isProjectUnavailable: false,
       });
     MockApiClient.addMockResponse({
       url: `/projects/${organization.slug}/${projectWithPlatform.slug}/`,

@@ -135,6 +135,64 @@ describe('FilterSelector', () => {
     expect(await screen.findByText(longValue)).toBeInTheDocument();
   });
 
+  it('shows the filter key description in the menu title when the key has one', async () => {
+    render(
+      <FilterSelector
+        globalFilter={{
+          ...mockGlobalFilter,
+          tag: {key: 'browser.name', name: 'Browser Name', kind: FieldKind.FIELD},
+        }}
+        searchBarData={mockSearchBarData}
+        onUpdateFilter={mockOnUpdateFilter}
+        onRemoveFilter={mockOnRemoveFilter}
+      />
+    );
+
+    await userEvent.click(
+      screen.getByRole('button', {name: 'browser.name contains All'})
+    );
+    await userEvent.hover(screen.getByRole('img', {name: 'More information'}));
+
+    expect(await screen.findByText('The name of the browser.')).toBeInTheDocument();
+  });
+
+  it('shows the filter key description in the menu title when the key only allows a single value', async () => {
+    render(
+      <FilterSelector
+        globalFilter={{
+          ...mockGlobalFilter,
+          tag: {key: 'error.handled', name: 'Error Handled', kind: FieldKind.FIELD},
+        }}
+        searchBarData={mockSearchBarData}
+        onUpdateFilter={mockOnUpdateFilter}
+        onRemoveFilter={mockOnRemoveFilter}
+      />
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: /^error\.handled/}));
+    await userEvent.hover(screen.getByRole('img', {name: 'More information'}));
+
+    expect(
+      await screen.findByText('Determines handling status of the error')
+    ).toBeInTheDocument();
+  });
+
+  it('does not show a description in the menu title when the key has none', async () => {
+    render(
+      <FilterSelector
+        globalFilter={mockGlobalFilter}
+        searchBarData={mockSearchBarData}
+        onUpdateFilter={mockOnUpdateFilter}
+        onRemoveFilter={mockOnRemoveFilter}
+      />
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'browser contains All'}));
+
+    expect(await screen.findByText('chrome')).toBeInTheDocument();
+    expect(screen.queryByRole('img', {name: 'More information'})).not.toBeInTheDocument();
+  });
+
   it('calls onRemoveFilter when remove button is clicked', async () => {
     render(
       <FilterSelector

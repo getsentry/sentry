@@ -1,7 +1,5 @@
 import {useCallback, type ReactNode} from 'react';
 import type {LocationDescriptorObject} from 'history';
-import omit from 'lodash/omit';
-import pick from 'lodash/pick';
 import moment from 'moment-timezone';
 import {parseAsString} from 'nuqs';
 
@@ -26,6 +24,8 @@ import {t} from 'sentry/locale';
 import {ConfigStore} from 'sentry/stores/configStore';
 import {DataCategory, type DataCategoryInfo} from 'sentry/types/core';
 import type {Project} from 'sentry/types/project';
+import {omit} from 'sentry/utils/object/omit';
+import {pick} from 'sentry/utils/object/pick';
 import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
 import {makeProjectsPathname} from 'sentry/utils/url/projectPathnames';
 import {loadQueryParamsFromLocation} from 'sentry/utils/url/queryParamsFromLocation';
@@ -117,6 +117,12 @@ type OrganizationStatsInnerProps = OrganizationStatsProps & {
    * Used by the "component:enhanced-org-stats" override.
    */
   renderUsageStatsOrg?: (args: UsageStatsOrgRenderArgs) => ReactNode;
+  /**
+   * Whether to show the Transactions category, e.g. when the org is billed
+   * for transactions. Without it, Transactions is hidden when the org has
+   * `spans-usage-tracking`.
+   */
+  showTransactions?: boolean;
 };
 
 function getDataCategoryInfo(dataCategoryPlural: string | null): DataCategoryInfo {
@@ -168,10 +174,12 @@ function CategoryPageControl({
   organization,
   dataCategory,
   setStateOnUrl,
+  showTransactions,
 }: {
   dataCategory: DataCategoryInfo['plural'];
   organization: OrganizationStatsProps['organization'];
   setStateOnUrl: SetStateOnUrl;
+  showTransactions?: boolean;
 }) {
   const isSelfHostedErrorsOnly = ConfigStore.get('isSelfHostedErrorsOnly');
 
@@ -189,7 +197,7 @@ function CategoryPageControl({
       return organization.features.includes('span-stats');
     }
     if (opt.value === DataCategory.TRANSACTIONS) {
-      return !organization.features.includes('spans-usage-tracking');
+      return showTransactions ?? !organization.features.includes('spans-usage-tracking');
     }
     if ([DataCategory.SEER_AUTOFIX, DataCategory.SEER_SCANNER].includes(opt.value)) {
       return (
@@ -257,6 +265,7 @@ export function OrganizationStatsInner({
   organization,
   selection,
   renderUsageStatsOrg,
+  showTransactions,
 }: OrganizationStatsInnerProps) {
   const pageState = loadQueryParamsFromLocation(pageStateParsers, location);
   const dataCategoryInfo = getDataCategoryInfo(pageState.dataCategory);
@@ -349,6 +358,7 @@ export function OrganizationStatsInner({
                   organization={organization}
                   dataCategory={dataCategory}
                   setStateOnUrl={setStateOnUrl}
+                  showTransactions={showTransactions}
                 />
               </Flex>
               {showProfilingBanner && <OverrideOrgStatsProfilingBanner />}

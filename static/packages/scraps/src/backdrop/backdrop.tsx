@@ -1,6 +1,6 @@
 import type * as React from 'react';
 import {useId, useLayoutEffect, useSyncExternalStore} from 'react';
-import {motion, useIsPresent} from 'framer-motion';
+import {motion, useIsPresent} from 'motion/react';
 
 import {useResolvedTheme} from '@sentry/scraps/theme';
 

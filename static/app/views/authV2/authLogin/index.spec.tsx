@@ -1,6 +1,5 @@
 import {Fragment} from 'react';
 import {focusManager} from '@tanstack/react-query';
-import Cookies from 'js-cookie';
 import {UserFixture} from 'sentry-fixture/user';
 
 import {
@@ -40,7 +39,7 @@ describe('AuthLogin', () => {
 
   afterEach(() => {
     focusManager.setFocused(undefined);
-    Cookies.remove('sentry-signup-preview');
+    registerOverride('auth:has-signup-form', () => false);
   });
 
   afterAll(() => {
@@ -273,6 +272,41 @@ describe('AuthLogin', () => {
     expect(
       screen.queryByRole('button', {name: 'Clear organization login context'})
     ).not.toBeInTheDocument();
+  });
+
+  it('offers password auth to an authenticated non-member of an org without SSO', async () => {
+    MockApiClient.addMockResponse({
+      url: '/auth/config/',
+      body: {nextUri: '/organizations/'},
+    });
+    MockApiClient.addMockResponse({
+      url: '/auth/organizations/acme/config/',
+      body: {
+        authenticated: true,
+        memberAuthenticated: false,
+        canRegister: false,
+        joinRequestUrl: null,
+        loginMethod: 'password',
+        ssoRequired: false,
+        organization: {avatarUrl: null, name: 'Acme', slug: 'acme'},
+        provider: null,
+        warnings: [],
+      },
+    });
+
+    render(<AuthLogin />, {
+      initialRouterConfig: {
+        location: {pathname: '/auth/login/acme/'},
+        route: '/auth/login/:orgSlug/',
+      },
+    });
+
+    expect(await screen.findByRole('textbox', {name: 'Email'})).toBeVisible();
+    expect(screen.getByLabelText('Password')).toBeVisible();
+    expect(
+      screen.getByRole('button', {name: 'Clear organization login context'})
+    ).toBeInTheDocument();
+    expect(testableWindowLocation.assign).not.toHaveBeenCalled();
   });
 
   it('requires SSO without offering another org in single-org mode', async () => {
@@ -699,15 +733,8 @@ describe('AuthLogin', () => {
     ).toEqual(['GitHub', 'Example IdP']);
   });
 
-  it('links to registration when the SaaS signup preview is enabled', async () => {
-    registerOverride(
-      'component:signup-form',
-      () =>
-        function SignupPreview() {
-          return null;
-        }
-    );
-    Cookies.set('sentry-signup-preview', '1');
+  it('links to registration when a signup form is available', async () => {
+    registerOverride('auth:has-signup-form', () => true);
     MockApiClient.addMockResponse({
       url: '/auth/config/',
       body: {
@@ -715,7 +742,6 @@ describe('AuthLogin', () => {
         hasNewsletter: false,
         pendingMfa: null,
         serverHostname: 'sentry.example.com',
-        signupCaptcha: {v2SiteKey: 'v2-key', v3SiteKey: 'v3-key'},
       } satisfies AuthConfig,
     });
 

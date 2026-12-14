@@ -13,6 +13,7 @@ from sentry.utils import metrics
 from sentry.utils.strings import strip_lone_surrogates
 
 from .decorators import auto_reconnect_connection, auto_reconnect_cursor
+from .savepoint_overflow import report_savepoint_overflow
 from .schema import DatabaseSchemaEditorProxy
 
 __all__ = ("DatabaseWrapper",)
@@ -175,6 +176,7 @@ class DatabaseWrapper(DjangoDatabaseWrapper):
                 if self.savepoints_peak == FIRST_OVERFLOWING_SAVEPOINT:
                     tags = _savepoint_metric_tags(self.alias)
                     metrics.incr("db.transaction.savepoint_overflow", tags=tags, sample_rate=1.0)
+                    report_savepoint_overflow(tags)
         except Exception:
             logger.exception("db.savepoint_metrics.failed")
 
