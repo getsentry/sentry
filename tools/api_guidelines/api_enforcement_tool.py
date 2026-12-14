@@ -3,7 +3,7 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from typing import ClassVar
 
-from tools.api_guidelines.findings import ApiEnforcementFindingRow, ApiEnforcementToolName
+from tools.api_guidelines.findings import ApiEnforcementFinding, ApiEnforcementToolName
 from tools.api_guidelines.rules import ApiRule
 
 
@@ -18,5 +18,5 @@ class ApiEnforcementTool(ABC):
     rules: ClassVar[frozenset[ApiRule]]
 
     @abstractmethod
-    def pr_findings(self) -> list[ApiEnforcementFindingRow]:
-        """Returns the findings the PR adds, as rows for the comment step"""
+    def pr_findings(self) -> list[ApiEnforcementFinding]:
+        """Returns the findings the PR adds"""
