@@ -11,6 +11,10 @@ import {
   DetectorPriorityLevel,
 } from 'sentry/types/workflowEngine/dataConditions';
 import {
+  AlertRuleSensitivity,
+  AlertRuleThresholdType,
+} from 'sentry/views/alerts/rules/metric/types';
+import {
   INCIDENT_MARKER_GRID,
   INCIDENT_MARKER_SERIES_ID,
   INCIDENT_MARKER_X_AXIS_CONFIG,
@@ -91,6 +95,43 @@ const comparisonTimeseriesData = [
       {name: firstBucketStartMs, value: 10},
       {name: firstBucketStartMs + intervalMs, value: 20},
     ],
+  },
+];
+
+const anomalyDetector = MetricDetectorFixture({
+  config: {detectionType: 'dynamic'},
+  conditionGroup: {
+    id: '1',
+    logicType: DataConditionGroupLogicType.ANY,
+    conditions: [
+      {
+        id: '1',
+        type: DataConditionType.ANOMALY_DETECTION,
+        comparison: {
+          seasonality: 'auto',
+          sensitivity: AlertRuleSensitivity.LOW,
+          thresholdType: AlertRuleThresholdType.ABOVE,
+        },
+        conditionResult: DetectorPriorityLevel.HIGH,
+      },
+    ],
+  },
+});
+
+const anomalyThresholds = [
+  {
+    external_alert_id: 1,
+    timestamp: firstBucketStartMs / 1000,
+    value: 3,
+    yhat_lower: 2,
+    yhat_upper: 12,
+  },
+  {
+    external_alert_id: 1,
+    timestamp: (firstBucketStartMs + intervalMs) / 1000,
+    value: 5,
+    yhat_lower: 3,
+    yhat_upper: 13,
   },
 ];
 
@@ -205,6 +246,32 @@ describe('getHigherResolutionMetricDetectorChartOption', () => {
   it('draws no percent change thresholds without a comparison series', () => {
     const chartOption = getHigherResolutionMetricDetectorChartOption(
       {detector: percentDetector, timeseriesData},
+      theme
+    );
+
+    expect(chartOption.additionalSeries).toEqual([]);
+  });
+
+  it('draws the anomaly bound the detector alerts on, at bucket end', () => {
+    const chartOption = getHigherResolutionMetricDetectorChartOption(
+      {detector: anomalyDetector, timeseriesData, anomalyThresholds},
+      theme
+    );
+
+    expect(chartOption.additionalSeries).toEqual([
+      expect.objectContaining({
+        name: 'Upper Threshold',
+        data: [
+          [firstBucketStartMs + intervalMs, 12],
+          [firstBucketStartMs + intervalMs * 2, 13],
+        ],
+      }),
+    ]);
+  });
+
+  it('draws no anomaly bounds without anomaly thresholds', () => {
+    const chartOption = getHigherResolutionMetricDetectorChartOption(
+      {detector: anomalyDetector, timeseriesData},
       theme
     );
 
