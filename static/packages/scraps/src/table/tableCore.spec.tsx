@@ -5,14 +5,11 @@ import userEvent, {PointerEventsCheckLevel} from '@testing-library/user-event';
 import {expectTypeOf} from 'expect-type';
 
 import {Container} from '@sentry/scraps/layout';
-import {
-  COL_WIDTH_UNDEFINED,
-  TableCore,
-  type TableColumnConfig,
-} from '@sentry/scraps/table';
 import {lightTheme} from '@sentry/scraps/theme';
 
 import {dragHandle, dragMove} from '../../test/dragMove';
+
+import {COL_WIDTH_UNDEFINED, TableCore, type TableColumnConfig} from './tableCore';
 
 const COLUMNS: TableColumnConfig[] = [
   {key: 'name', width: 200},
@@ -38,7 +35,7 @@ function TestTable({
       <TableCore.Body>
         <TableCore.Row>
           {columns.map(column => (
-            <TableCore.Cell key={column.key}>{`${column.key}-value`}</TableCore.Cell>
+            <td role="cell" key={column.key}>{`${column.key}-value`}</td>
           ))}
         </TableCore.Row>
       </TableCore.Body>

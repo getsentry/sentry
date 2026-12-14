@@ -7,7 +7,7 @@ import {Button} from '@sentry/scraps/button';
 import {Input} from '@sentry/scraps/input';
 import {Grid, Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Text} from '@sentry/scraps/text';
+import {Heading, Text} from '@sentry/scraps/text';
 
 import {t} from 'sentry/locale';
 import type {IgnoredStatusDetails} from 'sentry/types/group';
@@ -69,7 +69,9 @@ export function CustomIgnoreDurationModal(props: Props) {
   return (
     <Fragment>
       <Header>
-        <h4>{t('Archive this issue until\u2026')}</h4>
+        <Heading as="h4" size="xl">
+          {t('Archive this issue until\u2026')}
+        </Heading>
       </Header>
       <Body>
         <form>

@@ -284,7 +284,7 @@ function ReservedBudgetUsageBreakdownInfo({
 
   const platformReservedField = onTrialOrSponsored
     ? tct('[planName] plan', {planName: plan.name})
-    : tct('[productName] monthly credits', {
+    : tct('[productName] monthly credit', {
         productName: toTitleCase(reservedBudget.productName, {allowInnerUpperCase: true}),
       });
   const formattedPlatformReserved = displayPriceWithCents({

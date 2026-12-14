@@ -16,10 +16,18 @@ import math
 from collections import Counter, defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import timedelta
 from typing import NamedTuple
 
-from sentry.anomaly_detection.contracts import Episode, Metric, SeriesKey, Service, Signal
+from sentry.anomaly_detection.contracts import (
+    Episode,
+    Metric,
+    Minute,
+    SeriesKey,
+    Service,
+    Signal,
+    hour_of,
+)
 from sentry.anomaly_detection.correlation.footprint import ServiceLayer, layer_of, service_of
 from sentry.anomaly_detection.evaluation.distributions import poisson_sf
 from sentry.anomaly_detection.evaluation.novelty import HourlyCoverage, coverage_between
@@ -91,10 +99,10 @@ def _dependency_slice_of(key: SeriesKey) -> DependencySlice | None:
 
 def learn_shared_dependencies(
     history: Mapping[SeriesKey, Sequence[Episode]],
-    until: datetime,
+    until: Minute,
     *,
     coverage: Mapping[SeriesKey, HourlyCoverage],
-    complete_since: Mapping[SeriesKey, datetime] | None = None,
+    complete_since: Mapping[SeriesKey, Minute] | None = None,
     config: SharedDependencyConfig | None = None,
 ) -> SharedDependencies:
     """Find shared dependencies among episodes in the `lookback_days` before `until`.
@@ -209,15 +217,14 @@ def _joint_coverage(coverage: HourlyCoverage, other_coverage: HourlyCoverage) ->
     }
 
 
-def _observed_at(coverage: HourlyCoverage, minute: datetime) -> bool:
+def _observed_at(coverage: HourlyCoverage, minute: Minute) -> bool:
     """Whether `minute` is one of the observed minutes in `coverage`."""
-    hour = minute.replace(minute=0)
-    return bool(coverage.get(hour, 0) & (1 << minute.minute))
+    return bool(coverage.get(hour_of(minute), 0) & (1 << minute.minute))
 
 
 def _distinct_onsets(
     episodes: Sequence[tuple[Metric, Episode]], joint_coverage: HourlyCoverage, tolerance: timedelta
-) -> list[datetime]:
+) -> list[Minute]:
     """Sorted onsets of one slice within `joint_coverage`. `episodes` must be sorted by
     start, then metric.
 
@@ -225,7 +232,7 @@ def _distinct_onsets(
     episode starting within `tolerance` of an open episode of an onset is part of that
     onset, unless the onset already has an episode on its metric.
     """
-    onsets: set[datetime] = set()
+    onsets: set[Minute] = set()
     # Onsets that can still take episodes: the episode on each of their metrics.
     open_onsets: list[dict[Metric, Episode]] = []
     for metric, episode in episodes:
@@ -253,8 +260,8 @@ def _distinct_onsets(
 
 
 def _measure_pair(
-    first_onsets: list[datetime],
-    second_onsets: list[datetime],
+    first_onsets: list[Minute],
+    second_onsets: list[Minute],
     joint_coverage: HourlyCoverage,
     config: SharedDependencyConfig,
 ) -> SharedDependencyEvidence | None:
@@ -308,8 +315,8 @@ def _measure_pair(
 
 
 def _expected_by_chance(
-    onsets: list[datetime],
-    other_onsets: list[datetime],
+    onsets: list[Minute],
+    other_onsets: list[Minute],
     tolerance_offsets: list[timedelta],
     joint_coverage: HourlyCoverage,
     observed_hours_by_minute_of_hour: Mapping[int, int],
@@ -323,7 +330,7 @@ def _expected_by_chance(
     """
     other_onsets_by_minute_of_hour = Counter(onset.minute for onset in other_onsets)
 
-    def chance_of_other_onset_at(minute: datetime) -> float:
+    def chance_of_other_onset_at(minute: Minute) -> float:
         other_onsets_at_minute = other_onsets_by_minute_of_hour[minute.minute]
         if not other_onsets_at_minute or not _observed_at(joint_coverage, minute):
             return 0.0

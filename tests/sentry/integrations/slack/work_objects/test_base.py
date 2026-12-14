@@ -6,10 +6,12 @@ from sentry.integrations.slack.work_objects.base import (
     create_external_ref,
     get_work_object_from_external_ref,
     get_work_object_from_url,
+    slack_users,
 )
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.features import with_feature
-from sentry.testutils.silo import cell_silo_test
+from sentry.testutils.silo import assume_test_silo_mode_of, cell_silo_test
+from sentry.users.models.identity import IdentityProvider
 
 
 def test_create_external_ref() -> None:
@@ -154,3 +156,29 @@ class GetWorkObjectFromExternalRefTest(TestCase):
             )
             is None
         )
+
+
+@cell_silo_test
+class SlackUsersTest(TestCase):
+    def test_slack_users(self) -> None:
+        integration = self.create_slack_integration(self.organization, user=self.user)
+        # Linked to Slack, but not in the org, so it can't be tagged.
+        outsider = self.create_user(email="outsider@example.com")
+        with assume_test_silo_mode_of(IdentityProvider):
+            idp = IdentityProvider.objects.get(type="slack", external_id=integration.external_id)
+        self.create_identity(outsider, idp, "UOUTSIDER")
+
+        users = slack_users(
+            integration=integration,
+            organization_id=self.organization.id,
+            people=[
+                {"name": "Seer's name for them", "email": self.user.email.upper()},
+                {"name": "Outsider", "email": outsider.email},
+                {"name": "<!channel> & co"},
+                {"name": "Dylan G."},
+            ],
+            limit=3,
+        )
+
+        # Unlinked people show by name, never by email, and their names can't mention anyone.
+        assert users == "<@UXXXXXXX1>, Outsider, &lt;!channel&gt; &amp; co, +1 more"

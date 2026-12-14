@@ -1,6 +1,12 @@
 import {
   MonitorsListRedirect,
-  withOpenPeriodRedirect,
+  OpenPeriodRedirect,
 } from 'sentry/views/alerts/workflowEngineRedirects';
 
-export default withOpenPeriodRedirect(MonitorsListRedirect);
+export default function IncidentRedirect() {
+  return (
+    <OpenPeriodRedirect>
+      <MonitorsListRedirect />
+    </OpenPeriodRedirect>
+  );
+}

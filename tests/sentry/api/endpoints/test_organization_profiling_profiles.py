@@ -738,6 +738,12 @@ class OrganizationProfilingChunksTest(APITestCase):
         self.login_as(user=self.user)
         self.url = reverse(self.endpoint, args=(self.organization.slug,))
 
+    def test_no_project(self) -> None:
+        with self.feature(self.features):
+            response = self.client.get(self.url, {"profiler_id": uuid4().hex})
+
+        assert response.status_code == 404
+
     def test_forbids_multiple_projects(self) -> None:
         projects = [self.create_project() for _ in range(3)]
 
@@ -839,6 +845,11 @@ class OrganizationProfilingChunkAttachmentsTest(APITestCase):
 
     def test_no_feature(self) -> None:
         response = self.client.get(self.url, {"project": [self.project.id]})
+        assert response.status_code == 404
+
+    def test_no_project(self) -> None:
+        with self.feature(self.features):
+            response = self.client.get(self.url, {"profiler_id": self.profiler_id})
         assert response.status_code == 404
 
     def test_forbids_multiple_projects(self) -> None:
@@ -944,3 +955,16 @@ class OrganizationProfilingChunkAttachmentsTest(APITestCase):
         assert response.status_code == 200
         assert mock_raw_snql_query.call_count == 0
         assert [row["id"] for row in response.data] == [str(attachment.id)]
+
+
+class OrganizationProfilingHasChunksTest(APITestCase):
+    endpoint = "sentry-api-0-organization-profiling-has-chunks"
+
+    def setUp(self) -> None:
+        self.login_as(user=self.user)
+        self.url = reverse(self.endpoint, args=(self.organization.slug,))
+
+    def test_no_project(self) -> None:
+        with self.feature("organizations:profiling"):
+            response = self.client.get(self.url)
+        assert response.status_code == 404

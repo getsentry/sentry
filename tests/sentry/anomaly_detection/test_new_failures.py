@@ -1,5 +1,5 @@
 from collections.abc import Mapping
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from typing import Any
 from unittest import mock
 
@@ -12,6 +12,7 @@ from sentry.anomaly_detection.contracts import (
     SeriesKey,
     Service,
     Signal,
+    utc_minute,
 )
 from sentry.anomaly_detection.inputs import new_failures
 from sentry.anomaly_detection.inputs.measurements import ERROR_USER
@@ -22,7 +23,7 @@ from sentry.snuba.referrer import Referrer
 from sentry.testutils.cases import TestCase
 from sentry.types.group import GroupSubStatus
 
-START = datetime(2025, 10, 1, tzinfo=UTC)
+START = utc_minute(2025, 10, 1)
 MINUTE = timedelta(minutes=1)
 
 
@@ -113,7 +114,7 @@ class TestNewFailures(TestCase):
             ],
         ) as query:
             (episode,) = self._collect({Service(project, "prod"): 2.0}, START, end)
-        assert episode.key == SeriesKey(
+        assert episode.series_key == SeriesKey(
             project, "prod", Signal.NEW_ISSUE, Metric.COUNT_UNIQUE_USER, str(first.id)
         )
         assert episode.change_type == ChangeType.NEW_FAILURE_MODE
@@ -161,7 +162,7 @@ class TestNewFailures(TestCase):
             condition.lhs == Column(ERROR_USER) and condition.op == Op.NEQ and condition.rhs == ""
             for condition in first_page.where
         )
-        assert weak.key == strong.key
+        assert weak.series_key == strong.series_key
         assert (weak.detected_at, weak.actual, weak.confidence) == (START + MINUTE, 10.0, 0.5)
         assert (strong.detected_at, strong.actual, strong.confidence) == (
             START + 2 * MINUTE,
@@ -185,7 +186,7 @@ class TestNewFailures(TestCase):
             (episode,) = self._collect(
                 {Service(project, "historical"): 40.0}, START, START + MINUTE
             )
-        assert (episode.key.env, episode.expected, episode.confidence) == ("new", 10, 0.9)
+        assert (episode.series_key.env, episode.expected, episode.confidence) == ("new", 10, 0.9)
         assert query.call_count == 4
         (_, candidates, _) = query.call_args_list[2].args
         assert _where(candidates, error_env()).rhs == ["new"]
@@ -293,7 +294,9 @@ class TestNewFailures(TestCase):
             (busy.id, START - 20 * MINUTE),
             (late.id, START - 10 * MINUTE),
         ]
-        metrics.incr.assert_called_once_with("anomaly_detection.new_failures.group_limit")
+        metrics.incr.assert_called_once_with(
+            "anomaly_detection.new_failures.group_limit", sample_rate=1.0
+        )
 
     def test_regressed_groups_start_new_episodes(self) -> None:
         regressed_at = START - 30 * MINUTE
@@ -368,8 +371,8 @@ class TestNewFailures(TestCase):
             (weak,) = self._collect(thresholds, START, START + MINUTE)
             (strong,) = self._collect(thresholds, START + MINUTE, START + 2 * MINUTE)
         # Both milestones belong to one episode keyed by the title's first group.
-        assert weak.key == strong.key
-        assert weak.key.dim_value == str(lead.id)
+        assert weak.series_key == strong.series_key
+        assert weak.series_key.dim_value == str(lead.id)
         assert weak.start == strong.start == START - 30 * MINUTE
         assert (weak.detected_at, weak.actual, weak.issue_ids) == (START + MINUTE, 10, (member.id,))
         assert (strong.detected_at, strong.actual, strong.issue_ids) == (
@@ -435,11 +438,11 @@ class TestNewFailures(TestCase):
             mock.patch("sentry.anomaly_detection.inputs.new_failures.metrics") as metrics,
         ):
             (episode,) = self._collect({Service(project, "prod"): 10.0}, START, START + MINUTE)
-        assert episode.key.dim_value == str(large.id)
+        assert episode.series_key.dim_value == str(large.id)
         (_, users, _) = query.call_args.args
         assert _where(users, Column("group_id")).rhs == [large.id]
         metrics.incr.assert_called_once_with(
-            "anomaly_detection.new_failures.query_budget_exhausted", amount=1
+            "anomaly_detection.new_failures.query_budget_exhausted", amount=1, sample_rate=1.0
         )
 
     def test_query_budget_skips_titles_without_users_in_the_interval(self) -> None:
@@ -462,7 +465,7 @@ class TestNewFailures(TestCase):
             mock.patch("sentry.anomaly_detection.inputs.new_failures.metrics") as metrics,
         ):
             (episode,) = self._collect({Service(project, "prod"): 10.0}, START, START + MINUTE)
-        assert episode.key.dim_value == str(active.id)
+        assert episode.series_key.dim_value == str(active.id)
         (_, users, _) = query.call_args.args
         assert _where(users, Column("group_id")).rhs == [active.id]
         metrics.incr.assert_not_called()
@@ -489,7 +492,7 @@ class TestNewFailures(TestCase):
             ],
         ) as query:
             (episode,) = self._collect(thresholds, START - MINUTE, START + MINUTE)
-        assert (episode.key.env, episode.detected_at, episode.actual, episode.expected) == (
+        assert (episode.series_key.env, episode.detected_at, episode.actual, episode.expected) == (
             "quiet",
             START,
             20,

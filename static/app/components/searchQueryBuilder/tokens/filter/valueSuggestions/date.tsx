@@ -1,5 +1,6 @@
-import styled from '@emotion/styled';
 import {IconArrow} from '@sentry/icons/arrow';
+
+import {Flex} from '@sentry/scraps/layout';
 
 import {
   TermOperator,
@@ -73,10 +74,10 @@ function makeDefaultDateSuggestions(
         {
           value: 'absolute_date',
           label: (
-            <AbsoluteDateOption>
+            <Flex align="center" gap="md">
               {t('Absolute date')}
-              <IconArrow direction="right" size="xs" />
-            </AbsoluteDateOption>
+              <IconArrow direction="right" size="xs" variant="muted" />
+            </Flex>
           ),
         },
       ],
@@ -115,13 +116,3 @@ export function getRelativeDateSuggestions(
     },
   ];
 }
-
-const AbsoluteDateOption = styled('div')`
-  display: flex;
-  gap: ${p => p.theme.space.md};
-  align-items: center;
-
-  svg {
-    color: ${p => p.theme.tokens.content.secondary};
-  }
-`;

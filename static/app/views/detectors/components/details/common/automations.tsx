@@ -9,13 +9,12 @@ import {Button} from '@sentry/scraps/button';
 import {useDrawer} from '@sentry/scraps/drawer';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {Pagination} from '@sentry/scraps/pagination';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {toast} from '@sentry/scraps/toast';
 
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
 import {LoadingError} from 'sentry/components/loadingError';
 import {Placeholder} from 'sentry/components/placeholder';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {ActionCell} from 'sentry/components/workflowEngine/gridCell/actionCell';
 import {AutomationTitleCell} from 'sentry/components/workflowEngine/gridCell/automationTitleCell';
 import {DetailSection} from 'sentry/components/workflowEngine/ui/detailSection';
@@ -48,14 +47,14 @@ function Skeletons({numberOfRows}: {numberOfRows: number}) {
   return (
     <Fragment>
       {Array.from({length: numberOfRows}).map((_, index) => (
-        <SimpleTable.Row key={index}>
-          <SimpleTable.RowCell>
+        <Table.Row key={index}>
+          <Table.RowCell>
             <Placeholder height="20px" />
-          </SimpleTable.RowCell>
-          <SimpleTable.RowCell>
+          </Table.RowCell>
+          <Table.RowCell>
             <Placeholder height="20px" />
-          </SimpleTable.RowCell>
-        </SimpleTable.Row>
+          </Table.RowCell>
+        </Table.Row>
       ))}
     </Fragment>
   );
@@ -101,37 +100,37 @@ function AutomationsTable({detectorId, emptyMessage}: AutomationsTableProps) {
         });
 
   const table = (
-    <SimpleTable
+    <Table
       columns={AUTOMATIONS_COLUMNS}
       header={
-        <SimpleTable.HeaderRow>
-          <SimpleTable.HeaderCell>{t('Name')}</SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell>{t('Actions')}</SimpleTable.HeaderCell>
-        </SimpleTable.HeaderRow>
+        <Table.HeaderRow>
+          <Table.HeaderCell>{t('Name')}</Table.HeaderCell>
+          <Table.HeaderCell>{t('Actions')}</Table.HeaderCell>
+        </Table.HeaderRow>
       }
     >
       {isPending && <Skeletons numberOfRows={AUTOMATIONS_PER_PAGE} />}
-      {isError && <SimpleTable.Error />}
+      {isError && <Table.Error />}
       {isSuccess && automations?.length === 0 && (
-        <SimpleTable.Empty>
+        <Table.Empty>
           {searchQuery ? t('No matching alerts found') : emptyMessage}
-        </SimpleTable.Empty>
+        </Table.Empty>
       )}
       {isSuccess &&
         automations?.map(automation => (
-          <SimpleTable.Row
+          <Table.Row
             key={automation.id}
             variant={automation.enabled ? 'default' : 'faded'}
           >
-            <SimpleTable.RowCell>
+            <Table.RowCell>
               <AutomationTitleCell automation={automation} />
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell>
+            </Table.RowCell>
+            <Table.RowCell>
               <ActionCell actions={getAutomationActions(automation)} />
-            </SimpleTable.RowCell>
-          </SimpleTable.Row>
+            </Table.RowCell>
+          </Table.Row>
         ))}
-    </SimpleTable>
+    </Table>
   );
 
   return (

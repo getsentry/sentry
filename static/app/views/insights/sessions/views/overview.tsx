@@ -5,7 +5,7 @@ import {useDomainViewFilters} from 'sentry/views/insights/pages/useFilters';
 import {PlatformizedMobileSessionsOverview} from './platformizedMobileOverview';
 import {PlatformizedSessionsOverview} from './platformizedOverview';
 
-function PageWithProviders() {
+export default function PageWithProviders() {
   const {view = ''} = useDomainViewFilters();
 
   if (view === MOBILE_LANDING_SUB_PATH) {
@@ -18,5 +18,3 @@ function PageWithProviders() {
 
   return null;
 }
-
-export default PageWithProviders;

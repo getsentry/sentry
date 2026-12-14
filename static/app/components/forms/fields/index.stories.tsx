@@ -3,8 +3,6 @@ import * as Storybook from 'sentry/stories';
 import {useProjects} from 'sentry/utils/useProjects';
 
 import {BooleanField} from './booleanField';
-import {CheckboxField} from './checkboxField';
-import {EmailField} from './emailField';
 import {HiddenField} from './hiddenField';
 import {NumberField} from './numberField';
 import {RadioField} from './radioField';
@@ -42,16 +40,6 @@ export default Storybook.story('Form', story => {
           min={0}
           step={50}
           suffix="ms"
-        />
-        <EmailField
-          label="My Email Input"
-          help="This is a email input"
-          name="myEmailInput"
-        />
-        <CheckboxField
-          label="My Checkbox"
-          help="This is a checkbox (not a switch)"
-          name="myCheckbox"
         />
         <BooleanField
           label="My Boolean"

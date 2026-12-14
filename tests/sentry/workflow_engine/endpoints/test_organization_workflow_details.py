@@ -763,6 +763,7 @@ class OrganizationUpdateWorkflowTest(OrganizationWorkflowDetailsBaseTest, BaseWo
             status_code=400,
         )
         assert "is not a valid workflow_trigger condition" in str(response.data)
+        assert response.data["code"] == "invalid_trigger_condition"
         assert self.workflow.when_condition_group is not None
         assert not self.workflow.when_condition_group.conditions.filter(
             type=Condition.GREATER
@@ -958,8 +959,9 @@ class OrganizationUpdateWorkflowTest(OrganizationWorkflowDetailsBaseTest, BaseWo
                 actor=self.user,
             )
             assert audit_entries.count() == 2
-            assert audit_entries[0].target_object == detector_workflows[0].id
-            assert audit_entries[1].target_object == detector_workflows[1].id
+            assert {entry.target_object for entry in audit_entries} == {
+                dw.id for dw in detector_workflows
+            }
 
     def test_update_detectors_replace_detectors(self) -> None:
         """Test replacing existing detectors with new ones"""

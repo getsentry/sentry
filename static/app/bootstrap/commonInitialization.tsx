@@ -1,4 +1,4 @@
-import {MotionGlobalConfig} from 'framer-motion';
+import {MotionGlobalConfig} from 'motion/react';
 
 import {IS_ACCEPTANCE_TEST, NODE_ENV} from 'sentry/constants';
 import {ConfigStore} from 'sentry/stores/configStore';

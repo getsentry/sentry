@@ -20,7 +20,6 @@ from sentry.incidents.metric_detector_quota import (
 from sentry.incidents.models.alert_rule import AlertRuleDetectionType
 from sentry.incidents.utils.subscription_limits import is_metric_subscription_allowed
 from sentry.incidents.utils.types import DATA_SOURCE_SNUBA_QUERY_SUBSCRIPTION
-from sentry.relay.config.metric_extraction import on_demand_metrics_feature_flags
 from sentry.search.eap.trace_metrics.validator import validate_trace_metrics_aggregate
 from sentry.seer.anomaly_detection.delete_rule import delete_data_in_seer_for_detector
 from sentry.seer.anomaly_detection.store_data_workflow_engine import (
@@ -28,7 +27,6 @@ from sentry.seer.anomaly_detection.store_data_workflow_engine import (
     update_detector_data,
 )
 from sentry.snuba.dataset import Dataset
-from sentry.snuba.metrics.extraction import should_use_on_demand_metrics
 from sentry.snuba.models import (
     ExtrapolationMode,
     QuerySubscription,
@@ -37,7 +35,6 @@ from sentry.snuba.models import (
 )
 from sentry.snuba.snuba_query_validator import SnubaQueryValidator
 from sentry.snuba.subscriptions import update_snuba_query
-from sentry.tasks.relay import schedule_invalidate_project_config
 from sentry.workflow_engine.endpoints.validators.base import (
     BaseDataConditionGroupValidator,
     BaseDetectorTypeValidator,
@@ -77,33 +74,6 @@ def fetch_snuba_query(detector: Detector) -> SnubaQuery | None:
         except SnubaQuery.DoesNotExist:
             return None
     return snuba_query
-
-
-def schedule_update_project_config(detector: Detector) -> None:
-    """
-    If `should_use_on_demand`, then invalidate the project configs
-    """
-    enabled_features = on_demand_metrics_feature_flags(detector.linked_project.organization)
-    prefilling = "organizations:on-demand-metrics-prefill" in enabled_features
-    if "organizations:on-demand-metrics-extraction" not in enabled_features and not prefilling:
-        return
-
-    snuba_query = fetch_snuba_query(detector)
-    if not snuba_query:
-        return
-
-    should_use_on_demand = should_use_on_demand_metrics(
-        snuba_query.dataset,
-        snuba_query.aggregate,
-        snuba_query.query,
-        None,
-        prefilling,
-        prefilling_for_deprecation=False,
-    )
-    if should_use_on_demand:
-        schedule_invalidate_project_config(
-            trigger="alerts:create-on-demand-metric", project_id=detector.linked_project.id
-        )
 
 
 TRANSACTION_UPDATES_DISABLED = "Updates to transaction-based alerts is disabled, as we migrate to the span dataset. Create span-based alerts (dataset: events_analytics_platform) with the is_transaction:true filter instead."
@@ -226,7 +196,9 @@ def format_extrapolation_mode(
 
 
 class MetricIssueDetectorValidator(BaseDetectorTypeValidator):
-    data_sources = serializers.ListField(child=SnubaQueryValidator(), required=False)
+    data_sources = serializers.ListField(
+        child=SnubaQueryValidator(), required=False, allow_empty=False
+    )
     condition_group = MetricIssueConditionGroupValidator(required=True)
 
     def validate_eap_rule(self, attrs: dict[str, Any]) -> None:
@@ -252,8 +224,7 @@ class MetricIssueDetectorValidator(BaseDetectorTypeValidator):
                 raise serializers.ValidationError("Too many conditions")
 
         if "data_sources" in attrs:
-            self.validate_eap_rule(attrs)
-            self._validate_metric_subscription_allowed(attrs)
+            self._validate_data_sources(attrs)
 
         if "config" in attrs:
             self._validate_config(attrs["config"])
@@ -287,13 +258,27 @@ class MetricIssueDetectorValidator(BaseDetectorTypeValidator):
                 f"{extrapolation_mode.name.lower()} extrapolation mode is not supported for new detectors. Allowed modes are: client_and_server_weighted, unknown."
             )
 
+    def _validate_data_sources(self, attrs: dict[str, Any]) -> None:
+        self.validate_eap_rule(attrs)
+        self._validate_metric_subscription_allowed(attrs)
+
     def _validate_config(self, config: Any) -> None:
         if not isinstance(config, dict):
             raise serializers.ValidationError({"config": ["`config` must be an object."]})
 
-        # Ensure that all percent-type detectors have a lookback (`comparison_delta`) value and that
-        # no other detector types do
         detection_type = config.get("detection_type")
+        if not detection_type:
+            raise serializers.ValidationError({"config": ["`detectionType` is required."]})
+
+        self._validate_comparison_delta(detection_type, config)
+
+    def _validate_comparison_delta(
+        self, detection_type: AlertRuleDetectionType, config: dict[str, Any]
+    ) -> None:
+        """
+        Ensure that all percent-type detectors have a lookback (`comparison_delta`) value and that
+        no other detector types do
+        """
         has_comparison_delta = config.get("comparison_delta") is not None
         if detection_type == AlertRuleDetectionType.PERCENT and not has_comparison_delta:
             raise serializers.ValidationError(
@@ -560,7 +545,6 @@ class MetricIssueDetectorValidator(BaseDetectorTypeValidator):
 
         instance.save()
 
-        schedule_update_project_config(instance)
         return instance
 
     def create(self, validated_data: dict[str, Any]) -> Detector:
@@ -594,7 +578,6 @@ class MetricIssueDetectorValidator(BaseDetectorTypeValidator):
                     detector.workflow_condition_group.delete()
                 raise
 
-        schedule_update_project_config(detector)
         return detector
 
     def delete(self) -> None:

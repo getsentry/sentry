@@ -212,7 +212,7 @@ const PanelRow = styled(PanelItem)`
 
 const TitleContainer = styled('div')`
   flex: 1;
-  padding: 0 16px;
+  padding: 0 ${p => p.theme.space.xl};
   white-space: nowrap;
 `;
 

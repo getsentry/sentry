@@ -1,8 +1,10 @@
 import {GitHubIntegrationFixture} from 'sentry-fixture/githubIntegration';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 
+import {SubscriptionFixture} from 'getsentry-test/fixtures/subscription';
 import {render, screen, waitFor} from 'sentry-test/reactTestingLibrary';
 
+import {SubscriptionStore} from 'getsentry/stores/subscriptionStore';
 import SeerAutomationAdvancedSettings from 'getsentry/views/seerAutomation/advanced';
 import SeerAutomationSCMRequired from 'getsentry/views/seerAutomation/scmRequired';
 
@@ -152,6 +154,10 @@ describe('SeerAutomationSCMRequired', () => {
 
   describe('Advanced settings', () => {
     function mockSeerRequests(slug: string, integrations: unknown[]) {
+      SubscriptionStore.set(
+        slug,
+        SubscriptionFixture({organization: OrganizationFixture({slug})})
+      );
       MockApiClient.addMockResponse({
         url: `/organizations/${slug}/seer/setup-check/`,
         body: {

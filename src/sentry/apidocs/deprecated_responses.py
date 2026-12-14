@@ -7,6 +7,7 @@ from __future__ import annotations
 import functools
 import types
 import typing
+from collections.abc import Mapping
 from typing import Annotated, Any, get_type_hints, is_typeddict
 
 from drf_spectacular.utils import OpenApiResponse
@@ -14,9 +15,10 @@ from rest_framework.fields import empty
 
 # from omissions, since spectacular_ports would import back into sentry.api from sentry.api.base
 from sentry.apidocs.omissions import (
-    DEPRECATION_REASONS_OVERRIDE,
+    DEPRECATED_FIELDS_OVERRIDE,
+    DeprecatedField,
     is_response_serializer,
-    typed_dict_override,
+    typed_dict_override_values,
 )
 
 
@@ -123,20 +125,21 @@ def _collect_typed_dicts(hint: Any, found: set[Any]) -> None:
 
 
 @functools.cache
-def deprecated_response_fields(view_cls: type, method: str) -> frozenset[str]:
+def deprecated_response_fields(view_cls: type, method: str) -> Mapping[str, DeprecatedField]:
     """The deprecated top-level fields of one endpoint method's 2xx responses
     `view_cls` the endpoint class
     `method` the HTTP method, i.e "GET"
-    Returns the field names, empty when nothing is deprecated or the method declares no
-    responses. Cached, since declarations don't change while the process runs
+    Returns each field and its declaration, empty when nothing is deprecated or the method
+    declares no responses. Cached, since declarations don't change while the process runs
     """
     responses = declared_responses(view_cls, method)
     if responses is None:
-        return frozenset()
+        return types.MappingProxyType({})
     found: set[Any] = set()
     for entry in _success_responses(responses):
         _collect_typed_dicts(entry, found)
-    fields: set[str] = set()
+    fields: dict[str, DeprecatedField] = {}
     for typed_dict in found:
-        fields |= typed_dict_override(typed_dict, DEPRECATION_REASONS_OVERRIDE)
-    return frozenset(fields)
+        fields.update(typed_dict_override_values(typed_dict, DEPRECATED_FIELDS_OVERRIDE))
+    # read-only, since the cache hands the same mapping to every request
+    return types.MappingProxyType(fields)
