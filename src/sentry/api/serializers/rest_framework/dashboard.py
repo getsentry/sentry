@@ -261,7 +261,12 @@ def get_widget_layout_height_error(display_type: int, layout: dict[str, Any] | N
     if layout is None:
         return None
 
-    min_height = DISPLAY_TYPE_CONFIG[display_type].min_height
+    config = DISPLAY_TYPE_CONFIG.get(display_type)
+    # Saved widgets can still have a removed display type, such as world_map.
+    if config is None:
+        return None
+
+    min_height = config.min_height
     height = layout.get("h")
     if isinstance(height, int) and height >= min_height:
         return None
@@ -1524,7 +1529,9 @@ class DashboardDetailsSerializer(CamelSnakeSerializer[Dashboard]):
             span.set_attribute("query_id", query.id)
             span.set_attribute("widget_id", widget.id)
 
-            field_links = DISPLAY_TYPE_CONFIG[widget_display_type].field_links
+            # Saved widgets can still have a removed display type, such as world_map.
+            config = DISPLAY_TYPE_CONFIG.get(widget_display_type)
+            field_links = config.field_links if config is not None else None
             supports_field_links = field_links == "always" or (
                 field_links == "breakdown_legend"
                 and legend_type == DashboardWidgetLegendType.BREAKDOWN

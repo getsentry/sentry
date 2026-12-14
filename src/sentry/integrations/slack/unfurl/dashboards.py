@@ -138,8 +138,10 @@ def _unfurl_dashboards(
             continue
 
         # Other display types (table, big number, text, etc.) are not supported
-        # for unfurl yet.
-        if not DISPLAY_TYPE_CONFIG[widget.display_type].needs_interval:
+        # for unfurl yet. Saved widgets can still have a removed display type,
+        # such as world_map, which has no config.
+        display_type_config = DISPLAY_TYPE_CONFIG.get(widget.display_type)
+        if display_type_config is None or not display_type_config.needs_interval:
             continue
 
         per_query_params = build_widget_timeseries_params(widget, args["query"])
