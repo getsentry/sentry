@@ -1621,6 +1621,7 @@ def kick_off_seer_automation(job: PostProcessJob) -> None:
     )
     from sentry.seer.autofix.trigger import get_default_seer_automation_skip_reason
     from sentry.seer.autofix.utils import is_seer_seat_or_token_billed_enabled
+    from sentry.tasks.seer.agentic_triage.cron import is_agentic_triage_scheduled_for_org
     from sentry.tasks.seer.autofix import (
         generate_issue_summary_only,
         generate_summary_and_run_automation,
@@ -1636,8 +1637,12 @@ def kick_off_seer_automation(job: PostProcessJob) -> None:
         # We don't want to backfill old issues since that will overwhelm Seer.
         if (timezone.now() - group.first_seen).total_seconds() > 300:
             return
+        # Agentic Triage handles automations for seat-based and token-billed orgs and ranks
+        # issues by fixability. Most self-serve orgs moved to token billing without Agentic
+        # Triage, so the up-front summary and score would go unused for them.
+        if not is_agentic_triage_scheduled_for_org(group.organization):
+            return
         # Generate issue summary and fixability score if not cached.
-        # Agentic Triage handles automations for seat-based and token-billed orgs but still needs these.
         cache_key = get_issue_summary_cache_key(group.id)
         if cache.get(cache_key) is None:
             lock_key, lock_name = get_issue_summary_lock_key(group.id)

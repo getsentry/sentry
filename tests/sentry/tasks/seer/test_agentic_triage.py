@@ -50,6 +50,7 @@ from sentry.tasks.seer.agentic_triage.cron import (
     _record_run_error,
     _update_run_extras,
     build_run_options,
+    is_agentic_triage_scheduled_for_org,
     run_agentic_triage_execution,
     run_agentic_triage_for_org,
     schedule_agentic_triage,
@@ -184,6 +185,18 @@ class AgenticTriageFixtures(Fixtures):
         assert event.group_id is not None
         Group.objects.filter(id=event.group_id).update(**group_attrs)
         return Group.objects.get(id=event.group_id)
+
+    def _create_prior_run(
+        self, org: Organization, *, date_added: datetime, trigger_key: str | None
+    ) -> None:
+        run = SeerWorkflowRun.objects.create(
+            organization=org,
+            workflow_config=SeerWorkflowConfig.get_or_create_for_strategy(
+                organization_id=org.id, strategy=SeerWorkflowStrategy.AGENTIC_TRIAGE
+            ),
+            trigger_key=trigger_key,
+        )
+        SeerWorkflowRun.objects.filter(id=run.id).update(date_added=date_added)
 
 
 @django_db_all
@@ -835,6 +848,61 @@ class TestGetEligibleProjects(AgenticTriageFixtures, TestCase):
 
 @override_settings(SENTRY_SELF_HOSTED=False)
 @django_db_all
+class TestIsAgenticTriageScheduledForOrg(AgenticTriageFixtures, TestCase):
+    def test_seat_based_org(self) -> None:
+        org = self.create_organization()
+
+        with self.feature("organizations:seat-based-seer-enabled"):
+            assert is_agentic_triage_scheduled_for_org(org) is True
+
+    def test_skips_org_without_night_shift_feature(self) -> None:
+        org = self.create_organization()
+
+        with self.feature(
+            {
+                "organizations:seer-night-shift": False,
+                "organizations:seat-based-seer-enabled": True,
+            }
+        ):
+            assert is_agentic_triage_scheduled_for_org(org) is False
+
+    def test_token_billed_org_needs_cohort_with_cohort_gating(self) -> None:
+        with_cohort = self.create_organization()
+        with_cohort.update_option(AGENTIC_TRIAGE_COHORT_OPTION, "seat")
+        without_cohort = self.create_organization()
+
+        with self.feature(
+            [
+                "organizations:seer-agentic-triage-cohort-gating",
+                "organizations:token-billed-seer-enabled",
+            ]
+        ):
+            assert is_agentic_triage_scheduled_for_org(with_cohort) is True
+            assert is_agentic_triage_scheduled_for_org(without_cohort) is False
+
+    def test_token_billed_org_needs_prior_scheduled_run_without_cohort_gating(self) -> None:
+        with_prior_run = self.create_organization()
+        self._create_prior_run(
+            with_prior_run,
+            date_added=TOKEN_BILLING_CUTOFF - timedelta(days=1),
+            trigger_key="2024-07-21T22:00",
+        )
+        without_prior_run = self.create_organization()
+
+        with self.feature("organizations:token-billed-seer-enabled"):
+            assert is_agentic_triage_scheduled_for_org(with_prior_run) is True
+            assert is_agentic_triage_scheduled_for_org(without_prior_run) is False
+
+    def test_caches_result(self) -> None:
+        org = self.create_organization()
+
+        with self.feature("organizations:seat-based-seer-enabled"):
+            assert is_agentic_triage_scheduled_for_org(org) is True
+
+        assert is_agentic_triage_scheduled_for_org(org) is True
+
+
+@django_db_all
 class TestRunAgenticTriageForOrg(AgenticTriageFixtures, TestCase, SnubaTestCase):
     reset_snuba_data = False
 
@@ -1078,18 +1146,6 @@ class TestRunAgenticTriageForOrg(AgenticTriageFixtures, TestCase, SnubaTestCase)
 
         assert run_id is not None
         mock_quota.assert_not_called()
-
-    def _create_prior_run(
-        self, org: Organization, *, date_added: datetime, trigger_key: str | None
-    ) -> None:
-        run = SeerWorkflowRun.objects.create(
-            organization=org,
-            workflow_config=SeerWorkflowConfig.get_or_create_for_strategy(
-                organization_id=org.id, strategy=SeerWorkflowStrategy.AGENTIC_TRIAGE
-            ),
-            trigger_key=trigger_key,
-        )
-        SeerWorkflowRun.objects.filter(id=run.id).update(date_added=date_added)
 
     def test_token_billed_org_without_prior_runs_is_not_scheduled(self) -> None:
         org = self.create_organization()

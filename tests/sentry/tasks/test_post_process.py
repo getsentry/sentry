@@ -94,6 +94,10 @@ from tests.sentry.issues.test_utils import OccurrenceTestMixin
 
 pytestmark = [requires_snuba]
 
+AGENTIC_TRIAGE_SCHEDULED_PATH = (
+    "sentry.tasks.seer.agentic_triage.cron.is_agentic_triage_scheduled_for_org"
+)
+
 
 def require_group(event: Event | GroupEvent) -> Group:
     assert event.group is not None
@@ -3777,10 +3781,14 @@ class PostProcessGroupErrorTest(
         mock_run_job.assert_not_called()
 
     @patch("sentry.seer.autofix.utils.is_seer_seat_based_tier_enabled", return_value=True)
+    @patch(AGENTIC_TRIAGE_SCHEDULED_PATH, return_value=True)
     @patch("sentry.tasks.seer.autofix.generate_issue_summary_only.delay")
     @override_settings(SENTRY_SELF_HOSTED=False)
     def test_seat_based_org_generates_summary_for_new_issues(
-        self, mock_generate_summary_only: MagicMock, mock_seat_based_tier: MagicMock
+        self,
+        mock_generate_summary_only: MagicMock,
+        mock_agentic_triage_scheduled: MagicMock,
+        mock_seat_based_tier: MagicMock,
     ) -> None:
         event = self.create_event(data={"message": "testing"}, project_id=self.project.id)
         self.call_post_process_group(
@@ -3788,7 +3796,27 @@ class PostProcessGroupErrorTest(
         )
         mock_generate_summary_only.assert_called_once_with(require_group(event).id)
 
+    @patch("sentry.seer.autofix.utils.is_seer_seat_based_tier_enabled", return_value=True)
+    @patch(AGENTIC_TRIAGE_SCHEDULED_PATH, return_value=False)
+    @patch("sentry.tasks.seer.autofix.generate_summary_and_run_automation.delay")
+    @patch("sentry.tasks.seer.autofix.generate_issue_summary_only.delay")
+    @override_settings(SENTRY_SELF_HOSTED=False)
+    def test_seat_based_org_without_agentic_triage_skips_summary(
+        self,
+        mock_generate_summary_only: MagicMock,
+        mock_generate_summary_and_run_automation: MagicMock,
+        mock_agentic_triage_scheduled: MagicMock,
+        mock_seat_based_tier: MagicMock,
+    ) -> None:
+        event = self.create_event(data={"message": "testing"}, project_id=self.project.id)
+        self.call_post_process_group(
+            is_new=True, is_regression=False, is_new_group_environment=True, event=event
+        )
+        mock_generate_summary_only.assert_not_called()
+        mock_generate_summary_and_run_automation.assert_not_called()
+
     @patch("sentry.seer.autofix.utils.is_seer_seat_based_tier_enabled", return_value=False)
+    @patch(AGENTIC_TRIAGE_SCHEDULED_PATH, return_value=True)
     @patch("sentry.tasks.seer.autofix.generate_summary_and_run_automation.delay")
     @patch("sentry.tasks.seer.autofix.generate_issue_summary_only.delay")
     @override_settings(SENTRY_SELF_HOSTED=False)
@@ -3796,6 +3824,7 @@ class PostProcessGroupErrorTest(
         self,
         mock_generate_summary_only: MagicMock,
         mock_generate_summary_and_run_automation: MagicMock,
+        mock_agentic_triage_scheduled: MagicMock,
         mock_seat_based_tier: MagicMock,
     ) -> None:
         event = self.create_event(data={"message": "testing"}, project_id=self.project.id)

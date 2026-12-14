@@ -74,6 +74,7 @@ from sentry.tasks.seer.agentic_triage.tweaks import (
     get_agentic_triage_tweaks,
 )
 from sentry.taskworker.namespaces import seer_tasks
+from sentry.utils.cache import cache
 from sentry.utils.hashlib import md5_text
 from sentry.utils.iterators import chunked
 from sentry.utils.query import RangeQuerySetWrapper
@@ -731,6 +732,35 @@ def _is_eligible_with_cohort_gating(
     if features.has("organizations:token-billed-seer-enabled", organization):
         return False
     return legacy_orgs_enabled or all(features.has(f, organization) for f in PER_ORG_FEATURE_NAMES)
+
+
+def is_agentic_triage_scheduled_for_org(organization: Organization) -> bool:
+    """Whether the agentic triage cron starts scheduled runs for the org.
+
+    Mirrors the gates of `schedule_agentic_triage` and `run_agentic_triage_for_org`
+    for scheduled runs, except the Seer-connected repository and Seer quota checks.
+    Post-process calls this for every new issue, so the result is cached.
+    """
+    cache_key = f"seer:agentic-triage-scheduled:{organization.id}"
+    cached = cache.get(cache_key)
+    if cached is not None:
+        return bool(cached)
+
+    scheduled = (
+        _is_agentic_triage_enabled(organization)
+        and bool(_get_eligible_orgs_from_batch([organization]))
+        and _keeps_scheduled_runs_after_token_billing(organization)
+    )
+    cache.set(cache_key, scheduled, timeout=60 * 60)
+    return scheduled
+
+
+def _keeps_scheduled_runs_after_token_billing(organization: Organization) -> bool:
+    if not features.has("organizations:token-billed-seer-enabled", organization):
+        return True
+    if features.has(COHORT_GATING_FEATURE, organization):
+        return get_agentic_triage_cohort(organization) is not None
+    return _had_scheduled_run_before_token_billing(organization)
 
 
 def _update_run_extras(
