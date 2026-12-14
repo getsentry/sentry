@@ -50,6 +50,14 @@ const defaultInitialRouterConfig: RouterConfig & {location: LocationConfig} = {
   location: {pathname: '/mock-pathname/', query: {}},
 };
 
+const modalProps = {
+  Header: stubEl,
+  Footer: stubEl as ModalRenderProps['Footer'],
+  Body: stubEl as ModalRenderProps['Body'],
+  CloseButton: stubEl,
+  closeModal: () => {},
+};
+
 async function renderModal({
   initialData: {organization, initialRouterConfig},
   widget,
@@ -65,11 +73,7 @@ async function renderModal({
   const routerConfig: RouterConfig = {...initialRouterConfig, location: routerLocation};
   const rendered = render(
     <DataWidgetViewerModal
-      Header={stubEl}
-      Footer={stubEl as ModalRenderProps['Footer']}
-      Body={stubEl as ModalRenderProps['Body']}
-      CloseButton={stubEl}
-      closeModal={() => {}}
+      {...modalProps}
       organization={organization}
       widget={widget}
       onEdit={() => {}}
@@ -427,6 +431,67 @@ describe('Modals -> DataWidgetViewerModal', () => {
         );
       });
 
+      it('uses the zoom range from the URL on initial load', async () => {
+        mockEvents();
+        const {organization} = initialData;
+        render(
+          <DataWidgetViewerModal
+            {...modalProps}
+            organization={organization}
+            widget={mockWidget}
+          />,
+          {
+            organization,
+            initialRouterConfig: {
+              location: {
+                pathname: '/mock-pathname/',
+                query: {
+                  viewerStart: '2022-03-01T02:00:00',
+                  viewerEnd: '2022-03-01T07:33:20',
+                },
+              },
+            },
+          }
+        );
+
+        expect(
+          await screen.findByRole('button', {name: 'Open in Explore'})
+        ).toHaveAttribute('href', expect.stringContaining('start=2022-03-01'));
+      });
+
+      it('restores the zoom on Back and Forward and keeps it on push and replace', async () => {
+        mockEvents();
+        const {organization} = initialData;
+        const {router} = render(
+          <DataWidgetViewerModal
+            {...modalProps}
+            organization={organization}
+            widget={mockWidget}
+          />,
+          {organization, initialRouterConfig: initialData.initialRouterConfig}
+        );
+        const explore = await screen.findByRole('button', {name: 'Open in Explore'});
+        const defaultRange = expect.stringContaining('statsPeriod=24h');
+        const zoomRange = expect.stringContaining('start=2022-03-01');
+
+        router.navigate('?viewerStart=2022-03-01T02:00:00&viewerEnd=2022-03-01T07:33:20');
+        expect(explore).toHaveAttribute('href', defaultRange);
+
+        router.navigate(-1);
+        router.navigate(1);
+        expect(explore).toHaveAttribute('href', zoomRange);
+
+        router.navigate(-1);
+        expect(explore).toHaveAttribute('href', defaultRange);
+
+        router.navigate(1);
+        router.navigate('?query=1', {replace: true});
+        expect(explore).toHaveAttribute('href', zoomRange);
+
+        router.navigate(-1);
+        expect(explore).toHaveAttribute('href', defaultRange);
+      });
+
       it('zooms into the selected time range', async () => {
         mockEvents();
         const {router} = await renderModal({initialData, widget: mockWidget});
@@ -447,6 +512,10 @@ describe('Modals -> DataWidgetViewerModal', () => {
               viewerStart: '2022-03-01T02:00:00',
             })
           )
+        );
+        expect(screen.getByRole('button', {name: 'Open in Explore'})).toHaveAttribute(
+          'href',
+          expect.stringContaining('start=2022-03-01')
         );
       });
 
