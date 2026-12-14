@@ -64,7 +64,6 @@ def send_activity_notifications(activity_id: int) -> None:
     )
     from sentry.notifications.platform.templates.activity.base import (
         ACTIVITY_TYPE_TO_SOURCE,
-        GENERALLY_AVAILABLE_SOURCES,
         ActivityNotificationData,
         build_activity_notification_data,
     )
@@ -82,13 +81,7 @@ def send_activity_notifications(activity_id: int) -> None:
         _send_deploy_activity_notification(activity=activity, organization=organization)
         return
 
-    source = ACTIVITY_TYPE_TO_SOURCE.get(activity.type)
-    if not source:
-        return
-
-    if source not in GENERALLY_AVAILABLE_SOURCES and not NotificationService.has_access(
-        organization=organization, source=source
-    ):
+    if activity.type not in ACTIVITY_TYPE_TO_SOURCE:
         return
 
     strategy = IssueSubscribersActivityStrategy(activity=activity)

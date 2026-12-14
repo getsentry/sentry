@@ -65,23 +65,6 @@ ACTIVITY_TYPE_TO_SOURCE: dict[int, NotificationSource] = {
     ActivityType.UNASSIGNED.value: NotificationSource.ACTIVITY_UNASSIGNED,
 }
 
-# Sent to every organization, including self-hosted, without checking the platform rollout.
-GENERALLY_AVAILABLE_SOURCES = frozenset(
-    {
-        NotificationSource.ACTIVITY_SET_RESOLVED,
-        NotificationSource.ACTIVITY_SET_RESOLVED_IN_RELEASE,
-        NotificationSource.ACTIVITY_SET_RESOLVED_BY_AGE,
-        NotificationSource.ACTIVITY_SET_RESOLVED_IN_COMMIT,
-        NotificationSource.ACTIVITY_SET_REGRESSION,
-        NotificationSource.ACTIVITY_SET_ESCALATING,
-        NotificationSource.ACTIVITY_SET_UNRESOLVED,
-        NotificationSource.ACTIVITY_SET_IGNORED,
-        NotificationSource.ACTIVITY_NOTE,
-        NotificationSource.ACTIVITY_ASSIGNED,
-        NotificationSource.ACTIVITY_UNASSIGNED,
-    }
-)
-
 ACTIVITY_TYPE_TO_LEGACY_EMAIL_CATEGORY: dict[int, str] = {
     ActivityType.SET_RESOLVED.value: "resolved_activity",
     ActivityType.SET_REGRESSION.value: "regression_activity",
