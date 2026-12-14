@@ -1328,52 +1328,6 @@ register(
 )
 
 
-# Enable sending the flag to the microservice to tell it to purposefully take longer than our
-# timeout, to see the effect on the overall error event processing backlog
-register(
-    "processing.severity-backlog-test.timeout",
-    default=False,
-    flags=FLAG_AUTOMATOR_MODIFIABLE,
-)
-
-# Enable sending the flag to the microservice to tell it to purposefully send back an error, to see
-# the effect on the overall error event processing backlog
-register(
-    "processing.severity-backlog-test.error",
-    default=False,
-    flags=FLAG_AUTOMATOR_MODIFIABLE,
-)
-
-
-register(
-    "issues.severity.seer-project-rate-limit",
-    type=Any,
-    default={"limit": 5, "window": 1},
-    flags=FLAG_ALLOW_EMPTY | FLAG_AUTOMATOR_MODIFIABLE,
-)
-
-register(
-    "issues.severity.seer-global-rate-limit",
-    type=Any,
-    default={"limit": 20, "window": 1},
-    flags=FLAG_ALLOW_EMPTY | FLAG_AUTOMATOR_MODIFIABLE,
-)
-
-register(
-    "issues.severity.seer-circuit-breaker-passthrough-limit",
-    type=Dict,
-    default={"limit": 1, "window": 10},
-    flags=FLAG_ALLOW_EMPTY | FLAG_AUTOMATOR_MODIFIABLE,
-)
-
-register(
-    "issues.severity.seer-timeout",
-    type=Float,
-    default=0.2,
-    flags=FLAG_ALLOW_EMPTY | FLAG_AUTOMATOR_MODIFIABLE,
-)
-
-
 # Killswitch for batched nodestore fetches in group events endpoint.
 # When disabled, falls back to lazy per-event nodestore fetches.
 register(
@@ -2008,12 +1962,6 @@ register(
 )
 register(
     "api.organization.disable-last-deploys",
-    type=Sequence,
-    default=[],
-    flags=FLAG_AUTOMATOR_MODIFIABLE,
-)
-register(
-    "issues.severity.skip-seer-requests",
     type=Sequence,
     default=[],
     flags=FLAG_AUTOMATOR_MODIFIABLE,
