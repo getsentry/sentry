@@ -53,7 +53,7 @@ export function ExploreQueryParamsProvider<Parsers extends ParserMap>({
               return false;
             }
             const parser = parsers[key];
-            const next = value ?? parser?.defaultValue ?? null;
+            const next: unknown = value ?? parser?.defaultValue ?? null;
             return !isEqual(current[key], next);
           });
           return changed ? updates : {};

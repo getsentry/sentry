@@ -150,26 +150,22 @@ function encodeSorts(sortBys: readonly Sort[]): string[] {
 export function getSpansQueryParamsUpdates(
   writableQueryParams: WritableQueryParams
 ): QueryParamsUpdates<typeof SPANS_QUERY_PARSERS> {
-  const {extrapolate, crossEvents} = writableQueryParams;
+  const {extrapolate, crossEvents, cursor, fields, query, sortBys} = writableQueryParams;
+  const preserveSamplePage =
+    cursor === null && defined(fields) && query === undefined && sortBys === undefined;
   return {
     [SPANS_EXTRAPOLATE_KEY]: defined(extrapolate)
       ? extrapolate
         ? null
         : '0'
       : undefined,
-    [SPANS_QUERY_KEY]: writableQueryParams.query,
-    [SPANS_CURSOR_KEY]: writableQueryParams.cursor,
+    [SPANS_QUERY_KEY]: query,
+    [SPANS_CURSOR_KEY]: preserveSamplePage ? undefined : cursor,
     [SPANS_MODE_KEY]: writableQueryParams.mode,
     [SPANS_BREAKDOWN_CURSOR_KEY]: writableQueryParams.breakdownCursor,
     [SPANS_BREAKDOWN_QUERY_KEY]: writableQueryParams.breakdownQuery,
-    [SPANS_FIELD_KEY]:
-      writableQueryParams.fields === null
-        ? null
-        : writableQueryParams.fields?.filter(Boolean),
-    [SPANS_SORT_KEY]:
-      writableQueryParams.sortBys === null
-        ? null
-        : writableQueryParams.sortBys && encodeSorts(writableQueryParams.sortBys),
+    [SPANS_FIELD_KEY]: fields === null ? null : fields?.filter(Boolean),
+    [SPANS_SORT_KEY]: sortBys === null ? null : sortBys && encodeSorts(sortBys),
     [SPANS_AGGREGATE_CURSOR]: writableQueryParams.aggregateCursor,
     [SPANS_AGGREGATE_FIELD_KEY]: writableQueryParams.aggregateFields?.map(
       aggregateField => JSON.stringify(aggregateField)
