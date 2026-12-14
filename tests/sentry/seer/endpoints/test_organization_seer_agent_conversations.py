@@ -8,7 +8,7 @@ from urllib3.exceptions import TimeoutError
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.features import with_feature
 
-AGENT = "mini_assisted_query"
+AGENT = "chat"
 CONVERSATION_ID = "conv_abc123"
 REQUEST_PATH = (
     "sentry.seer.endpoints.organization_seer_agent_conversations.make_agent_conversations_request"
@@ -147,13 +147,10 @@ class OrganizationSeerAgentConversationsEndpointTest(OrganizationSeerAgentConver
         mock_request.assert_not_called()
 
     @patch(REQUEST_PATH)
-    def test_unknown_agent_passes_through_seer_not_found(self, mock_request: MagicMock) -> None:
-        mock_request.return_value = seer_response({"detail": "Not Found"}, status=404)
-
-        response = self.get_error_response(self.organization.slug, "unknown_agent", status_code=404)
-
-        assert response.data == {"detail": "Not Found"}
-        assert mock_request.call_args.args == ("GET", "unknown_agent", None)
+    def test_unlisted_agents_are_rejected_before_proxying(self, mock_request: MagicMock) -> None:
+        self.get_error_response(self.organization.slug, "unknown_agent", status_code=404)
+        self.get_error_response(self.organization.slug, "mini_assisted_query", status_code=404)
+        mock_request.assert_not_called()
 
     @with_feature(
         {
@@ -171,7 +168,6 @@ class OrganizationSeerAgentConversationsEndpointTest(OrganizationSeerAgentConver
     @patch(REQUEST_PATH)
     def test_no_seer_agent_access_is_forbidden(self, mock_request: MagicMock) -> None:
         self.get_error_response(self.organization.slug, AGENT, status_code=403)
-        self.get_error_response(self.organization.slug, "chat", status_code=403)
         assert not mock_request.called
 
     @patch(REQUEST_PATH)

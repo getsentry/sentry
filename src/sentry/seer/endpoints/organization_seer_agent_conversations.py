@@ -35,14 +35,19 @@ CONVERSATION_ID_RE = re.compile(r"[A-Za-z0-9_-]+")
 
 
 def _has_assisted_query_access(
-    organization: Organization, _actor: RequestPrincipal
+    organization: Organization, actor: RequestPrincipal
 ) -> tuple[bool, str | None]:
+    if not features.has(ASSISTED_QUERY_FLAG, organization, actor=actor):
+        raise NotFound
     return has_seer_access_with_detail(organization)
 
 
-AGENT_ACCESS_OVERRIDES: dict[
-    str, tuple[str | None, Callable[[Organization, RequestPrincipal], tuple[bool, str | None]]]
-] = {ASSISTED_QUERY_AGENT: (ASSISTED_QUERY_FLAG, _has_assisted_query_access)}
+AGENT_ACCESS_CHECKS: dict[
+    str, Callable[[Organization, RequestPrincipal], tuple[bool, str | None]]
+] = {
+    "chat": has_seer_agent_access_with_detail,
+    ASSISTED_QUERY_AGENT: _has_assisted_query_access,
+}
 
 
 class OrganizationSeerAgentConversationPermission(OrganizationPermission):
@@ -78,12 +83,8 @@ class OrganizationSeerAgentConversationEndpointBase(OrganizationEndpoint):
     def check_access(request: Request, organization: Organization, agent: str) -> None:
         if not features.has("organizations:enable-harness-v2", organization, actor=request.user):
             raise NotFound
-        agent_flag, access_check = AGENT_ACCESS_OVERRIDES.get(
-            agent, (None, has_seer_agent_access_with_detail)
-        )
-        if agent_flag is not None and not features.has(
-            agent_flag, organization, actor=request.user
-        ):
+        access_check = AGENT_ACCESS_CHECKS.get(agent)
+        if access_check is None:
             raise NotFound
         has_access, detail = access_check(organization, request.user)
         if not has_access:
