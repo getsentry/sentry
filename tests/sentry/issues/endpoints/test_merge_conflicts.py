@@ -5,6 +5,7 @@ from rest_framework.response import Response
 from sentry.issues.models.issuemergeoperation import (
     IssueMergeOperation,
     IssueUnmergeOperation,
+    OperationFailureReason,
     OperationStatus,
 )
 from sentry.models.activity import Activity
@@ -291,10 +292,11 @@ class MergeConflictChecksTest(APITestCase, SnubaTestCase):
         [failure] = logs.records
         assert failure.msg == "issue_unmerge.needs_attention"
         assert vars(failure)["operation_id"] == op.id
-        assert vars(failure)["reason"] == "hashes_unavailable"
+        assert vars(failure)["reason"] == "no_unlocked_fingerprint_would_remain"
         op.refresh_from_db()
         selected.refresh_from_db()
         assert op.status == OperationStatus.NEEDS_ATTENTION
+        assert op.failure_reason == OperationFailureReason.NO_UNLOCKED_FINGERPRINT_WOULD_REMAIN
         assert op.destination_group_id is None
         assert selected.group_id == source.id
         assert selected.state == GroupHash.State.UNLOCKED
