@@ -5,11 +5,13 @@ import {RouterFixture} from 'sentry-fixture/routerFixture';
 import {UserFixture} from 'sentry-fixture/user';
 
 import {initializeOrg} from 'sentry-test/initializeOrg';
-import {act} from 'sentry-test/reactTestingLibrary';
+import {act, renderHookWithProviders} from 'sentry-test/reactTestingLibrary';
 
 import {ConfigStore} from 'sentry/stores/configStore';
 import {OrganizationStore} from 'sentry/stores/organizationStore';
 import {localStorageWrapper} from 'sentry/utils/localStorage';
+import {useLocation} from 'sentry/utils/useLocation';
+import {useNavigate} from 'sentry/utils/useNavigate';
 
 import {
   exceedsDatetimeLimits,
@@ -35,7 +37,6 @@ const {organization, projects} = initializeOrg({
 describe('PageFilters ActionCreators', () => {
   beforeEach(() => {
     jest.spyOn(PageFiltersStore, 'updateProjects');
-    jest.spyOn(PageFiltersStore, 'onInitializeUrlState').mockImplementation();
     jest.clearAllMocks();
     OrganizationStore.onUpdate(organization, {replace: true});
     ConfigStore.set('user', UserFixture());
@@ -47,9 +48,14 @@ describe('PageFilters ActionCreators', () => {
     const key = `global-selection:${organization.slug}`;
 
     beforeEach(() => {
+      jest.spyOn(PageFiltersStore, 'onInitializeUrlState').mockImplementation();
       router = RouterFixture();
       navigate = jest.fn();
       localStorageWrapper.setItem(key, JSON.stringify({environments: [], projects: [1]}));
+    });
+
+    afterEach(() => {
+      jest.mocked(PageFiltersStore.onInitializeUrlState).mockRestore();
     });
 
     it('loads from local storage when no query params and filters are pinned', () => {
@@ -97,7 +103,7 @@ describe('PageFilters ActionCreators', () => {
       expect(localStorageWrapper.getItem).not.toHaveBeenCalled();
     });
 
-    it('does not update local storage (persist) when `shouldPersist` is false', async () => {
+    it('does not update local storage (persist) when `shouldPersist` is false', () => {
       jest.clearAllMocks();
       jest
         .spyOn(localStorageWrapper, 'getItem')
@@ -124,16 +130,8 @@ describe('PageFilters ActionCreators', () => {
       // updated. We need to call `updatePersistence` manually.
       updatePersistence(false);
 
-      await act(async () => {
-        // Filters shouldn't persist even when `save` is true
-        updateProjects([1], router.location, navigate, {save: true});
+      updateProjects([1], router.location, navigate, {save: true});
 
-        // Page filter values are asynchronously persisted to local storage after a tick,
-        // so we need to wait before checking for commits to local storage
-        await tick();
-      });
-
-      // New value wasn't committed to local storage
       expect(localStorageWrapper.setItem).not.toHaveBeenCalled();
     });
 
@@ -711,6 +709,102 @@ describe('PageFilters ActionCreators', () => {
     });
   });
 
+  it('keeps stacked filter changes when the date replaces the current entry', () => {
+    const {result, router} = renderHookWithProviders(
+      () => ({
+        projects: useLocation(),
+        environments: useLocation(),
+        date: useLocation(),
+        navigate: useNavigate(),
+      }),
+      {
+        initialRouterConfig: {
+          location: {
+            pathname: '/test/',
+            query: {project: '1', environment: 'dev', statsPeriod: '7d', tab: 'events'},
+          },
+        },
+      }
+    );
+    const {projects: projectLocation, environments, date, navigate} = result.current;
+
+    act(() => {
+      updateProjects([2], projectLocation, navigate, {environments: []});
+      updateEnvironments(['prod'], environments, navigate);
+      updateDateTime({period: '24h'}, date, navigate, {replace: true});
+    });
+
+    expect(router.location.query).toEqual({
+      project: '2',
+      environment: 'prod',
+      statsPeriod: '24h',
+      tab: 'events',
+    });
+    expect(router.historyAction).toBe('REPLACE');
+    router.navigate(-1);
+    expect(router.location.query).toEqual({
+      project: '2',
+      statsPeriod: '7d',
+      tab: 'events',
+    });
+  });
+
+  it('keeps the saved defaults after a temporary project change', async () => {
+    localStorageWrapper.clear();
+    const params = {
+      organization,
+      memberProjects: projects,
+      nonMemberProjects: [],
+      navigate: jest.fn(),
+    };
+    initializeUrlState({...params, location: LocationFixture({pathname: '/first/'})});
+    updateProjects([1], undefined, undefined, {save: true, environments: ['prod']});
+    updateProjects([2], undefined, undefined, {save: false, environments: []});
+    updateDateTime({period: '24h', start: null, end: null}, undefined, undefined, {
+      save: true,
+    });
+    await tick();
+
+    PageFiltersStore.reset();
+    initializeUrlState({...params, location: LocationFixture({pathname: '/second/'})});
+    expect(PageFiltersStore.getState().selection).toMatchObject({
+      projects: [1],
+      environments: ['prod'],
+      datetime: {period: '24h'},
+    });
+  });
+
+  it('saves explicit environments when the project stays the same', () => {
+    PageFiltersStore.reset();
+    updatePersistence(true);
+    updateProjects([1], undefined, undefined, {environments: ['prod']});
+    updateProjects([1], undefined, undefined, {environments: [], save: true});
+    expect(
+      PageFilterPersistence.getPageFilterStorage(organization.slug).state
+    ).toMatchObject({project: [1], environment: []});
+  });
+
+  it('ignores a delayed environment change from a previous view', () => {
+    const {result, router} = renderHookWithProviders(
+      () => ({location: useLocation(), navigate: useNavigate()}),
+      {initialRouterConfig: {location: {pathname: '/first/'}}}
+    );
+    const {location, navigate} = result.current;
+    router.navigate('/second/?project=2&environment=prod');
+    act(() => {
+      updatePersistence(true);
+      updateEnvironments(['prod'], undefined, undefined, {save: true});
+    });
+
+    act(() => updateEnvironments(['stage'], location, navigate, {save: true}));
+
+    expect(router.location.pathname).toBe('/second/');
+    expect(
+      PageFilterPersistence.getPageFilterStorage(organization.slug).state.environment
+    ).toEqual(['prod']);
+    expect(PageFiltersStore.getState().selection.environments).toEqual(['prod']);
+  });
+
   describe('updateProjects()', () => {
     it('updates', () => {
       updateProjects([1, 2]);
@@ -765,6 +859,39 @@ describe('PageFilters ActionCreators', () => {
       updateProjects([1], location, nav, {replace: true});
 
       expect(nav).not.toHaveBeenCalled();
+    });
+
+    it('preserves the environment when updating projects without an environment update', () => {
+      const nav = jest.fn();
+      const location = LocationFixture({
+        pathname: '/test/',
+        query: {project: '1', environment: 'prod', statsPeriod: '7d'},
+      });
+
+      updateProjects([2], location, nav, {replace: true});
+
+      expect(nav).toHaveBeenCalledWith(
+        {
+          pathname: '/test/',
+          query: {project: ['2'], environment: ['prod'], statsPeriod: '7d'},
+        },
+        {replace: true}
+      );
+    });
+
+    it('clears environments when explicitly updating them with projects', () => {
+      const nav = jest.fn();
+      const location = LocationFixture({
+        pathname: '/test/',
+        query: {project: '1', environment: 'prod'},
+      });
+
+      updateProjects([2], location, nav, {environments: []});
+
+      expect(nav).toHaveBeenCalledWith(
+        {pathname: '/test/', query: {project: ['2'], environment: []}},
+        {replace: undefined}
+      );
     });
 
     it('does not override an absolute date selection', () => {
