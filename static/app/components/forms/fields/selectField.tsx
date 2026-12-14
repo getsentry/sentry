@@ -78,9 +78,8 @@ function isArray<TOption>(
 }
 
 function defaultFormatMessageValue(value: any, props: any) {
-  const option = props.options?.find(
-    (selectOption: SelectValue<unknown>) => selectOption.value === value
-  );
+  const options: ReadonlyArray<SelectValue<unknown>> | undefined = props.options;
+  const option = options?.find(selectOption => selectOption.value === value);
   return option ? option.label : value;
 }
 
