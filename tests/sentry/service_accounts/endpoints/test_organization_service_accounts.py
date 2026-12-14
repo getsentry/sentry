@@ -288,12 +288,11 @@ class OrganizationServiceAccountIndexTest(APITestCase):
         self.login_as(manager)
         url = reverse(self.endpoint, args=[self.organization.slug])
 
-        with self.feature(FEATURE_FLAG):
-            response = self.client.post(
-                url,
-                data={"name": "nightly-triage", "scopes": ["attachment:write"]},
-                format="json",
-            )
+        response = self.client.post(
+            url,
+            data={"name": "nightly-triage", "scopes": ["attachment:write"]},
+            format="json",
+        )
 
         assert response.status_code == 400
         assert "attachment:write" in str(response.data["detail"])
