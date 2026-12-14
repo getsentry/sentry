@@ -20,7 +20,7 @@ from rest_framework.views import APIView
 from sentry.api.authentication import ViewerContextAuthentication
 from sentry.api.bases.organization import (
     TRACE_ITEM_SCOPES,
-    TRACE_ITEM_TYPE_SCOPES,
+    TRACE_ITEM_TYPE_RESOURCES,
     ControlSiloOrganizationEndpoint,
     FilterParams,
     FilterParamsDateNotNull,
@@ -631,7 +631,8 @@ class OrganizationTraceItemPermissionTest(TestCase):
         )
 
     def test_reads_item_type_with_its_scope_or_org_read(self) -> None:
-        for item_type, scope in TRACE_ITEM_TYPE_SCOPES.items():
+        for item_type, resource in TRACE_ITEM_TYPE_RESOURCES.items():
+            scope = f"{resource}:read"
             for param in ("dataset", "itemType"):
                 params = {param: item_type.value}
                 assert self.has_perm([scope], params), params
@@ -659,8 +660,8 @@ class OrganizationTraceItemPermissionTest(TestCase):
         assert allowed_scopes == {"org:read", "org:write", "org:admin", "replay:read"}
 
 
-def test_every_trace_item_type_has_a_scope() -> None:
-    assert set(TRACE_ITEM_TYPE_SCOPES) == set(SupportedTraceItemType)
+def test_every_trace_item_type_has_a_resource() -> None:
+    assert set(TRACE_ITEM_TYPE_RESOURCES) == set(SupportedTraceItemType)
     assert set(TRACE_ITEM_SCOPES) <= settings.SENTRY_SCOPES
 
 
