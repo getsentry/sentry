@@ -148,6 +148,7 @@ function Footer({children, label, maxWidth}: FooterProps) {
 export const EditLayout = Object.assign(EditLayoutComponent, {
   Header,
   Actions,
+  HeaderFields,
   Body,
   Footer,
 });

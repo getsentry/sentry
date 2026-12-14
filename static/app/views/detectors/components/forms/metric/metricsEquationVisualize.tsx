@@ -1,12 +1,10 @@
-import {Fragment, useCallback, useContext, useEffect, useMemo, useState} from 'react';
+import {Fragment, useCallback, useEffect, useMemo, useState} from 'react';
 
 import {Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {Radio} from '@sentry/scraps/radio';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {Expression} from 'sentry/components/arithmeticBuilder/expression';
-import {FormContext} from 'sentry/components/forms/formContext';
-import {useFormField} from 'sentry/components/workflowEngine/form/useFormField';
 import {t} from 'sentry/locale';
 import {EQUATION_PREFIX} from 'sentry/utils/discover/fields';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
@@ -45,7 +43,11 @@ import {
 } from 'sentry/views/explore/queryParams/visualize';
 import {useWebVitalsDataset} from 'sentry/views/insights/browser/webVitals/utils/useWebVitalsDataset';
 
-import {METRIC_DETECTOR_FORM_FIELDS} from './metricFormFields';
+import {
+  METRIC_DETECTOR_FORM_FIELDS,
+  useMetricDetectorForm,
+  useMetricDetectorFormField,
+} from './metricFormFields';
 
 const FUNCTION_GRID_COLUMNS = '24px 24px 3fr 2fr 6fr 40px';
 const EQUATION_GRID_COLUMNS = '24px 24px 5fr 6fr 40px';
@@ -74,9 +76,10 @@ export function MetricsEquationVisualize({
   projectIds,
   environments,
 }: MetricsEquationVisualizeProps) {
-  const aggregateFieldName = METRIC_DETECTOR_FORM_FIELDS.aggregateFunction;
-  const aggregateFunction = useFormField<string>(aggregateFieldName);
-  const query = useFormField<string>(METRIC_DETECTOR_FORM_FIELDS.query);
+  const aggregateFunction = useMetricDetectorFormField(
+    METRIC_DETECTOR_FORM_FIELDS.aggregateFunction
+  );
+  const query = useMetricDetectorFormField(METRIC_DETECTOR_FORM_FIELDS.query);
 
   // Parse once at mount; subsequent aggregateFunction changes are intentionally
   // discarded so unsaved row edits survive form writes. Remounting the provider
@@ -92,7 +95,6 @@ export function MetricsEquationVisualize({
   return (
     <LocalMultiMetricsQueryParamsProvider initialQueries={initialQueries}>
       <MetricsEquationVisualizeContent
-        aggregateFieldName={aggregateFieldName}
         projectIds={projectIds}
         environments={environments}
       />
@@ -101,16 +103,16 @@ export function MetricsEquationVisualize({
 }
 
 function MetricsEquationVisualizeContent({
-  aggregateFieldName,
   projectIds,
   environments,
 }: {
-  aggregateFieldName: string;
   environments?: string[];
   projectIds?: number[];
 }) {
-  const formContext = useContext(FormContext);
-  const initialAggregate = useFormField<string>(aggregateFieldName);
+  const form = useMetricDetectorForm();
+  const initialAggregate = useMetricDetectorFormField(
+    METRIC_DETECTOR_FORM_FIELDS.aggregateFunction
+  );
   const metricQueries = useMultiMetricsQueryParams();
   const referenceMap = useMetricReferences(metricQueries);
   const addAggregate = useAddMetricQuery({});
@@ -141,12 +143,12 @@ function MetricsEquationVisualizeContent({
     const selectedYAxis = selectedQuery?.queryParams.visualizes[0]?.yAxis;
     const selectedFilter = selectedQuery?.queryParams.query;
     if (selectedYAxis !== undefined) {
-      formContext.form?.setValue(aggregateFieldName, selectedYAxis);
+      form.setFieldValue(METRIC_DETECTOR_FORM_FIELDS.aggregateFunction, selectedYAxis);
     }
     if (selectedFilter !== undefined) {
-      formContext.form?.setValue(METRIC_DETECTOR_FORM_FIELDS.query, selectedFilter);
+      form.setFieldValue(METRIC_DETECTOR_FORM_FIELDS.query, selectedFilter);
     }
-  }, [metricQueries, selectedLabel, formContext.form, aggregateFieldName]);
+  }, [metricQueries, selectedLabel, form]);
 
   const functionQueries = useMemo(
     () => metricQueries.filter(q => isVisualizeFunction(q.queryParams.visualizes[0]!)),

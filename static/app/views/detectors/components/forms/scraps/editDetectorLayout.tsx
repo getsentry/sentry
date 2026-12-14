@@ -31,10 +31,12 @@ export function EditDetectorLayout<T extends DetectorBaseValues>({
   children,
   detector,
   form,
+  previewChart,
 }: {
   children: React.ReactNode;
   detector: Detector;
   form: DetectorForm<T>;
+  previewChart?: React.ReactNode;
 }) {
   const theme = useTheme();
   const organization = useOrganization();
@@ -55,6 +57,9 @@ export function EditDetectorLayout<T extends DetectorBaseValues>({
                 <MonitorFeedbackButton />
               </EditLayout.Actions>
             </Container>
+            {previewChart && (
+              <EditLayout.HeaderFields>{previewChart}</EditLayout.HeaderFields>
+            )}
           </EditLayout.Header>
 
           <form.Subscribe selector={state => getMonitorBuilderValues(state.values)}>
