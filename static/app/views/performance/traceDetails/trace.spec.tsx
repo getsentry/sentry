@@ -946,6 +946,7 @@ describe('trace view', () => {
 
     render(<TraceView />, {initialRouterConfig});
     expect(await screen.findByText(/assembling the trace/i)).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Expand All'})).not.toBeInTheDocument();
   });
 
   it('renders error state if trace fails to load', async () => {
@@ -1246,6 +1247,184 @@ describe('trace view', () => {
       expect(rootButton).toHaveTextContent('2');
       expect(waterfall.queryByText('second transaction')).not.toBeInTheDocument();
       expect(waterfall.queryByText('third transaction')).not.toBeInTheDocument();
+    });
+
+    function mockExpandCollapseTrace() {
+      setupEAPTraceView();
+      mockTraceResponse({
+        body: makeEAPTrace([
+          makeEAPSpan({
+            event_id: 'root-transaction',
+            description: 'root transaction',
+            is_transaction: true,
+            start_timestamp: 1,
+            end_timestamp: 4,
+            children: [
+              makeEAPSpan({
+                event_id: 'second-transaction',
+                description: 'second transaction',
+                is_transaction: true,
+                start_timestamp: 1,
+                end_timestamp: 2,
+                children: Array.from({length: 100}, (_, index) =>
+                  makeEAPSpan({
+                    description: `hidden span ${index}`,
+                    start_timestamp: 1,
+                    end_timestamp: 2,
+                  })
+                ),
+              }),
+              makeEAPSpan({
+                event_id: 'third-transaction',
+                description: 'third transaction',
+                is_transaction: true,
+                start_timestamp: 3,
+                end_timestamp: 4,
+              }),
+            ],
+          }),
+        ]),
+      });
+    }
+
+    it('expands and collapses every row from the toolbar', async () => {
+      mockExpandCollapseTrace();
+
+      render(<TraceView />, {initialRouterConfig});
+
+      const waterfall = within(await screen.findByTestId('trace-virtualized-list'));
+      expect(await waterfall.findByText('second transaction')).toBeInTheDocument();
+      expect(waterfall.queryByText('hidden span 0')).not.toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('button', {name: 'Expand All'}));
+
+      expect(await waterfall.findByText('hidden span 0')).toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('button', {name: 'Collapse All'}));
+
+      expect(waterfall.getByText('root transaction')).toBeInTheDocument();
+      expect(waterfall.queryByText('second transaction')).not.toBeInTheDocument();
+      expect(waterfall.queryByText('third transaction')).not.toBeInTheDocument();
+      expect(waterfall.queryByText('hidden span 0')).not.toBeInTheDocument();
+    });
+
+    it('disables expand and collapse all on traces with 100K or more spans', async () => {
+      mockExpandCollapseTrace();
+      mockTraceMetaResponse({
+        body: {
+          errorsCount: 0,
+          logsCount: 0,
+          metricsCount: 0,
+          performanceIssuesCount: 0,
+          spansCount: 100_000,
+          spansCountMap: {},
+          uptimeCount: 0,
+        },
+      });
+
+      render(<TraceView />, {initialRouterConfig});
+
+      const waterfall = within(await screen.findByTestId('trace-virtualized-list'));
+      expect(await waterfall.findByText('second transaction')).toBeInTheDocument();
+
+      const expandAll = await screen.findByRole('button', {name: 'Expand All'});
+      expect(expandAll).toHaveAttribute('aria-disabled', 'true');
+      expect(screen.getByRole('button', {name: 'Collapse All'})).toHaveAttribute(
+        'aria-disabled',
+        'true'
+      );
+
+      await userEvent.hover(expandAll);
+      expect(
+        await screen.findByText(
+          'This trace has too many spans to expand or collapse all at once. Expand rows one at a time instead.'
+        )
+      ).toBeInTheDocument();
+
+      await userEvent.click(expandAll);
+      expect(waterfall.queryByText('hidden span 0')).not.toBeInTheDocument();
+    });
+
+    it('keeps rows collapsed when collapse all runs before a pending search finishes', async () => {
+      mockExpandCollapseTrace();
+
+      render(<TraceView />, {initialRouterConfig});
+
+      const waterfall = within(await screen.findByTestId('trace-virtualized-list'));
+      expect(await waterfall.findByText('second transaction')).toBeInTheDocument();
+
+      await userEvent.type(screen.getByPlaceholderText('Search in trace'), 'transaction');
+      const iterator = screen.getByTestId('trace-search-result-iterator');
+      await waitFor(() => expect(iterator).toHaveTextContent('/3'));
+
+      // Hold animation frames so the search that Expand All starts is still
+      // pending when Collapse All runs.
+      const frames = new Map<number, FrameRequestCallback>();
+      let nextFrame = 1;
+      const requestFrame = jest
+        .spyOn(window, 'requestAnimationFrame')
+        .mockImplementation(callback => {
+          frames.set(nextFrame, callback);
+          return nextFrame++;
+        });
+      const cancelFrame = jest
+        .spyOn(window, 'cancelAnimationFrame')
+        .mockImplementation(id => frames.delete(id));
+
+      await userEvent.click(screen.getByRole('button', {name: 'Expand All'}));
+      await userEvent.click(screen.getByRole('button', {name: 'Collapse All'}));
+
+      requestFrame.mockRestore();
+      cancelFrame.mockRestore();
+      act(() => frames.forEach(callback => callback(performance.now())));
+
+      expect(waterfall.queryByText('second transaction')).not.toBeInTheDocument();
+      expect(iterator).toBeEmptyDOMElement();
+    });
+
+    it('moves the roving index to the first row when collapse all hides the focused row', async () => {
+      mockExpandCollapseTrace();
+
+      render(<TraceView />, {initialRouterConfig});
+
+      const waterfall = within(await screen.findByTestId('trace-virtualized-list'));
+      const secondTransaction = await waterfall.findByText('second transaction');
+      await userEvent.click(secondTransaction);
+      await waitFor(() =>
+        expect(secondTransaction.closest('.TraceRow')).toHaveAttribute('tabindex', '0')
+      );
+
+      await userEvent.click(screen.getByRole('button', {name: 'Collapse All'}));
+
+      expect(waterfall.queryByText('second transaction')).not.toBeInTheDocument();
+      await waitFor(() =>
+        expect(document.querySelector(VISIBLE_TRACE_ROW_SELECTOR)).toHaveAttribute(
+          'tabindex',
+          '0'
+        )
+      );
+    });
+
+    it('clears the search on collapse all', async () => {
+      mockExpandCollapseTrace();
+
+      render(<TraceView />, {initialRouterConfig});
+
+      const waterfall = within(await screen.findByTestId('trace-virtualized-list'));
+      expect(await waterfall.findByText('second transaction')).toBeInTheDocument();
+
+      const searchInput = screen.getByPlaceholderText('Search in trace');
+      await userEvent.type(searchInput, 'transaction');
+      const iterator = screen.getByTestId('trace-search-result-iterator');
+      await waitFor(() => expect(iterator).toHaveTextContent('/3'));
+
+      await userEvent.click(screen.getByRole('button', {name: 'Expand All'}));
+      await waitFor(() => expect(iterator).toHaveTextContent('/3'));
+
+      await userEvent.click(screen.getByRole('button', {name: 'Collapse All'}));
+      await waitFor(() => expect(searchInput).toHaveValue(''));
+      expect(iterator).toBeEmptyDOMElement();
+      expect(waterfall.queryByText('second transaction')).not.toBeInTheDocument();
     });
 
     it('hides nested transactions on collapse and restores their expansion states', async () => {
