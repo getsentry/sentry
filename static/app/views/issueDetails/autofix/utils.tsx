@@ -44,6 +44,7 @@ interface SeerLocationOptions {
   organization: Organization;
   /** Autofix action to run on arrival, e.g. 'retry_code_changes'. */
   action?: string;
+  /** URL search string with parameters to carry over, such as page filters. */
   search?: string;
 }
 
