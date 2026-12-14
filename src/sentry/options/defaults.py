@@ -1224,14 +1224,6 @@ register(
     flags=FLAG_MODIFIABLE_BOOL | FLAG_AUTOMATOR_MODIFIABLE,
 )
 
-# Use presigned Objectstore URLs for artifact bundle download redirects.
-register(
-    "sourcemaps.artifact-bundles.presigned-urls",
-    type=Bool,
-    default=False,
-    flags=FLAG_MODIFIABLE_BOOL | FLAG_AUTOMATOR_MODIFIABLE,
-)
-
 # Decide whether a release is fully indexed from its newest bundles only, instead of
 # counting every bundle in the release on each artifact-lookup request.
 register(
