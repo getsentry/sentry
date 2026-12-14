@@ -282,6 +282,15 @@ describe('useChartLayers', () => {
       });
     });
 
+    it('marks annotations as loading until the stats arrive', async () => {
+      const {result} = renderAnnotationsHook({countRows: [countRow]});
+
+      expect(result.current.isAnnotationsLoading).toBe(true);
+
+      await waitFor(() => expect(result.current.annotationCounts).toEqual(counts));
+      expect(result.current.isAnnotationsLoading).toBe(false);
+    });
+
     it('draws no annotations band when the range has none', async () => {
       const {result} = renderAnnotationsHook({countRows: []});
 

@@ -136,6 +136,12 @@ export interface TimeSeriesWidgetVisualizationProps extends Partial<LoadableChar
   droppedData?: DroppedDataProps;
 
   /**
+   * Keeps the annotations band's space, as an empty track, until
+   * `annotationCounts` arrive.
+   */
+  isAnnotationsLoading?: boolean;
+
+  /**
    * Controls rendered at the end of the legend row. They render even when the legend is hidden.
    */
   legendActions?: React.ReactNode;
@@ -567,6 +573,7 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
   const releaseGridBottom = 'bottom' in releaseBubbleGrid ? releaseBubbleGrid.bottom : 0;
 
   const hasAnnotations =
+    props.isAnnotationsLoading ||
     (props.annotationCounts?.length ?? 0) > 0 ||
     (props.pinnedAnnotations?.length ?? 0) > 0;
   const bandBuckets = useMemo(
@@ -582,6 +589,7 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
     buckets: bandBuckets,
     barsPerBucket: barsPerAnnotationBucket,
     counts: props.annotationCounts,
+    isLoading: props.isAnnotationsLoading,
     onClick: props.onAnnotationClick,
   });
   const annotationMarkers = useAnnotationMarkers({

@@ -40,6 +40,7 @@ interface ChartVisualizationProps {
   chartRef?: Ref<ReactEchartsRef>;
   chartXRangeSelection?: Partial<ChartXRangeSelectionProps>;
   droppedData?: DroppedDataProps;
+  isAnnotationsLoading?: boolean;
   isDroppedDataLoading?: boolean;
   onAnnotationClick?: (range: BandBucket) => void;
   /**
@@ -115,6 +116,7 @@ export function ChartVisualization({
   chartInfo,
   chartRef,
   droppedData,
+  isAnnotationsLoading,
   isDroppedDataLoading = false,
   onAnnotationClick,
   pinnedAnnotations,
@@ -131,6 +133,11 @@ export function ChartVisualization({
   // mounts mid-load must not seed it, or it would draw without the band.
   const previousPlottables = usePrevious(isLoading ? [] : plottables, isLoading);
   const previousDroppedData = usePrevious(isLoading ? undefined : droppedData, isLoading);
+  const annotations: Pick<
+    ChartVisualizationProps,
+    'annotationCounts' | 'pinnedAnnotations' | 'isAnnotationsLoading'
+  > = {annotationCounts, pinnedAnnotations, isAnnotationsLoading};
+  const previousAnnotations = usePrevious(isLoading ? {} : annotations, isLoading);
   const renderTooltipSeriesDetails = useIncompleteBucketTooltipDetails(
     chartInfo.series,
     chartInfo.timeseriesResult.meta?.ingestion?.completeThrough
@@ -138,6 +145,7 @@ export function ChartVisualization({
 
   const activePlottables = isLoading ? previousPlottables : plottables;
   const activeDroppedData = isLoading ? previousDroppedData : droppedData;
+  const activeAnnotations = isLoading ? previousAnnotations : annotations;
 
   if (isLoading && !plottablesCanBeVisualized(previousPlottables)) {
     const loadingMessage =
@@ -177,8 +185,9 @@ export function ChartVisualization({
         plottables={activePlottables}
         chartXRangeSelection={chartXRangeSelection}
         droppedData={activeDroppedData}
-        annotationCounts={annotationCounts}
-        pinnedAnnotations={pinnedAnnotations}
+        annotationCounts={activeAnnotations.annotationCounts}
+        pinnedAnnotations={activeAnnotations.pinnedAnnotations}
+        isAnnotationsLoading={activeAnnotations.isAnnotationsLoading}
         onAnnotationClick={onAnnotationClick}
         renderTooltipSeriesDetails={renderTooltipSeriesDetails}
         showConfidence={showConfidence}
