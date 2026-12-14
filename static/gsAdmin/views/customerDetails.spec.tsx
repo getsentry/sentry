@@ -1714,7 +1714,8 @@ describe('Customer Details', () => {
       renderGlobalModal();
       await userEvent.click(screen.getByText('Set Contract Package'));
 
-      expect(screen.getByRole('button', {name: 'Confirm'})).toBeDisabled();
+      await userEvent.click(screen.getByRole('button', {name: 'Confirm'}));
+      expect(await screen.findByText('Enter a package UID')).toBeInTheDocument();
       await userEvent.type(
         screen.getByRole('textbox', {name: 'Package UID'}),
         packageUid
@@ -1777,7 +1778,11 @@ describe('Customer Details', () => {
         name: 'Billing day of month',
       });
       await userEvent.type(billingDayInput, '32');
-      expect(screen.getByRole('button', {name: 'Confirm'})).toBeDisabled();
+      await userEvent.click(screen.getByRole('button', {name: 'Confirm'}));
+      expect(
+        await screen.findByText('Enter a whole number from 1 to 31')
+      ).toBeInTheDocument();
+      expect(setBillingDayMock).not.toHaveBeenCalled();
       await userEvent.clear(billingDayInput);
       await userEvent.type(billingDayInput, '1');
       await userEvent.click(screen.getByRole('button', {name: 'Confirm'}));
@@ -2388,6 +2393,10 @@ describe('Customer Details', () => {
       const selectSponsoredType = await screen.findByRole('combobox', {
         name: 'Sponsored Type',
       });
+      await userEvent.click(screen.getByRole('button', {name: 'Confirm'}));
+      expect(await screen.findByText('Select a sponsored type')).toBeInTheDocument();
+      expect(apiMock).not.toHaveBeenCalled();
+
       // Click for dropdown
       await userEvent.click(selectSponsoredType);
       await userEvent.click(screen.getByTestId('open_source'));

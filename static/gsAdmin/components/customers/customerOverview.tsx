@@ -8,6 +8,7 @@ import {DescriptionList} from '@sentry/scraps/descriptionList';
 import {InfoText} from '@sentry/scraps/info';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
+import {openModal} from '@sentry/scraps/modal';
 import {Table} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
@@ -20,7 +21,6 @@ import {defined} from 'sentry/utils/defined';
 import {toTitleCase} from 'sentry/utils/string/toTitleCase';
 import {upperFirst} from 'sentry/utils/string/upperFirst';
 
-import {openAdminConfirmModal} from 'admin/components/adminConfirmationModal';
 import {ChangeContractEndDateAction} from 'admin/components/changeContractEndDateAction';
 import {CustomerContact} from 'admin/components/customerContact';
 import {CustomerStatus} from 'admin/components/customerStatus';
@@ -64,6 +64,9 @@ import {getCountryByCode} from 'getsentry/utils/ISO3166codes';
 import {titleCase} from 'getsentry/utils/titleCase';
 
 type CustomerUpdateAction = (data: Record<string, unknown>) => Promise<unknown>;
+
+// The mutation's onError callback already surfaces the failure to the user.
+const ignoreError = () => {};
 
 type SubscriptionSummaryProps = {customer: Subscription; onAction: CustomerUpdateAction};
 
@@ -586,7 +589,7 @@ function TrialManagementActions({
   apiName: string;
   category: DataCategory;
   customer: Subscription;
-  onAction: (data: Record<string, unknown>) => void;
+  onAction: CustomerUpdateAction;
   trialName: string;
   isAdminOnly?: boolean;
 }) {
@@ -623,19 +626,15 @@ function TrialManagementActions({
     if (!activeProductTrial) {
       return;
     }
-    openAdminConfirmModal({
-      header: <h4>Extend {formattedTrialName} Trial</h4>,
-      confirmText: 'Extend Trial',
-      renderModalSpecificContent: deps => (
-        <ExtendProductTrialAction
-          activeProductTrial={activeProductTrial}
-          apiName={apiName}
-          trialName={formattedTrialName}
-          {...deps}
-        />
-      ),
-      onConfirm: onAction,
-    });
+    openModal(deps => (
+      <ExtendProductTrialAction
+        {...deps}
+        activeProductTrial={activeProductTrial}
+        apiName={apiName}
+        trialName={formattedTrialName}
+        onConfirm={onAction}
+      />
+    ));
   };
 
   return (
@@ -661,7 +660,9 @@ function TrialManagementActions({
         <Flex align="center" wrap="wrap" gap="md">
           <Button
             size="xs"
-            onClick={() => onAction({[`allowTrial${formattedApiName}`]: true})}
+            onClick={() =>
+              onAction({[`allowTrial${formattedApiName}`]: true}).catch(ignoreError)
+            }
             disabled={!hasUsedProductTrial || hasActiveProductTrial}
             tooltipProps={{
               title: hasActiveProductTrial
@@ -677,7 +678,9 @@ function TrialManagementActions({
           </Button>
           <Button
             size="xs"
-            onClick={() => onAction({[`startTrial${formattedApiName}`]: true})}
+            onClick={() =>
+              onAction({[`startTrial${formattedApiName}`]: true}).catch(ignoreError)
+            }
             disabled={
               blockEnterpriseNonSeerStart || hasActiveProductTrial || hasUsedProductTrial
             }
@@ -695,7 +698,9 @@ function TrialManagementActions({
           </Button>
           <Button
             size="xs"
-            onClick={() => onAction({[`stopTrial${formattedApiName}`]: true})}
+            onClick={() =>
+              onAction({[`stopTrial${formattedApiName}`]: true}).catch(ignoreError)
+            }
             disabled={!hasActiveProductTrial || lessThanOneDayLeft}
             tooltipProps={{
               title: lessThanOneDayLeft
@@ -726,12 +731,6 @@ function TrialManagementActions({
 }
 
 export function CustomerOverview({customer, onAction, organization}: Props) {
-  const runAction = (data: Record<string, unknown>) => {
-    onAction(data).catch(() => {
-      // The mutation's onError callback surfaces the failure to the user.
-    });
-  };
-
   let orgUrl = `/organizations/${organization.slug}/issues/`;
   const configFeatures = ConfigStore.get('features');
   if (configFeatures.has('system:multi-region')) {
@@ -779,7 +778,7 @@ export function CustomerOverview({customer, onAction, organization}: Props) {
   const updateCustomerStatus = (action: string) => {
     const data = {[action]: true};
 
-    runAction(data);
+    onAction(data).catch(ignoreError);
   };
 
   return (
@@ -986,7 +985,7 @@ export function CustomerOverview({customer, onAction, organization}: Props) {
                     category={categoryInfo.plural}
                     apiName={categoryInfo.plural}
                     customer={customer}
-                    onAction={runAction}
+                    onAction={onAction}
                     trialName={categoryName}
                     isAdminOnly={!!categoryInfo.adminOnlyProductTrialFeature}
                   />
@@ -1001,7 +1000,7 @@ export function CustomerOverview({customer, onAction, organization}: Props) {
                       category={category}
                       apiName={addOn.apiName}
                       customer={customer}
-                      onAction={runAction}
+                      onAction={onAction}
                       trialName={
                         addOn.apiName === AddOnCategory.LEGACY_SEER
                           ? addOn.productName + ' (Legacy)'

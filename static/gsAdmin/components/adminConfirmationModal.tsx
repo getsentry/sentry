@@ -1,10 +1,10 @@
-import {cloneElement, isValidElement, useCallback, useState} from 'react';
+import {isValidElement, useCallback, useState} from 'react';
 import {z} from 'zod';
 
 import type {ButtonProps} from '@sentry/scraps/button';
 import {Button} from '@sentry/scraps/button';
 import {defaultFormOptions, useScrapsForm, withFieldGroup} from '@sentry/scraps/form';
-import {Flex, Stack} from '@sentry/scraps/layout';
+import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {openModal} from '@sentry/scraps/modal';
 import {Text} from '@sentry/scraps/text';
@@ -38,13 +38,13 @@ export function adminAuditParams({
   return {...(notes && {notes}), ...(ticketURL && {ticketURL})};
 }
 
+const adminAuditFieldsProps: {showTicketURL?: boolean} = {};
+
 /**
  * The ticket URL and notes fields. Add an `audit` field to the form values
  * with `adminAuditDefaults` and `adminAuditSchema`, then render
  * `<AdminAuditFields form={form} fields="audit" />`.
  */
-const adminAuditFieldsProps: {showTicketURL?: boolean} = {};
-
 export const AdminAuditFields = withFieldGroup({
   defaultValues: adminAuditDefaults,
   props: adminAuditFieldsProps,
@@ -91,7 +91,6 @@ export type AdminActionModalProps = ModalRenderProps & {
 type AdminConfirmCallback = (params: AdminConfirmParams) => void;
 
 export type AdminConfirmRenderProps = {
-  disableConfirmButton: (disabled: boolean) => void;
   onConfirm: AdminConfirmOptions['onConfirm'];
   /**
    * Registers a callback that receives the audit params on confirm and
@@ -102,7 +101,6 @@ export type AdminConfirmRenderProps = {
 
 type AdminConfirmOptions = {
   confirmText?: React.ReactNode;
-  disableConfirmButton?: boolean;
   header?: React.ReactNode;
   modalSpecificContent?: React.ReactNode;
   onCancel?: () => void;
@@ -121,7 +119,6 @@ function AdminConfirmModal({
   Footer,
   closeModal,
   confirmText = 'Confirm',
-  disableConfirmButton = false,
   header,
   modalSpecificContent,
   onCancel,
@@ -131,7 +128,6 @@ function AdminConfirmModal({
   showAuditFields = true,
   showTicketURL = true,
 }: ModalRenderProps & AdminConfirmOptions) {
-  const [confirmDisabled, setConfirmDisabled] = useState(disableConfirmButton);
   // Registered by content that decides whether to call onConfirm.
   const [actionConfirm, setActionConfirm] = useState<AdminConfirmCallback | null>(null);
   const registerActionConfirm = useCallback(
@@ -159,21 +155,22 @@ function AdminConfirmModal({
       {header && <Header>{header}</Header>}
       <Body>
         <Stack gap="xl">
-          {renderModalSpecificContent === undefined ? (
-            isValidElement(modalSpecificContent) ? (
-              modalSpecificContent
+          <Container>
+            {renderModalSpecificContent === undefined ? (
+              isValidElement(modalSpecificContent) ? (
+                modalSpecificContent
+              ) : (
+                <Text as="p" bold>
+                  {modalSpecificContent}
+                </Text>
+              )
             ) : (
-              <Text as="p" bold>
-                {modalSpecificContent}
-              </Text>
-            )
-          ) : (
-            renderModalSpecificContent({
-              disableConfirmButton: setConfirmDisabled,
-              onConfirm,
-              setConfirmCallback: registerActionConfirm,
-            })
-          )}
+              renderModalSpecificContent({
+                onConfirm,
+                setConfirmCallback: registerActionConfirm,
+              })
+            )}
+          </Container>
           {showAuditFields && (
             <AdminAuditFields form={form} fields="audit" showTicketURL={showTicketURL} />
           )}
@@ -189,9 +186,7 @@ function AdminConfirmModal({
           >
             Cancel
           </Button>
-          <form.SubmitButton variant={priority} disabled={confirmDisabled}>
-            {confirmText}
-          </form.SubmitButton>
+          <form.SubmitButton variant={priority}>{confirmText}</form.SubmitButton>
         </Flex>
       </Footer>
     </form.AppForm>
@@ -204,16 +199,4 @@ function AdminConfirmModal({
  */
 export function openAdminConfirmModal(options: AdminConfirmOptions) {
   openModal(deps => <AdminConfirmModal {...deps} {...options} />);
-}
-
-/**
- * Wraps a trigger element that opens `openAdminConfirmModal` when clicked.
- */
-export function AdminConfirmationModal({
-  children,
-  ...options
-}: AdminConfirmOptions & {
-  children: React.ReactElement<{onClick?: (e: React.MouseEvent) => void}>;
-}) {
-  return cloneElement(children, {onClick: () => openAdminConfirmModal(options)});
 }

@@ -1,7 +1,6 @@
 import {useEffect} from 'react';
 
 import {
-  render,
   renderGlobalModal,
   screen,
   userEvent,
@@ -9,7 +8,7 @@ import {
 } from 'sentry-test/reactTestingLibrary';
 
 import {
-  AdminConfirmationModal,
+  openAdminConfirmModal,
   type AdminConfirmRenderProps,
 } from 'admin/components/adminConfirmationModal';
 
@@ -31,85 +30,55 @@ describe('Admin confirmation modal', () => {
     await userEvent.type(screen.getByRole('textbox', {name: 'Notes'}), notes);
   };
 
-  it('renders default fields', async () => {
-    render(
-      <AdminConfirmationModal onConfirm={mockOnConfirm} onCancel={mockOnCancel}>
-        <button>Open Modal</button>
-      </AdminConfirmationModal>
-    );
-
-    await userEvent.click(screen.getByRole('button'));
+  it('renders default fields', () => {
+    openAdminConfirmModal({onConfirm: mockOnConfirm, onCancel: mockOnCancel});
     renderGlobalModal();
 
     expect(screen.getByRole('textbox', {name: 'TicketURL'})).toBeInTheDocument();
     expect(screen.getByRole('textbox', {name: 'Notes'})).toBeInTheDocument();
   });
 
-  it('obeys showAuditFields prop', async () => {
-    render(
-      <AdminConfirmationModal
-        onConfirm={mockOnConfirm}
-        onCancel={mockOnCancel}
-        showAuditFields={false}
-      >
-        <button>Open Modal</button>
-      </AdminConfirmationModal>
-    );
-
-    await userEvent.click(screen.getByRole('button'));
+  it('obeys showAuditFields prop', () => {
+    openAdminConfirmModal({
+      onConfirm: mockOnConfirm,
+      onCancel: mockOnCancel,
+      showAuditFields: false,
+    });
     renderGlobalModal();
 
     expect(screen.queryByRole('textbox', {name: 'TicketURL'})).not.toBeInTheDocument();
     expect(screen.queryByRole('textbox', {name: 'Notes'})).not.toBeInTheDocument();
   });
 
-  it('obeys showTicketURL prop', async () => {
-    render(
-      <AdminConfirmationModal
-        onConfirm={mockOnConfirm}
-        onCancel={mockOnCancel}
-        showTicketURL={false}
-      >
-        <button>Open Modal</button>
-      </AdminConfirmationModal>
-    );
-
-    await userEvent.click(screen.getByRole('button'));
+  it('obeys showTicketURL prop', () => {
+    openAdminConfirmModal({
+      onConfirm: mockOnConfirm,
+      onCancel: mockOnCancel,
+      showTicketURL: false,
+    });
     renderGlobalModal();
 
     expect(screen.queryByRole('textbox', {name: 'TicketURL'})).not.toBeInTheDocument();
     expect(screen.getByRole('textbox', {name: 'Notes'})).toBeInTheDocument();
   });
 
-  it('renders text content', async () => {
-    render(
-      <AdminConfirmationModal
-        onConfirm={mockOnConfirm}
-        onCancel={mockOnCancel}
-        modalSpecificContent="random text"
-      >
-        <button>Open Modal</button>
-      </AdminConfirmationModal>
-    );
-
-    await userEvent.click(screen.getByRole('button'));
+  it('renders text content', () => {
+    openAdminConfirmModal({
+      onConfirm: mockOnConfirm,
+      onCancel: mockOnCancel,
+      modalSpecificContent: 'random text',
+    });
     renderGlobalModal();
 
     expect(screen.getByRole('dialog')).toHaveTextContent('random text');
   });
 
-  it('renders jsx content', async () => {
-    render(
-      <AdminConfirmationModal
-        onConfirm={mockOnConfirm}
-        onCancel={mockOnCancel}
-        modalSpecificContent={<div data-test-id="top-half-div">Hello</div>}
-      >
-        <button>Open Modal</button>
-      </AdminConfirmationModal>
-    );
-
-    await userEvent.click(screen.getByRole('button'));
+  it('renders jsx content', () => {
+    openAdminConfirmModal({
+      onConfirm: mockOnConfirm,
+      onCancel: mockOnCancel,
+      modalSpecificContent: <div data-test-id="top-half-div">Hello</div>,
+    });
     renderGlobalModal();
 
     expect(screen.getByTestId('top-half-div')).toBeInTheDocument();
@@ -123,17 +92,11 @@ describe('Admin confirmation modal', () => {
       return <div>Action content</div>;
     }
 
-    render(
-      <AdminConfirmationModal
-        onConfirm={mockOnConfirm}
-        onCancel={mockOnCancel}
-        renderModalSpecificContent={deps => <ActionContent {...deps} />}
-      >
-        <button>Open Modal</button>
-      </AdminConfirmationModal>
-    );
-
-    await userEvent.click(screen.getByRole('button'));
+    openAdminConfirmModal({
+      onConfirm: mockOnConfirm,
+      onCancel: mockOnCancel,
+      renderModalSpecificContent: deps => <ActionContent {...deps} />,
+    });
     const {waitForModalToHide} = renderGlobalModal();
 
     expect(await screen.findByText('Action content')).toBeInTheDocument();
@@ -145,13 +108,7 @@ describe('Admin confirmation modal', () => {
   });
 
   it('passes notes and ticket url to parent', async () => {
-    render(
-      <AdminConfirmationModal onConfirm={mockOnConfirm} onCancel={mockOnCancel}>
-        <button>Open Modal</button>
-      </AdminConfirmationModal>
-    );
-
-    await userEvent.click(screen.getByRole('button'));
+    openAdminConfirmModal({onConfirm: mockOnConfirm, onCancel: mockOnCancel});
     renderGlobalModal();
 
     await setTicketURL('http://im.a.cool.website');
@@ -165,27 +122,15 @@ describe('Admin confirmation modal', () => {
     });
   });
 
-  it('keeps confirm enabled on initial render', async () => {
-    render(
-      <AdminConfirmationModal onConfirm={mockOnConfirm} onCancel={mockOnCancel}>
-        <button>Open Modal</button>
-      </AdminConfirmationModal>
-    );
-
-    await userEvent.click(screen.getByRole('button'));
+  it('keeps confirm enabled on initial render', () => {
+    openAdminConfirmModal({onConfirm: mockOnConfirm, onCancel: mockOnCancel});
     renderGlobalModal();
 
     expect(screen.getByRole('button', {name: 'Confirm'})).toBeEnabled();
   });
 
   it('shows the URL error on confirm and stays open', async () => {
-    render(
-      <AdminConfirmationModal onConfirm={mockOnConfirm} onCancel={mockOnCancel}>
-        <button>Open Modal</button>
-      </AdminConfirmationModal>
-    );
-
-    await userEvent.click(screen.getByRole('button'));
+    openAdminConfirmModal({onConfirm: mockOnConfirm, onCancel: mockOnCancel});
     renderGlobalModal();
 
     await setTicketURL('1invalid');
@@ -200,13 +145,7 @@ describe('Admin confirmation modal', () => {
   });
 
   it('clears the URL error once the URL is fixed', async () => {
-    render(
-      <AdminConfirmationModal onConfirm={mockOnConfirm} onCancel={mockOnCancel}>
-        <button>Open Modal</button>
-      </AdminConfirmationModal>
-    );
-
-    await userEvent.click(screen.getByRole('button'));
+    openAdminConfirmModal({onConfirm: mockOnConfirm, onCancel: mockOnCancel});
     renderGlobalModal();
 
     await setTicketURL('1invalid');
