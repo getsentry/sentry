@@ -37,7 +37,7 @@ type InvoiceUsageCategory = {
  * receipt's usage CSV in legacy's category order (the order of the Usage
  * History page). The table shows them in this order.
  */
-export type InvoiceUsage = {
+type InvoiceUsage = {
   categories: InvoiceUsageCategory[];
   periodEnd: string;
   periodStart: string;
