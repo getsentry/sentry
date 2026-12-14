@@ -65,11 +65,6 @@ describe('ProjectFilters', () => {
     features: ['inbound-filters-v2', 'inbound-filters-v2-ui'],
   });
 
-  const browserConditionOrg = OrganizationFixture({
-    ...inboundFiltersV2Org,
-    features: [...inboundFiltersV2Org.features, 'inbound-filters-browser-condition'],
-  });
-
   const nameSuggestionOrg = OrganizationFixture({
     ...inboundFiltersV2Org,
     features: [...inboundFiltersV2Org.features, 'inbound-filters-name-suggestion'],
@@ -1712,23 +1707,8 @@ describe('ProjectFilters', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('hides the browser conditions without their feature', async () => {
-    renderInboundFilters([]);
-
-    await userEvent.click(await screen.findByRole('button', {name: 'Add Filter'}));
-    const dialog = await screen.findByRole('dialog');
-    await userEvent.click(
-      within(dialog).getAllByRole('combobox', {name: 'Add a search term'}).at(-1)!
-    );
-    expect(await screen.findByRole('option', {name: 'release'})).toBeInTheDocument();
-    expect(screen.queryByRole('option', {name: 'browser_name'})).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole('option', {name: 'browser_version'})
-    ).not.toBeInTheDocument();
-  });
-
   it('creates a catch-all filter for a browser version range', async () => {
-    renderInboundFilters([], businessProject, browserConditionOrg);
+    renderInboundFilters([]);
     expect(await screen.findByText('No custom inbound filters yet')).toBeInTheDocument();
 
     const createMock = MockApiClient.addMockResponse({
@@ -1776,7 +1756,7 @@ describe('ProjectFilters', () => {
   });
 
   it('offers the version comparisons on browser version', async () => {
-    renderInboundFilters([], businessProject, browserConditionOrg);
+    renderInboundFilters([]);
     expect(await screen.findByText('No custom inbound filters yet')).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', {name: 'Add Filter'}));
@@ -1799,7 +1779,7 @@ describe('ProjectFilters', () => {
   });
 
   it('sends a browser name with a wildcard as a glob', async () => {
-    renderInboundFilters([], businessProject, browserConditionOrg);
+    renderInboundFilters([]);
     expect(await screen.findByText('No custom inbound filters yet')).toBeInTheDocument();
 
     const createMock = MockApiClient.addMockResponse({
@@ -1834,7 +1814,7 @@ describe('ProjectFilters', () => {
   });
 
   it('refuses a comparison on the browser name', async () => {
-    renderInboundFilters([], businessProject, browserConditionOrg);
+    renderInboundFilters([]);
     expect(await screen.findByText('No custom inbound filters yet')).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', {name: 'Add Filter'}));

@@ -28,6 +28,16 @@ export function getRenameDisabledReason(
     : undefined;
 }
 
+export function formatSourceType(sourceType: string) {
+  if (sourceType === 'metric_open_period') {
+    return t('Breached metric');
+  }
+  if (sourceType === 'manual') {
+    return t('Manual investigation');
+  }
+  return sourceType.replaceAll('_', ' ');
+}
+
 export function useInvestigationsEnabled() {
   const organization = useOrganization({allowNull: true});
   return (

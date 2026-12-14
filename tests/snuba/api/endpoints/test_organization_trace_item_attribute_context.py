@@ -162,7 +162,7 @@ class OrganizationTraceItemAttributeContextEndpointTest(
         response = self.do_request(
             "my_custom_attr",
             {"dataset": "spans", "attributeType": "string", "brief": "My custom attribute"},
-            features={**self.feature_flags, "organizations:service-accounts": True},
+            features=self.feature_flags,
             HTTP_X_VIEWER_CONTEXT=viewer_context,
         )
 
