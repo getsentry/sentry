@@ -71,7 +71,7 @@ export function SponsorshipAction({
 
   return (
     <form.AppForm form={form}>
-      <Header>
+      <Header closeButton>
         <Heading as="h4">
           {subscription.isSponsored ? 'Change Sponsorship' : 'Convert to Sponsored'}
         </Heading>

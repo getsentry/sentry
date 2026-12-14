@@ -71,7 +71,7 @@ export function TrialSubscriptionAction({
 
   return (
     <form.AppForm form={form}>
-      <Header>
+      <Header closeButton>
         <Heading as="h4">{title}</Heading>
       </Header>
       <Body>

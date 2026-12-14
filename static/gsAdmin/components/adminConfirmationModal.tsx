@@ -19,7 +19,10 @@ export type AdminConfirmParams = {
 };
 
 export const adminAuditSchema = z.object({
-  ticketURL: z.union([z.literal(''), z.url('Invalid ticket URL')]),
+  ticketURL: z.union([
+    z.literal(''),
+    z.url({protocol: /^https?$/, error: 'Invalid ticket URL'}),
+  ]),
   notes: z.string(),
 });
 
@@ -103,7 +106,6 @@ type AdminConfirmOptions = {
   confirmText?: React.ReactNode;
   header?: React.ReactNode;
   modalSpecificContent?: React.ReactNode;
-  onCancel?: () => void;
   onConfirm?: (params: AdminConfirmParams) => void;
   priority?: ButtonProps['variant'];
   renderModalSpecificContent?: (props: AdminConfirmRenderProps) => React.ReactNode;
@@ -121,7 +123,6 @@ function AdminConfirmModal({
   confirmText = 'Confirm',
   header,
   modalSpecificContent,
-  onCancel,
   onConfirm,
   priority = 'primary',
   renderModalSpecificContent,
@@ -152,7 +153,7 @@ function AdminConfirmModal({
 
   return (
     <form.AppForm form={form}>
-      {header && <Header>{header}</Header>}
+      {header && <Header closeButton>{header}</Header>}
       <Body>
         <Stack gap="xl">
           <Container>
@@ -160,9 +161,7 @@ function AdminConfirmModal({
               isValidElement(modalSpecificContent) ? (
                 modalSpecificContent
               ) : (
-                <Text as="p" bold>
-                  {modalSpecificContent}
-                </Text>
+                <Text as="p">{modalSpecificContent}</Text>
               )
             ) : (
               renderModalSpecificContent({
@@ -178,14 +177,7 @@ function AdminConfirmModal({
       </Body>
       <Footer>
         <Flex align="center" gap="xl">
-          <Button
-            onClick={() => {
-              onCancel?.();
-              closeModal();
-            }}
-          >
-            Cancel
-          </Button>
+          <Button onClick={closeModal}>Cancel</Button>
           <form.SubmitButton variant={priority}>{confirmText}</form.SubmitButton>
         </Flex>
       </Footer>

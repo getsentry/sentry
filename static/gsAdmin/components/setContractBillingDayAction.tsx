@@ -54,7 +54,7 @@ export function SetContractBillingDayAction({
 
   return (
     <form.AppForm form={form}>
-      <Header>
+      <Header closeButton>
         <Heading as="h4">Set Billing Day</Heading>
       </Header>
       <Body>
