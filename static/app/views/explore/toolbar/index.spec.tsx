@@ -1456,31 +1456,22 @@ describe('ExploreToolbar', () => {
       });
     }
 
-    it('expands the series filter to match the autocomplete menu width', async () => {
-      const viewportWidth = jest
-        .spyOn(document.documentElement, 'clientWidth', 'get')
-        .mockReturnValue(1200);
+    it('opens series filter suggestions outside the toolbar', async () => {
+      render(<ExploreToolbar />, {
+        additionalWrapper: Wrapper,
+        organization: organizationWithDashboardFeatures,
+      });
 
-      try {
-        render(<ExploreToolbar />, {
-          additionalWrapper: Wrapper,
-          organization: organizationWithDashboardFeatures,
-        });
+      const section = screen.getByTestId('section-visualizes');
+      const input = await within(section).findByPlaceholderText(
+        SERIES_FILTER_PLACEHOLDER
+      );
+      await userEvent.click(input);
 
-        const input = await screen.findByPlaceholderText(SERIES_FILTER_PLACEHOLDER);
-        await userEvent.click(input);
-
-        const expandedBar = input.closest<HTMLElement>('[data-expanded="true"]')!;
-        const menu = (await screen.findByRole('listbox')).closest<HTMLElement>(
-          '[data-overlay]'
-        )!;
-
-        expect(expandedBar).toHaveStyle({width: '460px'});
-        expect(screen.getByTestId('search-query-builder-panel')).toContainElement(menu);
-        expect(screen.getByTestId('search-query-builder-panel')).toContainElement(input);
-      } finally {
-        viewportWidth.mockRestore();
-      }
+      // The menu portals out so it can be wider than the toolbar column.
+      const menu = await screen.findByRole('listbox');
+      expect(section).not.toContainElement(menu);
+      expect(input).toHaveFocus();
     });
 
     it('turns a series filter into an _if aggregate', async () => {
@@ -1638,7 +1629,7 @@ describe('ExploreToolbar', () => {
       });
     });
 
-    it('expands the equation editor on click', async () => {
+    it('opens equation suggestions on click', async () => {
       render(<ExploreToolbar extras={['equations']} />, {
         additionalWrapper: Wrapper,
         organization: organizationWithDashboardFeatures,
@@ -1649,24 +1640,8 @@ describe('ExploreToolbar', () => {
       const input = await screen.findByTestId('arithmetic-builder-input');
       await userEvent.click(input);
 
-      expect(input.closest('[data-expanded="true"]')).toBeTruthy();
-    });
-
-    it('keeps equation suggestions in the same panel as the input', async () => {
-      render(<ExploreToolbar extras={['equations']} />, {
-        additionalWrapper: Wrapper,
-        organization: organizationWithDashboardFeatures,
-      });
-
-      await userEvent.click(screen.getByRole('button', {name: 'Add Equation'}));
-
-      const input = await screen.findByTestId('arithmetic-builder-input');
-      await userEvent.click(input);
-
-      const panel = screen.getByTestId('arithmetic-builder-panel');
-      const listbox = await screen.findByRole('listbox');
-      expect(panel).toContainElement(listbox);
-      expect(panel).toContainElement(input);
+      expect(await screen.findByRole('listbox')).toBeInTheDocument();
+      expect(input).toHaveFocus();
     });
   });
 

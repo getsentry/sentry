@@ -49,8 +49,6 @@ import {
 } from 'sentry/views/explore/utils/heatMapAggregate';
 import {sortSearchedAttributes} from 'sentry/views/explore/utils/sortSearchedAttributes';
 
-import {ExpandableFilterSearchBar} from './expandableFilterSearchBar';
-
 const NO_FORMULAS: SavedFormula[] = [];
 
 export function ToolbarVisualizeHeader() {
@@ -181,13 +179,7 @@ export function ToolbarVisualizeDropdown({
         </Flex>
       )}
       {label}
-      <Stack
-        flex="1"
-        minWidth="0"
-        gap="sm"
-        // Let the filter bar overflow the toolbar once it expands on focus.
-        overflow="visible"
-      >
+      <Stack flex="1" minWidth="0" gap="sm">
         <Flex gap="md" align="center" width="100%">
           {aggregateSelect ??
             (formula ? (
@@ -260,9 +252,7 @@ export function ToolbarVisualizeDropdown({
               )
             )
           : null}
-        {filterSearchBar ? (
-          <ExpandableFilterSearchBar>{filterSearchBar}</ExpandableFilterSearchBar>
-        ) : null}
+        {filterSearchBar}
       </Stack>
       {onDelete ? (
         <Flex align="center" height={theme.form.md.height} flexShrink={0}>
