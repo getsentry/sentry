@@ -4,7 +4,6 @@ import {CSS} from '@dnd-kit/utilities';
 import styled from '@emotion/styled';
 import {IconAdd} from '@sentry/icons/add';
 import {IconDelete} from '@sentry/icons/delete';
-import {useDebouncedValue} from '@tanstack/react-pacer';
 
 import {Button, LinkButton} from '@sentry/scraps/button';
 import type {SelectKey, SelectOption} from '@sentry/scraps/compactSelect';
@@ -33,12 +32,18 @@ import {
 } from 'sentry/views/explore/constants';
 import {DragNDropContext} from 'sentry/views/explore/contexts/dragNDropContext';
 import type {Column} from 'sentry/views/explore/hooks/useDragNDropColumns';
-import {useTraceItemDatasetAttributes} from 'sentry/views/explore/hooks/useTraceItemAttributes';
+import {
+  mergeSearchedOptions,
+  useTraceItemAttributeSearch,
+} from 'sentry/views/explore/hooks/useTraceItemAttributeSearch';
 import {removeHiddenKeys} from 'sentry/views/explore/utils';
 import {
   sortKnownAttributes,
   sortSearchedAttributes,
 } from 'sentry/views/explore/utils/sortSearchedAttributes';
+
+const SEARCH_TYPES_WITHOUT_ARRAYS = ['string', 'number', 'boolean'] as const;
+const ALL_SEARCH_TYPES = [...SEARCH_TYPES_WITHOUT_ARRAYS, 'array'] as const;
 
 interface ColumnEditorModalProps extends ModalRenderProps {
   booleanTags: TagCollection;
@@ -213,10 +218,6 @@ function ColumnEditorRow({
     disabled: required,
   });
 
-  const [search, setSearch] = useState('');
-  const [debouncedSearch] = useDebouncedValue(search, {wait: 250});
-  const hasSearch = debouncedSearch.length > 0;
-
   // Array attributes are gated behind the array feature flag. When it's off the
   // array search is disabled, matching the empty base options the modal receives.
   const organization = useOrganization();
@@ -224,8 +225,8 @@ function ColumnEditorRow({
 
   // The parent's tag collections come pre-filtered: useSpanItemAttributes folds in
   // DASHBOARD_ONLY_SPAN_ATTRIBUTES, and log callers pass HiddenColumnEditorLogFields
-  // via hiddenKeys. The bare useTraceItemDatasetAttributes does neither, so merge
-  // both here to keep the searched results consistent with baseOptions.
+  // via hiddenKeys. The bare search does neither, so merge both here to keep the
+  // searched results consistent with baseOptions.
   const searchHiddenKeys = useMemo(() => {
     const merged = [...(hiddenKeys ?? [])];
     if (traceItemType === TraceItemDataset.SPANS) {
@@ -234,90 +235,37 @@ function ColumnEditorRow({
     return merged;
   }, [hiddenKeys, traceItemType]);
 
-  const {attributes: searchedStringTags, isLoading: stringLoading} =
-    useTraceItemDatasetAttributes(
-      traceItemType,
-      {
-        search: debouncedSearch,
-        enabled: hasSearch,
-        staleTime: EXPLORE_FIVE_MIN_STALE_TIME,
-      },
-      'string',
-      searchHiddenKeys
-    );
-  const {attributes: searchedNumberTags, isLoading: numberLoading} =
-    useTraceItemDatasetAttributes(
-      traceItemType,
-      {
-        search: debouncedSearch,
-        enabled: hasSearch,
-        staleTime: EXPLORE_FIVE_MIN_STALE_TIME,
-      },
-      'number',
-      searchHiddenKeys
-    );
-  const {attributes: searchedBooleanTags, isLoading: booleanLoading} =
-    useTraceItemDatasetAttributes(
-      traceItemType,
-      {
-        search: debouncedSearch,
-        enabled: hasSearch,
-        staleTime: EXPLORE_FIVE_MIN_STALE_TIME,
-      },
-      'boolean',
-      searchHiddenKeys
-    );
-  const {attributes: searchedArrayTags, isLoading: arrayLoading} =
-    useTraceItemDatasetAttributes(
-      traceItemType,
-      {
-        search: debouncedSearch,
-        enabled: hasSearch && supportsArrays,
-        staleTime: EXPLORE_FIVE_MIN_STALE_TIME,
-      },
-      'array',
-      searchHiddenKeys
-    );
-
-  const isSearchLoading =
-    hasSearch && (stringLoading || numberLoading || booleanLoading || arrayLoading);
-
-  // Feed CompactSelect the full base list at all times so its built-in matcher
-  // can filter synchronously while typing. Once the debounced server search
-  // returns, merge in any attributes baseOptions doesn't already cover so the
-  // user can still pick keys that weren't in the initial fetch.
-  const options = useMemo(() => {
-    if (!hasSearch) {
-      return baseOptions;
-    }
-    const searched = buildColumnOptions({
-      columns: [],
-      stringTags: searchedStringTags,
-      numberTags: searchedNumberTags,
-      booleanTags: searchedBooleanTags,
-      arrayTags: searchedArrayTags,
-      hiddenKeys,
-      traceItemType,
-    });
-    if (searched.length === 0) {
-      return baseOptions;
-    }
-    const baseValues = new Set(baseOptions.map(o => o.value));
-    const additions = searched.filter(o => !baseValues.has(o.value));
-    if (additions.length === 0) {
-      return baseOptions;
-    }
-    return [...baseOptions, ...additions];
-  }, [
-    hasSearch,
-    baseOptions,
-    searchedStringTags,
-    searchedNumberTags,
-    searchedBooleanTags,
-    searchedArrayTags,
-    hiddenKeys,
+  const {
+    attributes: searched,
+    isLoading: isSearchLoading,
+    setSearch,
+    hasSearchResults,
+  } = useTraceItemAttributeSearch({
     traceItemType,
-  ]);
+    hiddenKeys: searchHiddenKeys,
+    types: supportsArrays ? ALL_SEARCH_TYPES : SEARCH_TYPES_WITHOUT_ARRAYS,
+    staleTime: EXPLORE_FIVE_MIN_STALE_TIME,
+  });
+
+  // Merge server-only matches into the base options once the search returns.
+  const options = useMemo(
+    () =>
+      hasSearchResults
+        ? mergeSearchedOptions(
+            baseOptions,
+            buildColumnOptions({
+              columns: [],
+              stringTags: searched.string,
+              numberTags: searched.number,
+              booleanTags: searched.boolean,
+              arrayTags: searched.array,
+              hiddenKeys,
+              traceItemType,
+            })
+          )
+        : baseOptions,
+    [hasSearchResults, baseOptions, searched, hiddenKeys, traceItemType]
+  );
 
   function handleColumnChange(option: SelectOption<SelectKey>) {
     if (defined(option) && typeof option.value === 'string') {

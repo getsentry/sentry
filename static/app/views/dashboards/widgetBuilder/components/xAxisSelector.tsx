@@ -1,6 +1,5 @@
-import {Fragment, useMemo, useState} from 'react';
+import {Fragment, useMemo} from 'react';
 import styled from '@emotion/styled';
-import {useDebouncedValue} from '@tanstack/react-pacer';
 
 import {CompactSelect} from '@sentry/scraps/compactSelect';
 
@@ -25,11 +24,15 @@ import {useWidgetBuilderTraceItemConfig} from 'sentry/views/dashboards/widgetBui
 import {FieldValueKind} from 'sentry/views/discover/table/types';
 import {TypeBadge} from 'sentry/views/explore/components/typeBadge';
 import {HIDDEN_PREPROD_ATTRIBUTES} from 'sentry/views/explore/constants';
-import {useTraceItemDatasetAttributes} from 'sentry/views/explore/hooks/useTraceItemAttributes';
+import {useTraceItemAttributeSearch} from 'sentry/views/explore/hooks/useTraceItemAttributeSearch';
 import {HiddenTraceMetricGroupByFields} from 'sentry/views/explore/metrics/constants';
 import {sortSearchedAttributes} from 'sentry/views/explore/utils/sortSearchedAttributes';
 
 import {SectionHeader} from './common/sectionHeader';
+
+// String and number attributes both work as categories (e.g. run_id, HTTP
+// status codes)
+const X_AXIS_ATTRIBUTE_TYPES = ['string', 'number'] as const;
 
 export function WidgetBuilderXAxisSelector() {
   const organization = useOrganization();
@@ -49,30 +52,20 @@ export function WidgetBuilderXAxisSelector() {
 
   const {traceItemType, ...traceItemOptions} = useWidgetBuilderTraceItemConfig();
 
-  const [search, setSearch] = useState('');
-  const [debouncedSearch] = useDebouncedValue(search, {
-    wait: WIDGET_BUILDER_ATTRIBUTE_SEARCH_DEBOUNCE_MS,
-  });
-
-  const searchedTraceItemOptions = {
+  const {
+    attributes: {string: stringSpanTags, number: numericSpanTags},
+    isLoading: isLoadingTags,
+    setSearch,
+  } = useTraceItemAttributeSearch({
+    traceItemType,
     ...traceItemOptions,
-    search: debouncedSearch,
+    hiddenKeys,
+    types: X_AXIS_ATTRIBUTE_TYPES,
+    // The options are the attributes themselves, narrowed by the search
+    fetchWithoutSearch: true,
+    debounceMs: WIDGET_BUILDER_ATTRIBUTE_SEARCH_DEBOUNCE_MS,
     staleTime: WIDGET_BUILDER_ATTRIBUTE_STALE_TIME,
-  };
-  const {attributes: stringSpanTags, isLoading: isLoadingStringTags} =
-    useTraceItemDatasetAttributes(
-      traceItemType,
-      searchedTraceItemOptions,
-      'string',
-      hiddenKeys
-    );
-  const {attributes: numericSpanTags, isLoading: isLoadingNumericTags} =
-    useTraceItemDatasetAttributes(
-      traceItemType,
-      searchedTraceItemOptions,
-      'number',
-      hiddenKeys
-    );
+  });
 
   const datasetConfig = getDatasetConfig(state.dataset);
 
@@ -82,7 +75,7 @@ export function WidgetBuilderXAxisSelector() {
     state.dataset === WidgetType.LOGS ||
     state.dataset === WidgetType.TRACEMETRICS;
 
-  const isLoading = isEAPDataset && (isLoadingStringTags || isLoadingNumericTags);
+  const isLoading = isEAPDataset && isLoadingTags;
 
   const fieldOptions = useMemo(() => {
     // For EAP, use EAP-style tags. Both string and number tags are valid

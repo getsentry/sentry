@@ -1,6 +1,5 @@
-import {useCallback, useMemo, useState} from 'react';
+import {useCallback, useMemo} from 'react';
 import styled from '@emotion/styled';
-import {useDebouncedValue} from '@tanstack/react-pacer';
 
 import type {SelectKey, SelectOption} from '@sentry/scraps/compactSelect';
 
@@ -30,7 +29,7 @@ import {
   type SavedFormula,
 } from 'sentry/views/explore/hooks/useGetSavedFormulas';
 import {useGroupByFields} from 'sentry/views/explore/hooks/useGroupByFields';
-import {useLogItemAttributes} from 'sentry/views/explore/hooks/useTraceItemAttributes';
+import {useTraceItemAttributeSearch} from 'sentry/views/explore/hooks/useTraceItemAttributeSearch';
 import {useValidatedGroupBys} from 'sentry/views/explore/hooks/useValidatedGroupBys';
 import {useVisualizeFields} from 'sentry/views/explore/hooks/useVisualizeFields';
 import {
@@ -94,27 +93,19 @@ export function LogsToolbar() {
 }
 
 function ToolbarVisualize() {
-  const [search, setSearch] = useState<string | undefined>(undefined);
-  const [debouncedSearch] = useDebouncedValue(search, {wait: 200});
-
-  const {attributes: stringTags, isLoading: stringTagsLoading} = useLogItemAttributes(
-    {search: debouncedSearch},
-    'string',
-    HiddenLogSearchFields
-  );
-  const {attributes: numberTags, isLoading: numberTagsLoading} = useLogItemAttributes(
-    {search: debouncedSearch},
-    'number',
-    HiddenLogSearchFields
-  );
-  const {attributes: booleanTags, isLoading: booleanTagsLoading} = useLogItemAttributes(
-    {search: debouncedSearch},
-    'boolean',
-    HiddenLogSearchFields
-  );
+  const {
+    attributes: {string: stringTags, number: numberTags, boolean: booleanTags},
+    isLoading: tagsLoading,
+    setSearch,
+  } = useTraceItemAttributeSearch({
+    traceItemType: TraceItemDataset.LOGS,
+    hiddenKeys: HiddenLogSearchFields,
+    fetchWithoutSearch: true,
+    debounceMs: 200,
+  });
 
   const onSearch = setSearch;
-  const onClose = useCallback(() => setSearch(undefined), []);
+  const onClose = useCallback(() => setSearch(''), [setSearch]);
 
   const formulas = useDatasetFormulas('logs');
   const visualizes = useQueryParamsVisualizes();
@@ -168,7 +159,7 @@ function ToolbarVisualize() {
               stringTags={stringTags}
               onSearch={onSearch}
               onClose={onClose}
-              loading={numberTagsLoading || stringTagsLoading || booleanTagsLoading}
+              loading={tagsLoading}
             />
           );
         }
@@ -347,27 +338,19 @@ function VisualizeDropdown({
 }
 
 function ToolbarGroupBy() {
-  const [search, setSearch] = useState<string | undefined>(undefined);
-  const [debouncedSearch] = useDebouncedValue(search, {wait: 200});
-
-  const {attributes: numberTags, isLoading: numberTagsLoading} = useLogItemAttributes(
-    {search: debouncedSearch},
-    'number',
-    HiddenLogSearchFields
-  );
-  const {attributes: stringTags, isLoading: stringTagsLoading} = useLogItemAttributes(
-    {search: debouncedSearch},
-    'string',
-    HiddenLogSearchFields
-  );
-  const {attributes: booleanTags, isLoading: booleanTagsLoading} = useLogItemAttributes(
-    {search: debouncedSearch},
-    'boolean',
-    HiddenLogSearchFields
-  );
+  const {
+    attributes: {string: stringTags, number: numberTags, boolean: booleanTags},
+    isLoading: tagsLoading,
+    setSearch,
+  } = useTraceItemAttributeSearch({
+    traceItemType: TraceItemDataset.LOGS,
+    hiddenKeys: HiddenLogSearchFields,
+    fetchWithoutSearch: true,
+    debounceMs: 200,
+  });
 
   const onSearch = setSearch;
-  const onClose = useCallback(() => setSearch(undefined), []);
+  const onClose = useCallback(() => setSearch(''), [setSearch]);
 
   const groupBys = useQueryParamsGroupBys();
   const setGroupBys = useSetQueryParamsGroupBys();
@@ -463,12 +446,7 @@ function ToolbarGroupBy() {
                 groupBys={visibleGroupBys}
                 onSearch={onSearch}
                 onClose={onClose}
-                loading={
-                  validationIsPending ||
-                  numberTagsLoading ||
-                  stringTagsLoading ||
-                  booleanTagsLoading
-                }
+                loading={validationIsPending || tagsLoading}
                 fieldDefinitionType="log"
               />
             );

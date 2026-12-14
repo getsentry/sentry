@@ -1,5 +1,4 @@
-import {useCallback, useMemo, useState} from 'react';
-import {useDebouncedValue} from '@tanstack/react-pacer';
+import {useCallback, useMemo} from 'react';
 
 import {TraceItemDataset} from 'sentry/types/traceItem';
 import {
@@ -11,11 +10,12 @@ import {
   ToolbarGroupByDropdown,
   ToolbarGroupByHeader,
 } from 'sentry/views/explore/components/toolbar/toolbarGroupBy';
+import {DASHBOARD_ONLY_SPAN_ATTRIBUTES} from 'sentry/views/explore/constants';
 import {DragNDropContext} from 'sentry/views/explore/contexts/dragNDropContext';
 import {Mode} from 'sentry/views/explore/contexts/pageParamsContext/mode';
 import type {Column} from 'sentry/views/explore/hooks/useDragNDropColumns';
 import {useGroupByFields} from 'sentry/views/explore/hooks/useGroupByFields';
-import {useSpanItemAttributes} from 'sentry/views/explore/hooks/useTraceItemAttributes';
+import {useTraceItemAttributeSearch} from 'sentry/views/explore/hooks/useTraceItemAttributeSearch';
 import {useValidatedGroupBys} from 'sentry/views/explore/hooks/useValidatedGroupBys';
 import {useQueryParamsQuery} from 'sentry/views/explore/queryParams/context';
 import {useValidateSpansTab} from 'sentry/views/explore/spans/hooks/useValidateSpansTab';
@@ -132,21 +132,17 @@ function ToolbarGroupByItem({
   validationIsPending,
   validatedSearchQueryData,
 }: ToolbarGroupByItemProps) {
-  const [search, setSearch] = useState<string | undefined>(undefined);
-  const [debouncedSearch] = useDebouncedValue(search, {wait: 200});
-
-  const {attributes: numberTags, isLoading: numberTagsLoading} = useSpanItemAttributes(
-    {search: debouncedSearch, query: attributeQuery},
-    'number'
-  );
-  const {attributes: stringTags, isLoading: stringTagsLoading} = useSpanItemAttributes(
-    {search: debouncedSearch, query: attributeQuery},
-    'string'
-  );
-  const {attributes: booleanTags, isLoading: booleanTagsLoading} = useSpanItemAttributes(
-    {search: debouncedSearch, query: attributeQuery},
-    'boolean'
-  );
+  const {
+    attributes: {number: numberTags, string: stringTags, boolean: booleanTags},
+    isLoading: tagsLoading,
+    setSearch,
+  } = useTraceItemAttributeSearch({
+    traceItemType: TraceItemDataset.SPANS,
+    hiddenKeys: DASHBOARD_ONLY_SPAN_ATTRIBUTES,
+    query: attributeQuery,
+    fetchWithoutSearch: true,
+    debounceMs: 200,
+  });
 
   const {validatedBooleanTags, validatedNumberTags, validatedStringTags} = useMemo(() => {
     const validatedField = validatedSearchQueryData?.field.find(
@@ -177,8 +173,7 @@ function ToolbarGroupByItem({
     traceItemType: TraceItemDataset.SPANS,
   });
 
-  const loading =
-    validationIsPending || numberTagsLoading || stringTagsLoading || booleanTagsLoading;
+  const loading = validationIsPending || tagsLoading;
   const displayColumn = shouldHideGroupByForValidation(
     column.column,
     validatedSearchQueryData?.field,
@@ -193,7 +188,7 @@ function ToolbarGroupByItem({
       options={options}
       groupBys={groupBys}
       loading={loading}
-      onClose={() => setSearch(undefined)}
+      onClose={() => setSearch('')}
       onSearch={setSearch}
       canDelete={canDelete}
       onColumnChange={onColumnChange}

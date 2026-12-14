@@ -4,7 +4,6 @@ import {CSS} from '@dnd-kit/utilities';
 import styled from '@emotion/styled';
 import {IconAdd} from '@sentry/icons/add';
 import {IconDelete} from '@sentry/icons/delete';
-import {useDebouncedValue} from '@tanstack/react-pacer';
 
 import {Button, LinkButton} from '@sentry/scraps/button';
 import type {SelectKey, SelectOption} from '@sentry/scraps/compactSelect';
@@ -33,7 +32,10 @@ import {
 } from 'sentry/utils/fields';
 import {ConditionalAggregateFilterBar} from 'sentry/views/explore/components/conditionalAggregateFilterBar';
 import {ExploreEquationArithmeticBuilder} from 'sentry/views/explore/components/exploreEquationArithmeticBuilder';
-import {EXPLORE_FIVE_MIN_STALE_TIME} from 'sentry/views/explore/constants';
+import {
+  DASHBOARD_ONLY_SPAN_ATTRIBUTES,
+  EXPLORE_FIVE_MIN_STALE_TIME,
+} from 'sentry/views/explore/constants';
 import {DragNDropContext} from 'sentry/views/explore/contexts/dragNDropContext';
 import type {GroupBy} from 'sentry/views/explore/contexts/pageParamsContext/aggregateFields';
 import {
@@ -46,7 +48,10 @@ import {
 } from 'sentry/views/explore/contexts/pageParamsContext/visualizes';
 import type {Column} from 'sentry/views/explore/hooks/useDragNDropColumns';
 import {useGroupByFields} from 'sentry/views/explore/hooks/useGroupByFields';
-import {useSpanItemAttributes} from 'sentry/views/explore/hooks/useTraceItemAttributes';
+import {
+  mergeSearchedOptions,
+  useTraceItemAttributeSearch,
+} from 'sentry/views/explore/hooks/useTraceItemAttributeSearch';
 import {useVisualizeFields} from 'sentry/views/explore/hooks/useVisualizeFields';
 import {
   serializeAggregateFields,
@@ -267,39 +272,16 @@ function GroupBySelector({
   stringTags,
   booleanTags,
 }: GroupBySelectorProps) {
-  const [search, setSearch] = useState('');
-  const [debouncedSearch] = useDebouncedValue(search, {wait: 250});
-  const hasSearch = debouncedSearch.length > 0;
-
-  const {attributes: searchedStringTags, isLoading: stringLoading} =
-    useSpanItemAttributes(
-      {
-        search: debouncedSearch,
-        enabled: hasSearch,
-        staleTime: EXPLORE_FIVE_MIN_STALE_TIME,
-      },
-      'string'
-    );
-  const {attributes: searchedNumberTags, isLoading: numberLoading} =
-    useSpanItemAttributes(
-      {
-        search: debouncedSearch,
-        enabled: hasSearch,
-        staleTime: EXPLORE_FIVE_MIN_STALE_TIME,
-      },
-      'number'
-    );
-  const {attributes: searchedBooleanTags, isLoading: booleanLoading} =
-    useSpanItemAttributes(
-      {
-        search: debouncedSearch,
-        enabled: hasSearch,
-        staleTime: EXPLORE_FIVE_MIN_STALE_TIME,
-      },
-      'boolean'
-    );
-
-  const isSearchLoading = hasSearch && (stringLoading || numberLoading || booleanLoading);
+  const {
+    attributes: searched,
+    isLoading: isSearchLoading,
+    setSearch,
+    hasSearchResults,
+  } = useTraceItemAttributeSearch({
+    traceItemType: TraceItemDataset.SPANS,
+    hiddenKeys: DASHBOARD_ONLY_SPAN_ATTRIBUTES,
+    staleTime: EXPLORE_FIVE_MIN_STALE_TIME,
+  });
 
   const baseOptions = useGroupByFields({
     groupBys,
@@ -311,9 +293,9 @@ function GroupBySelector({
 
   const searchedOptions = useGroupByFields({
     groupBys: [],
-    numberTags: searchedNumberTags,
-    stringTags: searchedStringTags,
-    booleanTags: searchedBooleanTags,
+    numberTags: searched.number,
+    stringTags: searched.string,
+    booleanTags: searched.boolean,
     traceItemType: TraceItemDataset.SPANS,
     hideEmptyOption: true,
   });
@@ -321,17 +303,11 @@ function GroupBySelector({
   // Always feed baseOptions to CompactSelect so its built-in matcher can filter
   // synchronously while the user types. Merge in any server-only matches once
   // the debounced search returns.
-  const options = useMemo(() => {
-    if (!hasSearch || searchedOptions.length === 0) {
-      return baseOptions;
-    }
-    const baseValues = new Set(baseOptions.map(o => o.value));
-    const additions = searchedOptions.filter(o => !baseValues.has(o.value));
-    if (additions.length === 0) {
-      return baseOptions;
-    }
-    return [...baseOptions, ...additions];
-  }, [hasSearch, baseOptions, searchedOptions]);
+  const options = useMemo(
+    () =>
+      hasSearchResults ? mergeSearchedOptions(baseOptions, searchedOptions) : baseOptions,
+    [hasSearchResults, baseOptions, searchedOptions]
+  );
 
   const label = useMemo(() => {
     const tag =
@@ -556,45 +532,19 @@ function AttributeArgumentSelect({
   onChange,
   forceDisabled,
 }: AttributeArgumentSelectProps) {
-  const [search, setSearch] = useState('');
-  const [debouncedSearch] = useDebouncedValue(search, {wait: 250});
-  const hasSearch = debouncedSearch.length > 0;
-
   const supportedKinds = getSupportedAttributeKinds(parsedFunction?.name);
 
-  const {attributes: searchedStringTags, isLoading: stringLoading} =
-    useSpanItemAttributes(
-      {
-        search: debouncedSearch,
-        enabled: hasSearch && supportedKinds.includes('string'),
-        staleTime: EXPLORE_FIVE_MIN_STALE_TIME,
-      },
-      'string'
-    );
-  const {attributes: searchedNumberTags, isLoading: numberLoading} =
-    useSpanItemAttributes(
-      {
-        search: debouncedSearch,
-        enabled: hasSearch && supportedKinds.includes('number'),
-        staleTime: EXPLORE_FIVE_MIN_STALE_TIME,
-      },
-      'number'
-    );
-  const {attributes: searchedBooleanTags, isLoading: booleanLoading} =
-    useSpanItemAttributes(
-      {
-        search: debouncedSearch,
-        enabled: hasSearch && supportedKinds.includes('boolean'),
-        staleTime: EXPLORE_FIVE_MIN_STALE_TIME,
-      },
-      'boolean'
-    );
-
-  const isSearchLoading =
-    hasSearch &&
-    ((supportedKinds.includes('string') && stringLoading) ||
-      (supportedKinds.includes('number') && numberLoading) ||
-      (supportedKinds.includes('boolean') && booleanLoading));
+  const {
+    attributes: searched,
+    isLoading: isSearchLoading,
+    setSearch,
+    hasSearchResults,
+  } = useTraceItemAttributeSearch({
+    traceItemType: TraceItemDataset.SPANS,
+    hiddenKeys: DASHBOARD_ONLY_SPAN_ATTRIBUTES,
+    types: supportedKinds,
+    staleTime: EXPLORE_FIVE_MIN_STALE_TIME,
+  });
 
   const baseOptions = useVisualizeFields({
     numberTags,
@@ -605,9 +555,9 @@ function AttributeArgumentSelect({
   });
 
   const searchedOptions = useVisualizeFields({
-    numberTags: searchedNumberTags,
-    stringTags: searchedStringTags,
-    booleanTags: searchedBooleanTags,
+    numberTags: searched.number,
+    stringTags: searched.string,
+    booleanTags: searched.boolean,
     parsedFunction,
     traceItemType: TraceItemDataset.SPANS,
   });
@@ -615,17 +565,11 @@ function AttributeArgumentSelect({
   // Always feed baseOptions to CompactSelect so its built-in matcher can filter
   // synchronously while the user types. Merge in any server-only matches once
   // the debounced search returns.
-  const options = useMemo(() => {
-    if (!hasSearch || searchedOptions.length === 0) {
-      return baseOptions;
-    }
-    const baseValues = new Set(baseOptions.map(o => o.value));
-    const additions = searchedOptions.filter(o => !baseValues.has(o.value));
-    if (additions.length === 0) {
-      return baseOptions;
-    }
-    return [...baseOptions, ...additions];
-  }, [hasSearch, baseOptions, searchedOptions]);
+  const options = useMemo(
+    () =>
+      hasSearchResults ? mergeSearchedOptions(baseOptions, searchedOptions) : baseOptions,
+    [hasSearchResults, baseOptions, searchedOptions]
+  );
 
   // CompactSelect's default trigger derives its label from the active option
   // list, which can go blank when a search query doesn't match the current

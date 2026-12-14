@@ -1,8 +1,7 @@
 import type {MouseEventHandler, ReactNode} from 'react';
-import {useCallback, useMemo, useState} from 'react';
+import {useCallback, useMemo} from 'react';
 import styled from '@emotion/styled';
 import {IconHide} from '@sentry/icons/hide';
-import {useDebouncedValue} from '@tanstack/react-pacer';
 
 import {Badge} from '@sentry/scraps/badge';
 import {
@@ -32,6 +31,7 @@ import {
 } from 'sentry/views/explore/components/toolbar/toolbarVisualize';
 import {VisualizeEquation as VisualizeEquationInput} from 'sentry/views/explore/components/toolbar/toolbarVisualize/visualizeEquation';
 import {TypeBadge} from 'sentry/views/explore/components/typeBadge';
+import {DASHBOARD_ONLY_SPAN_ATTRIBUTES} from 'sentry/views/explore/constants';
 import {DragNDropContext} from 'sentry/views/explore/contexts/dragNDropContext';
 import type {BaseVisualize} from 'sentry/views/explore/contexts/pageParamsContext/visualizes';
 import {
@@ -44,7 +44,7 @@ import {
   useDatasetFormulas,
   type SavedFormula,
 } from 'sentry/views/explore/hooks/useGetSavedFormulas';
-import {useSpanItemAttributes} from 'sentry/views/explore/hooks/useTraceItemAttributes';
+import {useTraceItemAttributeSearch} from 'sentry/views/explore/hooks/useTraceItemAttributeSearch';
 import {useVisualizeFields} from 'sentry/views/explore/hooks/useVisualizeFields';
 import {
   createChartGroup,
@@ -225,20 +225,16 @@ function ToolbarVisualizeItem({
 }: VisualizeDropdownProps) {
   const visualize = visualizes[0]!;
   const organization = useOrganization();
-  const [search, setSearch] = useState<string | undefined>(undefined);
-  const [debouncedSearch] = useDebouncedValue(search, {wait: 200});
-  const {attributes: stringTags, isLoading: stringTagsLoading} = useSpanItemAttributes(
-    {search: debouncedSearch},
-    'string'
-  );
-  const {attributes: numberTags, isLoading: numberTagsLoading} = useSpanItemAttributes(
-    {search: debouncedSearch},
-    'number'
-  );
-  const {attributes: booleanTags, isLoading: booleanTagsLoading} = useSpanItemAttributes(
-    {search: debouncedSearch},
-    'boolean'
-  );
+  const {
+    attributes: {string: stringTags, number: numberTags, boolean: booleanTags},
+    isLoading: tagsLoading,
+    setSearch,
+  } = useTraceItemAttributeSearch({
+    traceItemType: TraceItemDataset.SPANS,
+    hiddenKeys: DASHBOARD_ONLY_SPAN_ATTRIBUTES,
+    fetchWithoutSearch: true,
+    debounceMs: 200,
+  });
 
   // The dropdowns operate on the base aggregate, with the `_if` combinator and its
   // filter argument stripped off.
@@ -381,9 +377,9 @@ function ToolbarVisualizeItem({
       deleteLabel={deleteLabel}
       parsedFunction={parsedFunction}
       label={label}
-      loading={numberTagsLoading || stringTagsLoading || booleanTagsLoading}
+      loading={tagsLoading}
       onSearch={setSearch}
-      onClose={() => setSearch(undefined)}
+      onClose={() => setSearch('')}
       filterSearchBar={
         showFilterSearchBar ? (
           <ConditionalAggregateFilterBar
