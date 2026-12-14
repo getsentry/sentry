@@ -14,7 +14,6 @@ from django.contrib.auth.models import AnonymousUser
 from django.db import IntegrityError, router, transaction
 from django.db.models import Q, QuerySet
 from django.utils import timezone as django_timezone
-from rest_framework import serializers
 from rest_framework.request import Request
 from rest_framework.response import Response
 
@@ -25,6 +24,7 @@ from sentry.api.helpers.creator import get_creator_reference
 from sentry.api.serializers import serialize
 from sentry.api.serializers.models.actor import ActorSerializer, ActorSerializerResponse
 from sentry.api.serializers.models.groupactionlogentry import get_serialized_activity_items
+from sentry.api.serializers.rest_framework.error_codes import validation_error_with_code
 from sentry.auth.principal import has_user
 from sentry.deletions.tasks.groups import discard_group
 from sentry.exceptions import InvalidSearchQuery
@@ -81,6 +81,7 @@ from . import ACTIVITIES_COUNT, BULK_MUTATION_LIMIT, SearchFunction
 from .delete import create_audit_entries, project_viewer_context
 from .lookup import get_group_list
 from .validators import GroupValidator, ValidationError
+from .validators.error_codes import NOT_MANUALLY_RESOLVABLE, STATUS_DETAILS_ERROR_CODES
 
 logger = logging.getLogger(__name__)
 
@@ -291,7 +292,10 @@ def update_groups(
                 not group.issue_type.enable_user_status_and_priority_changes for group in groups
             ):
                 return Response(
-                    {"detail": "Cannot manually resolve one or more issues."},
+                    {
+                        "detail": "Cannot manually resolve one or more issues.",
+                        "code": NOT_MANUALLY_RESOLVABLE,
+                    },
                     status=HTTPStatus.BAD_REQUEST,
                 )
 
@@ -395,7 +399,7 @@ def validate_request(
             },
         )
         if not serializer.is_valid():
-            raise serializers.ValidationError(serializer.errors)
+            raise validation_error_with_code(serializer.errors, STATUS_DETAILS_ERROR_CODES)
     return serializer
 
 

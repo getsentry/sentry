@@ -162,7 +162,7 @@ const StyledLink = styled(Link)`
 
 const Message = styled(TextOverflow)`
   font-size: ${p => p.theme.font.size.lg};
-  line-height: 1.2;
+  line-height: ${p => p.theme.font.lineHeight.default};
 `;
 
 const Meta = styled(TextOverflow)`

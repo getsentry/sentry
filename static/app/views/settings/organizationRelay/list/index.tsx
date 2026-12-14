@@ -1,5 +1,3 @@
-import orderBy from 'lodash/orderBy';
-
 import {Stack} from '@sentry/scraps/layout';
 
 import type {Relay, RelayActivity} from 'sentry/types/relay';
@@ -45,7 +43,18 @@ export function List({
   disabled,
   registerKeyAction,
 }: Props) {
-  const orderedRelays = orderBy(relays, relay => relay.created, ['desc']);
+  const orderedRelays = relays.toSorted((a, b) => {
+    if (a.created === b.created) {
+      return 0;
+    }
+    if (a.created === undefined) {
+      return -1;
+    }
+    if (b.created === undefined) {
+      return 1;
+    }
+    return a.created > b.created ? -1 : 1;
+  });
 
   const relaysByPublicKey = getRelaysByPublicKey(orderedRelays, relayActivities);
 

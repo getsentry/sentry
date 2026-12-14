@@ -424,7 +424,10 @@ class SnubaTagStorage(TagStorage):
             conditions=conditions,
             filter_keys=filters,
             aggregations=aggregations,
-            orderby="-count",
+            # Break count ties by value. Without it, ClickHouse returns tied
+            # values in any order, so which values make the top `limit` changes
+            # from one request to the next.
+            orderby=["-count", tag],
             limit=limit,
             totals=True,
             referrer=Referrer.TAGSTORE__GET_TAG_KEY_AND_TOP_VALUES,
@@ -1269,7 +1272,9 @@ class SnubaTagStorage(TagStorage):
             conditions=conditions,
             filter_keys=filters,
             aggregations=aggregations,
-            orderby="-count",
+            # Break count ties by value, like the re-sort below, so the same
+            # values make each key's top `value_limit` on every request.
+            orderby=["-count", self.value_column],
             limitby=[value_limit, self.key_column],
             referrer="tagstore._get_tag_keys_and_top_values",
             tenant_ids=tenant_ids,

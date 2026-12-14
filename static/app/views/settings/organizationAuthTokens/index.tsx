@@ -91,7 +91,7 @@ function TokenList({
   );
 }
 
-function OrganizationAuthTokensIndex() {
+export default function OrganizationAuthTokensIndex() {
   const organization = useOrganization();
   const queryClient = useQueryClient();
 
@@ -216,5 +216,3 @@ function OrganizationAuthTokensIndex() {
     </Access>
   );
 }
-
-export default OrganizationAuthTokensIndex;

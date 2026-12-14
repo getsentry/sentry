@@ -5,7 +5,7 @@ from statistics import median_high
 from typing import NamedTuple
 
 from sentry.anomaly_detection.contracts import Metric, SeriesKey
-from sentry.anomaly_detection.evaluation.series import Series, samples_key
+from sentry.anomaly_detection.evaluation.series import MinuteSeries, samples_key
 
 BROKEN_ZERO_FRACTION = 0.5
 MIN_ELIGIBLE_MINUTES = 30
@@ -19,7 +19,7 @@ class P95Assessment(NamedTuple):
     healthy: set[SeriesKey]
 
 
-def assess_p95_quality(series: Mapping[SeriesKey, Series]) -> P95Assessment:
+def assess_p95_quality(series: Mapping[SeriesKey, MinuteSeries]) -> P95Assessment:
     """Sort p95 series with enough sampled minutes into broken and healthy."""
     assessment = P95Assessment(broken={}, healthy=set())
     for key, values_by_minute in series.items():

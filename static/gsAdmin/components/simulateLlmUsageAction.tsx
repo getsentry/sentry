@@ -18,6 +18,8 @@ import {fetchMutation} from 'sentry/utils/queryClient';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {requestErrorToFieldErrors} from 'sentry/utils/requestError/requestErrorToFieldErrors';
 
+import {ticketUrlSchema} from 'admin/components/adminConfirmationModal';
+
 const FEATURE_OPTIONS = [
   {value: 'test_paid', label: 'test_paid (billed as Seer credits)'},
   {value: 'test_free', label: 'test_free (free)'},
@@ -35,7 +37,7 @@ const schema = z.object({
       'Enter a positive cost'
     ),
   timestamp: z.string(),
-  ticketUrl: z.string(),
+  ticketUrl: ticketUrlSchema,
   notes: z.string().trim().min(1, 'Explain why you are simulating usage').max(500),
 });
 

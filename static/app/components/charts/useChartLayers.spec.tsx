@@ -118,6 +118,7 @@ describe('useChartLayers', () => {
       scope: 'global',
       severity: 'low',
       pinned: false,
+      title: 'new-checkout updated',
       description: "Feature flag 'new-checkout' updated via LaunchDarkly",
       tags: {flag: 'new-checkout', action: 'updated', provider: 'launchdarkly'},
       createdBy: null,
@@ -143,7 +144,8 @@ describe('useChartLayers', () => {
       scope: 'global',
       severity: 'high',
       pinned: true,
-      description: 'Ingestion outage',
+      title: 'localhost updated',
+      description: "Built-in filter 'localhost' for errors updated",
       tags: null,
       createdBy: null,
       createdByLabel: 'statuspage',
@@ -155,7 +157,8 @@ describe('useChartLayers', () => {
       kind: 'timeseriesAnnotation',
       start: new Date('2026-11-03T14:00:00Z').getTime(),
       end: 'ongoing',
-      title: 'Ingestion outage',
+      title: 'localhost updated',
+      description: 'Built-in filter for errors updated',
       category: 'inbound_filter_change',
       environmentId: null,
       pinned: true,
@@ -168,9 +171,11 @@ describe('useChartLayers', () => {
 
     function renderAnnotationsHook({
       countRows,
+      dataset = DiscoverDatasets.SPANS,
       organization: hookOrganization = annotationsOrganization,
     }: {
       countRows: Array<Partial<typeof countRow>>;
+      dataset?: DiscoverDatasets;
       organization?: Organization;
     }) {
       releasesRequest = MockApiClient.addMockResponse({
@@ -183,17 +188,12 @@ describe('useChartLayers', () => {
       });
       annotationsRequest = MockApiClient.addMockResponse({
         url: `/organizations/${hookOrganization.slug}/timeseries-annotations/`,
-        body: [flagChange, change],
+        body: {data: [flagChange, change]},
       });
 
       return renderHookWithProviders(
         () =>
-          useChartLayers({
-            dataset: DiscoverDatasets.SPANS,
-            interval: '1h',
-            plottables: [],
-            source: 'explore',
-          }),
+          useChartLayers({dataset, interval: '1h', plottables: [], source: 'explore'}),
         {organization: hookOrganization}
       );
     }
@@ -215,6 +215,21 @@ describe('useChartLayers', () => {
       expect(releasesRequest).not.toHaveBeenCalled();
       expect(annotationsRequest).not.toHaveBeenCalled();
       expect(result.current.layerControl).toBeUndefined();
+    });
+
+    it('draws errors-scoped annotations on errors charts', async () => {
+      const {result} = renderAnnotationsHook({
+        countRows: [countRow],
+        dataset: DiscoverDatasets.ERRORS,
+      });
+
+      await waitFor(() => expect(result.current.annotationCounts).toEqual(counts));
+      expect(statsRequest).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          query: expect.objectContaining({scope: ['errors', 'global']}),
+        })
+      );
     });
 
     it('counts only releases when no annotation type flag is on', async () => {
@@ -249,16 +264,8 @@ describe('useChartLayers', () => {
     });
 
     it('opens the drawer on the Annotations tab, focused on a clicked bucket', async () => {
-      MockApiClient.addMockResponse({
-        url: `/organizations/${annotationsOrganization.slug}/releases/`,
-        body: [],
-      });
       const {result, router} = renderAnnotationsHook({countRows: [countRow]});
       await waitFor(() => expect(result.current.annotationCounts).toEqual(counts));
-      // Left on another page by an earlier visit to the drawer
-      act(() => {
-        router.navigate(`${router.location.pathname}?contextPage=2`);
-      });
 
       act(() => result.current.onAnnotationClick({start: 1000, end: 2000}));
 
@@ -266,7 +273,6 @@ describe('useChartLayers', () => {
       expect(router.location.query.droppedData).toBe('spans');
       expect(router.location.query.contextStart).toBe('1000');
       expect(router.location.query.contextEnd).toBe('2000');
-      expect(router.location.query.contextPage).toBeUndefined();
       expect(trackAnalytics).toHaveBeenCalledWith('explore.chart_context.drawer_opened', {
         organization: annotationsOrganization,
         dataset: DiscoverDatasets.SPANS,
@@ -283,38 +289,28 @@ describe('useChartLayers', () => {
       expect(result.current.pinnedAnnotations).toBeUndefined();
     });
 
-    it('offers confidence but no annotations on logs charts', async () => {
-      const logsOrganization = OrganizationFixture({
-        ...annotationsOrganization,
-        features: [
-          ...annotationsOrganization.features,
-          'data-browsing-time-series-confidence',
-        ],
-      });
+    it.each([
+      [DiscoverDatasets.OURLOGS, 'logs'],
+      [DiscoverDatasets.TRACEMETRICS, 'tracemetrics'],
+    ])('counts annotations in the %s chart scope', async (dataset, scope) => {
       statsRequest = MockApiClient.addMockResponse({
         url: `/organizations/${annotationsOrganization.slug}/timeseries-annotations/stats/`,
-        body: [{...countRow, pinned: [change]}],
+        body: [countRow],
       });
 
       const {result} = renderHookWithProviders(
         () =>
-          useChartLayers({
-            dataset: DiscoverDatasets.OURLOGS,
-            interval: '1h',
-            plottables: [],
-            source: 'explore',
-          }),
-        {organization: logsOrganization}
+          useChartLayers({dataset, interval: '1h', plottables: [], source: 'explore'}),
+        {organization: annotationsOrganization}
       );
 
-      await waitFor(() =>
-        expect(result.current.layerControl?.layers.map(layer => layer.value)).toEqual([
-          'confidence',
-        ])
+      await waitFor(() => expect(result.current.annotationCounts).toEqual(counts));
+      expect(statsRequest).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          query: expect.objectContaining({scope: [scope, 'global']}),
+        })
       );
-      expect(result.current.annotationCounts).toBeUndefined();
-      expect(result.current.pinnedAnnotations).toBeUndefined();
-      expect(statsRequest).not.toHaveBeenCalled();
     });
   });
 

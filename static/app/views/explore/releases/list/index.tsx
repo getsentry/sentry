@@ -471,6 +471,7 @@ function ReleasesListInnerPage() {
                         to={{
                           pathname: location.pathname,
                           search: serializeReleasesListQuery(location.search, {
+                            cursor: null,
                             query: null,
                             tab: null,
                           }),
@@ -485,6 +486,7 @@ function ReleasesListInnerPage() {
                         to={{
                           pathname: location.pathname,
                           search: serializeReleasesListQuery(location.search, {
+                            cursor: null,
                             query: null,
                             tab: 'mobile-builds',
                           }),
@@ -501,6 +503,7 @@ function ReleasesListInnerPage() {
                         to={{
                           pathname: location.pathname,
                           search: serializeReleasesListQuery(location.search, {
+                            cursor: null,
                             query: null,
                             tab: 'snapshots',
                           }),

@@ -30,7 +30,7 @@ import {SubscriptionPageContainer} from 'getsentry/views/subscriptionPage/compon
 import {InvoiceDetailsActions} from './actions';
 import {InvoiceDetailsUsage} from './usage';
 
-function InvoiceDetails() {
+export default function InvoiceDetails() {
   const {invoiceGuid} = useParams<{invoiceGuid: string}>();
 
   const organization = useOrganization();
@@ -340,8 +340,6 @@ function InvoiceDetailsContents({billingDetails, invoice}: ContentsProps) {
     </Fragment>
   );
 }
-
-export default InvoiceDetails;
 
 const SenderName = styled('h3')`
   display: flex;

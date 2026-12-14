@@ -234,7 +234,6 @@ function TraceViewImplInner({traceSlug}: {traceSlug: string}) {
               traceSlug={traceSlug}
               traceEventView={traceEventView}
               organization={organization}
-              hideIfNoData={false}
             />
           </Fragment>
         ) : currentTab === TraceLayoutTabKeys.PROFILES ? (
@@ -300,7 +299,6 @@ function TraceInnerLayout(props: FlexProps) {
   return (
     <Stack
       {...props}
-      background="primary"
       gap="md"
       paddingLeft="xl"
       paddingRight="xl"

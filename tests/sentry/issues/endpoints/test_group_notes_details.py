@@ -24,6 +24,7 @@ from sentry.testutils.helpers.action_log import action_log_activity_enabled
 from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.silo import assume_test_silo_mode
 from sentry.types.activity import ActivityType
+from sentry.types.group import GroupSubStatus
 from sentry.viewer_context import Actor, ActorType, ViewerContext, encode_viewer_context
 
 
@@ -305,6 +306,7 @@ class GroupNotesDetailsTest(APITestCase):
     def test_delayed_and_retried_events_cannot_restore_deleted_comment(self) -> None:
         self.login_as(user=self.user)
         group = self.group
+        group.update(substatus=GroupSubStatus.ONGOING)
         post_url = f"/api/0/issues/{group.id}/comments/"
         with outbox_context(flush=False):
             response = self.client.post(post_url, data={"text": "original"}, format="json")

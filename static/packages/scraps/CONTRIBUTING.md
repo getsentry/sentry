@@ -56,9 +56,20 @@ Do not edit them by hand.
 ## shadcn registry
 
 The repository root `registry.json` makes getsentry/sentry a shadcn GitHub
-registry. [registry.json](./registry.json) is generated from `themeVariables`,
-and a test fails when it is stale or names a variable that theme.css doesn't
-declare. Regenerate it after token changes:
+registry. [registry.json](./registry.json) is generated from `themeVariables`
+and the files in [src/shadcn/ui](./src/shadcn/ui), and a test fails when it is
+stale or names a variable that theme.css doesn't declare.
+
+To publish a component, export its props type as `<Component>Props` and add a
+file to `src/shadcn/ui` with a summary comment ending in a period and one
+export. The registry installs the file as is:
+
+```ts
+// An animated scrim behind drawers and modals.
+export {Backdrop, type BackdropProps} from '@sentry/scraps/backdrop';
+```
+
+Regenerate the registry after token or component changes:
 
 ```sh
 pnpm --dir static/packages/scraps build:registry

@@ -17,7 +17,10 @@ import {Button} from '@sentry/scraps/button';
 import {GlobalDrawer} from '@sentry/scraps/drawer';
 import {PictureInPictureProvider} from '@sentry/scraps/pictureInPicture';
 
-import type {TimeseriesAnnotation} from 'sentry/components/charts/annotations/timeseriesAnnotation';
+import type {
+  AnnotationListRow,
+  TimeseriesAnnotation,
+} from 'sentry/components/charts/annotations/timeseriesAnnotation';
 import type {AnnotationKind} from 'sentry/components/charts/annotations/types';
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {trackAnalytics} from 'sentry/utils/analytics';
@@ -80,6 +83,7 @@ function DroppedDataTrigger({
   interval = '1h',
   projects,
   showAnnotationTabs,
+  showDroppedDataTab,
 }: {
   dataset: DiscoverDatasets;
   annotationKinds?: AnnotationKind[];
@@ -87,10 +91,11 @@ function DroppedDataTrigger({
   interval?: string;
   projects?: number[];
   showAnnotationTabs?: boolean;
+  showDroppedDataTab?: boolean;
 }) {
   const openContextDrawer = useChartContextDrawer(
     {dataset, interval, projects},
-    {source: 'explore', annotationKinds, enabled, showAnnotationTabs}
+    {source: 'explore', annotationKinds, enabled, showAnnotationTabs, showDroppedDataTab}
   );
   return (
     <Fragment>
@@ -760,40 +765,61 @@ describe('useChartContextDrawer', () => {
   describe('annotation tabs', () => {
     beforeEach(() => {
       mockDroppedData(10, '14d');
+      const bucketStart = Date.parse('2026-11-03T12:00:00Z') / 1000;
       MockApiClient.addMockResponse({
-        url: `/organizations/${organization.slug}/releases/stats/`,
+        url: `/organizations/${organization.slug}/timeseries-annotations/stats/`,
         body: [
-          {date: '2026-11-03T12:00:00Z', version: 'ui@1.0.0'},
-          {date: '2026-11-04T12:00:00Z', version: 'ui@1.1.0'},
+          {
+            bucketStart,
+            bucketEnd: bucketStart + 3600,
+            releases: 2,
+            feature_flag_change: 1,
+          },
         ],
-      });
-      MockApiClient.addMockResponse({
-        url: `/organizations/${organization.slug}/releases/`,
-        body: [],
       });
       MockApiClient.addMockResponse({
         url: `/organizations/${organization.slug}/timeseries-annotations/`,
-        body: [
-          {
-            id: '1',
-            organizationId: '1',
-            projectId: null,
-            environmentId: null,
-            startTimestamp: '2026-11-03T13:00:00Z',
-            endTimestamp: null,
-            intervalType: 'point',
-            annotationType: 'feature_flag_change',
-            scope: 'global',
-            severity: 'low',
-            pinned: false,
-            description: "Feature flag 'new-checkout' updated via LaunchDarkly",
-            tags: {flag: 'new-checkout', action: 'updated'},
-            createdBy: null,
-            createdByLabel: 'feature-flag-webhook',
-            dateAdded: '2026-11-03T13:00:00Z',
-            dateUpdated: '2026-11-03T13:00:00Z',
-          } satisfies TimeseriesAnnotation,
-        ],
+        body: {
+          data: [
+            {
+              id: '1',
+              organizationId: '1',
+              projectId: null,
+              environmentId: null,
+              startTimestamp: '2026-11-03T13:00:00Z',
+              endTimestamp: null,
+              intervalType: 'point',
+              annotationType: 'feature_flag_change',
+              scope: 'global',
+              severity: 'low',
+              pinned: false,
+              title: 'new-checkout updated',
+              description: "Feature flag 'new-checkout' updated via LaunchDarkly",
+              tags: {flag: 'new-checkout', action: 'updated'},
+              createdBy: null,
+              createdByLabel: 'feature-flag-webhook',
+              dateAdded: '2026-11-03T13:00:00Z',
+              dateUpdated: '2026-11-03T13:00:00Z',
+            } satisfies TimeseriesAnnotation,
+            ...['ui@1.0.0', 'ui@1.1.0'].map((version, index): AnnotationListRow => ({
+              id: String(900 + index),
+              organizationId: '1',
+              annotationType: 'releases',
+              startTimestamp: `2026-11-0${index + 3}T12:00:00Z`,
+              endTimestamp: null,
+              intervalType: 'point',
+              pinned: false,
+              title: version,
+              description: `Release '${version}' created`,
+              dateAdded: `2026-11-0${index + 3}T12:00:00Z`,
+            })),
+          ],
+        },
+      });
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/timeseries-annotations/`,
+        match: [MockApiClient.matchQuery({annotationType: ['releases']})],
+        body: {data: []},
       });
     });
 
@@ -875,7 +901,7 @@ describe('useChartContextDrawer', () => {
         'aria-selected',
         'true'
       );
-      expect(screen.getByText('No annotations')).toBeInTheDocument();
+      expect(await screen.findByText('No annotations')).toBeInTheDocument();
     });
 
     it('lists the annotations of each layer that is on', async () => {
@@ -896,7 +922,7 @@ describe('useChartContextDrawer', () => {
         }
       );
 
-      expect(await screen.findByText('new-checkout')).toBeInTheDocument();
+      expect(await screen.findByText('new-checkout updated')).toBeInTheDocument();
 
       rerender(
         <DroppedDataTrigger
@@ -907,7 +933,7 @@ describe('useChartContextDrawer', () => {
       );
 
       await waitFor(() =>
-        expect(screen.queryByText('new-checkout')).not.toBeInTheDocument()
+        expect(screen.queryByText('new-checkout updated')).not.toBeInTheDocument()
       );
       expect(screen.getByRole('heading', {name: '2 annotations'})).toBeInTheDocument();
       expect(
@@ -948,7 +974,6 @@ describe('useChartContextDrawer', () => {
               query: {
                 droppedData: 'spans',
                 contextTab: 'annotations',
-                contextPage: '1',
                 contextTypes: 'release',
                 contextSort: 'kind',
                 contextSortDir: 'asc',
@@ -966,7 +991,6 @@ describe('useChartContextDrawer', () => {
 
       await waitFor(() => expect(router.location.query.droppedData).toBeUndefined());
       expect(router.location.query.contextTab).toBeUndefined();
-      expect(router.location.query.contextPage).toBeUndefined();
       expect(router.location.query.contextTypes).toBeUndefined();
       expect(router.location.query.contextSort).toBeUndefined();
       expect(router.location.query.contextSortDir).toBeUndefined();
@@ -990,7 +1014,30 @@ describe('useChartContextDrawer', () => {
         'true'
       );
       expect(screen.queryByRole('tab', {name: /Dropped Spans/})).not.toBeInTheDocument();
+      expect(await screen.findByText('No annotations')).toBeInTheDocument();
       expect(screen.queryByTestId('loading-indicator')).not.toBeInTheDocument();
+    });
+
+    it('leaves out the dropped data tab when the chart does not show dropped data', async () => {
+      render(
+        <DroppedDataTrigger
+          dataset={DiscoverDatasets.SPANS}
+          showAnnotationTabs
+          showDroppedDataTab={false}
+        />,
+        {
+          organization,
+          initialRouterConfig: {
+            location: {pathname: '/explore/traces/', query: {droppedData: 'spans'}},
+          },
+        }
+      );
+
+      expect(await screen.findByRole('tab', {name: /Annotations/})).toHaveAttribute(
+        'aria-selected',
+        'true'
+      );
+      expect(screen.queryByRole('tab', {name: /Dropped Spans/})).not.toBeInTheDocument();
     });
 
     it('shows only dropped data without annotation tabs', async () => {

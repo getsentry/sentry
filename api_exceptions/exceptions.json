@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "generated": "2026-12-07",
-  "commit": "ee6bd86f98bed7df5ab4c30715c3d10518a76918",
+  "generated": "2026-12-09",
+  "commit": "13d0090cf1c60618c362c63b64d11ca926ac0745",
   "entries": [
     {
       "rule": "S026",
@@ -1003,18 +1003,6 @@
       "rule": "S026",
       "path": "src/sentry/api/endpoints/organization_events.py",
       "scope": "OrganizationEventsEndpoint.get",
-      "key": "query:preventMetricAggregates",
-      "count": 1,
-      "owner": "data-browsing",
-      "publish_status": "public",
-      "status": "debt-breaking",
-      "reason": "legacy: predates S026",
-      "first_seen": "2026-11-19"
-    },
-    {
-      "rule": "S026",
-      "path": "src/sentry/api/endpoints/organization_events.py",
-      "scope": "OrganizationEventsEndpoint.get",
       "key": "query:query",
       "count": 1,
       "owner": "data-browsing",
@@ -1124,18 +1112,6 @@
       "path": "src/sentry/api/endpoints/organization_events_timeseries.py",
       "scope": "OrganizationEventsTimeseriesEndpoint.get_event_stats",
       "key": "query:excludeOther",
-      "count": 1,
-      "owner": "data-browsing",
-      "publish_status": "public",
-      "status": "debt-breaking",
-      "reason": "legacy: predates S026",
-      "first_seen": "2026-11-19"
-    },
-    {
-      "rule": "S026",
-      "path": "src/sentry/api/endpoints/organization_events_timeseries.py",
-      "scope": "OrganizationEventsTimeseriesEndpoint.get_event_stats",
-      "key": "query:preventMetricAggregates",
       "count": 1,
       "owner": "data-browsing",
       "publish_status": "public",
@@ -4448,7 +4424,7 @@
       "path": "src/sentry/integrations/jira/webhooks/installed.py",
       "scope": "JiraSentryInstalledWebhook.post",
       "key": "body:clientKey",
-      "count": 2,
+      "count": 3,
       "owner": "project-management-integrations",
       "publish_status": "private",
       "status": "debt-breaking",

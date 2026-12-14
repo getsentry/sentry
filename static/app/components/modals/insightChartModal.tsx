@@ -16,6 +16,7 @@ export type InsightChartModalOptions = {
 };
 type Props = ModalRenderProps & InsightChartModalOptions;
 
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
 export default function InsightChartModal({
   Header,
   title,

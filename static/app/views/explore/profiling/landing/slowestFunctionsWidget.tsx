@@ -19,7 +19,7 @@ import {Pagination} from '@sentry/scraps/pagination';
 import {useResolvedTheme} from '@sentry/scraps/theme';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
-import ChartZoom from 'sentry/components/charts/chartZoom';
+import {ChartZoom} from 'sentry/components/charts/chartZoom';
 import {LineChart} from 'sentry/components/charts/lineChart';
 import {Count} from 'sentry/components/count';
 import {EmptyStateWarning} from 'sentry/components/emptyStateWarning';
@@ -316,7 +316,7 @@ function SlowestFunctionEntry<F extends BreakdownFunction>({
 
   const score = Math.ceil((((func['sum()'] as number) ?? 0) / totalDuration) * BARS);
   const colors = theme.chart.getColorPalette(0);
-  const palette = Array.from<[string]>({length: BARS}).fill([colors[0]]);
+  const palette = Array.from<string>({length: BARS}).fill(colors[0]);
 
   const frame = useMemo(() => {
     return new Frame(
@@ -397,13 +397,7 @@ function SlowestFunctionEntry<F extends BreakdownFunction>({
             ),
           })}
         >
-          <ScoreBar
-            score={score}
-            // @ts-expect-error -- TODO: resolve this types mismatch
-            palette={palette}
-            size={20}
-            radius={0}
-          />
+          <ScoreBar score={score} palette={palette} size={20} radius={0} />
         </Tooltip>
         <DropdownMenu
           position="bottom-end"

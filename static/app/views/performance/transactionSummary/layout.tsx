@@ -9,7 +9,7 @@ import {useProjects} from 'sentry/utils/useProjects';
 import {PageLayout} from './pageLayout';
 import {Tab} from './tabs';
 
-function TransactionSummaryLayout() {
+export default function TransactionSummaryLayout() {
   const location = useLocation();
   const organization = useOrganization();
   const {projects} = useProjects();
@@ -64,5 +64,3 @@ function makeGetDocumentTitle(tab: Tab) {
     return [t('Summary'), name].join(' \u2014 ');
   };
 }
-
-export default TransactionSummaryLayout;

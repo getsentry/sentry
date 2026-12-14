@@ -127,10 +127,11 @@ export function ActivitySection({
     location,
     query: {cursor: undefined},
   });
-  const commentsLink = {
-    pathname: activityLink.pathname,
-    query: {...activityLink.query, filter: 'comments'},
-  };
+  const commentsLink = makeIssueDrawerLocation({
+    drawer: IssueDrawer.ACTIVITY,
+    location,
+    query: {cursor: undefined, filter: 'comments'},
+  });
 
   const displayedActivities =
     items ?? buildActivityFeedItems({activities, filterComments});

@@ -1,6 +1,5 @@
 import styled from '@emotion/styled';
 import {IconArrow} from '@sentry/icons/arrow';
-import isNumber from 'lodash/isNumber';
 
 import {
   ColorizedRating,
@@ -28,7 +27,7 @@ export function DifferenceToPreviousPeriodValue({
   field = DEFAULT_FIELD,
   renderer,
 }: DifferenceToPreviousPeriodValueProps) {
-  if (!isNumber(currentValue) || !isNumber(previousValue)) {
+  if (typeof currentValue !== 'number' || typeof previousValue !== 'number') {
     return <Deemphasize>{LOADING_PLACEHOLDER}</Deemphasize>;
   }
 
@@ -60,7 +59,7 @@ const Difference = styled(ColorizedRating)`
 `;
 
 const Text = styled('div')`
-  font-size: 14px;
+  font-size: ${p => p.theme.font.size.md};
 
   @container (min-height: 50px) {
     font-size: clamp(14px, calc(10px + 4cqi), 30cqh);

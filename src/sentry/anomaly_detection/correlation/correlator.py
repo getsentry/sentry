@@ -6,7 +6,7 @@ import hashlib
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import timedelta
 from typing import Literal, Protocol
 
 from sentry.anomaly_detection.contracts import (
@@ -16,6 +16,7 @@ from sentry.anomaly_detection.contracts import (
     EpisodeAction,
     EpisodeKey,
     Metric,
+    Minute,
     SeriesKey,
     Service,
     Signal,
@@ -45,7 +46,7 @@ AnomalyActionKind = Literal["open", "join", "localize", "urgency", "update", "re
 
 
 class FootprintSource(Protocol):
-    def footprint(self, episode: Episode, observation_end: datetime, /) -> FootprintResult: ...
+    def footprint(self, episode: Episode, observation_end: Minute, /) -> FootprintResult: ...
 
 
 @dataclass
@@ -82,7 +83,7 @@ class MemberState:
     episode: Episode
     ratio: float
     escalated: bool = False
-    closed_at: datetime | None = None
+    closed_at: Minute | None = None
     footprint: TraceFootprint | None = None
     # Distinguishes a missing footprint from one not yet loaded.
     footprint_loaded: bool = False
@@ -97,12 +98,12 @@ class Anomaly:
     """Correlated change episodes, their root change and the anomaly's lifecycle."""
 
     id: AnomalyKey
-    opened_at: datetime
+    opened_at: Minute
     root: Episode
-    last_activity: datetime
+    last_activity: Minute
     localization: str
     urgency: Urgency = Urgency.LOW
-    closed_at: datetime | None = None
+    closed_at: Minute | None = None
     members: dict[EpisodeKey, MemberState] = field(default_factory=dict)
 
     @property
@@ -125,7 +126,7 @@ class CorrelationState:
     closed_anomalies: dict[AnomalyKey, Anomaly] = field(default_factory=dict)
     routine: dict[EpisodeKey, Episode] = field(default_factory=dict)
     edges: Counter[CallEdge] = field(default_factory=Counter)
-    edge_seen_at: dict[CallEdge, datetime] = field(default_factory=dict)
+    edge_seen_at: dict[CallEdge, Minute] = field(default_factory=dict)
     shared: SharedDependencies = field(default_factory=SharedDependencies)
 
 
@@ -133,7 +134,7 @@ class CorrelationState:
 class AnomalyAction:
     """Actions reference the anomaly, root and independent count as of the end of the step."""
 
-    t: datetime
+    t: Minute
     kind: AnomalyActionKind
     anomaly: Anomaly
     episode: Episode | None = None
@@ -153,7 +154,7 @@ class Correlator:
         footprints: FootprintSource | None = None,
         cfg: CorrelatorConfig | None = None,
         *,
-        series: Mapping[SeriesKey, Mapping[datetime, float | None]] | None = None,
+        series: Mapping[SeriesKey, Mapping[Minute, float | None]] | None = None,
         state: CorrelationState | None = None,
     ) -> None:
         self.footprints = footprints
@@ -180,7 +181,7 @@ class Correlator:
     def shared(self, value: SharedDependencies) -> None:
         self.state.shared = value
 
-    def step(self, t: datetime, actions: Sequence[EpisodeAction]) -> list[AnomalyAction]:
+    def step(self, t: Minute, actions: Sequence[EpisodeAction]) -> list[AnomalyAction]:
         """Consume detector actions in event time, including empty ticks for quiet close."""
         self._emitted, self._independent_counts = [], {}
         opened: list[MemberState] = []
@@ -277,7 +278,7 @@ class Correlator:
 
     def _emit(
         self,
-        t: datetime,
+        t: Minute,
         anomaly: Anomaly,
         kind: AnomalyActionKind,
         episode: Episode | None = None,
@@ -289,7 +290,7 @@ class Correlator:
             self._independent_counts[anomaly.id] = self.independent_count(anomaly)
         self._emitted.append(AnomalyAction(t, kind, anomaly, episode, detail, merged_into))
 
-    def prune(self, t: datetime) -> None:
+    def prune(self, t: Minute) -> None:
         """Discard closed anomalies that can't be continued, and age out stale call paths."""
         routine_by_series = self._routine_by_series()
         for anomaly_id, anomaly in list(self.state.closed_anomalies.items()):
@@ -310,7 +311,7 @@ class Correlator:
                 del self.state.edges[edge]
                 self._graph = None
 
-    def prune_members(self, floor: datetime) -> None:
+    def prune_members(self, floor: Minute) -> None:
         """Drop completed non-root members that closed before `floor`.
 
         A continuous anomaly can contain arbitrarily many completed episodes. Keep its root,
@@ -423,7 +424,7 @@ class Correlator:
         state.shared.drop_projects(keep)
         return retired, demoted
 
-    def _on_open(self, t: datetime, member: MemberState) -> None:
+    def _on_open(self, t: Minute, member: MemberState) -> None:
         episode = member.episode
         candidates = []
         for anomaly in self.state.open_anomalies.values():
@@ -473,7 +474,7 @@ class Correlator:
         self._update_anomaly(t, anomaly)
 
     def _live_members(
-        self, t: datetime, anomaly: Anomaly, episode: Episode | None = None
+        self, t: Minute, anomaly: Anomaly, episode: Episode | None = None
     ) -> Iterable[MemberState]:
         for member in anomaly.members.values():
             if member.closed_at is None or t - member.closed_at <= self.cfg.closed_member_grace:
@@ -481,7 +482,7 @@ class Correlator:
             elif episode is not None and linking.is_restart(episode, member, self.cfg.tolerance):
                 yield member
 
-    def _create_anomaly(self, t: datetime, member: MemberState) -> Anomaly:
+    def _create_anomaly(self, t: Minute, member: MemberState) -> Anomaly:
         episode = member.episode
         anomaly = Anomaly(
             id=_anomaly_id(episode),
@@ -499,7 +500,7 @@ class Correlator:
         anomaly.members[key] = member
         self.by_episode[key] = anomaly
 
-    def _merge(self, t: datetime, into: Anomaly, other: Anomaly, *, announced: bool = True) -> None:
+    def _merge(self, t: Minute, into: Anomaly, other: Anomaly, *, announced: bool = True) -> None:
         """Move `other`'s members into `into`. Unless `other` is `announced`, the caller
         reports the merge."""
         for member in other.members.values():
@@ -521,7 +522,7 @@ class Correlator:
                         return anomaly, previous
         return None
 
-    def _failure_mode_home(self, t: datetime, episode: Episode) -> Anomaly | None:
+    def _failure_mode_home(self, t: Minute, episode: Episode) -> Anomaly | None:
         if episode.change_type != ChangeType.NEW_FAILURE_MODE:
             return None
         service = service_of(episode.key)
@@ -537,7 +538,7 @@ class Correlator:
                 return anomaly
         return None
 
-    def _anomaly_with_same_issue(self, t: datetime, anomaly: Anomaly) -> Anomaly | None:
+    def _anomaly_with_same_issue(self, t: Minute, anomaly: Anomaly) -> Anomaly | None:
         issue_keys = {
             (episode.key.project_id, issue)
             for episode in anomaly.episodes
@@ -558,13 +559,13 @@ class Correlator:
                 return other
         return None
 
-    def _attach_routine_causes(self, t: datetime, anomaly: Anomaly, source: MemberState) -> None:
+    def _attach_routine_causes(self, t: Minute, anomaly: Anomaly, source: MemberState) -> None:
         for routine in list(self.state.routine.values()):
             support = self._attach_routine(t, anomaly, source, routine)
             if support is not None:
                 self._bridge_support(t, anomaly, support)
 
-    def _attach_new_routine(self, t: datetime, routine: Episode) -> None:
+    def _attach_new_routine(self, t: Minute, routine: Episode) -> None:
         for anomaly in self.state.open_anomalies.values():
             for source in self._live_members(t, anomaly):
                 support = self._attach_routine(t, anomaly, source, routine)
@@ -576,7 +577,7 @@ class Correlator:
                 return
 
     def _attach_routine(
-        self, t: datetime, anomaly: Anomaly, source: MemberState, routine: Episode
+        self, t: Minute, anomaly: Anomaly, source: MemberState, routine: Episode
     ) -> MemberState | None:
         """Attach `routine` as support for `source`, whichever of the two arrived first."""
         support = self._attach_shared_support(t, anomaly, source, routine)
@@ -592,7 +593,7 @@ class Correlator:
         return self._attach_downstream_support(t, anomaly, source, routine)
 
     def _attach_shared_support(
-        self, t: datetime, anomaly: Anomaly, source: MemberState, routine: Episode
+        self, t: Minute, anomaly: Anomaly, source: MemberState, routine: Episode
     ) -> MemberState | None:
         if self.shared.evidence_for(routine.key, source.episode.key) is None:
             return None
@@ -603,7 +604,7 @@ class Correlator:
         return self._attach_support(t, anomaly, routine, link.detail, alias_of=source)
 
     def _attach_downstream_support(
-        self, t: datetime, anomaly: Anomaly, source: MemberState, routine: Episode
+        self, t: Minute, anomaly: Anomaly, source: MemberState, routine: Episode
     ) -> MemberState | None:
         if not linking.is_downstream_support(self, t, source, routine):
             return None
@@ -613,7 +614,7 @@ class Correlator:
 
     def _attach_support(
         self,
-        t: datetime,
+        t: Minute,
         anomaly: Anomaly,
         episode: Episode,
         detail: str,
@@ -628,7 +629,7 @@ class Correlator:
         self._emit(t, anomaly, "join", episode, detail)
         return member
 
-    def _bridge_support(self, t: datetime, anomaly: Anomaly, support: MemberState) -> None:
+    def _bridge_support(self, t: Minute, anomaly: Anomaly, support: MemberState) -> None:
         """Merge other open anomalies that `support` also supports.
 
         A routine episode attaches to the first anomaly it supports, so merge the others it
@@ -683,13 +684,13 @@ class Correlator:
             {self.representative(anomaly, m) for m in anomaly.members.values() if not m.routine}
         )
 
-    def _update_anomaly(self, t: datetime, anomaly: Anomaly) -> None:
+    def _update_anomaly(self, t: Minute, anomaly: Anomaly) -> None:
         if self._localize_anomaly(t, anomaly):
             self._emit(t, anomaly, "localize", anomaly.root)
         if self._update_urgency(anomaly):
             self._emit(t, anomaly, "urgency")
 
-    def _localize_anomaly(self, t: datetime, anomaly: Anomaly) -> bool:
+    def _localize_anomaly(self, t: Minute, anomaly: Anomaly) -> bool:
         """Re-root `anomaly` at the member most likely to be the cause.
 
         Skip upstream symptoms of other members, keep the widest shared-dependency coverage,
@@ -767,7 +768,7 @@ class Correlator:
             return True
         return False
 
-    def _promote_slow(self, t: datetime, anomaly: Anomaly) -> bool:
+    def _promote_slow(self, t: Minute, anomaly: Anomaly) -> bool:
         ratio = self.cfg.slow_promote_ratio
         if ratio is None or anomaly.urgency != Urgency.LOW:
             return False
@@ -786,7 +787,7 @@ class Correlator:
                 return True
         return False
 
-    def footprint(self, member: MemberState, observation_minute: datetime) -> TraceFootprint | None:
+    def footprint(self, member: MemberState, observation_minute: Minute) -> TraceFootprint | None:
         """The member's trace footprint, loaded once; also learns the call map from it."""
         if self.footprints is not None and not member.footprint_loaded:
             footprint = self.footprints.footprint(

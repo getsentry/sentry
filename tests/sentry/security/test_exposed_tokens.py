@@ -4,6 +4,8 @@ from datetime import timedelta
 from typing import Any
 from unittest.mock import Mock, patch
 
+import pytest
+from django.db import router
 from django.utils import timezone
 
 from sentry import audit_log
@@ -14,9 +16,9 @@ from sentry.models.auditlogentry import AuditLogEntry
 from sentry.models.orgauthtoken import OrgAuthToken
 from sentry.security.exposed_tokens import (
     REVOKED_BY_LABEL,
+    ExposedToken,
     Outcome,
     TokenResult,
-    dedupe_key,
     revoke_exposed_tokens,
 )
 from sentry.security.models.exposedtokenrevocation import ExposedTokenRevocation
@@ -24,6 +26,7 @@ from sentry.service_accounts.models import ServiceAccountToken, ServiceAccountTo
 from sentry.service_accounts.tokens import generate_token as generate_service_account_token
 from sentry.service_accounts.tokens import stored_token_fields
 from sentry.silo.base import SiloMode
+from sentry.silo.safety import unguarded_write
 from sentry.testutils.cases import TestCase
 from sentry.testutils.outbox import outbox_runner
 from sentry.testutils.silo import assume_test_silo_mode, control_silo_test
@@ -71,10 +74,13 @@ class RevokeExposedTokensTest(TestCase):
             token = self.create_user_auth_token(self.user, scope_list=["org:read"])
         return token.plaintext_token, token
 
-    def revoke(self, tokens: list[str], *, dry_run: bool = False) -> list[TokenResult]:
+    def revoke(
+        self, tokens: list[str | ExposedToken], *, dry_run: bool = False
+    ) -> list[TokenResult]:
+        exposed = [ExposedToken.from_plaintext(t) if isinstance(t, str) else t for t in tokens]
         with outbox_runner():
             return revoke_exposed_tokens(
-                tokens, reference="SEC-1234", source="scanner report", dry_run=dry_run
+                exposed, reference="SEC-1234", source="scanner report", dry_run=dry_run
             )
 
     def test_revokes_org_token_everywhere(self) -> None:
@@ -250,9 +256,78 @@ class RevokeExposedTokensTest(TestCase):
 
         assert [r.outcome for r in results] == [Outcome.REVOKED]
 
-    def test_dedupe_key_matches_both_forms_of_a_user_token(self) -> None:
-        assert dedupe_key(" sntryu_abc ") == dedupe_key("abc") == "abc"
-        assert dedupe_key("sntrys_abc") == "sntrys_abc"
+    def test_both_forms_of_a_user_token_are_equal(self) -> None:
+        assert ExposedToken.from_plaintext(" sntryu_abc ") == ExposedToken.from_plaintext("abc")
+        assert ExposedToken.from_plaintext("sntrys_abc") != ExposedToken.from_plaintext(
+            "sntrys_abd"
+        )
+
+    def test_revokes_org_token_from_its_hash(self) -> None:
+        plaintext, token = self.create_org_token()
+
+        results = self.revoke([ExposedToken.from_hashes("sntrys_", [hash_token(plaintext)])])
+
+        assert results == [
+            TokenResult("sntrys_", Outcome.REVOKED, organization_id=self.organization.id)
+        ]
+        token.refresh_from_db()
+        assert token.date_deactivated is not None
+        assert ExposedTokenRevocation.objects.get().token_hash == token.token_hashed
+
+    def test_revokes_service_account_token_from_its_hash(self) -> None:
+        plaintext, token = self.create_sa_token()
+
+        results = self.revoke([ExposedToken.from_hashes("sntrym_", [hash_token(plaintext)])])
+
+        assert [r.outcome for r in results] == [Outcome.REVOKED]
+        token.refresh_from_db()
+        assert token.date_deactivated is not None
+
+    def test_deletes_user_token_from_the_hashes_of_both_forms(self) -> None:
+        plaintext, token = self.create_user_token()
+        secret = plaintext.removeprefix("sntryu_")
+
+        results = self.revoke(
+            [ExposedToken.from_hashes("sntryu_", [hash_token(secret), hash_token(plaintext)])]
+        )
+
+        assert [r.outcome for r in results] == [Outcome.REVOKED]
+        assert not ApiToken.objects.filter(id=token.id).exists()
+
+    def test_hashes_miss_legacy_user_token_without_hash(self) -> None:
+        # Only the plaintext can match a token stored before hashing.
+        plaintext, token = self.create_user_token()
+        # Stands in for a token stored before hashing; replicas don't matter here.
+        with unguarded_write(using=router.db_for_write(ApiToken)):
+            ApiToken.objects.filter(id=token.id).update(hashed_token=None)
+
+        results = self.revoke([ExposedToken.from_hashes("sntryu_", [hash_token(plaintext)])])
+
+        assert [r.outcome for r in results] == [Outcome.NOT_FOUND]
+        assert ApiToken.objects.filter(id=token.id).exists()
+
+    def test_hashed_app_and_integration_tokens_are_skipped(self) -> None:
+        results = self.revoke(
+            [
+                ExposedToken.from_hashes("sntrya_", [hash_token("sntrya_reported")]),
+                ExposedToken.from_hashes("sntryi_", [hash_token("sntryi_reported")]),
+            ]
+        )
+
+        assert [r.outcome for r in results] == [Outcome.SKIPPED_UNSUPPORTED] * 2
+
+    def test_from_hashes_rejects_malformed_input(self) -> None:
+        digest = hash_token("x")
+        for token_type, hashes in (
+            ("sntryx_", [digest]),
+            ("sntrys_", []),
+            ("sntrys_", [digest, hash_token("y")]),
+            ("sntryu_", [digest, hash_token("y"), hash_token("z")]),
+            ("sntrys_", [digest.upper()]),
+            ("sntrys_", ["sntrys_plaintext"]),
+        ):
+            with pytest.raises(ValueError):
+                ExposedToken.from_hashes(token_type, hashes)
 
     def test_expired_user_token_is_left_alone(self) -> None:
         plaintext, token = self.create_user_token()
