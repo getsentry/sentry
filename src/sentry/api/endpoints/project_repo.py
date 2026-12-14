@@ -40,9 +40,23 @@ class _ProjectRepoLinkResponse(TypedDict):
     created: bool
 
 
+_SOURCE_BY_LABEL = {source.label: source for source in ProjectRepositorySource}
+
+
 class ProjectRepoLinkRequestSerializer(serializers.Serializer[ProjectRepository]):
     repositoryId = serializers.IntegerField(
         required=True, help_text="The ID of the repository to link."
+    )
+    source = serializers.ChoiceField(
+        choices=[
+            ProjectRepositorySource.SCM_ONBOARDING.label,
+            ProjectRepositorySource.CLI.label,
+        ],
+        default=ProjectRepositorySource.SCM_ONBOARDING.label,
+        help_text=(
+            "How the link was found: `scm_onboarding` (default) or `cli`, for the "
+            "Sentry CLI. An existing link keeps its source unless this one is stronger."
+        ),
     )
 
     @property
@@ -62,7 +76,7 @@ class ProjectRepoLinkRequestSerializer(serializers.Serializer[ProjectRepository]
         project_repo, created = ProjectRepository.objects.get_or_create_with_source(
             project_id=self.project.id,
             repository_id=validated_data["repositoryId"],
-            source=ProjectRepositorySource.SCM_ONBOARDING,
+            source=_SOURCE_BY_LABEL[validated_data["source"]],
         )
         self._created = created
         return project_repo
@@ -160,7 +174,7 @@ class ProjectRepoEndpoint(ProjectEndpoint):
                     "projectId": serializers.CharField(help_text="ID of the project."),
                     "repositoryId": serializers.CharField(help_text="ID of the repository."),
                     "source": serializers.CharField(
-                        help_text="How the link was made: manual, scm_onboarding, auto_event, auto_name_match or seer_preference."
+                        help_text="How the link was made: manual, scm_onboarding, auto_event, auto_name_match, seer_preference or cli."
                     ),
                     "created": serializers.BooleanField(
                         help_text="Whether the request created the link. False when it already existed."
