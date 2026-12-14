@@ -20,7 +20,6 @@ import {openInviteMissingMembersModal} from 'sentry/actionCreators/modal';
 import {promptsCheck, promptsUpdate} from 'sentry/actionCreators/prompts';
 import {Card} from 'sentry/components/card';
 import {Carousel} from 'sentry/components/carousel';
-import {FloatingFeedbackButton} from 'sentry/components/feedbackButton/floatingFeedbackButton';
 import {t, tct} from 'sentry/locale';
 import type {MissingMember, OrgRole} from 'sentry/types/organization';
 import {trackAnalytics} from 'sentry/utils/analytics';
@@ -28,6 +27,7 @@ import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {promptIsDismissed} from 'sentry/utils/promptIsDismissed';
 import {useApi} from 'sentry/utils/useApi';
 import {useOrganization} from 'sentry/utils/useOrganization';
+import {TopBar} from 'sentry/views/navigation/topBar';
 
 const MAX_MEMBERS_TO_SHOW = 5;
 
@@ -156,7 +156,10 @@ export function InviteBanner({allowedRoles, onSendInvite, onModalClose}: Props) 
   return (
     <Fragment>
       {/* this is temporary to collect feedback about the banner */}
-      <FloatingFeedbackButton />
+      <TopBar.Slot
+        name="feedback"
+        feedbackOptions={{tags: {'feedback.source': 'github_invite_banner'}}}
+      />
       <StyledCard>
         <Flex justify="between">
           <Stack>
