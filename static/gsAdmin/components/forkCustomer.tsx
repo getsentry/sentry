@@ -3,7 +3,7 @@ import {z} from 'zod';
 
 import {Button} from '@sentry/scraps/button';
 import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
-import {Flex, Stack} from '@sentry/scraps/layout';
+import {Flex} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
@@ -19,16 +19,7 @@ import {fetchMutation} from 'sentry/utils/queryClient';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {useNavigate} from 'sentry/utils/useNavigate';
 
-import {
-  adminAuditDefaults,
-  adminAuditSchema,
-} from 'admin/components/adminConfirmationModal';
-
-const schema = adminAuditSchema.extend({
-  regionUrl: z.string().min(1, 'Region is required'),
-});
-
-const defaultValues: z.input<typeof schema> = {regionUrl: '', ...adminAuditDefaults};
+const schema = z.object({regionUrl: z.string().min(1, 'Region is required')});
 
 /**
  * Modal for duplicating an organization into another region
@@ -67,9 +58,8 @@ export function ForkCustomerAction({
 
   const form = useScrapsForm({
     ...defaultFormOptions,
-    defaultValues,
+    defaultValues: {regionUrl: ''},
     validators: {onDynamic: schema},
-    // The fork endpoint does not accept the audit fields, so they are not sent.
     onSubmit: ({value}) => mutation.mutateAsync(value.regionUrl).catch(() => {}),
   });
 
@@ -84,47 +74,21 @@ export function ForkCustomerAction({
         <Heading as="h4">Fork Customer</Heading>
       </Header>
       <Body>
-        <Stack gap="xl">
-          <form.AppField name="regionUrl">
-            {field => (
-              <field.Layout.Stack
-                label="Duplicate into Region"
-                hintText="Choose which region to duplicate this organization's low volume metadata into. This will kick off a SAAS->SAAS relocation job, but the source organization will not be affected."
-                required
-              >
-                <field.Select
-                  value={field.state.value}
-                  onChange={field.handleChange}
-                  options={localityOptions}
-                />
-              </field.Layout.Stack>
-            )}
-          </form.AppField>
-          <Stack gap="lg">
-            <form.AppField name="ticketURL">
-              {field => (
-                <field.Layout.Stack label="TicketURL">
-                  <field.Input
-                    type="url"
-                    value={field.state.value}
-                    onChange={field.handleChange}
-                  />
-                </field.Layout.Stack>
-              )}
-            </form.AppField>
-            <form.AppField name="notes">
-              {field => (
-                <field.Layout.Stack label="Notes">
-                  <field.TextArea
-                    autosize
-                    value={field.state.value}
-                    onChange={field.handleChange}
-                  />
-                </field.Layout.Stack>
-              )}
-            </form.AppField>
-          </Stack>
-        </Stack>
+        <form.AppField name="regionUrl">
+          {field => (
+            <field.Layout.Stack
+              label="Duplicate into Region"
+              hintText="Choose which region to duplicate this organization's low volume metadata into. This will kick off a SAAS->SAAS relocation job, but the source organization will not be affected."
+              required
+            >
+              <field.Select
+                value={field.state.value}
+                onChange={field.handleChange}
+                options={localityOptions}
+              />
+            </field.Layout.Stack>
+          )}
+        </form.AppField>
       </Body>
       <Footer>
         <Flex align="center" gap="xl">
