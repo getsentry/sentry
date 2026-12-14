@@ -49,6 +49,8 @@ def test_binomial_tail_score_matches_brute_force(k: int, n: int, p: float) -> No
         (60, 200, 0.01, None, True, True, True),
         # A high baseline raises the share suspect needs to 3 × 10%.
         (50, 200, 0.10, None, True, False, False),
+        # Exactly 3 × 10%, though 3 * 0.1 is a hair over 0.3.
+        (60, 200, 0.10, None, True, True, False),
         # Too few failing orgs, however unlikely.
         (9, 20, 0.01, None, True, False, False),
         # Too few active orgs in this window, but enough usually.

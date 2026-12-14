@@ -26,8 +26,9 @@ def binomial_tail_score(k: int, n: int, p: float) -> float:
     return max(0.0, -(log_first + math.log(total)) / math.log(10))
 
 
-# Scores that should land on a threshold come out a hair under it, like 2.9999999999999996 for 3.
-SCORE_TOLERANCE = 1e-9
+# Scores and shares that should land on a threshold can come out a hair off it, like
+# 2.9999999999999996 for a score of 3, or 0.30000000000000004 for a share of 3 × 0.1.
+TOLERANCE = 1e-9
 
 
 @dataclass(frozen=True)
@@ -51,8 +52,9 @@ def score_window(
 ) -> WindowScore:
     baseline = max(baseline_share, settings.min_baseline_share)
     score = binomial_tail_score(failing, active, baseline)
-    passes = score + SCORE_TOLERANCE
+    passes = score + TOLERANCE
     share = failing / active if active else 0.0
+    share_passes = share + TOLERANCE
     suspect_share = max(settings.suspect_baseline_multiple * baseline, settings.suspect_min_share)
     # Orgs whose calls hang can drop out of a window, so the dependency's usual active orgs
     # count too.
@@ -60,7 +62,7 @@ def score_window(
         failing >= settings.min_failing_orgs
         and max(active, recent_active_orgs or 0) >= settings.min_active_orgs
         and passes >= settings.suspect_score
-        and share >= suspect_share
+        and share_passes >= suspect_share
     )
     return WindowScore(
         failing=failing,
@@ -68,11 +70,11 @@ def score_window(
         baseline=baseline,
         score=score,
         share=share,
-        abnormal=passes >= settings.abnormal_score and share >= suspect_share / 2,
+        abnormal=passes >= settings.abnormal_score and share_passes >= suspect_share / 2,
         suspect=suspect,
         fast_confirm=(
             suspect
             and passes >= settings.fast_confirm_score
-            and share >= settings.fast_confirm_min_share
+            and share_passes >= settings.fast_confirm_min_share
         ),
     )
