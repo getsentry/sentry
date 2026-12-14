@@ -1,7 +1,7 @@
 import {useMemo, useState} from 'react';
 import {useTheme, type Theme} from '@emotion/react';
 import styled from '@emotion/styled';
-import {motion, type HTMLMotionProps} from 'framer-motion';
+import {motion, type HTMLMotionProps} from 'motion/react';
 
 import {Button, ButtonBar} from '@sentry/scraps/button';
 import {CompactSelect} from '@sentry/scraps/compactSelect';
@@ -36,7 +36,7 @@ export function MotionPlayground() {
         width="100%"
         wrap="wrap"
         background="tertiary"
-        border="primary"
+        borderColor="primary"
         padding="xl 2xl"
         radius="0 0 xl xl"
         gap="xl"

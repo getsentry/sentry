@@ -279,7 +279,7 @@ class StatusCheckFiltersTest(TestCase):
             filter_query="build_configuration_name:Debug",
         )
 
-        status, triggered_rules = _compute_overall_status(
+        status, triggered_rules, _ = _compute_overall_status(
             [artifact], size_metrics_map, rules=[rule]
         )
         assert status == StatusCheckStatus.ACTION_REQUIRED
@@ -318,7 +318,7 @@ class StatusCheckFiltersTest(TestCase):
             filter_query="build_configuration_name:Debug",
         )
 
-        status, triggered_rules = _compute_overall_status(
+        status, triggered_rules, _ = _compute_overall_status(
             [artifact], size_metrics_map, rules=[rule]
         )
         assert status == StatusCheckStatus.SUCCESS
@@ -356,7 +356,7 @@ class StatusCheckFiltersTest(TestCase):
             filter_query="build_configuration_name:Debug",
         )
 
-        status, triggered_rules = _compute_overall_status(
+        status, triggered_rules, _ = _compute_overall_status(
             [artifact], size_metrics_map, rules=[rule]
         )
         assert status == StatusCheckStatus.SUCCESS
@@ -878,7 +878,7 @@ class StatusCheckFiltersTest(TestCase):
             filter_query="",
         )
 
-        status, triggered_rules = _compute_overall_status(
+        status, triggered_rules, _ = _compute_overall_status(
             [head_artifact],
             size_metrics_map,
             rules=[rule],
@@ -924,7 +924,7 @@ class StatusCheckFiltersTest(TestCase):
             filter_query="",
         )
 
-        status, triggered_rules = _compute_overall_status(
+        status, triggered_rules, _ = _compute_overall_status(
             [artifact], size_metrics_map, rules=[rule]
         )
         assert status == StatusCheckStatus.SUCCESS
@@ -966,7 +966,7 @@ class StatusCheckFiltersTest(TestCase):
             artifact_type=RuleArtifactType.WATCH_ARTIFACT,
         )
 
-        status, triggered_rules = _compute_overall_status(
+        status, triggered_rules, _ = _compute_overall_status(
             [artifact], size_metrics_map, rules=[rule]
         )
         assert status == StatusCheckStatus.ACTION_REQUIRED
@@ -1012,7 +1012,7 @@ class StatusCheckFiltersTest(TestCase):
             artifact_type=RuleArtifactType.APP_CLIP_ARTIFACT,
         )
 
-        status, triggered_rules = _compute_overall_status(
+        status, triggered_rules, _ = _compute_overall_status(
             [artifact], size_metrics_map, rules=[rule]
         )
         assert status == StatusCheckStatus.ACTION_REQUIRED
@@ -1066,7 +1066,7 @@ class StatusCheckFiltersTest(TestCase):
             artifact_type=RuleArtifactType.ALL_ARTIFACTS,
         )
 
-        status, triggered_rules = _compute_overall_status(
+        status, triggered_rules, _ = _compute_overall_status(
             [artifact], size_metrics_map, rules=[rule]
         )
         assert status == StatusCheckStatus.ACTION_REQUIRED
@@ -1109,7 +1109,7 @@ class StatusCheckFiltersTest(TestCase):
             artifact_type=RuleArtifactType.WATCH_ARTIFACT,
         )
 
-        status, triggered_rules = _compute_overall_status(
+        status, triggered_rules, _ = _compute_overall_status(
             [artifact], size_metrics_map, rules=[rule]
         )
         assert status == StatusCheckStatus.SUCCESS
@@ -1151,7 +1151,7 @@ class StatusCheckFiltersTest(TestCase):
             artifact_type=RuleArtifactType.ALL_ARTIFACTS,
         )
 
-        status, triggered_rules = _compute_overall_status(
+        status, triggered_rules, _ = _compute_overall_status(
             [artifact], size_metrics_map, rules=[rule]
         )
         assert status == StatusCheckStatus.ACTION_REQUIRED
@@ -1198,7 +1198,7 @@ class StatusCheckFiltersTest(TestCase):
             artifact_type=RuleArtifactType.ANDROID_DYNAMIC_FEATURE_ARTIFACT,
         )
 
-        status, triggered_rules = _compute_overall_status(
+        status, triggered_rules, _ = _compute_overall_status(
             [artifact], size_metrics_map, rules=[rule]
         )
 

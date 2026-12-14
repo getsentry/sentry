@@ -99,5 +99,15 @@ class ServiceAccountService(RpcService):
         `organization_id` or was already deleted. Callers must write the audit log.
         """
 
+    @rpc_method
+    @abstractmethod
+    def record_token_used(
+        self, *, organization_id: int, token_id: int, date_last_used: datetime
+    ) -> None:
+        """
+        Set the token's `date_last_used`. Does nothing when the token isn't in
+        `organization_id`, or when it already records a later use.
+        """
+
 
 service_account_service = ServiceAccountService.create_delegation()

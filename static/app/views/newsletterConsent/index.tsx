@@ -22,7 +22,8 @@ const defaultValues: z.input<typeof schema> = {subscribed: ''};
 
 type Props = {onSubmitSuccess?: () => void};
 
-function NewsletterConsent({onSubmitSuccess}: Props) {
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
+export default function NewsletterConsent({onSubmitSuccess}: Props) {
   const mutation = useMutation({
     mutationFn: (data: z.infer<typeof schema>) =>
       fetchMutation({
@@ -89,7 +90,12 @@ function NewsletterConsent({onSubmitSuccess}: Props) {
                 </field.RadioGroup>
               )}
             </form.AppField>
-            <Flex justify="end" borderTop="secondary" paddingTop="xl" paddingBottom="xl">
+            <Flex
+              justify="end"
+              borderTopColor="secondary"
+              paddingTop="xl"
+              paddingBottom="xl"
+            >
               <form.SubmitButton>{t('Continue')}</form.SubmitButton>
             </Flex>
           </Stack>
@@ -98,5 +104,3 @@ function NewsletterConsent({onSubmitSuccess}: Props) {
     </NarrowLayout>
   );
 }
-
-export default NewsletterConsent;

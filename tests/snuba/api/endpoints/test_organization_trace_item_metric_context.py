@@ -23,7 +23,6 @@ class OrganizationTraceItemMetricContextEndpointTest(
     feature_flags = {
         "organizations:visibility-explore-view": True,
         "organizations:tracemetrics-enabled": True,
-        "organizations:data-browsing-attribute-context": True,
     }
 
     def setUp(self) -> None:
@@ -119,7 +118,7 @@ class OrganizationTraceItemMetricContextEndpointTest(
         response = self.do_request(
             "checkout.requests",
             {"metricType": "counter", "brief": "Checkout requests"},
-            features={**self.feature_flags, "organizations:service-accounts": True},
+            features=self.feature_flags,
             HTTP_X_VIEWER_CONTEXT=viewer_context,
         )
 
@@ -302,7 +301,7 @@ class OrganizationTraceItemMetricContextEndpointTest(
                 self.create_trace_metric(
                     "weird.metric",
                     1,
-                    "histogram",  # type: ignore[arg-type]
+                    "histogram",
                     timestamp=before_now(minutes=10),
                 )
             ]
@@ -353,7 +352,7 @@ class OrganizationTraceItemMetricContextEndpointTest(
                 "metricType": "counter",
                 "brief": "Checkout requests",
             },
-            features={"organizations:visibility-explore-view": True},
+            features={},
         )
 
         assert response.status_code == 404

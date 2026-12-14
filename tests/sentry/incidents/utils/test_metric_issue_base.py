@@ -16,7 +16,7 @@ from sentry.workflow_engine.models import DataPacket
 from sentry.workflow_engine.models.data_condition import Condition
 from sentry.workflow_engine.processors import DetectorEvaluation
 from sentry.workflow_engine.processors.data_packet import process_data_packet
-from sentry.workflow_engine.types import DetectorPriorityLevel
+from sentry.workflow_engine.types import DetectorInvestigation, DetectorPriorityLevel
 
 
 class BaseMetricIssueTest(TestCase):
@@ -98,4 +98,6 @@ class BaseMetricIssueTest(TestCase):
             # alert did not trigger
             return None
         evaluation_result: DetectorEvaluation = results[0][1][self.detector_group_key]
-        return evaluation_result.result
+        result = evaluation_result.result
+        assert not isinstance(result, DetectorInvestigation)
+        return result

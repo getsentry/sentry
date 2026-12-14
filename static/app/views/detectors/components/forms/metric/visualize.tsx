@@ -11,6 +11,7 @@ import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {FormContext} from 'sentry/components/forms/formContext';
 import {t} from 'sentry/locale';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import type {AggregateParameter} from 'sentry/utils/discover/fields';
 import {parseFunction} from 'sentry/utils/discover/fields';
 import {
@@ -31,7 +32,6 @@ import {FieldValueKind} from 'sentry/views/discover/table/types';
 import {DEFAULT_VISUALIZATION_FIELD} from 'sentry/views/explore/contexts/pageParamsContext/visualizes';
 import {useTraceItemDatasetAttributes} from 'sentry/views/explore/hooks/useTraceItemAttributes';
 import {canUseMetricsEquationsInAlerts} from 'sentry/views/explore/metrics/metricsFlags';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 
 import {
   METRIC_DETECTOR_FORM_FIELDS,
@@ -477,7 +477,7 @@ const StyledAggregateSelect = styled(CompactSelect)`
   max-width: 425px;
   & > button {
     width: 100%;
-    font-weight: normal;
+    font-weight: ${p => p.theme.font.weight.sans.regular};
   }
 `;
 
@@ -486,7 +486,7 @@ const StyledVisualizeSelect = styled(CompactSelect)`
   max-width: 425px;
   & > button {
     width: 100%;
-    font-weight: normal;
+    font-weight: ${p => p.theme.font.weight.sans.regular};
   }
 `;
 

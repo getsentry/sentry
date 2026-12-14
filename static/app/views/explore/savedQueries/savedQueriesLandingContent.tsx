@@ -11,12 +11,12 @@ import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 
 import {SearchBar} from 'sentry/components/searchBar';
 import {t} from 'sentry/locale';
+import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import type {SortOption} from 'sentry/views/explore/hooks/useGetSavedQueries';
 import {isLogsEnabled} from 'sentry/views/explore/logs/isLogsEnabled';
 import {getLogsUrl} from 'sentry/views/explore/logs/utils';
-import {parseAsScalar} from 'sentry/views/explore/queryParams/parsers';
 import {getExploreUrl} from 'sentry/views/explore/utils';
 
 import {SavedQueriesTable} from './savedQueriesTable';

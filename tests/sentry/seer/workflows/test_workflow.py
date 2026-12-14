@@ -16,7 +16,6 @@ from sentry.seer.models.workflow import (
     SeerWorkflowConfigExtras,
     SeerWorkflowConfigProject,
     SeerWorkflowFilters,
-    SeerWorkflowSchedule,
     SeerWorkflowStrategy,
 )
 from sentry.seer.workflows.base import (
@@ -48,6 +47,8 @@ from sentry.testutils.silo import assume_test_silo_mode, cell_silo_test
 
 GRANT = SeerServiceAccountGrant(scopes=["event:read"])
 PROMPT = {"prompt": "Check checkout latency"}
+# A scheduled investigation's extras that run it daily at 10:00 UTC.
+DAILY = {"trigger_settings": {"cron_schedules": [{"crontab": "0 10 * * *", "timezone": "UTC"}]}}
 
 
 class SeerWorkflowEnsureDefaultsTest(TestCase):
@@ -126,7 +127,6 @@ class SeerWorkflowCreateTest(TestCase):
             strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION,
             action_settings=PROMPT,
             enabled=True,
-            schedule=SeerWorkflowSchedule.DAILY,
             scope=SelectedProjects((second.id, first.id)),
             environments=["production"],
             name="Daily triage",
@@ -150,7 +150,6 @@ class SeerWorkflowCreateTest(TestCase):
             ) == [first.id]
         assert config.strategy == SeerWorkflowStrategy.SCHEDULED_INVESTIGATION
         assert config.enabled is True
-        assert config.schedule == SeerWorkflowSchedule.DAILY
         assert config.filters == {"all_projects": False, "environments": ["production"]}
         assert config.version == 1
         assert workflow.get_project_ids() == sorted([first.id, second.id])
@@ -162,7 +161,6 @@ class SeerWorkflowCreateTest(TestCase):
             organization_id=self.organization.id,
             strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION,
             action_settings=PROMPT,
-            schedule=SeerWorkflowSchedule.DAILY,
             scope=AllProjects(),
             service_account_grant=GRANT,
         )
@@ -178,7 +176,6 @@ class SeerWorkflowCreateTest(TestCase):
             SeerWorkflow.create(  # type: ignore[call-overload]
                 organization_id=self.organization.id,
                 strategy=SeerWorkflowStrategy.AGENTIC_TRIAGE,
-                schedule=SeerWorkflowSchedule.DAILY,
                 scope=SelectedProjects(()),
                 service_account_grant=GRANT,
             )
@@ -200,7 +197,9 @@ class SeerWorkflowCreateTest(TestCase):
                 organization_id=self.organization.id,
                 strategy=SeerWorkflowStrategy.BREACHED_METRIC_INVESTIGATION,
                 scope=SelectedMonitors(()),
-                extras=SeerWorkflowConfigExtras(trigger_settings={"cron": "0 9 * * 1"}),
+                extras=SeerWorkflowConfigExtras(
+                    trigger_settings={"cron_schedules": [{"crontab": "0 9 * * 1"}]}
+                ),
                 service_account_grant=GRANT,
             )
         with pytest.raises(WorkflowUpdateError, match="cron"):
@@ -209,7 +208,9 @@ class SeerWorkflowCreateTest(TestCase):
                 strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION,
                 action_settings=PROMPT,
                 scope=AllProjects(),
-                extras=SeerWorkflowConfigExtras(trigger_settings={"cron": "not a cron"}),
+                extras=SeerWorkflowConfigExtras(
+                    trigger_settings={"cron_schedules": [{"crontab": "not a cron"}]}
+                ),
                 service_account_grant=GRANT,
             )
         assert not SeerWorkflowConfig.objects.exists()
@@ -220,15 +221,26 @@ class SeerWorkflowCreateTest(TestCase):
                 organization_id=self.organization.id,
                 strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION,
                 scope=AllProjects(),
-                extras=SeerWorkflowConfigExtras(trigger_settings={"cron": "0 9 * * 1"}),
+                extras=SeerWorkflowConfigExtras(
+                    trigger_settings={"cron_schedules": [{"crontab": "0 9 * * 1"}]}
+                ),
                 action_settings=action_settings,
                 service_account_grant=GRANT,
             )
             assert workflow.action_settings == action_settings
 
+        empty: tuple[dict[str, str] | None, ...] = (None, {})
+        for empty_settings in empty:
+            workflow = SeerWorkflow.create(
+                organization_id=self.organization.id,
+                strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION,
+                scope=AllProjects(),
+                action_settings=empty_settings,
+                service_account_grant=GRANT,
+            )
+            assert not workflow.action_settings
+
         invalid: tuple[tuple[dict[str, str] | None, str], ...] = (
-            (None, "Set a prompt or a skill"),
-            ({}, "Set a prompt or a skill"),
             ({"prompt": "Check checkout latency", "skill": "agentic_triage"}, "valid under each"),
             ({"skill": "unknown"}, "unknown"),
             ({"prompt": ""}, "too short"),
@@ -261,7 +273,6 @@ class SeerWorkflowCreateTest(TestCase):
                 organization_id=self.organization.id,
                 strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION,
                 action_settings=PROMPT,
-                schedule=SeerWorkflowSchedule.DAILY,
                 scope=SelectedProjects((self.project.id, foreign.id)),
                 service_account_grant=GRANT,
             )
@@ -270,7 +281,6 @@ class SeerWorkflowCreateTest(TestCase):
                 organization_id=self.organization.id,
                 strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION,
                 action_settings=PROMPT,
-                schedule=SeerWorkflowSchedule.DAILY,
                 scope=SelectedProjects((self.project.id,)),
                 service_account_grant=SeerServiceAccountGrant(
                     scopes=["event:read"], project_ids=[foreign.id]
@@ -292,7 +302,6 @@ class SeerWorkflowCreateTest(TestCase):
                 organization_id=self.organization.id,
                 strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION,
                 action_settings=PROMPT,
-                schedule=SeerWorkflowSchedule.DAILY,
                 scope=SelectedProjects((self.project.id,)),
                 service_account_grant=GRANT,
             )
@@ -311,7 +320,6 @@ class SeerWorkflowServiceAccountOutboxTest(TestCase):
                 organization_id=self.organization.id,
                 strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION,
                 action_settings=PROMPT,
-                schedule=SeerWorkflowSchedule.DAILY,
                 scope=SelectedProjects((self.project.id,)),
                 service_account_grant=SeerServiceAccountGrant(
                     scopes=["event:read"], project_ids=[self.project.id]
@@ -357,7 +365,6 @@ class SeerWorkflowServiceAccountOutboxTest(TestCase):
                 organization_id=organization.id,
                 strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION,
                 action_settings=PROMPT,
-                schedule=SeerWorkflowSchedule.DAILY,
                 scope=SelectedProjects((project.id,)),
                 service_account_grant=SeerServiceAccountGrant(
                     scopes=["event:read"], project_ids=[project.id]
@@ -781,7 +788,6 @@ class SeerWorkflowServiceAccountTest(TestCase):
                 organization_id=self.organization.id,
                 strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION,
                 action_settings=PROMPT,
-                schedule=SeerWorkflowSchedule.DAILY,
                 scope=SelectedProjects((self.project.id,)),
                 service_account_grant=GRANT,
             )
@@ -961,7 +967,7 @@ class SeerWorkflowScheduleSyncTest(TestCase):
     @freeze_time("2024-03-09 12:00:00")
     def test_enabling_schedules(self) -> None:
         config = Factories.create_seer_workflow_config(
-            self.organization, strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION
+            self.organization, strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION, extras=DAILY
         )
 
         updated = self.set_enabled(config, True)
@@ -970,9 +976,27 @@ class SeerWorkflowScheduleSyncTest(TestCase):
         assert updated.version == 2
         assert self.next_scheduled_for(config) == datetime(2024, 3, 10, 10, 0, tzinfo=UTC)
 
+    @freeze_time("2024-03-09 12:00:00")
+    def test_changing_cron_schedules_reschedules(self) -> None:
+        config = Factories.create_seer_workflow_config(
+            self.organization, strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION, extras=DAILY
+        )
+        self.set_enabled(config, True)
+        assert self.next_scheduled_for(config) == datetime(2024, 3, 10, 10, 0, tzinfo=UTC)
+
+        workflow = SeerWorkflow(config_id=config.id, organization_id=config.organization_id)
+        with workflow.update_config() as update:
+            update.set_trigger_settings(
+                {"cron_schedules": [{"crontab": "0 9 * * *", "timezone": "America/New_York"}]}
+            )
+
+        assert workflow.get_config().version == 3
+        # 09:00 in New York is 14:00 UTC before its clocks change on March 10th.
+        assert self.next_scheduled_for(config) == datetime(2024, 3, 9, 14, 0, tzinfo=UTC)
+
     def test_disabling_unschedules(self) -> None:
         config = Factories.create_seer_workflow_config(
-            self.organization, strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION
+            self.organization, strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION, extras=DAILY
         )
         self.set_enabled(config, True)
 
@@ -984,7 +1008,10 @@ class SeerWorkflowScheduleSyncTest(TestCase):
 
     def test_unchanged_does_not_bump_version_but_repairs_schedule(self) -> None:
         config = Factories.create_seer_workflow_config(
-            self.organization, strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION, enabled=True
+            self.organization,
+            strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION,
+            enabled=True,
+            extras=DAILY,
         )
 
         updated = self.set_enabled(config, True)
@@ -1003,7 +1030,7 @@ class SeerWorkflowScheduleSyncTest(TestCase):
 
     def test_delete_unschedules(self) -> None:
         config = Factories.create_seer_workflow_config(
-            self.organization, strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION
+            self.organization, strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION, extras=DAILY
         )
         self.set_enabled(config, True)
 

@@ -36,6 +36,10 @@ from sentry.integrations.source_code_management.commit_context import (
     CommitContextIntegration,
     PRCommentWorkflow,
 )
+from sentry.integrations.source_code_management.repo_sync_status import (
+    RepoSyncTrigger,
+    record_sync_requested,
+)
 from sentry.integrations.source_code_management.repository import (
     RepositoryInfo,
     RepositoryIntegration,
@@ -189,6 +193,10 @@ class GitlabIntegration(
         # broken integration (blocked account, revoked access, deleted group).
         if isinstance(exc, ApiError):
             if exc.code == 404:
+                return "configuration_error"
+            # The instance URL redirects, e.g. http to https. Redirects aren't followed for a
+            # token refresh, so it fails until the URL is fixed.
+            if exc.code is not None and 300 <= exc.code < 400:
                 return "configuration_error"
             if exc.code == 403:
                 return "unauthorized"
@@ -665,7 +673,8 @@ class GitlabIntegrationProvider(IntegrationProvider):
             organization_id=organization.id, integration_id=integration.id
         )
         # Discover and relink repositories without waiting for the daily sync cycle.
-        sync_repos_for_org.delay(organization_integration_id=org_integration.id)
+        record_sync_requested(organization.id, integration.id, RepoSyncTrigger.INSTALL)
+        sync_repos_for_org.delay(organization_integration_id=org_integration.id, track_status=True)
 
         # A recent settings save must not suppress repair of retained hooks on reinstall.
         repository_service.schedule_update_gitlab_project_webhooks(

@@ -1,7 +1,7 @@
 import time
 from unittest.mock import MagicMock, patch
 
-import orjson
+import meteorjson as orjson
 import responses
 from requests import PreparedRequest
 

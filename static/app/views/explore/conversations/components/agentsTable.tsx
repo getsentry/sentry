@@ -1,8 +1,15 @@
+import {Alert} from '@sentry/scraps/alert';
+import {Button} from '@sentry/scraps/button';
 import {Stack} from '@sentry/scraps/layout';
 import {Tabs} from '@sentry/scraps/tabs';
 
+import {updateProjects} from 'sentry/components/pageFilters/actions';
+import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {TableNoDataPanel} from 'sentry/components/tables/tableNoDataPanel';
-import {t} from 'sentry/locale';
+import {t, tn} from 'sentry/locale';
+import {useLocation} from 'sentry/utils/useLocation';
+import {useNavigate} from 'sentry/utils/useNavigate';
+import {useProjects} from 'sentry/utils/useProjects';
 import type {useConversations} from 'sentry/views/explore/conversations/hooks/useConversations';
 import {ConversationOnboarding} from 'sentry/views/explore/conversations/onboarding';
 import {useExploreSpansTable} from 'sentry/views/explore/hooks/useExploreSpansTable';
@@ -56,12 +63,22 @@ export function AgentsTable({
   searchBar,
 }: AgentsTableProps) {
   if (!hasAgenticSpans) {
-    return <ConversationOnboarding onDismiss={onConversationOnboardingDismiss} />;
+    return (
+      <Stack gap="md">
+        <AgentDataInOtherProjectsAlert />
+        <ConversationOnboarding onDismiss={onConversationOnboardingDismiss} />
+      </Stack>
+    );
   }
 
   return (
     <Stack gap="md">
-      <Tabs value={activeTab} onChange={onTabChange} size="sm">
+      <Tabs
+        aria-label={t('Agent data')}
+        value={activeTab}
+        onChange={onTabChange}
+        size="sm"
+      >
         {({TabList}) => (
           <TabList variant="floating">
             <TabList.Item key="conversations">{t('Conversations')}</TabList.Item>
@@ -83,6 +100,58 @@ export function AgentsTable({
       {activeTab === 'spans' && <AgentsSpansTable />}
     </Stack>
   );
+}
+
+/**
+ * The onboarding only checks the selected projects, so point people at the
+ * projects that already send AI data.
+ */
+function AgentDataInOtherProjectsAlert() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const projectIds = useOtherProjectIdsWithAgentData();
+
+  if (projectIds.length === 0) {
+    return null;
+  }
+
+  return (
+    <Alert
+      variant="info"
+      trailingItems={
+        <Button
+          size="xs"
+          analyticsEventKey="conversations.onboarding.interaction"
+          analyticsEventName="Conversations: Onboarding Interaction"
+          analyticsParams={{action: 'view_other_projects'}}
+          onClick={() =>
+            updateProjects(projectIds, location, navigate, {environments: []})
+          }
+        >
+          {t('View AI data')}
+        </Button>
+      }
+    >
+      {tn(
+        'AI data was found in %s other project.',
+        'AI data was found in %s other projects.',
+        projectIds.length
+      )}
+    </Alert>
+  );
+}
+
+export function useOtherProjectIdsWithAgentData() {
+  const {projects} = useProjects();
+  const {selection} = usePageFilters();
+  return projects
+    .filter(
+      p =>
+        p.hasAccess &&
+        p.hasInsightsAgentMonitoring &&
+        !selection.projects.includes(Number(p.id))
+    )
+    .map(p => Number(p.id));
 }
 
 function AgentsSpansTable() {

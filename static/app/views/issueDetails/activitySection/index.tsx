@@ -16,8 +16,8 @@ import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {SectionKey} from 'sentry/views/issueDetails/context';
 import {SidebarFoldSection} from 'sentry/views/issueDetails/foldSection';
-import {Tab, TabPaths} from 'sentry/views/issueDetails/types';
-import {useGroupDetailsRoute} from 'sentry/views/issueDetails/useGroupDetailsRoute';
+import {makeIssueDrawerLocation} from 'sentry/views/issueDetails/issueDrawer';
+import {IssueDrawer} from 'sentry/views/issueDetails/types';
 
 import {
   buildActivityFeedItems,
@@ -65,7 +65,6 @@ export function ActivitySection({
   placeholder = t('Add a comment\u2026'),
 }: ActivitySectionProps) {
   const organization = useOrganization();
-  const {baseUrl} = useGroupDetailsRoute();
   const location = useLocation();
   const activities = providedActivities ?? group.activity;
   const {createComment, deleteComment, updateComment} = useMutateActivity({
@@ -123,14 +122,16 @@ export function ActivitySection({
   }
 
   const isStandalone = variant === 'standalone';
-  const activityLink = {
-    pathname: `${baseUrl}${TabPaths[Tab.ACTIVITY]}`,
-    query: {...location.query, cursor: undefined},
-  };
-  const commentsLink = {
-    pathname: activityLink.pathname,
-    query: {...activityLink.query, filter: 'comments'},
-  };
+  const activityLink = makeIssueDrawerLocation({
+    drawer: IssueDrawer.ACTIVITY,
+    location,
+    query: {cursor: undefined},
+  });
+  const commentsLink = makeIssueDrawerLocation({
+    drawer: IssueDrawer.ACTIVITY,
+    location,
+    query: {cursor: undefined, filter: 'comments'},
+  });
 
   const displayedActivities =
     items ?? buildActivityFeedItems({activities, filterComments});

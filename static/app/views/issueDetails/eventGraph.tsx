@@ -1,5 +1,4 @@
 import {Fragment, useCallback, useEffect, useMemo, useState} from 'react';
-import {useTheme} from '@emotion/react';
 import {mergeProps, mergeRefs} from '@react-aria/utils';
 import {useDebouncedCallback} from '@tanstack/react-pacer';
 import {useQuery} from '@tanstack/react-query';
@@ -8,6 +7,7 @@ import {Alert} from '@sentry/scraps/alert';
 import {Button, type ButtonProps} from '@sentry/scraps/button';
 import {Container, Grid, type FlexProps, Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import {BarChart, type BarChartSeries} from 'sentry/components/charts/barChart';
 import {legend} from 'sentry/components/charts/components/legend';
@@ -102,7 +102,7 @@ export function EventGraph({
   ref,
   ...styleProps
 }: EventGraphProps) {
-  const theme = useTheme();
+  const theme = useResolvedTheme();
   const organization = useOrganization();
   const navigate = useNavigate();
   const location = useLocation();

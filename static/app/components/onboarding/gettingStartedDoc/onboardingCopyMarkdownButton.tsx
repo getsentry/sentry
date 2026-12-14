@@ -17,6 +17,8 @@ interface CopyMarkdownButtonProps {
   borderless?: boolean;
   label?: string;
   onCopy?: () => void;
+  /** Sent as `project_id` with the copy-as-markdown analytics event. */
+  projectId?: string;
   title?: string;
   /** Identifies the SCM or legacy experience for copy-as-markdown analytics. */
   variant?: 'scm' | 'legacy';
@@ -36,6 +38,7 @@ export function CopyMarkdownButton({
   source,
   borderless,
   onCopy,
+  projectId,
   title,
   label,
   variant,
@@ -55,7 +58,12 @@ export function CopyMarkdownButton({
         icon={<IconCopy />}
         analyticsEventKey="setup_guide.copy_as_markdown"
         analyticsEventName="Setup Guide: Copy as Markdown"
-        analyticsParams={{format: 'markdown', source, ...(variant ? {variant} : {})}}
+        analyticsParams={{
+          format: 'markdown',
+          source,
+          ...(variant ? {variant} : {}),
+          ...(projectId ? {project_id: projectId} : {}),
+        }}
         onClick={() => {
           copyToClipboard(getMarkdown());
           onCopy?.();
@@ -80,6 +88,8 @@ interface OnboardingCopyMarkdownButtonProps {
    * not represented as onboarding steps.
    */
   postamble?: string;
+  /** Sent as `project_id` with the copy-as-markdown analytics event. */
+  projectId?: string;
   /** Identifies the SCM or legacy experience for copy-as-markdown analytics. */
   variant?: 'scm' | 'legacy';
 }
@@ -94,6 +104,7 @@ export function OnboardingCopyMarkdownButton({
   borderless,
   postamble,
   onCopy,
+  projectId,
   variant,
 }: OnboardingCopyMarkdownButtonProps) {
   const authToken = useAuthToken();
@@ -119,6 +130,7 @@ export function OnboardingCopyMarkdownButton({
       source={source}
       borderless={borderless}
       onCopy={onCopy}
+      projectId={projectId}
       variant={variant}
     />
   );

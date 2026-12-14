@@ -10,11 +10,11 @@ import type {Group} from 'sentry/types/group';
 import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import {trackAnalytics} from 'sentry/utils/analytics';
-import {useParams} from 'sentry/utils/useParams';
 import {TagDetailsDrawerContent} from 'sentry/views/issueDetails/groupTags/tagDetailsDrawerContent';
 import {TagDrawerContent} from 'sentry/views/issueDetails/groupTags/tagDrawerContent';
 import {useEnvironmentsFromUrl} from 'sentry/views/issueDetails/utils';
 
+import {useDistributionsDrawerTagKey} from './distributionsDrawerQuery';
 import {GroupDistributionsSearchInput} from './groupDistributionsSearchInput';
 import {TagFlagPicker} from './tagFlagPicker';
 import {DrawerTab} from './types';
@@ -35,7 +35,7 @@ export function TagsDistributionDrawer({
   includeFeatureFlagsTab,
 }: Props) {
   const environments = useEnvironmentsFromUrl();
-  const {tagKey} = useParams<{tagKey: string}>();
+  const tagKey = useDistributionsDrawerTagKey();
 
   const [search, setSearch] = useState('');
 

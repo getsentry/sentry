@@ -13,7 +13,7 @@ import {defaultFormOptions, setFieldErrors, useScrapsForm} from '@sentry/scraps/
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {ExternalLink, Link} from '@sentry/scraps/link';
 import {useModal} from '@sentry/scraps/modal';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 import {Tooltip} from '@sentry/scraps/tooltip';
@@ -27,7 +27,6 @@ import {AvatarChooser} from 'sentry/components/avatarChooser';
 import {ConfirmDelete} from 'sentry/components/confirmDelete';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {InputCopyButton, TextCopyInput} from 'sentry/components/textCopyInput';
 import {
   ALLOWED_SCOPES,
@@ -55,7 +54,7 @@ import {useLocation} from 'sentry/utils/useLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
-import {ApiTokenRow} from 'sentry/views/settings/account/apiTokenRow';
+import {API_TOKEN_COLUMNS, ApiTokenRow} from 'sentry/views/settings/account/apiTokenRow';
 import {displayNewToken} from 'sentry/views/settings/components/newTokenHandler';
 import {BreadcrumbTitle} from 'sentry/views/settings/components/settingsBreadcrumb/breadcrumbTitle';
 
@@ -142,13 +141,6 @@ const sentryAppBaseSchema = z.object({
 });
 
 type SentryAppFormValues = z.infer<typeof sentryAppBaseSchema>;
-
-const APP_TOKEN_COLUMNS: TableColumnConfig[] = [
-  {key: 'token', width: 'auto'},
-  {key: 'created', width: 'auto'},
-  {key: 'scopes', width: 'auto'},
-  {key: 'actions', width: 'auto'},
-];
 
 function requireField(ctx: z.RefinementCtx, value: string, field: string) {
   if (!value.trim()) {
@@ -930,17 +922,15 @@ function SentryAppEditForm({
   const renderTokens = () => {
     if (!hasTokenAccess()) {
       return (
-        <SimpleTable.Empty>
-          {t('You do not have access to view these tokens.')}
-        </SimpleTable.Empty>
+        <Table.Empty>{t('You do not have access to view these tokens.')}</Table.Empty>
       );
     }
 
     if (tokens.length < 1 && newTokens.length < 1) {
       return (
-        <SimpleTable.Empty>
+        <Table.Empty>
           {t("You haven't created any authentication tokens yet.")}
-        </SimpleTable.Empty>
+        </Table.Empty>
       );
     }
 
@@ -1096,14 +1086,15 @@ function SentryAppEditForm({
 
       <Stack gap="xl">
         {isInternal && (
-          <SimpleTable
-            columns={APP_TOKEN_COLUMNS}
+          <Table
+            scrollable
+            columns={API_TOKEN_COLUMNS}
             header={
-              <SimpleTable.HeaderRow>
-                <SimpleTable.HeaderCell>{t('Token')}</SimpleTable.HeaderCell>
-                <SimpleTable.HeaderCell>{t('Created On')}</SimpleTable.HeaderCell>
-                <SimpleTable.HeaderCell>{t('Scopes')}</SimpleTable.HeaderCell>
-                <SimpleTable.HeaderCell align="right">
+              <Table.HeaderRow>
+                <Table.HeaderCell>{t('Token')}</Table.HeaderCell>
+                <Table.HeaderCell>{t('Created On')}</Table.HeaderCell>
+                <Table.HeaderCell>{t('Scopes')}</Table.HeaderCell>
+                <Table.HeaderCell align="right">
                   <Tooltip
                     disabled={hasTokenAccess()}
                     title={t(
@@ -1120,12 +1111,12 @@ function SentryAppEditForm({
                       {t('New Token')}
                     </Button>
                   </Tooltip>
-                </SimpleTable.HeaderCell>
-              </SimpleTable.HeaderRow>
+                </Table.HeaderCell>
+              </Table.HeaderRow>
             }
           >
             {renderTokens()}
-          </SimpleTable>
+          </Table>
         )}
 
         <form.FieldGroup title={t('Credentials')}>

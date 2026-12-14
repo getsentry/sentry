@@ -1,4 +1,4 @@
-import orjson
+import meteorjson as orjson
 from django.conf import settings
 from rest_framework import serializers, status
 from rest_framework.request import Request

@@ -25,6 +25,7 @@ from tools.flake8_plugin import (
     S030_allowlist,
     S034_msg,
     S035_msg,
+    S038_msg,
     SentryCheck,
     SentryVisitor,
     _s015_msg,
@@ -36,6 +37,54 @@ def _run(src: str, filename: str = "getsentry/t.py") -> list[str]:
     tree = ast.parse(src)
     errors = sorted(SentryCheck(tree=tree, filename=filename).run())
     return ["t.py:{}:{}: {}".format(*error) for error in errors]
+
+
+def test_S038_rejects_new_legacy_option_access() -> None:
+    examples = [
+        "from sentry.models.options import Option as LegacyOption",
+        "import sentry.models.options.option as models\nmodels.ControlOption.objects.all()",
+        "from sentry.models import options as models\nmodels.Option.objects.all()",
+        "from sentry import options as cfg\ncfg.default_store.model.objects.all()",
+        "from sentry.options import default_store as store\nstore.model.objects.all()",
+        "from sentry.options import default_manager as manager\nmanager.store.model.objects.all()",
+        "from sentry.options.store import OptionsStore",
+        """cursor.execute('SELECT * FROM "public"."SENTRY_OPTION"')""",
+        'apps.get_model("sentry", "ControlOption")',
+        'apps.get_model("sentry.controloption")',
+        'import_string("sentry.models.options.ControlOption")',
+    ]
+    for source in examples:
+        for filename in ("src/sentry/new.py", "/checkout/getsentry/app/new.py", "bin/new.py"):
+            assert any(S038_msg in error for error in _run(source, filename)), (source, filename)
+
+    assert _run("from ..models.options import Option", "src/sentry/api/new.py") == [
+        f"t.py:1:0: {S038_msg} (import Option)"
+    ]
+
+
+def test_S038_permits_existing_access_only() -> None:
+    source = "from sentry.options import default_store\nrows = default_store.model.objects.all()\n"
+    filename = "bin/options_inventory.py"
+    assert _run(source * 2, filename) == [f"t.py:3:0: {S038_msg} (import default_store)"]
+    assert _run(source + "default_store.delete_store(key)", filename) == [
+        f"t.py:3:0: {S038_msg} (default_store.delete_store)"
+    ]
+    assert _run(source, "bin/new.py") == [
+        f"t.py:1:0: {S038_msg} (import default_store)",
+        f"t.py:2:7: {S038_msg} (default_store.model)",
+    ]
+
+
+def test_S038_permits_scoped_options_and_public_manager() -> None:
+    source = """\
+from sentry.models.options import OrganizationOption, ProjectOption
+from sentry import options
+options.get("some-runtime-option")
+OrganizationOption.objects.filter(key="value")
+ProjectOption.objects.filter(key="value")
+cursor.execute("SELECT * FROM sentry_organizationoption, sentry_projectoption")
+"""
+    assert _run(source) == []
 
 
 def _run_s030_allowlisted(src: str) -> list[str]:
@@ -1670,6 +1719,57 @@ class E(Endpoint):
     assert _run_input(src) == []
 
 
+def test_S025_declared_in_extend_schema_view_counts() -> None:
+    src = """\
+@extend_schema_view(post=extend_schema(request=BodySerializer))
+class E(Endpoint):
+    publish_status = {"POST": ApiPublishStatus.PUBLIC}
+
+    def post(self, request) -> Response[X]:
+        BodySerializer(data=request.data)
+"""
+    assert _run_input(src) == []
+
+
+def test_S025_extend_schema_view_list_entry_counts() -> None:
+    src = """\
+@extend_schema_view(get=[extend_schema(parameters=[QuerySerializer])])
+class E(Endpoint):
+    publish_status = {"GET": ApiPublishStatus.PUBLIC}
+
+    def get(self, request) -> Response[X]:
+        QuerySerializer(data=request.GET)
+"""
+    assert _run_input(src) == []
+
+
+def test_S025_extend_schema_view_entry_for_another_method_is_still_reported() -> None:
+    src = """\
+@extend_schema_view(get=extend_schema(request=BodySerializer))
+class E(Endpoint):
+    publish_status = {"POST": ApiPublishStatus.PUBLIC}
+
+    def post(self, request) -> Response[X]:
+        BodySerializer(data=request.data)
+"""
+    errors = _run_input(src)
+    assert len(errors) == 1
+    assert "validates the request body" in errors[0]
+
+
+def test_S027_loop_over_serializer_declared_in_extend_schema_view_is_silent() -> None:
+    src = """\
+@extend_schema_view(put=extend_schema(request=ProjectAdminSerializer))
+class E(Endpoint):
+    publish_status = {"PUT": ApiPublishStatus.PUBLIC}
+
+    def put(self, request) -> Response[X]:
+        for key in ProjectAdminSerializer().fields.keys():
+            request.data.get(key)
+"""
+    assert _run_input(src, SHAPED) == []
+
+
 def test_S025_read_through_a_local_alias_is_seen() -> None:
     src = """\
 class E(Endpoint):
@@ -1829,6 +1929,67 @@ class E(Endpoint):
     assert "validates the request body" in errors[0]
 
 
+def test_S025_a_parent_of_the_declared_serializer_is_silent() -> None:
+    src = """\
+class RoleSerializer(serializers.Serializer):
+    role = serializers.CharField()
+
+
+class BodySerializer(RoleSerializer):
+    email = serializers.EmailField()
+
+
+class E(Endpoint):
+    publish_status = {"POST": ApiPublishStatus.PUBLIC}
+
+    @extend_schema(request=BodySerializer)
+    def post(self, request) -> Response[X]:
+        RoleSerializer(data=request.data, partial=True)
+        BodySerializer(data=request.data)
+"""
+    assert _run_input(src) == []
+
+
+def test_S025_a_child_of_the_declared_serializer_is_still_reported() -> None:
+    src = """\
+class RoleSerializer(serializers.Serializer):
+    role = serializers.CharField()
+
+
+class BodySerializer(RoleSerializer):
+    email = serializers.EmailField()
+
+
+class E(Endpoint):
+    publish_status = {"POST": ApiPublishStatus.PUBLIC}
+
+    @extend_schema(request=RoleSerializer)
+    def post(self, request) -> Response[X]:
+        BodySerializer(data=request.data)
+"""
+    errors = _run_input(src)
+    assert len(errors) == 1
+    assert "BodySerializer validates the request body" in errors[0]
+
+
+def test_S025_a_base_from_another_file_is_still_reported() -> None:
+    src = """\
+class BodySerializer(CamelSnakeSerializer):
+    email = serializers.EmailField()
+
+
+class E(Endpoint):
+    publish_status = {"POST": ApiPublishStatus.PUBLIC}
+
+    @extend_schema(request=BodySerializer)
+    def post(self, request) -> Response[X]:
+        CamelSnakeSerializer(data=request.data)
+"""
+    errors = _run_input(src)
+    assert len(errors) == 1
+    assert "CamelSnakeSerializer validates the request body" in errors[0]
+
+
 SHAPED = frozenset({"shaped"})
 
 
@@ -1841,12 +2002,7 @@ class E(Endpoint):
         return request.GET.get("truncate")
 """
     errors = _run_input(src, SHAPED)
-    assert errors == [
-        "t.py:5:15: S026 'truncate' is read straight off the query string instead of "
-        "through a serializer declared in @extend_schema, so nothing ties the schema to "
-        "what this endpoint accepts. Read it through a declared serializer, or declare "
-        "this endpoint's input as an exception."
-    ]
+    assert errors == [f"t.py:5:15: {S026_msg.format(repr('truncate'), 'query string')}"]
 
 
 def test_S026_raw_body_read_is_reported() -> None:
@@ -1886,6 +2042,84 @@ class E(Endpoint):
         return serializer.validated_data["truncate"]
 """
     assert _run_input(src, SHAPED) == []
+
+
+def test_S026_discarded_pop_of_a_field_the_serializer_validates_is_silent() -> None:
+    # the serializer is defined after the endpoint, so it's only known once the file is read
+    src = """\
+class E(Endpoint):
+    publish_status = {"POST": ApiPublishStatus.PUBLIC}
+
+    @extend_schema(request=ChatSerializer)
+    def post(self, request) -> Response[X]:
+        data = request.data
+        if "model" in data:
+            data = data.copy()
+            data.pop("model")
+        ChatSerializer(data=data)
+
+
+class ChatSerializer(serializers.Serializer):
+    model = serializers.CharField(required=False)
+"""
+    assert _run_input(src, SHAPED) == []
+
+
+def test_S026_discarded_pop_of_a_field_the_serializer_lacks_is_still_reported() -> None:
+    src = """\
+class ChatSerializer(serializers.Serializer):
+    prompt = serializers.CharField()
+
+
+class E(Endpoint):
+    publish_status = {"POST": ApiPublishStatus.PUBLIC}
+
+    @extend_schema(request=ChatSerializer)
+    def post(self, request) -> Response[X]:
+        data = request.data.copy()
+        data.pop("model")
+        ChatSerializer(data=data)
+"""
+    errors = _run_input(src, SHAPED)
+    assert len(errors) == 1
+    assert "'model' is read straight off the request body" in errors[0]
+
+
+def test_S026_pop_whose_value_is_used_is_still_reported() -> None:
+    src = """\
+class ChatSerializer(serializers.Serializer):
+    model = serializers.CharField(required=False)
+
+
+class E(Endpoint):
+    publish_status = {"POST": ApiPublishStatus.PUBLIC}
+
+    @extend_schema(request=ChatSerializer)
+    def post(self, request) -> Response[X]:
+        data = request.data.copy()
+        model = data.pop("model")
+        ChatSerializer(data=data)
+        return model
+"""
+    errors = _run_input(src, SHAPED)
+    assert len(errors) == 1
+    assert "'model' is read straight off the request body" in errors[0]
+
+
+def test_S026_discarded_pop_before_a_serializer_from_another_file_is_still_reported() -> None:
+    src = """\
+class E(Endpoint):
+    publish_status = {"POST": ApiPublishStatus.PUBLIC}
+
+    @extend_schema(request=ChatSerializer)
+    def post(self, request) -> Response[X]:
+        data = request.data.copy()
+        data.pop("model")
+        ChatSerializer(data=data)
+"""
+    errors = _run_input(src, SHAPED)
+    assert len(errors) == 1
+    assert "'model' is read straight off the request body" in errors[0]
 
 
 def test_S026_experimental_method_is_skipped() -> None:
@@ -3776,7 +4010,7 @@ class S(serializers.Serializer):
 
 def test_S023_deprecate_needs_a_reason_too() -> None:
     src = """\
-@sentry_schema_serializer(deprecate={"name": "   "})
+@sentry_schema_serializer(deprecate={"name": DeprecatedField("   ", replacement="name")})
 class S(serializers.Serializer):
     name = serializers.CharField()
 """
@@ -3787,7 +4021,7 @@ class S(serializers.Serializer):
 
 def test_S023_deprecate_reports_a_ghost() -> None:
     src = """\
-@sentry_schema_serializer(deprecate={"gone": "Use slug."})
+@sentry_schema_serializer(deprecate={"gone": DeprecatedField("Use name.", replacement="name")})
 class S(serializers.Serializer):
     name = serializers.CharField()
 """

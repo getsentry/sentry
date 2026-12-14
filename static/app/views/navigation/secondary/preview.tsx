@@ -85,11 +85,16 @@ export function SecondaryNavigationPreviewBody({
 
   // Keep the first panel mounted when a second tab loads so its links keep focus.
   return (
-    <Tabs size="sm" value={selectedTab.id} onChange={setSelectedId}>
+    <Tabs
+      aria-label={t('Navigation sections')}
+      size="sm"
+      value={selectedTab.id}
+      onChange={setSelectedId}
+    >
       {({TabList, TabPanels}) => (
         <Fragment>
-          <Container hidden={!showTabs} borderBottom="primary" padding="0 md">
-            <TabList aria-label={t('Navigation sections')}>
+          <Container hidden={!showTabs} borderBottomColor="primary" padding="0 md">
+            <TabList>
               {tabs.map(({id, label}) => (
                 <TabList.Item key={id}>{label}</TabList.Item>
               ))}

@@ -123,7 +123,7 @@ const CELL_MAX_CHARS = 256;
 type CellActionHandler = (
   action: Actions,
   column: TableColumn<keyof TableDataRow>,
-  value: string | number
+  value: TableDataRow[string] | undefined
 ) => void;
 
 export function getConversationTimeSpan(
@@ -685,9 +685,8 @@ export function getVisibleToolCount({
 }
 
 function ToolsCell({toolNames}: {toolNames: string[]}) {
-  const containerRef = useRef<HTMLDivElement>(null);
   const measureRef = useRef<HTMLDivElement>(null);
-  const {width} = useDimensions({elementRef: containerRef});
+  const {ref: containerRef, width} = useDimensions();
 
   const [layout, setLayout] = useState<{
     badgeWidth: number;

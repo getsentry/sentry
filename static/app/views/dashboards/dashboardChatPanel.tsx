@@ -100,7 +100,7 @@ export function DashboardChatPanel({
     <Container
       position="sticky"
       bottom={0}
-      border="primary"
+      borderColor="primary"
       radius="md"
       maxWidth="800px"
       width="100%"
@@ -108,7 +108,7 @@ export function DashboardChatPanel({
       margin="0 auto"
       // Sit above dashboard widgets/tiles, but below dropdown menus (e.g. Add Widget)
       // so they aren't hidden behind the chat panel when it overlaps them.
-      style={{zIndex: theme.zIndex.dropdown - 1, marginBottom: '24px'}}
+      style={{zIndex: theme.zIndex.dropdown - 1, marginBottom: theme.space['2xl']}}
     >
       <Flex justify="between">
         <ChatHistoryToggle
@@ -201,7 +201,7 @@ const ChatHistory = memo(function ChatHistoryInner({
       maxHeight={`${MAX_CHAT_HISTORY_HEIGHT}px`}
       overflowY="auto"
       overflowX="hidden"
-      borderTop="primary"
+      borderTopColor="primary"
     >
       <Stack>
         {blocks.map((block, index) => (

@@ -31,7 +31,12 @@ from sentry.seer.autofix.pr_iteration.feedback_sources.base import ConsumeTrigge
 from sentry.seer.autofix.pr_iteration.out_of_credits import mark_out_of_credits
 from sentry.seer.autofix.pr_iteration.pause import PauseReason, get_pause_reason
 from sentry.seer.autofix.pr_iteration.queue import enqueue_autofix_feedback
-from sentry.seer.credits import SeerOperation, check_seer_operation, get_denial_reason
+from sentry.seer.credits import (
+    SeerOperation,
+    billing_feature_label,
+    check_seer_operation,
+    get_denial_reason,
+)
 from sentry.seer.endpoints.utils import (
     SEER_AUTOFIX_CONTINUE_OUT_OF_CREDITS_DETAIL,
     SEER_PERMISSION_DENIED,
@@ -94,8 +99,9 @@ def handle_ui_feedback(
         )
 
     # Check credits here, since the queued feedback is consumed after this request returns.
+    billing_feature = get_run_billing_feature(run_state)
     credits = check_seer_operation(
-        group.organization, get_run_billing_feature(run_state), SeerOperation.AUTOFIX_PR_ITERATION
+        group.organization, billing_feature, SeerOperation.AUTOFIX_PR_ITERATION
     )
 
     serialized_users = user_service.serialize_many(
@@ -132,6 +138,12 @@ def handle_ui_feedback(
 
     if not credits.has_enough_credits:
         denial_reason = get_denial_reason(credits)
+        log_ctx.info(
+            "autofix.pr_iteration.manual_trigger.out_of_credits",
+            referrer=referrer.value,
+            billing_feature=billing_feature_label(billing_feature),
+            denial_reason=denial_reason,
+        )
         # Hold the queue until a drain after a top-up, as a refused drain does.
         mark_out_of_credits(
             run_id=run_id,

@@ -51,6 +51,7 @@ from sentry.sentry_apps.models.sentry_app_installation import SentryAppInstallat
 from sentry.sentry_apps.token_exchange.util import GrantTypes
 from sentry.service_accounts.auth import authenticate_service_account, resolve_service_account
 from sentry.service_accounts.models import ServiceAccountToken, ServiceAccountTokenReplica
+from sentry.service_accounts.outbox import record_token_use
 from sentry.service_accounts.tokens import SERVICE_ACCOUNT_TOKEN_PREFIX
 from sentry.silo.base import SiloLimit, SiloMode
 from sentry.types.superuser import from_viewer_context_superuser
@@ -814,6 +815,7 @@ class ServiceAccountTokenAuthentication(StandardAuthentication):
             except ServiceAccountToken.DoesNotExist:
                 raise AuthenticationFailed("Invalid service account token")
             service_account_id = token.service_account_id
+            token_id = token.id
         else:
             try:
                 token = ServiceAccountTokenReplica.objects.select_related("service_account").get(
@@ -822,6 +824,7 @@ class ServiceAccountTokenAuthentication(StandardAuthentication):
             except ServiceAccountTokenReplica.DoesNotExist:
                 raise AuthenticationFailed("Invalid service account token")
             service_account_id = token.service_account.service_account_id
+            token_id = token.token_id
 
         if token.date_expires is not None and token.date_expires <= timezone.now():
             raise AuthenticationFailed("Token expired")
@@ -838,6 +841,7 @@ class ServiceAccountTokenAuthentication(StandardAuthentication):
         # Token scopes are fixed at creation, so narrowing the account narrows the token,
         # but widening the account doesn't widen it.
         scopes = sorted(set(token.scope_list) & set(account_auth.scopes))
+        record_token_use(organization_id=token.organization_id, token_id=token_id)
         return principal, account_auth.copy(update={"scopes": scopes})
 
     def _check_organization_url(self, request: Request, organization_id: int) -> None:

@@ -3,7 +3,6 @@ import {Stack} from '@sentry/scraps/layout';
 import {DocumentationHint} from 'sentry/components/documentationHint';
 import * as Layout from 'sentry/components/layouts/thirds';
 import {NoProjectMessage} from 'sentry/components/noProjectMessage';
-import {OnboardingBanner} from 'sentry/components/workflowEngine/ui/alertsMonitorsOnboardingBanner';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {TopBar} from 'sentry/views/navigation/topBar';
 
@@ -45,10 +44,7 @@ export function WorkflowEngineListLayout({
         <TopBar.Slot name="actions">{actions}</TopBar.Slot>
         <Layout.Body>
           <Layout.Main width="full">
-            <Stack gap="lg">
-              <OnboardingBanner />
-              {children}
-            </Stack>
+            <Stack gap="lg">{children}</Stack>
           </Layout.Main>
         </Layout.Body>
       </NoProjectMessage>

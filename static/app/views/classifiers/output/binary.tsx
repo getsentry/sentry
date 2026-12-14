@@ -1,7 +1,6 @@
-import {useTheme} from '@emotion/react';
-
 import {Tag} from '@sentry/scraps/badge';
 import {Flex} from '@sentry/scraps/layout';
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import {t} from 'sentry/locale';
 import {ALL_RESULTS} from 'sentry/views/classifiers/constants';
@@ -56,7 +55,7 @@ function BinaryClassifierVisualization({
   interval,
   pageFilters,
 }: ClassifierVisualizationProps) {
-  const theme = useTheme();
+  const theme = useResolvedTheme();
   const neutral = theme.tokens.dataviz.semantic.neutral;
   const isGrouped = filter === ALL_RESULTS;
   const isNonMatches = filter === NON_MATCHES;

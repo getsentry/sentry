@@ -279,10 +279,17 @@ class TestBaseIssueAlertHandler(BaseWorkflowTest):
         mock_activate_downstream_actions.return_value = {"some_key": (mock_callback, mock_futures)}
 
         notification_uuid = str(uuid.uuid4())
+        # Slack, Discord, and Microsoft Teams send through the notification platform instead.
+        action = self.create_action(
+            type=Action.Type.PAGERDUTY,
+            integration_id="1234567890",
+            config={"target_identifier": "service123", "target_type": ActionTarget.SPECIFIC},
+            data={"priority": "default"},
+        )
 
         invocation = ActionInvocation(
             event_data=self.event_data,
-            action=self.action,
+            action=action,
             detector=self.detector,
             notification_uuid=notification_uuid,
             workflow_id=self.workflow.id,
@@ -299,11 +306,11 @@ class TestBaseIssueAlertHandler(BaseWorkflowTest):
         )
         context, actions, _, _ = mock_activate_downstream_actions.call_args.args
         assert isinstance(context, NotificationActionContext)
-        assert context.action_id == self.action.id
+        assert context.action_id == action.id
         assert context.origin.workflow_id == self.workflow.id
         assert context.origin.legacy_rule_id == self.rule.id
         assert actions[0]["id"] == (
-            "sentry.integrations.discord.notify_action.DiscordNotifyServiceAction"
+            "sentry.integrations.pagerduty.notify_action.PagerDutyNotifyServiceAction"
         )
 
         # Verify callback execution

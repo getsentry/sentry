@@ -1,4 +1,4 @@
-import {fzf} from './fzf';
+import {fzf, getSearchScore} from './fzf';
 
 describe('fzf', () => {
   it('merges matched ranges', () => {
@@ -24,5 +24,22 @@ describe('fzf', () => {
     // Exact match should have a higher score than all partial matches
     expect(exactPath!.score).toBeGreaterThan(binaryPath!.score);
     expect(exactPath!.score).toBeGreaterThan(codeFilePath!.score);
+  });
+});
+
+describe('getSearchScore', () => {
+  it.each([
+    ['Café', 'cafe'],
+    ['Cafe', 'CAFÉ'],
+    ['Cafe\u0301', 'cafe'],
+    ['istanbul', 'İstanbul'],
+    ['Łukasz', 'Łuk'],
+    ['Москва', 'моск'],
+  ])('matches %s when searching for %s', (text, search) => {
+    expect(getSearchScore(text, search)).toBeGreaterThan(0);
+  });
+
+  it('keeps marks that distinguish non-Latin letters', () => {
+    expect(getSearchScore('が', 'か')).toBe(0);
   });
 });

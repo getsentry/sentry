@@ -1,7 +1,7 @@
 from datetime import datetime
 from unittest.mock import MagicMock
 
-import orjson
+import meteorjson as orjson
 import pytest
 
 from fixtures.github import (

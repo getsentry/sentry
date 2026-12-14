@@ -349,7 +349,7 @@ export function LoaderSettings({keyId, orgSlug, project, data, updateData}: Prop
           >
             {field => (
               <field.Layout.Row
-                label={t('Enable User Feedback')}
+                label={t('Enable User Feedback Widget')}
                 hintText={
                   supportsPerformance
                     ? data.dynamicSdkLoaderOptions.hasFeedback
@@ -360,7 +360,7 @@ export function LoaderSettings({keyId, orgSlug, project, data, updateData}: Prop
                               data.browserSdkVersion === '7.x' ||
                               data.browserSdkVersion === 'latest'
                                 ? t(
-                                    'When using User Feedback, the loader will load the ES6 bundle instead of the ES5 bundle.'
+                                    'When using the User Feedback Widget, the loader will load the ES6 bundle instead of the ES5 bundle.'
                                   ) + ' '
                                 : '',
                             codeAutoInject: <code />,

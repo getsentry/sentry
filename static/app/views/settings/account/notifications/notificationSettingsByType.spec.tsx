@@ -114,7 +114,7 @@ describe('NotificationSettingsByType', () => {
     });
 
     // There is only one field and it is the default and it is set to "off".
-    await screen.findByRole('textbox', {name: 'Issue Alerts'});
+    await screen.findByRole('combobox', {name: 'Issue Alerts'});
     expect(screen.getByText('Off')).toBeInTheDocument();
   });
 
@@ -146,7 +146,7 @@ describe('NotificationSettingsByType', () => {
     renderComponent({notificationType: 'spikeProtection'});
 
     expect(
-      await screen.findByRole('textbox', {name: 'Spike Protection Notifications'})
+      await screen.findByRole('combobox', {name: 'Spike Protection Notifications'})
     ).toBeInTheDocument();
     expect(
       screen.getByText('This is the default for all projects under all organizations.')
@@ -260,7 +260,7 @@ describe('NotificationSettingsByType', () => {
       method: 'PUT',
       body: [],
     });
-    const multiSelect = await screen.findByRole('textbox', {name: 'Delivery Method'});
+    const multiSelect = await screen.findByRole('combobox', {name: 'Delivery Method'});
     await selectEvent.select(multiSelect, ['Email']);
     await userEvent.tab();
     expect(changeProvidersMock).toHaveBeenCalledTimes(1);
@@ -288,6 +288,54 @@ describe('NotificationSettingsByType', () => {
       'Email'
     );
     expect(screen.queryByText('Value\u2026')).not.toBeInTheDocument();
+  });
+
+  it('shows the issue workflow delivery method for inbox until one is saved', async () => {
+    renderComponent({
+      notificationType: 'inbox',
+      notificationProviders: [
+        {
+          id: '1',
+          type: 'workflow',
+          scopeType: 'user',
+          scopeIdentifier: '1',
+          provider: 'email',
+          value: 'never',
+        },
+      ],
+    });
+
+    expect(
+      await screen.findByRole('button', {name: 'Send notifications to'})
+    ).toHaveTextContent('None');
+  });
+
+  it('prefers the saved inbox delivery method over issue workflow', async () => {
+    renderComponent({
+      notificationType: 'inbox',
+      notificationProviders: [
+        {
+          id: '1',
+          type: 'workflow',
+          scopeType: 'user',
+          scopeIdentifier: '1',
+          provider: 'email',
+          value: 'never',
+        },
+        {
+          id: '2',
+          type: 'inbox',
+          scopeType: 'user',
+          scopeIdentifier: '1',
+          provider: 'email',
+          value: 'always',
+        },
+      ],
+    });
+
+    expect(
+      await screen.findByRole('button', {name: 'Send notifications to'})
+    ).toHaveTextContent('Email');
   });
 
   it('saves the inbox delivery method from the dropdown', async () => {

@@ -1,4 +1,4 @@
-import styled from '@emotion/styled';
+import {Grid} from '@sentry/scraps/layout';
 
 import {DeployBadge} from 'sentry/components/core/badge/deployBadge';
 import {NotAvailable} from 'sentry/components/notAvailable';
@@ -18,7 +18,7 @@ export function ReleaseStats({organization, release, project}: Props) {
   const {lastDeploy, dateCreated, version} = release;
 
   return (
-    <Container>
+    <Grid columns="50% 50%" gap="xl 0">
       <SidebarSection.Wrap>
         <SidebarSection.Title>
           {lastDeploy?.dateFinished ? t('Date Deployed') : t('Date Created')}
@@ -43,12 +43,6 @@ export function ReleaseStats({organization, release, project}: Props) {
           )}
         </SidebarSection.Content>
       </SidebarSection.Wrap>
-    </Container>
+    </Grid>
   );
 }
-
-const Container = styled('div')`
-  display: grid;
-  grid-template-columns: 50% 50%;
-  grid-row-gap: ${p => p.theme.space.xl};
-`;

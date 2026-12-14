@@ -1,5 +1,6 @@
 import {useMemo} from 'react';
-import {useTheme} from '@emotion/react';
+
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import type {ChartType} from 'sentry/chartcuterie/types';
 import {LineChart as EChartsLineChart} from 'sentry/components/charts/lineChart';
@@ -27,7 +28,7 @@ export function LineChart({
   chartType,
   resolvedAt,
 }: ChartProps) {
-  const theme = useTheme();
+  const theme = useResolvedTheme();
   const normalizedDateTime = {
     period: datetime.period,
     start: datetime.start ? getUtcToLocalDateObject(datetime.start) : undefined,

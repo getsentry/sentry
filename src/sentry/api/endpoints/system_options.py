@@ -156,9 +156,10 @@ class SystemOptionsEndpoint(Endpoint):
                     },
                     status=400,
                 )
-        options.set(
-            "sentry:version-configured",
-            sentry.get_version(),
-            channel=options.UpdateChannel.APPLICATION,
-        )
+        if settings.SENTRY_SELF_HOSTED:
+            options.set(
+                "sentry:version-configured",
+                sentry.get_version(),
+                channel=options.UpdateChannel.APPLICATION,
+            )
         return Response(status=200)

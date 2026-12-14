@@ -4,7 +4,7 @@ import {UserFixture} from 'sentry-fixture/user';
 
 import {render, screen} from 'sentry-test/reactTestingLibrary';
 
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
+import {Table} from '@sentry/scraps/table';
 
 import {OrganizationMemberRow} from './organizationMemberRow';
 
@@ -74,7 +74,7 @@ describe('OrganizationMemberRow', () => {
             user: UserFixture({...member.user, has2fa: true}),
           })}
         />,
-        {additionalWrapper: SimpleTable}
+        {additionalWrapper: Table}
       );
 
       expect(screen.getByText('2FA Enabled')).toBeInTheDocument();
@@ -87,7 +87,7 @@ describe('OrganizationMemberRow', () => {
           {...defaultProps}
           member={{...member, user: UserFixture({...member.user, has2fa: false})}}
         />,
-        {additionalWrapper: SimpleTable}
+        {additionalWrapper: Table}
       );
 
       expect(screen.getByText('2FA Not Enabled')).toBeInTheDocument();
@@ -99,7 +99,7 @@ describe('OrganizationMemberRow', () => {
     const props = {...defaultProps, member: {...member, pending: true}};
 
     it('has "Invited" status, no "Resend Invite"', () => {
-      render(<OrganizationMemberRow {...props} />, {additionalWrapper: SimpleTable});
+      render(<OrganizationMemberRow {...props} />, {additionalWrapper: Table});
 
       expect(screen.getByTestId('member-role')).toHaveTextContent('Invited Member');
       expect(resendButton()).toBeDisabled();
@@ -107,7 +107,7 @@ describe('OrganizationMemberRow', () => {
 
     it('has "Resend Invite" button if `canAddMembers` is true', () => {
       render(<OrganizationMemberRow {...props} canAddMembers />, {
-        additionalWrapper: SimpleTable,
+        additionalWrapper: Table,
       });
 
       expect(screen.getByTestId('member-role')).toHaveTextContent('Invited Member');
@@ -117,7 +117,7 @@ describe('OrganizationMemberRow', () => {
     it('has "Resend Invite" button if invite was sent from curr user and feature is on', () => {
       const org = OrganizationFixture({access: ['member:invite']});
       render(<OrganizationMemberRow {...props} organization={org} />, {
-        additionalWrapper: SimpleTable,
+        additionalWrapper: Table,
       });
 
       expect(screen.getByTestId('member-role')).toHaveTextContent('Invited Member');
@@ -132,7 +132,7 @@ describe('OrganizationMemberRow', () => {
           organization={org}
           member={{...member, pending: true, inviterName: 'Other User'}}
         />,
-        {additionalWrapper: SimpleTable}
+        {additionalWrapper: Table}
       );
 
       expect(screen.getByTestId('member-role')).toHaveTextContent('Invited Member');
@@ -141,7 +141,7 @@ describe('OrganizationMemberRow', () => {
 
     it('has the right inviting states', () => {
       render(<OrganizationMemberRow {...props} canAddMembers />, {
-        additionalWrapper: SimpleTable,
+        additionalWrapper: Table,
       });
 
       expect(resendButton()).toBeInTheDocument();
@@ -149,7 +149,7 @@ describe('OrganizationMemberRow', () => {
 
     it('has loading state', () => {
       render(<OrganizationMemberRow {...props} canAddMembers status="loading" />, {
-        additionalWrapper: SimpleTable,
+        additionalWrapper: Table,
       });
 
       // Should have loader
@@ -161,7 +161,7 @@ describe('OrganizationMemberRow', () => {
 
     it('has success status', () => {
       render(<OrganizationMemberRow {...props} canAddMembers status="success" />, {
-        additionalWrapper: SimpleTable,
+        additionalWrapper: Table,
       });
 
       // Should not have loader
@@ -175,7 +175,7 @@ describe('OrganizationMemberRow', () => {
     it('has Remove button if invite was sent from curr user and feature is on', () => {
       const org = OrganizationFixture({access: ['member:invite']});
       render(<OrganizationMemberRow {...props} organization={org} />, {
-        additionalWrapper: SimpleTable,
+        additionalWrapper: Table,
       });
 
       expect(removeButton()).toBeEnabled();
@@ -189,7 +189,7 @@ describe('OrganizationMemberRow', () => {
           organization={org}
           member={{...member, pending: true, inviterName: 'Other User'}}
         />,
-        {additionalWrapper: SimpleTable}
+        {additionalWrapper: Table}
       );
 
       expect(removeButton()).toHaveAttribute('aria-disabled', 'true');
@@ -204,7 +204,7 @@ describe('OrganizationMemberRow', () => {
           canAddMembers
           member={{...member, pending: true, expired: true}}
         />,
-        {additionalWrapper: SimpleTable}
+        {additionalWrapper: Table}
       );
 
       expect(screen.getByTestId('member-role')).toHaveTextContent('Expired Invite');
@@ -222,7 +222,7 @@ describe('OrganizationMemberRow', () => {
           canAddMembers
           member={{...member, pending: true}}
         />,
-        {additionalWrapper: SimpleTable}
+        {additionalWrapper: Table}
       );
 
       expect(screen.getByTestId('member-role')).toHaveTextContent('Invited Member');
@@ -230,7 +230,7 @@ describe('OrganizationMemberRow', () => {
     });
 
     it('shows "missing SSO link" message if user is registered and needs link', () => {
-      render(<OrganizationMemberRow {...props} />, {additionalWrapper: SimpleTable});
+      render(<OrganizationMemberRow {...props} />, {additionalWrapper: Table});
 
       expect(screen.getByTestId('member-role')).toHaveTextContent('Member');
       expect(resendSsoButton()).toBeDisabled();
@@ -238,7 +238,7 @@ describe('OrganizationMemberRow', () => {
 
     it('has "Resend SSO link" button only if `canAddMembers` is true and no link', () => {
       render(<OrganizationMemberRow {...props} canAddMembers />, {
-        additionalWrapper: SimpleTable,
+        additionalWrapper: Table,
       });
 
       expect(resendSsoButton()).toBeEnabled();
@@ -261,7 +261,7 @@ describe('OrganizationMemberRow', () => {
             user: UserFixture({...member.user, has2fa: false}),
           }}
         />,
-        {additionalWrapper: SimpleTable}
+        {additionalWrapper: Table}
       );
 
       expect(screen.getByText('2FA Not Enabled')).toBeInTheDocument();
@@ -274,7 +274,7 @@ describe('OrganizationMemberRow', () => {
 
     it('has button to leave organization and no button to remove', () => {
       render(<OrganizationMemberRow {...props} memberCanLeave />, {
-        additionalWrapper: SimpleTable,
+        additionalWrapper: Table,
       });
 
       expect(leaveButton()).toBeInTheDocument();
@@ -283,7 +283,7 @@ describe('OrganizationMemberRow', () => {
 
     it('has disabled button to leave organization and no button to remove when member can not leave', () => {
       render(<OrganizationMemberRow {...props} memberCanLeave={false} />, {
-        additionalWrapper: SimpleTable,
+        additionalWrapper: Table,
       });
 
       expect(leaveButton()).toHaveAttribute('aria-disabled', 'true');
@@ -304,16 +304,14 @@ describe('OrganizationMemberRow', () => {
           {...props}
           memberCanLeave={!member.flags['idp:provisioned']}
         />,
-        {additionalWrapper: SimpleTable}
+        {additionalWrapper: Table}
       );
 
       expect(leaveButton()).toHaveAttribute('aria-disabled', 'true');
     });
 
     it('cannot remove member if member is idp:provisioned', () => {
-      render(<OrganizationMemberRow {...defaultProps} />, {
-        additionalWrapper: SimpleTable,
-      });
+      render(<OrganizationMemberRow {...defaultProps} />, {additionalWrapper: Table});
 
       expect(removeButton()).toHaveAttribute('aria-disabled', 'true');
     });
@@ -324,7 +322,7 @@ describe('OrganizationMemberRow', () => {
 
     it('does not have Leave button', () => {
       render(<OrganizationMemberRow {...props} memberCanLeave />, {
-        additionalWrapper: SimpleTable,
+        additionalWrapper: Table,
       });
 
       expect(leaveButton()).not.toBeInTheDocument();
@@ -333,7 +331,7 @@ describe('OrganizationMemberRow', () => {
     it('has Remove disabled button when `canRemoveMembers` is false', () => {
       member.flags['idp:provisioned'] = false;
 
-      render(<OrganizationMemberRow {...props} />, {additionalWrapper: SimpleTable});
+      render(<OrganizationMemberRow {...props} />, {additionalWrapper: Table});
 
       expect(removeButton()).toHaveAttribute('aria-disabled', 'true');
     });
@@ -342,7 +340,7 @@ describe('OrganizationMemberRow', () => {
       member.flags['idp:provisioned'] = false;
 
       render(<OrganizationMemberRow {...props} canRemoveMembers />, {
-        additionalWrapper: SimpleTable,
+        additionalWrapper: Table,
       });
 
       expect(removeButton()).toBeEnabled();
@@ -385,7 +383,7 @@ describe('OrganizationMemberRow', () => {
             onLeave: () => {},
           }}
         />,
-        {additionalWrapper: SimpleTable}
+        {additionalWrapper: Table}
       );
 
       // Should render without crashing
@@ -427,7 +425,7 @@ describe('OrganizationMemberRow', () => {
             onLeave: () => {},
           }}
         />,
-        {additionalWrapper: SimpleTable}
+        {additionalWrapper: Table}
       );
 
       // Component should render without crashing when user is null

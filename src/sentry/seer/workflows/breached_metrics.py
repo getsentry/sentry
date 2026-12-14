@@ -270,6 +270,7 @@ class MetricAlertDefinition(AutomationDefinition[MetricBreachInputs]):
                         resolved_source=source,
                         project_ids=[source.project_id],
                         filters={},
+                        workflow_launch="background",
                     )
                 SeerWorkflowOutputLink.objects.get_or_create(execution=execution, notebook=notebook)
         except Exception:

@@ -520,6 +520,8 @@ def build_custom_attribute_context(
         context["details"] = [row.additional_context]
     if row.examples:
         context["examples"] = list(row.examples)
+    if row.project_id is not None:
+        context["isProjectScoped"] = True
     return context
 
 
@@ -587,6 +589,15 @@ def is_known_attribute(name: str, definitions: ColumnDefinitions) -> bool:
     if name in {column.internal_name for column in definitions.columns.values()}:
         return True
     return ATTRIBUTE_METADATA.get(name) is not None
+
+
+def is_sentry_defined_attribute(
+    attribute: ResolvedAttribute, definitions: ColumnDefinitions
+) -> bool:
+    # Check both resolved forms, since conventions may key on either.
+    return is_known_attribute(attribute.public_alias, definitions) or is_known_attribute(
+        attribute.internal_name, definitions
+    )
 
 
 def resolve_attribute_unit(
@@ -883,16 +894,9 @@ class OrganizationTraceItemAttributesEndpoint(OrganizationTraceItemAttributesEnd
         debug = request.user.is_superuser and request.GET.get("debug", False)
         debug_infos: list[dict[str, Any]] = []
 
-        # Expand the sentry conventions context when explicitly requested via
-        # `expand=context`. The conventions metadata is static with no data
-        # implications, so it isn't gated.
+        # Expand both the sentry conventions context and the custom (user-authored)
+        # context when explicitly requested via `expand=context`.
         include_context = "context" in serialized.get("expand", set())
-
-        # Custom (user-authored) context is gated behind the
-        # data-browsing-attribute-context feature, unlike conventions context.
-        include_custom_context = include_context and features.has(
-            "organizations:data-browsing-attribute-context", organization, actor=request.user
-        )
 
         def data_fn(offset: int, limit: int) -> list[TraceItemAttributeKey]:
             futures = []
@@ -925,7 +929,7 @@ class OrganizationTraceItemAttributesEndpoint(OrganizationTraceItemAttributesEnd
                 if result_debug_info is not None:
                     debug_infos.append(result_debug_info)
             # Attach once all types are in, so the lookup is one query per page.
-            if include_custom_context:
+            if include_context:
                 attach_custom_attribute_context(
                     attributes,
                     organization,

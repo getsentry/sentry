@@ -42,6 +42,12 @@ function formatRevisionSource(source: DashboardRevision['source']): string {
   if (source === 'edit-with-agent') {
     return t('Edit with Seer');
   }
+  if (source === 'edit-with-mcp') {
+    return t('Edit via MCP');
+  }
+  if (source === 'edit-with-api') {
+    return t('Edit via API');
+  }
   return t('Edit');
 }
 
@@ -268,7 +274,7 @@ function WidgetDiffCard({change}: {change: WidgetChange}) {
   const {label: statusLabel, variant: tagVariant} = STATUS_MAP[status];
 
   return (
-    <Stack gap="sm" border="secondary" radius="sm" padding="md">
+    <Stack gap="sm" borderColor="secondary" radius="sm" padding="md">
       <Flex align="center" justify="between" gap="sm">
         <Flex align="center" gap="xs" style={{minWidth: 0}}>
           <Flex
@@ -349,7 +355,7 @@ const RevisionItem = styled('div')<{$isSelected: boolean}>`
 
 const RadioInput = styled('input')`
   flex-shrink: 0;
-  margin-top: 2px;
+  margin-top: ${p => p.theme.space['2xs']};
   cursor: pointer;
   accent-color: ${p => p.theme.tokens.graphics.accent.vibrant};
 `;

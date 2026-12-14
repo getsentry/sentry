@@ -1,4 +1,4 @@
-import {motion} from 'framer-motion';
+import {motion} from 'motion/react';
 
 import {
   Container,
@@ -18,7 +18,7 @@ const footerChromeProps = {
   width: '100%',
   height: FOOTER_HEIGHT,
   background: 'primary',
-  borderTop: 'secondary',
+  borderTopColor: 'secondary',
   style: {zIndex: 100},
 } as const satisfies ContainerProps;
 

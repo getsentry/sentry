@@ -4,13 +4,14 @@ import styled from '@emotion/styled';
 import {IconArrow} from '@sentry/icons/arrow';
 import {useQuery} from '@tanstack/react-query';
 
+import {Table} from '@sentry/scraps/table';
+
 import {BarChart} from 'sentry/components/charts/barChart';
 import type {DateTimeObject} from 'sentry/components/charts/utils';
 import {COLLAPSE_COUNT, CollapsePanel} from 'sentry/components/collapsePanel';
 import {LoadingError} from 'sentry/components/loadingError';
 import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
 import {Placeholder} from 'sentry/components/placeholder';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t, tct} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
@@ -149,25 +150,23 @@ export function TeamUnresolvedIssues({
           <Fragment>
             <StyledSimpleTable
               header={
-                <SimpleTable.HeaderRow>
-                  <SimpleTable.HeaderCell>{t('Project')}</SimpleTable.HeaderCell>
-                  <SimpleTable.HeaderCell>
+                <Table.HeaderRow>
+                  <Table.HeaderCell>{t('Project')}</Table.HeaderCell>
+                  <Table.HeaderCell>
                     <RightAligned>{tct('Last [period] Average', {period})}</RightAligned>
-                  </SimpleTable.HeaderCell>
-                  <SimpleTable.HeaderCell>
+                  </Table.HeaderCell>
+                  <Table.HeaderCell>
                     <RightAligned>{t('Today')}</RightAligned>
-                  </SimpleTable.HeaderCell>
-                  <SimpleTable.HeaderCell>
+                  </Table.HeaderCell>
+                  <Table.HeaderCell>
                     <RightAligned>{t('Change')}</RightAligned>
-                  </SimpleTable.HeaderCell>
-                </SimpleTable.HeaderRow>
+                  </Table.HeaderCell>
+                </Table.HeaderRow>
               }
             >
-              {isPending && <SimpleTable.Loading />}
+              {isPending && <Table.Loading />}
               {!isPending && projects.length === 0 && (
-                <SimpleTable.Empty>
-                  {t('There are no items to display')}
-                </SimpleTable.Empty>
+                <Table.Empty>{t('There are no items to display')}</Table.Empty>
               )}
               {!isPending &&
                 groupedProjects.map(({project}, idx) => {
@@ -183,19 +182,15 @@ export function TeamUnresolvedIssues({
                   }
 
                   return (
-                    <SimpleTable.Row key={project.id}>
-                      <SimpleTable.RowCell>
+                    <Table.Row key={project.id}>
+                      <Table.RowCell>
                         <ProjectBadgeContainer>
                           <ProjectBadge avatarSize={18} project={project} />
                         </ProjectBadgeContainer>
-                      </SimpleTable.RowCell>
-                      <SimpleTable.RowCell justify="end">
-                        {totals.periodAvg}
-                      </SimpleTable.RowCell>
-                      <SimpleTable.RowCell justify="end">
-                        {totals.today}
-                      </SimpleTable.RowCell>
-                      <SimpleTable.RowCell justify="end">
+                      </Table.RowCell>
+                      <Table.RowCell justify="end">{totals.periodAvg}</Table.RowCell>
+                      <Table.RowCell justify="end">{totals.today}</Table.RowCell>
+                      <Table.RowCell justify="end">
                         <SubText
                           color={
                             totals.percentChange === 0
@@ -214,8 +209,8 @@ export function TeamUnresolvedIssues({
                             size="xs"
                           />
                         </SubText>
-                      </SimpleTable.RowCell>
-                    </SimpleTable.Row>
+                      </Table.RowCell>
+                    </Table.Row>
                   );
                 })}
             </StyledSimpleTable>

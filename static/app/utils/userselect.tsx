@@ -1,6 +1,6 @@
 export type UserSelectValues = {
-  MozUserSelect: string | null;
-  msUserSelect: string | null;
+  MozUserSelect: string | null | undefined;
+  msUserSelect: string | null | undefined;
   userSelect: string | null;
   webkitUserSelect: string | null;
 };
@@ -9,25 +9,22 @@ export const setBodyUserSelect = (nextValues: UserSelectValues): UserSelectValue
   // NOTE: Vendor prefixes other than `ms` should begin with a capital letter.
   // ref: https://reactjs.org/docs/dom-elements.html#style
 
-  const previousValues = {
-    userSelect: document.body.style.userSelect,
-    // MozUserSelect is not typed in TS
-    // @ts-expect-error TS(2339): Property 'MozUserSelect' does not exist on type 'C... Remove this comment to see the full error message
-    MozUserSelect: document.body.style.MozUserSelect,
-    // msUserSelect is not typed in TS
-    // @ts-expect-error TS(2551): Property 'msUserSelect' does not exist on type 'CS... Remove this comment to see the full error message
-    msUserSelect: document.body.style.msUserSelect,
-    webkitUserSelect: document.body.style.webkitUserSelect,
+  const style = document.body.style as CSSStyleDeclaration & {
+    MozUserSelect?: string;
+    msUserSelect?: string;
   };
 
-  document.body.style.userSelect = nextValues.userSelect || '';
-  // MozUserSelect is not typed in TS
-  // @ts-expect-error TS(2339): Property 'MozUserSelect' does not exist on type 'C... Remove this comment to see the full error message
-  document.body.style.MozUserSelect = nextValues.MozUserSelect || '';
-  // msUserSelect is not typed in TS
-  // @ts-expect-error TS(2551): Property 'msUserSelect' does not exist on type 'CS... Remove this comment to see the full error message
-  document.body.style.msUserSelect = nextValues.msUserSelect || '';
-  document.body.style.webkitUserSelect = nextValues.webkitUserSelect || '';
+  const previousValues = {
+    userSelect: style.userSelect,
+    MozUserSelect: style.MozUserSelect,
+    msUserSelect: style.msUserSelect,
+    webkitUserSelect: style.webkitUserSelect,
+  };
+
+  style.userSelect = nextValues.userSelect || '';
+  style.MozUserSelect = nextValues.MozUserSelect || '';
+  style.msUserSelect = nextValues.msUserSelect || '';
+  style.webkitUserSelect = nextValues.webkitUserSelect || '';
 
   return previousValues;
 };

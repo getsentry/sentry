@@ -3,6 +3,8 @@ on:
   schedule:
     - cron: '* */12 * * *'
   workflow_dispatch:
+permissions: {}
+
 jobs:
   lock:
     permissions:

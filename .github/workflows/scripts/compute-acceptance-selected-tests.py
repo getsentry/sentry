@@ -66,7 +66,7 @@ FULL_SUITE_TRIGGERS: list[str | re.Pattern[str]] = [
     re.compile(
         r"^\.github/workflows/scripts/([^/]*acceptance[^/]*|install-chrome-for-testing\.sh"
         r"|bootstrap-snuba\.py|kafka-topics-healthcheck\.sh|monitor-resources\.py"
-        r"|parse-pr-files\.py|count_test_items\.py|selected_tests_common\.py)$"
+        r"|list-pr-files\.py|count_test_items\.py|selected_tests_common\.py)$"
     ),
     "Makefile",
     "setup.cfg",
@@ -200,7 +200,6 @@ TEST_PAGES: dict[str, tuple[str, ...]] = {
     ),
     "tests/acceptance/test_organization_monitors.py": (
         "static/app/views/insights/crons/",
-        "static/app/views/alerts/rules/crons/",
         "static/app/views/detectors/",
     ),
     "tests/acceptance/test_organization_releases.py": ("static/app/views/explore/releases/",),

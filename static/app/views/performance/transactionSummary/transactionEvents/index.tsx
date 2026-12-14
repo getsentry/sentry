@@ -1,7 +1,5 @@
 import {EAPSampledEventsTab} from './eapSampledEventsTab';
 
-function TransactionEvents() {
+export default function TransactionEvents() {
   return <EAPSampledEventsTab />;
 }
-
-export default TransactionEvents;

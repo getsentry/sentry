@@ -1,5 +1,4 @@
 import {useState} from 'react';
-import styled from '@emotion/styled';
 import type {Location} from 'history';
 
 import {PerformanceLayoutBodyRow} from 'sentry/components/performance/layouts';
@@ -46,7 +45,7 @@ function ChartRow(props: ChartRowProps) {
   }
 
   return (
-    <StyledRow minSize={200}>
+    <PerformanceLayoutBodyRow minSize={200} paddingBottom="xl">
       {Array.from<number>({length: chartCount})
         .fill(0)
         .map((_, index) => (
@@ -60,7 +59,7 @@ function ChartRow(props: ChartRowProps) {
             setRowChartSettings={setChartSettings}
           />
         ))}
-    </StyledRow>
+    </PerformanceLayoutBodyRow>
   );
 }
 
@@ -75,7 +74,3 @@ export function TripleChartRow(props: ChartRowPropsWithDefaults) {
 export function DoubleChartRow(props: ChartRowPropsWithDefaults) {
   return <ChartRow chartCount={2} chartHeight={150} {...props} />;
 }
-
-const StyledRow = styled(PerformanceLayoutBodyRow)`
-  margin-bottom: ${p => p.theme.space.xl};
-`;

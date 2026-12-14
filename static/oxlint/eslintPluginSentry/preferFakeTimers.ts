@@ -15,7 +15,11 @@ const testingLibraries = new Set([
 ]);
 
 function propertyName(
-  node: ESTree.MemberExpression | ESTree.ObjectProperty | ESTree.BindingProperty
+  node:
+    | ESTree.MemberExpression
+    | ESTree.ObjectProperty
+    | ESTree.ObjectMethodProperty
+    | ESTree.BindingProperty
 ) {
   const key = node.type === 'MemberExpression' ? node.property : node.key;
   return !node.computed && key.type === 'Identifier'

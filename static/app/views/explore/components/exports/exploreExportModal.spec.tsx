@@ -11,7 +11,7 @@ import {
 import {toast} from '@sentry/scraps/toast';
 
 import {ExportQueryType} from 'sentry/components/exports/useDataExport';
-import {TraceItemDataset} from 'sentry/views/explore/types';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 
 import {ExploreExportModal} from './exploreExportModal';
 import type {TraceItemExportConfig} from './types';

@@ -32,7 +32,7 @@ import {hasExactDuplicate} from './warnings';
 function PathsPlaceholder() {
   return (
     <Container
-      border="secondary"
+      borderColor="secondary"
       radius="md"
       padding="2xl"
       style={{borderStyle: 'dashed'}}
@@ -146,7 +146,6 @@ export function ConnectRepositoryForm({
       placeholder={t('Search repositories')}
       isLoading={isReposPending}
       searchable
-      virtualized
     />
   );
 

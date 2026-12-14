@@ -18,8 +18,10 @@ function mockContentHeight(height: number) {
         [
           {
             target: element,
-            // @ts-expect-error partial mock: only `blockSize` is read.
-            contentBoxSize: [{blockSize: height}],
+            borderBoxSize: [],
+            contentBoxSize: [{blockSize: height, inlineSize: 0}],
+            contentRect: element.getBoundingClientRect(),
+            devicePixelContentBoxSize: [],
           },
         ],
         this

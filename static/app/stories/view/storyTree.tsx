@@ -144,7 +144,7 @@ export const SECTION_ORDER: StorySection[] = [
  * Sections whose stories are nested by folder, with routes built from the
  * file path.
  */
-export function isTreeSection(section: StorySection) {
+function isTreeSection(section: StorySection) {
   return section === 'product' || section === 'gsApp';
 }
 

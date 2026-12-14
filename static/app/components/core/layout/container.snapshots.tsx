@@ -29,6 +29,9 @@ function isBorderToken(path: string): path is BorderToken {
 
 const BORDER_COLORS = tokenPaths(lightTheme.tokens.border).filter(isBorderToken);
 
+type SnapshotWidth = 480 | 800;
+const SNAPSHOT_WIDTHS: SnapshotWidth[] = [480, 800];
+
 function Swatch({children, ...props}: ContainerProps & {children: ReactNode}) {
   return (
     <Container padding="md" radius="md" minWidth="96px" {...props}>
@@ -51,7 +54,7 @@ describe('Container', () => {
     () => (
       <Gallery>
         {BORDER_COLORS.map(color => (
-          <Swatch key={color} border={color}>
+          <Swatch key={color} borderColor={color}>
             {color}
           </Swatch>
         ))}
@@ -64,15 +67,15 @@ describe('Container', () => {
     'border sides',
     () => (
       <Gallery>
-        <Swatch borderTop="primary">top</Swatch>
-        <Swatch borderRight="primary">right</Swatch>
-        <Swatch borderBottom="primary">bottom</Swatch>
-        <Swatch borderLeft="primary">left</Swatch>
-        <Swatch border="primary" borderTop="danger.vibrant">
-          danger top
+        <Swatch borderTopColor="primary">top only</Swatch>
+        <Swatch borderRightColor="primary">right only</Swatch>
+        <Swatch borderBottomColor="primary">bottom only</Swatch>
+        <Swatch borderLeftColor="primary">left only</Swatch>
+        <Swatch borderColor="primary" borderTopColor="danger.vibrant">
+          default, red top
         </Swatch>
-        <Swatch border="primary" borderBottom="none">
-          no bottom
+        <Swatch borderColor="primary" borderBottomColor="none">
+          default, no bottom
         </Swatch>
       </Gallery>
     ),
@@ -80,13 +83,29 @@ describe('Container', () => {
   );
 
   // The snapshot body is the query container: narrower than `md` (576px) at 480
-  // and wider at 800.
-  it.snapshot.each([480, 800])(
+  // and wider than `lg` (640px) at 800.
+  it.snapshot.each(SNAPSHOT_WIDTHS)(
     'responsive borders at %s',
-    () => (
+    width => (
       <Flex gap="md" padding="md" wrap="wrap" width="100%" background="primary">
-        <Swatch border={{zero: 'primary', md: 'danger.vibrant'}}>primary → danger</Swatch>
-        <Swatch borderBottom={{zero: 'primary', md: 'none'}}>bottom → none</Swatch>
+        <Swatch borderColor={{zero: 'primary', md: 'danger.vibrant'}}>
+          {{480: 'default', 800: 'red'}[width]}
+        </Swatch>
+        <Swatch borderBottomColor={{zero: 'primary', md: 'none'}}>
+          {{480: 'default bottom', 800: 'no border'}[width]}
+        </Swatch>
+        <Swatch
+          borderColor={{zero: 'primary', md: 'danger.vibrant'}}
+          borderTopColor="accent.vibrant"
+        >
+          {{480: 'default, purple top', 800: 'red, purple top'}[width]}
+        </Swatch>
+        <Swatch
+          borderColor={{zero: 'primary', md: 'danger.vibrant'}}
+          borderTopColor={{zero: 'none', lg: 'accent.vibrant'}}
+        >
+          {{480: 'default, no top', 800: 'red, purple top'}[width]}
+        </Swatch>
       </Flex>
     ),
     width => ({viewport: width, tags: {area: 'core'}})

@@ -33,7 +33,7 @@ const apiKeySchema = z.object({
 
 type ApiKeyFormValues = z.infer<typeof apiKeySchema>;
 
-function OrganizationApiKeyDetails() {
+export default function OrganizationApiKeyDetails() {
   const organization = useOrganization();
   const params = useParams<RouteParams>();
   const {
@@ -175,5 +175,3 @@ function OrganizationApiKeyForm({
     </form.AppForm>
   );
 }
-
-export default OrganizationApiKeyDetails;

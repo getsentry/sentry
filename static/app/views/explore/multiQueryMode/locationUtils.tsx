@@ -7,6 +7,11 @@ import {defined} from 'sentry/utils/defined';
 import {parseFunction, type Sort} from 'sentry/utils/discover/fields';
 import {decodeSorts, encodeSort} from 'sentry/utils/queryString';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
+import {parseAsRawList} from 'sentry/utils/url/parseAsRawList';
+import {
+  applyQueryParamsUpdates,
+  loadQueryParamsFromLocation,
+} from 'sentry/utils/url/queryParamsFromLocation';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -21,11 +26,6 @@ import {
   DEFAULT_VISUALIZATION,
   DEFAULT_VISUALIZATION_FIELD,
 } from 'sentry/views/explore/contexts/pageParamsContext/visualizes';
-import {
-  applyQueryParamsUpdates,
-  loadQueryParamsFromLocation,
-  parseAsRawList,
-} from 'sentry/views/explore/queryParams/parsers';
 import {buildConditionalAggregate} from 'sentry/views/explore/utils/conditionalAggregate';
 import {parseConditionalAggregate} from 'sentry/views/explore/utils/parseConditionalAggregate';
 import {ChartType} from 'sentry/views/insights/common/components/chart';

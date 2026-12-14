@@ -2,7 +2,7 @@ export type FeedbackEventParameters = {
   'feedback.details-integration-issue-clicked': {integration_key: string};
   'feedback.feedback-item-copy-as-markdown': Record<string, unknown>;
   'feedback.feedback-item-not-found': {feedbackId: string};
-  'feedback.feedback-item-rendered': Record<string, unknown>;
+  'feedback.feedback-item-rendered': {is_agent: boolean};
   'feedback.index-setup-viewed': Record<string, unknown>;
   'feedback.list-item-selected': Record<string, unknown>;
   'feedback.list-view-setup-sidebar': {platform: string};
@@ -16,6 +16,7 @@ export type FeedbackEventParameters = {
   'feedback.summary.summary-error': Record<string, unknown>;
   'feedback.summary.summary-rendered': Record<string, unknown>;
   'feedback.summary.summary-too-few-feedbacks': Record<string, unknown>;
+  'feedback.tool-call-expanded': {failed: boolean; reported: boolean};
 };
 
 type FeedbackEventKey = keyof FeedbackEventParameters;
@@ -41,4 +42,5 @@ export const feedbackEventMap: Record<FeedbackEventKey, string | null> = {
   'feedback.summary.summary-rendered': 'Rendered Feedback Summary',
   'feedback.summary.summary-too-few-feedbacks':
     'Too Few Feedbacks to Render Feedback Summary',
+  'feedback.tool-call-expanded': 'Expanded Tool Call in Feedback Details',
 };

@@ -27,7 +27,15 @@ function change(
   pinned: boolean,
   end?: AnnotationItem['end']
 ): AnnotationItem {
-  return {id, kind: 'timeseriesAnnotation', start: time, title: id, pinned, end};
+  return {
+    id,
+    kind: 'timeseriesAnnotation',
+    category: 'custom',
+    start: time,
+    title: id,
+    pinned,
+    end,
+  };
 }
 
 const api = {
@@ -42,7 +50,7 @@ function renderMarkers(items: AnnotationItem[]) {
   const {result} = renderHookWithProviders(() =>
     useAnnotationMarkers({buckets, chartRef, items})
   );
-  const series = result.current;
+  const series = result.current?.series;
   if (!series || typeof series.renderItem !== 'function') {
     throw new Error('Expected the marker series to render items');
   }
@@ -64,7 +72,13 @@ describe('useAnnotationMarkers', () => {
         buckets,
         chartRef,
         items: [
-          {id: '1.0.0', kind: 'release', start: MINUTE, title: '1.0.0'},
+          {
+            id: '1.0.0',
+            kind: 'release',
+            category: 'release',
+            start: MINUTE,
+            title: '1.0.0',
+          },
           change('unpinned', 2 * MINUTE, false),
         ],
       })
@@ -161,7 +175,7 @@ describe('useAnnotationMarkers', () => {
         utc: true,
       })
     );
-    const formatter = result.current?.tooltip?.formatter as (
+    const formatter = result.current?.series.tooltip?.formatter as (
       params: CallbackDataParams
     ) => string;
 

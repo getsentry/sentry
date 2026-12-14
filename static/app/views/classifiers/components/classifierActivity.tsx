@@ -1,10 +1,10 @@
 import {Fragment} from 'react';
-import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 
 import {InfoText} from '@sentry/scraps/info';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import {MiniBarChart} from 'sentry/components/charts/miniBarChart';
 import {Placeholder} from 'sentry/components/placeholder';
@@ -57,7 +57,7 @@ export function getActivityLabelSizer(stats: Array<ClassifierListStats | undefin
 }
 
 export function ClassifierActivity({labelSizer, result}: ClassifierActivityProps) {
-  const theme = useTheme();
+  const theme = useResolvedTheme();
   const {data: stats, isError, isPending} = result;
 
   if (isPending) {

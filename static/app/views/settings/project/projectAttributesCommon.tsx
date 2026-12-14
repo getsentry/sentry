@@ -36,6 +36,7 @@ export interface Attribute extends Pick<
     isCustom?: boolean;
     isDeprecated?: boolean;
     isInOtel?: boolean;
+    isProjectScoped?: boolean;
     replacementAttribute?: string;
     unit?: AttributeUnit;
   };
@@ -54,6 +55,7 @@ interface AttributeChangelogEntry {
 }
 
 export interface AttributeDetails extends Attribute {
+  isEditable: boolean;
   lastSeen: string | null;
   stats: Partial<Record<AttributeDataset, AttributeDatasetStats>>;
   changelog?: AttributeChangelogEntry[];
@@ -73,4 +75,25 @@ export function isAttributeType(
   value: string | undefined
 ): value is TraceItemAttributeType {
   return value !== undefined && Object.hasOwn(ATTRIBUTE_VALUE_TYPES, value);
+}
+
+interface AttributeDetailsTargetOptions {
+  attributeName: string;
+  attributeType: TraceItemAttributeType;
+  organizationSlug: string;
+  projectSlug: string;
+  attributeSource?: TraceItemAttribute['attributeSource']['source_type'];
+}
+
+export function getAttributeDetailsTarget({
+  attributeName,
+  attributeSource,
+  attributeType,
+  organizationSlug,
+  projectSlug,
+}: AttributeDetailsTargetOptions) {
+  return {
+    pathname: `/settings/${organizationSlug}/projects/${projectSlug}/attributes/${attributeType}/${encodeURIComponent(attributeName)}/`,
+    query: attributeSource ? {source: attributeSource} : {},
+  };
 }

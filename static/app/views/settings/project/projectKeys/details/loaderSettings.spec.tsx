@@ -64,7 +64,7 @@ describe('Loader Script Settings', () => {
 
     expect(screen.getByText('Enable Tracing')).toBeInTheDocument();
     expect(screen.getByText('Enable Session Replay')).toBeInTheDocument();
-    expect(screen.getByText('Enable User Feedback')).toBeInTheDocument();
+    expect(screen.getByText('Enable User Feedback Widget')).toBeInTheDocument();
     expect(screen.getByText('Enable SDK debugging')).toBeInTheDocument();
 
     const performanceCheckbox = screen.getByRole('checkbox', {name: 'Enable Tracing'});
@@ -75,7 +75,9 @@ describe('Loader Script Settings', () => {
     expect(replayCheckbox).toBeEnabled();
     expect(replayCheckbox).toBeChecked();
 
-    const feedbackCheckbox = screen.getByRole('checkbox', {name: 'Enable User Feedback'});
+    const feedbackCheckbox = screen.getByRole('checkbox', {
+      name: 'Enable User Feedback Widget',
+    });
     expect(feedbackCheckbox).toBeEnabled();
     expect(feedbackCheckbox).not.toBeChecked();
 
@@ -204,7 +206,9 @@ describe('Loader Script Settings', () => {
     const replayCheckbox = screen.getByRole('checkbox', {name: 'Enable Session Replay'});
     expect(replayCheckbox).not.toBeChecked();
 
-    const feedbackCheckbox = screen.getByRole('checkbox', {name: 'Enable User Feedback'});
+    const feedbackCheckbox = screen.getByRole('checkbox', {
+      name: 'Enable User Feedback Widget',
+    });
     expect(feedbackCheckbox).not.toBeChecked();
 
     const debugCheckbox = screen.getByRole('checkbox', {name: 'Enable SDK debugging'});

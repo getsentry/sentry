@@ -40,7 +40,7 @@ export function StatusBreakdown({eventView, location, organization}: Props) {
         {t('Status Breakdown')}
         <InfoTip
           position="top"
-          title={getTermHelp(organization, PerformanceTerm.STATUS_BREAKDOWN)}
+          title={getTermHelp(PerformanceTerm.STATUS_BREAKDOWN)}
           size="sm"
         />
       </SectionHeading>
@@ -68,6 +68,7 @@ export function StatusBreakdown({eventView, location, organization}: Props) {
           }
           const points = tableData.data.map(row => ({
             label: String(row[statusAttribute]),
+            // oxlint-disable-next-line unicorn/prefer-math-trunc -- Keep empty count strings as NaN.
             value: parseInt(String(row['count()']), 10),
             onClick: () => {
               const query = new MutableSearch(eventView.query);

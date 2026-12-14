@@ -188,7 +188,7 @@ describe('WebVitalsDetailPanel', () => {
     );
 
     eventsMock.mockClear();
-    await userEvent.click(screen.getByRole('radio', {name: 'Mobile'}));
+    await userEvent.click(screen.getByRole('tab', {name: 'Mobile Web'}));
     expect(eventsMock).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({
@@ -199,7 +199,7 @@ describe('WebVitalsDetailPanel', () => {
     );
   });
 
-  it('hides the device type selector when the browser filter has one device type', async () => {
+  it('hides the device type tabs when the browser filter has one device type', async () => {
     render(<WebVitalsDetailPanel webVital="lcp" />, {
       organization,
       initialRouterConfig: {
@@ -212,7 +212,7 @@ describe('WebVitalsDetailPanel', () => {
     });
     await waitForElementToBeRemoved(() => screen.queryAllByTestId('loading-indicator'));
 
-    expect(screen.queryByRole('radio', {name: 'Mobile'})).not.toBeInTheDocument();
+    expect(screen.queryByRole('tab', {name: 'Mobile Web'})).not.toBeInTheDocument();
     expect(eventsMock).toHaveBeenNthCalledWith(
       1,
       expect.anything(),

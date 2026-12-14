@@ -12,7 +12,7 @@ import {useRedirectNavigationV2Routes} from 'sentry/views/navigation/useRedirect
 
 const profilingFeature = ['profiling'];
 
-function ProfilingContainer() {
+export default function ProfilingContainer() {
   const organization = useOrganization();
 
   const redirectPath = useRedirectNavigationV2Routes({
@@ -45,5 +45,3 @@ function ProfilingContainer() {
     </Feature>
   );
 }
-
-export default ProfilingContainer;

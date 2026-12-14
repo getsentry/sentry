@@ -1,5 +1,4 @@
 import styled from '@emotion/styled';
-import groupBy from 'lodash/groupBy';
 import moment from 'moment-timezone';
 
 import type {SelectValue} from '@sentry/scraps/select';
@@ -473,9 +472,9 @@ const OffsetLabel = styled('div')`
   width: max-content;
 `;
 
-const groupedTimezones = Object.entries(groupBy(timezones, ([group]) => group));
+const groupedTimezones = Array.from(Map.groupBy(timezones, ([group]) => group));
 
-const timezoneOptions: Array<SelectValue<string>> = groupedTimezones.map(
+export const timezoneOptions: Array<SelectValue<string>> = groupedTimezones.map(
   ([group, zones]) => ({
     value: '',
     label: group,
@@ -490,5 +489,3 @@ const timezoneOptions: Array<SelectValue<string>> = groupedTimezones.map(
     }),
   })
 );
-
-export {timezoneOptions};

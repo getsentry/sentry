@@ -1,15 +1,10 @@
 import {type SVGIconProps} from '@sentry/icons/svgIcon';
 
-import type {ButtonProps} from '@sentry/scraps/button';
 import type {StrictCSSObject, Theme} from '@sentry/scraps/theme';
 
-import {
-  type ButtonVariant,
-  type ButtonSize,
-  type DO_NOT_USE_CommonButtonProps as CommonButtonProps,
-} from './types';
+import type {ButtonProps, ButtonSize, ButtonVariant, CommonButtonProps} from './types';
 
-export const DO_NOT_USE_BUTTON_ICON_SIZES: Record<ButtonSize, SVGIconProps['size']> = {
+export const BUTTON_ICON_SIZES: Record<ButtonSize, SVGIconProps['size']> = {
   zero: 'xs',
   xs: 'xs',
   sm: 'sm',
@@ -29,7 +24,7 @@ interface ButtonStyleProps {
 
 type ChonkyVariant = Exclude<ButtonVariant, 'transparent' | 'link'>;
 
-export function DO_NOT_USE_getButtonStyles(
+export function getButtonStyles(
   p: Pick<CommonButtonProps, 'variant' | 'busy'> &
     Pick<ButtonProps, 'disabled' | 'aria-disabled'> & {
       shapeVariant: 'rectangular' | 'square';

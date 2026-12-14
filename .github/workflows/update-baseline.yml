@@ -7,6 +7,8 @@ on:
     # 1st of every month at 10am SF time (17:00 UTC)
     - cron: '0 17 1 * *'
 
+permissions: {}
+
 jobs:
   update:
     runs-on: ubuntu-latest
@@ -16,7 +18,7 @@ jobs:
     steps:
       - uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 # v4.1.7
         with:
-          persist-credentials: true
+          persist-credentials: true # scripts/publish-baseline-browser-mapping-pr.sh pushes its branch
 
       - uses: $/.github/actions/setup-node-pnpm
 

@@ -51,13 +51,16 @@ from sentry.workflow_engine.types import (
     DetectorPriorityLevel,
     FeatureGate,
     WorkflowEngineAPIOperation,
+    WorkflowSettings,
     WorkflowType,
 )
 from sentry.workflow_engine.typings.grouptype import IssueStreamGroupType
 from tests.sentry.workflow_engine.endpoints.test_helpers import (
     GATE_FEATURE,
+    GET_AND_PUT_ONLY_AVAILABILITY,
     assert_querysets_unchanged,
     override_detector_api_availability,
+    override_workflow_api_availability,
 )
 from tests.sentry.workflow_engine.test_base import ProjectAccessTestMixin
 
@@ -479,8 +482,7 @@ class OrganizationDetectorDetailsPutTest(OrganizationDetectorDetailsBaseTest):
             )
         assert "type" in response.data
 
-    @mock.patch("sentry.incidents.metric_issue_detector.schedule_update_project_config")
-    def test_update(self, mock_schedule_update_project_config: mock.MagicMock) -> None:
+    def test_update(self) -> None:
         with self.tasks():
             response = self.get_success_response(
                 self.organization.slug,
@@ -508,7 +510,6 @@ class OrganizationDetectorDetailsPutTest(OrganizationDetectorDetailsBaseTest):
         query_subscription = QuerySubscription.objects.get(id=data_source.source_id)
         snuba_query = SnubaQuery.objects.get(id=query_subscription.snuba_query.id)
         self.assert_snuba_query_updated(snuba_query)
-        mock_schedule_update_project_config.assert_called_once_with(detector)
 
     def test_update_cannot_remove_internal_condition_without_group_id(self) -> None:
         condition = self.create_data_condition(
@@ -862,8 +863,9 @@ class OrganizationDetectorDetailsPutTest(OrganizationDetectorDetailsBaseTest):
                 actor=self.user,
             )
             assert audit_entries.count() == 2
-            assert audit_entries[0].target_object == detector_workflows[0].id
-            assert audit_entries[1].target_object == detector_workflows[1].id
+            assert {entry.target_object for entry in audit_entries} == {
+                dw.id for dw in detector_workflows
+            }
 
     @override_settings(SEER_API_SHARED_SECRET=AGENT_TOKEN_SECRET)
     def test_agent_token_advertises_org_write_for_all_projects_workflow(self) -> None:
@@ -996,32 +998,38 @@ class OrganizationDetectorDetailsPutTest(OrganizationDetectorDetailsBaseTest):
                 == 1
             )
 
-    def test_update_workflows_cannot_attach_hidden_workflow(self) -> None:
-        hidden_workflow = self.create_workflow(
+    def test_update_workflows_cannot_attach_readable_workflow_type_closed_for_list(self) -> None:
+        inbox_workflow = self.create_workflow(
             organization_id=self.organization.id, type=WorkflowType.INBOX
         )
 
-        response = self.get_error_response(
-            self.organization.slug,
-            self.detector.id,
-            **{**self.valid_data, "workflowIds": [hidden_workflow.id]},
-            status_code=400,
-        )
+        with override_workflow_api_availability(WorkflowType.INBOX, GET_AND_PUT_ONLY_AVAILABILITY):
+            response = self.get_error_response(
+                self.organization.slug,
+                self.detector.id,
+                **{**self.valid_data, "workflowIds": [inbox_workflow.id]},
+                status_code=400,
+            )
 
         assert "Some workflows do not exist" in str(response.data)
 
         assert not DetectorWorkflow.objects.filter(detector=self.detector).exists()
 
-    def test_update_workflows_keeps_hidden_workflow_connection(self) -> None:
+    def test_update_workflows_keeps_connection_to_readable_workflow_type_closed_for_list(
+        self,
+    ) -> None:
         alert_workflow = self.create_workflow(organization_id=self.organization.id)
 
-        hidden_workflow = self.create_workflow(
+        inbox_workflow = self.create_workflow(
             organization_id=self.organization.id, type=WorkflowType.INBOX
         )
 
-        self.create_detector_workflow(detector=self.detector, workflow=hidden_workflow)
+        self.create_detector_workflow(detector=self.detector, workflow=inbox_workflow)
 
-        with outbox_runner():
+        with (
+            override_workflow_api_availability(WorkflowType.INBOX, GET_AND_PUT_ONLY_AVAILABILITY),
+            outbox_runner(),
+        ):
             response = self.get_success_response(
                 self.organization.slug,
                 self.detector.id,
@@ -1037,7 +1045,59 @@ class OrganizationDetectorDetailsPutTest(OrganizationDetectorDetailsBaseTest):
             )
         )
 
-        assert connected_workflow_ids == {alert_workflow.id, hidden_workflow.id}
+        assert connected_workflow_ids == {alert_workflow.id, inbox_workflow.id}
+
+    def test_update_workflows_can_attach_workflow_type_open_for_list(self) -> None:
+        inbox_workflow = self.create_workflow(
+            organization_id=self.organization.id, type=WorkflowType.INBOX
+        )
+
+        with (
+            override_workflow_api_availability(
+                WorkflowType.INBOX, WorkflowSettings.DEFAULT_API_AVAILABILITY
+            ),
+            outbox_runner(),
+        ):
+            response = self.get_success_response(
+                self.organization.slug,
+                self.detector.id,
+                **{**self.valid_data, "workflowIds": [inbox_workflow.id]},
+                status_code=200,
+            )
+
+        assert response.data["workflowIds"] == [str(inbox_workflow.id)]
+
+    def test_update_workflows_removes_omitted_connection_to_workflow_type_open_for_list(
+        self,
+    ) -> None:
+        alert_workflow = self.create_workflow(organization_id=self.organization.id)
+
+        inbox_workflow = self.create_workflow(
+            organization_id=self.organization.id, type=WorkflowType.INBOX
+        )
+
+        self.create_detector_workflow(detector=self.detector, workflow=inbox_workflow)
+
+        with (
+            override_workflow_api_availability(
+                WorkflowType.INBOX, WorkflowSettings.DEFAULT_API_AVAILABILITY
+            ),
+            outbox_runner(),
+        ):
+            self.get_success_response(
+                self.organization.slug,
+                self.detector.id,
+                workflowIds=[alert_workflow.id],
+                status_code=200,
+            )
+
+        connected_workflow_ids = set(
+            DetectorWorkflow.objects.filter(detector=self.detector).values_list(
+                "workflow_id", flat=True
+            )
+        )
+
+        assert connected_workflow_ids == {alert_workflow.id}
 
     def test_update_workflows_invalid_workflow_ids(self) -> None:
         """Test validation failure with non-existent workflow IDs"""
@@ -1232,7 +1292,7 @@ class OrganizationDetectorDetailsPutTest(OrganizationDetectorDetailsBaseTest):
             )
 
         assert "config" in response.data
-        assert "detection_type" in str(response.data["config"])
+        assert "`detectionType` is required" in str(response.data["config"])
 
         # Verify config was not updated
         self.detector.refresh_from_db()
@@ -1330,10 +1390,7 @@ class OrganizationDetectorDetailsPutTest(OrganizationDetectorDetailsBaseTest):
             source_id=int(self.data_source.source_id), organization=self.organization
         )
 
-    @mock.patch("sentry.incidents.metric_issue_detector.schedule_update_project_config")
-    def test_update_data_source_marks_user_updated_when_snapshot_exists(
-        self, mock_schedule_update_project_config: mock.MagicMock
-    ) -> None:
+    def test_update_data_source_marks_user_updated_when_snapshot_exists(self) -> None:
         data_source_detector = DataSourceDetector.objects.get(detector=self.detector)
         data_source = DataSource.objects.get(id=data_source_detector.data_source.id)
         query_subscription = QuerySubscription.objects.get(id=data_source.source_id)
@@ -1463,10 +1520,7 @@ class OrganizationDetectorDetailsDeleteTest(OrganizationDetectorDetailsBaseTest)
         self.detector.refresh_from_db()
         assert self.detector.status == ObjectStatus.PENDING_DELETION
 
-    @mock.patch(
-        "sentry.workflow_engine.endpoints.organization_detector_details.schedule_update_project_config"
-    )
-    def test_simple(self, mock_schedule_update_project_config: mock.MagicMock) -> None:
+    def test_simple(self) -> None:
         with outbox_runner():
             self.get_success_response(self.organization.slug, self.detector.id)
 
@@ -1481,7 +1535,6 @@ class OrganizationDetectorDetailsDeleteTest(OrganizationDetectorDetailsBaseTest)
             ).exists()
         self.detector.refresh_from_db()
         assert self.detector.status == ObjectStatus.PENDING_DELETION
-        mock_schedule_update_project_config.assert_called_once_with(self.detector)
 
     def test_delete_denied_without_alert_write_access(self) -> None:
         self.organization.update_option("sentry:alerts_member_write", False)
@@ -1533,12 +1586,7 @@ class OrganizationDetectorDetailsDeleteTest(OrganizationDetectorDetailsBaseTest)
 
     @with_feature("organizations:anomaly-detection-alerts")
     @mock.patch("sentry.seer.anomaly_detection.delete_rule.delete_rule_in_seer")
-    @mock.patch(
-        "sentry.workflow_engine.endpoints.organization_detector_details.schedule_update_project_config"
-    )
-    def test_anomaly_detection(
-        self, mock_schedule_update_project_config: mock.MagicMock, mock_seer_request: mock.MagicMock
-    ) -> None:
+    def test_anomaly_detection(self, mock_seer_request: mock.MagicMock) -> None:
         self.detector.config = {"detection_type": AlertRuleDetectionType.DYNAMIC}
         self.detector.save()
 
@@ -1585,10 +1633,7 @@ class OrganizationDetectorDetailsPutCacheInvalidationTest(OrganizationDetectorDe
 
     method = "PUT"
 
-    @mock.patch("sentry.incidents.metric_issue_detector.schedule_update_project_config")
-    def test_put_invalidates_cache(
-        self, _mock_schedule_update_project_config: mock.MagicMock
-    ) -> None:
+    def test_put_invalidates_cache(self) -> None:
         from sentry.workflow_engine.processors.data_source import bulk_fetch_enabled_detectors
 
         data_source = self.detector.data_sources.first()

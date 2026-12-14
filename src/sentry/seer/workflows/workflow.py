@@ -22,7 +22,6 @@ from sentry.seer.models.workflow import (
     SeerWorkflowConfigExtras,
     SeerWorkflowFilters,
     SeerWorkflowRun,
-    SeerWorkflowSchedule,
     SeerWorkflowStrategy,
 )
 from sentry.seer.workflows.base import (
@@ -112,7 +111,6 @@ class SeerWorkflow:
         organization_id: int,
         strategy: Literal[SeerWorkflowStrategy.BREACHED_METRIC_INVESTIGATION],
         enabled: bool = ...,
-        schedule: SeerWorkflowSchedule = ...,
         scope: SelectedMonitors,
         environments: Sequence[str] = ...,
         name: str | None = ...,
@@ -130,7 +128,6 @@ class SeerWorkflow:
         organization_id: int,
         strategy: Literal[SeerWorkflowStrategy.SCHEDULED_INVESTIGATION],
         enabled: bool = ...,
-        schedule: SeerWorkflowSchedule = ...,
         scope: ProjectSelection,
         environments: Sequence[str] = ...,
         name: str | None = ...,
@@ -147,7 +144,6 @@ class SeerWorkflow:
         organization_id: int,
         strategy: SeerWorkflowStrategy,
         enabled: bool = False,
-        schedule: SeerWorkflowSchedule = SeerWorkflowSchedule.DAILY,
         scope: ScopeSelection,
         environments: Sequence[str] = (),
         name: str | None = None,
@@ -196,7 +192,6 @@ class SeerWorkflow:
                     organization_id=organization_id,
                     strategy=strategy,
                     enabled=enabled,
-                    schedule=schedule,
                     filters=SeerWorkflowFilters(environments=list(environments)).dict(),
                     extras=extras.dict(exclude_none=True),
                 )

@@ -6,7 +6,6 @@ from sentry.issues.ongoing import TRANSITION_AFTER_DAYS
 from sentry.models.activity import Activity
 from sentry.models.group import Group, GroupStatus
 from sentry.models.grouphistory import GroupHistory, GroupHistoryStatus, record_group_history
-from sentry.models.groupinbox import GroupInbox, GroupInboxReason, add_group_to_inbox
 from sentry.tasks.auto_ongoing_issues import (
     child_task_countdown,
     schedule_auto_transition_to_ongoing,
@@ -60,8 +59,6 @@ class ScheduleAutoNewOngoingIssuesTest(TestCase):
         assert group.status == GroupStatus.UNRESOLVED
         assert group.substatus == GroupSubStatus.ONGOING
 
-        assert not GroupInbox.objects.filter(group=group).exists()
-
         set_ongoing_activity = Activity.objects.filter(
             group=group, type=ActivityType.AUTO_SET_ONGOING.value
         ).get()
@@ -88,8 +85,6 @@ class ScheduleAutoNewOngoingIssuesTest(TestCase):
         assert group.status == GroupStatus.UNRESOLVED
         assert group.substatus == GroupSubStatus.ONGOING
 
-        assert not GroupInbox.objects.filter(group=group).exists()
-
     @freeze_time("2023-07-12 18:40:00Z")
     def test_multiple_old_new(self) -> None:
         now = datetime.now(tz=timezone.utc)
@@ -109,7 +104,7 @@ class ScheduleAutoNewOngoingIssuesTest(TestCase):
             (3, 3),
             (3, 2),
             (3, 1),
-            (2, 9),  # recent group_inbox should stay the same
+            (2, 9),  # recent issues should remain new
             (2, 2),
             (1, 1),
             (0, 0),
@@ -139,7 +134,6 @@ class ScheduleAutoNewOngoingIssuesTest(TestCase):
         assert Group.objects.filter(project_id=project.id).count() == len(older_groups) + len(
             new_groups
         )
-        assert not GroupInbox.objects.filter(group=group).exists()
 
         assert set(
             Group.objects.filter(
@@ -257,7 +251,6 @@ class ScheduleAutoNewOngoingIssuesTest(TestCase):
         group_old.refresh_from_db()
         assert group_old.status == GroupStatus.UNRESOLVED
         assert group_old.substatus == GroupSubStatus.ONGOING
-        assert not GroupInbox.objects.filter(group=group_old).exists()
 
         set_ongoing_activity = Activity.objects.filter(
             group=group_old, type=ActivityType.AUTO_SET_ONGOING.value
@@ -288,9 +281,6 @@ class ScheduleAutoRegressedOngoingIssuesTest(TestCase):
             substatus=GroupSubStatus.REGRESSED,
             first_seen=now - timedelta(days=TRANSITION_AFTER_DAYS, hours=1),
         )
-        group_inbox = add_group_to_inbox(group, GroupInboxReason.REGRESSION)
-        group_inbox.date_added = now - timedelta(days=TRANSITION_AFTER_DAYS, hours=1)
-        group_inbox.save(update_fields=["date_added"])
         group_history = record_group_history(
             group, GroupHistoryStatus.REGRESSED, actor=None, release=None
         )
@@ -326,9 +316,6 @@ class ScheduleAutoRegressedOngoingIssuesTest(TestCase):
                 substatus=GroupSubStatus.REGRESSED,
                 first_seen=now - timedelta(days=day, hours=hours),
             )
-            group_inbox = add_group_to_inbox(group, GroupInboxReason.REGRESSION)
-            group_inbox.date_added = now - timedelta(days=TRANSITION_AFTER_DAYS, hours=1)
-            group_inbox.save(update_fields=["date_added"])
             group_history = record_group_history(
                 group, GroupHistoryStatus.REGRESSED, actor=None, release=None
             )
@@ -417,11 +404,6 @@ class ScheduleAutoRegressedOngoingIssuesTest(TestCase):
         new_regressed_history.date_added = now - timedelta(days=2)
         new_regressed_history.save(update_fields=["date_added"])
 
-        # Also create a recent group inbox entry
-        group_inbox = add_group_to_inbox(group, GroupInboxReason.REGRESSION)
-        group_inbox.date_added = now - timedelta(days=2)
-        group_inbox.save(update_fields=["date_added"])
-
         with self.tasks():
             schedule_auto_transition_to_ongoing()
 
@@ -452,9 +434,6 @@ class ScheduleAutoEscalatingOngoingIssuesTest(TestCase):
             substatus=GroupSubStatus.ESCALATING,
             first_seen=now - timedelta(days=TRANSITION_AFTER_DAYS, hours=1),
         )
-        group_inbox = add_group_to_inbox(group, GroupInboxReason.ESCALATING)
-        group_inbox.date_added = now - timedelta(days=TRANSITION_AFTER_DAYS, hours=1)
-        group_inbox.save(update_fields=["date_added"])
         group_history = record_group_history(
             group, GroupHistoryStatus.ESCALATING, actor=None, release=None
         )
@@ -491,9 +470,6 @@ class ScheduleAutoEscalatingOngoingIssuesTest(TestCase):
                 substatus=GroupSubStatus.ESCALATING,
                 first_seen=now - timedelta(days=day, hours=hours),
             )
-            group_inbox = add_group_to_inbox(group, GroupInboxReason.ESCALATING)
-            group_inbox.date_added = now - timedelta(days=TRANSITION_AFTER_DAYS, hours=1)
-            group_inbox.save(update_fields=["date_added"])
             group_history = record_group_history(
                 group, GroupHistoryStatus.ESCALATING, actor=None, release=None
             )
