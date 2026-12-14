@@ -680,7 +680,6 @@ class _OrganizationSerializerResponseOptional(OrganizationSummarySerializerRespo
         "streamlineOnly": "Internal UI preference flag.",
         "hasGranularReplayPermissions": "Internal replay permission flag surfaced only to the Sentry UI.",
         "replayAccessMembers": "Internal replay access list surfaced only to the Sentry UI.",
-        "isTest": "Internal test organization marker surfaced only to the Sentry UI.",
     }
 )
 class OrganizationSerializerResponse(_OrganizationSerializerResponseOptional):
@@ -694,7 +693,12 @@ class OrganizationSerializerResponse(_OrganizationSerializerResponseOptional):
         bool,
         ApiDescription("Whether this is the default organization of a single-organization install"),
     ]
-    isTest: bool
+    isTest: Annotated[
+        bool,
+        ApiDescription(
+            "Whether Sentry staff marked this as a test organization. It can't be changed through the API"
+        ),
+    ]
     # TODO: replace with enum/literal
     defaultRole: Annotated[str, ApiDescription("Role that new members get by default")]
     availableRoles: list[Any]  # TODO: deprecated, use orgRoleList
