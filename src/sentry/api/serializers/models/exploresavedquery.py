@@ -16,6 +16,7 @@ from sentry.explore.models import (
     ExploreSavedQueryStarred,
 )
 from sentry.search.eap.constants import QueryPriorities
+from sentry.service_accounts.identity import serialize_service_account_creators
 from sentry.users.api.serializers.user import UserSerializerResponse
 from sentry.users.models.user import User
 from sentry.users.services.user import RpcUser
@@ -225,11 +226,14 @@ class ExploreSavedQueryModelSerializer(Serializer[ExploreSavedQueryResponse]):
             as_user=user if has_user(user) else None,
         )
         serialized_users = {user["id"]: user for user in service_serialized}
+        service_account_creators = serialize_service_account_creators(
+            query.created_by_service_account_id for query in item_list
+        )
 
         for explore_saved_query in item_list:
             result[explore_saved_query]["created_by"] = serialized_users.get(
                 str(explore_saved_query.created_by_id)
-            )
+            ) or service_account_creators.get(explore_saved_query.created_by_service_account_id)
             if explore_saved_query.id in starred_queries:
                 result[explore_saved_query]["starred"] = True
                 result[explore_saved_query]["position"] = starred_queries[explore_saved_query.id]

@@ -28,6 +28,8 @@ class GroupSearchViewSerializerTest(TestCase):
         )
 
         assert result["id"] == str(view.id)
-        assert result["createdBy"] is None
+        created_by = result["createdBy"]
+        assert created_by is not None
+        assert created_by["kind"] == "service_account"
         assert result["starred"] is False
         assert result["lastVisited"] is None

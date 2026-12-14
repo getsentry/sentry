@@ -32,6 +32,7 @@ from sentry.models.dashboard_widget import (
 from sentry.organizations.absolute_url import has_customer_domain, organization_absolute_url
 from sentry.search.eap.constants import QueryPriorities
 from sentry.search.events.fields import is_function, parse_arguments
+from sentry.service_accounts.identity import serialize_service_account_creators
 from sentry.snuba.metrics.extraction import OnDemandMetricSpecVersioning
 from sentry.users.api.serializers.user import UserSerializerResponse
 from sentry.users.models.user import User
@@ -749,6 +750,9 @@ class DashboardListSerializer(Serializer, DashboardFiltersMixin):
                 as_user=user,
             )
         }
+        service_account_creators = serialize_service_account_creators(
+            dashboard.created_by_service_account_id for dashboard in item_list
+        )
 
         for permission in permissions:
             dashboard = item_dict[permission.dashboard_id]
@@ -756,7 +760,9 @@ class DashboardListSerializer(Serializer, DashboardFiltersMixin):
 
         for dashboard in item_dict.values():
             result[dashboard]["last_visited"] = user_last_visited_map.get(dashboard.id)
-            result[dashboard]["created_by"] = serialized_users.get(str(dashboard.created_by_id))
+            result[dashboard]["created_by"] = serialized_users.get(
+                str(dashboard.created_by_id)
+            ) or service_account_creators.get(dashboard.created_by_service_account_id)
             result[dashboard]["is_favorited"] = dashboard.id in favorited_dashboard_ids
 
             page_filters, tag_filters = self.get_filters(dashboard)
@@ -892,13 +898,16 @@ class DashboardDetailsModelSerializer(Serializer, DashboardFiltersMixin):
             user_service.serialize_many(filter={"user_ids": creator_ids}) if creator_ids else []
         )
         serialized_users = {u["id"]: u for u in serialized_creators}
+        service_account_creators = serialize_service_account_creators(
+            dashboard.created_by_service_account_id for dashboard in item_list
+        )
 
         for dashboard in item_list:
             dashboard_widgets = [w for w in widgets if w and w["dashboardId"] == str(dashboard.id)]
             created_by = (
                 serialized_users.get(str(dashboard.created_by_id))
                 if dashboard.created_by_id is not None
-                else None
+                else service_account_creators.get(dashboard.created_by_service_account_id)
             )
             result[dashboard] = {"widgets": dashboard_widgets, "created_by": created_by}
 

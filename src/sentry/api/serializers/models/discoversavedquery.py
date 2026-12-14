@@ -22,6 +22,7 @@ from sentry.discover.models import (
     DiscoverSavedQueryTypes,
 )
 from sentry.explore.models import ExploreSavedQuery, ExploreSavedQueryDataset
+from sentry.service_accounts.identity import serialize_service_account_creators
 from sentry.users.api.serializers.user import UserSerializerResponse
 from sentry.users.models.user import User
 from sentry.users.services.user.model import RpcUser
@@ -219,6 +220,9 @@ class DiscoverSavedQueryModelSerializer(Serializer[DiscoverSavedQueryResponse]):
             as_user=user if has_user(user) else None,
         )
         serialized_users = {user["id"]: user for user in service_serialized}
+        service_account_creators = serialize_service_account_creators(
+            query.created_by_service_account_id for query in item_list
+        )
 
         # Batch fetch and serialize explore queries
         explore_query_ids = [
@@ -240,7 +244,7 @@ class DiscoverSavedQueryModelSerializer(Serializer[DiscoverSavedQueryResponse]):
         for discover_saved_query in item_list:
             result[discover_saved_query]["created_by"] = serialized_users.get(
                 str(discover_saved_query.created_by_id)
-            )
+            ) or service_account_creators.get(discover_saved_query.created_by_service_account_id)
             if discover_saved_query.explore_query_id in serialized_explore_queries:
                 result[discover_saved_query]["explore_query"] = serialized_explore_queries.get(
                     discover_saved_query.explore_query_id
