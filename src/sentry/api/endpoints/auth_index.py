@@ -16,7 +16,11 @@ from sentry import analytics
 from sentry.analytics.events.auth_v2 import AuthV2DeleteLogin
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
-from sentry.api.authentication import QuietBasicAuthentication, UserAuthTokenAuthentication
+from sentry.api.authentication import (
+    QuietBasicAuthentication,
+    ServiceAccountTokenAuthentication,
+    UserAuthTokenAuthentication,
+)
 from sentry.api.base import Endpoint, control_silo_endpoint
 from sentry.api.exceptions import SsoRequired
 from sentry.api.serializers import serialize
@@ -35,6 +39,10 @@ from sentry.auth.superuser import SUPERUSER_ORG_ID, SuperuserAccessSerializer
 from sentry.demo_mode.utils import is_demo_user
 from sentry.organizations.services.organization import organization_service
 from sentry.ratelimits.config import RateLimitConfig
+from sentry.service_accounts.identity import (
+    serialize_service_account_as_detailed_self,
+    viewer_service_account,
+)
 from sentry.types.ratelimit import RateLimit, RateLimitCategory
 from sentry.users.api.serializers.user import DetailedSelfUserSerializer
 from sentry.users.models.authenticator import Authenticator
@@ -63,6 +71,10 @@ class BaseAuthIndexEndpoint(Endpoint):
     def get(self, request: Request) -> Response:
         if not request.user.is_authenticated:
             return Response(status=status.HTTP_400_BAD_REQUEST)
+
+        account = viewer_service_account()
+        if account is not None:
+            return Response(serialize_service_account_as_detailed_self(account))
 
         user = promote_request_rpc_user(request)
         return Response(serialize(user, user, DetailedSelfUserSerializer()))
@@ -149,12 +161,16 @@ class AuthIndexEndpoint(BaseAuthIndexEndpoint):
 
     def initialize_request(self, request: HttpRequest, *args: Any, **kwargs: Any) -> Request:
         rv = super().initialize_request(request, *args, **kwargs)
-        # Allow Bearer token authentication for GET (whoami) only.
+        # Allow Bearer token authentication for GET (whoami) only, from users and service accounts.
         # POST/PUT/DELETE are session-management operations where Bearer auth
         # is inappropriate — the original restriction to QuietBasicAuthentication
         # and SessionAuthentication is intentional for those methods.
         if request.method == "GET":
-            rv.authenticators = [UserAuthTokenAuthentication(), *(rv.authenticators or [])]
+            rv.authenticators = [
+                UserAuthTokenAuthentication(),
+                ServiceAccountTokenAuthentication(),
+                *(rv.authenticators or []),
+            ]
         return rv
 
     enforce_rate_limit = True
