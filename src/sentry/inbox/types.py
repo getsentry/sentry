@@ -106,7 +106,7 @@ class InboxItemType[SubjectT](ABC):
 
     @classmethod
     def get_thread_key(cls, *, subject: SubjectT) -> ThreadKey | None:
-        """Threads each recipient's emails about the subject together, unless it returns None."""
+        """Threads each recipient's email and Slack notifications about the subject, unless None."""
         return None
 
 

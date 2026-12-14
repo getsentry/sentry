@@ -27,7 +27,7 @@ from sentry.notifications.notifications.activity.note import NoteActivityNotific
 from sentry.notifications.platform.inbox import create_inbox_items, get_inbox_notified_user_ids
 from sentry.notifications.platform.service import NotificationService
 from sentry.notifications.platform.threading import ThreadingOptions, ThreadKey
-from sentry.notifications.platform.types import NotificationSource
+from sentry.notifications.platform.types import NotificationProviderKey, NotificationSource
 from sentry.notifications.types import (
     NotificationScopeEnum,
     NotificationSettingEnum,
@@ -35,6 +35,7 @@ from sentry.notifications.types import (
 )
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.features import with_feature
+from sentry.testutils.helpers.slack import add_identity, install_slack
 from sentry.testutils.silo import assume_test_silo_mode_of
 from sentry.types.activity import ActivityType
 from sentry.types.actor import ActorType
@@ -237,10 +238,13 @@ class InboxNotificationsTest(TestCase):
         ]
 
     @with_feature(INBOX_FEATURES)
-    def test_threads_emails_by_issue(self, notify_async: MagicMock) -> None:
+    def test_threads_email_and_slack_by_issue(self, notify_async: MagicMock) -> None:
+        integration = install_slack(self.organization)
+        add_identity(integration, self.recipient, external_id="U123")
+
         self._mention()
 
-        assert notify_async.call_args.kwargs["threading_options"] == ThreadingOptions(
+        expected = ThreadingOptions(
             thread_key=ThreadKey(
                 key_type=NotificationSource.ISSUE,
                 key_data={"inbox_group_id": self.group.id},
@@ -248,6 +252,15 @@ class InboxNotificationsTest(TestCase):
                 object_id=self.group.id,
             )
         )
+        threading_by_provider = {
+            target.provider_key: call.kwargs["threading_options"]
+            for call in notify_async.call_args_list
+            for target in call.kwargs["targets"]
+        }
+        assert threading_by_provider == {
+            NotificationProviderKey.EMAIL: expected,
+            NotificationProviderKey.SLACK: expected,
+        }
 
     @with_feature(INBOX_FEATURES)
     def test_links_to_inbox_activity_and_inbox_settings(self, notify_async: MagicMock) -> None:
