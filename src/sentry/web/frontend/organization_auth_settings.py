@@ -16,6 +16,7 @@ from sentry.auth.helper import AuthHelper
 from sentry.auth.provider import Provider
 from sentry.auth.providers.saml2.generic.provider import GenericSAML2Provider
 from sentry.auth.services.auth import RpcAuthProvider, auth_service
+from sentry.auth.sso_trust import can_manage_sso_trust
 from sentry.auth.store import FLOW_SETUP_PROVIDER
 from sentry.auth.superuser import is_active_superuser
 from sentry.models.authprovider import AuthProvider
@@ -89,13 +90,15 @@ def auth_provider_settings_form(
 
         # Generic SAML2 providers (including Active Directory / Azure Entra and
         # Jumpcloud) already render the certificate in their configure view.
+        # The certificate is part of the IdP trust, so only org:admin may change it. A
+        # disabled field ignores submitted values and keeps its initial value.
         if provider.is_saml and not isinstance(provider, GenericSAML2Provider):
             x509cert = forms.CharField(
                 label="x509 public certificate",
                 widget=forms.Textarea,
                 help_text=_("The SAML certificate for your Identity Provider"),
                 required=False,
-                disabled=disabled,
+                disabled=disabled or not can_manage_sso_trust(request),
             )
 
     initial = {
@@ -119,8 +122,10 @@ def auth_provider_settings_form(
 
 @control_silo_view
 class OrganizationAuthSettingsView(ControlSiloOrganizationView):
-    # We restrict auth settings to org:write as it allows a non-owner to
-    # escalate members to own by disabling the default role.
+    # org:write members (Managers) use this page for the default role (bounded by
+    # can_manage, so they cannot make new members Owners), Require SSO, reminders, SCIM
+    # and disabling SSO. Choosing or changing the IdP the organization trusts needs
+    # org:admin; see sentry.auth.sso_trust.
     required_scope = "org:write"
 
     def _disable_provider(
@@ -268,6 +273,11 @@ class OrganizationAuthSettingsView(ControlSiloOrganizationView):
             )
 
         if request.method == "POST":
+            # Setting up a provider chooses the IdP every member will link through, so it
+            # needs org:admin like changing an existing provider's trust does.
+            if not can_manage_sso_trust(request):
+                return HttpResponse("Only owners can set up SSO", status=403)
+
             provider_key = request.POST.get("provider")
             if provider_key is None or not manager.exists(provider_key):
                 return HttpResponseBadRequest()
