@@ -10,11 +10,25 @@ import {Heading} from '@sentry/scraps/text';
 interface ChangeContractEndDateModalProps extends ModalRenderProps {
   contractPeriodEnd: string;
   onAction: (data: Record<string, unknown>) => Promise<unknown>;
+  /**
+   * The current contract start date. When set, staff can also move the start date,
+   * which only billing platform contracts support.
+   */
+  contractPeriodStart?: string;
 }
 
-const schema = z.object({contractPeriodEnd: z.iso.date('Enter a valid end date')});
+const contractPeriodEndSchema = z.iso.date('Enter a valid end date');
+const endDateSchema = z.object({
+  contractPeriodStart: z.string(),
+  contractPeriodEnd: contractPeriodEndSchema,
+});
+const datesSchema = z.object({
+  contractPeriodStart: z.iso.date('Enter a valid start date'),
+  contractPeriodEnd: contractPeriodEndSchema,
+});
 
 function ChangeContractEndDateModal({
+  contractPeriodStart,
   contractPeriodEnd,
   onAction,
   Header,
@@ -22,12 +36,19 @@ function ChangeContractEndDateModal({
   Footer,
   closeModal,
 }: ChangeContractEndDateModalProps) {
+  const canChangeStart = contractPeriodStart !== undefined;
   const form = useScrapsForm({
     ...defaultFormOptions,
-    defaultValues: {contractPeriodEnd},
-    validators: {onDynamic: schema},
+    defaultValues: {contractPeriodStart: contractPeriodStart ?? '', contractPeriodEnd},
+    validators: {onDynamic: canChangeStart ? datesSchema : endDateSchema},
     onSubmit: ({value}) =>
-      onAction(value)
+      // An unchanged start lets the backend keep the term's length, as legacy billing
+      // does when only the end date changes.
+      onAction(
+        canChangeStart && value.contractPeriodStart !== contractPeriodStart
+          ? value
+          : {contractPeriodEnd: value.contractPeriodEnd}
+      )
         .then(() => closeModal())
         .catch(() => {}),
   });
@@ -35,9 +56,28 @@ function ChangeContractEndDateModal({
   return (
     <form.AppForm form={form}>
       <Header closeButton>
-        <Heading as="h3">Update Contract End Date</Heading>
+        <Heading as="h3">
+          {canChangeStart ? 'Update Contract Dates' : 'Update Contract End Date'}
+        </Heading>
       </Header>
       <Body>
+        {canChangeStart && (
+          <form.AppField name="contractPeriodStart">
+            {field => (
+              <field.Layout.Stack
+                label="Start Date"
+                hintText="The first day of this contract's term. Must be on or before today."
+                required
+              >
+                <field.Input
+                  type="date"
+                  value={field.state.value}
+                  onChange={field.handleChange}
+                />
+              </field.Layout.Stack>
+            )}
+          </form.AppField>
+        )}
         <form.AppField name="contractPeriodEnd">
           {field => (
             <field.Layout.Stack
