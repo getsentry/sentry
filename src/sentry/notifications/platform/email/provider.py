@@ -107,12 +107,11 @@ class EmailRenderer(NotificationRenderer[EmailRenderable]):
     def _format_subject(
         cls, rendered_template: NotificationRenderedTemplate, *, for_header: bool = False
     ) -> str:
+        prefix = rendered_template.email_subject_prefix or ""
         if for_header and rendered_template.email_subject is not None:
-            subject = rendered_template.email_subject
+            subject = f"{prefix}{rendered_template.email_subject}"
         else:
-            subject = rendered_template.subject_text
-        if rendered_template.email_subject_prefix is not None:
-            subject = f"{rendered_template.email_subject_prefix}{subject}"
+            subject = f"{prefix}{rendered_template.subject_text}"
         # Avoid BadHeaderError while preserving text from multi-line subjects.
         return strip_control_chars(" ".join(subject.splitlines()))
 
