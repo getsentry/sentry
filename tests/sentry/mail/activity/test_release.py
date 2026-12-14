@@ -228,6 +228,32 @@ class ReleaseTestCase(ActivityTestCase):
         commits = email.get_context()["repos"][0]["commits"]
         assert commits[0] == (commit, user_service.get_user(user_id=user6.id))
 
+    def test_commit_list_matches_verified_email_case_insensitively(self) -> None:
+        user6 = self.another_user("User6@Example.com", self.team)
+        commit = Commit.objects.create(
+            key="f" * 40,
+            repository_id=self.commit1.repository_id,
+            organization_id=self.org.id,
+            author=CommitAuthor.objects.get_or_create(
+                organization_id=self.org.id, email=user6.email
+            )[0],
+        )
+        ReleaseCommit.objects.create(
+            organization_id=self.org.id, release=self.release, commit=commit, order=4
+        )
+
+        email = ReleaseActivityNotification(
+            Activity(
+                project=self.project,
+                user_id=self.user1.id,
+                type=ActivityType.RELEASE.value,
+                data={"version": self.release.version, "deploy_id": self.deploy.id},
+            )
+        )
+
+        commits = email.get_context()["repos"][0]["commits"]
+        assert commits[0] == (commit, user_service.get_user(user_id=user6.id))
+
     def test_prevent_duplicate_projects(self) -> None:
         email = ReleaseActivityNotification(
             Activity(

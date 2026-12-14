@@ -14,6 +14,7 @@ from django.utils.safestring import mark_safe
 from django.utils.translation import gettext_lazy as _
 
 from sentry.api.serializers.models.release import get_author_users_by_external_actors
+from sentry.auth.email import ascii_casefold
 from sentry.constants import ObjectStatus
 from sentry.integrations.base import IntegrationFeatures, IntegrationProvider
 from sentry.integrations.manager import default_manager as integrations
@@ -137,9 +138,9 @@ def get_users_by_commit_author(
             is_verified=True,
         )
         user_ids.update(user.id for user in email_users)
-        users_by_email = {user.email: user for user in email_users}
+        users_by_email = {ascii_casefold(user.email): user for user in email_users}
         for author in unmapped_authors:
-            email_user = users_by_email.get(author.email)
+            email_user = users_by_email.get(ascii_casefold(author.email))
             if email_user is not None:
                 users_by_author_id[author.id] = email_user
 
