@@ -27,7 +27,7 @@ import {
 
 import {ACTIVITY_ELEMENT_ID} from './outline';
 import {useInvestigationViewers} from './presence';
-import type {InvestigationRun} from './runTimer';
+import {useRunSeconds, type InvestigationRun} from './runTimer';
 
 const STATUS_TAG_VARIANT = {
   running: 'info',
@@ -65,6 +65,7 @@ export function InvestigationEntityHeader({
   titleTo,
 }: InvestigationEntityHeaderProps) {
   const organization = useOrganization();
+  const runSeconds = useRunSeconds(run?.timing);
   const workflow = investigation.workflowReport;
   const viewers = useInvestigationViewers(investigation.id);
   const source = getInvestigationSource(investigation);
@@ -114,7 +115,7 @@ export function InvestigationEntityHeader({
             ? {
                 label: t('Run time'),
                 value:
-                  run.seconds === null ? null : formatElapsedDuration(run.seconds * 1000),
+                  runSeconds === null ? null : formatElapsedDuration(runSeconds * 1000),
                 isLoading: run.isLoading,
               }
             : null,

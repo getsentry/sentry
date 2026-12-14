@@ -17,19 +17,23 @@ interface RunStatus {
   variant: SeerStatusBlockVariant;
 }
 
-export interface InvestigationRun {
-  isLoading: boolean;
-  seconds: number | null;
-  status: RunStatus | null;
-}
-
-interface RunTimingSnapshot {
+/**
+ * The latest authoritative timing of a run. `useRunSeconds` counts on from it
+ * while `ticking`, so only the component that shows the time re-renders.
+ */
+interface RunTiming {
   key: string;
   seconds: number | null;
   ticking: boolean;
 }
 
-const NO_TIMING: RunTimingSnapshot = {key: '', seconds: null, ticking: false};
+export interface InvestigationRun {
+  isLoading: boolean;
+  status: RunStatus | null;
+  timing: RunTiming;
+}
+
+const NO_TIMING: RunTiming = {key: '', seconds: null, ticking: false};
 
 /**
  * The run behind an investigation: its Seer workflow report when it has one,
@@ -53,8 +57,6 @@ export function useInvestigationRun({
     workflow ? undefined : orchestration
   );
   const timing = workflow ? getWorkflowTiming(workflow) : orchestrationTiming;
-  const ticking = timing.seconds !== null && timing.ticking;
-  const localSeconds = useLocalSeconds(timing.key, ticking ? timing.seconds : null);
 
   if (!workflow && !investigation.orchestration) {
     return null;
@@ -65,12 +67,12 @@ export function useInvestigationRun({
       (investigation.orchestration && orchestration
         ? getSeerStatusBlock(orchestration)
         : null),
-    seconds: timing.seconds === null ? null : timing.seconds + localSeconds,
+    timing,
     isLoading: !workflow && orchestrationPending,
   };
 }
 
-function getWorkflowTiming(report: WorkflowReport): RunTimingSnapshot {
+function getWorkflowTiming(report: WorkflowReport): RunTiming {
   const elapsed = report.queued
     ? report.elapsedSeconds
     : (report.activeSeconds ?? report.elapsedSeconds);
@@ -88,7 +90,7 @@ function getWorkflowTiming(report: WorkflowReport): RunTimingSnapshot {
 
 function useOrchestrationTiming(
   orchestration: InvestigationOrchestration | undefined
-): RunTimingSnapshot {
+): RunTiming {
   const [settledSeconds, setSettledSeconds] = useState<{
     runKey: string;
     seconds: number;
@@ -127,6 +129,13 @@ function useOrchestrationTiming(
   };
 }
 
+/** The run's elapsed seconds, counting on from its timing while it ticks. */
+export function useRunSeconds(timing: RunTiming | undefined): number | null {
+  const {key, seconds, ticking} = timing ?? NO_TIMING;
+  const localSeconds = useLocalSeconds(key, ticking ? seconds : null);
+  return seconds === null ? null : seconds + localSeconds;
+}
+
 function useLocalSeconds(snapshotKey: string, tickingFromSeconds: number | null) {
   const [local, setLocal] = useState({key: snapshotKey, seconds: 0});
   if (local.key !== snapshotKey) {
@@ -147,11 +156,7 @@ function useLocalSeconds(snapshotKey: string, tickingFromSeconds: number | null)
       const stepMs = totalMs < 60_000 ? 100 : 1000;
       timer = window.setTimeout(
         () => {
-          setLocal(prev =>
-            prev.key === snapshotKey
-              ? {key: snapshotKey, seconds: (performance.now() - receivedAt) / 1000}
-              : prev
-          );
+          setLocal({key: snapshotKey, seconds: (performance.now() - receivedAt) / 1000});
           scheduleTick();
         },
         stepMs - (Math.floor(totalMs) % stepMs)
@@ -161,5 +166,5 @@ function useLocalSeconds(snapshotKey: string, tickingFromSeconds: number | null)
     return () => window.clearTimeout(timer);
   }, [snapshotKey, tickingFromSeconds]);
 
-  return local.key === snapshotKey ? local.seconds : 0;
+  return local.seconds;
 }

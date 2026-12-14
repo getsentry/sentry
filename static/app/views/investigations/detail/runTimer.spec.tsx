@@ -14,7 +14,7 @@ import type {
   WorkflowReport,
 } from 'sentry/views/investigations/types';
 
-import {useInvestigationRun} from './runTimer';
+import {useInvestigationRun, useRunSeconds} from './runTimer';
 
 const timing = {
   startedAt: '2025-01-01T00:00:00Z',
@@ -27,13 +27,14 @@ const timing = {
 const agenticInvestigation = InvestigationAgenticDetailFixture();
 
 function useShownRunTime({orchestration}: {orchestration: InvestigationOrchestration}) {
-  const seconds = useInvestigationRun({
+  const run = useInvestigationRun({
     investigation: agenticInvestigation,
     orchestration,
     orchestrationPending: false,
     workflowStatus: undefined,
-  })?.seconds;
-  return typeof seconds === 'number' ? formatElapsedDuration(seconds * 1000) : null;
+  });
+  const seconds = useRunSeconds(run?.timing);
+  return seconds === null ? null : formatElapsedDuration(seconds * 1000);
 }
 
 function withWorkflow(report: WorkflowReport) {
@@ -41,12 +42,13 @@ function withWorkflow(report: WorkflowReport) {
 }
 
 function useWorkflowSeconds({investigation}: {investigation: InvestigationDetail}) {
-  return useInvestigationRun({
+  const run = useInvestigationRun({
     investigation,
     orchestration: undefined,
     orchestrationPending: false,
     workflowStatus: undefined,
-  })?.seconds;
+  });
+  return useRunSeconds(run?.timing);
 }
 
 function workflowReport(overrides: Partial<WorkflowReport>): WorkflowReport {
@@ -87,7 +89,7 @@ describe('useInvestigationRun', () => {
     );
     expect(result.current).toEqual({
       status: {statusLabel: 'Complete', variant: 'complete'},
-      seconds: 72,
+      timing: expect.objectContaining({seconds: 72, ticking: false}),
       isLoading: false,
     });
   });
@@ -115,7 +117,11 @@ describe('useInvestigationRun', () => {
         workflowStatus: undefined,
       })
     );
-    expect(result.current).toEqual({status: null, seconds: null, isLoading: true});
+    expect(result.current).toEqual({
+      status: null,
+      timing: expect.objectContaining({seconds: null}),
+      isLoading: true,
+    });
   });
 
   it('stops loading once the orchestration request settles without data', () => {
@@ -127,7 +133,11 @@ describe('useInvestigationRun', () => {
         workflowStatus: undefined,
       })
     );
-    expect(result.current).toEqual({status: null, seconds: null, isLoading: false});
+    expect(result.current).toEqual({
+      status: null,
+      timing: expect.objectContaining({seconds: null}),
+      isLoading: false,
+    });
   });
 
   describe('with an orchestration', () => {
@@ -335,6 +345,29 @@ describe('useInvestigationRun', () => {
       } finally {
         jest.useRealTimers();
       }
+    });
+
+    it('leaves the ticking to useRunSeconds, so its caller does not re-render', () => {
+      const investigation = withWorkflow(
+        workflowReport({activeSeconds: 10, clockRunning: true})
+      );
+      const renders = {count: 0};
+      const {result} = renderHook(() => {
+        renders.count++;
+        return useInvestigationRun({
+          investigation,
+          orchestration: undefined,
+          orchestrationPending: false,
+          workflowStatus: undefined,
+        });
+      });
+      expect(result.current?.timing).toEqual(
+        expect.objectContaining({seconds: 10, ticking: true})
+      );
+      for (let i = 0; i < 20; i++) {
+        act(() => jest.advanceTimersByTime(100));
+      }
+      expect(renders.count).toBe(1);
     });
 
     it('ticks while its clock runs and stops when it does not', () => {

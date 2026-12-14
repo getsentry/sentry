@@ -93,7 +93,11 @@ describe('InvestigationEntityHeader', () => {
       render(
         <InvestigationEntityHeader
           {...commonProps}
-          run={{status, seconds: null, isLoading: false}}
+          run={{
+            status,
+            timing: {key: 'run', seconds: null, ticking: false},
+            isLoading: false,
+          }}
         />
       );
       expect(screen.getByText(status.statusLabel)).toBeInTheDocument();
@@ -110,7 +114,11 @@ describe('InvestigationEntityHeader', () => {
       render(
         <InvestigationEntityHeader
           {...commonProps}
-          run={{status: null, seconds: 72, isLoading: false}}
+          run={{
+            status: null,
+            timing: {key: 'run', seconds: 72, ticking: false},
+            isLoading: false,
+          }}
         />
       );
       const stats = screen.getByRole('list', {name: 'Investigation stats'});
@@ -122,7 +130,11 @@ describe('InvestigationEntityHeader', () => {
       render(
         <InvestigationEntityHeader
           {...commonProps}
-          run={{status: null, seconds: null, isLoading: false}}
+          run={{
+            status: null,
+            timing: {key: 'run', seconds: null, ticking: false},
+            isLoading: false,
+          }}
         />
       );
       const stats = screen.getByRole('list', {name: 'Investigation stats'});
@@ -134,7 +146,11 @@ describe('InvestigationEntityHeader', () => {
       render(
         <InvestigationEntityHeader
           {...commonProps}
-          run={{status: null, seconds: null, isLoading: true}}
+          run={{
+            status: null,
+            timing: {key: 'run', seconds: null, ticking: false},
+            isLoading: true,
+          }}
         />
       );
       expect(screen.queryByText('Run time')).not.toBeInTheDocument();
