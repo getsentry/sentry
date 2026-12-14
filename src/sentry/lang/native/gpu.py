@@ -205,6 +205,10 @@ def _apply_cuda_symbolication(
         gpu_ctx["name"] = gpu_state["device_name"]
     if gpu_state.get("sm_arch"):
         gpu_ctx["sm_arch"] = gpu_state["sm_arch"]
+    # The dump records the driver that wrote it. What the SDK put in the context
+    # stays: it describes the same machine and can say more (a full version).
+    if gpu_state.get("driver_version"):
+        gpu_ctx.setdefault("driver_version", gpu_state["driver_version"])
     gpu_ctx.setdefault("type", "gpu")
 
     crash_ctx = {
@@ -217,8 +221,15 @@ def _apply_cuda_symbolication(
         "symbol": fault.get("symbol") or faulted.get("symbol"),
         "function_offset": fault.get("function_offset"),
         "source": source,
+        "message": to_single_line_str(fault.get("message") or "") or None,
         "error_pc": fault.get("pc"),
+        "pc_source": fault.get("pc_source"),
+        "lane_pc": fault.get("lane_pc"),
         "faulting_pc": faulted.get("instruction_addr"),
+        "faulting_warps": fault.get("faulting_warps"),
+        "module_signature": fault.get("module_signature"),
+        "device_type": gpu_state.get("device_type"),
+        "cuda_version": gpu_state.get("cuda_version"),
         "grid_id": focus.get("grid"),
         "grid_dim": _cuda_coordinates(fault.get("grid_dim")),
         "block_dim": _cuda_coordinates(fault.get("block_dim")),
@@ -257,6 +268,7 @@ def _apply_cuda_symbolication(
         "cuda.kernel": kernel,
         "cuda.function": function,
         "cuda.sm_arch": gpu_state.get("sm_arch"),
+        "cuda.version": gpu_state.get("cuda_version"),
     }
 
     update: dict[str, Any] = {

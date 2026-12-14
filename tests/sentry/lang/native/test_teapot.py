@@ -772,17 +772,21 @@ def _cuda_response(**overrides: Any) -> dict[str, Any]:
     base: dict[str, Any] = {
         "status": "completed",
         "handler": "cuda",
-        "sdk_version": "cuda-gdb@13.5",
+        "sdk_version": "libcudacore@f4b99985",
         "decode_time_ms": 52,
         "fault_category": "page_fault",
         "title": "CUDA Warp MMU Fault in sample_field",
-        "fingerprint": ["cuda", "Warp MMU Fault", "integrate", "sample_field"],
+        "fingerprint": ["cuda", "page_fault", "integrate", "sample_field"],
         "markers": [],
         "shader_context": None,
         "fault": {
             "type": "Warp MMU Fault",
             "code": "CUDBG_EXCEPTION_WARP_MMU_FAULT",
             "pc": "0x1300eb33e0",
+            "pc_source": "error_pc",
+            "lane_pc": "0x1300eb33f0",
+            "faulting_warps": 1,
+            "module_signature": "2a8ebce3a498",
             "function": "sample_field",
             "symbol": "_Z12sample_fieldPKfff",
             "function_offset": "0x2e0",
@@ -802,10 +806,13 @@ def _cuda_response(**overrides: Any) -> dict[str, Any]:
         "gpu_state": {
             "api": "CUDA",
             "device_name": "NVIDIA GeForce RTX 3080",
+            "device_type": "GA102-A",
             "sm_arch": "sm_86",
             "num_sms": 68,
             "device_index": 0,
             "device_count": 1,
+            "driver_version": "621.14",
+            "cuda_version": "13.5",
         },
         "frames": [
             {
@@ -821,7 +828,7 @@ def _cuda_response(**overrides: Any) -> dict[str, Any]:
                 "symbol_addr": "0x1300eb3100",
                 "filename": "sample.cu",
                 "lineno": 41,
-                "instruction_addr": "0x1300eb33f0",
+                "instruction_addr": "0x1300eb33e0",
                 "data": {"faulted": True},
             },
         ],
@@ -838,12 +845,12 @@ def test_apply_cuda_symbolication_shape() -> None:
 
     assert out is data
     assert data["level"] == "fatal"
-    assert data["fingerprint"] == ["cuda", "Warp MMU Fault", "integrate", "sample_field"]
+    assert data["fingerprint"] == ["cuda", "page_fault", "integrate", "sample_field"]
     assert data["culprit"] == "sample_field (sample.cu:41)"
     exc = data["exception"]["values"][0]
     assert exc["type"] == "CUDA Warp MMU Fault in sample_field"
     assert exc["value"] == (
-        "Warp MMU Fault · block (5,0,0) thread (32,0,0) · NVIDIA GeForce RTX 3080"
+        "Warp MMU Fault · block (5,0,0) thread (32,0,0) · NVIDIA GeForce RTX 3080 · driver 621.14"
     )
     assert exc["mechanism"] == {"type": "gpu_crash", "handled": False}
     frames = exc["stacktrace"]["frames"]
@@ -859,7 +866,14 @@ def test_apply_cuda_symbolication_shape() -> None:
     assert crash["function_offset"] == "0x2e0"
     assert crash["source"] == "sample.cu:41"
     assert crash["error_pc"] == "0x1300eb33e0"
-    assert crash["faulting_pc"] == "0x1300eb33f0"
+    assert crash["pc_source"] == "error_pc"
+    assert crash["lane_pc"] == "0x1300eb33f0"
+    assert crash["faulting_pc"] == "0x1300eb33e0"
+    assert crash["faulting_warps"] == 1
+    assert crash["module_signature"] == "2a8ebce3a498"
+    assert crash["device_type"] == "GA102-A"
+    assert crash["cuda_version"] == "13.5"
+    assert "message" not in crash
     assert crash["block"] == "(5,0,0)"
     assert crash["thread"] == "(32,0,0)"
     assert crash["grid_dim"] == "(256,1,1)"
@@ -875,11 +889,13 @@ def test_apply_cuda_symbolication_shape() -> None:
     # No shader fields on a CUDA event.
     assert not [key for key in crash if key.startswith("shader")]
 
+    # The driver version comes from the dump when the SDK sent none.
     assert data["contexts"]["gpu"] == {
         "type": "gpu",
         "api_type": "CUDA",
         "name": "NVIDIA GeForce RTX 3080",
         "sm_arch": "sm_86",
+        "driver_version": "621.14",
     }
     # Relay's context and tag survive.
     assert data["contexts"]["trace"]["trace_id"] == "a" * 32
@@ -891,6 +907,8 @@ def test_apply_cuda_symbolication_shape() -> None:
     assert tags["cuda.kernel"] == "integrate"
     assert tags["cuda.function"] == "sample_field"
     assert tags["cuda.sm_arch"] == "sm_86"
+    assert tags["cuda.version"] == "13.5"
+    assert tags["gpu.driver"] == "621.14"
 
 
 def test_apply_cuda_handles_a_decode_with_little_in_it() -> None:
@@ -921,9 +939,65 @@ def test_apply_cuda_handles_a_decode_with_little_in_it() -> None:
         "fault_type": "Unknown Exception",
         "status": "partial",
         "handler": "cuda",
-        "sdk_version": "cuda-gdb@13.5",
+        "sdk_version": "libcudacore@f4b99985",
         "decode_time_ms": 52,
     }
+
+
+def test_apply_cuda_keeps_the_frames_teapot_marks() -> None:
+    # A release build: the lane had left the faulting function when it stopped, so
+    # teapot gives the fault's frame and, marked as inferred, the frame the lane was
+    # in. A device assert stops in the runtime, and teapot adds the kernel's entry.
+    data = _relay_gpu_event()
+    response = _cuda_response(
+        status="partial",
+        frames=[
+            {
+                "function": "integrate",
+                "instruction_addr": "0x1300ea9bb0",
+                "data": {"kernel_entry": True},
+            },
+            {
+                "function": "apply_force",
+                "raw_function": "apply_force(Particle&, float const*, float) [clone integrate()]",
+                "instruction_addr": "0x1300ea9d90",
+                "data": {"inferred": True},
+            },
+            {
+                "function": "sample_field",
+                "instruction_addr": "0x1300ea9e50",
+                "data": {"faulted": True},
+            },
+        ],
+        warnings=[{"code": "cuda_imprecise_fault", "message": "the lane had left"}],
+    )
+
+    apply_gpu_crash_symbolication(data, response)
+
+    frames = data["exception"]["values"][0]["stacktrace"]["frames"]
+    assert [f["function"] for f in frames] == ["integrate", "apply_force", "sample_field"]
+    assert frames[0]["data"]["kernel_entry"] is True
+    assert frames[1]["data"]["inferred"] is True
+    assert frames[1]["raw_function"].startswith("apply_force(Particle&")
+    assert frames[2]["data"]["faulted"] is True
+    # No line information: the culprit is the function alone.
+    assert data["culprit"] == "sample_field"
+    assert data["contexts"]["gpu_crash"]["faulting_pc"] == "0x1300ea9e50"
+    assert data["contexts"]["gpu_crash"]["warnings"] == [
+        {"code": "cuda_imprecise_fault", "message": "the lane had left"}
+    ]
+
+
+def test_apply_cuda_carries_the_drivers_message() -> None:
+    data = _relay_gpu_event()
+    response = _cuda_response()
+    response["fault"]["message"] = (
+        "Warp: 0, lane: 0 exceeds stack memory limit, stack pointer: 0x00fff8c0"
+    )
+
+    apply_gpu_crash_symbolication(data, response)
+
+    assert data["contexts"]["gpu_crash"]["message"].startswith("Warp: 0, lane: 0 exceeds")
 
 
 def test_apply_cuda_keeps_what_the_sdk_put_in_the_gpu_context() -> None:
