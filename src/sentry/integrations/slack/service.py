@@ -31,6 +31,7 @@ from sentry.integrations.slack.spec import SlackMessagingSpec
 from sentry.integrations.slack.threads.activity_notifications import (
     ExternalIssueCreatedActivityNotification,
 )
+from sentry.integrations.slack.utils.escape import escape_slack_text
 from sentry.integrations.types import ExternalProviderEnum, ExternalProviders
 from sentry.integrations.utils.common import get_active_integration_for_organization
 from sentry.models.activity import Activity
@@ -492,11 +493,12 @@ class SlackService:
                 text = (
                     notification.get_message_description(recipient, ExternalProviders.SLACK) or ""
                 )
+            preview_text = escape_slack_text(notification.get_notification_preview_text())
             payload = {
                 "channel": channel,
                 "unfurl_links": False,
                 "unfurl_media": False,
-                "text": notification.get_notification_preview_text() or text or "",
+                "text": preview_text or text or "",
                 "blocks": orjson.dumps(blocks).decode(),
             }
             callback_id = local_attachments.get("callback_id")
