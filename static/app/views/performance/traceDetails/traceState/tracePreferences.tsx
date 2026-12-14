@@ -36,7 +36,11 @@ type StoredTracePreferences = {
   autogroup: TracePreferencesState['autogroup'];
   drawer_layout: TraceLayoutPreferences;
   missing_instrumentation: boolean;
-  clock_drift_correction?: boolean;
+  /**
+   * Stored under a new key since the correction is on by default: the old `clock_drift_correction`
+   * key holds `false` for anyone who opened the trace view while it was off by default.
+   */
+  clock_drift_correction_enabled?: boolean;
   compressed_timeline?: boolean;
 };
 
@@ -64,7 +68,7 @@ export const DEFAULT_TRACE_VIEW_PREFERENCES: TracePreferencesState = {
   autogroup: {parent: true, sibling: true},
   missing_instrumentation: false,
   compressed_timeline: true,
-  clock_drift_correction: false,
+  clock_drift_correction: true,
   layout: 'drawer right',
   list: {width: 0.5},
 };
@@ -78,7 +82,7 @@ export function storeTraceViewPreferences(
     missing_instrumentation: state.missing_instrumentation,
     autogroup: state.autogroup,
     compressed_timeline: state.compressed_timeline,
-    clock_drift_correction: state.clock_drift_correction,
+    clock_drift_correction_enabled: state.clock_drift_correction,
   };
 
   // Make sure we dont fire this during a render phase
@@ -169,7 +173,7 @@ export function getInitialTracePreferences(
     preferences.missing_instrumentation = stored.missing_instrumentation;
     preferences.layout = stored.drawer_layout;
     preferences.clock_drift_correction =
-      stored.clock_drift_correction ?? default_state.clock_drift_correction;
+      stored.clock_drift_correction_enabled ?? default_state.clock_drift_correction;
 
     if (source === 'issues' || source === 'replay') {
       preferences.compressed_timeline = false;

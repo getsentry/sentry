@@ -1610,20 +1610,6 @@ describe('trace view', () => {
       localStorage.clear();
     });
 
-    // The correction is off by default, store it as turned on
-    function storeClockDriftCorrectionPreference() {
-      localStorage.setItem(
-        'trace-waterfall-preferences',
-        JSON.stringify({
-          drawer_layout: 'drawer right',
-          missing_instrumentation: false,
-          autogroup: {parent: true, sibling: true},
-          compressed_timeline: true,
-          clock_drift_correction: true,
-        })
-      );
-    }
-
     function mockClockDriftTrace({nestedQuery = false}: {nestedQuery?: boolean} = {}) {
       mockPerformanceSubscriptionDetailsResponse();
       mockProjectDetailsResponse();
@@ -1733,29 +1719,62 @@ describe('trace view', () => {
       });
     }
 
-    it('is off by default and can be toggled', async () => {
+    it('is on by default and can be toggled', async () => {
       mockClockDriftTrace();
 
       render(<TraceView />, {initialRouterConfig, organization});
 
-      expect(await screen.findByText('server request')).toBeInTheDocument();
-      expect(screen.queryByTestId('trace-clock-drift-icon')).not.toBeInTheDocument();
-
-      await userEvent.click(screen.getByRole('button', {name: 'Trace Preferences'}));
-      await userEvent.click(screen.getByRole('option', {name: /Clock Drift Correction/}));
-
       expect(await screen.findByTestId('trace-clock-drift-icon')).toBeInTheDocument();
 
+      await userEvent.click(screen.getByRole('button', {name: 'Trace Preferences'}));
       await userEvent.click(screen.getByRole('option', {name: /Clock Drift Correction/}));
 
       await waitFor(() => {
         expect(screen.queryByTestId('trace-clock-drift-icon')).not.toBeInTheDocument();
       });
+
+      await userEvent.click(screen.getByRole('option', {name: /Clock Drift Correction/}));
+
+      expect(await screen.findByTestId('trace-clock-drift-icon')).toBeInTheDocument();
+    });
+
+    it('ignores the preference stored while it was off by default', async () => {
+      mockClockDriftTrace();
+      localStorage.setItem(
+        'trace-waterfall-preferences',
+        JSON.stringify({
+          drawer_layout: 'drawer right',
+          missing_instrumentation: false,
+          autogroup: {parent: true, sibling: true},
+          compressed_timeline: true,
+          clock_drift_correction: false,
+        })
+      );
+
+      render(<TraceView />, {initialRouterConfig, organization});
+
+      expect(await screen.findByTestId('trace-clock-drift-icon')).toBeInTheDocument();
+    });
+
+    it('marks the preferences button and the clock drift correction option as new', async () => {
+      mockClockDriftTrace();
+
+      render(<TraceView />, {initialRouterConfig, organization});
+
+      expect(
+        await screen.findByTestId('trace-preferences-new-indicator')
+      ).toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('button', {name: 'Trace Preferences'}));
+
+      expect(screen.getByTestId('trace-preferences-new-indicator')).toBeInTheDocument();
+      expect(
+        screen.getByTestId('trace-preferences-clock-drift-correction-new-indicator')
+      ).toBeInTheDocument();
     });
 
     it('is not available without the feature', async () => {
       mockClockDriftTrace();
-      storeClockDriftCorrectionPreference();
 
       render(<TraceView />, {
         initialRouterConfig,
@@ -1770,11 +1789,13 @@ describe('trace view', () => {
       expect(
         screen.queryByRole('option', {name: /Clock Drift Correction/})
       ).not.toBeInTheDocument();
+      expect(
+        screen.queryByTestId('trace-preferences-new-indicator')
+      ).not.toBeInTheDocument();
     });
 
     it('explains the shift when hovering the duration label of a span that moved along with its parent', async () => {
       mockClockDriftTrace();
-      storeClockDriftCorrectionPreference();
 
       render(<TraceView />, {initialRouterConfig, organization});
 
@@ -1788,7 +1809,6 @@ describe('trace view', () => {
 
     it('shows the recorded position only for the selected span', async () => {
       mockClockDriftTrace();
-      storeClockDriftCorrectionPreference();
 
       render(<TraceView />, {initialRouterConfig, organization});
 
@@ -1809,7 +1829,6 @@ describe('trace view', () => {
 
     it('shows the recorded position of a selected span that moved along with its parent', async () => {
       mockClockDriftTrace();
-      storeClockDriftCorrectionPreference();
 
       render(<TraceView />, {initialRouterConfig, organization});
 
@@ -1822,7 +1841,6 @@ describe('trace view', () => {
 
     it('shows the recorded position of a selected autogroup in a moved subtree', async () => {
       mockClockDriftTrace({nestedQuery: true});
-      storeClockDriftCorrectionPreference();
 
       render(<TraceView />, {initialRouterConfig, organization});
 
@@ -1833,7 +1851,6 @@ describe('trace view', () => {
 
     it('explains the shift when hovering the recorded position', async () => {
       mockClockDriftTrace();
-      storeClockDriftCorrectionPreference();
 
       render(<TraceView />, {initialRouterConfig, organization});
 
