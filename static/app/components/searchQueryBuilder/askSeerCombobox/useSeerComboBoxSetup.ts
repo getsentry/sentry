@@ -19,17 +19,12 @@ import {makeCrossEvent} from 'sentry/views/explore/spans/crossEvents/utils';
 import {isChartType} from 'sentry/views/insights/common/components/chart';
 
 import type {
-  AskSeerFinalResponse,
   AskSeerSearchQuery,
   QueryTokensProps,
   SeerRawResponse,
   SeerRawResponseItem,
 } from './types';
-import {
-  getExpandedProjectIds,
-  isSeerRawResponse,
-  normalizeSeerDateTimeParams,
-} from './utils';
+import {getExpandedProjectIds, normalizeSeerDateTimeParams} from './utils';
 
 export function useInitialSeerQuery(): string {
   const {query, committedQuery, parseQuery} = useSearchQueryBuilderState();
@@ -138,17 +133,22 @@ function mapResponsesWithExpansion<T extends QueryTokensProps>(
 }
 
 export function transformSeerResponse<T extends QueryTokensProps>(
-  response: AskSeerFinalResponse<T>,
+  response: T,
   mapItem: (item: SeerRawResponseItem) => T,
   selectedProjectIds?: number[]
 ): T[] {
-  if (!isSeerRawResponse(response)) {
+  // The polling `final_response` is a serialized `SeerRawResponse` envelope at
+  // runtime, even though the combobox types it as a single item. We reconcile
+  // that narrowing here once, rather than asserting in every ComboBox.
+  const envelope = response as unknown as SeerRawResponse;
+
+  if (!Array.isArray(envelope.responses)) {
     return [response];
   }
 
   return mapResponsesWithExpansion(
-    response.responses,
-    response.project_ids,
+    envelope.responses,
+    envelope.project_ids,
     selectedProjectIds,
     mapItem
   );

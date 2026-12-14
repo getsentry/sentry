@@ -1,7 +1,3 @@
-import {skipToken} from '@tanstack/react-query';
-
-import {apiOptions} from 'sentry/utils/api/apiOptions';
-
 type ContentPart<StructuredContent> =
   | {text: string; type: 'text'}
   | {arguments: Record<string, unknown>; id: string; name: string; type: 'tool_call'}
@@ -35,23 +31,4 @@ export interface HarnessMessagesPage<StructuredContent = Record<string, unknown>
   messages: Array<HarnessMessage<StructuredContent>>;
   queuedMessages: Array<HarnessMessage<StructuredContent> | {kind: 'cancel'}>;
   events?: HarnessRunFinishedEvent[];
-}
-
-export function harnessMessagesApiOptions<StructuredContent = Record<string, unknown>>(
-  orgSlug: string,
-  agent: string,
-  conversationId?: string,
-  limit?: number
-) {
-  return apiOptions.as<HarnessMessagesPage<StructuredContent>>()(
-    '/organizations/$organizationIdOrSlug/agents/$agent/conversations/$conversationId/messages/',
-    {
-      path:
-        orgSlug && conversationId
-          ? {organizationIdOrSlug: orgSlug, agent, conversationId}
-          : skipToken,
-      query: limit === undefined ? undefined : {limit},
-      staleTime: 0,
-    }
-  );
 }

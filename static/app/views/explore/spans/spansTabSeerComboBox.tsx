@@ -6,7 +6,6 @@ import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {useAiQueryContext} from 'sentry/components/searchQueryBuilder/askSeerCombobox/aiQueryContext';
 import {AskSeerPollingComboBox} from 'sentry/components/searchQueryBuilder/askSeerCombobox/askSeerPollingComboBox';
 import type {
-  AskSeerFinalResponse,
   AskSeerSearchQuery,
   SeerRawResponse,
 } from 'sentry/components/searchQueryBuilder/askSeerCombobox/types';
@@ -149,7 +148,7 @@ export function SpansTabSeerComboBox() {
   );
 
   const transformResponse = useCallback(
-    (response: AskSeerFinalResponse<AskSeerSearchQuery>) =>
+    (response: AskSeerSearchQuery): AskSeerSearchQuery[] =>
       transformSeerResponse(
         response,
         responseItem => mapSeerResponseItem(responseItem, 'spans'),

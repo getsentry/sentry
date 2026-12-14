@@ -4,15 +4,15 @@ import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 import {toast} from '@sentry/scraps/toast';
 
 import {t} from 'sentry/locale';
+import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {uniqueId} from 'sentry/utils/guid';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {RequestError} from 'sentry/utils/requestError/requestError';
-import {
-  harnessMessagesApiOptions,
-  type HarnessMessage,
-  type HarnessMessagesPage,
-  type HarnessRunFinishedEvent,
+import type {
+  HarnessMessage,
+  HarnessMessagesPage,
+  HarnessRunFinishedEvent,
 } from 'sentry/utils/seer/harnessV2';
 import type {SeerCreditDenialReason} from 'sentry/utils/seer/useSeerCreditCheck';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -48,7 +48,14 @@ interface SendResponse {
 }
 
 const messagesApiOptions = (orgSlug: string, conversationId: string) =>
-  harnessMessagesApiOptions(orgSlug, AGENT, conversationId, 200);
+  apiOptions.as<HarnessMessagesPage>()(
+    '/organizations/$organizationIdOrSlug/agents/$agent/conversations/$conversationId/messages/',
+    {
+      path: {organizationIdOrSlug: orgSlug, agent: AGENT, conversationId},
+      query: {limit: 200},
+      staleTime: 0,
+    }
+  );
 
 function textOf(content: HarnessMessage['content']) {
   return content

@@ -12,12 +12,12 @@ import {getConversationsUrlForExternalUse} from 'sentry/views/explore/conversati
 import {AskSeerComboBox, type AskSeerComboBoxProps} from './askSeerComboBox';
 import {AskSeerLoadingStatus} from './askSeerLoadingStatus';
 import {BaseAskSeerComboBox} from './baseAskSeerComboBox';
-import type {AskSeerFinalResponse, AskSeerStrategy, QueryTokensProps} from './types';
+import type {AskSeerSearchQuery, AskSeerStrategy, QueryTokensProps} from './types';
 import {useAskSeerPolling} from './useAskSeerPolling';
 import {formatQueryToNaturalLanguage, getAskSeerErrorMessage} from './utils';
 
 interface AskSeerPollingComboBoxProps<T extends QueryTokensProps> {
-  applySeerSearchQuery: (item: T, runId?: number | string) => void;
+  applySeerSearchQuery: (item: T | AskSeerSearchQuery, runId?: number | string) => void;
   initialQuery: string;
   projectIds: number[];
   strategy: AskSeerStrategy;
@@ -36,7 +36,7 @@ interface AskSeerPollingComboBoxProps<T extends QueryTokensProps> {
    * Transform the final response from the polling API to the expected format.
    * This allows customization of how the response is converted to query items.
    */
-  transformResponse?: (response: AskSeerFinalResponse<T>) => T[];
+  transformResponse?: (response: T) => T[];
 }
 
 export function AskSeerPollingComboBox<T extends QueryTokensProps>({
@@ -137,7 +137,7 @@ export function AskSeerPollingComboBox<T extends QueryTokensProps>({
       : null;
 
   return (
-    <BaseAskSeerComboBox
+    <BaseAskSeerComboBox<T | AskSeerSearchQuery>
       {...props}
       applySeerSearchQuery={item => applySeerSearchQuery(item, runId ?? undefined)}
       searchQuery={searchQuery}

@@ -24,13 +24,7 @@ import {getConversationsUrlForExternalUse} from 'sentry/views/explore/conversati
 import {TraceMetricKnownFieldKey} from 'sentry/views/explore/metrics/types';
 import type {CrossEvent} from 'sentry/views/explore/queryParams/crossEvent';
 
-import type {QueryTokensProps, SeerRawResponse} from './types';
-
-export function isSeerRawResponse(
-  response: QueryTokensProps | SeerRawResponse
-): response is SeerRawResponse {
-  return 'responses' in response && Array.isArray(response.responses);
-}
+import type {QueryTokensProps} from './types';
 
 function extractErrorReason(err: Error): string {
   if (err instanceof RequestError) {

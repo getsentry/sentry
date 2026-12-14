@@ -71,8 +71,6 @@ export interface QueryTokensProps {
   visualizations?: SeerVisualization[];
 }
 
-export type AskSeerFinalResponse<T extends QueryTokensProps> = SeerRawResponse | T;
-
 type SeerVisualization = Pick<BaseVisualize, 'yAxes' | 'chartType' | 'transformations'>;
 
 export interface AskSeerSearchQuery extends QueryTokensProps {
@@ -104,12 +102,12 @@ export interface AskSeerStartResponse {
 /**
  * Session data used by the polling combobox.
  */
-export interface AskSeerSession<T extends QueryTokensProps = never> {
+export interface AskSeerSession<T> {
   status: 'processing' | 'completed' | 'error';
   completed_steps?: AskSeerStep[];
   current_step?: AskSeerStep | null;
   final_query?: string | null;
-  final_response?: AskSeerFinalResponse<T> | null;
+  final_response?: T | null;
   unsupported_reason?: string | null;
 }
 

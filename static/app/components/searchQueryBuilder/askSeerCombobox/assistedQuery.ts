@@ -1,23 +1,17 @@
 import {uuid4} from '@sentry/core';
-import {queryOptions} from '@tanstack/react-query';
 
 import {t} from 'sentry/locale';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
-import {isRateLimitError} from 'sentry/utils/requestError/requestError';
-import {
-  harnessMessagesApiOptions,
-  type HarnessMessagesPage,
-} from 'sentry/utils/seer/harnessV2';
+import type {HarnessMessagesPage} from 'sentry/utils/seer/harnessV2';
 
 import type {AskSeerSession, AskSeerStrategy, SeerRawResponse} from './types';
 
-const AGENT = 'assisted_query';
-const POLL_INTERVAL = 1000; // The proxy allows 100 GETs per user per minute.
-const RATE_LIMIT_RETRIES = 4;
-const RATE_LIMIT_RETRY_DELAY = 5000;
+export const ASSISTED_QUERY_AGENT = 'assisted_query';
 
-type AssistedQueryResult = {assisted_query_result?: SeerRawResponse};
+export type AssistedQueryFeed = HarnessMessagesPage<{
+  assisted_query_result?: SeerRawResponse;
+}>;
 
 export async function startAssistedQuery(
   orgSlug: string,
@@ -34,7 +28,7 @@ export async function startAssistedQuery(
   const response = await fetchMutation<{conversation: {id: string}}>({
     method: 'POST',
     url: getApiUrl('/organizations/$organizationIdOrSlug/agents/$agent/conversations/', {
-      path: {organizationIdOrSlug: orgSlug, agent: AGENT},
+      path: {organizationIdOrSlug: orgSlug, agent: ASSISTED_QUERY_AGENT},
     }),
     data: {message: {content: [{type: 'text', text: query}]}, parameters},
     options: {headers: {'Idempotency-Key': uuid4()}},
@@ -42,23 +36,10 @@ export async function startAssistedQuery(
   return response.conversation?.id;
 }
 
-export function assistedQueryApiOptions(orgSlug: string, conversationId?: string) {
-  return queryOptions({
-    ...harnessMessagesApiOptions<AssistedQueryResult>(orgSlug, AGENT, conversationId),
-    select: ({json}) => getSession(json),
-    retry: (failureCount, error) =>
-      failureCount < RATE_LIMIT_RETRIES && isRateLimitError(error),
-    // Back off through the proxy's one-minute quota window before surfacing an error.
-    retryDelay: failureCount => RATE_LIMIT_RETRY_DELAY * 2 ** failureCount,
-    refetchInterval: ({state}) =>
-      state.status === 'error' || state.data?.json.events?.length ? false : POLL_INTERVAL,
-  });
-}
-
-function getSession({
+export function getAssistedQuerySession({
   events,
   messages,
-}: HarnessMessagesPage<AssistedQueryResult>): AskSeerSession {
+}: AssistedQueryFeed): AskSeerSession<SeerRawResponse> {
   const event = events?.at(-1);
   if (!event) {
     return {status: 'processing'};

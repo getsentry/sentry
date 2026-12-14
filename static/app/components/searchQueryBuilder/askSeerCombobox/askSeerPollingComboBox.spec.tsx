@@ -1,17 +1,8 @@
 import {useEffect, useState} from 'react';
 import {destroyAnnouncer} from '@react-aria/live-announcer';
-import {QueryClientProvider} from '@tanstack/react-query';
 
 import {initializeOrg} from 'sentry-test/initializeOrg';
-import {makeTestQueryClient} from 'sentry-test/queryClient';
-import {
-  act,
-  cleanup,
-  render,
-  screen,
-  userEvent,
-  waitFor,
-} from 'sentry-test/reactTestingLibrary';
+import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
 import type {FeedbackIntegration} from 'sentry/components/feedbackButton/useFeedbackSDKIntegration';
 import {SearchQueryBuilder} from 'sentry/components/searchQueryBuilder';
@@ -20,7 +11,6 @@ import {
   useSearchQueryBuilderAI,
 } from 'sentry/components/searchQueryBuilder/context';
 import * as analytics from 'sentry/utils/analytics';
-import {harnessMessagesApiOptions} from 'sentry/utils/seer/harnessV2';
 import {GlobalFeedbackForm} from 'sentry/utils/useFeedbackForm';
 import {
   AsyncSDKIntegrationContextProvider,
@@ -29,8 +19,7 @@ import {
 
 import {AiQueryProvider} from './aiQueryContext';
 import {AskSeerPollingComboBox} from './askSeerPollingComboBox';
-import type {AskSeerSearchQuery, AskSeerStrategy} from './types';
-import {mapSeerResponseItem, transformSeerResponse} from './useSeerComboBoxSetup';
+import type {AskSeerStrategy} from './types';
 
 const defaultProviderProps = {
   enableAISearch: true,
@@ -280,146 +269,6 @@ describe('AskSeerPollingComboBox results', () => {
         expect.objectContaining({data: expect.objectContaining({referrer: 'search_bar'})})
       )
     );
-  });
-
-  describe('Assisted Query proxy polling', () => {
-    beforeEach(() => {
-      jest.useFakeTimers();
-    });
-
-    afterEach(async () => {
-      try {
-        cleanup();
-        await act(() => jest.runOnlyPendingTimersAsync());
-      } finally {
-        jest.useRealTimers();
-      }
-    });
-
-    it('backs off when the proxy throttles polling and applies the completed suggestion', async () => {
-      const user = userEvent.setup({advanceTimers: jest.advanceTimersByTime});
-      const queryClient = makeTestQueryClient();
-      const conversationId = 'conv_abc123';
-      const startUrl = '/organizations/org-slug/agents/assisted_query/conversations/';
-      const messagesUrl = `${startUrl}${conversationId}/messages/`;
-      const startRequest = MockApiClient.addMockResponse({
-        url: startUrl,
-        method: 'POST',
-        statusCode: 201,
-        body: {conversation: {id: conversationId}},
-      });
-      const messages = [
-        {
-          content: [
-            {
-              type: 'tool_result',
-              structuredContent: {
-                assisted_query_result: {
-                  responses: [{query: 'span.duration:>30s'}],
-                  unsupported_reason: null,
-                },
-              },
-            },
-          ],
-        },
-      ];
-      const pendingRequest = MockApiClient.addMockResponse({
-        url: messagesUrl,
-        body: {messages, queuedMessages: []},
-      });
-      const {organization} = initializeOrg({
-        organization: {
-          features: [
-            'enable-harness-v2',
-            'explore-interpolation-and-smoothing',
-            'seer-assisted-query-cross-event-explorer',
-            'seer-explorer',
-            'use-harness-v2-for-assisted-query',
-            'visibility-explore-view',
-          ],
-          openMembership: true,
-        },
-      });
-      const apply = jest.fn();
-      render(
-        <QueryClientProvider client={queryClient}>
-          <AiQueryProvider strategy="Traces">
-            <SearchQueryBuilderProvider {...defaultProviderProps}>
-              <AskSeerPollingComboBox<AskSeerSearchQuery>
-                initialQuery=""
-                projectIds={[7]}
-                strategy="Traces"
-                applySeerSearchQuery={apply}
-                transformResponse={response =>
-                  transformSeerResponse(response, mapSeerResponseItem)
-                }
-              />
-            </SearchQueryBuilderProvider>
-          </AiQueryProvider>
-        </QueryClientProvider>,
-        {organization}
-      );
-
-      const input = await screen.findByRole('combobox', {
-        name: 'Ask Seer with Natural Language',
-      });
-      await user.type(input, 'find slow spans{Enter}');
-      await waitFor(() => expect(pendingRequest).toHaveBeenCalled());
-      expect(startRequest).toHaveBeenCalledWith(
-        startUrl,
-        expect.objectContaining({
-          headers: expect.objectContaining({'Idempotency-Key': expect.any(String)}),
-          data: {
-            message: {content: [{type: 'text', text: 'find slow spans'}]},
-            parameters: expect.objectContaining({
-              strategy: 'Traces',
-              projectIds: [7],
-              crossEvent: true,
-              timezone: expect.any(String),
-              transformationCapabilities: {datasets: ['spans']},
-            }),
-          },
-        })
-      );
-      expect(
-        screen.queryByRole('option', {name: /^Query parameters:/})
-      ).not.toBeInTheDocument();
-
-      const throttledRequest = MockApiClient.addMockResponse({
-        url: messagesUrl,
-        statusCode: 429,
-        body: {detail: 'Rate limit exceeded'},
-      });
-      await act(() => jest.advanceTimersByTimeAsync(1000));
-      expect(throttledRequest).toHaveBeenCalledTimes(1);
-      expect(screen.getByText("I'm on it...")).toBeInTheDocument();
-
-      const completedFeed = {
-        messages,
-        queuedMessages: [],
-        events: [{id: 'e1', type: 'run_completed'}],
-      };
-      const completedRequest = MockApiClient.addMockResponse({
-        url: messagesUrl,
-        body: completedFeed,
-      });
-      await act(() => jest.advanceTimersByTimeAsync(1000));
-      expect(completedRequest).not.toHaveBeenCalled();
-
-      await act(() => jest.advanceTimersByTimeAsync(4000));
-      await screen.findByRole('option', {name: /^Query parameters:/});
-      await user.keyboard('{ArrowDown}{Enter}');
-      expect(apply).toHaveBeenCalledWith(
-        expect.objectContaining({query: 'span.duration:>30s'}),
-        conversationId
-      );
-      const {queryKey} = harnessMessagesApiOptions(
-        organization.slug,
-        'assisted_query',
-        conversationId
-      );
-      expect(queryClient.getQueryData(queryKey)).toMatchObject({json: completedFeed});
-    });
   });
 
   it('shows result feedback in the footer and submits per-axis transformations', async () => {
