@@ -1,4 +1,5 @@
 import {Fragment, memo, useCallback, useEffect, useMemo, useState} from 'react';
+import {useNavigationType} from 'react-router';
 import {css, useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {truncate} from '@sentry/core';
@@ -273,6 +274,7 @@ export function DataWidgetViewerModal(props: Props) {
   const {selection} = usePageFilters();
   const theme = useTheme();
   const location = useLocation();
+  const navigationType = useNavigationType();
   const {projects} = useProjects();
   const navigate = useNavigate();
 
@@ -305,8 +307,7 @@ export function DataWidgetViewerModal(props: Props) {
       closeModal();
     }
   }, [location.query.droppedData, closeModal]);
-  // Get widget zoom from location
-  // We use the start and end query params for just the initial state
+
   const start = decodeScalar(location.query[WidgetViewerQueryField.START]);
   const end = decodeScalar(location.query[WidgetViewerQueryField.END]);
   const isTableWidget = widget.displayType === DisplayType.TABLE;
@@ -323,14 +324,14 @@ export function DataWidgetViewerModal(props: Props) {
 
   const [modalSelection, setModalSelection] = useState(locationPageFilter);
 
-  // Detect when a user clicks back and set the PageFilter state to match the location
-  // We need to use useEffect to prevent infinite looping rerenders due to the setModalSelection call
-  useEffect(() => {
-    if (location.action === 'POP') {
-      // oxlint-disable-next-line react/set-state-in-effect -- Synchronize modal state with browser back navigation.
-      setModalSelection(locationPageFilter);
+  const popSelection = navigationType === 'POP' ? locationPageFilter : null;
+  const [previousPopSelection, setPreviousPopSelection] = useState(popSelection);
+  if (popSelection !== previousPopSelection) {
+    setPreviousPopSelection(popSelection);
+    if (popSelection) {
+      setModalSelection(popSelection);
     }
-  }, [location, locationPageFilter]);
+  }
 
   const [totalResults, setTotalResults] = useState<string | undefined>();
 
