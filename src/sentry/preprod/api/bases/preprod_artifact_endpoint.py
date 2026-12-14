@@ -75,11 +75,7 @@ class PreprodArtifactEndpoint(OrganizationEndpoint):
         except (PreprodArtifact.DoesNotExist, ValueError):
             raise HeadPreprodArtifactResourceDoesNotExist
 
-        if head_artifact.project.organization_id != organization.id:
-            raise HeadPreprodArtifactResourceDoesNotExist
-
-        # An expired artifact is deleted by the next run of `cleanup`.
-        if is_expired(head_artifact):
+        if head_artifact.project.organization_id != organization.id or is_expired(head_artifact):
             raise HeadPreprodArtifactResourceDoesNotExist
 
         project = head_artifact.project
