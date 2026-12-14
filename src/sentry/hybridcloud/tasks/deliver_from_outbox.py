@@ -7,6 +7,7 @@ from typing import Any
 
 import sentry_sdk
 from django.conf import settings
+from django.db import connections
 from django.db.models import Max, Min
 from taskbroker_client.task import Task
 from taskbroker_client.worker.workerchild import ProcessingDeadlineExceeded
@@ -285,6 +286,21 @@ def _caused_by_processing_deadline(exc: BaseException) -> bool:
     return False
 
 
+def _close_unusable_connections() -> None:
+    # A receiver can write through a different database alias than the outbox table. If that
+    # connection dies, Django keeps the closed handle, so every later shard in the batch, and every
+    # later task in the worker, fails on it. Closing it here makes Django reconnect on next use.
+    for connection in connections.all(initialized_only=True):
+        if connection.in_atomic_block:
+            continue
+        try:
+            connection.close_if_unusable_or_obsolete()
+        except Exception:
+            logger.exception(
+                "outbox.close_unusable_connection_failed", extra={"alias": connection.alias}
+            )
+
+
 def process_outbox_batch(
     outbox_identifier_hi: int, outbox_identifier_low: int, outbox_model: type[OutboxBase]
 ) -> int:
@@ -317,8 +333,9 @@ def process_outbox_batch(
                         },
                     )
                 sentry_sdk.capture_exception(e)
-                # In production, it's ok to just continue processing forward, but in tests we aim to surface
-                # problems aggressively.
-                if in_test_environment():
-                    raise
+            _close_unusable_connections()
+            # In production, it's ok to just continue processing forward, but in tests we aim to surface
+            # problems aggressively.
+            if in_test_environment():
+                raise
     return processed_count
