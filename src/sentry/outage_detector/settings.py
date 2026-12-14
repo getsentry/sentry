@@ -71,6 +71,9 @@ class ClassSettings(msgspec.Struct, frozen=True, forbid_unknown_fields=True):
     max_outage_seconds: Annotated[int, msgspec.Meta(ge=1)] = 24 * 60 * 60
     max_full_outage_seconds: Annotated[int, msgspec.Meta(ge=1)] = 72 * 60 * 60
 
+    # A leaf needs this many failing orgs to count toward the 2 abnormal leaves that open a parent.
+    rollup_leaf_min_failing_orgs: Annotated[int, msgspec.Meta(ge=0)] = 3
+
     # A dependency's recent active orgs is the median of this many recent windows.
     active_orgs_windows: Annotated[int, msgspec.Meta(ge=1)] = 10
     # A dependency can't open an outage until its first usable window is baseline_min_hours old
@@ -78,6 +81,9 @@ class ClassSettings(msgspec.Struct, frozen=True, forbid_unknown_fields=True):
     baseline_min_hours: Annotated[int, msgspec.Meta(ge=1)] = 24
     baseline_min_windows: Annotated[int, msgspec.Meta(ge=1)] = 60
     baseline_max_days: Annotated[int, msgspec.Meta(ge=1)] = 7
+    # While a baseline warms up, it leaves out windows with more than this share of orgs
+    # failing, so one that starts during an outage doesn't learn the outage as normal.
+    warmup_max_share: Annotated[float, msgspec.Meta(gt=0, le=1)] = 0.25
 
 
 DEFAULT_SETTINGS = ClassSettings()
