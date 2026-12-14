@@ -4,6 +4,11 @@ from django.test import override_settings
 
 from sentry.seer.models.run import SeerRunMirrorStatus, SeerRunType
 from sentry.testutils.cases import APITestCase
+from sentry.testutils.helpers.features import with_feature
+
+HARNESS_REQUEST = (
+    "sentry.seer.endpoints.organization_seer_agent_conversations.make_agent_conversations_request"
+)
 
 
 @override_settings(SEER_AUTOFIX_URL="https://seer.example.com", SENTRY_SELF_HOSTED=False)
@@ -76,7 +81,8 @@ class SearchAgentStateEndpointTest(APITestCase):
         response = self.get_response(self.organization.slug, "not-valid")
         assert response.status_code == 400
 
-    @patch("sentry.seer.assisted_query.harness_v2.make_agent_conversations_request")
+    @patch(HARNESS_REQUEST)
+    @with_feature("organizations:use-harness-v2-for-assisted-query")
     def test_harness_state_waits_for_the_terminal_run_result(self, mock_request: Mock) -> None:
         result = {"responses": [{"query": "is:unresolved"}], "unsupported_reason": None}
         provisional = {"responses": [], "unsupported_reason": "Retry."}
@@ -91,13 +97,8 @@ class SearchAgentStateEndpointTest(APITestCase):
             }
             for value in (provisional, result)
         ]
-        detail = Mock(
-            status=200, json=lambda: {"createdBy": {"type": "user", "actorId": self.user.id}}
-        )
         mock_request.side_effect = [
-            detail,
             Mock(status=200, json=lambda: {"messages": messages[:1]}),
-            detail,
             Mock(
                 status=200,
                 json=lambda: {
@@ -125,15 +126,17 @@ class SearchAgentStateEndpointTest(APITestCase):
             "assisted_query",
             "conv_1",
             suffix="messages",
+            query={},
+            body=None,
             timeout=10,
             viewer_context={"organization_id": self.organization.id, "user_id": self.user.id},
+            idempotency_key=None,
         )
+        assert mock_request.call_count == 2
 
-    @patch("sentry.seer.assisted_query.harness_v2.make_agent_conversations_request")
+    @patch(HARNESS_REQUEST)
+    @with_feature("organizations:use-harness-v2-for-assisted-query")
     def test_harness_state_reports_failed_and_cancelled_runs(self, mock_request: Mock) -> None:
-        detail = Mock(
-            status=200, json=lambda: {"createdBy": {"type": "user", "actorId": self.user.id}}
-        )
         for event, expected_session in (
             (
                 {"type": "run_failed", "errorCode": "limit_exceeded"},
@@ -148,42 +151,29 @@ class SearchAgentStateEndpointTest(APITestCase):
         ):
             with self.subTest(event=event):
                 feed = {"messages": [], "events": [{**event, "afterSequence": 0}]}
-                mock_request.side_effect = [detail, Mock(status=200, json=Mock(return_value=feed))]
+                mock_request.return_value = Mock(status=200, json=Mock(return_value=feed))
 
                 response = self.get_success_response(self.organization.slug, "conv_1")
 
                 assert response.data == {"session": expected_session, "sentry_run_id": "conv_1"}
 
-    @patch("sentry.seer.assisted_query.harness_v2.make_agent_conversations_request")
+    @patch(HARNESS_REQUEST)
+    @with_feature("organizations:use-harness-v2-for-assisted-query")
     def test_harness_state_propagates_missing_or_inaccessible_conversation(
         self, mock_request: Mock
     ) -> None:
-        mock_request.return_value = Mock(status=404)
+        mock_request.return_value = Mock(status=404, json=lambda: {"detail": "Not found"})
 
         response = self.get_response(self.organization.slug, "conv_1")
 
         assert response.status_code == 404
         assert response.data == {"session": None}
 
-    @patch("sentry.seer.assisted_query.harness_v2.make_agent_conversations_request")
-    def test_harness_state_does_not_fetch_messages_for_another_users_run(
-        self, mock_request: Mock
-    ) -> None:
-        mock_request.return_value = Mock(
-            status=200, json=lambda: {"createdBy": {"type": "user", "actorId": self.user.id + 1}}
-        )
-
-        response = self.get_response(self.organization.slug, "conv_1")
-
-        assert response.status_code == 403
-        assert response.data == {"detail": "You do not have access to this run."}
-        mock_request.assert_called_once_with(
-            "GET",
-            "assisted_query",
-            "conv_1",
-            timeout=10,
-            viewer_context={"organization_id": self.organization.id, "user_id": self.user.id},
-        )
+    @patch(HARNESS_REQUEST)
+    @with_feature({"organizations:use-harness-v2-for-assisted-query": False})
+    def test_harness_state_requires_assisted_query_flag(self, mock_request: Mock) -> None:
+        self.get_error_response(self.organization.slug, "conv_1", status_code=404)
+        mock_request.assert_not_called()
 
     @patch("sentry.seer.endpoints.search_agent_state.make_search_agent_state_request")
     def test_other_org_member_cannot_read_uuid_run(self, mock_request: Mock) -> None:

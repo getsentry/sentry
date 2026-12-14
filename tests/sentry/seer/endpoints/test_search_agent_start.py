@@ -240,7 +240,9 @@ class SearchAgentStartEndpointTest(APITestCase):
             == SearchAgentResultTarget.AGENT_SEARCH
         )
 
-    @patch("sentry.seer.assisted_query.harness_v2.make_agent_conversations_request")
+    @patch(
+        "sentry.seer.endpoints.organization_seer_agent_conversations.make_agent_conversations_request"
+    )
     @patch("sentry.seer.endpoints.search_agent_start.send_search_agent_start_request")
     @patch("django.conf.settings.SEER_AUTOFIX_URL", "https://seer.example.com")
     @with_feature("organizations:use-harness-v2-for-assisted-query")
@@ -258,7 +260,7 @@ class SearchAgentStartEndpointTest(APITestCase):
 
         assert response.status_code == status.HTTP_200_OK
         assert response.data == {"run_id": None, "sentry_run_id": "conv_1"}
-        assert mock_harness.call_args.args == ("POST", "assisted_query")
+        assert mock_harness.call_args.args == ("POST", "assisted_query", None)
         kwargs = mock_harness.call_args.kwargs
         assert kwargs["viewer_context"] == {
             "organization_id": self.organization.id,
@@ -271,7 +273,9 @@ class SearchAgentStartEndpointTest(APITestCase):
         assert kwargs["body"]["parameters"]["metricContext"] == metric_context
         mock_legacy.assert_not_called()
 
-    @patch("sentry.seer.assisted_query.harness_v2.make_agent_conversations_request")
+    @patch(
+        "sentry.seer.endpoints.organization_seer_agent_conversations.make_agent_conversations_request"
+    )
     @patch("sentry.seer.endpoints.search_agent_start.send_search_agent_start_request")
     @patch("django.conf.settings.SEER_AUTOFIX_URL", "https://seer.example.com")
     @with_feature("organizations:use-harness-v2-for-assisted-query")

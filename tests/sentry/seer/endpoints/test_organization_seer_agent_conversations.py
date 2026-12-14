@@ -100,11 +100,51 @@ class OrganizationSeerAgentConversationsEndpointTest(OrganizationSeerAgentConver
         assert not mock_request.called
 
     @patch(REQUEST_PATH)
-    @with_feature("organizations:use-harness-v2-for-assisted-query")
-    def test_assisted_query_is_not_available_through_the_generic_proxy(
+    @with_feature(
+        {
+            "organizations:use-harness-v2-for-assisted-query": True,
+            "organizations:enable-harness-v2": False,
+            "organizations:seer-explorer": False,
+        }
+    )
+    def test_assisted_query_list_includes_another_org_members_conversation(
         self, mock_request: MagicMock
     ) -> None:
+        member = self.create_user()
+        self.create_member(user=member, organization=self.organization)
+        self.login_as(member)
+        page = {
+            "conversations": [
+                {
+                    "id": CONVERSATION_ID,
+                    "createdBy": {"type": "user", "actorId": self.user.id},
+                }
+            ],
+        }
+        mock_request.return_value = seer_response(page)
+
+        response = self.get_success_response(self.organization.slug, "assisted_query")
+
+        assert response.data == page
+        assert mock_request.call_args.args == ("GET", "assisted_query", None)
+        assert mock_request.call_args.kwargs["query"] == {}
+        assert mock_request.call_args.kwargs["viewer_context"] == {
+            "organization_id": self.organization.id,
+            "user_id": member.id,
+        }
+
+    @patch(REQUEST_PATH)
+    @with_feature({"organizations:use-harness-v2-for-assisted-query": False})
+    def test_assisted_query_requires_its_rollout_flag(self, mock_request: MagicMock) -> None:
         self.get_error_response(self.organization.slug, "assisted_query", status_code=404)
+        mock_request.assert_not_called()
+
+    @patch(REQUEST_PATH)
+    @with_feature("organizations:use-harness-v2-for-assisted-query")
+    def test_assisted_query_requires_org_access(self, mock_request: MagicMock) -> None:
+        self.login_as(self.create_user())
+
+        self.get_error_response(self.organization.slug, "assisted_query", status_code=403)
         mock_request.assert_not_called()
 
     @patch(REQUEST_PATH)
@@ -263,6 +303,28 @@ class OrganizationSeerAgentConversationMessagesEndpointTest(
         }
         assert mock_request.call_args.kwargs["idempotency_key"] == "key-2"
 
+    @patch(REQUEST_PATH)
+    @with_feature("organizations:use-harness-v2-for-assisted-query")
+    def test_assisted_query_follow_up_returns_seer_method_not_allowed(
+        self, mock_request: MagicMock
+    ) -> None:
+        error = {"detail": "Method Not Allowed"}
+        mock_request.return_value = seer_response(error, status=405)
+
+        response = self.get_error_response(
+            self.organization.slug,
+            "assisted_query",
+            CONVERSATION_ID,
+            method="post",
+            status_code=405,
+            content=[{"type": "text", "text": "and then?"}],
+            extra_headers={"HTTP_IDEMPOTENCY_KEY": "key-2"},
+        )
+
+        assert response.data == error
+        assert mock_request.call_args.args == ("POST", "assisted_query", CONVERSATION_ID)
+        assert mock_request.call_args.kwargs["suffix"] == "messages"
+
 
 class OrganizationSeerAgentConversationCancelEndpointTest(
     OrganizationSeerAgentConversationsTestBase
@@ -270,12 +332,13 @@ class OrganizationSeerAgentConversationCancelEndpointTest(
     endpoint = "sentry-api-0-organization-seer-agent-conversation-cancel"
 
     @patch(REQUEST_PATH)
-    def test_cancel_forwards_key_and_viewer(self, mock_request: MagicMock) -> None:
+    @with_feature("organizations:use-harness-v2-for-assisted-query")
+    def test_cancel_assisted_query_forwards_key_and_viewer(self, mock_request: MagicMock) -> None:
         mock_request.return_value = seer_response({}, status=202)
 
         response = self.get_success_response(
             self.organization.slug,
-            AGENT,
+            "assisted_query",
             CONVERSATION_ID,
             method="post",
             status_code=202,
@@ -283,7 +346,7 @@ class OrganizationSeerAgentConversationCancelEndpointTest(
         )
 
         assert response.data == {}
-        assert mock_request.call_args.args == ("POST", AGENT, CONVERSATION_ID)
+        assert mock_request.call_args.args == ("POST", "assisted_query", CONVERSATION_ID)
         assert mock_request.call_args.kwargs["suffix"] == "cancel"
         assert mock_request.call_args.kwargs["body"] == {}
         assert mock_request.call_args.kwargs["idempotency_key"] == "stop-1"

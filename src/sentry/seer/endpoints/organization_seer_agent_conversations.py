@@ -19,8 +19,9 @@ from sentry.auth.principal import acting_user_id
 from sentry.models.organization import Organization
 from sentry.ratelimits.config import RateLimitConfig
 from sentry.seer.agent.client_utils import has_seer_agent_access_with_detail
-from sentry.seer.assisted_query.harness_v2 import ASSISTED_QUERY_AGENT
+from sentry.seer.assisted_query.harness_v2 import ASSISTED_QUERY_AGENT, ASSISTED_QUERY_FLAG
 from sentry.seer.endpoints.utils import refuse_service_account_token
+from sentry.seer.seer_setup import has_seer_access_with_detail
 from sentry.seer.signed_seer_api import SeerViewerContext, make_agent_conversations_request
 from sentry.types.ratelimit import RateLimit, RateLimitCategory
 
@@ -61,15 +62,8 @@ class OrganizationSeerAgentConversationEndpointBase(OrganizationEndpoint):
         }
     )
 
-    def check_access(self, request: Request, organization: Organization) -> None:
-        if not features.has("organizations:enable-harness-v2", organization, actor=request.user):
-            raise NotFound
-        has_access, detail = has_seer_agent_access_with_detail(organization, request.user)
-        if not has_access:
-            raise PermissionDenied(detail)
-
+    @staticmethod
     def proxy(
-        self,
         request: Request,
         organization: Organization,
         method: Literal["GET", "POST"],
@@ -77,26 +71,37 @@ class OrganizationSeerAgentConversationEndpointBase(OrganizationEndpoint):
         conversation_id: str | None = None,
         *,
         suffix: Literal["messages", "cancel"] | None = None,
+        query: dict[str, str] | None = None,
+        body: dict[str, Any] | None = None,
+        idempotency_key: str | None = None,
     ) -> Response:
-        self.check_access(request, organization)
-        # Assisted Query uses the search-agent endpoints for creator-only access.
         if agent == ASSISTED_QUERY_AGENT:
-            raise NotFound
+            if not features.has(ASSISTED_QUERY_FLAG, organization, actor=request.user):
+                raise NotFound
+            has_access, detail = has_seer_access_with_detail(organization)
+        else:
+            if not features.has(
+                "organizations:enable-harness-v2", organization, actor=request.user
+            ):
+                raise NotFound
+            has_access, detail = has_seer_agent_access_with_detail(organization, request.user)
+        if not has_access:
+            raise PermissionDenied(detail)
+
         if conversation_id is not None and not CONVERSATION_ID_RE.fullmatch(conversation_id):
             raise NotFound
 
-        body: dict[str, Any] | None = None
-        idempotency_key: str | None = None
-        if method == "POST":
+        if method == "POST" and body is None:
             data: object = request.data
             if not isinstance(data, dict):
                 return Response({"detail": "Expected a JSON object."}, status=400)
             idempotency_key = request.headers.get("Idempotency-Key")
-            if not idempotency_key:
-                return Response({"detail": "The Idempotency-Key header is required."}, status=400)
             body = data
+        if method == "POST" and not idempotency_key:
+            return Response({"detail": "The Idempotency-Key header is required."}, status=400)
 
-        query = request.GET.dict()
+        if query is None:
+            query = request.GET.dict()
 
         if not settings.SEER_AUTOFIX_URL:
             return Response({"detail": "Seer is not configured."}, status=503)
