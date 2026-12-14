@@ -897,6 +897,20 @@ class PushEventWebhookTest(APITestCase):
         return integration
 
     @responses.activate
+    def test_push_updates_last_pushed_at(self) -> None:
+        self._setup_github_integration_and_repo()
+        before = datetime.now(timezone.utc)
+
+        response = self._send_push_event(
+            push_event_with_author(name="New Dev", email="newdev@example.com", username="newdev")
+        )
+
+        assert response.status_code == 204
+        repo = Repository.objects.get(external_id="35129377")
+        assert repo.last_pushed_at is not None
+        assert repo.last_pushed_at >= before
+
+    @responses.activate
     def test_creates_external_actor_for_new_commit_author(self) -> None:
         member = self.create_user(email="newdev@example.com")
         self.create_member(user=member, organization=self.organization)

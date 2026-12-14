@@ -1,4 +1,4 @@
-from django.db.models import Q
+from django.db.models import F, Q
 from drf_spectacular.utils import OpenApiExample, OpenApiParameter, extend_schema
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -17,8 +17,14 @@ from sentry.api.serializers.models.repository import (
     RepositorySerializer,
     RepositorySerializerResponse,
 )
-from sentry.apidocs.constants import RESPONSE_FORBIDDEN, RESPONSE_NOT_FOUND, RESPONSE_UNAUTHORIZED
+from sentry.apidocs.constants import (
+    RESPONSE_BAD_REQUEST,
+    RESPONSE_FORBIDDEN,
+    RESPONSE_NOT_FOUND,
+    RESPONSE_UNAUTHORIZED,
+)
 from sentry.apidocs.parameters import CursorQueryParam, GlobalParams
+from sentry.apidocs.response_types import DetailResponse
 from sentry.apidocs.utils import inline_sentry_response_serializer
 from sentry.constants import ObjectStatus
 from sentry.models.organization import Organization
@@ -26,6 +32,9 @@ from sentry.models.repository import Repository
 from sentry.plugins.base import bindings
 from sentry.ratelimits.config import SENTRY_RATELIMITER_GROUP_DEFAULTS, RateLimitConfig
 from sentry.seer.scm_connect import mark_no_scm_integration
+
+SORT_NAME = "name"
+SORT_LAST_PUSH = "-last_push"
 
 
 @extend_schema(tags=["Organizations"])
@@ -78,6 +87,14 @@ class OrganizationRepositoriesEndpoint(OrganizationEndpoint):
                 many=True,
                 description="Optional repository fields to expand: `settings`, or `projects` for the projects linked to each repository that you can access.",
             ),
+            OpenApiParameter(
+                name="sort",
+                location="query",
+                required=False,
+                type=str,
+                enum=[SORT_NAME, SORT_LAST_PUSH],
+                description="Sort order. Defaults to `name`. `-last_push` puts the most recently pushed repositories first, and those with no known push last, by name.",
+            ),
             CursorQueryParam,
             OpenApiParameter(
                 "per_page",
@@ -89,6 +106,7 @@ class OrganizationRepositoriesEndpoint(OrganizationEndpoint):
             200: inline_sentry_response_serializer(
                 "ListOrganizationRepositoriesResponse", list[RepositorySerializerResponse]
             ),
+            400: RESPONSE_BAD_REQUEST,
             401: RESPONSE_UNAUTHORIZED,
             403: RESPONSE_FORBIDDEN,
             404: RESPONSE_NOT_FOUND,
@@ -110,7 +128,13 @@ class OrganizationRepositoriesEndpoint(OrganizationEndpoint):
     )
     def get(
         self, request: Request, organization: Organization
-    ) -> Response[list[RepositorySerializerResponse]]:
+    ) -> Response[list[RepositorySerializerResponse]] | Response[DetailResponse]:
+        sort = request.GET.get("sort", SORT_NAME)
+        if sort not in (SORT_NAME, SORT_LAST_PUSH):
+            return Response(
+                {"detail": f"Invalid sort. Use `{SORT_NAME}` or `{SORT_LAST_PUSH}`."}, status=400
+            )
+
         queryset = Repository.objects.filter(organization_id=organization.id)
 
         integration_id = request.GET.get("integration_id", None)
@@ -140,10 +164,14 @@ class OrganizationRepositoriesEndpoint(OrganizationEndpoint):
                 for project in self.get_projects(request, organization, include_all_accessible=True)
             }
 
+        if sort == SORT_LAST_PUSH:
+            queryset = queryset.order_by(F("last_pushed_at").desc(nulls_last=True), "name", "id")
+        else:
+            queryset = queryset.order_by("name")
+
         response = self.paginate(
             request=request,
             queryset=queryset,
-            order_by="name",
             on_results=lambda x: serialize(
                 x,
                 request.user,

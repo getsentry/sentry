@@ -3,6 +3,7 @@
 # in modules such as this one where hybrid cloud data models or service classes are
 # defined, because we want to reflect on type annotations and avoid forward references.
 
+from datetime import datetime
 from typing import Any
 
 from pydantic import Field
@@ -30,6 +31,11 @@ class RpcCreateRepository(RpcModel):
     provider: str
     status: int
     url: str
+
+
+class RpcRepositoryActivity(RpcModel):
+    external_id: str
+    last_pushed_at: datetime
 
 
 class RpcRepositoryRename(RpcModel):
