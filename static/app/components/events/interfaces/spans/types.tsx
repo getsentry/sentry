@@ -92,7 +92,3 @@ export type TraceContextType = {
   trace_id?: string;
   type?: 'trace';
 };
-
-export type TraceContextSpanProxy = Omit<TraceContextType, 'span_id'> & {
-  span_id: string; // TODO: Remove this temporary type.
-};
