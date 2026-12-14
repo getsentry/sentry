@@ -126,7 +126,17 @@ export function MetricsSamplesTable({
         </Table.Empty>
       ) : (
         <Table.Empty style={{minHeight: '140px'}}>
-          <GenericWidgetEmptyStateWarning title={t('No samples found')} message="" />
+          <GenericWidgetEmptyStateWarning
+            title={t('No samples found')}
+            message={
+              // Samples of an OTLP histogram are its exemplars
+              traceMetric?.type === 'histogram'
+                ? t(
+                    'Samples for OpenTelemetry histograms come from exemplars. Make sure your OpenTelemetry SDK records exemplars for this metric.'
+                  )
+                : ''
+            }
+          />
         </Table.Empty>
       )}
     </SimpleTableGrid>
