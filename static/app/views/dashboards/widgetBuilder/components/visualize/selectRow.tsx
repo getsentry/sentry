@@ -1,7 +1,6 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import styled from '@emotion/styled';
 import {useDebouncedValue} from '@tanstack/react-pacer';
-import cloneDeep from 'lodash/cloneDeep';
 
 import {Stack} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
@@ -404,7 +403,7 @@ export function SelectRow({
       if (!parsedFunction || field.kind !== FieldValueKind.FUNCTION) {
         return;
       }
-      const newFields = cloneDeep(fields);
+      const newFields = structuredClone(fields);
       newFields[index] = explodeFieldString(
         buildConditionalAggregate({
           name: parsedFunction.name,
@@ -450,7 +449,7 @@ export function SelectRow({
       return;
     }
 
-    const newFields = cloneDeep(fields);
+    const newFields = structuredClone(fields);
     newFields[index] = {kind: FieldValueKind.FIELD, field: firstColumn.value};
     hasAutoSelectedFirstColumn.current = true;
     dispatch({type: updateAction, payload: newFields});
@@ -485,7 +484,7 @@ export function SelectRow({
             onOpenChange={setAggregateMenuOpen}
             onChange={dropdownSelection => {
               const isNone = dropdownSelection.value === NONE;
-              let newFields = cloneDeep(fields);
+              let newFields = structuredClone(fields);
               // Normalize Explore-style `_if` fields to the base aggregate before
               // updating, so column/parameter logic does not treat the search filter
               // as the column argument.
@@ -791,7 +790,7 @@ export function SelectRow({
               options={sortSelectedFirst(columnValue, columnOptionsWithSelected)}
               value={columnValue}
               onChange={newField => {
-                const newFields = cloneDeep(fields);
+                const newFields = structuredClone(fields);
                 const currentField = newFields[index]!;
                 if (currentField.kind === FieldValueKind.FUNCTION) {
                   if (isSpansDataset) {

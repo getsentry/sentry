@@ -14,6 +14,54 @@ describe('DropdownMenu', () => {
     jest.restoreAllMocks();
   });
 
+  it.each(['root menu', 'submenu'])(
+    'lets a tooltip link handle a click in a %s',
+    async menu => {
+      const onAction = jest.fn();
+      const onLinkClick = jest.fn((event: React.MouseEvent) => event.preventDefault());
+      const item = {
+        key: 'apple',
+        label: 'Apple',
+        onAction,
+        tooltip: (
+          <a href="#apples" onClick={onLinkClick}>
+            Apple docs
+          </a>
+        ),
+      };
+      render(
+        <DropdownMenu
+          triggerLabel="Fruit"
+          items={
+            menu === 'root menu'
+              ? [item]
+              : [{key: 'more', label: 'More', submenu: true, children: [item]}]
+          }
+        />,
+        {wrapper: ThemeWrapper}
+      );
+
+      const trigger = screen.getByRole('button', {name: 'Fruit'});
+      await userEvent.click(trigger);
+      if (menu === 'submenu') {
+        await userEvent.hover(screen.getByRole('menuitem', {name: 'More'}));
+      }
+      const menuItem = await screen.findByRole('menuitemradio', {name: 'Apple'});
+      await userEvent.hover(menuItem);
+
+      const link = await screen.findByRole('link', {name: 'Apple docs'});
+      await userEvent.click(link);
+
+      expect(link).toHaveFocus();
+      expect(onLinkClick).toHaveBeenCalledTimes(1);
+      expect(menuItem).toBeInTheDocument();
+      expect(onAction).not.toHaveBeenCalled();
+
+      await userEvent.click(document.body);
+      expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    }
+  );
+
   it.each(['default', 'custom'])(
     'identifies the menu popup on the %s trigger',
     async trigger => {

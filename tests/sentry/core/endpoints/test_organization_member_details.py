@@ -1,6 +1,6 @@
 from unittest.mock import MagicMock, patch
 
-import orjson
+import meteorjson as orjson
 from django.core import mail
 from django.db.models import F
 from django.test import override_settings

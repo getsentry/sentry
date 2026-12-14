@@ -2,7 +2,7 @@ from collections.abc import Generator
 from typing import Any
 from unittest.mock import ANY, MagicMock, patch
 
-import orjson
+import meteorjson as orjson
 import pytest
 from django.test import override_settings
 from pydantic import ValidationError

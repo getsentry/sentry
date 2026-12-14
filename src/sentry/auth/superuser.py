@@ -18,7 +18,7 @@ from collections.abc import Container, Iterable
 from datetime import datetime, timedelta, timezone
 from typing import Any, Final, Never, TypeIs, overload
 
-import orjson
+import meteorjson as orjson
 from django.conf import settings
 from django.core.signing import BadSignature
 from django.http import HttpRequest, HttpResponse

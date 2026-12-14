@@ -24,6 +24,7 @@ import opsgenie from 'sentry-logos/logo-opsgenie.svg';
 import pagerduty from 'sentry-logos/logo-pagerduty.svg';
 import perforce from 'sentry-logos/logo-perforce.svg';
 import pivotal from 'sentry-logos/logo-pivotaltracker.svg';
+import planetscale from 'sentry-logos/logo-planetscale.svg';
 import pushover from 'sentry-logos/logo-pushover.svg';
 import redmine from 'sentry-logos/logo-redmine.svg';
 import segment from 'sentry-logos/logo-segment.svg';
@@ -79,6 +80,7 @@ const PLUGIN_ICONS = {
   pagerduty,
   perforce,
   pivotal,
+  planetscale,
   pushover,
   redmine,
   segment,

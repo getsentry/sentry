@@ -9,9 +9,9 @@ import {toast} from '@sentry/scraps/toast';
 import {t} from 'sentry/locale';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
+import {makeReplaysPathname} from 'sentry/utils/replays/pathnames';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {makeReplaysPathname} from 'sentry/views/explore/replays/pathnames';
 
 interface DeleteButtonProps {
   projectSlug: string | null;

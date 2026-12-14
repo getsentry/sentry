@@ -2,7 +2,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from unittest.mock import MagicMock, patch
 
-import orjson
+import meteorjson as orjson
 from django.core import mail
 from django.test import override_settings
 from django.urls import reverse
