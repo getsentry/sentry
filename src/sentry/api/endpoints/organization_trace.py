@@ -8,6 +8,7 @@ from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases import NoProjects, OrganizationEventsEndpointBase
+from sentry.api.bases.organization import OrganizationTelemetryPermission
 from sentry.api.paginator import GenericOffsetPaginator
 from sentry.api.utils import handle_query_errors, update_snuba_params_with_timestamp
 from sentry.apidocs.constants import RESPONSE_FORBIDDEN, RESPONSE_NOT_FOUND, RESPONSE_UNAUTHORIZED
@@ -73,6 +74,7 @@ INCLUDE_LINKS_PARAM = OpenApiParameter(
 class OrganizationTraceEndpoint(OrganizationEventsEndpointBase):
     """Replaces OrganizationEventsTraceEndpoint"""
 
+    permission_classes = (OrganizationTelemetryPermission,)
     owner = ApiOwner.EXPLORE
     publish_status = {
         "GET": ApiPublishStatus.PUBLIC,

@@ -2169,7 +2169,7 @@ DEPRECATED_SCOPE_TRANSLATIONS: dict[str, frozenset[str]] = {
             "dashboard:write",
             "saved_query:read",
             "saved_query:write",
-            # Errors, spans, logs, trace metrics and profiles.
+            # Errors, spans, logs, trace metrics, profiles and issue occurrences.
             "telemetry:read",
         ]
     ),
@@ -2328,7 +2328,12 @@ SENTRY_SCOPE_SETS = (
         ("service_account:write", "Write access to service accounts."),
         ("service_account:read", "Read access to service accounts."),
     ),
-    (("telemetry:read", "Read access to errors, spans, logs, trace metrics, and profiles."),),
+    (
+        (
+            "telemetry:read",
+            "Read access to errors, spans, logs, trace metrics, profiles, and issue occurrences.",
+        ),
+    ),
     (
         ("inbox:write", "Mark, restore, and remove items in your personal inbox."),
         ("inbox:read", "View items and activity in your personal inbox."),
