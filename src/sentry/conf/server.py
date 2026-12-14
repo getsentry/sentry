@@ -2202,8 +2202,13 @@ DEPRECATED_SCOPE_TRANSLATIONS: dict[str, frozenset[str]] = {
             "membership:admin",
         ]
     ),
-    # No granular replacements yet.
-    "project:read": frozenset(["project:read"]),
+    "project:read": frozenset(
+        [
+            # Removed once project:read has a full 1:1 translation to granular scopes.
+            "project:read",
+            "attachment:read",
+        ]
+    ),
 }
 
 # API attribution tags whether a caller still holds one (see sentry.api.caller_scopes).
@@ -2215,14 +2220,15 @@ DEPRECATED_SCOPES = frozenset(DEPRECATED_SCOPE_TRANSLATIONS)
 SENTRY_SCOPE_BUNDLES: dict[str, frozenset[str]] = {
     # Add a scope here only if it reliably means read-only: every endpoint method that accepts
     # it reads and changes nothing. A `:read` name alone isn't enough, since many read scopes
-    # also allow writes (membership:read can remove a member). The only exceptions are the
-    # /visit/ endpoints and replay viewed-by, which record a visit or view, and dashboard
-    # generation, a POST that saves nothing. tests/sentry/auth/test_scope_bundles.py checks
-    # every endpoint.
+    # also allow writes (membership:read can remove a member). The only exceptions are non-safe
+    # methods an endpoint adds to `read_only_methods`. tests/sentry/auth/test_scope_bundles.py
+    # checks every endpoint.
     "bundle:read_only": frozenset(
         [
             "alerts:read",
+            "attachment:read",
             "dashboard:read",
+            "event:read",
             "inbox:read",
             "replay:read",
             "saved_query:read",
@@ -2340,9 +2346,9 @@ SENTRY_SCOPE_SETS = (
     (
         (
             "bundle:read_only",
-            "Read access to alerts, dashboards, saved queries, session replays, Seer automations, "
-            "teams, and your own inbox, stars, recent searches, and dismissed prompts. Sentry may "
-            "add more read-only access to this bundle.",
+            "Read access to alerts, dashboards, events and issues, saved queries, session replays, "
+            "Seer automations, teams, and your own inbox, stars, recent searches, and dismissed "
+            "prompts. Sentry may add more read-only access to this bundle.",
         ),
     ),
     (("openid", "Confirms authentication status and provides basic information."),),
@@ -3482,9 +3488,6 @@ KAFKA_TOPIC_TO_CLUSTER: dict[str, str] = {
     "profiles-call-tree": "default",
     "snuba-profile-chunks": "default",
     "processed-profiles": "default",
-    "ingest-performance-metrics": "default",
-    "ingest-generic-metrics-dlq": "default",
-    "snuba-generic-metrics": "default",
     "ingest-replay-events": "default",
     "ingest-replay-recordings": "default",
     "ingest-occurrences": "default",
@@ -3671,9 +3674,6 @@ SEER_DEFAULT_TIMEOUT = 30
 
 SEER_BREAKPOINT_DETECTION_URL = SEER_DEFAULT_URL  # for local development, these share a URL
 SEER_BREAKPOINT_DETECTION_TIMEOUT = 5
-
-SEER_SEVERITY_TIMEOUT = 0.3  # 300 milliseconds
-SEER_SEVERITY_RETRIES = 1
 
 SEER_AUTOFIX_URL = SEER_DEFAULT_URL  # for local development, these share a URL
 SEER_SUMMARIZATION_URL = SEER_DEFAULT_URL  # for local development, these share a URL

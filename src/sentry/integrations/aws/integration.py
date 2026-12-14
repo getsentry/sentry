@@ -322,6 +322,7 @@ class AwsIntegrationProvider(IntegrationProvider):
 @org_monitoring_provider_registry.register(IntegrationProviderSlug.AWS.value)
 class AwsOrgMonitoringProvider(OrgMonitoringProvider):
     provider_key = IntegrationProviderSlug.AWS.value
+    supports_refresh = True
 
     def is_verified(self, organization: Organization) -> bool:
         org_integration = integration_service.organization_context(
@@ -367,18 +368,15 @@ class AwsOrgMonitoringProvider(OrgMonitoringProvider):
         if credentials is None:
             return None
         return [
-            HeaderAuthConnectionData(
-                provider_key=self.provider_key,
+            self.header_auth_connection(
                 url=get_mcp_url(config["region"]),
                 encrypted_auth_headers=credentials.encrypted_auth_headers,
-                identity_id=None,
                 integration_id=integration.id,
                 auth_method="aws_assume_role",
-                refreshable=True,
             )
         ]
 
-    def issue_credentials(
+    def refresh_credentials(
         self, organization_id: int, integration_id: int
     ) -> (
         RefreshMonitoringProviderTokenSuccessResponse | RefreshMonitoringProviderTokenErrorResponse

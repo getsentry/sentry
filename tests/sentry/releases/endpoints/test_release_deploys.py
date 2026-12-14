@@ -229,6 +229,7 @@ class ReleaseDeploysCreateTest(APITestCase):
 
         assert deploy.name == "foo"
         assert deploy.environment_id == environment.id
+        assert deploy.new_environment_id == environment.id
         assert deploy.url == "https://www.example.com"
         assert deploy.release == release
 

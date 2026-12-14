@@ -1,6 +1,7 @@
-import {useMemo, useRef, useState} from 'react';
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {css} from '@emotion/react';
 import styled from '@emotion/styled';
+import {useFocusWithin} from '@react-aria/interactions';
 
 import {Input} from '@sentry/scraps/input';
 import {PanelProvider} from '@sentry/scraps/panelProvider';
@@ -15,7 +16,7 @@ import type {FieldDefinition} from 'sentry/utils/fields';
 import {FieldKind} from 'sentry/utils/fields';
 
 import {TokenGrid} from './token/grid';
-import {useArithmeticBuilderAction} from './action';
+import {useArithmeticBuilderAction, type ArithmeticBuilderAction} from './action';
 import {ArithmeticBuilderContext} from './context';
 import type {Expression} from './expression';
 import type {FunctionArgument} from './types';
@@ -49,6 +50,7 @@ interface ArithmeticBuilderProps {
    * matching SearchQueryBuilder's `menuPresentation="panel"`.
    */
   menuPresentation?: ComboBoxMenuPresentation;
+  onCommit?: (expression: Expression) => void;
   /**
    * When provided, the arithmetic builder will use the references to suggest
    * keys for the user instead of aggregations and function arguments.
@@ -74,6 +76,7 @@ export function ArithmeticBuilder({
   getFilterTagValues,
   getSuggestedKey,
   menuPresentation = 'floating',
+  onCommit,
   className,
   disabled,
   references,
@@ -87,10 +90,49 @@ export function ArithmeticBuilder({
     }
   }
 
-  const {state, dispatch} = useArithmeticBuilderAction({
+  const uncommittedExpressionRef = useRef<Expression | null>(null);
+
+  const updateExpression = useCallback(
+    (newExpression: Expression) => {
+      uncommittedExpressionRef.current = newExpression;
+      setExpression?.(newExpression);
+    },
+    [setExpression]
+  );
+
+  const commit = useCallback(() => {
+    const uncommittedExpression = uncommittedExpressionRef.current;
+    if (!uncommittedExpression) {
+      return;
+    }
+
+    uncommittedExpressionRef.current = null;
+    onCommit?.(uncommittedExpression);
+  }, [onCommit]);
+
+  const {state, dispatch: dispatchAction} = useArithmeticBuilderAction({
     initialExpression: expression || '',
     references,
-    updateExpression: setExpression,
+    updateExpression,
+  });
+
+  const dispatch = useCallback(
+    (action: ArithmeticBuilderAction) => {
+      dispatchAction(action);
+      if (action.type !== 'RESET_FOCUS_OVERRIDE' && action.commit) {
+        commit();
+      }
+    },
+    [commit, dispatchAction]
+  );
+
+  const wrapperRef = useRef<HTMLInputElement>(null);
+  const {focusWithinProps} = useFocusWithin({onBlurWithin: commit});
+
+  useEffect(() => {
+    if (!state.focusOverride && !wrapperRef.current?.contains(document.activeElement)) {
+      commit();
+    }
   });
 
   const panelRef = useRef<HTMLDivElement>(null);
@@ -134,6 +176,8 @@ export function ArithmeticBuilder({
       <ComboBoxLayoutContext value={layoutValue}>
         <ArithmeticBuilderContext value={contextValue}>
           <Wrapper
+            {...focusWithinProps}
+            ref={wrapperRef}
             className={className}
             aria-disabled={disabled}
             data-test-id={dataTestId ?? 'arithmetic-builder'}
