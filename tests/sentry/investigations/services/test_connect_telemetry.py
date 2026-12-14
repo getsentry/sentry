@@ -436,7 +436,8 @@ class WorkflowTelemetrySuggestionTest(TelemetryFixtures):
 
     def publish_suggestions(self, writer_id: int) -> WorkflowRun:
         run = self.create_workflow_run(self.organization, self.user, status="succeeded")
-        self.create_workflow_node_run(run, "notebook/write", {})
+        writer = self.create_workflow_node_run(run, "notebook/write", {})
+        writer.update(checkpoint={**writer.checkpoint, "explorer_run_id": writer_id})
         binding = self.create_notebook_workflow_run(self.notebook, run)
         link_writer_run(self.organization, run.uuid, writer_id, self.user.id)
         suggestions = [

@@ -378,6 +378,24 @@ class HandleSeerRunCreateTest(TestCase):
         assert run.mirror_status == SeerRunMirrorStatus.FAILED
         assert run.seer_run_state_id is None
 
+    def test_harness_notebook_writer_keeps_its_registered_conversation(self) -> None:
+        run = self.create_seer_run(
+            type=SeerRunType.HARNESS_NOTEBOOK_WRITER,
+            harness_conversation_id="conv_notebook_writer",
+            mirror_status=SeerRunMirrorStatus.LIVE,
+        )
+
+        handle_seer_run_create(
+            object_identifier=run.id,
+            payload=self._make_payload(),
+            shard_identifier=run.id,
+        )
+
+        run.refresh_from_db()
+        assert run.harness_conversation_id == "conv_notebook_writer"
+        assert run.seer_run_state_id is None
+        assert run.mirror_status == SeerRunMirrorStatus.LIVE
+
     def test_pr_review_marks_failed_instead_of_raising(self) -> None:
         run = self.create_seer_run(type=SeerRunType.PR_REVIEW)
 
