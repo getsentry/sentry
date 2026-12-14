@@ -739,8 +739,6 @@ register(
 )
 
 # Slack Integration
-# signing-secret is preferred, but need to keep verification-token for apps that use it
-# Debug values are used for the Notification Debug CLI
 register("slack.debug-workspace", flags=FLAG_AUTOMATOR_MODIFIABLE)
 register("slack.debug-channel", flags=FLAG_AUTOMATOR_MODIFIABLE)
 # Log unfurl payloads for debugging
@@ -952,7 +950,7 @@ register(
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 
-# MsTeams Integration
+# Microsoft Teams Integration
 register(
     "msteams.client-secret-expires-at",
     default="",
@@ -963,9 +961,10 @@ register(
     default=False,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
+register("msteams.debug-team", flags=FLAG_AUTOMATOR_MODIFIABLE)
+register("msteams.debug-channel", flags=FLAG_AUTOMATOR_MODIFIABLE)
 
 # Discord Integration
-# Debug values are used for the Notification Debug CLI
 register("discord.debug-server", flags=FLAG_AUTOMATOR_MODIFIABLE)
 register("discord.debug-channel", flags=FLAG_AUTOMATOR_MODIFIABLE)
 
@@ -1220,6 +1219,14 @@ register(
 # debug ID (`~/<debug-id>-<n>.js`), which lookups find by debug ID rather than by URL.
 register(
     "sourcemaps.artifact-bundles.index-skip-debug-id-names",
+    type=Bool,
+    default=False,
+    flags=FLAG_MODIFIABLE_BOOL | FLAG_AUTOMATOR_MODIFIABLE,
+)
+
+# Use presigned Objectstore URLs for artifact bundle download redirects.
+register(
+    "sourcemaps.artifact-bundles.presigned-urls",
     type=Bool,
     default=False,
     flags=FLAG_MODIFIABLE_BOOL | FLAG_AUTOMATOR_MODIFIABLE,
