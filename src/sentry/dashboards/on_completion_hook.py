@@ -18,9 +18,9 @@ from sentry.dashboards.models.generate_dashboard_artifact import (
 )
 from sentry.models.apikey import ApiKey
 from sentry.models.dashboard_widget import (
+    DISPLAY_TYPE_CONFIG,
     DashboardWidgetDisplayTypes,
     DashboardWidgetTypes,
-    get_display_type_config,
 )
 from sentry.models.organization import Organization
 from sentry.models.project import Project
@@ -161,7 +161,9 @@ def _build_events_request(
     if dataset == SupportedTraceItemType.SPANS:
         params["sampling"] = "NORMAL"
 
-    config = get_display_type_config(display_type)
+    if display_type is None:
+        return None
+    config = DISPLAY_TYPE_CONFIG[display_type]
     if config.uses_table_data:
         params["field"] = [*query.columns, *query.aggregates]
         params["per_page"] = 1
@@ -194,7 +196,7 @@ def _build_widget_request(
     display_type = DashboardWidgetDisplayTypes.get_id_for_type_name(widget.display_type)
     widget_type = DashboardWidgetTypes.get_id_for_type_name(widget.widget_type or "")
     if widget_type == DashboardWidgetTypes.ISSUE:
-        if get_display_type_config(display_type).needs_interval:
+        if display_type is not None and DISPLAY_TYPE_CONFIG[display_type].needs_interval:
             # issues-timeseries ignores the search conditions, so a filter the issues
             # endpoint rejects can't break the chart and must not be reported.
             return "issues-timeseries", {

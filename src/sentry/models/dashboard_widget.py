@@ -268,15 +268,6 @@ DISPLAY_TYPE_CONFIG: dict[int, DisplayTypeConfig] = {
     DashboardWidgetDisplayTypes.HEATMAP: DisplayTypeConfig(),
 }
 
-_DEFAULT_DISPLAY_TYPE_CONFIG = DisplayTypeConfig()
-
-
-def get_display_type_config(display_type: int | None) -> DisplayTypeConfig:
-    """The config of a display type, or the defaults when it is unknown or missing."""
-    if display_type is None:
-        return _DEFAULT_DISPLAY_TYPE_CONFIG
-    return DISPLAY_TYPE_CONFIG.get(display_type, _DEFAULT_DISPLAY_TYPE_CONFIG)
-
 
 @cell_silo_model
 class DashboardWidgetQuery(Model):

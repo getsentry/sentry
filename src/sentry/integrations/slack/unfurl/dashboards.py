@@ -30,10 +30,10 @@ from sentry.integrations.slack.spec import SlackMessagingSpec
 from sentry.integrations.slack.unfurl.types import Handler, UnfurlableUrl, UnfurledUrl
 from sentry.models.apikey import ApiKey
 from sentry.models.dashboard_widget import (
+    DISPLAY_TYPE_CONFIG,
     DashboardWidget,
     DashboardWidgetQuery,
     DashboardWidgetTypes,
-    get_display_type_config,
 )
 from sentry.models.organization import Organization
 from sentry.search.eap.types import SupportedTraceItemType
@@ -139,7 +139,7 @@ def _unfurl_dashboards(
 
         # Other display types (table, big number, text, etc.) are not supported
         # for unfurl yet.
-        if not get_display_type_config(widget.display_type).needs_interval:
+        if not DISPLAY_TYPE_CONFIG[widget.display_type].needs_interval:
             continue
 
         per_query_params = build_widget_timeseries_params(widget, args["query"])

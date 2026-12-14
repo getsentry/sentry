@@ -6,9 +6,9 @@ from pydantic import BaseModel, Field, root_validator, validator
 
 from sentry.models.dashboard import Dashboard
 from sentry.models.dashboard_widget import (
+    DISPLAY_TYPE_CONFIG,
     DashboardWidgetDisplayTypes,
     DashboardWidgetTypes,
-    get_display_type_config,
 )
 
 GRID_WIDTH = 6
@@ -275,7 +275,7 @@ class GeneratedWidget(BaseModel):
         if display_type is None or limit is None or display_type == "text":
             return values
         display_type_id = cast(int, DashboardWidgetDisplayTypes.get_id_for_type_name(display_type))
-        max_limit = get_display_type_config(display_type_id).max_limit
+        max_limit = DISPLAY_TYPE_CONFIG[display_type_id].max_limit
         if limit > max_limit:
             raise ValueError(
                 f"limit={limit} exceeds the maximum of {max_limit} for display_type '{display_type}'"
@@ -290,7 +290,7 @@ class GeneratedWidget(BaseModel):
             return values
 
         display_type_id = cast(int, DashboardWidgetDisplayTypes.get_id_for_type_name(display_type))
-        min_height = get_display_type_config(display_type_id).min_height
+        min_height = DISPLAY_TYPE_CONFIG[display_type_id].min_height
         if layout.h < min_height:
             raise ValueError(f"Height must be at least {min_height} for {display_type} widgets.")
 

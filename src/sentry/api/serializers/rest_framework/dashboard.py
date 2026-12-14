@@ -24,6 +24,7 @@ from sentry.issues.issue_search import parse_search_query
 from sentry.models.dashboard import Dashboard
 from sentry.models.dashboard_permissions import DashboardPermissions
 from sentry.models.dashboard_widget import (
+    DISPLAY_TYPE_CONFIG,
     DashboardFieldLink,
     DashboardWidget,
     DashboardWidgetDisplayTypes,
@@ -31,7 +32,6 @@ from sentry.models.dashboard_widget import (
     DashboardWidgetQuery,
     DashboardWidgetTypes,
     DatasetSourcesTypes,
-    get_display_type_config,
 )
 from sentry.models.project import Project
 from sentry.models.team import Team
@@ -145,7 +145,7 @@ _DEFAULT_CHART_AND_TABLE_TYPES: frozenset[int] = frozenset(
         "enum": [
             name
             for type_id, name in DashboardWidgetDisplayTypes.TYPES
-            if not get_display_type_config(type_id).is_hidden
+            if not DISPLAY_TYPE_CONFIG[type_id].is_hidden
         ],
     }
 )
@@ -261,7 +261,7 @@ def get_widget_layout_height_error(display_type: int, layout: dict[str, Any] | N
     if layout is None:
         return None
 
-    min_height = get_display_type_config(display_type).min_height
+    min_height = DISPLAY_TYPE_CONFIG[display_type].min_height
     height = layout.get("h")
     if isinstance(height, int) and height >= min_height:
         return None
@@ -626,11 +626,11 @@ class DashboardWidgetSerializer(CamelSnakeSerializer[Dashboard]):
         allow_null=True,
         help_text=(
             "Maximum number of series or rows the widget shows. Defaults to 5 on charts with "
-            f"group-by columns. At most {get_display_type_config(DashboardWidgetDisplayTypes.TABLE).max_limit} for "
+            f"group-by columns. At most {DISPLAY_TYPE_CONFIG[DashboardWidgetDisplayTypes.TABLE].max_limit} for "
             "tables, "
-            f"{get_display_type_config(DashboardWidgetDisplayTypes.CATEGORICAL_BAR_CHART).max_limit} for "
+            f"{DISPLAY_TYPE_CONFIG[DashboardWidgetDisplayTypes.CATEGORICAL_BAR_CHART].max_limit} for "
             "categorical bar charts, and "
-            f"{get_display_type_config(DashboardWidgetDisplayTypes.LINE_CHART).max_limit} for other charts."
+            f"{DISPLAY_TYPE_CONFIG[DashboardWidgetDisplayTypes.LINE_CHART].max_limit} for other charts."
         ),
     )
     layout: BaseWidgetLayoutSerializer = WidgetLayoutSerializer(
@@ -801,7 +801,8 @@ class DashboardWidgetSerializer(CamelSnakeSerializer[Dashboard]):
         # supports a single equation per query. The unified list mixes metrics
         # and equations, so the limit does not apply behind its feature.
         if (
-            get_display_type_config(data.get("display_type")).needs_interval
+            data.get("display_type") is not None
+            and DISPLAY_TYPE_CONFIG[data["display_type"]].needs_interval
             and not self._has_unified_tracemetrics_visualize_feature()
         ):
             for query in data.get("queries") or []:
@@ -972,7 +973,7 @@ class DashboardWidgetSerializer(CamelSnakeSerializer[Dashboard]):
         # Existing widgets keep their saved limit when the request leaves it out.
         if (
             not data.get("id")
-            and get_display_type_config(data.get("display_type")).needs_limit
+            and DISPLAY_TYPE_CONFIG[data["display_type"]].needs_limit
             and data.get("limit") is None
             and has_columns
         ):
@@ -981,7 +982,12 @@ class DashboardWidgetSerializer(CamelSnakeSerializer[Dashboard]):
         # tables up to 20, all other chart types up to 10.
         widget_limit = data.get("limit")
         if widget_limit is not None:
-            max_allowed = get_display_type_config(data.get("display_type")).max_limit
+            # An edit can leave out the display type. Check the limit against the
+            # chart maximum then, as before.
+            display_type = data.get("display_type")
+            if display_type is None:
+                display_type = DashboardWidgetDisplayTypes.LINE_CHART
+            max_allowed = DISPLAY_TYPE_CONFIG[display_type].max_limit
             if widget_limit > max_allowed:
                 raise serializers.ValidationError(
                     {"limit": f"The maximum limit for this display type is {max_allowed}."}
@@ -1518,7 +1524,7 @@ class DashboardDetailsSerializer(CamelSnakeSerializer[Dashboard]):
             span.set_attribute("query_id", query.id)
             span.set_attribute("widget_id", widget.id)
 
-            field_links = get_display_type_config(widget_display_type).field_links
+            field_links = DISPLAY_TYPE_CONFIG[widget_display_type].field_links
             supports_field_links = field_links == "always" or (
                 field_links == "breakdown_legend"
                 and legend_type == DashboardWidgetLegendType.BREAKDOWN
@@ -1762,7 +1768,7 @@ class DashboardCreateWidgetSerializer(DashboardWidgetSerializer):
         if height_error is not None:
             raise serializers.ValidationError({"layout": {"h": height_error}})
 
-        layout["minH"] = get_display_type_config(display_type).min_height
+        layout["minH"] = DISPLAY_TYPE_CONFIG[display_type].min_height
         return data
 
 
