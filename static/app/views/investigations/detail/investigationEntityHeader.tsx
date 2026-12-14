@@ -10,16 +10,12 @@ import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {t} from 'sentry/locale';
-import type {AvatarUser} from 'sentry/types/user';
 import {userDisplayName} from 'sentry/utils/formatters';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {getInvestigationSource} from 'sentry/views/investigations/source';
 import type {SeerStatusBlockVariant} from 'sentry/views/investigations/statusBlock/seerStatusBlock';
-import type {
-  InvestigationDetail,
-  WorkflowReport,
-} from 'sentry/views/investigations/types';
+import type {InvestigationDetail} from 'sentry/views/investigations/types';
 import {
   formatSourceType,
   getInvestigationDisplayTitle,
@@ -49,13 +45,6 @@ interface InvestigationEntityHeaderProps {
   run: InvestigationRun | null;
   /** Where the title links to; without it, the title is text. */
   titleTo?: LinkProps['to'];
-}
-
-type Participant = NonNullable<WorkflowReport['participants']>[number];
-
-/** Participants aren't Sentry users, so their avatar is a letter avatar built from the name and email. */
-function participantToAvatarUser({name, email}: Participant, id: string): AvatarUser {
-  return {id, name, email: email ?? '', username: '', ip_address: ''};
 }
 
 export function InvestigationEntityHeader({
@@ -169,8 +158,7 @@ export function InvestigationEntityHeader({
                 label: t('Participants'),
                 mode: 'full',
                 maxVisible: 2,
-                items: participants.map((participant, index) => {
-                  const {name, email} = participant;
+                items: participants.map(({name, email}, index) => {
                   const key = `${email ?? name}:${index}`;
                   return {
                     key,
@@ -179,7 +167,13 @@ export function InvestigationEntityHeader({
                     tooltip: email,
                     leadingGraphic: (
                       <UserAvatar
-                        user={participantToAvatarUser(participant, key)}
+                        user={{
+                          id: key,
+                          name,
+                          email: email ?? '',
+                          username: '',
+                          ip_address: '',
+                        }}
                         size={16}
                       />
                     ),
