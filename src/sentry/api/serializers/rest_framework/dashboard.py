@@ -1,7 +1,6 @@
 import re
 from datetime import datetime, timedelta
 from enum import Enum
-from math import floor
 from typing import Annotated, Any, TypedDict, cast
 
 import sentry_sdk
@@ -639,8 +638,8 @@ class DashboardWidgetSerializer(CamelSnakeSerializer[Dashboard]):
         required=False,
         allow_null=True,
         help_text=(
-            "Maximum number of series or rows the widget shows. Required on charts with group-by "
-            f"columns. At most {get_max_widget_limit(DashboardWidgetDisplayTypes.TABLE)} for "
+            "Maximum number of series or rows the widget shows. Defaults to 5 on charts with "
+            f"group-by columns. At most {get_max_widget_limit(DashboardWidgetDisplayTypes.TABLE)} for "
             "tables, "
             f"{get_max_widget_limit(DashboardWidgetDisplayTypes.CATEGORICAL_BAR_CHART)} for "
             "categorical bar charts, and "
@@ -989,32 +988,18 @@ class DashboardWidgetSerializer(CamelSnakeSerializer[Dashboard]):
         # if there are too many groups the server cannot serve the
         # request to get widget data and hence the chart fails to load.
         # WHEEL and DETAILS widgets render a single row and don't use `limit`,
-        # so they're exempted from this check.
+        # so they're exempted from this check. Existing widgets keep their saved
+        # limit when the request leaves it out.
         if (
-            data.get("display_type") != DashboardWidgetDisplayTypes.TABLE
+            not data.get("id")
+            and data.get("display_type") != DashboardWidgetDisplayTypes.TABLE
             and data.get("display_type") != DashboardWidgetDisplayTypes.BIG_NUMBER
             and data.get("display_type") != DashboardWidgetDisplayTypes.WHEEL
             and data.get("display_type") != DashboardWidgetDisplayTypes.DETAILS
             and data.get("limit") is None
             and has_columns
         ):
-            defaultLimit = 5
-            maxLimit = 10
-            numQueries = len(data.get("queries", []))
-            numYAxes = len(data.get("queries", [])[0].get("aggregates", []))
-            limit = defaultLimit
-
-            if numQueries == 0 or numYAxes == 0:
-                limit = defaultLimit
-            else:
-                limit = floor(maxLimit / (numQueries * numYAxes))
-
-            sentry_sdk.capture_message(
-                f"Dashboard Widget limit was not set. Suggested maximum limit is {limit}."
-            )
-            raise serializers.ValidationError(
-                {"limit": f"limit is required. The maximum limit is {limit}."}
-            )
+            data["limit"] = 5
         # Validate limit based on display type: categorical bar charts allow up to 25,
         # tables up to 20, all other chart types up to 10.
         widget_limit = data.get("limit")
