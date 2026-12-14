@@ -280,9 +280,6 @@ export function ProjectCharts({
     setChartParams({[chartId]: value}, {history: 'push'});
   };
 
-  // Keep this handler referentially stable. It is passed as `onTotalValuesChange`
-  // to the chart request components, which compare props to decide whether to
-  // refetch. Recreating it every render would trigger redundant session fetches.
   const handleTotalValuesChange = useCallback((value: number | null) => {
     setTotalValues(prev => (prev === value ? prev : value));
   }, []);
@@ -414,7 +411,6 @@ export function ProjectCharts({
               <ProjectBaseSessionsChart
                 title={t('Crash Free Sessions')}
                 help={getSessionTermDescription(SessionTerm.STABILITY, null)}
-                api={api}
                 organization={organization}
                 onTotalValuesChange={handleTotalValuesChange}
                 displayMode={displayMode}
@@ -428,7 +424,6 @@ export function ProjectCharts({
                   SessionTerm.ANR_RATE,
                   project?.platform || null
                 )}
-                api={api}
                 organization={organization}
                 onTotalValuesChange={handleTotalValuesChange}
                 displayMode={displayMode}
@@ -443,7 +438,6 @@ export function ProjectCharts({
                     SessionTerm.FOREGROUND_ANR_RATE,
                     project?.platform || null
                   )}
-                  api={api}
                   organization={organization}
                   onTotalValuesChange={handleTotalValuesChange}
                   displayMode={displayMode}
@@ -454,7 +448,6 @@ export function ProjectCharts({
               <ProjectBaseSessionsChart
                 title={t('Crash Free Users')}
                 help={getSessionTermDescription(SessionTerm.CRASH_FREE_USERS, null)}
-                api={api}
                 organization={organization}
                 onTotalValuesChange={handleTotalValuesChange}
                 displayMode={displayMode}
@@ -464,7 +457,6 @@ export function ProjectCharts({
             {displayMode === DisplayModes.SESSIONS && (
               <ProjectBaseSessionsChart
                 title={t('Number of Sessions')}
-                api={api}
                 organization={organization}
                 onTotalValuesChange={handleTotalValuesChange}
                 displayMode={displayMode}

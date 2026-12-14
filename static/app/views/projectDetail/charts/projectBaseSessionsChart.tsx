@@ -6,7 +6,6 @@ import type {LegendComponentOption, LineSeriesOption} from 'echarts';
 import {InfoTip} from '@sentry/scraps/info';
 import {useResolvedTheme} from '@sentry/scraps/theme';
 
-import type {Client} from 'sentry/api';
 import {BarChart} from 'sentry/components/charts/barChart';
 import type {ZoomRenderProps} from 'sentry/components/charts/chartZoom';
 import {ChartZoom} from 'sentry/components/charts/chartZoom';
@@ -33,7 +32,6 @@ import {ProjectSessionsAnrRequest} from './projectSessionsAnrRequest';
 import {ProjectSessionsChartRequest} from './projectSessionsChartRequest';
 
 type Props = {
-  api: Client;
   displayMode:
     | DisplayModes.SESSIONS
     | DisplayModes.STABILITY_USERS
@@ -51,7 +49,6 @@ type Props = {
 export function ProjectBaseSessionsChart({
   title,
   organization,
-  api,
   onTotalValuesChange,
   displayMode,
   help,
@@ -87,8 +84,6 @@ export function ProjectBaseSessionsChart({
           <ChartZoom period={period} start={start} end={end} utc={utc}>
             {zoomRenderProps => (
               <Request
-                api={api}
-                theme={theme}
                 selection={selection}
                 organization={organization}
                 onTotalValuesChange={onTotalValuesChange}
