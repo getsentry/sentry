@@ -166,7 +166,7 @@ describe('reconcilePrScope', () => {
     assert.deepEqual(calls[0].params.labels, [BACKEND_LABEL]);
   });
 
-  it('adds the frontend label when frontend changes include generated files', async () => {
+  it('adds the frontend label when a non-generated frontend file changes alongside a generated one', async () => {
     const {github, context, core, calls} = setup();
 
     await reconcilePrScope({
