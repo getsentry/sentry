@@ -9,6 +9,7 @@ from django.db.backends.postgresql.base import DatabaseWrapper as DjangoDatabase
 from django.db.backends.postgresql.operations import DatabaseOperations
 from taskbroker_client.state import current_task
 
+from sentry.metrics.middleware import get_current_global_tags
 from sentry.utils import metrics
 from sentry.utils.strings import strip_lone_surrogates
 
@@ -104,6 +105,14 @@ def _current_view_name() -> str:
     return match.view_name
 
 
+def _current_consumer_name() -> str:
+    global_tags = get_current_global_tags()
+    consumer_name = global_tags.get("consumer_name")
+    if consumer_name is None:
+        return "none"
+    return str(consumer_name)
+
+
 def _savepoint_metric_tags(alias: str) -> dict[str, str]:
     task = current_task()
     if task is None:
@@ -111,7 +120,8 @@ def _savepoint_metric_tags(alias: str) -> dict[str, str]:
     else:
         taskname = task.taskname
     view = _current_view_name()
-    return {"taskname": taskname, "view": view, "alias": alias}
+    consumer_name = _current_consumer_name()
+    return {"taskname": taskname, "view": view, "consumer_name": consumer_name, "alias": alias}
 
 
 class CursorWrapper:

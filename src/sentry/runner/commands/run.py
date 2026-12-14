@@ -681,6 +681,7 @@ def basic_consumer(
         all_threads=True,
         set_sentry_tags=True,
         tags={
+            "consumer_name": consumer_name,
             "kafka_topic": topic,
             "consumer_group": options["group_id"],
             "kafka_slice_id": kafka_slice_id,
