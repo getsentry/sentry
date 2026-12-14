@@ -284,6 +284,16 @@ def test_process_native_flamegraph(cached_flamegraph: CachedFlamegraph) -> None:
     assert processed["custom"] == "retained"
 
 
+def one_path(*frame_ids: int) -> dict[str, Any]:
+    # A single root-to-leaf path through the given frames, caller first.
+    nodes: list[dict[str, Any]] = [
+        {"frame_id": frame_id, "sample_count": 5, "children": [index + 1]}
+        for index, frame_id in enumerate(frame_ids)
+    ]
+    del nodes[-1]["children"]
+    return {"nodes": nodes, "trees": [{"roots": [0]}]}
+
+
 def unity_flamegraph_frames() -> list[dict[str, Any]]:
     # A Unity IL2CPP build: game and IL2CPP runtime code share GameAssembly, the engine is
     # UnityPlayer, and the executable is only a launcher. The SDK marked its executable in-app.
@@ -314,8 +324,12 @@ def unity_flamegraph_frames() -> list[dict[str, Any]]:
 
 @django_db_all
 def test_flamegraph_frames_get_built_in_stack_trace_rules(default_project: Project) -> None:
-    payload: dict[str, Any] = {"platform": "native", "frames": unity_flamegraph_frames()}
-    apply_stack_trace_rules(default_project, payload)
+    payload: dict[str, Any] = {
+        "platform": "native",
+        "frames": unity_flamegraph_frames(),
+        **one_path(2, 1, 0),
+    }
+    apply_stack_trace_rules(default_project, {}, payload)
     # As in event stack traces: only GameAssembly frames from the project's `Assets/` are the
     # developer's; the IL2CPP runtime and the engine are not.
     assert [frame["in_app"] for frame in payload["frames"]] == [True, False, False]
@@ -329,8 +343,27 @@ def test_flamegraph_frames_get_built_in_stack_trace_rules(default_project: Proje
 @django_db_all
 def test_flamegraph_frames_get_project_stack_trace_rules(default_project: Project) -> None:
     default_project.update_option("sentry:grouping_enhancements", "stack.function:PlayerMain +app")
-    payload: dict[str, Any] = {"platform": "native", "frames": unity_flamegraph_frames()}
-    apply_stack_trace_rules(default_project, payload)
+    payload: dict[str, Any] = {
+        "platform": "native",
+        "frames": unity_flamegraph_frames(),
+        **one_path(2, 1, 0),
+    }
+    apply_stack_trace_rules(default_project, {}, payload)
+    assert [frame["in_app"] for frame in payload["frames"]] == [True, False, True]
+
+
+@django_db_all
+def test_flamegraph_frames_get_exception_stack_trace_rules(default_project: Project) -> None:
+    default_project.update_option(
+        "sentry:grouping_enhancements", "error.type:AppHang stack.function:PlayerMain +app"
+    )
+    event = {"exception": {"values": [{"type": "AppHang", "value": "App hanging for 2s"}]}}
+    payload: dict[str, Any] = {
+        "platform": "native",
+        "frames": unity_flamegraph_frames(),
+        **one_path(2, 1, 0),
+    }
+    apply_stack_trace_rules(default_project, event, payload)
     assert [frame["in_app"] for frame in payload["frames"]] == [True, False, True]
 
 
@@ -354,9 +387,34 @@ def test_flamegraph_frames_keep_sdk_in_app_without_a_matching_rule(
             "in_app": False,
         },
     ]
-    payload: dict[str, Any] = {"platform": "native", "frames": frames}
-    apply_stack_trace_rules(default_project, payload)
+    payload: dict[str, Any] = {"platform": "native", "frames": frames, **one_path(0, 1)}
+    apply_stack_trace_rules(default_project, {}, payload)
     assert [frame["in_app"] for frame in payload["frames"]] == [True, False]
+
+
+@django_db_all
+def test_flamegraph_stack_trace_rules_run_per_path(default_project: Project) -> None:
+    # The SDK's frame table is in first-seen order: a throw in one sample, then the hang's own
+    # code in another. A built-in rule marks what `__cxa_throw` calls as not in-app; read as one
+    # stack, the table would put the second sample's frames under it.
+    def frame(function: str) -> dict[str, Any]:
+        return {"function": function, "package": "/opt/game/game", "in_app": True}
+
+    functions = ["main", "LoadLevel", "__cxa_throw", "FindPath", "ScoreTile"]
+    payload: dict[str, Any] = {
+        "platform": "native",
+        "frames": [frame(function) for function in functions],
+        "nodes": [
+            {"frame_id": 0, "sample_count": 3, "children": [1, 3]},
+            {"frame_id": 1, "sample_count": 1, "children": [2]},
+            {"frame_id": 2, "sample_count": 1},
+            {"frame_id": 3, "sample_count": 2, "children": [4]},
+            {"frame_id": 4, "sample_count": 2},
+        ],
+        "trees": [{"roots": [0]}],
+    }
+    apply_stack_trace_rules(default_project, {}, payload)
+    assert [frame["in_app"] for frame in payload["frames"]] == [True, True, False, True, True]
 
 
 @django_db_all

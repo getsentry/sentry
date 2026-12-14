@@ -605,7 +605,7 @@ def _process_flamegraphs(symbolicator: Symbolicator, data: Any) -> bool:
                 reason = "merge_error"
                 output = merge_frames(payload, symbolication_input.frame_ids, resolved_stacktraces)
                 try:
-                    apply_stack_trace_rules(symbolicator.project, output)
+                    apply_stack_trace_rules(symbolicator.project, data, output)
                 except Exception as error:
                     # The frames stay symbolicated, with the SDK's `in_app`.
                     sentry_sdk.capture_exception(error)
