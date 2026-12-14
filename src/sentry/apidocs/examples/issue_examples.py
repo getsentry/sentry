@@ -398,6 +398,7 @@ ISSUE_NOTE_AUTHOR = {
     "avatarUrl": "https://gravatar.com/avatar/example",
     "isActive": True,
     "isSuspended": False,
+    "kind": "user",
     "hasPasswordAuth": True,
     "isManaged": False,
     "dateJoined": "2018-11-01T12:00:00Z",

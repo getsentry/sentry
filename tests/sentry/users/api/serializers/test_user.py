@@ -19,6 +19,7 @@ class UserSerializerTest(TestCase):
 
         result = serialize(user)
         assert result["id"] == str(user.id)
+        assert result["kind"] == "user"
         assert result["has2fa"] is False
 
         Authenticator.objects.create(
