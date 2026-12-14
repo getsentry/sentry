@@ -1050,6 +1050,29 @@ def test_wasm_source_map_embedded_debug_id(tmp_path: Path) -> None:
     assert detected[0].debug_id == "3b5ea884-827c-57bd-af43-d4aee910713c"
 
 
+def test_js_source_map_without_debug_id_is_rejected(tmp_path: Path) -> None:
+    # A JS map from `sourcemaps inject` looks like a WASM map, debugId included.
+    path = tmp_path / "app.js.map"
+    path.write_text(
+        '{"version": 3, "debugId": "3b5ea884-827c-57bd-af43-d4aee910713c", "mappings": "AAAA"}'
+    )
+
+    with pytest.raises(BadDif, match="not named <module>.wasm.map"):
+        detect_dif_from_path(str(path), debug_id=None)
+
+
+def test_wasm_source_map_without_debug_id_uses_its_file_name(tmp_path: Path) -> None:
+    # The zip upload path passes no name, only the extracted file's path.
+    path = tmp_path / "app.wasm.map"
+    path.write_text(
+        '{"version": 3, "debugId": "3b5ea884-827c-57bd-af43-d4aee910713c", "mappings": "AAAA"}'
+    )
+
+    detected = detect_dif_from_path(str(path), debug_id=None)
+
+    assert detected[0].file_format == "wasmsourcemap"
+
+
 def test_wasm_source_map_embedded_debug_id_wins(tmp_path: Path) -> None:
     content = (
         '{"version": 3, "debugId": "3b5ea884-827c-57bd-af43-d4aee910713c", "mappings": "AAAA"}'

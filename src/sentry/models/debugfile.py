@@ -945,6 +945,10 @@ def _detect_wasm_source_map(
         raise BadDif("Unsupported source map version: %r" % data["version"])
     if "sections" in data:
         raise BadDif("Index source maps are not supported")
+    # Without a debug_id from the client (files inside a zip upload), only the name tells a WASM
+    # map from a JS one: both can carry a `debugId`, and JS maps are not debug files.
+    if debug_id is None and not (name or os.path.basename(path)).endswith(".wasm.map"):
+        raise BadDif("Missing debug_id for a source map not named <module>.wasm.map")
     debug_id = _wasm_source_map_debug_id(data, debug_id)
     logger.debug("File loaded as wasmsourcemap: %s", path)
     return [
