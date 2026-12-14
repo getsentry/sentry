@@ -18,6 +18,7 @@ from sentry.models.group import Group
 from sentry.models.options.project_option import ProjectOption
 from sentry.models.organization import Organization
 from sentry.models.project import Project
+from sentry.service_accounts.identity import creator_user_id
 from sentry.types.actor import Actor
 from sentry.workflow_engine.endpoints.serializers.data_source_serializer import (
     DataSourceSerializerResponse,
@@ -251,7 +252,7 @@ class DetectorSerializer(Serializer[DetectorSerializerResponse]):
             "type": obj.type,
             "workflowIds": attrs.get("workflow_ids"),
             "owner": attrs.get("owner"),
-            "createdBy": str(obj.created_by_id) if obj.created_by_id else None,
+            "createdBy": creator_user_id(obj.created_by_id, obj.created_by_service_account_id),
             "dateCreated": obj.date_added,
             "dateUpdated": obj.date_updated,
             "dataSources": attrs.get("data_sources"),

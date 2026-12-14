@@ -37,6 +37,7 @@ from sentry.notebooks.models import (
 from sentry.notebooks.services.action_requests import STALE
 from sentry.notebooks.services.producer import orchestration_summaries
 from sentry.notebooks.services.workflow import block_revision
+from sentry.service_accounts.identity import creator_user_id
 from sentry.users.models.user import User
 from sentry.users.services.user.model import RpcUser
 from sentry.viewer_context import ActorType
@@ -118,7 +119,8 @@ class NotebookSerializerResponse(TypedDict):
         str, ApiDescription("What the notebook is about: manual, or a source type")
     ]
     createdBy: Annotated[
-        str | None, ApiDescription("The ID of the user who created the notebook, if a user did")
+        str | None,
+        ApiDescription("The user ID of the user or service account that created the notebook"),
     ]
     creator: Annotated[
         NotebookCreatorSerializerResponse | None,
@@ -248,7 +250,7 @@ class NotebookSerializer(Serializer):
             "summaryDescription": obj.summary_description,
             "status": obj.status,
             "sourceType": source.get("type", NotebookSourceType.MANUAL),
-            "createdBy": (str(obj.created_by_id) if obj.created_by_id is not None else None),
+            "createdBy": creator_user_id(obj.created_by_id, obj.created_by_service_account_id),
             "creator": (
                 {
                     "type": creator.type,

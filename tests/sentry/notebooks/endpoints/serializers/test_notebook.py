@@ -28,6 +28,7 @@ from sentry.notebooks.models import (
     NotebookStatus,
 )
 from sentry.notebooks.services.action_kinds import ACTION_KINDS
+from sentry.service_accounts.identity import public_user_id
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.features import with_feature
 from tests.sentry.investigations.test_contracts import RecordingKind, fake_action, fake_action_kind
@@ -66,7 +67,7 @@ class NotebookSerializerTest(TestCase):
 
         result = serialize(self.notebook, self.user, NotebookSerializer())
 
-        assert result["createdBy"] is None
+        assert result["createdBy"] == public_user_id(account.id)
         assert result["creator"] == {"type": "service_account", "id": str(account.id)}
 
         self.notebook.update(created_by_service_account_id=None)

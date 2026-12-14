@@ -39,6 +39,17 @@ def service_account_id_from_user_id(user_id: int | str | None) -> int | None:
     return number - SERVICE_ACCOUNT_USER_ID_OFFSET
 
 
+def creator_user_id(
+    created_by_id: int | None, created_by_service_account_id: int | None
+) -> str | None:
+    """A row's creator as a user id string, for `createdBy` fields that hold an id."""
+    if created_by_id is not None:
+        return str(created_by_id)
+    if created_by_service_account_id is not None:
+        return public_user_id(created_by_service_account_id)
+    return None
+
+
 def service_account_email(service_account_id: int) -> str:
     return f"service-account-{service_account_id}@{SERVICE_ACCOUNT_EMAIL_DOMAIN}"
 

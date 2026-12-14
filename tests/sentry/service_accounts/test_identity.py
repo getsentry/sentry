@@ -1,6 +1,7 @@
 from collections.abc import Mapping
 from typing import Any
 
+from sentry.api.serializers import serialize
 from sentry.service_accounts.identity import (
     public_user_id,
     service_account_email,
@@ -129,3 +130,17 @@ class CreatedByTest(APITestCase):
         self.assert_is_account(dashboard["createdBy"])
         details = self.client.get(f"{path}{response.data['id']}/")
         self.assert_is_account(details.data["createdBy"])
+
+    def test_creator_ids(self) -> None:
+        account_id = self.service_account.id
+        workflow = self.create_workflow(
+            organization=self.organization, created_by_service_account_id=account_id
+        )
+        detector = self.create_detector(
+            project=self.project, created_by_service_account_id=account_id
+        )
+        notebook = self.create_notebook(
+            organization=self.organization, created_by_service_account_id=account_id
+        )
+        for obj in (workflow, detector, notebook):
+            assert serialize(obj, self.user)["createdBy"] == public_user_id(account_id)

@@ -9,6 +9,7 @@ from sentry.api.serializers import Serializer, register, serialize
 from sentry.api.serializers.rest_framework.base import convert_dict_key_case, snake_to_camel_case
 from sentry.apidocs.descriptions import ApiDescription, ApiSchema
 from sentry.constants import ObjectStatusName
+from sentry.service_accounts.identity import creator_user_id
 from sentry.types.actor import Actor
 from sentry.workflow_engine.endpoints.serializers.response_schemas import (
     action_config_schema,
@@ -209,7 +210,7 @@ class WorkflowSerializer(Serializer[WorkflowSerializerResponse]):
             "name": str(obj.name),
             "type": obj.type,
             "organizationId": str(obj.organization_id),
-            "createdBy": str(obj.created_by_id) if obj.created_by_id else None,
+            "createdBy": creator_user_id(obj.created_by_id, obj.created_by_service_account_id),
             "dateCreated": obj.date_added,
             "dateUpdated": obj.date_updated,
             "triggers": attrs.get("triggers"),
