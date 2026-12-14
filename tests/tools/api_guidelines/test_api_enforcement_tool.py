@@ -1,12 +1,12 @@
 from __future__ import annotations
 
-from tools.api_guidelines.api_enforcement_tool import TOOLS
+from tools.api_guidelines.api_enforcement_registry import API_ENFORCEMENT_TOOLS
 from tools.api_guidelines.rules import RULES, ApiRule
 
 
 def test_every_rule_a_tool_posts_has_a_title() -> None:
     missing: list[str] = []
-    for tool in TOOLS:
+    for tool in API_ENFORCEMENT_TOOLS:
         for rule in tool.rules:
             if not RULES[rule].title:
                 missing.append(f"{tool.name} {rule}")
@@ -19,7 +19,7 @@ def test_every_rule_a_tool_posts_has_a_title() -> None:
 def test_no_rule_belongs_to_two_tools() -> None:
     owners: dict[ApiRule, str] = {}
     shared: list[str] = []
-    for tool in TOOLS:
+    for tool in API_ENFORCEMENT_TOOLS:
         for rule in tool.rules:
             if rule in owners:
                 shared.append(f"{rule} ({owners[rule]}, {tool.name})")

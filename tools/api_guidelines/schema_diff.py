@@ -17,6 +17,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any, ClassVar
 
+from tools.api_guidelines.api_enforcement_tool import ApiEnforcementTool
 from tools.api_guidelines.findings import (
     ApiEnforcementFindingRow,
     ApiEnforcementToolName,
@@ -215,7 +216,7 @@ def _under_any(path: str, others: list[str]) -> bool:
 
 
 @dataclass(frozen=True)
-class SchemaDiffApiEnforcementTool:
+class SchemaDiffApiEnforcementTool(ApiEnforcementTool):
     """The response fields a PR removes from the public spec without deprecating them first
     `base` the spec at the merge base
     `head` the spec at the PR's head
