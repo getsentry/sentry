@@ -8,7 +8,7 @@ from dataclasses import replace
 from typing import Any, Literal, NotRequired, TypedDict
 from urllib.parse import quote, urlencode, urlparse
 
-import orjson
+import meteorjson as orjson
 from django.conf import settings
 from sentry_sdk import traces
 from urllib3 import BaseHTTPResponse, HTTPConnectionPool, Retry, Timeout

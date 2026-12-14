@@ -233,7 +233,12 @@ class ResumableMergeTest(TestCase):
         operation = self.create_merge([source], self.create_group())
         source.delete()
         with patch("sentry.tasks.base.metrics.incr") as incr:
-            assert run_merge_operation(operation.project_id, operation.id) is False
+            with self.assertLogs("sentry.issues.merge_logging", level="WARNING") as logs:
+                assert run_merge_operation(operation.project_id, operation.id) is False
+            [failure] = logs.records
+            assert failure.msg == "issue_merge.needs_attention"
+            assert vars(failure)["operation_id"] == operation.id
+            assert vars(failure)["reason"] == "group_missing"
             incr.assert_any_call(
                 "group.update.async_response", sample_rate=1.0, tags={"status": 500}
             )

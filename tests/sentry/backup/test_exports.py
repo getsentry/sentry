@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 from django.db import router
-from orjson import JSONDecodeError, dumps
+from meteorjson import JSONDecodeError, dumps
 
 from sentry.backup.crypto import (
     DecryptionError,

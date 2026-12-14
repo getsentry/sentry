@@ -3,7 +3,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from unittest import mock
 
-import orjson
+import meteorjson as orjson
 import pytest
 from django.test import RequestFactory, override_settings
 from django.urls import resolve

@@ -207,7 +207,7 @@ const TitleWithLink = styled(Link)`
 `;
 
 const Title = styled('div')`
-  line-height: 1;
+  line-height: ${p => p.theme.font.lineHeight.compressed};
   margin-bottom: ${p => p.theme.space.xs};
 `;
 

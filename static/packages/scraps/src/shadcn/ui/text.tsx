@@ -1,5 +1,2 @@
-export {
-  Text,
-  type TextProps,
-  type TextPropsWithRenderFunction,
-} from '@sentry/scraps/text';
+// Body text with token-based sizes, color variants, and responsive typography props.
+export {Text, type TextProps} from '@sentry/scraps/text';

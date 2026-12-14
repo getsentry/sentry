@@ -3,7 +3,7 @@ import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrar
 
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 
-import {TraceItemDataset} from 'sentry/views/explore/types';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 
 import {SaveQueryModal} from './saveQueryModal';
 

@@ -4,7 +4,7 @@ import logging
 from collections.abc import Iterable, Mapping, MutableMapping
 from typing import TYPE_CHECKING, Any, TypeVar
 
-import orjson
+import meteorjson as orjson
 from django.conf import settings
 from django.utils.encoding import force_str
 from sentry_sdk import traces

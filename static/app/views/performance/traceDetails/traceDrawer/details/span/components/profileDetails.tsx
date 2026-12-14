@@ -9,7 +9,7 @@ import {
 import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import {defined} from 'sentry/utils/defined';
-import {FoldSection} from 'sentry/views/issueDetails/foldSection';
+import {TraceDrawerSection} from 'sentry/views/performance/traceDetails/traceDrawer/details/traceDrawerSection';
 
 export function ProfileDetails({
   organization,
@@ -27,15 +27,11 @@ export function ProfileDetails({
   }
 
   return (
-    <FoldSection
-      sectionKey="span_profile_details"
-      title={t('Profile')}
-      disableCollapsePersistence
-    >
+    <TraceDrawerSection sectionKey="span_profile_details" title={t('Profile')}>
       <EmbededContentWrapper>
         <SpanProfileDetails metadata={metadata} span={span} />
       </EmbededContentWrapper>
-    </FoldSection>
+    </TraceDrawerSection>
   );
 }
 

@@ -6,7 +6,7 @@ from collections.abc import Sequence
 from typing import Any, TypeGuard
 from urllib.parse import parse_qs
 
-import orjson
+import meteorjson as orjson
 import sentry_sdk
 from django.core.cache import cache
 from django.http import HttpRequest

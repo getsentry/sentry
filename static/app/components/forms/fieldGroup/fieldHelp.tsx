@@ -8,5 +8,5 @@ export const FieldHelp = styled('div')<FieldHelpProps>`
   color: ${p => p.theme.tokens.content.secondary};
   font-size: ${p => p.theme.font.size.sm};
   margin-top: ${p => (p.stacked && !p.inline ? 0 : p.theme.space.xs)};
-  line-height: 1.4;
+  line-height: ${p => p.theme.font.lineHeight.comfortable};
 `;

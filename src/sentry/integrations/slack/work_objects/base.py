@@ -10,14 +10,11 @@ from slack_sdk.models.metadata import (
     ContentItemEntityFields,
     EntityActionButton,
     EntityActions,
-    EntityArrayItemField,
     EntityAttributes,
     EntityCustomField,
     EntityMetadata,
     EntityPayload,
     EntityTitle,
-    EntityUserField,
-    EntityUserIDField,
     ExternalRef,
     FileEntityFields,
     IncidentEntityFields,
@@ -29,13 +26,13 @@ from sentry.constants import ObjectStatus
 from sentry.identity.services.identity import identity_service
 from sentry.integrations.models.integration import Integration
 from sentry.integrations.services.integration import RpcIntegration, integration_service
+from sentry.integrations.slack.utils.escape import escape_slack_text
 from sentry.investigations.types import InvestigationParticipant
 from sentry.models.organization import Organization, OrganizationStatus
 from sentry.notebooks.models import Notebook
 from sentry.users.services.user.service import user_service
 
 WORK_OBJECTS_FEATURE = "organizations:investigations-first-class-slack"
-USER_TYPE = "slack#/types/user"
 MAX_USERS = 3
 
 
@@ -225,10 +222,11 @@ def slack_users(
     organization_id: int,
     people: Sequence[InvestigationParticipant],
     limit: int = MAX_USERS,
-) -> list[EntityArrayItemField]:
+) -> str | None:
     """
-    The first `limit` people, then "+N more". A person whose email belongs to a verified org
-    member with a linked Slack identity is tagged as that Slack user; anyone else shows by name.
+    The first `limit` people, then "+N more", as markdown. A person whose email belongs to a
+    verified org member with a linked Slack identity is @mentioned; anyone else shows by name,
+    since Slack's user type renders names alone as external users.
     """
     total = len(people)
     people = people[:limit]
@@ -243,7 +241,7 @@ def slack_users(
         for useremail in user.useremails
         if useremail.is_verified
     }
-    users: list[EntityUserIDField | EntityUserField] = []
+    users: list[str] = []
     for person in people:
         user_id = user_ids.get(person.get("email", "").lower())
         # TODO(Leander): We can't replace this with one RPC call yet, since `get_identities` expects
@@ -260,12 +258,12 @@ def slack_users(
             else None
         )
         if identity is not None:
-            users.append(EntityUserIDField(user_id=identity.external_id))
+            users.append(f"<@{identity.external_id}>")
         else:
-            users.append(EntityUserField(text=person["name"]))
+            users.append(escape_slack_text(person["name"]))
     if total > limit:
-        users.append(EntityUserField(text=f"+{total - limit} more"))
-    return [EntityArrayItemField(type=USER_TYPE, user=user) for user in users]
+        users.append(f"+{total - limit} more")
+    return ", ".join(users) or None
 
 
 def text_field(
@@ -279,22 +277,30 @@ def text_field(
     )
 
 
-def users_field(
-    *, key: str, label: str, users: list[EntityArrayItemField]
-) -> EntityCustomField | None:
-    if not users:
+def markdown_field(*, key: str, label: str, value: str | None) -> EntityCustomField | None:
+    # Callers must escape anything user-supplied, so it can't mention people or channels.
+    if not value:
         return None
-    return LabelledCustomField(
-        key=key, label=label, type="array", item_type=USER_TYPE, value=list(users)
-    )
+    return LabelledCustomField(key=key, label=label, type="string", format="markdown", value=value)
 
 
-def image_field(*, key: str, label: str, image_url: str | None) -> EntityCustomField | None:
+def users_field(*, key: str, label: str, users: str | None) -> EntityCustomField | None:
+    # Markdown so the mentions render; slack_users escapes the names.
+    return markdown_field(key=key, label=label, value=users)
+
+
+def image_field(
+    *, key: str, label: str, image_url: str | None, alt_text: str | None = None
+) -> EntityCustomField | None:
     # Slack fetches the image itself, so the URL must be publicly reachable.
     if not image_url:
         return None
     return LabelledCustomField(
-        key=key, label=label, type="slack#/types/image", image_url=image_url, alt_text=label
+        key=key,
+        label=label,
+        type="slack#/types/image",
+        image_url=image_url,
+        alt_text=alt_text or label,
     )
 
 

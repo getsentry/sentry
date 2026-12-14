@@ -5,7 +5,6 @@ import styled from '@emotion/styled';
 import {IconAdd} from '@sentry/icons/add';
 import {IconDelete} from '@sentry/icons/delete';
 import {useDebouncedValue} from '@tanstack/react-pacer';
-import cloneDeep from 'lodash/cloneDeep';
 
 import {Button, LinkButton} from '@sentry/scraps/button';
 import type {SelectKey, SelectOption} from '@sentry/scraps/compactSelect';
@@ -20,6 +19,7 @@ import {DragReorderButton} from 'sentry/components/dnd/dragReorderButton';
 import {SPAN_PROPS_DOCS_URL} from 'sentry/constants';
 import {t} from 'sentry/locale';
 import type {TagCollection} from 'sentry/types/group';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {
   EQUATION_PREFIX,
   parseFunction,
@@ -60,7 +60,6 @@ import {
   VisualizeEquation,
   VisualizeFunction,
 } from 'sentry/views/explore/queryParams/visualize';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 import {
   applyConditionalFilter,
   buildConditionalAggregate,
@@ -444,7 +443,7 @@ function AggregateSelector({
 
   const handleArgumentChange = (index: number, option: SelectOption<SelectKey>) => {
     if (typeof option.value === 'string') {
-      let args = cloneDeep(parsedFunction?.arguments);
+      let args = structuredClone(parsedFunction?.arguments);
       if (args) {
         args[index] = option.value;
       } else {
@@ -774,5 +773,5 @@ const TriggerLabel = styled('span')`
   text-align: left;
   line-height: normal;
   position: relative;
-  font-weight: normal;
+  font-weight: ${p => p.theme.font.weight.sans.regular};
 `;

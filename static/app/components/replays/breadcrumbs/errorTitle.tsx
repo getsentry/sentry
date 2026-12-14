@@ -1,11 +1,11 @@
 import {Fragment, type MouseEvent} from 'react';
-import capitalize from 'lodash/capitalize';
 
 import {Link} from '@sentry/scraps/link';
 
 import {useReplayGroupContext} from 'sentry/components/replays/replayGroupContext';
 import {getShortEventId} from 'sentry/utils/events';
 import type {ErrorFrame} from 'sentry/utils/replays/types';
+import {capitalize} from 'sentry/utils/string/capitalize';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 export function CrumbErrorTitle({frame}: {frame: ErrorFrame}) {

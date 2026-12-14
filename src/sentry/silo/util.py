@@ -18,6 +18,9 @@ PROXY_TIMEOUT_HEADER = "X-Sentry-Subnet-Timeout"
 # Set by the integration proxy when it couldn't get an answer from the provider. Its value is a
 # ProxyErrorType.
 PROXY_ERROR_HEADER = "X-Sentry-Subnet-Error"
+# Set with ProxyErrorType.AUTHORIZATION_FAILED: the status the provider answered the proxy's
+# authorization request with, so the cell can classify it with the provider's own rules.
+PROXY_PROVIDER_STATUS_HEADER = "X-Sentry-Subnet-Provider-Status"
 PROXY_DIRECT_LOCATION_HEADER = "X-Sentry-Proxy-URL"
 PROXY_APIGATEWAY_HEADER = "X-Apigateway"
 WEBHOOK_DELIVERY_SIGNATURE_HEADER = "X-Sentry-Webhook-Delivery-Signature"
@@ -33,6 +36,7 @@ INVALID_OUTBOUND_HEADERS = INVALID_PROXY_HEADERS | {
     PROXY_PATH,
     PROXY_TIMEOUT_HEADER,
     PROXY_ERROR_HEADER,
+    PROXY_PROVIDER_STATUS_HEADER,
 }
 
 
@@ -44,6 +48,7 @@ class ProxyErrorType(StrEnum):
 
     HOST_UNREACHABLE = "host_unreachable"
     HOST_TIMEOUT = "host_timeout"
+    AUTHORIZATION_FAILED = "authorization_failed"
 
 
 # url_names whose request body is forwarded raw through the gateway and whose

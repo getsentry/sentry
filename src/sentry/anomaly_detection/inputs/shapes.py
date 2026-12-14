@@ -30,6 +30,7 @@ from statistics import median
 from typing import TYPE_CHECKING, NamedTuple
 
 import msgspec
+from sentry_sdk import traces
 
 from sentry.anomaly_detection.contracts import Hour, Metric, SeriesKey, Service, Signal, as_hour
 from sentry.anomaly_detection.evaluation.series import HourSeries, build, is_rate
@@ -198,6 +199,7 @@ def _key(organization_id: int, day: datetime) -> str:
     return org_key(organization_id, "shape", "v1", day.date().isoformat())
 
 
+@traces.trace
 def store(organization_id: int, shapes: DailyShapes) -> None:
     before = shapes.users.get(shapes.day - DAY, {})
     current = shapes.users.get(shapes.day, {})
@@ -212,10 +214,11 @@ def store(organization_id: int, shapes: DailyShapes) -> None:
         )
     )
     blob = zlib.compress(payload)
-    metrics.distribution("anomaly_detection.shapes.bytes", len(blob))
+    metrics.distribution("anomaly_detection.shapes.bytes", len(blob), sample_rate=1.0)
     client().set(_key(organization_id, shapes.day), blob, ex=SHAPE_TTL)
 
 
+@traces.trace
 def load(organization_id: int, day: datetime) -> DailyShapes | None:
     """The organization's shapes for `day`, or None if they weren't built or are unreadable."""
     day = day_of(day)
@@ -225,7 +228,7 @@ def load(organization_id: int, day: datetime) -> DailyShapes | None:
     try:
         stored = _decoder.decode(zlib.decompress(blob))
     except (zlib.error, msgspec.DecodeError):
-        metrics.incr("anomaly_detection.shapes.unreadable")
+        metrics.incr("anomaly_detection.shapes.unreadable", sample_rate=1.0)
         return None
     first_hour = as_hour(day - DAY)
     users: dict[datetime, dict[Service, float]] = {first_hour: {}, day: {}}
@@ -265,7 +268,7 @@ def build_shapes(
     try:
         acquired = lock.acquire()
     except UnableToAcquireLock:
-        metrics.incr("anomaly_detection.shapes.build_running")
+        metrics.incr("anomaly_detection.shapes.build_running", sample_rate=1.0)
         return None
     with acquired:
         stored = load(organization.id, day)

@@ -33,6 +33,8 @@ import {MOBILE_VITALS_SCREEN_RENDERING_PREBUILT_CONFIG} from './prebuiltConfigs/
 import {NEXTJS_FRONTEND_OVERVIEW_PREBUILT_CONFIG} from './prebuiltConfigs/nextJsOverview/nextJsOverview';
 import {NEXTJS_FRONTEND_OVERVIEW_TRACE_METRICS_PREBUILT_CONFIG} from './prebuiltConfigs/nextJsOverview/traceMetrics/nextJsOverview';
 import {NODE_RUNTIME_METRICS_PREBUILT_CONFIG} from './prebuiltConfigs/nodeRuntimeMetrics/nodeRuntimeMetrics';
+import {PROJECT_HEALTH_PREBUILT_CONFIG} from './prebuiltConfigs/projectHealth/projectHealth';
+import {PROJECTS_OVERVIEW_PREBUILT_CONFIG} from './prebuiltConfigs/projectsOverview/projectsOverview';
 import {QUERIES_PREBUILT_CONFIG} from './prebuiltConfigs/queries/queries';
 import {QUERIES_DETAILS_PREBUILT_CONFIG} from './prebuiltConfigs/queries/queryDetails';
 import {QUEUE_DETAILS_PREBUILT_CONFIG} from './prebuiltConfigs/queues/queueDetails';
@@ -74,6 +76,8 @@ export enum PrebuiltDashboardId {
   BACKEND_CACHES = 28,
   NODE_RUNTIME_METRICS = 29,
   ELIXIR_RUNTIME_METRICS = 30,
+  PROJECT_HEALTH = 31,
+  PROJECTS_OVERVIEW = 32,
 }
 
 /** Boolean flags on Project that indicate whether telemetry data has been received. */
@@ -164,6 +168,8 @@ export const PREBUILT_DASHBOARDS: Record<PrebuiltDashboardId, PrebuiltDashboard>
   [PrebuiltDashboardId.BACKEND_CACHES]: CACHES_PREBUILT_CONFIG,
   [PrebuiltDashboardId.NODE_RUNTIME_METRICS]: NODE_RUNTIME_METRICS_PREBUILT_CONFIG,
   [PrebuiltDashboardId.ELIXIR_RUNTIME_METRICS]: ELIXIR_RUNTIME_METRICS_PREBUILT_CONFIG,
+  [PrebuiltDashboardId.PROJECT_HEALTH]: PROJECT_HEALTH_PREBUILT_CONFIG,
+  [PrebuiltDashboardId.PROJECTS_OVERVIEW]: PROJECTS_OVERVIEW_PREBUILT_CONFIG,
 };
 
 type PrebuiltDashboardVariant = {

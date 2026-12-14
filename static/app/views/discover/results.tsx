@@ -6,7 +6,6 @@ import * as Sentry from '@sentry/react';
 import {useQuery, useQueryClient} from '@tanstack/react-query';
 import type {Location, LocationDescriptor} from 'history';
 import isEqual from 'lodash/isEqual';
-import omit from 'lodash/omit';
 import {
   createMultiParser,
   parseAsString,
@@ -55,6 +54,7 @@ import {t, tct} from 'sentry/locale';
 import {DataCategory, type PageFilters} from 'sentry/types/core';
 import {SavedSearchType} from 'sentry/types/group';
 import type {NewQuery, Organization, SavedQuery} from 'sentry/types/organization';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {defined} from 'sentry/utils/defined';
@@ -70,6 +70,7 @@ import {
 import {getDiscoverQueriesUrl} from 'sentry/utils/discover/urls';
 import {localStorageWrapper} from 'sentry/utils/localStorage';
 import {MarkedText} from 'sentry/utils/marked/markedText';
+import {omit} from 'sentry/utils/object/omit';
 import {generateQueryWithTag, decodeList} from 'sentry/utils/queryString';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
@@ -84,10 +85,12 @@ import type {MetricAlertType} from 'sentry/views/alerts/wizard/options';
 import {useGlobalAlerts, type AddAlert} from 'sentry/views/app/globalAlerts';
 import {DashboardWidgetSource} from 'sentry/views/dashboards/types';
 import {hasDatasetSelector} from 'sentry/views/dashboards/utils';
-import {ExploreFilterSection} from 'sentry/views/explore/components/styles';
+import {
+  ExploreBodySearch,
+  ExploreFilterSection,
+} from 'sentry/views/explore/components/styles';
 import {SavedQueryType} from 'sentry/views/explore/hooks/useGetSavedQueries';
 import {useStarQuery} from 'sentry/views/explore/hooks/useStarQuery';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 import {getExploreUrl} from 'sentry/views/explore/utils';
 import {getSaveAsAlertMenuItem} from 'sentry/views/explore/utils/saveAsAlertMenuItem';
 import {addRoutePerformanceContext} from 'sentry/views/performance/utils';
@@ -473,7 +476,7 @@ class ResultsContent extends Component<Props, State> {
       ? (getSavedQueryWithDataset(DEFAULT_EVENT_VIEW_MAP[value]) as NewQuery)
       : DEFAULT_EVENT_VIEW;
 
-    const query = isHomepage && savedQuery ? omit(savedQuery, 'id') : defaultEventView;
+    const query = isHomepage && savedQuery ? omit(savedQuery, ['id']) : defaultEventView;
     const nextEventView = EventView.fromNewQueryWithLocation(query, location);
     if (nextEventView.project.length === 0 && selection.projects) {
       nextEventView.project = selection.projects;
@@ -664,8 +667,8 @@ class ResultsContent extends Component<Props, State> {
             yAxis={yAxisArray}
             isHomepage={isHomepage}
           />
-          <Layout.Body>
-            <Top width="full">
+          <Layout.Body flexGrow={0} padding={{xl: '0 lg', '3xl': '0 xl'}}>
+            <Layout.Main width="full">
               {showUnparameterizedBanner ? <MetricsFallbackBanner /> : null}
               {error ? (
                 <Alert.Container>
@@ -687,7 +690,10 @@ class ResultsContent extends Component<Props, State> {
               />
 
               {!hasDatasetSelectorFeature && <SampleDataAlert query={query} />}
-
+            </Layout.Main>
+          </Layout.Body>
+          <ExploreBodySearch>
+            <Layout.Main width="full">
               <DiscoverQueryControls
                 eventView={eventView}
                 handleSearch={this.handleSearch}
@@ -699,6 +705,10 @@ class ResultsContent extends Component<Props, State> {
                 setSavedQuery={setSavedQuery}
                 errorCode={errorCode}
               />
+            </Layout.Main>
+          </ExploreBodySearch>
+          <Layout.Body>
+            <Top width="full">
               {!transactionsUnsupported && (
                 <ResultsChartContainer
                   organization={organization}
@@ -1409,7 +1419,6 @@ function DiscoverQueryControls({
         xl: 'auto minmax(0, 1fr) auto',
       }}
       align="center"
-      marginBottom="xl"
     >
       <Container area="filters" minWidth={0} justifySelf={{zero: 'stretch', sm: 'start'}}>
         <PageFilterBar>

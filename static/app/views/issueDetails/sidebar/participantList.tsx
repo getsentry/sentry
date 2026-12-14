@@ -149,7 +149,7 @@ const UserRow = styled('div')`
   align-items: center;
   padding: ${p => p.theme.space.md} ${p => p.theme.space.lg};
   gap: ${p => p.theme.space.md};
-  line-height: 1.2;
+  line-height: ${p => p.theme.font.lineHeight.default};
   font-size: ${p => p.theme.font.size.sm};
   min-height: 45px;
 `;

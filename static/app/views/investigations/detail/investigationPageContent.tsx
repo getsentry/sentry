@@ -6,12 +6,12 @@ import {useIsFetching, useQuery, useQueryClient} from '@tanstack/react-query';
 
 import {Button} from '@sentry/scraps/button';
 import {DateTime} from '@sentry/scraps/dateTime';
-import {Input} from '@sentry/scraps/input';
 import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 import {Separator} from '@sentry/scraps/separator';
 import {Heading, Text} from '@sentry/scraps/text';
 
+import {ErrorBoundary} from 'sentry/components/errorBoundary';
 import * as Layout from 'sentry/components/layouts/thirds';
 import {t, tct, tn} from 'sentry/locale';
 import {parseLinkHeader} from 'sentry/utils/parseLinkHeader';
@@ -63,6 +63,7 @@ import type {
   InvestigationHypothesis,
   InvestigationOrchestration,
 } from 'sentry/views/investigations/types';
+import {getInvestigationDisplayTitle} from 'sentry/views/investigations/utils';
 import {useLLMContext} from 'sentry/views/seerExplorer/contexts/llmContext';
 
 import {
@@ -71,6 +72,7 @@ import {
   shouldDisplayInvestigationBlock,
 } from './block';
 import {InvestigationBlockPlaceholder} from './blockPlaceholder';
+import {InvestigationHighlight} from './investigationHighlight';
 import {
   ACTIVITY_ELEMENT_ID,
   getInvestigationOutline,
@@ -84,7 +86,6 @@ import {
   InvestigationRunTimer,
   WorkflowRunTimer,
 } from './runTimer';
-import type {InvestigationTitle} from './useInvestigationTitle';
 
 /**
  * Action requests come with the investigation, which stops polling once the run is done
@@ -203,6 +204,8 @@ function isRunLive(orchestration: InvestigationOrchestration | undefined) {
   return orchestration !== undefined && shouldPollInvestigationRun(orchestration.status);
 }
 
+const NOTEBOOK_MAX_WIDTH = '768px';
+
 /**
  * The investigation notebook: its header, report, and activity. It reports to
  * the "investigation" node of the LLM context tree, which whoever renders it
@@ -210,10 +213,8 @@ function isRunLive(orchestration: InvestigationOrchestration | undefined) {
  */
 export function InvestigationPageContent({
   investigation,
-  title,
 }: {
   investigation: InvestigationDetail;
-  title: InvestigationTitle;
 }) {
   const organization = useOrganization();
   const queryClient = useQueryClient();
@@ -398,20 +399,15 @@ export function InvestigationPageContent({
   return (
     <Stack flex={1}>
       <Container as="header" width="100%" padding="xl xl 2xl">
-        <Stack gap="xs" width="100%" maxWidth="960px" margin="0 auto">
+        <Stack gap="xs" width="100%" maxWidth={NOTEBOOK_MAX_WIDTH} margin="0 auto">
           <Grid
             columns={runStatus ? 'minmax(0, 1fr) auto' : 'minmax(0, 1fr)'}
             align="center"
             gap="md"
           >
-            <NotebookTitleInput
-              aria-label={t('Investigation title')}
-              value={title.displayedTitle}
-              onChange={event => title.onChange(event.target.value)}
-              onBlur={title.onBlur}
-              maxLength={200}
-              aria-busy={title.isSaving}
-            />
+            <Heading as="h2" size="xl" wordBreak="break-word">
+              {getInvestigationDisplayTitle(investigation)}
+            </Heading>
             {runStatus ? (
               <InvestigationRunStatus
                 variant={runStatus.variant}
@@ -487,7 +483,9 @@ export function InvestigationPageContent({
            * The report keeps to the middle column, as wide as the header above
            * it, which leaves the left one free for the outline.
            */}
-          <Grid columns="minmax(0, 1fr) min(960px, 100%) minmax(0, 1fr)">
+          <Grid
+            columns={`minmax(0, 1fr) min(${NOTEBOOK_MAX_WIDTH}, 100%) minmax(0, 1fr)`}
+          >
             {outline.length > 0 ? (
               <Container
                 column="1"
@@ -528,6 +526,14 @@ export function InvestigationPageContent({
                     <Text role="alert">{t('Unable to retry the investigation.')}</Text>
                   )}
                 </Stack>
+              )}
+              {investigation.source?.highlightQuery && (
+                <ErrorBoundary customComponent={null}>
+                  <InvestigationHighlight
+                    query={investigation.source.highlightQuery}
+                    groupId={source.groupId}
+                  />
+                </ErrorBoundary>
               )}
               <InvestigationSummaryCard
                 id={SUMMARY_ELEMENT_ID}
@@ -740,31 +746,6 @@ function formatSourceType(sourceType: string) {
   }
   return sourceType.replaceAll('_', ' ');
 }
-
-const NotebookTitleInput = styled(Input)`
-  width: 100%;
-  min-width: 0;
-  max-width: 100%;
-  height: auto;
-  margin: 0;
-  padding: 0;
-  color: ${p => p.theme.tokens.content.primary};
-  background: transparent;
-  border-color: transparent;
-  border-radius: ${p => p.theme.radius.sm};
-  box-shadow: none;
-  /* The base input's form min-height would pad the title out below its text. */
-  min-height: 0;
-  font-size: ${p => p.theme.font.size.xl};
-  font-weight: ${p => p.theme.font.weight.sans.medium};
-  line-height: 1.25;
-
-  &:hover,
-  &:focus {
-    background: ${p => p.theme.tokens.background.secondary};
-    border-color: ${p => p.theme.tokens.border.primary};
-  }
-`;
 
 /**
  * Hidden when empty (e.g. no hypotheses and no blocks), so it doesn't add a gap

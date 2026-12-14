@@ -2,7 +2,6 @@ import {Fragment, useContext, useEffect} from 'react';
 import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconWarning} from '@sentry/icons/warning';
-import toNumber from 'lodash/toNumber';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Flex, Stack, Grid} from '@sentry/scraps/layout';
@@ -203,8 +202,8 @@ function validateMediumThreshold({
   form: MetricDetectorFormData;
   id: string;
 }): Array<[string, string]> {
-  const mediumNum = toNumber(form.mediumThreshold);
-  const highNum = toNumber(form.highThreshold);
+  const mediumNum = Number(form.mediumThreshold);
+  const highNum = Number(form.highThreshold);
   const {conditionType} = form;
 
   if (!conditionType || !form.mediumThreshold || form.mediumThreshold === '') {

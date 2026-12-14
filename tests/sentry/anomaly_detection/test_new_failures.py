@@ -294,7 +294,9 @@ class TestNewFailures(TestCase):
             (busy.id, START - 20 * MINUTE),
             (late.id, START - 10 * MINUTE),
         ]
-        metrics.incr.assert_called_once_with("anomaly_detection.new_failures.group_limit")
+        metrics.incr.assert_called_once_with(
+            "anomaly_detection.new_failures.group_limit", sample_rate=1.0
+        )
 
     def test_regressed_groups_start_new_episodes(self) -> None:
         regressed_at = START - 30 * MINUTE
@@ -440,7 +442,7 @@ class TestNewFailures(TestCase):
         (_, users, _) = query.call_args.args
         assert _where(users, Column("group_id")).rhs == [large.id]
         metrics.incr.assert_called_once_with(
-            "anomaly_detection.new_failures.query_budget_exhausted", amount=1
+            "anomaly_detection.new_failures.query_budget_exhausted", amount=1, sample_rate=1.0
         )
 
     def test_query_budget_skips_titles_without_users_in_the_interval(self) -> None:

@@ -524,7 +524,7 @@ export function AllocationForm({
 }
 
 const FancyInput = styled('input')`
-  line-height: 1.4;
+  line-height: ${p => p.theme.font.lineHeight.comfortable};
   font-size: ${p => p.theme.font.size.md};
   border-radius: ${p => p.theme.radius.md};
   border: 1px ${p => 'solid ' + p.theme.tokens.border.primary};

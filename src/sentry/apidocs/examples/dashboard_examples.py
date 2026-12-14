@@ -43,13 +43,13 @@ DASHBOARD_OBJECT = {
                 {
                     "id": "1",
                     "name": "",
-                    "fields": ["avg(transaction.duration)", "transaction"],
-                    "aggregates": ["avg(transaction.duration)"],
+                    "fields": ["transaction", "avg(span.duration)"],
+                    "aggregates": ["avg(span.duration)"],
                     "transformations": {},
                     "columns": ["transaction"],
                     "fieldAliases": ["", ""],
                     "conditions": "",
-                    "orderby": "-avg(transaction.duration)",
+                    "orderby": "-avg(span.duration)",
                     "widgetId": "1",
                     "onDemand": [
                         {
@@ -64,7 +64,7 @@ DASHBOARD_OBJECT = {
                 }
             ],
             "limit": None,
-            "widgetType": "transaction-like",
+            "widgetType": "spans",
             "layout": {"w": 2, "y": 0, "h": 2, "minH": 2, "x": 0},
             "exploreUrls": None,
             "changedReason": None,

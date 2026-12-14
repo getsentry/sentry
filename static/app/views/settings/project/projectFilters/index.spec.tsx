@@ -90,6 +90,7 @@ describe('ProjectFilters', () => {
     updatedBy: CustomInboundFilterEditor | null;
     dataType?: string;
     legacyFilter?: string;
+    notes?: string | null;
   };
 
   function CustomInboundFilterFixture(
@@ -805,6 +806,109 @@ describe('ProjectFilters', () => {
         })
       )
     );
+  });
+
+  it('hides the notes field behind a button and saves the notes it holds', async () => {
+    renderInboundFilters([]);
+    expect(await screen.findByText('No custom inbound filters yet')).toBeInTheDocument();
+
+    const createMock = MockApiClient.addMockResponse({
+      url: CUSTOM_INBOUND_FILTERS_URL,
+      method: 'POST',
+      body: CustomInboundFilterFixture({id: '10', name: 'Ignore health checks'}),
+    });
+
+    await userEvent.click(screen.getByRole('button', {name: 'Add Filter'}));
+    const dialog = await screen.findByRole('dialog');
+    expect(
+      within(dialog).queryByRole('textbox', {name: 'Notes'})
+    ).not.toBeInTheDocument();
+
+    await userEvent.click(within(dialog).getByRole('textbox', {name: 'Name'}));
+    await userEvent.paste('Ignore health checks');
+    await enterConditions('error_message:*health*');
+
+    await userEvent.click(within(dialog).getByRole('button', {name: 'Add Note'}));
+    const notes = within(dialog).getByRole('textbox', {name: 'Notes'});
+    await userEvent.click(notes);
+    await userEvent.paste('  See TICKET-1  ');
+
+    await userEvent.click(within(dialog).getByRole('button', {name: 'Create Filter'}));
+
+    await waitFor(() =>
+      expect(createMock).toHaveBeenCalledWith(
+        CUSTOM_INBOUND_FILTERS_URL,
+        expect.objectContaining({
+          method: 'POST',
+          data: expect.objectContaining({notes: 'See TICKET-1'}),
+        })
+      )
+    );
+  });
+
+  it('shows the notes of a filter and clears them when emptied', async () => {
+    renderInboundFilters([
+      CustomInboundFilterFixture({id: '1', notes: 'Why this exists'}),
+    ]);
+
+    const editMock = MockApiClient.addMockResponse({
+      url: `${CUSTOM_INBOUND_FILTERS_URL}1/`,
+      method: 'PUT',
+      body: CustomInboundFilterFixture({id: '1'}),
+    });
+
+    await userEvent.click(await screen.findByRole('button', {name: 'Edit filter'}));
+    const dialog = await screen.findByRole('dialog');
+    expect(
+      within(dialog).queryByRole('button', {name: 'Add Note'})
+    ).not.toBeInTheDocument();
+    const notes = within(dialog).getByRole('textbox', {name: 'Notes'});
+    expect(notes).toHaveValue('Why this exists');
+
+    await userEvent.clear(notes);
+    await userEvent.click(within(dialog).getByRole('button', {name: 'Save Changes'}));
+
+    await waitFor(() =>
+      expect(editMock).toHaveBeenCalledWith(
+        `${CUSTOM_INBOUND_FILTERS_URL}1/`,
+        expect.objectContaining({
+          method: 'PUT',
+          data: expect.objectContaining({notes: null}),
+        })
+      )
+    );
+  });
+
+  it('shows the notes of a filter when hovering its name', async () => {
+    renderInboundFilters([
+      CustomInboundFilterFixture({
+        id: '1',
+        name: 'Ignore health checks',
+        notes: 'Load balancer probes',
+      }),
+      CustomInboundFilterFixture({id: '2', name: 'No notes'}),
+    ]);
+
+    await userEvent.hover(await screen.findByText('Ignore health checks'));
+    expect(await screen.findByText('Load balancer probes')).toBeInTheDocument();
+  });
+
+  it('cuts long notes in the tooltip and points at the modal', async () => {
+    const lines = Array.from({length: 12}, (_, index) => `Line ${index + 1}`);
+    renderInboundFilters([
+      CustomInboundFilterFixture({
+        id: '1',
+        name: 'Ignore health checks',
+        notes: lines.join('\n'),
+      }),
+    ]);
+
+    await userEvent.hover(await screen.findByText('Ignore health checks'));
+    expect(
+      await screen.findByText('Edit the filter to read the full note.')
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Line 10…/)).toBeInTheDocument();
+    expect(screen.queryByText(/Line 11/)).not.toBeInTheDocument();
   });
 
   it('suggests a name once every condition of the draft has a value', async () => {

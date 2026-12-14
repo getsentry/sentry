@@ -1575,6 +1575,21 @@ describe('token', () => {
 
       expect(await screen.findByRole('row', {name: '100'})).toBeInTheDocument();
     });
+
+    it('deletes a literal on the first click when the operator menu is open', async () => {
+      render(<Tokens expression="1 + 5" />);
+      await userEvent.click(getLastInput());
+      await screen.findByRole('listbox');
+
+      await userEvent.click(
+        screen.getByRole('button', {name: 'Remove literal 1', hidden: true})
+      );
+
+      expect(
+        screen.queryByRole('row', {name: '1', hidden: true})
+      ).not.toBeInTheDocument();
+      expect(screen.getByRole('row', {name: '5', hidden: true})).toBeInTheDocument();
+    });
   });
 
   describe('ArithmeticTokenOperator', () => {

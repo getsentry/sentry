@@ -34,7 +34,7 @@ import {mergeProps, mergeRefs, useObjectRef} from '@react-aria/utils';
 import {IconChevron} from '@sentry/icons/chevron';
 import {IconClose} from '@sentry/icons/close';
 import {IconGrabbable} from '@sentry/icons/grabbable';
-import {AnimatePresence, motion} from 'framer-motion';
+import {AnimatePresence, motion} from 'motion/react';
 
 import {FeatureBadge, type FeatureBadgeProps} from '@sentry/scraps/badge';
 import {Button} from '@sentry/scraps/button';
@@ -230,7 +230,7 @@ function SecondarySidebarWrapper(props: NavigationTourElementProps) {
 
   return (
     <Container
-      background="secondary"
+      background="primary"
       borderRightColor="primary"
       position="relative"
       height="100%"

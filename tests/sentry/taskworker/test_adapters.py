@@ -3,7 +3,7 @@ import signal
 from collections.abc import Callable, Iterator
 from unittest import mock
 
-import orjson
+import meteorjson as orjson
 import pytest
 from django.db import OperationalError, ProgrammingError, connections, transaction
 from django.db.transaction import TransactionManagementError

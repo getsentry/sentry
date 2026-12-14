@@ -4394,6 +4394,65 @@ class OrganizationDashboardDetailsPutTest(OrganizationDashboardDetailsTestCase):
         revision = DashboardRevision.objects.get(dashboard=self.dashboard)
         assert revision.source == "edit-with-agent"
 
+    def test_put_revision_source_edit_with_mcp(self) -> None:
+        self.client.put(
+            self.url(self.dashboard.id),
+            data={"title": "Updated", "revisionSource": "edit-with-agent"},
+            HTTP_USER_AGENT="sentry-mcp/1.0.0 (https://mcp.sentry.dev)",
+        )
+
+        revision = DashboardRevision.objects.get(dashboard=self.dashboard)
+        assert revision.source == "edit-with-mcp"
+        assert revision.created_by_id == self.user.id
+
+    def test_put_revision_source_ignores_client_mcp_value(self) -> None:
+        self.do_request(
+            "put",
+            self.url(self.dashboard.id),
+            data={"title": "Updated", "revisionSource": "edit-with-mcp"},
+        )
+
+        revision = DashboardRevision.objects.get(dashboard=self.dashboard)
+        assert revision.source == "edit"
+
+    def test_put_revision_source_edit_with_api(self) -> None:
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            self.client.logout()
+            token = self.create_user_auth_token(user=self.user, scope_list=["org:write"])
+        self.client.put(
+            self.url(self.dashboard.id),
+            data={"title": "Updated", "revisionSource": "edit-with-agent"},
+            HTTP_AUTHORIZATION=f"Bearer {token.token}",
+        )
+
+        revision = DashboardRevision.objects.get(dashboard=self.dashboard)
+        assert revision.source == "edit-with-api"
+        assert revision.created_by_id == self.user.id
+
+    def test_put_revision_source_seer_is_not_api(self) -> None:
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            self.client.logout()
+            token = self.create_user_auth_token(user=self.user, scope_list=["org:write"])
+        self.client.put(
+            self.url(self.dashboard.id),
+            data={"title": "Updated", "revisionSource": "edit-with-agent"},
+            HTTP_AUTHORIZATION=f"Bearer {token.token}",
+            HTTP_X_SEER_REFERRER="seer.explorer",
+        )
+
+        revision = DashboardRevision.objects.get(dashboard=self.dashboard)
+        assert revision.source == "edit-with-agent"
+
+    def test_put_revision_source_ignores_client_api_value(self) -> None:
+        self.do_request(
+            "put",
+            self.url(self.dashboard.id),
+            data={"title": "Updated", "revisionSource": "edit-with-api"},
+        )
+
+        revision = DashboardRevision.objects.get(dashboard=self.dashboard)
+        assert revision.source == "edit"
+
     def test_put_revision_source_ignores_unknown_values(self) -> None:
         self.do_request(
             "put",
@@ -4425,29 +4484,28 @@ class OrganizationDashboardDetailsPutTest(OrganizationDashboardDetailsTestCase):
                 }
             ],
         }
-        with self.feature("organizations:on-demand-metrics-extraction-widgets"):
-            response = self.do_request(
-                "put", self.url(self.dashboard.id), data={"title": "Dashboard", "widgets": [widget]}
-            )
-            assert response.status_code == 200, response.data
-            saved_query = response.data["widgets"][0]["queries"][0]
-            assert saved_query["onDemand"] == []
+        response = self.do_request(
+            "put", self.url(self.dashboard.id), data={"title": "Dashboard", "widgets": [widget]}
+        )
+        assert response.status_code == 200, response.data
+        saved_query = response.data["widgets"][0]["queries"][0]
+        assert saved_query["onDemand"] == []
 
-            response = self.do_request(
-                "put",
-                self.url(self.dashboard.id),
-                data={
-                    "title": "Dashboard",
-                    "widgets": [
-                        {
-                            **widget,
-                            "queries": [
-                                {**saved_query, "conditions": "event.type:transaction release:v1"}
-                            ],
-                        }
-                    ],
-                },
-            )
+        response = self.do_request(
+            "put",
+            self.url(self.dashboard.id),
+            data={
+                "title": "Dashboard",
+                "widgets": [
+                    {
+                        **widget,
+                        "queries": [
+                            {**saved_query, "conditions": "event.type:transaction release:v1"}
+                        ],
+                    }
+                ],
+            },
+        )
         assert response.status_code == 200, response.data
         assert response.data["widgets"][0]["queries"][0]["conditions"] == (
             "event.type:transaction release:v1"

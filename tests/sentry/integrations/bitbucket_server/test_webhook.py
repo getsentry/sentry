@@ -4,7 +4,7 @@ from time import time
 from typing import Any
 from unittest.mock import MagicMock, patch
 
-import orjson
+import meteorjson as orjson
 import responses
 from django.urls import reverse
 from redis.exceptions import RedisError

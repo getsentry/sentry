@@ -424,7 +424,7 @@ export default function AttributeBreakdownViewerModal(props: Props) {
 const PopulationIndicator = styled(Flex)<{color?: string}>`
   align-items: center;
   font-size: ${p => p.theme.font.size.sm};
-  font-weight: 500;
+  font-weight: ${p => p.theme.font.weight.sans.medium};
   color: ${p => p.color || p.theme.colors.gray500};
 
   &::before {

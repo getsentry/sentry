@@ -230,7 +230,7 @@ const HeaderTable = styled(Table)`
     );
   scrollbar-gutter: stable;
   background: ${p => p.theme.tokens.background.secondary};
-  border-width: 1px 0;
+  border-width: ${p => p.theme.border.md} 0;
   border-radius: 0;
 `;
 

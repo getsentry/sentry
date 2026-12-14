@@ -1,5 +1,4 @@
 import {useMemo} from 'react';
-import cloneDeep from 'lodash/cloneDeep';
 
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 
@@ -81,7 +80,7 @@ export function AggregateSelector({
           onFieldChange(nextField);
           return;
         }
-        const newAggregates = cloneDeep(displayFields) ?? [];
+        const newAggregates = structuredClone(displayFields) ?? [];
         newAggregates[index] = nextField;
         dispatch({type: actionType, payload: newAggregates});
       }}

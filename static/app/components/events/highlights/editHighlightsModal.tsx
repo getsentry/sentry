@@ -482,7 +482,7 @@ const FooterInfo = styled('div')`
 
 const EditHighlightPreview = styled('div')`
   border: 1px dashed ${p => p.theme.tokens.border.primary};
-  border-radius: 4px;
+  border-radius: ${p => p.theme.radius.xs};
   padding: ${p => p.theme.space.md};
   margin: 0 -${p => p.theme.space.md};
   font-size: ${p => p.theme.font.size.sm};

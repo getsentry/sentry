@@ -7,6 +7,7 @@ export type StepProps = {
     query?: Record<string, string[]>
   ) => void;
   genBackButton?: () => React.ReactNode;
+  isRecentCreatedProjectUnavailable?: boolean;
   recentCreatedProject?: Project;
 };
 
@@ -21,7 +22,6 @@ export enum OnboardingStepId {
   WELCOME = 'welcome',
   SETUP_DOCS = 'setup-docs',
   SCM_CONNECT = 'scm-connect',
-  SCM_MESSAGING = 'scm-messaging',
   SCM_PLATFORM_FEATURES = 'scm-platform-features',
 }
 
