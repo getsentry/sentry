@@ -310,7 +310,10 @@ class PartnerFindingsTest(TestCase):
             "truffle": {"pending": 1, "not_found": 1, "skipped_unsupported": 1},
         }
         metrics.gauge.assert_called_once_with(
-            "secret_scanning.partner.overdue_findings", 3, tags={"partner": "truffle"}
+            "secret_scanning.partner.overdue_findings",
+            3,
+            tags={"partner": "truffle"},
+            sample_rate=1.0,
         )
 
     def test_resolve_command_resolves_listed_processed_findings(self) -> None:
