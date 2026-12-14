@@ -1,6 +1,7 @@
 import {useMemo} from 'react';
 
 import {getDuration} from '@sentry/scraps/duration';
+import type {SelectValue} from '@sentry/scraps/select';
 
 import {getDatasetConfig} from 'sentry/views/detectors/datasetConfig/getDatasetConfig';
 import {DetectorDataset} from 'sentry/views/detectors/datasetConfig/types';
@@ -13,7 +14,7 @@ interface UseIntervalChoicesParams {
 }
 
 export function useIntervalChoices({dataset, detectionType}: UseIntervalChoicesParams) {
-  const intervalChoices = useMemo((): Array<[seconds: number, label: string]> => {
+  const intervalChoices = useMemo((): Array<SelectValue<number>> => {
     if (!dataset) {
       return [];
     }
@@ -22,7 +23,7 @@ export function useIntervalChoices({dataset, detectionType}: UseIntervalChoicesP
     const intervals = datasetConfig.getIntervals({detectionType});
     return intervals.map(minutes => {
       const seconds = minutes * 60;
-      return [seconds, getDuration(seconds)];
+      return {value: seconds, label: getDuration(seconds)};
     });
   }, [dataset, detectionType]);
 
