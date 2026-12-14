@@ -1,11 +1,14 @@
-import {Fragment} from 'react';
+import {Fragment, useCallback, useId, useLayoutEffect, useRef, useState} from 'react';
+import styled from '@emotion/styled';
+import {useResizeObserver} from '@react-aria/utils';
 
 import {UserAvatar} from '@sentry/scraps/avatar';
+import {Button} from '@sentry/scraps/button';
 import {DateTime} from '@sentry/scraps/dateTime';
 import {DescriptionList} from '@sentry/scraps/descriptionList';
 import {InfoText} from '@sentry/scraps/info';
 import {Flex, Stack} from '@sentry/scraps/layout';
-import {Heading} from '@sentry/scraps/text';
+import {Heading, Text} from '@sentry/scraps/text';
 
 import ProjectBadge from 'sentry/components/idBadge/projectBadge';
 import * as Layout from 'sentry/components/layouts/thirds';
@@ -57,20 +60,6 @@ function OverflowValue({value}: {value: string}) {
       {value}
     </InfoText>
   );
-}
-
-function useClassifierTypeLabel(classifier: TelemetryClassifier) {
-  const prebuiltKey = classifier.prebuiltClassifierKey;
-  const {data: prebuiltClassifiers, isPending} = usePrebuiltClassifiers(
-    classifier.dataset,
-    {enabled: prebuiltKey !== null}
-  );
-
-  if (prebuiltKey === null) {
-    return {isPending: false, label: t('Custom')};
-  }
-  const prebuilt = prebuiltClassifiers?.find(({key}) => key === prebuiltKey);
-  return {isPending, label: prebuilt?.name ?? prebuiltKey};
 }
 
 function ClassifierDetails({
@@ -175,28 +164,79 @@ function ClassifierSidebarSkeleton() {
   );
 }
 
-function ClassifierSidebar({classifier}: {classifier: TelemetryClassifier}) {
-  const type = useClassifierTypeLabel(classifier);
+function ClassifierDescription({description}: {description: string}) {
+  const id = useId();
+  const ref = useRef<HTMLSpanElement>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [clipped, setClipped] = useState(false);
 
-  if (type.isPending) {
-    return <ClassifierSidebarSkeleton />;
-  }
+  const measure = useCallback(() => {
+    const text = ref.current;
+    if (text && !expanded) {
+      setClipped(text.scrollHeight > text.clientHeight);
+    }
+  }, [expanded]);
+  useLayoutEffect(measure, [measure, description]);
+  useResizeObserver({ref, onResize: measure});
 
   return (
-    <Stack gap="2xl">
-      <ClassifierDetails classifier={classifier} typeLabel={type.label} />
-      <ClassifierFilters classifier={classifier} />
+    <Stack gap="xs">
+      <DescriptionText
+        ref={ref}
+        id={id}
+        data-expanded={expanded}
+        variant="muted"
+        density="comfortable"
+        wrap="pre-wrap"
+        wordBreak="break-word"
+        trim={false}
+      >
+        {description}
+      </DescriptionText>
+      {clipped && (
+        <Flex>
+          <Button
+            variant="link"
+            size="sm"
+            aria-controls={id}
+            aria-expanded={expanded}
+            onClick={() => setExpanded(value => !value)}
+          >
+            {expanded ? t('Show less') : t('Show more')}
+          </Button>
+        </Flex>
+      )}
     </Stack>
   );
 }
 
+const DescriptionText = styled(Text)`
+  &[data-expanded='false'] {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
+  }
+`;
+
 function ClassifierDetailContent({classifier}: {classifier: TelemetryClassifier}) {
+  const prebuiltKey = classifier.prebuiltClassifierKey;
+  const {data: prebuiltClassifiers, isPending} = usePrebuiltClassifiers(
+    classifier.dataset,
+    {enabled: prebuiltKey !== null}
+  );
+  const prebuilt = prebuiltClassifiers?.find(({key}) => key === prebuiltKey);
+  const description =
+    prebuilt?.description?.trim() || classifier.naturalLanguagePrompt?.trim();
   const showEnvironmentFilter = !filterQueryHasEnvironment(classifier.filterQuery);
 
   return (
     <Layout.Body gap="2xl">
       <Layout.Main>
         <Stack gap="xl">
+          {description && (
+            <ClassifierDescription key={classifier.id} description={description} />
+          )}
           <Flex align="center" gap="sm" justify="between" wrap="wrap">
             <Flex align="center" gap="sm" wrap="wrap">
               <PageFilterBar condensed>
@@ -223,7 +263,17 @@ function ClassifierDetailContent({classifier}: {classifier: TelemetryClassifier}
         </Stack>
       </Layout.Main>
       <Layout.Side>
-        <ClassifierSidebar classifier={classifier} />
+        {prebuiltKey !== null && isPending ? (
+          <ClassifierSidebarSkeleton />
+        ) : (
+          <Stack gap="2xl">
+            <ClassifierDetails
+              classifier={classifier}
+              typeLabel={prebuilt?.name ?? prebuiltKey ?? t('Custom')}
+            />
+            <ClassifierFilters classifier={classifier} />
+          </Stack>
+        )}
       </Layout.Side>
     </Layout.Body>
   );
