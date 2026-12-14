@@ -387,6 +387,11 @@ export async function syncNewApiFindingsComment({
   checkFailed,
   pingsEnabled = JUNIOR_PINGS_ENABLED,
 }: SyncArgs): Promise<void> {
+  // the Tool type only holds inside this file. The value comes from the workflow's TOOL env,
+  // a plain string, so a typo in a caller would write a section no run reads back
+  if (!TOOLS.includes(tool)) {
+    throw new Error(`Unknown tool "${tool}", expected one of: ${TOOLS.join(', ')}`);
+  }
   const {owner, repo} = context.repo;
   const pr = context.payload.pull_request;
 
@@ -399,8 +404,8 @@ export async function syncNewApiFindingsComment({
     repo,
     issue_number: pr.number,
   });
-  // the oldest, since github lists comments oldest first. Two tools posting in the same
-  // second can leave a duplicate, and always picking the oldest keeps one source of state
+  // the oldest, since github lists comments oldest first. A PR from before the tools took
+  // turns can have a duplicate, and always picking the oldest keeps one source of state
   const existing = comments.find(comment =>
     comment.body?.includes(NEW_API_FINDINGS_MARKER)
   );
