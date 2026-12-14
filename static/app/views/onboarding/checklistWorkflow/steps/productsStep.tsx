@@ -1,4 +1,4 @@
-import {Fragment, useState} from 'react';
+import {useState} from 'react';
 
 import {Button} from '@sentry/scraps/button';
 import {Checkbox} from '@sentry/scraps/checkbox';
@@ -9,6 +9,7 @@ import {ProductSolution} from 'sentry/components/onboarding/gettingStartedDoc/ty
 import {t} from 'sentry/locale';
 import {useChecklistSelections} from 'sentry/views/onboarding/checklistWorkflow/checklistContext';
 import {useChecklistData} from 'sentry/views/onboarding/checklistWorkflow/checklistDataContext';
+import {ChecklistStep} from 'sentry/views/onboarding/checklistWorkflow/checklistLayout';
 import type {ChecklistProduct} from 'sentry/views/onboarding/checklistWorkflow/getPlatformProducts';
 
 export function ProductsStep() {
@@ -21,11 +22,34 @@ export function ProductsStep() {
   );
 
   if (availableProducts.length === 0) {
-    return <Text variant="muted">{t('Pick a framework first.')}</Text>;
+    return (
+      <ChecklistStep title={t('Choose products')}>
+        <Text variant="muted">{t('Pick a framework first.')}</Text>
+      </ChecklistStep>
+    );
   }
 
   return (
-    <Fragment>
+    <ChecklistStep
+      title={t('Choose products')}
+      description={t('Error monitoring is always included.')}
+      footerEnd={
+        <Button
+          variant="primary"
+          onClick={() =>
+            submitProducts(
+              availableProducts.filter(
+                product =>
+                  product === ProductSolution.ERROR_MONITORING ||
+                  checked.includes(product)
+              )
+            )
+          }
+        >
+          {t('Submit')}
+        </Button>
+      }
+    >
       <Stack gap="sm">
         {availableProducts.map(product => {
           // Error monitoring is what every install sets up.
@@ -43,27 +67,11 @@ export function ProductsStep() {
                   )
                 }
               />
-              <Text>{product}</Text>
+              <Text bold={false}>{product}</Text>
             </Flex>
           );
         })}
       </Stack>
-      <Flex>
-        <Button
-          variant="primary"
-          onClick={() =>
-            submitProducts(
-              availableProducts.filter(
-                product =>
-                  product === ProductSolution.ERROR_MONITORING ||
-                  checked.includes(product)
-              )
-            )
-          }
-        >
-          {t('Submit')}
-        </Button>
-      </Flex>
-    </Fragment>
+    </ChecklistStep>
   );
 }

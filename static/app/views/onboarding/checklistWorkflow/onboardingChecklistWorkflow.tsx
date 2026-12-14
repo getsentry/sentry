@@ -5,7 +5,7 @@ import {RepoStep} from './steps/repoStep';
 import {ScmProviderStep} from './steps/scmProviderStep';
 import {ChecklistProvider, useChecklistStep} from './checklistContext';
 import {ChecklistDataProvider} from './checklistDataContext';
-import {ChecklistStepLayout} from './checklistStepLayout';
+import {ChecklistLayout} from './checklistLayout';
 
 /**
  * Walks through the checklist one step at a time. Each pick moves to the next
@@ -16,9 +16,9 @@ export function OnboardingChecklistWorkflow() {
   return (
     <ChecklistProvider>
       <ChecklistDataProvider>
-        <ChecklistStepLayout>
+        <ChecklistLayout>
           <CurrentStep />
-        </ChecklistStepLayout>
+        </ChecklistLayout>
       </ChecklistDataProvider>
     </ChecklistProvider>
   );

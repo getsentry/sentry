@@ -242,7 +242,7 @@ describe('Onboarding', () => {
 
       expect(screen.getByRole('heading', {name: /Code breaks/})).toBeInTheDocument();
       expect(
-        screen.queryByRole('heading', {name: 'Onboarding checklist'})
+        screen.queryByRole('heading', {name: 'Connect code'})
       ).not.toBeInTheDocument();
     });
 
@@ -255,9 +255,7 @@ describe('Onboarding', () => {
         },
       });
 
-      expect(
-        screen.getByRole('heading', {name: 'Onboarding checklist'})
-      ).toBeInTheDocument();
+      expect(screen.getByRole('heading', {name: 'Connect code'})).toBeInTheDocument();
       expect(
         screen.queryByRole('heading', {name: /Code breaks/})
       ).not.toBeInTheDocument();

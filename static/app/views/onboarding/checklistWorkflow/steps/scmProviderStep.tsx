@@ -1,51 +1,52 @@
-import {Fragment} from 'react';
-
 import {Button} from '@sentry/scraps/button';
-import {Flex} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
 import {t} from 'sentry/locale';
 import {useChecklistSelections} from 'sentry/views/onboarding/checklistWorkflow/checklistContext';
 import {useChecklistData} from 'sentry/views/onboarding/checklistWorkflow/checklistDataContext';
 import {Loading} from 'sentry/views/onboarding/checklistWorkflow/checklistDebug';
+import {ChecklistStep} from 'sentry/views/onboarding/checklistWorkflow/checklistLayout';
+
+import {ChoiceList} from './choiceList';
 
 export function ScmProviderStep() {
   const {scm} = useChecklistData();
   const {selections, selectProvider} = useChecklistSelections();
   const {providers} = scm;
 
-  if (providers.isPending) {
-    return <Loading label={t('Loading SCM providers and connected integrations')} />;
-  }
-  if (providers.isError) {
-    return <Text variant="danger">{t('Failed to load SCM providers')}</Text>;
-  }
-
   return (
-    <Fragment>
-      <Flex gap="md" wrap="wrap">
-        {providers.scmProviders.map(provider => {
-          const isSelected = selections.provider === provider.key;
-          const connectedCount = providers.activeIntegrations.filter(
-            integration => integration.provider.key === provider.key
-          ).length;
-          return (
-            <Button
-              key={provider.key}
-              aria-pressed={isSelected}
-              variant={isSelected ? 'primary' : 'secondary'}
-              onClick={() => selectProvider(provider.key)}
-            >
-              {t('%s (%s connected)', provider.name, connectedCount)}
-            </Button>
-          );
-        })}
-      </Flex>
-      <Flex>
-        <Button variant="link" onClick={() => selectProvider(null)}>
-          {t('Continue without source control')}
+    <ChecklistStep
+      title={t('Connect code')}
+      description={t(
+        'Choose where your code lives. Sentry reads it to suggest how to set up.'
+      )}
+      footerEnd={
+        <Button variant="transparent" onClick={() => selectProvider(null)}>
+          {t('Continue without code')}
         </Button>
-      </Flex>
-    </Fragment>
+      }
+    >
+      {providers.isPending ? (
+        <Loading label={t('Loading SCM providers and connected integrations')} />
+      ) : providers.isError ? (
+        <Text variant="danger">{t('Failed to load SCM providers')}</Text>
+      ) : (
+        <ChoiceList
+          label={t('Provider')}
+          value={selections.provider}
+          onChange={selectProvider}
+          choices={providers.scmProviders.map(provider => {
+            const connectedCount = providers.activeIntegrations.filter(
+              integration => integration.provider.key === provider.key
+            ).length;
+            return {
+              value: provider.key,
+              label: provider.name,
+              badge: connectedCount > 0 ? t('%s connected', connectedCount) : null,
+            };
+          })}
+        />
+      )}
+    </ChecklistStep>
   );
 }

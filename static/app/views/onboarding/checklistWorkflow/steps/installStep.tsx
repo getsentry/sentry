@@ -1,5 +1,3 @@
-import {Fragment} from 'react';
-
 import {Text} from '@sentry/scraps/text';
 
 import {
@@ -18,6 +16,7 @@ import {
   DumpDisclosure,
   Loading,
 } from 'sentry/views/onboarding/checklistWorkflow/checklistDebug';
+import {ChecklistStep} from 'sentry/views/onboarding/checklistWorkflow/checklistLayout';
 import {
   isDefaultPlatform,
   NEW_PROJECT_DEFAULTS,
@@ -36,7 +35,10 @@ export function InstallStep() {
     projectPick && projectPick.kind !== 'create' ? projectPick.project : null;
 
   return (
-    <Fragment>
+    <ChecklistStep
+      title={t('Set up Sentry')}
+      description={t('Use a coding agent, the CLI, or follow the steps yourself.')}
+    >
       <Text bold>{t('Project')}</Text>
       {projectPick === null ? (
         <Loading label={t('Loading projects')} />
@@ -81,7 +83,7 @@ export function InstallStep() {
           {t('Docs load once there is a project and a framework.')}
         </Text>
       )}
-    </Fragment>
+    </ChecklistStep>
   );
 }
 

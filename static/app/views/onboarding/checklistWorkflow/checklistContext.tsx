@@ -16,6 +16,22 @@ export const CHECKLIST_STEPS = [
 export type ChecklistStepId = (typeof CHECKLIST_STEPS)[number];
 
 /**
+ * The stages the user sees. Steps are the finer screens inside them. Verify has
+ * no step yet: it waits for the first event, which this flow does not listen for.
+ */
+export const CHECKLIST_STAGES = ['connect-code', 'set-up', 'verify'] as const;
+
+export type ChecklistStageId = (typeof CHECKLIST_STAGES)[number];
+
+const STAGE_OF_STEP: Record<ChecklistStepId, ChecklistStageId> = {
+  'scm-provider': 'connect-code',
+  repo: 'connect-code',
+  framework: 'set-up',
+  products: 'set-up',
+  install: 'set-up',
+};
+
+/**
  * A null provider or repo means nothing is picked yet, or that the user went on
  * without one. The current step tells the two apart.
  */
@@ -102,6 +118,9 @@ export function checklistReducer(
 interface ChecklistStepContextValue {
   canGoBack: boolean;
   goBack: () => void;
+  stage: ChecklistStageId;
+  stageCount: number;
+  stageNumber: number;
   step: ChecklistStepId;
   stepCount: number;
   stepNumber: number;
@@ -137,6 +156,9 @@ export function ChecklistProvider({
   const stepValue: ChecklistStepContextValue = {
     step: state.step,
     stepNumber: CHECKLIST_STEPS.indexOf(state.step) + 1,
+    stage: STAGE_OF_STEP[state.step],
+    stageNumber: CHECKLIST_STAGES.indexOf(STAGE_OF_STEP[state.step]) + 1,
+    stageCount: CHECKLIST_STAGES.length,
     stepCount: CHECKLIST_STEPS.length,
     canGoBack: state.step !== CHECKLIST_STEPS[0],
     goBack: () => dispatch({type: 'back'}),

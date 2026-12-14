@@ -11,6 +11,7 @@ import {t} from 'sentry/locale';
 import {useChecklistSelections} from 'sentry/views/onboarding/checklistWorkflow/checklistContext';
 import {useChecklistData} from 'sentry/views/onboarding/checklistWorkflow/checklistDataContext';
 import {Loading} from 'sentry/views/onboarding/checklistWorkflow/checklistDebug';
+import {ChecklistStep} from 'sentry/views/onboarding/checklistWorkflow/checklistLayout';
 import type {SelectedRepoScan} from 'sentry/views/onboarding/checklistWorkflow/useChecklistScmData';
 
 // Deprecated platforms have no install docs to hand off to.
@@ -22,7 +23,17 @@ export function FrameworkStep() {
   const selectedFramework = FRAMEWORKS.find(p => p.id === selections.platform);
 
   return (
-    <Fragment>
+    <ChecklistStep
+      title={t('Choose a framework')}
+      description={
+        scm.selectedScan.status === 'scanned'
+          ? t(
+              'Detected in %s. Pick one, or any framework below.',
+              scm.selectedScan.repo.name
+            )
+          : t('Pick the framework your app uses.')
+      }
+    >
       <RepoScanStatus scan={scm.selectedScan} />
       {detectedPlatforms.length > 0 ? (
         <Fragment>
@@ -58,7 +69,7 @@ export function FrameworkStep() {
           )}
         />
       </Flex>
-    </Fragment>
+    </ChecklistStep>
   );
 }
 
