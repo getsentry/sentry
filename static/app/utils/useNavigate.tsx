@@ -1,14 +1,21 @@
-import {useCallback} from 'react';
-import {useNavigate as useReactRouterNavigate} from 'react-router';
-import type {LocationDescriptor} from 'history';
+import {use, useMemo} from 'react';
+import {
+  UNSAFE_DataRouterContext,
+  useNavigate as useReactRouterNavigate,
+} from 'react-router';
+import type {Location, LocationDescriptor} from 'history';
 
-import {legacyLocationDescriptorToTo} from 'sentry/router/legacy/location';
+import {
+  legacyLocationDescriptorToTo,
+  toLegacyLocation,
+} from 'sentry/router/legacy/location';
 
 type NavigateOptions = {preventScrollReset?: boolean; replace?: boolean; state?: any};
 
 interface ReactRouter3Navigate {
   (to: LocationDescriptor, options?: NavigateOptions): void;
   (delta: number): void;
+  getCurrentLocation?: () => Location;
 }
 
 /**
@@ -19,17 +26,27 @@ interface ReactRouter3Navigate {
  */
 export function useNavigate(): ReactRouter3Navigate {
   const routerNavigate = useReactRouterNavigate();
+  const router = use(UNSAFE_DataRouterContext)?.router;
 
-  const navigate = useCallback<ReactRouter3Navigate>(
-    (to: LocationDescriptor | number, options: NavigateOptions = {}) => {
+  return useMemo(() => {
+    const navigate: ReactRouter3Navigate = (
+      to: LocationDescriptor | number,
+      options: NavigateOptions = {}
+    ) => {
       if (typeof to === 'number') {
         return routerNavigate(to);
       }
 
       return routerNavigate(legacyLocationDescriptorToTo(to), options);
-    },
-    [routerNavigate]
-  );
+    };
 
-  return navigate;
+    if (!router) {
+      return navigate;
+    }
+
+    return Object.assign(navigate, {
+      getCurrentLocation: () =>
+        toLegacyLocation(router.state.navigation.location ?? router.state.location),
+    });
+  }, [router, routerNavigate]);
 }

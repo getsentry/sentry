@@ -450,18 +450,15 @@ export function updateProjects(
     return;
   }
 
-  PageFiltersStore.updateProjects(projects, options?.environments ?? null);
-  updateParams(
-    {project: projects, environment: options?.environments},
+  applyFilterUpdate(
+    {
+      project: projects,
+      ...(options?.environments && {environment: options.environments}),
+    },
     location,
     navigate,
     options
   );
-  persistPageFilters('projects', options);
-
-  if (options?.environments) {
-    persistPageFilters('environments', options);
-  }
 }
 
 /**
@@ -473,9 +470,7 @@ export function updateEnvironments(
   navigate?: Navigate,
   options?: Options
 ) {
-  PageFiltersStore.updateEnvironments(environment);
-  updateParams({environment}, location, navigate, options);
-  persistPageFilters('environments', options);
+  applyFilterUpdate({environment}, location, navigate, options);
 }
 
 /**
@@ -487,10 +482,7 @@ export function updateDateTime(
   navigate?: Navigate,
   options?: Options
 ) {
-  const {selection} = PageFiltersStore.getState();
-  PageFiltersStore.updateDateTime({...selection.datetime, ...datetime});
-  updateParams(datetime, location, navigate, options);
-  persistPageFilters('datetime', options);
+  applyFilterUpdate(datetime, location, navigate, options);
 }
 
 /**
@@ -524,35 +516,45 @@ function updateParams(
   );
 }
 
-/**
- * Save a specific page filter to local storage.
- *
- * Pinned state is always persisted.
- */
-async function persistPageFilters(filter: PinnedPageFilter | null, options?: Options) {
-  if (!options?.save || !PageFiltersStore.getState().shouldPersist) {
+function applyFilterUpdate(
+  update:
+    | {project: number[]; environment?: EnvironmentId[]}
+    | {environment: EnvironmentId[] | null}
+    | DateTimeUpdate,
+  location?: Location,
+  navigate?: ReactRouter3Navigate,
+  options?: Options
+) {
+  const current = location && (navigate?.getCurrentLocation?.() ?? location);
+  if (current?.pathname !== location?.pathname) {
     return;
   }
 
-  // XXX(epurkhiser): Since this is called immediately after updating the
-  // store, wait for a tick since stores are not updated fully synchronously.
-  // A bit goofy, but it works fine.
-  await new Promise(resolve => window.setTimeout(resolve, 0));
-
-  const {organization} = OrganizationStore.getState();
-  const orgSlug = organization?.slug ?? null;
-
-  // Can't do anything if we don't have an organization
-  if (orgSlug === null) {
-    return;
+  let filters: PinnedPageFilter[];
+  if ('project' in update) {
+    PageFiltersStore.updateProjects(update.project, update.environment ?? null);
+    filters = update.environment ? ['projects', 'environments'] : ['projects'];
+  } else if ('environment' in update) {
+    PageFiltersStore.updateEnvironments(update.environment);
+    filters = ['environments'];
+  } else {
+    const {selection} = PageFiltersStore.getState();
+    PageFiltersStore.updateDateTime({...selection.datetime, ...update});
+    filters = ['datetime'];
   }
 
-  const targetFilter = filter === null ? [] : [filter];
-  setPageFiltersStorage(
-    orgSlug,
-    new Set<PinnedPageFilter>(targetFilter),
-    options.storageNamespace
-  );
+  if (options?.save && PageFiltersStore.getState().shouldPersist) {
+    const {organization} = OrganizationStore.getState();
+    if (organization) {
+      setPageFiltersStorage(
+        organization.slug,
+        new Set(filters),
+        options.storageNamespace
+      );
+    }
+  }
+
+  updateParams(update, current, navigate, options);
 }
 
 /**
