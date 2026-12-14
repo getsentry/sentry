@@ -457,7 +457,7 @@ class CustomInboundFiltersTest(APITestCase):
                 conditions=conditions,
             )
 
-    def test_browser_conditions_do_not_require_feature(self) -> None:
+    def test_browser_conditions_return_successfully(self) -> None:
         for condition in [
             {"type": "browser_name", "operator": "starts_with", "value": ["Chrome"]},
             {"type": "browser_version", "operator": "lt", "value": ["110"]},
